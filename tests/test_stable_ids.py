@@ -14,7 +14,7 @@ import _support
 import build_site as build
 import persist_store as store
 import person_registry as registry
-import render_html as render
+from render.pages import dossier as dossier_page
 import facts
 import speech_kinds
 from stable_ids import stable_key
@@ -279,7 +279,7 @@ class StableIDsTests(unittest.TestCase):
         try:mps,lookup=build.collect_abgeordnete(conn)
         finally:conn.close()
         self.assertEqual(len(mps),2);self.assertEqual(len({m['person_id'] for m in self.rows('mps')}),2)
-        markup=render.render_html(r,mp_lookup=lookup)
+        markup=dossier_page.page(r,mp_lookup=lookup)
         for mp in mps:self.assertIn(f'../abgeordnete/{mp["id"]}.html',markup)
 
     def test_repeat_replay_keeps_semantic_store_and_export_generation(self):
@@ -557,7 +557,7 @@ class SourceIdNormalisationTests(unittest.TestCase):
             # The renderer finds each stored occurrence: a person link per speech.
             lookup = {row[0]: f'person-{n}' for n, row in enumerate(conn.execute('SELECT id FROM speeches ORDER BY id'))}
             conn.close()
-            markup = render.render_html(r, mp_lookup=lookup)
+            markup = dossier_page.page(r, mp_lookup=lookup)
             self.assertIn('id="top-1"', markup)
             for person in lookup.values():
                 self.assertIn(f'../abgeordnete/{person}.html', markup)

@@ -142,7 +142,7 @@
       }
     },
     "agenda_items": {
-      "meaning": "Tagesordnungspunkte eines Plenarprotokolls.",
+      "meaning": "Tagesordnungspunkte eines Plenarprotokolls; ein unterbrochener und wieder aufgerufener hat eine Zeile je Abschnitt.",
       "columns": {
         "id": {
           "meaning": "Projektkennung dieses Tagesordnungspunkts.",
@@ -2066,6 +2066,81 @@
           "meaning": "Datum der Prüfung.",
           "unit": "Kalenderdatum YYYY-MM-DD.",
           "source": "Projektprüfung (scripts/reviewed_vote_links.json).",
+          "license": "eigene-auswertung"
+        }
+      }
+    },
+    "sittings": {
+      "meaning": "Alle Plenarprotokolle, die DIP führt, mit und ohne Dossier, von der 1. Wahlperiode an. Darunter sind Sonderdrucke mit Nummern wie „SDr 1998/01“, meist zu Gedenkstunden; ihre Nummer nennt keine Wahlperiode, und sie haben nie ein Dossier. Jede andere Zeile ohne Gegenstück in protocols ist eine Sitzung, die dieser Datensatz nicht enthält. Leer, wenn der Build die Liste nicht ganz abgerufen hat (dann hat auch sitting_catalog_stand keine Zeile). DIP führt Sitzungen einige Tage im Voraus.",
+      "columns": {
+        "id": {
+          "meaning": "DIP-Kennung des Plenarprotokolls; bei einer Sitzung mit Dossier gleich protocols.id.",
+          "unit": "DIP-Protokollkennung als Text.",
+          "source": "DIP-API-Kennung des Plenarprotokolls.",
+          "license": "dip"
+        },
+        "document_number": {
+          "meaning": "Plenarprotokollnummer aus Wahlperiode und Sitzungsnummer, wie DIP sie führt; bei einem Sonderdruck „SDr“ mit Jahr und Monat seines Datums.",
+          "unit": "Protokollnummer als Text, z. B. 21/84, 01/1 oder SDr 1998/01.",
+          "source": "DIP-Protokolldatensatz, Feld dokumentnummer.",
+          "license": "dip"
+        },
+        "date": {
+          "meaning": "Sitzungsdatum laut DIP.",
+          "unit": "Datum als ISO-Text JJJJ-MM-TT.",
+          "source": "DIP-Protokolldatensatz, Feld datum.",
+          "license": "dip"
+        },
+        "title": {
+          "meaning": "Titel des Plenarprotokolls laut DIP.",
+          "unit": "Text oder NULL.",
+          "source": "DIP-Protokolldatensatz, Feld titel.",
+          "license": "dip"
+        },
+        "pdf_url": {
+          "meaning": "Adresse der PDF-Fassung des Plenarprotokolls.",
+          "unit": "URL als Text oder NULL.",
+          "source": "DIP-Protokolldatensatz, Feld fundstelle.pdf_url.",
+          "license": "dip"
+        }
+      }
+    },
+    "sitting_catalog_stand": {
+      "meaning": "Wann die Liste in sittings bei DIP abgerufen wurde: eine Zeile, keine, wenn der Build die Liste nicht ganz abgerufen hat.",
+      "columns": {
+        "fetched_at": {
+          "meaning": "Zeitpunkt des Abrufs. Abgeschlossene Wahlperioden können aus einem bis zu sieben Tage älteren vollständigen Abruf stammen.",
+          "unit": "Zeitpunkt als ISO-Text in UTC.",
+          "source": "Vom Projekt beim Abruf der Liste festgehalten.",
+          "license": "eigene-metadaten"
+        }
+      }
+    },
+    "coverage_exclusions": {
+      "meaning": "Sitzungen, die ganz ausgeschlossen sind und deshalb im Datensatz fehlen, mit Grund (ADR 0005). Sitzungen, die nur noch nicht abgerufen sind, stehen hier nicht.",
+      "columns": {
+        "document_number": {
+          "meaning": "Protokollnummer der ausgeschlossenen Sitzung.",
+          "unit": "Protokollnummer als Text, z. B. 18/20.",
+          "source": "Geprüfte Ausschlussliste (coverage-exclusions.json) der Build-Eingabe.",
+          "license": "eigene-auswertung"
+        },
+        "date": {
+          "meaning": "Tag der Sitzung; NULL, wenn die Ausschlussliste keinen gültigen Tag nennt.",
+          "unit": "Datum als ISO-Text JJJJ-MM-TT oder NULL.",
+          "source": "Geprüfte Ausschlussliste, Feld date.",
+          "license": "eigene-auswertung"
+        },
+        "reason": {
+          "meaning": "Grund als Kürzel: source_defect (Fehler der Quelle, der die ganze Sitzung betrifft), not_narrowable (Fehler, der sich nicht auf einzelne Reden eingrenzen lässt), awaiting_rule (wartet auf eine bestätigte Parserregel) oder awaiting_acquisition (wartet auf den Abruf der DIP-Daten).",
+          "unit": "Kürzel als Text.",
+          "source": "Geprüfte Ausschlussliste, Feld reason.",
+          "license": "eigene-auswertung"
+        },
+        "reason_detail": {
+          "meaning": "Der Grund in einem Satz.",
+          "unit": "Deutscher Satz als Text.",
+          "source": "Geprüfte Ausschlussliste, Feld reason_detail.",
           "license": "eigene-auswertung"
         }
       }

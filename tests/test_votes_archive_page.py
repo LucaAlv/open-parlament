@@ -6,6 +6,7 @@ import json
 import re
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -59,15 +60,15 @@ class FrameTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             store = _site_store_fixture.build_site_store(Path(tmp) / "site", _site_store_fixture.persistable(
                 [sitting("21/10", "2026-06-11"), sitting("21/9", "2026-06-11"), sitting("20/200", "2024-01-01")]))
-            self.assertEqual(build_site.newest_sitting(store), Sitting("21/10", "2026-06-11"))
-            self.assertIsNone(build_site.newest_sitting(Path(tmp) / "missing.sqlite"))
+            self.assertEqual(build_site.read_sitting_rows(store, date(2026, 12, 22)).newest, Sitting("21/10", "2026-06-11"))
+            self.assertIsNone(build_site.read_sitting_rows(Path(tmp) / "missing.sqlite", date(2026, 12, 22)).newest)
 
-    # Value: protects=a protocol date with a time behind it does not stop the build at the Stand line; fails_when=newest_sitting hands on the raw value, which shell.stand_line refuses; why_new=the Stand line is the first reader that parses the stored date strictly; seam=none; no_claim=an unreadable date, which persist refuses
+    # Value: protects=a protocol date with a time behind it does not stop the build at the Stand line; fails_when=SittingRows.newest hands on the raw value, which shell.stand_line refuses; why_new=the Stand line is the first reader that parses the stored date strictly; seam=none; no_claim=an unreadable date, which persist refuses
     def test_a_protocol_date_with_a_time_is_cut_to_its_day(self) -> None:
         entry = {"report": {"protocol": {"dokumentnummer": "21/2", "datum": "2026-06-11T00:00:00"}, "agenda_items": []}, "page_path": Path("x.html")}
         with tempfile.TemporaryDirectory() as tmp:
             store = _site_store_fixture.build_site_store(Path(tmp) / "site", _site_store_fixture.persistable([entry]))
-            self.assertEqual(build_site.newest_sitting(store), Sitting("21/2", "2026-06-11"))
+            self.assertEqual(build_site.read_sitting_rows(store, date(2026, 12, 22)).newest, Sitting("21/2", "2026-06-11"))
 
 
 class RowTests(unittest.TestCase):
@@ -83,7 +84,7 @@ class RowTests(unittest.TestCase):
         hostile = row(title=evil, procedure_type=evil, document_numbers=[evil], politikfelder=[evil], fraction_positions={evil: "yes"})
         page = render(hostile)
         self.assertEqual([script.text() for script in page.select("script") if "alert" in script.text()], [])
-        self.assertEqual(page.select("a.vrow-title")[0].text(), evil)
+        self.assertEqual(page.select("h3.vrow-title")[0].select("a")[0].text(), evil)
         self.assertEqual(json.loads(page.data("data-fraktion-positions")[0]), {evil: "yes"})
         self.assertEqual(page.data("data-fraktion-chip"), [evil])
         self.assertEqual(page.select("[data-row]")[0].text().count(evil), 4)
@@ -108,7 +109,10 @@ class FilterTests(unittest.TestCase):
         self.assertIn("Jede namentliche Abstimmung der erfassten Sitzungen, neueste zuerst.", page.text())
         feld, fraktion = [group.text() for group in page.select(".filter")]
         self.assertIn("Nach Politikfeld", feld)
-        self.assertIn("DIP-Sachgebiet des Vorgangs", feld)
+        # Outside the filters, which are gone without JavaScript and in print, while the rows keep their Politikfelder.
+        self.assertNotIn("DIP-Sachgebiet", feld)
+        self.assertIn("DIP-Sachgebiet des Vorgangs", page.text())
+        self.assertNotIn("DIP-Sachgebiet", render(row(politikfelder=["untagged"], fraction_positions={"SPD": "yes"})).text())
         self.assertIn("Nach Fraktion (Ja-Mehrheit)", fraktion)
         self.assertIn("Bei Ablehnungsempfehlungen zählt stattdessen die Nein-Mehrheit als Unterstützung des Antrags.", fraktion)
 

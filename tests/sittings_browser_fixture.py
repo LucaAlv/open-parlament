@@ -16,46 +16,32 @@ from pathlib import Path
 from typing import Any
 
 import _support  # noqa: F401  diff-guard-ok: puts scripts/ on sys.path, as every tests/_*_fixture.py does
-import build_site as build
+from _sittings import listed, overview, sitting
+from render import static
 
 #: WP 21: 3, WP 20: 2, unknown: 1. The check repeats these counts as literals.
-DOSSIERS = ("21/12", "21/11", "21/10", "20/9", "20/8", "ohne Nummer")
+DOSSIERS = {"21/12": "2026-06-12", "21/11": "2026-06-11", "21/10": "2026-06-02", "20/9": "2024-01-31", "20/8": "2024-01-30",
+            "ohne Nummer": None}
 
+#: In sitting order, as the store gives them.
 EXCLUDED: list[dict[str, Any]] = [
     {"document_number": "18/20", "date": "2014-03-13", "reason": "source_defect",
      "reason_detail": "Die Datei der 20. Sitzung enthält die 21. Sitzung."},
-    {"document_number": "19/7", "reason": "awaiting_acquisition",
+    {"document_number": "19/7", "date": None, "reason": "awaiting_acquisition",
      "reason_detail": "https://example.org/" + "ohneumbruch" * 20},
 ]
 
 
-def _protocol(number: str, index: int) -> dict[str, Any]:
-    return {"id": str(index), "dokumentnummer": number, "datum": "2026-06-12", "titel": f"Protokoll der Sitzung {number}"}
-
-
-def _entry(number: str, index: int) -> dict[str, Any]:
-    items = [
-        {"index": top, "top_id": f"TOP {top}", "heading": f"Beratung des Antrags {top}", "xml_speech_count": 10 - top}
-        for top in range(1, 4)
-    ]
-    slug = f"plenarprotokoll-{index}"
-    return {
-        "report": {
-            "protocol": _protocol(number, index),
-            "agenda_items": items,
-            "validation_summary": {"xml_top_count": 3, "xml_speech_count": 1234, "unique_person_ids": 98},
-        },
-        "page_path": Path(f"{slug}.html"),
-        "report_path": Path(f"{slug}.json"),
-        "slug": slug,
-    }
-
-
 def write_sittings_fixture(output: Path) -> None:
-    entries = [_entry(number, index) for index, number in enumerate(DOSSIERS)]
-    catalogue = [entry["report"]["protocol"] for entry in entries] + [_protocol("17/1", 99)]
+    # The first heading chains more titles than a row shows.
+    items = [("TOP 1", "Beratung des Antrags der Fraktion der AfD " + "Windkraft im Wald und auf dem freien Feld neu ordnen " * 8, 9),
+             ("TOP 2", "Beratung des Antrags 2", 8), ("TOP 3", "Beratung des Antrags 3", 7)]
+    links = {f"{kind}_url": f"https://dserver.bundestag.de/btp/21/21012.{kind}" for kind in ("pdf", "xml")}
+    sittings = [sitting(number, day, items=items, **links) for number, day in DOSSIERS.items()]
     output.mkdir(parents=True, exist_ok=True)
-    (output / "index.html").write_text(build.render_overview(catalogue, entries, excluded_sittings=EXCLUDED), encoding="utf-8")
+    (output / "index.html").write_text(
+        overview(sittings, listed=listed(sittings, extra=1), exclusions=EXCLUDED), encoding="utf-8")
+    static.write(output)
 
 
 if __name__ == "__main__":

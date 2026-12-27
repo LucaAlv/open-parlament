@@ -200,9 +200,9 @@ body {
   letter-spacing: var(--ls-body);
   overflow-wrap: break-word;
 }
-h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; }
+h1, h2, h3, h4, p, ul, ol, dl, dd, figure { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
-h1, h2, h3 { text-wrap: balance; }
+h1, h2, h3, h4 { text-wrap: balance; }
 h1 { font: var(--t-heading-1); letter-spacing: var(--ls-heading-1); }
 h2 { font: var(--t-heading-2); letter-spacing: var(--ls-heading-2); }
 h3 { font: var(--t-heading-3); letter-spacing: var(--ls-heading-3); }
@@ -213,7 +213,6 @@ a {
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
 }
-a:hover { text-decoration-color: var(--ink); text-decoration-thickness: 2px; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 ::selection { background: var(--ink); color: var(--ground); }
 
@@ -258,7 +257,6 @@ main > * + section { margin-top: var(--section); }
   white-space: nowrap;
   text-decoration: none;
 }
-.brand:hover { text-decoration: underline; text-decoration-thickness: 2px; }
 .theme {
   /* Shown by the script, which alone makes it work; its place is kept. */
   visibility: hidden;
@@ -276,7 +274,6 @@ main > * + section { margin-top: var(--section); }
   cursor: pointer;
 }
 .theme[data-ready] { visibility: visible; }
-.theme:hover { text-decoration-color: var(--ink); text-decoration-thickness: 2px; }
 
 /* Navigation: wraps, hides nothing. */
 .site-nav {
@@ -293,7 +290,7 @@ main > * + section { margin-top: var(--section); }
   min-height: var(--target);
   text-decoration: none;
 }
-.site-nav a:hover, .site-nav a[aria-current] {
+.site-nav a[aria-current] {
   text-decoration: underline;
   text-decoration-color: var(--ink);
   text-decoration-thickness: 2px;
@@ -348,13 +345,15 @@ main > * + section { margin-top: var(--section); }
   letter-spacing: var(--ls-reference);
   overflow-wrap: anywhere;
 }
+/* A source named in words is read, not looked up. Mono is for numbers and numbered places. */
+.ref.words { font: var(--t-body); letter-spacing: var(--ls-body); }
+.origin:has(> .words) { display: block; text-wrap: pretty; }
 /* A link alone on its line is a full target; the margin gives the height back. */
 a.ref { display: inline-block; padding-block: 12px; margin-block: -12px; }
 .origin { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s2); }
 .lab { font: var(--t-note); letter-spacing: var(--ls-note); font-weight: 600; }
 .faden { width: 1px; height: 24px; margin-left: var(--s5); background: var(--edge); }
 summary { padding-block: 10px; min-height: var(--target); cursor: pointer; }
-summary:hover { text-decoration: underline; text-decoration-color: var(--ink); text-underline-offset: 0.2em; }
 .beleg > summary { font: var(--t-note); letter-spacing: var(--ls-note); overflow-wrap: anywhere; }
 /* The one authored motion: a source slip unfolding in place. */
 @media (prefers-reduced-motion: no-preference) {
@@ -430,14 +429,36 @@ summary:hover { text-decoration: underline; text-decoration-color: var(--ink); t
 /* The last row a filter leaves, not the last in the list. */
 .rows > .vrow:not(:has(~ .vrow:not([hidden]))) { border-bottom: 1px solid var(--hair); }
 .vrow > time { font: var(--t-figure); letter-spacing: var(--ls-figure); }
-.vrow-body { display: grid; gap: var(--s3); }
+.vrow-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
 .vrow-body:has(> div > .vote-strip) { grid-template-columns: minmax(0, 1fr) minmax(0, 24rem); column-gap: var(--s6); }
+/* A row of one short fact, such as a member's Stimme: date, mark, title on one line, so the marks form a column. */
+.vrow.marked { grid-template-columns: 7rem 12rem minmax(0, 1fr); align-items: baseline; padding-block: 11px; }
+.mark { grid-area: 1 / 2; }
+.marked > .vrow-body { grid-area: 1 / 3; }
+/* The card is centred on the first line of its word. "(hier: gegen den Antrag)" takes a second one, whole. */
+.mark > .cast { align-items: baseline; }
+.meant { display: inline-block; }
+.mark .swatch:not(.v-abs) { position: relative; top: 3px; }
 .vrow-title { font: var(--t-heading-3); letter-spacing: var(--ls-heading-3); }
-a.vrow-title { padding-block: 12px; margin-block: -12px; }
+.vrow-title > a { display: block; padding-block: 12px; margin-block: -12px; }
 .official { display: block; overflow-wrap: anywhere; hyphens: auto; }
+/* Titles and excerpts come without soft hyphens. No break leaves fewer than four letters. */
+.official, .topic, .excerpt { hyphenate-limit-chars: 9 4 4; text-wrap: pretty; }
 .official.long { max-width: var(--measure); font: var(--t-body); letter-spacing: var(--ls-body); }
 .official.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
 .period { margin-block: var(--s7) var(--s3); }
+/* What a Sitzung was about: its busiest Tagesordnungspunkte, the number of Reden first. */
+.topics { display: grid; gap: var(--s2); max-width: 52rem; }
+.topics li { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: baseline; font: var(--t-note); letter-spacing: var(--ls-note); }
+.topics li > :not(.topic-count) { grid-column: 2; }
+.topic-count { grid-area: 1 / 1; font: var(--t-figure-small); letter-spacing: var(--ls-figure-small); }
+/* A heading can chain ten titles. The cut never reaches the line below it. */
+.topic { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; hyphens: auto; font: var(--t-body); letter-spacing: var(--ls-body); }
+/* What an item was on for, such as whose Antrag it is: quieter than the subject, never left out. */
+.context { color: var(--ink-2); }
+.row-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s5); }
+.topics + .row-facts { margin-top: var(--s3); }
+.result-count + .fold { margin-top: var(--s5); }
 
 .frak { font: var(--t-name); letter-spacing: var(--ls-name); }
 .frak-large { font: var(--t-name-large); letter-spacing: var(--ls-name-large); }
@@ -460,11 +481,76 @@ a.vrow-title { padding-block: 12px; margin-block: -12px; }
 .note { font: var(--t-note); letter-spacing: var(--ls-note); }
 .note b { font-weight: 600; }
 .tags, .result-count { font: var(--t-note); letter-spacing: var(--ls-note); }
+.facts { max-width: 40rem; }
 .facts > div { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr); gap: 0 var(--s5); padding-block: var(--s2); }
 .facts > div + div { border-top: 1px solid var(--hair); }
 .facts dt { color: var(--ink-2); font: var(--t-note); letter-spacing: var(--ls-note); }
-.prose { max-width: var(--measure); hyphens: auto; }
+.excerpt { max-width: var(--measure); font: var(--t-note); letter-spacing: var(--ls-note); overflow-wrap: anywhere; hyphens: auto; }
+.note + .excerpt { margin-top: var(--s2); }
+.cast { display: flex; align-items: center; gap: var(--s2); font: var(--t-note); letter-spacing: var(--ls-note); }
+/* This site's own words: no hyphen from the browser. */
+.prose { max-width: var(--measure); hyphens: manual; text-wrap: pretty; }
 .prose > * + * { margin-top: var(--s3); }
+
+/* The few counts that open a page. Label and figure share a line on a phone. */
+.figures { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s7); }
+.figures > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: var(--s1); }
+.figures dt { font: var(--t-note); letter-spacing: var(--ls-note); }
+.figures dt a { display: inline-block; padding-block: 11px; margin-block: -11px; }
+.figures dd { font: var(--t-figure-row); letter-spacing: var(--ls-figure-row); }
+
+/* A group of a long list the reader opens, such as a Wahlperiode. */
+.fold { border-top: 1px solid var(--hair); }
+.fold:last-of-type { border-bottom: 1px solid var(--hair); }
+/* The marker stands in a column of its own, so a line that wraps keeps its edge. */
+.fold > summary { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr); align-items: baseline; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: ""; width: 0.625rem; height: 0.625rem; background: var(--ink); clip-path: polygon(15% 0, 100% 50%, 15% 100%); }
+.fold[open] > summary::before { clip-path: polygon(0 15%, 100% 15%, 50% 100%); }
+/* Several hundred rows: the line that says which group this is, and closes it, stays in view. */
+.fold[open]:has(> .rows) > summary { position: sticky; top: 0; z-index: 1; background: var(--ground); }
+/* The browser does not know of that line: without this a focused link can stand behind it. Two lines high on a phone. */
+.fold > .rows a { scroll-margin-top: calc(2 * var(--target)); }
+.fold.quiet > summary > :is(h2, h3), .fold.quiet > .prose { font: var(--t-note); letter-spacing: var(--ls-note); }
+.fold.quiet > :last-child { margin-bottom: var(--s4); }
+.fold > .rows > .vrow:first-child { border-top: 0; }
+.fold > .rows > .vrow:not(:has(~ .vrow:not([hidden]))) { border-bottom: 0; }
+
+/* Person pages (abgeordnete/): who it is, the parts of a section, gaps side by side. */
+.person-line { font: var(--t-name-large); letter-spacing: var(--ls-name-large); }
+.page-head > .person-line { margin-top: calc(-1 * var(--s1)); }
+.person-line .fbar { height: 0.72em; }
+main > .figures, main > .note, main > .prose, main > .gaps { margin-bottom: var(--s5); }
+main > .note, main > section > .note { max-width: var(--measure); }
+main > section > * + *, [data-person-lists] > * + * { margin-top: var(--s4); }
+main > section > .origin + .fold, main > section > .note + .fold { margin-top: var(--s4); }
+[data-person-lists] { margin-top: var(--s4); }
+[data-person-lists] .fold > .prose { margin-bottom: var(--s4); }
+.result-count + .note { margin-top: var(--s2); }
+[data-person-lists] > section { margin-top: var(--section); }
+[data-person-lists] > section > * + * { margin-top: var(--s4); }
+[data-person-lists] > .fold { margin-top: var(--section); }
+.fold + .fold { margin-top: 0; }
+.fold > .data { margin-bottom: var(--s5); }
+.gaps { display: grid; gap: var(--s4); }
+.onward a { display: inline-flex; align-items: center; min-height: var(--target); }
+/* The lists of people: a heading or the count line names each table, a row is as
+   high as the name in it has to be to be hit, and a filter moves no column. */
+[data-person-lists] .data { max-width: 60rem; }
+[data-person-lists] .data caption { position: absolute; clip-path: inset(50%); height: 1px; width: 1px; padding: 0; overflow: hidden; white-space: nowrap; }
+[data-person-lists] .data tbody th { padding-block: 0; }
+[data-person-lists] .data tbody th > a { display: inline-block; padding-block: 10px; }
+[data-person-lists] .data td { padding-block: 10px; }
+[data-person-lists] .spare-line { margin-top: -10px; padding-bottom: 10px; }
+@media (min-width: 761px) {
+  [data-person-lists] .data { table-layout: fixed; }
+  [data-person-lists] .data th:first-child { width: 42%; }
+  [data-person-lists] .data .num { width: 7rem; }
+}
+/* The counts of the lists lead to them. */
+.result-count > a { display: inline-block; padding-block: 11px; margin-block: -11px; }
+.result-count > a:not([href]) { text-decoration: none; }
+.result-count b { font-weight: 600; }
 
 /* Long text pages: lead, contents list, sections, bullets, legal basis. The words
    are this site's own, so no browser hyphenates them: a hyphen it adds would read as
@@ -496,6 +582,11 @@ a.vrow-title { padding-block: 12px; margin-block: -12px; }
 .data tbody th { min-width: 12ch; }
 .data .num { text-align: right; white-space: nowrap; }
 .data td.num { font: var(--t-figure); letter-spacing: var(--ls-figure); }
+.spare-line { display: none; }
+@media (max-width: 760px) {
+  .data .spare { display: none; }
+  .spare-line { display: block; font-weight: 400; }
+}
 .tablewrap { overflow-x: auto; }
 .tablewrap .data { width: max-content; min-width: 100%; }
 .tablewrap .official { width: min(44ch, 70vw); }
@@ -512,13 +603,13 @@ a.vrow-title { padding-block: 12px; margin-block: -12px; }
   letter-spacing: var(--ls-note);
   cursor: pointer;
 }
-.ctl:hover { border-color: var(--ink); text-decoration: underline; text-underline-offset: 0.2em; }
 .ctl[aria-pressed="true"], .ctl.primary { border-color: var(--ink); background: var(--ink); color: var(--ground); }
 .ctl:active { background: var(--ink); color: var(--ground); }
 .ctl:disabled { border: 1px dashed var(--edge); background: none; color: var(--ink-2); text-decoration: none; cursor: not-allowed; }
 .btn-row { display: flex; flex-wrap: wrap; gap: var(--s2); min-width: 0; margin: 0; padding: 0; border: 0; }
 .btn-row legend, .field > span { padding: 0 0 var(--s1); font: var(--t-note); letter-spacing: var(--ls-note); }
 .field { display: inline-grid; max-width: 100%; }
+.field:has([type="search"]) { width: min(100%, 28rem); }
 .field select, .field input {
   min-height: var(--target);
   max-width: 100%;
@@ -531,11 +622,35 @@ a.vrow-title { padding-block: 12px; margin-block: -12px; }
   font: var(--t-body);
   letter-spacing: var(--ls-body);
 }
-.field select:hover, .field input:hover { border-color: var(--ink); }
+/* The browser's own cross is blue. Interaction has no colour here. */
+.field [type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-left: var(--s2);
+  background: var(--ink);
+  clip-path: polygon(0 12%, 12% 0, 50% 38%, 88% 0, 100% 12%, 62% 50%, 100% 88%, 88% 100%, 50% 62%, 12% 100%, 0 88%, 38% 50%);
+  cursor: pointer;
+}
+
+/* Hover belongs to a pointer that can leave again: a touch screen keeps the state
+   on whatever was tapped last, and a released button would still look chosen. */
+@media (hover: hover) {
+  a:hover, .theme:hover { text-decoration-color: var(--ink); text-decoration-thickness: 2px; }
+  .brand:hover { text-decoration: underline; text-decoration-thickness: 2px; }
+  .site-nav a:hover { text-decoration: underline; text-decoration-color: var(--ink); text-decoration-thickness: 2px; text-underline-offset: 0.4em; }
+  summary:hover, .ctl:hover { text-decoration: underline; text-decoration-color: currentColor; text-underline-offset: 0.2em; }
+  .ctl:hover, .field select:hover, .field input:hover { border-color: var(--ink); }
+}
 
 .filters { display: grid; gap: var(--s5); margin-block: var(--s6); }
 .filter { display: grid; gap: var(--s3); }
 .filter .note { max-width: var(--measure); }
+/* Without the script a filter does nothing. The script in the page's head sets the mark. */
+:root:not([data-js]) .filters { display: none; }
+/* What a list is narrowed by, in words. On screen the controls show it. */
+.chosen { display: none; }
 
 /* Markup of features.votes, which the dossier and puls.html also call and style
    themselves. It goes when the last of them moves here: the result (the word
@@ -557,16 +672,31 @@ a.vrow-title { padding-block: 12px; margin-block: -12px; }
   .wall-row, .who { grid-template-columns: minmax(0, 1fr); }
   .who-count, .who-scale { grid-column: 1; }
   .vrow, .vrow-body:has(> div > .vote-strip) { grid-template-columns: minmax(0, 1fr); }
+  .vrow.marked { grid-template-columns: 7rem minmax(0, 1fr); padding-block: var(--s3); }
+  .marked > .vrow-body { grid-area: 2 / 1 / auto / -1; }
   .totals { gap: var(--s2) var(--s5); }
+  .topics li { display: block; }
+  .topic { -webkit-line-clamp: 3; line-clamp: 3; }
+  .topic-count + .context::before { content: "· "; }
+  .figures { display: grid; gap: var(--s2); }
+  .figures > div { flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--s4); }
+  .figures dt { overflow-wrap: anywhere; }
   .facts > div { grid-template-columns: minmax(0, 1fr); }
   .period { margin-top: var(--s6); }
 }
 
 /* Marks carry data in their fill, so neither forced colours nor a printer's ink
    saving may drop it. A slip's edge is a shadow, which forced colours remove. */
-.cards i, .strip, .strip i, .swatch, .ticks i, .fbar, .share-line i { forced-color-adjust: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.cards i, .strip, .strip i, .swatch, .ticks i, .fbar, .share-line i, .fold > summary::before { forced-color-adjust: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 @media (forced-colors: active) {
   .slip { outline: 1px solid CanvasText; }
-  .faden { forced-color-adjust: none; background: CanvasText; }
+  .faden, .fold > summary::before { forced-color-adjust: none; background: CanvasText; }
   .ctl[aria-pressed="true"], .ctl.primary { forced-color-adjust: none; border-color: CanvasText; background: CanvasText; color: Canvas; }
+}
+/* On paper nothing can be opened, so every group is. */
+@media print {
+  .fold::details-content { content-visibility: visible; block-size: auto; }
+  .fold > summary { position: static; }
+  .filters { display: none; }
+  .chosen:not([hidden]) { display: block; }
 }

@@ -134,3 +134,9 @@ def split_media_screen(css: str) -> tuple[str, list[str]]:
             raise AssertionError("unbalanced @media screen block")
         blocks.append(css[start + len(marker):end])
         pos = end + 1
+
+#: Pages (paths below scripts/render/) that have moved but still print the old
+#: styling inline (docs/plans/render-layer-and-order.md L2, step "move"). A move
+#: changes no byte of the output, so the colour and the wording rule wait for the
+#: restyle, which removes the page from this set.
+NOT_RESTYLED: frozenset[str] = frozenset({"pages/home.py", "pages/dossier.py", "pages/puls.py"})

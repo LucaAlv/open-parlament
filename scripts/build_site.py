@@ -33,27 +33,27 @@
 #
 # Which code writes which part of the website:
 #
-#   index.html           ``render_landing_page``     explanatory home page
-#   puls.html            ``render_front_page``       "Wochenübersicht": week radar + Wochenvergleich
-#   overview.html        ``render_overview``         dossier cards
+#   index.html           ``render/pages/home.py``        explanatory home page
+#   puls.html            ``render/pages/puls.py``    "Wochenübersicht": week radar + Wochenvergleich
+#   overview.html        ``render/pages/sitzungen.py``   dossier cards
 #   sources.html         ``render_sources_page``     sources and method transparency
 #   bundestag.html       ``render/pages/bundestag.py``     how the Bundestag works (GG, GOBT)
 #   impressum.html       ``render/pages/impressum.py``     who runs the site (ADR 0003 D4)
 #   datenschutz.html     ``render/pages/datenschutz.py``   what is processed on a visit
 #   database.html        ``render_database_page``    Daten: downloads, Datenstand, Rezepte, Schema
-#   protocols/*.html     ``render_html``   per-sitting dossier (own module)
+#   protocols/*.html     ``render/pages/dossier.py``   per-sitting dossier
 #   bills/index.html     ``render_bills_index``      Gesetzesvorhaben list with search
 #   bills/bill-*.html    ``render_bill_detail``      one legislative procedure
-#   abgeordnete/index.html   ``render_abgeordnete_index``   MP roster with filters
-#   abgeordnete/<id>.html    ``render_abgeordnete_detail``  one MP profile
+#   abgeordnete/index.html   ``render/pages/abgeordnete.py``   MP roster with filters
+#   abgeordnete/<id>.html    ``render/pages/abgeordnete.py``   one MP profile
 #   data/*.json          raw reports, catalog, bills.json, abgeordnete.json,
 #                        features.json
 #   data/exports/        distribution SQLite + CSVs + datenstand.json manifest
 #
-# Every page is emitted as one big f-string containing its own ``<style>`` block,
-# so a ``render_*`` function is self-contained: its Python code computes the
-# numbers, and the f-string right below it is the literal page markup. Shared
-# chrome (header, theme switch, AI disclosure runtime) comes from
+# A page outside ``render/pages/`` is emitted as one big f-string containing its
+# own ``<style>`` block, so a ``render_*`` function is self-contained: its Python
+# code computes the numbers, and the f-string right below it is the literal page
+# markup. Shared chrome (header, theme switch, AI disclosure runtime) comes from
 # ``render_html`` and is imported as ``pulse_html``.
 #
 # The site copy is German because the audience is German; code and comments are
@@ -87,7 +87,6 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
-from urllib.parse import urlparse
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -97,7 +96,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # Sibling scripts, imported as plain modules (scripts/ is on sys.path when this
 # file is run directly):
-#   pulse_html  - shared HTML helpers + the per-sitting dossier page renderer
+#   pulse_html  - helpers the pages share, header and footer of the old look, figures of the week
 #   pulse_store - SQLite schema, upserts and report persistence
 #   dip         - DIP API client and the protocol -> report extraction pipeline
 #   aw          - abgeordnetenwatch.de profile lookup and caching
@@ -125,12 +124,16 @@ import build_revision
 import confidential_requests
 import release_changes
 import release_version
+import site_store
 import sitting_coverage
+from sitting_coverage import EXCLUSION_REASONS
 import sitzungskalender
 import week_radar_feed
+import weekly
+from derive import V1_FIRST_WAHLPERIODE
 from stable_ids import (
     KEY_VERSION, agenda_keys, agenda_occurrence_id, canonical_dip_person_id, document_sort_key, key_prefix,
-    roster_occurrence_id, source_index, speech_occurrence_id, speech_rede_id,
+    parse_wahlperiode, roster_occurrence_id, source_index, speech_occurrence_id, speech_rede_id,
 )
 # Public components are fixed product structure. EnrichmentSelection is the
 # separate operator-controlled set of optional network acquisition jobs.
@@ -147,7 +150,9 @@ from render import shell as render_shell
 from render import specimen as render_specimen
 from render import static as render_static
 from render.markup import href as render_href
-from render.pages import bundestag, datenschutz, impressum, votes_archive
+from render.common import dossier_href, entry_protocol, protocol_wahlperiode, resolve_today, slugify_document_number
+from render.pages import abgeordnete, bundestag, datenschutz, home, impressum, puls, sitzungen, votes_archive
+from render.pages import dossier as dossier_page
 
 
 # Human-readable one-liners for every table in the SQLite store. Used only by the
@@ -160,8 +165,11 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "mdb_zugehoerigkeiten": "Zugehörigkeit jedes MdB je Wahlperiode und Zeitraum: welcher Zusammenschluss oder fraktionslos, aus den MdB-Stammdaten des Bundestages.",
     "mdb_stammdaten_stand": "Stand und sha256 der MdB-Stammdaten-Datei, aus der mdb_zugehoerigkeiten und party_seats gebildet und Stimmen in vote_members und vote_fractions umgebucht sind; leer ohne geladene Datei.",
     "party_seats": "Sitzzahl je Zusammenschluss (und fraktionslos), Wahlperiode und Zeitraum, gezählt aus mdb_zugehoerigkeiten.",
+    "sittings": "Alle Plenarprotokolle, die DIP führt, mit und ohne Dossier, von der 1. Wahlperiode an: Nummer, Datum, Titel und PDF-Link. Leer, wenn der Build die Liste nicht ganz abgerufen hat.",
+    "sitting_catalog_stand": "Zeitpunkt, zu dem die Liste in sittings bei DIP abgerufen wurde; ohne Zeile, wenn der Build die Liste nicht ganz abgerufen hat.",
+    "coverage_exclusions": "Sitzungen, die ganz ausgeschlossen sind, mit Grund.",
     "protocols": "Plenarprotokolle mit Dokumentnummer, Datum und offiziellen XML/PDF-Links.",
-    "agenda_items": "Tagesordnungspunkte je Protokoll. Sie bilden die Themen-Grenze der aktuellen Pulse-Ansicht.",
+    "agenda_items": "Tagesordnungspunkte je Protokoll; ein unterbrochener und wieder aufgerufener hat eine Zeile je Abschnitt. Sie bilden die Themen-Grenze der aktuellen Pulse-Ansicht.",
     "proceedings": "DIP-Vorgänge, die mit Tagesordnungspunkten oder namentlichen Abstimmungen verbunden werden, und jede Gesetzgebung, zu der DIP in einer erfassten Sitzung eine Position führt; abstract ist die DIP-Zusammenfassung als Klartext (HTML entfernt, Leerraum normalisiert).",
     "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API. Unter welchen Tagesordnungspunkten eine Position beraten wurde, steht in agenda_item_positions; zu Gesetzesvorhaben (proceeding_type Gesetzgebung) stehen hier auch Positionen ohne zugeordneten Tagesordnungspunkt.",
     "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
@@ -205,13 +213,6 @@ DATABASE_TABLE_DESCRIPTIONS = {
 # ---------------------------------------------------------------------------
 
 
-# Turn "21/84" into "21-84" so it can be used inside a file name.
-def slugify_document_number(document_number: str) -> str:
-    value = document_number.strip().replace("/", "-")
-    value = re.sub(r"[^a-zA-Z0-9_.-]+", "-", value)
-    return value.strip("-").lower()
-
-
 # Defensive string coercion: DIP sometimes yields None or padded values, and
 # document numbers are used as dict keys all over this file.
 def normalized_document_number(document_number: Any) -> str:
@@ -228,16 +229,6 @@ def protocol_sort_key(protocol: dict[str, Any]) -> tuple[str, str]:
 # write_report_files) rather than a bare protocol record.
 def entry_sort_key(entry: dict[str, Any]) -> tuple[str, str]:
     return protocol_sort_key((entry.get("report") or {}).get("protocol") or {})
-
-
-# Order Wahlperiode buckets numerically, newest first. The bucket keys are
-# strings, so a plain sort puts "9" above "21". The non-numeric fallback bucket
-# ("unbekannt", used when a document number names no Wahlperiode) sorts after
-# every real period.
-def period_sort_key(period: str) -> tuple[int, int, str]:
-    if period.isdigit():
-        return (0, -int(period), "")
-    return (1, 0, period)
 
 
 # The official XML protocol URL. Its presence decides whether a sitting can get
@@ -433,11 +424,30 @@ def _catalog_list(client: dip.ApiClient, params: dict[str, Any]) -> list[dict[st
     return protocols
 
 
-def catalog_payload(protocols: list[dict[str, Any]], *, full_fetched_at: str | None) -> dict[str, Any]:
+def catalog_payload(
+    protocols: list[dict[str, Any]], *, full_fetched_at: str | None, fetched_at: str | None = None
+) -> dict[str, Any]:
     """The cached catalog file. ``full_fetched_at`` is the last time the whole
-    catalog was fetched; a run that merged cached Wahlperioden keeps it."""
-    now = dip.utc_now()
-    return {"authoritative": True, "fetched_at": now, "full_fetched_at": full_fetched_at or now, "protocols": protocols}
+    catalog was fetched; a run that merged cached Wahlperioden keeps it.
+    ``fetched_at`` is when DIP answered this run, by default now: a build that
+    writes the file at its end hands over the time its store carries."""
+    fetched_at = fetched_at or dip.utc_now()
+    return {"authoritative": True, "fetched_at": fetched_at, "full_fetched_at": full_fetched_at or fetched_at,
+            "protocols": protocols}
+
+
+def write_sitting_catalog(
+    output_dir: Path, protocols: list[dict[str, Any]], *, full_fetched_at: str | None, fetched_at: str | None
+) -> None:
+    """Cache DIP's whole list, newest Sitzung first. load_cached_protocols() reads
+    it back for an --offline render, and completeness is judged against it. Only a
+    build that fetched the whole list calls this, right after its store is swapped
+    in: the store holds the same list, and an older file would come back with the
+    next --offline --repersist. An offline render holds the cache plus protocols
+    taken from Dossiers, which would make a partial list look authoritative."""
+    payload = catalog_payload(
+        sorted(protocols, key=protocol_sort_key, reverse=True), full_fetched_at=full_fetched_at, fetched_at=fetched_at)
+    dip.write_text_atomic(output_dir / "data" / facts.CATALOG_FILENAME, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
 
 
 def fetch_catalog(
@@ -543,13 +553,6 @@ BACKFILL_SLEEP_SECONDS = 2.0
 # new votes. A smaller budget never marks a sitting structural for good:
 # _structural_gap retries it once the budget is larger than the one used.
 BACKFILL_VOTE_SCAN_PAGES = 200
-
-
-# v1 coverage starts with the first Wahlperiode that has structured
-# Plenarprotokoll XML (PRODUCT.md, "v1 coverage"). Only the backfill selection
-# judges from it (D3): the facts periods keep judging from the earliest stored
-# sitting, so a build's completeness does not depend on how it was invoked.
-V1_FIRST_WAHLPERIODE = 18
 
 
 def wahlperiode_of(protocol: dict[str, Any]) -> int | None:
@@ -837,18 +840,6 @@ def backfill_scope_lines(
 
 COVERAGE_EXCLUSIONS_FILENAME = "coverage-exclusions.json"
 
-#: Why a sitting stays out whole (gate step 4, ADR 0005), with the German text
-#: DATA.md and the Daten page give. Under the bar only a source defect or a
-#: defect that cannot be narrowed to single Reden keeps a sitting out for good;
-#: the two awaiting codes name sittings on their way back.
-EXCLUSION_REASONS: dict[str, str] = {
-    "source_defect": "Fehler der Quelle, der die ganze Sitzung betrifft",
-    "not_narrowable": "Ein Fehler, der sich nicht auf einzelne Reden eingrenzen lässt",
-    "awaiting_rule": "Wartet auf eine vom Eigentümer bestätigte Parserregel",
-    "awaiting_acquisition": "Wartet auf den Abruf ihrer DIP-Daten (Abstimmungen, Tagesordnungspunkte, Verknüpfungen)",
-}
-
-
 #: The codes that may keep a sitting out of a published release (ADR 0005,
 #: "Coverage and the bar"). An allow-list, so a code added later is refused by
 #: the release until someone adds it here on purpose.
@@ -877,7 +868,8 @@ def load_coverage_exclusions(output_dir: Path) -> list[dict[str, Any]]:
     CoverageExclusionsError for a record that is not ``{"exclusions": [...]}``
     with a ``document_number``, a ``reason`` from ``EXCLUSION_REASONS`` and a
     nonblank ``reason_detail`` on every entry (gate step 4: a bare "excluded"
-    says nothing about why a sitting is missing)."""
+    says nothing about why a sitting is missing), or that lists a sitting twice,
+    however it is spelled. The numbers come back normalised."""
     path = output_dir / "data" / COVERAGE_EXCLUSIONS_FILENAME
     shape = ('it must read {"exclusions": [{"document_number": "21/7", "reason": "<code>", "reason_detail": "<why>", ...}, ...]} '
              f"with reason one of {', '.join(EXCLUSION_REASONS)} (docs/adr/0005-withhold-refused-reden.md)")
@@ -891,17 +883,21 @@ def load_coverage_exclusions(output_dir: Path) -> list[dict[str, Any]]:
     entries = payload.get("exclusions") if isinstance(payload, dict) else None
     if not isinstance(entries, list):
         raise CoverageExclusionsError(f"{path} has no exclusions list; {shape}")
+    seen: set[str] = set()
     for position, entry in enumerate(entries, 1):
         number = entry.get("document_number") if isinstance(entry, dict) else None
         if not isinstance(number, str) or not number.strip():
             raise CoverageExclusionsError(f"{path}: exclusion {position} has no document_number; {shape}")
+        if normalized_document_number(number) in seen:
+            raise CoverageExclusionsError(f"{path} lists sitting {normalized_document_number(number)} twice")
+        seen.add(normalized_document_number(number))
         reason = entry.get("reason")
         if not isinstance(reason, str) or reason not in EXCLUSION_REASONS:
             raise CoverageExclusionsError(f"{path}: exclusion {number} has reason {entry.get('reason')!r}; {shape}")
         detail = entry.get("reason_detail")
         if not isinstance(detail, str) or not detail.strip():
             raise CoverageExclusionsError(f"{path}: exclusion {number} has no reason_detail; {shape}")
-    return entries
+    return [{**entry, "document_number": normalized_document_number(entry["document_number"])} for entry in entries]
 
 
 def recorded_exclusions(output_dir: Path) -> set[str]:
@@ -909,11 +905,15 @@ def recorded_exclusions(output_dir: Path) -> set[str]:
     return {normalized_document_number(entry.get("document_number")) for entry in load_coverage_exclusions(output_dir)}
 
 
-def without_recorded_exclusions(output_dir: Path, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def without_recorded_exclusions(
+    output_dir: Path, entries: list[dict[str, Any]], record: Collection[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
     """The cached entries minus the sittings the exclusion record lists (D2). An
     offline run passes no list, and a report cached before its sitting was
-    listed is still on disk; the record keeps it out of the store."""
-    recorded = recorded_exclusions(output_dir)
+    listed is still on disk; the record keeps it out of the store. A caller that
+    also stores the record passes what it read as ``record``."""
+    recorded = {normalized_document_number(entry["document_number"])
+                for entry in (load_coverage_exclusions(output_dir) if record is None else record)}
     return [
         entry for entry in entries
         if normalized_document_number((entry["report"].get("protocol") or {}).get("dokumentnummer")) not in recorded
@@ -942,16 +942,24 @@ def store_coverage_gap(
 ) -> str | None:
     """None when ``entries`` (the cached reports minus the ``excluded`` document
     numbers, the recorded exclusions) and the store's ``protocols`` name the same
-    sittings; otherwise the refusal, naming up to ``limit`` sittings per case and
+    sittings with the same dates (index.html takes its week from the store, puls.html
+    from the reports); otherwise the refusal, naming up to ``limit`` sittings per case and
     the repair. A stored sitting that is excluded is its own case: the record was
     edited by hand (an online run writes it only after its rebuild), and a
     repersist drops the sitting."""
     reported: dict[str, str] = {}
+    dates: dict[str, str | None] = {}
     for entry in entries:
         protocol = entry["report"].get("protocol") or {}
         protocol_id = pulse_store.clean(protocol.get("id")) or ""
         reported[protocol_id] = normalized_document_number(protocol.get("dokumentnummer")) or protocol_id
-    stored = {protocol_id: document_number for protocol_id, document_number in store.execute("SELECT id, document_number FROM protocols")}
+        dates[protocol_id] = pulse_store.clean(protocol.get("datum"))
+    stored: dict[str, str] = {}
+    redated = []
+    for protocol_id, document_number, day in store.execute("SELECT id, document_number, date FROM protocols"):
+        stored[protocol_id] = document_number
+        if protocol_id in dates and dates[protocol_id] != day:
+            redated.append(document_number)
 
     def named(labels: list[str]) -> str:
         shown = ", ".join(sorted(labels)[:limit])
@@ -962,8 +970,6 @@ def store_coverage_gap(
     extra = [stored[key] for key in stored.keys() - reported.keys()]
     still_stored = [number for number in extra if normalized_document_number(number) in excluded_numbers]
     not_reported = [number for number in extra if normalized_document_number(number) not in excluded_numbers]
-    if not not_stored and not extra:
-        return None
     parts = []
     if not_stored:
         parts.append(
@@ -983,18 +989,53 @@ def store_coverage_gap(
             f"{len(still_stored)} sitting(s) recorded as excluded are still in the store ({named(still_stored)}). "
             "Fix: run --offline --repersist, which drops them from the store."
         )
-    return "the store and the cached reports cover different sittings. " + " ".join(parts)
+    covered = "the store and the cached reports cover different sittings. " if parts else ""
+    if redated:
+        parts.append(
+            f"{len(redated)} sitting(s) have another date in the store than in their cached report ({named(redated)}). "
+            "Fix: run --offline --repersist to rebuild the store from the cached reports."
+        )
+    return covered + " ".join(parts) if parts else None
 
 
-def update_coverage_exclusions(
-    output_dir: Path, excluded: list[dict[str, Any]], stored: list[dict[str, Any]], *, included: set[str] = frozenset(),
+def exclusion_rows(entries: Collection[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The exclusion record as the store holds it: a clean number, the date (None
+    without a usable one), reason code and detail, in sitting order. Raises
+    CoverageExclusionsError for a sitting listed twice, however it is spelled."""
+    rows: dict[str, dict[str, Any]] = {}
+    for entry in entries:
+        number = normalized_document_number(entry.get("document_number"))
+        if number in rows:
+            raise CoverageExclusionsError(f"{COVERAGE_EXCLUSIONS_FILENAME} lists sitting {number} twice")
+        rows[number] = {"document_number": number, "date": _exclusion_day(entry.get("date")),
+                        "reason": str(entry.get("reason") or ""), "reason_detail": str(entry.get("reason_detail") or "")}
+    return sorted(rows.values(), key=lambda row: document_sort_key(row["document_number"]))
+
+
+def exclusion_record_gap(store: sqlite3.Connection, entries: Collection[dict[str, Any]]) -> str | None:
+    """None when the store holds the exclusion record as the file has it now;
+    otherwise the refusal. The pages and the export read the store's copy."""
+    return exclusion_rows_gap(exclusion_rows(entries), site_store.coverage_exclusions(store))
+
+
+def exclusion_rows_gap(recorded: list[dict[str, Any]], stored: list[dict[str, Any]]) -> str | None:
+    """What ``exclusion_record_gap`` says, for rows of ``exclusion_rows``."""
+    if recorded == stored:
+        return None
+    changed = sorted({row["document_number"] for row in [*recorded, *stored] if row not in recorded or row not in stored},
+                     key=document_sort_key)
+    return (f"{COVERAGE_EXCLUSIONS_FILENAME} was changed since the store was built ({', '.join(changed)}). "
+            "Fix: run --offline --repersist, which takes the record into the store.")
+
+
+def planned_coverage_exclusions(
+    recorded: list[dict[str, Any]], excluded: list[dict[str, Any]], stored: list[dict[str, Any]], *, included: set[str] = frozenset(),
     reason: str | None = None, reason_detail: str | None = None,
-) -> None:
-    """Record each sitting this run excluded (D2) and drop a sitting the run
-    took back with --include-document-number or the store now holds. Untouched
-    when none of that happened, so a build without exclusions writes no file."""
-    entries = {entry["document_number"]: entry for entry in load_coverage_exclusions(output_dir)}
-    before = dict(entries)
+) -> list[dict[str, Any]]:
+    """The exclusion record ``recorded`` after this run: each sitting the run excluded (D2) is
+    in it, and a sitting the run took back with --include-document-number or the
+    store now holds is out of it."""
+    entries = {entry["document_number"]: entry for entry in recorded}
     for number in included:
         entries.pop(number, None)
     for entry in stored:
@@ -1013,13 +1054,39 @@ def update_coverage_exclusions(
                 "reason_detail": reason_detail.strip(),
                 "recorded_at": dip.utc_now(),
             }
-    if entries == before:
-        return
-    path = output_dir / "data" / COVERAGE_EXCLUSIONS_FILENAME
-    # A hand-written entry may lack its date.
-    ordered = sorted(entries.values(), key=lambda entry: (str(entry.get("date") or ""), entry["document_number"]))
-    dip.write_text_atomic(path, json.dumps({"exclusions": ordered}, ensure_ascii=False, indent=2) + "\n")
+    return _in_record_order(entries.values())
 
+
+def write_coverage_exclusions(
+    output_dir: Path, planned: list[dict[str, Any]], *, recorded: list[dict[str, Any]],
+) -> str | None:
+    """Write what the run changed in the exclusion record: ``planned`` against
+    ``recorded``, the record as the run read it at its start. An edit saved since
+    then is kept, and the return value then says that the store lacks it; only an
+    entry the run took back goes, edited or not. A record that can no longer be
+    read is left as it is, and the return value names what to put right in it.
+    Otherwise None. No change writes no file."""
+    before, after = ({entry["document_number"]: entry for entry in entries} for entries in (recorded, planned))
+    try:
+        held = load_coverage_exclusions(output_dir)
+    except CoverageExclusionsError as exc:
+        # Without these the repersist would undo what the run did.
+        missing = [f"add {json.dumps(entry, ensure_ascii=False)}" for number, entry in after.items() if number not in before]
+        missing += [f"take {number} out" for number in before if number not in after]
+        return (f"{exc}. It was changed during this run and is left as it is. "
+                f"Fix: {', '.join(['correct the record', *missing])}, then run --offline --repersist.")
+    entries = {entry["document_number"]: entry for entry in held if entry["document_number"] in after or entry["document_number"] not in before}
+    entries.update({number: entry for number, entry in after.items() if number not in before and number not in entries})
+    ordered = _in_record_order(entries.values())
+    if ordered != _in_record_order(held):
+        path = output_dir / "data" / COVERAGE_EXCLUSIONS_FILENAME
+        dip.write_text_atomic(path, json.dumps({"exclusions": ordered}, ensure_ascii=False, indent=2) + "\n")
+    return exclusion_rows_gap(exclusion_rows(ordered), exclusion_rows(planned))
+
+
+def _in_record_order(entries: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Oldest first. A hand-written entry may lack its date."""
+    return sorted(entries, key=lambda entry: (str(entry.get("date") or ""), entry["document_number"]))
 
 def acquisition_summary_lines(
     protocols: list[dict[str, Any]], *, dip_stopped: str | None = None
@@ -1477,7 +1544,7 @@ def report_paths(output_dir: Path, document_number: str) -> tuple[Path, Path, st
 
 
 # Persist one dossier: the JSON report plus its HTML page. The page itself is
-# rendered by the sibling module render_html; mp_lookup lets speaker
+# rendered by render/pages/dossier.py; mp_lookup lets speaker
 # names in it link to the Abgeordnete profile pages.
 def write_report_files(
     report: dict[str, Any],
@@ -1493,7 +1560,7 @@ def write_report_files(
     protocol = report.get("protocol") or {}
     document_number = normalized_document_number(protocol.get("dokumentnummer"))
     report_path, page_path, slug = report_paths(output_dir, document_number)
-    rendered = pulse_html.render_html(
+    rendered = dossier_page.page(
         report, features=features, mp_lookup=mp_lookup,
         include_dev_view=include_dev_view, database_page_href=database_page_href,
         vorgang_cache=vorgang_cache,
@@ -2015,7 +2082,7 @@ def _entry_label(entry: dict[str, Any]) -> str:
 # rebuild that fails part-way must leave it byte for byte as it was, even when
 # it was written by an older schema.
 def rebuild_database_from_entries(database_path, entries, *, preserve_roster=True, keep_if_unchanged=False, catalog=None, roster_ingest=None,
-                                  today=None, upgrade=False, vorgang_cache=None, excluded_document_numbers=(),
+                                  today=None, upgrade=False, vorgang_cache=None, exclusions=(),
                                   without_stammdaten=False, dip_bulk_dir: Path | None = None,
                                   stamp: StoreStamp | None = None) -> Rebuilt:
     """Stage a fresh build store from ``entries`` and swap it over ``database_path``.
@@ -2030,8 +2097,9 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
     registry is re-minted only on that explicit step. Returns a ``Rebuilt``. Any registry, SQLite,
     OS or facts failure, and missing cached evidence for a stored protocol, raise
     DatabaseRebuildError with the previous store untouched. A stored protocol
-    whose document number is in ``excluded_document_numbers`` (the reviewed
-    exclusions, D2) is not missing evidence: it leaves the store.
+    that ``exclusions`` (the entries of the exclusion record, D2) names is not
+    missing evidence: it leaves the store. ``catalog`` and ``exclusions`` go into
+    the store for the pages and the export (A4 slice 2).
 
     The cached MdB-Stammdaten are read once, for the refiling, the seat counts
     and the Stand alike. With no file cached, a store built with one is not
@@ -2055,7 +2123,7 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
             rebuilt = _rebuild_database_from_entries(database_path, entries,
                 preserve_roster=preserve_roster, keep_if_unchanged=keep_if_unchanged,
                 catalog=catalog, roster_ingest=roster_ingest, today=today, upgrade=upgrade,
-                vorgang_cache=vorgang_cache, excluded_document_numbers=excluded_document_numbers,
+                vorgang_cache=vorgang_cache, exclusions=exclusions,
                 without_stammdaten=without_stammdaten, dip_bulk_dir=dip_bulk_dir)
             if stamp is not None:
                 stamp.renew()
@@ -2232,12 +2300,16 @@ def _rebuild_database_from_entries(
     today: date | None = None,
     upgrade: bool = False,
     vorgang_cache: dict[str, Any] | None = None,
-    excluded_document_numbers: Collection[str] = (),
+    exclusions: Collection[dict[str, Any]] = (),
     without_stammdaten: bool = False,
     dip_bulk_dir: Path | None = None,
 ) -> Rebuilt:
     """Body of rebuild_database_from_entries (see its docstring); the caller holds the writer lock."""
-    excluded = {normalized_document_number(number) for number in excluded_document_numbers}
+    try:
+        excluded_rows = exclusion_rows(exclusions)
+    except CoverageExclusionsError as exc:
+        raise DatabaseRebuildError(str(exc)) from exc
+    excluded = {row["document_number"] for row in excluded_rows}
     built_with = None
     if database_path.exists():
         try:
@@ -2401,6 +2473,12 @@ def _rebuild_database_from_entries(
             except RuntimeError as exc:  # the roster API failed (dip.DipError): nothing may be swapped in
                 raise DatabaseRebuildError(f"The Abgeordnetenkader could not be fetched: {exc}") from exc
         rebuild_seat_counts(store, cached)
+        if catalog is not None and catalog.authoritative:
+            try:
+                pulse_store.persist_sitting_catalog(store, catalog.records, catalog.fetched_at)
+            except ValueError as exc:
+                raise DatabaseRebuildError(str(exc)) from exc
+        pulse_store.persist_coverage_exclusions(store, excluded_rows)
         try:
             pulse_store.require_current_speech_rules(store)
         except RuntimeError as exc:
@@ -2828,7 +2906,7 @@ def validate_cached_kinds(entries: list[dict[str, Any]]) -> None:
                  for c in item.get("xml_contributions") or []]
         kinds += [m.get("kind") for m in (report.get("validation_summary") or {}).get("contribution_dip_mismatches") or []]
         # The Dossier prints every erased Beitrag under „Auf Verlangen entfernt“
-        # (render_html.render_withheld_contributions), sorted by sequence and
+        # (dossier.render_withheld_contributions), sorted by sequence and
         # anchored by rede_id: refuse a row it would fail on, or that was not erased.
         for item in [report, *(report.get("agenda_items") or [])]:
             for row in item.get("xml_withheld_contributions") or []:
@@ -3391,8 +3469,10 @@ def repersist_cached_reports(
     process replaced it since ``stamp``. A caller that has read something for this
     replay already (``protocols``, ``vorgang_cache``) passes the stamp it took before."""
     stamp = stamp or StoreStamp(database_path, output_dir)
-    recorded = recorded_exclusions(output_dir)
-    cached = without_recorded_exclusions(output_dir, load_existing_detail_entries(output_dir, protocols, strict=True))
+    # Read once: an edit saved while the XML is re-read must not reach the store
+    # beside the report it excludes. The next repersist takes it in.
+    exclusions = load_coverage_exclusions(output_dir)
+    cached = without_recorded_exclusions(output_dir, load_existing_detail_entries(output_dir, protocols, strict=True), exclusions)
     reparse_cached_xml(output_dir, cached)
     require_parsed_reports(cached)
     entries = merge_detail_entries(protocols, cached, [])
@@ -3400,7 +3480,7 @@ def repersist_cached_reports(
     rebuilt = rebuild_database_from_entries(
         database_path, entries, preserve_roster=preserve_roster, keep_if_unchanged=True,
         catalog=facts.load_sitting_catalog(output_dir / "data" / facts.CATALOG_FILENAME),
-        today=today, upgrade=True, vorgang_cache=vorgang_cache, excluded_document_numbers=recorded,
+        today=today, upgrade=True, vorgang_cache=vorgang_cache, exclusions=exclusions,
         roster_ingest=roster_ingest, without_stammdaten=without_stammdaten,
         dip_bulk_dir=output_dir / "data" / dip_cache.BULK_DIRNAME, stamp=stamp,
     )
@@ -4178,7 +4258,7 @@ OVERVIEW_TABLES = frozenset({"person_overview", "speech_overview", "vote_member_
 _TABLE_SOURCE_DERIVED = (
     set(registry.REGISTRY_TABLES)
     | {
-        "mp_canonical", "sitting_coverage", *OVERVIEW_TABLES, "datenstand", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
+        "mp_canonical", "sitting_coverage", *OVERVIEW_TABLES, "datenstand", "coverage_exclusions", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
         "vote_proceedings", "vote_passages",
         # The project's own review of vote links (scripts/reviewed_vote_links.json).
         "vote_link_reviews",
@@ -4285,7 +4365,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 44
+EXPORT_FORMAT = 45
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -5220,10 +5300,7 @@ def _inputs_hash(
     tag: str,
     license_text: str,
     issues_url: str | None = None,
-    catalog_count: int = 0,
-    dossier_count: int = 0,
     readiness: dict[str, str] | None = None,
-    excluded_sittings: list[dict[str, Any]] | tuple[dict[str, Any], ...] = (),
     commit: str | None = None,
     codebook_sha256: dict[str, str] | None = None,
 ) -> str:
@@ -5242,9 +5319,6 @@ def _inputs_hash(
         "exporter_sha256": EXPORTER_SHA256,
         "codebook_sha256": codebook_sha256,
         "issues_url": issues_url,
-        "catalog_count": catalog_count,
-        "dossier_count": dossier_count,
-        "excluded": _excluded_coverage(excluded_sittings),
         "readiness": {
             feature_id: (readiness or {}).get(feature_id, "unavailable") for feature_id in ("votes", "aw-profiles", "mp-roster")
         },
@@ -5592,14 +5666,6 @@ def _write_recipe_csv(path: Path, columns: list[str], rows: list[dict[str, Any]]
     return sum(_surrogate_count(cell) for row in cells for cell in row)
 
 
-# Wahlperiode from the protocol number, the rule facts.wahlperiode applies.
-def _protocol_wahlperiode(document_number: Any) -> str:
-    try:
-        return str(facts.wahlperiode(document_number))
-    except facts.FactsError:
-        return "unbekannt"
-
-
 # Per Wahlperiode: sittings, date range and the COVERAGE_COUNT_TABLES counts,
 # numbered periods first and unbekannt last.
 def _snapshot_coverage(conn: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -5608,7 +5674,7 @@ def _snapshot_coverage(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     for document_number, sittings, date_from, date_to in conn.execute(
         "SELECT document_number, COUNT(*), MIN(NULLIF(date, '')), MAX(NULLIF(date, '')) FROM protocols GROUP BY document_number"
     ):
-        wp = _protocol_wahlperiode(document_number)
+        wp = protocol_wahlperiode(document_number)
         row = coverage.setdefault(wp, {"wp": wp, "sittings": 0, "date_from": None, "date_to": None})
         row["sittings"] += sittings
         if date_from is not None and (row["date_from"] is None or date_from < row["date_from"]):
@@ -5617,7 +5683,7 @@ def _snapshot_coverage(conn: sqlite3.Connection) -> list[dict[str, Any]]:
             row["date_to"] = date_to
     for name in COVERAGE_COUNT_TABLES:
         for document_number, n in conn.execute(f"SELECT p.document_number, COUNT(*) FROM {_COVERAGE_SOURCES[name]} GROUP BY 1"):
-            wp = _protocol_wahlperiode(document_number)
+            wp = protocol_wahlperiode(document_number)
             row = coverage.setdefault(wp, {"wp": wp, "sittings": 0, "date_from": None, "date_to": None})
             row[name] = row.get(name, 0) + n
     return [
@@ -5641,30 +5707,14 @@ def _exclusion_day(value: Any) -> str | None:
         return None
 
 
-def _excluded_coverage(entries: Collection[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The exclusion record as the manifest carries it: number, date (None
-    without a usable one), reason code and detail, in sitting order."""
-    rows = [
-        {"document_number": normalized_document_number(entry.get("document_number")) or str(entry.get("document_number")),
-         "date": _exclusion_day(entry.get("date")),
-         "reason": str(entry.get("reason") or ""), "reason_detail": str(entry.get("reason_detail") or "")}
-        for entry in entries
-    ]
-    return sorted(rows, key=lambda row: _document_number_order(row["document_number"]))
-
-
 def _write_sitting_coverage(conn: sqlite3.Connection, sittings: list[dict[str, Any]], excluded: list[dict[str, Any]]) -> None:
     """Create ``sitting_coverage`` on the distribution copy: one row per stored
     sitting (``_withheld_coverage``'s ``sittings``) and one per excluded sitting
-    (``_excluded_coverage``), whose word counts are unknown and so NULL."""
+    (``site_store.coverage_exclusions``), whose word counts are unknown and so NULL."""
     stored = {row["document_number"] for row in sittings}
-    listed: set[str] = set()
     for number in (row["document_number"] for row in excluded):
         if number in stored:
             raise RuntimeError(f"export: {COVERAGE_EXCLUSIONS_FILENAME} lists sitting {number}, which the store holds")
-        if number in listed:
-            raise RuntimeError(f"export: {COVERAGE_EXCLUSIONS_FILENAME} lists sitting {number} twice")
-        listed.add(number)
     conn.execute(
         "CREATE TABLE sitting_coverage (document_number TEXT PRIMARY KEY NOT NULL, protocol_id TEXT REFERENCES protocols(id), date TEXT, "
         "words_stored INTEGER, words_withheld INTEGER, excluded INTEGER NOT NULL CHECK (excluded IN (0, 1)))"
@@ -5901,7 +5951,7 @@ def _cut_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
         key=lambda row: _document_number_order(row["document_number"]))
     by_wp: dict[str, dict[str, Any]] = {}
     for row in by_sitting:
-        wp = _protocol_wahlperiode(row["document_number"])
+        wp = protocol_wahlperiode(row["document_number"])
         cell = by_wp.setdefault(wp, {"wp": wp, "sittings": 0, "unindexed": 0, "reden": 0, "zu_protokoll": 0,
                                      "unplaced_reden": 0})
         cell["sittings"] += 1
@@ -6017,8 +6067,13 @@ def _codebook_header(manifest: dict[str, Any]) -> list[str]:
 
 
 def _codebook_coverage(coverage: dict[str, Any]) -> list[str]:
+    known = coverage["catalog_count"] is not None
+    expected = (
+        "Wie viele Sitzungen DIP je Wahlperiode nennt, führt die Tabelle `sittings`; Erwerbsvollständigkeit je Wahlperiode: **unbekannt**."
+        if known else "Erwartete Sitzungszahlen und Erwerbsvollständigkeit je Wahlperiode: **unbekannt**."
+    )
     lines = ["", "## Gespeicherte Abdeckung je Wahlperiode", "",
-             "Beobachtungen aus genau dieser SQLite-Datei; keine Erwerbs- oder Vollständigkeitsbescheinigung. Wahlperiode aus der Protokollnummer, nicht aus dem Datum. Nicht zuordenbare Datensätze stehen unter unbekannt. Erwartete Sitzungszahlen und Erwerbsvollständigkeit je Wahlperiode: **unbekannt**. Fehlende Stimmen beweisen keine abstimmungsfreie Sitzung.", ""]
+             f"Beobachtungen aus genau dieser SQLite-Datei; keine Erwerbs- oder Vollständigkeitsbescheinigung. Wahlperiode aus der Protokollnummer, nicht aus dem Datum. Nicht zuordenbare Datensätze stehen unter unbekannt. {expected} Fehlende Stimmen beweisen keine abstimmungsfreie Sitzung.", ""]
     if coverage["wahlperioden"]:
         lines += ["| WP | Sitzungen | Von | Bis | TOPs | Reden | Weitere Beiträge | Abstimmungen | Stimmen |",
                   "| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |"]
@@ -6027,7 +6082,7 @@ def _codebook_coverage(coverage: dict[str, Any]) -> list[str]:
     else:
         lines.append("Leerer Datenbestand: keine gespeicherten Sitzungen oder zuordenbaren Datensätze.")
     bausteine = "; ".join(f"{BAUSTEINE_LABELS[key]} {value}" for key, value in coverage["bausteine"].items()) or "keine"
-    lines += ["", f"Separater Build-Kontext (nicht WP-Abdeckung): Katalog {coverage['catalog_count']}, Dossiers {coverage['dossier_count']}; Bausteine: {_md_cell(bausteine)}.",
+    lines += ["", f"Separater Build-Kontext (nicht WP-Abdeckung): Katalog {coverage['catalog_count'] if known else 'unbekannt'}, Dossiers {coverage['dossier_count']}; Bausteine: {_md_cell(bausteine)}.",
               f"In diesem Snapshot nachgewiesen: {coverage['synthetic_rede_ids']} synthetische Rede-IDs; {coverage['conflicting_votes']} Person/Abstimmung-Paare mit widersprüchlichen Stimmen."]
     return lines + _codebook_withheld(coverage)
 
@@ -6372,17 +6427,12 @@ def export_distribution_data(
     recipes: tuple[dict[str, Any], ...] = RECIPES,
     mp_lookup: dict[str, str] | None = None,
     readiness: dict[str, str] | None = None,
-    catalog_count: int = 0,
-    dossier_count: int = 0,
     tag: str = "local",
     license_text: str = "",
     issues_url: str | None = None,
     commit: str | None = None,
     force: bool = False,
-    excluded_sittings: list[dict[str, Any]] | tuple[dict[str, Any], ...] = (),
 ) -> dict[str, Any]:
-    """``excluded_sittings``: the entries of coverage-exclusions.json (number,
-    reason, detail), counted as nicht erfasst (ausgeschlossen)."""
     if sqlite3.sqlite_version_info < (3, 35, 0):
         raise DataExportUnavailable(
             f"data export needs SQLite 3.35+ (found {sqlite3.sqlite_version}); "
@@ -6440,10 +6490,7 @@ def export_distribution_data(
             tag=tag,
             license_text=license_text,
             issues_url=issues_url,
-            catalog_count=catalog_count,
-            dossier_count=dossier_count,
             readiness=readiness,
-            excluded_sittings=excluded_sittings,
             commit=commit,
             codebook_sha256=codebook.sha256,
         )
@@ -6471,9 +6518,6 @@ def export_distribution_data(
                 recipes=recipes,
                 has_page_ids=has_page_ids,
                 readiness=readiness,
-                catalog_count=catalog_count,
-                dossier_count=dossier_count,
-                excluded_sittings=excluded_sittings,
                 tag=tag,
                 license_text=license_text,
                 issues_url=issues_url,
@@ -6538,9 +6582,6 @@ def _run_export(
     recipes: tuple[dict[str, Any], ...],
     has_page_ids: set[str],
     readiness: dict[str, str],
-    catalog_count: int,
-    dossier_count: int,
-    excluded_sittings: list[dict[str, Any]] | tuple[dict[str, Any], ...],
     tag: str,
     license_text: str,
     issues_url: str | None,
@@ -6622,7 +6663,8 @@ def _run_export(
         _write_accented_names(dist_conn)
         # Counted once, for this table and for the manifest.
         withheld_coverage = _withheld_coverage(dist_conn)
-        excluded_coverage = _excluded_coverage(excluded_sittings)
+        excluded_coverage = site_store.coverage_exclusions(dist_conn)
+        catalog_count = site_store.listed_protocols(dist_conn)
         _write_sitting_coverage(dist_conn, withheld_coverage.pop("sittings"), excluded_coverage)
         _write_person_overview(dist_conn)
         _write_speech_overview(dist_conn)
@@ -6875,7 +6917,7 @@ def _run_export(
         "recipes": recipe_rows,
         "coverage": {
             "catalog_count": catalog_count,
-            "dossier_count": dossier_count,
+            "dossier_count": protocols_count,
             "bausteine": {
                 feature_id: coverage_labels.get(readiness.get(feature_id, "unavailable"), "nicht erfasst")
                 for feature_id in ("votes", "aw-profiles", "mp-roster")
@@ -7073,6 +7115,9 @@ def render_daten_datenstand(manifest: dict[str, Any]) -> str:
     coverage_line = (
         f"{pulse_html.format_int(coverage['dossier_count'])} von {pulse_html.format_int(coverage['catalog_count'])} "
         "Protokollen im Katalog als Dossier erfasst"
+    ) if coverage["catalog_count"] is not None else (
+        f"{pulse_html.format_int(coverage['dossier_count'])} als Dossier erfasst. "
+        "Wie viele Protokolle DIP führt, ist für diesen Stand nicht bekannt"
     )
     excluded = coverage.get("excluded") or []
     if excluded:
@@ -7745,219 +7790,6 @@ def render_database_unavailable_page(features: Selection, *, reason: str | None 
 
 
 # ---------------------------------------------------------------------------
-# PAGE: index.html - direct routes to the latest available sitting and week
-# ---------------------------------------------------------------------------
-
-
-def render_landing_page(
-    entries: list[dict[str, Any]],
-    *,
-    database_page_href: str | None = None,
-    data_stand: str | None = None,
-    downloads: bool = False,
-    features: Selection | None = None,
-    today: date | datetime | None = None,
-    week: tuple[int, int] | None = None,
-    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
-) -> str:
-    """Homepage periods use the same generated entries and selection as puls.html."""
-    features = features or publication_selection()
-    today = resolve_today(today)
-    selected_week, weeks = select_pulse_week(entries, week)
-    esc = pulse_html.esc
-    recovery = '<a class="home-action" href="overview.html">Sitzungen ansehen &rarr;</a>'
-    if entries:
-        latest = max(entries, key=entry_sort_key)
-        protocol = entry_protocol(latest)
-        datum = protocol.get("datum")
-        dated = pulse_html.format_date(datum) if pulse_html.iso_week_key(datum) else ""
-        sitting = f"""
-          <p class="home-meta">Zuletzt verfügbar · Protokoll {esc(sitting_label(latest))}</p>
-          <p>{time_html(datum, dated) if dated else 'Sitzungsdatum nicht verfügbar'}</p>
-          <p>Tagesordnung, Reden und vorliegende Abstimmungen der zuletzt verfügbaren Sitzung.</p>
-          <a class="home-action" href="{esc(dossier_href(latest))}">Sitzungsprotokoll öffnen &rarr;</a>"""
-    else:
-        sitting = f'<p>Noch kein Sitzungsprotokoll verfügbar</p>{recovery}'
-
-    week_heading = "Ausgewählte Woche" if week is not None else "Wochenübersicht"
-    if selected_week is None:
-        weekly = f'<p>Noch keine Woche auswertbar</p>{recovery}'
-    else:
-        week_entries = weeks[selected_week]
-        monday = date.fromisocalendar(*selected_week, 1)
-        sunday = monday + timedelta(days=6)
-        period = " – ".join(time_html(d.isoformat(), pulse_html.format_date(d.isoformat())) for d in (monday, sunday))
-        share = coverage.week(selected_week)
-        running = monday <= today <= sunday
-        count = share.sittings(len(week_entries))
-        if share.complete:
-            count += " bisher erfasst" if running else " erfasst"
-        elif running:
-            count += ", Woche läuft"
-        earlier = [key for key in weeks if key < selected_week]
-        comparison = bool(earlier and pulse_html.week_span(max(earlier), selected_week) <= pulse_html.MAX_WEEK_GAP)
-        description = "Themen und Redeanteile der ausgewählten Woche" if week is not None else "Themen und Redeanteile der zuletzt erfassten Woche"
-        if comparison:
-            description += ", mit Vergleich zur vorherigen erfassten Woche"
-        action = "Wochenübersicht und Vergleich öffnen" if comparison else "Wochenübersicht öffnen"
-        undated = len(entries) - sum(len(bucket) for bucket in weeks.values())
-        missing = f'<p class="home-meta">{pulse_html.format_count(undated, "Sitzung", "Sitzungen")} ohne Datum nicht berücksichtigt</p>' if undated else ""
-        weekly = f"""
-          <p class="home-meta">{esc(pulse_html.week_label(selected_week))} · {esc(count)}</p>
-          <p>{period}</p>
-          <p>{esc(description)}.</p>
-          {missing}
-          <a class="home-action" href="puls.html">{action} &rarr;</a>"""
-
-    areas = [
-        ("Sitzungen", "overview.html", "Sitzungsprotokolle und verfügbare Auswertungen im Archiv."),
-        ("Abstimmungen", "votes/index.html", "Namentliche Abstimmungen, Ergebnisse und einzelne Stimmen."),
-        ("Gesetzesvorhaben", "bills/index.html", "Beratungen im Plenum, Drucksachen und Verfahrensschritte zu einem Vorhaben."),
-        ("Abgeordnete", "abgeordnete/index.html", "Reden und erfasste Abstimmungen einzelner Abgeordneter."),
-    ]
-    rows = "".join(
-        f'<li><h3><a href="{esc(href)}">{esc(title)} &rarr;</a></h3><p>{esc(description)}</p></li>'
-        for title, href, description in areas
-    )
-    data = ""
-    if database_page_href:
-        meta = f'<p class="home-meta">{esc(data_stand)}</p>' if data_stand else ""
-        data = f'<li><h3><a href="{esc(database_page_href)}">Daten</a></h3><p>{"Downloads, " if downloads else ""}Datenstand{"" if downloads else ", Schema"} und {_recipe_count_word()} geprüfte SQL-Abfragen zu Personen, Reden, Vorgängen, Abstimmungen und Ausschüssen.</p>{meta}</li>'
-
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament · Debatten und Entscheidungen im Bundestag</title>
-  {pulse_html.page_head(features)}
-  <style>
-    :root {{
-      --ink:#171a1f; --muted:#606a78; --line:#d9dee6; --paper:#f7f8fa;
-      --panel:#ffffff; --blue:#174ea6; --teal:#0f766e; --blue-soft:#eef5ff;
-    }}
-    * {{ box-sizing:border-box; }}
-    body {{ margin:0; font-family:Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color:var(--ink); background:var(--paper); }}
-    a {{ color:var(--blue); text-decoration:none; }}
-    a:hover {{ text-decoration:underline; }}
-    .shell {{ max-width:1180px; margin:0 auto; padding:22px 22px 48px; }}
-    {pulse_html.global_header_styles()}
-    .home-intro {{ padding:24px 0; }}
-    .home-intro h1 {{ margin:0; max-width:900px; font-size:46px; line-height:1.05; font-weight:820; letter-spacing:-.02em; }}
-    main p {{ margin:12px 0; font-size:16px; line-height:1.55; color:var(--muted); }}
-    .home-periods {{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:30px; }}
-    .home-periods section, .home-section {{ padding:24px 0; border-top:1px solid var(--line); }}
-    main h2 {{ margin:0 0 16px; font-size:26px; font-weight:780; letter-spacing:-.01em; }}
-    .home-action, .home-rows a {{ display:inline-flex; align-items:center; min-height:44px; font-weight:750; }}
-    main .home-meta {{ font-size:12px; }}
-    .home-rows {{ list-style:none; padding:0; margin:0; }}
-    .home-rows li {{ padding:16px 0; border-bottom:1px solid var(--line); }}
-    .home-rows h3 {{ margin:0; font-size:20px; }}
-    .home-rows p {{ margin:0; }}
-    footer {{ margin-top:24px; padding-top:20px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; line-height:1.6; }}
-    @media (max-width:1023px) {{ .home-periods {{ grid-template-columns:1fr; gap:0; }} }}
-    @media (max-width:600px) {{
-      .shell {{ padding:16px 14px 40px; }}
-      .home-intro h1 {{ font-size:34px; }}
-    }}
-  </style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header()}
-    <main>
-      <header class="home-intro">
-        <h1>Debatten und Entscheidungen im Bundestag</h1>
-        <p>Sitzungsprotokolle, Themen der Woche und Abstimmungen aus offiziellen Quellen.</p>
-      </header>
-      <div class="home-periods">
-        <section aria-labelledby="latest-sitting"><h2 id="latest-sitting">Letzte Sitzung</h2>{sitting}</section>
-        <section aria-labelledby="selected-week"><h2 id="selected-week">{week_heading}</h2>{weekly}</section>
-      </div>
-      <section class="home-section" aria-labelledby="other-areas">
-        <h2 id="other-areas">Weitere Bereiche</h2><ul class="home-rows">{rows}</ul>
-      </section>
-      <section class="home-section" aria-labelledby="sources-data">
-        <h2 id="sources-data">Quellen und Daten</h2>
-        <ul class="home-rows"><li><h3><a href="sources.html">Quellen und Methode &rarr;</a></h3>
-        <p>Offizielle Quellen, Verarbeitung und Grenzen der Auswertungen.</p></li>{data}</ul>
-      </section>
-    </main>
-    <footer>Statischer Prototyp · open-parlament. Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung. Datenquellen und Methode sind unter <a href="sources.html">Quellen</a> dokumentiert {pulse_html.render_legal_links(depth=0)}</footer>
-  </div>
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-"""
-
-
-# ---------------------------------------------------------------------------
-# PAGE: puls.html - "Was der Bundestag in KW 24/2026 verhandelt hat"
-#
-# The week radar: one ISO sitting week (the newest dated one, or --week), its
-# agenda items ranked by speech count with the DIP Vorgang titles as names and
-# a receipt on every row, then the Wochenvergleich band against the previous
-# sitting week. Design record:
-# docs/designs/puls-wochenradar.md.
-# ---------------------------------------------------------------------------
-
-
-# How many returning procedures the Wochenvergleich band lists before it stops.
-RETURNING_LIMIT = 5
-
-
-# The comparison uses sums, either for whole weeks or shared weekdays.
-def week_figure(value: float) -> str:
-    return pulse_html.format_int(int(round(value)))
-
-
-# ---------------------------------------------------------------------------
-# The "Wochenvergleich" band under the radar.
-#
-# Five cards, all of them plain aggregates over the dossiers of two sitting
-# weeks: the volume pulse with a 12-week sparkline, the shift in each fraction's
-# share of speaking, the mix of business types, the procedures that came back
-# from an earlier week, and the week's roll-call votes. Every row that names a
-# sitting links to the agenda item it came from, so each number stays one click
-# from its source. Without a comparison week the band still shows the current
-# week's Wochenpuls, Redeanteil and votes, just without deltas or a sparkline.
-# ---------------------------------------------------------------------------
-def render_votes_card(stats: dict[str, Any], newest_href: str) -> str:
-    """The week's roll-call votes, counted by vote id across every sitting.
-
-    Rendered in both band states and gated client-side through
-    id="abstimmungen" stays an external deep-link target.
-    """
-    count = int(stats.get("vote_count") or 0)
-    if count:
-        sentence = (
-            f"{pulse_html.format_count(count, 'namentliche Abstimmung', 'namentliche Abstimmungen')} in "
-            f"{pulse_html.format_count(int(stats.get('vote_top_count') or 0), 'Tagesordnungspunkt', 'Tagesordnungspunkten')}"
-            " dieser Woche"
-        )
-        rows = []
-        for label, page_path, first_index, n in stats.get("vote_sittings") or []:
-            anchor = f"top-{pulse_html.esc(first_index)}" if first_index is not None else "sitting-votes"
-            href = f"protocols/{pulse_html.esc(Path(page_path).name)}#{anchor}"
-            rows.append(
-                f'<li class="vote-row"><a href="{href}">{pulse_html.esc(label)} · '
-                f"{pulse_html.format_count(n, 'Abstimmung', 'Abstimmungen')}</a></li>"
-            )
-        body = f'<p class="week-text">{pulse_html.esc(sentence)}</p><ul class="week-list">{"".join(rows)}</ul>'
-    else:
-        body = (
-            '<p class="week-text">Keine namentlichen Abstimmungen in dieser Woche erfasst.</p>'
-            f'<a class="feature-link" href="{newest_href}">Sitzungsbelege pr&uuml;fen</a>'
-        )
-    return f"""
-        <article class="week-card votes-card" id="abstimmungen">
-          <span class="eyebrow">Erfasst</span>
-          <h3>Namentliche Abstimmungen</h3>
-          {body}
-        </article>"""
-
-
-# ---------------------------------------------------------------------------
 # PAGE: votes/index.html - every roll-call vote across every sitting
 #
 # The rows are read here; render/pages/votes_archive.py draws them, and site.js
@@ -8086,21 +7918,6 @@ def _month_label(date_iso: str | None) -> str:
     return facts.month_display(f"{year}-{month}")
 
 
-def newest_sitting(database_path: Path) -> render_shell.Sitting | None:
-    """The store's newest Sitzung, for a page's Stand line; None without a store
-    or without a dated protocol. Of two on one day, the higher number."""
-    if not database_path.exists():
-        return None
-    conn = facts.open_readonly(database_path)
-    try:
-        dated = conn.execute("SELECT document_number, date FROM protocols WHERE document_number IS NOT NULL AND date IS NOT NULL").fetchall()
-    finally:
-        conn.close()
-    # The day alone: persist takes a date with a time behind it, the Stand line does not.
-    sittings = [render_shell.Sitting(number, day[:10]) for number, day in dated]
-    return max(sittings, key=lambda sitting: (sitting.date, document_sort_key(sitting.number)), default=None)
-
-
 def write_votes_archive_page(output_dir: Path, rows: list[dict[str, Any]], newest: render_shell.Sitting | None) -> dict[str, Any]:
     index_path = output_dir / "votes" / "index.html"
     index_path.parent.mkdir(parents=True, exist_ok=True)
@@ -8108,288 +7925,8 @@ def write_votes_archive_page(output_dir: Path, rows: list[dict[str, Any]], newes
     return {"count": len(rows), "index_path": index_path}
 
 
-def _speakers_note(stats: dict[str, Any]) -> str:
-    """" Zuordnung für N von M Reden erfasst." when a week's speaker lists are cut short."""
-    if stats.get("speakers_complete", True):
-        return ""
-    recorded = sum(stats["party_counts"].values())
-    return (
-        f" Zuordnung f&uuml;r {pulse_html.format_int(recorded)} von "
-        f"{pulse_html.format_count(stats['speech_count'], 'Rede', 'Reden')} erfasst."
-    )
-
-
-#: How many weeks the sparkline's coverage line names before "und N weitere".
-COVERAGE_WEEKS_SHOWN = 5
-
-
-def sparkline_coverage_note(
-    points: list[dict[str, Any]],
-    coverage: sitting_coverage.SittingCoverage,
-    compared: tuple[tuple[int, int], tuple[int, int]],
-) -> str:
-    """The plotted range's weeks that miss a Dossier, newest first, those the
-    chart skips for having none included. The two compared weeks are left out:
-    the line under the heading names their gaps. "" without a gap or a catalogue."""
-    if not points:
-        return ""
-    gaps = [
-        f"{pulse_html.week_label(week)}: {share.ratio()}"
-        for week, share in coverage.incomplete_weeks(points[0]["week"], points[-1]["week"])
-        if week not in compared
-    ]
-    if not gaps:
-        return ""
-    more = f" und {len(gaps) - COVERAGE_WEEKS_SHOWN} weitere" if len(gaps) > COVERAGE_WEEKS_SHOWN else ""
-    text = f"Nicht jede Sitzung hat ein Dossier: {'; '.join(gaps[:COVERAGE_WEEKS_SHOWN])}{more}."
-    return f'\n          <p class="week-note">{pulse_html.esc(text)}</p>'
-
-
-def render_week_comparison_section(
-    comparison: dict[str, Any] | None,
-    weeks: dict[tuple[int, int], list[dict[str, Any]]],
-    current_week: tuple[int, int] | None,
-    *,
-    current_stats: dict[str, Any] | None = None,
-    features: Selection | None = None,
-    returning: list[dict[str, Any]] | None = None,
-    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
-) -> str:
-    votes_card = ""
-    if current_stats is not None and current_week is not None and features is not None and "votes" in features:
-        newest = weeks[current_week][-1]
-        votes_card = render_votes_card(current_stats, f"protocols/{pulse_html.esc(Path(newest['page_path']).name)}")
-
-    if not comparison:
-        note = (
-            "Für einen Wochenvergleich braucht es zwei Wochen mit Sitzung, die höchstens "
-            f"{pulse_html.MAX_WEEK_GAP} Wochen auseinanderliegen. In den erzeugten Auswertungen "
-            "ist bisher nur eine solche Woche vorhanden."
-        )
-        cards = ""
-        if current_stats is not None:
-            # No previous week means no deltas and no sparkline: week_comparison()
-            # returns None and week_sparkline_points() is not gap-limited, so both
-            # are built here straight from the current week's stats.
-            metric_cells = []
-            for key, label, _kind in pulse_html.WEEK_METRICS:
-                if key == "total_chars" and not current_stats["chars_complete"]:
-                    continue
-                metric_cells.append(
-                    f"""
-              <div class="week-metric">
-                <span>{pulse_html.esc(label)}</span>
-                <strong>{week_figure(current_stats[key])}</strong>
-              </div>"""
-                )
-            # The card's figures are the shown week's alone, so its note names that week.
-            figures_where = f"in den Werten aus {pulse_html.week_label(current_week)}"
-            coverage_note = "" if coverage.week(current_week).complete else f" {sitting_coverage.COUNTED_SENTENCE}"
-            cards = f"""
-      <div class="week-grid">
-        <article class="week-card">
-          <h3>Wochenpuls</h3>
-          <div class="week-metrics">{"".join(metric_cells)}</div>
-          {week_cut_note(weeks[current_week], figures_where, "dieser Woche", tops=True)}
-          <p class="week-note">Diese Woche; ein Vergleichswert folgt mit der n&auml;chsten Woche mit Sitzung.{coverage_note}</p>
-        </article>
-        <article class="week-card">
-          <h3>Redeanteil der Fraktionen und Gruppen</h3>
-          {pulse_html.render_share_shift(current_stats["party_counts"], None, show_deltas=False)}
-          <p class="week-note">Anteil an allen Reden der Woche.{_speakers_note(current_stats)}</p>
-          {week_cut_note(weeks[current_week], f"in den Anteilen aus {pulse_html.week_label(current_week)}", "dieser Woche")}
-        </article>{votes_card}
-      </div>"""
-        return f"""
-    <section class="week-compare" id="wochenvergleich" aria-labelledby="wochenvergleich-h2">
-      <div class="week-head">
-        <div>
-          <span class="eyebrow">Wochenvergleich</span>
-          <h2 id="wochenvergleich-h2">Noch keine Vergleichswoche</h2>
-        </div>
-      </div>
-      <p class="week-note">{pulse_html.esc(note)}</p>{cards}
-    </section>
-"""
-
-    current = comparison["current"]
-    previous = comparison["previous"]
-    basis = comparison["basis"]
-    compared_current = comparison["compared_current"]
-    compared_previous = comparison["compared_previous"]
-
-    # Volume metrics and deltas use the same comparison basis as the shares.
-    metric_cells = []
-    for metric in comparison["metrics"]:
-        previous_figure = (
-            f'<em>{pulse_html.esc(previous["label"])}: {week_figure(metric["previous"])}</em>'
-            if metric["previous"] is not None else ""
-        )
-        metric_cells.append(
-            f"""
-              <div class="week-metric">
-                <span>{pulse_html.esc(metric["label"])}</span>
-                <strong>{week_figure(metric["current"])}</strong>
-                <div class="week-metric-foot">
-                  {pulse_html.render_delta(metric["delta_percent"], "%")}
-                  {previous_figure}
-                </div>
-              </div>"""
-        )
-
-    points = pulse_html.week_sparkline_points(weeks, current_week) if current_week else []
-
-    # Procedures carried over from an earlier sitting week. The list is capped for
-    # display, but the note below counts every one of them.
-    if returning is None:
-        returning = pulse_html.returning_vorgaenge(weeks, current_week) if current_week else []
-    shown = returning[:RETURNING_LIMIT]
-    if shown:
-        rows = []
-        for row in shown:
-            first = row["first"]
-            latest = row["latest"]
-            first_href = f"protocols/{pulse_html.esc(Path(first['page_path']).name)}#top-{pulse_html.esc(first['index'])}"
-            latest_href = f"protocols/{pulse_html.esc(Path(latest['page_path']).name)}#top-{pulse_html.esc(latest['index'])}"
-            rows.append(
-                f"""
-              <li class="week-row return-row">
-                <span class="week-label">{pulse_html.esc(row["vorgangstyp"])}</span>
-                <strong>{pulse_html.esc(pulse_html.short(row["titel"], 110))}</strong>
-                <span class="week-trace">
-                  <a href="{first_href}">{pulse_html.esc(first["label"])} · {pulse_html.esc(first["vorgangsposition"])}</a>
-                  <em>&rarr;</em>
-                  <a href="{latest_href}">{pulse_html.esc(latest["label"])} · {pulse_html.esc(latest["vorgangsposition"])}</a>
-                </span>
-              </li>"""
-            )
-        returning_html = f'<ul class="week-list">{"".join(rows)}</ul>'
-        returning_note = (
-            f"{len(returning)} von {len(current['vorgang_ids'])} Vorgängen dieser Woche "
-            "standen schon in einer früheren Woche mit Sitzung auf der Tagesordnung."
-        )
-        if len(shown) < len(returning):
-            returning_note += f" Angezeigt sind die {len(shown)} zuletzt fortgesetzten."
-    else:
-        returning_html = ""
-        returning_note = (
-            "Kein Vorgang dieser Woche stand zuvor schon einmal auf der Tagesordnung "
-            "der erzeugten Auswertungen."
-        )
-
-    current_share = coverage.week(current["week"])
-    previous_share = coverage.week(previous["week"])
-
-    def side(share: sitting_coverage.Share, count: int) -> str:
-        # The note after the sentence says what the figures cover, once for both weeks.
-        return share.ratio() if share.incomplete else pulse_html.format_count(count, "Sitzung", "Sitzungen")
-
-    sittings_note = (
-        f"{side(current_share, current['sitting_count'])} "
-        f"({pulse_html.esc(', '.join(d for d in current['documents'] if d))}) gegenüber "
-        f"{side(previous_share, previous['sitting_count'])} in {pulse_html.esc(previous['label'])}."
-    )
-    if not (current_share.complete and previous_share.complete):
-        sittings_note += f" {sitting_coverage.COUNTED_SENTENCE}"
-    if basis == "weekdays":
-        days = comparison["weekdays"]
-        day_label = (
-            f"{pulse_html.WEEKDAY_SHORT[days[0]]}–{pulse_html.WEEKDAY_SHORT[days[-1]]}"
-            if len(days) > 1 and days == list(range(days[0], days[-1] + 1))
-            else ", ".join(pulse_html.WEEKDAY_SHORT[day] for day in days)
-        )
-        sittings_note += f" Für Wochenpuls und Redeanteil verglichen: {pulse_html.esc(day_label)} beider Wochen."
-        share_note = (
-            "Anteil an allen Reden der verglichenen Sitzungstage, Ver&auml;nderung in Prozentpunkten "
-            f"gegen&uuml;ber {pulse_html.esc(previous['label'])}."
-        )
-        spark_note = "Verlauf über alle Wochentage: Reden je Woche"
-    elif basis is None:
-        sittings_note += " Kein gemeinsamer Sitzungstag mit Dossier; kein Wochenpuls- oder Redeanteil-Vergleich."
-        share_note = "Anteil an allen Reden dieser Woche; kein gemeinsamer Sitzungstag mit Dossier f&uuml;r einen Vergleich."
-        spark_note = "Reden je Woche"
-    else:
-        share_note = (
-            "Anteil an allen Reden der Woche, Ver&auml;nderung in Prozentpunkten "
-            f"gegen&uuml;ber {pulse_html.esc(previous['label'])}."
-        )
-        spark_note = "Reden je Woche"
-    share_note += _speakers_note(compared_current)
-
-    # A cut file shifts every figure and delta of its week, so each side names the
-    # sittings its compared figures hold: on a weekday basis, those on the shared
-    # weekdays; otherwise (whole weeks, or no shared weekday) the whole week.
-    before_entries = weeks[previous["week"]]
-    now_entries = weeks[current["week"]]
-    now_scope = "dieser Woche"
-    if basis == "weekdays":
-        before_entries = _on_weekdays(before_entries, comparison["weekdays"])
-        now_entries = _on_weekdays(now_entries, comparison["weekdays"])
-        now_scope = "der verglichenen Sitzungstage"
-    # Each note names its own week, so the card's never reaches the compared
-    # week's figures shown beside its values.
-    now_where = f"in den Werten aus {current['label']}"
-    now_cut_note = week_cut_note(now_entries, now_where, now_scope, tops=True)
-    # The Redeanteil card's shares hold the same sittings as the Wochenpuls
-    # figures; they count Reden only, so no Tagesordnungspunkte sentence.
-    share_cut_note = week_cut_note(now_entries, f"in den Anteilen aus {current['label']}", now_scope)
-    before_where = f"in den Vergleichswerten aus {previous['label']}"
-    before_cut_note = week_cut_note(before_entries, before_where, "der Vergleichswoche", tops=True)
-    # Every plotted week's cut sittings, taken from the points the sparkline draws
-    # (one span rule), with a legend for the marks it draws on them.
-    spark_cut_note = week_cut_note(
-        [entry for point in points for entry in weeks[point["week"]]], "in diesem Verlauf", "der gezeigten Wochen",
-        tail=pulse_html.sparkline_cut_legend(points))
-    spark_coverage_note = sparkline_coverage_note(points, coverage, (current["week"], previous["week"]))
-    # The Debattenprofil compares whole weeks, so both weeks' cut sittings are named.
-    top_cut_note = week_cut_top_note(weeks[previous["week"]] + weeks[current["week"]], "beider Wochen")
-
-    return f"""
-    <section class="week-compare" id="wochenvergleich" aria-labelledby="wochenvergleich-h2">
-      <div class="week-head">
-        <div>
-          <span class="eyebrow">Wochenvergleich</span>
-          <h2 id="wochenvergleich-h2">{pulse_html.esc(current["label"])} gegen&uuml;ber {pulse_html.esc(previous["label"])}</h2>
-          <p class="week-sub">{sittings_note}</p>
-        </div>
-        <span class="feature-state">Aus Plenarprotokollen</span>
-      </div>
-      {before_cut_note}
-      <div class="week-grid">
-        <article class="week-card">
-          <h3>Wochenpuls</h3>
-          <div class="week-metrics">{"".join(metric_cells)}</div>
-          {now_cut_note}
-          {pulse_html.render_sparkline(points)}
-          <p class="week-note">{pulse_html.esc(spark_note)}, letzte {pulse_html.format_count(len(points), "Woche mit Dossier", "Wochen mit Dossier")} bis {pulse_html.esc(current["label"])}.</p>{spark_coverage_note}
-          {spark_cut_note}
-          {pulse_html.render_sparkline_table(points)}
-        </article>
-        <article class="week-card">
-          <h3>Redeanteil der Fraktionen und Gruppen</h3>
-          {pulse_html.render_share_shift(compared_current["party_counts"], compared_previous["party_counts"] if basis else None)}
-          <p class="week-note">{share_note}</p>
-          {share_cut_note}
-        </article>
-        <article class="week-card">
-          <h3>Debattenprofil</h3>
-          {pulse_html.render_type_mix(current["vorgangstyp_counts"], previous["vorgangstyp_counts"])}
-          <p class="week-note">Je Kalenderwoche zählt jeder Tagesordnungspunkt einmal pro vorkommendem Vorgangstyp; Veränderung gegenüber {pulse_html.esc(previous["label"])}. <a href="sources.html#{pulse_html.VORGANGSTYP_GLOSSARY_ANCHOR}">Was die Typen bedeuten</a></p>
-          {top_cut_note}
-        </article>
-        <article class="week-card">
-          <h3>Wieder auf der Tagesordnung</h3>
-          {returning_html}
-          <p class="week-note">{pulse_html.esc(returning_note)}</p>
-          {returning_cut_note(weeks, current["week"])}
-        </article>{votes_card}
-      </div>
-    </section>
-"""
-
-
 # ---------------------------------------------------------------------------
-# Build clock and week selection for puls.html.
+# Build clock (``render.common.resolve_today``) and week selection for puls.html.
 #
 # The homepage and puls.html describe periods using the same build clock
 # ("Auswertung vom", "vor N Wochen", running vs. past week). The clock is
@@ -8397,22 +7934,6 @@ def render_week_comparison_section(
 # SOURCE_DATE_EPOCH convention (UTC, reproducible-builds.org), else the wall
 # clock at call time. --week pins the sitting week instead of "newest".
 # ---------------------------------------------------------------------------
-
-
-def resolve_today(value: date | datetime | None = None, *, environ: dict[str, str] | None = None) -> date:
-    """The build date: an explicit value, else SOURCE_DATE_EPOCH (UTC), else today."""
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    env = os.environ if environ is None else environ
-    epoch = env.get("SOURCE_DATE_EPOCH")
-    if epoch:
-        try:
-            return datetime.fromtimestamp(int(epoch), tz=timezone.utc).date()
-        except (ValueError, OverflowError, OSError) as exc:
-            raise ValueError(f"SOURCE_DATE_EPOCH must be an integer Unix timestamp, got {epoch!r}") from exc
-    return date.today()
 
 
 def parse_iso_date_arg(value: str) -> date:
@@ -8441,35 +7962,18 @@ def parse_iso_week_arg(value: str) -> tuple[int, int]:
     return (year, week)
 
 
-def select_pulse_week(
-    entries: list[dict[str, Any]],
-    week: tuple[int, int] | None = None,
-) -> tuple[tuple[int, int] | None, dict[tuple[int, int], list[dict[str, Any]]]]:
-    """The sitting week puls.html shows: `week` if given, else the newest dated week.
-
-    Raises ValueError, listing the available weeks, when `week` is not in the
-    archive - callers check this before any output is written.
-    """
-    weeks = pulse_html.group_entries_by_week(entries)
-    if week is not None:
-        if week not in weeks:
-            available = ", ".join(f"{y}-{w:02d}" for y, w in sorted(weeks)) or "keine"
-            raise ValueError(f"--week {week[0]}-{week[1]:02d} ist nicht im Archiv; vorhanden: {available}")
-        return week, weeks
-    return (max(weeks) if weeks else None), weeks
-
-
 def unknown_week_error(week: tuple[int, int] | None, protocols: list[dict[str, Any]]) -> str | None:
     """An error message when `week` is not among the protocols' sitting weeks, else None."""
     if week is None:
         return None
     known = {
-        key for key in (pulse_html.iso_week_key(protocol.get("datum")) for protocol in protocols) if key is not None
+        key for key in (weekly.iso_week_key(protocol.get("datum")) for protocol in protocols) if key is not None
     }
-    if week in known:
-        return None
-    available = ", ".join(f"{y}-{w:02d}" for y, w in sorted(known)) or "keine"
-    return f"--week {week[0]}-{week[1]:02d} ist nicht im Archiv; vorhanden: {available}"
+    try:
+        weekly.select_week(known, week)
+    except ValueError as exc:
+        return str(exc)
+    return None
 
 
 def reject_unknown_week(week: tuple[int, int] | None, protocols: list[dict[str, Any]], *, note: str = "") -> bool:
@@ -8479,1228 +7983,6 @@ def reject_unknown_week(week: tuple[int, int] | None, protocols: list[dict[str, 
         return False
     print(f"error: {week_error}{note}", file=sys.stderr)
     return True
-
-
-# ---------------------------------------------------------------------------
-# puls.html: the week radar.
-#
-# One sitting week, topics first, receipts on every row (design record:
-# docs/designs/puls-wochenradar.md). The data layer lives in
-# render_html (week_stats, week_topic_rows, topic_identity); the
-# helpers below only turn those rows into markup. Every clause that depends on
-# the build clock takes `today` explicitly so the page is reproducible.
-# ---------------------------------------------------------------------------
-
-
-def time_html(datum: Any, text: str) -> str:
-    """`<time datetime>` around `text` when `datum` is an ISO date, else the bare text."""
-    iso = str(datum or "")[:10]
-    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", iso):
-        return f'<time datetime="{iso}">{pulse_html.esc(text)}</time>'
-    return pulse_html.esc(text)
-
-
-def entry_protocol(entry: dict[str, Any]) -> dict[str, Any]:
-    """The DIP protocol record inside a built dossier entry, or {}."""
-    return ((entry.get("report") or {}).get("protocol")) or {}
-
-
-def sitting_label(entry: dict[str, Any]) -> str:
-    """"21/84", or the page stem when the DIP record has no dokumentnummer."""
-    return pulse_html.sitting_number(entry)
-
-
-def dossier_href(entry: dict[str, Any]) -> str:
-    return f"protocols/{Path(entry['page_path']).name}"
-
-
-def render_pulse_shell(features: Selection, message: str) -> str:
-    """puls.html without a week to show: the shared chrome and one sentence."""
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament</title>
-  {pulse_html.page_head(features)}
-  <style>
-    :root {{
-      --ink:#171a1f;
-      --muted:#606a78;
-      --line:#d9dee6;
-      --paper:#f7f8fa;
-      --panel:#ffffff;
-      --blue:#174ea6;
-      --blue-soft:#eef5ff;
-    }}
-    * {{ box-sizing:border-box; }}
-    body {{
-      margin:0;
-      font-family:Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color:var(--ink);
-      background:var(--paper);
-    }}
-    a {{ color:var(--blue); text-decoration:none; }}
-    a:hover {{ text-decoration:underline; }}
-    .shell {{ max-width:960px; margin:0 auto; padding:24px; }}
-    {pulse_html.global_header_styles()}
-    .page-header {{
-      padding-bottom:18px;
-      border-bottom:1px solid var(--line);
-    }}
-    h1 {{ margin:0; font-size:34px; line-height:1.1; }}
-    p {{ color:var(--muted); line-height:1.5; }}
-    footer {{ margin-top:28px; color:var(--muted); font-size:12px; }}
-  </style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header()}
-    <header class="page-header">
-      <h1>open-parlament</h1>
-      <p>{pulse_html.esc(message)}</p>
-    </header>
-    <footer>
-      Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung {pulse_html.render_legal_links(depth=0)}
-    </footer>
-  </div>
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-"""
-
-
-#: Past this many ISO weeks the shown week is flagged beside the h1, not only in
-#: the facts line: a gap of up to four weeks is an ordinary sitting break.
-STALE_AFTER_WEEKS = 4
-
-
-def week_header_facts(
-    stats: dict[str, Any],
-    week_entries: list[dict[str, Any]],
-    week: tuple[int, int],
-    today: date,
-    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
-    *,
-    is_newest: bool = True,
-) -> dict[str, Any]:
-    """Eyebrow, h1 and the facts sentence of the page header.
-
-    Running iff Monday <= today <= Sunday of the sitting week: the data cannot
-    tell whether a week is over (a stale cache rebuilt offline can hold one
-    sitting of a finished week), so the build clock decides and the clock label
-    is always "Auswertung vom". A past week within one ISO week of today reads
-    "Stand: ..."; anything older leads with its age ("Letzte Woche mit
-    Dossier: vor N Wochen"), and past STALE_AFTER_WEEKS the age moves to a
-    "Nicht aktuell" flag after the h1 (`stale`, the age in weeks, else None).
-    ``is_newest`` is False for a week chosen while a newer one has a Dossier: both
-    phrases would be false for it, so its age reads "Ausgewählte Woche". Returns
-    {"eyebrow", "h1", "facts", "running", "warning", "stale"}; `facts` is HTML
-    with every date in a <time> element. Its count of Sitzungen names those
-    ``coverage`` misses.
-    """
-    label = pulse_html.week_label(week)
-    monday = date.fromisocalendar(week[0], week[1], 1)
-    sunday = monday + timedelta(days=6)
-    running = monday <= today <= sunday
-    warning = None
-    if today < monday:
-        warning = "warning: [puls] Auswertung liegt vor der ausgewählten Woche"
-
-    counts = (
-        f"{pulse_html.format_count(stats['speech_count'], 'Rede', 'Reden')} in "
-        f"{pulse_html.format_count(stats['top_count'], 'Tagesordnungspunkt', 'Tagesordnungspunkten')}"
-    )
-    share = coverage.week(week)
-    sittings = share.sittings(stats["sitting_count"])
-    clock = time_html(today.isoformat(), pulse_html.format_date(today.isoformat()))
-
-    if running:
-        return {
-            "eyebrow": "Wochenübersicht",
-            "h1": f"Was der Bundestag in {label} bisher verhandelt hat",
-            "facts": f"{counts} · Stand {clock}: {sittings}{' erfasst' if share.complete else ''}, Woche l&auml;uft",
-            "running": True,
-            "warning": warning,
-            "stale": None,
-        }
-
-    # Newest protocol of the week: "verteilt am" from DIP's distribution date,
-    # else the sitting date, else the bare document number.
-    newest = week_entries[-1]
-    protocol = entry_protocol(newest)
-    latest = f"letztes Protokoll {pulse_html.esc(sitting_label(newest))}"
-    distributed = pulse_html.format_date(protocol.get("verteildatum"))
-    dated = pulse_html.format_date(protocol.get("datum"))
-    if distributed:
-        latest += f" verteilt am {time_html(protocol.get('verteildatum'), distributed)}"
-    elif dated:
-        latest += f" vom {time_html(protocol.get('datum'), dated)}"
-    clock = f"Auswertung vom {clock}"
-
-    age = pulse_html.week_span(week, pulse_html.iso_week_key(today.isoformat())) if today > sunday else 0
-    if age <= 1:
-        return {
-            "eyebrow": "Wochenübersicht",
-            "h1": f"Was der Bundestag in {label} verhandelt hat",
-            "facts": f"{counts} · Stand: {sittings}, {latest} · {clock}",
-            "running": False,
-            "warning": warning,
-            "stale": None,
-        }
-    if age > STALE_AFTER_WEEKS and is_newest:
-        # The flag beside the h1 carries the age; the facts line does not repeat it.
-        return {
-            "eyebrow": "Wochenübersicht",
-            "h1": f"Was der Bundestag in {label} verhandelt hat",
-            "facts": f"{counts} · {sittings}, {latest} · {clock}",
-            "running": False,
-            "warning": warning,
-            "stale": age,
-        }
-    return {
-        "eyebrow": "Wochenübersicht",
-        "h1": f"Was der Bundestag in {label} verhandelt hat",
-        "facts": f"{'Letzte Woche mit Dossier' if is_newest else 'Ausgewählte Woche'}: vor {age} Wochen · {counts} · {sittings}, {latest} · {clock}",
-        "running": False,
-        "warning": warning,
-        "stale": None,
-    }
-
-
-def render_sitting_chips(week_entries: list[dict[str, Any]]) -> str:
-    """One chip per sitting of the week, "Fr 12.06. · 21/84", linking its dossier."""
-    chips = []
-    for entry in week_entries:
-        datum = entry_protocol(entry).get("datum")
-        parts = [time_html(datum, pulse_html.format_sitting_date(datum)), pulse_html.esc(sitting_label(entry))]
-        chips.append(f'<a href="{pulse_html.esc(dossier_href(entry))}">{" · ".join(p for p in parts if p)}</a>')
-    return "".join(chips)
-
-
-def _neutral_types(identity: dict[str, Any], label: str) -> str:
-    """The procedure types behind a type-neutral "Vorlagen" label, for a title attribute."""
-    if "Vorlage" not in label:
-        return ""
-    return ", ".join(f"{kind} ({n})" for kind, n in identity["type_counts"].most_common())
-
-
-def _more_titles_link(rest: list[str], href: str) -> str:
-    """"und N weitere" linking the dossier TOP, the hidden titles in its title attribute."""
-    if not rest:
-        return ""
-    tooltip = ", ".join(rest[: pulse_html.RADAR_TOOLTIP_TITLES])
-    if len(rest) > pulse_html.RADAR_TOOLTIP_TITLES:
-        tooltip += " …"
-    return f'<a href="{href}" title="{pulse_html.esc(tooltip)}">und {len(rest)} weitere</a>'
-
-
-def render_radar_row(
-    row: dict[str, Any],
-    position: int,
-    *,
-    peak: int,
-    features: Selection,
-    pdf_url: Any = None,
-) -> str:
-    """One ranked debate: what it was, how much of the week it took, who spoke."""
-    esc = pulse_html.esc
-    identity = row["identity"]
-    href = f"{esc(row['dossier_href'])}#top-{esc(row['index'])}"
-    heading = " ".join(str(row.get("heading") or "").split())
-    label = pulse_html.type_label(identity)
-    types = _neutral_types(identity, label)
-    titles = identity["titles"]
-    siblings_cap = pulse_html.RADAR_SIBLINGS
-
-    if identity["equal_weight"]:
-        # Antrag-only group with several titles (Final Gate D16): the label is the
-        # link, every title at equal weight, so DIP order promotes no framing.
-        link_title = f' title="{esc(heading)}"' if heading else ""
-        span_title = f' title="{esc(types)}"' if types and not heading else ""
-        label_html = f'<span class="eyebrow"{span_title}><a href="{href}"{link_title}>{esc(label)}</a></span>'
-        items = "".join(f'<li class="radar-group-title">{esc(title)}</li>' for title in titles[:siblings_cap])
-        more = _more_titles_link(titles[siblings_cap:], href)
-        if more:
-            items += f'<li class="radar-group-more">{more}</li>'
-        title_html = f'<ul class="radar-titles">{items}</ul>'
-    else:
-        span_title = f' title="{esc(types)}"' if types else ""
-        label_html = f'<span class="eyebrow"{span_title}>{esc(label)}</span>' if label else ""
-        lead_title = identity["lead_title"] or ""
-        link_title = f' title="{esc(heading)}"' if heading and heading != lead_title else ""
-        title_html = f'<strong class="radar-title"><a href="{href}"{link_title}>{esc(lead_title)}</a></strong>'
-        siblings = [title for title in titles if title != lead_title]
-        if siblings:
-            shown = " · ".join(esc(title) for title in siblings[:siblings_cap])
-            more = _more_titles_link(siblings[siblings_cap:], href)
-            if more:
-                shown += f" · {more}"
-            title_html += f'<p class="radar-siblings">mit: {shown}</p>'
-
-    trace_html = ""
-    if row["trace"]:
-        first = row["trace"]["first"]
-        earlier = f"{first['vorgangsposition']} in {first['label']}" if first.get("vorgangsposition") else first["label"]
-        if first.get("after_cut"):
-            # Called after an earlier sitting's cut (ADR 0006): DIP's record names it, and the dossier holds no
-            # Tagesordnungspunkt for it, so the link stands on the cut and goes to its section.
-            cut = f"nach dem Abbruch der Protokolldatei von Sitzung {first['sitting']}"
-            if first.get("page_path"):
-                cut = f'<a href="protocols/{esc(Path(first["page_path"]).name)}#cut-gap-title">{esc(cut)}</a>'
-            else:
-                cut = esc(cut)
-            earlier = f"{esc(earlier)} (laut DIP, {cut})"
-        elif first.get("page_path"):
-            first_href = f"protocols/{esc(Path(first['page_path']).name)}#top-{esc(first['index'])}"
-            earlier = f'<a href="{first_href}">{esc(earlier)}</a>'
-        else:
-            earlier = esc(earlier)
-        current = row["trace"]["current_position"]
-        now = f"{current} diese Woche" if current else "diese Woche"
-        trace_html = f'<p class="radar-trace">Fortgesetzt: {earlier} &rarr; {esc(now)}</p>'
-
-    summary_html = ""
-    if row["summary"]:
-        text = pulse_html.short(row["summary"].get("text"), pulse_html.RADAR_SUMMARY_CHARS)
-        receipts = pulse_html.render_receipts(
-            row["item"], row["stats"], row["summary"], dossier_href=row["dossier_href"], pdf_url=pdf_url
-        )
-        summary_html = (
-            f'<div class="radar-summary"><p>{esc(text)}</p>'
-            f'<p class="radar-receipts">{receipts}</p></div>'
-        )
-
-    badge_html = ""
-    if row["has_votes"]:
-        badge_html = '<a class="badge radar-badge" href="bundestag.html#abstimmen">namentlich abgestimmt</a>'
-
-    foot_parts = [pulse_html.format_sitting_date(row["datum"]), derive.clean_text(row["top_id"]), "Debatte im Protokoll öffnen"]
-    foot_html = f'<p class="radar-open"><a href="{href}">{" · ".join(esc(part) for part in foot_parts if part)}</a></p>'
-
-    width = row["speech_count"] / peak * 100 if peak else 0.0
-    share_html = (
-        f'<div class="radar-share"><strong>{pulse_html.format_count(row["speech_count"], "Rede", "Reden")}</strong>'
-        f"<small>{pulse_html.format_percent(row['share'])} der Woche</small>"
-        f'<div class="radar-bar" aria-hidden="true"><span style="width:{width:.2f}%"></span></div></div>'
-    )
-
-    # Exact-width stack over the recorded speeches (item_stats falls back to the
-    # five-entry xml_speakers_first, so the total is the legend's, not the count).
-    party_counts = row["party_counts"]
-    stack = pulse_html.render_party_stack(party_counts, row["party_total"], min_width=0.0, class_name="who-stack")
-    if row["party_total"]:
-        legend = " · ".join(f"{pulse_html.PARTY_SHORT.get(party, party)} {count}" for party, count in party_counts.most_common())
-        if not row["speakers_complete"]:
-            legend += f" · Fraktionen nur für die ersten {len(row['speakers'])} Reden bekannt"
-    else:
-        legend = "Fraktionen nicht erfasst"
-    who_html = (
-        f'<div class="radar-who"><span class="eyebrow">Wer sprach</span><div aria-hidden="true">{stack}</div>'
-        f'<p class="radar-legend">{esc(legend)}</p></div>'
-    )
-
-    tags_html = pulse_html.render_politikfeld_tags(row.get("politikfelder"))
-    tags_json = esc(json.dumps(row.get("politikfelder") or [], ensure_ascii=False))
-    return f"""
-        <li class="radar-row" id="thema-{position}" data-politikfelder='{tags_json}'>
-          <div class="radar-main">{label_html}{title_html}{tags_html}{trace_html}{summary_html}{badge_html}{foot_html}</div>
-          {share_html}
-          {who_html}
-        </li>"""
-
-
-def render_radar_filter(rows: list[dict[str, Any]]) -> str:
-    """The Politikfeld chips above the radar: only those some shown row carries."""
-    present = {tag for row in rows for tag in row.get("politikfelder") or []}
-    present.discard(politikfelder.UNTAGGED)
-    chips = "".join(
-        f'<button type="button" class="chip" aria-pressed="false" data-radar-chip="{pulse_html.esc(name)}">{pulse_html.esc(name)}</button>'
-        for name in politikfelder.POLITIKFELDER
-        if name in present
-    )
-    if not chips:
-        return ""
-    return (
-        '<div class="radar-filter" role="group" aria-label="Nach Politikfeld filtern">'
-        f'<span class="eyebrow">Nach Politikfeld</span><div class="chip-row">{chips}</div></div>'
-    )
-
-
-# Filters the radar rows by Politikfeld chip (multi-select, any match). Without
-# script every row stays visible.
-RADAR_FILTER_SCRIPT = """
-      <script>
-        (() => {
-          const list = document.querySelector('.radar-list');
-          if (!list) return;
-          const rows = Array.from(list.querySelectorAll('.radar-row')).map((row) => {
-            let felder = [];
-            try { felder = JSON.parse(row.dataset.politikfelder || '[]'); } catch (err) { felder = []; }
-            return { row, felder };
-          });
-          const chips = Array.from(document.querySelectorAll('[data-radar-chip]'));
-          const empty = document.querySelector('[data-radar-empty]');
-          const active = new Set();
-          const apply = () => {
-            let visible = 0;
-            let last = null;
-            rows.forEach(({ row, felder }) => {
-              const show = active.size === 0 || felder.some((name) => active.has(name));
-              row.hidden = !show;
-              row.classList.remove('is-last');
-              if (show) { visible += 1; last = row; }
-            });
-            if (last) last.classList.add('is-last');
-            if (empty) empty.hidden = visible !== 0 || active.size === 0;
-            chips.forEach((chip) => {
-              const on = active.has(chip.dataset.radarChip);
-              chip.classList.toggle('is-active', on);
-              chip.setAttribute('aria-pressed', on ? 'true' : 'false');
-            });
-          };
-          chips.forEach((chip) => chip.addEventListener('click', () => {
-            const value = chip.dataset.radarChip;
-            if (active.has(value)) active.delete(value); else active.add(value);
-            apply();
-          }));
-        })();
-      </script>
-"""
-
-
-def render_radar_also(radar: dict[str, Any]) -> str:
-    """The "Außerdem" line: question formats, then the unranked debates per sitting."""
-    esc = pulse_html.esc
-    formats = []
-    for item in radar["formats"]:
-        label = re.sub(r"^Tagesordnungspunkt(?= )", "TOP", derive.clean_text(item["top_id"]))
-        where = ", ".join(p for p in (pulse_html.format_sitting_date(item["datum"]), label) if p)
-        counts = pulse_html.format_question_counts(item["speech_count"], item["contribution_counts"])
-        share = f" · {pulse_html.format_percent(item['share'])}" if item["speech_count"] else ""
-        formats.append(
-            f'<a href="{esc(item["href"])}">{esc(item["heading"])}</a> · '
-            f"{counts}{share} ({esc(where)})"
-        )
-    remaining = ""
-    if radar["remaining"]:
-        total = sum(n for _document, _page, n in radar["remaining"])
-        sittings = " · ".join(
-            f'<a href="protocols/{esc(Path(page_path).name)}">{esc(document)}</a> ({n})'
-            for document, page_path, n in radar["remaining"]
-        )
-        count = f"Weitere {total} Tagesordnungspunkte" if total != 1 else "1 weiterer Tagesordnungspunkt"
-        remaining = f"{count}: {sittings}"
-    if formats and remaining:
-        text = f"Außerdem, nicht als Thema gerankt: {' · '.join(formats)} · {remaining}"
-    elif formats:
-        text = f"Außerdem, nicht als Thema gerankt: {' · '.join(formats)}"
-    elif remaining:
-        text = remaining
-    else:
-        return ""
-    return f'<p class="radar-also">{text}</p>'
-
-
-def render_radar_section(
-    radar: dict[str, Any],
-    stats: dict[str, Any],
-    features: Selection,
-    pdf_urls: dict[Any, Any] | None = None,
-    cut_note: str = "",
-) -> str:
-    """"Themen der Woche": the ranked rows, the method note, the Außerdem line.
-    ``cut_note`` (HTML, radar_cut_note) follows the method note where rows are shown."""
-    esc = pulse_html.esc
-    total = int(stats["speech_count"])
-    head = (
-        '<span class="eyebrow">Themen der Woche</span>'
-        '<h2 id="radar-h2">Wor&uuml;ber am meisten gesprochen wurde</h2>'
-    )
-    if not total:
-        # A week of Fragestunden only has no Reden but still has its questions and
-        # answers: the Außerdem line lists them.
-        note = "In dieser Woche wurden keine Reden extrahiert"
-        note += ", nur Fragen und Antworten aus Frageformaten." if radar["formats"] else "."
-        body = f'<p class="week-note">{note}</p>' + render_radar_also(radar)
-    else:
-        method = (
-            "Die Tagesordnungspunkte mit den meisten Reden der Woche. "
-            f"Anteil an allen {pulse_html.format_count(total, 'Rede', 'Reden')}"
-        )
-        if radar["formats"]:
-            biggest = max(
-                radar["formats"],
-                key=lambda item: item["speech_count"] + sum(item["contribution_counts"].values()),
-            )
-            counts = pulse_html.format_question_counts(biggest["speech_count"], biggest["contribution_counts"])
-            method += (
-                f"; Frageformate wie die {biggest['heading']} ({counts}) werden nicht als Thema gerankt, "
-                "und ihre Fragen und Antworten sind keine Reden."
-            )
-        else:
-            method += "."
-        rows = radar["rows"]
-        peak = rows[0]["speech_count"] if rows else 0
-        pdf_urls = pdf_urls or {}
-        rows_html = "".join(
-            render_radar_row(row, position, peak=peak, features=features, pdf_url=pdf_urls.get(row["page_path"]))
-            for position, row in enumerate(rows, start=1)
-        )
-        body = f'<p class="week-note radar-method">{esc(method)}</p>'
-        if rows_html:
-            body += cut_note
-            body += render_radar_filter(rows)
-            body += f'<ul class="radar-list">{rows_html}\n      </ul>'
-            body += '<p class="week-note" data-radar-empty hidden>Kein Thema der Woche in diesem Politikfeld.</p>'
-            body += RADAR_FILTER_SCRIPT
-        body += render_radar_also(radar)
-    return f"""
-    <section class="radar" aria-labelledby="radar-h2">
-      <div class="radar-head">{head}</div>
-      {body}
-    </section>
-"""
-
-
-def week_cut_note(entries: list[dict[str, Any]], where: str, scope: str, tail: str = "", *, tops: bool = False) -> str:
-    """The note of a week's sittings whose Protokoll file stops partway (E16):
-    their Reden after the cut are missing ``where``. As in DATA.md and on the
-    Daten page, the count is a floor where DIP lists Reden a cut cannot place
-    or has not indexed one of the sittings. ``tops``: the figures count
-    Tagesordnungspunkte too, so WEEK_TOP_TAIL follows. ``tail`` (plain text)
-    follows in the same paragraph. Empty without a cut sitting."""
-    cuts = [(sitting_label(entry), pulse_html.report_cut(entry.get("report") or {})) for entry in entries]
-    cuts = [(number, cut) for number, cut in cuts if cut]
-    if not cuts:
-        return ""
-    numbers = [number for number, _cut in cuts]
-    unindexed = [number for number, cut in cuts if not cut["indexed"]]
-    sentence = pulse_html.cut_gap_sentence(
-        numbers, sum(cut["reden"] for _number, cut in cuts), None, where, scope=scope,
-        unindexed=unindexed, floor=bool(unindexed) or any(cut["unplaced_reden"] for _number, cut in cuts))
-    if tops:
-        # The branch cut_gap_sentence takes: where DIP has indexed no cut sitting (distinct sittings, as it
-        # compares them), the first sentence names no place, so this one does.
-        every_unindexed = set(unindexed) == set(numbers)
-        sentence += " " + WEEK_TOP_TAIL.format(missing=f"fehlen {where}" if every_unindexed else "sind nicht mitgezählt")
-    tail = f" {pulse_html.esc(tail)}" if tail else ""
-    return f'<p class="week-note week-cut">{pulse_html.esc(sentence)}{tail}</p>'
-
-
-#: The sentence after a week's cut note for the Tagesordnungspunkte its figures
-#: count, which also stop at the cut (ADR 0006); no count, for the reason
-#: week_cut_top_note gives. ``missing`` is "sind nicht mitgezählt" after a
-#: sentence that names the note's place, and "fehlen {where}" after one that
-#: names none. Every stored Tagesordnungspunkt is counted (``top_count``), so
-#: "nicht mitgezählt" holds even where no Rede is missing.
-WEEK_TOP_TAIL = "Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, {missing}."
-
-
-def _on_weekdays(entries: list[dict[str, Any]], weekdays: list[int]) -> list[dict[str, Any]]:
-    """The sittings among ``entries`` held on one of ``weekdays`` (Monday 0)."""
-    return [entry for entry in entries
-            if date.fromisoformat(str(entry_protocol(entry).get("datum"))[:10]).weekday() in weekdays]
-
-
-def week_cut_top_note(entries: list[dict[str, Any]], scope: str, where: str = "im Debattenprofil",
-                      head: str | None = None) -> str:
-    """The note of the cut sittings among ``entries`` for a figure built from
-    their Tagesordnungspunkte (the Debattenprofil card by default): the store
-    holds a cut sitting's Tagesordnungspunkte only as far as its file prints
-    them (ADR 0006), so those called after the cut are missing ``where``. No
-    count: DIP's Vorgangspositionen after a cut are not Tagesordnungspunkte.
-    ``head`` replaces cut_sittings_head's. Empty without a cut sitting."""
-    numbers = [sitting_label(entry) for entry in entries if pulse_html.report_cut(entry.get("report") or {})]
-    if not numbers:
-        return ""
-    sentence = (f"{head or pulse_html.cut_sittings_head(numbers, scope)} endet die Protokolldatei vorzeitig; "
-                f"Tagesordnungspunkte, die erst danach aufgerufen wurden, fehlen {where}.")
-    return f'<p class="week-note week-cut">{pulse_html.esc(sentence)}</p>'
-
-
-def returning_cut_note(weeks: dict[tuple[int, int], list[dict[str, Any]]], current_week: tuple[int, int]) -> str:
-    """The „Wieder auf der Tagesordnung“ card's note of the cut sittings it
-    reads: those of ``current_week`` and every earlier week, the weeks
-    returning_vorgaenge reads, never a later one. Sittings are distinct by
-    number, so two reports of one count once. The shown week's are named;
-    earlier ones can run back years (owner 2026-12-13), so they are counted,
-    and named with their week where they all lie in one. Empty without a cut
-    sitting."""
-    def cut(week: tuple[int, int]) -> list[dict[str, Any]]:
-        return [entry for entry in weeks.get(week, []) if pulse_html.report_cut(entry.get("report") or {})]
-    read = [entry for week in sorted(weeks) if week <= current_week for entry in cut(week)]
-    now = list(dict.fromkeys(sitting_label(entry) for entry in cut(current_week)))
-    earlier: dict[str, tuple[int, int]] = {}
-    for week in sorted(weeks):
-        if week < current_week:
-            for entry in cut(week):
-                earlier.setdefault(sitting_label(entry), week)
-    parts = []
-    if len(now) == 1:
-        parts.append(f"Sitzung {now[0]} dieser Woche")
-    elif now:
-        parts.append(pulse_html.cut_sittings_head(now, "dieser Woche").removeprefix("In "))
-    earlier_weeks = set(earlier.values())
-    if len(earlier) == 1:
-        (number, week), = earlier.items()
-        parts.append(f"Sitzung {number} ({pulse_html.week_label(week)})")
-    elif len(earlier_weeks) == 1:
-        week_text = pulse_html.week_label(next(iter(earlier_weeks)))
-        parts.append(pulse_html.cut_sittings_head(list(earlier), f"aus {week_text}").removeprefix("In "))
-    elif earlier:
-        parts.append(f"{len(earlier)} Sitzungen früherer Wochen")
-    head = "In " + " und in ".join(parts) if parts else None
-    return week_cut_top_note(read, "", "in diesen Angaben", head)
-
-
-def radar_cut_note(weeks: dict[tuple[int, int], list[dict[str, Any]]], current_week: tuple[int, int]) -> str:
-    """The radar's note of the cut sittings of weeks before ``current_week``
-    whose part after the cut DIP has not recorded: the report holds no
-    Aktivitäten or no Vorgangspositionen, so a first call there can be missing
-    from the „Fortgesetzt“ lines, which read DIP's Vorgangspositionen after a
-    cut (render_html.positions_after_cut). A single sitting is named with its
-    week, several of one week with that week. Empty when there is none."""
-    missing: dict[str, tuple[int, int]] = {}
-    for week in sorted(weeks):
-        if week >= current_week:
-            continue
-        for entry in weeks[week]:
-            report = entry.get("report") or {}
-            if not pulse_html.report_cut(report):
-                continue
-            positions = (report.get("api_records") or {}).get("vorgangspositionen") or []
-            if not protocol_cut.dip_indexed(report) or not any(isinstance(p, dict) for p in positions):
-                missing.setdefault(sitting_label(entry), week)
-    if not missing:
-        return ""
-    found_in = set(missing.values())
-    if len(missing) == 1:
-        (number, week), = missing.items()
-        head = f"In Sitzung {number} ({pulse_html.week_label(week)})"
-    elif len(found_in) == 1:
-        head = pulse_html.cut_sittings_head(list(missing), f"aus {pulse_html.week_label(next(iter(found_in)))}")
-    else:
-        head = pulse_html.cut_sittings_head(list(missing), "früherer Wochen")
-    sentence = (f"{head} endet die Protokolldatei vorzeitig; was danach aufgerufen wurde, ist bei DIP noch nicht "
-                "vollständig erfasst und kann in den Angaben „Fortgesetzt“ fehlen.")
-    return f'<p class="week-note week-cut">{pulse_html.esc(sentence)}</p>'
-
-
-def render_front_page(
-    entries: list[dict[str, Any]],
-    database_href: str | None = None,
-    features: Selection | None = None,
-    *,
-    today: date | datetime | None = None,
-    week: tuple[int, int] | None = None,
-    vorgang_cache: dict[str, Any] | None = None,
-    sitzungskalender_cache: dict[str, Any] | None = None,
-    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
-) -> str:
-    features = features or publication_selection()
-    today = resolve_today(today)
-    selected_week, weeks = select_pulse_week(entries, week)
-    if not entries:
-        return render_pulse_shell(features, "Es wurden noch keine Sitzungen erzeugt.")
-
-    # Sittings without a usable date cannot be placed in a week. They are left
-    # out with a warning; the page only exists when at least one dated sitting
-    # remains, and the header says how many were skipped.
-    undated = [entry for entry in entries if pulse_html.iso_week_key(entry_protocol(entry).get("datum")) is None]
-    if selected_week is None:
-        print("warning: [puls] kein Wochenradar möglich: keine datierte Sitzung", file=sys.stderr)
-        return render_pulse_shell(
-            features, "Die erzeugten Sitzungen tragen kein Datum, ein Wochenradar ist nicht möglich."
-        )
-    if undated:
-        skipped = ", ".join(sitting_label(entry) for entry in undated)
-        print(f"warning: [puls] {len(undated)} Sitzungen ohne Datum ausgeschlossen ({skipped})", file=sys.stderr)
-
-    # The week's data: one denominator (week_stats' speech count) for the header
-    # sentence, the method note and every row share. The row traces read DIP's
-    # Vorgangspositionen after earlier cuts too (ADR 0006); the returning card
-    # counts stored Tagesordnungspunkte only, so its count does not move.
-    week_entries = weeks[selected_week]
-    stats = pulse_html.week_stats(selected_week, week_entries)
-    returning = pulse_html.returning_vorgaenge(weeks, selected_week, pulse_html.vorgang_occurrences(weeks, selected_week))
-    radar = pulse_html.week_topic_rows(
-        week_entries, pulse_html.vorgang_occurrences(weeks, selected_week, after_cut=True),
-        total=stats["speech_count"], dossier_href_for=dossier_href,
-        vorgang_cache=vorgang_cache,
-    )
-    pdf_urls = {entry.get("page_path"): entry_protocol(entry).get("pdf_url") for entry in week_entries}
-
-    # The previous week is the closest earlier week within MAX_WEEK_GAP; anything
-    # further apart is a different era, not a Wochenvergleich.
-    earlier = [key for key in sorted(weeks) if key < selected_week]
-    comparison = None
-    if earlier and pulse_html.week_span(earlier[-1], selected_week) <= pulse_html.MAX_WEEK_GAP:
-        comparison = pulse_html.week_comparison(stats, pulse_html.week_stats(earlier[-1], weeks[earlier[-1]]))
-
-    header = week_header_facts(stats, week_entries, selected_week, today, coverage, is_newest=selected_week == max(weeks))
-    if header["warning"]:
-        print(header["warning"], file=sys.stderr)
-    if not stats["speech_count"]:
-        print(
-            f"warning: [puls] {pulse_html.week_label(selected_week)}: keine Reden extrahiert "
-            "(leere Eingabe oder Extraktion), Abruf prüfen",
-            file=sys.stderr,
-        )
-    formats = len(radar["formats"])
-    remaining = sum(n for _document, _page, n in radar["remaining"])
-    log = (
-        f"[puls] {pulse_html.week_label(selected_week)}: "
-        f"{pulse_html.format_count(stats['sitting_count'], 'Sitzung', 'Sitzungen')}, "
-        f"{pulse_html.format_count(len(radar['rows']), 'Thema', 'Themen')}, "
-        f"{pulse_html.format_count(formats, 'Frageformat', 'Frageformate')}, "
-        f"{remaining} weitere, today={today.isoformat()}"
-    )
-    if undated:
-        log += f", {len(undated)} Sitzungen ohne gültiges Datum"
-    print(log, file=sys.stderr)
-
-    newest_href = pulse_html.esc(dossier_href(week_entries[-1]))
-    stale_flag = (
-        f'<p class="stale-flag">Nicht aktuell: letzte Woche mit Dossier vor {header["stale"]} Wochen</p>'
-        if header["stale"]
-        else ""
-    )
-    undated_note = ""
-    if undated:
-        undated_note = (
-            f'<p class="week-note">{pulse_html.format_count(len(undated), "neuere Sitzung", "neuere Sitzungen")} '
-            "ohne Datum nicht ber&uuml;cksichtigt</p>"
-        )
-    # The page head's note: the facts line counts the whole week's Reden and
-    # Tagesordnungspunkte, and so does the radar's Rangfolge where it ranks a row.
-    # The Redeanteil card names its own sittings.
-    head_where = "in den Zahlen und in der Rangfolge dieser Woche" if radar["rows"] else "in den Zahlen dieser Woche"
-    undated_note += week_cut_note(week_entries, head_where, "dieser Woche", tops=True)
-    # The planned Sitzungswochen (data/sitzungskalender.json). Without a cache, or with
-    # no planned week from the shown week on, the line, its style and its script are
-    # all empty strings and the page is byte-identical to one built without them.
-    next_sitting_html = sitzungskalender.render_next_sitting(
-        sitzungskalender.page_weeks(sitzungskalender_cache, selected_week), shown_week=selected_week, today=today
-    )
-    next_sitting_css = sitzungskalender.NEXT_SITTING_STYLE if next_sitting_html else ""
-    next_sitting_script = sitzungskalender.NEXT_SITTING_SCRIPT if next_sitting_html else ""
-    radar_html = render_radar_section(radar, stats, features, pdf_urls, radar_cut_note(weeks, selected_week))
-    week_compare_html = render_week_comparison_section(
-        comparison, weeks, selected_week, current_stats=stats, features=features, returning=returning,
-        coverage=coverage,
-    )
-    store_note = (
-        " Die SQLite-Datei enthält MPs, Parteien, Vorgänge, Reden und Abstimmungen als verknüpfte Datensätze."
-        if database_href
-        else ""
-    )
-
-    # Page anatomy, top to bottom:
-    #   global header -> page header: the week's identity (eyebrow, h1, one chip
-    #                    per sitting, the facts sentence, actions)
-    #   radar         -> "Themen der Woche": ranked debate rows with type label,
-    #                    Vorgang title(s), trace, summary + receipts, share bar,
-    #                    who-spoke stack; the Außerdem line for formats and the rest
-    #   week-compare  -> the Wochenvergleich band (four cards + the votes card)
-    #   footer
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament · Wochenübersicht</title>
-  {pulse_html.page_head(features)}
-  <style>
-    :root {{
-      --ink:#171a1f;
-      --muted:#606a78;
-      --line:#d9dee6;
-      --paper:#f7f8fa;
-      --panel:#ffffff;
-      --blue:#174ea6;
-      --teal:#0f766e;
-      --amber:#9a5a00;
-      --green-soft:#eff8f6;
-      --blue-soft:#eef5ff;
-      --amber-soft:#fff7e6;
-    }}
-    * {{ box-sizing:border-box; }}
-    body {{
-      margin:0;
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color:var(--ink);
-      background:var(--paper);
-      letter-spacing:0;
-    }}
-    a {{ color:var(--blue); text-decoration:none; }}
-    a:hover {{ text-decoration:underline; }}
-    .shell {{ max-width:1280px; margin:0 auto; padding:26px 22px; }}
-    {pulse_html.global_header_styles()}
-    .page-header {{
-      display:grid;
-      grid-template-columns:minmax(0,1fr) auto;
-      gap:20px;
-      align-items:start;
-      padding-bottom:20px;
-      border-bottom:1px solid var(--line);
-    }}
-    h1 {{ margin:0; font-size:37px; line-height:1.08; font-weight:780; overflow-wrap:anywhere; text-wrap:balance; }}
-    h2 {{ margin:0; font-size:18px; line-height:1.25; text-wrap:balance; }}
-    p {{ margin:7px 0 0; color:var(--muted); }}
-    .page-actions, .week-chips {{ display:flex; flex-wrap:wrap; gap:9px; justify-content:flex-start; }}
-    .week-chips {{ margin-top:12px; }}
-    .page-actions a, .week-chips a, .session-links a {{
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      min-height:34px;
-      padding:5px 11px;
-      border:1px solid var(--line);
-      border-radius:6px;
-      background:var(--panel);
-      font-weight:700;
-      font-size:13px;
-    }}
-    .page-actions a {{ border-color:#bdd0ea; background:var(--blue-soft); color:var(--blue); }}
-    .week-chips a {{ color:var(--ink); gap:.3em; }}
-    .stale-flag {{ display:inline-block; margin:10px 0 0; padding:3px 9px; border:1px solid var(--amber); border-radius:6px; background:var(--amber-soft); color:var(--amber); font-size:14px; font-weight:650; }}
-    .week-facts {{ margin-top:12px; max-width:860px; font-size:15px; line-height:1.5; }}
-    .eyebrow {{
-      color:var(--muted);
-      font-size:12px;
-      text-transform:uppercase;
-      letter-spacing:.04em;
-    }}
-    .eyebrow a {{ color:inherit; }}
-    .radar, .week-compare {{
-      margin-top:18px;
-      border:1px solid var(--line);
-      border-radius:12px;
-      background:var(--panel);
-      padding:18px;
-    }}
-    .radar-head h2 {{ margin:5px 0 0; font-size:25px; line-height:1.15; }}
-    .radar-method {{ margin-top:8px; max-width:860px; font-size:13px; }}
-    .radar-list {{ margin:8px 0 0; padding:0; list-style:none; }}
-    .radar-row {{
-      display:grid;
-      grid-template-columns:minmax(0,1fr) 220px 200px;
-      gap:10px 22px;
-      align-items:start;
-      padding:14px 0;
-      border-bottom:1px solid var(--line);
-      break-inside:avoid;
-    }}
-    .radar-row:last-child, .radar-row.is-last {{ border-bottom:0; }}
-    .radar-main {{ display:grid; gap:6px; align-content:start; }}
-    .radar-main > .eyebrow {{ display:block; }}
-    .radar-title {{ display:block; font-size:16px; font-weight:750; line-height:1.3; overflow-wrap:anywhere; }}
-    .radar-title a {{ color:var(--ink); }}
-    .radar-titles {{ display:grid; gap:3px; margin:0; padding:0; list-style:none; }}
-    .radar-group-title {{ font-size:15px; font-weight:650; line-height:1.3; color:var(--ink); overflow-wrap:anywhere; }}
-    .radar-group-more {{ font-size:13px; }}
-    .radar-siblings {{ margin:0; font-size:13px; line-height:1.4; color:var(--muted); overflow-wrap:anywhere; }}
-    .radar-trace {{ margin:0; font-size:12px; line-height:1.4; color:var(--muted); }}
-    .radar-summary {{
-      margin:4px 0 0;
-      padding:0 0 0 8px;
-      border-left:2px solid var(--line);
-    }}
-    .radar-summary p {{ margin:0; font-size:13px; line-height:1.5; color:var(--ink); }}
-    .radar-summary .radar-receipts {{ display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }}
-    .radar-receipts a, .radar-receipts span {{
-      display:inline-flex;
-      align-items:center;
-      min-height:22px;
-      padding:2px 7px;
-      border:1px solid var(--line);
-      border-radius:999px;
-      background:var(--paper);
-      font-size:12px;
-      color:var(--ink);
-    }}
-    .radar-badge {{ justify-self:start; color:var(--amber); border-color:var(--amber); }}
-    .radar-badge:visited {{ color:var(--amber); }}
-    .radar-open {{ margin:2px 0 0; font-size:13px; }}
-    .radar-share {{ display:grid; gap:3px; align-content:start; padding-top:2px; }}
-    .radar-share strong {{ font-size:18px; font-weight:750; font-variant-numeric:tabular-nums; line-height:1.2; }}
-    .radar-share small {{ font-size:12px; color:var(--muted); }}
-    .radar-bar {{ height:8px; margin-top:4px; border-radius:999px; background:var(--line); overflow:hidden; }}
-    .radar-bar span {{ display:block; height:100%; border-radius:999px; background:var(--teal); }}
-    .radar-who {{ display:grid; gap:6px; align-content:start; padding-top:2px; }}
-    .who-stack {{ display:flex; overflow:hidden; height:10px; border-radius:999px; background:var(--line); }}
-    .who-stack.empty {{ outline:1px solid var(--line); }}
-    .radar-legend {{ margin:0; font-size:12px; line-height:1.4; color:var(--muted); }}
-    .radar-row a {{ text-decoration-line:underline; text-decoration-color:transparent; text-underline-offset:2px; }}
-    .radar-row a:hover {{ text-decoration-color:currentColor; }}
-    .radar-row a:visited {{ text-decoration-color:var(--muted); }}
-    .radar-row a:focus-visible {{ outline:2px solid var(--blue); outline-offset:2px; border-radius:2px; }}
-    .radar-row[hidden] {{ display:none; }}
-    .radar-filter {{ margin-top:12px; }}
-    .radar-filter .chip-row {{ display:flex; flex-wrap:wrap; gap:8px; margin-top:6px; }}
-    .radar-filter .chip {{
-      min-height:30px; padding:4px 11px; border:1px solid var(--line); border-radius:999px;
-      background:var(--panel); color:var(--ink); font:inherit; font-size:13px; font-weight:650; cursor:pointer;
-    }}
-    .radar-filter .chip.is-active {{ border-color:var(--blue); background:var(--blue-soft); color:var(--blue); }}
-    .radar-filter .chip:focus-visible {{ outline:2px solid var(--blue); outline-offset:2px; }}
-    {pulse_html.POLITIKFELD_CHIP_CSS}
-    .radar-also {{ margin:14px 0 0; font-size:13px; line-height:1.5; color:var(--ink); }}
-    .radar-also a {{ text-decoration:underline; text-underline-offset:2px; }}
-    .week-head {{
-      display:flex;
-      justify-content:space-between;
-      gap:14px;
-      align-items:start;
-      padding-bottom:14px;
-      border-bottom:1px solid var(--line);
-    }}
-    .week-head h2 {{ margin:5px 0 0; font-size:25px; line-height:1.15; }}
-    .week-sub {{ margin:6px 0 0; max-width:760px; font-size:13px; line-height:1.45; }}
-    .feature-state {{
-      display:inline-flex;
-      align-items:center;
-      min-height:26px;
-      padding:3px 9px;
-      border:1px solid rgba(23,26,31,.14);
-      border-radius:999px;
-      background:rgba(255,255,255,.72);
-      color:#3f4a59;
-      font-size:12px;
-      font-weight:750;
-      white-space:nowrap;
-    }}
-    .feature-link {{
-      display:inline-flex;
-      justify-self:start;
-      align-items:center;
-      min-height:34px;
-      padding:5px 11px;
-      border:1px solid rgba(23,26,31,.14);
-      border-radius:6px;
-      background:#fff;
-      font-size:13px;
-      font-weight:750;
-    }}
-    .week-grid {{
-      display:grid;
-      grid-template-columns:repeat(2, minmax(0,1fr));
-      gap:16px;
-      margin-top:16px;
-    }}
-    .week-card {{
-      display:grid;
-      min-width:0;
-      gap:10px;
-      align-content:start;
-      border:1px solid var(--line);
-      border-radius:10px;
-      background:#fbfcfd;
-      padding:14px;
-    }}
-    .week-card h3 {{
-      margin:0;
-      font-size:13px;
-      font-weight:750;
-      text-transform:uppercase;
-      letter-spacing:.05em;
-      color:var(--muted);
-    }}
-    .votes-card {{ grid-column:1 / -1; }}
-    .votes-card .eyebrow {{ margin-bottom:-6px; }}
-    .week-text {{ margin:0; font-size:15px; line-height:1.45; color:var(--ink); }}
-    .vote-row {{ font-size:13px; }}
-    .week-metrics {{
-      display:grid;
-      grid-template-columns:repeat(3, minmax(0,1fr));
-      gap:8px;
-    }}
-    .week-metric {{
-      border:1px solid var(--line);
-      border-radius:8px;
-      background:var(--panel);
-      padding:9px 10px;
-    }}
-    .week-metric span {{
-      display:block;
-      color:var(--muted);
-      font-size:12px;
-      text-transform:uppercase;
-      letter-spacing:.04em;
-    }}
-    .week-metric strong {{ display:block; margin-top:3px; font-size:21px; }}
-    .week-metric-foot {{
-      display:flex;
-      flex-wrap:wrap;
-      align-items:baseline;
-      gap:6px;
-      margin-top:5px;
-    }}
-    .week-metric-foot em {{ color:var(--muted); font-size:12px; font-style:normal; }}
-    .week-delta {{ font-size:12px; font-weight:750; white-space:nowrap; }}
-    .week-delta.up {{ color:var(--teal); }}
-    .week-delta.down {{ color:var(--amber); }}
-    .week-delta.flat {{ color:var(--muted); }}
-    .week-spark {{
-      display:flex;
-      align-items:flex-end;
-      gap:3px;
-      height:56px;
-      padding:6px;
-      border-radius:8px;
-      background:#edf0f4;
-    }}
-    .week-spark > .spark-week {{
-      display:flex;
-      flex:1;
-      flex-direction:column;
-      justify-content:flex-end;
-      min-width:4px;
-      height:100%;
-    }}
-    .spark-week > span {{ flex:none; }}
-    .spark-week > .spark-bar {{
-      border-radius:3px 3px 0 0;
-      background:var(--teal);
-    }}
-    .week-spark > .spark-week:last-child > .spark-bar {{ background:var(--blue); }}
-    /* A cut week (ADR 0006): the dashed cap is the Reden DIP lists after the cut,
-       the dashed ring a count that is open. Interim var(--muted), as the dossier's
-       .cut-gap; both move to --edge (DESIGN.md slip-edge) with the DESIGN.md palette. */
-    .spark-week > .spark-gap {{
-      box-sizing:border-box;
-      border:1px dashed var(--muted);
-      border-bottom:0;
-      border-radius:3px 3px 0 0;
-      background:transparent;
-    }}
-    .spark-week > .spark-bar.open {{ outline:1px dashed var(--muted); outline-offset:1px; }}
-    .week-spark.empty {{ background:#edf0f4; }}
-    /* The sparkline's values as text (DESIGN.md, Accessibility: a chart's table).
-       Table rules from DESIGN.md (hairlines, scope="row", numbers right-aligned in
-       mono); colours stay on the interim :root variables of this page. */
-    /* A grid item grows to its min-content: the card (min-width:0 above) and its
-       details both need min-width:0, or the table widens the page. */
-    .spark-table {{ min-width:0; }}
-    .spark-table summary {{
-      display:list-item;
-      list-style-position:inside;
-      min-height:44px;
-      line-height:44px;
-      color:var(--muted);
-      font-size:12px;
-      cursor:pointer;
-    }}
-    .spark-table summary:hover {{ color:var(--ink); }}
-    .spark-table summary:focus-visible {{ outline:2px solid var(--blue); outline-offset:2px; border-radius:2px; }}
-    .spark-table table {{ width:100%; border-collapse:collapse; font-size:12px; }}
-    .spark-table :is(th, td) {{
-      padding:4px 6px;
-      border-top:1px solid var(--line);
-      text-align:left;
-      vertical-align:top;
-    }}
-    .spark-table thead th {{ color:var(--muted); font-weight:600; }}
-    .spark-table th[scope="row"] {{ font-weight:600; white-space:nowrap; }}
-    .spark-table .num {{
-      text-align:right;
-      font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-variant-numeric:tabular-nums;
-    }}
-    .spark-table thead .num {{ font-family:inherit; }}
-    .spark-table td:last-child {{ overflow-wrap:anywhere; }}
-    /* The Puls copy of Daten's .table-scroll (each page carries its own style):
-       a table wider than its card scrolls here, never the page. */
-    .spark-table-scroll {{ max-width:100%; overflow-x:auto; }}
-    .spark-table-scroll:focus-visible {{ outline:2px solid var(--blue); outline-offset:2px; border-radius:2px; }}
-    /* The global dark theme gives every details a panel and mutes every th; the
-       table sits on its card, and its week labels head their rows. .week-card
-       outweighs the (0,3,1) of that rule's :is() list. */
-    :root[data-theme="dark"] .week-card .spark-table {{ background:transparent !important; }}
-    :root[data-theme="dark"] .spark-table th[scope="row"] {{ color:var(--ink) !important; }}
-    .week-list {{ display:grid; gap:8px; margin:0; padding:0; list-style:none; }}
-    .week-row {{
-      display:grid;
-      grid-template-columns:minmax(96px,1.1fr) minmax(0,2fr) auto auto;
-      align-items:center;
-      gap:9px;
-    }}
-    .week-list-current-only .week-row {{
-      grid-template-columns:minmax(96px,1.1fr) minmax(0,2fr) auto;
-    }}
-    /* Redeanteil: the rows outside the Zusammenschlüsse start below a rule. */
-    .week-row-split {{ border-top:1px solid var(--line); padding-top:8px; }}
-    .week-label {{
-      color:var(--muted);
-      font-size:12px;
-      overflow-wrap:anywhere;
-    }}
-    /* Vorgangstyp labels link to the glossary on sources.html and carry the
-       one-line explanation as data-tip, shown as a CSS-only bubble on hover and
-       keyboard focus. Touch devices get no bubble; tapping follows the link. */
-    a.week-label {{
-      position:relative;
-      color:inherit;
-      text-decoration:underline dotted;
-      text-decoration-thickness:1px;
-      text-underline-offset:2px;
-    }}
-    a.week-label:hover,
-    a.week-label:focus-visible {{ color:var(--ink); }}
-    a.week-label:focus-visible {{ outline:2px solid var(--blue); outline-offset:2px; border-radius:2px; }}
-    a.week-label[data-tip]::after {{
-      content:attr(data-tip);
-      position:absolute;
-      left:0;
-      bottom:calc(100% + 6px);
-      z-index:5;
-      width:max-content;
-      max-width:min(260px, 70vw);
-      padding:7px 9px;
-      border-radius:6px;
-      background:#273142;
-      color:#fff;
-      font-size:12px;
-      font-weight:400;
-      line-height:1.4;
-      white-space:normal;
-      text-align:left;
-      box-shadow:0 4px 14px rgba(20,30,45,.18);
-      opacity:0;
-      visibility:hidden;
-      transform:translateY(2px);
-      pointer-events:none;
-      transition:opacity .12s ease, transform .12s ease, visibility 0s linear .12s;
-    }}
-    a.week-label[data-tip]:hover::after,
-    a.week-label[data-tip]:focus-visible::after {{
-      opacity:1;
-      visibility:visible;
-      transform:none;
-      transition-delay:0s;
-    }}
-    @media (hover: none) {{
-      a.week-label[data-tip]::after {{ display:none; }}
-    }}
-    @media (pointer:coarse) {{
-      .page-actions a, .week-chips a, .session-links a, .feature-link {{ min-height:44px; }}
-      .radar-filter .chip {{ min-height:44px; }}
-      .radar-open a {{ display:inline-block; min-height:44px; padding:12px 0; }}
-    }}
-    @media (prefers-reduced-motion: reduce) {{
-      a.week-label[data-tip]::after {{ transition:none; transform:none; }}
-    }}
-    .week-note a {{ color:inherit; text-decoration:underline; text-underline-offset:2px; }}
-    .week-note a:hover,
-    .week-note a:focus-visible {{ color:var(--ink); }}
-    .week-bar {{
-      display:block;
-      height:9px;
-      border-radius:999px;
-      background:#edf0f4;
-      overflow:hidden;
-    }}
-    .week-bar span {{ display:block; height:100%; border-radius:999px; }}
-    .week-row strong {{ font-size:13px; }}
-    .week-row.return-row {{
-      grid-template-columns:minmax(0,1fr);
-      gap:3px;
-      padding-bottom:8px;
-      border-bottom:1px solid var(--line);
-    }}
-    .week-row.return-row:last-child {{ border-bottom:0; padding-bottom:0; }}
-    .week-row.return-row strong {{ font-size:14px; line-height:1.35; }}
-    .week-trace {{
-      display:flex;
-      flex-wrap:wrap;
-      align-items:center;
-      gap:7px;
-      font-size:12px;
-    }}
-    .week-trace em {{ color:var(--muted); font-style:normal; }}
-    .week-note {{
-      margin:0;
-      color:var(--muted);
-      font-size:12px;
-      line-height:1.45;
-    }}
-    .badge {{
-      display:inline-flex;
-      align-items:center;
-      min-height:23px;
-      padding:3px 8px;
-      border:1px solid var(--line);
-      border-radius:999px;
-      background:#fbfcfd;
-      color:#333a45;
-      font-size:12px;
-      white-space:nowrap;
-    }}
-    .session-links {{ display:flex; flex-wrap:wrap; gap:9px; margin-top:16px; }}
-    footer {{ padding:24px 0 4px; color:var(--muted); font-size:12px; }}
-    @media (max-width: 980px) {{
-      .page-header, .week-grid {{ grid-template-columns:1fr; }}
-      .page-actions {{ justify-content:flex-start; }}
-      .radar-row {{ grid-template-columns:minmax(0,1fr) 200px; }}
-      .radar-who {{ grid-column:1 / -1; }}
-    }}
-    @media (max-width: 700px) {{
-      .shell {{ padding:16px 14px; }}
-      h1 {{ font-size:29px; }}
-      .radar-row {{ grid-template-columns:1fr; gap:10px; }}
-      .radar-share {{ max-width:320px; }}
-      .week-head {{ display:grid; }}
-      .feature-state {{ justify-self:start; white-space:normal; }}
-      .week-metrics {{ grid-template-columns:1fr 1fr; }}
-      .week-row {{ grid-template-columns:minmax(80px,1fr) minmax(0,1.6fr) auto auto; }}
-      .week-list-current-only .week-row {{ grid-template-columns:minmax(80px,1fr) minmax(0,1.6fr) auto; }}
-    }}
-    @media (max-width: 460px) {{
-      .week-metrics {{ grid-template-columns:1fr; }}
-      .week-row {{ grid-template-columns:minmax(0,1fr) auto auto; }}
-      .week-list-current-only .week-row {{ grid-template-columns:minmax(0,1fr) auto; }}
-      .week-row .week-bar {{ grid-column:1 / -1; order:3; }}
-    }}
-    @media print {{
-      .page-actions {{ display:none; }}
-      /* An opt-in print rule for a details: the sparkline's table prints open, as the
-         chart's values. The Sitzungen page's excluded list and the dossier's cut list
-         have their own. A rule for every details was rejected, since it would print
-         every speech text, the nav menu and the vote-wall lists. Browsers without
-         ::details-content print the table closed (progressive enhancement). */
-      .spark-table::details-content {{ content-visibility:visible; display:block; }}
-      .spark-table-scroll {{ overflow:visible; }}
-      .spark-table summary {{ list-style:none; min-height:0; line-height:inherit; color:var(--ink); cursor:auto; }}
-      .spark-table tr {{ break-inside:avoid; }}
-    }}{next_sitting_css}
-  </style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header(active="pulse")}
-    <header class="page-header">
-      <div>
-        <span class="eyebrow">{header["eyebrow"]}</span>
-        <h1>{header["h1"]}</h1>{stale_flag}
-        <nav class="week-chips" aria-label="Sitzungen dieser Woche">{render_sitting_chips(week_entries)}</nav>
-        <p class="week-facts">{header["facts"]}</p>{undated_note}{next_sitting_html}
-      </div>
-      <nav class="page-actions" aria-label="Seitenaktionen">
-        <a href="#wochenvergleich">Wochenvergleich</a>
-        <a href="{newest_href}">Neuestes Protokoll</a>
-      </nav>
-    </header>
-{radar_html}{week_compare_html}
-    <footer>
-      Statischer Prototyp. Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung.{store_note}
-      <span class="session-links"><a href="overview.html">Sitzungen</a><a href="bills/index.html">Gesetzesvorhaben</a><a href="abgeordnete/index.html">Abgeordnete</a><a href="sources.html">Quellen</a></span> {pulse_html.render_legal_links(depth=0)}
-    </footer>
-  </div>
-  {pulse_html.page_scripts(features)}{next_sitting_script}
-</body>
-</html>
-    """
 
 
 # ---------------------------------------------------------------------------
@@ -10469,173 +8751,9 @@ def render_bill_help_script() -> str:
 """
 
 
-# Base sheet shared by the bill, Abgeordnete and vote pages (abgeordnete_styles
-# and the vote archive extend it). Bill-only rules belong in bill_page_styles().
-def bill_styles() -> str:
-    return """
-    :root {
-      --ink:#171a1f;
-      --muted:#606a78;
-      --line:#d9dee6;
-      --paper:#f7f8fa;
-      --panel:#ffffff;
-      --blue:#174ea6;
-      --green:#0f766e;
-      --amber:#9a5a00;
-    }
-    * { box-sizing:border-box; }
-    body {
-      margin:0;
-      font-family:Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color:var(--ink);
-      background:var(--paper);
-      letter-spacing:0;
-    }
-    a { color:var(--blue); text-decoration:none; }
-    a:hover { text-decoration:underline; }
-    .shell { max-width:1280px; margin:0 auto; padding:26px 22px; }
-    """ + pulse_html.global_header_styles() + """
-    .page-header {
-      display:grid;
-      grid-template-columns:minmax(0,1fr) auto;
-      gap:22px;
-      align-items:end;
-      padding-bottom:20px;
-      border-bottom:1px solid var(--line);
-    }
-    .local-nav { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
-    .local-nav a, .source-link {
-      display:inline-flex;
-      align-items:center;
-      min-height:30px;
-      padding:4px 9px;
-      border:1px solid var(--line);
-      border-radius:6px;
-      background:#fff;
-      font-size:13px;
-      font-weight:650;
-    }
-    h1 { margin:0; font-size:34px; line-height:1.1; }
-    h2 { margin:0; font-size:21px; line-height:1.25; }
-    h3 { margin:0; font-size:14px; line-height:1.25; }
-    p { margin:7px 0 0; color:var(--muted); line-height:1.45; }
-    .eyebrow, .metric span, .field span {
-      color:var(--muted);
-      font-size:12px;
-      text-transform:uppercase;
-      letter-spacing:.04em;
-    }
-    .follow-summary {
-      display:grid;
-      gap:3px;
-      min-width:190px;
-      padding:12px 14px;
-      border:1px solid var(--line);
-      border-radius:8px;
-      background:#fff;
-    }
-    .follow-summary strong { font-size:24px; }
-    .summary-grid {
-      display:grid;
-      grid-template-columns:repeat(4, minmax(0,1fr));
-      gap:10px;
-      margin-top:16px;
-    }
-    .metric, .field {
-      border:1px solid var(--line);
-      border-radius:8px;
-      background:#fff;
-      padding:11px 12px;
-    }
-    .metric strong, .field strong { display:block; margin-top:4px; font-size:21px; overflow-wrap:anywhere; }
-    .content-grid, .speaker-list, .doc-list {
-      display:grid;
-      gap:12px;
-      margin-top:18px;
-    }
-    .panel {
-      border:1px solid var(--line);
-      border-radius:8px;
-      background:var(--panel);
-      padding:16px;
-    }
-    .bill-meta {
-      display:flex;
-      flex-wrap:wrap;
-      gap:8px;
-      margin-top:10px;
-    }
-    .badge {
-      display:inline-flex;
-      align-items:center;
-      min-height:24px;
-      padding:3px 8px;
-      border:1px solid var(--line);
-      border-radius:999px;
-      background:#fbfcfd;
-      color:#333a45;
-      font-size:12px;
-      white-space:nowrap;
-    }
-    .actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
-    .open-button {
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      min-height:34px;
-      padding:5px 12px;
-      border:1px solid #bdd0ea;
-      border-radius:6px;
-      background:#eef5ff;
-      color:var(--blue);
-      font:inherit;
-      font-size:13px;
-      font-weight:750;
-      cursor:pointer;
-    }
-    .content-grid {
-      grid-template-columns:minmax(0,1fr) 360px;
-      align-items:start;
-    }
-    .field-grid {
-      display:grid;
-      grid-template-columns:repeat(2, minmax(0,1fr));
-      gap:10px;
-      margin-top:14px;
-    }
-    .speaker-row, .doc-row {
-      display:grid;
-      grid-template-columns:120px minmax(0,1fr) minmax(120px,.45fr);
-      gap:10px;
-      padding-bottom:10px;
-      border-bottom:1px solid #eef1f5;
-      font-size:13px;
-    }
-    .speaker-row:last-child, .doc-row:last-child { border-bottom:0; padding-bottom:0; }
-    .speaker-row em, .doc-row em {
-      color:var(--muted);
-      font-style:normal;
-      overflow-wrap:anywhere;
-    }
-    footer { padding-top:24px; color:var(--muted); font-size:12px; }
-    @media (max-width: 900px) {
-      .page-header, .content-grid { grid-template-columns:1fr; }
-      .actions { justify-content:flex-start; }
-      .summary-grid, .field-grid { grid-template-columns:1fr 1fr; }
-      .speaker-row, .doc-row { grid-template-columns:1fr; gap:4px; }
-    }
-    @media (max-width: 640px) {
-      .shell { padding:18px 14px; }
-      h1 { font-size:28px; }
-      .summary-grid, .field-grid { grid-template-columns:1fr; }
-    }
-"""
-
-
-
 def bill_page_styles() -> str:
     """Bill-only refinements; the shared MP/vote base sheet stays independent."""
-    return bill_styles() + """
+    return pulse_html.bill_styles() + """
     .bill-page main { min-width:0; }
     .bill-page .page-header { grid-template-columns:minmax(0,1fr); }
     .bill-page p { max-width:72ch; font-size:16px; line-height:1.5; }
@@ -11156,7 +9274,8 @@ def write_bill_pages(
 #                               rather than limited to people seen in sittings
 #   2. collect_abgeordnete()  - read the store back and pool the records of each
 #                               person (mps.person_id) into one profile
-#   3. render/write functions - emit the roster page and one profile per person
+#   3. write_abgeordnete_pages() - write the roster page and one profile per
+#                               person (render/pages/abgeordnete.py)
 #
 # MP pages are public; only full-roster acquisition is operator-controlled.
 # ---------------------------------------------------------------------------
@@ -11435,7 +9554,7 @@ def _roll_call_members(conn: sqlite3.Connection, wahlperiode: int, person_of: Ma
         "FROM votes v JOIN protocols p ON p.id = v.protocol_id "
         "WHERE v.date IS NOT NULL ORDER BY v.date DESC, LENGTH(v.id) DESC, v.id DESC"
     ):
-        if _protocol_wahlperiode(number) != str(wahlperiode):
+        if protocol_wahlperiode(number) != str(wahlperiode):
             continue
         listed = [person_of[row[0]] for row in conn.execute("SELECT mp_id FROM vote_members WHERE vote_id = ?", (vote_id,))]
         if listed and len(listed) == stated:
@@ -11453,7 +9572,7 @@ def _current_members(
     whom DIP lists as MdB without an entry there; without an open Mandat, whom DIP
     lists. ``mandates`` and ``roster`` (DIP's Wahlperioden as MdB) are by person."""
     periods = {int(period) for (number,) in conn.execute("SELECT document_number FROM protocols")
-               if (period := _protocol_wahlperiode(number)).isdigit()}
+               if (period := protocol_wahlperiode(number)).isdigit()}
     periods.update(mandate["wahlperiode"] for held in mandates.values() for mandate in held)
     periods.update(number for numbers in roster.values() for number in numbers)
     if not periods:
@@ -11522,7 +9641,7 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
         SELECT s.mp_id, s.rede_id, s.page, s.char_count, s.snippet, s.sequence,
                s.fraktion, s.sprechrolle,
                p.document_number, p.date AS protocol_date,
-               ai.heading, ai.item_index
+               ai.heading, ai.item_index, ai.top_id
         FROM speeches s
         JOIN protocols p ON s.protocol_id = p.id
         LEFT JOIN agenda_items ai ON s.agenda_item_id = ai.id
@@ -11542,6 +9661,8 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
                 "item_index": row["item_index"],
                 "fraktion": row["fraktion"],
                 "sprechrolle": row["sprechrolle"],
+                # Only where nothing else titles the item: 60,000 labels would go unread.
+                **({} if (row["heading"] or "").strip() else {"top_id": row["top_id"]}),
             }
         )
 
@@ -11586,7 +9707,7 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
     last_vote_by_mp: dict[str, tuple[str, str, str]] = {}
     for row in conn.execute(
         """
-        SELECT vm.mp_id, vm.vote, v.id AS vote_id, v.date, v.title, v.topic, v.detail_url,
+        SELECT vm.mp_id, vm.vote, v.id AS vote_id, v.date, v.title, v.topic, v.detail_url, v.inverted,
                p.document_number, pa.name AS party
         FROM vote_members vm
         JOIN votes v ON vm.vote_id = v.id
@@ -11605,6 +9726,8 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
                 "topic": row["topic"],
                 "detail_url": row["detail_url"],
                 "document_number": row["document_number"],
+                # A Ja stands against the Antrag. Absent also where it is not known.
+                **({"inverted": True} if row["inverted"] else {}),
             }
         )
         if row["date"] and row["party"] not in (None, "Unbekannt"):
@@ -11710,11 +9833,11 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
         unprinted = None
         if unprinted_rows:
             dated = {number: day for _kind, number, day in unprinted_rows}
-            periods = {_protocol_wahlperiode(number) for number in dated}
-            periods.update(_protocol_wahlperiode(unit["document_number"]) for unit, _ in spoken)
-            periods.update(_protocol_wahlperiode(vote["document_number"]) for vote in merged_votes if vote["document_number"])
+            periods = {protocol_wahlperiode(number) for number in dated}
+            periods.update(protocol_wahlperiode(unit["document_number"]) for unit, _ in spoken)
+            periods.update(protocol_wahlperiode(vote["document_number"]) for vote in merged_votes if vote["document_number"])
             periods.update(map(str, roster_wahlperioden))
-            open_here = [cut for cut in open_cuts if _protocol_wahlperiode(cut[0]) in periods]
+            open_here = [cut for cut in open_cuts if protocol_wahlperiode(cut[0]) in periods]
             dated.update((number, day) for number, day, _unindexed in open_here)
             unprinted = {
                 "rede": sum(1 for kind, _n, _d in unprinted_rows if kind == "rede"),
@@ -11743,7 +9866,7 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
         held = mandates_by_person.get(cid) or []
         mandate_wahlperioden = {mandate["wahlperiode"] for mandate in held}
         mandate_wahlperioden.update(
-            int(period) for vote in merged_votes if (period := _protocol_wahlperiode(vote["document_number"])).isdigit())
+            int(period) for vote in merged_votes if (period := protocol_wahlperiode(vote["document_number"])).isdigit())
         if mandates_stand is None:
             mandate_wahlperioden.update(roster_wahlperioden)
         membership = None
@@ -11850,795 +9973,6 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
     return mps, lookup
 
 
-# The MP pages reuse the bill stylesheet and add the roster table, the party
-# filter chips and the vote/speech row layouts on top of it.
-def abgeordnete_styles() -> str:
-    return bill_styles() + """
-    .coverage-note { margin:12px 0 0; color:var(--muted); font-size:14px; }
-    .filter-bar {
-      display:flex;
-      flex-wrap:wrap;
-      gap:10px;
-      align-items:center;
-      margin-top:18px;
-    }
-    .filter-bar input[type="search"] {
-      flex:1 1 260px;
-      min-height:38px;
-      padding:8px 12px;
-      border:1px solid var(--line);
-      border-radius:8px;
-      background:#fff;
-      color:var(--ink);
-      font:inherit;
-    }
-    .party-filters { display:flex; flex-wrap:wrap; gap:6px; }
-    .party-chip {
-      min-height:30px;
-      padding:4px 11px;
-      border:1px solid var(--line);
-      border-radius:999px;
-      background:#fff;
-      color:#333a45;
-      font:inherit;
-      font-size:13px;
-      font-weight:650;
-      cursor:pointer;
-    }
-    .party-chip.is-active { border-color:var(--blue); background:#eef5ff; color:var(--blue); }
-    @media screen {
-    :root[data-theme="dark"] :is(.filter-bar input[type="search"], .party-chip) { background:var(--surface-2); color:var(--ink); }
-    :root[data-theme="dark"] .party-chip.is-active { background:var(--blue-soft); color:var(--blue); }
-    /* bill_styles paints these white; the bill pages and the votes archive keep that. */
-    :root[data-theme="dark"] :is(.field, .local-nav a, .source-link) { background:var(--surface-2); }
-    }
-    .mp-table { width:100%; border-collapse:collapse; margin-top:16px; font-size:14px; }
-    .redner-group { margin-top:32px; }
-    .redner-group h2 { margin:0 0 6px; font-size:20px; }
-    .redner-group p { margin:0; color:var(--muted); }
-    /* What DIP lists in cut Protokoll files (E16): a gap said in words, above the list. */
-    .cut-note { margin:0 0 12px; font-size:14px; line-height:1.5; max-width:72ch; }
-    .mp-table th, .mp-table td {
-      text-align:left;
-      padding:9px 10px;
-      border-bottom:1px solid #eef1f5;
-      vertical-align:top;
-    }
-    .mp-table th { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
-    .mp-table :is(th, td).num { text-align:right; }
-    .mp-table td.num { font-variant-numeric:tabular-nums; }
-    .mp-party { display:none; }
-    /* Below 760px (DESIGN.md: a table moves a column it can spare under the row's
-       name) the Fraktion leaves its column and stands under the name, so the
-       Reden count stays on screen. Middle data cells may break inside a word,
-       with a hyphen where the browser knows one; names and headers never do:
-       overflow-wrap:anywhere would also let a long Wahlkreis squeeze a name
-       down to a single character. The A4 print of the list is about 680px wide
-       and takes the same layout, which loses nothing. */
-    @media (max-width: 760px) {
-      .mp-party-col { display:none; }
-      .mp-party { display:block; margin-top:2px; color:var(--muted); font-size:13px; }
-      .mp-table th, .mp-table td { padding:9px 6px; }
-      .mp-table td:not(:first-child):not(.num) { hyphens:auto; overflow-wrap:anywhere; }
-    }
-    .mp-table tr[hidden] { display:none; }
-    .mp-empty { margin-top:16px; }
-    .mp-notice {
-      margin:16px 0 0;
-      padding:11px 13px;
-      border-left:3px solid #c49024;
-      background:#fbf6e7;
-      color:#654b13;
-      line-height:1.5;
-    }
-    /* Date and verdict on one line, the title across the full width below: in the
-       360px aside of a Personenseite a title beside the date got a column about
-       60px wide and broke inside words. */
-    .vote-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; align-items:center; padding-bottom:10px; border-bottom:1px solid #eef1f5; font-size:13px; }
-    .vote-row:last-child { border-bottom:0; padding-bottom:0; }
-    /* A one-word Gesetz title ("Asylverfahrensbeschleunigungsgesetz") would
-       otherwise push the vote column past the viewport. No hyphens:auto here:
-       it split words that fit their line ("An-trag"). */
-    .vote-row > span:not(.badge) { grid-column:1 / -1; grid-row:2; overflow-wrap:anywhere; }
-    .vote-row time { color:var(--muted); }
-    .vote-badge.yes { border-color:#89c5ba; background:#e7f6f3; color:#0f5f59; }
-    .vote-badge.no { border-color:#e0a3a3; background:#fbecec; color:#8a2b2b; }
-    .vote-badge.abstain { border-color:#d9c48a; background:#fbf6e7; color:#7a5a10; }
-    .vote-badge.absent { color:var(--muted); }
-    .speech-row { display:grid; grid-template-columns:130px minmax(0,1fr); gap:10px; padding-bottom:10px; border-bottom:1px solid #eef1f5; font-size:13px; }
-    .speech-row:last-child { border-bottom:0; padding-bottom:0; }
-    .speech-row .meta { color:var(--muted); }
-    @media (max-width: 640px) {
-      .speech-row { grid-template-columns:1fr; gap:4px; }
-    }
-    .content-grid > main { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
-    /* Reden and votes of a Personenseite, one group per Wahlperiode. */
-    .wp-group { border-top:1px solid var(--line); }
-    :not(.wp-group) + .wp-group { margin-top:10px; border-top:0; }
-    /* The marker stands inside with a hanging indent: outside, it leaves the panel. */
-    .wp-group > summary { min-height:44px; padding:11px 0 11px 18px; list-style-position:inside; text-indent:-18px; color:var(--ink); cursor:pointer; }
-    .wp-group > summary::marker { color:var(--muted); }
-    .wp-group > summary:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
-    .wp-group h3 { display:inline; font-size:15px; line-height:22px; }
-    .wp-group > .doc-list { margin:4px 0 18px; padding-left:18px; }
-    /* Mandate and Zugehörigkeiten. Not .mp-table: that one breaks data cells inside a
-       word below 760px, where this table moves the Mandat under the Wahlperiode. */
-    .mandate-table { width:100%; border-collapse:collapse; margin-top:14px; font-size:14px; line-height:1.5; }
-    .mandate-table :is(th, td) { padding:9px 14px 9px 0; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
-    .mandate-table thead th { border-bottom-color:var(--muted); color:var(--muted); font-weight:600; }
-    .mandate-table tbody tr:last-child > * { border-bottom:0; }
-    /* The shared dark rules mute every th. */
-    @media screen {
-    :root[data-theme="dark"] .mandate-table tbody th { color:var(--ink) !important; }
-    }
-    .mandate-table time { white-space:nowrap; }
-    .mandate-table td > div { padding-left:12px; text-indent:-12px; }
-    .mandate-narrow { display:none; }
-    /* A gap in DESIGN.md's sense: a dashed box with a short title and the reason. */
-    .mandate-gap { padding:16px; border:1px dashed var(--muted); border-radius:8px; }
-    @media (max-width: 760px) {
-      .mandate-wide { display:none; }
-      .mandate-narrow { display:block; color:var(--muted); font-size:13px; font-weight:400; }
-    }
-    /* A printed page holds every row, as the page did before it had groups. Browsers
-       without ::details-content print a closed group closed. */
-    @media print {
-      .wp-group::details-content { content-visibility:visible; display:block; }
-    }
-"""
-
-
-# Inline script for abgeordnete/index.html: free-text search over name /
-# constituency / state plus a party chip filter, applied by toggling row
-# visibility. Purely client-side over the rows already in the HTML.
-def render_abgeordnete_script() -> str:
-    return """
-  <script>
-    (() => {
-      const search = document.querySelector("[data-mp-search]");
-      const rows = Array.from(document.querySelectorAll("[data-mp-row]"));
-      const formerRows = Array.from(document.querySelectorAll("[data-former-mp-row]"));
-      const formerSection = document.querySelector("[data-former-mps]");
-      const rednerRows = Array.from(document.querySelectorAll("[data-redner-row]"));
-      const rednerEmpty = document.querySelector("[data-redner-empty]");
-      const partyButtons = Array.from(document.querySelectorAll("[data-party-filter]"));
-      const counter = document.querySelector("[data-mp-count]");
-      let activeParty = "";
-      let visible = 0;
-      let formerVisible = 0;
-      let rednerVisible = 0;
-      // Set while the former-MdB section is open only because a filter found
-      // matches in it, so clearing the filter closes it again.
-      let formerAutoOpened = false;
-      // Accents and ß are not needed to find a name ("Dagdelen" finds "Dağdelen",
-      // "Muller" "Müller", "Drossmann" "Droßmann"). The steps and their order are
-      // those of the bill search (lower case, ß to ss, decompose, drop the marks);
-      // unlike it, this search keeps the query as one piece and does not split it
-      // into words. Both the query and the row's text go through it.
-      const fold = (text) => text.toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/\\p{M}/gu, "");
-      const filterRows = (list, q, byParty) => {
-        let shown = 0;
-        list.forEach((row) => {
-          const matchesText = !q || fold(row.dataset.search).includes(q);
-          const matchesParty = !byParty || !activeParty || row.dataset.party === activeParty;
-          const show = matchesText && matchesParty;
-          row.hidden = !show;
-          if (show) shown += 1;
-        });
-        return shown;
-      };
-      // "Angezeigt" counts the rows on screen: rows of the former-MdB section
-      // count only while it is open.
-      const updateCount = () => {
-        const formerShown = formerSection && formerSection.open ? formerVisible : 0;
-        if (counter) counter.textContent = String(visible + formerShown + rednerVisible);
-      };
-      const apply = () => {
-        // Trim after folding: a pasted combining mark in front of a space is
-        // gone only once folded, and a mark alone must read as an empty query.
-        const q = fold(search ? search.value : "").trim();
-        // The Fraktion filter narrows the Abgeordnete lists (current and former)
-        // only: Redner outside them are listed without one, so the search alone
-        // filters them.
-        visible = filterRows(rows, q, true);
-        formerVisible = filterRows(formerRows, q, true);
-        rednerVisible = filterRows(rednerRows, q, false);
-        if (formerSection) {
-          const filtering = Boolean(q || activeParty);
-          if (filtering && formerVisible > 0) {
-            if (!formerSection.open) {
-              formerSection.open = true;
-              formerAutoOpened = true;
-            }
-          } else if (formerAutoOpened) {
-            formerSection.open = false;
-            formerAutoOpened = false;
-          }
-        }
-        if (rednerEmpty && rednerRows.length) rednerEmpty.hidden = rednerVisible > 0;
-        updateCount();
-      };
-      if (formerSection) {
-        formerSection.addEventListener("toggle", () => {
-          // A section the reader closed or opened by hand is theirs to keep.
-          if (!formerSection.open) formerAutoOpened = false;
-          updateCount();
-        });
-      }
-      if (search) search.addEventListener("input", apply);
-      partyButtons.forEach((btn) => {
-        btn.addEventListener("click", () => {
-          activeParty = activeParty === btn.dataset.partyFilter ? "" : btn.dataset.partyFilter;
-          partyButtons.forEach((b) => b.classList.toggle("is-active", b.dataset.partyFilter === activeParty));
-          apply();
-        });
-      });
-      apply();
-    })();
-  </script>
-"""
-
-
-# Lower-cased search text of a roster row (current or former MdB): name,
-# Fraktion, Wahlkreis and Bundesland, as the search box placeholder promises.
-def _mp_search_key(mp: dict[str, Any]) -> str:
-    return " ".join(
-        str(value).lower()
-        for value in (mp.get("name"), mp.get("party"), mp.get("wahlkreis"), mp.get("bundesland"))
-        if value
-    )
-
-
-# The Fraktion under the name in a roster row: shown only on a phone, where the
-# Fraktion column is hidden (abgeordnete_styles), in the words of the Personenseite.
-def _mp_party_line(mp: dict[str, Any]) -> str:
-    return f'<span class="mp-party">{pulse_html.esc(mp.get("party") or "Fraktion unbekannt")}</span>'
-
-
-# "Wahlkreis · Bundesland" for the roster table, or an em dash when unknown.
-def _location_label(mp: dict[str, Any]) -> str:
-    parts = [mp.get("wahlkreis"), mp.get("bundesland")]
-    return " · ".join(p for p in parts if p) or "—"
-
-
-# PAGE: abgeordnete/index.html - the filterable MP roster.
-def _mp_domain_notice(domain: str, state: str) -> str:
-    copy = {
-        ("roster", "not_requested"): "Hinweis: Der vollständige Abgeordnetenkader wurde nicht abgerufen.",
-        ("roster", "partial"): "Teilweise verfügbar: Der Abgeordnetenkader ist unvollständig.",
-        ("roster", "failed"): "Nicht verfügbar: Der Abgeordnetenkader konnte nicht abgerufen werden.",
-        ("profiles", "not_requested"): "Hinweis: Profilverknüpfungen wurden nicht abgerufen.",
-        ("profiles", "partial"): "Teilweise verfügbar: Einige Profilverknüpfungen fehlen.",
-        ("profiles", "failed"): "Nicht verfügbar: Profilverknüpfungen konnten nicht abgerufen werden.",
-    }.get((domain, state))
-    return f'<p class="mp-notice">{pulse_html.esc(copy)}</p>' if copy else ""
-
-
-def _membership_sentence(basis: dict[str, Any] | None) -> str:
-    """Who the list of current MdBs holds, by what says so (``_current_members``)
-    and from which day."""
-    if basis is None:
-        return ""
-    day, wahlperiode = pulse_html.format_date(basis["date"]), f'{basis["wahlperiode"]}. Wahlperiode'
-    return {
-        "roll_call": f"Die Mitglieder des Bundestages, die auf der Liste der namentlichen Abstimmung vom {day} stehen. "
-                     "Spätere Ein- und Austritte sind noch nicht berücksichtigt.",
-        "stammdaten": f"Die Mitglieder des Bundestages laut den MdB-Stammdaten (Stand {day}) und, wo diese keinen Eintrag haben, laut DIP. "
-                      f"Für die {wahlperiode} liegt noch keine namentliche Abstimmung mit vollständiger Liste vor.",
-        "dip": f"Die Mitglieder des Bundestages der {wahlperiode} laut DIP, einschließlich ausgeschiedener. "
-               "Mitglieder mit einem Regierungsamt können fehlen, weil DIP bei ihnen nur das Amt nennt.",
-    }[basis["source"]] + " "
-
-
-def render_abgeordnete_index(
-    mps: list[dict[str, Any]],
-    features: Selection | None = None,
-    publication_domains: dict[str, Any] | None = None,
-    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
-) -> str:
-    features = features or publication_selection()
-    # Three groups: who sits today, former MdBs since WP 18, and everyone else who
-    # spoke (``membership``, collect_abgeordnete).
-    basis = next((mp["membership_basis"] for mp in mps if mp.get("membership_basis")), None)
-    listed = [mp for mp in mps if mp.get("membership") == "current"]
-    former = sorted(
-        (mp for mp in mps if mp.get("membership") == "former"),
-        key=lambda mp: (str(mp.get("name") or "").casefold(), mp["id"]),
-    )
-    former_rows = "".join(
-        f"""
-            <tr data-former-mp-row data-party="{pulse_html.esc(mp.get('party') or '')}" data-search="{pulse_html.esc(_mp_search_key(mp))}">
-              <td><a href="{mp['id']}.html">{pulse_html.esc(mp.get('name'))}</a>{_mp_party_line(mp)}</td>
-              <td class="mp-party-col">{pulse_html.esc(mp.get('party') or '—')}</td>
-              <td>{pulse_html.esc(', '.join(str(number) for number in mp.get('mandate_wahlperioden') or []))}</td>
-              <td class="num">{pulse_html.esc(mp.get('speech_count') or 0)}</td>
-            </tr>
-            """
-        for mp in former
-    )
-    former_section = (
-        f'<details class="former-mps" id="fruehere-abgeordnete" data-former-mps><summary>Frühere Abgeordnete seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode '
-        f"({pulse_html.format_int(len(former))})</summary>"
-        '<table class="mp-table"><thead><tr><th>Name</th><th class="mp-party-col">Fraktion</th><th>Wahl&shy;perioden</th>'
-        f'<th class="num">Reden</th></tr></thead><tbody>{former_rows}</tbody></table></details>'
-        if former
-        else ""
-    )
-    former_pointer = (
-        f"Personen, denen ein Mandat seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode zugeordnet ist und die nicht mehr im Bundestag sitzen, stehen unter "
-        '<a href="#fruehere-abgeordnete">Frühere Abgeordnete</a>. '
-        "Wer in den erfassten Sitzungen weder gesprochen noch namentlich abgestimmt hat, kann dort fehlen. "
-        if former
-        else ""
-    )
-    parties = sorted({mp["party"] for mp in listed if mp.get("party")})
-    fraktionen = [party for party in parties
-                  if party not in derive.NO_ZUSAMMENSCHLUSS and party not in (derive.GRUPPE_DIE_LINKE, derive.GRUPPE_BSW)]
-    party_chips = "".join(
-        f'<button class="party-chip" type="button" data-party-filter="{pulse_html.esc(party)}">{pulse_html.esc(party)}</button>'
-        for party in parties
-    )
-    rows = []
-    for mp in listed:
-        rows.append(
-            f"""
-            <tr data-mp-row data-party="{pulse_html.esc(mp.get('party') or '')}" data-search="{pulse_html.esc(_mp_search_key(mp))}">
-              <td><a href="{mp['id']}.html">{pulse_html.esc(mp.get('name'))}</a>{_mp_party_line(mp)}</td>
-              <td class="mp-party-col">{pulse_html.esc(mp.get('party') or '—')}</td>
-              <td>{pulse_html.esc(_location_label(mp))}</td>
-              <td class="num">{pulse_html.esc(mp.get('speech_count') or 0)}</td>
-            </tr>
-            """
-        )
-
-    # Everyone else who spoke: for the Bundesregierung or the Bundesrat, an MdB of whom
-    # nothing says whether the Mandat lasts, or an MdB's second Personenseite. Listed apart so their pages
-    # are reachable without calling them Abgeordnete. A page kept only by registry
-    # evidence (no Rede, no Beitrag) is not listed.
-    redner = sorted(
-        (mp for mp in mps if not mp.get("membership") and has_spoken(mp)),
-        key=lambda mp: (-(mp.get("speech_count") or 0), str(mp.get("name") or "").casefold()),
-    )
-    redner_rows = []
-    for mp in redner:
-        label = " · ".join(redner_details(mp)) or "—"
-        search_key = " ".join(str(value).lower() for value in (mp.get("name"), label) if value)
-        redner_rows.append(
-            f"""
-            <tr data-redner-row data-party="" data-search="{pulse_html.esc(search_key)}">
-              <td><a href="{mp['id']}.html">{pulse_html.esc(mp.get('name'))}</a></td>
-              <td>{pulse_html.esc(label)}</td>
-              <td class="num">{pulse_html.esc(mp.get('speech_count') or 0)}</td>
-            </tr>
-            """
-        )
-    redner_section = (
-        '<section class="redner-group" id="weitere-redner">'
-        "<h2>Weitere Rednerinnen und Redner</h2>"
-        "<p>Hier stehen die übrigen Seiten von Personen, die im Plenum gesprochen haben, etwa von Vertreterinnen und Vertretern der "
-        "Bundesregierung oder des Bundesrates. Auch ein Mitglied des Bundestages kann hier stehen, wenn offen ist, ob sein Mandat besteht, "
-        "zum Beispiel weil es nach der letzten namentlichen Abstimmung begann. Druckt das Plenarprotokoll zu "
-        "einer Rede keine oder eine andere Redner-ID, kann hier eine weitere Seite zu jemandem stehen, der auch oben in einer der Listen "
-        "steht.</p>"
-        '<table class="mp-table"><thead><tr><th>Name</th><th>Sprechrolle</th><th class="num">Reden</th></tr></thead><tbody>'
-        + "".join(redner_rows)
-        + "</tbody></table>"
-        + f'<p class="mp-empty" data-redner-empty{"" if not redner_rows else " hidden"}>'
-        + ("Keine Treffer." if redner_rows else "In den erfassten Plenarprotokollen sprach niemand außerhalb der Liste.")
-        + "</p></section>"
-    )
-
-    with_speeches = sum(1 for mp in listed if (mp.get("speech_count") or 0) > 0)
-    total_speeches = sum(mp.get("speech_count") or 0 for mp in listed)
-    domains = publication_domains or {}
-    # A list read from a roll call is complete without the roster.
-    by_roll_call = basis is not None and basis["source"] == "roll_call"
-    notices = "".join(
-        (
-            "" if by_roll_call else _mp_domain_notice("roster", str((domains.get("roster") or {}).get("acquisition_state") or "complete")),
-            _mp_domain_notice("profiles", str((domains.get("profiles") or {}).get("acquisition_state") or "complete")),
-        )
-    )
-    membership_sources = " und ".join(
-        source for source, used in (
-            ("den namentlichen Abstimmungen auf bundestag.de", any(mp.get("votes") for mp in mps)),
-            ("den MdB-Stammdaten des Deutschen Bundestages", any(mp.get("mandates") for mp in mps)),
-        ) if used
-    )
-    membership_origin = f"Mitgliedschaft und Fraktion aus {membership_sources}; " if membership_sources else ""
-    coverage_sentence = coverage.since(V1_FIRST_WAHLPERIODE).sentence(f"seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode")
-    coverage_note = f'<p class="coverage-note">{pulse_html.esc(coverage_sentence)}</p>\n    ' if coverage_sentence else ""
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament · Abgeordnete</title>
-  {pulse_html.page_head(features)}
-  <style>{abgeordnete_styles()}</style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header(depth=1, active="abgeordnete")}
-    <header class="page-header">
-      <div>
-        <h1>Abgeordnete</h1>
-        <p>{_membership_sentence(basis)}Als Fraktion steht die letzte bekannte Zugehörigkeit oder „fraktionslos“. Filtern nach Name oder Fraktion. {former_pointer}Wer im Plenum sprach und in keiner dieser Listen steht, folgt unter <a href="#weitere-redner">Weitere Rednerinnen und Redner</a>.</p>
-      </div>
-      <div class="follow-summary">
-        <span class="eyebrow">Angezeigt</span>
-        <strong data-mp-count>{pulse_html.esc(len(listed) + len(redner))}</strong>
-      </div>
-    </header>
-    <section class="summary-grid">
-      <div class="metric"><span>Abgeordnete</span><strong>{pulse_html.esc(len(listed))}</strong></div>
-      <div class="metric"><span>Fraktionen</span><strong>{pulse_html.esc(len(fraktionen))}</strong></div>
-      <div class="metric"><span>Mit Reden</span><strong>{pulse_html.esc(with_speeches)}</strong></div>
-      <div class="metric"><span>Reden gesamt</span><strong>{pulse_html.esc(total_speeches)}</strong></div>
-    </section>
-    {coverage_note}{notices}
-    <div class="filter-bar">
-      <input type="search" data-mp-search placeholder="Nach Name, Wahlkreis oder Bundesland suchen…" aria-label="Abgeordnete suchen">
-      <div class="party-filters" role="group" aria-label="Nach Fraktion filtern">{party_chips}</div>
-    </div>
-    {'<table class="mp-table"><thead><tr><th>Name</th><th class="mp-party-col">Fraktion</th><th>Wahlkreis / Bundes&shy;land</th><th class="num">Reden</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table>' if rows else '<p class="mp-empty">Noch keine Abgeordnetendaten veröffentlicht. Bei einem kontrollierten Update kann der vollständige DIP-Kader mit <code>--enrich mp-roster</code> ergänzt werden.</p>'}
-    {former_section}
-    {redner_section}
-    <footer>Personenstammdaten aus der DIP-API; {membership_origin}Wahlkreis, Bundesland, Geburtsjahr und Beruf von abgeordnetenwatch.de (CC0). <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
-  </div>
-  {render_abgeordnete_script()}
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-"""
-
-
-def has_spoken(mp: dict[str, Any]) -> bool:
-    """A Redner (CONTEXT.md): at least one Rede or Beitrag."""
-    return bool((mp.get("speech_count") or 0) or (mp.get("contribution_count") or 0))
-
-
-def redner_details(mp: dict[str, Any]) -> list[str]:
-    """What the protocols say about a Person who is no proven current or former
-    MdB (``membership``): the Sprechrollen they spoke in, and "Mitglied des
-    Bundestages laut Plenarprotokoll" when a Rede, Beitrag or namentliche
-    Abstimmung records a Mandat. Not "früheres": the Mandat can still last. The
-    registry's ever_mdb evidence is not used: it was set for Bundesrat members
-    before the exact MdB rule."""
-    details = list(mp.get("sprechrollen") or [])
-    if mp.get("mandat_in_protocols"):
-        details.append("Mitglied des Bundestages laut Plenarprotokoll")
-    return details
-
-
-def redner_label(mp: dict[str, Any]) -> str:
-    """The eyebrow of a Personenseite outside both lists of MdBs. A page kept only by
-    registry evidence (no Rede, no Beitrag) does not call its Person a Redner."""
-    parts = (["Redner"] if has_spoken(mp) else []) + redner_details(mp)
-    return " · ".join(parts) or "Keine Reden erfasst"
-
-
-# PAGE: abgeordnete/<id>.html - one MP profile.
-#
-# The <id> in the file name is the issued person key from the registry,
-# which is also what mp_lookup maps source occurrences and external ids to,
-# so speaker links from dossier and bill pages resolve here.
-def render_contributions_panel(mp: dict[str, Any]) -> str:
-    """Beiträge that are no Rede, by kind. Never part of "Reden"."""
-    counts = mp.get("contribution_counts") or {}
-    if not counts:
-        return ""
-    for kind in counts:
-        speech_kinds.validate_kind(kind)
-    fields = "".join(
-        f'<div class="field"><span>{pulse_html.esc(speech_kinds.label_start(speech_kinds.KIND_LABELS[kind][1]))}</span>'
-        f"<strong>{pulse_html.esc(counts[kind])}</strong></div>"
-        for kind in speech_kinds.CONTRIBUTION_KINDS
-        if counts.get(kind)
-    )
-    links = "".join(
-        f'<li><a href="../protocols/plenarprotokoll-{slugify_document_number(c["document_number"])}.html#{pulse_html.esc(c["id"])}">'
-        f'BT-PlPr. {pulse_html.esc(c["document_number"])} · {pulse_html.esc(speech_kinds.label_start(speech_kinds.KIND_LABELS[c["kind"]][0]))}</a></li>'
-        for c in mp.get("contribution_links") or []
-    )
-    return (
-        '<section class="panel">'
-        "<h2>Weitere Beiträge (keine Reden)</h2>"
-        "<p>Zwischenfragen, schriftliche Beiträge, Kurzinterventionen, Erwiderungen, mündliche Erklärungen, Ansprachen sowie Fragen und Antworten zählen gesondert.</p>"
-        f'<div class="field-grid">{fields}</div><ul>{links}</ul>'
-        "</section>"
-    )
-
-
-def _mandate_span(valid_from: str | None, valid_until: str | None, *, open_from: str) -> str:
-    """The days of a Mandat or Zugehörigkeit in words. ``valid_until`` is the
-    first day after it, as stored; the page names the last day."""
-    def day(value: date) -> str:
-        return f'<time datetime="{value.isoformat()}">{pulse_html.format_date(value)}</time>'
-
-    start = day(date.fromisoformat(valid_from)) if valid_from else ""
-    if valid_until is None:
-        return f"{open_from} {start}"
-    return f"{start} bis {day(date.fromisoformat(valid_until) - timedelta(days=1))}".strip()
-
-
-def _zugehoerigkeit_lines(stretches: list[dict[str, Any]]) -> str:
-    """One line per Zugehörigkeit of a Mandat. The Mandat column gives the first
-    and the last day, so a line names only the days of a change."""
-    lines = []
-    for index, stretch in enumerate(stretches):
-        valid_from = stretch["valid_from"] if index else None
-        valid_until = stretch["valid_until"] if index < len(stretches) - 1 else None
-        days = f" {_mandate_span(valid_from, valid_until, open_from='ab')}" if valid_from or valid_until else ""
-        lines.append(f'<div>{pulse_html.esc(stretch["party"])}{days}</div>')
-    return "".join(lines)
-
-
-def render_mandates_section(mp: dict[str, Any]) -> str:
-    """Mandate and Zugehörigkeiten from the MdB-Stammdaten, newest first; a gap
-    where a Mandat is known but this page has no entry; "" where nothing says the
-    person held one. The gap speaks of the page, not the person: a person can
-    have their entry on a second page of theirs."""
-    heading = "<h2>Mandate und Zugehörigkeit</h2>"
-    stand = pulse_html.esc(pulse_html.format_date(mp.get("mandates_stand")))
-    mandates = mp.get("mandates")
-    if not mandates:
-        if mandates is not None or not (mp.get("is_mdb") or mp.get("mandat_in_protocols")):
-            return ""
-        reason = (
-            f"<strong>Nicht zugeordnet.</strong> Dieser Seite ist kein Eintrag der MdB-Stammdaten (Stand {stand}) zugeordnet."
-            if stand else "<strong>Nicht verfügbar.</strong> Dieser Datenstand enthält keine MdB-Stammdaten."
-        )
-        return f'<section class="mandate-gap">{heading}<p>{reason}</p></section>'
-    rows = []
-    for mandate in mandates:
-        span = _mandate_span(mandate["valid_from"], mandate["valid_until"], open_from="seit")
-        rows.append(
-            f'<tr><th scope="row">{pulse_html.esc(mandate["wahlperiode"])}.<span class="mandate-narrow">{span}</span></th>'
-            f'<td class="mandate-wide">{span}</td><td>{_zugehoerigkeit_lines(mandate["zugehoerigkeiten"])}</td></tr>'
-        )
-    notes = [
-        f"Quelle: MdB-Stammdaten des Deutschen Bundestages, Stand {stand}. Erfasst ab der {V1_FIRST_WAHLPERIODE}. Wahlperiode; "
-        "Änderungen nach diesem Stand fehlen."
-    ]
-    if any(len(mandate["zugehoerigkeiten"]) > 1 for mandate in mandates):
-        notes.append("Am Tag eines Wechsels zählt die neue Zugehörigkeit.")
-    held = {str(mandate["wahlperiode"]) for mandate in mandates}
-    voted = {_protocol_wahlperiode(vote["document_number"]) for vote in mp.get("votes") or [] if vote.get("document_number")}
-    notes += [
-        f"Für die {wahlperiode}. Wahlperiode nennen die MdB-Stammdaten dieses Stands kein Mandat; diese Seite führt aber "
-        "Stimmen aus namentlichen Abstimmungen dieser Wahlperiode."
-        for wahlperiode in sorted(voted - held - {"unbekannt"}, key=int, reverse=True)
-    ]
-    return (
-        f'<section class="panel">{heading}{"".join(f"<p>{note}</p>" for note in notes)}'
-        '<table class="mandate-table"><thead><tr><th scope="col">Wahlperiode<span class="mandate-narrow">Mandat</span></th><th scope="col" class="mandate-wide">Mandat</th>'
-        f'<th scope="col">Zugehörigkeit</th></tr></thead><tbody>{"".join(rows)}</tbody></table></section>'
-    )
-
-
-def _wahlperiode_groups(
-    entries: list[tuple[dict[str, Any], str]], count: Callable[[list[dict[str, Any]]], str],
-) -> str:
-    """``entries`` (a Rede or Stimme and its ``<li>``) as one ``<details>`` per
-    Wahlperiode, newest first and that one open, "unbekannt" last; the order
-    within a group is the given one. The Wahlperiode is the sitting's
-    (``_protocol_wahlperiode``), never read off the date: a constituent day lies
-    in two. ``count`` words a group's size for its summary."""
-    groups: dict[str, list[tuple[dict[str, Any], str]]] = {}
-    for entry, row in entries:
-        groups.setdefault(_protocol_wahlperiode(entry.get("document_number")), []).append((entry, row))
-    newest_first = sorted(groups, key=lambda wp: int(wp) if wp.isdigit() else -1, reverse=True)
-    return "".join(
-        f'<details class="wp-group"{" open" if index == 0 else ""}><summary><h3>'
-        f'{f"{wp}. Wahlperiode" if wp.isdigit() else f"Wahlperiode {wp}"} · {count([entry for entry, _ in groups[wp]])}</h3></summary>'
-        f'<ul class="doc-list">{"".join(row for _, row in groups[wp])}</ul></details>'
-        for index, wp in enumerate(newest_first)
-    )
-
-
-def _vote_group_count(votes: list[dict[str, Any]]) -> str:
-    """"182 Stimmen abgegeben, 12 nicht abgegeben"; the first figure counts what
-    the page head's "Namentliche Abstimmungen" counts."""
-    directions = Counter((vote.get("vote") or "").lower() for vote in votes)
-    cast = pulse_html.format_count(sum(directions[side] for side in ("yes", "no", "abstain")), "Stimme", "Stimmen")
-    absent = f", {pulse_html.format_int(directions['absent'])} nicht abgegeben" if directions["absent"] else ""
-    return f"{cast} abgegeben{absent}"
-
-
-def person_coverage_text(mp: dict[str, Any], coverage: sitting_coverage.SittingCoverage) -> str:
-    """What a Personenseite's counts leave out: one sentence per Wahlperiode of
-    the person with a Sitzung without a Dossier, newest first. Their Wahlperioden
-    are those the page shows: of a Rede, Beitrag, Stimme or Mandat, and the ones
-    the Überblick lists. A page with none speaks of the whole covered range."""
-    units = [unit for key in ("speeches", "contribution_links", "votes") for unit in mp.get(key) or []]
-    periods = {_protocol_wahlperiode(unit.get("document_number")) for unit in units}
-    periods.update(str(number) for number in mp.get("wahlperioden") or [])
-    periods.update(str(mandate["wahlperiode"]) for mandate in mp.get("mandates") or [])
-    sentences = [
-        share.sentence(f"der {number}. Wahlperiode")
-        for number, share in reversed(coverage.per_wahlperiode(V1_FIRST_WAHLPERIODE))
-        if str(number) in periods
-    ] or [coverage.since(V1_FIRST_WAHLPERIODE).sentence(f"seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode")]
-    # Without a catalogue every Wahlperiode gives the same short sentence.
-    return " ".join(dict.fromkeys(filter(None, sentences)))
-
-
-def render_abgeordnete_detail(
-    mp: dict[str, Any],
-    features: Selection | None = None,
-    publication_domains: dict[str, Any] | None = None,
-    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
-) -> str:
-    features = features or publication_selection()
-    # Joined roll-call records may supply a Bundestag profile when no
-    # abgeordnetenwatch profile exists. Keep the link's source label accurate.
-    profile_link = ""
-    if mp.get("profile_url"):
-        profile_href = pulse_html.source_url(mp["profile_url"], "public-profile")
-        profile_source = "abgeordnetenwatch.de" if (urlparse(profile_href).hostname or "").endswith("abgeordnetenwatch.de") else "Bundestag"
-        profile_link = (
-            f'<a class="source-link" href="{pulse_html.esc(profile_href)}" target="_blank" rel="noopener">'
-            f"{profile_source}-Profil ↗</a>"
-        )
-
-    # "Überblick" grid: only fields that actually exist in the data are shown -
-    # the page never invents a placeholder biography.
-    overview_fields = []
-    if mp.get("birth_year"):
-        overview_fields.append(f'<div class="field"><span>Geburtsjahr</span><strong>{pulse_html.esc(mp["birth_year"])}</strong></div>')
-    if mp.get("profession"):
-        overview_fields.append(f'<div class="field"><span>Beruf</span><strong>{pulse_html.esc(mp["profession"])}</strong></div>')
-    if mp.get("bundesland"):
-        overview_fields.append(f'<div class="field"><span>Bundesland</span><strong>{pulse_html.esc(mp["bundesland"])}</strong></div>')
-    wahlperioden = ", ".join(str(w) for w in (mp.get("wahlperioden") or []))
-    if wahlperioden:
-        overview_fields.append(f'<div class="field"><span>Wahlperioden</span><strong>{pulse_html.esc(wahlperioden)}</strong></div>')
-    # Committees only when DIP carries roles beyond plain "MdB".
-    committees = [r for r in (mp.get("person_roles") or []) if str(r).strip().lower() != "mdb"]
-    if committees:
-        overview_fields.append(f'<div class="field"><span>Funktionen</span><strong>{pulse_html.esc(", ".join(str(c) for c in committees))}</strong></div>')
-    if not overview_fields and not mp.get("mandates"):
-        overview_fields.append('<div class="field"><span>Hinweis</span><strong>Keine weiteren Stammdaten verfügbar.</strong></div>')
-
-    # Without a field the panel says there is nothing more, which the Mandate below would contradict.
-    overview = (
-        f'<section class="panel"><h2>Überblick</h2><div class="field-grid">{"".join(overview_fields)}</div></section>'
-        if overview_fields else ""
-    )
-    sources = "Stammdaten aus der DIP-API und abgeordnetenwatch.de"
-    if mp.get("mandates"):
-        sources += ", Mandate und Zugehörigkeiten aus den MdB-Stammdaten des Deutschen Bundestages"
-    if mp.get("votes"):
-        sources += ", namentliche Abstimmungen von bundestag.de"
-
-    speeches = []
-    for speech in mp.get("speeches") or []:
-        slug = slugify_document_number(speech.get("document_number") or "")
-        href = f"../protocols/plenarprotokoll-{slug}.html"
-        page = f'S. {speech["page"]}' if speech.get("page") else ""
-        heading = pulse_html.esc(speech.get("heading") or "Tagesordnungspunkt")
-        snippet = pulse_html.esc((speech.get("snippet") or "").strip())
-        speeches.append((speech,
-            '<li class="speech-row">'
-            f'<span class="meta"><a href="{pulse_html.esc(href)}">BT-PlPr. {pulse_html.esc(speech.get("document_number"))}</a><br>{pulse_html.esc(speech.get("date") or "")} · {pulse_html.esc(page)}</span>'
-            f'<span><strong>{heading}</strong>{("<br>" + snippet) if snippet else ""}</span>'
-            "</li>"
-        ))
-
-    votes = []
-    for vote in mp.get("votes") or []:
-        direction = (vote.get("vote") or "").lower()
-        label = {"yes": "Ja", "no": "Nein", "abstain": "Enthalten", "absent": "nicht abgegeben"}.get(direction, vote.get("vote") or "—")
-        title = pulse_html.esc(vote.get("title") or vote.get("topic") or "Namentliche Abstimmung")
-        if vote.get("detail_url"):
-            title = (
-                f'<a href="{pulse_html.esc(pulse_html.source_url(vote.get("detail_url"), "bundestag-roll-call"))}">{title}</a>'
-            )
-        votes.append((vote,
-            '<li class="vote-row">'
-            f'<time>{pulse_html.esc(vote.get("date") or "")}</time>'
-            f'<span>{title}</span>'
-            f'<span class="badge vote-badge {pulse_html.esc(direction)}">{pulse_html.esc(label)}</span>'
-            "</li>"
-        ))
-    speech_groups = _wahlperiode_groups(speeches, lambda reden: pulse_html.format_count(len(reden), "Rede", "Reden"))
-    vote_groups = _wahlperiode_groups(votes, _vote_group_count)
-
-    tally = mp.get("vote_tally") or {}
-    participation = tally.get("yes", 0) + tally.get("no", 0) + tally.get("abstain", 0)
-    # An MdB is shown as one and a former MdB as a former one (CONTEXT.md,
-    # Personenseite); everyone else is a Redner with the Sprechrolle they spoke in.
-    membership, party = mp.get("membership"), mp.get("party")
-    index_link = '<a href="index.html">Alle Abgeordnete</a>'
-    if membership:
-        role_metrics = (
-            f'<div class="metric"><span>{"Fraktion" if membership == "current" else "Fraktion zuletzt"}</span><strong>{pulse_html.esc(party or "—")}</strong></div>'
-            f'<div class="metric"><span>Wahlkreis</span><strong>{pulse_html.esc(mp.get("wahlkreis") or "—")}</strong></div>'
-        )
-        if membership == "current":
-            eyebrow, back_links = party or "Fraktion unbekannt", index_link
-        else:
-            eyebrow = "Früheres Mitglied des Bundestages" + (f" · zuletzt {party}" if party else "")
-            back_links = f'<a href="index.html#fruehere-abgeordnete">Frühere Abgeordnete</a>{index_link}'
-    else:
-        eyebrow = redner_label(mp)
-        # The Fraktion the protocols record, where nothing says who sits today.
-        role_metrics = f'<div class="metric"><span>Fraktion</span><strong>{pulse_html.esc(party)}</strong></div>' if mp.get("mandat_in_protocols") and party else ""
-        back_links = ('<a href="index.html#weitere-redner">Weitere Rednerinnen und Redner</a>' if has_spoken(mp) else "") + index_link
-    if mp.get("sprechrollen"):
-        role_metrics += f'<div class="metric"><span>Sprechrolle</span><strong>{pulse_html.esc(", ".join(mp["sprechrollen"]))}</strong></div>'
-    unprinted = mp.get("unprinted")
-    unprinted_note = (
-        '<p class="cut-note">' + pulse_html.esc(pulse_html.cut_gap_sentence(
-            unprinted["sittings"], unprinted["rede"], unprinted["zu_protokoll"], "auf dieser Seite",
-            floor=unprinted["floor"], unindexed=unprinted["unindexed"])) + "</p>"
-        if unprinted else ""
-    )
-    coverage_text = person_coverage_text(mp, coverage)
-    coverage_note = f'<p class="coverage-note">{pulse_html.esc(coverage_text)}</p>\n    ' if coverage_text else ""
-    domains = publication_domains or {}
-    notices = "".join(
-        (
-            _mp_domain_notice("roster", str((domains.get("roster") or {}).get("acquisition_state") or "complete")),
-            _mp_domain_notice("profiles", str((domains.get("profiles") or {}).get("acquisition_state") or "complete")),
-        )
-    )
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{pulse_html.esc(mp.get('name'))} · open-parlament</title>
-  {pulse_html.page_head(features)}
-  <style>{abgeordnete_styles()}</style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header(depth=1, active="abgeordnete")}
-    <header class="page-header">
-      <div>
-        <nav class="local-nav" aria-label="Abgeordneten-Navigation">
-          {back_links}
-        </nav>
-        <span class="eyebrow">{pulse_html.esc(eyebrow)}</span>
-        <h1>{pulse_html.esc(mp.get('name'))}</h1>
-        <p>{sources} sowie alle in den erfassten Plenarprotokollen erkannten Reden.</p>
-      </div>
-      <div class="actions">{profile_link}</div>
-    </header>
-    <section class="summary-grid">
-      {role_metrics}
-      <div class="metric"><span>Reden</span><strong>{pulse_html.esc(mp.get('speech_count') or 0)}</strong></div>
-      <div class="metric"><span>Namentliche Abstimmungen</span><strong>{pulse_html.esc(participation)}</strong></div>
-    </section>
-    {coverage_note}{notices}
-    <div class="content-grid">
-      <main>
-        {overview}
-        {render_mandates_section(mp)}
-        <section class="panel">
-          <h2>Reden im Bundestag</h2>
-          {unprinted_note}
-          {speech_groups or '<ul class="doc-list"><li>In den bisher erfassten Plenarprotokollen wurden keine Reden erkannt.</li></ul>'}
-        </section>
-        {render_contributions_panel(mp)}
-      </main>
-      <aside>
-        <section class="panel">
-          <h2>Namentliche Abstimmungen</h2>
-          {vote_groups or '<ul class="doc-list"><li>Keine namentlichen Abstimmungen erfasst.</li></ul>'}
-        </section>
-      </aside>
-    </div>
-    <footer>Diese Seite zeigt nur Angaben aus den genannten Quellen. <a href="index.html">Alle Abgeordnete</a> · <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
-  </div>
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-"""
-
-
 # Write the Abgeordnete area: profile pages, the roster index and
 # data/abgeordnete.json. Called through features/abgeordnete.py.
 def _write_person_page(abg_dir: Path, key: Any, text: str) -> None:
@@ -12662,11 +9996,11 @@ def _write_new_file(path: Path, text: str) -> None:
 def write_abgeordnete_pages(
     output_dir: Path,
     mps: list[dict[str, Any]],
-    features: Selection | None = None,
     publication_domains: dict[str, Any] | None = None,
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
+    newest: render_shell.Sitting | None = None,
 ) -> dict[str, Any]:
-    features = features or publication_selection()
+    """``newest`` is the store's newest Sitzung (``SittingRows.newest``)."""
     abg_dir = output_dir / "abgeordnete"
     abg_dir.mkdir(parents=True, exist_ok=True)
     # The stale-page sweep and every page write below happen in this directory;
@@ -12681,516 +10015,16 @@ def write_abgeordnete_pages(
         if stale_page.name != "index.html" and stale_page.name not in expected_pages:
             stale_page.unlink()
     for mp in detail_mps:
-        _write_person_page(abg_dir, mp["id"], render_abgeordnete_detail(mp, features, publication_domains, coverage))
+        _write_person_page(abg_dir, mp["id"], abgeordnete.person_page(mp, publication_domains, coverage, newest))
     for mp in detail_mps:
         for alias in mp.get("aliases", []):
             target = pulse_html.esc(f"{mp['id']}.html")
             _write_person_page(abg_dir, alias, f'<!doctype html><html lang="de"><meta charset="utf-8"><meta http-equiv="refresh" content="0; url={target}"><link rel="canonical" href="{target}"><title>Person</title><a href="{target}">Zur Person</a></html>')
-    _write_new_file(abg_dir / "index.html", render_abgeordnete_index(mps, features, publication_domains, coverage))
+    _write_new_file(abg_dir / "index.html", abgeordnete.index_page(mps, publication_domains, coverage, newest))
     data_path = output_dir / "data" / "abgeordnete.json"
     data_path.write_text(json.dumps(mps, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     listed = sum(1 for mp in mps if mp.get("membership") == "current")
     return {"count": listed, "detail_count": len(detail_mps), "index_path": abg_dir / "index.html"}
-
-
-# ---------------------------------------------------------------------------
-# PAGE: overview.html - "Sitzungen"
-#
-# The archive landing page: rich cards for the sittings that actually got a
-# dossier in this build.
-# ---------------------------------------------------------------------------
-
-
-def _excluded_sitting_date(value: Any) -> str:
-    """The date cell of an excluded sitting. The record is hand-editable and its
-    loader does not check the date, so anything but a real ISO day is named as
-    such; ``format_date`` alone would cut "2014-03-13xyz" to a valid day."""
-    if value is None or value == "":
-        return "Datum nicht angegeben"
-    shown = pulse_html.format_date(value) if isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value) else ""
-    return f'<time datetime="{value}">{shown}</time>' if shown else "Datum ungültig"
-
-
-def _excluded_sittings_list(entries: Collection[dict[str, Any]]) -> str:
-    """The sittings of the exclusion record with number, date and reason, newest
-    first (DESIGN.md, Lists); "" without one, since an empty record does not
-    mean that no sitting is missing."""
-    if not entries:
-        return ""
-    numbered = sorted(
-        ((normalized_document_number(entry.get("document_number")), entry) for entry in entries),
-        key=lambda pair: _document_number_order(pair[0]), reverse=True,
-    )
-    rows = "".join(
-        f"""
-        <li data-excluded-sitting="{pulse_html.esc(number)}">
-          <div class="excluded-head">{_excluded_sitting_date(entry.get("date"))} <span>Sitzung {pulse_html.esc(number)}</span></div>
-          <div>{pulse_html.esc(EXCLUSION_REASONS[entry["reason"]])}</div>
-          <div class="muted">{pulse_html.esc(entry["reason_detail"])}</div>
-        </li>"""
-        for number, entry in numbered
-    )
-    summary = pulse_html.format_count(len(numbered), "ausgeschlossene Sitzung", "ausgeschlossene Sitzungen")
-    absent = "Diese Sitzung steht" if len(numbered) == 1 else "Diese Sitzungen stehen"
-    return f"""<details class="excluded-sittings">
-      <summary>{summary} (alle Wahlperioden): Nummer, Datum und Grund</summary>
-      <p class="muted">{absent} nicht im Datenbestand. Andere Sitzungen ohne Dossier, etwa aus früheren Wahlperioden oder noch nicht abgerufene, sind hier nicht aufgeführt.</p>
-      <ul class="excluded-list">{rows}
-      </ul>
-    </details>"""
-
-
-def render_overview_script() -> str:
-    """The Wahlperiode filter of overview.html. It stands right after the count
-    line, before any card is parsed, so a page opened with ``?wahlperiode=18``
-    never shows the other Wahlperioden first."""
-    return """<script>
-    (() => {
-      const root = document.documentElement;
-      const buttons = [...document.querySelectorAll('[data-wahlperiode-button]')];
-      const count = document.querySelector('[data-session-count]');
-      const total = buttons[0].dataset.count;  // "Alle", whose value is ''
-      let active = '';
-      const show = (value) => {
-        active = value;
-        let shown = total;
-        buttons.forEach((button) => {
-          const on = button.dataset.wahlperiodeButton === value;
-          button.setAttribute('aria-pressed', on ? 'true' : 'false');
-          if (on) shown = button.dataset.count;
-        });
-        if (value) root.dataset.wahlperiodeFilter = value;
-        else delete root.dataset.wahlperiodeFilter;
-        const number = document.createElement('strong');
-        number.textContent = shown;
-        count.replaceChildren(number, value ? ` von ${total} Sitzungen mit Dossier` : ' Sitzungen mit Dossier');
-        try {
-          const url = new URL(window.location.href);
-          if (value) url.searchParams.set('wahlperiode', value);
-          else url.searchParams.delete('wahlperiode');
-          window.history.replaceState(window.history.state, '', url);
-        } catch (err) {
-          // A page opened from disk may refuse the new URL; the filter works without it.
-        }
-      };
-      buttons.forEach((button) => button.addEventListener('click', () => {
-        const value = button.dataset.wahlperiodeButton;
-        show(value === active ? '' : value);
-      }));
-      // Only the first value counts. One that no button carries shows every card and is taken out of the URL.
-      const wanted = new URLSearchParams(window.location.search).get('wahlperiode');
-      if (wanted !== null) show(buttons.some((button) => button.dataset.wahlperiodeButton === wanted) ? wanted : '');
-    })();
-  </script>"""
-
-
-def render_overview(
-    protocols: list[dict[str, Any]],
-    detail_entries: list[dict[str, Any]],
-    bill_count: int = 0,
-    database_page_href: str | None = None,
-    features: Selection | None = None,
-    excluded_sittings: Collection[dict[str, Any]] = (),
-) -> str:
-    features = features or publication_selection()
-    # One card per generated dossier, grouped by Wahlperiode: title linking to
-    # the dossier page, the four headline metrics from the validation summary, a
-    # preview of the four busiest agenda items, and the source links
-    # (XML/PDF) plus a warning count when extraction flagged something.
-    cards_by_period: dict[str, list[str]] = {}
-    database_page_link = (
-        f'<a href="{pulse_html.esc(database_page_href)}">Daten</a>' if database_page_href else ""
-    )
-    database_footer_link = f" · {database_page_link}" if database_page_link else ""
-    for entry in detail_entries:
-        report = entry["report"]
-        protocol = report.get("protocol") or {}
-        summary = report.get("validation_summary") or {}
-        items = report.get("agenda_items") or []
-        top_preview = []
-        for item in sorted(items, key=lambda i: int(i.get("xml_speech_count") or 0), reverse=True)[:4]:
-            label, title = pulse_html.listed_label_and_title(item)
-            top_preview.append(
-                "<li>"
-                f"<span>{pulse_html.esc(label)}</span>"
-                f"<strong>{pulse_html.esc(pulse_html.short(title, 110))}</strong>"
-                f"<em>{pulse_html.esc(item.get('xml_speech_count'))} Reden</em>"
-                "</li>"
-            )
-        warnings = report.get("warnings") or []
-        warning_html = ""
-        if warnings:
-            warning_label = "Warnung" if len(warnings) == 1 else "Warnungen"
-            warning_html = f'<span class="warn">{pulse_html.esc(str(len(warnings)))} {warning_label}</span>'
-        source_links = []
-        for label, key in (("XML", "xml_url"), ("PDF", "pdf_url")):
-            safe_url = pulse_html.safe_href(protocol.get(key))
-            if safe_url:
-                source_links.append(f'<a href="{pulse_html.esc(safe_url)}">{label}</a>')
-
-        # The Wahlperiode comes from the number, as in the store, not from DIP's field.
-        cards_by_period.setdefault(_protocol_wahlperiode(protocol.get("dokumentnummer")), []).append(
-            f"""
-            <article class="session-card">
-              <div class="session-main">
-                <div>
-                  <span class="eyebrow">BT-PlPr. {pulse_html.esc(protocol.get('dokumentnummer'))}</span>
-                  <h4><a href="protocols/{pulse_html.esc(entry['page_path'].name)}">{pulse_html.esc(protocol.get('titel'))}</a></h4>
-                  <p>{pulse_html.esc(protocol.get('datum'))}{pulse_html.distributed_phrase(protocol)}</p>
-                </div>
-                <a class="open-button" href="protocols/{pulse_html.esc(entry['page_path'].name)}">Öffnen</a>
-              </div>
-              <div class="metrics">
-                <div><span>TOPs</span><strong>{pulse_html.esc(summary.get('xml_top_count'))}</strong></div>
-                <div><span>Reden</span><strong>{pulse_html.esc(summary.get('xml_speech_count'))}</strong></div>
-                <div><span>Drucksachen</span><strong>{pulse_html.sitting_document_count(items)}</strong></div>
-                <div><span>Personen</span><strong>{pulse_html.esc(summary.get('unique_person_ids'))}</strong></div>
-              </div>
-              <ul class="top-preview">{''.join(top_preview)}</ul>
-              <div class="session-links">
-                {''.join(source_links)}
-                {warning_html}
-              </div>
-            </article>
-            """
-        )
-
-    periods = sorted(cards_by_period, key=period_sort_key)
-    period_counts = {period: len(cards_by_period[period]) for period in periods}
-    group_parts = []
-    for period in periods:
-        title = f"{period}. Wahlperiode" if period.isdigit() else "Wahlperiode unbekannt"
-        group_parts.append(f"""
-    <div class="session-period" data-wahlperiode="{pulse_html.esc(period)}">
-      <h3>{pulse_html.esc(title)} <span>{pulse_html.format_count(period_counts[period], "Sitzung mit Dossier", "Sitzungen mit Dossier")}</span></h3>
-      <div class="sessions">{"".join(cards_by_period[period])}</div>
-    </div>""")
-    session_groups = "".join(group_parts) or (
-        '<section class="sessions"><p class="muted">In diesem Build wurden keine Detaildossiers erzeugt.</p></section>'
-    )
-
-    # The numbers on the buttons are the cards each one leaves, so they count the
-    # dossiers, not the DIP catalogue.
-    total = pulse_html.format_int(len(detail_entries))
-    count_line = ""
-    if periods:
-        noun = "Sitzung" if len(detail_entries) == 1 else "Sitzungen"
-        count_line = (
-            f'<p class="session-count" data-session-count aria-live="polite"><strong>{total}</strong> {noun} mit Dossier</p>'
-        )
-    # One Wahlperiode leaves nothing to filter: no buttons, no script, no hiding rules.
-    period_filter = filter_script = filter_css = filter_noscript = ""
-    if len(periods) > 1:
-        buttons = [f'<button type="button" data-wahlperiode-button="" aria-pressed="true" data-count="{total}">Alle ({total})</button>']
-        for period in periods:
-            count = pulse_html.format_int(period_counts[period])
-            label = f"WP {period}" if period.isdigit() else "Unbekannt"
-            buttons.append(
-                f'<button type="button" data-wahlperiode-button="{pulse_html.esc(period)}" aria-pressed="false" '
-                f'data-count="{count}">{pulse_html.esc(label)} ({count})</button>'
-            )
-        # DESIGN.md (Controls, Filters) asks for a native <select> from seven
-        # options on; today there are five.
-        period_filter = f"""<section class="period-filter" role="group" aria-labelledby="period-filter-label">
-      <span class="period-filter-label" id="period-filter-label">Nach Wahlperiode</span>
-      {"".join(buttons)}
-    </section>"""
-        filter_script = render_overview_script()
-        # The script only names the chosen Wahlperiode on the root element; these
-        # rules hide the other groups, also those the parser has yet to reach.
-        filter_css = "".join(
-            f"""
-    :root[data-wahlperiode-filter="{period}"] .session-period:not([data-wahlperiode="{period}"]) {{ display:none; }}"""
-            for period in periods
-        )
-        filter_noscript = "<noscript><style>.period-filter { display:none; }</style></noscript>"
-    latest = protocols[0] if protocols else {}
-    generated_latest = detail_entries[0]["report"].get("protocol", {}) if detail_entries else {}
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament · Sitzungen</title>
-  {pulse_html.page_head(features)}
-  <style>
-    :root {{
-      --ink:#171a1f;
-      --muted:#606a78;
-      --line:#d9dee6;
-      --paper:#f7f8fa;
-      --panel:#ffffff;
-      --blue:#174ea6;
-      --amber:#9a5a00;
-    }}
-    * {{ box-sizing:border-box; }}
-    body {{
-      margin:0;
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color:var(--ink);
-      background:var(--paper);
-      letter-spacing:0;
-    }}
-    a {{ color:var(--blue); text-decoration:none; }}
-    a:hover {{ text-decoration:underline; }}
-    .shell {{ max-width:1360px; margin:0 auto; padding:28px 22px; }}
-    {pulse_html.global_header_styles()}
-    .page-header {{
-      display:grid;
-      grid-template-columns:minmax(0,1fr) auto;
-      gap:24px;
-      align-items:end;
-      padding-bottom:22px;
-      border-bottom:1px solid var(--line);
-    }}
-    h1 {{ margin:0; font-size:36px; line-height:1.1; }}
-    .subtitle {{ margin:8px 0 0; color:var(--muted); }}
-    .latest {{
-      display:grid;
-      gap:4px;
-      min-width:220px;
-      margin-top:9px;
-      padding:12px 14px;
-      border:1px solid var(--line);
-      border-radius:8px;
-      background:white;
-      font-size:13px;
-    }}
-    .latest span, .eyebrow, .metrics span {{
-      color:var(--muted);
-      font-size:12px;
-      text-transform:uppercase;
-      letter-spacing:.04em;
-    }}
-    .latest strong {{ font-size:18px; }}
-    .summary-band {{
-      display:grid;
-      grid-template-columns:repeat(4, minmax(0,1fr));
-      gap:12px;
-      margin-top:18px;
-    }}
-    .summary-band div {{
-      border:1px solid var(--line);
-      border-radius:8px;
-      background:white;
-      padding:13px 14px;
-    }}
-    .summary-band span {{
-      display:block;
-      color:var(--muted);
-      font-size:12px;
-      text-transform:uppercase;
-      letter-spacing:.04em;
-    }}
-    .summary-band strong {{
-      display:block;
-      margin-top:4px;
-      font-size:25px;
-    }}
-    .summary-band + p {{ margin-top:12px; }}
-    .period-filter {{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:22px; }}
-    .period-filter-label {{ flex-basis:100%; font-size:14px; font-weight:700; }}
-    .period-filter button {{
-      min-height:44px;
-      padding:8px 14px;
-      border:1px solid #85878C;
-      border-radius:2px;
-      background:transparent;
-      color:var(--ink);
-      font:inherit;
-      font-size:14px;
-      cursor:pointer;
-    }}
-    .period-filter button:hover {{ border-color:var(--ink); }}
-    .period-filter button[aria-pressed="true"] {{ background:var(--ink); color:var(--paper); }}
-    .period-filter button:focus-visible {{ outline:2px solid var(--ink); outline-offset:2px; }}
-    .session-count {{ margin-top:14px; color:var(--ink); font-size:14px; }}
-    .excluded-sittings {{
-      margin-top:18px;
-      padding:0 14px;
-      border:1px solid var(--line);
-      border-radius:8px;
-      background:var(--panel);
-      font-size:14px;
-      line-height:1.45;
-      overflow-wrap:anywhere;
-    }}
-    .excluded-sittings summary {{ min-height:44px; padding:12px 0; cursor:pointer; }}
-    .excluded-sittings summary:focus-visible {{ outline:2px solid var(--ink); outline-offset:2px; }}
-    .excluded-sittings p {{ margin:0 0 12px; }}
-    .excluded-sittings p, .excluded-list div {{ max-width:780px; }}
-    .excluded-list {{ list-style:none; margin:0; padding:0; }}
-    .excluded-list li {{ padding:12px 0; border-top:1px solid var(--line); }}
-    .excluded-head {{ font-weight:700; }}
-    .excluded-head span {{ margin-left:8px; }}
-    .sessions {{ display:grid; gap:14px; margin-top:18px; }}
-    .session-period {{ margin-top:32px; padding-top:16px; border-top:1px solid var(--line); }}
-    .session-period h3 {{ margin:0 0 12px; font-size:24px; line-height:1.2; }}
-    .session-period h3 span {{ margin-left:6px; color:var(--muted); font-size:14px; font-weight:400; }}
-    .session-period .sessions {{ margin-top:0; }}
-    .session-card {{
-      background:var(--panel);
-      border:1px solid var(--line);
-      border-radius:8px;
-      padding:18px;
-    }}
-    .session-main {{
-      display:grid;
-      grid-template-columns:minmax(0,1fr) auto;
-      gap:18px;
-      align-items:start;
-    }}
-    .session-card h4 {{ margin:5px 0 0; font-size:22px; line-height:1.25; }}
-    p {{ margin:6px 0 0; color:var(--muted); }}
-    .open-button {{
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      min-width:76px;
-      min-height:34px;
-      padding:5px 12px;
-      border:1px solid #bdd0ea;
-      border-radius:6px;
-      background:#eef5ff;
-      font-weight:700;
-    }}
-    .metrics {{
-      display:grid;
-      grid-template-columns:repeat(4, minmax(90px,1fr));
-      gap:10px;
-      margin-top:16px;
-    }}
-    .metrics div {{
-      border:1px solid #e2e7ef;
-      border-radius:8px;
-      padding:9px 10px;
-      background:#fbfcfd;
-    }}
-    @media screen {{
-    :root[data-theme="dark"] .metrics div {{ background:var(--surface-2); border-color:var(--line); }}
-    }}
-    .metrics strong {{ display:block; margin-top:3px; font-size:21px; }}
-    .top-preview {{
-      list-style:none;
-      display:grid;
-      gap:8px;
-      margin:16px 0 0;
-      padding:0;
-    }}
-    .top-preview li {{
-      display:grid;
-      grid-template-columns:128px minmax(0,1fr) 82px;
-      gap:12px;
-      align-items:start;
-      padding-bottom:8px;
-      border-bottom:1px solid #eef1f5;
-      font-size:13px;
-    }}
-    .top-preview li:last-child {{ border-bottom:0; padding-bottom:0; }}
-    .top-preview span, .top-preview em {{ color:var(--muted); font-style:normal; }}
-    .top-preview strong {{ overflow-wrap:anywhere; }}
-    .session-links {{
-      display:flex;
-      flex-wrap:wrap;
-      gap:10px;
-      align-items:center;
-      margin-top:14px;
-      font-size:13px;
-    }}
-    .session-links a {{
-      display:inline-flex;
-      min-height:26px;
-      align-items:center;
-      padding:3px 8px;
-      border:1px solid var(--line);
-      border-radius:6px;
-      background:#fff;
-      font-weight:650;
-    }}
-    .warn {{ color:#8a4a00; }}
-    @media screen {{
-      :root[data-theme="dark"] .open-button {{ background:var(--panel); border-color:var(--line); }}
-      :root[data-theme="dark"] .warn {{ color:var(--amber); }}
-    }}
-    .section-head {{
-      margin-top:26px;
-      padding-top:20px;
-      border-top:1px solid var(--line);
-    }}
-    .section-head h2 {{
-      margin:0;
-      font-size:24px;
-      line-height:1.2;
-    }}
-    .section-head p {{
-      max-width:780px;
-      line-height:1.45;
-    }}
-    .muted {{ color:var(--muted); }}
-    footer {{ padding-top:24px; color:var(--muted); font-size:12px; }}
-    @media (max-width: 940px) {{
-      .summary-band {{ grid-template-columns:1fr; }}
-    }}
-    @media (max-width: 740px) {{
-      .shell {{ padding:18px 14px; }}
-      .page-header, .session-main {{ grid-template-columns:1fr; }}
-      .page-header {{ grid-template-columns:1fr; }}
-      h1 {{ font-size:29px; }}
-      .session-period h3 {{ font-size:21px; }}
-      .session-card h4 {{ font-size:19px; }}
-      .metrics {{ grid-template-columns:1fr 1fr; }}
-      .top-preview li {{ grid-template-columns:1fr; gap:3px; }}
-    }}
-    @media print {{
-      .period-filter {{ display:none; }}
-      .excluded-sittings::details-content {{ content-visibility:visible; display:block; }}
-    }}{filter_css}
-  </style>
-  {filter_noscript}
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header(active="overview")}
-    <header class="page-header">
-      <div>
-        <h1>open-parlament</h1>
-        <p class="subtitle">Dossiers zu den Plenarsitzungen dieses Builds, aus dem XML-Protokoll und der DIP-API.</p>
-      </div>
-      <div>
-        <div class="latest">
-          <span>Neueste API-Sitzung</span>
-          <strong>{pulse_html.esc(latest.get('dokumentnummer', ''))}</strong>
-          <em>{pulse_html.esc(latest.get('datum', ''))}</em>
-        </div>
-      </div>
-    </header>
-    <section class="summary-band">
-      <div><span>API-Sitzungen</span><strong>{pulse_html.esc(len(protocols))}</strong></div>
-      <div><span>Erzeugte Dossiers</span><strong>{pulse_html.esc(len(detail_entries))}</strong></div>
-      <div><span>Verfolgte Gesetzesvorhaben</span><strong>{pulse_html.esc(bill_count)}</strong></div>
-      <div><span>Zuletzt erzeugt</span>
-        <strong>{pulse_html.esc(generated_latest.get('dokumentnummer', ''))}</strong>
-        <em>{pulse_html.esc(generated_latest.get('datum', ''))}</em>
-      </div>
-    </section>
-    <p class="muted">„Neueste API-Sitzung“ und die Kachel „API-Sitzungen“ zählen alle Sitzungen, die der DIP-Katalog dieses Builds führt, nicht nur die Sitzungen mit Dossier.</p>
-    <div class="section-head">
-      <h2>Erzeugte Dossiers</h2>
-      <p>Diese Seiten enthalten die XML-Protokollauswertung, die Aufmerksamkeit je Tagesordnungspunkt, Rednerinnen und Redner, Reden, zugeordnete DIP-Positionen und -Aktivitäten, verknüpfte Drucksachen, namentliche Abstimmungen, Personendatensätze und die Roh-API-Nutzdaten.</p>
-    </div>
-    {period_filter}
-    {count_line}
-    {filter_script}
-    {_excluded_sittings_list(excluded_sittings)}
-    {session_groups}
-    <footer>
-      Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung. <a href="puls.html">Wochenübersicht</a> · <a href="bills/index.html">Gesetzesvorhaben</a> · <a href="abgeordnete/index.html">Abgeordnete</a>{database_footer_link} · <a href="sources.html">Quellen</a> {pulse_html.render_legal_links(depth=0)}
-    </footer>
-  </div>
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-    """
 
 
 # ---------------------------------------------------------------------------
@@ -13942,15 +10776,14 @@ def derive_feature_readiness(
 
 
 def build_sitting_coverage(
-    entries: list[dict[str, Any]], catalog: facts.SittingCatalog | None, today: date
+    sittings: Iterable[site_store.StoredSitting], catalog: facts.SittingCatalog | None, today: date
 ) -> sitting_coverage.SittingCoverage:
-    """Which Sitzungen since the first covered Wahlperiode have a Dossier in this
-    build. ``entries`` is the list the store is rebuilt from. ``catalog`` is the
-    authoritative one or None; one that lists no Sitzung says nothing either."""
-    dossiers = []
-    for protocol in map(entry_protocol, entries):
-        number = normalized_document_number(protocol.get("dokumentnummer"))
-        dossiers.append((number, wahlperiode_of(protocol), pulse_html._parse_datum(protocol.get("datum"))))
+    """Which Sitzungen since the first covered Wahlperiode have a Dossier in the
+    store. ``catalog`` is DIP's whole list or None; one that lists no Sitzung
+    says nothing either."""
+    dossiers = [
+        (sitting.number, parse_wahlperiode(sitting.number), pulse_html._parse_datum(sitting.date)) for sitting in sittings
+    ]
     if catalog is None or not catalog.sittings:
         return sitting_coverage.SittingCoverage.build(dossiers, None, today)
     listed = []
@@ -13964,6 +10797,34 @@ def build_sitting_coverage(
     return sitting_coverage.SittingCoverage.build(
         dossiers, listed, today, catalog_day=pulse_html.format_date(fetched)
     )
+
+
+@dataclass(frozen=True)
+class SittingRows:
+    """What the pages about Sitzungen show, read from the store once."""
+
+    sittings: tuple[site_store.StoredSitting, ...] = ()
+    #: DIP's list, None for a store without the whole of it.
+    listed: site_store.Listed | None = None
+    exclusions: tuple[dict[str, Any], ...] = ()
+    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN
+
+    @property
+    def newest(self) -> render_shell.Sitting | None:
+        """The newest dated Sitzung, for a page's Stand line."""
+        return next((render_shell.Sitting(sitting.number, sitting.date) for sitting in self.sittings if sitting.date), None)
+
+
+def read_sitting_rows(database_path: Path, today: date) -> SittingRows:
+    """Empty rows without a store."""
+    if not database_path.exists():
+        return SittingRows()
+    with contextlib.closing(facts.open_readonly(database_path)) as conn:
+        sittings = tuple(site_store.sittings(conn))
+        catalog = facts.stored_sitting_catalog(conn)
+        return SittingRows(
+            sittings, None if catalog is None else site_store.listed_sittings(conn), tuple(site_store.coverage_exclusions(conn)),
+            build_sitting_coverage(sittings, catalog, today))
 
 
 # Write every page of the site that is not a per-sitting dossier.
@@ -13990,8 +10851,6 @@ def render_site(
     data_base_url: str | None = None,
     data_export_error: str | None = None,
     bill_slugs: set[str] | None = None,
-    authoritative_catalog: bool = False,
-    catalog_full_fetched_at: str | None = None,
     vorgang_cache: dict[str, Any] | None = None,
     operator: dict[str, str] | None = None,
 ) -> Path:
@@ -14049,23 +10908,7 @@ def render_site(
         stand_display, _ = format_datenstand_timestamp(manifest["generated_at"])
         data_stand = f"Stand {stand_display} · {pulse_html.format_int(manifest['protocols']['count'])} Protokolle"
 
-    # The raw catalog as JSON. It is also what load_cached_protocols() reads back
-    # for an --offline render, and what completeness is judged against. Only a
-    # build that fetched the whole DIP catalog may write it: an offline render
-    # holds the cache plus dossier-derived protocols, and rewriting the file
-    # from that would turn a partial list into an "authoritative" one.
-    catalog_path = output_dir / "data" / facts.CATALOG_FILENAME
-    if authoritative_catalog:
-        dip.write_text_atomic(
-            catalog_path,
-            json.dumps(
-                catalog_payload(protocols, full_fetched_at=catalog_full_fetched_at),
-                ensure_ascii=False,
-                indent=2,
-            )
-            + "\n",
-        )
-    coverage = build_sitting_coverage(entries, facts.load_sitting_catalog(catalog_path), today)
+    rows = read_sitting_rows(database_path, today)
     components = {
         component.feature.id: component
         for component in feature_loader.load(features, include_dev_view=include_dev_view)
@@ -14083,7 +10926,8 @@ def render_site(
         "document_numbers": document_numbers,
         "bill_slugs": bill_slugs or set(),
         "vorgang_cache": vorgang_cache,
-        "coverage": coverage,
+        "coverage": rows.coverage,
+        "newest_sitting": rows.newest,
     }
     # Visitor-facing areas are always present. They render honest empty states
     # when the corresponding enrichment data has not been acquired yet.
@@ -14108,7 +10952,7 @@ def render_site(
         file=sys.stderr,
     )
     # The archive reads the store, not the reports (A4 slice 1).
-    votes_output = write_votes_archive_page(output_dir, votes_archive_rows(database_path), newest_sitting(database_path))
+    votes_output = write_votes_archive_page(output_dir, votes_archive_rows(database_path), rows.newest)
     print(f"abstimmungen: {votes_output['count']} im Archiv", file=sys.stderr)
     # Pages the site no longer builds: an output directory rendered before the
     # cut still holds them, and a rebuild must leave the same tree a fresh one does.
@@ -14130,24 +10974,25 @@ def render_site(
         encoding="utf-8",
     )
     index_path.write_text(
-        render_landing_page(
-            entries,
+        home.page(
+            rows.sittings,
+            features=features,
+            today=today,
+            recipe_count=_recipe_count_word(),
             database_page_href=database_page_href,
             data_stand=data_stand,
             downloads=database_href is not None,
-            features=features,
-            today=today,
             week=week,
-            coverage=coverage,
+            coverage=rows.coverage,
         ),
         encoding="utf-8",
     )
     pulse_path.write_text(
-        render_front_page(
+        puls.page(
             entries, database_href=database_href, features=features, today=today, week=week,
             vorgang_cache=vorgang_cache,
             sitzungskalender_cache=sitzungskalender.load_cache(output_dir),
-            coverage=coverage,
+            coverage=rows.coverage,
         ),
         encoding="utf-8",
     )
@@ -14155,13 +11000,13 @@ def render_site(
         output_dir, entries, today=today, week=week, vorgang_cache=vorgang_cache, dossier_href_for=dossier_href
     )
     overview_path.write_text(
-        render_overview(
-            protocols,
-            entries,
-            bill_count=int(bill_output["count"]),
-            database_page_href=database_page_href,
-            features=features,
-            excluded_sittings=load_coverage_exclusions(output_dir),
+        sitzungen.page(
+            rows.sittings,
+            rows.listed,
+            newest=rows.newest,
+            coverage=rows.coverage,
+            exclusions=rows.exclusions,
+            warnings={str(entry_protocol(entry).get("id")): len(entry["report"].get("warnings") or []) for entry in entries},
         ),
         encoding="utf-8",
     )
@@ -14173,7 +11018,7 @@ def render_site(
             database_page_href=database_page_href,
             features=features,
             publication_manifest=publication_manifest,
-            coverage=coverage,
+            coverage=rows.coverage,
         ),
         encoding="utf-8",
     )
@@ -15469,9 +12314,6 @@ def run_data_pipeline(
                 exports_dir,
                 mp_lookup=mp_lookup,
                 readiness=readiness,
-                catalog_count=len(protocols),
-                dossier_count=len(entries),
-                excluded_sittings=load_coverage_exclusions(output_dir),
                 license_text=license_text,
                 issues_url=issues_url,
                 tag=tag,
@@ -15797,7 +12639,9 @@ def _build() -> int:
         # store is written by a staged rebuild alone.
         store = open_checked_store(database_path)
         try:
-            coverage_gap = store_coverage_gap(store, cached_entries, excluded=recorded_exclusions(output_dir))
+            coverage_gap = store_coverage_gap(
+                store, cached_entries, excluded=recorded_exclusions(output_dir)
+            ) or exclusion_record_gap(store, load_coverage_exclusions(output_dir))
             if coverage_gap:
                 print(f"error: {coverage_gap} {CONCURRENT_UPDATE_NOTE}", file=sys.stderr)
                 return 1
@@ -15918,6 +12762,9 @@ def _build() -> int:
         protocol_wahlperiode = args.protocol_wahlperiode if args.protocol_wahlperiode > 0 else None
         # The whole catalog, whatever narrows the acquisition below.
         protocols, catalog_full_fetched_at = fetch_catalog(client, output_dir)
+        # One time for the store and the cached file: a repersist from the file
+        # then finds the store unchanged.
+        catalog_fetched_at = dip.utc_now()
         dip_request_cache = dip_cache.DipCache.load(
             output_dir, newest_wahlperiode=max(filter(None, map(wahlperiode_of, protocols)), default=None)
         )
@@ -15928,9 +12775,10 @@ def _build() -> int:
         # run takes back. A listed sitting is skipped before acquisition, whatever
         # the parser would say: no fetch, no report, no store row.
         included = {normalized_document_number(n) for n in getattr(args, "include_document_number", [])}
-        listed = {
-            normalized_document_number(entry.get("document_number")) for entry in load_coverage_exclusions(output_dir)
-        } | {normalized_document_number(n) for n in getattr(args, "exclude_document_number", [])}
+        # Read once: what someone saves in the record from here on is an edit, which
+        # write_coverage_exclusions keeps.
+        recorded = load_coverage_exclusions(output_dir)
+        listed = {entry["document_number"] for entry in recorded} | {normalized_document_number(n) for n in getattr(args, "exclude_document_number", [])}
         listed -= included
         if getattr(args, "backfill_incomplete", False):
             kept = [p for p in protocols if normalized_document_number(p.get("dokumentnummer")) not in listed]
@@ -16035,7 +12883,7 @@ def _build() -> int:
         mp_lookup: dict[str, str] = {}
         # One catalog for the staged rebuild's facts and the data pipeline, so the
         # rebuild's facts report is handed over instead of computed twice.
-        catalog = facts.sitting_catalog(protocols, authoritative=True, fetched_at=dip.utc_now())
+        catalog = facts.sitting_catalog(protocols, authoritative=True, fetched_at=catalog_fetched_at)
         rebuilt_facts: dict[str, Any] | None = None
         try:
             # Step 2: build the selected dossiers. Each one writes its own JSON
@@ -16115,6 +12963,10 @@ def _build() -> int:
                     file=sys.stderr,
                 )
 
+            planned_exclusions = planned_coverage_exclusions(
+                recorded, excluded_protocols, [*existing_entries, *generated_entries], included=included,
+                reason=getattr(args, "exclusion_reason", None), reason_detail=getattr(args, "exclusion_detail", None)
+            )
             try:
                 rebuilt_facts = rebuild_database_from_entries(
                     database_path,
@@ -16124,7 +12976,7 @@ def _build() -> int:
                     roster_ingest=ingest_roster if "mp-roster" in enrichments else None,
                     today=resolve_today(getattr(args, "today", None)),
                     vorgang_cache=vorgang_cache,
-                    excluded_document_numbers=listed,
+                    exclusions=planned_exclusions,
                     without_stammdaten=getattr(args, "without_stammdaten", False),
                     dip_bulk_dir=output_dir / "data" / dip_cache.BULK_DIRNAME,
                     stamp=stamp,
@@ -16141,13 +12993,13 @@ def _build() -> int:
                 return 1
             # Only now, with the store swapped: a run that stops before this leaves
             # the record naming what the store still holds, so no render sees an
-            # excluded sitting beside counts that include it. Its later readers, the
-            # Daten export and the list on overview.html, run after the swap.
+            # excluded sitting beside counts that include it. The pages and the Daten
+            # export read the store's copy, which the rebuild wrote.
             with stamp.locked():
-                update_coverage_exclusions(
-                    output_dir, excluded_protocols, [*existing_entries, *generated_entries], included=included,
-                    reason=getattr(args, "exclusion_reason", None), reason_detail=getattr(args, "exclusion_detail", None)
-                )
+                edited_meanwhile = write_coverage_exclusions(output_dir, planned_exclusions, recorded=recorded)
+                if edited_meanwhile:
+                    print(f"warning: {edited_meanwhile} This run's pages show the record without the edit.", file=sys.stderr)
+                write_sitting_catalog(output_dir, protocols, full_fetched_at=catalog_full_fetched_at, fetched_at=catalog_fetched_at)
                 # Read only: the published store is written by a staged rebuild alone.
                 store = open_checked_store(database_path)
                 try:
@@ -16245,8 +13097,6 @@ def _build() -> int:
         data_base_url=data_base_url,
         data_export_error=data_export_error,
         bill_slugs=bill_slugs,
-        authoritative_catalog=True,
-        catalog_full_fetched_at=catalog_full_fetched_at,
         vorgang_cache=vorgang_cache,
         operator=operator,
     )

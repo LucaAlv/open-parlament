@@ -33,13 +33,14 @@ import derive
 import render_html as pulse_html
 import sitzungskalender
 import validate_dip_protocol as dip
+import weekly
 
 SCHEMA_VERSION = 1
 FEEDS_DIR = "feeds"
 JSON_NAME = "week-radar.json"
 RSS_NAME = "week-radar.xml"
 SITE_URL_ENV = "OPEN_PARLAMENT_SITE_URL"
-#: The same words as puls.html's <title> (build_site.render_front_page); a rename changes both.
+#: The same words as puls.html's <title> (render/pages/puls.py); a rename changes both.
 CHANNEL_TITLE = "open-parlament · Wochenübersicht"
 CHANNEL_DESCRIPTION = "Die Tagesordnungspunkte mit den meisten Reden je Woche mit Sitzung des Deutschen Bundestages."
 WEEKS_BACK = 12
@@ -49,7 +50,9 @@ STABILITY = (
     "schema_version. Links are relative to the site root. Weeks are newest first. "
     "In speeches_by_group, sprechrolle holds the release's codes (bundesregierung, bundesrat, weitere); "
     "a Rede in a Sprechrolle is counted on that side only, so a row need not equal "
-    "GROUP BY fraktion, sprechrolle on the release."
+    "GROUP BY fraktion, sprechrolle on the release. An interrupted and resumed Tagesordnungspunkt counts once "
+    "in top_count and is one row per Sitzung with the Reden of all its parts, which are separate agenda_items on the release; top_index "
+    "is its first part with a Rede."
 )
 #: The radar names a Sprechrolle side by its display label; the release stores the code.
 _ROLE_CODES = {label: code for code, label in derive.SPRECHROLLE_LABELS.items()}
@@ -157,7 +160,7 @@ def _week_payload(
 
     return {
         "week": week_id(week),
-        "label": pulse_html.week_label(week),
+        "label": weekly.week_label(week),
         "monday": monday.isoformat(),
         "sunday": sunday.isoformat(),
         "running": monday <= today <= sunday,

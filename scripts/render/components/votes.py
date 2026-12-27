@@ -36,6 +36,25 @@ KINDS = {
 DIRECTIONS = ("direct", "inverted")
 
 
+_CAST = Template("state mark word meant", '<p {state} data-component="cast"><i {mark} aria-hidden="true"></i><span>{word}{meant}</span></p>')
+_CAST_MEANT = Template("meant", ' <span class="meant">(hier: {meant})</span>')
+
+
+#: What a Stimme meant for the Antrag on an inverted vote (``derive.fraction_position``).
+_MEANT = {"yes": "gegen den Antrag", "no": "für den Antrag"}
+
+
+def cast(kind: str, *, inverted: bool = False) -> Html:
+    """What one person cast in one vote: the card's mark and its word. On an
+    ``inverted`` vote the word says what it meant, because no key or sentence
+    stands beside a single Stimme."""
+    if kind not in KINDS:
+        raise ValueError(f"{kind!r} is no Stimme")
+    mark, word, _ = KINDS[kind]
+    meant = _CAST_MEANT.render(meant=_MEANT[kind]) if inverted and kind in _MEANT else ""
+    return _CAST.render(state=attrs({"class": f"cast {mark}"}), mark=attrs({"class": f"swatch {mark}"}), word=word, meant=meant)
+
+
 class Counts(NamedTuple):
     yes: int | None
     no: int | None

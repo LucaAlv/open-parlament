@@ -14,9 +14,9 @@ class AbgeordneteComponent(BaseComponent):
         return ctx["write_abgeordnete_pages"](
             output_dir,
             ctx.get("abg_mps") or [],
-            ctx["selection"],
             ctx.get("publication_domains"),
             coverage=ctx["coverage"],
+            newest=ctx["newest_sitting"],
         )
 
 

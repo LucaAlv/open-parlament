@@ -11,10 +11,12 @@ Each spec is a dict:
                    seeded so the max is a choice, not the only row
   speaker          display name of the longest speech's MP (default
                    "Ada Lovelace"); party via ``party`` (default "SPD")
-  items            optional list of {"heading":..., "proceeding_title":...,
+  items            optional list of {"top_id":..., "heading":..., "proceeding_title":...,
                    "proceeding_id":..., "proceeding_type":...}, one agenda
                    item each (default a single item with neither, so a card
-                   carries no topic clause unless the spec asks for one); a
+                   carries no topic clause unless the spec asks for one);
+                   top_id defaults to "T<n>", and items that share one are the
+                   parts of a resumed item or of a budget week; a
                    speech or vote names its item by index. proceeding_id lets
                    two items (even in different protocols/months) name the
                    same Vorgang, default unique per item; proceeding_type
@@ -187,7 +189,10 @@ def seed_weeks(
 
                 items = spec.get("items") or [{}]
                 agenda_item_ids: list[int] = []
+                labels = [item.get("top_id", f"T{number}") for number, item in enumerate(items, start=1)]
                 for item_index, item in enumerate(items, start=1):
+                    label = labels[item_index - 1]
+                    key = AgendaKey(label, labels[:item_index].count(label))
                     cursor = conn.execute(
                         """
                         INSERT INTO agenda_items(id, protocol_id, item_index, top_id, heading,
@@ -195,16 +200,16 @@ def seed_weeks(
                         VALUES (?, ?, ?, ?, ?, ?, 'A', ?, ?)
                         """,
                         (
-                            agenda_occurrence_id(protocol_id, AgendaKey(f"T{item_index}", 1)), protocol_id,
+                            agenda_occurrence_id(protocol_id, key), protocol_id,
                             item_index,
-                            f"T{item_index}",
+                            label,
                             item.get("heading"),
                             2000 + item_index,
                             now,
                             now,
                         ),
                     )
-                    agenda_item_id = agenda_occurrence_id(protocol_id, AgendaKey(f"T{item_index}", 1))
+                    agenda_item_id = agenda_occurrence_id(protocol_id, key)
                     agenda_item_ids.append(agenda_item_id)
                     if item.get("proceeding_title"):
                         # "proceeding_id" lets two items in different protocols

@@ -10,6 +10,7 @@ _BUTTON = Template("state label", '<button type="button" {state} data-component=
 _BUTTON_ROW = Template("label buttons", '<fieldset class="btn-row" data-component="button-row"><legend>{label}</legend>{buttons}</fieldset>')
 _SELECT = Template("label name options", '<label class="field" data-component="field"><span>{label}</span><select name="{name}">{options}</select></label>')
 _OPTION = Template("state label", "<option {state}>{label}</option>")
+_SEARCH = Template("label state", '<label class="field" data-component="field"><span>{label}</span><input {state} autocomplete="off"></label>')
 _TEXT = Template("label name value", '<label class="field" data-component="field"><span>{label}</span><input type="text" name="{name}" value="{value}"></label>')
 
 
@@ -39,6 +40,11 @@ def select_field(label: str, name: str, options: Sequence[tuple[str, str]], *, s
         name=name,
         options=join(_OPTION.render(state=attrs({"value": value, "selected": value == selected}), label=text) for value, text in options),
     )
+
+
+def search_field(label: str, name: str, *, data: Mapping[str, object] | None = None) -> Html:
+    """``data`` holds the ``data-*`` attributes a script selects by."""
+    return _SEARCH.render(label=label, state=attrs({"type": "search", "name": name, **(data or {})}))
 
 
 def text_field(label: str, name: str, *, value: str = "") -> Html:

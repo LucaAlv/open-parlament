@@ -94,7 +94,7 @@ _BACK = Template("target label", '<p class="back"><a href="{target}">{label}</a>
 _NOTE = Template("note", '<p class="data-note">{note}</p>')
 
 _PAGE = Template(
-    "title bootstrap stylesheet script body_state home nav back heading stand zitieren gap body data_note foot_nav",
+    "title bootstrap stylesheet script body_state home nav back heading identity stand zitieren gap body data_note foot_nav",
     """<!doctype html>
 <html lang="de">
 <head>
@@ -111,7 +111,7 @@ _PAGE = Template(
   <nav class="site-nav" aria-label="Bereiche">{nav}</nav>
 </header>
 <main id="inhalt" tabindex="-1">
-<div class="page-head">{back}<h1>{heading}</h1>{stand}{zitieren}{gap}</div>
+<div class="page-head">{back}<h1>{heading}</h1>{identity}{stand}{zitieren}{gap}</div>
 {body}
 </main>
 <footer class="site-foot">
@@ -134,6 +134,7 @@ def page(
     depth: int = 0,
     active: str | None = None,
     back: tuple[str, str] | None = None,
+    identity: Html | None = None,
     stand: Html | None = None,
     zitieren: Html | None = None,
     gap: Html | None = None,
@@ -143,6 +144,8 @@ def page(
     """A complete page. ``depth`` counts the directories between the page and the
     site's root, and every path here is written from that root: ``back`` is the
     parent page as (label, path). ``active`` is a key of NAV or FOOTER.
+    ``identity`` says in one line who or what the heading names, such as a
+    member's Fraktion.
 
     ``analysen`` adds the Analysen link, once the first analysis exists. ``dev``
     marks a page the publication check refuses."""
@@ -162,6 +165,7 @@ def page(
         nav=_links(nav, prefix, active),
         back=nothing if back is None else _BACK.render(label=back[0], target=href(prefix + back[1])),
         heading=heading,
+        identity=identity or nothing,
         stand=stand or nothing,
         zitieren=zitieren or nothing,
         gap=gap or nothing,

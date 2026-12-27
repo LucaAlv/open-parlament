@@ -1,0 +1,112 @@
+"""What the pages read from the store, as plain rows (docs/plans/a4-site-from-release.md).
+
+A function here takes an open connection to the build store or a release and
+returns what its tables hold. It decides nothing a page states: a rule or a
+count that needs a definition lives in ``derive`` or ``weekly``."""
+from __future__ import annotations
+
+import sqlite3
+from collections import defaultdict
+from dataclasses import dataclass
+from typing import Any
+
+import derive
+from stable_ids import document_sort_key, parse_wahlperiode
+
+
+@dataclass(frozen=True)
+class AgendaItem:
+    top_id: str | None
+    heading: str | None
+    speech_count: int
+
+
+@dataclass(frozen=True)
+class StoredSitting:
+    """A Sitzung with a Dossier. ``items`` stand in the order of the sitting."""
+
+    id: str
+    number: str
+    #: YYYY-MM-DD, None for a protocol without a date.
+    date: str | None
+    title: str | None
+    distributed: str | None
+    pdf_url: str | None
+    xml_url: str | None
+    document_count: int
+    items: tuple[AgendaItem, ...]
+
+    @property
+    def item_count(self) -> int:
+        """Its Tagesordnungspunkte, an interrupted and resumed one once."""
+        return len(derive.resumed_parts((item.top_id, item.heading) for item in self.items))
+
+    @property
+    def speech_count(self) -> int:
+        return sum(item.speech_count for item in self.items)
+
+
+@dataclass(frozen=True)
+class Listed:
+    """The Sitzungen DIP lists: how many, and the newest."""
+
+    count: int
+    number: str | None
+    date: str | None
+
+
+def newest_first(sittings: Any) -> list[Any]:
+    """Rows with ``date`` and ``number``, newest first; of two on one day, the
+    higher number first. Undated ones come last."""
+    return sorted(sittings, key=lambda row: (row.date or "", document_sort_key(row.number)), reverse=True)
+
+
+def sittings(conn: sqlite3.Connection) -> list[StoredSitting]:
+    """Every Sitzung with a Dossier, newest first."""
+    items: dict[str, list[AgendaItem]] = defaultdict(list)
+    for protocol_id, top_id, heading, speeches in conn.execute(
+        "SELECT ai.protocol_id, ai.top_id, ai.heading, COUNT(s.id) FROM agenda_items ai "
+        "LEFT JOIN speeches s ON s.agenda_item_id = ai.id GROUP BY ai.id ORDER BY ai.protocol_id, ai.item_index"
+    ):
+        items[protocol_id].append(AgendaItem(top_id, heading, speeches))
+    documents = dict(conn.execute(
+        "SELECT ai.protocol_id, COUNT(DISTINCT d.document_id) FROM agenda_item_documents d "
+        "JOIN agenda_items ai ON ai.id = d.agenda_item_id GROUP BY ai.protocol_id"))
+    return newest_first(
+        StoredSitting(protocol_id, number, (day or "")[:10] or None, title, distributed, pdf_url, xml_url,
+                      documents.get(protocol_id, 0), tuple(items.get(protocol_id, ())))
+        for protocol_id, number, day, title, distributed, pdf_url, xml_url in conn.execute(
+            "SELECT id, document_number, date, title, verteildatum, pdf_url, xml_url FROM protocols"))
+
+
+_LISTED_PROTOCOLS = (
+    "SELECT document_number, date FROM sittings UNION ALL SELECT document_number, date FROM protocols "
+    "WHERE document_number NOT IN (SELECT document_number FROM sittings WHERE document_number IS NOT NULL)")
+
+
+def listed_protocols(conn: sqlite3.Connection) -> int | None:
+    """How many Plenarprotokolle DIP lists, its Sonderdrucke included, plus those
+    with a Dossier the list does not name. None when the build had no whole list."""
+    if conn.execute("SELECT 1 FROM sitting_catalog_stand").fetchone() is None:
+        return None
+    return len(conn.execute(_LISTED_PROTOCOLS).fetchall())
+
+
+def listed_sittings(conn: sqlite3.Connection) -> Listed:
+    """The Sitzungen of DIP's list and those with a Dossier the list does not
+    name; without a list, those with a Dossier. A Sonderdruck ("SDr 1998/01"),
+    which DIP lists too, is no numbered Sitzung."""
+    rows = [row for row in conn.execute(_LISTED_PROTOCOLS) if parse_wahlperiode(row[0]) is not None]
+    if not rows:
+        return Listed(0, None, None)
+    number, day = max(rows, key=lambda row: ((row[1] or "")[:10], document_sort_key(row[0] or "")))
+    return Listed(len(rows), number, (day or "")[:10] or None)
+
+
+def coverage_exclusions(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """The Sitzungen kept out whole, in sitting order: number, date (None without
+    a usable one), reason code and detail."""
+    rows = conn.execute("SELECT document_number, date, reason, reason_detail FROM coverage_exclusions").fetchall()
+    return sorted(
+        (dict(zip(("document_number", "date", "reason", "reason_detail"), row)) for row in rows),
+        key=lambda row: document_sort_key(row["document_number"]))

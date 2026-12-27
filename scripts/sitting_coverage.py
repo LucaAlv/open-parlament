@@ -11,11 +11,11 @@ from datetime import date
 from typing import Callable, Iterable, NamedTuple
 
 import render_html as pulse_html
+import weekly
+from weekly import Week
 
 ONLY_WITH_DOSSIER = "nur Sitzungen mit Dossier"
 COUNTED_SENTENCE = f"Gezählt sind {ONLY_WITH_DOSSIER}."
-
-Week = tuple[int, int]
 
 
 class Sitting(NamedTuple):
@@ -117,15 +117,26 @@ class SittingCoverage:
         return [(number, self.wahlperiode(number)) for number in sorted(numbers) if number >= first]
 
     def week(self, key: Week) -> Share:
-        return self._share(lambda s: pulse_html.iso_week_key(s.day) == key)
+        return self._share(lambda s: weekly.iso_week_key(s.day) == key)
 
     def incomplete_weeks(self, first: Week, last: Week) -> list[tuple[Week, Share]]:
         """The weeks from ``first`` to ``last`` that miss a Dossier, newest first,
         those without any Dossier included."""
-        weeks = {key for s in self.missing or () if (key := pulse_html.iso_week_key(s.day)) and first <= key <= last}
+        weeks = {key for s in self.missing or () if (key := weekly.iso_week_key(s.day)) and first <= key <= last}
         return [(key, self.week(key)) for key in sorted(weeks, reverse=True)]
 
 
 #: A build without a catalogue, and the default wherever a page takes a coverage:
 #: a caller that forgets to pass one prints the short note, never "complete".
 UNKNOWN = SittingCoverage()
+
+#: Why a sitting stays out whole (gate step 4, ADR 0005), with the German text
+#: DATA.md and the Daten page give. Under the bar only a source defect or a
+#: defect that cannot be narrowed to single Reden keeps a sitting out for good;
+#: the two awaiting codes name sittings on their way back.
+EXCLUSION_REASONS: dict[str, str] = {
+    "source_defect": "Fehler der Quelle, der die ganze Sitzung betrifft",
+    "not_narrowable": "Ein Fehler, der sich nicht auf einzelne Reden eingrenzen lässt",
+    "awaiting_rule": "Wartet auf eine vom Eigentümer bestätigte Parserregel",
+    "awaiting_acquisition": "Wartet auf den Abruf ihrer DIP-Daten (Abstimmungen, Tagesordnungspunkte, Verknüpfungen)",
+}

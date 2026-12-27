@@ -21,15 +21,22 @@ from unittest import mock
 import _support  # noqa: F401
 import _site_store_fixture
 from _page import Page
+from _render_page import parse as parse_page
+from _sittings import landing, listed, overview, sitting
 import build_site
 import facts
 import persist_store as pulse_store
 import person_registry
 import render_html as pulse_html
+import weekly
 import speech_kinds
 from features import COMPONENTS, EnrichmentSelection, all_selection, default_selection
+from render.pages import abgeordnete, sitzungen
+from render.pages import puls as puls_page
+from render.pages import dossier as dossier_page
 import protocol_cut
 import vote_links
+from site_store import Listed
 from sitting_coverage import SittingCoverage
 
 
@@ -808,20 +815,19 @@ class CollectAbgeordneteTests(unittest.TestCase):
 
 class CitationLabelTests(unittest.TestCase):
     def test_overview_and_mp_history_keep_protocol_links(self) -> None:
-        protocol = CurrentPulseOrderTests._protocol("21/84", "5799", "2026-06-12")
-        with tempfile.TemporaryDirectory() as tmp:
-            entry = CurrentPulseOrderTests._entry(Path(tmp), protocol)
-            overview = build_site.render_overview([protocol], [entry])
-        self.assertIn("BT-PlPr. 21/84", overview)
-        self.assertIn('href="protocols/plenarprotokoll-21-84.html"', overview)
+        archive = overview([sitting("21/84", pdf_url="https://dserver.bundestag.de/btp/21/21084.pdf")])
+        self.assertIn("BT-PlPr. 21/84", archive)
+        self.assertIn('href="protocols/plenarprotokoll-21-84.html"', archive)
         mp = {"name": "Example", "speeches": [{"document_number": "21/84", "page": "7B", "heading": "<TOP>"}]}
         mp["contribution_counts"] = {"zwischenfrage": 1}
         mp["contribution_links"] = [{"document_number": "21/84", "id": "contribution-v1-c1", "kind": "zwischenfrage"}]
-        markup = build_site.render_abgeordnete_detail(mp)
-        self.assertIn('href="../protocols/plenarprotokoll-21-84.html#contribution-v1-c1">BT-PlPr. 21/84', markup)
+        markup = abgeordnete.person_page(mp)
+        [row] = [li for li in parse_page(markup).all("li", class_="vrow") if "Zwischenfrage" in li.text()]
+        self.assertEqual(row.one("a")["href"], "../protocols/plenarprotokoll-21-84.html#contribution-v1-c1")
+        self.assertEqual(row.text(), "ohne Datum Zwischenfrage BT-PlPr. 21/84")
         self.assertNotIn("#contribution-contribution-", markup)
-        self.assertIn('href="../protocols/plenarprotokoll-21-84.html">BT-PlPr. 21/84</a>', markup)
-        self.assertIn("S. 7B", markup)
+        self.assertIn('href="../protocols/plenarprotokoll-21-84.html">', markup)
+        self.assertIn("BT-PlPr. 21/84, S. 7B", markup)
         self.assertIn("&lt;TOP&gt;", markup)
 
     def test_xml_pills_qualify_bundesrat_and_drop_a_reference_off_the_xml_host(self) -> None:
@@ -906,8 +912,8 @@ class CurrentPulseOrderTests(unittest.TestCase):
             "heading": f"Beratung des Antrags {index}" if heading is None else heading,
             "xml_speech_count": speech_count,
             "xml_speakers": [
-                {"speaker": {"fraktion": fraction}, "char_count": 1000}
-                for fraction in fractions
+                {"speaker": {"display_name": f"Rede {number} ({fraction})", "fraktion": fraction}, "char_count": 1000, "paragraph_count": 1}
+                for number, fraction in enumerate(fractions)
             ],
         }
 
@@ -941,8 +947,10 @@ class CurrentPulseOrderTests(unittest.TestCase):
             )
             if features is not None:
                 kwargs["features"] = features
+            _site_store_fixture.build_site_store(
+                output_dir, _site_store_fixture.persistable(entries), catalog=_site_store_fixture.dip_list(kwargs["protocols"]))
             # Every listed Sitzung has its Dossier: the pages carry no coverage note.
-            build_site.render_site(**kwargs, today=date(2026, 9, 15), authoritative_catalog=True)
+            build_site.render_site(**kwargs, today=date(2026, 9, 15))
             return (output_dir / "puls.html").read_text(encoding="utf-8")
 
     def test_render_site_puts_newest_sitting_first(self) -> None:
@@ -955,6 +963,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = self._output_dir(tmp)
             entries = [self._entry(output_dir, old), self._entry(output_dir, new)]
+            _site_store_fixture.build_site_store(output_dir, _site_store_fixture.persistable(entries))
 
             build_site.render_site(
                 output_dir=output_dir,
@@ -1165,7 +1174,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
                     self.assertTrue(target.exists(), msg=href)
                     self.assertIn(f'id="{anchor}"', target.read_text(encoding="utf-8"), msg=href)
 
-    def test_render_site_writes_catalog_newest_first(self) -> None:
+    def test_the_catalog_is_written_newest_first(self) -> None:
         # The DIP API orders by aktualisiert, so a corrected old protocol can arrive
         # ahead of the newest sitting; the cached catalog must still be date-ordered.
         protocols = [
@@ -1176,26 +1185,17 @@ class CurrentPulseOrderTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = self._output_dir(tmp)
-            build_site.render_site(
-                output_dir=output_dir,
-                database_path=output_dir / "data" / "open-parlament.sqlite",
-                protocols=protocols,
-                entries=[],
-                abg_mps=[],
-                mp_lookup={},
-                today=date(2026, 9, 15),
-                authoritative_catalog=True,
-            )
+            build_site.write_sitting_catalog(output_dir, protocols, full_fetched_at=None, fetched_at="2026-09-15T06:00:00Z")
 
             catalog = json.loads(
                 (output_dir / "data" / "plenarprotokoll-catalog.json").read_text(encoding="utf-8")
             )
 
         self.assertTrue(catalog["authoritative"])
-        self.assertTrue(catalog["fetched_at"].endswith("Z"))
+        self.assertEqual(catalog["fetched_at"], "2026-09-15T06:00:00Z")
         self.assertEqual([item["dokumentnummer"] for item in catalog["protocols"]], ["21/84", "21/9", "20/100"])
 
-    def test_render_site_never_writes_a_catalog_it_was_not_handed_whole(self) -> None:
+    def test_render_site_never_writes_the_catalog(self) -> None:
         # An offline render holds the cached catalog plus dossier-derived
         # protocols. Rewriting the file from that would make a partial list
         # look authoritative, so only a build that fetched the catalog writes it.
@@ -1313,16 +1313,15 @@ class CurrentPulseOrderTests(unittest.TestCase):
                 self.assertNotIn("settings-toggle", markup, msg=str(page))
 
     def test_mp_pages_render_separate_roster_and_profile_provenance(self) -> None:
-        markup = build_site.render_abgeordnete_index(
+        markup = abgeordnete.index_page(
             [],
-            default_selection(),
             {
                 "roster": {"acquisition_state": "not_requested"},
                 "profiles": {"acquisition_state": "failed"},
             },
         )
         self.assertIn("Der vollständige Abgeordnetenkader wurde nicht abgerufen", markup)
-        self.assertIn("Profilverknüpfungen konnten nicht abgerufen werden", markup)
+        self.assertIn("Angaben von abgeordnetenwatch.de konnten nicht abgerufen werden", markup)
 
     # Value: protects=who sits today is shown as an Abgeordnete, a minister DIP does not call MdB too, with the Sprechrolle beside the Fraktion; who left is a former member with the last Fraktion; anyone else who spoke is a Redner with the Sprechrolle they spoke in, the Fraktion stays visible when the protocols record a Mandat, and a page kept by registry evidence alone claims no Rede; fails_when=the page or a list goes by is_mdb, a roster-less build hides every MdB's Fraktion, an orphan page says "Redner", or somebody stands in two lists or in none; why_new=Merz stood among the other Redner and Habeck among the current MdBs (2026-12-20); seam=none
     def test_each_person_is_shown_as_what_they_are_today(self) -> None:
@@ -1343,41 +1342,43 @@ class CurrentPulseOrderTests(unittest.TestCase):
         answers_only = person("p5", "Emil Antwort", None, None, 0, contribution_count=2, sprechrollen=["Bundesregierung"])
 
         def page(mp: dict[str, Any]) -> str:
-            return build_site.render_abgeordnete_detail(mp, default_selection())
+            return abgeordnete.person_page(mp)
 
-        self.assertIn('<span class="eyebrow">SPD</span>', page(mdb))
-        self.assertIn("<span>Fraktion</span><strong>SPD</strong>", page(mdb))
-        self.assertNotIn("<span>Sprechrolle</span>", page(mdb))
-        self.assertIn('<span class="eyebrow">CDU/CSU</span>', page(minister))
-        self.assertIn("<span>Fraktion</span><strong>CDU/CSU</strong>", page(minister))
-        self.assertIn("<span>Sprechrolle</span><strong>Bundesregierung</strong>", page(minister))
+        def line(mp: dict[str, Any]) -> str:
+            return parse_page(page(mp)).one("p", class_="person-line").text()
+
+        self.assertEqual(line(mdb), "SPD")
+        self.assertEqual(line(minister), "CDU/CSU · Sprechrolle Bundesregierung")
         self.assertNotIn("#weitere-redner", page(minister))
-        self.assertIn('<span class="eyebrow">Früheres Mitglied des Bundestages · zuletzt fraktionslos</span>', page(left))
-        self.assertIn("<span>Fraktion zuletzt</span><strong>fraktionslos</strong>", page(left))
-        self.assertIn('href="index.html#fruehere-abgeordnete"', page(left))
-        self.assertIn('<span class="eyebrow">Redner · Bundesregierung</span>', page(guest))
-        self.assertIn("<span>Sprechrolle</span><strong>Bundesregierung</strong>", page(guest))
-        self.assertNotIn("<span>Fraktion</span>", page(guest))
-        self.assertIn('href="index.html#weitere-redner"', page(guest))
+        self.assertEqual(line(left), "Früheres Mitglied des Bundestages · zuletzt fraktionslos · Sprechrolle Bundesregierung")
+        self.assertIn('href="../abgeordnete/index.html#fruehere-abgeordnete"', page(left))
+        self.assertEqual(line(guest), "Redner · Bundesregierung")
+        self.assertIn('href="../abgeordnete/index.html#weitere-redner"', page(guest))
         # Without anything that says who sits today the protocols still give the Fraktion.
-        self.assertIn("Redner · Mitglied des Bundestages laut Plenarprotokoll", page(spoke_as_mdb))
-        self.assertIn("<span>Fraktion</span><strong>CDU/CSU</strong>", page(spoke_as_mdb))
-        self.assertIn('<span class="eyebrow">Keine Reden erfasst</span>', page(orphan))
+        self.assertEqual(line(spoke_as_mdb), "Redner · Mitglied des Bundestages laut Plenarprotokoll · Fraktion CDU/CSU")
+        self.assertEqual(line(orphan), "Keine Reden erfasst")
         self.assertNotIn("Redner", page(orphan))
-        self.assertNotIn("<span>Sprechrolle</span>", page(orphan))
 
-        index = build_site.render_abgeordnete_index([mdb, minister, left, guest, spoke_as_mdb, orphan, answers_only], default_selection())
+        index = abgeordnete.index_page([mdb, minister, left, guest, spoke_as_mdb, orphan, answers_only])
         current, rest = index.split('id="fruehere-abgeordnete"', 1)
         former, redner = rest.split('id="weitere-redner"', 1)
         # Most Reden first, then Beiträge only; a page kept by registry evidence alone gets no row.
         self.assertEqual([re.findall(r'<a href="(p\d)\.html">', part) for part in (current, former, redner)],
                          [["p1", "p6"], ["p7"], ["p2", "p3", "p5"]])
-        self.assertIn('<div class="metric"><span>Abgeordnete</span><strong>2</strong></div>', current)
-        self.assertIn("<strong data-mp-count>5</strong>", current)
+        # The controls come first, then what the counts rest on, then the lists.
+        parts = [child for child in parse_page(index).one("main").children if not isinstance(child, str)]
+        self.assertEqual([" ".join(sorted(part.classes)) or part.tag for part in parts],
+                         ["page-head", "prose", "filters", "noscript", "result-count", "note", "div"])
+        self.assertTrue(parts[5].text().startswith("Geordnet nach der Zahl der Reden (insgesamt 12, von 2 der 2 Abgeordneten). "), parts[5].text())
+        # Each list by its own number, and the way to it: one sum of all three said nothing about any.
+        counted = parse_page(index).one("p", class_="result-count")
+        self.assertEqual(counted.text(), "Abgeordnete: 2 · Frühere Abgeordnete: 1 · Weitere Rednerinnen und Redner: 3")
+        self.assertEqual([link["href"] for link in counted.all("a")], ["#fruehere-abgeordnete", "#weitere-redner"])
+        self.assertEqual([button.text() for button in parse_page(index).all("button", class_="ctl")], ["CDU/CSU (1)", "SPD (1)"])
         self.assertIn("<td>20</td>", former)
         self.assertIn("<td>Mitglied des Bundestages laut Plenarprotokoll</td>", redner)
         # The anchor exists even when nobody spoke outside the list.
-        empty = build_site.render_abgeordnete_index([mdb], default_selection())
+        empty = abgeordnete.index_page([mdb])
         self.assertIn('id="weitere-redner"', empty)
         self.assertIn("sprach niemand außerhalb der Liste", empty)
 
@@ -1386,14 +1387,14 @@ class CurrentPulseOrderTests(unittest.TestCase):
         def index(basis: dict[str, Any] | None, *parties: str, **fields: Any) -> str:
             mps = [{"id": f"p{number}", "name": f"Ada {number}", "party": party, "speech_count": 1, "membership": "current",
                     "membership_basis": basis, **fields} for number, party in enumerate(parties)]
-            page = build_site.render_abgeordnete_index(mps, default_selection(), {"roster": {"acquisition_state": "not_requested"}})
+            page = abgeordnete.index_page(mps, {"roster": {"acquisition_state": "not_requested"}})
             return " ".join(re.sub(r"<[^>]+>", " ", page.split("<body>", 1)[1]).split())
 
         listed = index({"source": "roll_call", "wahlperiode": 21, "date": "2026-12-11"}, "SPD", "SPD", "AfD", "fraktionslos", "Gruppe BSW",
                        votes=[{"vote_id": "1"}], mandates=[{}])
         self.assertIn("Die Mitglieder des Bundestages, die auf der Liste der namentlichen Abstimmung vom 11.12.2026 stehen. "
                       "Spätere Ein- und Austritte sind noch nicht berücksichtigt.", listed)
-        self.assertIn("Abgeordnete 5 Fraktionen 2 ", listed)
+        self.assertIn("Als Fraktion steht die letzte bekannte Zugehörigkeit oder „fraktionslos“.", listed)
         self.assertIn("Mitgliedschaft und Fraktion aus den namentlichen Abstimmungen auf bundestag.de und den MdB-Stammdaten des Deutschen Bundestages", listed)
         self.assertNotIn("Abgeordnetenkader", listed)
         self.assertNotIn("bis auf Weiteres", listed)
@@ -1407,8 +1408,11 @@ class CurrentPulseOrderTests(unittest.TestCase):
         self.assertIn("Auch ein Mitglied des Bundestages kann hier stehen, wenn offen ist, ob sein Mandat besteht", third)
 
         former = index({"source": "roll_call", "wahlperiode": 21, "date": "2026-12-11"}, "SPD", membership="former", mandate_wahlperioden=[20])
-        self.assertIn("Personen, denen ein Mandat seit der 18. Wahlperiode zugeordnet ist und die nicht mehr im Bundestag sitzen, stehen unter "
-                      "Frühere Abgeordnete . Wer in den erfassten Sitzungen weder gesprochen noch namentlich abgestimmt hat, kann dort fehlen.", former)
+        # What the number leaves out stands beside it, in sight; who is in the list stands in the list.
+        limit = "Frühere Abgeordnete ohne erfasste Rede oder Stimme können fehlen."
+        self.assertIn(limit, former[:former.index("Frühere Abgeordnete seit der")])
+        self.assertIn("Personen, denen ein Mandat seit der 18. Wahlperiode zugeordnet ist und die nicht mehr im Bundestag sitzen.", former)
+        self.assertNotIn(limit, listed)
 
         before = index({"source": "stammdaten", "wahlperiode": 22, "date": "2029-04-29"}, "SPD", mandates=[{}])
         self.assertIn("laut den MdB-Stammdaten (Stand 29.04.2029) und, wo diese keinen Eintrag haben, laut DIP. "
@@ -1479,252 +1483,239 @@ class PeriodOrderTests(unittest.TestCase):
     def test_period_sort_key_puts_the_newest_period_first_and_the_fallback_last(self) -> None:
         periods = ["9", "21", "1", "unbekannt", "10", "2"]
         self.assertEqual(
-            sorted(periods, key=build_site.period_sort_key),
+            sorted(periods, key=sitzungen.period_sort_key),
             ["21", "10", "9", "2", "1", "unbekannt"],
         )
 
 
 class OverviewPageTests(unittest.TestCase):
-    """overview.html: the dossier cards by Wahlperiode, the filter and the excluded sittings."""
-
-    GROUP_RE = re.compile(r'<div class="session-period" data-wahlperiode="([^"]+)">\s*<h3>(.*?)</h3>(.*?)(?=<div class="session-period"|<footer>)', re.DOTALL)
+    """overview.html: the Sitzungen by Wahlperiode, the filter, the search and the excluded sittings."""
 
     @staticmethod
-    def _page(numbers: list[str], *, catalogue_only: tuple[str, ...] = (), excluded: Any = ()) -> str:
-        """overview.html with one dossier per number, in the given order."""
-        protocols = [CurrentPulseOrderTests._protocol(number, str(index), "2026-06-12") for index, number in enumerate(numbers)]
-        catalogue = protocols + [
-            CurrentPulseOrderTests._protocol(number, f"c{index}", "1990-01-01") for index, number in enumerate(catalogue_only)
-        ]
-        entries = [CurrentPulseOrderTests._entry(Path("site"), protocol) for protocol in protocols]
-        kwargs = {"excluded_sittings": excluded} if excluded else {}
-        return build_site.render_overview(catalogue, entries, **kwargs)
+    def _page(numbers: list[str], *, excluded: Any = ()) -> Page:
+        """overview.html with one Sitzung per number, in the given order."""
+        return Page(overview([sitting(number) for number in numbers], exclusions=excluded))
 
     @staticmethod
-    def _cards(markup: str) -> list[str]:
-        return re.findall(r'<span class="eyebrow">BT-PlPr\. ([^<]*)</span>', markup)
+    def _groups(page: Page) -> list[tuple[str, str, list[str]]]:
+        """(Wahlperiode, heading, row titles) of every group, in page order."""
+        return [(group.attrs["data-wahlperiode"], group.select("h2")[0].text(), [title.text() for title in group.select("h3")])
+                for group in page.select("section[data-wahlperiode]")]
 
-    # Value: protects=a reader finds every dossier once, under its own Wahlperiode, newest period first; fails_when=periods sort as text (9 above 21), a number without a Wahlperiode loses its card or leads the page, or grouping reorders the cards; why_new=TODOS.md "Split or filter overview.html by Wahlperiode"; seam=none
-    def test_cards_stand_once_each_under_their_wahlperiode_newest_first(self) -> None:
-        markup = self._page(["9/3", "21/84", "ohne Nummer", "21/83", "9/4", "21/85"])
-
-        groups = [(value, " ".join(re.sub(r"<[^>]+>", "", heading).split()), self._cards(body)) for value, heading, body in self.GROUP_RE.findall(markup)]
-        self.assertEqual(groups, [
-            ("21", "21. Wahlperiode 3 Sitzungen mit Dossier", ["21/84", "21/83", "21/85"]),
-            ("9", "9. Wahlperiode 2 Sitzungen mit Dossier", ["9/3", "9/4"]),
-            ("unbekannt", "Wahlperiode unbekannt 1 Sitzung mit Dossier", ["ohne Nummer"]),
+    # Value: protects=a reader finds every Sitzung once, under its own Wahlperiode, newest period first; fails_when=periods sort as text (9 above 21), a number without a Wahlperiode loses its row or leads the page, or grouping reorders the rows; why_new=TODOS.md "Split or filter overview.html by Wahlperiode"; seam=none
+    def test_sittings_stand_once_each_under_their_wahlperiode_newest_first(self) -> None:
+        page = self._page(["9/3", "21/84", "ohne Nummer", "21/83", "9/4", "21/85"])
+        self.assertEqual(self._groups(page), [
+            ("21", "21. Wahlperiode", ["Sitzung 21/84", "Sitzung 21/83", "Sitzung 21/85"]),
+            ("9", "9. Wahlperiode", ["Sitzung 9/3", "Sitzung 9/4"]),
+            ("unbekannt", "Wahlperiode unbekannt", ["Sitzung ohne Nummer"]),
         ])
-        self.assertEqual(len(self._cards(markup)), 6)
-        self.assertEqual(markup.count("<h4>"), 6)
+        self.assertEqual(len(page.select("li[data-sitting]")), 6)
 
-    # Value: protects=every agenda item in a Sitzungen card's preview has a title, and a label that serves as the title stands there once; fails_when=a blank heading renders an empty <strong> or repeats the label beside it, or the row loses the cell that keeps the titles in line; why_new=TODOS.md "Print, titles and Daten", item 1; seam=none
-    def test_a_preview_row_without_a_heading_is_titled_by_its_label(self) -> None:
-        protocol = CurrentPulseOrderTests._protocol("21/84", "1", "2026-06-12")
-        entry = CurrentPulseOrderTests._entry(Path("site"), protocol)
-        entry["report"]["agenda_items"] = [
-            {"index": 1, "top_id": "TOP\xa01", "heading": "Erste  Beratung", "xml_speech_count": 3},
-            {"index": 2, "top_id": "Eid <1>", "heading": None, "xml_speech_count": 2},
-            {"index": 3, "top_id": None, "heading": " ", "xml_speech_count": 1},
-        ]
-        rows = re.search(r'<ul class="top-preview">(.*?)</ul>', build_site.render_overview([protocol], [entry]), re.S).group(1)
-        self.assertEqual(re.findall(r"<li><span>(.*?)</span><strong>(.*?)</strong>", rows), [
-            ("TOP\xa01", "Erste Beratung"), ("", "Eid &lt;1&gt;"), ("", "Tagesordnungspunkt ohne Bezeichnung"),
-        ])
+    # Value: protects=a row says when the sitting was, what it holds and which items had the most Reden, in German; fails_when=an ISO
+    #   date, "1 Reden" or an item without a Rede among the busiest is printed; why_new=170 items without a Rede stood there; seam=page
+    def test_a_sitting_says_what_it_holds_in_german(self) -> None:
+        row = Page(overview([sitting(
+            "21/84", items=[("TOP 1", "Haushalt", 3), ("TOP 2", "Rente", 1), ("TOP 3", "Ohne Aussprache", 0)],
+            document_count=1200, distributed="2026-06-15")], warnings={"21/84": 1})).select("li[data-sitting]")[0]
+        self.assertEqual(row.text(), (
+            "12.06.2026 Sitzung 21/84 Haushalt 3 Reden Rente 1 Rede 3 Tagesordnungspunkte · 4 Reden · 1.200 Drucksachen · "
+            "Protokoll verteilt am 15.06.2026 · 1 Warnung bei der Auswertung"))
+        self.assertNotIn("Ohne Aussprache", row.text())
+        self.assertEqual(row.links(), ["protocols/plenarprotokoll-21-84.html"])
+
+    # Value: protects=the page promises no more topics than a row shows; fails_when=it says three stand under every sitting;
+    #   why_new=122 of the 813 sittings have fewer than three items with a Rede; seam=page
+    def test_the_page_promises_at_most_three_topics(self) -> None:
+        page = Page(overview([sitting("21/84", items=[("TOP 1", "Haushalt", 3)])]))
+        self.assertEqual(len(page.select("ul.topics")[0].select("li")), 1)
+        self.assertIn("bis zu drei Tagesordnungspunkte mit den meisten Reden", page.select("main")[0].text())
+
+    # Value: protects=a sitting without a date or without a Rede reads as such; fails_when=an empty <time> or an empty list of topics is
+    #   printed; why_new=four of the 813 sittings hold no Rede; seam=page
+    def test_a_sitting_without_a_date_or_a_rede_says_so(self) -> None:
+        row = Page(overview([sitting("21/84", None, items=[("TOP 1", "Eid", 0)])])).select("li[data-sitting]")[0]
+        self.assertEqual(row.text(), "ohne Datum Sitzung 21/84 1 Tagesordnungspunkt · 0 Reden · 0 Drucksachen")
+        self.assertEqual(row.select("ul"), [])
+        self.assertEqual(row.attrs["data-sitting"], "Sitzung 21/84")
+
+    # Value: protects=the page says how many Sitzungen it covers and what DIP lists, each only where it is known; fails_when=a build
+    #   without DIP's list calls the Dossiers "DIP's list"; why_new=the tiles gave the list's size either way; seam=page
+    def test_the_page_says_what_it_covers(self) -> None:
+        rows = [sitting("21/84")]
+        gap = coverage_of({"21/84": "2026-06-12"}, {"21/83": "2026-06-11"})
+        known = Page(overview(rows, listed=Listed(4741, "21/85", "2026-06-17"), coverage=gap)).select("main")[0].text()
+        self.assertIn("Ausgewertet ist 1 von 2 Sitzungen seit der 18. Wahlperiode (nur Sitzungen mit Dossier).", known)
+        self.assertIn("Der DIP-Katalog führt 4.741 Sitzungen, die neueste ist 21/85 vom 17.06.2026.", known)
+        unknown = Page(overview(rows, listed=None)).select("main")[0].text()
+        self.assertIn("Gezählt sind nur Sitzungen mit Dossier.", unknown)
+        self.assertNotIn("DIP-Katalog", unknown)
+
+    # Value: protects=every agenda item a row names has a title, once and escaped; fails_when=a blank heading prints nothing, or a label that serves as the title stands there twice; why_new=TODOS.md "Print, titles and Daten", item 1; seam=none
+    def test_an_agenda_item_without_a_heading_is_named_by_its_label(self) -> None:
+        page = Page(overview([sitting("21/84", items=[("TOP\xa01", "Erste  Beratung", 3), ("Eid <1>", None, 2), (None, " ", 1)])]))
+        self.assertEqual([item.text() for item in page.select("ul.topics")[0].select("li")], [
+            "Erste Beratung 3 Reden", "Eid <1> 2 Reden", "Tagesordnungspunkt ohne Bezeichnung 1 Rede"])
+
+    # Value: protects=a row names what an item is about, whose Antrag it is and that more was on; fails_when=the line ends before the
+    #   subject, after "Beratung des Antrags der Abgeordneten …", is cut inside a word, or an Antrag's wording stands without its Fraktion;
+    #   why_new=a cut heading named a procedure and three signatories; seam=page
+    def test_a_row_names_the_subject_of_its_three_busiest_items(self) -> None:
+        page = Page(overview([sitting("21/84", items=[
+            ("TOP 4", "Vierter", 1), ("TOP 3", "Dritter", 2), ("TOP 2", "Zweiter", 4),
+            ("TOP 1", "a) Beratung des Antrags der Abgeordneten Karl Muster, Eva Beispiel, weiterer Abgeordneter und der Fraktion der AfD "
+                      "Windkraft im Wald " + "und auf dem freien Feld " * 9 + "b) Beratung des Antrags der Fraktion der SPD Anderes", 9)])]))
+        self.assertEqual([item.text() for item in page.select("ul.topics")[0].select("li")], [
+            "Windkraft im Wald " + "und auf dem freien Feld " * 9 + "9 Reden Beratung des Antrags der Fraktion der AfD und weitere Punkte",
+            "Zweiter 4 Reden", "Dritter 2 Reden"])
+        self.assertEqual(page.select("ul.topics")[0].attrs["role"], "list")
+
+    # Value: protects=a row never says that Reden were held on a correction note; fails_when=the note "Berichtigung" the XML prints
+    #   after a sitting, which the parser keeps as the last item's heading, stands as the subject; why_new=21/28 and 19/113; seam=page
+    def test_a_correction_note_is_not_named_as_the_subject(self) -> None:
+        page = Page(overview([sitting("21/28", items=[("Einzelplan 30", "Berichtigung", 19)])]))
+        self.assertEqual(page.select("ul.topics")[0].select("li")[0].text(), "Einzelplan 30 19 Reden")
+
+    # Value: protects=the search finds a sitting by the title and the date its row prints; fails_when=a row carries less than it
+    #   shows; why_new="Sitzung 21/84" found nothing; seam=page; no_claim=what typing does, see tests/sittings_browser_check.js
+    def test_a_row_carries_its_title_and_date_for_the_search(self) -> None:
+        self.assertEqual(Page(overview([sitting("21/84", "2026-06-02")])).data("data-sitting"), ["Sitzung 21/84 02.06.2026"])
 
     @staticmethod
-    def _buttons(markup: str) -> list[tuple[str, str, str, str]]:
-        """(value, aria-pressed, data-count, label) of every filter button, in page order."""
-        return re.findall(
-            r'<button type="button" data-wahlperiode-button="([^"]*)" aria-pressed="([^"]*)" data-count="([^"]*)">([^<]*)</button>', markup)
+    def _buttons(page: Page) -> list[tuple[str, str, str]]:
+        """(value, aria-pressed, label) of every filter button, in page order."""
+        return [(button.attrs["data-wahlperiode-button"], button.attrs["aria-pressed"], button.text())
+                for button in page.select("button[data-wahlperiode-button]")]
 
-    @staticmethod
-    def _count_line(markup: str) -> str:
-        found = re.findall(r'<p class="session-count" data-session-count aria-live="polite">(.*?)</p>', markup)
-        return re.sub(r"<[^>]+>", "", found[0]) if found else ""
-
-    # Value: protects=a filter button's number is the number of cards it leaves, not DIP's catalogue; fails_when=the counts come from the catalogue again, or a Wahlperiode without a Dossier gets a button; why_new=TODOS.md "Split or filter overview.html by Wahlperiode", the old badges counted the catalogue; seam=none; no_claim=what a click does, see tests/sittings_browser_check.js
-    def test_filter_buttons_count_the_dossiers_shown_not_the_catalogue(self) -> None:
-        markup = self._page(["21/2", "21/1", "20/7", "x"], catalogue_only=("21/3", "20/8", "17/1", "17/2"))
-
-        self.assertEqual(self._buttons(markup), [
-            ("", "true", "4", "Alle (4)"),
-            ("21", "false", "2", "WP 21 (2)"),
-            ("20", "false", "1", "WP 20 (1)"),
-            ("unbekannt", "false", "1", "Unbekannt (1)"),
+    # Value: protects=a filter button's number is the number of rows it leaves, not DIP's catalogue; fails_when=the counts come from the catalogue again, or a Wahlperiode without a Dossier gets a button; why_new=TODOS.md "Split or filter overview.html by Wahlperiode", the old badges counted the catalogue; seam=none; no_claim=what a click does, see tests/sittings_browser_check.js
+    def test_filter_buttons_count_the_sittings_shown_not_the_catalogue(self) -> None:
+        rows = [sitting(number) for number in ("21/2", "21/1", "20/7", "x")]
+        page = Page(overview(rows, listed=listed(rows, extra=4)))
+        self.assertEqual(self._buttons(page), [
+            ("", "true", "Alle (4)"),
+            ("21", "false", "21. (2)"),
+            ("20", "false", "20. (1)"),
+            ("unbekannt", "false", "Unbekannt (1)"),
         ])
-        cards = {value: str(len(self._cards(body))) for value, _, body in self.GROUP_RE.findall(markup)}
-        self.assertEqual(cards, {value: count for value, _, count, _ in self._buttons(markup) if value})
-        self.assertEqual(self._count_line(markup), "4 Sitzungen mit Dossier")
-        self.assertRegex(markup, r'<section class="period-filter" role="group" aria-labelledby="([^"]+)">\s*<span [^>]*id="\1"[^>]*>Nach Wahlperiode</span>')
-        self.assertNotIn('class="badge"', markup)
+        self.assertEqual(page.select("fieldset")[0].select("legend")[0].text(), "Nach Wahlperiode")
+        self.assertEqual([count.text() for count in page.select("p[data-sitting-count]")], ["4 Sitzungen mit Dossier"])
 
-    # Generated by /gstack-ship test coverage audit.
-    # Value: protects=a card stands under the Wahlperiode its number names, the store's rule, even where DIP's wahlperiode field disagrees or is absent; fails_when=grouping or a button count reads protocol["wahlperiode"] first again, as the old badges did; why_new=the other overview tests build protocols without DIP's field, so a fallback to it passes them; seam=none; no_claim=whether DIP's field ever disagrees in live data
-    def test_a_card_follows_the_wahlperiode_of_its_number_not_dips_field(self) -> None:
-        numbers = ("21/84", "20/7", "ohne Nummer")
-        protocols = [CurrentPulseOrderTests._protocol(number, str(index), "2026-06-12") for index, number in enumerate(numbers)]
-        for protocol, dip_field in zip(protocols, (20, "21", 19)):
-            protocol["wahlperiode"] = dip_field
-        markup = build_site.render_overview(protocols, [CurrentPulseOrderTests._entry(Path("site"), protocol) for protocol in protocols])
-
-        self.assertEqual([(value, self._cards(body)) for value, _, body in self.GROUP_RE.findall(markup)],
-                         [("21", ["21/84"]), ("20", ["20/7"]), ("unbekannt", ["ohne Nummer"])])
-        self.assertEqual([row[0] + ":" + row[2] for row in self._buttons(markup)], [":3", "21:1", "20:1", "unbekannt:1"])
-
-    # Value: protects=counts over 999 read "1.001" on the button, in the count line and in the data the script writes back; fails_when=one of them prints the bare number; why_new=the script copies data-count; seam=none
+    # Value: protects=counts over 999 read "1.001" on the button and in the count line; fails_when=one of them prints the bare number; why_new=the reference store holds 813; seam=none
     def test_counts_over_999_carry_the_german_thousands_separator(self) -> None:
-        markup = self._page([f"21/{number}" for number in range(1001)] + ["20/1"])
-        self.assertEqual([row[2:] for row in self._buttons(markup)], [("1.002", "Alle (1.002)"), ("1.001", "WP 21 (1.001)"), ("1", "WP 20 (1)")])
-        self.assertEqual(self._count_line(markup), "1.002 Sitzungen mit Dossier")
+        page = self._page([f"21/{number}" for number in range(1001)] + ["20/1"])
+        self.assertEqual([label for _, _, label in self._buttons(page)], ["Alle (1.002)", "21. (1.001)", "20. (1)"])
+        (count,) = page.select("p[data-sitting-count]")
+        self.assertEqual(count.text(), "1.002 Sitzungen mit Dossier")
 
-    # Value: protects=a page with one Wahlperiode keeps its heading and count but offers no filter that cannot filter; fails_when=a lone button, its script or its hiding rules are written; why_new=demo and small local builds hold one Wahlperiode; seam=none
-    def test_one_wahlperiode_gets_a_heading_and_a_count_but_no_filter(self) -> None:
-        markup = self._page(["21/84"])
-        self.assertEqual([value for value, _, _ in self.GROUP_RE.findall(markup)], ["21"])
-        self.assertEqual(self._count_line(markup), "1 Sitzung mit Dossier")
-        for part in ("data-wahlperiode-button", "wahlperiodeFilter", "data-wahlperiode-filter", "<noscript"):
-            self.assertNotIn(part, markup)
-        self.assertNotIn("period-filter", markup.split("<body>")[1])
+    # Value: protects=a page offers no control that cannot narrow it; fails_when=one Wahlperiode gets a lone button, or one Sitzung a search; why_new=demo and small local builds hold one Wahlperiode; seam=none
+    def test_a_control_stands_only_where_it_can_narrow_the_list(self) -> None:
+        for numbers, buttons, searches in ((["21/84"], 0, 0), (["21/84", "21/83"], 0, 1), (["21/84", "20/1"], 3, 1)):
+            with self.subTest(numbers=numbers):
+                page = self._page(numbers)
+                self.assertEqual(len(self._buttons(page)), buttons)
+                self.assertEqual(len(page.select("input[data-sitting-search]")), searches)
+                self.assertEqual(len(page.select("div.filters")), 1 if searches else 0)
+        self.assertEqual(self._page(["21/84"]).select("p[data-sitting-count]")[0].text(), "1 Sitzung mit Dossier")
 
     # Value: protects=a build without Dossiers says so once and shows no filter and no zero count; fails_when=it offers "Alle (0)" or "0 Sitzungen mit Dossier"; why_new=the count line is new; seam=none
-    def test_no_dossiers_keep_the_empty_text_without_filter_or_count(self) -> None:
-        markup = self._page([], catalogue_only=("21/84",))
-        self.assertIn("In diesem Build wurden keine Detaildossiers erzeugt.", markup)
-        self.assertEqual((self._buttons(markup), self._count_line(markup), self.GROUP_RE.findall(markup)), ([], "", []))
-        self.assertNotIn("0 Sitzungen", markup)
+    def test_no_dossiers_leave_a_gap_without_filter_or_count(self) -> None:
+        page = Page(overview([], listed=listed([sitting("21/84")])))
+        self.assertIn("In diesem Build gibt es noch keine Sitzung mit Dossier.", page.text())
+        self.assertEqual((self._buttons(page), page.select("p[data-sitting-count]"), self._groups(page)), ([], [], []))
+        self.assertNotIn("0 Sitzungen", page.text())
 
-    # Value: protects=the note names the two figures that count the whole DIP catalogue, and no longer the badges that are gone; fails_when=it names a mark the page does not show; why_new=the filter replaced the badges; seam=none
-    def test_the_note_names_the_two_catalogue_figures(self) -> None:
-        self.assertIn(
-            '<p class="muted">„Neueste API-Sitzung“ und die Kachel „API-Sitzungen“ zählen alle Sitzungen, die der DIP-Katalog '
-            "dieses Builds führt, nicht nur die Sitzungen mit Dossier.</p>",
-            self._page(["21/84"]),
-        )
-
-    # Value: protects=without JavaScript every card shows and no dead filter does, and paper gets no buttons; fails_when=a card or group is written hidden, or the noscript or print rule misses the filter section; why_new=the filter needs a script; seam=none; no_claim=the rendered result, see tests/sittings_browser_check.js
-    def test_nothing_is_hidden_in_the_markup_and_the_filter_goes_without_scripts_and_in_print(self) -> None:
-        markup = self._page(["21/84", "20/1"])
-        head, body = markup.split("<body>")
-        self.assertNotRegex(body, r"<[^>]*\s(hidden|style=)[^>]*>")
-        self.assertNotRegex(head, r"<html[^>]*data-wahlperiode-filter")
-        self.assertRegex(head, r"<noscript><style>\s*\.period-filter \{ display:none; \}\s*</style></noscript>")
-        self.assertRegex(head, r"@media print \{\s*\.period-filter \{ display:none; \}")
-
-    # Value: protects=a link with ?wahlperiode= never flashes the other cards, because the script runs before the first group is parsed; fails_when=the script moves below the groups or is deferred; why_new=800 cards take visible time to parse; seam=none
-    def test_the_filter_script_is_inline_between_the_count_line_and_the_first_group(self) -> None:
-        markup = self._page(["21/84", "20/1"])
-        script = re.search(r"<script([^>]*)>(?:(?!</script>).)*wahlperiodeFilter.*?</script>", markup, re.DOTALL)
-        self.assertIsNotNone(script)
-        self.assertEqual(script.group(1), "")
-        order = [markup.rindex("data-wahlperiode-button="), markup.index("data-session-count"), script.start(), markup.index('class="session-period"')]
-        self.assertEqual(order, sorted(order))
+    # Value: protects=without JavaScript every sitting shows; fails_when=a row or group is written hidden; why_new=the filter needs a script; seam=none; no_claim=the rendered result, see tests/sittings_browser_check.js
+    def test_no_sitting_is_hidden_in_the_markup(self) -> None:
+        page = self._page(["21/84", "20/1"], excluded=[self._exclusion("18/20")])
+        self.assertEqual([element.text() for element in page.select("[hidden]")], [
+            "Keine Treffer Keine Sitzung mit Dossier passt zu dieser Auswahl. Auswahl aufheben"])
 
     @staticmethod
     def _exclusion(number: str, **values: Any) -> dict[str, Any]:
         return {"document_number": number, "date": "2014-03-13", "reason": "source_defect", "reason_detail": f"Grund zu {number}.", **values}
 
     @staticmethod
-    def _excluded(markup: str) -> tuple[str, str, list[str]]:
+    def _excluded(page: Page) -> tuple[str, str, list[str]]:
         """(summary, text before the rows, one text per row) of the excluded list."""
-        def text(part: str) -> str:
-            return " ".join(re.sub(r"<[^>]+>", " ", part).split())
+        (details,) = page.select("details[data-excluded-sittings]")
+        return details.select("summary")[0].text(), details.select("p")[0].text(), [row.text() for row in details.select("li")]
 
-        (inner,) = re.findall(r'<details class="excluded-sittings">(.*?)</details>', markup, re.DOTALL)
-        summary, rest = inner.split("</summary>")
-        intro, rows = rest.split("<ul", 1)
-        return text(summary), text(intro), [text(row) for row in re.findall(r"<li[^>]*>(.*?)</li>", rows, re.DOTALL)]
-
-    # Value: protects=a reader of the archive sees which sittings the record leaves out, when they were and why, as escaped text; fails_when=an entry, its reason or its detail is missing, or markup in a hand-edited record reaches the page; why_new=TODOS.md "Sitzungen lists its left-out sittings without the <details> DESIGN.md prescribes"; seam=none
+    # Value: protects=a reader sees which sittings the record leaves out, when they were and why, as escaped text; fails_when=an entry, its reason or its detail is missing, or markup in a hand-edited record reaches the page; why_new=TODOS.md "Sitzungen lists its left-out sittings without the <details> DESIGN.md prescribes"; seam=none
     def test_every_excluded_sitting_is_listed_with_number_date_and_reason_newest_first(self) -> None:
-        markup = self._page(["21/84"], excluded=[
+        page = self._page(["21/84"], excluded=[
             self._exclusion("9/20", date="1981-02-03"),
-            self._exclusion(" 18/20 ", reason_detail="Kein <XML> & kein PDF."),
             self._exclusion("18/3", reason="awaiting_rule"),
+            self._exclusion("18/20", reason_detail="Kein <XML> & kein PDF."),
         ])
-        self.assertEqual(self._excluded(markup), (
-            "3 ausgeschlossene Sitzungen (alle Wahlperioden): Nummer, Datum und Grund",
+        self.assertEqual(self._excluded(page), (
+            "3 ausgeschlossene Sitzungen (alle Wahlperioden)",
             "Diese Sitzungen stehen nicht im Datenbestand. Andere Sitzungen ohne Dossier, etwa aus früheren Wahlperioden oder noch nicht "
             "abgerufene, sind hier nicht aufgeführt.",
             [
-                "13.03.2014 Sitzung 18/20 Fehler der Quelle, der die ganze Sitzung betrifft Kein &lt;XML&gt; &amp; kein PDF.",
+                "13.03.2014 Sitzung 18/20 Fehler der Quelle, der die ganze Sitzung betrifft Kein <XML> & kein PDF.",
                 "13.03.2014 Sitzung 18/3 Wartet auf eine vom Eigentümer bestätigte Parserregel Grund zu 18/3.",
                 "03.02.1981 Sitzung 9/20 Fehler der Quelle, der die ganze Sitzung betrifft Grund zu 9/20.",
             ],
         ))
-        self.assertIn('<time datetime="2014-03-13">13.03.2014</time>', markup)
 
     # Value: protects=the singular reads as German; fails_when=one entry reads "1 ausgeschlossene Sitzungen" or "Diese Sitzungen stehen"; why_new=the reference store holds exactly one; seam=none
     def test_one_excluded_sitting_reads_in_the_singular(self) -> None:
         summary, intro, rows = self._excluded(self._page(["21/84"], excluded=[self._exclusion("18/20")]))
-        self.assertEqual(summary, "1 ausgeschlossene Sitzung (alle Wahlperioden): Nummer, Datum und Grund")
+        self.assertEqual(summary, "1 ausgeschlossene Sitzung (alle Wahlperioden)")
         self.assertTrue(intro.startswith("Diese Sitzung steht nicht im Datenbestand. Andere Sitzungen ohne Dossier"), intro)
         self.assertEqual(len(rows), 1)
 
-    # Value: protects=a hand-edited date never ends the build or prints a day the record does not name; fails_when=a missing, impossible, padded or numeric date raises, is cut to a valid one, or gets a <time>; why_new=the loader does not check the date; seam=none
-    def test_an_excluded_sitting_without_a_usable_date_says_so(self) -> None:
-        missing = self._exclusion("18/20")
-        del missing["date"]
-        cases = [(missing, "Datum nicht angegeben")] + [
-            (self._exclusion("18/20", date=value), expected)
-            for value, expected in (
-                (None, "Datum nicht angegeben"), ("", "Datum nicht angegeben"),
-                ("2014-02-30", "Datum ungültig"), ("2014-03-13xyz", "Datum ungültig"), ("2014-03-13\n", "Datum ungültig"),
-                ("0000-01-01", "Datum ungültig"), ("٢٠١٤-٠٣-١٣", "Datum ungültig"), (20140313, "Datum ungültig"), (["2014-03-13"], "Datum ungültig"),
-            )
-        ]
-        for entry, expected in cases:
-            with self.subTest(date=entry.get("date", "missing")):
-                markup = self._page(["21/84"], excluded=[entry])
-                (row,) = self._excluded(markup)[2]
-                self.assertTrue(row.startswith(f"{expected} Sitzung 18/20 "), row)
-                self.assertNotIn("<time", markup)
+    # Value: protects=an excluded sitting without a usable date (the store holds NULL) says so; fails_when=an empty <time> or
+    #   "None" is printed; why_new=the record's date is hand-edited; seam=sitzungen.page
+    def test_an_excluded_sitting_without_a_date_says_so(self) -> None:
+        page = self._page(["21/84"], excluded=[self._exclusion("18/20", date=None)])
+        (row,) = self._excluded(page)[2]
+        self.assertTrue(row.startswith("ohne Datum Sitzung 18/20 "), row)
 
     # Value: protects=a page without exclusions claims nothing about completeness; fails_when=an empty list, its summary or a "nothing is missing" sentence is written; why_new=DIP sittings without a Dossier exist all the same; seam=none
     def test_without_exclusions_the_page_is_silent_about_them(self) -> None:
-        body = self._page(["21/84"]).split("<body>")[1]
-        self.assertNotIn("excluded-sittings", body)
-        self.assertNotIn("ausgeschlossen", body)
-        self.assertNotIn("Datenbestand", body)
+        page = self._page(["21/84"])
+        self.assertEqual(page.select("details"), [])
+        self.assertNotIn("ausgeschlossen", page.text())
+        self.assertNotIn("Datenbestand", page.text())
 
-    # Value: protects=the gaps are listed even where no Dossier is, and above the cards where there are some; fails_when=the list hangs on the cards or moves below 800 of them; why_new=new list; seam=none
+    # Value: protects=the gaps are listed even where no Dossier is, and above the rows where there are some; fails_when=the list hangs on the rows or moves below 800 of them; why_new=new list; seam=none
     def test_the_excluded_list_stands_above_the_groups_and_without_dossiers_too(self) -> None:
-        markup = self._page(["21/84", "20/1"], excluded=[self._exclusion("18/20")])
-        details = markup.index('<details class="excluded-sittings"')
-        self.assertLess(markup.index("wahlperiodeFilter = value"), details)
-        self.assertLess(details, markup.index('class="session-period"'))
-        empty = self._page([], excluded=[self._exclusion("18/20")])
+        exclusion = [self._exclusion("18/20")]
+        markup = overview([sitting("21/84"), sitting("20/1")], exclusions=exclusion)
+        order = [markup.index(part) for part in ("data-wahlperiode-button=", "data-sitting-count", "data-excluded-sittings", "data-wahlperiode=")]
+        self.assertEqual(order, sorted(order))
+        empty = self._page([], excluded=exclusion)
         self.assertEqual(len(self._excluded(empty)[2]), 1)
-        self.assertIn("In diesem Build wurden keine Detaildossiers erzeugt.", empty)
+        self.assertIn("In diesem Build gibt es noch keine Sitzung mit Dossier.", empty.text())
 
-    # Value: protects=the published page lists what data/coverage-exclusions.json records, and nothing when there is no record; fails_when=render_site stops handing the record to the page; why_new=render_overview alone cannot show the wiring; seam=none
-    def test_render_site_lists_the_exclusion_record_of_the_output_directory(self) -> None:
+    # Value: protects=the published page lists the exclusions the store holds, and nothing when it holds none; fails_when=render_site stops handing the record to the page; why_new=sitzungen.page alone cannot show the wiring; seam=none
+    # Extended by /gstack-ship test coverage audit.
+    # Value: protects=a row says how many warnings its own report carries; fails_when=render_site stops handing them over or keys them by number, not by DIP's id; why_new=the page test hands them over itself; seam=none; no_claim=which warnings the parser raises (hand-written report)
+    def test_render_site_lists_the_exclusions_of_the_store(self) -> None:
         protocol = CurrentPulseOrderTests._protocol("21/84", "5799", "2026-06-12")
         for record, expected in (([self._exclusion("18/20")], ["13.03.2014 Sitzung 18/20 Fehler der Quelle, der die ganze Sitzung betrifft Grund zu 18/20."]), (None, None)):
             with self.subTest(record=record), tempfile.TemporaryDirectory() as tmp, mock.patch.object(sys, "stderr", new_callable=io.StringIO):
                 output_dir = CurrentPulseOrderTests._output_dir(tmp)
-                if record is not None:
-                    (output_dir / "data" / "coverage-exclusions.json").write_text(json.dumps({"exclusions": record}), encoding="utf-8")
+                entries = [CurrentPulseOrderTests._entry(output_dir, protocol)]
+                entries[0]["report"]["warnings"] = ["eins", "zwei"]
+                _site_store_fixture.build_site_store(
+                    output_dir, _site_store_fixture.persistable(entries), exclusions=build_site.exclusion_rows(record or ()))
                 build_site.render_site(
                     output_dir=output_dir,
                     database_path=output_dir / "data" / "open-parlament.sqlite",
                     protocols=[protocol],
-                    entries=[CurrentPulseOrderTests._entry(output_dir, protocol)],
+                    entries=entries,
                     abg_mps=[],
                     mp_lookup={},
                     today=date(2026, 9, 15),
                 )
-                markup = (output_dir / "overview.html").read_text(encoding="utf-8")
+                page = Page((output_dir / "overview.html").read_text(encoding="utf-8"))
+                self.assertIn("2 Warnungen bei der Auswertung", page.select("li[data-sitting]")[0].text())
                 if expected is None:
-                    self.assertNotIn("<details class=\"excluded-sittings\"", markup)
+                    self.assertEqual(page.select("details"), [])
                 else:
-                    self.assertEqual(self._excluded(markup)[2], expected)
-
-    # Value: protects=the list prints although its <details> is closed; fails_when=the print rule is missing or applies only with a filter on the page; why_new=TODOS.md "What the site lists on screen should not vanish on paper"; seam=none; no_claim=the printed result, see tests/sittings_browser_check.js
-    def test_the_excluded_list_opts_into_printing_open(self) -> None:
-        self.assertRegex(
-            self._page(["21/84"], excluded=[self._exclusion("18/20")]),
-            r"@media print \{[^@]*\.excluded-sittings::details-content \{ content-visibility:visible; display:block; \}",
-        )
+                    self.assertEqual(self._excluded(page)[2], expected)
 
 
 class FeatureArgumentCompatibilityTests(unittest.TestCase):
@@ -2010,9 +2001,9 @@ class SittingWeekComparisonTests(unittest.TestCase):
     # -- bucketing ---------------------------------------------------------
 
     def test_iso_week_key_and_grouping(self) -> None:
-        self.assertEqual(pulse_html.iso_week_key("2026-06-12"), (2026, 24))
-        self.assertIsNone(pulse_html.iso_week_key(None))
-        self.assertIsNone(pulse_html.iso_week_key("nicht-ein-datum"))
+        self.assertEqual(weekly.iso_week_key("2026-06-12"), (2026, 24))
+        self.assertIsNone(weekly.iso_week_key(None))
+        self.assertIsNone(weekly.iso_week_key("nicht-ein-datum"))
 
         entries = [
             self._entry("2026-06-10", "21/82", []),
@@ -2248,8 +2239,8 @@ class SittingWeekComparisonTests(unittest.TestCase):
         self.assertNotIn("total_chars", [m["key"] for m in comparison["metrics"]])
 
     def test_week_span_measures_whole_weeks(self) -> None:
-        self.assertEqual(pulse_html.week_span((2026, 21), (2026, 24)), 3)
-        self.assertEqual(pulse_html.week_span((2023, 17), (2026, 24)), 163)
+        self.assertEqual(weekly.week_span((2026, 21), (2026, 24)), 3)
+        self.assertEqual(weekly.week_span((2023, 17), (2026, 24)), 163)
 
     # -- returning procedures ---------------------------------------------
 
@@ -2312,7 +2303,7 @@ class SittingWeekComparisonTests(unittest.TestCase):
     # -- rendered markup ---------------------------------------------------
 
     def _render(self, entries: list[dict[str, Any]]) -> str:
-        return build_site.render_front_page(entries, features=default_selection())
+        return puls_page.page(entries, features=default_selection())
 
     def test_front_page_renders_the_week_comparison(self) -> None:
         entries = [
@@ -2476,14 +2467,10 @@ class SittingWeekComparisonTests(unittest.TestCase):
     # Value: protects=the pages that describe Dossiers call them "Dossier", not a name on CONTEXT.md's avoid list; fails_when=Sitzungsseite, Sitzungsdossier or Protokoll-Dossier returns to the Methodik or the overview, or the component list labels them otherwise; why_new=both pages and the component list used avoided names; seam=none; no_claim=pages that render no Dossier description
     def test_dossier_pages_say_dossier_not_an_avoided_name(self) -> None:
         sources = build_site.render_sources_page([], features=default_selection())
-        overview = build_site.render_overview(
-            [{"id": "5799", "dokumentnummer": "21/84", "datum": "2026-06-12", "titel": "Plenarprotokoll 21/84"}],
-            [],
-            features=default_selection(),
-        )
+        archive = overview([], listed=listed([sitting("21/84")]))
         self.assertIn("Dossier", sources)
-        self.assertIn("<h2>Erzeugte Dossiers</h2>", overview)
-        for markup in (sources, overview):
+        self.assertIn("<h1>Sitzungen</h1>", archive)
+        for markup in (sources, archive):
             for avoided in ("Sitzungsseite", "Sitzungsdossier", "Protokoll-Dossier"):
                 self.assertNotIn(avoided, markup)
         self.assertEqual(next(c for c in COMPONENTS if c.id == "dossiers").label, "Dossiers")
@@ -2633,6 +2620,66 @@ class WeekTopicRowsTests(unittest.TestCase):
         index = pulse_html.vorgang_occurrences(weeks, (2026, 24))
         radar = pulse_html.week_topic_rows(weeks[(2026, 24)], index, total=stats["speech_count"], dossier_href_for=self._href, **kwargs)
         return radar, stats
+
+    def _part(self, index: int, label: str, heading: str, speakers: list[tuple[str, int]], positions: list | None = None, **fields: Any) -> dict[str, Any]:
+        """One block of the XML; an interrupted Tagesordnungspunkt has several with one label."""
+        return {**self._item(index, speakers, positions), "top_id": label, "heading": heading, **fields}
+
+    # Value: protects=an item the Bundestag interrupted and resumed is one topic of the week, with the Reden, Fraktionen, Vorgänge
+    #   and votes of all its parts; fails_when=each part ranks for itself, so 21/19 to 21/21 leave out an item with 15 Reden and
+    #   20/10 to 20/12 list one item seven times, or a part without a Rede gets the link; seam=week_topic_rows
+    def test_a_resumed_item_is_one_topic_with_all_its_parts(self) -> None:
+        entry = self._entry("2026-06-12", "21/84", [
+            self._part(1, "Tagesordnungspunkt 7", "Rente", [], [self._pos("R1", "Rentengesetz", "Gesetzgebung", "1. Beratung")]),
+            self._part(2, "Tagesordnungspunkt 8", "Wald", [("SPD", 100)] * 4, [self._pos("W1", "Waldgesetz")]),
+            self._part(3, "Tagesordnungspunkt 7", "", [("SPD", 100)] * 2, votes=[{"id": "v"}]),
+            self._part(4, "Tagesordnungspunkt 9", "Wahl", [("AfD", 100)]),
+            self._part(5, "Tagesordnungspunkt 7", "Rente (Fortsetzung der Aussprache)", [("AfD", 100)] * 3, [self._pos("R2", "Rentenantrag")]),
+        ])
+        radar, stats = self._radar([entry], rank_limit=2, hard_cap=2)
+        first, second = radar["rows"]
+        self.assertEqual((first["speech_count"], first["party_counts"], first["speakers_complete"]), (5, {"SPD": 2, "AfD": 3}, True))
+        self.assertEqual((first["identity"]["lead_title"], first["identity"]["vorgang_ids"], first["heading"]), ("Rentengesetz", ["R1", "R2"], "Rente"))
+        self.assertEqual((first["index"], first["has_votes"]), (3, True))  # the debate starts at the first part with a Rede
+        self.assertAlmostEqual(first["share"], 5 / stats["speech_count"] * 100)
+        self.assertEqual(second["identity"]["lead_title"], "Waldgesetz")
+        self.assertEqual([n for _, _, n in radar["remaining"]], [1])
+
+    # Value: protects=the week counts a resumed Tagesordnungspunkt once: in its number, per Vorgangstyp ("jeder Tagesordnungspunkt einmal") and
+    #   among those with a namentliche Abstimmung, while the link goes to the part that has the vote; fails_when=2022-W2 says 25 for its 12;
+    #   seam=week_stats
+    def test_the_week_counts_a_resumed_item_once(self) -> None:
+        vote = {"id": "v", "title": "V"}
+        stats = pulse_html.week_stats((2026, 24), [self._entry("2026-06-12", "21/84", [
+            self._part(1, "Tagesordnungspunkt 7", "Rente", [("SPD", 100)], [self._pos("R1", "Rentenantrag")]),
+            self._part(2, "Tagesordnungspunkt 8", "Wald", [("SPD", 100)] * 2, [self._pos("W1", "Waldantrag")]),
+            self._part(3, "Tagesordnungspunkt 7", "", [("AfD", 100)], [self._pos("R1", "Rentenantrag")], votes=[vote]),
+            self._part(4, "Tagesordnungspunkt 7", "", [], votes=[{**vote, "id": "w"}]),
+        ])])
+        self.assertEqual((stats["top_count"], stats["sittings"][0]["top_count"], stats["vote_top_count"]), (2, 2, 1))
+        self.assertEqual(stats["vorgangstyp_counts"], {"Antrag": 2})
+        self.assertEqual((stats["speech_count"], stats["party_counts"], stats["total_chars"]), (4, {"SPD": 3, "AfD": 1}, 400))
+        self.assertEqual(stats["vote_sittings"][0][2:], (3, 2))
+
+    # Value: protects=a KI-Zusammenfassung stands beside the Reden it covers, and its receipts lead to them; fails_when=the summary of one
+    #   part stands for a debate of two, or an empty later part takes a right summary away; seam=week_topic_rows
+    def test_a_summary_of_one_part_does_not_stand_for_the_whole_item(self) -> None:
+        summary = {"text": "Kurz", "source_chunks": [{"id": "c1"}]}
+        for later, kept in (([], summary), ([("AfD", 100)], None)):
+            with self.subTest(later=later):
+                radar, _ = self._radar([self._entry("2026-06-12", "21/84", [
+                    self._part(1, "Tagesordnungspunkt 7", "Rente", [("SPD", 100)] * 2, llm_summary=summary),
+                    self._part(2, "Tagesordnungspunkt 7", "", later)])])
+                self.assertEqual([row["summary"] for row in radar["rows"]], [kept])
+
+    # Value: protects=a resumed Befragung is listed once with all Fragen; fails_when=20/209 lists it twice; seam=week_topic_rows
+    def test_a_resumed_question_format_is_listed_once(self) -> None:
+        parts = [question_format_item(self._part(n, "Tagesordnungspunkt 2", heading, []), heading, 2, 1)
+                 for n, heading in ((1, "Befragung der Bundesregierung"), (3, ""))]
+        parts[1]["question_formats"] = parts[0]["question_formats"]
+        radar, _ = self._radar([self._entry("2026-06-12", "21/84", parts)])
+        (listed,) = radar["formats"]
+        self.assertEqual((listed["heading"], listed["index"], sum(listed["contribution_counts"].values())), ("Befragung der Bundesregierung", 1, 6))
 
     def test_rows_rank_across_sittings_with_formats_in_the_denominator(self) -> None:
         radar, stats = self._radar(self._week())
@@ -3079,7 +3126,7 @@ class LegacyVoteShapeTests(unittest.TestCase):
             ("has no id", {"votes": [{"id": " "}]}),
         ):
             with self.subTest(votes=votes), self.assertRaisesRegex(ValueError, reason):
-                pulse_html.render_html({"protocol": {}, "agenda_items": [{"index": 1, **votes}]})
+                dossier_page.page({"protocol": {}, "agenda_items": [{"index": 1, **votes}]})
 
     # Value: protects=a build stopped by a stale cached report ends with an ERROR line naming the file and a fix that works (move it out, then update online), not a traceback; fails_when=a lenient call site lets CachedReportError escape main, or the message points back to the online update that just failed; why_new=the load refusal was tested, its call sites in main were not; seam=none; no_claim=the online entry point (same handler, needs a DIP client)
     def test_a_build_stopped_by_a_stale_report_names_the_file_and_the_fix(self) -> None:
@@ -3563,7 +3610,7 @@ class VotesArchiveTests(unittest.TestCase):
         other["xml_drucksachen"] = [{"dokumentnummer": "20/123"}]  # shared with the vote: vote_links places it here too
         report["sitting_votes"] = [{**voted["votes"][0], "id": 99, "title": "Ohne TOP", "document_numbers": []}]
         rows = _site_store_fixture.archive_rows([{"report": report, "page_path": Path("plenarprotokoll-x.html")}])
-        page = pulse_html.render_html(report)
+        page = dossier_page.page(report)
         self.assertEqual(len(rows), 2)
         for row in rows:
             fragment = row["href"].split("#", 1)[1]
@@ -3720,7 +3767,7 @@ class VotesArchiveTests(unittest.TestCase):
         self.assertIn('>Angenommen <span class="vote-result-note">(berechnet)</span></span>', markup)
         self.assertIn('href="https://dserver.bundestag.de/btd/21/065/2106561.pdf"', markup)
         # votes/index.html sits one level down, so the dossier link climbs out.
-        self.assertEqual([(link.text(), link.attrs["href"]) for link in Page(markup).select("a.vrow-title")],
+        self.assertEqual([(link.text(), link.attrs["href"]) for title in Page(markup).select("h3.vrow-title") for link in title.select("a")],
                          [("T", "../protocols/plenarprotokoll-21-82.html#vote-v1")])
 
     def test_render_index_chips_expose_pressed_state_and_months_are_filterable(self) -> None:
@@ -3850,8 +3897,8 @@ class VotesArchiveTests(unittest.TestCase):
         # A vote whose protocol row is gone (votes.protocol_id is ON DELETE SET NULL) has no dossier to link.
         rows[0]["href"] = None
         page = Page(_site_store_fixture.archive_page(rows))
-        self.assertEqual(page.select("a.vrow-title"), [])
-        self.assertEqual([title.text() for title in page.select("p.vrow-title")], ["Ohne Link"])
+        titles = page.select("h3.vrow-title")
+        self.assertEqual([(title.text(), title.select("a")) for title in titles], [("Ohne Link", [])])
 
 
 class BuildClockAndWeekTests(unittest.TestCase):
@@ -3879,15 +3926,13 @@ class BuildClockAndWeekTests(unittest.TestCase):
         return re.search(rf'<section[^>]*aria-labelledby="{section}"[^>]*>(.*?)</section>', markup, re.S).group(1)
 
     def test_homepage_latest_generated_sitting_and_plain_semantics(self) -> None:
-        old = self._entry("2026-05-20", "21/70", [])
-        newest = self._entry("2026-06-12", "21/84", [])
-        # pregate-literal: VERSION=16 a date, not the speech rule
-        markup = build_site.render_landing_page([old, newest], today=date(2026, 6, 16))  # pregate-literal: EXPORT_FORMAT=16 a date (2026-06-16), not the export format
-        sitting = self._home_section(markup, "latest-sitting")
-        self.assertIn('href="protocols/plenarprotokoll-21-84.html">Sitzungsprotokoll öffnen', sitting)
-        self.assertIn('Zuletzt verfügbar · Protokoll 21/84', sitting)
-        self.assertIn('<time datetime="2026-06-12">12.06.2026</time>', sitting)
-        self.assertIn('Tagesordnung, Reden und vorliegende Abstimmungen', sitting)
+        old, newest = sitting("21/70", "2026-05-20"), sitting("21/84")
+        markup = landing([old, newest])
+        latest = self._home_section(markup, "latest-sitting")
+        self.assertIn('href="protocols/plenarprotokoll-21-84.html">Sitzungsprotokoll öffnen', latest)
+        self.assertIn('Zuletzt verfügbar · Protokoll 21/84', latest)
+        self.assertIn('<time datetime="2026-06-12">12.06.2026</time>', latest)
+        self.assertIn('Tagesordnung, Reden und vorliegende Abstimmungen', latest)
         self.assertEqual(markup.count('<main>'), 1)
         self.assertEqual(markup.count('<h1>'), 1)
         self.assertIn('<h1>Debatten und Entscheidungen im Bundestag</h1>', markup)
@@ -3901,48 +3946,45 @@ class BuildClockAndWeekTests(unittest.TestCase):
         self.assertNotIn('fakt/', markup)
 
     def test_homepage_empty_and_undated_recovery_and_error_contracts(self) -> None:
-        for entries in ([], [self._entry("", "21/85", [])], [self._entry("invalid", "21/86", [])]):
-            with self.subTest(entries=entries):
-                markup = build_site.render_landing_page(entries, today=date(2026, 9, 15))
+        for rows in ([], [sitting("21/85", None)], [sitting("21/86", "invalid")]):
+            with self.subTest(rows=rows):
+                markup = landing(rows, date(2026, 9, 15))
                 weekly = self._home_section(markup, "selected-week")
                 self.assertIn('Noch keine Woche auswertbar', weekly)
                 self.assertIn('href="overview.html">Sitzungen ansehen', weekly)
                 self.assertNotIn('href="puls.html"', weekly)
                 self.assertNotIn('<time ', markup)
-                sitting = self._home_section(markup, "latest-sitting")
-                if entries:
-                    self.assertIn('Sitzungsdatum nicht verfügbar', sitting)
-                    self.assertIn('Sitzungsprotokoll öffnen', sitting)
+                latest = self._home_section(markup, "latest-sitting")
+                if rows:
+                    self.assertIn('Sitzungsdatum nicht verfügbar', latest)
+                    self.assertIn('Sitzungsprotokoll öffnen', latest)
                 else:
-                    self.assertIn('Noch kein Sitzungsprotokoll verfügbar', sitting)
-                    self.assertNotIn('Sitzungsprotokoll öffnen', sitting)
+                    self.assertIn('Noch kein Sitzungsprotokoll verfügbar', latest)
+                    self.assertNotIn('Sitzungsprotokoll öffnen', latest)
                 with self.assertRaises(ValueError):
-                    build_site.render_landing_page(entries, week=(2026, 1), today=date(2026, 9, 15))
-        with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "gestern"}):
-            with self.assertRaises(ValueError):
-                build_site.render_landing_page([])
+                    landing(rows, date(2026, 9, 15), week=(2026, 1))
 
     def test_homepage_comparison_promises_follow_weekly_eligibility(self) -> None:
-        current = self._entry("2026-06-12", "21/84", [])
         for gap in (None, 12, 13):
-            entries = [current]
+            days = {"21/84": "2026-06-12"}
             if gap is not None:
-                entries.append(self._entry((date(2026, 6, 12) - timedelta(weeks=gap)).isoformat(), "21/70", []))
+                days["21/70"] = (date(2026, 6, 12) - timedelta(weeks=gap)).isoformat()
+            entries = [self._entry(day, number, []) for number, day in days.items()]
             with self.subTest(gap=gap):
-                home = build_site.render_landing_page(entries, today=date(2026, 6, 16))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
+                home = landing(sitting(number, day) for number, day in days.items())
                 weekly = self._home_section(home, "selected-week")
                 eligible = gap == 12
                 self.assertEqual('mit Vergleich zur vorherigen erfassten Woche' in weekly, eligible)
                 self.assertEqual('Wochenübersicht und Vergleich öffnen' in weekly, eligible)
                 if not eligible:
                     self.assertIn('Wochenübersicht öffnen', weekly)
-                pulse = build_site.render_front_page(entries, today=date(2026, 6, 16))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
+                pulse = puls_page.page(entries, today=date(2026, 6, 16))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
                 self.assertIn('id="wochenvergleich"', pulse)
                 self.assertEqual('Noch keine Vergleichswoche' not in pulse, eligible)
 
     def test_homepage_running_year_boundary_and_partial_week(self) -> None:
-        entries = [self._entry("2027-01-01", "21/100", []), self._entry("", "21/101", [])]
-        markup = build_site.render_landing_page(entries, today=date(2027, 1, 1), coverage=complete_coverage(entries))
+        rows = [sitting("21/100", "2027-01-01"), sitting("21/101", None)]
+        markup = landing(rows, date(2027, 1, 1), coverage=coverage_of({"21/100": "2027-01-01"}, {}))
         weekly = self._home_section(markup, "selected-week")
         self.assertIn('KW 53/2026 · 1 Sitzung bisher erfasst', weekly)
         self.assertIn('<time datetime="2026-12-28">28.12.2026</time>', weekly)
@@ -3952,14 +3994,12 @@ class BuildClockAndWeekTests(unittest.TestCase):
 
     # Value: protects=optional Daten link and escaped manifest label; fails_when=link gating or HTML escaping is removed; why_new=homepage tests cover periods and core routes, not manifest-driven content; seam=none
     def test_homepage_data_link_is_optional_and_manifest_label_is_escaped(self) -> None:
-        plain = build_site.render_landing_page([], today=date(2026, 6, 16))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
+        plain = landing([])
         source_data = self._home_section(plain, "sources-data")
         self.assertNotIn('href="database.html"', source_data)
         self.assertNotIn(">Daten</a>", source_data)
 
-        linked = build_site.render_landing_page(
-            [], database_page_href="database.html", data_stand="Stand <aktuell>", today=date(2026, 6, 16)  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
-        )
+        linked = landing([], database_page_href="database.html", data_stand="Stand <aktuell>")
         source_data = self._home_section(linked, "sources-data")
         self.assertIn('<a href="database.html">Daten</a>', source_data)
         self.assertIn("Stand &lt;aktuell&gt;", source_data)
@@ -3971,6 +4011,8 @@ class BuildClockAndWeekTests(unittest.TestCase):
             protocols = [CurrentPulseOrderTests._protocol(doc, doc, datum) for doc, datum in (
                 ("21/70", "2026-05-20"), ("21/71", "2026-05-21"), ("21/84", "2026-06-12"), ("21/99", "2026-09-15"))]
             entries = [CurrentPulseOrderTests._entry(output_dir, protocol) for protocol in protocols[:3]]
+            _site_store_fixture.build_site_store(
+                output_dir, _site_store_fixture.persistable(entries), catalog=_site_store_fixture.dip_list(protocols))
             kwargs = dict(output_dir=output_dir, database_path=output_dir / 'data' / 'open-parlament.sqlite',
                           protocols=protocols, entries=entries, abg_mps=[], mp_lookup={})
             for week, count, start, end in ((None, 1, "2026-06-08", "2026-06-14"), ((2026, 21), 2, "2026-05-18", "2026-05-24")):
@@ -4029,27 +4071,27 @@ class BuildClockAndWeekTests(unittest.TestCase):
             self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])]),
             self._entry("", "21/85", [self._item(1, [("SPD", 100)])]),
         ]
-        selected, weeks = build_site.select_pulse_week(entries)
+        selected, weeks = puls_page.select_pulse_week(entries)
         self.assertEqual(selected, (2026, 24))
         self.assertEqual(sorted(weeks), [(2026, 21), (2026, 24)])
-        self.assertEqual(build_site.select_pulse_week(entries, (2026, 21))[0], (2026, 21))
+        self.assertEqual(puls_page.select_pulse_week(entries, (2026, 21))[0], (2026, 21))
         with self.assertRaises(ValueError) as caught:
-            build_site.select_pulse_week(entries, (2026, 30))
+            puls_page.select_pulse_week(entries, (2026, 30))
         self.assertIn("2026-21, 2026-24", str(caught.exception))
-        self.assertEqual(build_site.select_pulse_week([])[0], None)
+        self.assertEqual(puls_page.select_pulse_week([])[0], None)
 
     def test_render_front_page_accepts_the_clock_and_week_keywords(self) -> None:
         entries = [self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])]
         for entry in entries:
             entry["report"]["validation_summary"] = {"xml_top_count": 1, "xml_speech_count": 1}
-        markup = build_site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
+        markup = puls_page.page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
         self.assertIn("open-parlament", markup)
         # The footer describes the SQLite file only when there is one to download.
         self.assertNotIn("Die SQLite-Datei enthält", markup)
-        with_download = build_site.render_front_page(entries, database_href="https://example.org/a.sqlite.gz", today=date(2026, 9, 15), week=(2026, 24))
+        with_download = puls_page.page(entries, database_href="https://example.org/a.sqlite.gz", today=date(2026, 9, 15), week=(2026, 24))
         self.assertIn("Die SQLite-Datei enthält", with_download)
         with self.assertRaises(ValueError):
-            build_site.render_front_page(entries, database_href=None, week=(2025, 1))
+            puls_page.page(entries, database_href=None, week=(2025, 1))
 
     def test_cli_parses_the_new_flags(self) -> None:
         with mock.patch.object(sys, "argv", ["build", "--offline", "--today", "2026-09-15", "--week", "2026-24"]):
@@ -4090,16 +4132,16 @@ class BuildClockAndWeekTests(unittest.TestCase):
         older = self._entry("2026-05-20", "21/70", [self._item(1, [("SPD", 100), ("CDU/CSU", 100)])])
         newest = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)] * 3), self._item(2, [("AfD", 100)])])
         entries = [newest, older]
-        pinned = build_site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
-        again = build_site.render_front_page(entries, database_href=None, today=datetime(2026, 9, 15, 23, 59), week=(2026, 24))
+        pinned = puls_page.page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 24))
+        again = puls_page.page(entries, database_href=None, today=datetime(2026, 9, 15, 23, 59), week=(2026, 24))
         self.assertEqual(pinned, again)
         self.assertIn("Wochenvergleich", pinned)
         # 1789453800 is 2026-09-15 06:30 UTC.
         with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "1789453800"}):
-            via_epoch = build_site.render_front_page(entries, database_href=None, week=(2026, 24))
+            via_epoch = puls_page.page(entries, database_href=None, week=(2026, 24))
         self.assertEqual(pinned, via_epoch)
-        other_day = build_site.render_front_page(entries, database_href=None, today=date(2026, 6, 16), week=(2026, 24))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
-        other_week = build_site.render_front_page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 21))
+        other_day = puls_page.page(entries, database_href=None, today=date(2026, 6, 16), week=(2026, 24))  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
+        other_week = puls_page.page(entries, database_href=None, today=date(2026, 9, 15), week=(2026, 21))
         self.assertNotEqual(pinned, other_day)
         self.assertIn("Stand: 1 Sitzung", other_day)
         self.assertIn("KW 21/2026 verhandelt hat", other_week)
@@ -4107,13 +4149,13 @@ class BuildClockAndWeekTests(unittest.TestCase):
     def test_render_front_page_fails_on_a_bad_epoch_and_on_an_unknown_week_even_for_an_empty_archive(self) -> None:
         with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "gestern"}):
             with self.assertRaises(ValueError) as caught:
-                build_site.render_front_page([], database_href=None)
+                puls_page.page([], database_href=None)
         self.assertIn("SOURCE_DATE_EPOCH", str(caught.exception))
         with mock.patch.dict(os.environ, {}, clear=True):
-            empty = build_site.render_front_page([], database_href=None)
+            empty = puls_page.page([], database_href=None)
         self.assertIn("Es wurden noch keine Sitzungen erzeugt.", empty)
         with self.assertRaises(ValueError) as caught:
-            build_site.render_front_page([], database_href=None, week=(2026, 1))
+            puls_page.page([], database_href=None, week=(2026, 1))
         self.assertIn("vorhanden: keine", str(caught.exception))
 
     def test_resolve_today_edge_cases_for_the_epoch_convention(self) -> None:
@@ -4162,6 +4204,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = CurrentPulseOrderTests._output_dir(tmp)
             entries = [CurrentPulseOrderTests._entry(output_dir, protocol)]
+            _site_store_fixture.build_site_store(output_dir, _site_store_fixture.persistable(entries))
             kwargs: dict[str, Any] = dict(
                 output_dir=output_dir,
                 database_path=output_dir / "data" / "open-parlament.sqlite",
@@ -4171,7 +4214,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
                 mp_lookup={},
             )
             with (
-                mock.patch.object(build_site, "render_front_page", return_value="<html></html>") as front,
+                mock.patch.object(puls_page, "page", return_value="<html></html>") as front,
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO),
             ):
                 build_site.render_site(**kwargs, today=date(2026, 9, 15), week=(2026, 24))
@@ -4401,7 +4444,9 @@ class BuildClockAndWeekTests(unittest.TestCase):
             self.assertEqual(fetch.call_args.args[1:], (0, [], None))
             self.assertEqual([p["dokumentnummer"] for p in build_dossiers.call_args.args[0]], ["21/84"])
             self.assertEqual(len(render_site.call_args.kwargs["protocols"]), 3)
-            self.assertTrue(render_site.call_args.kwargs["authoritative_catalog"])
+            written = json.loads((output_dir / "data" / "plenarprotokoll-catalog.json").read_text(encoding="utf-8"))
+            self.assertTrue(written["authoritative"])
+            self.assertEqual([p["dokumentnummer"] for p in written["protocols"]], ["21/84", "21/83", "21/70"])
             catalog_arg = pipeline.call_args.kwargs["catalog"]
             self.assertTrue(catalog_arg.authoritative)
             self.assertEqual(
@@ -4457,7 +4502,8 @@ class BuildClockAndWeekTests(unittest.TestCase):
                 ("authoritative", {"authoritative": True, "fetched_at": "2026-09-28T10:00:00Z", "protocols": cached}),
                 ("older list-shaped cache", cached),
             ):
-                path.write_text(json.dumps(payload), encoding="utf-8")
+                text = json.dumps(payload)
+                path.write_text(text, encoding="utf-8")
                 with (
                     mock.patch.object(build_site, "parse_args", return_value=args),
                     mock.patch.object(build_site, "load_cached_protocols", return_value=cached),
@@ -4471,7 +4517,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
                     self.assertEqual(build_site.main(), 0)
                 outcomes.append((label, pipeline.call_args.kwargs["catalog"]))
                 # An offline render never rewrites the catalog it read.
-                self.assertFalse(render_site.call_args.kwargs.get("authoritative_catalog", False))
+                self.assertEqual(path.read_text(encoding="utf-8"), text)
         self.assertTrue(outcomes[0][1].authoritative)
         self.assertEqual([s["document_number"] for s in outcomes[0][1].sittings], ["21/84"])
         self.assertIsNone(outcomes[1][1])
@@ -4745,6 +4791,25 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
             self.assertFalse((output_dir / "puls.html").exists())
             self.assertEqual(list((output_dir / "protocols").iterdir()), [])
 
+    # Value: protects=a cached report whose date is no longer the store's stops the offline render before any page is written:
+    #   index.html takes its week from the store, puls.html from the reports; fails_when=only the ids are compared, so the
+    #   pages name two dates, or --week ends in a traceback; why_new=Codex review of 7b809e51; seam=main (argv)
+    def test_offline_render_refuses_a_report_dated_otherwise_than_the_store(self) -> None:
+        for extra in ((), ("--week", "2026-28")):
+            with self.subTest(extra), tempfile.TemporaryDirectory() as tmp:
+                output_dir = self._seed(tmp)
+                path = output_dir / "data" / "plenarprotokoll-20-999.json"
+                report = json.loads(path.read_text(encoding="utf-8"))
+                report["protocol"]["datum"] = "2026-07-07"
+                path.write_text(json.dumps(report), encoding="utf-8")
+                code, stderr = self._build(output_dir, *extra)
+                self.assertEqual(code, 1, stderr)
+                self.assertIn("1 sitting(s) have another date in the store than in their cached report (20/999). Fix: run --offline --repersist", stderr)
+                self.assertFalse((output_dir / "puls.html").exists())
+                self.assertEqual(list((output_dir / "protocols").iterdir()), [])
+                code, stderr = self._build(output_dir, "--repersist", *extra)
+                self.assertEqual(code, 0, stderr)
+
     # Value: protects=R2 (A4): a sitting the exclusion record lists (edited by hand) is still in the store; the offline render names that case and the repersist that drops it, not a restore; fails_when=the check reports the excluded sitting as a missing report and sends the operator to restore a file that is there; why_new=the record is written only after the staged rebuild, so only a hand edit reaches this state; seam=none
     def test_offline_render_names_a_recorded_exclusion_the_store_still_holds(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -4853,8 +4918,8 @@ class StoreCoverageGapTests(unittest.TestCase):
     @staticmethod
     def _store(rows: list[tuple[str, str]]) -> sqlite3.Connection:
         conn = sqlite3.connect(":memory:")
-        conn.execute("CREATE TABLE protocols (id TEXT PRIMARY KEY, document_number TEXT)")
-        conn.executemany("INSERT INTO protocols VALUES (?, ?)", rows)
+        conn.execute("CREATE TABLE protocols (id TEXT PRIMARY KEY, document_number TEXT, date TEXT)")
+        conn.executemany("INSERT INTO protocols (id, document_number) VALUES (?, ?)", rows)
         return conn
 
     @staticmethod
@@ -4902,36 +4967,34 @@ class StoreCoverageGapTests(unittest.TestCase):
 
 
 class SourceLinkGuardTests(unittest.TestCase):
-    """The overview cards only link to allowlisted https sources."""
+    """The rows of overview.html only link to allowlisted https sources."""
 
     def _pages(self, xml_url: str, pdf_url: str) -> tuple[str, str]:
         protocol = dict(CurrentPulseOrderTests._protocol("21/84", "5799", "2026-06-12"), xml_url=xml_url, pdf_url=pdf_url)
         with tempfile.TemporaryDirectory() as tmp:
             entry = CurrentPulseOrderTests._entry(CurrentPulseOrderTests._output_dir(tmp), protocol)
-            overview = build_site.render_overview([protocol], [entry], features=default_selection())
             sources = build_site.render_sources_page([entry], features=default_selection())
-        return overview, sources
+        return overview([sitting("21/84", xml_url=xml_url, pdf_url=pdf_url)]), sources
 
     def test_unsafe_protocol_urls_are_omitted(self) -> None:
-        overview, sources = self._pages("javascript:alert(1)", "data:text/html,x")
-        for markup in (overview, sources):
+        archive, sources = self._pages("javascript:alert(1)", "data:text/html,x")
+        for markup in (archive, sources):
             self.assertNotIn("javascript:", markup)
             self.assertNotIn("data:text", markup)
             self.assertNotIn('href=""', markup)
 
     # Value: protects=a sitting in the overview links only to its Dossier and the Bundestag's own XML and PDF; fails_when=a link to the cached report, which holds withheld speech text, or to the whole dataset comes back, or the Methodik still says a Dossier links the report; why_new=1,626 links led into data/, which is never uploaded; seam=render_overview, render_sources_page; no_claim=the page header and footer
     def test_a_sitting_links_to_nothing_in_data(self) -> None:
-        overview, sources = self._pages("https://dserver.bundestag.de/btp/21/21084.xml", "https://dserver.bundestag.de/btp/21/21084.pdf")
-        links = re.search(r'<div class="session-links">(.*?)</div>', overview, re.S).group(1)
-        self.assertEqual(re.findall(r'<a href="([^"]*)">([^<]*)</a>', links), [
-            ("https://dserver.bundestag.de/btp/21/21084.xml", "XML"), ("https://dserver.bundestag.de/btp/21/21084.pdf", "PDF")])
-        self.assertNotIn('href="data/', overview)
+        archive, sources = self._pages("https://dserver.bundestag.de/btp/21/21084.xml", "https://dserver.bundestag.de/btp/21/21084.pdf")
+        (row,) = Page(archive).select("li[data-sitting]")
+        self.assertEqual([(link.attrs["href"], link.text()) for link in row.select("a")], [
+            ("protocols/plenarprotokoll-21-84.html", "Sitzung 21/84"),
+            ("https://dserver.bundestag.de/btp/21/21084.pdf", "PDF"), ("https://dserver.bundestag.de/btp/21/21084.xml", "XML")])
+        self.assertNotIn('href="data/', archive)
         self.assertNotIn("Zwischenbericht", sources)
 
-    def test_http_protocol_urls_keep_their_links(self) -> None:
-        overview, sources = self._pages("https://dserver.bundestag.de/btp/21/21084.xml", "https://dserver.bundestag.de/btp/21/21084.pdf")
-        self.assertIn('<a href="https://dserver.bundestag.de/btp/21/21084.xml">XML</a>', overview)
-        self.assertIn('<a href="https://dserver.bundestag.de/btp/21/21084.pdf">PDF</a>', overview)
+    def test_the_sources_page_lists_no_sitting(self) -> None:
+        _, sources = self._pages("https://dserver.bundestag.de/btp/21/21084.xml", "https://dserver.bundestag.de/btp/21/21084.pdf")
         # The sources page lists no sitting since Stage 2 step 0.
         self.assertNotIn("21084", sources)
 
@@ -5001,7 +5064,7 @@ class WeekRadarPageTests(unittest.TestCase):
 
     def _render(self, entries=None, *, today=None, features=None, week=None) -> str:
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
-            return build_site.render_front_page(
+            return puls_page.page(
                 entries if entries is not None else self._week(),
                 database_href=None,
                 features=features or all_selection(),
@@ -5056,7 +5119,7 @@ class WeekRadarPageTests(unittest.TestCase):
         self.assertNotIn("stale-flag", header)
         # A build dated before the week renders as a past week and warns.
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
-            early = build_site.render_front_page(
+            early = puls_page.page(
                 self._week(), database_href=None, today=date(2026, 6, 1), coverage=complete_coverage(self._week()))
         self.assertIn("Stand: 3 Sitzungen", early)
         self.assertIn("warning: [puls] Auswertung liegt vor der ausgewählten Woche", stderr.getvalue())
@@ -5103,7 +5166,7 @@ class WeekRadarPageTests(unittest.TestCase):
         entries.append(self._entry("", "21/90", [self._item(1, [("SPD", 100)])]))
         entries.append(self._entry("kein Datum", "21/91", [self._item(1, [("SPD", 100)])]))
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
-            markup = build_site.render_front_page(entries, database_href=None, today=self.TODAY)
+            markup = puls_page.page(entries, database_href=None, today=self.TODAY)
         self.assertIn('<p class="week-note">2 neuere Sitzungen ohne Datum nicht ber&uuml;cksichtigt</p>', markup)
         self.assertIn("warning: [puls] 2 Sitzungen ohne Datum ausgeschlossen (21/90, 21/91)", stderr.getvalue())
         self.assertRegex(stderr.getvalue(), r"\[puls\] KW 24/2026: 3 Sitzungen, 5 Themen, 1 Frageformat, 2 weitere, today=2026-09-15, 2 Sitzungen ohne gültiges Datum")
@@ -5111,7 +5174,7 @@ class WeekRadarPageTests(unittest.TestCase):
     def test_only_undated_sittings_render_the_shell_sentence(self) -> None:
         entries = [self._entry("", "21/90", [self._item(1, [("SPD", 100)])])]
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
-            markup = build_site.render_front_page(entries, database_href=None, today=self.TODAY)
+            markup = puls_page.page(entries, database_href=None, today=self.TODAY)
         self.assertIn("Die erzeugten Sitzungen tragen kein Datum, ein Wochenradar ist nicht möglich.", markup)
         self.assertNotIn("Es wurden noch keine Sitzungen erzeugt.", markup)
         self.assertNotIn('<li class="radar-row"', markup)
@@ -5122,7 +5185,7 @@ class WeekRadarPageTests(unittest.TestCase):
     def test_zero_speech_week_keeps_the_heading_and_one_note(self) -> None:
         entries = [self._entry("2026-06-12", "21/84", [dict(self._item(1, []), xml_speech_count=0), dict(self._item(2, []), xml_speech_count=0)])]
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
-            markup = build_site.render_front_page(entries, database_href=None, today=self.TODAY)
+            markup = puls_page.page(entries, database_href=None, today=self.TODAY)
         radar = self._section(markup, "radar")
         self.assertIn("<h2 id=\"radar-h2\">Wor&uuml;ber am meisten gesprochen wurde</h2>", radar)
         self.assertIn('<p class="week-note">In dieser Woche wurden keine Reden extrahiert.</p>', radar)
@@ -5145,7 +5208,7 @@ class WeekRadarPageTests(unittest.TestCase):
         )
         entries = [self._entry("2026-06-12", "21/84", [item])]
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
-            markup = build_site.render_front_page(entries, database_href=None, today=self.TODAY)
+            markup = puls_page.page(entries, database_href=None, today=self.TODAY)
         radar = self._section(markup, "radar")
         self.assertIn("In dieser Woche wurden keine Reden extrahiert, nur Fragen und Antworten aus Frageformaten.", radar)
         self.assertIn("Fragestunde</a> · 2 Fragen, 3 Antworten", radar)
@@ -5454,11 +5517,11 @@ class ContributionsOnAbgeordnetePagesTests(unittest.TestCase):
 
     def test_the_panel_lists_kinds_and_stays_out_of_reden(self) -> None:
         mp = {"speech_count": 4, "contribution_counts": {"kurzintervention": 2, "befragung_frage": 40}}  # pregate-literal: EXPORT_FORMAT=40 a number of Fragen, not the export format
-        panel = build_site.render_contributions_panel(mp)
+        panel = abgeordnete.contributions_section(mp)
         self.assertIn("Weitere Beiträge (keine Reden)", panel)
-        self.assertIn("<span>Kurzinterventionen</span><strong>2</strong>", panel)
-        self.assertIn("<span>Fragen in der Befragung der Bundesregierung</span><strong>40</strong>", panel)  # pregate-literal: EXPORT_FORMAT=40 a number of Fragen, not the export format
-        self.assertEqual(build_site.render_contributions_panel({"contribution_counts": {}}), "")
+        self.assertEqual([fact.text() for fact in parse_page(panel).one("dl").all("div")],
+                         ["Kurzinterventionen 2", "Fragen in der Befragung der Bundesregierung 40"])  # pregate-literal: EXPORT_FORMAT=40 a number of Fragen, not the export format
+        self.assertEqual(abgeordnete.contributions_section({"contribution_counts": {}}), "")
 
 class DossierDatenLinkTests(unittest.TestCase):
     """Dossiers are written before the manifest exists, so their footer
@@ -5547,16 +5610,13 @@ class SittingCoveragePagesTests(unittest.TestCase):
 
     # Value: protects=the Abgeordnete list says which Sitzungen its Reden cover, in figures when the catalogue is known; fails_when=the line is missing on an incomplete build, stands on a complete one, or a call without a coverage passes as complete; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
     def test_abgeordnete_index_names_the_missing_sitzungen(self) -> None:
-        def after_tiles(**kwargs: Any) -> str:
-            markup = build_site.render_abgeordnete_index([], default_selection(), **kwargs)
-            return markup.split('<section class="summary-grid">')[1].split('<div class="filter-bar">')[0].split("</section>")[1]
+        def after_the_count(**kwargs: Any) -> str:
+            markup = abgeordnete.index_page([], **kwargs)
+            return markup.split('data-component="group-counts"')[1].split("</p>", 1)[1].split("<div data-person-lists>")[0]
 
-        self.assertIn(
-            '<p class="coverage-note">Ausgewertet sind 4 von 6 Sitzungen seit der 18. Wahlperiode (nur Sitzungen mit Dossier).</p>',
-            after_tiles(coverage=self.GAP),
-        )
-        self.assertIn('<p class="coverage-note">Gezählt sind nur Sitzungen mit Dossier.</p>', after_tiles())
-        self.assertNotIn("Dossier", after_tiles(coverage=self.COMPLETE))
+        self.assertIn("Ausgewertet sind 4 von 6 Sitzungen seit der 18. Wahlperiode (nur Sitzungen mit Dossier).", after_the_count(coverage=self.GAP))
+        self.assertIn("Gezählt sind nur Sitzungen mit Dossier.", after_the_count())
+        self.assertNotIn("Dossier", after_the_count(coverage=self.COMPLETE))
 
     # Value: protects=the start page's week line names the week's missing Sitzungen; fails_when=an incomplete week, or a build without a catalogue, prints the bare count, or a gap in another week reaches the line; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
     def test_start_page_names_the_weeks_missing_sitzungen(self) -> None:
@@ -5572,15 +5632,16 @@ class SittingCoveragePagesTests(unittest.TestCase):
             (date(2026, 12, 13), {}, "2 Sitzungen bisher erfasst"),
         ):
             with self.subTest(today=today, missing=missing):
-                entries = [SittingWeekComparisonTests._entry(day, number, []) for number, day in week.items()]
-                markup = build_site.render_landing_page(entries, today=today, coverage=coverage_of(week, missing, today))
+                rows = [sitting(number, day) for number, day in week.items()]
+                markup = landing(rows, today, coverage=coverage_of(week, missing, today))
                 self.assertIn(f'<p class="home-meta">KW 50/2026 · {expected}</p>', markup)
 
     # Value: protects=a Personenseite names the missing Sitzungen of the Wahlperioden its person belongs to, newest first; fails_when=a Wahlperiode known only from a Rede, a Beitrag, a Stimme, a Mandat or the Überblick is left out, or the gap of a Wahlperiode the page does not show is named; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
     def test_person_page_names_the_missing_sitzungen_of_its_wahlperioden(self) -> None:
         def notes(mp: dict[str, Any], **kwargs: Any) -> list[str]:
-            markup = build_site.render_abgeordnete_detail({"name": "Ada Example", **mp}, default_selection(), **kwargs)
-            return re.findall(r'</section>\s*<p class="coverage-note">(.*?)</p>', markup)
+            markup = abgeordnete.person_page({"name": "Ada Example", **mp}, **kwargs)
+            between = markup.split('<dl class="figures"')[1].split('<section id="ueberblick"')[0]
+            return re.findall(r'<p class="note">(.*?)</p>', between)
 
         wp18 = "Ausgewertet ist 1 von 2 Sitzungen der 18. Wahlperiode (nur Sitzungen mit Dossier)."
         wp21 = "Ausgewertet sind 2 von 3 Sitzungen der 21. Wahlperiode (nur Sitzungen mit Dossier)."
@@ -5604,32 +5665,31 @@ class SittingCoveragePagesTests(unittest.TestCase):
                 for unknown in ({}, {"coverage": coverage_of(self.DOSSIERS, None)}):
                     self.assertEqual(notes(mp, **unknown), ["Gezählt sind nur Sitzungen mit Dossier."])
 
-    # Value: protects=render_site judges coverage by the cached authoritative catalogue and by nothing else; fails_when=protocols (filled from the Dossiers offline) or an old or empty catalogue is taken as complete, or a listed Sitzung before WP 18 or dated today counts as missing; why_new=an offline build without a catalogue would read "N von N"; seam=none
-    def test_render_site_takes_the_figures_from_an_authoritative_catalogue_only(self) -> None:
+    # Value: protects=render_site judges coverage by DIP's whole list in the store and by nothing else; fails_when=protocols (filled from the Dossiers offline) or an old or empty catalogue is taken as complete, or a listed Sitzung before WP 18 or dated today counts as missing; why_new=an offline build without a catalogue would read "N von N"; seam=none
+    def test_render_site_takes_the_figures_from_the_stored_catalogue_only(self) -> None:
         protocols = [CurrentPulseOrderTests._protocol(number, str(i), day) for i, (number, day) in enumerate(self.DOSSIERS.items())]
         extra = [CurrentPulseOrderTests._protocol(number, number, day) for number, day in (
             ("17/250", "2013-06-28"), ("18/20", "2014-03-13"), ("21/117", "2026-12-16"), ("21/118", "2026-12-22"))]
-        listed = [{"dokumentnummer": p["dokumentnummer"], "datum": p["datum"]} for p in protocols + extra]
         note = "Gezählt sind nur Sitzungen mit Dossier."
         for name, catalog, expected in (
-            ("authoritative", {"authoritative": True, "protocols": listed},
+            ("whole list", _site_store_fixture.dip_list(protocols + extra),
              "Ausgewertet sind 4 von 6 Sitzungen seit der 18. Wahlperiode (nur Sitzungen mit Dossier)."),
             ("none", None, note),
-            ("old list", listed, note),
-            ("not authoritative", {"authoritative": False, "protocols": listed}, note),
-            ("empty", {"authoritative": True, "protocols": []}, note),
+            ("empty", _site_store_fixture.dip_list([]), note),
         ):
             with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
                 output_dir = CurrentPulseOrderTests._output_dir(tmp)
-                if catalog is not None:
-                    (output_dir / "data" / "plenarprotokoll-catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
+                entries = [CurrentPulseOrderTests._entry(output_dir, p) for p in protocols]
+                _site_store_fixture.build_site_store(output_dir, _site_store_fixture.persistable(entries), catalog=catalog)
                 build_site.render_site(
                     output_dir=output_dir, database_path=output_dir / "data" / "open-parlament.sqlite", protocols=protocols,
-                    entries=[CurrentPulseOrderTests._entry(output_dir, p) for p in protocols], abg_mps=[], mp_lookup={},
+                    entries=entries, abg_mps=[], mp_lookup={},
                     today=date(2026, 12, 22),
                 )
                 index = (output_dir / "abgeordnete" / "index.html").read_text(encoding="utf-8")
-                self.assertEqual(re.findall(r'<p class="coverage-note">(.*?)</p>', index), [expected])
+                (note,) = re.findall(r'<p class="note">(.*?)</p>', index.split('data-component="group-counts"')[1].split("<div data-person-lists>")[0])
+                self.assertIn(expected, note)
+                self.assertEqual(len(re.findall("Ausgewertet|Gezählt", note)), 1)
 
     # Value: protects=the start page, a Personenseite and a Gesetz page print the build's own figures; fails_when=render_site, a feature component or a page writer drops the coverage on the way, so the page falls back to the note without figures; why_new=dropping it in features/bills.py or write_bill_pages failed no test; seam=none
     def test_render_site_hands_its_coverage_to_every_page_that_counts(self) -> None:
@@ -5641,11 +5701,12 @@ class SittingCoveragePagesTests(unittest.TestCase):
         person = {"id": "p1", "name": "Ada Example", "speech_count": 1, "speeches": [{"document_number": "21/115"}]}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(build_site, "collect_bill_pages", return_value=[bill]):
             output_dir = CurrentPulseOrderTests._output_dir(tmp)
-            (output_dir / "data" / "plenarprotokoll-catalog.json").write_text(
-                json.dumps({"authoritative": True, "protocols": [*protocols, gap]}), encoding="utf-8")
+            entries = [CurrentPulseOrderTests._entry(output_dir, p) for p in protocols]
+            _site_store_fixture.build_site_store(
+                output_dir, _site_store_fixture.persistable(entries), catalog=_site_store_fixture.dip_list([*protocols, gap]))
             build_site.render_site(
                 output_dir=output_dir, database_path=output_dir / "data" / "open-parlament.sqlite", protocols=protocols,
-                entries=[CurrentPulseOrderTests._entry(output_dir, p) for p in protocols], abg_mps=[person], mp_lookup={},
+                entries=entries, abg_mps=[person], mp_lookup={},
                 today=date(2026, 12, 22),
             )
             wahlperiode = "Ausgewertet sind 2 von 3 Sitzungen der 21. Wahlperiode (nur Sitzungen mit Dossier)."
@@ -5689,11 +5750,13 @@ class MethodikCoverageTests(unittest.TestCase):
         protocol = CurrentPulseOrderTests._protocol("21/116", "1", "2026-12-11")
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(sys, "stderr", new_callable=io.StringIO):
             output_dir = CurrentPulseOrderTests._output_dir(tmp)
-            (output_dir / "data" / "plenarprotokoll-catalog.json").write_text(json.dumps(
-                {"authoritative": True, "fetched_at": "2026-12-16T23:30:00Z", "protocols": [protocol]}), encoding="utf-8")
+            entries = [CurrentPulseOrderTests._entry(output_dir, protocol)]
+            _site_store_fixture.build_site_store(
+                output_dir, _site_store_fixture.persistable(entries),
+                catalog=_site_store_fixture.dip_list([protocol], "2026-12-16T23:30:00Z"))
             build_site.render_site(
                 output_dir=output_dir, database_path=output_dir / "data" / "open-parlament.sqlite", protocols=[protocol],
-                entries=[CurrentPulseOrderTests._entry(output_dir, protocol)], abg_mps=[], mp_lookup={}, today=date(2026, 12, 22),
+                entries=entries, abg_mps=[], mp_lookup={}, today=date(2026, 12, 22),
             )
             sources = (output_dir / "sources.html").read_text(encoding="utf-8")
         self.assertIn("Laut DIP-Katalog vom 17.12.2026 gibt es ein Dossier für: 21. Wahlperiode 1 von 1 Sitzung.", sources)
@@ -5711,7 +5774,7 @@ class PulsCoverageTests(unittest.TestCase):
         item = SittingWeekComparisonTests._item(1, [("SPD", 100)])
         entries = [SittingWeekComparisonTests._entry(day, number, [item]) for number, day in dossiers.items()]
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
-            return build_site.render_front_page(
+            return puls_page.page(
                 entries, features=default_selection(), today=today, week=week, coverage=coverage_of(dossiers, missing, today)
             )
 
@@ -5857,7 +5920,7 @@ def write_week_comparison_browser_fixture(output: Path) -> None:
     ]
     with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
         for name, entries in (("current-only", current), ("comparison", comparison)):
-            markup = build_site.render_front_page(
+            markup = puls_page.page(
                 entries, features=default_selection(), today=date(2026, 6, 16)  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
             )
             (output / f"{name}.html").write_text(markup, encoding="utf-8")
@@ -5872,7 +5935,7 @@ def write_week_comparison_browser_fixture(output: Path) -> None:
                           indexed=False),
                week_entry("2026-11-12", "21/107", protocol_cut=CUT),
                week_entry("2026-11-13", "21/108", protocol_cut=CUT)]
-        markup = build_site.render_front_page(cut, features=default_selection(), today=date(2026, 11, 16),  # pregate-literal: EXPORT_FORMAT=16 a day of the month, not the constant
+        markup = puls_page.page(cut, features=default_selection(), today=date(2026, 11, 16),  # pregate-literal: EXPORT_FORMAT=16 a day of the month, not the constant
                                               week=(2026, 46))
         (output / "cut.html").write_text(markup, encoding="utf-8")
 

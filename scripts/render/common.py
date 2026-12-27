@@ -3,7 +3,14 @@
 (docs/plans/render-layer-and-order.md L1)."""
 from __future__ import annotations
 
-from typing import Mapping
+import os
+import re
+from datetime import date, datetime, timezone
+from pathlib import Path
+from typing import Any, Mapping
+
+from render_html import format_date
+from stable_ids import parse_wahlperiode
 
 from .markup import Html, Template, href
 
@@ -64,3 +71,51 @@ def operator_link(operator: Operator, field: str, *, label: str | None = None, m
 
 def operator_address(operator: Operator) -> Html:
     return _ADDRESS.render(**{field: operator_value(operator, field) for field in ("name", "street", "postal_code", "city")})
+
+
+# Turn "21/84" into "21-84" so it can be used inside a file name.
+def slugify_document_number(document_number: str) -> str:
+    value = document_number.strip().replace("/", "-")
+    value = re.sub(r"[^a-zA-Z0-9_.-]+", "-", value)
+    return value.strip("-").lower()
+
+
+def protocol_wahlperiode(document_number: Any) -> str:
+    """"21/94" -> "21"; "unbekannt" for a number that names no Wahlperiode."""
+    wahlperiode = parse_wahlperiode(document_number)
+    return "unbekannt" if wahlperiode is None else str(wahlperiode)
+
+
+def day_html(day: str) -> str:
+    """An ISO day as a German date in its <time>."""
+    return f'<time datetime="{day}">{format_date(day)}</time>'
+
+
+def dossier_path(number: str) -> str:
+    """The Dossier of a Sitzung, seen from a page at the root of the site."""
+    return f"protocols/plenarprotokoll-{slugify_document_number(number)}.html"
+
+
+def resolve_today(value: date | datetime | None = None, *, environ: dict[str, str] | None = None) -> date:
+    """The build date: an explicit value, else SOURCE_DATE_EPOCH (UTC), else today."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    env = os.environ if environ is None else environ
+    epoch = env.get("SOURCE_DATE_EPOCH")
+    if epoch:
+        try:
+            return datetime.fromtimestamp(int(epoch), tz=timezone.utc).date()
+        except (ValueError, OverflowError, OSError) as exc:
+            raise ValueError(f"SOURCE_DATE_EPOCH must be an integer Unix timestamp, got {epoch!r}") from exc
+    return date.today()
+
+
+def entry_protocol(entry: dict[str, Any]) -> dict[str, Any]:
+    """The DIP protocol record inside a built dossier entry, or {}."""
+    return ((entry.get("report") or {}).get("protocol")) or {}
+
+
+def dossier_href(entry: dict[str, Any]) -> str:
+    return f"protocols/{Path(entry['page_path']).name}"

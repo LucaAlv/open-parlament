@@ -24,6 +24,8 @@ import derive
 import persist_store as pulse_store
 import politikfelder as pf
 import render_html as pulse_html
+from render.pages import dossier as dossier_page
+from render.pages import puls as puls_page
 import validate_dip_protocol as dip
 from _support import FIXTURES
 from stable_ids import AgendaKey, agenda_occurrence_id
@@ -1433,7 +1435,7 @@ def write_radar_browser_fixture(output: Path) -> None:
     entry = {"report": report, "page_path": Path("plenarprotokoll-20-999.html"), "report_path": Path("x.json"), "slug": "x"}
     output.mkdir(parents=True, exist_ok=True)
     with contextlib.redirect_stderr(io.StringIO()):
-        markup = build.render_front_page([entry], today=date(2024, 5, 20), vorgang_cache=cache)
+        markup = puls_page.page([entry], today=date(2024, 5, 20), vorgang_cache=cache)
     (output / "radar.html").write_text(markup, encoding="utf-8")
 
 
@@ -1760,7 +1762,7 @@ class RenderTests(unittest.TestCase):
     def test_the_dossier_shows_static_chips_and_none_for_an_untagged_top(self) -> None:
         report = self.report()
         before = copy.deepcopy(report)
-        markup = pulse_html.render_html(report, vorgang_cache=cache_of({"v1": vorgang("Gesundheit", "Recht")}))
+        markup = dossier_page.page(report, vorgang_cache=cache_of({"v1": vorgang("Gesundheit", "Recht")}))
         self.assertIn('<ul class="pf-tags" aria-label="Politikfelder"><li class="pf-tag">Gesundheit</li><li class="pf-tag">Justiz</li></ul>', markup)
         self.assertEqual(markup.count('class="pf-tags"'), 1)  # the Fragestunde TOP has no chip
         self.assertNotIn("untagged", markup)
@@ -1777,7 +1779,7 @@ class RenderTests(unittest.TestCase):
             self.assertNotIn("politikfeld", entry["report_path"].read_text(encoding="utf-8").lower())
 
     def test_no_cache_means_no_chips(self) -> None:
-        self.assertNotIn('class="pf-tags"', pulse_html.render_html(self.report()))
+        self.assertNotIn('class="pf-tags"', dossier_page.page(self.report()))
 
     def archive_rows(self, cache: dict[str, Any] | None):
         entry = {"report": self.report(), "page_path": Path("plenarprotokoll-20-999.html")}
@@ -1808,7 +1810,7 @@ class RenderTests(unittest.TestCase):
         # With no tag anywhere there is nothing to filter by, so no filter row.
         self.assertNotIn('data-politikfeld-chip="', _site_store_fixture.archive_page([untagged]))
 
-    # Value: protects=the front page radar takes its chips from the cache render_site is handed, and votes/index.html from the tags persisted with the store (A4 slice 1, plan R4); fails_when=render_site stops handing vorgang_cache to render_front_page, or the archive reads the render-time cache again instead of vote_politikfelder (then a refreshed cache without a repersist would move the archive and not the store); why_new=the other render tests call render_html, write_report_files, the archive rows and week_topic_rows directly; seam=none
+    # Value: protects=the front page radar takes its chips from the cache render_site is handed, and votes/index.html from the tags persisted with the store (A4 slice 1, plan R4); fails_when=render_site stops handing vorgang_cache to puls.page, or the archive reads the render-time cache again instead of vote_politikfelder (then a refreshed cache without a repersist would move the archive and not the store); why_new=the other render tests call render_html, write_report_files, the archive rows and week_topic_rows directly; seam=none
     def test_the_archive_shows_the_persisted_tags_and_the_front_page_the_render_time_cache(self) -> None:
         report = self.report()
         report["agenda_items"][0]["xml_speakers"] = [
@@ -1851,7 +1853,7 @@ class RenderTests(unittest.TestCase):
         self.assertNotIn('data-politikfeld-chip="', archive)
 
     def test_the_radar_has_no_filter_when_nothing_is_tagged(self) -> None:
-        self.assertEqual(build.render_radar_filter([{"politikfelder": []}, {"politikfelder": [pf.UNTAGGED]}]), "")
+        self.assertEqual(puls_page.render_radar_filter([{"politikfelder": []}, {"politikfelder": [pf.UNTAGGED]}]), "")
 
     def test_the_week_radar_rows_carry_chips_and_a_filter(self) -> None:
         report = self.report()
@@ -1866,7 +1868,7 @@ class RenderTests(unittest.TestCase):
         self.assertTrue(radar["rows"], "the fixture has a ranked speech")
         row = radar["rows"][0]
         self.assertEqual(row["politikfelder"], ["Verkehr"])
-        markup = build.render_radar_section(radar, {"speech_count": 1}, build.publication_selection())
+        markup = puls_page.render_radar_section(radar, {"speech_count": 1}, build.publication_selection())
         self.assertIn('data-radar-chip="Verkehr"', markup)
         self.assertIn('<li class="pf-tag">Verkehr</li>', markup)
         self.assertIn("data-politikfelder='[&quot;Verkehr&quot;]'", markup)

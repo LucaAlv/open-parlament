@@ -273,8 +273,7 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
         work.symlink_to(decoy)
         with mock.patch.object(build.build_revision, "authored_inputs_problem", return_value=None):
             with self.assertRaisesRegex(PermissionError, "symbolic link"):
-                build.export_distribution_data(db, exports_dir, mp_lookup={}, readiness=READINESS, catalog_count=2,
-                                               dossier_count=2, license_text="", commit="abc123")
+                build.export_distribution_data(db, exports_dir, mp_lookup={}, readiness=READINESS, license_text="", commit="abc123")
         self.assertEqual(sorted(p.name for p in decoy.iterdir()), ["file.txt", "sub"])
         self.assertEqual([p.name for p in (decoy / "sub").iterdir()], ["inner.txt"])
 
@@ -314,8 +313,7 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
         self.addCleanup(os.umask, old)
         self.assertFalse(self.private.exists())
         with mock.patch.object(build.build_revision, "authored_inputs_problem", return_value=None):
-            build.export_distribution_data(db, exports_dir, mp_lookup={}, readiness=READINESS, catalog_count=2,
-                                           dossier_count=2, license_text="", commit="abc123")
+            build.export_distribution_data(db, exports_dir, mp_lookup={}, readiness=READINESS, license_text="", commit="abc123")
         for directory in (self.private, self.private / "exports"):
             self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700, directory)
 
@@ -353,8 +351,7 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
         _daten_fixture.seed_store(db)
         exports_dir = self.output / "data" / "exports"
         with mock.patch.object(build.build_revision, "authored_inputs_problem", return_value=None):
-            manifest = build.export_distribution_data(db, exports_dir, mp_lookup={}, readiness=READINESS, catalog_count=2,
-                                                      dossier_count=2, license_text="", commit="abc123")
+            manifest = build.export_distribution_data(db, exports_dir, mp_lookup={}, readiness=READINESS, license_text="", commit="abc123")
         files = [p for p in exports_dir.rglob("*") if p.is_file()]
         self.assertTrue(any(p.name.endswith("-local.csv.gz") for p in files))
         for path in files:
@@ -362,8 +359,7 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
 
     def export(self, db, exports_dir):
         with mock.patch.object(build.build_revision, "authored_inputs_problem", return_value=None):
-            return build.export_distribution_data(db, exports_dir, mp_lookup={}, readiness=READINESS, catalog_count=2,
-                                                  dossier_count=2, license_text="", commit="abc123")
+            return build.export_distribution_data(db, exports_dir, mp_lookup={}, readiness=READINESS, license_text="", commit="abc123")
 
     # Value: protects=ensure_private_dir repairs group and other read bits too, so file names in a private directory created under umask 022 (or found at 0755) are not listed to other users; fails_when=the repair tests only 0o022, leaving a 0755 directory as it is; why_new=the repair covered write bits only; seam=none
     def test_a_world_readable_private_dir_is_repaired(self):

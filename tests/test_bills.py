@@ -22,6 +22,8 @@ import build_site as build
 import derive
 import persist_store as pulse_store
 import render_html as html
+from render.pages import dossier as dossier_page
+from render.pages import puls as puls_page
 import validate_dip_protocol as validator
 from features.bills import COMPONENT as BILLS_COMPONENT
 from features.votes import LinkedVotes
@@ -151,7 +153,7 @@ def write_browser_fixture(directory: Path) -> None:
     )
     protocols = directory.parent / "protocols"
     protocols.mkdir(exist_ok=True)
-    (protocols / "plenarprotokoll-21-1.html").write_text(html.render_html(report), encoding="utf-8")
+    (protocols / "plenarprotokoll-21-1.html").write_text(dossier_page.page(report), encoding="utf-8")
 
 
 class PredicateTests(unittest.TestCase):
@@ -245,7 +247,7 @@ class CollectTests(unittest.TestCase):
             for ref in refs:
                 self.assertIn(f'href="{ref["href"]}"', markup)
                 source = current if ref["protocol_number"] == "21/5" else older
-                self.assertIn(f'id="{ref["href"].split("#")[1]}"', html.render_html(source["report"]))
+                self.assertIn(f'id="{ref["href"].split("#")[1]}"', dossier_page.page(source["report"]))
         self.assertTrue(bills[0]["speakers"][0]["speeches"][1]["href"].endswith("#speech-1-2"))
         # A single speech remains one direct link, and unsafe links fail publication.
         single = build.collect_bill_pages([older])[0]
@@ -775,17 +777,12 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
 
 
 class PageTests(unittest.TestCase):
-    # Value: protects=the bill detail page, the Abgeordneten profile page and the empty-archive Puls page each end in the Impressum/Datenschutz links with the prefix of their depth; fails_when=one of these footers loses the legal span (the demo build never renders them, so test_demo_site cannot see it); why_new=test_demo_site checks only the pages the demo builds, and these three footers were asserted nowhere; seam=render_bill_detail, render_abgeordnete_detail, render_pulse_shell; no_claim=other footer text; the Fakt-Woche page (test_facts) and the Daten page (test_daten_page)
+    # Value: protects=the bill detail page and the empty-archive Puls page each end in the Impressum/Datenschutz links with the prefix of their depth; fails_when=one of these footers loses the legal span (the demo build never renders them, so test_demo_site cannot see it); why_new=test_demo_site checks only the pages the demo builds, and these two footers were asserted nowhere; seam=render_bill_detail, render_pulse_shell; no_claim=other footer text; the Fakt-Woche page (test_facts) and the Daten page (test_daten_page)
     def test_pages_the_demo_does_not_build_still_link_the_legal_pages(self) -> None:
         bill = build.collect_bill_pages([entry([GESETZ], DOCS)])[0]
-        person = {
-            "id": 1, "name": "Ada", "party": "SPD", "profile_url": None, "wahlperioden": [], "function": [],
-            "person_roles": [], "speeches": [], "speech_count": 0, "total_chars": 0, "votes": [],
-        }
         pages = (
             ("bill detail", build.render_bill_detail(bill), 1),
-            ("Abgeordneten profile", build.render_abgeordnete_detail(person, None, None), 1),
-            ("empty Puls page", build.render_pulse_shell(build.publication_selection(), "Es wurden noch keine Sitzungen erzeugt."), 0),
+            ("empty Puls page", puls_page.render_pulse_shell(build.publication_selection(), "Es wurden noch keine Sitzungen erzeugt."), 0),
         )
         for label, markup, depth in pages:
             with self.subTest(label):

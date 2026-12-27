@@ -11,7 +11,8 @@ import build_site as build
 import derive
 import facts
 import persist_store as pulse_store
-import render_html as pulse_html
+from render.pages import dossier as dossier_page
+from render.pages import puls as puls_page
 from _support import FIXTURES
 
 
@@ -134,7 +135,7 @@ class SittingVoteConsumerTests(unittest.TestCase):
         )
         self.assertEqual(stats["vote_count"], 1)
         self.assertEqual(stats["vote_sittings"][0][2:], (None, 1))
-        card = build.render_votes_card(stats, "protocols/latest.html")
+        card = puls_page.render_votes_card(stats, "protocols/latest.html")
         self.assertIn("#sitting-votes", card)
 
     def test_dossier_renders_sitting_votes_section(self):
@@ -145,7 +146,7 @@ class SittingVoteConsumerTests(unittest.TestCase):
             item["votes"] = []
         votes[0]["document_numbers"] = []  # no number under any TOP: a sitting vote by vote_links
         report["sitting_votes"] = votes[:1]
-        html = pulse_html.render_html(report)
+        html = dossier_page.page(report)
         self.assertIn('id="sitting-votes"', html)
         self.assertIn("TOP nicht zugeordnet", html)
 

@@ -107,18 +107,6 @@
       },
       {
         "file": "scripts/build_site.py",
-        "function": "has_spoken",
-        "expression": "mp.get('contribution_count') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
-        "function": "has_spoken",
-        "expression": "mp.get('speech_count') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
         "function": "keep_cached_dossier_when_votes_failed",
         "expression": "fresh.get('records') or 0",
         "count": 1
@@ -143,18 +131,6 @@
       },
       {
         "file": "scripts/build_site.py",
-        "function": "render_abgeordnete_detail",
-        "expression": "mp.get('speech_count') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
-        "function": "render_abgeordnete_index",
-        "expression": "mp.get('speech_count') or 0",
-        "count": 6
-      },
-      {
-        "file": "scripts/build_site.py",
         "function": "render_bill_detail",
         "expression": "speaker.get('char_count') or 0",
         "count": 1
@@ -172,19 +148,13 @@
         "count": 1
       },
       {
-        "file": "scripts/build_site.py",
-        "function": "render_overview",
-        "expression": "i.get('xml_speech_count') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
+        "file": "scripts/render/pages/puls.py",
         "function": "render_votes_card",
         "expression": "stats.get('vote_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_site.py",
+        "file": "scripts/render/pages/puls.py",
         "function": "render_votes_card",
         "expression": "stats.get('vote_top_count') or 0",
         "count": 1

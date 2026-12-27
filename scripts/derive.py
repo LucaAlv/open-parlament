@@ -16,9 +16,9 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Mapping, Protocol, TypeVar
 from urllib.parse import urlsplit
 
 import protocol_text
@@ -28,6 +28,60 @@ from stable_ids import document_issuer, document_number, vote_member_occurrence_
 #: The Stimmen a Mehrheitsvotum is chosen among. "nicht abgegeben" (key
 #: "absent") is not a Stimme.
 MAJORITY_KEYS = ("yes", "no", "abstain")
+
+
+class CountedItem(Protocol):
+    @property
+    def top_id(self) -> str | None: ...
+    @property
+    def heading(self) -> str | None: ...
+    @property
+    def speech_count(self) -> int: ...
+
+
+Item = TypeVar("Item", bound=CountedItem)
+
+
+def busiest_items(items: Iterable[Item], limit: int = 4) -> list[Item]:
+    """The agenda items of a Sitzung with the most Reden, most first; those with
+    equally many stay in the order of the sitting. An item the Bundestag
+    interrupted and resumed counts once, with the Reden of all its parts."""
+    return sorted(_resumed_items_joined(items), key=lambda item: item.speech_count, reverse=True)[:limit]
+
+
+def _resumed_items_joined(items: Iterable[Item]) -> list[Item]:
+    blocks = list(items)
+    return [
+        blocks[parts[0]] if len(parts) == 1
+        else replace(blocks[parts[0]], speech_count=sum(blocks[part].speech_count for part in parts))
+        for parts in resumed_parts((item.top_id, item.heading) for item in blocks)
+    ]
+
+
+def resumed_parts(blocks: Iterable[tuple[str | None, str | None]]) -> list[list[int]]:
+    """Which blocks of a Sitzung are one agenda item: the positions of its parts,
+    items in the order of their first part. ``blocks`` are label and heading.
+
+    The XML prints one block per part of an interrupted item. A block is a later
+    part when it has the label of an earlier one and the same heading; without a
+    heading, or with one that ends in "(Fortsetzung der Aussprache)", it goes on
+    with the newest item of that label. The label alone does not say
+    so: in a budget week many Einzelpläne stand under one Tagesordnungspunkt, each
+    with its own heading."""
+    joined: list[list[int]] = []
+    of_heading: dict[tuple[str, str], list[int]] = {}
+    newest: dict[str, list[int]] = {}
+    for position, (top_id, raw_heading) in enumerate(blocks):
+        label, heading = (" ".join((text or "").split()) for text in (top_id, raw_heading))
+        continues = not heading or heading.endswith("(Fortsetzung der Aussprache)")
+        parts = newest.get(label) if continues else of_heading.get((label, heading))
+        if not label or parts is None:
+            parts = []
+            joined.append(parts)
+        parts.append(position)
+        of_heading.setdefault((label, heading), parts)
+        newest[label] = parts
+    return joined
 
 
 def majority_vote(counts: Mapping[str, Any] | None) -> str | None:
@@ -43,6 +97,14 @@ def majority_vote(counts: Mapping[str, Any] | None) -> str | None:
         return None
     leaders = [key for key, count in cast.items() if count == top]
     return leaders[0] if len(leaders) == 1 else None
+
+
+# v1 coverage starts with the first Wahlperiode that has structured
+# Plenarprotokoll XML (PRODUCT.md, "v1 coverage"). The backfill (D3), the
+# coverage sentences, the seats from the MdB-Stammdaten and the release check
+# start from it. The facts periods do not: they judge from the earliest stored
+# sitting, so a build's completeness does not depend on how it was invoked.
+V1_FIRST_WAHLPERIODE = 18
 
 
 # --- Zusammenschluss ---------------------------------------------------------

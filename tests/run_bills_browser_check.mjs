@@ -110,6 +110,7 @@ async function checkSittings(page) {
       await open();
       const contrast = await check('on load', { step: 'initial', active: '', search: '' });
       await check('by click', { step: 'clicks', active: '' });
+      await check('by search', { step: 'search', active: '' });
 
       await ws.evaluate(`document.querySelector('[data-wahlperiode-button=""]').focus()`);
       await press('Tab');
@@ -151,7 +152,7 @@ async function checkSittings(page) {
       await open('?wahlperiode=20');
       await ws.call('Emulation.setEmulatedMedia', { media: 'print', features });
       await check('print', { step: 'print', active: '20' });
-      console.log(`PASS ${width}px ${theme} Sitzungen filter and excluded list: ${JSON.stringify({ ...contrast, ring: focus.ring })}`);
+      console.log(`PASS ${width}px ${theme} Sitzungen filter, search and excluded list: ${JSON.stringify({ ...contrast, ring: focus.ring })}`);
     } finally {
       if (injected) await ws.call('Page.removeScriptToEvaluateOnNewDocument', { identifier: injected });
       await ws.call('Emulation.setScriptExecutionDisabled', { value: false });
@@ -531,6 +532,15 @@ async function main() {
         await ws.call('Page.navigate', { url: origin + '/archive/votes/index.html' + query }); await loaded;
         console.log(`PASS ${label} ${scheme} votes archive ${name}: ${JSON.stringify(await ws.evaluate(`(${votesArchiveCheck})(${JSON.stringify(options)})`))}`);
       }
+      for (const [name, disabled, media] of [['without JavaScript', true, ''], ['print', false, 'print']]) {
+        await ws.call('Emulation.setScriptExecutionDisabled', { value: disabled });
+        await ws.call('Emulation.setEmulatedMedia', { media, features: [{ name: 'prefers-color-scheme', value: scheme }] });
+        const loaded = ws.waitEvent('Page.loadEventFired');
+        await ws.call('Page.navigate', { url: origin + '/archive/votes/index.html' }); await loaded;
+        const step = JSON.stringify(disabled ? { noscript: true } : { print: true });
+        console.log(`PASS ${label} ${scheme} votes archive ${name}: ${JSON.stringify(await ws.evaluate(`(${votesArchiveCheck})(${step})`))}`);
+        await ws.call('Emulation.setScriptExecutionDisabled', { value: false });
+      }
     }
   }
   await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
@@ -541,13 +551,13 @@ async function main() {
   // failures and throw once, so one run shows every failing case and width.
   {
     const abgeordneteCheck = fs.readFileSync(path.join(__dirname, 'abgeordnete_browser_check.js'), 'utf8');
-    const abgeordneteFixture = spawnSync(py, [path.join(__dirname, 'abgeordnete_browser_fixture.py'), path.join(publicDir, 'abgeordnete')], { cwd: root, encoding: 'utf8', timeout: 30000 });
+    const abgeordneteFixture = spawnSync(py, [path.join(__dirname, 'abgeordnete_browser_fixture.py'), path.join(publicDir, 'people')], { cwd: root, encoding: 'utf8', timeout: 30000 });
     if (abgeordneteFixture.status !== 0) throw new Error(`Abgeordnete fixture generation failed (${py}): ${abgeordneteFixture.error?.message || abgeordneteFixture.stderr || abgeordneteFixture.stdout}`);
     const abgeordneteFailures = [];
     const openAbgeordnete = async (width) => {
       await ws.call('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: width < 600 });
       const loaded = ws.waitEvent('Page.loadEventFired');
-      await ws.call('Page.navigate', { url: origin + '/abgeordnete/index.html' }); await loaded;
+      await ws.call('Page.navigate', { url: origin + '/people/abgeordnete/index.html' }); await loaded;
     };
     await openAbgeordnete(1440);
     const caseNames = await ws.evaluate(`(${abgeordneteCheck})({ list: true })`);
@@ -561,8 +571,24 @@ async function main() {
       try { await ws.evaluate(`(${abgeordneteCheck})(${JSON.stringify({ width })})`); }
       catch (error) { abgeordneteFailures.push(error.message); }
     }
+    await ws.call('Emulation.setEmulatedMedia', { media: 'print', features: [] });
+    await openAbgeordnete(1440);
+    try { await ws.evaluate(`(${abgeordneteCheck})({ width: 1440, print: true })`); }
+    catch (error) { abgeordneteFailures.push(error.message); }
+    await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
     if (abgeordneteFailures.length) throw new Error(`Abgeordnete list check failed ${abgeordneteFailures.length} time(s):\n${abgeordneteFailures.join('\n')}`);
-    console.log(`PASS Abgeordnete list: ${caseNames.length} search cases, 5 widths`);
+    console.log(`PASS Abgeordnete list: ${caseNames.length} search cases, 5 widths, print`);
+    const personCheck = fs.readFileSync(path.join(__dirname, 'person_page_browser_check.js'), 'utf8');
+    for (const [label, width, height] of [['desktop', 1280, 900], ['phone', 375, 812], ['narrow phone', 320, 640]]) {
+      for (const [scheme, media, ground] of [['light', '', 'rgb(255, 255, 255)'], ['dark', '', 'rgb(35, 36, 39)'], ['dark', 'print', 'rgb(255, 255, 255)']]) {
+        await ws.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+        await ws.call('Emulation.setEmulatedMedia', { media, features: [{ name: 'prefers-color-scheme', value: scheme }] });
+        const loaded = ws.waitEvent('Page.loadEventFired');
+        await ws.call('Page.navigate', { url: origin + '/people/abgeordnete/person.html' }); await loaded;
+        console.log(`PASS ${label} ${media || scheme} person page: ${JSON.stringify(await ws.evaluate(`(${personCheck})(${JSON.stringify({ ground, print: media === 'print' })})`))}`);
+      }
+    }
+    await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
   }
   for (const [label, width, height] of [['desktop', 1440, 1000], ['mobile', 390, 844]]) {
     await ws.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });

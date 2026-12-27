@@ -65,8 +65,6 @@ def build_manifest(tmp: Path) -> tuple[dict, dict]:
         tmp / "exports",
         mp_lookup=lookup,
         readiness=READINESS,
-        catalog_count=2,
-        dossier_count=2,
         commit="abc123",
     )
     return manifest, lookup

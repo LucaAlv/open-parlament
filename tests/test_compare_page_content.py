@@ -684,10 +684,23 @@ class StateTests(unittest.TestCase):
         self.assertEqual(kinds(pill("accepted"), pill("rejected")), ["state"])
         self.assertEqual(kinds(pill("accepted"), pill("accepted")), [])
 
-    def test_stimme_classes_and_their_badge_form_mean_the_same(self) -> None:
+    def test_the_forms_of_a_stimme_mean_the_same(self) -> None:
         self.assertEqual(kinds('<span class="vote-yes">Ja</span>', '<span class="vote-no">Ja</span>'), ["state"])
-        self.assertEqual(kinds('<span class="vote-yes">Ja</span>', '<span class="badge vote-badge yes">Ja</span>'), [])
-        self.assertEqual(kinds('<span class="badge vote-badge yes">Ja</span>', '<span class="badge vote-badge no">Ja</span>'), ["state"])
+        # The new design's one Stimme (render.components.votes.cast).
+        def cast(mark: str) -> str:
+            return f'<p class="cast {mark}"><i class="swatch {mark}" aria-hidden="true"></i>X</p>'
+
+        for old, new in (("yes", "v-ja"), ("no", "v-nein"), ("abstain", "v-enth"), ("absent", "v-abs")):
+            self.assertEqual(kinds(f'<span class="vote-{old}">X</span>', cast(new)), [])
+        self.assertEqual(kinds('<span class="vote-yes">X</span>', cast("v-nein")), ["state"])
+        # The badge of the person pages before the redesign. No page has it now; the builds a redesign is compared with do.
+        def badge(stimme: str) -> str:
+            return f'<span class="badge vote-badge {stimme}">X</span>'
+
+        for old, new in (("yes", "v-ja"), ("no", "v-nein"), ("abstain", "v-enth"), ("absent", "v-abs")):
+            self.assertEqual(kinds(badge(old), cast(new)), [])
+        self.assertEqual(kinds(badge("yes"), cast("v-nein")), ["state"])
+        self.assertEqual(kinds(badge("yes"), badge("no")), ["state"])
 
     def test_muted_is_gained_and_lost(self) -> None:
         self.assertEqual(kinds("<p>a</p>", '<p class="muted">a</p>'), ["state"])
@@ -978,7 +991,8 @@ class DirectoryTests(unittest.TestCase):
 
 class MeaningClassTests(unittest.TestCase):
     def test_every_meaning_class_has_a_css_rule_in_the_scripts(self) -> None:
-        css = "\n".join(path.read_text(encoding="utf-8") for path in sorted(_support.SCRIPTS.glob("*.py")) if path.name != "compare_page_content.py")
+        css = "\n".join(path.read_text(encoding="utf-8") for path in sorted(_support.SCRIPTS.rglob("*.py")) if path.name != "compare_page_content.py")
+        css += (_support.SCRIPTS / "render" / "assets" / "site.css").read_text(encoding="utf-8")
         missing = [selector for selector in compare.MEANING_SELECTORS if f".{selector}" not in css]
         self.assertEqual(missing, [], "a class the compare reads as a meaning, with no rule in any renderer: renamed or removed?")
 
@@ -1018,15 +1032,15 @@ class DemoBuildTests(unittest.TestCase):
 
     def test_one_edited_figure_is_exactly_one_difference(self) -> None:
         edited = self.copy("edited")
-        page = edited / "overview.html"
+        page = edited / "abgeordnete" / "index.html"
         markup = page.read_text(encoding="utf-8")
         match = re.search(r"<strong>(\d+)</strong>", markup) or re.search(r">(\d+)<", markup)
-        self.assertIsNotNone(match, "the demo overview holds no figure to edit")
+        self.assertIsNotNone(match, "the page holds no figure to edit")
         page.write_text(markup[:match.start(1)] + str(int(match[1]) + 1) + markup[match.end(1):], encoding="utf-8")
         code, out, _ = run_cli(self.build, edited)
         self.assertEqual(code, 1)
         self.assertEqual(len(differences(out)), 1, out)
-        self.assertIn("overview.html", out)
+        self.assertIn("abgeordnete/index.html", out)
         self.assertIn(f'"{match[1]}" -> "{int(match[1]) + 1}"', out)
 
 

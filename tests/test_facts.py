@@ -1238,6 +1238,62 @@ class MeistdiskutierterVorgangTests(StoreCase):
         self.assertEqual(row["value"], 1)
         self.assertEqual(row["citation"]["title"], "Gesetz C")
 
+    #: One interrupted and resumed Tagesordnungspunkt around a longer single one.
+    RESUMED = {
+        "document_number": "21/1",
+        "date": "2025-06-03",
+        "items": [
+            {"top_id": "TOP 7", "heading": "Rente"},
+            {"top_id": "TOP 8", "heading": "Wald", "proceeding_title": "Waldgesetz", "proceeding_id": "VW"},
+            {"top_id": "TOP 7", "heading": None, "proceeding_title": "Rentengesetz", "proceeding_id": "VR"},
+            {"top_id": "TOP 7", "heading": "Rente (Fortsetzung der Aussprache)"},
+        ],
+        "speeches": [
+            {"char_count": 500, "speaker": "Ada Lovelace", "rede_id": "IDA1", "item": 1},
+            {"char_count": 100, "speaker": "Karl Marx", "rede_id": "IDK1", "item": 1},
+            {"char_count": 300, "speaker": "Ada Lovelace", "rede_id": "IDA2", "item": 2},
+            {"char_count": 200, "speaker": "Karl Marx", "rede_id": "IDK2", "item": 2},
+            {"char_count": 400, "speaker": "Ada Lovelace", "rede_id": "IDA3", "item": 3},
+        ],
+    }
+
+    # Value: protects=the longest debate is that of a whole Tagesordnungspunkt, with the topic DIP gives any of its parts and the page where its
+    #   first Rede is; fails_when=2022-W2 says 89,693 characters for a debate of 556,722 or names the runner-up; seam=laengste-debatte
+    def test_the_longest_debate_adds_the_parts_of_a_resumed_item(self) -> None:
+        self.seed([self.RESUMED])
+        row = self.one(DEBATTE)
+        self.assertEqual((row["value"], row["denominator"]), (900, 3))
+        self.assertEqual((row["citation"]["topic"], row["citation"]["heading"]), ("Rentengesetz", "Rente"))
+        self.assertEqual([receipt["page"] for receipt in row["receipts"]], [2003])
+
+    # Value: protects=a Vorgang is credited with the Reden of every part of its item, and an item whose parts name two Vorgänge stays bundled;
+    #   fails_when=May 2024 misses 13 of 18 Reden on the Europarat; seam=meistdiskutierter-vorgang
+    def test_a_vorgang_gets_the_reden_of_every_part_of_its_item(self) -> None:
+        self.seed([self.RESUMED])
+        row = self.one(VORGANG, registry=facts.MONTHLY_REGISTRY)
+        self.assertEqual((row["value"], row["citation"]["title"]), (3, "Rentengesetz"))
+        self.assertEqual([receipt["page"] for receipt in row["receipts"]], [2003])
+
+    def test_a_resumed_item_with_two_vorgaenge_is_bundled(self) -> None:
+        first, *rest = self.RESUMED["items"]
+        self.seed([{**self.RESUMED, "items": [{**first, "proceeding_title": "Rentenantrag", "proceeding_id": "VA"}, *rest]}])
+        row = self.one(VORGANG, registry=facts.MONTHLY_REGISTRY)
+        self.assertEqual((row["value"], row["citation"]["title"]), (2, "Waldgesetz"))
+
+    # Value: protects=the parts rule of the published SQL is derive.resumed_parts, block by block; fails_when=one of the two changes alone;
+    #   why_new=a fact's SQL must run on its own, so the rule is written twice; seam=facts.ITEM_PARTS_CTE
+    def test_item_parts_in_sql_match_derive(self) -> None:
+        end = "(Fortsetzung der Aussprache)"
+        blocks = [("TOP 1", "A"), ("TOP 1", ""), ("TOP 1", "B"), ("TOP 1", None), ("TOP 1", "A"), ("TOP 1", f"B {end}"), ("TOP 1", "C"),
+                  ("TOP 2", None), ("TOP 2", None), ("TOP 3", f"X {end}"), ("TOP 3", f"X {end}"), ("TOP 4", "A"),
+                  (None, None), (None, "A"), (None, "A"), ("", ""), ("top 1", "")]
+        ids = self.seed([{"document_number": number, "date": day, "items": [{"top_id": top, "heading": heading} for top, heading in rows],
+                          "speeches": []} for number, day, rows in (("21/1", "2025-06-03", blocks), ("21/2", "2025-06-04", blocks[1:5]))])
+        want = {part_id: item_ids[parts[0]] for number, rows in (("21/1", blocks), ("21/2", blocks[1:5]))
+                for item_ids in (ids["agenda_item_ids"][number],) for parts in derive.resumed_parts(rows) for part_id in (item_ids[p] for p in parts)}
+        got = dict(self.conn.execute("WITH RECURSIVE " + facts.ITEM_PARTS_CTE + " SELECT part_id, item_id FROM item_parts").fetchall())
+        self.assertEqual(got, want)
+
     # Value: protects=a mitberaten twin makes an item bundled, as derive.agenda_procedures counts it; fails_when=the Vorgang set is read from proceeding_positions alone; why_new=40 archive TOPs carry their only Gesetzgebung as a twin; seam=none
     def test_a_mitberaten_twin_makes_the_item_bundled(self) -> None:
         self.seed(
@@ -1311,7 +1367,7 @@ class MeistdiskutierterVorgangTests(StoreCase):
                         row[0]: row[1] for row in conn.execute(
                             facts.SINGLE_VORGANG_CTE
                             + "SELECT ai.item_index, sv.proceeding_id FROM single_vorgang sv "
-                            "JOIN agenda_items ai ON ai.id = sv.agenda_item_id"
+                            "JOIN agenda_items ai ON ai.id = sv.item_id"
                         )
                     }
                 finally:

@@ -251,6 +251,18 @@ class WallTests(unittest.TestCase):
             votes.wall_text([Group("SPD", Counts(2, 0, 0, 0), [Member("A", "yes")])])
 
 
+class CastVoteTests(unittest.TestCase):
+    def test_one_stimme_is_a_mark_and_its_word(self) -> None:
+        for kind, mark, word in (("yes", "v-ja", "Ja"), ("no", "v-nein", "Nein"), ("abstain", "v-enth", "Enthaltung"), ("absent", "v-abs", "nicht abgegeben")):
+            with self.subTest(kind):
+                cast = parse(votes.cast(kind)).one(data_component="cast")
+                self.assertEqual(cast.text(hidden=False), word)
+                self.assertEqual(cast.one("i")["aria-hidden"], "true")
+                self.assertLessEqual({mark}, cast.one("i").classes)
+        with self.assertRaises(ValueError):
+            votes.cast("ja")
+
+
 class ListTests(unittest.TestCase):
     def test_a_row_starts_with_its_date(self) -> None:
         root = parse(lists.rows([
@@ -264,6 +276,32 @@ class ListTests(unittest.TestCase):
         self.assertEqual(second.all("a"), [])
         with self.assertRaises(ValueError):
             lists.rows([lists.Row("13.11.2026", "Titel")])
+
+    def test_a_row_title_is_a_heading_below_the_heading_of_its_group(self) -> None:
+        items = [lists.Row("2026-06-12", "Mit Ziel", href("a.html")), lists.Row(None, "Ohne Ziel")]
+        for level, tag in ((3, "h3"), (4, "h4")):
+            with self.subTest(level):
+                titles = parse(lists.rows(items, level=level)).all(tag)
+                self.assertEqual([title.text() for title in titles], ["Mit Ziel", "Ohne Ziel"])
+                self.assertEqual([link["href"] for link in titles[0].all("a")], ["a.html"])
+        self.assertEqual(len(parse(lists.rows(items)).all("h3")), 2)
+
+    def test_a_list_says_that_it_is_one(self) -> None:
+        # Safari drops a list whose bullets are hidden, unless its role is named.
+        self.assertEqual(parse(lists.rows([lists.Row(None, "Titel")])).one("ul")["role"], "list")
+
+    def test_figures_name_what_they_count(self) -> None:
+        root = parse(lists.figures([("Reden", 1234, href("#reden")), ("Fraktionen", 5, None)])).one("dl")
+        self.assertEqual([(item.one("dt").text(), item.one("dd").text()) for item in root.all("div")], [("Reden", "1.234"), ("Fraktionen", "5")])
+        self.assertEqual([link["href"] for link in root.all("a")], ["#reden"])
+
+    def test_a_folded_group_says_what_it_holds_and_opens_only_on_request(self) -> None:
+        for is_open in (True, False):
+            group = parse(lists.folded_group("20. Wahlperiode · 3 Reden", lists.lead("Inhalt"), is_open=is_open)).one("details")
+            self.assertEqual(group.one("summary").one("h3").text(), "20. Wahlperiode · 3 Reden")
+            self.assertEqual("open" in group.attributes, is_open)
+        section = parse(lists.folded_group("Frühere", lists.lead("x"), level=2, data={"id": "fruehere"})).one("details")
+        self.assertEqual((section["id"], section.one("h2").text()), ("fruehere", "Frühere"))
 
     def test_a_long_official_title_is_set_smaller_and_clamps_in_lists_only(self) -> None:
         for length, long in ((140, False), (141, True)):
@@ -304,6 +342,25 @@ class ListTests(unittest.TestCase):
         self.assertEqual(parse(lists.tag_list("Politikfelder", ["Verkehr", "Umwelt"])).text(), "Politikfelder: Verkehr, Umwelt")
         self.assertEqual(parse(lists.fact_list([("Wahlkreis", "Berlin-Mitte"), ("Sitzungen", 12)])).text(), "Wahlkreis Berlin-Mitte Sitzungen 12")
         self.assertEqual(len(parse(lists.prose(["Eins.", "Zwei."])).all("p")), 2)
+
+    # Value: protects=a row of one fact holds it beside the date, and says it after the title for whoever moves by headings;
+    #   fails_when=a person's Stimme takes a line of its own again, or is read out before the vote it belongs to; why_new=Row.mark; seam=rows
+    def test_a_row_of_one_fact_carries_it_as_a_mark(self) -> None:
+        marked, plain = parse(lists.rows([
+            lists.Row("2026-11-13", "Titel", href("#a"), mark=votes.cast("yes")), lists.Row("2026-11-12", "Titel")])).all("li")
+        self.assertEqual(marked.text(), "13.11.2026 Titel Ja")
+        self.assertEqual((marked.classes, plain.classes), ({"vrow", "marked"}, {"vrow"}))
+        self.assertEqual(marked.one("div", class_="mark").text(), "Ja")
+
+    # Value: protects=each list of a page is counted by itself, with the way to it; fails_when=an empty list drops out of the line, or its
+    #   number cannot be found by the script; why_new=the Abgeordnete page counted three lists as one; seam=group_counts
+    def test_group_counts_name_every_list(self) -> None:
+        root = parse(lists.group_counts([
+            lists.GroupCount("Eins", 1234, data={"data-count-of": "a"}), lists.GroupCount("Zwei", 0, href("#zwei"))]))
+        self.assertEqual(root.text(), "Eins: 1.234 · Zwei: 0")
+        self.assertEqual([(link["href"], link.text()) for link in root.all("a")], [("#zwei", "Zwei: 0")])
+        self.assertEqual(root.one("b", data_count_of="a").text(), "1.234")
+        self.assertEqual(root.one(data_component="group-counts")["aria-live"], "polite")
 
     def test_result_count_is_announced(self) -> None:
         for count, text in ((0, "0 Abstimmungen"), (1, "1 Abstimmung"), (1234, "1.234 Abstimmungen")):
@@ -350,6 +407,14 @@ class TableTests(unittest.TestCase):
         self.assertTrue(all("num" in cell.classes for cell in table.all("td")))
         self.assertEqual(root.all(role="region"), [])
 
+    def test_a_column_a_phone_can_spare_moves_under_the_name_of_its_row(self) -> None:
+        columns = [tables.Column("Name"), tables.Column("Fraktion", spare=True), tables.Column("Reden", numeric=True)]
+        table = parse(tables.data_table("Liste", columns, [tables.TableRow(("Ada", "SPD", 3), {"data-party": "SPD"})])).one("table")
+        self.assertIn("spare", table.all("th", scope="col")[1].classes)
+        self.assertEqual([cell.text() for cell in table.all("td", class_="spare")], ["SPD"])
+        self.assertEqual([part.text() for part in table.one("th", scope="row").all(class_="spare-line")], ["SPD"])
+        self.assertEqual(table.one("tr", data_party="SPD").one("th").text(), "Ada SPD")
+
     def test_a_wide_table_scrolls_in_a_named_focusable_region(self) -> None:
         region = parse(tables.data_table("Reden", self.COLUMNS, [("SPD", 1)], wide=True)).one(role="region")
         self.assertEqual((region["aria-label"], region["tabindex"]), ("Reden", "0"))
@@ -362,6 +427,12 @@ class TableTests(unittest.TestCase):
 
 
 class ControlTests(unittest.TestCase):
+    def test_a_search_field_has_a_visible_name(self) -> None:
+        field = parse(controls.search_field("Nach Name suchen", "name", data={"data-mp-search": True})).one("label")
+        self.assertEqual(field.text(), "Nach Name suchen")
+        self.assertEqual((field.one("input")["type"], field.one("input")["name"]), ("search", "name"))
+        self.assertIn("data-mp-search", field.one("input").attributes)
+
     def test_button_states(self) -> None:
         plain = parse(controls.button("Alle")).one("button")
         self.assertEqual((plain["type"], plain.get("aria-pressed"), plain.get("disabled")), ("button", None, None))
@@ -393,7 +464,7 @@ def examples() -> dict[str, Html]:
     full, counts = [group("SPD", 2, 1, 1, 1), group("Gruppe BSW", 0, 0, 0, 0, printed=Counts(1, 0, 0, 0))], Counts(2, 1, 1, 1)
     return {
         "slip": provenance.slip(Part(PAGE, lists.prose(["x"]))), "reference slip": provenance.reference_slip(PAGE),
-        "origin": provenance.origin_line(PAGE), "source line": provenance.source_line(provenance.reference_slip(PAGE)),
+        "origin": provenance.origin_line(PAGE), "origin in two forms": provenance.origin_line(PAGE, PAGE), "source line": provenance.source_line(provenance.reference_slip(PAGE)),
         "beleg": provenance.beleg("x", provenance.reference_slip(PAGE)), "gap": MISSING,
         "gap with a way back": provenance.gap("x", "y", way_back=("z", href("?"))), "thin gap": provenance.gap("x", "y", thin=True),
         "strip": votes.strip(counts, direction="inverted"), "totals": votes.totals(counts), "key": votes.key("inverted"),
@@ -403,13 +474,16 @@ def examples() -> dict[str, Html]:
         "title": lists.official_title("x", clamp=False), "period": lists.period_heading("x"), "fraktion": lists.fraktion_name("SPD", large=True),
         "tally": lists.tally("SPD", 12, "Rede", "Reden", scale=10), "share": lists.share_line("x", 1, 2, "x"),
         "share of a Fraktion": lists.share_line("SPD", 1, 2, "x", fraktion=True), "outcome": lists.outcome_word("x"),
+        "group counts": lists.group_counts([lists.GroupCount("x", 1, href("#y"))]), "quiet group": lists.folded_group("x", lists.lead("y"), quiet=True),
         "tags": lists.tag_list("x", ["y"]), "result count": lists.result_count(1, "x", "y"), "facts": lists.fact_list([("x", "y")]),
         "prose": lists.prose(["x"]), "prose with a list": lists.prose(["x", lists.Bullets(["y"])]), "contents": lists.contents([("x", href("#y"))]),
+        "figures": lists.figures([("x", 1, href("#y"))]), "folded group": lists.folded_group("x", lists.lead("y")), "cast": votes.cast("yes"),
         "section": lists.section("x", ["y"], basis=[PAGE], anchor="z"), "lead": lists.lead("x"), "legal basis": provenance.legal_basis([PAGE, PAGE]), "table": tables.data_table("x", TableTests.COLUMNS, [("SPD", 1)]),
         "wide table": tables.data_table("x", TableTests.COLUMNS, [("SPD", 1)], wide=True),
         "button": controls.button("x"), "primary button": controls.button("x", primary=True),
         "button row": controls.button_row("x", [controls.button("y", pressed=True)]),
-        "select": controls.select_field("x", "y", [("", "z")]), "text field": controls.text_field("x", "y"),
+        "select": controls.select_field("x", "y", [("", "z")]), "text field": controls.text_field("x", "y"), "search field": controls.search_field("x", "y"),
+        "table with a spare column": tables.data_table("x", [tables.Column("a"), tables.Column("b", spare=True)], [("c", "d")]),
     }
 
 
@@ -501,7 +575,7 @@ class SpecimenPageTests(unittest.TestCase):
         self.assertIn("Ja (hier: gegen den Antrag)", text)
         self.assertIn("Nach den MdB-Stammdaten gezählt.", text)
         # The longest official title, in a list and in a table.
-        for place in (self.root.one(data_component="rows"), self.root.one(data_component="table-region")):
+        for place in (self.root.all(data_component="rows")[0], self.root.one(data_component="table-region")):
             self.assertIn(1114, [len(title.text()) for title in place.all(data_component="title")])
         self.assertTrue(self.root.all("button", disabled=""))
         self.assertTrue(self.root.all("button", aria_pressed="true"))
@@ -517,6 +591,8 @@ class WordingTests(unittest.TestCase):
     def test_no_printed_string_promises_today(self) -> None:
         """DESIGN.md "Aktuell never promises today"."""
         for path in sorted(RENDER.rglob("*.py")):
+            if path.relative_to(RENDER).as_posix() in _support.NOT_RESTYLED:
+                continue
             tree = ast.parse(path.read_text(encoding="utf-8"))
             docstrings = {
                 id(node.body[0].value) for node in ast.walk(tree)

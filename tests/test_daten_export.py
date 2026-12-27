@@ -280,12 +280,20 @@ class ExportDistributionDataTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def export(self, **overrides):
+    def export(self, *, excluded_sittings=None, **overrides):
+        """``excluded_sittings``: entries of the exclusion record the store is to hold for this export."""
+        if excluded_sittings is not None:
+            rows = b.exclusion_rows(excluded_sittings)
+            conn = pulse_store.connect(self.db_path)
+            try:
+                with conn:
+                    conn.execute("DELETE FROM coverage_exclusions")
+                    pulse_store.persist_coverage_exclusions(conn, rows)
+            finally:
+                conn.close()
         kwargs = dict(
             mp_lookup=self.lookup,
             readiness=READINESS,
-            catalog_count=2,
-            dossier_count=2,
             license_text="",
             commit="abc123",
         )
@@ -475,7 +483,7 @@ class ExportDistributionDataTests(unittest.TestCase):
     # Value: protects=a sitting listed twice, or listed and stored, is refused by its number; fails_when=the export ends in a
     #   primary-key error or publishes one of two contradicting rows; why_new=the record is hand-editable; seam=export
     def test_a_sitting_excluded_twice_or_also_stored_is_refused_by_name(self) -> None:
-        with self.assertRaisesRegex(RuntimeError, "coverage-exclusions.json lists sitting 18/20 twice"):
+        with self.assertRaisesRegex(b.CoverageExclusionsError, "coverage-exclusions.json lists sitting 18/20 twice"):
             self.export(excluded_sittings=[self.excluded("18/20", "2014-03-13"), self.excluded(" 18/20 ", "2014-03-13")])
         with self.assertRaisesRegex(RuntimeError, "coverage-exclusions.json lists sitting 20/100, which the store holds"):
             self.export(excluded_sittings=[self.excluded("20/100", "2024-05-15")])
@@ -774,7 +782,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             conn.execute("UPDATE protocols SET document_number = '21/101', date = '2025-05-22' WHERE id = '5802'")
             conn.execute("UPDATE votes SET protocol_id = CASE id WHEN 'v1' THEN '5801' ELSE '5802' END")
         b.run_facts_engine(self.db_path, self.FACTS_ENTRIES, self.facts_catalog())
-        manifest = self.export(tag="v-test", commit="abc123def456", catalog_count=100, dossier_count=2)
+        manifest = self.export(tag="v-test", commit="abc123def456")
         codebook_path = self.exports_dir / manifest["generation"] / "DATA.md"
         codebook = codebook_path.read_text()
         self.assertIn("Release v-test", codebook)
@@ -798,7 +806,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertEqual(observed[0]["date_from"], "2024-05-15")
         self.assertEqual(observed[1]["date_to"], "2025-05-22")
         self.assertIn("Erwerbsvollständigkeit je Wahlperiode: **unbekannt**", codebook)
-        self.assertIn("Katalog 100, Dossiers 2", codebook)
+        self.assertIn("Katalog unbekannt, Dossiers 2", codebook)
         self.assertIn("Bausteine: Namentliche Abstimmungen erfasst; abgeordnetenwatch-Profile nicht erfasst; MdB-Kader erfasst.", codebook)
         self.assertNotIn("{'", codebook)
         self.assertIn("Aliasauflösung: `canonical_id` verweist auf `persons.id`", codebook)
@@ -1117,7 +1125,7 @@ class ExportDistributionDataTests(unittest.TestCase):
                 self.assertEqual({path.relative_to(self.exports_dir): path.read_bytes() for path in self.exports_dir.rglob("*") if path.is_file()}, before)
                 self.assertEqual(list(b.export_work_dir(self.exports_dir).iterdir()), [])
 
-    # Value: protects=a sitting whose protocol number names no Wahlperiode is counted under unbekannt, listed after the numbered WPs (numeric order), and no record is lost or double counted; fails_when=_protocol_wahlperiode stops catching FactsError, the sort turns textual, or unknown rows drop out; why_new=the fixture has only WP 20/21 and the empty store has no rows; seam=none; no_claim=wording of the cells
+    # Value: protects=a sitting whose protocol number names no Wahlperiode is counted under unbekannt, listed after the numbered WPs (numeric order), and no record is lost or double counted; fails_when=protocol_wahlperiode returns no "unbekannt", the sort turns textual, or unknown rows drop out; why_new=the fixture has only WP 20/21 and the empty store has no rows; seam=none; no_claim=wording of the cells
     def test_snapshot_coverage_lists_unknown_wahlperiode_last_and_loses_no_record(self) -> None:
         now = "2024-06-01T00:00:00+00:00"
         with sqlite3.connect(self.db_path) as conn:
@@ -1674,7 +1682,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         # Gate step 4: the page says why the sitting is missing, not just that it is.
         self.assertIn("1 nicht erfasst (ausgeschlossen): 18/84 (Fehler der Quelle, der die ganze Sitzung betrifft: "
                       "Die Datei enthält eine andere Sitzung.)", html)
-        self.assertNotIn("ausgeschlossen", b.render_daten_datenstand(self.export(force=True)))
+        self.assertNotIn("ausgeschlossen", b.render_daten_datenstand(self.export(excluded_sittings=[])))
 
     # Value (A3): protects=the Daten page states the v1 scope beside the measured
     # range, so a reader can tell a gap inside the scope from history outside it;
@@ -1751,7 +1759,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         manifest = b.export_distribution_data(
             no_votes_db, self.tmp / "no-votes-exports",
             mp_lookup=lookup,
-            readiness=readiness, catalog_count=1, dossier_count=1,
+            readiness=readiness, 
         )
         r3 = next(r for r in manifest["recipes"] if r["id"] == "r3-abweichler")
         r4 = next(r for r in manifest["recipes"] if r["id"] == "r4-knappste-abstimmungen")
@@ -1851,7 +1859,7 @@ class ExportDistributionDataTests(unittest.TestCase):
     def test_every_csv_named_and_headered(self) -> None:
         manifest = self.export()
         csv_files = [f["name"] for f in manifest["files"] if f["name"].endswith(".csv.gz")]
-        self.assertEqual(len(csv_files), 39)
+        self.assertEqual(len(csv_files), 42)
         for name in (
             "agenda_item_politikfelder-local.csv.gz", "vote_politikfelder-local.csv.gz",
             "vote_proceedings-local.csv.gz", "vote_passages-local.csv.gz",
@@ -1859,6 +1867,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             "withheld_units-local.csv.gz", "withheld_turns-local.csv.gz", "withheld_contributions-local.csv.gz",
             "vote_link_reviews-local.csv.gz", "sitting_coverage-local.csv.gz", "person_overview-local.csv.gz", "speech_overview-local.csv.gz",
             "vote_member_overview-local.csv.gz",
+            "sittings-local.csv.gz", "sitting_catalog_stand-local.csv.gz", "coverage_exclusions-local.csv.gz",
         ):
             with self.subTest(name=name):
                 self.assertIn(name, csv_files)
@@ -1902,7 +1911,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 44)
+        self.assertEqual(manifest["export_format"], 45)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
@@ -2082,7 +2091,7 @@ class ExportDistributionDataTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "distribution copy"):
                     b.export_distribution_data(
                         copy, self.tmp / "exports-of-copy", mp_lookup={}, readiness=READINESS,
-                        catalog_count=2, dossier_count=2, license_text="", commit="abc123",
+                        license_text="", commit="abc123",
                     )
                 copy.unlink()
 
@@ -2383,15 +2392,13 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("database is locked", str(ctx.exception))
         self.assertEqual([p.name for p in self.exports_dir.glob("g-*")], [])
 
-    # Value: protects=every manifest input the page renders from re-exports when it changes (tag, licence, catalog and dossier counts, each readiness state) and the same inputs reuse the generation; fails_when=one of them is dropped from _inputs_hash, so a stale manifest keeps the old tag in its file names or the old counts on the page; why_new=A.2 test follow-ups: only source, recipes, format, schema/key version and issues URL were pinned; seam=none
+    # Value: protects=every manifest input the page renders from re-exports when it changes (tag, licence, each readiness state; the catalogue and dossier counts and the exclusions are in the store, whose hash is one) and the same inputs reuse the generation; fails_when=one of them is dropped from _inputs_hash, so a stale manifest keeps the old tag in its file names or the old counts on the page; why_new=A.2 test follow-ups: only source, recipes, format, schema/key version and issues URL were pinned; seam=none
     def test_skip_rule_reexports_when_any_rendered_input_changes(self) -> None:
         first = self.export()
         self.assertEqual(self.export()["generation"], first["generation"])
         changes = {
             "tag": {"tag": "v1", "commit": "abc123def456"},
             "license": {"license_text": "CC BY 4.0"},
-            "catalog_count": {"catalog_count": 3},
-            "dossier_count": {"dossier_count": 3},
             **{f"readiness {feature}": {"readiness": {**READINESS, feature: "partial"}} for feature in READINESS},
         }
         for label, override in changes.items():
@@ -2482,13 +2489,14 @@ class ExportDistributionDataTests(unittest.TestCase):
             "agenda_item_politikfelder": ["agenda_item_id", "politikfeld"],
             "agenda_item_positions": ["agenda_item_id", "proceeding_position_id"],
             "agenda_item_votes": ["agenda_item_id", "vote_id"],
-            "agenda_items": ["id"], "contributions": ["id"], "datenstand": ["tag"], "documents": ["id"],
+            "agenda_items": ["id"], "contributions": ["id"], "coverage_exclusions": ["document_number"], "datenstand": ["tag"], "documents": ["id"],
             "mdb_stammdaten_stand": ["sha256"], "mdb_zugehoerigkeiten": ["mdb_id", "wahlperiode", "valid_from"],
             "mp_canonical": ["mp_id"], "mps": ["id"], "parties": ["id"],
             "party_seats": ["party_id", "wahlperiode", "valid_from"], "person_aliases": ["id"],
             "person_bindings": ["id"], "person_overview": ["person_id"], "person_records": ["id"], "persons": ["id"],
             "proceeding_positions": ["id"], "proceedings": ["id"], "protocols": ["id"],
-            "schema_migrations": ["version"], "sitting_coverage": ["document_number"], "speech_overview": ["speech_id"], "speech_rule_inputs": ["protocol_id"], "speeches": ["id"],
+            "schema_migrations": ["version"], "sitting_catalog_stand": ["fetched_at"], "sitting_coverage": ["document_number"],
+            "sittings": ["id"], "speech_overview": ["speech_id"], "speech_rule_inputs": ["protocol_id"], "speeches": ["id"],
             "unprinted_contributions": ["id"],
             "vote_documents": ["vote_id", "document_id"], "vote_fractions": ["vote_id", "party_id"],
             "vote_link_reviews": ["vote_id", "protocol", "top_id", "top_occurrence"],
@@ -2907,7 +2915,8 @@ class AccentedNameTests(unittest.TestCase):
                 party = pulse_store.upsert_party(conn, "SPD", now)
                 conn.execute(
                     """INSERT INTO protocols(id, document_number, date, title, xml_header_json, created_at, updated_at)
-                       VALUES ('p1', '21/1', '2025-06-01', 't', '{}', ?, ?)""", (now, now))
+                       VALUES ('p1', ?, '2025-06-01', 't', '{}', ?, ?)""",
+                    ("21/1", now, now))  # pregate-literal: SCHEMA_VERSION=21 the Wahlperiode of 21/1, not the schema
                 conn.execute(
                     """INSERT INTO agenda_items(id, protocol_id, item_index, top_id, heading, created_at, updated_at)
                        VALUES ('ai1', 'p1', 1, 'T1', 'TOP', ?, ?)""", (now, now))
@@ -2964,7 +2973,7 @@ class AccentedNameTests(unittest.TestCase):
         exports = self.tmp / "exports"
         manifest = b.export_distribution_data(
             self.db_path, exports, mp_lookup=lookup, readiness={**READINESS, "votes": "unavailable"},
-            catalog_count=1, dossier_count=1, license_text="", commit="abc123")
+            license_text="", commit="abc123")
         raw = self.tmp / "unpacked.sqlite"
         with gzip.open(exports / manifest["generation"] / manifest["files"][0]["name"], "rb") as src, raw.open("wb") as dst:
             dst.write(src.read())

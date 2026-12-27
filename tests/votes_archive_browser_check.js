@@ -36,7 +36,7 @@
   const ground = getComputedStyle(document.body).backgroundColor;
   if (options.ground) assert(ground === options.ground, `the ground is ${ground}, not ${options.ground}`);
   // A control, a row's title and a link alone on its line are 44px targets; the Drucksachen stand in a sentence.
-  const small = [...document.querySelectorAll('button, .vrow-title, nav a')].filter((item) => item.getClientRects().length && item.getBoundingClientRect().height < 43.95);
+  const small = [...document.querySelectorAll('button, .vrow-title a, nav a')].filter((item) => item.getClientRects().length && item.getBoundingClientRect().height < 43.95);
   assert(!small.length, `targets under 44px: ${small.map((item) => item.textContent).join(', ')}`);
 
   // The fact after a wrapped list of Drucksachen goes on in the list's last line, not on a line of its own.
@@ -45,6 +45,26 @@
   const last = documents.at(-1).getBoundingClientRect(), start = next.getClientRects()[0];
   if (last.right + 40 < next.parentElement.getBoundingClientRect().right) {
     assert(start.top < last.bottom, `the fact after the Drucksachen starts ${Math.round(start.top - last.bottom)}px below them`);
+  }
+
+  const controls = spd.closest('.filters'), source = [...document.querySelectorAll('main p')].find((item) => item.textContent.includes('DIP-Sachgebiet'));
+  if (options.noscript) {
+    expectRows([true, true, true, true], 'without JavaScript');
+    assert(!controls.checkVisibility(), 'the filters show without JavaScript');
+    assert(source?.checkVisibility(), 'the note on where a Politikfeld comes from is gone without JavaScript');
+    assert([...document.querySelectorAll('noscript p')].some((item) => item.checkVisibility()), 'nothing says that the filters need JavaScript');
+    return { rows: rows.length, noscript: true };
+  }
+  if (options.print) {
+    const chosen = document.querySelector('.chosen');
+    assert(!controls.checkVisibility(), 'the filters are printed');
+    assert(source?.checkVisibility(), 'the note on where a Politikfeld comes from is not printed');
+    assert(!chosen.checkVisibility(), 'a choice is printed where nothing is chosen');
+    spd.click(); verkehr.click();
+    expectRows([true, false, true, false], 'print');
+    const line = chosen.textContent;
+    assert(chosen.checkVisibility() && line.startsWith('Nach Politikfeld: Verkehr · Nach Fraktion (Ja-Mehrheit): SPD. ') && line.includes('Nein-Mehrheit'), `print: the choice reads "${line}"`);
+    return { rows: 2, printed: line.length };
   }
 
   if (options.preload) {

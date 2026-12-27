@@ -16,6 +16,7 @@ import _support  # noqa: F401
 import derive
 import persist_store as pulse_store
 import render_html as html
+from render.pages import dossier as dossier_page
 import validate_dip_protocol as dip
 
 
@@ -342,7 +343,7 @@ class RenderTests(unittest.TestCase):
         stats = html.item_stats(item, protocol)
         self.assertEqual(stats["parties"], ["SPD", "Gruppe Die Linke"])
         self.assertEqual(dict(stats["party_counts"]), {"SPD": 1, "Gruppe Die Linke": 1})
-        markup = html.render_speakers(item, stats)
+        markup = dossier_page.render_speakers(item, stats)
         self.assertIn("Svenja Schulze", markup)
         self.assertNotIn("SvenjaSvenja", markup)
         self.assertIn("Gruppe Die Linke", markup)

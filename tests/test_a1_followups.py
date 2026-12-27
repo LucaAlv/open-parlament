@@ -12,9 +12,10 @@ import _facts_fixture
 import build_site as build
 import facts
 import persist_store as store
-import render_html as html
 import speech_kinds as sk
 import validate_dip_protocol as dip
+from render.pages import abgeordnete
+from render.pages import dossier as dossier_page
 from stable_ids import agenda_keys, contribution_occurrence_id
 from withheld_assert import assert_withheld
 
@@ -584,7 +585,7 @@ class ContributionTests(unittest.TestCase):
             self.assertEqual(conn.execute('PRAGMA foreign_key_check').fetchall(), [])
             people, lookup = build.collect_abgeordnete(conn)
             self.assertTrue(any(p['has_page'] for p in people))
-            rendered = html.render_html(r, mp_lookup=lookup)
+            rendered = dossier_page.page(r, mp_lookup=lookup)
             self.assertIn('Beiträge ohne gesicherte TOP-Zuordnung', rendered)
             self.assertIn('Nahezu täglich', rendered)
             self.assertIn('../abgeordnete/', rendered)
@@ -622,7 +623,7 @@ class ReplayAndGuardTests(unittest.TestCase):
             conn = store.connect(path)
             store.persist_report(conn, r)
             self.assertEqual(sk.VERSION, 24)
-            self.assertEqual(store.SCHEMA_VERSION, 21)
+            self.assertEqual(store.SCHEMA_VERSION, 22)
             store.require_current_speech_rules(conn)
             for version in [None, 4]:
                 conn.execute('UPDATE speech_rule_inputs SET version=?', (version,)); conn.commit()
@@ -637,15 +638,15 @@ class ReplayAndGuardTests(unittest.TestCase):
     # Value: protects=a Kind reads in lower case inside the TOP's summary line and capitalised where it opens a field; fails_when=the
     #   line prints "1 Mündliche Erklärung" (TODOS item 10); why_new=label fix; seam=none
     def test_a_kind_reads_in_lower_case_inside_a_sentence(self):
-        line = html.render_top_contributions({'xml_contributions': [{'kind': 'erklaerung'}, {'kind': 'zu_protokoll'}, {'kind': 'zu_protokoll'}]})
+        line = dossier_page.render_top_contributions({'xml_contributions': [{'kind': 'erklaerung'}, {'kind': 'zu_protokoll'}, {'kind': 'zu_protokoll'}]})
         self.assertIn(': 1 mündliche Erklärung, 2 zu Protokoll gegebene Beiträge.', line)
-        panel = build.render_contributions_panel({'contribution_counts': {'erklaerung': 2, 'zu_protokoll': 1}})
-        self.assertIn('<span>Mündliche Erklärungen</span>', panel)
-        self.assertIn('<span>Zu Protokoll gegebene Beiträge</span>', panel)
+        panel = abgeordnete.contributions_section({'contribution_counts': {'erklaerung': 2, 'zu_protokoll': 1}})
+        self.assertIn('<dt>Mündliche Erklärungen</dt>', panel)
+        self.assertIn('<dt>Zu Protokoll gegebene Beiträge</dt>', panel)
 
     def test_bad_kind_and_fetch_inputs_fail_with_context(self):
         with self.assertRaisesRegex(ValueError, 'Unknown contribution kind'):
-            html.render_top_contributions({'xml_contributions': [{'kind': 'bad'}]})
+            dossier_page.render_top_contributions({'xml_contributions': [{'kind': 'bad'}]})
         with tempfile.TemporaryDirectory() as tmp, patch.object(dip, 'fetch_text') as fetch:
             entries = [{'report': {'protocol': {'dokumentnummer': '21/6', 'xml_url': 'file:///etc/passwd'}}}, {'report': {'protocol': {}}}]
             self.assertEqual(build.fetch_missing_xml(Path(tmp), entries, pause=0), (0, 2))
@@ -797,7 +798,7 @@ class AcceptanceFailuresTests(unittest.TestCase):
             people, _lookup = build.collect_abgeordnete(conn)
             conn.close()
             self.assertTrue(people[0]['contribution_links'])
-            panel = build.render_contributions_panel(people[0])
+            panel = abgeordnete.contributions_section(people[0])
             self.assertIn('plenarprotokoll-18-100.html#contribution-v1-',panel)
 
     # Value: protects=a Beitrag link on an Abgeordnete page lands on its card on the Dossier page: every stored
@@ -822,10 +823,10 @@ class AcceptanceFailuresTests(unittest.TestCase):
             people, _lookup = build.collect_abgeordnete(conn)
             conn.close()
         self.assertTrue([i for i,rede in rows if rede] and [i for i,rede in rows if not rede])
-        page = html.render_html(r)
+        page = dossier_page.page(r)
         cards = set(re.findall(r'<details class="speech-card" id="([^"]+)"',page))
         self.assertEqual({i for i,_rede in rows}-cards,set())
         links = [link for mp in people
-                 for link in re.findall(r'plenarprotokoll-21-6\.html#([^"]+)"',build.render_contributions_panel(mp))]
+                 for link in re.findall(r'plenarprotokoll-21-6\.html#([^"]+)"',abgeordnete.contributions_section(mp))]
         self.assertTrue(links)
         self.assertEqual(set(links)-cards,set())

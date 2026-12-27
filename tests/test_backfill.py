@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import io
+import itertools
 import json
 import sqlite3
 import sys
@@ -32,6 +33,12 @@ import speech_kinds
 from test_facts import StoreCase, week_specs
 
 STAMP = "2026-09-28T10:00:00Z"
+
+
+def dip_lists(catalog: list[dict]):
+    """DIP's whole list, whatever an earlier run cached: no test asks DIP."""
+    return mock.patch.object(build, "fetch_catalog", side_effect=lambda *_args: (copy.deepcopy(catalog), STAMP))
+
 #: What every --exclude-document-number run must say about why (gate step 4).
 EXCLUSION_FLAGS = ("--exclusion-reason", "source_defect", "--exclusion-detail", "test fixture")
 
@@ -120,6 +127,8 @@ class RetainedScopeTests(unittest.TestCase):
             self.rebuild_options = kwargs
             return real_rebuild(*args, **kwargs)
 
+        # Every run asks for the whole list: the one a run before it cached would be merged with a fresh Wahlperiode.
+        (self.output_dir / "data" / build.facts.CATALOG_FILENAME).unlink(missing_ok=True)
         argv = ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(self.output_dir), *extra]
         with (
             mock.patch.object(sys, "argv", argv),
@@ -457,7 +466,7 @@ class RefusedSourceTests(unittest.TestCase):
                 "--document-number", "21/1", "--document-number", "21/4"]
         with (
             mock.patch.object(sys, "argv", argv),
-            mock.patch.object(build, "fetch_protocols", return_value=copy.deepcopy(self.catalog)) as self.fetch,
+            dip_lists(self.catalog) as self.fetch,
             mock.patch.object(build.dip, "build_report", side_effect=build_report),
             mock.patch.object(build, "refresh_vorgang_cache", return_value={}),  # never reach DIP from a test
             mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
@@ -726,7 +735,7 @@ class BackfillSelectionTests(unittest.TestCase):
                 *EXCLUSION_FLAGS * ("--exclude-document-number" in extra)]
         with (
             mock.patch.object(sys, "argv", argv),
-            mock.patch.object(build, "fetch_protocols", return_value=catalog),
+            dip_lists(catalog),
             mock.patch.object(build, "refresh_vorgang_cache", return_value={}),  # never reach DIP from a test
             mock.patch.object(build, "build_dossiers_with_progress", return_value=[]) as build_dossiers,
             mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
@@ -900,7 +909,7 @@ class BackfillSelectionTests(unittest.TestCase):
                         *EXCLUSION_FLAGS * ("--exclude-document-number" in extra)]
                 with (
                     mock.patch.object(sys, "argv", argv),
-                    mock.patch.object(build, "fetch_protocols", side_effect=lambda *_a: copy.deepcopy(catalog)),
+                    dip_lists(catalog),
                     mock.patch.object(build, "write_report_and_page", side_effect=fake_write),
                     mock.patch.object(build, "refresh_vorgang_cache"),
                     mock.patch.object(build, "rebuild_database_from_entries") as rebuild,
@@ -921,7 +930,7 @@ class BackfillSelectionTests(unittest.TestCase):
                 persisted = sorted(
                     entry["report"]["protocol"]["dokumentnummer"] for entry in rebuild.call_args.args[1]
                 ) if rebuild.called else None
-                excluded_for_rebuild[:] = sorted(rebuild.call_args.kwargs["excluded_document_numbers"]) if rebuild.called else []
+                excluded_for_rebuild[:] = sorted(entry["document_number"] for entry in rebuild.call_args.kwargs["exclusions"]) if rebuild.called else []
                 return code, persisted, stderr.getvalue()
 
             # The rebuild is told which sittings are listed, so a listed sitting that is
@@ -969,10 +978,11 @@ class BackfillSelectionTests(unittest.TestCase):
             self.assertEqual([e["document_number"] for e in json.loads(record.read_text(encoding="utf-8"))["exclusions"]],
                              ["21/3"], stderr)
 
-    def run_exclusion_main(self, output_dir: Path, catalog: list[dict], *extra: str, rebuild_effect=None, rendered=None):
+    def run_exclusion_main(self, output_dir: Path, catalog: list[dict], *extra: str, rebuild_effect=None, pipeline_effect=None, rendered=None, during_rebuild=None, during_fetch=None):
         """main() with the store rebuild mocked; returns the exit code, stderr and what the
         rebuild saw of the record at the moment it ran (None when the record did not exist).
-        ``rendered``, when given, collects what the record held each time render_site ran."""
+        ``rendered``, when given, collects what the record held each time render_site ran.
+        ``during_rebuild`` and ``during_fetch``, when given, are the text someone saves as the record meanwhile."""
         record = output_dir / "data" / "coverage-exclusions.json"
         seen: list[object] = []
 
@@ -982,22 +992,29 @@ class BackfillSelectionTests(unittest.TestCase):
             return output_dir / "index.html"
 
         def rebuild(*_args, **_kwargs):
-            seen.append(json.loads(record.read_text(encoding="utf-8")) if record.exists() else None)
+            if during_fetch is None:
+                seen.append(json.loads(record.read_text(encoding="utf-8")) if record.exists() else None)
             if rebuild_effect is not None:
                 raise rebuild_effect
+            if during_rebuild is not None:
+                record.write_text(during_rebuild, encoding="utf-8")
             return SimpleNamespace(facts_report=None)
+
+        def fetch(*_args, **_kwargs):
+            if during_fetch is not None:
+                record.write_text(during_fetch, encoding="utf-8")
 
         argv = ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(output_dir),
                 "--backfill-incomplete", "--sleep", "0", *extra,
                 *EXCLUSION_FLAGS * ("--exclude-document-number" in extra)]
         with (
             mock.patch.object(sys, "argv", argv),
-            mock.patch.object(build, "fetch_protocols", side_effect=lambda *_a: copy.deepcopy(catalog)),
+            dip_lists(catalog),
             mock.patch.object(build, "write_report_and_page", side_effect=lambda protocol, **_kw: {
                 "report": report_for(int(protocol["dokumentnummer"].split("/")[1]), acquisition=COMPLETE_VOTES)}),
-            mock.patch.object(build, "refresh_vorgang_cache"),
+            mock.patch.object(build, "refresh_vorgang_cache", side_effect=fetch),
             mock.patch.object(build, "rebuild_database_from_entries", side_effect=rebuild) as rebuild_mock,
-            mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
+            mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None), side_effect=pipeline_effect),
             mock.patch.object(build, "render_site", side_effect=render),
             mock.patch.object(build, "collect_abgeordnete", return_value=([], {})),
             mock.patch.object(build.facts, "open_readonly"),
@@ -1021,11 +1038,11 @@ class BackfillSelectionTests(unittest.TestCase):
     # Value (TODOS "A3 /gstack-ship review", exclusion record (f)): protects=the record lists
     # only what the store holds: it is written after the staged rebuild, so a run whose rebuild
     # fails leaves it as it was (and a plain --offline render never meets an excluded sitting
-    # the store still holds); fails_when=update_coverage_exclusions runs before the rebuild
+    # the store still holds); fails_when=write_coverage_exclusions runs before the rebuild
     # again, in the --exclude or the --include direction; seam=main (argv), rebuild mocked.
     # Extended by /gstack-ship test coverage audit.
     # Value: protects=overview.html of the run that excludes or takes back a sitting lists the record as that run leaves it;
-    # fails_when=render_site moves above update_coverage_exclusions, so the list lags one build; why_new=render_site is
+    # fails_when=render_site moves above write_coverage_exclusions, so the list lags one build; why_new=render_site is
     # mocked here and its own test cannot see main's order; seam=none; no_claim=the rendered list (render_site mocked)
     def test_the_exclusion_record_is_written_after_the_store_rebuild(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1059,6 +1076,65 @@ class BackfillSelectionTests(unittest.TestCase):
             self.assertEqual(seen, [before])  # still listed while the rebuild ran
             self.assertEqual(rendered, [{"exclusions": []}])  # gone when the site rendered
             self.assertEqual(json.loads(record.read_text(encoding="utf-8")), {"exclusions": []})
+
+    # Value: protects=DIP's cached list changes with the store and only then: a later offline run judges by the list the store
+    #   was built with; fails_when=the file waits for render_site, so a failed export leaves it older than the store and a
+    #   repersist puts the old list back; why_new=Codex review of 7b809e51; seam=main (argv), rebuild mocked
+    def test_the_cached_list_is_written_with_the_store(self) -> None:
+        for step, effects, listed in (("export", {"pipeline_effect": build.PIPELINE_ERRORS[0]("disk full")}, ["21/2", "21/1"]),
+                                      ("rebuild", {"rebuild_effect": build.DatabaseRebuildError("roster outage")}, None)):
+            with self.subTest(step), tempfile.TemporaryDirectory() as tmp:
+                output_dir, catalog = self.exclusion_site(tmp)
+                code, stderr, _, _ = self.run_exclusion_main(output_dir, catalog, **effects)
+                self.assertEqual(code, 1, stderr)
+                path = output_dir / "data" / build.facts.CATALOG_FILENAME
+                held = [p["dokumentnummer"] for p in json.loads(path.read_text(encoding="utf-8"))["protocols"]] if path.exists() else None
+                self.assertEqual(held, listed)
+
+    # Value: protects=an edit of the exclusion record saved while a run fetches or rebuilds is kept, beside what the run itself
+    # changed, and the run says that the store lacks it; fails_when=the run writes over the edit the record it planned, takes
+    # the edit for a sitting the store now holds, or stops because it finds an entry gone; seam=main (argv), rebuild mocked.
+    def test_an_edit_of_the_exclusion_record_during_the_run_is_kept(self) -> None:
+        def entry(number: str, detail: str = "test fixture") -> dict:
+            return {"document_number": number, "date": "2026-06-01", "reason": "source_defect", "reason_detail": detail, "recorded_at": STAMP}
+
+        cases = {
+            "an entry added": ([entry("21/7")], [entry("21/7"), entry("21/9")], [("21/2", None), ("21/7", "test fixture"), ("21/9", "test fixture")]),
+            "an entry removed": ([entry("21/7")], [], [("21/2", None)]),
+            "a reason changed": ([entry("21/7")], [entry("21/7", "by hand")], [("21/2", None), ("21/7", "by hand")]),
+            "a stored sitting added": ([entry("21/7")], [entry("21/7"), entry("21/1")], [("21/1", "test fixture"), ("21/2", None), ("21/7", "test fixture")]),
+        }
+        for (name, (before, edited, kept)), when in itertools.product(cases.items(), ("during_fetch", "during_rebuild")):
+            with self.subTest(name, when=when), tempfile.TemporaryDirectory() as tmp:
+                output_dir, catalog = self.exclusion_site(tmp)
+                record = output_dir / "data" / "coverage-exclusions.json"
+                record.write_text(json.dumps({"exclusions": before}), encoding="utf-8")
+                code, stderr, _, _ = self.run_exclusion_main(
+                    output_dir, catalog, "--exclude-document-number", "21/2", **{when: json.dumps({"exclusions": edited})})
+                self.assertEqual(code, 0, stderr)
+                held = {e["document_number"]: e["reason_detail"] for e in json.loads(record.read_text(encoding="utf-8"))["exclusions"]}
+                self.assertEqual(set(held), {number for number, _ in kept})
+                self.assertEqual([held[number] for number, detail in kept if detail], [detail for _, detail in kept if detail])
+                self.assertRegex(stderr, r"warning: coverage-exclusions\.json was changed .*21/[179].*--offline --repersist")
+
+    # Value: protects=a record saved half-typed during a run is left as it is, and the run names what to put right in it and still
+    # writes its reports and pages; fails_when=the run ends in a traceback, or its advice brings the sitting it left out back
+    # into the store, because it does not say that the entry is missing; seam=main (argv), rebuild mocked.
+    def test_a_record_broken_during_the_run_is_left_and_named(self) -> None:
+        held = {"document_number": "21/7", "date": "2026-06-01", "reason": "source_defect", "reason_detail": "test fixture", "recorded_at": STAMP}
+        for when, (flag, number, advice) in itertools.product(("during_fetch", "during_rebuild"), (
+            ("--exclude-document-number", "21/2", r'add \{"document_number": "21/2", .*"reason": "source_defect", "reason_detail": .*\}, then run'),
+            ("--include-document-number", "21/7", r"take 21/7 out, then run"),
+        )):
+            with self.subTest(flag, when=when), tempfile.TemporaryDirectory() as tmp:
+                output_dir, catalog = self.exclusion_site(tmp)
+                record = output_dir / "data" / "coverage-exclusions.json"
+                record.write_text(json.dumps({"exclusions": [held]}), encoding="utf-8")
+                catalog.append(catalog_protocol("21/7", "pp-7", "2026-06-01"))
+                code, stderr, _, _ = self.run_exclusion_main(output_dir, catalog, flag, number, **{when: '{"exclusions": ['})
+                self.assertEqual(code, 0, stderr)
+                self.assertEqual(record.read_text(encoding="utf-8"), '{"exclusions": [')
+                self.assertRegex(stderr, r"warning: .*coverage-exclusions\.json cannot be read.*" + advice + " --offline --repersist")
 
     # Value (gate-edges ship review, CRITICAL): protects=an online run judges a second cached
     # report of a sitting by its own exclusion list, not the record on disk: a sitting the run

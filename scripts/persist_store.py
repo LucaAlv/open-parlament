@@ -40,7 +40,7 @@ from stable_ids import (
 )
 
 
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
 UPGRADE_INSTRUCTION = "Run python3 scripts/build_site.py --offline --repersist --output-dir <site-dir> to upgrade the build store."
 
 def require_current_schema(conn):
@@ -124,6 +124,10 @@ def require_current_schema(conn):
     if turns and "would_be" not in turns:
         # Schema 19: no reading of a nested turn, so erste-reden missed a whole
         # Rede nested in a withheld unit (18/2 Korte); the cached reports are read again.
+        raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
+    if protocols and not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sittings'").fetchone():
+        # Schema 21: initialize() would add the catalogue and the exclusion record
+        # empty, and the site would say that no sitting was left out.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
     documents = {row[1] for row in conn.execute("PRAGMA table_info(documents)")}
     if documents and "herausgeber" not in documents:
@@ -739,6 +743,31 @@ def initialize(conn: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS mdb_stammdaten_stand (
           sha256 TEXT PRIMARY KEY NOT NULL,
           stand TEXT NOT NULL
+        );
+
+        -- Every Plenarprotokoll DIP lists, with or without a Dossier (A4 slice 2).
+        -- id is DIP's id, the key of protocols too. An entry whose number or date
+        -- names no sitting stays as DIP gives it. Empty without a whole list.
+        CREATE TABLE IF NOT EXISTS sittings (
+          id TEXT PRIMARY KEY NOT NULL,
+          document_number TEXT,
+          date TEXT,
+          title TEXT,
+          pdf_url TEXT
+        );
+
+        -- When DIP's whole list was fetched. One row, none when the build had no
+        -- whole list, so an empty sittings is never read as "DIP lists nothing".
+        CREATE TABLE IF NOT EXISTS sitting_catalog_stand (
+          fetched_at TEXT PRIMARY KEY NOT NULL
+        );
+
+        -- The sittings kept out whole (ADR 0005, data/coverage-exclusions.json).
+        CREATE TABLE IF NOT EXISTS coverage_exclusions (
+          document_number TEXT PRIMARY KEY NOT NULL,
+          date TEXT,
+          reason TEXT NOT NULL,
+          reason_detail TEXT NOT NULL
         );
 
         CREATE INDEX IF NOT EXISTS idx_agenda_items_protocol ON agenda_items(protocol_id);
@@ -1913,6 +1942,30 @@ def persist_seat_counts(
         "INSERT INTO party_seats(party_id, wahlperiode, valid_from, valid_until, seats) VALUES (?, ?, ?, ?, ?)",
         [(party_id(row["party"]), row["wahlperiode"], row["valid_from"], row["valid_until"], row["seats"]) for row in seats],
     )
+
+
+def persist_sitting_catalog(conn: sqlite3.Connection, records: Iterable[Mapping[str, Any]], fetched_at: str | None) -> None:
+    """Fill ``sittings`` with DIP's whole list of Plenarprotokolle, as its
+    records give them, and ``sitting_catalog_stand`` with the time of the fetch.
+    DIP may repeat a record from one page of its list to the next; it is stored once."""
+    if not clean(fetched_at):
+        raise ValueError("DIP's list of Plenarprotokolle carries no fetch time")
+    rows: dict[str | None, tuple[str | None, ...]] = {}
+    for record in records:
+        if not clean(record.get("id")):
+            raise ValueError(f"DIP's list holds a Plenarprotokoll without an id ({record.get('dokumentnummer')!r})")
+        rows[clean(record.get("id"))] = (
+            clean(record.get("id")), clean(record.get("dokumentnummer")), clean(record.get("datum")),
+            clean(record.get("titel")), clean((record.get("fundstelle") or {}).get("pdf_url")))
+    conn.executemany("INSERT INTO sittings(id, document_number, date, title, pdf_url) VALUES (?, ?, ?, ?, ?)", rows.values())
+    conn.execute("INSERT INTO sitting_catalog_stand(fetched_at) VALUES (?)", (clean(fetched_at),))
+
+
+def persist_coverage_exclusions(conn: sqlite3.Connection, rows: Iterable[Mapping[str, Any]]) -> None:
+    """Fill ``coverage_exclusions`` with the rows of ``build_site.exclusion_rows``."""
+    conn.executemany(
+        "INSERT INTO coverage_exclusions(document_number, date, reason, reason_detail) "
+        "VALUES (:document_number, :date, :reason, :reason_detail)", rows)
 
 
 def _total_count(value: Any) -> int | None:

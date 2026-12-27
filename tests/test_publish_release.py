@@ -186,7 +186,7 @@ class ReleaseTestCase(unittest.TestCase):
         with mock.patch.object(b.build_revision, "authored_inputs_problem", return_value=None), \
                 mock.patch.object(b, "REPO_ROOT", cls.repo):
             cls.manifest = b.export_distribution_data(
-                db_path, cls.exports, mp_lookup=lookup, readiness=READINESS, catalog_count=2, dossier_count=2, tag=VERSION, commit=cls.head[:12], license_text=b.default_license_text()
+                db_path, cls.exports, mp_lookup=lookup, readiness=READINESS, tag=VERSION, commit=cls.head[:12], license_text=b.default_license_text()
             )
         (protocols,) = [entry["name"] for entry in cls.manifest["files"] if entry["name"].startswith("protocols-")]
         cls.stored = sorted((row["document_number"], row["date"]) for row in publish._csv_rows(cls.exports / cls.manifest["generation"] / protocols))

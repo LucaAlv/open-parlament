@@ -53,7 +53,7 @@ import statistics
 import sys
 import textwrap
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, MutableMapping, NamedTuple, Sequence
@@ -64,9 +64,10 @@ import protocol_cut
 import speech_kinds
 import sqlite_open
 import validate_dip_protocol
-from stable_ids import SYNTHETIC_REDE_ID_SEPARATOR, document_sort_key, protocol_key, stable_key
+from stable_ids import SYNTHETIC_REDE_ID_SEPARATOR, document_sort_key, parse_wahlperiode, protocol_key, stable_key
 from persist_store import require_current_schema, require_current_speech_rules
-from render_html import agenda_topic, format_int, iso_week_key, speaker_party
+from render_html import agenda_topic, format_int, speaker_party
+from weekly import iso_week_key
 
 
 class FactsError(RuntimeError):
@@ -104,6 +105,29 @@ WITHHELD_BELOW_MIN_VALUE = "below_min_value"
 WITHHELD_NO_TOPIC = "no_topic"
 WITHHELD_BELOW_FLOOR = "below_floor"
 
+# The XML prints one block per part of an interrupted and resumed agenda item.
+# item_parts names for each block (agenda_items.id) the first block of its item.
+# This is derive.resumed_parts in SQL, because a metric's ``sql`` must run as it
+# stands on the release; a test holds the two together. Goes behind WITH RECURSIVE.
+ITEM_PARTS_CTE = (
+    "blocks AS (\n"
+    "  SELECT id, COALESCE(top_id, '') AS label,\n"
+    "         COALESCE(heading, '') = '' OR heading GLOB '*(Fortsetzung der Aussprache)' AS continues,\n"
+    "         LAG(id) OVER (PARTITION BY protocol_id, top_id ORDER BY item_index) AS previous_id,\n"
+    "         FIRST_VALUE(id) OVER (PARTITION BY protocol_id, top_id, heading ORDER BY item_index) AS first_id\n"
+    "  FROM agenda_items\n"
+    "),\n"
+    "earlier_parts AS MATERIALIZED (\n"
+    "  SELECT id, CASE WHEN label = '' THEN NULL WHEN continues THEN previous_id ELSE NULLIF(first_id, id) END AS earlier_id\n"
+    "  FROM blocks\n"
+    "),\n"
+    "item_parts AS (\n"
+    "  SELECT id AS part_id, id AS item_id FROM earlier_parts WHERE earlier_id IS NULL\n"
+    "  UNION ALL\n"
+    "  SELECT ep.id, ip.item_id FROM item_parts ip JOIN earlier_parts ep ON ep.earlier_id = ip.part_id\n"
+    ")"
+)
+
 # The lead proceeding of an agenda item: a Gesetzgebung position first, then the
 # lowest proceeding_positions.id, among all positions stored under the item
 # (agenda_item_positions). A simplified form of topic_identity's rule (it
@@ -111,16 +135,28 @@ WITHHELD_BELOW_FLOOR = "below_floor"
 # rule for a Tagesordnungspunkt's Thema"), so the two can name different Themen. Shared
 # verbatim by the two metrics that name a topic; each metric's ``sql`` stays a
 # complete, runnable statement because it is what the week page shows.
-LEAD_POSITION_CTE = (
-    "WITH ranked_positions AS (\n"
+_RANKED_POSITIONS_CTE = (
+    "ranked_positions AS (\n"
     "  SELECT link.agenda_item_id AS agenda_item_id, pp.title AS title,\n"
     "         (CASE WHEN pp.proceeding_type = 'Gesetzgebung' THEN 0 ELSE 1 END) * 100000000000\n"
     "           + CAST(pp.id AS INTEGER) AS ord\n"
     "  FROM agenda_item_positions link JOIN proceeding_positions pp ON pp.id = link.proceeding_position_id\n"
     "  WHERE TRIM(COALESCE(pp.title, '')) <> ''\n"
-    "),\n"
+    ")"
+)
+LEAD_POSITION_CTE = (
+    "WITH " + _RANKED_POSITIONS_CTE + ",\n"
     "lead_position AS (\n"
     "  SELECT agenda_item_id, title, MIN(ord) AS ord FROM ranked_positions GROUP BY agenda_item_id\n"
+    ")\n"
+)
+
+# The same over the positions of all parts of an item (item_id, its first part).
+ITEM_LEAD_POSITION_CTE = (
+    "WITH RECURSIVE " + ITEM_PARTS_CTE + ",\n" + _RANKED_POSITIONS_CTE + ",\n"
+    "lead_position AS (\n"
+    "  SELECT ip.item_id, rp.title, MIN(rp.ord) AS ord\n"
+    "  FROM ranked_positions rp JOIN item_parts ip ON ip.part_id = rp.agenda_item_id GROUP BY ip.item_id\n"
     ")\n"
 )
 
@@ -133,38 +169,43 @@ LEAD_POSITION_CTE = (
 # Entschließungsantrag, an unselbständige Vorlage (§ 75 Abs. 2 GOBT), counts
 # only when nothing else is there: derive.debated_vorgang is the same rule over a
 # report's own list, which still holds the positions vote_links.item_positions drops.
+# The parts of a resumed item are one item (item_id, its first part), with the
+# Vorgänge of all of them.
 SINGLE_VORGANG_CTE = (
-    "WITH item_vorgaenge AS (\n"
-    "  SELECT link.agenda_item_id AS agenda_item_id, pp.proceeding_id AS vorgang_id,\n"
+    "WITH RECURSIVE " + ITEM_PARTS_CTE + ",\n"
+    "item_vorgaenge AS (\n"
+    "  SELECT ip.item_id, pp.proceeding_id AS vorgang_id,\n"
     "         pp.title AS title, pp.proceeding_type AS proceeding_type\n"
     "  FROM agenda_item_positions link JOIN proceeding_positions pp ON pp.id = link.proceeding_position_id\n"
+    "       JOIN item_parts ip ON ip.part_id = link.agenda_item_id\n"
     "  WHERE pp.proceeding_id IS NOT NULL\n"
     "  UNION\n"
-    "  SELECT link.agenda_item_id, CAST(json_extract(twin.value, '$.id') AS TEXT),\n"
+    "  SELECT ip.item_id, CAST(json_extract(twin.value, '$.id') AS TEXT),\n"
     "         json_extract(twin.value, '$.titel'), json_extract(twin.value, '$.vorgangstyp')\n"
-    "  FROM agenda_item_positions link JOIN proceeding_positions pp ON pp.id = link.proceeding_position_id,\n"
+    "  FROM agenda_item_positions link JOIN proceeding_positions pp ON pp.id = link.proceeding_position_id\n"
+    "       JOIN item_parts ip ON ip.part_id = link.agenda_item_id,\n"
     "       json_each(pp.mitberaten_json) twin\n"
     "  WHERE TRIM(COALESCE(CAST(json_extract(twin.value, '$.id') AS TEXT), '')) <> ''\n"
     "),\n"
     "item_counts AS (\n"
-    "  SELECT agenda_item_id,\n"
+    "  SELECT item_id,\n"
     f"         COUNT(DISTINCT CASE WHEN COALESCE(proceeding_type, '') <> '{derive.ENTSCHLIESSUNGSANTRAG}' THEN vorgang_id END) AS main_n,\n"
     f"         MIN(CASE WHEN COALESCE(proceeding_type, '') <> '{derive.ENTSCHLIESSUNGSANTRAG}' THEN vorgang_id END) AS main_id,\n"
     "         COUNT(DISTINCT vorgang_id) AS all_n, MIN(vorgang_id) AS any_id\n"
-    "  FROM item_vorgaenge GROUP BY agenda_item_id\n"
+    "  FROM item_vorgaenge GROUP BY item_id\n"
     "),\n"
     "single_ids AS (\n"
-    "  SELECT agenda_item_id, CASE WHEN main_n = 1 THEN main_id ELSE any_id END AS proceeding_id\n"
+    "  SELECT item_id, CASE WHEN main_n = 1 THEN main_id ELSE any_id END AS proceeding_id\n"
     "  FROM item_counts WHERE main_n = 1 OR (main_n = 0 AND all_n = 1)\n"
     "),\n"
     # Title and type come from the position or the twin itself: a twin has no
     # proceedings row (persist stores a position's own Vorgang only).
     "single_vorgang AS (\n"
-    "  SELECT si.agenda_item_id, si.proceeding_id,\n"
+    "  SELECT si.item_id, si.proceeding_id,\n"
     "         MIN(NULLIF(TRIM(iv.title), '')) AS title, MIN(iv.proceeding_type) AS proceeding_type\n"
     "  FROM single_ids si\n"
-    "  JOIN item_vorgaenge iv ON iv.agenda_item_id = si.agenda_item_id AND iv.vorgang_id = si.proceeding_id\n"
-    "  GROUP BY si.agenda_item_id, si.proceeding_id\n"
+    "  JOIN item_vorgaenge iv ON iv.item_id = si.item_id AND iv.vorgang_id = si.proceeding_id\n"
+    "  GROUP BY si.item_id, si.proceeding_id\n"
     ")\n"
 )
 
@@ -312,23 +353,28 @@ REGISTRY: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "laengste-debatte",
-        "version": 3,
+        # Version 4 (2026-12-26): an interrupted and resumed Tagesordnungspunkt
+        # is one debate with the Reden of all its parts; v3 took each part alone.
+        "version": 4,
         "title": "Die längste Debatte der Woche",
         "unit": "Zeichen",
         "direction": "max",
         "aggregation": "extreme",
         "sql": (
-            LEAD_POSITION_CTE
-            + "SELECT ai.id, ai.heading, ai.page_start AS page,\n"
+            ITEM_LEAD_POSITION_CTE
+            # MIN(item_index) makes SQLite take the receipt (id and page) from the first part with a Rede.
+            + "SELECT ai.id, item.heading, MIN(ai.item_index) AS first_item_index, ai.page_start AS page,\n"
             "       ai.page_start_quadrant AS page_quadrant,\n"
             "       SUM(s.char_count) AS value, COUNT(*) AS denominator,\n"
             "       lp.title AS proceeding_title,\n"
             "       p.id AS protocol_id, p.document_number, p.pdf_url\n"
-            "FROM agenda_items ai\n"
+            "FROM item_parts ip\n"
+            "JOIN agenda_items ai ON ai.id = ip.part_id\n"
+            "JOIN agenda_items item ON item.id = ip.item_id\n"
             "JOIN speeches s ON s.agenda_item_id = ai.id\n"
             "JOIN protocols p ON p.id = ai.protocol_id\n"
-            "LEFT JOIN lead_position lp ON lp.agenda_item_id = ai.id\n"
-            "GROUP BY ai.id\n"
+            "LEFT JOIN lead_position lp ON lp.item_id = ip.item_id\n"
+            "GROUP BY ip.item_id\n"
             "HAVING SUM(s.char_count) > 0"
         ),
         "min_history_weeks": MIN_HISTORY_WEEKS,
@@ -617,7 +663,9 @@ MONTHLY_REGISTRY: tuple[dict[str, Any], ...] = (
         # count; v2 credited a bundled item's Reden to its lead Vorgang. Version 4
         # (2026-12-23): every item keeps all its positions, so an Einzelplan debated
         # with Haushaltsgesetz and Finanzplan is bundled wherever DIP lists both.
-        "version": 4,
+        # Version 5 (2026-12-26): the Reden of a resumed item's parts without a
+        # DIP position count for its Vorgang too.
+        "version": 5,
         "title": "Der meistdiskutierte Vorgang des Monats",
         "unit": "Reden",
         "direction": "max",
@@ -632,7 +680,7 @@ MONTHLY_REGISTRY: tuple[dict[str, Any], ...] = (
         "sql": (
             SINGLE_VORGANG_CTE
             # MIN(item_index) makes SQLite take the bare columns (the receipt's agenda
-            # item and its page) from the Vorgang's first agenda item in the protocol.
+            # item and its page) from the Vorgang's first agenda item with a Rede in the protocol.
             + "SELECT sv.proceeding_id AS id, sv.proceeding_id AS group_id, ai.id AS source_entity_id,\n"
             "       MIN(ai.item_index) AS first_item_index,\n"
             "       COUNT(DISTINCT s.id) AS value,\n"
@@ -640,7 +688,8 @@ MONTHLY_REGISTRY: tuple[dict[str, Any], ...] = (
             "       ai.page_start AS page, ai.page_start_quadrant AS page_quadrant,\n"
             "       p.id AS protocol_id, p.document_number, p.pdf_url\n"
             "FROM single_vorgang sv\n"
-            "JOIN agenda_items ai ON ai.id = sv.agenda_item_id\n"
+            "JOIN item_parts ip ON ip.item_id = sv.item_id\n"
+            "JOIN agenda_items ai ON ai.id = ip.part_id\n"
             "JOIN speeches s ON s.agenda_item_id = ai.id\n"
             "JOIN protocols p ON p.id = ai.protocol_id\n"
             "WHERE sv.title IS NOT NULL\n"
@@ -767,11 +816,10 @@ def week_label(key: tuple[int, int]) -> str:
 
 def wahlperiode(document_number: Any) -> int:
     """"21/94" -> 21. Raises FactsError on anything else."""
-    text = str(document_number or "").strip()
-    head, sep, tail = text.partition("/")
-    if not sep or not head.isdigit() or not tail.strip().isdigit():
-        raise FactsError(f"facts: malformed protocol document_number {text!r}")
-    return int(head)
+    wp = parse_wahlperiode(document_number)
+    if wp is None:
+        raise FactsError(f"facts: malformed protocol document_number {str(document_number or '').strip()!r}")
+    return wp
 
 
 def protocol_number(document_number: Any) -> int:
@@ -809,6 +857,8 @@ class SittingCatalog:
     fetched_at: str | None = None
     #: (document number, date) of each unusable entry; the date may be empty.
     unusable_rows: tuple[tuple[str, str], ...] = ()
+    #: The entries as given, for ``persist_store.persist_sitting_catalog``.
+    records: tuple[Mapping[str, Any], ...] = field(default=(), repr=False, compare=False)
 
 
 def sitting_catalog(
@@ -816,6 +866,7 @@ def sitting_catalog(
 ) -> SittingCatalog:
     """Build a catalog from protocol dicts, DIP's (``dokumentnummer``/``datum``)
     or the store's (``document_number``/``date``)."""
+    protocols = tuple(protocols)
     rows: dict[str, dict[str, str]] = {}
     unusable = 0
     unusable_rows: list[tuple[str, str]] = []
@@ -834,7 +885,18 @@ def sitting_catalog(
             continue
         rows[number] = {"document_number": number, "date": day}
     ordered = tuple(sorted(rows.values(), key=lambda row: (row["date"], row["document_number"])))
-    return SittingCatalog(ordered, authoritative, unusable, fetched_at, tuple(unusable_rows))
+    return SittingCatalog(ordered, authoritative, unusable, fetched_at, tuple(unusable_rows), protocols)
+
+
+def stored_sitting_catalog(conn: sqlite3.Connection) -> SittingCatalog | None:
+    """DIP's list as the build store or a release holds it, or None when that
+    build had no whole list."""
+    stand = conn.execute("SELECT fetched_at FROM sitting_catalog_stand").fetchone()
+    if stand is None:
+        return None
+    rows = conn.execute("SELECT document_number, date FROM sittings").fetchall()
+    return sitting_catalog(
+        [{"document_number": number, "date": day} for number, day in rows], authoritative=True, fetched_at=stand[0])
 
 
 def load_sitting_catalog(path: Path) -> SittingCatalog | None:

@@ -13,6 +13,8 @@ import derive
 import reviewed_units
 import speech_kinds as sk
 import validate_dip_protocol as dip
+from render.pages import abgeordnete
+from render.pages import dossier as dossier_page
 from withheld_assert import assert_withheld
 
 
@@ -648,14 +650,13 @@ class SiteTests(unittest.TestCase):
     def build(self, report):
         import build_site as build
         import persist_store as pulse_store
-        import render_html as html
         tmp = Path(tempfile.mkdtemp())
         path = tmp / 'store.sqlite'
         self.assertTrue(build.rebuild_database_from_entries(path, [{'report': report}]).replaced)
         conn = pulse_store.connect(path)
         self.addCleanup(conn.close)
         people, lookup = build.collect_abgeordnete(conn)
-        return conn, people, html.render_html(report, mp_lookup=lookup)
+        return conn, people, dossier_page.page(report, mp_lookup=lookup)
 
     def test_the_dossier_and_the_person_page_show_an_ansprache(self):
         # T17.
@@ -668,12 +669,11 @@ class SiteTests(unittest.TestCase):
         self.assertIn('<em>Ansprache · Präsident</em>', page)
         self.assertEqual(conn.execute('SELECT COUNT(*) FROM speeches').fetchone()[0], 1)
         schaeuble = next(p for p in people if (p.get('contribution_counts') or {}).get('ansprache'))
-        panel = build.render_contributions_panel(schaeuble)
-        self.assertIn('<span>Ansprachen</span><strong>1</strong>', panel)
+        panel = abgeordnete.contributions_section(schaeuble)
+        self.assertRegex(panel, r'<dt>Ansprachen</dt>\s*<dd>1</dd>')
         self.assertIn('Erwiderungen, mündliche Erklärungen, Ansprachen sowie Fragen und Antworten zählen gesondert.', panel)
         # The role printed with the name (18/178) is shown without it.
-        import render_html as html
-        card = html.render_contribution_details({'index': 1, 'xml_contributions': [{
+        card = dossier_page.render_contribution_details({'index': 1, 'xml_contributions': [{
             'kind': 'ansprache', 'sequence': 1, 'rede_id': 'ID1', 'text': 'Gedenkworte.',
             'speaker': {'display_name': 'Dr. Norbert Lammert', 'first_name': 'Norbert', 'last_name': 'Lammert',
                         'role': 'Präsident Dr. Norbert Lammert'}}]}, {'id': '18/178'}, None)
@@ -681,8 +681,7 @@ class SiteTests(unittest.TestCase):
 
     def test_an_ansprache_card_without_a_printed_role_is_labelled_plain(self):
         # Value: protects=an Ansprache whose speaker prints no role is labelled "Ansprache" with no dangling separator; fails_when=the empty-role guard in render_contribution_details is removed; why_new=T17 covers only cards with a role; seam=none; no_claim=page layout (card fragment only)
-        import render_html as html
-        card = html.render_contribution_details({'index': 1, 'xml_contributions': [{
+        card = dossier_page.render_contribution_details({'index': 1, 'xml_contributions': [{
             'kind': 'ansprache', 'sequence': 1, 'rede_id': 'ID1', 'text': 'Gedenkworte.',
             'speaker': {'display_name': 'Dr. Norbert Lammert', 'first_name': 'Norbert', 'last_name': 'Lammert',
                         'role': 'Dr. Norbert Lammert'}}]}, {'id': '18/178'}, None)

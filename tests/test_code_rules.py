@@ -352,7 +352,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
     "tools": (
         frozenset({
             "build_demo_site", "check_withhold_one", "compare_cpp_bt", "compare_page_content", "compare_store_values",
-            "deploy_site", "extract_demo_fixture", "measure_aw_match_share", "prefetch_dip_bulk",
+            "deploy_site", "extract_demo_fixture", "measure_aw_match_share", "prefetch_dip_bulk", "render_dossier",
             "publish_release", "update_store", "validate_store_gate", "visit_totals", "vote_link_review",
         }),
         "standalone checks, comparisons and release scripts; nothing outside tools imports them",
@@ -368,6 +368,10 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
         frozenset({"render_html", "sitting_coverage", "features", "render"}),
         "renders HTML from the rows it is given; it never opens the store writer",
     ),
+    "reader": (
+        frozenset({"site_store"}),
+        "reads the store's tables into plain rows for the pages and the export; it never writes and renders nothing",
+    ),
     "parse": (
         frozenset({
             "validate_dip_protocol", "vote_links", "reviewed_vote_links", "dip_cache", "sitzungskalender", "protocol_cut",
@@ -376,8 +380,9 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
         "reads the protocol XML and DIP records into reports; no store, pages or facts",
     ),
     "domain": (
-        frozenset({"derive", "dip_decisions", "person_registry", "speech_kinds", "politikfelder", "stammdaten", "antrag_text"}),
-        "rules over parsed data (votes, DIP's decisions on them, persons, speech kinds, Politikfelder); no parser, store or pages",
+        frozenset({"derive", "dip_decisions", "person_registry", "speech_kinds", "politikfelder", "stammdaten", "antrag_text",
+                   "weekly"}),
+        "rules over parsed data (votes, DIP's decisions on them, persons, speech kinds, Politikfelder, sitting weeks); no parser, store or pages",
     ),
     "base": (
         frozenset({
@@ -396,6 +401,7 @@ LAYERS: tuple[tuple[str, ...], ...] = (
     ("build",),
     ("facts", "feeds"),
     ("store", "pages"),
+    ("reader",),
     ("parse",),
     ("domain",),
     ("base",),

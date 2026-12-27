@@ -216,7 +216,7 @@ class StoreStampTests(unittest.TestCase):
             with self.assertRaisesRegex(person_registry.RegistryError, "Another writer"):
                 self.replace()
 
-        steps = {"online": ("write_report_files", "_rebuild_database_from_entries", "update_coverage_exclusions", "write_classification_diagnostics"),
+        steps = {"online": ("write_report_files", "_rebuild_database_from_entries", "write_coverage_exclusions", "write_classification_diagnostics"),
                  "--offline --repersist": ("_rebuild_database_from_entries", "write_classification_diagnostics", "write_report_files"),
                  "--offline": ("write_classification_diagnostics", "write_report_files", "compute_and_store")}
         for mode, at in [(mode, at) for mode in MODES for at in steps[mode]]:

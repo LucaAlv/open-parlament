@@ -20,6 +20,7 @@ from unittest import mock
 import _support  # noqa: F401
 import build_demo_site as demo
 import build_site as site
+from render.pages import puls as puls_page
 import publication_state as publication
 import render_html as pulse_html
 import test_build_site as page_tests
@@ -87,7 +88,7 @@ class PayloadTests(unittest.TestCase):
         entries = radar_week()
         payload = build(entries)
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
-            markup = site.render_front_page(entries, database_href=None, features=page_tests.all_selection(), today=date(2026, 9, 15))
+            markup = puls_page.page(entries, database_href=None, features=page_tests.all_selection(), today=date(2026, 9, 15))
         page_rows = markup.split('<li class="radar-row"')[1:]
         week = payload["weeks"][0]
         self.assertEqual(week["week"], "2026-W24")

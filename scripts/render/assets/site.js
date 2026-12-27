@@ -38,6 +38,44 @@
     time.append(days === 1 ? " (vor 1 Tag)" : ` (vor ${days.toLocaleString("de-DE")} Tagen)`);
   });
 
+  /* A link to a group opens it, or the reader lands on a closed line. Closing one
+     whose line stuck to the top puts that line back in view: its rows are gone,
+     and the page would stand somewhere in the next group. */
+  const unfold = (hash) => {
+    const target = document.getElementById(hash.slice(1));
+    if (!target?.matches("details.fold") || target.open) return null;
+    target.open = true;
+    return target;
+  };
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest('a[href^="#"]');
+    if (link) unfold(link.hash);
+  });
+  const arrive = () => unfold(window.location.hash)?.scrollIntoView();
+  window.addEventListener("hashchange", arrive);
+  arrive();
+  document.addEventListener("click", (event) => {
+    const line = event.target.closest("details.fold[open] > summary");
+    if (!line) return;
+    const group = line.parentElement;
+    if (group.getBoundingClientRect().top < 0) group.addEventListener("toggle", () => group.scrollIntoView(), { once: true });
+  });
+
+  /* The controls stay off the paper, so a line that only print shows says what
+     a list is narrowed by. */
+  const chosenLine = (count) => {
+    const line = document.createElement("p");
+    line.className = "note chosen";
+    line.hidden = true;
+    count.before(line);
+    return (choices) => {
+      line.textContent = choices.join(" · ");
+      line.hidden = !choices.length;
+    };
+  };
+  const choice = (button, value) => `${button.closest("fieldset").querySelector("legend").textContent}: ${value}`;
+  const searched = (field) => (field.value.trim() ? [`Suche: „${field.value.trim()}“`] : []);
+
   /* Vote filters (votes/index.html). A row shows when one of the pressed
      Politikfelder is its own and one of the pressed Fraktionen backed the
      Vorlage: with a Ja majority, or on an inverted vote "für den Antrag".
@@ -54,6 +92,7 @@
     const none = archive.querySelector("[data-no-results]");
     const count = document.querySelector("[data-archive-count]");
     const all = count?.textContent;
+    const printChoice = count && chosenLine(count);
     const pressed = (chip) => chip.getAttribute("aria-pressed") === "true";
     const press = (chip, on) => chip.setAttribute("aria-pressed", String(on));
     const apply = () => {
@@ -74,10 +113,141 @@
       count.textContent = chips.some(pressed)
         ? `${shown.toLocaleString("de-DE")} von ${Number(count.dataset.total).toLocaleString("de-DE")} Abstimmungen`
         : all;
+      printChoice(["politikfeldChip", "fraktionChip"].filter((key) => chosen[key].length).map((key) => {
+        const own = chips.filter((chip) => key in chip.dataset && pressed(chip));
+        // What a Ja-Mehrheit means on an inverted vote stands beside the buttons.
+        const note = own[0].closest(".filter").querySelector(".note");
+        return choice(own[0], own.map((chip) => chip.textContent).join(", ")) + (note ? `. ${note.textContent}` : "");
+      }));
     };
     chips.forEach((chip) => chip.addEventListener("click", () => { press(chip, !pressed(chip)); apply(); }));
     const asked = new URLSearchParams(window.location.search).getAll("politikfeld");
     chips.filter((chip) => asked.includes(chip.dataset.politikfeldChip)).forEach((chip) => press(chip, true));
     if (count) apply();
+  }
+
+  /* Search and Fraktion filter over the lists of abgeordnete/index.html. */
+  const people = document.querySelector("[data-person-lists]");
+  if (people) {
+    const search = document.querySelector("[data-mp-search]");
+    const parties = [...document.querySelectorAll("[data-party-filter]")];
+    const former = people.querySelector("[data-former-mps]");
+    const none = people.querySelector("[data-no-results]");
+    const count = document.querySelector("[data-mp-count]");
+    const printChoice = chosenLine(count);
+    // Accents and ß are not needed to find a name: "Dagdelen" finds "Dağdelen", "Drossmann" "Droßmann".
+    const fold = (text) => text.toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/\p{M}/gu, "");
+    // Who spoke without being an MdB has no Fraktion here, so only the search narrows that list.
+    const lists = [["[data-mp-row]", true], ["[data-former-mp-row]", true], ["[data-redner-row]", false]].map(([selector, byParty]) => {
+      const rows = [...people.querySelectorAll(selector)].map((row) => ({ row, text: fold(row.dataset.search), party: row.dataset.party }));
+      const count = document.querySelector(`[data-count-of="${selector.slice("[data-".length, -"-row]".length)}"]`);
+      const link = count?.closest("a");
+      return { rows, byParty, count, link, target: link?.getAttribute("href"), box: rows[0]?.row.closest("[data-person-lists] > *"), shown: rows.length };
+    });
+    const [, formerList] = lists;
+    let party = "";
+    // Set while the former members' list is open only because a filter found someone in it.
+    let openedHere = false;
+    const apply = () => {
+      // Trimmed after folding: a pasted combining mark before a space is gone only then.
+      const query = fold(search.value).trim();
+      const filtering = Boolean(query || party);
+      lists.forEach((list) => {
+        list.shown = 0;
+        list.rows.forEach(({ row, text, party: own }) => {
+          row.hidden = !(text.includes(query) && (!list.byParty || !party || own === party));
+          if (!row.hidden) list.shown += 1;
+        });
+        if (list.box) list.box.hidden = !list.shown;
+        if (list.count) list.count.textContent = list.shown.toLocaleString("de-DE");
+        // A hidden list cannot be gone to, so its number is no link until it is back.
+        if (list.box?.hidden) list.link?.removeAttribute("href");
+        else list.link?.setAttribute("href", list.target);
+      });
+      if (former && filtering && formerList.shown && !former.open) {
+        former.open = openedHere = true;
+      } else if (former && openedHere && !(filtering && formerList.shown)) {
+        former.open = openedHere = false;
+      }
+      none.hidden = !filtering || lists.some((list) => list.shown);
+      const pressed = parties.find((button) => party && button.dataset.partyFilter === party);
+      printChoice([...(pressed ? [choice(pressed, party)] : []), ...searched(search)]);
+    };
+    former?.addEventListener("toggle", () => {
+      if (!former.open) openedHere = false;
+    });
+    search.addEventListener("input", apply);
+    parties.forEach((button) => button.addEventListener("click", () => {
+      party = party === button.dataset.partyFilter ? "" : button.dataset.partyFilter;
+      parties.forEach((other) => other.setAttribute("aria-pressed", String(other.dataset.partyFilter === party)));
+      apply();
+    }));
+    apply();
+  }
+
+  /* Wahlperiode buttons and search over overview.html. ?wahlperiode=20 presses a
+     button on load, and a press writes it, so a narrowed list can be linked. */
+  const sittings = document.querySelector("[data-sittings]");
+  const sittingSearch = document.querySelector("[data-sitting-search]");
+  if (sittings && sittingSearch) {
+    const groups = [...sittings.querySelectorAll("[data-wahlperiode]")].map((group) => ({
+      group, period: group.dataset.wahlperiode, rows: [...group.querySelectorAll("[data-sitting]")],
+    }));
+    const buttons = [...document.querySelectorAll("[data-wahlperiode-button]")];
+    const none = sittings.querySelector("[data-no-results]");
+    const count = document.querySelector("[data-sitting-count]");
+    const all = count.textContent;
+    const printChoice = chosenLine(count);
+    // A row says "Sitzung 21/84 02.06.2026". A number is found from its first digit on, so "2.6.2026" is no hit
+    // in "12.06.2026", and with or without leading zeros; one typed with a zero is complete ("02" is not "20").
+    const finder = (query) => {
+      const parts = query.split(/(\d+)/).map((part, index) => {
+        if (index % 2 === 0) return part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+        const bare = part.replace(/^0+(?=\d)/, "");
+        return `0*${bare}${bare === part ? "" : "(?!\\d)"}`;
+      });
+      return new RegExp((/^\d/.test(query) ? "(?:^|\\D)" : "") + parts.join(""), "i");
+    };
+    let period = "";
+    const apply = () => {
+      const query = sittingSearch.value.trim();
+      // No row's text is this long, and a pasted page would be too large a pattern.
+      const found = finder(query.slice(0, 100));
+      let shown = 0;
+      groups.forEach(({ group, period: own, rows }) => {
+        let left = 0;
+        rows.forEach((row) => {
+          row.hidden = !((!period || own === period) && found.test(row.dataset.sitting));
+          if (!row.hidden) left += 1;
+        });
+        group.hidden = !left;
+        shown += left;
+      });
+      none.hidden = shown > 0;
+      buttons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.wahlperiodeButton === period)));
+      const active = buttons.find((button) => period && button.dataset.wahlperiodeButton === period);
+      const name = active?.textContent.replace(/ \(.*\)$/, "").replace(/\.$/, ". Wahlperiode");
+      printChoice([...(active ? [choice(active, name)] : []), ...searched(sittingSearch)]);
+      count.textContent = query || period ? `${shown.toLocaleString("de-DE")} von ${all}` : all;
+    };
+    const choose = (value) => {
+      period = value;
+      apply();
+      try {
+        const url = new URL(window.location.href);
+        if (value) url.searchParams.set("wahlperiode", value);
+        else url.searchParams.delete("wahlperiode");
+        window.history.replaceState(window.history.state, "", url);
+      } catch (_) { /* a page opened from disk may refuse the new URL */ }
+    };
+    buttons.forEach((button) => button.addEventListener("click", () => {
+      const value = button.dataset.wahlperiodeButton;
+      choose(value === period ? "" : value);
+    }));
+    sittingSearch.addEventListener("input", apply);
+    // Only the first value counts. One that no button carries leaves the list whole and the URL without it.
+    const asked = new URLSearchParams(window.location.search).get("wahlperiode");
+    if (asked !== null) choose(buttons.some((button) => button.dataset.wahlperiodeButton === asked) ? asked : "");
+    else if (sittingSearch.value) apply();
   }
 })();
