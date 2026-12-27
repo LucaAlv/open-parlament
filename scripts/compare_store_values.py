@@ -463,15 +463,21 @@ def _zusammenfuehrung(store: Store) -> dict[str, int] | None:
         spoken = {}
         if store.has("speeches", "mp_id", "protocol_id") and store.has("contributions", "mp_id", "protocol_id"):
             spoken = registry._spoken_wahlperioden(conn)
+        dip_activity_ids = {}
+        if store.has("person_records", "id", "evidence_json"):
+            dip_activity_ids = {record["id"]: json.loads(record["evidence_json"]).get("dip_activity_ids", ())
+                                for record in conn.execute("SELECT id, evidence_json FROM person_records")}
         for row in rows:
             row["vote_ids"] = vote_ids.get(row["id"], set())
             row["vote_wahlperioden"] = wahlperioden.get(row["id"], set())
             row["vote_days"] = days.get(row["id"], set())
             row["spoken_wahlperioden"] = spoken.get(row["id"], set())
+            row["dip_activity_ids"] = dip_activity_ids.get(row["id"], ())
         mandates = registry.load_mandates(conn) if store.has("mdb_zugehoerigkeiten") and store.has("mdb_stammdaten_stand") else None
         components, totals = registry.match_rows(rows, mandates=mandates)
         return dict(rows=len(rows), entries=len(components), merges_ext_id=totals["ext_id"],
-                    merges_corroborated_name=totals["corroborated_name"], merges_unique_name=totals["unique_name"],
+                    merges_corroborated_name=totals["corroborated_name"],
+                    merges_dip_activity=totals["dip_activity"], merges_unique_name=totals["unique_name"],
                     merges_stammdaten_name=totals["stammdaten_name"],
                     buckets_split_namesakes=totals["buckets_split_namesakes"], buckets_split_3plus=totals["buckets_split_3plus"])
     except sqlite3.Error:
@@ -786,6 +792,7 @@ def compare(
         ("entries", "Personen after Zusammenführung"),
         ("merges_ext_id", "merges by Personenkennung (ext_id)"),
         ("merges_corroborated_name", "merges by corroborated name-found id (corroborated_name)"),
+        ("merges_dip_activity", "merges by the person DIP names in an activity (dip_activity)"),
         ("merges_unique_name", "merges by unique name + party (unique_name)"),
         ("merges_stammdaten_name", "merges by name and Mandat days in the MdB-Stammdaten (stammdaten_name)"),
         ("buckets_split_namesakes", "name buckets left split: two on one side"),

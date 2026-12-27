@@ -672,7 +672,7 @@ class RandomEvidenceTests(EvidenceHelpers, unittest.TestCase):
 
 
 class StammdatenNameTests(unittest.TestCase):
-    """The last pass of ``match_rows``: roll-call records without an MdB id join the
+    """Pass 4 of ``match_rows``: roll-call records without an MdB id join the
     one MdB of the MdB-Stammdaten their printed name and vote days fit."""
     STAND = "2026-04-29T08:03:03+00:00"
     BIO = "https://www.bundestag.de/abgeordnete/biografien/E/example_ada-{}?subview=na"
@@ -723,6 +723,18 @@ class StammdatenNameTests(unittest.TestCase):
                 self.assertEqual(self.groups([speaker, voter], mandates), ["sv"])
                 self.assertEqual(self.unmatched, ())
                 self.assertEqual(self.groups([speaker, voter], None), ["s", "v"], "without the Stammdaten nothing joins")
+
+    # Value: protects=an MdB whom only the Stammdaten join to the roster record keeps it, and the biography, when DIP files
+    #   the activities under a new office record; fails_when=pass 5 runs before pass 4; why_new=the build tests of
+    #   test_dip_office_records.py have no Stammdaten, so they pin only that it runs after pass 2; seam=match_rows
+    def test_an_office_record_does_not_take_a_speaker_the_stammdaten_joined(self):
+        rows = [self.record("o", "Erika Beispiel", dip_person_id="9000"),
+                self.record("r", "Erika Beispiel", party="SPD", dip_person_id="500", is_mdb=1),
+                self.record("s", "Erika Beispiel", xml_redner_id="11000001", dip_activity_ids=["9000"]),
+                self.record("v", "Erika Beispiel", party="SPD", votes={"1": "2022-05-19"})]
+        mandates = self.mandates(("11000001", "Erika Beispiel", "2021-10-26", "2025-03-26"))
+        self.assertEqual(self.groups(rows, mandates), ["o", "rsv"])
+        self.assertEqual(registry.match_rows(rows, mandates=mandates)[1]["dip_contradicted"], ["Erika Beispiel"])
 
     # Value: protects=nobody gets the Stimmen of a namesake; fails_when=one shared word, a surname read as a given name, a
     #   Wahlkreiszusatz that contradicts, a day outside the Mandat or the file's Stand counts as a fit; why_new=a wrong
