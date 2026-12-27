@@ -4,6 +4,8 @@ The rules `/land` and `/open-pr` follow in this repo. `/land` has a finished bra
 
 Source: user, 2026-12-11: "Yes, build it", to a plan that named these rules and the 200-line limit; 2026-12-27: "yes, go ahead", to splitting `/land` into a judge and a short ship step, with `/gstack-ship` kept for what a revert cannot undo.
 
+Source: user, 2026-12-11: "Yes, build it", to a plan that named these rules and the 200-line limit.
+
 - **Tests:** every step of `.github/workflows/ci.yml` the diff can reach, run with the interpreter `AGENTS.md` names, because system `python3` is too old. Always run the compile step and the unit suite. Also run the browser check and the zero-network demo build when the diff touches the site or the build.
 - **Diff review:** the built-in `code-review` skill at `high` on the branch, whatever its size. A diff that is not small also gets the Codex pass of `docs/agents/review-checklist.md`, "Independent review". The fresh-eyes subagent gets the same checklist, whose small-diff rules apply to a small diff.
 - **Checks no diff review replaces:** the checklist section of that name. A diff that can move a figure gets the replay, and the landing note reports every moved figure with its old and new value. A worktree has no reference store, because `.context/` is gitignored. Take the replay's baseline from the main checkout's `.context/site` (the first path `git worktree list` prints), cloning it with `cp -cR` as the README recipe does.
