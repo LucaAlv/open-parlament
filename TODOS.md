@@ -703,7 +703,7 @@ From the N8 review of the 82 restored sittings ([n8-review.md](docs/plans/t4-acq
 **Context:** Raised 2026-11-13 after the fresh store build. The XML precedent: `data/xml/`, README §"Re-persist the cached reports". Related: "Persist or prove the vote outcome and Abweichler count", "Check that vote links are right", "Settle the roll-call source for redistribution".
 
 **Effort:** unknown until the checks are done; roughly one PR for the vote pages and a smaller one for the DIP records [estimated]
-**Priority:** P3. It can be taken up at any time. The decision of 2026-11-23 to wait until after the first data release is withdrawn (user, 2026-12-27: "I see no reason to forcably delay this until after the release"); the release does not wait for it either.
+**Priority:** P3. It can be taken up at any time. The decision of 2026-11-23 to wait until after the first data release is withdrawn (user, 2026-12-27: "I see no reason to … delay this until after the release"); the release does not wait for it either.
 **Depends on:** the checks above; the redistribution answer for anything published
 
 ### Shared Redner-IDs: what the fix leaves open
