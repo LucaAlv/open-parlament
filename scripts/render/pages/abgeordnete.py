@@ -253,8 +253,8 @@ def _redner_section(redner: Sequence[Person]) -> Html:
         prose([
             "Hier stehen die übrigen Seiten von Personen, die im Plenum gesprochen haben, etwa von Vertreterinnen und Vertretern der "
             "Bundesregierung oder des Bundesrates. Auch ein Mitglied des Bundestages kann hier stehen, wenn offen ist, ob sein Mandat besteht, "
-            "zum Beispiel weil es nach der letzten namentlichen Abstimmung begann. Das Plenarprotokoll führt einige "
-            "Personen unter mehreren Redner-IDs. Dann kann hier eine weitere Seite zu jemandem stehen, der auch oben in einer der Listen steht.",
+            "zum Beispiel weil es nach der letzten namentlichen Abstimmung begann. Druckt das Plenarprotokoll zu einer Rede "
+            "keine oder eine andere Redner-ID, kann hier eine weitere Seite zu jemandem stehen, der auch oben in einer der Listen steht.",
         ]),
         table if redner else gap("Keine weiteren Redner", "In den erfassten Plenarprotokollen sprach niemand außerhalb der Liste."),
     )))

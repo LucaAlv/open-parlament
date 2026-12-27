@@ -121,8 +121,9 @@ class SplitSectionTests(unittest.TestCase):
             border("18/122", "ID1812200100", "11003516", "Einzelplan 12", ""),
             border("18/122", "ID1812201400", "11002672", "Einzelplan 16", "Ich rufe nun den Geschäftsbereich"),
         ])["agenda_items"]
-        self.assertEqual([(item["top_id"], item["source_top_id"], item["heading"]) for item in items],
-                         [("Einzelplan 12", "Geschaeftsordnung", ""), ("Einzelplan 16", None, ""), ("Tagesordnungspunkt 1", None, "")])
+        self.assertEqual([(item["top_id"], item["source_top_id"], item["heading"][:28]) for item in items],
+                         [("Einzelplan 12", "Geschaeftsordnung", ""), ("Einzelplan 16", None, ""),
+                          ("Tagesordnungspunkt 1", None, "a) Erste Beratung des von de")])  # printed in <sitzungsbeginn>
 
     def test_an_entry_the_sitting_does_not_bear_out_stops_the_run(self):
         good = BORDERS_18_30[4]

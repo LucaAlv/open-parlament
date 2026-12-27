@@ -208,7 +208,7 @@ If the kit proves awkward on a real page, L3 is reopened before page two, not af
 - **Browser check.** The list: 13 searches and 5 widths. A Personenseite: 1280, 375 and 320px, light, dark and print.
 
 **Step 5, move and port, measured 2026-12-25.** `index.html` and `overview.html` read the store (`site_store`). Their renderers are `scripts/render/pages/home.py` and `sitzungen.py`, the week helpers are in `scripts/weekly.py`.
-- **Store.** Schema 22 and export format 44 add `sittings` (DIP's whole list, 4,696 rows), `sitting_catalog_stand` and `coverage_exclusions`. A repersisted store holds the same rows as before in all 37 older tables.
+- **Store.** Schema 22 and export format 45 add `sittings` (DIP's whole list, 4,696 rows), `sitting_catalog_stand` and `coverage_exclusions`. A repersisted store holds the same rows as before in all 37 older tables.
 - **Check.** 11,320 files, 4 differ: three carry build stamps or the input hash, the fourth is `overview.html`. There the 813 "Personen" tiles are gone (the store holds no such count), and 61 titles differ in whitespace or a soft hyphen.
 - **What the review found.** DIP's list also holds 18 Sonderdrucke ("SDr 1998/01"), which are no numbered Sitzung: the page now counts 4,678 Sitzungen instead of 4,696, the export still counts 4,696 protocols. Without the list the export repeated the number of Dossiers as the size of the catalogue; it is null now. A protocol DIP lists twice would have ended an online build.
 

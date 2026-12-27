@@ -2,6 +2,63 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.52.0] - 2026-12-26
+
+Three page references, 13 headings and 26 links to the parliament's database DIP were wrong or missing, and are corrected before the first data release. The debate of 2014 on bribery of members of parliament now has its heading, and its nine speeches count for the three bills it was about. No speech, contribution or vote is added or lost.
+
+### Fixed
+
+- **Three speeches of sitting 18/121 have the right page:** Ekin Deligöz is on 11798 C (11800 D before), Marcus Weinberg on 11802 B (11806 B) and Franziska Brantner on 11805 A (11807 B). The table of contents of the official file misprints them. 482 speeches now take their page from the PDF (479 before).
+- **Five debates have a heading that had none.** The official XML prints it in the section before. They are the debate on the pay of members and on bribery in sitting 18/15, with 9 speeches, and four budget debates in 18/119, 18/122, 19/34 and 19/50, with 53. 430 of the 8,395 agenda items have no heading now (435 before).
+- **Eight more headings begin where the Protokoll begins them.** They lacked their first line, such as "Beratung des Antrags der Abgeordneten …". They are in sittings 18/33 (two), 18/46, 18/76, 18/82, 18/85, 18/89 and 18/104. In 18/82, 18/85 and 18/104, where the motions of two parliamentary groups were called together, the heading names both movers.
+- **Three laws list the debate of sitting 18/15:** the one on bribery of members has 19 speeches (10 before), and those on the pay of members and on the UN convention against corruption have 9 each (none before). The debate now counts for the policy fields state and democracy, justice, and economy and finance.
+- **23 decisions stand under the agenda item they belong to,** 22 of them from budget debates. They had stood under the debate that came after them. The second reading of a budget law stood under the third, for example, and the vote on the budget of the Bundesrat under the debate on the Ministry of Finance. Three more links were double and are gone. The financial plan for 2023 to 2027 has 687 speeches (708 before), and a report on a case at the Federal Constitutional Court in sitting 19/121 has none (9 before).
+- **More papers and laws are linked to an agenda item.** There are 74,877 links to a Drucksache (74,846 before) and 13,050 to entries of DIP (13,049). 895 laws have no agenda item (898 before).
+
+At least four decisions, in sittings 18/94 (two), 20/42 and 20/152, still stand under a later item than their own. An offline rebuild with `--offline --repersist` brings these changes to an existing store.
+
+## [0.49.51.0] - 2026-12-26
+
+Three new tables can be read without joining anything. They have one row per person, per speech and per vote of a member. And 21 people who had two or three pages each, most of them ministers, now have one. The page of Olaf Scholz listed 74 of his speeches, and 16 more stood on two other pages under his name. It lists all 90 now. No speech, contribution or vote is added or lost.
+
+### Added
+
+- **`person_overview` has one row per person,** 1,583 in all: name, last group, Wahlperioden with a seat, number of speeches, contributions and votes, votes against the own group, and the first and last date.
+- **`speech_overview` has one row per speech,** 61,786 in all, with date, sitting, page, heading, name, group and length, in the order of the sittings. The text is not in it. It stays in `speeches`, and `speech_id` leads there.
+- **`vote_member_overview` has one row per member and roll-call vote,** 506,477 in all, with date, subject, name, group and vote. The rows of each of the 742 votes add up to its official result.
+
+The three tables are in the download only, as CSV and in the SQLite file, which grows by about 130 MB. The download has 39 CSV tables now (36 before), and its format goes from 43 to 44.
+
+### Fixed
+
+- **21 people have one page and one `person_id`.** The official XML prints some speakers under more than one Redner-ID, often a second one while they are in government. Speeches now counted together: Olaf Scholz 90 (74, 15 and 1 before), Heiko Maas 120 (73 and 47), Boris Pistorius 51 (26, 23 and 2), Nancy Faeser 48 (39 and 9), Johanna Wanka 40 (23 and 17), Horst Seehofer 32 (17 and 15). The evidence for each name is in `docs/plans/person-matching/report.md`.
+- **Five speeches of Gabriele Lösekrug-Möller are on her page,** 13 instead of 8. The XML prints them under an ID it also uses for someone else.
+- **81,323 of 81,380 Redner-IDs agree with those of the corpus CPP-BT,** one more than before. All nine speeches and the contribution of Dirk-Ulrich Mende now carry his own ID.
+- **There are 1,583 pages of people (1,606 before).** In the data, 1,797 persons remain of 1,833. Peter Altmaier still appears twice, because one of his speeches, in sitting 19/2, is printed without any Redner-ID.
+- **The number of first speeches is lower in some weeks,** because a second ID had counted as a debut: 4 instead of 6 in the week of 2 June 2014, 1 instead of 4 in the week of 9 September 2019 and 56 instead of 57 in the week of 19 May 2025, for example. This changes 48 of 1,964 weekly figures or their rank among other weeks, and one more week can be published (239 instead of 238).
+
+An offline rebuild with `--offline --repersist` brings these changes to an existing store.
+
+## [0.49.50.0] - 2026-12-25
+
+Known errors that came from the Bundestag's own files are corrected before the first data release. 24 page references say what the official PDF prints, two speeches count for the election they were about and no longer for a tax law, one roll-call vote names the right bill, and two motions are no longer quoted because the quote was not the official wording. No speech, contribution or vote is added or lost.
+
+### Fixed
+
+- **24 page references are right,** 23 of speeches and one of a written speech. Three named a wrong page: Henning Otte in sitting 18/83 is on 7902 C (7802 C before), Petra Crone in 18/121 on 11799 D (11735 C) and Doris Wagner's written speech in 18/133 on 13057 (13058). The other 21 named the wrong quarter of the right page. The page ranges of ten agenda items change with them.
+- **Two speeches of sitting 20/54 stand under the election they were about.** Peter Boehringer and Alexander Ulrich speak on the result of an election, for which the chair interrupts the debate on a tax law. That debate has 9 speeches now (11 before), and the agenda item of the elections has 2 (none before).
+- **The roll-call vote of 4 July 2018 on the defence budget names the budget law for 2018,** Drucksache 19/1700. The Bundestag's website prints 19/1077, a parliamentary question on tuberculosis. The list of votes now calls the paper "Gesetzentwurf" and no longer "Unterrichtung". The table of documents has 27,319 rows (27,320 before), because only this vote named the question.
+- **Two motions are no longer quoted,** 21/7020 and 21/9156. In one a footnote stood inside a demand. The other came from an advance copy that the Bundestag has since edited. 86 motions are quoted in 87 votes now (88 in 89 before), and 19 votes are marked as having no quotable passage (17 before). All 28 quotes that had not been compared with their PDF were compared; the other 26 match it word for word.
+- **The README describes the current data:** 813 of 814 sittings (718 before), 99 passages withheld in 71 sittings, and 34 sittings whose official file stops before the end.
+- **The data dictionary no longer warns of stray values that are gone.** The quarter of a page is always A, B, C or D for speeches. One agenda item, in sitting 18/45, still has "4038" as the quarter of its last page.
+
+### Changed
+
+- **The page on sources says that 479 speeches take their page from the PDF** (456 before). The notes on method also count six contributions (five before).
+- **The longest debate of the week of 19 September 2022 is compared with 35 debates** (34 before), because the elections of 20/54 now hold speeches. The debate itself is the same.
+
+An existing store needs one offline rebuild (`--offline --repersist`); the build refuses an older one.
+
 ## [0.49.49.0] - 2026-12-25
 
 The pages of the budget laws now list the speeches of all their debates. 343 debates with 5,902 speeches, each on the budget of one ministry or office, had no link to that part of the budget, and all but two of them none to the budget law. The page of a budget law therefore listed between 1 and 378 speeches. It lists between 336 and 708 now. No speech, contribution or vote is added or lost, and every vote keeps its agenda item.

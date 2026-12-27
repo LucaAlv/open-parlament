@@ -172,7 +172,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "proceedings": "DIP-Vorgänge, die mit Tagesordnungspunkten oder namentlichen Abstimmungen verbunden werden, und jede Gesetzgebung, zu der DIP in einer erfassten Sitzung eine Position führt; abstract ist die DIP-Zusammenfassung als Klartext (HTML entfernt, Leerraum normalisiert).",
     "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API. Unter welchen Tagesordnungspunkten eine Position beraten wurde, steht in agenda_item_positions; zu Gesetzesvorhaben (proceeding_type Gesetzgebung) stehen hier auch Positionen ohne zugeordneten Tagesordnungspunkt.",
     "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
-    "documents": "Drucksachen und andere Dokumente, die aus XML, DIP oder Abstimmungen referenziert werden; forderung ist bei Anträgen, die eine namentliche Abstimmung ohne DIP-Zusammenfassung betreffen, der wörtliche Forderungsteil aus dem DIP-Volltext der Drucksache (nur Layout bereinigt), forderung_state sagt, ob er gefunden wurde (extracted), fehlt (no_passage) oder der Text nicht abgerufen ist (not_fetched), forderung_version ist die Version der Extraktionsregel.",
+    "documents": "Drucksachen und andere Dokumente, die aus XML, DIP oder Abstimmungen referenziert werden; forderung ist bei Anträgen, die eine namentliche Abstimmung ohne DIP-Zusammenfassung betreffen, der wörtliche Forderungsteil aus dem DIP-Volltext der Drucksache (nur Layout bereinigt), forderung_state sagt, ob er gefunden wurde (extracted), ob er fehlt oder zurückgehalten ist, weil er vom amtlichen PDF abweicht (no_passage), oder ob der Text nicht abgerufen ist (not_fetched), forderung_version ist die Version der Extraktionsregel.",
     "agenda_item_documents": "Verknüpfung zwischen Tagesordnungspunkten und Dokumenten, inklusive Quelle xml/api.",
     "speeches": "Extrahierte Reden mit Redner, Seite, Textumfang (nur die Worte des Redners), Snippet, optionalem Volltext und der Sprechrolle (bundesregierung, bundesrat, weitere). Nur Reden: Kurzinterventionen, Erwiderungen, mündliche Erklärungen sowie Fragen und Antworten stehen in contributions.",
     "speech_rule_inputs": "Tatsächlich persistierte Zählregel je Plenarprotokoll und Prüfsumme der angewendeten Einträge der geprüften Liste; fehlende oder alte Version oder eine geänderte Liste verlangt einen expliziten XML-Replay.",
@@ -181,7 +181,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "unprinted_contributions": "Was DIP im Teil einer Sitzung nennt, den ihre abgebrochene Protokolldatei nicht druckt (protocols.xml_cut = 1): Reden nach der letzten gedruckten Rede und zu Protokoll gegebene Reden, die keiner gespeicherten entsprechen, je mit Redner wie DIP ihn nennt, Seite und DIP-Kennungen. Ohne Wortlaut und in keiner Zählung: Sie sind keine Reden des Datensatzes.",
     "withheld_turns": "Reden und Beiträge anderer Redner innerhalb einer zurückgehaltenen Einheit (meist eine Rede, auch ein Beitrag), in Markerreihenfolge, mit Redner wie gedruckt, Wortzahl und Wortlaut (in einer auf Verlangen entfernten Einheit ohne Wortlaut); getrennt von den eigenen Worten des Redners in withheld_units.",
     "contributions": "Beiträge, die keine Rede sind: Zwischenfrage, schriftlicher Beitrag (zu_protokoll), Kurzintervention, Erwiderung, mündliche Erklärung (erklaerung), Frage und Antwort der Befragung der Bundesregierung und der Fragestunde, Ansprache (ansprache) des Präsidiums oder eines Gastes, je mit kind, Redner, Textumfang und Volltext. Ohne Seitenangabe bei Fragestunde-Beiträgen; Ein vorgelesener Fragesteller erhält mp_id nur bei eindeutiger Quellevidenz.",
-    "votes": "Namentliche Abstimmungen mit Summen, Bundestag-Detailseite und optionalem debate_url zum zugeordneten Bundestagsbericht (aus der Debatte-Zuordnung auf bundestag.de ermittelt); context_state sagt, ob ihr DIP-Vorgang ermittelt wurde (resolved), keiner zu ermitteln ist (none) oder die Angaben nicht abgerufen wurden (not_fetched: ein ermittelter Vorgang oder eine dafür gebrauchte Drucksache fehlt im Cache; bekannte Zeilen stehen trotzdem in vote_proceedings); passage_state sagt, ob für einen Vorgang ohne DIP-Zusammenfassung der Forderungsteil eines Antrags zitiert wird (extracted, siehe vote_passages), der Antrag keinen hat (no_passage), sein Text nicht abgerufen ist (not_fetched) oder kein Zitat infrage kommt (not_applicable).",
+    "votes": "Namentliche Abstimmungen mit Summen, Bundestag-Detailseite und optionalem debate_url zum zugeordneten Bundestagsbericht (aus der Debatte-Zuordnung auf bundestag.de ermittelt); context_state sagt, ob ihr DIP-Vorgang ermittelt wurde (resolved), keiner zu ermitteln ist (none) oder die Angaben nicht abgerufen wurden (not_fetched: ein ermittelter Vorgang oder eine dafür gebrauchte Drucksache fehlt im Cache; bekannte Zeilen stehen trotzdem in vote_proceedings); passage_state sagt, ob für einen Vorgang ohne DIP-Zusammenfassung der Forderungsteil eines Antrags zitiert wird (extracted, siehe vote_passages), der Antrag keinen hat oder sein Zitat zurückgehalten ist, weil es vom amtlichen PDF abweicht (no_passage), sein Text nicht abgerufen ist (not_fetched) oder kein Zitat infrage kommt (not_applicable).",
     "agenda_item_votes": "Zuordnung von namentlichen Abstimmungen zu Tagesordnungspunkten, mit dem Grund jeder Verknüpfung (basis).",
     "vote_link_reviews": "Geprüfte Verknüpfungen von Abstimmungen und Tagesordnungspunkten, die ein Einzelfalleintrag entfernt oder als unsicher markiert.",
     "vote_documents": "Drucksachen, die bei namentlichen Abstimmungen referenziert wurden.",
@@ -197,6 +197,9 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "person_bindings": "Dauerhafte Zuordnung einzelner Reden, Beiträge, MdB-Einträge und Abstimmungsmitglieder.",
     "mp_canonical": "Bildet jede mps-Zeile auf die konsolidierte Person ab. Nur in der Verteilkopie.",
     "sitting_coverage": "Gespeicherte und zurückgehaltene Wörter der Reden je Sitzung, dazu eine Zeile ohne Zahlen je ausgeschlossener Sitzung. Nur in der Verteilkopie.",
+    "person_overview": "Eine Zeile je Person mit Rede, Beitrag, Stimme oder Mandat: Name, letzter Zusammenschluss, Wahlperioden mit Mandat und Zahlen. Der einfachste Einstieg; person_id verbindet sie mit den anderen Tabellen. Nur in der Verteilkopie.",
+    "speech_overview": "Eine Zeile je Rede mit Tag, Sitzung, Tagesordnungspunkt, Name, Zusammenschluss und Umfang, ohne den Wortlaut; er steht unter derselben Kennung in speeches. Nur in der Verteilkopie.",
+    "vote_member_overview": "Eine Zeile je Person und namentlicher Abstimmung mit Tag, Titel, Name, Zusammenschluss, Stimme und Abweichung. Nur in der Verteilkopie.",
     "datenstand": "Herkunft dieser Verteilkopie: Tag, Exportformat, Lizenz, Schema- und Quell-Prüfsumme. Nur in der Verteilkopie.",
 }
 
@@ -4204,6 +4207,10 @@ _COLUMN_SOURCE_ABGEORDNETENWATCH = {
 }
 _TABLE_SOURCE_BUNDESTAG = {"votes", "vote_fractions", "vote_members", "vote_documents", "agenda_item_votes", "mdb_zugehoerigkeiten",
                            "mdb_stammdaten_stand"}
+# Ready-made tables for reading without a join, created on the distribution copy.
+# Their rows are stored in reading order, which their CSV keeps: sorted by their
+# hashed key, a table opened in a spreadsheet would look shuffled.
+OVERVIEW_TABLES = frozenset({"person_overview", "speech_overview", "vote_member_overview"})
 # The Politikfeld tables are derived by scripts/politikfelder.py from DIP's
 # Sachgebiet labels (proceedings.sachgebiet, which is raw DIP data and so stays
 # "dip"); no model writes them. vote_proceedings is the same module's choice of
@@ -4212,7 +4219,7 @@ _TABLE_SOURCE_BUNDESTAG = {"votes", "vote_fractions", "vote_members", "vote_docu
 _TABLE_SOURCE_DERIVED = (
     set(registry.REGISTRY_TABLES)
     | {
-        "mp_canonical", "sitting_coverage", "datenstand", "coverage_exclusions", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
+        "mp_canonical", "sitting_coverage", *OVERVIEW_TABLES, "datenstand", "coverage_exclusions", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
         "vote_proceedings", "vote_passages",
         # The project's own review of vote links (scripts/reviewed_vote_links.json).
         "vote_link_reviews",
@@ -4319,7 +4326,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 44
+EXPORT_FORMAT = 45
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -4349,6 +4356,9 @@ _COVERAGE_SOURCES = {
     "vote_members": "vote_members s JOIN votes v ON v.id = s.vote_id LEFT JOIN protocols p ON p.id = v.protocol_id",
 }
 assert set(_COVERAGE_SOURCES) == set(COVERAGE_COUNT_TABLES)
+# speech_overview.heading stops here; agenda_items.heading runs to 48,000 characters,
+# and a spreadsheet cell holds 32,767.
+OVERVIEW_HEADING_CHARS = 300
 # Exported in the SQLite file but not as a CSV extract: an internal version mark.
 TABLES_WITHOUT_CSV = frozenset({"schema_migrations"})
 BAUSTEINE_LABELS = {"votes": "Namentliche Abstimmungen", "aw-profiles": "abgeordnetenwatch-Profile", "mp-roster": "MdB-Kader"}
@@ -5467,7 +5477,8 @@ def _write_csv(conn: sqlite3.Connection, table: str, columns: list[dict[str, Any
     names = [column["name"] for column in columns]
     pk_columns = [column["name"] for column in columns if column["pk"]]
     order_clause = (
-        f" ORDER BY {', '.join(sqlite_identifier(name) for name in pk_columns)}" if pk_columns else " ORDER BY rowid"
+        f" ORDER BY {', '.join(sqlite_identifier(name) for name in pk_columns)}"
+        if pk_columns and table not in OVERVIEW_TABLES else " ORDER BY rowid"
     )
     select_sql = f"SELECT {', '.join(sqlite_identifier(name) for name in names)} FROM {sqlite_identifier(table)}{order_clause}"
 
@@ -5673,6 +5684,94 @@ def _write_sitting_coverage(conn: sqlite3.Connection, sittings: list[dict[str, A
         "INSERT INTO sitting_coverage(document_number, protocol_id, date, words_stored, words_withheld, excluded) VALUES (?, ?, ?, ?, ?, ?)",
         [(row["document_number"], row["protocol_id"], row["date"], row["words_stored"], row["words_withheld"], 0) for row in sittings]
         + [(row["document_number"], None, row["date"], None, None, 1) for row in excluded],
+    )
+
+
+def _write_person_overview(conn: sqlite3.Connection) -> None:
+    """Create ``person_overview`` on the distribution copy: one row per person with
+    a Rede, a Beitrag, a Stimme or a Mandat, pooled as on the Personenseiten
+    (``collect_abgeordnete``), so the table and a page say the same. DIP keeps a
+    record of its own for many holders of an office; one that nothing else hangs on
+    stays a person of the registry but gets no row here, because its holder has one."""
+    conn.execute(
+        "CREATE TABLE person_overview (name TEXT NOT NULL, zusammenschluss TEXT, wahlperioden TEXT, speeches INTEGER NOT NULL, "
+        "speeches_in_sprechrolle INTEGER NOT NULL, contributions INTEGER NOT NULL, votes_cast INTEGER NOT NULL, "
+        "votes_absent INTEGER NOT NULL, abweichungen INTEGER NOT NULL, first_date TEXT, last_date TEXT, mdb_id TEXT, "
+        "person_id TEXT PRIMARY KEY NOT NULL REFERENCES persons(id))"
+    )
+    deviations = dict(conn.execute(
+        "SELECT m.person_id, COUNT(DISTINCT vm.vote_id) FROM vote_members vm JOIN mps m ON m.id = vm.mp_id "
+        "WHERE vm.abweichung = 1 GROUP BY m.person_id"))
+    rows = []
+    for mp in collect_abgeordnete(conn)[0]:
+        if not (mp["speeches"] or mp["contribution_count"] or mp["votes"] or mp["mandates"] or mp["is_mdb"]):
+            continue
+        tally = mp["vote_tally"]
+        days = sorted(unit["date"] for unit in (*mp["speeches"], *mp["contribution_links"], *mp["votes"]) if unit["date"])
+        rows.append((
+            mp["name"], mp["party"], " ".join(map(str, mp["mandate_wahlperioden"])) or None,
+            mp["speech_count"], sum(1 for speech in mp["speeches"] if speech["sprechrolle"]), mp["contribution_count"],
+            tally["yes"] + tally["no"] + tally["abstain"], tally["absent"], deviations.get(mp["id"], 0),
+            days[0] if days else None, days[-1] if days else None,
+            " ".join(sorted({mandate["mdb_id"] for mandate in mp["mandates"] or ()})) or None, mp["id"],
+        ))
+    rows.sort(key=lambda row: (row[0], row[-1]))
+    conn.executemany(f"INSERT INTO person_overview VALUES ({', '.join('?' * 13)})", rows)
+
+
+def _write_speech_overview(conn: sqlite3.Connection) -> None:
+    """Create ``speech_overview`` on the distribution copy, from ``person_overview``:
+    one row per Rede, without its text. ``zusammenschluss`` is the one the Rede
+    counts for (ADR 0001), ``zugehoerigkeit`` the speaker's own on that day; the
+    Wahlperiode joins too, because two of them share the day of a changeover."""
+    conn.execute(
+        "CREATE TABLE speech_overview (date TEXT, wahlperiode INTEGER, document_number TEXT, page INTEGER, top_id TEXT, heading TEXT, "
+        "name TEXT, zusammenschluss TEXT, zugehoerigkeit TEXT, sprechrolle TEXT, char_count INTEGER, "
+        "person_id TEXT REFERENCES persons(id), agenda_item_id TEXT REFERENCES agenda_items(id), "
+        "speech_id TEXT PRIMARY KEY NOT NULL REFERENCES speeches(id))"
+    )
+    conn.execute(
+        f"""
+        INSERT INTO speech_overview
+        SELECT p.date, {_wahlperiode_sql("p")}, p.document_number, s.page, ai.top_id,
+               CASE WHEN length(ai.heading) > {OVERVIEW_HEADING_CHARS}
+                    THEN substr(ai.heading, 1, {OVERVIEW_HEADING_CHARS - 1}) || '…' ELSE NULLIF(ai.heading, '') END,
+               o.name, {derive.ZUSAMMENSCHLUSS_SQL}, zp.name, s.sprechrolle, s.char_count, m.person_id, s.agenda_item_id, s.id
+        FROM speeches s
+        JOIN protocols p ON p.id = s.protocol_id
+        LEFT JOIN agenda_items ai ON ai.id = s.agenda_item_id
+        LEFT JOIN mps m ON m.id = s.mp_id
+        LEFT JOIN parties pa ON pa.id = m.party_id
+        LEFT JOIN person_overview o ON o.person_id = m.person_id
+        LEFT JOIN mdb_zugehoerigkeiten z ON z.mdb_id = o.mdb_id AND z.wahlperiode = {_wahlperiode_sql("p")}
+             AND z.valid_from <= p.date AND (z.valid_until IS NULL OR p.date < z.valid_until)
+        LEFT JOIN parties zp ON zp.id = z.party_id
+        ORDER BY {_wahlperiode_sql("p")}, {_sitting_number_sql("p")}, ai.item_index, s.sequence, s.id
+        """
+    )
+
+
+def _write_vote_member_overview(conn: sqlite3.Connection) -> None:
+    """Create ``vote_member_overview`` on the distribution copy, from
+    ``person_overview``: one row per person and namentliche Abstimmung. The key
+    says that nobody has two Stimmen in one; persons wrongly joined would."""
+    conn.execute(
+        "CREATE TABLE vote_member_overview (date TEXT, wahlperiode INTEGER, topic TEXT, title TEXT, inverted INTEGER, name TEXT NOT NULL, "
+        "zusammenschluss TEXT, vote TEXT, abweichung INTEGER, vote_id TEXT NOT NULL REFERENCES votes(id), "
+        "person_id TEXT NOT NULL REFERENCES persons(id), PRIMARY KEY (vote_id, person_id))"
+    )
+    conn.execute(
+        f"""
+        INSERT INTO vote_member_overview
+        SELECT v.date, {_wahlperiode_sql("p")}, v.topic, v.title, v.inverted, o.name, pa.name, vm.vote, vm.abweichung, v.id, o.person_id
+        FROM vote_members vm
+        JOIN votes v ON v.id = vm.vote_id
+        JOIN mps m ON m.id = vm.mp_id
+        JOIN person_overview o ON o.person_id = m.person_id
+        LEFT JOIN protocols p ON p.id = v.protocol_id
+        LEFT JOIN parties pa ON pa.id = vm.party_id
+        ORDER BY v.date, CAST(v.id AS INTEGER), v.id, o.name, o.person_id
+        """
     )
 
 
@@ -6528,6 +6627,9 @@ def _run_export(
         excluded_coverage = site_store.coverage_exclusions(dist_conn)
         catalog_count = site_store.listed_protocols(dist_conn)
         _write_sitting_coverage(dist_conn, withheld_coverage.pop("sittings"), excluded_coverage)
+        _write_person_overview(dist_conn)
+        _write_speech_overview(dist_conn)
+        _write_vote_member_overview(dist_conn)
         violations = dist_conn.execute("PRAGMA foreign_key_check").fetchall()
         if violations:
             raise RuntimeError(f"export: distribution copy has foreign-key violations: {[tuple(row) for row in violations[:3]]}")
@@ -9602,8 +9704,11 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
         # person this build has no current record of, or as the biography a
         # stale roster partner pools into its live person; a stale record of a
         # person with current records stays off the page (the source no longer
-        # supports its name, party or link key; docs/stable-ids.md).
-        if record["id"] not in assignments and (person_id not in current_person_ids or registry.is_stale_roster_partner(evidence)):
+        # supports its name, party or link key; docs/stable-ids.md). The emptied
+        # record of a shared Redner-ID keeps none: it was several people, and each
+        # has a person of their own.
+        if (record["id"] not in assignments and not registry.on_shared_id(record)
+                and (person_id not in current_person_ids or registry.is_stale_roster_partner(evidence))):
             evidence.update(id=record["id"], identity_key=record["identity_key"], is_mdb=False, partition=record["partition"])
             historical.append(evidence)
             assignments[record["id"]] = person_id
@@ -9732,7 +9837,9 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
             ) or first("party"),
             "title": first("title"),
             "function": _parse_listish(first("function")),
-            "wahlperioden": _parse_listish(first("wahlperiode")),
+            # DIP counts offices in this list too, so only an MdB's record gives it.
+            "wahlperioden": next((listed for r in members if (r["is_mdb"] or r.get("ever_mdb"))
+                                  and (listed := _parse_listish(r.get("wahlperiode")))), []),
             "person_roles": _parse_listish(first("person_roles_json")),
             "profile_url": first("profile_url"),
             "birth_year": first("birth_year"),
@@ -10220,7 +10327,7 @@ def render_sources_page(
           <article class="source-card">
             <span class="eyebrow">Maßgebliches Protokoll</span>
             <h3>Bundestag Plenarprotokoll XML</h3>
-            <p>Tagesordnungspunkte, Redetext, Redner, Seitenangaben und die Drucksachen, die unter einem Tagesordnungspunkt verlinkt oder in seinen Überschriftszeilen gedruckt sind, werden aus dem offiziellen XML-Protokoll gelesen. Bei sieben der 13 Reden der 18. Wahlperiode, die das XML in zwei Teilen druckt, stammt die Seite aus DIP. Bei 456 Reden, für die das XML keine oder eine falsche Seite druckt, stammt sie aus der amtlichen PDF des Protokolls.</p>
+            <p>Tagesordnungspunkte, Redetext, Redner, Seitenangaben und die Drucksachen, die unter einem Tagesordnungspunkt verlinkt oder in seinen Überschriftszeilen gedruckt sind, werden aus dem offiziellen XML-Protokoll gelesen. Bei sieben der 13 Reden der 18. Wahlperiode, die das XML in zwei Teilen druckt, stammt die Seite aus DIP. Bei 482 Reden, für die das XML keine oder eine falsche Seite druckt, stammt sie aus der amtlichen PDF des Protokolls.</p>
             <a href="https://search.dip.bundestag.de/api/v1/plenarprotokoll">DIP Plenarprotokoll API</a>
           </article>
           <article class="source-card">

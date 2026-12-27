@@ -33,9 +33,10 @@ import derive
 import dip_text
 import politikfelder
 
-#: Bump when a change to ``extract_forderung`` can change a stored passage; a
-#: store persisted by another version is refused until it is re-persisted.
-EXTRACTOR_VERSION = 10
+#: Bump when a change to ``extract_forderung`` or ``WITHHELD_QUOTES`` can change a
+#: stored passage; a store persisted by another version is refused until it is
+#: re-persisted.
+EXTRACTOR_VERSION = 11
 #: Where the Drucksache cache sits in the in-memory Vorgang cache.
 CACHE_NAMESPACE = "drucksachen"
 CACHE_FILENAME = "dip-drucksache-text-cache.json.gz"
@@ -47,10 +48,18 @@ MAX_TEXT_CHARS = 400_000
 #: A passage outside these bounds is a misread, not a quote.
 MIN_PASSAGE_CHARS = 40
 MAX_PASSAGE_CHARS = 20_000
+#: Quotes a check against the official PDF found not to be verbatim, by Drucksache
+#: number, with the reason. The rule finds a passage in their DIP text; it is stored
+#: and shown as ``no_passage``. Remove an entry only after comparing the quote again.
+WITHHELD_QUOTES: Mapping[str, str] = {
+    "21/7020": "2026-12-25: the footnote at the foot of the page, a URL marked with an asterisk, stands inside demand 2",
+    "21/9156": "2026-12-25: DIP's text is the advance copy; the edited PDF words and punctuates the demands differently",
+}
 
 #: The state of one document's passage (``documents.forderung_state``).
 #: ``extracted``: text fetched, passage found; ``no_passage``: text fetched, no
-#: passage found (or an empty text); ``not_fetched``: the text is not in the cache.
+#: passage found (or an empty text, or one of ``WITHHELD_QUOTES``);
+#: ``not_fetched``: the text is not in the cache.
 DocumentState = Literal["extracted", "no_passage", "not_fetched"]
 DOCUMENT_STATES: tuple[str, ...] = get_args(DocumentState)
 #: The state of a vote's passages (``votes.passage_state``): ``extracted``, at
@@ -526,7 +535,7 @@ def vote_passages(
         if entry is None:
             state, forderung = "not_fetched", None
         else:
-            forderung = extract_forderung(entry.get("text"))
+            forderung = None if number in WITHHELD_QUOTES else extract_forderung(entry.get("text"))
             state = "extracted" if forderung else "no_passage"
         by_vorgang.setdefault(vorgang_id, []).append(Passage(
             number=number,
