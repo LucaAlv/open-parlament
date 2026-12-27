@@ -8,6 +8,8 @@ This section holds until the first data release is published. The first PR after
 
 During a review or a /gstack-ship run, fix now only correctness defects: a figure or row that is wrong or would move, a false statement or broken link in DATA.md, the site or other user-facing output, or a crash on input the code can actually receive. Record everything else in TODOS.md with enough context to act on later: cosmetic or wording-only output, test hygiene, code comments, latent issues no current input reaches, and defects that predate the change. The pre-release rule above decides how a fix is made, not whether a non-correctness finding is worth another review round.
 
+Source: user, 2026-12-08: "fix the critical finding make sure the rest are in TODOS.md".
+
 ## Review checklist
 
 `docs/agents/review-checklist.md` holds the bug classes ship kept finding late, the replay and browser checks no diff review replaces, and the independent review a large diff needs before `/gstack-ship`. Apply it when you finish a change, at the start of `/gstack-ship`, in every `code-review` or `/review`, and in `/land`; the file says how for each.
@@ -33,7 +35,7 @@ Route by request type:
 
 ### Issue tracker
 
-GitHub Issues (LucaAlv/open-parlament) hold specced work; TODOS.md holds gstack's small/deferred items. Before opening an issue, grep TODOS.md and promote the match (`→ #NN`) instead of duplicating. See `docs/agents/issue-tracker.md`.
+TODOS.md is the main issue tracker: open work of every size goes there. GitHub Issues (LucaAlv/open-parlament) are for readers and contributors; the set written for them opens at the first data release. Before opening an issue, grep TODOS.md and promote the match (`→ #NN`) instead of duplicating. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
@@ -42,18 +44,6 @@ Default five labels. See `docs/agents/triage-labels.md`.
 ### Domain docs
 
 Single-context: root `CONTEXT.md` + `docs/adr/`. See `docs/agents/domain.md`.
-
-## graphify
-
-This project can have a local knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships. The directory is gitignored and must be initialized on each machine.
-
-Rules:
-- For codebase questions, first run `graphify query "<question>"` when `command -v graphify` succeeds and graphify-out/graph.json exists; otherwise use source search. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
-- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
-- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
-- After modifying code, run `graphify update .` only when the CLI is available and the graph is initialized: `if command -v graphify >/dev/null 2>&1 && [ -f graphify-out/graph.json ]; then graphify update .; fi` (AST-only, no API cost). Otherwise skip graph maintenance.
-
-To initialize on another machine, install the CLI with `uv tool install graphifyy` (or `pipx install graphifyy`; Python 3.10+ required), ensure `graphify` is on PATH, then run `graphify extract . --code-only` from the repository root. This creates graphify-out/graph.json using local AST extraction without an API key. For a full graph including documentation and semantic relationships, follow the [graphify setup guide](https://github.com/Graphify-Labs/graphify#install) and run `/graphify .` in your configured AI assistant.
 
 ## Design System
 Read DESIGN.md before visual or UI work: it defines the fonts, colors, spacing, and

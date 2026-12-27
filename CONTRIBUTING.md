@@ -33,14 +33,14 @@ CI runs these checks once, alongside the Python 3.13 lane.
 The gstack pre-gate uses `python3.13 tests/run_pregate.py {files}`. It runs the
 complete unit suite and browser checks for every selected lane, because automatic
 lane discovery misses Python imports from `scripts/`. On this Mac, `python3.13`
-resolves to `/opt/miniconda3/bin/python3.13`.
+resolves to uv's CPython, `~/.local/bin/python3.13`.
 
 While introducing or changing `.gstack/pregate.json`, validate the branch's
 configuration explicitly:
 
 ```bash
-$HOME/.codex/skills/gstack/bin/gstack-pregate validate
-$HOME/.codex/skills/gstack/bin/gstack-pregate --policy-from head --allow-repo-commands
+$HOME/.claude/skills/gstack/bin/gstack-pregate validate
+$HOME/.claude/skills/gstack/bin/gstack-pregate --policy-from head --allow-repo-commands
 ```
 
 Adjust the path if gstack is installed elsewhere. The default pre-gate reads
