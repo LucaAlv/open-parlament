@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.53.0] - 2026-12-27
+
+43 people's pages now name 88 speeches they left out. The official file of 34 sittings stops before the end, and DIP, the Bundestag's documentation system, lists the speeches that are missing there. It lists many of them under a second record that it keeps for a person in a government office, and the dataset took that record for another person without a page. Most of these second records now belong to the person who holds the office. Peter Altmaier, who had two pages, has one. No speech, contribution or vote is added or lost.
+
+### Fixed
+
+- **88 entries that stood on nobody's page are on the page of the person who spoke,** 77 speeches and 11 written speeches of 43 people. Frank Schwabe's page names 7 of them, Daniela Ludwig's 6 and Christoph de Vries's 5. Florian Hahn's now names his speech in sitting 20/191. As before, these entries have no text and count in no total.
+- **Peter Altmaier has one page with 36 speeches** (35 and 1 before). The XML prints his speech in sitting 19/2 without a Redner-ID, but DIP names him as the speaker. There are 1,582 pages of people now (1,583 before), and `person_overview` has as many rows.
+- **The data holds 1,596 persons instead of 1,797.** 200 of the 201 that are gone were second records in DIP, the other is Altmaier's. 14 records of DIP stay separate, because no stored speech or contribution fits them.
+- **The week of 20 November 2017 has 36 first speeches** (37 before), because Altmaier no longer counts as a new speaker. Its rank among the weeks compared does not change.
+
+### Changed
+
+- **97 people's pages have a new address.** The old addresses lead to the new ones.
+- **A record of DIP joins a speaker by a rule that nobody checks case by case.** In one sitting DIP must credit the record with an activity, and exactly one speaker there may have that name. If sittings contradict each other, the rule joins nobody and the build log names the speaker. Six people with two records in DIP have reviewed entries: Carsten Linnemann, Steffen Bilger, Johannes Steiniger, Lars Castellucci, Henning Otte and Alexander Schweitzer. The rule is in `docs/stable-ids.md`.
+
+An offline rebuild with `--offline --repersist` brings these changes to an existing store.
+
 ## [0.49.52.0] - 2026-12-26
 
 Three page references, 13 headings and 26 links to the parliament's database DIP were wrong or missing, and are corrected before the first data release. The debate of 2014 on bribery of members of parliament now has its heading, and its nine speeches count for the three bills it was about. No speech, contribution or vote is added or lost.
