@@ -6,11 +6,11 @@ This section holds until the first data release is published. The first PR after
 
 ## Review findings: fix now or defer
 
-During a review or a /gstack-ship run, fix now only correctness defects: a figure or row that is wrong or would move, a false statement or broken link in DATA.md, the site or other user-facing output, or a crash on input the code can actually receive. Record everything else in TODOS.md with enough context to act on later: cosmetic or wording-only output, test hygiene, code comments, latent issues no current input reaches, and defects that predate the change. From the second fix cycle of a /gstack-ship run on, defer anything that is not a correctness defect, so the run reaches its PR. The pre-release rule above decides how a fix is made, not whether a non-correctness finding is worth another review round.
+During a review or a /gstack-ship run, fix now only correctness defects: a figure or row that is wrong or would move, a false statement or broken link in DATA.md, the site or other user-facing output, or a crash on input the code can actually receive. Record everything else in TODOS.md with enough context to act on later: cosmetic or wording-only output, test hygiene, code comments, latent issues no current input reaches, and defects that predate the change. The pre-release rule above decides how a fix is made, not whether a non-correctness finding is worth another review round.
 
 ## Review checklist
 
-`docs/agents/review-checklist.md` holds the bug classes ship kept finding late, plus the replay and browser checks no diff review replaces. Apply it when you finish a change, at the start of `/gstack-ship`, in every `code-review`, in `/land`, and in `/gstack-review` inside ship; the file says how for each.
+`docs/agents/review-checklist.md` holds the bug classes ship kept finding late, the replay and browser checks no diff review replaces, and the independent review a large diff needs before `/gstack-ship`. Apply it when you finish a change, at the start of `/gstack-ship`, in every `code-review` or `/review`, and in `/land`; the file says how for each.
 
 ## Landing
 
@@ -19,17 +19,15 @@ During a review or a /gstack-ship run, fix now only correctness defects: a figur
 ## Skill routing
 
 Route by request type:
-- Product ideas/brainstorming → /gstack-office-hours
-- Strategy/scope → /gstack-plan-ceo-review
-- Architecture → /gstack-plan-eng-review
-- New design system → /gstack-design-consultation; review a design plan → /gstack-plan-design-review
-- Full review pipeline → /gstack-autoplan
+- Product ideas/brainstorming → /office-hours
+- Strategy/scope → /plan-ceo-review
+- Architecture → /plan-eng-review
+- Full review pipeline → /autoplan
 - Bugs/errors → diagnosing-bugs
-- QA/testing site behavior → /gstack-qa (fixes) or /gstack-qa-only (report)
-- Diff review before landing → code-review; pre-PR ship review → /gstack-review
-- Visual polish → /gstack-design-review
-- Ship/deploy/PR → /gstack-ship or /gstack-land-and-deploy
-- Backlog-ready spec/issue → /gstack-spec
+- Diff review before landing → code-review
+- Visual design, critique or polish → /impeccable
+- Land a finished branch → /land; ship/PR → /gstack-ship
+- Backlog-ready spec/issue → /to-spec or /to-tickets, which only the user can start
 
 ## Agent skills
 
