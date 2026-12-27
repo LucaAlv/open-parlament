@@ -1,6 +1,8 @@
-# Issue tracker: GitHub
+# Issue tracker: TODOS.md, with GitHub Issues beside it
 
-Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
+`TODOS.md` is the main tracker of this repo: open work of every size is recorded there. GitHub Issues are for readers and contributors, and for work a skill the user started publishes there. The set written for readers opens on the day of the first `--publish` (TODOS.md, "Public repository: follow-ups"). For GitHub Issues, use the `gh` CLI.
+
+Source: user, 2026-12-25: "TODOS.md - since this is our main issue tracker it should be accurate, up to date and capture the priorities accurately". The release-day plan for GitHub Issues: approved by the user on 2026-11-26.
 
 ## Conventions
 
@@ -27,7 +29,7 @@ GitHub shares one number space across issues and PRs, so a bare `#42` may be eit
 
 ## When a skill says "publish to the issue tracker"
 
-Create a GitHub issue.
+Create a GitHub issue. This covers only the skills that publish specs or tickets, such as `/to-spec` and `/to-tickets`, which the user starts. Everything else found along the way goes into `TODOS.md`.
 
 ## When a skill says "fetch the relevant ticket"
 
@@ -46,9 +48,7 @@ Used by `/wayfinder`. The **map** is a single issue with **child** issues as tic
 
 ## Relationship to TODOS.md
 
-gstack skills (/gstack-ship, /review, plan reviews) keep their backlog in TODOS.md. Both are live:
-
-- **TODOS.md**: small or deferred items found during reviews/ships; not yet specced.
-- **GitHub Issues**: specced, actionable work (to-spec, to-tickets, triage).
+- **TODOS.md**: the working backlog, with every open item and its priority. gstack skills (/gstack-ship, /review, plan reviews) write to it too.
+- **GitHub Issues**: items for readers and contributors, reports from outside, and tickets from `/to-spec` or `/to-tickets`.
 - **Promoting a TODO**: create the issue, then replace the TODOS.md entry with `→ #NN`. Never track one item in both places.
 - Before creating an issue, grep TODOS.md for the same item and promote it rather than duplicating.
