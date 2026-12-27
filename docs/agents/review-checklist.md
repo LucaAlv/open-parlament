@@ -21,7 +21,7 @@ Done means every class below is either answered for this diff, with the file and
 
 1. **Sibling path.** A new guard, refusal or invariant was added to one entry point. Grep every other caller and write path that reaches the same state, and state why each is covered: online, `--offline`, `--repersist`, facts engine, release script. _Example: `run_facts_engine` skipped the distribution-copy refusal that `persist_store.connect` applies (PR #91)._ Enforced for SQLite opens: only the openers in `SQLITE_OPENERS` may call `sqlite3.connect`, and only `persist_store.connect` writes to an existing database. Every other guard still needs the grep.
 
-2. **Stale beats fresh.** A carry-forward, cache or merge can restore an old value over a freshly computed one, or a refetch replaces a record whole and drops fields the old one had. When the fresh value is absent or different, decide whether that means missing data or a changed truth. _Example: `carry_forward_vote_provenance` reverted parser fixes (PR #73). Still open: `cache["vorgaenge"].update(records)` drops cached titel (TODOS.md "B4 review findings: lower-priority edges", item 9)._
+2. **Stale beats fresh.** A carry-forward, cache or merge can restore an old value over a freshly computed one, or a refetch replaces a record whole and drops fields the old one had. When the fresh value is absent or different, decide whether that means missing data or a changed truth. _Example: `carry_forward_vote_provenance` reverted parser fixes (PR #73). A refetched Vorgang once replaced the cached record whole and dropped its titel (fixed 2026-11-17)._
 
 3. **Order and history.** Output must depend only on the current inputs. Look for dict order, first occurrence wins, or a previously stored row (bindings, durable merges) that a fresh build would not have. _Example: order-dependent `person_registry._fold` (PR #89); `registry.bind` kept old bindings, so a replay gave 154,015 vote_members where a fresh build gave 154,078._
 
@@ -47,7 +47,7 @@ Done means every class below is either answered for this diff, with the file and
 
 ## Independent review
 
-A diff of 200 changed lines or more, counted as for "Small diffs" above, gets two reviews before `/gstack-ship` (owner's decision, 2026-12-26). Run each once, on the tip you hand to ship:
+A diff of 200 changed lines or more, counted as for "Small diffs" above, gets two reviews before `/gstack-ship` (user, 2026-12-26: "code-review + Codex"; 2026-12-27: "the codex reviews were usually worth it"). Run each once, on the tip you hand to ship:
 
 1. The built-in `code-review` skill at `high`.
 2. One Codex pass: `git fetch origin`, then `codex review --base origin/main` in the background, with its output in a file: it prints its whole run, and the findings stand at the end. If Codex cannot run, name the missing pass in the landing note or the PR body.
@@ -63,7 +63,7 @@ Run these before `/gstack-ship` whenever the diff can reach them:
 - **Figures:** replay the change with the README recipe "Validate a data correction" (a `cp -cR` baseline of `.context/site`, the change applied to a second copy, `scripts/compare_store_values.py`) and report the figures that moved, with old and new values (CLAUDE.md pre-release rule). Diff reviews have missed figure bugs that only a replay showed: the stale `registry.bind` bindings in class 3 surfaced as a replay count that differed from a fresh build.
 - **Fresh vs incremental:** a from-scratch build and an incremental build give identical CSVs and pages.
 - **Inline JS and layout:** open the page in a browser and click through it, at 375px and in dark mode. String-assertion tests missed that a running smooth scroll made Chrome drop 13 of 17 rapid sidebar clicks; a live DevTools check caught it (PR #72).
-- **Python patch level:** html.parser behaviour changed in 2025 patch releases. Local `python3` (the miniconda 3.13.2 AGENTS.md names) predates them; CI installs the newest patch of 3.11, 3.12 and 3.13. Run the suite on a current 3.13 patch too: `uv run --python 3.13.12 python -m unittest discover -s tests`, raising the patch when CI's setup-python step reports a newer one.
+- **Python patch level:** html.parser behaviour changed in 2025 patch releases. CI installs the newest patch of 3.11, 3.12 and 3.13, so the local suite has to run on the same 3.13 patch: the one `AGENTS.md` names (3.13.18 there and in CI on 2026-12-27). When CI's setup-python step reports a newer one, raise it in `AGENTS.md` and run the suite on it.
 
 ## Settled, do not re-file
 
