@@ -35,6 +35,8 @@ Later, not v1: open a primary source from an AI summary, and see that the summar
 
 And when a researcher can download a release, cite it by version, and reproduce every figure the site shows from it.
 
+Where this leads over ten years, with a measured starting point and a probe for each goal: [docs/long-term-goals.md](docs/long-term-goals.md).
+
 ## Positioning
 
 The differentiator is the connection. Debate, people, legislation and votes form one path, and each item links back to the official record: protocol XML or PDF, Drucksache, roll-call publication. The daily view and the long-term analyses are built from the same dataset, so a reader can go from a trend to the Reden behind it, and from a single Sitzung to where it sits in the trend. Every figure is meant to be traceable. The published SQL recipes already run against the store at build time. Moving the rest of the site onto the same store is planned.
