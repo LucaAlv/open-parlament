@@ -56,7 +56,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
 
 **Later:** AI summaries and the LLM-content items, "Rebuild Fakt der Woche", the XLSX roll-call source, Puls and copy fixes. WP 1–17 come after v1, because the DIP catalog has no structured XML for them.
 
-**Long-term goals:** [docs/long-term-goals.md](docs/long-term-goals.md) says where the roadmap leads over ten years and which entry here moves each goal first. It does not change the order above.
+**Long-term goals:** [docs/long-term-goals.md](docs/long-term-goals.md) says where the roadmap leads over ten years, with a first step for each goal. It does not change the order above.
 
 ## v1 scope items (2026-11-06)
 
