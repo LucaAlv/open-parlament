@@ -1286,7 +1286,8 @@ def replace_protocol(conn: sqlite3.Connection, report: dict[str, Any], now: str)
 def corrected_end(protocol: dict[str, Any]) -> str | None:
     """The end time scripts/reviewed_end_times.json gives this sitting, or None.
     Refuses an entry whose ``xml_end`` the report's XML head no longer prints:
-    the file may have been replaced, and the entry is read again or deleted."""
+    the file may have been replaced, and the entry is read again or deleted.
+    ``build_site.write_report_and_page`` asks before it writes a fetched report."""
     number = derive.clean_text(protocol.get("dokumentnummer"))
     entry = reviewed_end_times.for_sitting(number)
     if entry is None:

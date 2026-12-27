@@ -27,6 +27,7 @@ import protocol_cut
 import build_site as build
 import facts
 import persist_store as pulse_store
+import reviewed_end_times
 import speech_kinds
 from test_facts import StoreCase, week_specs
 
@@ -456,7 +457,7 @@ class RefusedSourceTests(unittest.TestCase):
                 "--document-number", "21/1", "--document-number", "21/4"]
         with (
             mock.patch.object(sys, "argv", argv),
-            mock.patch.object(build, "fetch_protocols", return_value=copy.deepcopy(self.catalog)),
+            mock.patch.object(build, "fetch_protocols", return_value=copy.deepcopy(self.catalog)) as self.fetch,
             mock.patch.object(build.dip, "build_report", side_effect=build_report),
             mock.patch.object(build, "refresh_vorgang_cache", return_value={}),  # never reach DIP from a test
             mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
@@ -465,6 +466,19 @@ class RefusedSourceTests(unittest.TestCase):
             mock.patch.object(sys, "stdout", new_callable=io.StringIO),
         ):
             return build.main(), stderr.getvalue()
+
+    @staticmethod
+    def end_entry(n: int) -> reviewed_end_times.Entry:
+        """A corrected end time of 21/n that fits ``report_for(n)``."""
+        return reviewed_end_times.Entry(f"21/{n}", "14:08", "14:06", f"https://dserver.bundestag.de/btp/21/2100{n}.pdf",
+                                        "0" * 32, 1, "the PDF prints (Schluss: 14.06 Uhr)")
+
+    @staticmethod
+    def with_another_end(n: int) -> dict:
+        """The file of 21/n as republished with an end time ``end_entry(n)`` does not name."""
+        report = report_for(n, acquisition={**COMPLETE_VOTES, "records": 1})
+        report["protocol"]["xml_header"]["sitzung_end"] = "14:05"
+        return report
 
     @staticmethod
     def with_unmapped_role(n: int) -> dict:
@@ -477,8 +491,9 @@ class RefusedSourceTests(unittest.TestCase):
         for name, outcome in (
             ("refused file", build.dip.DipError("21/1: protocol source rejected: why", source_rejected=True)),
             ("unmapped role", self.with_unmapped_role(1)),
+            ("corrected end time", self.with_another_end(1)),
         ):
-            with self.subTest(name):
+            with self.subTest(name), reviewed_end_times.using([self.end_entry(1)]):
                 self.setUp()
                 before = self.rows("21/1"), json.loads(self.old_report.read_text(encoding="utf-8"))
                 code, stderr = self.run_main({"21/1": outcome, "21/4": report_for(4, acquisition=COMPLETE_VOTES)})
@@ -495,8 +510,9 @@ class RefusedSourceTests(unittest.TestCase):
         for name, outcome, expected in (
             ("unmapped role", self.with_unmapped_role(4), "ERROR [sprechrolle]: 1 speaker role(s) map to no Sprechrolle"),
             ("reviewed list", build.reviewed_units.ReviewedUnitsError("reviewed_units.json entry 3: why"), "ERROR [reviewed-units]: reviewed_units.json entry 3: why"),
+            ("corrected end time", self.with_another_end(4), "ERROR [reviewed-end-times]: scripts/reviewed_end_times.json: the entry of 21/4 corrects the end 14:08"),
         ):
-            with self.subTest(name):
+            with self.subTest(name), reviewed_end_times.using([self.end_entry(4)]):
                 self.setUp()
                 before = self.database.read_bytes()
                 code, stderr = self.run_main({"21/1": report_for(1, acquisition=COMPLETE_VOTES), "21/4": outcome})
@@ -506,6 +522,20 @@ class RefusedSourceTests(unittest.TestCase):
                 self.assertEqual(self.database.read_bytes(), before)
                 self.assertFalse((self.output_dir / "data" / "plenarprotokoll-21-4.json").exists())
                 self.assertFalse((self.output_dir / "data" / "xml" / "plenarprotokoll-21-4.xml").exists())
+
+    # Value: protects=a broken reviewed_end_times.json stops an online build before it asks DIP for anything, with one line that names the file; fails_when=it is found at the first sitting and every cached one counts as source_refused, or only at the rebuild, or as a traceback; why_new=nothing read the list before the rebuild; seam=main over a real store, the list's path patched
+    def test_a_malformed_end_time_list_stops_the_run_before_any_fetch(self) -> None:
+        broken = Path(self.tmp.name) / "reviewed_end_times.json"
+        broken.write_text('{"entries": [{"sitting": "21/1"}]}', encoding="utf-8")
+        self.addCleanup(reviewed_end_times.use, [])
+        reviewed_end_times.use(None)
+        before = self.database.read_bytes(), self.old_report.read_bytes()
+        with mock.patch.object(reviewed_end_times, "PATH", broken):
+            code, stderr = self.run_main({n: report_for(int(n[3:]), acquisition=COMPLETE_VOTES) for n in ("21/1", "21/4")})
+        self.assertEqual(code, 1, stderr)
+        self.fetch.assert_not_called()
+        self.assertRegex(stderr, r"\AERROR \[reviewed-end-times\]: reviewed_end_times\.json entry 1 must have exactly the keys .*\n\Z")
+        self.assertEqual((self.database.read_bytes(), self.old_report.read_bytes()), before)
 
 
 class BackfillSelectionTests(unittest.TestCase):
