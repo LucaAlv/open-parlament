@@ -2451,7 +2451,9 @@ def _rebuild_database_from_entries(
             pulse_store.require_current_speech_rules(store)
         except RuntimeError as exc:
             raise DatabaseRebuildError(str(exc)) from exc
-        log_unmatched_voters(registry.reconcile(store))
+        totals = registry.reconcile(store)
+        log_unmatched_voters(totals)
+        log_contradicted_dip_persons(totals)
         # After every report and the roster: an entry's person never depends on sitting order (E16).
         pulse_store.resolve_unprinted_people(store)
         pulse_store.fill_missing_metadata(store, vorgang_cache, dip_bulk_dir, known_documents)
@@ -5691,8 +5693,8 @@ def _write_person_overview(conn: sqlite3.Connection) -> None:
     """Create ``person_overview`` on the distribution copy: one row per person with
     a Rede, a Beitrag, a Stimme or a Mandat, pooled as on the Personenseiten
     (``collect_abgeordnete``), so the table and a page say the same. DIP keeps a
-    record of its own for many holders of an office; one that nothing else hangs on
-    stays a person of the registry but gets no row here, because its holder has one."""
+    record of its own for many holders of an office; one that no speaker fits stays
+    a person of the registry but gets no row here."""
     conn.execute(
         "CREATE TABLE person_overview (name TEXT NOT NULL, zusammenschluss TEXT, wahlperioden TEXT, speeches INTEGER NOT NULL, "
         "speeches_in_sprechrolle INTEGER NOT NULL, contributions INTEGER NOT NULL, votes_cast INTEGER NOT NULL, "
@@ -9454,6 +9456,17 @@ def log_unmatched_voters(totals: Mapping[str, Any]) -> None:
     names = totals["voters_unmatched"]
     if names:
         print(f"roll-call names: {len(names)} fit no single MdB of the MdB-Stammdaten: {_named(names)}", file=sys.stderr)
+
+
+def log_contradicted_dip_persons(totals: Mapping[str, Any]) -> None:
+    """Name the speakers that DIP's activities give two DIP persons or another one
+    than their own DIP record, or whose DIP person they also give to another speaker
+    (``person_registry.match_rows``, pass 5). That pass joins them with nobody until a
+    reviewed entry says who is who; what the other passes joined stays."""
+    names = totals["dip_contradicted"]
+    if names:
+        print(f"DIP persons: {len(names)} speaker{'s' if len(names) > 1 else ''} not joined through DIP's activities, which contradict each other or the speaker's own DIP record "
+              f"(review: dip_successors or same_person): {_named(names)}", file=sys.stderr)
 
 
 def _collect_mandates(

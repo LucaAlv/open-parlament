@@ -76,6 +76,6 @@ Data and documents only; no function changed. Items on sibling paths, derived co
 
 ## Left open
 
-- **Träger's and Warken's DIP record stays a person of its own** (DIP 8159, 8249), with no Reden, Stimmen or page. DIP holds each only under the government office, so the store has no MdB roster record for them and their page has no DIP biography. Same as on main; TODOS.md "List MdBs in a government office as Abgeordnete" and "Government-office DIP records".
+- **Träger's and Warken's DIP record stays a person of its own** (DIP 8159, 8249), with no Reden, Stimmen or page. DIP holds each only under the government office, so the store has no MdB roster record for them and their page has no DIP biography. Same as on main; TODOS.md "List MdBs in a government office as Abgeordnete". **Joined 2026-12-26** by DIP's activities (`docs/plans/person-matching/report.md`, part (b)).
 - **12 pages still say "Nicht zugeordnet":** the second pages of Fabritius, Hollnagel, Lamers, Maas, Nüßlein, Pasemann and Sekmen; Mende (shared Redner-ID, needs `own_ids`); Naser, Stefan Glaser, Winter and Königshaus (no entry in the Stammdaten to assign).
 - **Government members, Bundesrat members and guests** with provisional ids wait for the owner's decision on government roles.
