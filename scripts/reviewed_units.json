@@ -8625,6 +8625,17 @@
     },
     {
       "sitting": "18/121",
+      "rede_id": "ID1812105900",
+      "redner_id": "11003068",
+      "kind": "page",
+      "page": "11798C",
+      "printed": "11800D",
+      "source": "pdf",
+      "dip": "11798C",
+      "reason": "the Inhaltsverzeichnis misprints the page (11800D); the PDF prints the speaker's label there and lists the same misprint"
+    },
+    {
+      "sitting": "18/121",
       "rede_id": "ID1812106000",
       "redner_id": "11004026",
       "kind": "page",
@@ -8633,6 +8644,28 @@
       "source": "pdf",
       "dip": "11799D",
       "reason": "the Inhaltsverzeichnis misprints the page (11735C); the PDF prints the speaker's label there and lists the same misprint"
+    },
+    {
+      "sitting": "18/121",
+      "rede_id": "ID1812106200",
+      "redner_id": "11003861",
+      "kind": "page",
+      "page": "11802B",
+      "printed": "11806B",
+      "source": "pdf",
+      "dip": "11802B",
+      "reason": "the Inhaltsverzeichnis misprints the page (11806B); the PDF prints the speaker's label there and lists the same misprint"
+    },
+    {
+      "sitting": "18/121",
+      "rede_id": "ID1812106300",
+      "redner_id": "11004255",
+      "kind": "page",
+      "page": "11805A",
+      "printed": "11807B",
+      "source": "pdf",
+      "dip": "11805A",
+      "reason": "the Inhaltsverzeichnis misprints the page (11807B); the PDF prints the speaker's label there and lists the same misprint"
     },
     {
       "sitting": "18/133",

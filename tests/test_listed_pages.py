@@ -381,8 +381,8 @@ class ReviewedPageTests(unittest.TestCase):
         stegner, = [e for e in reviewed_units.load()['20/97'] if e['rede_id'] == 'ID209713400']
         self.assertEqual((stegner['page'], stegner['dip']), ('11733D', '11733D'))
 
-    # Value: protects=the places of 24 units whose Inhaltsverzeichnis entry is wrong, as read in the PDFs of 17 sittings on
-    #   2026-12-25 (18/83 Otte: page 7902, listed 7802); fails_when=an entry is dropped, or one of the two places changes;
+    # Value: protects=the places of 27 units whose Inhaltsverzeichnis entry is wrong, as read in the PDFs of 19 sittings on
+    #   2026-12-25 and 26 (18/83 Otte: page 7902, listed 7802); fails_when=an entry is dropped, or one of the two places changes;
     #   why_new=wrong pages in the store; seam=reviewed list
     def test_the_places_the_pdf_disproves_are_corrected(self):
         listed_and_printed = {
@@ -392,6 +392,8 @@ class ReviewedPageTests(unittest.TestCase):
             ('18/43', 'ID1804303300'): '3891B 3891A', ('18/57', 'ID1805701700'): '5247D 5247C', ('18/63', 'ID1806306800'): '5888D 5888C',
             ('18/66', 'ID1806602800'): '6143B 6143A', ('18/66', 'ID1806610800'): '6250S 6250A', ('18/83', 'ID1808300500'): '7802C 7902C',
             ('18/91', 'ID1809109000'): '8692D 8692C', ('18/94', 'ID1809403500'): '8934C 8934D', ('18/94', 'ID1809406900'): '8977B 8977A',
+            ('18/121', 'ID1812105900'): '11800D 11798C', ('18/121', 'ID1812106200'): '11806B 11802B',
+            ('18/121', 'ID1812106300'): '11807B 11805A',
             ('18/121', 'ID1812106000'): '11735C 11799D', ('18/133', 'ID1813313700'): '13058A 13057D', ('19/18', 'ID191803200'): '1548FFF 1548A',
             ('20/85', 'ID208507900'): '10136C 10136D', ('20/85', 'ID208510000'): '10159C 10159D', ('21/30', 'ID213017200'): '3192C 3192D'}
         stored = {(sitting, e['rede_id']): f"{e['printed']} {e['page']}" for sitting, entries in reviewed_units.load().items()

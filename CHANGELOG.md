@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.52.0] - 2026-12-26
+
+Three page references, 13 headings and 26 links to the parliament's database DIP were wrong or missing, and are corrected before the first data release. The debate of 2014 on bribery of members of parliament now has its heading, and its nine speeches count for the three bills it was about. No speech, contribution or vote is added or lost.
+
+### Fixed
+
+- **Three speeches of sitting 18/121 have the right page:** Ekin Deligöz is on 11798 C (11800 D before), Marcus Weinberg on 11802 B (11806 B) and Franziska Brantner on 11805 A (11807 B). The table of contents of the official file misprints them. 482 speeches now take their page from the PDF (479 before).
+- **Five debates have a heading that had none.** The official XML prints it in the section before. They are the debate on the pay of members and on bribery in sitting 18/15, with 9 speeches, and four budget debates in 18/119, 18/122, 19/34 and 19/50, with 53. 430 of the 8,395 agenda items have no heading now (435 before).
+- **Eight more headings begin where the Protokoll begins them.** They lacked their first line, such as "Beratung des Antrags der Abgeordneten …". They are in sittings 18/33 (two), 18/46, 18/76, 18/82, 18/85, 18/89 and 18/104. In 18/82, 18/85 and 18/104, where the motions of two parliamentary groups were called together, the heading names both movers.
+- **Three laws list the debate of sitting 18/15:** the one on bribery of members has 19 speeches (10 before), and those on the pay of members and on the UN convention against corruption have 9 each (none before). The debate now counts for the policy fields state and democracy, justice, and economy and finance.
+- **23 decisions stand under the agenda item they belong to,** 22 of them from budget debates. They had stood under the debate that came after them. The second reading of a budget law stood under the third, for example, and the vote on the budget of the Bundesrat under the debate on the Ministry of Finance. Three more links were double and are gone. The financial plan for 2023 to 2027 has 687 speeches (708 before), and a report on a case at the Federal Constitutional Court in sitting 19/121 has none (9 before).
+- **More papers and laws are linked to an agenda item.** There are 74,877 links to a Drucksache (74,846 before) and 13,050 to entries of DIP (13,049). 895 laws have no agenda item (898 before).
+
+At least four decisions, in sittings 18/94 (two), 20/42 and 20/152, still stand under a later item than their own. An offline rebuild with `--offline --repersist` brings these changes to an existing store.
+
 ## [0.49.51.0] - 2026-12-26
 
 Three new tables can be read without joining anything. They have one row per person, per speech and per vote of a member. And 21 people who had two or three pages each, most of them ministers, now have one. The page of Olaf Scholz listed 74 of his speeches, and 16 more stood on two other pages under his name. It lists all 90 now. No speech, contribution or vote is added or lost.

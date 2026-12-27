@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 import _support
+import test_split_sections as split_sections
 import build_site as build
 import protocol_cut
 import speech_kinds
@@ -189,6 +190,147 @@ class HeadingParagraphTests(unittest.TestCase):
     def test_the_parse_stamps_the_heading_paragraphs_version(self):
         summary = dip.contribution_summary(dip.parse_protocol_xml(protocol(p("T_NaS", "Beratung")))["agenda_items"])
         self.assertEqual(summary["heading_paragraphs_version"], dip.HEADING_PARAGRAPHS_VERSION)
+
+
+def cut_protocol(beginn, *sections):
+    """A Protokoll with paragraphs in <sitzungsbeginn> and one section per (top-id, content)."""
+    body = "".join(f'<tagesordnungspunkt top-id="{label}">{content}</tagesordnungspunkt>' for label, content in sections)
+    return ('<dbtplenarprotokoll wahlperiode="21" sitzung-nr="900">'
+            f'<sitzungsverlauf><sitzungsbeginn>{beginn}</sitzungsbeginn>{body}</sitzungsverlauf></dbtplenarprotokoll>')
+
+
+class HeadingInAnotherSectionTests(unittest.TestCase):
+    """docs/source-errors.md E23: the source ends the section before too late, so that the heading of an item, or its
+    first line, stands in <sitzungsbeginn> or at the end of the last <rede> before it."""
+
+    BUDGET = (p("T_NaS", "a) Erste Beratung des Haushaltsgesetzes 2016") + p("T_Drs", "Drucksache 18/5500")
+              + p("T_NaS", "b) Beratung der Unterrichtung") + p("T_fett", "Finanzplan des Bundes 2015 bis 2019")
+              + p("T_Drs", "Drucksache 18/5501"))
+    BUDGET_HEADING = "a) Erste Beratung des Haushaltsgesetzes 2016 b) Beratung der Unterrichtung Finanzplan des Bundes 2015 bis 2019"
+
+    def items(self, xml):
+        return [dip.xml_top_fields(top) for top in dip.parse_protocol_xml(xml)["agenda_items"]]
+
+    # Value: protects=the heading, Drucksachen and paragraphs of an item the chair called before its section opens (18/15, 18/119);
+    #   fails_when=the item stays without a heading; why_new=five items had none; seam=parse
+    def test_an_item_called_in_sitzungsbeginn_gets_the_heading_printed_there(self):
+        zusatz = (p("T_ZP_NaS", "ZP 7 Erste Beratung zum Abgeordnetengesetz") + p("T_Drs", "Drucksache 18/477")
+                  + p("T_ZP_NaS", "ZP 8 Erste Beratung zur Abgeordnetenbestechung") + p("T_Drs", "Drucksache 18/476"))
+        zusatz = zusatz.replace("</p><p", '</p><a id="S1107"/><p', 2)  # a page may end inside the lines
+        item, other = self.items(cut_protocol(
+            p("J", "Ich rufe nun die Zusatzpunkte 7 bis 9 unserer Tagesordnung auf:") + zusatz + p("J", "Ich eröffne die Aussprache."),
+            ("Zusatztagesordnungspunkt 7", REDE.format(inner="")), ("Tagesordnungspunkt 14", p("T_NaS", "Beratung"))))
+        self.assertEqual(item["heading"], "ZP 7 Erste Beratung zum Abgeordnetengesetz ZP 8 Erste Beratung zur Abgeordnetenbestechung")
+        self.assertEqual([doc["dokumentnummer"] for doc in item["xml_drucksachen"]], ["18/477", "18/476"])
+        self.assertEqual(other["heading"], "Beratung")
+
+    # Value: protects=the last round of a budget reading, two sections on, has the heading of the budget bill the chair names it by
+    #   (18/122, 19/34, 19/50); fails_when=only the first section is looked at; why_new=four items had none; seam=parse
+    def test_the_last_round_of_a_budget_reading_gets_the_heading_of_the_budget_bill(self):
+        for call in ("Ich begrüße Sie zum letzten Tag unserer Haushaltsberatungen – Tagesordnungspunkt 1 –, die wir nun fortsetzen:",
+                     "Wir setzen die Haushaltsberatungen – Tagesordnungspunkte 1 a und 1 b – fort:"):
+            with self.subTest(call=call):
+                plan, last = self.items(cut_protocol(p("J", call) + self.BUDGET,
+                                                     ("Einzelplan 11", REDE.format(inner="")), ("Tagesordnungspunkt 1", p("J", "Schlussrunde."))))
+                self.assertEqual((plan["heading"], last["heading"]), ("", self.BUDGET_HEADING))
+                self.assertEqual([doc["dokumentnummer"] for doc in last["xml_drucksachen"]], ["18/5500", "18/5501"])
+
+    # Value: protects=no item takes a heading the chair did not call it by; fails_when=the number, the kind of item or the call is not
+    #   checked, or a heading is overwritten; why_new=<sitzungsbeginn> also lists the items added to the agenda; seam=parse
+    def test_lines_in_sitzungsbeginn_stay_where_no_call_names_the_item(self):
+        call = p("J", "Ich rufe den Tagesordnungspunkt 1 auf:")
+        for case, beginn, section in (
+                ("another number", call, ("Tagesordnungspunkt 10", "")), ("another kind", call, ("Zusatzpunkt 1", "")),
+                ("a longer number", p("J", "Ich rufe den Tagesordnungspunkt 10 auf:"), ("Tagesordnungspunkt 1", "")),
+                ("a list of additions", p("J", "die Tagesordnung um die aufgeführten Punkte zu erweitern:"), ("Tagesordnungspunkt 1", "")),
+                ("no call right before", call + p("J", "Bitte sehr."), ("Tagesordnungspunkt 1", "")),
+                ("a last round under its own label", call, ("Schlussrunde", ""))):
+            with self.subTest(case):
+                item, = self.items(cut_protocol(beginn + self.BUDGET, section))
+                self.assertEqual((item["heading"], item["xml_drucksachen"]), ("", []))
+        with self.subTest("two items of that number without a heading"):
+            both = self.items(cut_protocol(call + self.BUDGET, ("Tagesordnungspunkt 1", ""), ("Tagesordnungspunkt 1", "")))
+            self.assertEqual([item["heading"] for item in both], ["", ""])
+        own, = self.items(cut_protocol(call + self.BUDGET, ("Tagesordnungspunkt 1", p("T_NaS", "Eigene Überschrift"))))
+        self.assertEqual(own["heading"], "Eigene Überschrift")
+
+    # Value: protects=an item whose first line ends the <rede> before it has that line in its heading and its Drucksache, and the
+    #   item before loses both (18/46, 18/82, 18/33 where the chair misnames Zusatzpunkt 12), and so has every later opening line of
+    #   the item; fails_when=the line stays in the Rede, or one is dropped beside the title's class, so that two motions seem to come
+    #   from one Fraktion; why_new=eight items lacked it; seam=parse
+    def test_the_opening_line_that_ends_the_rede_before_goes_to_its_item(self):
+        first = ('<p klasse="T_Drs">Drucksache <a href="https://dserver.bundestag.de/btd/18/017/1801773.pdf">18/1773</a></p>')
+        for call, label, line, rest in (
+                ("Ich rufe die Tagesordnungspunkte 32 a bis 32 f sowie den Zusatzpunkt 3 auf:", "Tagesordnungspunkt 32", "32 a) Erste Beratung", "b) Beratung"),
+                ("Ich rufe jetzt die Zusatzpunkte 4 und 5 auf:", "Zusatztagesordnungspunkt 4", "ZP 4 Beratung des Antrags", "Ja zur Meinungsfreiheit"),
+                ("Ich rufe den Tagesordnungspunkt 12 auf:", "Zusatztagesordnungspunkt 12", "ZP 12 Beratung des Antrags", "Düngerecht novellieren")):
+            with self.subTest(call=call):
+                before, item = self.items(cut_protocol(
+                    "", ("Tagesordnungspunkt 6", p("T_NaS", "Davor") + REDE.format(inner="<name>Vizepräsident Peter Hintze:</name>"
+                         + p("J", call) + p("T_ZP_NaS", line) + first)),
+                    (label, p("T_fett", rest) + p("T_Drs", "Drucksache 18/1873") + p("T_ZP_NaS", "ZP 5 Beratung"))))
+                self.assertEqual((before["heading"], before["xml_drucksachen"]), ("Davor", []))
+                self.assertEqual(item["heading"], f"{line} {rest} ZP 5 Beratung")  # else the first mover stands for both motions
+                self.assertEqual([doc["dokumentnummer"] for doc in item["xml_drucksachen"]], ["18/1773", "18/1873"])
+
+    # Value: protects=the chair's call, printed in a heading class at the end of a Rede (18/112 TOP 11), and lines of another item
+    #   never become a heading; fails_when=any T_ line there moves; why_new=16 such calls stand there; seam=parse
+    def test_the_chairs_call_at_the_end_of_a_rede_is_no_heading(self):
+        for case, tail in (("the call", p("J", "Die Überweisung ist so beschlossen.") + p("T_NaS", "Ich rufe den Tagesordnungspunkt 11 auf:")),
+                           ("the call in class T", p("T", "Ich rufe den Tagesordnungspunkt 11 auf:")),
+                           ("another item", p("J", "Ich rufe den Tagesordnungspunkt 10 auf:") + p("T_NaS", "Beratung des Antrags")),
+                           ("words after the line", p("J", "Ich rufe den Tagesordnungspunkt 11 auf:") + p("T_NaS", "Beratung des Antrags") + p("J", "Bitte."))):
+            with self.subTest(case):
+                _before, item = self.items(cut_protocol("", ("Tagesordnungspunkt 9", REDE.format(inner=tail)),
+                                                        ("Tagesordnungspunkt 11", p("T_NaS", "Vereinbarte Debatte"))))
+                self.assertEqual(item["heading"], "Vereinbarte Debatte")
+
+    # Value: protects=a replay gives an item the DIP position its restored heading matches, as an online build does (18/15: the 9 Reden
+    #   had no Politikfeld), and leaves every other item and a second replay alone; fails_when=the api of the cached item stays empty,
+    #   or another item is matched again; why_new=a replay never matched by heading; seam=reparse
+    def test_a_replay_matches_the_dip_records_of_such_an_item_again(self):
+        parsed = dip.parse_protocol_xml(cut_protocol(
+            p("J", "Ich rufe die Zusatzpunkte 7 bis 9 auf:") + p("T_ZP_NaS", "ZP 7 Erste Beratung des Gesetzes zur Änderung des Abgeordnetengesetzes"),
+            ("Zusatztagesordnungspunkt 7", REDE.format(inner="")), ("Tagesordnungspunkt 14", p("T_NaS", "Digitales Zeitalter") + REDE.replace("0100", "0200").format(inner=""))))
+        for top, page in zip(parsed["agenda_items"], (1107, 1120)):
+            top["page_range"] = {end: {"page": page, "quadrant": "C"} for end in ("start", "end")}
+        records = [split_sections.position("law", "Gesetz zur Änderung des Abgeordnetengesetzes", 1107, 1120),
+                   split_sections.position("motion", "Digitales Zeitalter", 1120, 1141)]
+        report = split_sections.report_of(parsed, records)
+        report["agenda_items"][0].update(heading="", heading_paragraphs=[])
+        report["protocol"].update(reviewed_digest=parsed.get("reviewed_digest"), uncached_vorgaenge=["held"])
+        dip.reparse_report_xml(report, parsed, {})
+        self.assertEqual([[position["id"] for position in item["api"]["positions"]] for item in report["agenda_items"]], [["law"], []])
+        self.assertEqual(report["validation_summary"]["tops_with_api_positions"], 1)
+        self.assertEqual(report["protocol"]["uncached_vorgaenge"], sorted({"held", *dip.position_vorgang_ids(records[:1])}))
+        once = copy.deepcopy(report)
+        dip.reparse_report_xml(report, parsed, {})
+        self.assertEqual(report, once)
+        # A Vorgang the DIP cache holds only later reaches the item then, and still no other item.
+        law = {"dokumentnummer": "18/477", "vorgang_id": "Vlaw"}
+        dip.reparse_report_xml(report, parsed, {"Vlaw": {"drucksachen": [law]}})
+        self.assertEqual([[doc["dokumentnummer"] for doc in item["api"]["linked_drucksachen"]] for item in report["agenda_items"]], [["18/477"], []])
+        self.assertEqual(report["protocol"]["uncached_vorgaenge"], ["held"])
+
+    # Value: protects=a replay matches the DIP records again for an item whose opening line ended the Rede before it (18/33 TOP 24 gains
+    #   position 125116 and six Drucksachen); fails_when=restore_cut_headings restores that line without naming the item; why_new=the
+    #   replay above only reads <sitzungsbeginn>; seam=reparse; no_claim=an online build, which matches every item anyway
+    def test_a_replay_matches_again_when_the_opening_line_ended_the_rede_before(self):
+        parsed = dip.parse_protocol_xml(cut_protocol(
+            "", ("Tagesordnungspunkt 6", REDE.format(inner=p("J", "Ich rufe die Tagesordnungspunkte 24 a bis 24 d auf:")
+                 + p("T_ZP_NaS", "24 a) Erste Beratung des Gesetzes zum Luftverkehrsabkommen mit Georgien"))),
+            ("Tagesordnungspunkt 24", p("T_NaS", "b) Stadtentwicklungsbericht") + REDE.replace("0100", "0200").format(inner=""))))
+        for top, page in zip(parsed["agenda_items"], (2700, 2720)):
+            top["page_range"] = {end: {"page": page, "quadrant": "C"} for end in ("start", "end")}
+        report = split_sections.report_of(parsed, [
+            split_sections.position("georgia", "Gesetz zum Luftverkehrsabkommen mit Georgien", 2720, 2720),
+            split_sections.position("city", "Stadtentwicklungsbericht", 2720, 2720)])
+        cached = report["agenda_items"][1]
+        self.assertIn("Georgien", cached["heading"])
+        cached.update(heading="b) Stadtentwicklungsbericht", heading_paragraphs=[])
+        report["protocol"]["reviewed_digest"] = parsed.get("reviewed_digest")
+        dip.reparse_report_xml(report, parsed, {})
+        self.assertEqual([[position["id"] for position in item["api"]["positions"]] for item in report["agenda_items"]], [[], ["georgia", "city"]])
 
 
 class HeadingInsideTheFirstRedeTests(unittest.TestCase):

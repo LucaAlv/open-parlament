@@ -60,6 +60,94 @@ ITEMS = [
 ]
 
 
+def placed(index: int, top_id: str, pages: str | None, *, heading: str = "", printed: list[str] = (), dip: list[tuple] = ()) -> dict[str, Any]:
+    """A TOP over ``pages`` ("230C-231A") with its DIP positions (id, pages, kind, note, decided papers, and
+    what the Bundestag decided, by default "Annahme"), as a report holds them: the compact list and DIP's raw records."""
+    def point(text):
+        return {"page": int(text[:-1]), "quadrant": text[-1]}
+    ends = pages.split("-") if pages else [None, None]
+    compact, raw = [], []
+    for pid, span, kind, *rest in dip:
+        note, papers, tenor = (*rest, *("", "", "Annahme")[len(rest):])
+        (start, end) = (point(text) for text in span.split("-"))
+        compact.append({"id": pid, "vorgangsposition": kind,
+                        "source": {"anfangsseite": start["page"], "endseite": end["page"]}})
+        raw.append({"id": pid, "vorgangsposition": kind, "abstract": note,
+                    "fundstelle": {"anfangsseite": start["page"], "anfangsquadrant": start["quadrant"],
+                                   "endseite": end["page"], "endquadrant": end["quadrant"]},
+                    "beschlussfassung": [{"dokumentnummer": papers, "beschlusstenor": tenor}] if papers else []})
+    return {"index": index, "top_id": top_id, "heading": heading,
+            "page_range": {"start": pages and point(ends[0]), "end": pages and point(ends[1])},
+            "xml_drucksachen": [{"dokumentnummer": number} for number in printed],
+            "api": {"positions": compact, "raw": {"positions": raw}}}
+
+
+def places(*items: dict[str, Any]) -> list[list[str]]:
+    return [[position["id"] for position in positions] for positions in vote_links.item_positions(list(items))]
+
+
+class ItemPositionsTests(unittest.TestCase):
+    # Value: protects=a position under two one-page items keeps only the one whose quarter pages it covers; fails_when=whole pages are compared, so the Eidesleistung also lists the Wahl before it (18/4, 20/5); why_new=three wrong links the page rule cannot see; seam=vote_links.item_positions
+    def test_two_items_of_one_page_are_told_apart_by_the_quarter_page(self) -> None:
+        oath = ("119694", "230D-231A", "Vereidigung")
+        self.assertEqual(places(placed(1, "Tagesordnungspunkt 1", "230C-230C", dip=[oath]),
+                                placed(2, "Tagesordnungspunkt 2", "231A-231A", dip=[oath])), [[], ["119694"]])
+        both = [("603802", "217B-218C", "Wahl"), ("603803", "218D-219A", "Vereidigung")]
+        self.assertEqual(places(placed(1, "Tagesordnungspunkt 2", "218C-218C", dip=both),
+                                placed(2, "Tagesordnungspunkt 3", "218D-218D", dip=both)), [["603802"], ["603803"]])
+
+    # Value: protects=a decision taken before a debate stands under the item without Reden it belongs to; fails_when=the budgets of the Bundespräsident, Bundestag and Bundesrat are listed under the debate on the Finanzministerium that follows (20/149), or the second reading under the third (18/204); why_new=23 positions stood under the debate after them; seam=vote_links.item_positions
+    def test_a_decision_before_the_debate_goes_to_the_item_that_names_it(self) -> None:
+        reading = "2. Beratung (Einzelpläne)"
+        self.assertEqual(places(
+            placed(2, "Einzelplan 01", None, heading="hier: Einzelplan 01 Bundespräsident hier: Einzelplan 03 Bundesrat",
+                   printed=["20/8601", "20/8661", "20/8662"]),
+            placed(3, "Einzelplan 08", "18968C-18992C", heading="a) hier: Einzelplan 08 b) hier: Einzelplan 20", printed=["20/8661", "20/8662"],
+                   dip=[("648242", "18968A-18968B", reading, "Epl 03 - Bundesrat", "20/8661, 20/8662"),
+                        ("648243", "18968B-18992D", reading, "Epl 08 - Bundesministerium der Finanzen")])),
+            [["648242"], ["648243"]])
+        self.assertEqual(places(
+            placed(4, "Tagesordnungspunkt I", None, heading="Haushaltsgesetz 2017", printed=["18/9825", "18/9826"]),
+            placed(5, "Tagesordnungspunkt III", "20411C-20429D", heading="Dritte Beratung des Entwurfs eines Gesetzes … (Haushaltsgesetz 2017)", printed=["18/9200", "18/9825"],
+                   dip=[("160321", "20411A-20411B", "2. Beratung (Gesetzentwurf)", "", "18/9200, 18/9825")])),
+            [["160321"], []])
+        # 21/25: the third reading stands as part c) of a joint heading, and the item that opens the week names the law too. The nearest wins.
+        self.assertEqual(places(
+            placed(1, "Tagesordnungspunkt I", None, heading="a) Zweite Beratung des Entwurfs … (Haushaltsgesetz 2025 HG 2025)", printed=["21/500", "21/501"]),
+            placed(6, "Tagesordnungspunkt I", None, heading="hier: Einzelplan 32 Bundesschuld hier: Haushaltsgesetz 2025", printed=["21/1061"]),
+            placed(7, "Tagesordnungspunkt II", "2658C-2677B", printed=["21/500"],
+                   heading="a) Zweite und dritte Beratung des Haushaltsbegleitgesetzes 2025 c) Dritte Beratung des Entwurfs … (Haushaltsgesetz 2025 HG 2025)",
+                   dip=[("676729", "2657D-2658A", "2. Beratung (Gesetzentwurf)", "", "21/500, 21/1061")])),
+            [[], ["676729"], []])
+        # 19/121: the paper of the report on the court case is printed by TOP 32 alone.
+        self.assertEqual(places(
+            placed(7, "Tagesordnungspunkt 32", None, printed=["19/14383"]),
+            placed(8, "Tagesordnungspunkt 5", "14937D-14945A", printed=["19/13827"],
+                   dip=[("548514", "14937A-14937A", "Beratung", "", "19/14383")])), [["548514"], []])
+
+    # Value: protects=a position before or after its item stays where nothing proves another one; fails_when=the rule reads the pages alone and moves a Geschäftsordnungsantrag off its debate, a bundle's papers off the bundle, or a budget the item itself names; why_new=most positions without overlap are right (19/118, 19/152); seam=vote_links.item_positions
+    def test_a_position_outside_its_item_stays_without_proof_of_another(self) -> None:
+        undebated = placed(1, "Tagesordnungspunkt 1", None, heading="Einzelplan 32", printed=["19/1"])
+        for heading, printed, position in (
+            ("", [], ("a", "9A-9B", "Geschäftsordnungsantrag auf Absetzung von der TO")),
+            ("", ["19/1"], ("b", "9A-9A", "Beratung", "", "19/1")),
+            ("", [], ("c", "9A-9A", "Beratung", "", "19/2")),
+            ("", [], ("d", "9A-9A", "Beratung", "", "19/1", "Ablehnung des Änderungsantrags")),
+            ("Einzelplan 32", [], ("e", "9A-9A", "2. Beratung (Einzelpläne)", "Epl 32 - Bundesschuld")),
+            ("", [], ("f", "9A-10B", "Beratung", "", "19/1")),
+        ):  # the last one ends in the quarter page where the item begins
+            with self.subTest(position[0]):
+                self.assertEqual(places(undebated, placed(2, "Tagesordnungspunkt 2", "10B-12D", heading=heading, printed=printed, dip=[position])),
+                                 [[], [position[0]]])
+        paper = ("g", "9A-9A", "Beratung", "", "19/1")
+        with self.subTest("the item that prints the paper has Reden of its own"):
+            self.assertEqual(places(placed(1, "Tagesordnungspunkt 1", "8A-8C", printed=["19/1"]),
+                                    placed(2, "Tagesordnungspunkt 2", "10B-12D", dip=[paper])), [[], ["g"]])
+        with self.subTest("two items list the position, as the budget law of a whole day"):
+            self.assertEqual(places(undebated, placed(2, "Tagesordnungspunkt 2", "10B-12D", dip=[paper]),
+                                    placed(3, "Tagesordnungspunkt 3", "13A-14D", dip=[paper])), [[], ["g"], ["g"]])
+
+
 class TopLinksTests(unittest.TestCase):
     def links(self, *votes: dict) -> dict[str, dict[int, str]]:
         return {vote_id: link.tops for vote_id, link in vote_links.top_links(copy.deepcopy(ITEMS), votes).items()}
