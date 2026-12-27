@@ -11,7 +11,8 @@ head as the cached XML prints it), ``end`` (the PDF's time), both HH:MM,
 Persist writes ``end`` to ``protocols.sitting_end_corrected`` and leaves
 ``xml_header_json`` as the XML prints it. An entry whose ``xml_end`` the report no
 longer carries refuses the sitting (the Bundestag may have replaced the file): it is
-then deleted or read again. An online build that has a cached report of the sitting
+then deleted or read again, and the sitting fetched again, since a cached report can
+still hold the old file and its uncorrected end. An online build that has a cached report of the sitting
 keeps that report, names the sitting as ``source_refused`` and goes on with the
 others; without one, and in a replay, the refusal stops the run. A malformed file
 stops every run of ``build_site.py`` before it fetches anything.

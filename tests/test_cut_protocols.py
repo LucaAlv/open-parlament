@@ -812,11 +812,12 @@ class CorrectedEndTimeStoreTests(unittest.TestCase):
         self.assertIsNone(conn.execute("SELECT sitting_end_corrected FROM protocols").fetchone()[0])
 
     # Value: protects=an entry whose XML end no longer matches stops the run, so a replaced file is noticed and the
-    #   entry deleted; fails_when=a correction is applied to a file it was not read against; why_new=D2; seam=persist
+    #   entry deleted and the sitting fetched again; fails_when=a correction is applied to a file it was not read against, or the
+    #   advice leaves out the fetch, so that a kept report of the old file loses its correction; why_new=D2; seam=persist
     def test_persist_refuses_an_entry_whose_xml_end_changed(self):
         conn = self.store()
         with reviewed_end_times.using(reviewed_end_times.check({"entries": [end_entry()]})):
-            with self.assertRaisesRegex(reviewed_end_times.ReviewedEndTimesError, "20/999 corrects the end 12:00.*prints '12:01'"):
+            with self.assertRaisesRegex(reviewed_end_times.ReviewedEndTimesError, "20/999 corrects the end 12:00.*prints '12:01'.*--document-number 20/999"):
                 pulse_store.persist_report(conn, timed_report("12:01"), None)
 
     # Value: protects=a store persisted under other entries is stale and asks for a replay; fails_when=an edit of

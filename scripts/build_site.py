@@ -16202,8 +16202,7 @@ def _build() -> int:
               "scripts/reviewed_units.json (docs/adr/0005-withhold-refused-reden.md), then re-run.", file=sys.stderr)
         return 1
     except reviewed_end_times.ReviewedEndTimesError as exc:
-        print(f"ERROR [reviewed-end-times]: {exc}. The previous store is untouched. Fix: correct or delete the entry "
-              "named above, then re-run.", file=sys.stderr)
+        print(f"ERROR [reviewed-end-times]: {exc}. The previous store is untouched.", file=sys.stderr)
         return 1
 
     # Step 4: export the Daten distribution files, then render the rest of the

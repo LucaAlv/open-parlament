@@ -1296,8 +1296,9 @@ def corrected_end(protocol: dict[str, Any]) -> str | None:
     if printed != entry.xml_end:
         raise reviewed_end_times.ReviewedEndTimesError(
             f"scripts/reviewed_end_times.json: the entry of {number} corrects the end {entry.xml_end}, but the XML of "
-            f"{number} ({protocol.get('xml_url') or 'no xml_url'}) prints {printed!r}; delete the entry or read "
-            f"{entry.pdf_url} again")
+            f"{number} ({protocol.get('xml_url') or 'no xml_url'}) prints {printed!r}; read "
+            f"{entry.pdf_url} again, correct or delete the entry, and fetch the sitting again with an online update and "
+            f"--document-number {number}: a cached report can still hold the old file and its uncorrected end")
     return entry.end
 
 
