@@ -17,4 +17,4 @@ Source: user, 2026-12-11: "Yes, build it", to a plan that named these rules and 
   4. **Commit** the three files as `v<version> <title>`, with the `Todo:` trailer.
   5. **Lint** the new changelog lines with `~/.claude/skills/gstack/bin/gstack-prose-lint CHANGELOG.md --base origin/main --gate`, and the PR body (written to a scratch file) with `gstack-prose-lint <file> --gate`. Rewrite each line it names until it prints `PROSE_LINT: ok`.
   6. **PR title:** `v<version> <title>`, in the plain language of the recent merged PRs.
-- **Hand over to:** `/gstack-ship`. The independent review is done before the hand-over.
+- **Hand over to:** `/gstack-ship`, for the two kinds of branch named at the top; every other branch goes to `/open-pr`. The independent review is done before either.
