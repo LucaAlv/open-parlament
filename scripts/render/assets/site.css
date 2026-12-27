@@ -549,6 +549,7 @@ main > section > .origin + .fold, main > section > .note + .fold { margin-top: v
 }
 /* The counts of the lists lead to them. */
 .result-count > a { display: inline-block; padding-block: 11px; margin-block: -11px; }
+.result-count > a:not([href]) { text-decoration: none; }
 .result-count b { font-weight: 600; }
 
 /* Long text pages: lead, contents list, sections, bullets, legal basis. The words

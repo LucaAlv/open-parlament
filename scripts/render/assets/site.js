@@ -141,7 +141,8 @@
     const lists = [["[data-mp-row]", true], ["[data-former-mp-row]", true], ["[data-redner-row]", false]].map(([selector, byParty]) => {
       const rows = [...people.querySelectorAll(selector)].map((row) => ({ row, text: fold(row.dataset.search), party: row.dataset.party }));
       const count = document.querySelector(`[data-count-of="${selector.slice("[data-".length, -"-row]".length)}"]`);
-      return { rows, byParty, count, box: rows[0]?.row.closest("[data-person-lists] > *"), shown: rows.length };
+      const link = count?.closest("a");
+      return { rows, byParty, count, link, target: link?.getAttribute("href"), box: rows[0]?.row.closest("[data-person-lists] > *"), shown: rows.length };
     });
     const [, formerList] = lists;
     let party = "";
@@ -159,6 +160,9 @@
         });
         if (list.box) list.box.hidden = !list.shown;
         if (list.count) list.count.textContent = list.shown.toLocaleString("de-DE");
+        // A hidden list cannot be gone to, so its number is no link until it is back.
+        if (list.box?.hidden) list.link?.removeAttribute("href");
+        else list.link?.setAttribute("href", list.target);
       });
       if (former && filtering && formerList.shown && !former.open) {
         former.open = openedHere = true;
