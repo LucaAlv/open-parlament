@@ -478,14 +478,15 @@ The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponen
 | Tally | `.who`, `.ticks` | ground | 2px by 18px, `--c`, `name`, `figure` | Gap 5px between fives |
 | Share line | `.share-line`, `.share` | ground | 2px `--ink-2` or 4px `--c` | Length is the value |
 | List row | `.vrow`; `.brow` and `.rrow` not built yet | ground | `heading-3`, `figure`, `--hair` | Title may clamp to 4 lines; radar rows set their title at 1.5rem to 1.875rem |
-| One Stimme | `.cast`, `.swatch` | ground | `note`, `--v-*` | One person in one vote: the mark of the totals and its word. On person pages |
-| Folded group | `.fold` | ground | `heading-2` or `heading-3`, `--target`, `--hair` | One Wahlperiode of a long list; the summary says how much it holds; only the newest starts open; print opens all |
+| One Stimme | `.cast`, `.swatch` | ground | `note`, `--v-*` | One person in one vote: the mark of the totals and its word. On an inverted vote the word says what it meant: "Ja (hier: gegen den Antrag)". On person pages |
+| Folded group | `.fold` | ground | `heading-2` or `heading-3`, `--target`, `--hair` | One Wahlperiode of a long list; the summary says how much it holds; only the newest starts open; print opens all. Its line stays at the top while its rows pass, and closing it there keeps the reader at that group. A link to a group opens it. `.fold.quiet` is a remark on the list below, in `note` size |
+| Result count | `.result-count` | ground | `note`, `--target` | `aria-live`. A page with several lists counts each by itself ("Abgeordnete: 630 · Frühere Abgeordnete: 870"), and each number leads to its list |
 | Page figures | `.figures` | ground | `figure-row`, `note`, `--target` | Figure over label, up to 760px on one line; the label may link to its section |
 | Person line | `.person-line` | ground | `name-large` | Below the page head: what the person is, their Fraktion, their Sprechrolle |
 | Lead figure | `.huge`, `.figs .big` | ground | `figure-lead`, `figure-row` | **Not built yet.** Label on the same line up to 760px |
 | Stand line | `.stand`, `time[data-age]`, `[data-due]` | ground | `note`, `--ink-2` | Under the page heading; the age comes from script, the overdue state is not built yet |
 | Zitieren line | `.zitier`, `.lab` | ground | `note`, `--ink` | **Not built yet.** Under the Stand line; on a vote's page under the slip. The page shell has the slot |
-| Sitzung row | `.vrow` with `.row-facts`, `.topics` | ground | mono `figure`, `note`, `--target`, `--hair` | The list row: its counts and the protocol's PDF and XML on one line, then the three Tagesordnungspunkte with the most Reden, named by subject. Date on its own line up to 760px |
+| Sitzung row | `.vrow` with `.row-facts`, `.topics` | ground | mono `figure`, `note`, `--target`, `--hair` | The list row: the three Tagesordnungspunkte with the most Reden, each with its number of Reden, its subject (cut after 2 lines, 3 up to 760px) and below that what it was on for in `note`; then the sitting's counts and the protocol's PDF and XML on one line. Date on its own line up to 760px |
 | Release | `.releases`, `.release`, `.rel-id`, `.rel-kind`, `.why` | ground | `heading-2`, mono, `--target` | **Not built yet.** Stable first and primary |
 | CSV control | `details.csv`, `summary.ctl` | ground | `--target`, 1px `--edge` | **Not built yet.** Keeps a marker; opens the file list |
 | Citation | `.code.cite-text` | ground | mono `note`, `--hair` | **Not built yet.** Wraps, never scrolls |

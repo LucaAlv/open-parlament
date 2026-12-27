@@ -25,6 +25,8 @@
     redner: [NAMES.schwarzeluehr],
   };
   const NONE = { current: [], former: [], redner: [] };
+  // The count line names every list, also one the filter emptied or the reader has not opened.
+  const countLine = (current, former, redner) => `Abgeordnete: ${current} · Frühere Abgeordnete: ${former} · Weitere Rednerinnen und Redner: ${redner}`;
   // What the page shows for each search case: the displayed rows per table, and whether the former-MdB table is open.
   const only = (key, name, formerOpen = false) => ({ ...NONE, [key]: [name], formerOpen });
   const everything = { ...ALL, formerOpen: false };
@@ -67,7 +69,7 @@
     const type = async query => { search.value = query; search.dispatchEvent(new Event('input', { bubbles: true })); await settle(); };
     const chip = name => document.querySelector(`[data-party-filter="${name}"]`);
     const initial = { count: counter.textContent.trim(), formerOpen: former.open };
-    assert(!initial.formerOpen && initial.count === '6 Personen angezeigt', `the page starts with the count ${initial.count} and the former table ${initial.formerOpen ? 'open' : 'closed'}, not 6 Personen angezeigt and closed`);
+    assert(!initial.formerOpen && initial.count === countLine(5, 2, 1), `the page starts with the count ${initial.count} and the former table ${initial.formerOpen ? 'open' : 'closed'}, not ${countLine(5, 2, 1)} and closed`);
     for (const step of found.steps || [found]) {
       // A step sets the query first, then clicks its chip (a second click on the same chip removes it).
       await type(step.query);
@@ -91,8 +93,8 @@
     const pressed = [...document.querySelectorAll('[data-party-filter][aria-pressed="true"]')].map(button => button.dataset.partyFilter);
     const last = (found.steps || [found]).at(-1), chosen = last.chip && !found.steps ? [last.chip] : [];
     assert(JSON.stringify(pressed) === JSON.stringify(chosen), `${options.case}: pressed are ${JSON.stringify(pressed)}, expected ${JSON.stringify(chosen)}`);
-    const expectedCount = found.expect.current.length + (found.expect.formerOpen ? found.expect.former.length : 0) + found.expect.redner.length;
-    assert(counter.textContent.trim() === `${expectedCount} ${expectedCount === 1 ? 'Person' : 'Personen'} angezeigt`, `${options.case}: the count reads ${counter.textContent.trim()}, expected ${expectedCount}`);
+    const expectedCount = countLine(found.expect.current.length, found.expect.former.length, found.expect.redner.length);
+    assert(counter.textContent.trim() === expectedCount, `${options.case}: the count reads ${counter.textContent.trim()}, expected ${expectedCount}`);
     if (failures.length) throw new Error(failures.join('\n'));
     return { case: options.case, ...state, count: counter.textContent.trim() };
   }
@@ -106,6 +108,17 @@
   await query(document.querySelector('[data-former-mp-row]').dataset.search.split(' ')[0]);
   await query('');
   assert(former.open, 'the former-MdB section did not stay open');
+  if (!options.print) {
+    // A link to the closed section opens it, by a click and by a changed address, and brings it into view.
+    const inView = () => { const top = former.getBoundingClientRect().top; return top > -2 && top < innerHeight; };
+    former.open = false; await settle();
+    counter.querySelector('a[href="#fruehere-abgeordnete"]').click(); await settle();
+    assert(former.open && inView(), `the link to the former MdBs left their section ${former.open ? 'open but out of view' : 'closed'}`);
+    former.open = false; location.hash = ''; scrollTo(0, 0); await settle();
+    location.hash = '#fruehere-abgeordnete'; await settle();
+    assert(former.open && inView(), `the address of the former MdBs left their section ${former.open ? 'open but out of view' : 'closed'}`);
+    history.replaceState(null, '', location.pathname + location.search); scrollTo(0, 0); await settle();
+  }
   // Count the displayed rows in all three tables, so rows hidden by a filter cannot measure 0 and pass.
   const displayed = {};
   for (const [label, selector] of tableSelectors) {
@@ -115,10 +128,10 @@
   }
   if (failures.length) throw new Error(failures.join('\n'));
   if (options.print) {
-    // Every list is printed, so the count of what the screen shows stays off the paper.
+    // Every list is printed, the closed one too, and the count line says how many each has.
     former.open = false; await settle();
     assert(rowsOf('[data-former-mp-row]')[0].getClientRects().length > 0, 'print: the closed section prints no rows');
-    assert(!counter.checkVisibility(), `print: the count "${counter.textContent.trim()}" is printed`);
+    assert(counter.checkVisibility() && counter.textContent.trim() === countLine(5, 2, 1), `print: the count reads "${counter.textContent.trim()}"`);
     // The controls stay off the paper, so a line says what the lists were narrowed by.
     const chosen = document.querySelector('.chosen');
     assert(!search.checkVisibility(), 'print: the search is printed');

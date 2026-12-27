@@ -2034,6 +2034,12 @@ class SplitHeadingTests(unittest.TestCase):
              "Musik fördern", "Beratung des Antrags der Fraktion der CDU/CSU sowie der Fraktion der SPD"),
             ("Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines … Gesetzes zur Änderung des Strafgesetzbuches",
              "Gesetz zur Änderung des Strafgesetzbuches", "Erste Beratung des von der Bundesregierung eingebrachten Entwurfs"),
+            ("Zweite und dritte Beratung des von der Bundesregierung eingebrachten Entwurfs eines Haushaltsbegleitgesetzes 2027 "
+             "Beschlussempfehlung und Bericht des Haushaltsausschusses (8. Ausschuss)",
+             "Haushaltsbegleitgesetz 2027", "Zweite und dritte Beratung des von der Bundesregierung eingebrachten Entwurfs"),
+            ("Beratung des Antrags der Fraktion der AfD Solarstrom Zweite Beschlussempfehlung und Zweiter Bericht des Ausschusses für "
+             "Klimaschutz und Energie (25. Ausschuss)",
+             "Solarstrom", "Beratung des Antrags der Fraktion der AfD"),
             ("Aktuelle Stunde auf Verlangen der Fraktionen der CDU/ CSU und SPD: Zur Lage am Arbeitsmarkt",
              "Zur Lage am Arbeitsmarkt", "Aktuelle Stunde auf Verlangen der Fraktionen der CDU/ CSU und SPD"),
         ):

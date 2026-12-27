@@ -19,7 +19,7 @@ from render_html import cut_gap_sentence, format_count, format_date, format_int,
 from .. import shell
 from ..common import protocol_wahlperiode, slugify_document_number
 from ..components.controls import button, button_row, search_field
-from ..components.lists import Row, day, fact_list, figures, folded_group, fraktion_name, prose, result_count, rows
+from ..components.lists import GroupCount, Row, day, fact_list, figures, folded_group, fraktion_name, group_counts, prose, rows
 from ..components.provenance import Part, Reference, gap, origin_line, slip
 from ..components.tables import Column, TableRow, data_table
 from ..components.votes import KINDS, cast
@@ -137,9 +137,14 @@ def index_page(
         filters=_FILTERS.render(
             search=search_field(
                 "Nach Name, Wahlkreis oder Bundesland suchen" if locations else "Nach Name suchen", "name", data={"data-mp-search": True}),
-            parties=button_row("Nach Fraktion", (button(party, pressed=False, data={"data-party-filter": party}) for party in parties)) if parties else "",
+            parties=button_row("Nach Fraktion", (
+                button(f"{party} ({format_int(sizes[party])})", pressed=False, data={"data-party-filter": party}) for party in parties)) if parties else "",
         ),
-        count=result_count(len(listed) + len(redner), "Person angezeigt", "Personen angezeigt", data={"data-mp-count": True}),
+        count=group_counts([
+            GroupCount("Abgeordnete", len(listed), data={"data-count-of": "mp"}),
+            *([GroupCount("Frühere Abgeordnete", len(former), href(f"#{FORMER}"), {"data-count-of": "former-mp"})] if former else []),
+            GroupCount("Weitere Rednerinnen und Redner", len(redner), href(f"#{REDNER}"), {"data-count-of": "redner"}),
+        ], data={"data-mp-count": True}),
         current=_current_table(listed, locations) if listed else gap(
             "Noch keine Abgeordneten", "Für diesen Datenstand ist keine Liste der Mitglieder des Bundestages abgerufen."),
         former=_former_table(former) if former else "",
@@ -338,6 +343,9 @@ def person_page(
 ) -> Html:
     tally = mp.get("vote_tally") or {}
     membership = mp.get("membership")
+    contributions = sum((mp.get("contribution_counts") or {}).values())
+    # Only an MdB votes. A list of none says nothing about anyone else.
+    could_vote = bool(mp.get("votes") or membership or mp.get("is_mdb") or mp.get("mandat_in_protocols"))
     if membership == "former":
         back = ("Frühere Abgeordnete", f"abgeordnete/index.html#{FORMER}")
     elif not membership and has_spoken(mp):
@@ -355,13 +363,15 @@ def person_page(
             ), " · ")),
             counts=figures([
                 ("Reden", _reden(mp), href("#reden")),
-                ("Stimmen in namentlichen Abstimmungen", sum(tally.get(kind, 0) for kind in ("yes", "no", "abstain")), href("#abstimmungen")),
+                *([("Weitere Beiträge", contributions, href("#beitraege"))] if contributions else []),
+                *([("Stimmen in namentlichen Abstimmungen", sum(tally.get(kind, 0) for kind in ("yes", "no", "abstain")), href("#abstimmungen"))]
+                  if could_vote else []),
             ]),
             coverage=_notes([person_coverage_text(mp, coverage)]),
             overview=_overview(mp, publication_domains),
             reden=_reden_section(mp),
             contributions=contributions_section(mp),
-            votes=_votes_section(mp),
+            votes=_votes_section(mp) if could_vote else "",
         ),
         data_note="Diese Seite zeigt nur Angaben aus den Quellen, die sie bei jedem Abschnitt nennt.",
         depth=1,
@@ -415,7 +425,7 @@ def _overview(mp: Person, publication_domains: Mapping[str, Any] | None) -> Html
         gaps.append(gap("Keine Stammdaten", "Keine weiteren Stammdaten verfügbar."))
     return _SECTION.render(anchor="ueberblick", title="Überblick", body=join((
         slip(*parts) if parts else "",
-        _notes(notes),
+        _notes([" ".join(notes)]),
         _PROFILE.render(target=profile, label=f"Profil auf {profile_host}") if profile and not linked else "",
         _GAPS.render(gaps=join(gaps)) if gaps else "",
         _domain_gaps(publication_domains, ("roster", "profiles")),

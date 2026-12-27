@@ -1366,7 +1366,11 @@ class CurrentPulseOrderTests(unittest.TestCase):
                          [["p1", "p6"], ["p7"], ["p2", "p3", "p5"]])
         self.assertEqual([figure.text() for figure in parse_page(index).one("dl", class_="figures").all("div")],
                          ["Abgeordnete 2", "Fraktionen 2", "Abgeordnete mit Reden 2", "Reden dieser Abgeordneten 12"])
-        self.assertRegex(current, r"data-mp-count[^>]*>5 Personen angezeigt<")
+        # Each list by its own number, and the way to it: one sum of all three said nothing about any.
+        counted = parse_page(index).one("p", class_="result-count")
+        self.assertEqual(counted.text(), "Abgeordnete: 2 · Frühere Abgeordnete: 1 · Weitere Rednerinnen und Redner: 3")
+        self.assertEqual([link["href"] for link in counted.all("a")], ["#fruehere-abgeordnete", "#weitere-redner"])
+        self.assertEqual([button.text() for button in parse_page(index).all("button", class_="ctl")], ["CDU/CSU (1)", "SPD (1)"])
         self.assertIn("<td>20</td>", former)
         self.assertIn("<td>Mitglied des Bundestages laut Plenarprotokoll</td>", redner)
         # The anchor exists even when nobody spoke outside the list.
@@ -1575,8 +1579,8 @@ class OverviewPageTests(unittest.TestCase):
         page = Page(overview(rows, listed=listed(rows, extra=4)))
         self.assertEqual(self._buttons(page), [
             ("", "true", "Alle (4)"),
-            ("21", "false", "21. Wahlperiode (2)"),
-            ("20", "false", "20. Wahlperiode (1)"),
+            ("21", "false", "21. (2)"),
+            ("20", "false", "20. (1)"),
             ("unbekannt", "false", "Unbekannt (1)"),
         ])
         self.assertEqual(page.select("fieldset")[0].select("legend")[0].text(), "Nach Wahlperiode")
@@ -1585,7 +1589,7 @@ class OverviewPageTests(unittest.TestCase):
     # Value: protects=counts over 999 read "1.001" on the button and in the count line; fails_when=one of them prints the bare number; why_new=the reference store holds 813; seam=none
     def test_counts_over_999_carry_the_german_thousands_separator(self) -> None:
         page = self._page([f"21/{number}" for number in range(1001)] + ["20/1"])
-        self.assertEqual([label for _, _, label in self._buttons(page)], ["Alle (1.002)", "21. Wahlperiode (1.001)", "20. Wahlperiode (1)"])
+        self.assertEqual([label for _, _, label in self._buttons(page)], ["Alle (1.002)", "21. (1.001)", "20. (1)"])
         (count,) = page.select("p[data-sitting-count]")
         self.assertEqual(count.text(), "1.002 Sitzungen mit Dossier")
 

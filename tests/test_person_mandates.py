@@ -693,6 +693,23 @@ class PersonRowTests(MandateFixture, unittest.TestCase):
         self.assertEqual(link["href"], "../protocols/plenarprotokoll-21-5.html#speech-3-ID2100500100")
         self.assertEqual(row.one("p", class_="note").text(), "BT-PlPr. 21/5, S. 14405 · Beratung des Antrags der Fraktion der AfD und weitere Punkte")
 
+    # Value: protects=the head counts what the page lists: Reden, the other Beiträge, and Stimmen of whoever could cast one;
+    #   fails_when=889 Beiträge go unmentioned, or a member of a Landesregierung stands there with "0 Stimmen"; why_new=both; seam=person_page
+    def test_the_head_counts_what_the_page_holds(self):
+        def figures(**fields: Any) -> tuple[list[str], list[str]]:
+            page = parse(abgeordnete.person_page(person(**fields)))
+            return ([item.text() for item in page.one("dl", class_="figures").all("div")],
+                    [heading.text() for heading in page.all("h2")])
+
+        guest, sections = figures(is_mdb=False, speech_count=3, contribution_count=1200, contribution_counts={"zwischenfrage": 1200})
+        self.assertEqual(guest, ["Reden 3", "Weitere Beiträge 1.200"])
+        self.assertNotIn("Namentliche Abstimmungen", sections)
+        mdb, sections = figures(speech_count=3)
+        self.assertEqual(mdb, ["Reden 3", "Stimmen in namentlichen Abstimmungen 0"])
+        self.assertIn("Namentliche Abstimmungen", sections)
+        voted, _ = figures(is_mdb=False, votes=[vote("21/5", "yes")], vote_tally={"yes": 1})
+        self.assertEqual(voted, ["Reden 0", "Stimmen in namentlichen Abstimmungen 1"])
+
     # Value: protects=a Rede under an item without a heading is titled by the item's label; fails_when=4,439 rows read only
     #   "Tagesordnungspunkt" again; why_new=TODOS.md; seam=store+renderer
     def test_a_rede_without_a_heading_is_titled_by_the_label(self):

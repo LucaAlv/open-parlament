@@ -343,6 +343,16 @@ class ListTests(unittest.TestCase):
         self.assertEqual(parse(lists.fact_list([("Wahlkreis", "Berlin-Mitte"), ("Sitzungen", 12)])).text(), "Wahlkreis Berlin-Mitte Sitzungen 12")
         self.assertEqual(len(parse(lists.prose(["Eins.", "Zwei."])).all("p")), 2)
 
+    # Value: protects=each list of a page is counted by itself, with the way to it; fails_when=an empty list drops out of the line, or its
+    #   number cannot be found by the script; why_new=the Abgeordnete page counted three lists as one; seam=group_counts
+    def test_group_counts_name_every_list(self) -> None:
+        root = parse(lists.group_counts([
+            lists.GroupCount("Eins", 1234, data={"data-count-of": "a"}), lists.GroupCount("Zwei", 0, href("#zwei"))]))
+        self.assertEqual(root.text(), "Eins: 1.234 · Zwei: 0")
+        self.assertEqual([(link["href"], link.text()) for link in root.all("a")], [("#zwei", "Zwei: 0")])
+        self.assertEqual(root.one("b", data_count_of="a").text(), "1.234")
+        self.assertEqual(root.one(data_component="group-counts")["aria-live"], "polite")
+
     def test_result_count_is_announced(self) -> None:
         for count, text in ((0, "0 Abstimmungen"), (1, "1 Abstimmung"), (1234, "1.234 Abstimmungen")):
             root = parse(lists.result_count(count, "Abstimmung", "Abstimmungen"))
@@ -455,6 +465,7 @@ def examples() -> dict[str, Html]:
         "title": lists.official_title("x", clamp=False), "period": lists.period_heading("x"), "fraktion": lists.fraktion_name("SPD", large=True),
         "tally": lists.tally("SPD", 12, "Rede", "Reden", scale=10), "share": lists.share_line("x", 1, 2, "x"),
         "share of a Fraktion": lists.share_line("SPD", 1, 2, "x", fraktion=True), "outcome": lists.outcome_word("x"),
+        "group counts": lists.group_counts([lists.GroupCount("x", 1, href("#y"))]), "quiet group": lists.folded_group("x", lists.lead("y"), quiet=True),
         "tags": lists.tag_list("x", ["y"]), "result count": lists.result_count(1, "x", "y"), "facts": lists.fact_list([("x", "y")]),
         "prose": lists.prose(["x"]), "prose with a list": lists.prose(["x", lists.Bullets(["y"])]), "contents": lists.contents([("x", href("#y"))]),
         "figures": lists.figures([("x", 1, href("#y"))]), "folded group": lists.folded_group("x", lists.lead("y")), "cast": votes.cast("yes"),

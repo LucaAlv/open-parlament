@@ -85,11 +85,14 @@ _FOLDED = Template("state title body", '<details {state} data-component="folded-
 _FOLDED_TITLES = {2: Template("title", "<h2>{title}</h2>"), 3: Template("title", "<h3>{title}</h3>")}
 
 
-def folded_group(title: str, body: Html, *, level: int = 3, is_open: bool = False, data: Mapping[str, object] | None = None) -> Html:
+def folded_group(
+    title: str, body: Html, *, level: int = 3, is_open: bool = False, quiet: bool = False, data: Mapping[str, object] | None = None,
+) -> Html:
     """One group of a long list, such as a Wahlperiode, that the reader opens.
-    ``title`` says what it holds and how much, since that is all a closed one shows."""
+    ``title`` says what it holds and how much, since that is all a closed one
+    shows. A ``quiet`` one is a remark on the list below it, not a part of it."""
     return _FOLDED.render(
-        state=attrs({"class": "fold", "open": is_open, **(data or {})}), title=_FOLDED_TITLES[level].render(title=title), body=body)
+        state=attrs({"class": "fold quiet" if quiet else "fold", "open": is_open, **(data or {})}), title=_FOLDED_TITLES[level].render(title=title), body=body)
 
 
 # ---------------------------------------------------------------------------
@@ -154,6 +157,9 @@ def share_line(name: str, value: int, of: int, text: str, *, fraktion: bool = Fa
 _OUTCOME = Template("words", '<b class="outcome" data-component="outcome">{words}</b>')
 _TAGS = Template("label tags", '<p class="tags" data-component="tags">{label}: {tags}</p>')
 _RESULTS = Template("state text", '<p {state} data-component="result-count" aria-live="polite">{text}</p>')
+_COUNTS = Template("state groups", '<p {state} data-component="group-counts" aria-live="polite" aria-atomic="true">{groups}</p>')
+_COUNT = Template("label state count", '{label}: <b {state}>{count}</b>')
+_COUNT_LINK = Template("target count", '<a href="{target}">{count}</a>')
 _FACTS = Template("items", '<dl class="facts" data-component="facts">{items}</dl>')
 _FACT = Template("term value", "<div><dt>{term}</dt><dd>{value}</dd></div>")
 _FIGURES = Template("items", '<dl class="figures" data-component="figures">{items}</dl>')
@@ -191,6 +197,27 @@ def tag_list(label: str, tags: Iterable[str]) -> Html:
 def result_count(count: int, singular: str, plural: str, *, data: Mapping[str, object] | None = None) -> Html:
     """How many entries a filter leaves. Announced when the script changes it."""
     return _RESULTS.render(state=attrs({"class": "result-count", **(data or {})}), text=f"{format_int(count)} {singular if count == 1 else plural}")
+
+
+class GroupCount(NamedTuple):
+    """How many entries one list of a page shows. ``data`` marks the number for
+    the script, ``target`` is the list where it does not come first."""
+
+    label: str
+    count: int
+    target: Url | None = None
+    data: Mapping[str, object] | None = None
+
+
+def group_counts(groups: Iterable[GroupCount], *, data: Mapping[str, object] | None = None) -> Html:
+    """How many entries a filter leaves in each list of a page that holds
+    several, in page order. A list that is left empty says 0, so that the line
+    keeps its form. Announced when the script changes it."""
+    def counted(group: GroupCount) -> Html:
+        text = _COUNT.render(label=group.label, state=attrs(group.data or {}), count=format_int(group.count))
+        return text if group.target is None else _COUNT_LINK.render(target=group.target, count=text)
+
+    return _COUNTS.render(state=attrs({"class": "result-count", **(data or {})}), groups=join((counted(group) for group in groups), " · "))
 
 
 def fact_list(facts: Iterable[tuple[str, str | int | Html]]) -> Html:

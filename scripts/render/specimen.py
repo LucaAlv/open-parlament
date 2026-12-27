@@ -12,7 +12,7 @@ from typing import Iterable
 from . import shell
 from .components.controls import button, button_row, search_field, select_field, text_field
 from .components.lists import (
-    Bullets, Row, contents, fact_list, figures, folded_group, fraktion_name, lead, official_title, outcome_word, period_heading, prose, result_count, rows, section, share_line,
+    Bullets, GroupCount, Row, contents, fact_list, figures, folded_group, fraktion_name, group_counts, lead, official_title, outcome_word, period_heading, prose, result_count, rows, section, share_line,
     tag_list, tally,
 )
 from .components.provenance import Part, Reference, beleg, gap, origin_line, reference_slip, slip, source_line
@@ -101,6 +101,7 @@ def _lists() -> Html:
     details = join((outcome_word("Antrag: Abgelehnt"), tag_list("Politikfelder", ["Verkehr", "Umwelt"])))
     return _section("listen", "Listen", (
         ("Trefferzahl", result_count(1234, "Abstimmung", "Abstimmungen")),
+        ("Trefferzahl je Liste", group_counts([GroupCount("Abgeordnete", 120), GroupCount("Frühere Abgeordnete", 1234, href("#listen"))])),
         ("Zeilen nach Zeitraum", join((
             period_heading("November 2026"),
             rows([
@@ -115,6 +116,7 @@ def _lists() -> Html:
                 Row("2026-11-13", "Beispielabstimmung", href("#abstimmung"), details=cast(first)), Row("2026-11-12", LONG_TITLE, href("#abstimmung"), details=cast(second)),
             ], level=4), is_open=number == 99) for number, first, second in ((99, "yes", "no"), (98, "abstain", "absent"))
         )),
+        ("Anmerkung zum Aufklappen", folded_group("1 ausgeschlossene Beispielsitzung", lead("Warum sie fehlt."), quiet=True)),
         ("Langer Titel auf der eigenen Seite", official_title(LONG_TITLE[:200], clamp=False)),
         ("Fraktionen", fact_list([("Im Text", fraktion_name("SPD")), ("Groß", fraktion_name("BÜNDNIS 90/DIE GRÜNEN", large=True)), ("Ohne Farbe", fraktion_name("fraktionslos"))])),
         ("Reden, ein Strich je Rede", join(tally(name, count, "Rede", "Reden") for name, count in (

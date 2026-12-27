@@ -37,7 +37,8 @@ _EXCLUDED = Template("reason detail", '<p>{reason}</p><p class="note">{detail}</
 
 LEAD = (
     "Jede Sitzung mit einem Dossier, nach Wahlperiode, neueste zuerst. Ein Dossier zeigt Tagesordnung, Reden, "
-    "Drucksachen und namentliche Abstimmungen einer Sitzung."
+    "Drucksachen und namentliche Abstimmungen einer Sitzung. Unter jeder Sitzung stehen hier die drei "
+    "Tagesordnungspunkte mit den meisten Reden."
 )
 DATA_NOTE = "Maßgeblich ist das Plenarprotokoll des Bundestages; Daten des DIP ergänzen jede Sitzung."
 
@@ -115,7 +116,8 @@ def _filters(counts: Mapping[str, int]) -> Html:
     From seven options on, DESIGN.md (Controls, Filters) asks for a select."""
     options = [("", f"Alle ({format_int(sum(counts.values()))})")]
     options += [
-        (period, f"{f'{period}. Wahlperiode' if period.isdigit() else 'Unbekannt'} ({format_int(count)})")
+        # The row's own label says "Nach Wahlperiode": the number is enough, and five buttons fit two lines of a phone.
+        (period, f"{f'{period}.' if period.isdigit() else 'Unbekannt'} ({format_int(count)})")
         for period, count in counts.items()
     ]
     return _FILTERS.render(
@@ -221,5 +223,6 @@ def _excluded_sittings(exclusions: Sequence[Mapping[str, Any]]) -> Html:
             for entry in reversed(exclusions)
         ),
         level=2,
+        quiet=True,
         data={"data-excluded-sittings": True},
     )

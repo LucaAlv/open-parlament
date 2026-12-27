@@ -38,6 +38,29 @@
     time.append(days === 1 ? " (vor 1 Tag)" : ` (vor ${days.toLocaleString("de-DE")} Tagen)`);
   });
 
+  /* A link to a group opens it, or the reader lands on a closed line. Closing one
+     whose line stuck to the top puts that line back in view: its rows are gone,
+     and the page would stand somewhere in the next group. */
+  const unfold = (hash) => {
+    const target = document.getElementById(hash.slice(1));
+    if (!target?.matches("details.fold") || target.open) return null;
+    target.open = true;
+    return target;
+  };
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest('a[href^="#"]');
+    if (link) unfold(link.hash);
+  });
+  const arrive = () => unfold(window.location.hash)?.scrollIntoView();
+  window.addEventListener("hashchange", arrive);
+  arrive();
+  document.addEventListener("click", (event) => {
+    const line = event.target.closest("details.fold[open] > summary");
+    if (!line) return;
+    const group = line.parentElement;
+    if (group.getBoundingClientRect().top < 0) group.addEventListener("toggle", () => group.scrollIntoView(), { once: true });
+  });
+
   /* The controls stay off the paper, so a line that only print shows says what
      a list is narrowed by. */
   const chosenLine = (count) => {
@@ -117,16 +140,13 @@
     // Who spoke without being an MdB has no Fraktion here, so only the search narrows that list.
     const lists = [["[data-mp-row]", true], ["[data-former-mp-row]", true], ["[data-redner-row]", false]].map(([selector, byParty]) => {
       const rows = [...people.querySelectorAll(selector)].map((row) => ({ row, text: fold(row.dataset.search), party: row.dataset.party }));
-      return { rows, byParty, box: rows[0]?.row.closest("[data-person-lists] > *"), shown: rows.length };
+      const count = document.querySelector(`[data-count-of="${selector.slice("[data-".length, -"-row]".length)}"]`);
+      return { rows, byParty, count, box: rows[0]?.row.closest("[data-person-lists] > *"), shown: rows.length };
     });
     const [, formerList] = lists;
     let party = "";
     // Set while the former members' list is open only because a filter found someone in it.
     let openedHere = false;
-    const recount = () => {
-      const shown = lists.reduce((sum, list) => sum + (list === formerList && !former?.open ? 0 : list.shown), 0);
-      count.textContent = `${shown.toLocaleString("de-DE")} ${shown === 1 ? "Person" : "Personen"} angezeigt`;
-    };
     const apply = () => {
       // Trimmed after folding: a pasted combining mark before a space is gone only then.
       const query = fold(search.value).trim();
@@ -138,6 +158,7 @@
           if (!row.hidden) list.shown += 1;
         });
         if (list.box) list.box.hidden = !list.shown;
+        if (list.count) list.count.textContent = list.shown.toLocaleString("de-DE");
       });
       if (former && filtering && formerList.shown && !former.open) {
         former.open = openedHere = true;
@@ -147,11 +168,9 @@
       none.hidden = !filtering || lists.some((list) => list.shown);
       const pressed = parties.find((button) => party && button.dataset.partyFilter === party);
       printChoice([...(pressed ? [choice(pressed, party)] : []), ...searched(search)]);
-      recount();
     };
     former?.addEventListener("toggle", () => {
       if (!former.open) openedHere = false;
-      recount();
     });
     search.addEventListener("input", apply);
     parties.forEach((button) => button.addEventListener("click", () => {
@@ -203,7 +222,8 @@
       none.hidden = shown > 0;
       buttons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.wahlperiodeButton === period)));
       const active = buttons.find((button) => period && button.dataset.wahlperiodeButton === period);
-      printChoice([...(active ? [choice(active, active.textContent.replace(/ \(.*\)$/, ""))] : []), ...searched(sittingSearch)]);
+      const name = active?.textContent.replace(/ \(.*\)$/, "").replace(/\.$/, ". Wahlperiode");
+      printChoice([...(active ? [choice(active, name)] : []), ...searched(sittingSearch)]);
       count.textContent = query || period ? `${shown.toLocaleString("de-DE")} von ${all}` : all;
     };
     const choose = (value) => {
