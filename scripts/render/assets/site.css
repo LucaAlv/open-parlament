@@ -438,11 +438,17 @@ summary:hover { text-decoration: underline; text-decoration-color: var(--ink); t
 .official.long { max-width: var(--measure); font: var(--t-body); letter-spacing: var(--ls-body); }
 .official.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
 .period { margin-block: var(--s7) var(--s3); }
-/* The busiest Tagesordnungspunkte of a Sitzung, one per line. */
-.topics { display: grid; gap: var(--s1); padding: 0; list-style: none; }
-.topics li { overflow-wrap: anywhere; hyphens: auto; }
+/* What a Sitzung was about: its busiest Tagesordnungspunkte, the number of Reden first. */
+.topics { display: grid; gap: var(--s2); max-width: 52rem; }
+.topics li { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: baseline; font: var(--t-note); letter-spacing: var(--ls-note); }
+.topics li > :not(.topic-count) { grid-column: 2; }
+.topic-count { grid-area: 1 / 1; font: var(--t-figure-small); letter-spacing: var(--ls-figure-small); }
+/* A heading can chain ten titles. The cut never reaches the line below it. */
+.topic { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; hyphens: auto; font: var(--t-body); letter-spacing: var(--ls-body); }
+/* What an item was on for, such as whose Antrag it is: quieter than the subject, never left out. */
+.context { color: var(--ink-2); }
 .row-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s5); }
-.row-facts + .note { margin-top: var(--s2); }
+.topics + .row-facts { margin-top: var(--s3); }
 .result-count + .fold { margin-top: var(--s5); }
 
 .frak { font: var(--t-name); letter-spacing: var(--ls-name); }
@@ -469,7 +475,8 @@ summary:hover { text-decoration: underline; text-decoration-color: var(--ink); t
 .facts > div { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr); gap: 0 var(--s5); padding-block: var(--s2); }
 .facts > div + div { border-top: 1px solid var(--hair); }
 .facts dt { color: var(--ink-2); font: var(--t-note); letter-spacing: var(--ls-note); }
-.excerpt { max-width: var(--measure); overflow-wrap: anywhere; hyphens: auto; }
+.excerpt { max-width: var(--measure); font: var(--t-note); letter-spacing: var(--ls-note); overflow-wrap: anywhere; hyphens: auto; }
+.note + .excerpt { margin-top: var(--s2); }
 .cast { display: flex; align-items: center; gap: var(--s2); font: var(--t-note); letter-spacing: var(--ls-note); }
 .prose { max-width: var(--measure); hyphens: auto; }
 .prose > * + * { margin-top: var(--s3); }
@@ -607,6 +614,9 @@ main > section > .origin + .fold, main > section > .note + .fold { margin-top: v
   .who-count, .who-scale { grid-column: 1; }
   .vrow, .vrow-body:has(> div > .vote-strip) { grid-template-columns: minmax(0, 1fr); }
   .totals { gap: var(--s2) var(--s5); }
+  .topics li { display: block; }
+  .topic { -webkit-line-clamp: 3; line-clamp: 3; }
+  .topic-count + .context::before { content: "· "; }
   .figures { display: grid; gap: var(--s2); }
   .figures > div { flex-direction: row; align-items: baseline; justify-content: space-between; gap: var(--s4); }
   .figures dt { overflow-wrap: anywhere; }

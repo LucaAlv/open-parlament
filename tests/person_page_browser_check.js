@@ -27,7 +27,7 @@
   for (const link of links) assert(document.querySelector(link.hash), `"${link.textContent}" leads nowhere`);
   all('details').forEach((group) => { group.open = true; });
   const casts = new Map(all('.cast').map((cast) => [cast.textContent, style(cast.querySelector('i')).backgroundColor]));
-  assert(['Ja', 'Nein', 'Enthaltung', 'nicht abgegeben'].every((word) => casts.has(word)), `the Stimmen read ${[...casts.keys()]}`);
+  assert(['Ja', 'Nein (hier: für den Antrag)', 'Enthaltung', 'nicht abgegeben'].every((word) => casts.has(word)), `the Stimmen read ${[...casts.keys()]}`);
   assert(new Set(casts.values()).size === 4, `the four Stimmen share a colour: ${[...casts.values()]}`);
 
   const targets = all('.back a, .figures a, .vrow-title a, .onward a, summary');

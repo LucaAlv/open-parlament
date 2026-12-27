@@ -33,7 +33,9 @@ EXCLUDED: list[dict[str, Any]] = [
 
 
 def write_sittings_fixture(output: Path) -> None:
-    items = [(f"TOP {top}", f"Beratung des Antrags {top}", 10 - top) for top in range(1, 4)]
+    # The first heading chains more titles than a row shows.
+    items = [("TOP 1", "Beratung des Antrags der Fraktion der AfD " + "Windkraft im Wald und auf dem freien Feld neu ordnen " * 8, 9),
+             ("TOP 2", "Beratung des Antrags 2", 8), ("TOP 3", "Beratung des Antrags 3", 7)]
     links = {f"{kind}_url": f"https://dserver.bundestag.de/btp/21/21012.{kind}" for kind in ("pdf", "xml")}
     sittings = [sitting(number, day, items=items, **links) for number, day in DOSSIERS.items()]
     output.mkdir(parents=True, exist_ok=True)

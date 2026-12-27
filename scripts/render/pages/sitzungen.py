@@ -7,7 +7,7 @@ from typing import Any, Mapping, Sequence
 import derive
 import sitting_coverage
 from derive import V1_FIRST_WAHLPERIODE
-from render_html import format_count, format_date, format_int, listed_label_and_title, safe_href, short, strip_heading_boilerplate
+from render_html import HeadingParts, format_count, format_date, format_int, listed_label_and_title, safe_href, split_heading
 from site_store import AgendaItem, Listed, StoredSitting
 from sitting_coverage import EXCLUSION_REASONS
 
@@ -29,9 +29,10 @@ _FILTERS = Template(
 )
 _GROUP = Template("state heading rows", "<section {state}>{heading}{rows}</section>")
 _NO_RESULTS = Template("gap", "<div data-no-results hidden>{gap}</div>")
-_DETAILS = Template("facts topics source", '<div class="row-facts"><p class="note">{facts}</p>{source}</div>{topics}')
-_TOPICS = Template("topics", '<div class="note"><p>Meiste Reden:</p><ul class="topics" role="list">{topics}</ul></div>')
-_TOPIC = Template("title count", "<li>{title} ({count})</li>")
+_DETAILS = Template("topics facts source", '{topics}<div class="row-facts"><p class="note">{facts}</p>{source}</div>')
+_TOPICS = Template("topics", '<ul class="topics" role="list" aria-label="Die meisten Reden">{topics}</ul>')
+_TOPIC = Template("subject count context", '<li><span class="topic">{subject}</span> <span class="topic-count">{count}</span>{context}</li>')
+_CONTEXT = Template("context", ' <span class="context">{context}</span>')
 _EXCLUDED = Template("reason detail", '<p>{reason}</p><p class="note">{detail}</p>')
 
 LEAD = (
@@ -171,16 +172,22 @@ def _topics(sitting: StoredSitting) -> Html:
     items = busiest_items(sitting)
     if not items:
         return join(())
-    return _TOPICS.render(topics=join(_TOPIC.render(title=_topic(item), count=format_int(item.speech_count)) for item in items))
+    topics = [(item, _topic(item)) for item in items]
+    return _TOPICS.render(topics=join(
+        _TOPIC.render(
+            subject=topic.subject, count=format_count(item.speech_count, "Rede", "Reden"),
+            context=_CONTEXT.render(context=topic.context) if topic.context else "")
+        for item, topic in topics
+    ))
 
 
-def _topic(item: AgendaItem) -> str:
-    """What the item is about: its heading without the procedure it opens with,
-    which the Dossier gives in full. "Berichtigung" is a note the XML prints after
-    the sitting, not a subject."""
+def _topic(item: AgendaItem) -> HeadingParts:
+    """What the item is about and what it was on for. The Dossier gives its
+    heading in full. "Berichtigung" is a note the XML prints after the sitting,
+    not a subject."""
     heading = None if (item.heading or "").strip() == "Berichtigung" else item.heading
     _, title = listed_label_and_title({"top_id": item.top_id, "heading": heading})
-    return short(strip_heading_boilerplate(title), 110)
+    return split_heading(title)
 
 
 def _source(sitting: StoredSitting) -> Html:

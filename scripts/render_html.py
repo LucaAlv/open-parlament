@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from datetime import date
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, NamedTuple
 from urllib.parse import urlparse
 
 import derive
@@ -1871,7 +1871,7 @@ def safe_href(url: Any) -> str | None:
 # … Ausschusses") stays on the end. Both are length problems, and the cards and
 # ranking rows truncate anyway.
 _FRAKTION_NAME = (
-    r"(?:CDU/CSU|SPD|AfD|BÜNDNIS\s*90/DIE\s*GRÜNEN|FDP|DIE\s*LINKE|Die\s*Linke|"
+    r"(?:CDU/\s*CSU|SPD|AfD|BÜNDNIS\s*90/\s*DIE\s*GRÜNEN|FDP|DIE\s*LINKE|Die\s*Linke|"
     r"BSW|Gruppe\s+(?:Die\s+Linke|BSW)|fraktionslos)"
 )
 _HEADING_ACTORS = (
@@ -1879,7 +1879,7 @@ _HEADING_ACTORS = (
     rf"(?:\s+und\s+(?:der\s+)?{_FRAKTION_NAME})*|Bundesregierung|Bundesrates)"
 )
 _HEADING_BY = (
-    rf"(?:Fraktion(?:en)?(?:\s+der)?\s+|Abgeordneten\s+.+?\s+und\s+der\s+Fraktion(?:\s+der)?\s+|"
+    rf"(?:Fraktion(?:en)?(?:\s+der)?\s+|Abgeordneten\s+.+?\s+und\s+der\s+(?:Fraktion(?:\s+der)?\s+)?|"
     rf"Gruppe\s+)?{_HEADING_ACTORS}"
 )
 
@@ -1900,13 +1900,13 @@ _HEADING_OPENERS: tuple[re.Pattern[str], ...] = (
     # Gesetzes zur Änderung …" -> "Gesetz zur Änderung …"
     re.compile(r"^.*?\beingebrachten\s+Entwurfs\s+(?:eines|einer)\s+(?P<rest>\S.+)$"),
     # "Aktuelle Stunde auf Verlangen der Fraktion der CDU/CSU <Thema>"
-    re.compile(rf"^Aktuelle\s+Stunde\s+auf\s+Verlangen\s+(?:der|des)\s+{_HEADING_BY}\s+(?P<rest>\S.+)$"),
+    re.compile(rf"^Aktuelle\s+Stunde\s+auf\s+Verlangen\s+(?:der|des)\s+{_HEADING_BY}:?\s+(?P<rest>\S.+)$"),
     # "Beratung der Beschlussempfehlung … zu dem Antrag der Fraktion X <Thema>"
     re.compile(
         rf"^Beratung\s+der\s+Beschlussempfehlung.+?\bzu\s+dem\s+\S+\s+(?:der|des)\s+{_HEADING_BY}\s+(?P<rest>\S.+)$"
     ),
     # "Beratung des Antrags/der Unterrichtung … der Fraktion X <Thema>"
-    re.compile(rf"^Beratung\s+(?:des|der)\s+\S+\s+(?:der|des|durch\s+die)\s+{_HEADING_BY}\s+(?P<rest>\S.+)$"),
+    re.compile(rf"^Beratung\s+(?:des|der)\s+(?:Großen\s+)?\S+\s+(?:der|des|durch\s+die)\s+{_HEADING_BY}\s+(?P<rest>\S.+)$"),
     # "Beratung der Beschlussempfehlung des Ausschusses für X (1. Ausschuss) <Thema>"
     re.compile(r"^Beratung\s+(?:der|des)\s+.+?\(\d{1,2}\.\s*Ausschuss\)\s*(?:[–—-]\s*)?(?P<rest>\S.+)$"),
     # "Abgabe einer Regierungserklärung durch den Bundeskanzler: <Thema>"
@@ -1949,6 +1949,95 @@ def strip_heading_boilerplate(heading: Any) -> str:
             rest = _HEADING_GENITIVE.sub(_heading_nominative, rest, count=1)
         return rest or text
     return text
+
+
+# What split_heading() needs beyond the openers. The words an item opens with:
+_HEADING_READING = r"(?:(?:Erste|Zweite|Dritte)\s+(?:und\s+dritte\s+)?Beratung\b|Beratung\s+(?:des|der)\b)"
+_HEADING_START = (
+    rf"(?:{_HEADING_READING}|Abgabe\s+einer\b|"
+    r"Aktuelle\s+Stunde\b|Vereinbarte\s+Debatte\b|Wahl\s+(?:der|des|eines|von)\b)"
+)
+# "ZP 6 ", "12. ", "4. a) ", "III ": an item's number, told from a date or an ordinal by what follows it.
+_HEADING_NUMBER = re.compile(rf"^(?:ZP|Zusatzpunkt|TOP)?\s*(?:\d{{1,3}}|[IVX]{{1,4}})\.?\s*(?=[a-z]{{1,2}}\)|[–—-]\s|{_HEADING_START})|^[a-z]{{1,2}}\)\s*")
+# "70 Jahre Volksaufstand": this number belongs to the subject.
+_HEADING_QUANTITY = re.compile(r"^\d{1,3}\s+(?:Jahre?|Tage?|Prozent|Millionen|Milliarden)\b")
+# A further item that no " b) " announces.
+_HEADING_NEXT = re.compile(
+    rf"\s+(?:[–—-]\s*)?(?:(?:ZP\s*)?\d{{1,3}}\s+)?(?={_HEADING_READING}|Bericht\s+des\s+Haushaltsausschusses)|"
+    rf"\s+[–—-]\s*(?=zu\s+(?:dem|der)\s+(?:Antrag|Unterrichtung)\s+(?:der|des|durch)\b)"
+)
+# "Beschlussempfehlung und Bericht des … Ausschusses (6. Ausschuss)", and the
+# corrections the XML prints after the sitting.
+_HEADING_REPORT = re.compile(
+    r"\s+(?:[–—-]\s*)?(?:(?:Zweite\s+)?Beschlussempfehlung(?:\s+und\s+(?:der\s+)?(?:Bericht|Teilbericht))?|(?:Zweiter\s+)?Bericht)"
+    r"\s+(?:des|der)\s+(?:\S+\s+){0,3}?\S*[Aa]usschuss(?:es)?\b.*$|\s+Berichtigung(?:en)?(?:\s+\d.*)?$"
+)
+_HEADING_NAMES = re.compile(r"\b(?:der|den)\s+Abgeordneten\s+.+?\s+und\s+der\s+(?=Fraktion|Gruppe)")
+_HEADING_JOINED = re.compile(rf"^(?:sowie|und)\s+(?:der|des)\s+{_HEADING_BY}(?=\s+\S)")
+_HEADING_COMMITTEE = re.compile(r"(?<=\bBeschlussempfehlung)\s.+?(?=\szu\s+(?:dem|der)\s+\S+\s+(?:der|des|durch)\b)")
+# "Jahresbericht 2015" is the subject, whoever reported it.
+_HEADING_REPORTED = re.compile(r"^(?:Beratung|zu)\s+der\s+Unterrichtung\s+durch\s+(?:die|den)\s+(?:Bundesregierung|Wehrbeauftragten?)(?=\s+\S)")
+# A heading that is itself a report keeps it.
+_HEADING_OWN_REPORT = re.compile(rf"^(?:{_HEADING_START}|Beschlussempfehlung\b|Bericht\b)")
+
+
+class HeadingParts(NamedTuple):
+    """An agenda heading in parts. ``bundled``: it announces further items, which
+    ``subject`` leaves out."""
+
+    subject: str
+    procedure: str
+    bundled: bool
+
+    @property
+    def context(self) -> str:
+        """What stands beside the subject: the procedure, and that more was on."""
+        if not self.bundled:
+            return self.procedure
+        return f"{self.procedure} und weitere Punkte" if self.procedure else "mit weiteren Punkten"
+
+
+def split_heading(heading: Any) -> HeadingParts:
+    """What an agenda item is about, and the procedure it is on for.
+
+    The procedure is the opener ``strip_heading_boilerplate`` drops, in the
+    source's words without the names of the Abgeordneten and of the committee
+    that reported: "Beratung des Antrags der Fraktion der AfD". A list has to
+    print it with the subject, because an Antrag's title is the wording of
+    whoever tabled it. The heading of a kind no rule knows is all subject.
+    """
+    text = " ".join(str(heading or "").split()).lstrip(". ")
+    for _ in range(4):
+        shorter = _HEADING_NUMBER.sub("", text, count=1)
+        if shorter == text and not _HEADING_QUANTITY.match(text):
+            shorter = _HEADING_ENUMERATION.sub("", text, count=1)
+        if shorter == text:
+            break
+        text = shorter
+    opening = re.match(_HEADING_START, text)
+    further = [match.start() for match in _HEADING_SUB_ITEM.finditer(text) if match["sub_item"]][:1]
+    further += [match.start() for match in _HEADING_NEXT.finditer(text, opening.end() if opening else 1)][:1]
+    subject, procedure = text[: min(further)] if further else text, ""
+    for index, rule in enumerate(_HEADING_OPENERS):
+        match = rule.match(subject)
+        if match:
+            procedure, subject = subject[: match.start("rest")].strip(), match["rest"].strip()
+            if index == 0:
+                procedure = re.sub(r"\s+(?:eines|einer)$", "", procedure)
+                # "eines … Gesetzes": the number was still open.
+                subject = _HEADING_GENITIVE.sub(_heading_nominative, re.sub(r"^…\s*", "", subject), count=1)
+            break
+    # A second group that tabled it too: "… sowie der Abgeordneten … und der Fraktion der SPD".
+    while procedure and (joined := _HEADING_JOINED.match(subject)):
+        procedure, subject = f"{procedure} {joined[0]}", subject[joined.end():].strip()
+    if reported := _HEADING_REPORTED.match(subject):
+        procedure, subject = f"{procedure} {reported[0]}".strip(), subject[reported.end():].strip()
+    procedure = _HEADING_COMMITTEE.sub("", _HEADING_NAMES.sub("der ", procedure)).rstrip(" :–-")
+    if procedure or not _HEADING_OWN_REPORT.match(subject):
+        subject = _HEADING_REPORT.sub("", subject)
+    subject = re.sub(r"^hier:\s*|\s*\bZP\s*\d+$", "", subject).strip(" –-,")
+    # An item with a procedure and no title of its own: the heading as it stands.
+    return HeadingParts(subject, procedure, bool(further)) if subject else HeadingParts(text, "", False)
 
 
 def listed_label_and_title(item: dict[str, Any]) -> tuple[str, str]:

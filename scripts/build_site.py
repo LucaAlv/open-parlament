@@ -9637,7 +9637,7 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
         SELECT s.mp_id, s.rede_id, s.page, s.char_count, s.snippet, s.sequence,
                s.fraktion, s.sprechrolle,
                p.document_number, p.date AS protocol_date,
-               ai.heading, ai.item_index
+               ai.heading, ai.item_index, ai.top_id
         FROM speeches s
         JOIN protocols p ON s.protocol_id = p.id
         LEFT JOIN agenda_items ai ON s.agenda_item_id = ai.id
@@ -9657,6 +9657,8 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
                 "item_index": row["item_index"],
                 "fraktion": row["fraktion"],
                 "sprechrolle": row["sprechrolle"],
+                # Only where nothing else titles the item: 60,000 labels would go unread.
+                **({} if (row["heading"] or "").strip() else {"top_id": row["top_id"]}),
             }
         )
 
@@ -9701,7 +9703,7 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
     last_vote_by_mp: dict[str, tuple[str, str, str]] = {}
     for row in conn.execute(
         """
-        SELECT vm.mp_id, vm.vote, v.id AS vote_id, v.date, v.title, v.topic, v.detail_url,
+        SELECT vm.mp_id, vm.vote, v.id AS vote_id, v.date, v.title, v.topic, v.detail_url, v.inverted,
                p.document_number, pa.name AS party
         FROM vote_members vm
         JOIN votes v ON vm.vote_id = v.id
@@ -9720,6 +9722,8 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
                 "topic": row["topic"],
                 "detail_url": row["detail_url"],
                 "document_number": row["document_number"],
+                # A Ja stands against the Antrag. Absent also where it is not known.
+                **({"inverted": True} if row["inverted"] else {}),
             }
         )
         if row["date"] and row["party"] not in (None, "Unbekannt"):

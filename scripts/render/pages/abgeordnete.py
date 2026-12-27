@@ -4,6 +4,7 @@ Bundestag and of everyone else who spoke, and one Personenseite each.
 ``build_site.write_abgeordnete_pages`` writes the files."""
 from __future__ import annotations
 
+import re
 from collections import Counter
 from datetime import date, timedelta
 from typing import Any, Callable, Iterable, Mapping, Sequence
@@ -13,7 +14,7 @@ import derive
 import sitting_coverage
 import speech_kinds
 from derive import V1_FIRST_WAHLPERIODE
-from render_html import cut_gap_sentence, format_count, format_date, format_int, source_url
+from render_html import cut_gap_sentence, format_count, format_date, format_int, listed_label_and_title, source_url, speech_anchor, split_heading
 
 from .. import shell
 from ..common import protocol_wahlperiode, slugify_document_number
@@ -509,22 +510,37 @@ def _dossier(unit: Mapping[str, Any]) -> str:
     return f"../protocols/plenarprotokoll-{slugify_document_number(unit['document_number'])}.html"
 
 
+def _speech_target(speech: Mapping[str, Any]) -> Url | None:
+    """The Rede in its Dossier; the Dossier alone where the store gives the Rede no
+    id, since its anchor then rests on a position this page does not know."""
+    if not speech.get("document_number"):
+        return None
+    if not speech.get("rede_id"):
+        return href(_dossier(speech))
+    return href(f"{_dossier(speech)}#{speech_anchor({'index': speech.get('item_index')}, speech, 0)}")
+
+
+def _rede_row(speech: Mapping[str, Any]) -> Row:
+    """What the Rede was about, where it is printed and what the item was on for."""
+    heading = split_heading(speech.get("heading"))
+    text = excerpt(speech)
+    return Row(
+        date=_iso_day(speech.get("date")),
+        title=heading.subject or listed_label_and_title({"top_id": speech.get("top_id")})[1],
+        target=_speech_target(speech),
+        details=_REDE.render(
+            reference=" · ".join(part for part in (speech_reference(speech), heading.context) if part),
+            excerpt=_EXCERPT.render(text=text) if text else ""),
+    )
+
+
 def _reden_section(mp: Person) -> Html:
     unprinted = mp.get("unprinted")
     note = cut_gap_sentence(
         unprinted["sittings"], unprinted["rede"], unprinted["zu_protokoll"], "auf dieser Seite",
         floor=unprinted["floor"], unindexed=unprinted["unindexed"]) if unprinted else ""
     speeches = mp.get("speeches") or []
-    entries = [
-        (speech, Row(
-            date=_iso_day(speech.get("date")),
-            title=speech.get("heading") or "Tagesordnungspunkt",
-            target=href(_dossier(speech)) if speech.get("document_number") else None,
-            details=_REDE.render(
-                reference=speech_reference(speech), excerpt=_EXCERPT.render(text=excerpt(speech)) if excerpt(speech) else ""),
-        ))
-        for speech in speeches
-    ]
+    entries = [(speech, _rede_row(speech)) for speech in speeches]
     return _SECTION.render(anchor="reden", title="Reden im Bundestag", body=join((
         origin_line(Reference(f"{PROTOCOLS}, bei jeder Rede genannt")) if speeches else "",
         _notes([note]),
@@ -571,7 +587,7 @@ def _votes_section(mp: Person) -> Html:
             date=_iso_day(vote.get("date")),
             title=vote.get("title") or vote.get("topic") or "Namentliche Abstimmung",
             target=href(source_url(vote["detail_url"], "bundestag-roll-call")) if vote.get("detail_url") else None,
-            details=cast(kind) if kind in KINDS else _NOTE.render(text=vote.get("vote") or "Stimme nicht erfasst"),
+            details=cast(kind, inverted=bool(vote.get("inverted"))) if kind in KINDS else _NOTE.render(text=vote.get("vote") or "Stimme nicht erfasst"),
         )))
     return _SECTION.render(anchor="abstimmungen", title="Namentliche Abstimmungen", body=join((
         origin_line(Reference("bundestag.de, bei jeder Abstimmung verlinkt")) if votes else "",
@@ -593,10 +609,49 @@ def _vote_group_count(votes: list[Mapping[str, Any]]) -> str:
 EXCERPT_LENGTH = 240
 
 
+# The words of a greeting. A name counts only behind one that calls for it.
+_GREETING_WORDS = frozenset(
+    "ganz sehr so und auch an auf der den die des im zu alle meine mein vielen herzlichen schönen besten recht dank danke schön guten gute "
+    "morgen tag abend moin glück grüß gott damen herren kolleginnen kollegen bürgerinnen bürger mitbürgerinnen mitbürger zuhörerinnen zuhörer "
+    "zuhörende zuschauerinnen zuschauer gäste besucherinnen besucher abgeordnete abgeordneten tribünen tribüne bildschirmen hause hohes haus "
+    "präsidium demokratischen fraktionen freunde genossinnen genossen".split())
+_GREETING_ADJECTIVE = re.compile(r"(?:hoch)?(?:geehrt|verehrt|geschätzt|wert|lieb)(?:e|er|es|en)", re.IGNORECASE)
+_GREETING_TITLE = re.compile(r"Frau|Herrn?|\w*(?:[Pp]räsident|[Mm]inister|[Kk]anzler|[Ss]ekretär|[Bb]eauftragte|[Kk]olleg)(?:in|en|e|r|s)?")
+_GREETING_NAME = re.compile(r"[A-ZÄÖÜ][\w’'-]*\.?|von|van|de|der|zu|h\.|c\.")
+_GREETING_PART = re.compile(r"(?:Dr|Prof|h|c)\.|[\w’'-]+|[^\w\s]")
+
+
+def _after_greeting(text: str) -> int:
+    """Where the first sentence that is no greeting starts."""
+    start, titled = 0, False
+    for part in _GREETING_PART.finditer(text):
+        word = part[0]
+        if word in "!.":
+            start, titled = part.end(), False
+        elif word in ",–-":
+            titled = False
+        elif _GREETING_TITLE.fullmatch(word):
+            titled = True
+        elif not (word.lower() in _GREETING_WORDS or _GREETING_ADJECTIVE.fullmatch(word) or titled and _GREETING_NAME.fullmatch(word)):
+            break
+    return start
+
+
+#: An excerpt with less than this behind its greeting keeps the greeting.
+_EXCERPT_LEAST = 40
+
+
 def excerpt(speech: Person) -> str:
-    """The first words of a Rede, with an ellipsis where the store cut them. At
-    the full length the last one can be half a word and goes; a shorter excerpt
-    was cut after a word, whose space the store strips."""
+    """The first words of a Rede after its greeting, with an ellipsis where the
+    greeting or the store cut them. At the store's full length the last word can
+    be half a word and goes; a shorter excerpt was cut after a word, whose space
+    the store strips."""
+    text = _stored_excerpt(speech)
+    rest = text[_after_greeting(text):].lstrip(" –-")
+    return f"… {rest}" if rest != text and len(rest) >= _EXCERPT_LEAST else text
+
+
+def _stored_excerpt(speech: Person) -> str:
     text = (speech.get("snippet") or "").strip()
     if len(text) < EXCERPT_LENGTH:
         return f"{text} …" if text and speech.get("char_count", 0) > len(text) else text

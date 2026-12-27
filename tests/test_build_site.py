@@ -1508,16 +1508,17 @@ class OverviewPageTests(unittest.TestCase):
             "21/84", items=[("TOP 1", "Haushalt", 3), ("TOP 2", "Rente", 1), ("TOP 3", "Ohne Aussprache", 0)],
             document_count=1200, distributed="2026-06-15")], warnings={"21/84": 1})).select("li[data-sitting]")[0]
         self.assertEqual(row.text(), (
-            "12.06.2026 Sitzung 21/84 3 Tagesordnungspunkte · 4 Reden · 1.200 Drucksachen · Protokoll verteilt am 15.06.2026 · "
-            "1 Warnung bei der Auswertung Meiste Reden: Haushalt (3) Rente (1)"))
+            "12.06.2026 Sitzung 21/84 Haushalt 3 Reden Rente 1 Rede 3 Tagesordnungspunkte · 4 Reden · 1.200 Drucksachen · "
+            "Protokoll verteilt am 15.06.2026 · 1 Warnung bei der Auswertung"))
         self.assertNotIn("Ohne Aussprache", row.text())
         self.assertEqual(row.links(), ["protocols/plenarprotokoll-21-84.html"])
 
-    # Value: protects=a sitting without a date or without a Rede reads as such; fails_when=an empty <time> or a "Meiste Reden:" with
-    #   nothing behind it is printed; why_new=four of the 813 sittings hold no Rede; seam=page
+    # Value: protects=a sitting without a date or without a Rede reads as such; fails_when=an empty <time> or an empty list of topics is
+    #   printed; why_new=four of the 813 sittings hold no Rede; seam=page
     def test_a_sitting_without_a_date_or_a_rede_says_so(self) -> None:
         row = Page(overview([sitting("21/84", None, items=[("TOP 1", "Eid", 0)])])).select("li[data-sitting]")[0]
         self.assertEqual(row.text(), "ohne Datum Sitzung 21/84 1 Tagesordnungspunkt · 0 Reden · 0 Drucksachen")
+        self.assertEqual(row.select("ul"), [])
         self.assertEqual(row.attrs["data-sitting"], "Sitzung 21/84")
 
     # Value: protects=the page says how many Sitzungen it covers and what DIP lists, each only where it is known; fails_when=a build
@@ -1536,23 +1537,26 @@ class OverviewPageTests(unittest.TestCase):
     def test_an_agenda_item_without_a_heading_is_named_by_its_label(self) -> None:
         page = Page(overview([sitting("21/84", items=[("TOP\xa01", "Erste  Beratung", 3), ("Eid <1>", None, 2), (None, " ", 1)])]))
         self.assertEqual([item.text() for item in page.select("ul.topics")[0].select("li")], [
-            "Erste Beratung (3)", "Eid <1> (2)", "Tagesordnungspunkt ohne Bezeichnung (1)"])
+            "Erste Beratung 3 Reden", "Eid <1> 2 Reden", "Tagesordnungspunkt ohne Bezeichnung 1 Rede"])
 
-    # Value: protects=a row names what an item is about; fails_when=the line ends before the subject, after "Beratung des Antrags der
-    #   Abgeordneten …"; why_new=a cut heading named a procedure and three signatories; seam=page
+    # Value: protects=a row names what an item is about, whose Antrag it is and that more was on; fails_when=the line ends before the
+    #   subject, after "Beratung des Antrags der Abgeordneten …", is cut inside a word, or an Antrag's wording stands without its Fraktion;
+    #   why_new=a cut heading named a procedure and three signatories; seam=page
     def test_a_row_names_the_subject_of_its_three_busiest_items(self) -> None:
         page = Page(overview([sitting("21/84", items=[
             ("TOP 4", "Vierter", 1), ("TOP 3", "Dritter", 2), ("TOP 2", "Zweiter", 4),
             ("TOP 1", "a) Beratung des Antrags der Abgeordneten Karl Muster, Eva Beispiel, weiterer Abgeordneter und der Fraktion der AfD "
-                      "Windkraft im Wald b) Beratung des Antrags der Fraktion der SPD Anderes", 9)])]))
-        self.assertEqual([item.text() for item in page.select("ul.topics")[0].select("li")], ["Windkraft im Wald (9)", "Zweiter (4)", "Dritter (2)"])
+                      "Windkraft im Wald " + "und auf dem freien Feld " * 9 + "b) Beratung des Antrags der Fraktion der SPD Anderes", 9)])]))
+        self.assertEqual([item.text() for item in page.select("ul.topics")[0].select("li")], [
+            "Windkraft im Wald " + "und auf dem freien Feld " * 9 + "9 Reden Beratung des Antrags der Fraktion der AfD und weitere Punkte",
+            "Zweiter 4 Reden", "Dritter 2 Reden"])
         self.assertEqual(page.select("ul.topics")[0].attrs["role"], "list")
 
     # Value: protects=a row never says that Reden were held on a correction note; fails_when=the note "Berichtigung" the XML prints
     #   after a sitting, which the parser keeps as the last item's heading, stands as the subject; why_new=21/28 and 19/113; seam=page
     def test_a_correction_note_is_not_named_as_the_subject(self) -> None:
         page = Page(overview([sitting("21/28", items=[("Einzelplan 30", "Berichtigung", 19)])]))
-        self.assertEqual(page.select("ul.topics")[0].select("li")[0].text(), "Einzelplan 30 (19)")
+        self.assertEqual(page.select("ul.topics")[0].select("li")[0].text(), "Einzelplan 30 19 Reden")
 
     # Value: protects=the search finds a sitting by the title and the date its row prints; fails_when=a row carries less than it
     #   shows; why_new="Sitzung 21/84" found nothing; seam=page; no_claim=what typing does, see tests/sittings_browser_check.js

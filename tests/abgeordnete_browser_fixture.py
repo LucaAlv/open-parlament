@@ -80,7 +80,7 @@ PERSONS: list[dict[str, Any]] = [
 
 #: One Personenseite with every section, for tests/person_page_browser_check.js: a change of Zugehörigkeit, a title of
 #: more than four lines, each Stimme, two Wahlperioden, a Beitrag and the longest name.
-TITLE = "Beratung der Beschlussempfehlung und des Berichts des Ausschusses für Wahlprüfung, Immunität und Geschäftsordnung " * 5
+TITLE = "Beratung des Antrags der Fraktion der FDP " + "Wahlprüfung, Immunität und Geschäftsordnung des Deutschen Bundestages neu regeln " * 8
 DETAIL = person(
     "p-007", "Dr. h. c. (Univ Kyiv) Hans Michelbach-Schneidewind-Hartnagel", "BÜNDNIS 90/DIE GRÜNEN", 2,
     membership="former", mandate_wahlperioden=[20], sprechrollen=["Bundesregierung"], wahlperioden=[20, 21], is_mdb=True,
@@ -88,13 +88,13 @@ DETAIL = person(
     mandates=[{"mdb_id": "11000001", "wahlperiode": 20, "valid_from": "2021-10-26", "valid_until": "2025-03-26", "zugehoerigkeiten": [
         {"party": "BÜNDNIS 90/DIE GRÜNEN", "valid_from": "2021-10-26", "valid_until": "2024-02-02"},
         {"party": "fraktionslos", "valid_from": "2024-02-02", "valid_until": "2025-03-26"}]}],
-    speeches=[{"document_number": number, "heading": heading, "date": day, "page": "14405", "char_count": 3466,
+    speeches=[{"rede_id": "ID1", "item_index": 0, "document_number": number, "heading": heading, "date": day, "page": "14405", "char_count": 3466,
                 # One word as long as the longest in the store, which a phone has to break.
                 "snippet": "Meine Damen und Herren! Das „Gesundheitsversorgungsstärkungsgesetz“, " + "liebe Gäste, " * 12}
               for number, heading, day in (("21/84", TITLE, "2026-06-12"), ("20/9", "Aktuelle Stunde", "2022-01-13"))],
     contribution_counts={"zwischenfrage": 1},
     contribution_links=[{"document_number": "21/84", "id": "contribution-v1-c1", "kind": "zwischenfrage", "date": "2026-06-12"}],
-    votes=[{"vote_id": kind, "vote": kind, "date": day, "title": f"Abstimmung {kind}", "document_number": number,
+    votes=[{"vote_id": kind, "vote": kind, "date": day, "title": f"Abstimmung {kind}", "document_number": number, "inverted": kind == "no",
             "detail_url": "https://www.bundestag.de/parlament/plenum/abstimmung/abstimmung?id=900"}
            for kind, number, day in (("yes", "21/84", "2026-06-12"), ("no", "21/84", "2026-06-12"),
                                      ("abstain", "20/9", "2022-01-13"), ("absent", "20/9", "2022-01-13"))],

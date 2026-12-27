@@ -14,6 +14,7 @@ from unittest import mock
 
 import _support  # puts scripts/ on sys.path
 from _registry_fixture import RegistryFixture
+from _render_page import Element, parse
 import build_site as build
 import person_registry as registry
 import persist_store as store
@@ -668,6 +669,61 @@ class WahlperiodeGroupTests(MandateFixture, unittest.TestCase):
     def test_printing_opens_every_group(self):
         css = (_support.SCRIPTS / "render" / "assets" / "site.css").read_text(encoding="utf-8")
         self.assertRegex(css, r"@media print \{[^@]*\.fold::details-content \{ content-visibility: visible; [^}]*\}")
+
+
+class PersonRowTests(MandateFixture, unittest.TestCase):
+    """What one row of a Personenseite says about a Rede, a Beitrag or a Stimme."""
+
+    @staticmethod
+    def rows(heading: str, **fields: Any) -> list[Element]:
+        page = parse(abgeordnete.person_page(person(mandates=[], **fields)))
+        (part,) = [part for part in page.all("section") if part.one("h2").text() == heading]
+        return part.all("li", class_="vrow")
+
+    # Value: protects=a Rede is titled by its subject, names the procedure and leads to the Rede; fails_when=a title opens with a procedure
+    #   and fifteen names, an Antrag's wording stands without the Fraktion that tabled it, or the link ends at the top of a Dossier of 200
+    #   Reden; why_new=all three on 1,600 pages; seam=person_page
+    def test_a_rede_is_titled_by_its_subject_and_links_to_itself(self):
+        (row,) = self.rows("Reden im Bundestag", speeches=[{
+            **speech("21/5", "4. a) Beratung des Antrags der Abgeordneten Karl Muster, Eva Beispiel, weiterer Abgeordneter und der Fraktion der "
+                             "AfD Windkraft im Wald b) Beratung des Antrags der Fraktion der SPD Anderes"),
+            "rede_id": "ID2100500100", "item_index": 3, "page": "14405"}])
+        link = row.one("h4").one("a")
+        self.assertEqual(link.text(), "Windkraft im Wald")
+        self.assertEqual(link["href"], "../protocols/plenarprotokoll-21-5.html#speech-3-ID2100500100")
+        self.assertEqual(row.one("p", class_="note").text(), "BT-PlPr. 21/5, S. 14405 · Beratung des Antrags der Fraktion der AfD und weitere Punkte")
+
+    # Value: protects=a Rede under an item without a heading is titled by the item's label; fails_when=4,439 rows read only
+    #   "Tagesordnungspunkt" again; why_new=TODOS.md; seam=store+renderer
+    def test_a_rede_without_a_heading_is_titled_by_the_label(self):
+        (named, bare) = self.rows("Reden im Bundestag", speeches=[{**speech("21/5", ""), "top_id": "Einzelplan 10"}, speech("21/5", "")])
+        self.assertEqual([row.one("h4").text() for row in (named, bare)], ["Einzelplan 10", "Tagesordnungspunkt ohne Bezeichnung"])
+
+    # Value: protects=an excerpt says something about the Rede; fails_when=61,000 excerpts open with the same greeting, words of the Rede
+    #   itself are cut with it, or the cut is not marked; why_new=the greeting took up to a third of an excerpt; seam=excerpt
+    def test_an_excerpt_starts_after_the_greeting(self):
+        body = "Der Haushalt ist nicht zu Ende gedacht, und das merkt man."
+        for greeting in ("Sehr geehrte Frau Präsidentin! ", "Vielen Dank. – Herr Präsident! Liebe Kolleginnen und Kollegen! ",
+                         "Frau Präsidentin! Sehr geehrter Herr Minister Dr. Müller-Elmau! Meine sehr verehrten Damen und Herren! "):
+            with self.subTest(greeting):
+                self.assertEqual(abgeordnete.excerpt({"snippet": greeting + body}), "… " + body)
+        for whole in (body, "Herr Merz, Sie haben gelogen! Das ist ein starkes Stück.", "Danke. Bitte."):
+            with self.subTest(whole):
+                self.assertEqual(abgeordnete.excerpt({"snippet": whole}), whole)
+
+    # Value: protects=a Ja on a vote about the recommendation to reject an Antrag says what it meant; fails_when=the row reads "Ja" beside the
+    #   Antrag's title, or the note stands on a vote that is not known to be inverted; why_new=113 of 742 votes are; seam=store+renderer
+    def test_a_stimme_on_an_inverted_vote_says_what_it_meant(self):
+        conn = self.open_store()
+        mp_id = self.up(conn, "speech-1", "xml:11000006", "Ada Eins", xml="11000006", party="SPD")
+        for index, (direction, inverted) in enumerate((("yes", 1), ("no", 1), ("abstain", 1), ("absent", 1), ("yes", None))):
+            conn.execute("INSERT INTO votes(id, date, title, top_link_step, inverted, created_at, updated_at) "
+                         "VALUES (?, '2025-03-25', 'T', 'none', ?, '', '')", (f"v{index}", inverted))
+            conn.execute("INSERT INTO vote_members(vote_id, mp_id, vote) VALUES (?, ?, ?)", (f"v{index}", mp_id, direction))
+        people, _ = self.collect(conn)
+        page = parse(abgeordnete.person_page(people["Ada Eins"]))
+        self.assertEqual(sorted(item.text() for item in page.all("p", class_="cast")), [
+            "Enthaltung", "Ja", "Ja (hier: gegen den Antrag)", "Nein (hier: für den Antrag)", "nicht abgegeben"])
 
 
 class AbgeordneteJsonTests(MandateFixture, unittest.TestCase):

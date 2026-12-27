@@ -2005,6 +2005,78 @@ class AgendaTopicTests(unittest.TestCase):
                 self.assertEqual(pulse_html.strip_heading_boilerplate(opener + heading), expected)
 
 
+class SplitHeadingTests(unittest.TestCase):
+    """split_heading() parts what an agenda item is about from the procedure it is on for."""
+
+    # Value: protects=a list shows the subject and still says who tabled it; fails_when=an Antrag's own words stand without its Fraktion, or
+    #   the subject opens with fifteen names; why_new=the lists show both parts; seam=split_heading
+    def test_the_subject_and_the_procedure_come_apart(self) -> None:
+        for heading, subject, procedure in (
+            ("12. Beratung des Antrags der Abgeordneten Dr. Petra Sitte, Anke Domscheit-Berg, weiterer Abgeordneter und der Fraktion DIE LINKE "
+             "Uploadfilter verhindern",
+             "Uploadfilter verhindern", "Beratung des Antrags der Fraktion DIE LINKE"),
+            ("ZP 6 Beratung des Antrags der Abgeordneten Christian Görke, Ina Latendorf, weiterer Abgeordneter und der Gruppe Die Linke "
+             "Schuldenbremse reformieren",
+             "Schuldenbremse reformieren", "Beratung des Antrags der Gruppe Die Linke"),
+            ("Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines Zweiten Gesetzes zur Änderung des Vereinsgesetzes",
+             "Zweites Gesetz zur Änderung des Vereinsgesetzes", "Erste Beratung des von der Bundesregierung eingebrachten Entwurfs"),
+            ("Beratung der Beschlussempfehlung und des Berichts des Haushaltsausschusses (8. Ausschuss) zu dem Antrag der Fraktion der AfD "
+             "Rente mit 63 sofort abschaffen",
+             "Rente mit 63 sofort abschaffen", "Beratung der Beschlussempfehlung zu dem Antrag der Fraktion der AfD"),
+            ("ZP 8 – Erste Beratung des von den Abgeordneten Katja Keul, Luise Amtsberg, weiteren Abgeordneten und der Fraktion "
+             "BÜNDNIS 90/DIE GRÜNEN eingebrachten Entwurfs eines Gesetzes zur Reform des Prozessrechts",
+             "Gesetz zur Reform des Prozessrechts", "Erste Beratung des von der Fraktion BÜNDNIS 90/DIE GRÜNEN eingebrachten Entwurfs"),
+            ("Beratung der Beschlussempfehlung und des Berichts des Verteidigungsausschusses (12. Ausschuss) zu der Unterrichtung durch den "
+             "Wehrbeauftragten Jahresbericht 2015 (57. Bericht)",
+             "Jahresbericht 2015 (57. Bericht)", "Beratung der Beschlussempfehlung zu der Unterrichtung durch den Wehrbeauftragten"),
+            ("Beratung des Antrags der Abgeordneten Ute Muster, Eva Beispiel, weiterer Abgeordneter und der Fraktion der CDU/CSU sowie der "
+             "Abgeordneten Karl Muster, weiterer Abgeordneter und der Fraktion der SPD Musik fördern",
+             "Musik fördern", "Beratung des Antrags der Fraktion der CDU/CSU sowie der Fraktion der SPD"),
+            ("Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines … Gesetzes zur Änderung des Strafgesetzbuches",
+             "Gesetz zur Änderung des Strafgesetzbuches", "Erste Beratung des von der Bundesregierung eingebrachten Entwurfs"),
+            ("Aktuelle Stunde auf Verlangen der Fraktionen der CDU/ CSU und SPD: Zur Lage am Arbeitsmarkt",
+             "Zur Lage am Arbeitsmarkt", "Aktuelle Stunde auf Verlangen der Fraktionen der CDU/ CSU und SPD"),
+        ):
+            with self.subTest(heading[:50]):
+                self.assertEqual(pulse_html.split_heading(heading), (subject, procedure, False))
+
+    # Value: protects=a title does not run on into the report or the next item; fails_when=a committee's report or a second Antrag reads as
+    #   part of the subject, or is dropped without a word; why_new=8.262 Reden carry such a tail; seam=split_heading
+    def test_the_report_goes_and_further_items_are_marked(self) -> None:
+        for heading, subject, bundled in (
+            ("Zweite und dritte Beratung des von der Bundesregierung eingebrachten Entwurfs eines Gesetzes zur Beschleunigung des Wohnungsbaus "
+             "Beschlussempfehlung und Bericht des Ausschusses für Wohnen, Stadtentwicklung und Kommunen (24. Ausschuss)",
+             "Gesetz zur Beschleunigung des Wohnungsbaus", False),
+            ("a) Beratung des Antrags der Fraktion der AfD Rente mit 63 sofort abschaffen b) Erste Beratung des von der Bundesregierung "
+             "eingebrachten Entwurfs eines Gesetzes zur Änderung des Rentenrechts",
+             "Rente mit 63 sofort abschaffen", True),
+            ("Beratung des Antrags der Fraktion der AfD Vorsorge schützen Beratung der Beschlussempfehlung und des Berichts des "
+             "Finanzausschusses (7. Ausschuss) zu dem Antrag der Fraktion der FDP Haftpflicht einführen",
+             "Vorsorge schützen", True),
+            ("Beratung der Beschlussempfehlung und des Berichts des Ausschusses für Kultur und Medien (22. Ausschuss) zu dem Antrag der "
+             "Fraktionen der CDU/CSU und SPD Koloniales Erbe aufarbeiten – zu dem Antrag der Fraktion der FDP Sammlungsgut aufarbeiten",
+             "Koloniales Erbe aufarbeiten", True),
+        ):
+            with self.subTest(heading[:50]):
+                parts = pulse_html.split_heading(heading)
+                self.assertEqual((parts.subject, parts.bundled), (subject, bundled))
+
+    # Value: protects=what no rule knows stays as printed; fails_when=a number that is part of the subject is cut, or a heading that is
+    #   only a report loses its text; why_new="20 Jahre EU-Osterweiterung" begins like an item number; seam=split_heading
+    def test_what_no_rule_knows_stays_as_printed(self) -> None:
+        for heading, subject in (
+            ("70 Jahre Volksaufstand vom 17. Juni 1953", "70 Jahre Volksaufstand vom 17. Juni 1953"),
+            ("9. November – Ein deutscher Tag", "9. November – Ein deutscher Tag"),
+            ("Beschlussempfehlung und Bericht des Ausschusses für Recht und Verbraucherschutz (6. Ausschuss)",
+             "Beschlussempfehlung und Bericht des Ausschusses für Recht und Verbraucherschutz (6. Ausschuss)"),
+            ("hier: Einzelplan 30 Bundesministerium für Forschung", "Einzelplan 30 Bundesministerium für Forschung"),
+            ("Befragung der\n Bundesregierung", "Befragung der Bundesregierung"),
+            (None, ""),
+        ):
+            with self.subTest(heading):
+                self.assertEqual(pulse_html.split_heading(heading), (subject, "", False))
+
+
 class PartyColorTests(unittest.TestCase):
     # Value (plan 2.8): protects=every Zusammenschluss of WP 18-21 gets its own colour
     # instead of the grey fallback; fails_when=FDP or a Gruppe falls back to grey;

@@ -156,10 +156,15 @@
     equal(known, 4.54, 'the contrast helper on #767676 over white');
 
     details.open = true;
-    const [facts, topic, label, reference] = ['.note', '.topics li', '.origin .lab', '.origin a'].map((part) => rows[0].querySelector(part));
+    const [facts, topic, context, label, reference] = ['.note', '.topic', '.context', '.origin .lab', '.origin a'].map((part) => rows[0].querySelector(part));
+    // A chained heading is cut after two lines, three on a phone. Whose Antrag it is stands below the cut.
+    const lines = Math.round(topic.getBoundingClientRect().height / parseFloat(getComputedStyle(topic).lineHeight));
+    equal([lines, topic.scrollHeight > topic.clientHeight + 1], [opts.width <= 760 ? 3 : 2, true], 'the lines of a long subject and that it is cut');
+    equal([context.checkVisibility(), text(context)], [true, 'Beratung des Antrags der Fraktion der AfD'], 'what the item was on for');
+    atLeast(context.getBoundingClientRect().top + 1, topic.getBoundingClientRect().bottom, 'the top of the line below the subject');
     const result = {
       facts: textContrast(facts, 'the facts of a row'),
-      topic: textContrast(topic, 'a Tagesordnungspunkt of a row'),
+      topic: Math.min(textContrast(topic, 'a Tagesordnungspunkt of a row'), textContrast(context, 'what it was on for')),
       source: Math.min(textContrast(label, 'the protocol of a row'), textContrast(reference, 'a link to the protocol')),
       title: textContrast(rows[0].querySelector('h3 a'), 'a row title'),
       pressed: textContrast(button(''), 'the pressed button'),
