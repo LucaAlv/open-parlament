@@ -1668,12 +1668,15 @@ class OverviewPageTests(unittest.TestCase):
         self.assertIn("In diesem Build gibt es noch keine Sitzung mit Dossier.", empty.text())
 
     # Value: protects=the published page lists the exclusions the store holds, and nothing when it holds none; fails_when=render_site stops handing the record to the page; why_new=sitzungen.page alone cannot show the wiring; seam=none
+    # Extended by /gstack-ship test coverage audit.
+    # Value: protects=a row says how many warnings its own report carries; fails_when=render_site stops handing them over or keys them by number, not by DIP's id; why_new=the page test hands them over itself; seam=none; no_claim=which warnings the parser raises (hand-written report)
     def test_render_site_lists_the_exclusions_of_the_store(self) -> None:
         protocol = CurrentPulseOrderTests._protocol("21/84", "5799", "2026-06-12")
         for record, expected in (([self._exclusion("18/20")], ["13.03.2014 Sitzung 18/20 Fehler der Quelle, der die ganze Sitzung betrifft Grund zu 18/20."]), (None, None)):
             with self.subTest(record=record), tempfile.TemporaryDirectory() as tmp, mock.patch.object(sys, "stderr", new_callable=io.StringIO):
                 output_dir = CurrentPulseOrderTests._output_dir(tmp)
                 entries = [CurrentPulseOrderTests._entry(output_dir, protocol)]
+                entries[0]["report"]["warnings"] = ["eins", "zwei"]
                 _site_store_fixture.build_site_store(
                     output_dir, _site_store_fixture.persistable(entries), exclusions=build_site.exclusion_rows(record or ()))
                 build_site.render_site(
@@ -1686,6 +1689,7 @@ class OverviewPageTests(unittest.TestCase):
                     today=date(2026, 9, 15),
                 )
                 page = Page((output_dir / "overview.html").read_text(encoding="utf-8"))
+                self.assertIn("2 Warnungen bei der Auswertung", page.select("li[data-sitting]")[0].text())
                 if expected is None:
                     self.assertEqual(page.select("details"), [])
                 else:

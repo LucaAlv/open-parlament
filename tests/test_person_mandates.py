@@ -534,6 +534,11 @@ class MandateSectionTests(unittest.TestCase):
     #   protocols, bundestag.de; fails_when=a source is named by default; why_new=every page named DIP and
     #   abgeordnetenwatch.de, though no page of the store of 2026-12-24 has a field from the second and 239 have none
     #   from the first; seam=person_page
+    # Extended by /gstack-ship test coverage audit.
+    # Value: protects=a source links only to its own profile, and a profile that supplied nothing stands apart from the
+    #   sources; fails_when=the bundestag.de profile is given as the origin of abgeordnetenwatch.de's fields, or a profile
+    #   is linked twice or not at all; why_new=only a bundestag.de profile without fields was tested; seam=none;
+    #   no_claim=that the address opens (no request)
     def test_the_page_names_only_sources_that_supplied_something(self):
         def sources(**fields: Any) -> list[str]:
             page = text_of(abgeordnete.person_page(person(mandates=[], is_mdb=False, **fields)).split("<h1>", 1)[1])
@@ -545,6 +550,15 @@ class MandateSectionTests(unittest.TestCase):
             self.assertEqual(sources(**{field: "1958"}), ["abgeordnetenwatch.de"])
         self.assertEqual(sources(speeches=[speech("21/5", "T")]), ["Plenarprotokolle des Bundestages"])
         self.assertEqual(sources(votes=[vote("21/5", "yes")]), ["bundestag.de"])
+
+        def profile_links(url: str, **fields: Any) -> list[str]:
+            page = abgeordnete.person_page(person(mandates=[], is_mdb=False, profile_url=url, **fields))
+            return [text_of(words) for words in re.findall(rf'<a [^>]*href="{re.escape(url)}"[^>]*>(.*?)</a>', page)]
+
+        watch, bundestag = "https://www.abgeordnetenwatch.de/profile/ada", "https://www.bundestag.de/abgeordnete/ada"
+        self.assertEqual(profile_links(watch, birth_year=1958), ["abgeordnetenwatch.de"])
+        self.assertEqual(profile_links(watch, wahlperioden=[21]), ["Profil auf abgeordnetenwatch.de"])
+        self.assertEqual(profile_links(bundestag, birth_year=1958), ["Profil auf bundestag.de"])
 
     # Value: protects=dates as the site writes them and an excerpt that shows where it was cut; fails_when=an ISO date is
     #   printed, or a cut sentence reads as a whole one; why_new=both stood on 1,600 pages; seam=person_page

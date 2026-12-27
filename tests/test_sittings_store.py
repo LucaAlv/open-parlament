@@ -47,7 +47,8 @@ class SittingsStoreTests(unittest.TestCase):
 
     def rebuild(self, *, catalog=None, exclusions=(), number="21/2", items=()) -> None:
         report = {"protocol": {"id": "9002", "dokumentnummer": number, "datum": "2025-05-14", "titel": "Protokoll der 2. Sitzung",
-                               "verteildatum": "2025-05-15", "pdf_url": "https://dserver.bundestag.de/btp/21/21002.pdf"},
+                               "verteildatum": "2025-05-15", "pdf_url": "https://dserver.bundestag.de/btp/21/21002.pdf",
+                               "xml_url": "https://dserver.bundestag.de/btp/21/21002.xml"},
                   "agenda_items": list(items)}
         with contextlib.redirect_stderr(io.StringIO()):
             build.rebuild_database_from_entries(
@@ -150,6 +151,30 @@ class SittingsStoreTests(unittest.TestCase):
         self.assertEqual(site_store.listed_sittings(conn), site_store.Listed(3, "21/3", "2025-05-15"))
         self.assertEqual(site_store.listed_protocols(conn), 4)
 
+    # Added by /gstack-ship test coverage audit.
+    # Value: protects=a Sitzung with a Dossier that DIP's list lacks is counted, once, and can be the newest; fails_when=the counts
+    #   read the list alone, so a page says fewer Sitzungen than it shows; why_new=every other list here names the stored sitting;
+    #   seam=none; no_claim=how often DIP's live list lacks one
+    def test_a_dossier_missing_from_the_list_is_counted_too(self) -> None:
+        self.rebuild(catalog=self.catalog([LISTED[2]]))
+        conn = facts.open_readonly(self.path)
+        self.addCleanup(conn.close)
+        self.assertEqual(site_store.listed_sittings(conn), site_store.Listed(2, "21/2", "2025-05-14"))
+        self.assertEqual(site_store.listed_protocols(conn), 2)
+
+    # Added by /gstack-ship test coverage audit.
+    # Value: protects=a list the store cannot hold stops the rebuild by name and the old store stays; fails_when=a record without
+    #   an id is stored or skipped, or a list without its fetch time; why_new=no test reached either refusal; seam=none;
+    #   no_claim=that DIP ever sends such a record
+    def test_a_list_the_store_cannot_hold_stops_the_rebuild(self) -> None:
+        self.rebuild()
+        before = self.path.read_bytes()
+        for catalog, reason in ((self.catalog([*LISTED, record(" ", "21/4", "2025-05-16")]), "without an id .*21/4"),
+                                (facts.sitting_catalog(LISTED, authoritative=True), "no fetch time")):
+            with self.subTest(reason=reason), self.assertRaisesRegex(build.DatabaseRebuildError, reason):
+                self.rebuild(catalog=catalog)
+            self.assertEqual(self.path.read_bytes(), before)
+
     # Value: protects=an online build outlives a protocol DIP repeats across two pages of its list; fails_when=the raw list meets the
     #   primary key and every fetched dossier is lost; why_new=dip.holds_all allows for repeats; seam=rebuild_database_from_entries
     def test_a_protocol_listed_twice_is_stored_once(self) -> None:
@@ -214,15 +239,24 @@ class SittingsStoreTests(unittest.TestCase):
 
     # Value: protects=the figures of a sitting on overview.html come from the store's rows; fails_when=a count reads the report or
     #   counts rows of another sitting; seam=site_store.sittings
+    # Extended by /gstack-ship test coverage audit.
+    # Value: protects=a Drucksache under two items counts once, and PDF and XML each lead to their own file; fails_when=DISTINCT is
+    #   dropped or the two address columns are swapped; why_new=the count was only tested at 0, the addresses not at all; seam=none;
+    #   no_claim=which Drucksachen the parser finds (hand-written report)
     def test_a_stored_sitting_carries_its_figures(self) -> None:
-        self.rebuild(items=[item("Tagesordnungspunkt 1", "Haushalt", 0, 1), item("Zusatzpunkt 1", "", 1, 2),
-                            item("Tagesordnungspunkt 2", "Pflege", 2, 0)])
+        def papers(*numbers: str) -> dict:
+            return {"xml_drucksachen": [{"dokumentnummer": number} for number in numbers]}
+
+        self.rebuild(items=[{**item("Tagesordnungspunkt 1", "Haushalt", 0, 1), **papers("21/100", "21/101")},
+                            {**item("Zusatzpunkt 1", "", 1, 2), **papers("21/100")}, item("Tagesordnungspunkt 2", "Pflege", 2, 0)])
         conn = facts.open_readonly(self.path)
         self.addCleanup(conn.close)
         (sitting,) = site_store.sittings(conn)
         self.assertEqual((sitting.number, sitting.date, sitting.title, sitting.distributed),
                          ("21/2", "2025-05-14", "Protokoll der 2. Sitzung", "2025-05-15"))
-        self.assertEqual((sitting.item_count, sitting.speech_count, sitting.document_count), (3, 3, 0))
+        self.assertEqual((sitting.item_count, sitting.speech_count, sitting.document_count), (3, 3, 2))
+        self.assertEqual((sitting.pdf_url, sitting.xml_url),
+                         ("https://dserver.bundestag.de/btp/21/21002.pdf", "https://dserver.bundestag.de/btp/21/21002.xml"))
         self.assertEqual([(i.top_id, i.heading, i.speech_count) for i in sitting.items],
                          [("Tagesordnungspunkt 1", "Haushalt", 1), ("Zusatzpunkt 1", None, 2), ("Tagesordnungspunkt 2", "Pflege", 0)])
 
