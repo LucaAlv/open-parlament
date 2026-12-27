@@ -113,7 +113,7 @@ def _lists() -> Html:
         ("Zahlen am Seitenanfang", figures([("Reden", 1234, href("#listen")), ("Fraktionen", 5, None)])),
         ("Gruppen zum Aufklappen", join(
             folded_group(f"{number}. Wahlperiode · 2 Stimmen abgegeben", rows([
-                Row("2026-11-13", "Beispielabstimmung", href("#abstimmung"), details=cast(first)), Row("2026-11-12", LONG_TITLE, href("#abstimmung"), details=cast(second)),
+                Row("2026-11-13", "Beispielabstimmung", href("#abstimmung"), mark=cast(first)), Row("2026-11-12", LONG_TITLE, href("#abstimmung"), mark=cast(second, inverted=True)),
             ], level=4), is_open=number == 99) for number, first, second in ((99, "yes", "no"), (98, "abstain", "absent"))
         )),
         ("Anmerkung zum Aufklappen", folded_group("1 ausgeschlossene Beispielsitzung", lead("Warum sie fehlt."), quiet=True)),

@@ -8,10 +8,13 @@ from ..markup import Html, Template, Url, attrs, join
 
 class Reference(NamedTuple):
     """A named place in a source, linked where it has an address. An external
-    ``target`` has passed ``render_html.source_url`` before ``href()``."""
+    ``target`` has passed ``render_html.source_url`` before ``href()``.
+    ``in_words`` is for a source that is named and not numbered, such as
+    "Plenarprotokolle des Bundestages": it is set as words, not in mono."""
 
     text: str
     target: Url | None = None
+    in_words: bool = False
 
 
 class Part(NamedTuple):
@@ -21,8 +24,8 @@ class Part(NamedTuple):
     body: Html
 
 
-_LINKED = Template("target text", '<a class="ref" href="{target}">{text}</a>')
-_PLAIN = Template("text", '<span class="ref">{text}</span>')
+_LINKED = Template("state target text", '<a {state} href="{target}">{text}</a>')
+_PLAIN = Template("state text", '<span {state}>{text}</span>')
 _ORIGIN = Template("label reference", '<p class="origin" data-component="origin"><b class="lab">{label}:</b> {reference}</p>')
 _SLIP = Template("parts", '<div class="slip" data-component="slip">{parts}</div>')
 _PART = Template("origin body", '<div class="slip-part">{origin}{body}</div>')
@@ -45,9 +48,10 @@ def _reference(reference: Reference) -> Html:
         raise TypeError(f"an origin is a Reference, not {type(reference).__name__}")
     if not reference.text.strip():
         raise ValueError("a reference names its source")
+    state = attrs({"class": "ref words" if reference.in_words else "ref"})
     if reference.target is None:
-        return _PLAIN.render(text=reference.text)
-    return _LINKED.render(target=reference.target, text=reference.text)
+        return _PLAIN.render(state=state, text=reference.text)
+    return _LINKED.render(state=state, target=reference.target, text=reference.text)
 
 
 def origin_line(reference: Reference, *forms: Reference, label: str = "Quelle") -> Html:
@@ -94,7 +98,8 @@ def legal_basis(references: Iterable[Reference]) -> Html:
 
 def gap(title: str, reason: str | Html, *, way_back: tuple[str, Url] | None = None, thin: bool = False) -> Html:
     """An empty place in the file: what is missing and why, with a way back
-    (label, target) where there is one. ``thin`` is the form in the page head."""
+    (label, target) where there is one. ``thin`` is the form for what a whole
+    build or release lacks: one line, not a box in the place of the missing thing."""
     if not title.strip() or not reason.strip():
         raise ValueError("a gap says what is missing and why")
     return _GAP.render(

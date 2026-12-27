@@ -19,8 +19,8 @@ from ..components.provenance import Reference, gap, origin_line
 from ..markup import Html, Template, attrs, href, join
 
 _BODY = Template(
-    "lead filters count excluded groups no_results",
-    "{lead}{filters}{count}{excluded}<div data-sittings>{groups}{no_results}</div>",
+    "lead filters count notes excluded groups no_results",
+    "{lead}{filters}{count}{notes}{excluded}<div data-sittings>{groups}{no_results}</div>",
 )
 _FILTERS = Template(
     "search periods",
@@ -33,6 +33,7 @@ _DETAILS = Template("topics facts source", '{topics}<div class="row-facts"><p cl
 _TOPICS = Template("topics", '<ul class="topics" role="list" aria-label="Die meisten Reden">{topics}</ul>')
 _TOPIC = Template("subject count context", '<li><span class="topic">{subject}</span> <span class="topic-count">{count}</span>{context}</li>')
 _CONTEXT = Template("context", ' <span class="context">{context}</span>')
+_COVERAGE = Template("text", '<p class="note">{text}</p>')
 _EXCLUDED = Template("reason detail", '<p>{reason}</p><p class="note">{detail}</p>')
 
 LEAD = (
@@ -56,20 +57,23 @@ def page(
     ``site_store`` gives them. ``listed`` is DIP's list, None for a build
     without the whole of it. ``warnings`` counts the parser's warnings per
     protocol id; the store does not hold them yet (A4 slice 3)."""
-    lead = prose([LEAD, *coverage_notes(listed, coverage)])
+    lead = prose([LEAD])
+    # What the count leaves out stands beside it (DESIGN.md Layout, First rows first).
+    texts = coverage_notes(listed, coverage)
+    notes = _COVERAGE.render(text=" ".join(texts)) if texts else join(())
     excluded = _excluded_sittings(exclusions) if exclusions else join(())
     return shell.page(
         title="open-parlament · Sitzungen",
         heading="Sitzungen",
-        body=_body(sittings, warnings or {}, lead, excluded) if sittings else join((
-            lead, excluded, gap("Keine Sitzungen", "In diesem Build gibt es noch keine Sitzung mit Dossier."))),
+        body=_body(sittings, warnings or {}, lead, notes, excluded) if sittings else join((
+            lead, notes, excluded, gap("Keine Sitzungen", "In diesem Build gibt es noch keine Sitzung mit Dossier."))),
         data_note=DATA_NOTE,
         active="overview",
         stand=shell.stand_line(newest),
     )
 
 
-def _body(sittings: Sequence[StoredSitting], warnings: Mapping[str, int], lead: Html, excluded: Html) -> Html:
+def _body(sittings: Sequence[StoredSitting], warnings: Mapping[str, int], lead: Html, notes: Html, excluded: Html) -> Html:
     groups: dict[str, list[StoredSitting]] = {}
     for sitting in sittings:
         groups.setdefault(protocol_wahlperiode(sitting.number), []).append(sitting)
@@ -80,6 +84,7 @@ def _body(sittings: Sequence[StoredSitting], warnings: Mapping[str, int], lead: 
         count=result_count(
             len(sittings), "Sitzung mit Dossier", "Sitzungen mit Dossier",
             data={"data-sitting-count": True}),
+        notes=notes,
         excluded=excluded,
         groups=join(
             _GROUP.render(

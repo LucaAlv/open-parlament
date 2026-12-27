@@ -541,9 +541,9 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
                 self.assertIn("data-party=", former_row)
                 self.assertIn('"[data-former-mp-row]"', (_support.SCRIPTS / "render" / "assets" / "site.js").read_text(encoding="utf-8"))
                 # pregate-literal: SCHEMA_VERSION=11 an unrelated number (date, count or id), not the constant
-                # The intro sends former MdBs to their own table, not to "Weitere" (review 2026-11-01).
-                intro = index.split("<h1>", 1)[1].split('<dl class="figures"', 1)[0]
-                self.assertIn('<a href="#fruehere-abgeordnete">Frühere Abgeordnete</a>', intro)
+                # The count line sends former MdBs to their own table, not to "Weitere" (review 2026-11-01).
+                counts = index.split('data-component="group-counts"', 1)[1].split("</p>", 1)[0]
+                self.assertRegex(counts, r'<a href="#fruehere-abgeordnete">Frühere Abgeordnete: <b data-count-of="former-mp">1</b></a>')
 
     # Value: protects=malformed or unresolvable corrections abort the rebuild before replacement; fails_when=a validation guard is dropped so a bad file is applied or partially applied; why_new=only unknown merge persons were tested; seam=none
     def test_invalid_corrections_abort_without_replacing_store(self):

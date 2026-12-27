@@ -339,7 +339,7 @@ class LabelTests(unittest.TestCase):
                 "votes": [{"vote": "absent", "title": "T", "date": "2026-01-01"}],
             },
         )
-        self.assertRegex(page, r'<p class="cast v-abs"[^>]*><i [^>]*></i>nicht abgegeben</p>')
+        self.assertRegex(page, r'<p class="cast v-abs"[^>]*><i [^>]*></i><span>nicht abgegeben</span></p>')
         self.assertNotIn("Abwesend", page)
 
 

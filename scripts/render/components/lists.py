@@ -22,7 +22,8 @@ LONG_TITLE = 140
 _TITLE = Template("state text", '<span {state} data-component="title">{text}</span>')
 # Safari drops a list whose bullets are hidden, unless its role is named.
 _ROWS = Template("items", '<ul class="rows" role="list" data-component="rows">{items}</ul>')
-_ROW = Template("state day title details", '<li {state}>{day}<div class="vrow-body">{title}{details}</div></li>')
+_ROW = Template("state day title details mark", '<li {state}>{day}<div class="vrow-body">{title}{details}</div>{mark}</li>')
+_MARK = Template("mark", '<div class="mark">{mark}</div>')
 _DAY = Template("iso day", '<time datetime="{iso}">{day}</time>')
 _NO_DAY = Template("", "<span>ohne Datum</span>")
 _DETAILS = Template("details", "<div>{details}</div>")
@@ -44,14 +45,17 @@ def official_title(text: str, *, clamp: bool) -> Html:
 
 class Row(NamedTuple):
     """``date`` is ISO, or None where the source gives none. ``details`` stands
-    below the title, such as a strip. ``data`` holds the ``data-*`` attributes a
-    script selects or reads the row by."""
+    below the title, such as a strip. ``mark`` is the one short fact of a row
+    that has no more to say, such as a member's Stimme: it stands between the date
+    and the title, so that the marks of a list form a column. ``data`` holds the
+    ``data-*`` attributes a script selects or reads the row by."""
 
     date: str | None
     title: str
     target: Url | None = None
     details: Html | None = None
     data: Mapping[str, object] | None = None
+    mark: Html | None = None
 
 
 def day(value: str) -> Html:
@@ -63,10 +67,12 @@ def day(value: str) -> Html:
 def _row(row: Row, level: int) -> Html:
     title = official_title(row.title, clamp=True)
     return _ROW.render(
-        state=attrs({"class": "vrow", **(row.data or {})}),
+        state=attrs({"class": "vrow" if row.mark is None else "vrow marked", **(row.data or {})}),
         day=_NO_DAY.render() if row.date is None else day(row.date),
         title=_ROW_TITLES[level].render(title=title if row.target is None else _ROW_LINK.render(target=row.target, title=title)),
         details="" if row.details is None else _DETAILS.render(details=row.details),
+        # After the title: whoever moves from heading to heading hears a row's mark behind its own title.
+        mark="" if row.mark is None else _MARK.render(mark=row.mark),
     )
 
 

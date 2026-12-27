@@ -345,6 +345,9 @@ main > * + section { margin-top: var(--section); }
   letter-spacing: var(--ls-reference);
   overflow-wrap: anywhere;
 }
+/* A source named in words is read, not looked up. Mono is for numbers and numbered places. */
+.ref.words { font: var(--t-body); letter-spacing: var(--ls-body); }
+.origin:has(> .words) { display: block; text-wrap: pretty; }
 /* A link alone on its line is a full target; the margin gives the height back. */
 a.ref { display: inline-block; padding-block: 12px; margin-block: -12px; }
 .origin { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s2); }
@@ -428,6 +431,14 @@ summary { padding-block: 10px; min-height: var(--target); cursor: pointer; }
 .vrow > time { font: var(--t-figure); letter-spacing: var(--ls-figure); }
 .vrow-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
 .vrow-body:has(> div > .vote-strip) { grid-template-columns: minmax(0, 1fr) minmax(0, 24rem); column-gap: var(--s6); }
+/* A row of one short fact, such as a member's Stimme: date, mark, title on one line, so the marks form a column. */
+.vrow.marked { grid-template-columns: 7rem 12rem minmax(0, 1fr); align-items: baseline; padding-block: 11px; }
+.mark { grid-area: 1 / 2; }
+.marked > .vrow-body { grid-area: 1 / 3; }
+/* The card is centred on the first line of its word. "(hier: gegen den Antrag)" takes a second one, whole. */
+.mark > .cast { align-items: baseline; }
+.meant { display: inline-block; }
+.mark .swatch:not(.v-abs) { position: relative; top: 3px; }
 .vrow-title { font: var(--t-heading-3); letter-spacing: var(--ls-heading-3); }
 .vrow-title > a { display: block; padding-block: 12px; margin-block: -12px; }
 .official { display: block; overflow-wrap: anywhere; hyphens: auto; }
@@ -505,12 +516,15 @@ summary { padding-block: 10px; min-height: var(--target); cursor: pointer; }
 
 /* Person pages (abgeordnete/): who it is, the parts of a section, gaps side by side. */
 .person-line { font: var(--t-name-large); letter-spacing: var(--ls-name-large); }
+.page-head > .person-line { margin-top: calc(-1 * var(--s1)); }
 .person-line .fbar { height: 0.72em; }
-main > .person-line, main > .figures, main > .note, main > .prose, main > .gaps { margin-bottom: var(--s5); }
+main > .figures, main > .note, main > .prose, main > .gaps { margin-bottom: var(--s5); }
 main > .note, main > section > .note { max-width: var(--measure); }
 main > section > * + *, [data-person-lists] > * + * { margin-top: var(--s4); }
 main > section > .origin + .fold, main > section > .note + .fold { margin-top: var(--s4); }
 [data-person-lists] { margin-top: var(--s4); }
+[data-person-lists] .fold > .prose { margin-bottom: var(--s4); }
+.result-count + .note { margin-top: var(--s2); }
 [data-person-lists] > section { margin-top: var(--section); }
 [data-person-lists] > section > * + * { margin-top: var(--s4); }
 [data-person-lists] > .fold { margin-top: var(--section); }
@@ -655,6 +669,8 @@ main > section > .origin + .fold, main > section > .note + .fold { margin-top: v
   .wall-row, .who { grid-template-columns: minmax(0, 1fr); }
   .who-count, .who-scale { grid-column: 1; }
   .vrow, .vrow-body:has(> div > .vote-strip) { grid-template-columns: minmax(0, 1fr); }
+  .vrow.marked { grid-template-columns: 7rem minmax(0, 1fr); padding-block: var(--s3); }
+  .marked > .vrow-body { grid-area: 2 / 1 / auto / -1; }
   .totals { gap: var(--s2) var(--s5); }
   .topics li { display: block; }
   .topic { -webkit-line-clamp: 3; line-clamp: 3; }

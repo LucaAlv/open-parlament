@@ -257,7 +257,7 @@ These limits are why the rules under Do's and Don'ts are binding, not advice.
 
 **Long words and long titles.** Text this site writes takes soft hyphens at word joints (`Asylverfahrens&shy;beschleunigungs&shy;gesetz`) with `hyphens: manual`. Titles from DIP arrive without them, so they take `hyphens: auto` with `overflow-wrap: anywhere` as the floor, and no line overflows at 375 px. An official title longer than about 140 characters is set in `body`, not in a heading. On a list it clamps to four lines; on its own page it is never cut.
 
-**Atkinson Hyperlegible Mono** sets figures and source references at reading size, in full ink. Its slashed zero keeps numbers unambiguous. It is not used for small tracked labels. A figure in a column of figures stays mono, so digits line up. A single lead figure takes `figure-lead` or `figure-row` in D-DIN, because the mono at display size reads as a typewriter and its slashed zero turns into a blot.
+**Atkinson Hyperlegible Mono** sets figures and numbered references ("bundestag.de, Abstimmung 1009") at reading size, in full ink. A source named in words ("Plenarprotokolle des Bundestages, bei jeder Rede genannt") is a sentence and takes `body`, also in full ink: in mono it was the loudest line of its section. Its slashed zero keeps numbers unambiguous. It is not used for small tracked labels. A figure in a column of figures stays mono, so digits line up. A single lead figure takes `figure-lead` or `figure-row` in D-DIN, because the mono at display size reads as a typewriter and its slashed zero turns into a blot.
 
 **Loading:** self-hosted WOFF2 with `font-display: swap`, about 84 KB for all four files: D-DIN Condensed Bold, Atkinson Next as a variable font in two subsets (latin and latin-ext), and Atkinson Mono 400. Nothing loads from another host, which is what the Datenschutz page promises. All three families are under the SIL Open Font License 1.1; ship the licence texts with the files. D-DIN has Reserved Font Names, so serve Datto's files unmodified and do not subset them under that name. The two Atkinson licences reserve no name, so their subsets may be shipped. Sources: Datto's D-DIN WOFF2 files and the `@fontsource-variable/atkinson-hyperlegible-next` and `@fontsource/atkinson-hyperlegible-mono` packages.
 
@@ -271,7 +271,9 @@ Grouping comes from whitespace first: 72px between sections, 32px at phone width
 
 Fraktionen always appear in the same order within a view, by size in that Wahlperiode, never by a rank that changes per row unless the row is itself a ranking.
 
-**Page head.** Back link if there is a parent, then `heading-1`, then the Stand line, then the Zitieren line where a page takes it there, then a thin gap if a release is overdue. A back link is navigation, not a kicker, and nothing else stands above the heading.
+**Page head.** Back link if there is a parent, then `heading-1`, then on a page about one person the line that says who it is ("Die Linke", "Früheres Mitglied des Bundestages · zuletzt SPD"), then the Stand line, then the Zitieren line where a page takes it there, then a thin gap if a release is overdue. The name and the Fraktion are one answer, so the data's age does not stand between them. A back link is navigation, not a kicker, and nothing else stands above the heading.
+
+**First rows first.** On an Operate page that holds a list, the order is: page head, one short paragraph saying what the list holds, filters, result count, notes, rows. A note stands beside the figure it qualifies, so what a count rests on or leaves out follows the result count, in `note` size, never folded. Nothing stands above the filters that a reader does not need to use them: no row of figures that the result count or the filter buttons already give, and no method text. The first row belongs on the first screen of a desktop (900px high).
 
 **Stand line.** On every page that shows a figure from the dataset, in `note` size and the body face, with `text-muted`. It holds three things in this order: the page's main release, linked to its entry on Daten; the newest Sitzung in that release with its date; and the data's age ("Release 2026-09-15 · neueste Sitzung 21/94 vom 11.09.2026 (vor 56 Tagen)"). The identifier format is not decided, so that is only an example. Nothing else goes in this line, because a fourth item takes it to four lines on a phone. A dossier or vote names its release, and its protocol's own date stands with the protocol.
 
@@ -347,14 +349,14 @@ The public site ships with its first analysis (stage 2); a build before that sho
 
 **Source line (Beleg).** A 1px `slip-edge` line, 24px long, runs from a figure to a slip containing the reference (for example "Plenarprotokoll 21/84, S. 10276 D", linked) and, where available, the verbatim sentence. On lists it is a `<details>`, which needs no script; its summary keeps a visible marker, because without one it reads as plain text. Link text must name the source. When the source has no page number, name the protocol and say so.
 
-**Origin line.** The first line inside a slip says where the sheet comes from: "Quelle:" in `note` at weight 600, then the named reference in `reference`, in full ink ("Quelle: bundestag.de, Abstimmung 1009"). On white the edge is the sheet's only visual mark, so the words do the work. It is a 44px target like any reference on a slip.
+**Origin line.** The first line inside a slip says where the sheet comes from: "Quelle:" in `note` at weight 600, then the reference in full ink, in `reference` where it is numbered ("Quelle: bundestag.de, Abstimmung 1009") and in `body` where it is named in words. On white the edge is the sheet's only visual mark, so the words do the work. It is a 44px target like any reference on a slip.
 - **It names what the rows were read from.** A renderer writes the source it actually used, never a default. The sheet on a person page reads up to three sources: Funktion and Wahlperioden come from DIP, Geburtsjahr, Beruf, Bundesland and Wahlkreis come from abgeordnetenwatch.de, and Mandate and Zugehörigkeiten come from the MdB-Stammdaten. Each gets its own line under the next rule. The lists below the sheet name theirs in one line: the Plenarprotokolle for Reden and Beiträge, bundestag.de for the votes. A link to a profile that supplied no row stands under the slip on the ground, since it is not the sheet's source.
 - **Two sources, two lines.** Each part of a sheet opens with its own line.
 - **Many references.** Where each row carries its own reference, the line names the kind and says so, without a link ("Quelle: Plenarprotokolle des Bundestages, bei jeder Rede genannt").
 - **The exception.** A slip holding only its reference, as in a list's Beleg, is already that line and needs no second one.
 - A corrected count still says so in its row. The line names the source, and it does not promise that every figure stands there unchanged.
 
-**Gap.** A dashed 1px box in `slip-edge` with a short title and the reason in words, on the ground. It looks like an empty place in the file, not an error. Empty states are required on every data view, each with what is missing, why, and a way back where there is one. The thin form states staleness in the page head and does not move between visits.
+**Gap.** A dashed 1px box in `slip-edge` with a short title and the reason in words, on the ground. It looks like an empty place in the file, not an error. Empty states are required on every data view, each with what is missing, why, and a way back where there is one. The thin form is one line for what a whole build or release lacks: staleness in the page head, or a source that was not fetched ("Angaben von abgeordnetenwatch.de wurden nicht abgerufen"). The box is for an empty place in this view, where the missing thing would stand.
 
 | Situation | What the reader sees |
 |-----------|----------------------|
@@ -368,7 +370,7 @@ The public site ships with its first analysis (stage 2); a build before that sho
 
 **Not in v1.** AI summaries and their collapse control. When they return they sit on the ground, never on a slip, under the permanent mono label "KI-generiert · nicht redaktionell geprüft", and need checking against a real summary, since this form has only been seen empty. Fakt der Woche is also off the v1 site and gets its design when it is rebuilt.
 
-**Lists.** Rows on the ground, separated by hairlines. Date first, in mono. A row's title is a heading one level below the heading its list stands under, so a screen reader can move from row to row. A list over about 50 rows groups by period, with the period as `heading-2`. On a person page the periods are Wahlperioden, each a `<details>` with an `h3` and its counts in the summary, and only the newest starts open. Long lists rely on filters, not paging. Sitzungen also lists the Sitzungen left out of the record, with number, date and reason, inside a `<details>`.
+**Lists.** Rows on the ground, separated by hairlines. Date first, in mono. Where a row holds one short fact and nothing more, such as a member's Stimme or the Protokoll of a Zwischenfrage, the fact is a mark between date and title and the row is one line: the marks form a column, and a member's votes read down it as a row of cards. In the markup the mark follows the title, so whoever moves from heading to heading hears it behind its own title. A row's title is a heading one level below the heading its list stands under, so a screen reader can move from row to row. A list over about 50 rows groups by period, with the period as `heading-2`. On a person page the periods are Wahlperioden, each a `<details>` with an `h3` and its counts in the summary, and only the newest starts open. Long lists rely on filters, not paging. Sitzungen also lists the Sitzungen left out of the record, with number, date and reason, inside a `<details>`.
 
 **Tables.** Rows on the ground (or on a slip when every cell stands in the source), hairlines between rows, a 1px `text-muted` line under a sticky solid-background header. Numbers right-aligned in mono, text left-aligned, row headers marked `scope="row"`. A wide table scrolls inside a focusable region, never the page.
 
@@ -431,7 +433,7 @@ Landmarks on every page (`header`, `nav` with a label, `main`, `footer`) and a s
 ## Motion
 
 - **Approach:** minimal-functional.
-- **Easing:** enter(ease-out) exit(ease-in) move(ease-in-out)
+- **Easing:** enter and exit(ease-out) move(ease-in-out). No ease-in: it starts slowest where the reader is watching.
 - **Duration:** micro(50-100ms) short(150ms for a slip unfolding)
 - **The one authored moment:** a source slip unfolding in place. It is off under `prefers-reduced-motion`.
 
@@ -468,7 +470,7 @@ The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponen
 | Vote lead | `.vote-lead`, `.vote-lead-verdict`, `.vote-lead-title`, `.vote-lead-count` | ground | `figure-row` in D-DIN, `note`, `figure-small`, `--target` | **Not built yet.** Home and Aktuell; max 44rem |
 | Slip | `.slip`, `.slip.tight` | slip | `--slip`, `--edge`, `--s5`; tight `--s2 --s3`; `--s3` up to 760px | `box-shadow: 0 0 0 1px var(--edge)` |
 | Source line | `.faden`, `.sourced`, `details.beleg` | ground to slip | 1px by `--s5`, `--edge` | Summary keeps a marker |
-| Origin line | `.origin`, `.lab` | slip | `note`, `reference`, `--ink`, `--target` | First in the slip; one per source |
+| Origin line | `.origin`, `.lab` | slip | `note`, `reference`, `--ink`, `--target` | First in the slip; one per source; `.ref.words` in `body` where the source is named in words |
 | Verdict | `.verdict`, `.what`, `.meaning` | ground | `display`, `title`, `body` | **Not built yet.** Then `.faden` and the slip |
 | Totals | `.totals`, `.swatch` | slip | `figure-row`, `--v-*` | Swatch 10 by 18 px, stub 10 by 7 px |
 | Vote wall | `.wall-row`, `.cards i` | slip | `name-large`, `figure-small`, `--cw`, `--ch`, `--cg`, `--enth-w`, `--v-*` | Stub 5px, 4px up to 760px; `aria-hidden` |
@@ -477,12 +479,12 @@ The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponen
 | Strip | `.vote-strip`, `.strip`, `.vrow-count` | ground | 14px, `--slip`, 1px `--edge`, `--v-*` | Stub 35% height; no box |
 | Tally | `.who`, `.ticks` | ground | 2px by 18px, `--c`, `name`, `figure` | Gap 5px between fives |
 | Share line | `.share-line`, `.share` | ground | 2px `--ink-2` or 4px `--c` | Length is the value |
-| List row | `.vrow`; `.brow` and `.rrow` not built yet | ground | `heading-3`, `figure`, `--hair` | Title may clamp to 4 lines; radar rows set their title at 1.5rem to 1.875rem |
+| List row | `.vrow`, `.vrow.marked` with `.mark`; `.brow` and `.rrow` not built yet | ground | `heading-3`, `figure`, `--hair` | Title may clamp to 4 lines; a marked row is date, mark and title on one line, up to 760px date and mark above the title; radar rows set their title at 1.5rem to 1.875rem |
 | One Stimme | `.cast`, `.swatch` | ground | `note`, `--v-*` | One person in one vote: the mark of the totals and its word. On an inverted vote the word says what it meant: "Ja (hier: gegen den Antrag)". On person pages |
 | Folded group | `.fold` | ground | `heading-2` or `heading-3`, `--target`, `--hair` | One Wahlperiode of a long list; the summary says how much it holds; only the newest starts open; print opens all. Its line stays at the top while its rows pass, and closing it there keeps the reader at that group. A link to a group opens it. `.fold.quiet` is a remark on the list below, in `note` size |
 | Result count | `.result-count` | ground | `note`, `--target` | `aria-live`. A page with several lists counts each by itself ("Abgeordnete: 630 · Frühere Abgeordnete: 870"), and each number leads to its list |
 | Page figures | `.figures` | ground | `figure-row`, `note`, `--target` | Figure over label, up to 760px on one line; the label may link to its section |
-| Person line | `.person-line` | ground | `name-large` | Below the page head: what the person is, their Fraktion, their Sprechrolle |
+| Person line | `.person-line` | ground | `name-large` | In the page head, right under the name: what the person is, their Fraktion, their Sprechrolle |
 | Lead figure | `.huge`, `.figs .big` | ground | `figure-lead`, `figure-row` | **Not built yet.** Label on the same line up to 760px |
 | Stand line | `.stand`, `time[data-age]`, `[data-due]` | ground | `note`, `--ink-2` | Under the page heading; the age comes from script, the overdue state is not built yet |
 | Zitieren line | `.zitier`, `.lab` | ground | `note`, `--ink` | **Not built yet.** Under the Stand line; on a vote's page under the slip. The page shell has the slot |
@@ -491,7 +493,7 @@ The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponen
 | CSV control | `details.csv`, `summary.ctl` | ground | `--target`, 1px `--edge` | **Not built yet.** Keeps a marker; opens the file list |
 | Citation | `.code.cite-text` | ground | mono `note`, `--hair` | **Not built yet.** Wraps, never scrolls |
 | Changes | `.relog` | ground | mono `figure`, `--hair` | **Not built yet.** Date first |
-| Gap | `.gap`, `.gap.thin` | ground | 1px dashed `--edge`, `heading-3` | Thin form in the page head |
+| Gap | `.gap`, `.gap.thin` | ground | 1px dashed `--edge`, `heading-3` | Thin form for what a whole build or release lacks |
 | Control | `.ctl`, `.ctl.primary`, `.btn-row` | ground | `--target`, 1px `--edge`, 2px radius | `aria-pressed`, `:disabled` dashed |
 | Field | `.field` | ground | `--target`, 1px `--edge`, `note` label | No fill |
 | Table | `table.data`, `.tablewrap`, `.spare` | ground or slip | `note`, `figure`, `--hair` | Sticky header takes its surface's colour. Up to 760px a spare column moves under the row's name |
@@ -567,3 +569,9 @@ Name to slug: CDU/CSU `cdu`; AfD `afd`; SPD `spd`; BÜNDNIS 90/DIE GRÜNEN `grue
 | 2026-12-23 | Long text pages get rules: lead, contents list, bullets, Rechtsgrundlage line, no hyphens from the browser. Owner approved | This file had none, and step 4 of the render plan needed them. They reuse the origin line's form, the link target and the section space instead of adding a new one |
 | 2026-12-23 | The measure is 50ch, was 68ch. Owner decision | 68ch held about 94 characters a line, because `ch` is the width of the zero. The rule of about 68 characters stands and the value now meets it, on every page that uses `site.css` |
 | 2026-12-23 | A dossier shows the wording of a Tagesordnungspunkt in the parts the Protokoll prints, titled by its label. Owner approved | One bold block of all sub-items could not be read: 3,246 of 8,309 Tagesordnungspunkte have a heading over 300 characters. Approved from pictures of the current layout, so its width of `68ch` stays although a line holds about 85 characters. The price is taller cards |
+| 2026-12-27 | A member's Fraktion stands directly under the name, above the Stand line. Proposed in the design pass on the Abgeordnete and Sitzungen pages | The head answered "how old is this" before "who is this" |
+| 2026-12-27 | Lists come before their notes ("First rows first"). Proposed in the same pass | At 1280 by 900 px the member list's search started at 833 px and its first row at 1,118 px, below the first screen; now 407 and 886 px. The four figures above it are gone: the result count and the note give three of them, and the number of Fraktionen is no longer printed |
+| 2026-12-27 | One-line rows with a mark for lists of one short fact. Proposed in the same pass | A Stimme took 90 px in two lines, so a desktop showed about 9 votes at once; now 48 px and about 17. The cards were scattered under the titles and now form a column |
+| 2026-12-27 | Mono only for figures and numbered references. Proposed in the same pass | A sentence such as "Plenarprotokolle des Bundestages, bei jeder Rede genannt" was the loudest line of its section |
+| 2026-12-27 | The thin gap also for a source a whole build lacks. Proposed in the same pass | In a build without abgeordnetenwatch.de every person page carried a dashed box, and up to two, for what is missing on all of them |
+| 2026-12-27 | No ease-in. Proposed in the same pass | Nothing used it. A closing element that starts slowly reads as lag |

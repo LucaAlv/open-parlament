@@ -1364,8 +1364,11 @@ class CurrentPulseOrderTests(unittest.TestCase):
         # Most Reden first, then Beiträge only; a page kept by registry evidence alone gets no row.
         self.assertEqual([re.findall(r'<a href="(p\d)\.html">', part) for part in (current, former, redner)],
                          [["p1", "p6"], ["p7"], ["p2", "p3", "p5"]])
-        self.assertEqual([figure.text() for figure in parse_page(index).one("dl", class_="figures").all("div")],
-                         ["Abgeordnete 2", "Fraktionen 2", "Abgeordnete mit Reden 2", "Reden dieser Abgeordneten 12"])
+        # The controls come first, then what the counts rest on, then the lists.
+        parts = [child for child in parse_page(index).one("main").children if not isinstance(child, str)]
+        self.assertEqual([" ".join(sorted(part.classes)) or part.tag for part in parts],
+                         ["page-head", "prose", "filters", "noscript", "result-count", "note", "div"])
+        self.assertTrue(parts[5].text().startswith("Geordnet nach der Zahl der Reden (insgesamt 12, von 2 der 2 Abgeordneten). "), parts[5].text())
         # Each list by its own number, and the way to it: one sum of all three said nothing about any.
         counted = parse_page(index).one("p", class_="result-count")
         self.assertEqual(counted.text(), "Abgeordnete: 2 · Frühere Abgeordnete: 1 · Weitere Rednerinnen und Redner: 3")
@@ -1390,7 +1393,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
                        votes=[{"vote_id": "1"}], mandates=[{}])
         self.assertIn("Die Mitglieder des Bundestages, die auf der Liste der namentlichen Abstimmung vom 11.12.2026 stehen. "
                       "Spätere Ein- und Austritte sind noch nicht berücksichtigt.", listed)
-        self.assertIn("Abgeordnete 5 Fraktionen 2 ", listed)
+        self.assertIn("Als Fraktion steht die letzte bekannte Zugehörigkeit oder „fraktionslos“.", listed)
         self.assertIn("Mitgliedschaft und Fraktion aus den namentlichen Abstimmungen auf bundestag.de und den MdB-Stammdaten des Deutschen Bundestages", listed)
         self.assertNotIn("Abgeordnetenkader", listed)
         self.assertNotIn("bis auf Weiteres", listed)
@@ -1404,8 +1407,11 @@ class CurrentPulseOrderTests(unittest.TestCase):
         self.assertIn("Auch ein Mitglied des Bundestages kann hier stehen, wenn offen ist, ob sein Mandat besteht", third)
 
         former = index({"source": "roll_call", "wahlperiode": 21, "date": "2026-12-11"}, "SPD", membership="former", mandate_wahlperioden=[20])
-        self.assertIn("Personen, denen ein Mandat seit der 18. Wahlperiode zugeordnet ist und die nicht mehr im Bundestag sitzen, stehen unter "
-                      "Frühere Abgeordnete . Wer in den erfassten Sitzungen weder gesprochen noch namentlich abgestimmt hat, kann dort fehlen.", former)
+        # What the number leaves out stands beside it, in sight; who is in the list stands in the list.
+        limit = "Frühere Abgeordnete ohne erfasste Rede oder Stimme können fehlen."
+        self.assertIn(limit, former[:former.index("Frühere Abgeordnete seit der")])
+        self.assertIn("Personen, denen ein Mandat seit der 18. Wahlperiode zugeordnet ist und die nicht mehr im Bundestag sitzen.", former)
+        self.assertNotIn(limit, listed)
 
         before = index({"source": "stammdaten", "wahlperiode": 22, "date": "2029-04-29"}, "SPD", mandates=[{}])
         self.assertIn("laut den MdB-Stammdaten (Stand 29.04.2029) und, wo diese keinen Eintrag haben, laut DIP. "
@@ -5596,16 +5602,13 @@ class SittingCoveragePagesTests(unittest.TestCase):
 
     # Value: protects=the Abgeordnete list says which Sitzungen its Reden cover, in figures when the catalogue is known; fails_when=the line is missing on an incomplete build, stands on a complete one, or a call without a coverage passes as complete; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
     def test_abgeordnete_index_names_the_missing_sitzungen(self) -> None:
-        def after_figures(**kwargs: Any) -> str:
+        def after_the_count(**kwargs: Any) -> str:
             markup = abgeordnete.index_page([], **kwargs)
-            return markup.split('<dl class="figures"')[1].split('<div class="filters">')[0].split("</dl>")[1]
+            return markup.split('data-component="group-counts"')[1].split("</p>", 1)[1].split("<div data-person-lists>")[0]
 
-        self.assertIn(
-            '<p class="note">Ausgewertet sind 4 von 6 Sitzungen seit der 18. Wahlperiode (nur Sitzungen mit Dossier).</p>',
-            after_figures(coverage=self.GAP),
-        )
-        self.assertIn('<p class="note">Gezählt sind nur Sitzungen mit Dossier.</p>', after_figures())
-        self.assertNotIn("Dossier", after_figures(coverage=self.COMPLETE))
+        self.assertIn("Ausgewertet sind 4 von 6 Sitzungen seit der 18. Wahlperiode (nur Sitzungen mit Dossier).", after_the_count(coverage=self.GAP))
+        self.assertIn("Gezählt sind nur Sitzungen mit Dossier.", after_the_count())
+        self.assertNotIn("Dossier", after_the_count(coverage=self.COMPLETE))
 
     # Value: protects=the start page's week line names the week's missing Sitzungen; fails_when=an incomplete week, or a build without a catalogue, prints the bare count, or a gap in another week reaches the line; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
     def test_start_page_names_the_weeks_missing_sitzungen(self) -> None:
@@ -5676,7 +5679,9 @@ class SittingCoveragePagesTests(unittest.TestCase):
                     today=date(2026, 12, 22),
                 )
                 index = (output_dir / "abgeordnete" / "index.html").read_text(encoding="utf-8")
-                self.assertEqual(re.findall(r'<p class="note">(.*?)</p>', index.split('<div class="filters">')[0]), [expected])
+                (note,) = re.findall(r'<p class="note">(.*?)</p>', index.split('data-component="group-counts"')[1].split("<div data-person-lists>")[0])
+                self.assertIn(expected, note)
+                self.assertEqual(len(re.findall("Ausgewertet|Gezählt", note)), 1)
 
     # Value: protects=the start page, a Personenseite and a Gesetz page print the build's own figures; fails_when=render_site, a feature component or a page writer drops the coverage on the way, so the page falls back to the note without figures; why_new=dropping it in features/bills.py or write_bill_pages failed no test; seam=none
     def test_render_site_hands_its_coverage_to_every_page_that_counts(self) -> None:

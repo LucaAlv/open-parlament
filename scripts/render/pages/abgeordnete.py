@@ -52,7 +52,7 @@ def _domain_gaps(domains: Mapping[str, Any] | None, names: Iterable[str]) -> Htm
         }.get((domain, state))
         if text:
             title = {"not_requested": "Nicht abgerufen", "partial": "Teilweise verfügbar", "failed": "Nicht verfügbar"}[state]
-            gaps.append(gap(title, text))
+            gaps.append(gap(title, text, thin=True))
     return _GAPS.render(gaps=join(gaps)) if gaps else join(())
 
 
@@ -61,8 +61,8 @@ def _domain_gaps(domains: Mapping[str, Any] | None, names: Iterable[str]) -> Htm
 # ---------------------------------------------------------------------------
 
 _INDEX = Template(
-    "intro counts coverage gaps filters count current former redner no_results",
-    """{intro}{counts}{coverage}{gaps}{filters}{count}
+    "intro filters count notes gaps current former redner no_results",
+    """{intro}{filters}{count}{notes}{gaps}
 <div data-person-lists>{current}{former}{redner}{no_results}</div>""",
 )
 _FILTERS = Template(
@@ -71,15 +71,6 @@ _FILTERS = Template(
 <noscript><p class="note">Suche und Filter brauchen JavaScript. Ohne JavaScript stehen hier alle Personen, und die Suche des Browsers findet jeden Namen.</p></noscript>""",
 )
 _NO_RESULTS = Template("gap", "<div data-no-results hidden>{gap}</div>")
-_POINTERS = Template(
-    "former redner",
-    "{former}Wer im Plenum sprach und in keiner dieser Listen steht, folgt unter {redner}.",
-)
-_FORMER_POINTER = Template(
-    "first link",
-    "Personen, denen ein Mandat seit der {first}. Wahlperiode zugeordnet ist und die nicht mehr im Bundestag sitzen, stehen unter {link}. "
-    "Wer in den erfassten Sitzungen weder gesprochen noch namentlich abgestimmt hat, kann dort fehlen. ",
-)
 
 FORMER = "fruehere-abgeordnete"
 REDNER = "weitere-redner"
@@ -111,28 +102,20 @@ def index_page(
     # By size, as every list of Fraktionen (DESIGN.md Layout); fraktionslos is none.
     sizes = Counter(mp["party"] for mp in listed if mp.get("party"))
     parties = sorted(sizes, key=lambda party: (party in derive.NO_ZUSAMMENSCHLUSS, -sizes[party], party))
-    fraktionen = [party for party in parties
-                  if party not in derive.NO_ZUSAMMENSCHLUSS and party not in (derive.GRUPPE_DIE_LINKE, derive.GRUPPE_BSW)]
     locations = any(mp.get("wahlkreis") or mp.get("bundesland") for mp in listed)
     # A list read from a roll call is complete without the roster.
     by_roll_call = basis is not None and basis["source"] == "roll_call"
-    coverage_sentence = coverage.since(V1_FIRST_WAHLPERIODE).sentence(f"seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode")
+    lead = _membership_sentence(basis)
     body = _INDEX.render(
-        intro=prose([
-            _membership_sentence(basis) + "Als Fraktion steht die letzte bekannte Zugehörigkeit oder „fraktionslos“.",
-            _POINTERS.render(
-                former=_FORMER_POINTER.render(
-                    first=V1_FIRST_WAHLPERIODE, link=_LINK.render(target=href(f"#{FORMER}"), label="Frühere Abgeordnete")) if former else "",
-                redner=_LINK.render(target=href(f"#{REDNER}"), label="Weitere Rednerinnen und Redner"),
-            ),
-        ]),
-        counts=figures([
-            ("Abgeordnete", len(listed), None),
-            ("Fraktionen", len(fraktionen), None),
-            ("Abgeordnete mit Reden", sum(1 for mp in listed if _reden(mp)), None),
-            ("Reden dieser Abgeordneten", sum(_reden(mp) for mp in listed), None),
-        ]),
-        coverage=_notes([coverage_sentence]),
+        intro=prose([lead]) if lead else "",
+        # What the counts rest on and leave out stands beside them (DESIGN.md Layout, First rows first).
+        notes=_notes([" ".join(filter(None, (
+            f"Geordnet nach der Zahl der Reden (insgesamt {format_int(sum(_reden(mp) for mp in listed))}, "
+            f"von {format_int(sum(1 for mp in listed if _reden(mp)))} der {format_int(len(listed))} Abgeordneten)." if listed else "",
+            coverage.since(V1_FIRST_WAHLPERIODE).sentence(f"seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode"),
+            "Als Fraktion steht die letzte bekannte Zugehörigkeit oder „fraktionslos“." if listed or former else "",
+            "Frühere Abgeordnete ohne erfasste Rede oder Stimme können fehlen." if former else "",
+        )))]),
         gaps=_domain_gaps(publication_domains, ("profiles",) if by_roll_call else ("roster", "profiles")),
         filters=_FILTERS.render(
             search=search_field(
@@ -195,7 +178,7 @@ def _membership_sentence(basis: dict[str, Any] | None) -> str:
                       f"Für die {wahlperiode} liegt noch keine namentliche Abstimmung mit vollständiger Liste vor.",
         "dip": f"Die Mitglieder des Bundestages der {wahlperiode} laut DIP, einschließlich ausgeschiedener. "
                "Mitglieder mit einem Regierungsamt können fehlen, weil DIP bei ihnen nur das Amt nennt.",
-    }[basis["source"]] + " "
+    }[basis["source"]]
 
 
 def _reden(mp: Person) -> int:
@@ -242,7 +225,10 @@ def _former_table(former: Sequence[Person]) -> Html:
     ))
     return folded_group(
         f"Frühere Abgeordnete seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode ({format_int(len(former))})",
-        table, level=2, data={"id": FORMER, "data-former-mps": True},
+        join((
+            prose([f"Personen, denen ein Mandat seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode zugeordnet ist und die nicht mehr im Bundestag sitzen."]),
+            table,
+        )), level=2, data={"id": FORMER, "data-former-mps": True},
     )
 
 
@@ -321,7 +307,7 @@ def person_line(mp: Person) -> list[tuple[str, str | None]]:
 # links from dossier and bill pages resolve here.
 # ---------------------------------------------------------------------------
 
-_DETAIL = Template("line counts coverage overview reden contributions votes", """{line}{counts}{coverage}{overview}{reden}{contributions}{votes}""")
+_DETAIL = Template("counts coverage overview reden contributions votes", """{counts}{coverage}{overview}{reden}{contributions}{votes}""")
 _PERSON_LINE = Template("parts", '<p class="person-line">{parts}</p>')
 _LINE_PART = Template("words fraktion", "{words} {fraktion}")
 _PROFILE = Template("target label", '<p class="onward"><a href="{target}">{label}</a></p>')
@@ -356,11 +342,11 @@ def person_page(
     return shell.page(
         title=f"{name} · open-parlament",
         heading=name,
+        identity=_PERSON_LINE.render(parts=join((
+            _LINE_PART.render(words=words, fraktion=fraktion_name(fraktion, large=True)) if fraktion else words
+            for words, fraktion in person_line(mp)
+        ), " · ")),
         body=_DETAIL.render(
-            line=_PERSON_LINE.render(parts=join((
-                _LINE_PART.render(words=words, fraktion=fraktion_name(fraktion, large=True)) if fraktion else words
-                for words, fraktion in person_line(mp)
-            ), " · ")),
             counts=figures([
                 ("Reden", _reden(mp), href("#reden")),
                 *([("Weitere Beiträge", contributions, href("#beitraege"))] if contributions else []),
@@ -416,7 +402,7 @@ def _overview(mp: Person, publication_domains: Mapping[str, Any] | None) -> Html
     for source, facts in person_facts(mp):
         # A profile is the origin of the fields it supplied, and no source otherwise.
         linked = linked or source == profile_host
-        parts.append(Part(Reference(source, profile if source == profile_host else None), fact_list(facts)))
+        parts.append(Part(Reference(source, profile if source == profile_host else None, in_words=True), fact_list(facts)))
     mandates, notes, missing = _mandates(mp)
     if mandates:
         parts.append(mandates)
@@ -463,7 +449,7 @@ def _mandates(mp: Person) -> tuple[Part | None, list[str], Html | None]:
         "Stimmen aus namentlichen Abstimmungen dieser Wahlperiode."
         for wahlperiode in sorted(voted - held - {"unbekannt"}, key=int, reverse=True)
     ]
-    return Part(Reference(f"MdB-Stammdaten des Deutschen Bundestages, Stand {stand}"), table), notes, None
+    return Part(Reference(f"MdB-Stammdaten des Deutschen Bundestages, Stand {stand}", in_words=True), table), notes, None
 
 
 def _span(valid_from: str | None, valid_until: str | None, *, open_from: str) -> Html:
@@ -552,7 +538,7 @@ def _reden_section(mp: Person) -> Html:
     speeches = mp.get("speeches") or []
     entries = [(speech, _rede_row(speech)) for speech in speeches]
     return _SECTION.render(anchor="reden", title="Reden im Bundestag", body=join((
-        origin_line(Reference(f"{PROTOCOLS}, bei jeder Rede genannt")) if speeches else "",
+        origin_line(Reference(f"{PROTOCOLS}, bei jeder Rede genannt", in_words=True)) if speeches else "",
         _notes([note]),
         _wahlperiode_groups(entries, lambda reden: format_count(len(reden), "Rede", "Reden"))
         if speeches else gap("Keine Reden", "In den erfassten Plenarprotokollen wurden keine Reden erkannt."),
@@ -572,7 +558,7 @@ def contributions_section(mp: Person) -> Html:
             date=_iso_day(unit.get("date")),
             title=speech_kinds.label_start(speech_kinds.KIND_LABELS[unit["kind"]][0]),
             target=href(f"{_dossier(unit)}#{unit['id']}"),
-            details=_NOTE.render(text=f"BT-PlPr. {unit['document_number']}"),
+            mark=_NOTE.render(text=f"BT-PlPr. {unit['document_number']}"),
         ))
         for unit in links
     ]
@@ -583,7 +569,7 @@ def contributions_section(mp: Person) -> Html:
             (speech_kinds.label_start(speech_kinds.KIND_LABELS[kind][1]), format_int(counts[kind]))
             for kind in speech_kinds.CONTRIBUTION_KINDS if counts.get(kind)
         ),
-        origin_line(Reference(f"{PROTOCOLS}, bei jedem Beitrag genannt")) if links else "",
+        origin_line(Reference(f"{PROTOCOLS}, bei jedem Beitrag genannt", in_words=True)) if links else "",
         _wahlperiode_groups(entries, lambda units: format_count(len(units), "Beitrag", "Beiträge")),
     )))
 
@@ -597,10 +583,10 @@ def _votes_section(mp: Person) -> Html:
             date=_iso_day(vote.get("date")),
             title=vote.get("title") or vote.get("topic") or "Namentliche Abstimmung",
             target=href(source_url(vote["detail_url"], "bundestag-roll-call")) if vote.get("detail_url") else None,
-            details=cast(kind, inverted=bool(vote.get("inverted"))) if kind in KINDS else _NOTE.render(text=vote.get("vote") or "Stimme nicht erfasst"),
+            mark=cast(kind, inverted=bool(vote.get("inverted"))) if kind in KINDS else _NOTE.render(text=vote.get("vote") or "Stimme nicht erfasst"),
         )))
     return _SECTION.render(anchor="abstimmungen", title="Namentliche Abstimmungen", body=join((
-        origin_line(Reference("bundestag.de, bei jeder Abstimmung verlinkt")) if votes else "",
+        origin_line(Reference("bundestag.de, bei jeder Abstimmung verlinkt", in_words=True)) if votes else "",
         _wahlperiode_groups(entries, _vote_group_count)
         if votes else gap("Keine Abstimmungen", "Keine namentlichen Abstimmungen erfasst."),
     )))

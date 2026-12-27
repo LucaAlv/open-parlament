@@ -343,6 +343,15 @@ class ListTests(unittest.TestCase):
         self.assertEqual(parse(lists.fact_list([("Wahlkreis", "Berlin-Mitte"), ("Sitzungen", 12)])).text(), "Wahlkreis Berlin-Mitte Sitzungen 12")
         self.assertEqual(len(parse(lists.prose(["Eins.", "Zwei."])).all("p")), 2)
 
+    # Value: protects=a row of one fact holds it beside the date, and says it after the title for whoever moves by headings;
+    #   fails_when=a person's Stimme takes a line of its own again, or is read out before the vote it belongs to; why_new=Row.mark; seam=rows
+    def test_a_row_of_one_fact_carries_it_as_a_mark(self) -> None:
+        marked, plain = parse(lists.rows([
+            lists.Row("2026-11-13", "Titel", href("#a"), mark=votes.cast("yes")), lists.Row("2026-11-12", "Titel")])).all("li")
+        self.assertEqual(marked.text(), "13.11.2026 Titel Ja")
+        self.assertEqual((marked.classes, plain.classes), ({"vrow", "marked"}, {"vrow"}))
+        self.assertEqual(marked.one("div", class_="mark").text(), "Ja")
+
     # Value: protects=each list of a page is counted by itself, with the way to it; fails_when=an empty list drops out of the line, or its
     #   number cannot be found by the script; why_new=the Abgeordnete page counted three lists as one; seam=group_counts
     def test_group_counts_name_every_list(self) -> None:

@@ -18,6 +18,8 @@ The pages for members and for sittings have the new design, and a sitting can be
 - **Rows about speeches and agenda items are titled by their subject,** on the pages of members and of sittings. What the item was on for ("Beratung des Antrags der Fraktion der AfD") stands on a line of its own. No title breaks off inside a word any more.
 - **A speech on a member's page links to the speech itself,** where the link led to the top of the sitting's page before. Its excerpt starts after the greeting, which opened 60,713 of 61,785 excerpts.
 - **The list of members counts its three groups one by one,** and each number leads to its group: 630 members, 870 former members, 82 other speakers. The one number it gave before changed with whether a group was open. The buttons for the Fraktionen say how many members each has.
+- **The lists of members and sittings start on the first screen of a desktop.** What the counts rest on now stands below them instead of above the search. The number of Fraktionen is no longer printed.
+- **A member's votes stand one per line, with the ballot card beside the date,** so about 17 fit on a desktop screen instead of 9. The Fraktion stands directly under the name.
 - **A member's page also counts the contributions that are no speeches,** and no longer gives "0 Stimmen" to a guest who could not vote.
 - **Lists on paper say what they were narrowed by.** The filters themselves are not printed. This holds for votes, members and sittings.
 - **The tile "Personen" is gone from the sittings page.** It counted everyone DIP names in a sitting, not those who spoke.

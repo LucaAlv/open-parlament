@@ -18,6 +18,7 @@ from _render_page import Element, parse
 import build_site as build
 import person_registry as registry
 import persist_store as store
+from render import shell
 from render.pages import abgeordnete
 
 STAND = "2026-04-29T08:03:03+00:00"
@@ -692,6 +693,21 @@ class PersonRowTests(MandateFixture, unittest.TestCase):
         self.assertEqual(link.text(), "Windkraft im Wald")
         self.assertEqual(link["href"], "../protocols/plenarprotokoll-21-5.html#speech-3-ID2100500100")
         self.assertEqual(row.one("p", class_="note").text(), "BT-PlPr. 21/5, S. 14405 · Beratung des Antrags der Fraktion der AfD und weitere Punkte")
+
+    # Value: protects=the page says who the person is before it says how old its data is; fails_when=the release and the newest Sitzung
+    #   stand between a name and its Fraktion; why_new=DESIGN.md Page head, changed 2026-12-27; seam=person_page
+    def test_the_fraktion_stands_right_under_the_name(self):
+        head = parse(abgeordnete.person_page(person(), newest=shell.Sitting("21/5", "2025-05-15"))).one("div", class_="page-head")
+        self.assertEqual([" ".join(sorted(child.classes)) or child.tag for child in head.children if isinstance(child, Element)],
+                         ["back", "h1", "person-line", "stand"])
+
+    # Value: protects=a source named in words is set as words, a numbered place in mono; fails_when=a sentence such as "Plenarprotokolle
+    #   des Bundestages, bei jeder Rede genannt" is set in the typewriter face; why_new=DESIGN.md Typography, changed 2026-12-27; seam=person_page
+    def test_sources_named_in_words_are_set_as_words(self):
+        page = parse(abgeordnete.person_page(person(speeches=[speech("21/5", "Wald")], speech_count=1, votes=[vote("21/5", "yes")], wahlperioden=[21])))
+        named = {item.text(): "words" in item.classes for item in page.all("span", class_="ref")}
+        self.assertEqual(named, dict.fromkeys(named, True))
+        self.assertIn("Plenarprotokolle des Bundestages, bei jeder Rede genannt", named)
 
     # Value: protects=the head counts what the page lists: Reden, the other Beiträge, and Stimmen of whoever could cast one;
     #   fails_when=889 Beiträge go unmentioned, or a member of a Landesregierung stands there with "0 Stimmen"; why_new=both; seam=person_page
