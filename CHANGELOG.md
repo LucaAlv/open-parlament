@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.54.0] - 2026-12-27
+
+One more kind of changed file no longer holds up the new sittings. For four sittings the official file gives an end time that differs from the printed Protokoll by one or two minutes, and a reviewed list corrects it. If the Bundestag published such a file again with another end time, the update stopped, and it had already written over the saved report of that sitting. No file has changed in this way so far. No figure moves.
+
+### Fixed
+
+- **A changed end time in a corrected file no longer stops the whole update.** The four sittings are 19/55, 20/178, 21/89 and 21/96. If the site already has a report of the sitting, it keeps the report and goes on with the others. It names the sitting as `source_refused` at the end and exits with code 1. A new sitting with such a file still stops the update, with one error line, and nothing of it is saved.
+- **The error message says what to do next.** Read the PDF again, correct or delete the entry in the list, and fetch the sitting again. Without a new fetch, the saved report would still hold the old end time.
+- **A broken list of end times stops the build at once,** before anything is fetched. An online build used to notice it only when it rebuilt the store.
+
 ## [0.49.53.0] - 2026-12-27
 
 43 people's pages now name 88 speeches they left out. The official file of 34 sittings stops before the end, and DIP, the Bundestag's documentation system, lists the speeches that are missing there. It lists many of them under a second record that it keeps for a person in a government office, and the dataset took that record for another person without a page. Most of these second records now belong to the person who holds the office. Peter Altmaier, who had two pages, has one. No speech, contribution or vote is added or lost.
