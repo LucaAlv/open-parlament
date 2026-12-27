@@ -12,7 +12,7 @@ from datetime import date
 from pathlib import Path
 
 import _site_store_fixture as store_fixture
-import _support  # noqa: F401
+import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 import build_site as build
 import derive
 import facts

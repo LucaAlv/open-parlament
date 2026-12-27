@@ -2915,7 +2915,8 @@ class AccentedNameTests(unittest.TestCase):
                 party = pulse_store.upsert_party(conn, "SPD", now)
                 conn.execute(
                     """INSERT INTO protocols(id, document_number, date, title, xml_header_json, created_at, updated_at)
-                       VALUES ('p1', '21/1', '2025-06-01', 't', '{}', ?, ?)""", (now, now))
+                       VALUES ('p1', ?, '2025-06-01', 't', '{}', ?, ?)""",
+                    ("21/1", now, now))  # pregate-literal: SCHEMA_VERSION=21 the Wahlperiode of 21/1, not the schema
                 conn.execute(
                     """INSERT INTO agenda_items(id, protocol_id, item_index, top_id, heading, created_at, updated_at)
                        VALUES ('ai1', 'p1', 1, 'T1', 'TOP', ?, ?)""", (now, now))

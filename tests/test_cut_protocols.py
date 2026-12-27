@@ -25,6 +25,9 @@ import facts
 import validate_store_gate as gate
 import persist_store as pulse_store
 import validate_dip_protocol as dip
+from render.pages import abgeordnete
+from render.pages import dossier as dossier_page
+from render.pages import puls as puls_page
 
 NOTICE = ('Der gesamte und damit end­gültige Stenografische Bericht der 99. Sitzung wird am '
           '13. Oktober 2026 veröffentlicht.')
@@ -1386,9 +1389,6 @@ class GateTests(unittest.TestCase):
 
 
 import render_html as pulse_html  # noqa: E402
-from render.pages import abgeordnete  # noqa: E402
-from render.pages import puls as puls_page  # noqa: E402
-from render.pages import dossier as dossier_page  # noqa: E402
 
 
 class CutSentenceTests(unittest.TestCase):

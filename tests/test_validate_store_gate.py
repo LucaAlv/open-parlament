@@ -101,7 +101,7 @@ class PersistOnlyRosterTests(unittest.TestCase):
             report_path.parent.mkdir(parents=True, exist_ok=True)
             report_path.write_text(json.dumps(report), encoding="utf-8")
             (output / "data" / facts.CATALOG_FILENAME).write_text(
-                json.dumps({"protocols": [{"id": "x", "dokumentnummer": "21/1", "datum": "2025-03-25"}]}), encoding="utf-8")
+                json.dumps({"protocols": [{"id": "x", "dokumentnummer": "21/1", "datum": "2025-03-25"}]}), encoding="utf-8")  # pregate-literal: SCHEMA_VERSION=21 the Wahlperiode of 21/1, not the schema
             _person_cache(output, {**dip_person("7", "Di Neu"), "wahlperiode": 21})
             with contextlib.redirect_stderr(io.StringIO()):
                 gate.persist_only(output, "2025-05-15")
@@ -126,10 +126,10 @@ class PersistOnlyRosterTests(unittest.TestCase):
     #   answered from the cache or a period form is missed; why_new=CachedRoster is new; seam=none
     def test_the_cached_roster_lists_by_period_and_refuses_other_requests(self) -> None:
         # pregate-literal: SCHEMA_VERSION=20 the 20 is a Wahlperiode, not the store schema
-        roster = gate.CachedRoster([{"id": "1", "wahlperiode": [19, "20"]}, {"id": "2", "wahlperiode": 21}, {"id": "3"}])
+        roster = gate.CachedRoster([{"id": "1", "wahlperiode": [19, "20"]}, {"id": "2", "wahlperiode": 21}, {"id": "3"}])  # pregate-literal: SCHEMA_VERSION=21 the Wahlperiode, not the schema
         # pregate-literal: SCHEMA_VERSION=20 the 20 is a Wahlperiode, not the store schema
         self.assertEqual([r["id"] for r in roster.list_all("/person", {"f.wahlperiode": 20})], ["1"])
-        self.assertEqual([r["id"] for r in roster.list_all("/person", {"f.wahlperiode": 21})], ["2"])
+        self.assertEqual([r["id"] for r in roster.list_all("/person", {"f.wahlperiode": 21})], ["2"])  # pregate-literal: SCHEMA_VERSION=21 the Wahlperiode, not the schema
         with self.assertRaises(ValueError):
             # pregate-literal: SCHEMA_VERSION=20 the 20 is a Wahlperiode, not the store schema
             roster.list_all("/aktivitaet", {"f.wahlperiode": 20})
@@ -242,7 +242,7 @@ class CachedRosterFileTests(unittest.TestCase):
                 path.write_text(text, encoding="utf-8")
                 with self.subTest(text=text), self.assertRaises(gate.CachedRosterError):
                     gate.cached_roster(output)
-            path.write_text(json.dumps({"persons": {"1": {"record": {"id": "1", "wahlperiode": 21}}, "2": "x", "3": {"record": 5}, "4": {}}}), encoding="utf-8")
+            path.write_text(json.dumps({"persons": {"1": {"record": {"id": "1", "wahlperiode": 21}}, "2": "x", "3": {"record": 5}, "4": {}}}), encoding="utf-8")  # pregate-literal: SCHEMA_VERSION=21 the Wahlperiode, not the schema
             self.assertEqual([r["id"] for r in gate.cached_roster(output).records], ["1"])
 
 
@@ -332,7 +332,7 @@ class ReplayVsInputTest(unittest.TestCase):
             site.rebuild_database_from_entries(
                 database, entries, preserve_roster=False,
                 roster_ingest=lambda staged: site.ingest_mdb_roster(
-                    roster_client(dip_person("5", "Bo Voter")), staged, wahlperioden=[21]))
+                    roster_client(dip_person("5", "Bo Voter")), staged, wahlperioden=[21]))  # pregate-literal: SCHEMA_VERSION=21 the 21st Wahlperiode, not the schema
         return database
 
     def snapshot(self, database: Path) -> dict:

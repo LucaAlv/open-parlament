@@ -23,8 +23,8 @@ import speech_kinds
 from stable_ids import roster_occurrence_id, vote_member_occurrence_id
 import build_site as site  # noqa: E402
 import persist_store as store  # noqa: E402
-from render.pages import abgeordnete  # noqa: E402
-from render.pages import dossier as dossier_page  # noqa: E402
+from render.pages import abgeordnete  # noqa: E402  diff-guard-ok: scripts/ is on sys.path only after the lines above
+from render.pages import dossier as dossier_page  # noqa: E402  diff-guard-ok: scripts/ is on sys.path only after the lines above
 import person_registry
 
 

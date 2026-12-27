@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Iterable
 
-import _support  # noqa: F401
+import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 from features import default_selection
 from render.pages import home, sitzungen
 from site_store import AgendaItem, Listed, StoredSitting, newest_first
