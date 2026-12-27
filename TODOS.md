@@ -2565,6 +2565,13 @@ Not covered: people without a Mandat in WP 18 to 21 (93 of the 1,582 rows of `pe
     - **"One person's votes" is not built.** DESIGN.md draws the votes of one person as one row of cards with a key and a table as text. The page lists them with one card and its word each. A row of up to 742 cards needs a decision on how it wraps and how it shows an inverted vote.
     - **The person pages are 29 % larger** (319 MB instead of 247 MB for 1,606 pages; the largest 846 KB instead of 561 KB) and take 9 s to write instead of 4 s. Most of it is the markup of 615,000 rows. `data-component` on the title and the Stimme of every row is 25 to 30 bytes each; a list could carry it once.
     - ~~**An inverted vote reads "Ja" on a person page** without the words "hier: gegen den Antrag" the archive and the dossier add.~~ **Done 2026-12-27** (design pass on the moved pages): a Ja there reads "Ja (hier: gegen den Antrag)", a Nein "Nein (hier: für den Antrag)".
+    - **From the design pass of 2026-12-27.** None is a wrong figure:
+      - **Former members and other speakers are sorted by first name.** `index_page` sorts by the whole name, so "Dr." stands under D. The MdB-Stammdaten have the surname; the store's `persons` does not.
+      - **"Redner" for everyone.** `redner_label` calls a woman "Redner". "Rede im Plenum" or the Sprechrolle alone would need no gender.
+      - **A topic on the Sitzungen page does not link to its Tagesordnungspunkt.** `AgendaItem` carries no index, so the row cannot name the anchor.
+      - **The Fraktion filter is not in the URL,** as the Wahlperiode filter is, so a narrowed list cannot be shared.
+      - **Fragestunde rows repeat.** One person has 717 rows titled "Frage oder Nachfrage in der Fragestunde". One row per sitting with a count would say the same.
+      - **The Sitzungen list is 29 % taller** (223,693 px instead of 173,938 at 1280 px, 401,594 instead of 306,138 at 375 px), because a row now prints whole subjects and what each was on for.
     - ~~**The search and the Fraktion buttons show without script,** with a note that they need it.~~ **Done 2026-12-25** (step 5), with the filter buttons above.
   - **The Analysen link** on the specimen points at `analysen/index.html`, which does not exist yet. Only dev builds show it, and the link audit never sees a dev build.
 - **Deferred from the `/gstack-ship` review of the shared layer (2026-12-18).** None of these is reached by a page today:

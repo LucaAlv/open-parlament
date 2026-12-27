@@ -15,6 +15,10 @@ The pages for members and for sittings have the new design, and a sitting can be
 
 - **The page of a member names the source of each block** and prints dates in the German form. Contributions that are no speeches now stand by Wahlperiode with their date, as speeches and votes did before.
 - **The sittings page has one row per sitting** and names the three agenda items with the most speeches. It says how many sittings DIP lists: 4,678. The 4,696 it gave before included 18 special prints that are no sittings.
+- **Rows about speeches and agenda items are titled by their subject,** on the pages of members and of sittings. What the item was on for ("Beratung des Antrags der Fraktion der AfD") stands on a line of its own. No title breaks off inside a word any more.
+- **A speech on a member's page links to the speech itself,** where the link led to the top of the sitting's page before. Its excerpt starts after the greeting, which opened 60,713 of 61,785 excerpts.
+- **The list of members counts its three groups one by one,** and each number leads to its group: 630 members, 870 former members, 82 other speakers. The one number it gave before changed with whether a group was open. The buttons for the Fraktionen say how many members each has.
+- **A member's page also counts the contributions that are no speeches,** and no longer gives "0 Stimmen" to a guest who could not vote.
 - **Lists on paper say what they were narrowed by.** The filters themselves are not printed. This holds for votes, members and sittings.
 - **The tile "Personen" is gone from the sittings page.** It counted everyone DIP names in a sitting, not those who spoke.
 - **Building the site offline stops when a stored report and the database disagree on the date of a sitting,** or when the list of excluded sittings changed after the database was built. The message names the command that fixes it.
@@ -24,6 +28,9 @@ The pages for members and for sittings have the new design, and a sitting can be
 - **36 sittings have the right number of agenda items.** Sitting 20/11 has 6 (13 before), 19/23 has 9 (14) and 19/22 has 5 (9). The ranking by speeches on the pages of these sittings has one row per item.
 - **The weekly page counts and ranks an interrupted debate once,** so the week of 23 November 2026 has 30 agenda items (32 before). The comparison with the week of 7 December 2026 takes Wednesday to Friday of both weeks, as before: 33 agenda items against 22 (24 before), which is 50.0 % more and no longer 37.5 %. The feed `week-radar.json` counts the same way.
 - **The longest debate of the week of 12 May 2025 has 555,097 characters** (406,744 before), because all its parts count. In May 2024 the bill discussed most has 18 speeches (16). No page shows that figure. The other 1,962 weekly and monthly figures stay the same.
+- **A vote cast on the rejection of a motion says what it meant on a member's page:** "Ja (hier: gegen den Antrag)". This holds for 113 of the 742 roll-call votes, which read as a plain Ja or Nein before.
+- **4,439 speeches under an agenda item without a heading have the item's label as their title** ("Tagesordnungspunkt 7"). They were titled only "Tagesordnungspunkt".
+- **A link to the former members opens their list.** It ended at a closed line before.
 - **A shortened excerpt of a speech ends after a whole word and with "…".** The 61,781 on the pages of members broke off after 240 characters, often inside a word, and nothing showed it.
 
 In ten items in eight sittings, the later parts are still not linked to the bill or policy field of the first part. That concerns 138 speeches. An offline rebuild with `--offline --repersist` brings these changes to an existing store.
