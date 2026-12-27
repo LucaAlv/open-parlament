@@ -1,6 +1,9 @@
 {
   "runner": "python3.13 tests/run_pregate.py {files}",
   "strays": {"allow": [".gstack/pregate.json", "CITATION.cff"]},
+  "allowlist": [
+    {"finding": "env.kv", "paths": ["scripts/build_site.py"], "pattern": "document_sort_key", "reason": "the sort argument key=document_sort_key on a line of its own; a function name, not a credential"}
+  ],
   "dependencies": {
     "scripts/facts.py": ["tests/test_facts.py"],
     "scripts/build_revision.py": ["tests/test_build_revision.py", "tests/test_data_pipeline_cli.py", "tests/test_daten_export.py", "tests/test_publish_release.py"],
