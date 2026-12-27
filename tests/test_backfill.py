@@ -32,6 +32,12 @@ import speech_kinds
 from test_facts import StoreCase, week_specs
 
 STAMP = "2026-09-28T10:00:00Z"
+
+
+def dip_lists(catalog: list[dict]):
+    """DIP's whole list, whatever an earlier run cached: no test asks DIP."""
+    return mock.patch.object(build, "fetch_catalog", side_effect=lambda *_args: (copy.deepcopy(catalog), STAMP))
+
 #: What every --exclude-document-number run must say about why (gate step 4).
 EXCLUSION_FLAGS = ("--exclusion-reason", "source_defect", "--exclusion-detail", "test fixture")
 
@@ -120,6 +126,8 @@ class RetainedScopeTests(unittest.TestCase):
             self.rebuild_options = kwargs
             return real_rebuild(*args, **kwargs)
 
+        # Every run asks for the whole list: the one a run before it cached would be merged with a fresh Wahlperiode.
+        (self.output_dir / "data" / build.facts.CATALOG_FILENAME).unlink(missing_ok=True)
         argv = ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(self.output_dir), *extra]
         with (
             mock.patch.object(sys, "argv", argv),
@@ -457,7 +465,7 @@ class RefusedSourceTests(unittest.TestCase):
                 "--document-number", "21/1", "--document-number", "21/4"]
         with (
             mock.patch.object(sys, "argv", argv),
-            mock.patch.object(build, "fetch_protocols", return_value=copy.deepcopy(self.catalog)),
+            dip_lists(self.catalog),
             mock.patch.object(build.dip, "build_report", side_effect=build_report),
             mock.patch.object(build, "refresh_vorgang_cache", return_value={}),  # never reach DIP from a test
             mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
@@ -697,7 +705,7 @@ class BackfillSelectionTests(unittest.TestCase):
                 *EXCLUSION_FLAGS * ("--exclude-document-number" in extra)]
         with (
             mock.patch.object(sys, "argv", argv),
-            mock.patch.object(build, "fetch_protocols", return_value=catalog),
+            dip_lists(catalog),
             mock.patch.object(build, "refresh_vorgang_cache", return_value={}),  # never reach DIP from a test
             mock.patch.object(build, "build_dossiers_with_progress", return_value=[]) as build_dossiers,
             mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
@@ -871,7 +879,7 @@ class BackfillSelectionTests(unittest.TestCase):
                         *EXCLUSION_FLAGS * ("--exclude-document-number" in extra)]
                 with (
                     mock.patch.object(sys, "argv", argv),
-                    mock.patch.object(build, "fetch_protocols", side_effect=lambda *_a: copy.deepcopy(catalog)),
+                    dip_lists(catalog),
                     mock.patch.object(build, "write_report_and_page", side_effect=fake_write),
                     mock.patch.object(build, "refresh_vorgang_cache"),
                     mock.patch.object(build, "rebuild_database_from_entries") as rebuild,
@@ -940,7 +948,7 @@ class BackfillSelectionTests(unittest.TestCase):
             self.assertEqual([e["document_number"] for e in json.loads(record.read_text(encoding="utf-8"))["exclusions"]],
                              ["21/3"], stderr)
 
-    def run_exclusion_main(self, output_dir: Path, catalog: list[dict], *extra: str, rebuild_effect=None, rendered=None, during_rebuild=None, during_fetch=None):
+    def run_exclusion_main(self, output_dir: Path, catalog: list[dict], *extra: str, rebuild_effect=None, pipeline_effect=None, rendered=None, during_rebuild=None, during_fetch=None):
         """main() with the store rebuild mocked; returns the exit code, stderr and what the
         rebuild saw of the record at the moment it ran (None when the record did not exist).
         ``rendered``, when given, collects what the record held each time render_site ran.
@@ -971,12 +979,12 @@ class BackfillSelectionTests(unittest.TestCase):
                 *EXCLUSION_FLAGS * ("--exclude-document-number" in extra)]
         with (
             mock.patch.object(sys, "argv", argv),
-            mock.patch.object(build, "fetch_protocols", side_effect=lambda *_a: copy.deepcopy(catalog)),
+            dip_lists(catalog),
             mock.patch.object(build, "write_report_and_page", side_effect=lambda protocol, **_kw: {
                 "report": report_for(int(protocol["dokumentnummer"].split("/")[1]), acquisition=COMPLETE_VOTES)}),
             mock.patch.object(build, "refresh_vorgang_cache", side_effect=fetch),
             mock.patch.object(build, "rebuild_database_from_entries", side_effect=rebuild) as rebuild_mock,
-            mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
+            mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None), side_effect=pipeline_effect),
             mock.patch.object(build, "render_site", side_effect=render),
             mock.patch.object(build, "collect_abgeordnete", return_value=([], {})),
             mock.patch.object(build.facts, "open_readonly"),
@@ -1038,6 +1046,20 @@ class BackfillSelectionTests(unittest.TestCase):
             self.assertEqual(seen, [before])  # still listed while the rebuild ran
             self.assertEqual(rendered, [{"exclusions": []}])  # gone when the site rendered
             self.assertEqual(json.loads(record.read_text(encoding="utf-8")), {"exclusions": []})
+
+    # Value: protects=DIP's cached list changes with the store and only then: a later offline run judges by the list the store
+    #   was built with; fails_when=the file waits for render_site, so a failed export leaves it older than the store and a
+    #   repersist puts the old list back; why_new=Codex review of 7b809e51; seam=main (argv), rebuild mocked
+    def test_the_cached_list_is_written_with_the_store(self) -> None:
+        for step, effects, listed in (("export", {"pipeline_effect": build.PIPELINE_ERRORS[0]("disk full")}, ["21/2", "21/1"]),
+                                      ("rebuild", {"rebuild_effect": build.DatabaseRebuildError("roster outage")}, None)):
+            with self.subTest(step), tempfile.TemporaryDirectory() as tmp:
+                output_dir, catalog = self.exclusion_site(tmp)
+                code, stderr, _, _ = self.run_exclusion_main(output_dir, catalog, **effects)
+                self.assertEqual(code, 1, stderr)
+                path = output_dir / "data" / build.facts.CATALOG_FILENAME
+                held = [p["dokumentnummer"] for p in json.loads(path.read_text(encoding="utf-8"))["protocols"]] if path.exists() else None
+                self.assertEqual(held, listed)
 
     # Value: protects=an edit of the exclusion record saved while a run fetches or rebuilds is kept, beside what the run itself
     # changed, and the run says that the store lacks it; fails_when=the run writes over the edit the record it planned, takes

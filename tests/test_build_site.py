@@ -949,7 +949,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
             _site_store_fixture.build_site_store(
                 output_dir, _site_store_fixture.persistable(entries), catalog=_site_store_fixture.dip_list(kwargs["protocols"]))
             # Every listed Sitzung has its Dossier: the pages carry no coverage note.
-            build_site.render_site(**kwargs, today=date(2026, 9, 15), authoritative_catalog=True)
+            build_site.render_site(**kwargs, today=date(2026, 9, 15))
             return (output_dir / "puls.html").read_text(encoding="utf-8")
 
     def test_render_site_puts_newest_sitting_first(self) -> None:
@@ -1173,7 +1173,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
                     self.assertTrue(target.exists(), msg=href)
                     self.assertIn(f'id="{anchor}"', target.read_text(encoding="utf-8"), msg=href)
 
-    def test_render_site_writes_catalog_newest_first(self) -> None:
+    def test_the_catalog_is_written_newest_first(self) -> None:
         # The DIP API orders by aktualisiert, so a corrected old protocol can arrive
         # ahead of the newest sitting; the cached catalog must still be date-ordered.
         protocols = [
@@ -1184,26 +1184,17 @@ class CurrentPulseOrderTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = self._output_dir(tmp)
-            build_site.render_site(
-                output_dir=output_dir,
-                database_path=output_dir / "data" / "open-parlament.sqlite",
-                protocols=protocols,
-                entries=[],
-                abg_mps=[],
-                mp_lookup={},
-                today=date(2026, 9, 15),
-                authoritative_catalog=True,
-            )
+            build_site.write_sitting_catalog(output_dir, protocols, full_fetched_at=None, fetched_at="2026-09-15T06:00:00Z")
 
             catalog = json.loads(
                 (output_dir / "data" / "plenarprotokoll-catalog.json").read_text(encoding="utf-8")
             )
 
         self.assertTrue(catalog["authoritative"])
-        self.assertTrue(catalog["fetched_at"].endswith("Z"))
+        self.assertEqual(catalog["fetched_at"], "2026-09-15T06:00:00Z")
         self.assertEqual([item["dokumentnummer"] for item in catalog["protocols"]], ["21/84", "21/9", "20/100"])
 
-    def test_render_site_never_writes_a_catalog_it_was_not_handed_whole(self) -> None:
+    def test_render_site_never_writes_the_catalog(self) -> None:
         # An offline render holds the cached catalog plus dossier-derived
         # protocols. Rewriting the file from that would make a partial list
         # look authoritative, so only a build that fetched the catalog writes it.
@@ -4427,7 +4418,9 @@ class BuildClockAndWeekTests(unittest.TestCase):
             self.assertEqual(fetch.call_args.args[1:], (0, [], None))
             self.assertEqual([p["dokumentnummer"] for p in build_dossiers.call_args.args[0]], ["21/84"])
             self.assertEqual(len(render_site.call_args.kwargs["protocols"]), 3)
-            self.assertTrue(render_site.call_args.kwargs["authoritative_catalog"])
+            written = json.loads((output_dir / "data" / "plenarprotokoll-catalog.json").read_text(encoding="utf-8"))
+            self.assertTrue(written["authoritative"])
+            self.assertEqual([p["dokumentnummer"] for p in written["protocols"]], ["21/84", "21/83", "21/70"])
             catalog_arg = pipeline.call_args.kwargs["catalog"]
             self.assertTrue(catalog_arg.authoritative)
             self.assertEqual(
@@ -4483,7 +4476,8 @@ class BuildClockAndWeekTests(unittest.TestCase):
                 ("authoritative", {"authoritative": True, "fetched_at": "2026-09-28T10:00:00Z", "protocols": cached}),
                 ("older list-shaped cache", cached),
             ):
-                path.write_text(json.dumps(payload), encoding="utf-8")
+                text = json.dumps(payload)
+                path.write_text(text, encoding="utf-8")
                 with (
                     mock.patch.object(build_site, "parse_args", return_value=args),
                     mock.patch.object(build_site, "load_cached_protocols", return_value=cached),
@@ -4497,7 +4491,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
                     self.assertEqual(build_site.main(), 0)
                 outcomes.append((label, pipeline.call_args.kwargs["catalog"]))
                 # An offline render never rewrites the catalog it read.
-                self.assertFalse(render_site.call_args.kwargs.get("authoritative_catalog", False))
+                self.assertEqual(path.read_text(encoding="utf-8"), text)
         self.assertTrue(outcomes[0][1].authoritative)
         self.assertEqual([s["document_number"] for s in outcomes[0][1].sittings], ["21/84"])
         self.assertIsNone(outcomes[1][1])
@@ -4771,6 +4765,25 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
             self.assertFalse((output_dir / "puls.html").exists())
             self.assertEqual(list((output_dir / "protocols").iterdir()), [])
 
+    # Value: protects=a cached report whose date is no longer the store's stops the offline render before any page is written:
+    #   index.html takes its week from the store, puls.html from the reports; fails_when=only the ids are compared, so the
+    #   pages name two dates, or --week ends in a traceback; why_new=Codex review of 7b809e51; seam=main (argv)
+    def test_offline_render_refuses_a_report_dated_otherwise_than_the_store(self) -> None:
+        for extra in ((), ("--week", "2026-28")):
+            with self.subTest(extra), tempfile.TemporaryDirectory() as tmp:
+                output_dir = self._seed(tmp)
+                path = output_dir / "data" / "plenarprotokoll-20-999.json"
+                report = json.loads(path.read_text(encoding="utf-8"))
+                report["protocol"]["datum"] = "2026-07-07"
+                path.write_text(json.dumps(report), encoding="utf-8")
+                code, stderr = self._build(output_dir, *extra)
+                self.assertEqual(code, 1, stderr)
+                self.assertIn("1 sitting(s) have another date in the store than in their cached report (20/999). Fix: run --offline --repersist", stderr)
+                self.assertFalse((output_dir / "puls.html").exists())
+                self.assertEqual(list((output_dir / "protocols").iterdir()), [])
+                code, stderr = self._build(output_dir, "--repersist", *extra)
+                self.assertEqual(code, 0, stderr)
+
     # Value: protects=R2 (A4): a sitting the exclusion record lists (edited by hand) is still in the store; the offline render names that case and the repersist that drops it, not a restore; fails_when=the check reports the excluded sitting as a missing report and sends the operator to restore a file that is there; why_new=the record is written only after the staged rebuild, so only a hand edit reaches this state; seam=none
     def test_offline_render_names_a_recorded_exclusion_the_store_still_holds(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -4879,8 +4892,8 @@ class StoreCoverageGapTests(unittest.TestCase):
     @staticmethod
     def _store(rows: list[tuple[str, str]]) -> sqlite3.Connection:
         conn = sqlite3.connect(":memory:")
-        conn.execute("CREATE TABLE protocols (id TEXT PRIMARY KEY, document_number TEXT)")
-        conn.executemany("INSERT INTO protocols VALUES (?, ?)", rows)
+        conn.execute("CREATE TABLE protocols (id TEXT PRIMARY KEY, document_number TEXT, date TEXT)")
+        conn.executemany("INSERT INTO protocols (id, document_number) VALUES (?, ?)", rows)
         return conn
 
     @staticmethod

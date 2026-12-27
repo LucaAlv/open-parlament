@@ -434,6 +434,20 @@ def catalog_payload(
             "protocols": protocols}
 
 
+def write_sitting_catalog(
+    output_dir: Path, protocols: list[dict[str, Any]], *, full_fetched_at: str | None, fetched_at: str | None
+) -> None:
+    """Cache DIP's whole list, newest Sitzung first. load_cached_protocols() reads
+    it back for an --offline render, and completeness is judged against it. Only a
+    build that fetched the whole list calls this, right after its store is swapped
+    in: the store holds the same list, and an older file would come back with the
+    next --offline --repersist. An offline render holds the cache plus protocols
+    taken from Dossiers, which would make a partial list look authoritative."""
+    payload = catalog_payload(
+        sorted(protocols, key=protocol_sort_key, reverse=True), full_fetched_at=full_fetched_at, fetched_at=fetched_at)
+    dip.write_text_atomic(output_dir / "data" / facts.CATALOG_FILENAME, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+
+
 def fetch_catalog(
     client: dip.ApiClient, output_dir: Path, *, now: datetime | None = None
 ) -> tuple[list[dict[str, Any]], str]:
@@ -889,11 +903,15 @@ def recorded_exclusions(output_dir: Path) -> set[str]:
     return {normalized_document_number(entry.get("document_number")) for entry in load_coverage_exclusions(output_dir)}
 
 
-def without_recorded_exclusions(output_dir: Path, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def without_recorded_exclusions(
+    output_dir: Path, entries: list[dict[str, Any]], record: Collection[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
     """The cached entries minus the sittings the exclusion record lists (D2). An
     offline run passes no list, and a report cached before its sitting was
-    listed is still on disk; the record keeps it out of the store."""
-    recorded = recorded_exclusions(output_dir)
+    listed is still on disk; the record keeps it out of the store. A caller that
+    also stores the record passes what it read as ``record``."""
+    recorded = {normalized_document_number(entry["document_number"])
+                for entry in (load_coverage_exclusions(output_dir) if record is None else record)}
     return [
         entry for entry in entries
         if normalized_document_number((entry["report"].get("protocol") or {}).get("dokumentnummer")) not in recorded
@@ -922,16 +940,24 @@ def store_coverage_gap(
 ) -> str | None:
     """None when ``entries`` (the cached reports minus the ``excluded`` document
     numbers, the recorded exclusions) and the store's ``protocols`` name the same
-    sittings; otherwise the refusal, naming up to ``limit`` sittings per case and
+    sittings with the same dates (index.html takes its week from the store, puls.html
+    from the reports); otherwise the refusal, naming up to ``limit`` sittings per case and
     the repair. A stored sitting that is excluded is its own case: the record was
     edited by hand (an online run writes it only after its rebuild), and a
     repersist drops the sitting."""
     reported: dict[str, str] = {}
+    dates: dict[str, str | None] = {}
     for entry in entries:
         protocol = entry["report"].get("protocol") or {}
         protocol_id = pulse_store.clean(protocol.get("id")) or ""
         reported[protocol_id] = normalized_document_number(protocol.get("dokumentnummer")) or protocol_id
-    stored = {protocol_id: document_number for protocol_id, document_number in store.execute("SELECT id, document_number FROM protocols")}
+        dates[protocol_id] = pulse_store.clean(protocol.get("datum"))
+    stored: dict[str, str] = {}
+    redated = []
+    for protocol_id, document_number, day in store.execute("SELECT id, document_number, date FROM protocols"):
+        stored[protocol_id] = document_number
+        if protocol_id in dates and dates[protocol_id] != day:
+            redated.append(document_number)
 
     def named(labels: list[str]) -> str:
         shown = ", ".join(sorted(labels)[:limit])
@@ -942,8 +968,6 @@ def store_coverage_gap(
     extra = [stored[key] for key in stored.keys() - reported.keys()]
     still_stored = [number for number in extra if normalized_document_number(number) in excluded_numbers]
     not_reported = [number for number in extra if normalized_document_number(number) not in excluded_numbers]
-    if not not_stored and not extra:
-        return None
     parts = []
     if not_stored:
         parts.append(
@@ -963,7 +987,13 @@ def store_coverage_gap(
             f"{len(still_stored)} sitting(s) recorded as excluded are still in the store ({named(still_stored)}). "
             "Fix: run --offline --repersist, which drops them from the store."
         )
-    return "the store and the cached reports cover different sittings. " + " ".join(parts)
+    covered = "the store and the cached reports cover different sittings. " if parts else ""
+    if redated:
+        parts.append(
+            f"{len(redated)} sitting(s) have another date in the store than in their cached report ({named(redated)}). "
+            "Fix: run --offline --repersist to rebuild the store from the cached reports."
+        )
+    return covered + " ".join(parts) if parts else None
 
 
 def exclusion_rows(entries: Collection[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -3437,7 +3467,10 @@ def repersist_cached_reports(
     process replaced it since ``stamp``. A caller that has read something for this
     replay already (``protocols``, ``vorgang_cache``) passes the stamp it took before."""
     stamp = stamp or StoreStamp(database_path, output_dir)
-    cached = without_recorded_exclusions(output_dir, load_existing_detail_entries(output_dir, protocols, strict=True))
+    # Read once: an edit saved while the XML is re-read must not reach the store
+    # beside the report it excludes. The next repersist takes it in.
+    exclusions = load_coverage_exclusions(output_dir)
+    cached = without_recorded_exclusions(output_dir, load_existing_detail_entries(output_dir, protocols, strict=True), exclusions)
     reparse_cached_xml(output_dir, cached)
     require_parsed_reports(cached)
     entries = merge_detail_entries(protocols, cached, [])
@@ -3445,7 +3478,7 @@ def repersist_cached_reports(
     rebuilt = rebuild_database_from_entries(
         database_path, entries, preserve_roster=preserve_roster, keep_if_unchanged=True,
         catalog=facts.load_sitting_catalog(output_dir / "data" / facts.CATALOG_FILENAME),
-        today=today, upgrade=True, vorgang_cache=vorgang_cache, exclusions=load_coverage_exclusions(output_dir),
+        today=today, upgrade=True, vorgang_cache=vorgang_cache, exclusions=exclusions,
         roster_ingest=roster_ingest, without_stammdaten=without_stammdaten,
         dip_bulk_dir=output_dir / "data" / dip_cache.BULK_DIRNAME, stamp=stamp,
     )
@@ -10810,9 +10843,6 @@ def render_site(
     data_base_url: str | None = None,
     data_export_error: str | None = None,
     bill_slugs: set[str] | None = None,
-    authoritative_catalog: bool = False,
-    catalog_full_fetched_at: str | None = None,
-    catalog_fetched_at: str | None = None,
     vorgang_cache: dict[str, Any] | None = None,
     operator: dict[str, str] | None = None,
 ) -> Path:
@@ -10870,23 +10900,6 @@ def render_site(
         stand_display, _ = format_datenstand_timestamp(manifest["generated_at"])
         data_stand = f"Stand {stand_display} · {pulse_html.format_int(manifest['protocols']['count'])} Protokolle"
 
-    # The raw catalog as JSON. It is also what load_cached_protocols() reads back
-    # for an --offline render, and what completeness is judged against. Only a
-    # build that fetched the whole DIP catalog may write it: an offline render
-    # holds the cache plus dossier-derived protocols, and rewriting the file
-    # from that would turn a partial list into an "authoritative" one.
-    catalog_path = output_dir / "data" / facts.CATALOG_FILENAME
-    if authoritative_catalog:
-        dip.write_text_atomic(
-            catalog_path,
-            json.dumps(
-                catalog_payload(
-                    protocols, full_fetched_at=catalog_full_fetched_at, fetched_at=catalog_fetched_at),
-                ensure_ascii=False,
-                indent=2,
-            )
-            + "\n",
-        )
     rows = read_sitting_rows(database_path, today)
     components = {
         component.feature.id: component
@@ -12972,6 +12985,7 @@ def _build() -> int:
                 edited_meanwhile = write_coverage_exclusions(output_dir, planned_exclusions, recorded=recorded)
                 if edited_meanwhile:
                     print(f"warning: {edited_meanwhile} This run's pages show the record without the edit.", file=sys.stderr)
+                write_sitting_catalog(output_dir, protocols, full_fetched_at=catalog_full_fetched_at, fetched_at=catalog_fetched_at)
                 # Read only: the published store is written by a staged rebuild alone.
                 store = open_checked_store(database_path)
                 try:
@@ -13066,9 +13080,6 @@ def _build() -> int:
         data_base_url=data_base_url,
         data_export_error=data_export_error,
         bill_slugs=bill_slugs,
-        authoritative_catalog=True,
-        catalog_full_fetched_at=catalog_full_fetched_at,
-        catalog_fetched_at=catalog_fetched_at,
         vorgang_cache=vorgang_cache,
         operator=operator,
     )

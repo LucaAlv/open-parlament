@@ -628,6 +628,23 @@ class RepersistTests(unittest.TestCase):
             self.repersist()
         self.assertEqual(before, sha(self.database))
 
+    # Value: protects=an exclusion saved while a repersist re-reads the cached XML waits for the next one: the store never holds
+    #   a sitting beside its own exclusion; fails_when=the record is read again for the rebuild after the reports were chosen;
+    #   why_new=Codex review of 7b809e51; seam=repersist_cached_reports on a real store
+    def test_an_exclusion_saved_during_a_repersist_waits_for_the_next_one(self) -> None:
+        record = {"exclusions": [{"document_number": "21/84", "date": "2025-01-01", "reason": "source_defect", "reason_detail": "test fixture"}]}
+        reparse = build.reparse_cached_xml
+
+        def edited_meanwhile(*args, **kwargs):
+            (self.output_dir / "data" / build.COVERAGE_EXCLUSIONS_FILENAME).write_text(json.dumps(record), encoding="utf-8")
+            return reparse(*args, **kwargs)
+
+        with mock.patch.object(build, "reparse_cached_xml", side_effect=edited_meanwhile):
+            self.repersist()
+        self.assertEqual((self.count("protocols"), self.count("coverage_exclusions")), (2, 0))
+        self.repersist()
+        self.assertEqual((self.count("protocols"), self.count("coverage_exclusions")), (1, 1))
+
     def test_the_roster_rows_are_preserved(self) -> None:
         conn = pulse_store.connect(self.database)
         try:
