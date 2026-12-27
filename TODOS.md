@@ -15,7 +15,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
    - "Reden whose Inhaltsverzeichnis entry prints no page": the known wrong places and the DIP links of the moved Tagesordnungspunkte.
    - "Single Reden that stand under another Tagesordnungspunkt than the Inhaltsverzeichnis names".
    - "Stable agenda ids, position links, filled metadata: what the build of 2026-12-23 leaves open", items 5, 6 and 12.
-2. **Refresh the reference store.** Needs the DIP key and the owner's go:
+2. **Refresh the reference store.** Needs the DIP key. No go from the owner is needed each time (user, 2026-12-27: "it doesn't need my go everytime"); make a copy of the store first:
    - "Repair the 37 low Drucksache numbers in the reference store's Vorgang cache".
    - "Fetch nine sittings again, whose new headings match DIP positions".
    - An online update. DIP's list was last fetched on 2026-12-17, when 21/117 to 21/119 had no XML yet; `--publish` refuses while DIP lists a sitting with XML that the export lacks.
@@ -56,6 +56,8 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
 3. "Präsenz". ("Muster": the recipes are done, 2026-12-23; a page of its own is P4.)
 
 **Later:** AI summaries and the LLM-content items, "Rebuild Fakt der Woche", the XLSX roll-call source, Puls and copy fixes. WP 1–17 come after v1, because the DIP catalog has no structured XML for them.
+
+**Long-term goals:** [docs/long-term-goals.md](docs/long-term-goals.md) says where the roadmap leads over ten years, with a first step for each goal. It does not change the order above.
 
 ## v1 scope items (2026-11-06)
 
@@ -704,7 +706,7 @@ From the N8 review of the 82 restored sittings ([n8-review.md](docs/plans/t4-acq
 **Context:** Raised 2026-11-13 after the fresh store build. The XML precedent: `data/xml/`, README §"Re-persist the cached reports". Related: "Persist or prove the vote outcome and Abweichler count", "Check that vote links are right", "Settle the roll-call source for redistribution".
 
 **Effort:** unknown until the checks are done; roughly one PR for the vote pages and a smaller one for the DIP records [estimated]
-**Priority:** P3. The owner decided on 2026-11-23 that this waits until after the first data release.
+**Priority:** P3. It can be taken up at any time. The decision of 2026-11-23 to wait until after the first data release is withdrawn (user, 2026-12-27: "I see no reason to … delay this until after the release"); the release does not wait for it either.
 **Depends on:** the checks above; the redistribution answer for anything published
 
 ### Shared Redner-IDs: what the fix leaves open
@@ -1214,7 +1216,7 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 
 **Effort:** S
 **Priority:** P1
-**Depends on:** None. The PR is merged (v0.49.47.0); the reference store of 2026-12-25 still has the old answers (18/7 with 49 Vorgänge, 18/180 with 72, 19/30398 missing). The owner's go, since it changes that store
+**Depends on:** None. The PR is merged (v0.49.47.0); the reference store of 2026-12-25 still has the old answers (18/7 with 49 Vorgänge, 18/180 with 72, 19/30398 missing). It changes that store, so make a copy first; no go from the owner is needed (user, 2026-12-27)
 
 ### The result of vote 746 is not judged again after its Drucksache number is corrected
 
@@ -1963,7 +1965,7 @@ One match is loose: 19/19 TOP 2 ("Eidesleistung der Bundeskanzlerin") would also
 
 **Effort:** S
 **Priority:** P1
-**Depends on:** The DIP key and the owner's go, since it changes the reference store. Do it with the cache repair in "Repair the 37 low Drucksache numbers in the reference store's Vorgang cache"
+**Depends on:** The DIP key. It changes the reference store, so make a copy first; no go from the owner is needed (user, 2026-12-27). Do it with the cache repair in "Repair the 37 low Drucksache numbers in the reference store's Vorgang cache"
 
 ### Join the openers that filled TOP headings leave out
 
@@ -2775,7 +2777,7 @@ Not covered: people without a Mandat in WP 18 to 21 (93 of the 1,582 rows of `pe
 - ~~(d) The README told a deployer to `rsync` the whole output, `data/` included.~~ Rewritten with (c).
 
 **Before going online:**
-- **Order (owner, 2026-12-22): the first upload waits until the restyle of Stage 2 item 1 is finished.** Not decided: whether it also waits for "Reader test before launch".
+- **Order (user, 2026-12-22: "I want to finish the restyle first."): the first upload waits until the restyle of Stage 2 item 1 is finished.** Not decided: whether it also waits for "Reader test before launch".
 - ~~Check on the real account what only the manual said.~~ **Done 2026-12-20 to 22:** the web folder's parent belongs to the user; rotated logs are named like `access-2026-12-21T00-00-00.000-time.log`; addresses are shortened, IPv4 and IPv6; `python3` has time zone data. The log had no `request.headers`, so `read_caddy_line` now reads the top-level `user_agent`; it read three days of real log without a problem, in a trial that stored nothing. **Left:** that a log is gone after seven days (look from 2026-12-28), and creating and renaming folders beside `html` by the upload itself.
 - ~~Ask Uberspace whether it keeps logs of its own and where the data centre is.~~ **Answered 2026-12-21:** yes, for debugging, with full IP addresses, for seven days; it is in the operator file. Uberspace names the data centres of rh-tec Business GmbH and uvensys GmbH; the network is registered in Germany.
 - ~~Bring the processing record up to date, T6 and "Eigene Website".~~ **Done 2026-12-22.** **Left for the day of the upload:** T2 and T6 still say that the pages are not published.
@@ -2861,6 +2863,9 @@ Not covered: people without a Mandat in WP 18 to 21 (93 of the 1,582 rows of `pe
   - if another process takes the lock between an online build's rebuild and its next step, the store no longer holds a sitting of `--exclude-document-number`, but `coverage-exclusions.json` does not name it yet. The build exits 1 with "Another writer holds"; that a re-run with the same flags repairs it was not tried;
   - a maintenance page that dserver sends with status 200 is refused as `source_refused`, so the owner is told at once that only a change of the parser, a list or the file helps, although the next fetch would do;
   - `build_site.py --fetch-xml` saves its XML without the writer lock, and so do the request caches of `scripts/dip_cache.py`; an older request cache costs requests, not a value;
+  - a build that stops with `StoreReplacedError` still saves its older request caches into the newer site (confirmed 2026-12-27 with an exchange during a sitting's fetch). `write_report_and_page` saves `dip-person-cache.json` and `dip-vorgang-drucksachen-cache.json` in a `finally` before `stamp.locked()` checks the stamp, and `_build` saves `abgeordnetenwatch-cache.json` in a `finally` after the error. What the newer site had fetched since is asked again: requests, not a value. `refresh_vorgang_cache` already checks the stamp at each save; these three could do the same;
+  - an acting entry (`drop` or `flag`) of `scripts/reviewed_vote_links.json` that no longer fits its sitting still ends a whole online build, with a traceback (confirmed 2026-12-27 with a republished file whose TOP heading changed). `build_dossiers_with_progress` does not list `ReviewedVoteLinksError` as a refusal, and where the misfit shows only after the fetch, `write_report_and_page` has already overwritten the cached XML. The corrected end times had the same defect until 2026-12-27. One shipped entry acts (19/154, vote 666), and its current file fits. Item 42 of "Check that vote links are right" names the traceback;
+  - after a refused end time (`scripts/reviewed_end_times.json`) the kept report still holds the old file. If the owner deletes the entry and the next build does not get the sitting, the store takes the old, uncorrected end without an error (19/55: 01:30 where the PDF prints 01:28). If they correct the entry to the new file instead, the rebuild refuses the kept report and stops with `ERROR [rebuild]`, so the new sittings stay out until the sitting is fetched. The refusal's message says to fetch it again with `--document-number`; nothing enforces it. No current file triggers either;
   - `build_dossiers_with_progress` takes any valid JSON file as the report the site already holds (`load_existing_report`), while `load_existing_detail_entries` skips one of the wrong shape with a warning. If the store does not hold such a sitting and its new file is refused, the run goes on without it (exit 1, named `source_refused`) instead of stopping. It needs a damaged report file;
   - with `--database-path` outside the output directory, a build and an update of that directory hold two different locks, so an exchange between the check and the write of a report or cache is seen only at the next check. The daily update uses no such path;
   - docs that say it in short form, without the exception for an online build that has a cached report (ADR 0005 has the full rule): ADR 0004, ADR 0007, `docs/source-errors.md` and `docs/legal/clinic-2026-11/04-takedown-verfahren.md` on a reviewed entry that does not fit its sitting. `docs/designs/fixed-public-experience.md` names three fatal failure codes, but an online build also exits 1 for `source_unavailable` (older than this change) and `source_refused`;
@@ -4038,10 +4043,11 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- A republished file whose corrected end time (`scripts/reviewed_end_times.json`) no longer fits stopped the whole online build after overwriting the cached report: v0.49.54.0, 2026-12-27. The sitting now keeps its report and is named `source_refused`; what stays open is under "from the review of the refused sittings and the store check (2026-12-23)".
 - "Government-office DIP records: a second person without a page": 200 of the 214 DIP records join the person DIP's activities name, by a rule and six reviewed entries; 14 have no speaker record to join, v0.49.53.0, 2026-12-27 (`docs/plans/person-matching/report.md`, part (b)).
 - "Read headings printed in another section", the three wrong pages of 18/121, and the positions under an item they do not overlap (item 6 of "Stable agenda ids, position links, filled metadata"): v0.49.52.0, 2026-12-26, [PR 352](https://github.com/LucaAlv/open-parlament/pull/352). Thirteen items got a heading or their opening line, 18/89 among them; items without a heading 435 → 430. 23 positions moved and three double links went; item–position links 13,049 → 13,050, item–Drucksache links 74,846 → 74,877, laws without an item 898 → 895. What is left stands in the entries.
 - "Placeholder Redner ids put one speaker on two Personenseiten": the 21 government members, Bundesrat members and guests with two or three Redner-IDs, Wanka, Maas, Schwesig and Ramelow among them, and the split of `999990109`, v0.49.51.0, 2026-12-26 (`docs/plans/person-matching/report.md`, part (c)). Altmaier's one Rede without an id joined him in v0.49.53.0 through DIP's activities (part (b)).
-- "Owner decisions of 2026-11-23" (seven decisions for the first release): built by 2026-11-30, but for what is named at the end. Kurzinterventionen, Erwiderungen, Erklärungen and Reden zu Protokoll are Beiträge (v0.46.49.0), paragraph breaks and WP 18 block quotes are kept (v0.46.50.0), the `facts` tables left the export (v0.46.60.0). The clinic packet was never sent (ADR 0003, amendment 2026-12-14). Still open in entries of their own: "Keep the raw vote pages and DIP sitting records" (after the release), item 7 of "E4 /gstack-review: deferred findings", and a sentence in `LICENSE-DATA.md` ("Surface cuts").
+- "Owner decisions of 2026-11-23" (seven decisions for the first release): built by 2026-11-30, but for what is named at the end. Kurzinterventionen, Erwiderungen, Erklärungen and Reden zu Protokoll are Beiträge (v0.46.49.0), paragraph breaks and WP 18 block quotes are kept (v0.46.50.0), the `facts` tables left the export (v0.46.60.0). The clinic packet was never sent (ADR 0003, amendment 2026-12-14). Still open in entries of their own: "Keep the raw vote pages and DIP sitting records" (no longer held until after the release), item 7 of "E4 /gstack-review: deferred findings", and a sentence in `LICENSE-DATA.md` ("Surface cuts").
 - "protocol_text: what the /ship review of 2026-12-09 leaves open": both items, 2026-12-09.
 - "The review checklist points to a red-team prompt gstack no longer has": 2026-12-26. The red team is gone; a large diff gets `code-review` and a Codex pass (`docs/agents/review-checklist.md`, "Independent review").
 - "Store gate checks 8 and 10: edges the gate-leftovers review left": all nine items, 2026-12-08 and 2026-12-09.

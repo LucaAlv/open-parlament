@@ -106,12 +106,13 @@ class DossierProgressTests(unittest.TestCase):
         self.assertIn("Completed 1/2 dossier(s)", stderr.getvalue())
 
 
-    # Value: protects=one refused file of a sitting the site already holds does not keep the other sittings out, whichever way the build refuses it; fails_when=any of the three refusals ends the loop, or the sitting goes unnamed; why_new=a refused old sitting stopped every daily update (TODOS "Scheduled data-release workflow"); seam=build_dossiers_with_progress; no_claim=that the cached report stays (test_backfill)
+    # Value: protects=one refused file of a sitting the site already holds does not keep the other sittings out, whichever way the build refuses it; fails_when=any of the four refusals ends the loop, or the sitting goes unnamed; why_new=a refused old sitting stopped every daily update (TODOS "Scheduled data-release workflow"); seam=build_dossiers_with_progress; no_claim=that the cached report stays (test_backfill)
     def test_a_refused_file_of_a_cached_sitting_is_left_out(self) -> None:
         for refusal in (
             build_site.dip.DipError("21/87: protocol source rejected: why", source_rejected=True),
             build_site.derive.SprechrolleError("ERROR [sprechrolle]: why"),
             build_site.reviewed_units.ReviewedUnitsError("why"),
+            build_site.reviewed_end_times.ReviewedEndTimesError("why"),
         ):
             with self.subTest(type(refusal).__name__):
                 protocols = [{"id": "5805", "dokumentnummer": "21/87"}, {"id": "5806", "dokumentnummer": "21/88"}]
