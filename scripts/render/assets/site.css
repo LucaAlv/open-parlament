@@ -509,6 +509,8 @@ summary { padding-block: 10px; min-height: var(--target); cursor: pointer; }
 .fold[open] > summary::before { clip-path: polygon(0 15%, 100% 15%, 50% 100%); }
 /* Several hundred rows: the line that says which group this is, and closes it, stays in view. */
 .fold[open]:has(> .rows) > summary { position: sticky; top: 0; z-index: 1; background: var(--ground); }
+/* The browser does not know of that line: without this a focused link can stand behind it. Two lines high on a phone. */
+.fold > .rows a { scroll-margin-top: calc(2 * var(--target)); }
 .fold.quiet > summary > :is(h2, h3), .fold.quiet > .prose { font: var(--t-note); letter-spacing: var(--ls-note); }
 .fold.quiet > :last-child { margin-bottom: var(--s4); }
 .fold > .rows > .vrow:first-child { border-top: 0; }

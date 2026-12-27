@@ -38,7 +38,7 @@ _EXCLUDED = Template("reason detail", '<p>{reason}</p><p class="note">{detail}</
 
 LEAD = (
     "Jede Sitzung mit einem Dossier, nach Wahlperiode, neueste zuerst. Ein Dossier zeigt Tagesordnung, Reden, "
-    "Drucksachen und namentliche Abstimmungen einer Sitzung. Unter jeder Sitzung stehen hier die drei "
+    "Drucksachen und namentliche Abstimmungen einer Sitzung. Unter jeder Sitzung stehen hier bis zu drei "
     "Tagesordnungspunkte mit den meisten Reden."
 )
 DATA_NOTE = "Maßgeblich ist das Plenarprotokoll des Bundestages; Daten des DIP ergänzen jede Sitzung."

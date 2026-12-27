@@ -1,4 +1,4 @@
-// Value: protects=a Personenseite on a phone, a desktop and on paper, light and dark: the shared stylesheet alone, no sideways scroll, titles cut after four lines, one group open per list on screen and every row on paper, the figures lead to their sections, the line of an open group stays in view and closing it there keeps the place, each Stimme in its own colour with its word, and 44px targets; fails_when=a rule of the person pages in site.css is lost, a long name or title widens the page, or a printed page loses the closed groups; why_new=no browser check covered these pages; seam=none; no_claim=browser engines other than Chrome/Chromium, or the wording
+// Value: protects=a Personenseite on a phone, a desktop and on paper, light and dark: the shared stylesheet alone, no sideways scroll, titles cut after four lines, one group open per list on screen and every row on paper, the figures lead to their sections, the line of an open group stays in view, covers no focused link and keeps the place when it is closed there, each Stimme in its own colour with its word, and 44px targets; fails_when=a rule of the person pages in site.css is lost, a long name or title widens the page, or a printed page loses the closed groups; why_new=no browser check covered these pages; seam=none; no_claim=browser engines other than Chrome/Chromium, or the wording
 // Page: DETAIL in tests/abgeordnete_browser_fixture.py. tests/run_bills_browser_check.mjs sets the viewport, the colour scheme and the emulated media.
 (async function ({ ground, print = false }) {
   const assert = (condition, message) => { if (!condition) throw new Error(`${location.pathname} at ${innerWidth}px: ${message}`); };
@@ -39,6 +39,12 @@
     document.body.style.paddingBottom = '3000px';
     scrollTo(0, scrollY + group.getBoundingClientRect().top + 60);
     assert(Math.abs(line.getBoundingClientRect().top) < 1, `the line of an open group stands at ${line.getBoundingClientRect().top}px, not at the top`);
+    // A link focused under that line comes out from behind it: Shift+Tab up a long list ends there.
+    const covered = [...group.querySelectorAll('.vrow-title a')].at(-1);
+    scrollTo(0, scrollY + covered.getBoundingClientRect().top - 2);
+    covered.focus();
+    assert(covered.getBoundingClientRect().top >= line.getBoundingClientRect().bottom, `a focused link stands at ${covered.getBoundingClientRect().top}px, behind the line that ends at ${line.getBoundingClientRect().bottom}px`);
+    scrollTo(0, scrollY + group.getBoundingClientRect().top + 60);
     line.click();
     await new Promise((resolve) => setTimeout(resolve, 100));
     assert(!group.open && Math.abs(group.getBoundingClientRect().top) < 2, `the closed group stands at ${group.getBoundingClientRect().top}px`);

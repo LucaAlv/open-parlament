@@ -1523,6 +1523,13 @@ class OverviewPageTests(unittest.TestCase):
         self.assertNotIn("Ohne Aussprache", row.text())
         self.assertEqual(row.links(), ["protocols/plenarprotokoll-21-84.html"])
 
+    # Value: protects=the page promises no more topics than a row shows; fails_when=it says three stand under every sitting;
+    #   why_new=122 of the 813 sittings have fewer than three items with a Rede; seam=page
+    def test_the_page_promises_at_most_three_topics(self) -> None:
+        page = Page(overview([sitting("21/84", items=[("TOP 1", "Haushalt", 3)])]))
+        self.assertEqual(len(page.select("ul.topics")[0].select("li")), 1)
+        self.assertIn("bis zu drei Tagesordnungspunkte mit den meisten Reden", page.select("main")[0].text())
+
     # Value: protects=a sitting without a date or without a Rede reads as such; fails_when=an empty <time> or an empty list of topics is
     #   printed; why_new=four of the 813 sittings hold no Rede; seam=page
     def test_a_sitting_without_a_date_or_a_rede_says_so(self) -> None:
