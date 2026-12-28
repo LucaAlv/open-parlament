@@ -1442,7 +1442,7 @@ class NestedRedenExportTests(ReleaseTestCase):
         self.edit_manifest(withheld_nested_reden=self.KEYS)
         code, _, stderr = self.run_script("--initial")
         self.assertEqual(code, 0, stderr)
-        self.assertIn("neu als zurückgehaltene Rede gezählt: 18/8 R5, Marker 3",
+        self.assertIn("- als zurückgehaltene Rede gezählt: 18/8 R5, Marker 3",
                       (self.out / f"data-{VERSION}" / "CHANGES.md").read_text(encoding="utf-8"))
 
     # Value: protects=a nested list that cannot be compared is refused, never passed as "nothing to compare" (class 9);

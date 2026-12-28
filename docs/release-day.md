@@ -76,7 +76,7 @@ cp -cR .context/site "$R" && mkdir -p ".context/.release-$V.private" && cp .cont
 caffeinate -i "$PYTHON" scripts/validate_store_gate.py "$R" --receipt "$R-gate.json" > "$R-gate.log" 2>&1; echo "exit $?"
 ```
 
-`caffeinate` keeps the Mac awake. Leave this checkout alone until the command ends, and close programs that need the processor or much memory: on 2026-12-28, beside four other store builds, the first of its rebuilds alone took over half an hour. `tail "$R-gate.log"` in a second window shows how far it is.
+`caffeinate` keeps the Mac awake. Leave this checkout alone until the command ends, and close programs that need the processor or much memory: on 2026-12-28, beside other builds, it took 91 minutes. `tail "$R-gate.log"` in a second window shows how far it is.
 
 ```bash
 "$PYTHON" -c "import json,sys; r=json.load(open(sys.argv[1])); print('all passed:', r['checks']['all_passed']); print('failed:', [n for n, ok in r['checks'].items() if not ok]); print('commit:', r['commit'][:12], ' today:', r['today'])" "$R-gate.json"
@@ -110,10 +110,10 @@ CPP_BT="$(ls ~/agent-runs/t4/cpp-bt/CPP-BT_*_DE_CSV_Reden_Metadaten.zip | tail -
 ```
 
 ```bash
-grep -E '^ids_only_ours|read_by_hand' "$R-cpp-bt.tsv"
+grep -E '^ids_only_ours|read_by_hand' "$R-cpp-bt.tsv" | grep -v "$(printf '\tratio\t')"
 ```
 
-**Good:** `exit 0`, `ids_only_ours` is 0, and no other line is printed.
+**Good:** `exit 0`, `ids_only_ours` is 0, and no other line is printed. The command leaves out the `ratio` rows (1,699 on 2026-12-28): they compare word counts, are a lead and no error, and belong to the review of the release.
 
 **If not:** each printed row is a difference that nobody has explained. Read it in the protocol. An error of ours stops the release (a P1 entry in `TODOS.md`). A difference that is right, such as a spelling, goes into `scripts/cpp_bt_known_differences.tsv` with its reason; that is a commit, so it can also wait for the review of the release (`docs/release-review.md`, step 4), as long as our value is the right one. If the zip is missing, the step can be skipped: the review runs it again.
 
@@ -141,7 +141,7 @@ scripts/publish_release.sh --exports-dir "$R/data/exports" --output-dir release 
 ```
 
 ```bash
-gunzip -c "release/data-$V"/*.csv.gz | grep -c "$HOME"; grep -l "$HOME" "release/data-$V"/*.json "release/data-$V"/*.md
+gunzip -c "release/data-$V"/*.gz | grep -a -c "$HOME"; grep -l "$HOME" "release/data-$V"/*.json "release/data-$V"/*.md
 ```
 
 ```bash
@@ -164,7 +164,7 @@ git status --short; git fetch origin && git log --oneline -1 origin/main && git 
 
 ## 10. Publish
 
-Only the owner runs this. It uploads about 1 GB and creates the tag `data-<version>` and the release. It cannot be undone: somebody may have downloaded the files a minute later.
+Only the owner runs this. It uploads about 600 MB and creates the tag `data-<version>` and the release. It cannot be undone: somebody may have downloaded the files a minute later.
 
 ```bash
 scripts/publish_release.sh --exports-dir "$R/data/exports" --output-dir release --initial --gate-receipt "$R-gate.json" --publish

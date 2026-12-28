@@ -356,7 +356,15 @@ class NestedListTests(unittest.TestCase):
     def test_the_first_release_lists_every_nested_rede(self) -> None:
         changes = self.assemble(manifest(export_format=40, withheld_nested_reden=[self.TURN]), None)  # pregate-literal: EXPORT_FORMAT=40 the first format with the list, the input under test
         self.assertEqual((changes["withheld_nested_reden_added"], changes["withheld_nested_reden_removed"]), ([self.TURN], []))
-        self.assertIn("neu als zurückgehaltene Rede gezählt: 18/7 R1, Marker 2", rc.render_markdown(changes))
+        self.assertIn("- als zurückgehaltene Rede gezählt: 18/7 R1, Marker 2\n", rc.render_markdown(changes))
+
+    # Value: protects=the first release calls nothing new, since no version came before it; fails_when=its public CHANGES.md says "neu zurückgehalten" of all 99 units, as the rehearsal of 2026-12-28 did; why_new=text nobody can take back; seam=assemble and render
+    def test_the_first_release_calls_no_withheld_unit_new(self) -> None:
+        units = [{"document_number": "18/7", "rede_id": "R1", "reason": "reviewed", "would_be": "rede"}]
+        current = manifest(export_format=40, withheld_reden=units, withheld_nested_reden=[self.TURN])  # pregate-literal: EXPORT_FORMAT=40 the first format with the nested list
+        first = rc.render_markdown(self.assemble(current, None))
+        self.assertIn("- zurückgehalten: 18/7 R1 (reviewed)\n", first)
+        self.assertNotRegex(first, r"\bneu (zurückgehalten|als zurückgehaltene)")
 
 
 class LoadAuthoredTests(unittest.TestCase):
