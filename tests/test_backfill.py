@@ -642,7 +642,7 @@ class BackfillSelectionTests(unittest.TestCase):
         self.assertIn("skipping 1 sitting(s) held back only by votes", stderr.getvalue())
         self.assertIn("add --enrich votes", stderr.getvalue())
 
-    # Value: protects=a backfill never re-acquires a sitting for its withheld Reden (ADR 0005 "Facts"); fails_when=_structural_vote_gap judges only votes-only gaps, so every sitting with a withheld Rede is selected on every run; why_new=P1 makes these sittings incomplete; seam=incomplete_sitting_protocols
+    # Value: protects=a backfill never re-acquires a sitting for its withheld Reden (ADR 0005 "Facts"); fails_when=_structural_gap judges only votes-only gaps, so every sitting with a withheld Rede is selected on every run; why_new=P1 makes these sittings incomplete; seam=incomplete_sitting_protocols
     def test_a_sitting_held_back_only_by_withheld_reden_is_not_reacquired(self) -> None:
         def withheld(report: dict, count: int) -> dict:
             report["validation_summary"].update({"withheld_unit_count": count, "withheld_rede_count": count})

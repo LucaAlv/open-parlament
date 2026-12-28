@@ -233,11 +233,11 @@ python3 scripts/update_store.py schedule
 Every build that ran the facts engine prints what is incomplete, for example:
 
 ```text
-warning: [facts] 4 weeks and 3 months are incomplete: a Fakt needs every sitting DIP lists, fully acquired.
+warning: [facts] 4 weeks and 3 months are incomplete: a period counts as complete only with every sitting DIP lists, fully acquired.
   13 listed sittings are not in the store: 21/85, 21/86, 21/87, …
   not acquirable yet (DIP has no XML for them): 21/96, 21/97
   285 sittings are in the store but not fully acquired:
-    votes: no vote acquisition metadata (report predates it) (285×)
+    votes: no acquisition record (report predates it) (285×)
   incomplete weeks (newest 4 of 4): 2026-W39 (missing 21/95, 21/96, 21/97); …
   Fix: python3 scripts/build_site.py --output-dir .context/site --backfill-incomplete   (acquires 296 sittings; every other cached dossier is kept)
   Docs: README.md#backfill-incomplete-sittings
@@ -248,19 +248,24 @@ A sitting keeps its period incomplete for one of these reasons:
 | Reason | Meaning |
 |---|---|
 | `not_persisted` | DIP lists it, the store has no dossier: never built, cut by `--detail-limit`, or its build failed. |
-| `no vote acquisition metadata` | The cached report predates the recorded vote state, so nothing says the roll-call list was read. |
-| `cached votes without acquired_at` | Votes were reused from a cache that never stamped them. |
-| `votes not_requested` | The sitting was built with `--no-votes`, `--vote-scan-pages 0` or a `-votes` config entry. |
-| `votes partial` / `votes failed` | The scan ran out of pages (`scan_budget_exhausted`: raise `--vote-scan-pages`), a request failed (`source_unavailable`) or the Bundestag markup changed (`source_changed`). |
-| `XML speeches not parsed` | The dossier has no parsed speeches. |
-| `withheld_reden` | The sitting withheld one or more units (ADR 0005), whatever each would be, so its speeches are not complete. A backfill does not fix it: a parser rule or an entry of `scripts/reviewed_units.json` releases them, then `--offline --repersist`. The backfill leaves a sitting with no other gap alone. |
+| `no acquisition record` | The cached report predates the recorded vote state, so nothing says the roll-call list was read. |
+| `cached without acquired_at` | Votes were reused from a cache that never stamped them. |
+| `not_requested` | The sitting was built with `--no-votes`, `--vote-scan-pages 0` or a `-votes` config entry. |
+| `partial (…)` / `failed (…)` | The vote scan ran out of pages (`scan_budget_exhausted`: raise `--vote-scan-pages`), a request failed (`source_unavailable`) or the Bundestag markup changed (`source_changed`). |
+| `roll-call votes matched no TOP` | The scan found votes that no agenda item claims. A better match rule closes this, not a backfill. |
+| `XML not parsed` | The dossier has no parsed speeches. |
+| `withheld_units` | The sitting withheld one or more units (ADR 0005), whatever each would be, so its speeches are not complete. A backfill does not fix it: a parser rule or an entry of `scripts/reviewed_units.json` releases them, then `--offline --repersist`. The backfill leaves a sitting with no other gap alone. |
+| `cut_protocol` | The XML is a first edition that stops partway. A backfill fetches it again only once DIP lists a replaced file. |
+| `cut_protocol_unindexed` | The same, but DIP had no activities for the sitting when it was fetched. A backfill reads them, and they may show that the file is whole. |
+| `no cut check (report predates it)` | The cached report was never checked for a cut file by today's rule. |
+| `no_sitting_times` | The head of the XML prints no start or no end of the sitting. A backfill does not change that. |
 | `no withheld count (report predates it)` | The cached report records no withheld count, so its speeches are unknown; re-read it with `--offline --repersist`. |
 | `no scan-end evidence` | The votes were stamped complete by a build that did not record how the scan ended. |
 | `date_changed` | DIP now dates the sitting differently from the store; the backfill refreshes it. |
 | `source_stale` | A sitting of the last two weeks with no roll call on a list whose newest entry is older: the list may not have caught up. It settles by itself after 14 days, or on the next backfill once the list catches up. |
 | `scan_budget_exhausted after N pages` | A backfill at the same `--vote-scan-pages` reproduces it, so the backfill leaves the sitting alone and the printed fix raises the budget. |
 
-One recipe fixes all of them except `withheld_reden`:
+One recipe fixes the ones a backfill can close; the table names those it cannot:
 
 ```bash
 python3 scripts/build_site.py --output-dir .context/site --backfill-incomplete
