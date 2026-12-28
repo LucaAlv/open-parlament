@@ -186,7 +186,6 @@ def page() -> Html:
         back=("Beispiel für einen Rückweg", "index.html"),
         stand=shell.stand_line(shell.Sitting("99/12", "2026-11-13")),
         gap=gap("Nicht aktuell", "Beispiel für einen überfälligen Stand.", thin=True),
-        analysen=True,
         dev=True,
     )
 

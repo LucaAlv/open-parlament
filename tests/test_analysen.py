@@ -1,0 +1,235 @@
+"""The Politikfelder analysis: what of recipe r7 may be drawn, and the pages
+that show it (docs/plans/analysen-politikfelder.md)."""
+from __future__ import annotations
+
+import contextlib
+import io
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+
+import _support  # noqa: F401  diff-guard-ok: puts scripts/ on sys.path
+import _analysen_fixture as fixture
+import analyses
+import build_site
+import site_store
+from _daten_fixture import seed_store
+from _page import Page
+
+
+class DrawnAsALineTests(unittest.TestCase):
+    """Which values the chart joins, marks or leaves to the table."""
+
+    def setUp(self) -> None:
+        self.analysis = analyses.politikfelder(fixture.rows(), seat_order=("SPD", "FDP", "Gruppe BSW"))
+        self.topic = self.analysis.topic("Energie & Klima")
+
+    def series(self, name: str) -> analyses.Series:
+        return next(series for series in self.topic.groups if series.name == name)
+
+    def test_periods_run_from_the_oldest_to_the_newest(self) -> None:
+        self.assertEqual([(period.wahlperiode, period.year) for period in self.analysis.periods],
+                         [(20, 2023), (20, 2024), (20, 2025), (21, 2025), (21, 2026), (21, 2027)])
+
+    def test_a_line_joins_full_years_of_one_wahlperiode_only(self) -> None:
+        # 2025 is short on both sides of the election: 6 and 7 Sitzungen.
+        self.assertEqual([period.short for period in self.analysis.periods], [False, False, True, True, False, False])
+        self.assertEqual(self.analysis.joins(self.topic.plenary), ((0, 1), (4, 5)))
+
+    def test_nineteen_sittings_are_short_and_twenty_are_not(self) -> None:
+        for sittings, short in ((19, True), (20, False)):
+            rows = fixture.r7_rows([fixture.period(20, 2023, sitzungen=sittings)], {"Justiz": {"SPD": [(1.0, 500)]}}, {"Justiz": [1.0]})
+            self.assertEqual(analyses.politikfelder(rows, ()).periods[0].short, short, sittings)
+
+    def test_a_line_never_bridges_a_year_without_a_period(self) -> None:
+        rows = fixture.r7_rows([fixture.period(20, 2022), fixture.period(20, 2024)], {"Justiz": {"SPD": [(1.0, 500), (2.0, 500)]}}, {"Justiz": [1.0, 2.0]})
+        analysis = analyses.politikfelder(rows, ())
+        self.assertEqual(analysis.joins(analysis.topic("Justiz").plenary), ())
+
+    def test_a_group_without_a_rede_has_no_value_and_a_real_zero_is_one(self) -> None:
+        self.assertEqual([None if value is None else value.share for value in self.series("FDP").values], [10.0, 15.0, 1.0, None, None, None])
+        zero = self.series("Gruppe BSW").values[5]
+        self.assertEqual((zero.share, zero.drawn), (0.0, True))
+
+    def test_a_group_with_under_a_hundred_reden_is_listed_and_not_drawn(self) -> None:
+        few, enough = self.series("Gruppe BSW").values[4:]
+        self.assertEqual((few.share, few.group_reden, few.drawn), (20.0, 99, False))
+        self.assertTrue(enough.drawn)
+
+    def test_the_latest_value_is_of_a_full_period(self) -> None:
+        # FDP: 2024, not its six sittings of 2025.
+        self.assertEqual(self.analysis.latest(self.series("FDP")), 1)
+        self.assertEqual(self.analysis.latest(self.topic.plenary), 5)
+
+    def test_panels_follow_the_seats_then_the_bundesregierung(self) -> None:
+        self.assertEqual([series.name for series in self.topic.panels], ["SPD", "FDP", "Gruppe BSW", "Bundesregierung"])
+        self.assertEqual([series.name for series in self.topic.groups], ["SPD", "FDP", "Gruppe BSW", "Bundesregierung", "fraktionslos"])
+
+    def test_topics_run_by_name_with_the_untagged_last(self) -> None:
+        rows = fixture.r7_rows([fixture.period(20, 2023)], {name: {"SPD": [(25.0, 500)]} for name in ("untagged", "Verkehr", "Außenpolitik", "Justiz")},
+                               {name: [25.0] for name in ("untagged", "Verkehr", "Außenpolitik", "Justiz")})
+        self.assertEqual([topic.name for topic in analyses.politikfelder(rows, ()).topics], ["Außenpolitik", "Justiz", "Verkehr", "untagged"])
+
+    def test_the_distance_counts_drawn_fraktionen_and_gruppen_of_full_periods_once(self) -> None:
+        # Energie & Klima: SPD 0.0, 0.5, 0.0, 0.1; FDP 1.0, 2.5; BSW 9.9 in 2027. The Bundesregierung, the
+        # fraktionslose, the short periods, the 99 Reden and the untagged share stay out.
+        # Sorted 0.0 0.0 0.1 0.5 1.0 2.5 9.9: the middle one is 0.5, nine in ten need the seventh.
+        self.assertEqual(self.analysis.distance, analyses.Distance(count=7, median=0.5, nine_in_ten=9.9))
+
+    def test_no_rows_give_no_analysis(self) -> None:
+        self.assertIsNone(analyses.politikfelder([], ()))
+
+
+def manifest(rows: list[dict[str, Any]], *, tag: str = "local", first: tuple[str, str] = ("20/80", "2023-01-18"),
+             last: tuple[str, str] = ("21/140", "2027-06-30")) -> dict[str, Any]:
+    """The parts of an export's manifest the analysis reads."""
+    return {"tag": tag, "protocols": {"count": 9, "first": first[0], "from": first[1], "last": last[0], "to": last[1]},
+            "recipes": [{"id": "r6-ausschuss", "rows": []}, {"id": "r7-politikfelder-jahre", "rows": rows}]}
+
+
+class PageTests(unittest.TestCase):
+    """The files a build writes for the analysis, read back as a visitor's browser does."""
+
+    def write(self, source: dict[str, Any] | None, seat_order: tuple[str, ...] = ("SPD", "FDP", "Gruppe BSW")) -> Path:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        output = Path(directory.name)
+        build_site.write_analysen_pages(output, source, seat_order)
+        return output / "analysen"
+
+    def page(self, root: Path, name: str) -> Page:
+        return Page((root / name).read_text(encoding="utf-8"))
+
+    def test_every_link_inside_the_analysis_leads_to_a_page_with_and_without_rows(self) -> None:
+        for source in (manifest(fixture.rows()), manifest([]), None):
+            root = self.write(source)
+            names = {path.name for path in root.iterdir()}
+            self.assertEqual(len(names), 2 + 14)
+            for name in names:
+                for link in self.page(root, name).links():
+                    target = link.partition("#")[0]
+                    if target and "/" not in target:
+                        self.assertIn(target, names, f"{name} links {link}")
+
+    def test_without_rows_every_page_says_what_is_missing(self) -> None:
+        for source in (manifest([]), None):
+            root = self.write(source)
+            for path in root.glob("politikfelder*.html"):
+                page = Page(path.read_text(encoding="utf-8"))
+                self.assertEqual(len(page.select('[data-component="gap"]')), 1, path.name)
+                self.assertEqual(page.select("svg"), [])
+
+    def test_the_overview_has_a_panel_per_politikfeld_with_its_latest_full_year(self) -> None:
+        page = self.page(self.write(manifest(fixture.rows())), "politikfelder.html")
+        panels = page.select('[data-component="panel"]')
+        self.assertEqual([panel.select("h3")[0].text() for panel in panels], ["Energie & Klima", "Ohne Politikfeld"])
+        self.assertEqual(panels[0].select(".panel-latest")[0].text(), "9,9 % 2027")
+        self.assertEqual(panels[0].links(), ["politikfelder-energie-klima.html"])
+
+    def test_the_topic_page_has_the_plenary_and_a_panel_per_group(self) -> None:
+        page = self.page(self.write(manifest(fixture.rows())), "politikfelder-energie-klima.html")
+        self.assertEqual([(panel.select("h3")[0].text(), panel.select(".panel-latest")[0].text()) for panel in page.select('[data-component="panel"]')],
+                         [("Ganzes Plenum", "9,9 % 2027"), ("SPD", "10,0 % 2027"), ("FDP", "15,0 % 2024"), ("Gruppe BSW", "0,0 % 2027"),
+                          ("Bundesregierung", "11,0 % 2027")])
+
+    def test_incomplete_and_short_years_are_marked_in_words_beside_the_chart(self) -> None:
+        text = self.page(self.write(manifest(fixture.rows())), "politikfelder.html").select('[id="zeitraeume"]')[0].text()
+        self.assertIn("3 Protokolldateien brechen vorzeitig ab", text)
+        self.assertIn("1 Sitzung ist ausgeschlossen", text)
+        self.assertIn("nur 6 Sitzungen", text)
+
+    def test_the_marks_of_the_plenary(self) -> None:
+        page = self.page(self.write(manifest(fixture.rows())), "politikfelder.html")
+        panel = page.select('[data-component="panel"]')[0]
+        self.assertEqual(panel.data("data-mark"), ["full", "thin", "short", "short", "full", "full"])
+        # 2023 to 2024 is dashed, since 2024 lacks parts of three sittings.
+        self.assertEqual(panel.data("data-join"), ["thin", "full"])
+
+    def test_the_page_names_the_export_its_rows_came_from(self) -> None:
+        source = manifest(fixture.rows(), tag="2027-07-01", last=("21/139", "2027-06-24"))
+        root = self.write(source)
+        for name in ("politikfelder.html", "politikfelder-energie-klima.html"):
+            page = self.page(root, name)
+            self.assertIn("neueste Sitzung 21/139 vom 24.06.2027", page.select(".stand")[0].text())
+            self.assertIn("Release 2027-07-01, Sitzungen 20/80 bis 21/139", page.text())
+            self.assertIn("../database.html#recipe-r7-politikfelder-jahre-title", page.links())
+
+    def test_the_overview_says_how_little_the_groups_differ(self) -> None:
+        text = self.page(self.write(manifest(fixture.rows())), "politikfelder.html").text()
+        self.assertIn("im Median 0,5 Prozentpunkte, in neun von zehn Fällen höchstens 9,9", text)
+
+    def test_an_absent_group_reads_keine_and_few_reden_carry_a_star(self) -> None:
+        page = self.page(self.write(manifest(fixture.rows())), "politikfelder-energie-klima.html")
+        cells = {row.select("th")[0].text(): [cell.text() for cell in row.select("td")] for row in page.select("table")[0].select("tbody")[0].select("tr")}
+        # Newest first: 2027, 2026, 2025 (WP 21), 2025 (WP 20), 2024, 2023.
+        self.assertEqual(cells["Gruppe BSW"], ["0,0", "20,0*", "keine", "keine", "keine", "keine"])
+        self.assertEqual(cells["FDP"], ["keine", "keine", "keine", "1,0*", "15,0", "10,0"])
+
+    def test_the_index_and_the_navigation_lead_to_the_analysis(self) -> None:
+        root = self.write(manifest(fixture.rows()))
+        page = self.page(root, "index.html")
+        self.assertIn("politikfelder.html", page.links())
+        self.assertEqual([link.text() for link in page.select('a[aria-current="page"]')], ["Analysen"])
+
+
+class AgreesWithTheRecipeTests(unittest.TestCase):
+    """Every share and count in the tables is a row of r7 as the export wrote it."""
+
+    def test_every_figure_of_the_tables_is_the_recipes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Path(tmp) / "data" / "open-parlament.sqlite"
+            store.parent.mkdir()
+            seed_store(store)
+            with contextlib.redirect_stderr(io.StringIO()):
+                exported = build_site.export_distribution_data(store, Path(tmp) / "data" / "exports")
+            with contextlib.closing(build_site.facts.open_readonly(store)) as conn:
+                order = site_store.seat_order(conn)
+            build_site.write_analysen_pages(Path(tmp), exported, order)
+            pages = {path.name: Page(path.read_text(encoding="utf-8")) for path in (Path(tmp) / "analysen").iterdir()}
+        rows = next(recipe["rows"] for recipe in exported["recipes"] if recipe["id"] == "r7-politikfelder-jahre")
+        self.assertTrue(rows)
+
+        def german(value: float) -> str:
+            return f"{value:.1f}".replace(".", ",")
+
+        def table(page: Page, index: int) -> dict[tuple[str, str], str]:
+            """(row name, period as its column names it) -> cell."""
+            found = page.select("table")[index]
+            head = [cell.text() for cell in found.select("thead")[0].select("th")][1:]
+            return {(row.select("th")[0].text(), column): cell.text()
+                    for row in found.select("tbody")[0].select("tr") for column, cell in zip(head, row.select("td"), strict=True)}
+
+        names = {"untagged": "Ohne Politikfeld"}
+        overview = table(pages["politikfelder.html"], 0)
+        topics = {"Wirtschaft & Finanzen": "politikfelder-wirtschaft-finanzen.html", "Soziales": "politikfelder-soziales.html",
+                  "untagged": "politikfelder-ohne-politikfeld.html"}
+        self.assertEqual({row["politikfeld"] for row in rows}, set(topics))
+        for row in rows:
+            column = f"{row['jahr']} WP {row['wahlperiode']}"
+            shares, counts = (table(pages[topics[row["politikfeld"]]], index) for index in (0, 1))
+            with self.subTest(politikfeld=row["politikfeld"], fraktion=row["fraktion"], zeitraum=column):
+                self.assertEqual(overview[names.get(row["politikfeld"], row["politikfeld"]), column], german(row["plenum_zeichen_geteilt_prozent"]))
+                self.assertEqual(shares["Ganzes Plenum", column], german(row["plenum_zeichen_geteilt_prozent"]))
+                self.assertEqual(shares[row["fraktion"], column].rstrip("*"), german(row["anteil_zeichen_geteilt_prozent"]))
+                self.assertEqual(counts[row["fraktion"], column], f"{row['reden']} von {row['reden_gruppe']}")
+        # And nothing beyond r7: every other cell says that the group gave no Rede.
+        groups = {(row["fraktion"], f"{row['jahr']} WP {row['wahlperiode']}") for row in rows}
+        for cell, text in table(pages["politikfelder-soziales.html"], 0).items():
+            if cell[0] != "Ganzes Plenum" and cell not in groups:
+                self.assertEqual(text, "keine", cell)
+
+    def test_the_seats_order_the_groups_of_the_newest_wahlperiode_first(self) -> None:
+        conn = sqlite3.connect(":memory:")
+        self.addCleanup(conn.close)
+        conn.executescript("""
+            CREATE TABLE parties(id TEXT, name TEXT); CREATE TABLE party_seats(party_id TEXT, wahlperiode INT, valid_from TEXT, seats INT);
+            INSERT INTO parties VALUES ('a','AfD'),('f','FDP'),('s','SPD');
+            INSERT INTO party_seats VALUES ('s',20,'2021-10-26',206),('a',20,'2021-10-26',83),('f',20,'2021-10-26',92),
+                ('a',21,'2025-03-25',152),('s',21,'2025-03-25',120);""")
+        self.assertEqual(site_store.seat_order(conn), ["AfD", "SPD", "FDP"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -101,6 +101,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 #   dip         - DIP API client and the protocol -> report extraction pipeline
 #   aw          - abgeordnetenwatch.de profile lookup and caching
 #   facts       - the Fakt der Woche metric registry, rule and storage engine
+import analyses
 import render_html as pulse_html
 import persist_store as pulse_store
 import validate_dip_protocol as dip
@@ -151,7 +152,8 @@ from render import specimen as render_specimen
 from render import static as render_static
 from render.markup import href as render_href
 from render.common import dossier_href, entry_protocol, protocol_wahlperiode, resolve_today, slugify_document_number
-from render.pages import abgeordnete, bundestag, datenschutz, home, impressum, puls, sitzungen, votes_archive
+from render.pages import abgeordnete, analysen, bundestag, datenschutz, home, impressum, puls, sitzungen, votes_archive
+from render.pages import politikfelder as politikfelder_page
 from render.pages import dossier as dossier_page
 
 
@@ -7925,6 +7927,30 @@ def write_votes_archive_page(output_dir: Path, rows: list[dict[str, Any]], newes
     return {"count": len(rows), "index_path": index_path}
 
 
+def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, seat_order: Sequence[str]) -> Path:
+    """Write ``analysen/``: the index, the Politikfelder overview and a page per
+    Politikfeld. The figures are recipe r7's rows in ``manifest``, the export the
+    Daten page shows, so both say the same. Without them every page is still
+    written and says what is missing. Returns the index."""
+    source = rows = None
+    if manifest is not None:
+        protocols = manifest["protocols"]
+        rows = next((recipe["rows"] for recipe in manifest["recipes"] if recipe["id"] == politikfelder_page.RECIPE), None)
+        if protocols["last"] and protocols["to"]:
+            source = politikfelder_page.Source(_export_label(manifest), protocols["first"], protocols["last"], protocols["to"])
+    analysis = analyses.politikfelder(rows or (), seat_order)
+    directory = output_dir / "analysen"
+    directory.mkdir(parents=True, exist_ok=True)
+    pages = {
+        "index.html": analysen.page(source),
+        politikfelder_page.OVERVIEW: politikfelder_page.overview(analysis, source),
+        **{politikfelder_page.topic_file(name): politikfelder_page.topic_page(name, analysis, source) for name in politikfelder_page.TOPICS},
+    }
+    for name, markup in pages.items():
+        (directory / name).write_text(markup, encoding="utf-8")
+    return directory / "index.html"
+
+
 # ---------------------------------------------------------------------------
 # Build clock (``render.common.resolve_today``) and week selection for puls.html.
 #
@@ -10808,6 +10834,8 @@ class SittingRows:
     listed: site_store.Listed | None = None
     exclusions: tuple[dict[str, Any], ...] = ()
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN
+    #: The Zusammenschlüsse, most seats first (``site_store.seat_order``).
+    seat_order: tuple[str, ...] = ()
 
     @property
     def newest(self) -> render_shell.Sitting | None:
@@ -10824,7 +10852,7 @@ def read_sitting_rows(database_path: Path, today: date) -> SittingRows:
         catalog = facts.stored_sitting_catalog(conn)
         return SittingRows(
             sittings, None if catalog is None else site_store.listed_sittings(conn), tuple(site_store.coverage_exclusions(conn)),
-            build_sitting_coverage(sittings, catalog, today))
+            build_sitting_coverage(sittings, catalog, today), tuple(site_store.seat_order(conn)))
 
 
 # Write every page of the site that is not a per-sitting dossier.
@@ -10954,6 +10982,7 @@ def render_site(
     # The archive reads the store, not the reports (A4 slice 1).
     votes_output = write_votes_archive_page(output_dir, votes_archive_rows(database_path), rows.newest)
     print(f"abstimmungen: {votes_output['count']} im Archiv", file=sys.stderr)
+    write_analysen_pages(output_dir, manifest, rows.seat_order)
     # Pages the site no longer builds: an output directory rendered before the
     # cut still holds them, and a rebuild must leave the same tree a fresh one does.
     shutil.rmtree(output_dir / "fakt", ignore_errors=True)

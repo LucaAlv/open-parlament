@@ -138,7 +138,6 @@ def page(
     stand: Html | None = None,
     zitieren: Html | None = None,
     gap: Html | None = None,
-    analysen: bool = False,
     dev: bool = False,
 ) -> Html:
     """A complete page. ``depth`` counts the directories between the page and the
@@ -147,10 +146,8 @@ def page(
     ``identity`` says in one line who or what the heading names, such as a
     member's Fraktion.
 
-    ``analysen`` adds the Analysen link, once the first analysis exists. ``dev``
-    marks a page the publication check refuses."""
-    nav = NAV if analysen else tuple(item for item in NAV if item.key != "analysen")
-    if active is not None and active not in {item.key for item in (*nav, *FOOTER)}:
+    ``dev`` marks a page the publication check refuses."""
+    if active is not None and active not in {item.key for item in (*NAV, *FOOTER)}:
         raise ValueError(f"no link in the navigation or footer has the key {active!r}")
     prefix = "../" * depth
     nothing = join(())
@@ -162,7 +159,7 @@ def page(
         script=href(f"{prefix}{static.DIRECTORY}/{names.js}"),
         body_state=attrs({"data-dev-view": dev}),
         home=href(f"{prefix}index.html"),
-        nav=_links(nav, prefix, active),
+        nav=_links(NAV, prefix, active),
         back=nothing if back is None else _BACK.render(label=back[0], target=href(prefix + back[1])),
         heading=heading,
         identity=identity or nothing,
