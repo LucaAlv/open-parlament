@@ -6762,8 +6762,8 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
     Reden, Beiträge; see ``xml_top_fields``) with what the current parser reads
     from the sitting's XML, leaving every DIP-derived field
     alone, but for an item that gets back a heading printed outside its section (``restore_cut_headings``)
-    and for a sitting whose sections the reviewed list splits, renames or joins: when that heading or the
-    entries change, or the DIP cache now holds a Vorgang it lacked at the last match, these items get
+    or whose page range moves (19/118), and for a sitting whose sections the reviewed list splits, renames
+    or joins: when that heading, that range or the entries change, or the DIP cache now holds a Vorgang it lacked at the last match, these items get
     their DIP records again (``rematch_dip_records``, with ``vorgang_drucksachen``, the Vorgänge the
     DIP cache holds). Agenda items pair by validated source TOP identity, including repeated
     TOP context; the existing report index remains its stable enrichment key.
@@ -6781,12 +6781,13 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
     protocol["reviewed_digest"] = parsed_xml.get("reviewed_digest")
     protocol["xml_header"] = parsed_xml["xml_protocol"]
     dropped = 0
-    reheaded: set[int] = set()
+    changed: set[int] = set()
     for item in report.get("agenda_items") or []:
         top = by_index.get(item.get("index"))
         if top is not None:
-            if top.get("heading_restored") and (unmatched or item.get("heading") != top["heading"]):
-                reheaded.add(top["index"])
+            if (top.get("heading_restored") and (unmatched or item.get("heading") != top["heading"])
+                    or item.get("page_range") != top["page_range"]):
+                changed.add(top["index"])
             for mark in TOP_MARKS:
                 item.pop(mark, None)
             item.update(xml_top_fields(top))
@@ -6815,8 +6816,8 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
         pairs = list(zip(report["agenda_items"], parsed_xml["agenda_items"]))
     if unmatched and any(top.get("section_rede_id") or top.get("source_top_id") for _item, top in pairs):
         rematch_dip_records(report, pairs, vorgang_drucksachen or {})
-    elif reheaded:
-        rematch_dip_records(report, pairs, vorgang_drucksachen or {}, reheaded)
+    elif changed:
+        rematch_dip_records(report, pairs, vorgang_drucksachen or {}, changed)
     elif unmatched:
         protocol.pop("uncached_vorgaenge", None)
     match_budget_debates(report, pairs, vorgang_drucksachen or {})

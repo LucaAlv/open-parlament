@@ -361,6 +361,26 @@ A list of places where an official source file says something wrong or files con
 - **What it should be:** the item of the elections. The Inhaltsverzeichnis, in the XML and in the PDF, lists both under Tagesordnungspunkt 13. They speak on the election under 11 b (the Gremium of the Bundeswehrfinanzierungs- und sondervermögensgesetz), and DIP links both to that Vorgang (291487).
 - **Our side:** each has a `page` entry with `item` "Tagesordnungspunkt 11" in `scripts/reviewed_units.json`. The chair calls the items 11 to 13 together, and the XML has one section for them under that label. A pair of `section` entries would have cut the debate on 16 in two and left its last five Reden without heading, papers and Politikfeld.
 
+### E27. 19/26, 19/118, 19/125, 20/80 and 21/109: the Inhaltsverzeichnis of the XML prints wrong pages for whole runs of Reden
+
+- **Status:** verified 2026-12-28 on the XML and the PDF of the five sittings. The PDF's own Inhaltsverzeichnis prints the right pages; only the XML's is wrong.
+- **Source and what is wrong** (`https://dserver.bundestag.de/btp/19/19026.xml` and so on; the page the XML lists → the page the PDF prints the Rede on):
+  - 19/26: from the Rede of Reinhard Brandl on (`ID192609300`, 2404 D → 2403 D) every place to the end is one page too high, or two where the Rede begins near the end of a page (`ID192609900` 2410 A → 2408 D): 62 Reden, 4 Kurzinterventionen and 4 Erwiderungen.
+  - 19/118: page 14524 is repeated for the 58 Reden from page 14525 (`ID1911812000`) to the end of the debates. The quadrants are right.
+  - 19/125: every place after the first Rede is one page too high (`ID1912500200` 15566 C → 15565 C): 104 Reden.
+  - 20/80: from the second Rede on the pages 9396 to 9481 are listed, for a sitting printed on 9545 to 9628 (`ID208000200` 9396 B → 9547 B). The distance is not constant, and most quadrants are wrong too: 80 Reden and the Erklärung `ID208008000`.
+  - 21/109: every place is 12 pages too low (`ID2110900300` 13803 D → 13815 D): 65 Reden, 4 Kurzinterventionen and 4 Erwiderungen.
+- **What it should be:** the places the PDF prints. DIP has the same for 379 of the 386.
+- **Also eleven single places in eleven other sittings** (XML → PDF and DIP): 18/61 Katja Kipping `ID1806100200` 5647 C → 5649 C, 18/85 Herlind Gundelach `ID1808504000` 8071 D → 8072 D, 18/120 Ingo Gädechens `ID1812003800` 11674 A → 11673 D, 18/173 Norbert Lammert `ID1817301900` 17027 D → 17028 A, 19/72 Sönke Rix `ID197206700` (no page listed; the page marker before it says 8521) → 8520 D, 19/110 Andreas Schwarz `ID1911001500` 13550 A → 13552 A, 19/115 Thomas de Maizière `ID1911517900` 14167 A → 14166 D, 19/195 Carsten Träger `ID1919509000` 24671 D → 24672 A, 20/115 Gitta Connemann `ID2011509300` 14190 A → 14189 D, 21/59 Janina Böttger `ID215906600` 7090 A → 7089 D, 21/108 Hendrik Hoppenstedt `ID2110815200` 13778 C → 13804 C.
+- **Our side:** each has a `page` entry in `scripts/reviewed_units.json`.
+
+### E28. 19/162, 20/31 and 21/6: the Inhaltsverzeichnis lists four Reden under the item before their own
+
+- **Status:** verified on the XML 2026-12-25 (19/162, 21/6) and on the XML and the PDF 2026-12-28 (20/31).
+- **Source:** the Inhaltsverzeichnis of `https://dserver.bundestag.de/btp/20/20031.xml` lists Beatrix von Storch's statement on an Ordnungsruf (`ID203106300`, 2791 A) under Tagesordnungspunkt 11. The same with the first Rede after the chair opens a debate: 19/162 `ID1916211300`, 21/6 `ID21614500` and `ID21615200`.
+- **What it should be:** in 20/31, Zusatzpunkt 7. The chair calls it with its heading ("Ich rufe auf den Zusatzpunkt 7: Aktuelle Stunde"), gives the Ordnungsruf while the members take their seats, and says after the statement: "Ich hatte schon den Tagesordnungspunkt ‚Aktuelle Stunde‘ […] aufgerufen". The others belong to the debate they open.
+- **Effect on open-parlament:** none. The store follows the Sitzungsverlauf, which has all four right.
+
 ## Candidates
 
 ### C1. Whole speeches and replies filed inside the previous speaker's `<rede>` (WP 18/19)
@@ -446,3 +466,10 @@ A list of places where an official source file says something wrong or files con
 - **What looks wrong:** the text carries the note "Vorabfassung – wird durch die lektorierte Fassung ersetzt". The PDF at `https://dserver.bundestag.de/btd/21/091/2109156.pdf` is the edited edition and differs in more than twelve places of the demands, for example "Investitionsprogramm Kita" for "Investitionsprogramm-Kita".
 - **To check:** whether DIP has replaced its text since. If so, there is nothing to report.
 - **Effect on open-parlament:** the vote on it (1039) quotes no demands, because the quote would not be the official wording (`antrag_text.WITHHELD_QUOTES`).
+
+### C12. DIP files Reden under a page the Plenarprotokoll does not print them on
+
+- **Status:** candidate. The PDF was read at each place on 2026-12-28. The DIP records are those of the last online build, and DIP was not asked again.
+- **Source:** the Aktivitäten of Plenarprotokoll 19/112. DIP lists 20 Reden that begin at the top of a page on quadrant D of the page before, for example Manuel Höferlin (`ID1911201000`) on 13733 D, where the PDF prints his name on 13734 A.
+- **Also single places in other sittings:** 27 are one page off, and some are plain misprints: 19/198 Jens Zimmermann 34965 C (24965 C), 19/222 Paul Lehrieder 29170 C (28170 C), 19/33 Peter Altmaier 1325 D (3125 D), 21/79 Lars Klingbeil 3399 B (9399 B) and Verena Hubertz 4000 A (9400 A), 21/115 Sonja Lemke 14665 A (14564 C).
+- **Effect on open-parlament:** none on the pages. An Aktivität can be missing under its Tagesordnungspunkt where DIP's page lies outside it.
