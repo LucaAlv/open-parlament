@@ -168,17 +168,19 @@ class GuideValueTests(unittest.TestCase):
     """The figures of a guide, from a manifest whose every count differs."""
 
     @staticmethod
-    def values(language: str, *cut: dict) -> dict:
+    def values(language: str, *cut: dict, speeches_21: int = 900) -> dict:
         return b._guide_values({
             "tag": "2027.1", "commit": "abc", "generation": "g-1", "recipes": [{}] * 10, "votes": {"count": 742},
             "protocols": {"count": 813, "from": "2013-10-22", "to": "2026-12-11"},
             "tables": [{"name": "votes", "rows": 742}, {"name": "speeches", "rows": 61786}],
             "files": [{"name": "open-parlament-2027.1.sqlite.gz", "unpacked_bytes": 1179648000}],
-            "coverage": {"wahlperioden": [], "cut_protocols": {
+            "coverage": {"wahlperioden": [{"wp": "21", "sittings": 1, "date_from": "2025-03-25", "date_to": "2026-12-11", "speeches": speeches_21}], "cut_protocols": {
                 "by_wahlperiode": list(cut),
-                "by_zusammenschluss": [{"wp": "20", "zusammenschluss": "SPD", "reden_stored": 100, "reden_missing": 100},
-                                       {"wp": "21", "zusammenschluss": "SPD", "reden_stored": 600, "reden_missing": 40},
-                                       {"wp": "21", "zusammenschluss": None, "reden_stored": 300, "reden_missing": 60}]}}}, language)
+                "by_zusammenschluss": [row for row in (
+                    {"wp": "20", "zusammenschluss": "SPD", "reden_stored": 100, "reden_missing": 100},
+                    {"wp": "21", "zusammenschluss": "SPD", "reden_stored": 600, "reden_missing": 40},
+                    {"wp": "21", "zusammenschluss": None, "reden_stored": 300, "reden_missing": 60})
+                    if row["wp"] in {cell["wp"] for cell in cut}]}}}, language)
 
     @staticmethod
     def cut(wp: str, sittings: int, unindexed: int = 0, reden: int = 0, zu_protokoll: int = 0, unplaced_reden: int = 0) -> dict:
@@ -192,7 +194,7 @@ class GuideValueTests(unittest.TestCase):
             values[name] for name in ("speeches", "sittings", "votes", "recipes", "cut_sittings", "cut_sittings_21")))
         self.assertIn(" 1.175 Reden und 432 zu Protokoll", values["cut_missing"])
         self.assertNotIn("mindestens", values["cut_missing"])
-        self.assertEqual("10,0 %", values["cut_share_21"])
+        self.assertEqual("10,0 %, je Fraktion verschieden hoch", values["cut_share_21"])
 
     # Value: protects=a count DIP has only in part reads as a floor, and one it does not have yet as unknown;
     #   fails_when=an unindexed sitting counts as zero missing speeches; seam=none
@@ -209,6 +211,13 @@ class GuideValueTests(unittest.TestCase):
         for language in ("de", "en"):
             text = self.values(language, self.cut("21", 2, unindexed=2))["cut_missing"]
             self.assertNotRegex(text, r"\d")
+
+    # Value: protects=an export without the 21. Wahlperiode gives no share of its Reden; fails_when=no Reden at all read as
+    #   "0 % are missing"; seam=none
+    def test_the_share_needs_reden_of_the_wahlperiode(self) -> None:
+        self.assertEqual("0%", self.values("en")["cut_share_21"])
+        self.assertEqual("kein Wert, weil der Datensatz keine enthält", self.values("de", speeches_21=0)["cut_share_21"])
+        self.assertEqual("no figure, because the dataset holds none", self.values("en", speeches_21=0)["cut_share_21"])
 
 
 if __name__ == "__main__":
