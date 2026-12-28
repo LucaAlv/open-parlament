@@ -6049,7 +6049,7 @@ def _latest_sitting(manifest: dict[str, Any]) -> str:
 def _license_line_text(text: str) -> str:
     line = " ".join(text.split())
     if not line:
-        return "keiner; es gelten die geschichteten Bedingungen unter „Quellen, Bedingungen und Transformationen“."
+        return "keiner; es gelten die geschichteten Quellenbedingungen unter „Quellen, Bedingungen und Transformationen“."
     return line if line.endswith(".") else line + "."
 
 
@@ -6063,11 +6063,11 @@ def _codebook_files(manifest: dict[str, Any]) -> list[str]:
     ]
     for file in manifest["files"]:
         lines.append(f"| [{file['name']}]({file['name']}) | {file['kind']} | {file.get('rows', '—')} | {file['bytes']} | `{file['sha256']}` |")
-    lines += ["", "## Eingaben", "", "Die mit diesem Build gelesenen Dateien sind durch ihre Bytes identifiziert:", ""]
+    lines += ["", "### Eingaben", "", "Die mit diesem Build gelesenen Dateien sind durch ihre Bytes identifiziert:", ""]
     for path, digest in manifest["codebook_inputs"].items():
         lines.append(f"- `{path}`: `{digest}`")
     return lines + [
-        "", "## Build dieses Exports", "",
+        "", "### Build dieses Exports", "",
         "Erzeugungszeitpunkt: `generated_at` in `datenstand.json`.",
         f"Build-Revision und Quellenrevision der beigefügten Methoden: `{_export_revision(manifest)}` ({REVISION_SUFFIX_NOTE}).",
         f"Exportformat: {manifest['export_format']}; Store-Schema: {manifest['store_schema']}; Schlüsselversion: {manifest['key_version']}.",
@@ -6405,12 +6405,6 @@ def _methods_with_vote_link_review(methods: str, vote_links_text: str) -> str:
 def _guide_values(manifest: dict[str, Any], language: str) -> dict[str, Any]:
     """What the markers of a start guide stand for (docs/start-guide.*.md)."""
     protocols, cut = manifest["protocols"], manifest["coverage"]["cut_protocols"]["by_wahlperiode"]
-    unindexed = any(row["unindexed"] for row in cut)
-
-    def after_the_cut(key: str, floor: bool) -> str | int:
-        count = sum(row[key] for row in cut)
-        return f"{'mindestens' if language == 'de' else 'at least'} {start_guide.number(count, language)}" if floor else count
-
     sqlite_file = manifest["files"][0]
     unpacked = format_size_de(sqlite_file["unpacked_bytes"])
     # The citation holds German words only; in English the same facts read in English.
@@ -6425,14 +6419,37 @@ def _guide_values(manifest: dict[str, Any], language: str) -> dict[str, Any]:
         "votes": manifest["votes"]["count"], "recipes": len(manifest["recipes"]),
         "cut_sittings": sum(row["sittings"] for row in cut),
         "cut_sittings_21": sum(row["sittings"] for row in cut if row["wp"] == "21"),
-        "cut_reden": after_the_cut("reden", unindexed or any(row["unplaced_reden"] for row in cut)),
-        "cut_written": after_the_cut("zu_protokoll", unindexed),
+        "cut_missing": _guide_cut_missing(cut, language),
     }
 
 
+def _guide_cut_missing(cut: list[dict[str, Any]], language: str) -> str:
+    """What DIP lists after the cuts, in one sentence: a floor or unknown in the
+    cases where ``_codebook_cut`` says „mindestens“ or „offen“."""
+    unindexed = sum(row["unindexed"] for row in cut)
+    if cut and unindexed == sum(row["sittings"] for row in cut):
+        return ("DIP, das Informationssystem des Bundestages, hat diese Sitzungen noch nicht erfasst; wie viele Reden hier fehlen, ist nicht bekannt."
+                if language == "de" else
+                "DIP, the information system of the Bundestag, has not indexed these sittings yet; how many speeches are missing here is not known.")
+
+    def count(key: str, floor: bool) -> str:
+        found = start_guide.number(sum(row[key] for row in cut), language)
+        return f"{'mindestens' if language == 'de' else 'at least'} {found}" if floor else found
+
+    reden = count("reden", bool(unindexed or any(row["unplaced_reden"] for row in cut)))
+    written = count("zu_protokoll", bool(unindexed))
+    return (f"DIP, das Informationssystem des Bundestages, nennt dort {reden} Reden und {written} zu Protokoll gegebene Reden, die hier fehlen."
+            if language == "de" else
+            f"DIP, the information system of the Bundestag, lists {reden} speeches and {written} speeches submitted in writing there that are missing here.")
+
+
 def _render_guides(manifest: dict[str, Any], inputs: CodebookInputs, snapshot_path: Path) -> dict[str, str]:
-    """The start guides by file name, their queries run on the exported tables."""
+    """The start guides by file name, their queries run on the exported tables.
+    Raises RuntimeError when the languages hold different queries."""
     guides = {}
+    if len({tuple(start_guide.queries(getattr(inputs, field))) for _, field, _ in GUIDE_FILES}) > 1:
+        raise RuntimeError("export: the start guides do not hold the same queries: "
+                           + ", ".join(CODEBOOK_INPUT_FILES[field] for _, field, _ in GUIDE_FILES))
     conn = sqlite_open.open_readonly(snapshot_path)
     try:
         for name, field, language in GUIDE_FILES:
