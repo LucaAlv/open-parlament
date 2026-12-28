@@ -338,7 +338,8 @@ Needs PR 1 and a demo fixture under the current speech rule (Slice 0 result). Th
 - **The Dossier** takes the state of its vote panels and of its profile note as an argument. A state nobody recorded reads as "nicht abgerufen"; before, it read as complete.
 - **T0.3 came with this slice**, one earlier than planned: the page now needs the store, and the write before the rebuild had none. A run whose rebuild fails leaves the fetched reports under `data/` and the old pages.
 - **`readiness`** goes by how the fetches ended. It compared votes with agenda items, so 742 votes over 8,395 item rows read "teilweise erfasst" although every scan was complete, and it counted 2,149 links to bundestag.de as abgeordnetenwatch profiles. The Daten page now says "erfasst" for the votes and "nicht erfasst" for the profiles.
-- **Left for slice 5:** the AI summaries' state (the manifest still reads it from the reports; 0 of 813 have any) and the report warnings with the validation counts.
+- **An offline render refuses** a cached report that records another fetch than the store (`acquisition_gap`), which an update leaves when its rebuild fails.
+- **Left for slice 5:** the counts `reused` and `rejected` in `data/features.json`, which the table does not hold, the AI summaries' state (the manifest still reads it from the reports; 0 of 813 have any) and the report warnings with the validation counts.
 
 ## Slice 1 result (2026-11-03)
 

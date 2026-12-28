@@ -5,10 +5,12 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest import mock
 
 import _site_store_fixture as store_fixture
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
@@ -16,7 +18,10 @@ import build_site as build
 import facts
 import persist_store as pulse_store
 import protocol_cut
+import render_dossier
+import reviewed_vote_links
 import site_store
+from features import EnrichmentSelection
 from publication_state import AcquisitionState, Gap, GapReason
 from render.pages import dossier as dossier_page
 
@@ -103,6 +108,49 @@ class AcquisitionStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "--offline --repersist"):
             pulse_store.require_current_schema(conn)
 
+    # Value: protects=the facts CLI names the upgrade of an older store in one line; fails_when=it reads protocol_acquisition before the schema is checked, or lets the refusal out as a traceback; why_new=replay reads the table first; seam=facts.main
+    def test_the_facts_cli_names_the_upgrade_of_an_older_store(self) -> None:
+        self.rebuild(report("21/1", "1"))
+        with contextlib.closing(pulse_store.connect(self.path)) as conn:
+            conn.execute("DROP TABLE protocol_acquisition")
+            conn.commit()
+        with contextlib.redirect_stderr(io.StringIO()) as stderr:
+            self.assertEqual(facts.main(["--replay", "1", "--store", str(self.path)]), 1)
+        self.assertIn("--offline --repersist", stderr.getvalue())
+
+    # Value: protects=an offline render never says of a newer report what the store holds of the older one; fails_when=only the sitting and its date are compared; why_new=an update whose rebuild fails leaves the new report beside the old store; seam=acquisition_gap
+    def test_a_report_the_store_was_not_built_from_is_named(self) -> None:
+        entries = self.rebuild(report("21/1", "1"), report("21/2", " 2 "))
+        self.assertIsNone(self.read(lambda conn: build.acquisition_gap(conn, entries)))
+        entries[1]["report"]["acquisition"]["votes"] = {"acquisition_state": "partial", "failure_reasons": ["scan_budget_exhausted"], "attempted_at": STAMP}
+        gap = self.read(lambda conn: build.acquisition_gap(conn, entries))
+        self.assertIn("(21/2)", gap)
+        self.assertIn("Fix: run --offline --repersist", gap)
+
+
+class FetchReportTests(unittest.TestCase):
+    # Value: protects=a fetched report the page or the rebuild would refuse leaves the cached one in place; fails_when=fetch_report writes before these checks, so every later rebuild stops at the file; why_new=the page was rendered before the report was written, and is now written after the rebuild; seam=fetch_report
+    def test_a_report_the_rebuild_would_refuse_does_not_replace_the_cached_one(self) -> None:
+        gone = report("19/154", "1")  # its reviewed entry judges vote 666, which this scan no longer lists
+        singular = report("21/1", "1")
+        singular["agenda_items"][0]["vote"] = {"id": "1"}
+        twice = report("21/1", "1")
+        twice["agenda_items"][0]["xml_contributions"] = [{"sequence": 1, "rede_id": "ID1"}, {"sequence": 2, "rede_id": "ID1"}]
+        for case, fetched, error in (("reviewed vote", gone, reviewed_vote_links.ReviewedVoteLinksError), ("vote shape", singular, ValueError), ("two cards", twice, ValueError)):
+            with self.subTest(case), tempfile.TemporaryDirectory() as tmp:
+                number = fetched["protocol"]["dokumentnummer"]
+                cached = build.report_paths(Path(tmp), number)[0]
+                cached.parent.mkdir(parents=True, exist_ok=True)
+                cached.write_text("cached", encoding="utf-8")
+                shipped = reviewed_vote_links.load(reviewed_vote_links.PATH)  # the tests run without entries (_support)
+                with (mock.patch.object(reviewed_vote_links, "in_force", return_value=shipped),
+                      mock.patch.object(build.dip, "build_report", return_value=fetched), self.assertRaises(error)):
+                    build.fetch_report(
+                        protocol=fetched["protocol"], output_dir=Path(tmp), api_key="k", sleep=0, person_limit=0, vote_scan_pages=3,
+                        roll_call_list_id=None, summary_mode="off", summary_provider="auto", anthropic_api_key=None, gemini_api_key=None,
+                        summary_model=None, existing_report=None)
+                self.assertEqual(cached.read_text(encoding="utf-8"), "cached")
+
 
 class DossierStateTests(unittest.TestCase):
     def page(self, **states) -> str:
@@ -129,6 +177,15 @@ class DossierStateTests(unittest.TestCase):
         self.assertIn("Profilverknüpfungen wurden nicht abgerufen", self.page(votes="complete", profiles="not_requested"))
         self.assertNotIn("Profilverknüpfungen", self.page(votes="complete", profiles="complete"))
 
+    # Value: protects=the Dossier of a single report says what that report records; fails_when=render_dossier.py passes no states, so every vote reads as never fetched; why_new=the page took them from the report itself; seam=render_dossier.main
+    def test_the_standalone_renderer_reads_the_states_of_its_report(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            source, target = Path(tmp) / "report.json", Path(tmp) / "report.html"
+            source.write_text(json.dumps(report("21/1", "1")), encoding="utf-8")
+            with mock.patch("sys.argv", ["render_dossier.py", str(source), str(target)]), contextlib.redirect_stdout(io.StringIO()):
+                render_dossier.main()
+            self.assertIn("Zu diesem TOP ist keine namentliche Abstimmung verzeichnet.", target.read_text(encoding="utf-8"))
+
 
 class ManifestStateTests(unittest.TestCase):
     @staticmethod
@@ -145,23 +202,52 @@ class ManifestStateTests(unittest.TestCase):
             ([("complete", None), ("partial", "scan_budget_exhausted")], 3, "partial", ("scan_budget_exhausted",)),
             ([("failed", "source_unavailable")], 0, "failed", ("source_unavailable",)),
             ([("complete", None), (None, "not_recorded")], 3, "partial", ()),
+            ([("complete", None), (None, "not_recorded")], 0, "partial", ()),
+            ([("complete", None), ("not_requested", "not_requested")], 0, "partial", ()),
+            ([(None, "not_recorded")], 0, "not_requested", ()),
+            ([("not_requested", "not_requested")], 5, "partial", ()),
             ([], 0, "not_requested", ()),
         ):
             with self.subTest(rows=rows):
                 domain = build.domain_acquisition("votes", "bundestag-roll-call", self.rows(*rows), records)
                 self.assertEqual((domain.acquisition_state.value, domain.failure_reasons, domain.records), (state, reasons, records))
 
-    # Value: protects=the Daten page calls the votes "erfasst" once every sitting's scan is complete, and nothing of abgeordnetenwatch without a fetch; fails_when=votes are measured against agenda items, or a bundestag.de link counts as a profile;
-    #   why_new=it said "teilweise erfasst" of both; seam=derive_feature_readiness
-    def test_readiness_is_how_the_fetches_ended(self) -> None:
+    # Value: protects=the manifest counts the votes a run took from the cache and the pages it could not read; fails_when=reused and rejected are always 0; why_new=the states come from the store, which holds no counts; seam=build_publication_manifest
+    def test_the_manifest_keeps_the_counts_of_the_reports(self) -> None:
+        reports = [report("21/1", "1"), report("21/2", "2")]
+        reports[0]["acquisition"]["votes"] = {**VOTES, "records": 3, "reused": 3}
+        reports[1]["acquisition"]["votes"] = {"acquisition_state": "partial", "attempted_at": STAMP, "records": 1, "rejected": 2}
+        with tempfile.TemporaryDirectory() as tmp:
+            votes = build.build_publication_manifest(
+                root=Path(tmp), protocols=[one["protocol"] for one in reports],
+                entries=[{"report": one, "report_path": Path(tmp) / "r.json", "page_path": Path(tmp) / "p.html"} for one in reports],
+                abg_mps=[], bill_count=0, acquired={"votes": self.rows(("complete", None), ("partial", "partial_fetch"))}, vote_count=4,
+                enrichments=EnrichmentSelection(frozenset()), summary_mode="off", acquisition_attempted=False, development_output=False,
+            )["domains"]["votes"]
+        self.assertEqual((votes["records"], votes["reused"], votes["rejected"]), (4, 3, 2))
+
+    # Value: protects=the Daten page calls the votes "erfasst" only once every sitting's scan is proven complete; fails_when=votes are measured against agenda items, or a scan without evidence of its end counts;
+    #   why_new=it said "teilweise erfasst" whatever was fetched; seam=derive_feature_readiness
+    def test_readiness_of_the_votes_is_how_their_fetches_ended(self) -> None:
         complete = self.rows(("complete", None), ("complete", "votes_without_item"))
         none = self.rows(("not_requested", "not_requested"))
         for votes, expected in ((complete, "ready"), ([*complete, *self.rows(("partial", "source_unavailable"))], "partial"),
+                                ([*complete, *self.rows(("complete", "no_acquired_at"))], "partial"),
+                                ([*complete, *self.rows(("complete", "no_scan_end"))], "partial"),
                                 ([*complete, *none], "partial"), (none, "unavailable"), (self.rows(("failed", "source_unavailable")), "unavailable"),
                                 ([], "unavailable")):
             with self.subTest(votes=votes):
-                readiness = build.derive_feature_readiness({"votes": votes, "profiles": none}, [{"profile_url": "https://www.bundestag.de/x", "is_mdb": True}])
-                self.assertEqual(readiness, {"votes": expected, "aw-profiles": "unavailable", "mp-roster": "ready"})
+                self.assertEqual(build.derive_feature_readiness({"votes": votes}, [{"is_mdb": True}]),
+                                 {"votes": expected, "aw-profiles": "unavailable", "mp-roster": "ready"})
+
+    # Value: protects=the Daten page says of abgeordnetenwatch what the download holds; fails_when=a bundestag.de link counts as a profile, profiles only the roster brought count as none, or lookups that all failed count as fetched; why_new=it said "teilweise erfasst" of 2,149 bundestag.de links; seam=derive_feature_readiness
+    def test_readiness_of_the_profiles_needs_a_profile(self) -> None:
+        complete, none = self.rows(("complete", None)), self.rows(("not_requested", "not_requested"))
+        linked, bundestag = {"aw_politician_id": 7}, {"profile_url": "https://www.bundestag.de/x"}
+        for profiles, person, expected in ((complete, linked, "ready"), ([*complete, *none], linked, "partial"), (none, linked, "partial"),
+                                           (none, bundestag, "unavailable"), (complete, bundestag, "unavailable")):
+            with self.subTest(profiles=profiles, person=person):
+                self.assertEqual(build.derive_feature_readiness({"profiles": profiles}, [person])["aw-profiles"], expected)
 
 
 if __name__ == "__main__":

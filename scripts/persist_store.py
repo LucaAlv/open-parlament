@@ -1340,7 +1340,7 @@ def corrected_end(protocol: dict[str, Any]) -> str | None:
     """The end time scripts/reviewed_end_times.json gives this sitting, or None.
     Refuses an entry whose ``xml_end`` the report's XML head no longer prints:
     the file may have been replaced, and the entry is read again or deleted.
-    ``build_site.write_report_and_page`` asks before it writes a fetched report."""
+    ``build_site.fetch_report`` asks before it writes a fetched report."""
     number = derive.clean_text(protocol.get("dokumentnummer"))
     entry = reviewed_end_times.for_sitting(number)
     if entry is None:
@@ -2378,15 +2378,20 @@ def persist_vote_passages(
         conn.execute("UPDATE votes SET passage_state = ? WHERE id = ?", (answer.state, vote_id))
 
 
+def acquisition_rows(report: Mapping[str, Any]) -> list[tuple[Any, ...]]:
+    """What ``protocol_acquisition`` holds of ``report``, without the protocol id."""
+    return [(component, row.state and row.state.value, row.gap and row.gap.reason.value,
+             row.gap and row.gap.scan_pages, clean(row.acquired_at), clean(row.attempted_at))
+            for component, row in acquisition.report_acquisition(report).items()]
+
+
 def persist_acquisition(conn: sqlite3.Connection, report: dict[str, Any], protocol_id: str) -> None:
     """How completely this sitting is fetched, one row per component."""
     conn.execute("DELETE FROM protocol_acquisition WHERE protocol_id = ?", (protocol_id,))
     conn.executemany(
         "INSERT INTO protocol_acquisition(protocol_id, component, state, gap, scan_pages, acquired_at, attempted_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?)",
-        [(protocol_id, component, row.state and row.state.value, row.gap and row.gap.reason.value,
-          row.gap and row.gap.scan_pages, clean(row.acquired_at), clean(row.attempted_at))
-         for component, row in acquisition.report_acquisition(report).items()])
+        [(protocol_id, *row) for row in acquisition_rows(report)])
 
 
 def persist_unprinted(conn: sqlite3.Connection, report: dict[str, Any], protocol_id: str, now: str) -> None:

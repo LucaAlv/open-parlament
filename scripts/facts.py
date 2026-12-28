@@ -1090,8 +1090,8 @@ def sitting_months(
 
 
 # ---------------------------------------------------------------------------
-# Completeness (D10). A0 derives it from the cached report JSON; A1 will pass
-# the same map built from the in-memory entries.
+# Completeness (D10): judged from the cached reports (acquisition.report_gaps),
+# or read back from the store that was built from them (stored_completeness).
 # ---------------------------------------------------------------------------
 
 
@@ -2964,6 +2964,7 @@ def replay(
         catalog = load_sitting_catalog((data_dir or store.parent) / CATALOG_FILENAME)
     conn = open_readonly(store)
     try:
+        require_current_schema(conn)
         built = built_sources(conn)
         if completeness is None:
             completeness = stored_completeness(conn)
@@ -3146,7 +3147,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         report = replay(args.store, weeks=args.replay, cards_dir=args.cards, data_dir=args.data_dir)
-    except FactsError as exc:
+    except RuntimeError as exc:  # a FactsError, or the refusal of a store of an older schema
         print(str(exc), file=sys.stderr)
         return 1
     print_report(report)

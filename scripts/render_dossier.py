@@ -12,6 +12,7 @@ import argparse
 import json
 from pathlib import Path
 
+from acquisition import report_acquisition
 from render.pages import dossier
 
 
@@ -26,7 +27,9 @@ def main() -> int:
     args = parse_args()
     report = json.loads(args.input.read_text(encoding="utf-8"))
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(dossier.page(report), encoding="utf-8")
+    # No store holds a single report, so its states come from the report itself.
+    states = {component: row.state and row.state.value for component, row in report_acquisition(report).items()}
+    args.output.write_text(dossier.page(report, acquisition=states), encoding="utf-8")
     print(args.output)
     return 0
 

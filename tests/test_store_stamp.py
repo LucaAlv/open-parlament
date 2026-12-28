@@ -238,6 +238,30 @@ class StoreStampTests(unittest.TestCase):
         code, stderr = self.run_main("online")
         self.assertEqual((code, page.exists()), (0, True), stderr)
 
+    # Value: protects=a written Dossier says "keine namentliche Abstimmung" of votes that were fetched; fails_when=a build does not hand the stored states to its pages, so every sitting reads as not fetched; why_new=the page has no states of its own any more; seam=main in its three modes
+    def test_every_mode_writes_the_stored_state_into_the_dossier(self) -> None:
+        for mode in MODES:
+            with self.subTest(mode):
+                self.setUp()
+                code, stderr = self.run_main(mode)
+                self.assertEqual(code, 0, stderr)
+                page = (self.site / "protocols" / "plenarprotokoll-21-3.html").read_text(encoding="utf-8")
+                self.assertIn("keine namentliche Abstimmung verzeichnet", page)
+                self.assertNotIn("Abstimmungsdaten wurden", page)
+
+    # Value: protects=no page is written from a fetched report beside the store of the older one; fails_when=--offline takes the report because its sitting and date are stored; why_new=the Dossier shows the report's votes and the store's state; seam=main --offline after an online run whose rebuild failed
+    def test_an_offline_render_refuses_a_report_the_store_was_not_built_from(self) -> None:
+        path = self.site / "data" / "plenarprotokoll-21-3.json"
+        report = json.loads(path.read_text(encoding="utf-8"))
+        report["acquisition"]["votes"].update(acquisition_state="partial", failure_reasons=["scan_budget_exhausted"])
+        path.write_text(json.dumps(report), encoding="utf-8")
+        before = self.snapshot()
+        code, stderr = self.run_main("--offline")
+        self.assertEqual((code, self.snapshot()), (1, before), stderr)
+        self.assertIn("(21/3)", stderr)
+        code, stderr = self.run_main("--offline --repersist")
+        self.assertEqual(code, 0, stderr)
+
     # Value: protects=the newer site's reports survive a build that already wrote once; fails_when=its next step trusts the first check, or the stamp it renewed is one of the newer store; why_new=each build writes in several holds of the lock; seam=main in its three modes, the store replaced between two of them
     def test_a_store_replaced_between_two_writes_stays(self) -> None:
         for mode, at in (("online", "rebuild_database_from_entries"), ("--offline --repersist", "rebuild_database_from_entries"),

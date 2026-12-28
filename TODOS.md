@@ -465,6 +465,18 @@ Paths the check does not cover at all; `xml_contributions` has the same gaps:
 **Priority:** P3
 **Depends on:** None
 
+### Stored acquisition state: what the land review of 2026-12-28 leaves
+
+**What:** points on `protocol_acquisition` (v0.50.2.0) that the `/land` review (a fresh-eyes subagent, `code-review` at high, Codex) found and the fix-now rule defers. None changes a value of today's store, where every vote scan is `complete` and no sitting's profiles were looked up.
+1. `annotate_report_acquisition` records `complete` for `profiles` whenever a resolver ran, even if some or all of its requests failed (`AbgeordnetenwatchResolver.stats["errors"]` counts them, but not per sitting). The Daten page then says "erfasst" as soon as every sitting was looked up and the store holds one profile. Fix: count the failures of a sitting's lookups and record `partial` or `failed`. Older than the table.
+2. `data/features.json` takes `reused` and `rejected` of votes and profiles from the cached reports (`build_publication_manifest`, `counted`), because the table has no counts. A render from a release (A4) has no reports: store the counts then, or drop the two fields.
+3. `failure_reasons` of the votes in `data/features.json` names one deciding reason per sitting (`acquisition._votes_gap`), where it listed all of them. A scan that used up its page budget and also met an unreachable page now shows only the first.
+4. `summed_state` calls votes `failed` with `source_unavailable` when some scan ended `partial` and no sitting has a vote, although the other scans ended well. Older than the table.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Store digest and gate/loader edges: what the land review of 2026-12-11 leaves
 
 **What:** wording, test hygiene and latent shapes that the `/land` review of store-gate-loader-edges (2026-12-11; a fresh-eyes subagent and `code-review` at high) found and the fix-now rule defers. No current input reaches any of them: `.context/site` (806 reports) gives check 7 no problem.
@@ -2841,8 +2853,8 @@ Not covered: people without a Mandat in WP 18 to 21 (93 of the 1,582 rows of `pe
   - if another process takes the lock between an online build's rebuild and its next step, the store no longer holds a sitting of `--exclude-document-number`, but `coverage-exclusions.json` does not name it yet. The build exits 1 with "Another writer holds"; that a re-run with the same flags repairs it was not tried;
   - a maintenance page that dserver sends with status 200 is refused as `source_refused`, so the owner is told at once that only a change of the parser, a list or the file helps, although the next fetch would do;
   - `build_site.py --fetch-xml` saves its XML without the writer lock, and so do the request caches of `scripts/dip_cache.py`; an older request cache costs requests, not a value;
-  - a build that stops with `StoreReplacedError` still saves its older request caches into the newer site (confirmed 2026-12-27 with an exchange during a sitting's fetch). `write_report_and_page` saves `dip-person-cache.json` and `dip-vorgang-drucksachen-cache.json` in a `finally` before `stamp.locked()` checks the stamp, and `_build` saves `abgeordnetenwatch-cache.json` in a `finally` after the error. What the newer site had fetched since is asked again: requests, not a value. `refresh_vorgang_cache` already checks the stamp at each save; these three could do the same;
-  - an acting entry (`drop` or `flag`) of `scripts/reviewed_vote_links.json` that no longer fits its sitting still ends a whole online build, with a traceback (confirmed 2026-12-27 with a republished file whose TOP heading changed). `build_dossiers_with_progress` does not list `ReviewedVoteLinksError` as a refusal, and where the misfit shows only after the fetch, `write_report_and_page` has already overwritten the cached XML. The corrected end times had the same defect until 2026-12-27. One shipped entry acts (19/154, vote 666), and its current file fits. Item 42 of "Check that vote links are right" names the traceback;
+  - a build that stops with `StoreReplacedError` still saves its older request caches into the newer site (confirmed 2026-12-27 with an exchange during a sitting's fetch). `fetch_report` saves `dip-person-cache.json` and `dip-vorgang-drucksachen-cache.json` in a `finally` before `stamp.locked()` checks the stamp, and `_build` saves `abgeordnetenwatch-cache.json` in a `finally` after the error. What the newer site had fetched since is asked again: requests, not a value. `refresh_vorgang_cache` already checks the stamp at each save; these three could do the same;
+  - an acting entry (`drop` or `flag`) of `scripts/reviewed_vote_links.json` that no longer fits its sitting still ends a whole online build, with a traceback (confirmed 2026-12-27 with a republished file whose TOP heading changed). `build_dossiers_with_progress` does not list `ReviewedVoteLinksError` as a refusal, and where the misfit shows only after the fetch, `fetch_report` has already overwritten the cached XML. The corrected end times had the same defect until 2026-12-27. One shipped entry acts (19/154, vote 666), and its current file fits. Item 42 of "Check that vote links are right" names the traceback;
   - after a refused end time (`scripts/reviewed_end_times.json`) the kept report still holds the old file. If the owner deletes the entry and the next build does not get the sitting, the store takes the old, uncorrected end without an error (19/55: 01:30 where the PDF prints 01:28). If they correct the entry to the new file instead, the rebuild refuses the kept report and stops with `ERROR [rebuild]`, so the new sittings stay out until the sitting is fetched. The refusal's message says to fetch it again with `--document-number`; nothing enforces it. No current file triggers either;
   - `build_dossiers_with_progress` takes any valid JSON file as the report the site already holds (`load_existing_report`), while `load_existing_detail_entries` skips one of the wrong shape with a warning. If the store does not hold such a sitting and its new file is refused, the run goes on without it (exit 1, named `source_refused`) instead of stopping. It needs a damaged report file;
   - with `--database-path` outside the output directory, a build and an update of that directory hold two different locks, so an exchange between the check and the write of a report or cache is seen only at the next check. The daily update uses no such path;
@@ -3749,7 +3761,7 @@ The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied i
 
 ### Delete the feature-selection axis
 
-**What:** `features.publication_selection()` always returns every component, and `render_site`, `write_report_and_page` and `render_html` overwrite their `features` argument with it. Even so, `features: Selection` is threaded through about 28 build signatures and 2 render signatures, and `if "bills" in features` guards are always true. Remove all of it:
+**What:** `features.publication_selection()` always returns every component, and `render_site`, `fetch_report` and `render_html` overwrite their `features` argument with it. Even so, `features: Selection` is threaded through about 28 build signatures and 2 render signatures, and `if "bills" in features` guards are always true. Remove all of it:
 - the Selection parameter;
 - `features/loader.py`;
 - the pass-through adapters `features/bills.py` and `features/abgeordnete.py`, which call back into build functions through an untyped `ctx` dict;
@@ -3769,7 +3781,7 @@ The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied i
 
 **What:** Replace the ~720-line `_build()` (which `main()` wraps) in `build_site.py` with `build(config, source, clock) -> BuildResult` (pages written, manifest, gaps). DIP access goes behind a source seam with two adapters: HTTP for online builds, and cached reports for `--offline` and tests. Today:
 - The offline and online branches repeat the same tail: `run_data_pipeline` returns a 5-tuple that is unpacked into `render_site`'s roughly 20 keyword arguments, in both branches.
-- `write_report_and_page` takes 28 parameters, builds a fake `argparse.Namespace` for `dip.build_report`, and returns XML through an out-parameter dict.
+- `fetch_report` takes 28 parameters, builds a fake `argparse.Namespace` for `dip.build_report`, and returns XML through an out-parameter dict.
 - `getattr(args, ...)` appears about 40 times.
 - `resolve_today` is called five times while other clocks bypass it, including some in `facts.py`.
 
