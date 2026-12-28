@@ -119,7 +119,7 @@
           "meaning": "Kennung eines Tagesordnungspunkts derselben Sitzung, den die Regel der Abstimmung zuordnet (basis). Sagt nicht, dass diese Abstimmung allein über den Tagesordnungspunkt entschied.",
           "unit": "Projektkennung des Tagesordnungspunkts als Text.",
           "source": "Projektregel (scripts/vote_links.py, top_links): gemeinsame Drucksachennummer der Abstimmung (Abstimmungsliste auf bundestag.de) und des Tagesordnungspunkts (im Plenarprotokoll gedruckt oder über DIP-Vorgänge des Punkts), sonst ein eindeutiger Titelabgleich in derselben Sitzung; danach der Abschnitt, in dem die Sitzungsleitung die Abstimmung aufruft, der Einzelplan der Abstimmung, und das Ausscheiden umfassender, nur angrenzender oder nicht dritter Beratungen.",
-          "license": "bundestag-abstimmungen"
+          "license": "eigene-metadaten-zuordnung"
         },
         "vote_id": {
           "meaning": "Kennung der namentlichen Abstimmung, die mit diesem Tagesordnungspunkt verknüpft ist.",

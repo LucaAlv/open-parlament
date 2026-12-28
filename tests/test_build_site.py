@@ -3872,6 +3872,18 @@ class VotesArchiveTests(unittest.TestCase):
         self.assertEqual(build_site.column_source("votes", "context_state"), "derived")
         self.assertEqual(build_site.column_source("proceedings", "abstract"), "dip")
 
+    # Value: protects=the link between a Tagesordnungspunkt and a DIP position or a vote is labelled as this project's assignment, which neither DIP nor bundestag.de states; fails_when=the columns fall to their table's tag, so datenstand.json names DIP as the source of an assignment the table's own description says DIP does not make; why_new=TODOS.md "Stable agenda ids", item 12; seam=none
+    def test_assigned_agenda_items_are_labelled_derived(self) -> None:
+        dictionary = json.loads((_support.SCRIPTS / "data_dictionary.json").read_text(encoding="utf-8"))["tables"]
+        for table, column, source in (
+            ("agenda_item_positions", "agenda_item_id", "derived"), ("agenda_item_positions", "rank", "derived"),
+            ("agenda_item_positions", "proceeding_position_id", "dip"),
+            ("agenda_item_votes", "agenda_item_id", "derived"), ("agenda_item_votes", "vote_id", "bundestag.de"),
+        ):
+            with self.subTest(table=table, column=column):
+                self.assertEqual(build_site.column_source(table, column), source)
+                self.assertIn(source, build_site.LICENSE_LAYER_SOURCES[dictionary[table]["columns"][column]["license"]])
+
     # Value: protects=the Daten dictionary labels C1's seat tables by origin: the Stammdaten fields as bundestag.de, the interval bounds cut by the rules and the counted seats as derived; fails_when=a seat table drops out of _TABLE_SOURCE_BUNDESTAG/_TABLE_SOURCE_DERIVED (falling back to dip) or valid_from/valid_until lose their override, so a cut stretch is captioned as copied source data; why_new=schema 9 adds them; seam=none
     def test_seat_count_columns_are_labelled_by_origin(self) -> None:
         expected = {

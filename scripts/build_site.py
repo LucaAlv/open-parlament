@@ -4296,6 +4296,10 @@ _COLUMN_SOURCE_DERIVED = {
     ("votes", "application_result"),
     ("votes", "abweichler_count"),
     ("vote_members", "abweichung"),
+    # Which TOP a DIP position or a vote belongs to: assigned here, stated by neither source.
+    ("agenda_item_positions", "agenda_item_id"),
+    ("agenda_item_positions", "rank"),
+    ("agenda_item_votes", "agenda_item_id"),
     # What a vote's TOP link rests on (vote_links.top_links).
     ("agenda_item_votes", "basis"),
     ("agenda_item_votes", "review_note"),
