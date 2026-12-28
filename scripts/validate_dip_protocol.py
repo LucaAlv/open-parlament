@@ -6614,8 +6614,8 @@ def no_api_fields() -> dict[str, Any]:
 def api_fields(top: dict[str, Any], positions: list[dict[str, Any]], activities: list[dict[str, Any]],
                drucksachen_of: Callable[[str], list[dict[str, Any]]]) -> dict[str, Any]:
     """The ``api`` of a parsed TOP: the sitting's DIP Vorgangspositionen and Aktivitäten that belong to
-    it by page, and for a position by Drucksache number, title or ``budget_debate_positions`` too, with
-    the Drucksachen ``drucksachen_of`` knows of their Vorgänge."""
+    it by page, and for a position by Drucksache number, title, ``budget_debate_positions`` or
+    ``spoken_readings`` too, with the Drucksachen ``drucksachen_of`` knows of their Vorgänge."""
     def numbers_of(vorgang_id: str) -> set[str]:
         return {str(doc.get("dokumentnummer")) for doc in drucksachen_of(vorgang_id) if doc.get("dokumentnummer")}
 
@@ -6744,7 +6744,7 @@ def match_debates(report: dict[str, Any], pairs: list[tuple[dict[str, Any], dict
                   vorgang_drucksachen: Mapping[str, dict[str, Any]]) -> None:
     """Give the items of a cached report (``pairs``: item, parsed TOP) the positions ``budget_debate_positions`` and
     ``spoken_readings`` find for them among those the report stores, beside the ones they hold, and the Drucksachen
-    ``vorgang_drucksachen`` or another item of the sitting holds of their Vorgänge. Every replay does this in every
+    another item of the sitting or ``vorgang_drucksachen`` holds of their Vorgänge. Every replay does this in every
     sitting, so the rules reach a report from before them. It only adds, and only to these items: matching a sitting
     anew (``rematch_dip_records``) would also move links that have nothing to do with these debates."""
     records = report.get("api_records") or {}
@@ -6766,7 +6766,7 @@ def match_debates(report: dict[str, Any], pairs: list[tuple[dict[str, Any], dict
         for doc in api["linked_drucksachen"]:
             drucksachen.setdefault(str(doc.get("vorgang_id")), []).append(doc)
         for vorgang_id in position_vorgang_ids(list(found.values())) - set(drucksachen):
-            drucksachen[vorgang_id] = (vorgang_drucksachen.get(vorgang_id) or {}).get("drucksachen") or sitting.get(vorgang_id, [])
+            drucksachen[vorgang_id] = sitting.get(vorgang_id) or (vorgang_drucksachen.get(vorgang_id) or {}).get("drucksachen") or []
         compact = {number: held.get(number) or compact_position(position) for number, position in matching.items()}
         matched = {**api,
                    "positions": [as_budget_debate(position) if number in budget else position for number, position in compact.items()],

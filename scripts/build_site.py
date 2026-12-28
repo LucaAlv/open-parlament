@@ -1410,6 +1410,22 @@ def budget_drucksachen(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any
     return found
 
 
+def staged_drucksachen(output_dir: Path, entries: list[dict[str, Any]], known: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """The Drucksachen the staged DIP lists give the Gesetze of these reports, and what was beraten with them, where
+    neither ``known`` nor an item of the sitting holds any; in the shape of ``dip_cache.stored_vorgaenge``."""
+    wanted: set[str] = set()
+    for entry in entries:
+        report = entry["report"]
+        laws = [position for position in (report.get("api_records") or {}).get("vorgangspositionen") or [] if derive.is_gesetzgebung(position)]
+        wanted |= dip.position_vorgang_ids(laws) - {
+            str(doc.get("vorgang_id")) for item in report.get("agenda_items") or [] for doc in (item.get("api") or {}).get("linked_drucksachen") or []}
+    wanted -= set(known)
+    if not wanted:
+        return {}
+    listed = dip_cache.bulk_vorgang_drucksachen(output_dir / "data" / dip_cache.BULK_DIRNAME, wanted)
+    return {vorgang_id: {"drucksachen": docs} for vorgang_id, docs in listed.items()}
+
+
 def redner_id_profiles(entries: list[dict[str, Any]]) -> dict[str, Any]:
     """Redner-ID -> the abgeordnetenwatch profile the cached reports resolved for
     it, taken only from an occurrence whose profile may follow its Redner-ID
@@ -2782,7 +2798,7 @@ def reparse_cached_xml(
     where the XML exists, keeping the abgeordnetenwatch profiles its speakers
     carry or that ``profiles_from`` (default: ``entries``) holds for them, give the
     budget debates and the readings of a Gesetz their DIP positions (``dip.match_debates``) with the
-    Drucksachen the DIP cache or ``profiles_from`` holds of the bill, correct
+    Drucksachen the DIP cache, ``profiles_from`` or the staged DIP lists hold of the bill, correct
     the numbers of votes cached misread (``dip.correct_listed_numbers``), place
     the report's votes under their TOPs again (``vote_links.attribute_votes``,
     after the re-parse, which can add or renumber TOPs), say again which of them
@@ -2795,6 +2811,7 @@ def reparse_cached_xml(
     known = entries if profiles_from is None else profiles_from
     by_redner_id = redner_id_profiles(known)
     vorgaenge = {**budget_drucksachen(known), **dip_cache.stored_vorgaenge(output_dir)}
+    vorgaenge.update(staged_drucksachen(output_dir, entries, vorgaenge))
     reparsed = 0
     for entry in entries:
         report = entry["report"]
@@ -8198,8 +8215,12 @@ def collect_bill_pages(
                 for law in derive.entschliessungsantrag_laws(position):
                     entschliessung_votes.setdefault(law, set()).update(votes.of_vorgang.get(str(position.get("vorgang_id")), []))
         items = report.get("agenda_items") or []
+        # An interrupted item is one Beratung im Plenum: its later parts add their Reden to the first.
+        first_part = {part: parts[0] for parts in derive.resumed_parts((item.get("top_id"), item.get("heading")) for item in items) for part in parts}
+        debates: dict[tuple[str, int], dict[str, Any]] = {}
+        counted: set[tuple[str, int]] = set()
         # The store's rule for which item a position was debated at (agenda_item_positions).
-        for item, positions in zip(items, vote_links.item_positions(items)):
+        for number, (item, positions) in enumerate(zip(items, vote_links.item_positions(items))):
             linked_docs = (item.get("api") or {}).get("linked_drucksachen") or []
             # What else is on this agenda item next to its Gesetzgebungen:
             # Entschließungsanträge, Anträge and the like. DIP has no field for the
@@ -8259,16 +8280,21 @@ def collect_bill_pages(
 
                 # A "Plenarstelle": where in which sitting this bill was debated.
                 # href points at the agenda-item anchor inside the dossier page.
-                ref = {
-                    "protocol_number": protocol.get("dokumentnummer"),
-                    "protocol_date": protocol.get("datum"),
-                    "protocol_title": protocol.get("titel"),
-                    "top_id": item.get("top_id"),
-                    "heading": item.get("heading"),
-                    "href": f"{protocol_href}#top-{source_index(item.get('index'))}",
-                    "speech_count": item.get("xml_speech_count") or 0,
-                }
-                bill["protocol_refs"].append(ref)
+                ref = debates.get((key, first_part[number]))
+                if ref is None:
+                    ref = debates[key, first_part[number]] = {
+                        "protocol_number": protocol.get("dokumentnummer"),
+                        "protocol_date": protocol.get("datum"),
+                        "protocol_title": protocol.get("titel"),
+                        "top_id": item.get("top_id"),
+                        "heading": item.get("heading"),
+                        "href": f"{protocol_href}#top-{source_index(item.get('index'))}",
+                        "speech_count": 0,
+                    }
+                    bill["protocol_refs"].append(ref)
+                if (key, number) not in counted:
+                    counted.add((key, number))
+                    ref["speech_count"] += item.get("xml_speech_count") or 0
                 # Timeline entries ("Verlauf" on the detail page): one per linked
                 # document, plus one for the plenary debate itself.
                 add_documents(bill, position_docs, protocol.get("datum"), position.get("titel"))
@@ -8279,7 +8305,7 @@ def collect_bill_pages(
                         "date": protocol.get("datum"),
                         "kind": first_value(position.get("vorgangsposition"), "Plenarberatung"),
                         "title": first_value(position.get("titel"), item.get("heading")),
-                        "source": f"BT-PlPr. {protocol.get('dokumentnummer')} · {item.get('top_id')}",
+                        "source": f"BT-PlPr. {protocol.get('dokumentnummer')} · {' '.join(str(ref['top_id']).split())}",
                         "url": ref["href"],
                         "details": position_details(raw_position),
                     }
@@ -8337,7 +8363,7 @@ def collect_bill_pages(
                         entry_count["xml_redner_id"] = speaker.get("xml_redner_id")
 
         # The readings DIP records in this sitting that no Tagesordnungspunkt lists.
-        # DIP names no stored Rede for one (``dip.spoken_readings``), so none is counted. A Nachtrag
+        # ``dip.spoken_readings`` finds no stored Rede for one, so none is counted. A Nachtrag
         # carries the name of the step it adds to and follows it.
         unassigned: dict[str, list[dict[str, Any]]] = {}
         for position in dip.law_positions_without_item(report):

@@ -3,7 +3,10 @@
 Pages, labels and speakers are those of the sittings named; titles are shortened.
 """
 import copy
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 import _support
 import build_site
@@ -50,7 +53,7 @@ class OnlineTests(unittest.TestCase):
     def test_a_rede_of_the_next_debate_on_the_same_page_does_not_bring_its_reading(self):
         top = item("Tagesordnungspunkt 5", rede("Jens Spahn", 13170, "A"), rede("Lisa Badum", 13175, "A"))
         records = [reading("635014", "1. Beratung", 13175, 13198)]
-        for other in (activity("Dr. Robert Habeck", "13175B", ("298723", "1. Beratung")),  # another place
+        for other in (activity("Lisa Badum", "13175B", ("298723", "1. Beratung")),  # another place
                       activity("Dr. Robert Habeck", "13175A", ("298723", "1. Beratung"))):  # another speaker
             with self.subTest(other["id"]):
                 self.assertEqual(matched(top, records, [other]), [])
@@ -151,6 +154,40 @@ class ReplayTests(OldReport):
         first["api"]["linked_drucksachen"] = self.papers["LAW"]["drucksachen"]
         dip.reparse_report_xml(self.report, self.parsed, {})
         self.assertEqual(self.held(), (["mission", "bill"], ["18/700", "18/1081"]))
+
+
+class PapersOfTheReadingTests(OldReport):
+    """19/201, the Jugendschutzgesetz: the DIP cache lacks its Vorgang, and no other item of the sitting holds one of its
+    Drucksachen. The staged DIP lists name them."""
+
+    def replay(self, *staged, cached=None):
+        build_site.reviewed_units.use([*split_sections.speakers("18/30"), *split_sections.BORDERS_18_30])
+        self.addCleanup(build_site.reviewed_units.use, _support.DEMO_ENTRIES)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = build_site.xml_cache_path(Path(tmp), "18/30")
+            path.parent.mkdir(parents=True)
+            path.write_text(split_sections.source("18/30"), encoding="utf-8")
+            lists = Path(tmp) / "data" / "dip-bulk" / "wp18"
+            lists.mkdir(parents=True)
+            (lists / "drucksachen-2014.json").write_text(json.dumps({"positions": [{"compact": paper} for paper in staged]}), encoding="utf-8")
+            if cached:
+                (Path(tmp) / "data" / "dip-vorgang-drucksachen-cache.json").write_text(json.dumps({"vorgaenge": cached}), encoding="utf-8")
+            build_site.reparse_cached_xml(Path(tmp), [{"report": self.report}])
+        return self.held()[1]
+
+    def test_the_staged_dip_lists_give_the_papers_the_cache_lacks(self):
+        staged = [{"vorgang_id": "LAW", "dokumentnummer": "18/700"}, {"vorgang_id": "UNRELATED", "dokumentnummer": "18/9"}]
+        self.assertEqual(self.replay(*staged), ["18/700", "18/1081"])
+
+    def test_the_dip_cache_goes_before_the_staged_lists(self):
+        staged = {"vorgang_id": "LAW", "dokumentnummer": "18/999"}
+        self.assertEqual(self.replay(staged, cached=self.papers), ["18/700", "18/1081"])
+
+    def test_the_papers_another_item_of_the_sitting_holds_go_before_the_staged_lists(self):
+        (first,) = [i for i in self.report["agenda_items"] if i["top_id"] == "Einzelplan 11"]
+        first["api"]["positions"] = [dip.compact_position(self.records[1])]
+        first["api"]["linked_drucksachen"] = self.papers["LAW"]["drucksachen"]
+        self.assertEqual(self.replay({"vorgang_id": "LAW", "dokumentnummer": "18/999"}), ["18/700", "18/1081"])
 
 
 class StaleReportTests(OldReport):
