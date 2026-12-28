@@ -2886,16 +2886,6 @@ Not covered: people without a Mandat in WP 18 to 21 (93 of the 1,582 rows of `pe
 **Priority:** P2
 **Depends on:** The first `--publish`, made by hand. Publishing then runs through the owner's `gh` login
 
-### Add atomic/versioned publication promotion
-
-**What:** The deploy side is done: `scripts/deploy_site.py` (v0.49.18.0, #318) uploads a version, checks it, switches to it in one step and keeps the one before (README, section 7). Left is the local build, which writes its HTML and JSON files in place. A build that stops halfway leaves old and new pages side by side, and the deploy cannot tell as long as no link is dead. Build into a staging directory, or have the deploy ask for a marker that only a finished build writes.
-
-**Why:** Readers would see pages of two data versions at once.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** None
-
 ## Community
 
 ### Contribution governance: the half that needs the domain
@@ -4043,6 +4033,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- Add atomic/versioned publication promotion: 2026-12-28, `claude/finished-build-marker`. A finished build writes `data/build-finished` last, and `scripts/deploy_site.py` refuses a site whose pages are newer than it. The deploy side was done in v0.49.18.0 (#318).
 - A republished file whose corrected end time (`scripts/reviewed_end_times.json`) no longer fits stopped the whole online build after overwriting the cached report: v0.49.54.0, 2026-12-27. The sitting now keeps its report and is named `source_refused`; what stays open is under "from the review of the refused sittings and the store check (2026-12-23)".
 - "Government-office DIP records: a second person without a page": 200 of the 214 DIP records join the person DIP's activities name, by a rule and six reviewed entries; 14 have no speaker record to join, v0.49.53.0, 2026-12-27 (`docs/plans/person-matching/report.md`, part (b)).
 - "Read headings printed in another section", the three wrong pages of 18/121, and the positions under an item they do not overlap (item 6 of "Stable agenda ids, position links, filled metadata"): v0.49.52.0, 2026-12-26, [PR 352](https://github.com/LucaAlv/open-parlament/pull/352). Thirteen items got a heading or their opening line, 18/89 among them; items without a heading 435 → 430. 23 positions moved and three double links went; item–position links 13,049 → 13,050, item–Drucksache links 74,846 → 74,877, laws without an item 898 → 895. What is left stands in the entries.

@@ -11051,6 +11051,7 @@ def render_site(
     render_static.prune(output_dir)
     if not include_dev_view:
         publication.validate_publication_directory(output_dir)
+        publication.mark_build_finished(output_dir)  # the last write: the deploy refuses a page newer than it
     return index_path
 
 
