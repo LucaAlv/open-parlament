@@ -1521,6 +1521,14 @@ Left by the v0.46.30.0 /ship review (red team, native adversarial reader; Codex 
 
 **Update 2026-09-29 (fix-votes-completeness):** the repro above is fixed. Facts periods are judged against the DIP catalog (`facts.sitting_gaps`, `period_gaps`), so a sitting whose dossier failed or was never built keeps its period incomplete, and reports without acquisition metadata count as unknown. What remains for this item is the duplicate derivation of "complete" (build entries vs the cached JSON) and the silent gap in the Daten download, so priority drops to P3.
 
+**Update 2026-12-28 (typed gaps):** a gap is now a `Gap` (`publication_state.py`), judged in `scripts/acquisition.py`; the table stores that vocabulary. Two readers still bypass it and move here: `build_site.build_publication_manifest` aggregates the raw `acquisition_state` and `failure_reasons`, and `features/votes.py` `render_vote_summary` reads the raw state. So a sitting stamped `complete` with no recorded scan end is a gap (`no_scan_end`) for the facts but `complete` in `data/features.json`. No cached report is in that state today (813 checked).
+
+Deferred from the review of that branch; none changes a figure or a backfill decision:
+- A gap keeps one deciding reason. A scan that ran out of pages and also failed a detail request prints only `scan_budget_exhausted`; before, the log named both. No cached report holds two codes. Keep the other codes on the `Gap` for the log.
+- Two lines of `facts.py` have no test that fails without them: `_component_gap` (a component the map does not name is a gap) and `entry["gaps"].update(...)` in `incomplete_periods` (a period keeps the gaps of every component).
+- Comments: the `--backfill-incomplete` comment in `build_site.py` runs straight into the one of `_UNACQUIRABLE`, and `GapReason.NOT_RECORDED` stands under "Votes" though `facts._component_gap` uses it for any component.
+- `docs/adr/0005-withhold-refused-reden.md`, "Facts", says a Fakt names the Sitzung and its number of withheld Reden ("Sitzung 18/3: 2 Reden zurückgehalten"). No page has printed it since the Fakt pages were cut (71c8828b, #238), and the functions that worded it (`facts.gap_note`, `gap_notes`), unused since then, are deleted (last version: `git show 22e1e8a9:scripts/facts.py`). Amend the ADR, or build the note from the store when a page shows it.
+
 **Effort:** M
 **Priority:** P3
 **Depends on:** None (A1 works without it)
@@ -3840,7 +3848,7 @@ The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied i
 
 **Why:** The rule has no interface, so the tested helper is not the rule that ships, and the P1 "Check that vote links are right" cited the helper until 2026-11-15. Checking one link takes a DIP FakeClient, a parsed agenda, patches of `fetch_html`, `fetch_roll_call_vote_detail`, `fetch_roll_call_vote_candidates` and `overlaps`, and a reset of a module global (`tests/test_vote_acquisition.py` 155, 16 patches).
 
-**Context:** Found by the architecture review of 2026-11-15. In-process; the fetcher is local-substitutable. Link tests become plain data: Tagesordnungspunkte plus candidates give links. With each link's reason returned, the N10 review can sample by reason. The scan-state vocabulary stays with "Typed completeness gaps instead of reason strings".
+**Context:** Found by the architecture review of 2026-11-15. In-process; the fetcher is local-substitutable. Link tests become plain data: Tagesordnungspunkte plus candidates give links. With each link's reason returned, the N10 review can sample by reason. The scan-state vocabulary is `GapReason` in `publication_state.py`.
 
 **Effort:** S
 **Priority:** P2
@@ -3944,7 +3952,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 **Why:** CONTEXT.md says a Presentation state is derived and never set directly. Today the meaning of each state and its wording live in four places, and a missing state shows as complete. That is latent: the build always fills the state in (`build_site.py` 2996–3066), so only direct render callers and tests reach the default.
 
-**Context:** Found by the architecture review of 2026-11-15. A gap in `docs/plans/render-layer-and-order.md`: L2 names a `provenance` gap component but not what feeds it. This is the display side; "Typed completeness gaps instead of reason strings" covers the reasons used by backfill and the manifest. The wording per state is then tested on one function. In-process.
+**Context:** Found by the architecture review of 2026-11-15. A gap in `docs/plans/render-layer-and-order.md`: L2 names a `provenance` gap component but not what feeds it. This is the display side; the reasons the backfill decides by are `GapReason` (`publication_state.py`), and the manifest's are under "Persist per-sitting acquisition state in the store". The wording per state is then tested on one function. In-process.
 
 **Effort:** S
 **Priority:** P3

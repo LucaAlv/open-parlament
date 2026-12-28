@@ -11796,7 +11796,8 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=None,
         help=(
-            "Roll-call list pages scanned per sitting (default 30, with --backfill-incomplete 200: votes are "
+            f"Roll-call list pages scanned per sitting (default {dip.DEFAULT_VOTE_SCAN_PAGES}, with "
+            f"--backfill-incomplete {BACKFILL_VOTE_SCAN_PAGES}: votes are "
             "acquired by default; each scan stops at the sitting's date). "
             "0 turns vote acquisition off, like --no-votes. A sitting whose date lies beyond the "
             "window is recorded as partial (scan_budget_exhausted); raise this to reach older sittings."

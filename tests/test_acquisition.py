@@ -3,11 +3,13 @@ as one typed gap per component."""
 from __future__ import annotations
 
 import unittest
+from unittest import mock
 
 import _support  # noqa: F401
 import acquisition
 import build_site as build
 import protocol_cut
+import validate_dip_protocol as dip
 from publication_state import AcquisitionState, Gap, GapReason
 
 STAMP = "2026-09-28T10:00:00Z"
@@ -79,6 +81,14 @@ class BackfillDecisionTests(unittest.TestCase):
         self.assertTrue(build._structural_gap(used, 30))
         self.assertFalse(build._structural_gap(used, 60))
         self.assertFalse(build._structural_gap(used, None))
+
+
+class VoteScanBudgetTests(unittest.TestCase):
+    # Value: protects=the default page budget of a vote scan has one home; fails_when=the validator's own
+    #   --vote-scan-pages repeats the number, so raising the default leaves it behind
+    def test_the_validators_flag_takes_the_shared_default(self) -> None:
+        with mock.patch.object(dip, "DEFAULT_VOTE_SCAN_PAGES", 7), mock.patch("sys.argv", ["validate_dip_protocol.py"]):
+            self.assertEqual(dip.parse_args().vote_scan_pages, 7)
 
 
 if __name__ == "__main__":

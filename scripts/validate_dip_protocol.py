@@ -7371,7 +7371,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--vote-scan-pages",
         type=int,
-        default=30,
+        default=DEFAULT_VOTE_SCAN_PAGES,
         help="Number of Bundestag roll-call vote list pages to scan for same-day matches.",
     )
     parser.add_argument(
