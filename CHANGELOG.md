@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.1.0] - 2026-12-28
+
+Whether a sitting is downloaded again no longer hangs on the wording of a log line. When something is missing from a sitting, the build names the reason, for example that the search for its votes stopped too early. Until now `--backfill-incomplete` read that sentence back to decide which sittings to fetch, so better wording could have changed the choice. For the 813 saved reports the choice is the same as before. No figure moves.
+
+### Changed
+
+- **Each reason has a fixed code, and the backfill decides by the code.** The sentence in the build log is only for people.
+- **The build log words some reasons in a new way.** A search for votes that ran out of pages reads "partial (scan_budget_exhausted after 30 pages)", without "votes" in front, which the line already says. A sitting with withheld speeches or contributions reads `withheld_units` (`withheld_reden` before), because a withheld unit need not be a speech. If a search for votes failed in more than one way, the log names only the reason that decides.
+- **The default number of list pages searched for the votes of a sitting is set in one place.** It stays at 30.
+
+### Fixed
+
+- **The README lists every reason the build log prints for an incomplete sitting,** and says which of them a new download cannot remove. Five were missing, among them a protocol file that stops before the end of the sitting.
+
 ## [0.50.0.0] - 2026-12-27
 
 The pages for members and for sittings have the new design, and a sitting can be found by its number or date. An agenda item that was interrupted and taken up again now counts once. Until now each part the Protokoll prints counted as an item of its own, so the 813 sittings had 8,395 agenda items; they have 8,335. The download says which sittings the Bundestag's documentation system DIP lists, and which one the dataset leaves out. No speech, contribution or vote is added or lost.
