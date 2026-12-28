@@ -55,11 +55,14 @@ def load_authored(path: Path) -> dict[str, Any]:
     except (OSError, UnicodeDecodeError) as exc:
         raise ChangesError(f"cannot read the changes file {path}: {exc}") from exc
     try:
-        return json.loads(text, parse_constant=_refuse_constant, parse_float=_finite_float)
+        authored = json.loads(text, parse_constant=_refuse_constant, parse_float=_finite_float)
     # ValueError covers JSONDecodeError and an integer past the 4300-digit
     # limit; RecursionError a nesting deeper than the parser's stack.
     except (ValueError, RecursionError) as exc:
         raise ChangesError(f"the changes file {path} is not valid JSON: {exc}") from exc
+    if authored is None:  # ``assemble`` reads None as "no file given"
+        raise ChangesError(f"the changes file {path} holds null")
+    return authored
 
 
 def _text(value: Any, where: str) -> str:
@@ -553,7 +556,9 @@ def render_markdown(changes: dict[str, Any], guide: Sequence[str] = ()) -> str:
         for entry in changes["corrections"]:
             lines.append("| " + " | ".join(_cell(entry[name]) for name in ("table", "key", "column", "old", "new", "reason")) + " |")
     else:
-        lines.append("Keine Korrekturen veröffentlichter Werte.")
+        # A correction nobody wrote down cannot be found here, so a later release claims no more than that none was named.
+        lines.append("Keine Korrekturen veröffentlichter Werte." if changes["initial_release"]
+                     else "Für diese Version sind keine Korrekturen veröffentlichter Werte angegeben.")
     if changes["notes"]:
         lines += ["", "## Hinweise", ""] + [f"- {_cell(note)}" for note in changes["notes"]]
     lines += ["", *confidential_requests.SECTION]

@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import copy
 import json
+import tempfile
 import unittest
 from datetime import date
+from pathlib import Path
 
 import _support  # noqa: F401
 import release_changes as rc
@@ -385,6 +387,27 @@ class LoadAuthoredTests(unittest.TestCase):
                 rc.load_authored(path)
             path.write_text(json.dumps(AUTHORED), encoding="utf-8")
             self.assertEqual(rc.load_authored(path), AUTHORED)
+
+
+class HonestClaimTests(unittest.TestCase):
+    # Value: protects=CHANGES.md claims no more than the author said: a later release without corrections "names" none, for
+    #   the script cannot find one nobody wrote down; the first release has nothing to correct; fails_when=both read "Keine
+    #   Korrekturen veröffentlichter Werte."; why_new=TODOS, release pipeline item 11; seam=render_markdown
+    def test_a_later_release_says_that_no_corrections_were_named(self) -> None:
+        def text(previous):
+            return rc.render_markdown(rc.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest=manifest(), previous_manifest=previous,
+                                                  authored={"summary": "Test."}))
+        self.assertIn("\nFür diese Version sind keine Korrekturen veröffentlichter Werte angegeben.\n", text(manifest(tag="2026.11.01")))
+        self.assertIn("\nKeine Korrekturen veröffentlichter Werte.\n", text(None))
+
+    # Value: protects=a changes file that holds JSON null is refused; fails_when=it reads as "no file" and a first release
+    #   goes out without the summary its author meant to give; why_new=as above; seam=load_authored
+    def test_a_changes_file_holding_null_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "changes.json"
+            path.write_text("null", encoding="utf-8")
+            with self.assertRaisesRegex(rc.ChangesError, "changes.json holds null"):
+                rc.load_authored(path)
 
 
 if __name__ == "__main__":

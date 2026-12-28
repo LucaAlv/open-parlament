@@ -277,6 +277,8 @@ Before an online run rewrites the site you serve, run it into a copy and look at
 
 ```bash
 # 1. A copy of the cache (a clone copy, so it is cheap on macOS and APFS; use --reflink=auto elsewhere)
+#    (the first line removes what an earlier run left: cp would copy into that directory and leave its old store in place)
+rm -rf .context/scratch .context/.scratch.private
 cp -cR .context/site .context/scratch
 #    and the cached MdB-Stammdaten from the private directory beside it, without which the
 #    copy's rebuild leaves the seat tables empty and every Stimme under the group its page lists
@@ -350,7 +352,8 @@ The replay also interprets every cached vote again, once per vote id for every c
 A change that moves a stored value (a parsing rule, a derivation, an identity rule) is checked against the store before it is trusted: keep a copy of the store from before the change, apply the change to another copy, and let `scripts/compare_store_values.py` print what moved.
 
 ```bash
-# 1. The baseline: a copy of the whole output directory, made before the change
+# 1. The baseline: a copy of the whole output directory, made before the change (the first line removes what an earlier run left)
+rm -rf .context/baseline .context/after .context/.after.private
 cp -cR .context/site .context/baseline          # clone copy; use cp -R elsewhere
 
 # 2. Apply the change to a second copy, by the route it needs (4c)

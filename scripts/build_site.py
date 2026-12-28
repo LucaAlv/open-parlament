@@ -412,7 +412,10 @@ def _catalog_list(client: dip.ApiClient, params: dict[str, Any]) -> list[dict[st
     num_found: int | None = None
     while True:
         page = client.get_json("/plenarprotokoll", params)
-        protocols.extend(page.get("documents") or [])
+        documents = page.get("documents") if isinstance(page, dict) else None
+        if not isinstance(documents, list) or not all(isinstance(document, dict) for document in documents):
+            raise dip.DipShapeError(f"DIP API returned an unexpected body for /plenarprotokoll: {str(page)[:200]}", protocols)
+        protocols.extend(documents)
         num_found = dip.page_count(page) if dip.page_count(page) is not None else num_found
         cursor = page.get("cursor")
         if not cursor or cursor == previous_cursor or dip.holds_all(protocols, num_found):
@@ -12308,6 +12311,10 @@ def run_data_pipeline(
         exports_dir = output_dir / "data" / "exports"
         if stamp is not None:
             stamp.require_unchanged()  # with ``facts_report`` handed in, nothing above has looked
+        commit, started = resolve_commit(), getattr(args, "start_commit", None)
+        if tag != "local" and commit != started:
+            raise RuntimeError(f"release {tag} was not exported: the build started at commit {started} and the checkout is now at {commit}; "
+                               "leave the checkout alone while a release is built, then run it again")
         try:
             manifest = export_distribution_data(
                 database_path,
@@ -12317,7 +12324,7 @@ def run_data_pipeline(
                 license_text=license_text,
                 issues_url=issues_url,
                 tag=tag,
-                commit=resolve_commit(),
+                commit=commit,
                 force=force_export,
             )
         except DataExportUnavailable as exc:
@@ -12372,6 +12379,7 @@ def _build() -> int:
     # Reads .env so DIP_API_KEY and the LLM keys can live outside the shell.
     dip.load_local_env()
     args = parse_args()
+    args.start_commit = resolve_commit()  # the code this process loaded; a release export compares it with the checkout then
     args.include_dev_view = bool(getattr(args, "include_dev_view", False))
     args.summary_mode = getattr(args, "summary_mode", "reuse")
     # The reviewed list is read and checked before any sitting is touched: a

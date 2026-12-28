@@ -4312,13 +4312,16 @@ class BuildClockAndWeekTests(unittest.TestCase):
                     mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
                     mock.patch.object(build_site, "rebuild_cached_detail_pages", return_value=[entry]),
                     mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[entry]),
-                    mock.patch.object(build_site, "run_data_pipeline", return_value=({"tag": "2026.11.01"}, None, frozenset(), base)),
+                    mock.patch.object(build_site, "run_data_pipeline", return_value=({"tag": "2026.11.01"}, None, frozenset(), base)) as pipeline,
+                    mock.patch.object(build_site, "resolve_commit", return_value="c" * 12),
                     mock.patch.object(build_site, "render_site", return_value=root / mode / "index.html") as render,
                     mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
                     mock.patch.object(sys, "stdout", new_callable=io.StringIO),
                 ):
                     self.assertEqual(build_site.main(), 0, stderr.getvalue())
                     self.assertEqual(render.call_args.kwargs["data_base_url"], base)
+                    # The pipeline compares the commit main read first with the one at the export (release item 15 (d)).
+                    self.assertEqual(pipeline.call_args.kwargs["args"].start_commit, "c" * 12)
 
     def _online_argv(self, output_dir: Path, *extra: str) -> list[str]:
         return ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(output_dir), *extra]

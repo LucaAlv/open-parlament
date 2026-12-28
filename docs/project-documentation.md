@@ -561,6 +561,8 @@ python3 scripts/build_site.py --document-number 21/87 \
 # every cached report, recomputes the facts and runs the Daten export step, so on a
 # full-size copy it takes many minutes, not one sitting's worth.
 # cp -c is a macOS/APFS clone copy; elsewhere use: cp -R --reflink=auto ...
+# The rm comes first: cp would copy into a directory an earlier run left and keep its old store.
+rm -rf .context/scratch .context/.scratch.private
 cp -cR .context/site .context/scratch
 # The cached MdB-Stammdaten live in the private directory beside the output
 # directory; without them the copy's seat tables stay empty.
