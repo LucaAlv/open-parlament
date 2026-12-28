@@ -6786,7 +6786,7 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
         top = by_index.get(item.get("index"))
         if top is not None:
             if (top.get("heading_restored") and (unmatched or item.get("heading") != top["heading"])
-                    or item.get("page_range") != top["page_range"]):
+                    or "page_range" in item and item["page_range"] != top["page_range"]):
                 changed.add(top["index"])
             for mark in TOP_MARKS:
                 item.pop(mark, None)
