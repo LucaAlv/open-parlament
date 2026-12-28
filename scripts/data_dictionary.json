@@ -66,7 +66,7 @@
         "agenda_item_id": {
           "meaning": "Kennung eines Tagesordnungspunkts, unter dem diese Vorgangsposition behandelt wurde.",
           "unit": "Projektkennung des Tagesordnungspunkts als Text.",
-          "source": "Projektschlüssel des zugeordneten Tagesordnungspunkts (agenda_items.id): über die Protokollseiten und den Titel oder eine Drucksache, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt; keine DIP-Angabe.",
+          "source": "Projektschlüssel des zugeordneten Tagesordnungspunkts (agenda_items.id): über die Protokollseiten und den Titel oder eine Drucksache, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt, und bei einer Beratung, die so keinen Punkt erhält, über die eigene Drucksache des Vorgangs, wenn nur ein Punkt sie druckt; keine DIP-Angabe.",
           "license": "eigene-metadaten-zuordnung"
         },
         "proceeding_position_id": {

@@ -102,6 +102,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 #   aw          - abgeordnetenwatch.de profile lookup and caching
 #   facts       - the Fakt der Woche metric registry, rule and storage engine
 import render_html as pulse_html
+import paper_links
 import persist_store as pulse_store
 import validate_dip_protocol as dip
 import vote_links
@@ -2412,6 +2413,10 @@ def _rebuild_database_from_entries(
             finally:
                 previous.close()
         roster_rows = _read_roster_rows(database_path) if preserve_roster else []
+        reports = [entry["report"] for entry in entries]
+        papers = paper_links.own_papers(reports, dip_bulk_dir, vorgang_cache)
+        placed = sum(paper_links.place(report, papers) for report in reports)
+        print(f"[positions] {placed} readings placed by the Drucksache their Tagesordnungspunkt prints", file=sys.stderr)
         for entry in sorted(entries, key=entry_sort_key, reverse=True):
             try:
                 # Every report passes here: online, offline, backfill and kept
@@ -9264,7 +9269,7 @@ def render_bill_detail(
       </section></div>
       <aside class="bill-support" aria-label="Beratungen im Plenum und Beteiligte">
         <section class="panel" id="plenarstellen"><h2>Beratungen im Plenum</h2>
-          <p>{debates_intro}</p>
+          {f'<p>{debates_intro}</p>' if debates else ''}
           {'<ul class="bill-debates">' + ''.join(debates) + '</ul>' if debates else '<p>Keine Beratungen im Plenum in den erfassten Daten verknüpft.</p>'}
         </section>
         <section class="panel" id="redner"><h2>Rednerinnen und Redner</h2>

@@ -965,8 +965,9 @@ class PageTests(unittest.TestCase):
                 for ref in refs[:count]:
                     self.assertIn(f'<a href="{ref["href"]}">BT-PlPr. {ref["protocol_number"]}</a>', section)
                 text = Page(section).text()
-                self.assertIn("einer Sitzung, an dem dieses Vorhaben behandelt wurde – auch ohne erfasste Rede.", text)
-                self.assertIn("Ein gemeinsamer Tagesordnungspunkt kann mehrere Vorhaben betreffen.", text)
+                explained = self.assertIn if count else self.assertNotIn
+                explained("einer Sitzung, an dem dieses Vorhaben behandelt wurde – auch ohne erfasste Rede.", text)
+                explained("Ein gemeinsamer Tagesordnungspunkt kann mehrere Vorhaben betreffen.", text)
                 self.assertNotIn('id="debatten"', detail)
                 self.assertNotIn('href="#debatten"', detail)
 

@@ -42,7 +42,7 @@ import protocol_cut
 import protocol_text
 import speech_kinds
 import vote_links
-from dip_decisions import DipDecision, decisions_on_vote, listed_votes, vote_copies, vote_decisions
+from dip_decisions import DipDecision, agreed_on_tie, decisions_on_vote, listed_votes, vote_copies, vote_decisions
 from stable_ids import source_index
 
 
@@ -5239,6 +5239,7 @@ def interpret_sitting_votes(
         holding = [vorgang for vorgang, held in numbers_by_vorgang.items() if numbers and numbers <= held]
         own_decisions, name_the_subject = decisions_on_vote(representative, decisions, representatives)
         dip_decision = dip_decision_evidence(own_decisions) if name_the_subject else None
+        own_decisions = own_decisions or agreed_on_tie(representative, decisions, representatives)
         interpret_vote(representative, documents=vote_documents, protocol_evidence=evidence,
                        dip_decision=dip_decision, dip_decisions=own_decisions,
                        vorgang=vorgang_texts.get(holding[0], "") if len(holding) == 1 else "")
@@ -6741,7 +6742,7 @@ def match_budget_debates(report: dict[str, Any], pairs: list[tuple[dict[str, Any
         if not budget:
             continue
         api = item["api"]
-        held = {str(position.get("id")): position for position in api["positions"]}
+        held = {str(position.get("id")): position for position in api["positions"] if not position.get("by_paper")}
         matching = {str(position.get("id")): position for position in records if str(position.get("id")) in {*held, *budget}}
         drucksachen: dict[str, list[dict[str, Any]]] = {}
         for doc in api["linked_drucksachen"]:

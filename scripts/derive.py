@@ -706,7 +706,8 @@ def agenda_procedures(item: Mapping[str, Any]) -> tuple[list[dict[str, str]], di
 
     Lead = the first Gesetzgebung procedure, else the first procedure, else None.
     """
-    positions = (item.get("api") or {}).get("positions") or []
+    # Not a reading placed by its paper (``paper_links``): the Politikfelder read the printed numbers.
+    positions = [position for position in (item.get("api") or {}).get("positions") or [] if not position.get("by_paper")]
     procedures: list[dict[str, str]] = []
     seen_ids: set[str] = set()
 
