@@ -2,7 +2,8 @@
 
 A guide types no figure. ``{{name}}`` stands for a value of the export, and
 ``{{result}}`` below a ```sql block for what that query returns on the exported
-tables, so a guide cannot say anything its own download contradicts."""
+tables. What the sentences around them say about an example is typed, so check
+it when an example changes."""
 from __future__ import annotations
 
 import re
@@ -12,6 +13,11 @@ from collections.abc import Mapping
 NO_ROWS = {"de": "*Keine Zeile in diesem Export.*", "en": "*No row in this export.*"}
 _QUERY_RE = re.compile(r"^```sql\n(?P<sql>.*?)\n```\n(?P<after>\s*\{\{result\}\})?", flags=re.MULTILINE | re.DOTALL)
 _MARKER_RE = re.compile(r"\{\{([a-z0-9_]+)\}\}")
+
+
+def queries(text: str) -> list[str]:
+    """The SQL of every ```sql block of a guide, in order."""
+    return [match["sql"] for match in _QUERY_RE.finditer(text)]
 
 
 def number(value: int, language: str) -> str:

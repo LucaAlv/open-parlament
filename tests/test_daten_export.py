@@ -681,7 +681,7 @@ class ExportDistributionDataTests(unittest.TestCase):
 
     @staticmethod
     def citation_block(codebook: str) -> str:
-        return codebook.split("## Diesen Export zitieren")[1]
+        return codebook.split("\n## Diesen Export zitieren\n")[1].split("\n## ")[0]
 
     @staticmethod
     def repository_code() -> str:
@@ -997,7 +997,8 @@ class ExportDistributionDataTests(unittest.TestCase):
         first = self.export(commit=None)
         # No operator licence text (the default): DATA.md says so instead of leaving the line blank.
         first_codebook = (self.exports_dir / first["generation"] / "DATA.md").read_text()
-        self.assertIn("sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): keiner; es gelten die geschichteten Quellenbedingungen unten.", first_codebook)
+        self.assertIn("sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): keiner; es gelten die geschichteten Quellenbedingungen unter „Quellen, Bedingungen und Transformationen“.", first_codebook)
+        self.assertIn("\n## Quellen, Bedingungen und Transformationen\n", first_codebook)
         self.assertIn("beim bloßen Öffnen per Doppelklick", first_codebook)
         self.assertIn("entschärfen solchen Quelltext nicht", first_codebook)
         with mock.patch.object(b, "EXPORTER_SHA256", "0" * 64):
@@ -1196,7 +1197,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             [[cells[0].split("](")[0].lstrip("["), *cells[1:]] for cells in listed],
             [[file["name"], file["kind"], str(file.get("rows", "\u2014")), str(file["bytes"]), file["sha256"]] for file in files],
         )
-        self.assertEqual({file["kind"] for file in files}, {"sqlite", "table_csv", "recipe_csv", "license"})
+        self.assertEqual({file["kind"] for file in files}, {"sqlite", "table_csv", "recipe_csv", "guide", "license"})
         for file in files:
             self.assertEqual(b._hash_file(self.exports_dir / manifest["generation"] / file["name"]), file["sha256"])
 
@@ -1207,7 +1208,12 @@ class ExportDistributionDataTests(unittest.TestCase):
         names = {file["name"] for file in manifest["files"]}
         targets = re.findall(r"\]\(([^)\s]+)\)", codebook)
         self.assertTrue(targets)
-        relative = [target for target in targets if not re.match(r"https?://|mailto:", target) and target not in names]
+        # A link within DATA.md needs the heading whose GitHub anchor it names: lower case, spaces as hyphens, punctuation dropped.
+        prose = re.sub(r"(?ms)^```.*?^```$", "", codebook)
+        anchors = {"#" + "".join(char for char in heading.lower().replace(" ", "-") if char.isalnum() or char in "-_")
+                   for heading in re.findall(r"(?m)^#+ (.+)$", prose)}
+        relative = [target for target in targets
+                    if not re.match(r"https?://|mailto:", target) and target not in names and target not in anchors]
         self.assertEqual(relative, [])
 
     # Value: protects=a datenstand.json that is valid JSON but not an object is treated like any other unusable manifest and re-exported; fails_when=_read_previous_manifest returns the list and _source_sha256 calls .get on it; why_new=only unparsable and missing manifests were covered; seam=none; no_claim=other damaged manifest shapes
@@ -1962,7 +1968,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 45)
+        self.assertEqual(manifest["export_format"], 47)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):

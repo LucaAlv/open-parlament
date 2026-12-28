@@ -112,6 +112,10 @@ class ExportedGuideTests(unittest.TestCase):
         for file in manifest["files"]:
             if file["name"] != "DATA.md":
                 self.assertIn(file["sha256"], codebook)
+        self.assertIn("Dateiliste, Prüfsummen und Build stehen am Ende unter „Dateien und Verwendung“", opening)
+        last = codebook[codebook.index("\n## Dateien und Verwendung\n") + 1:]
+        self.assertNotIn("\n## ", last)
+        self.assertIn(manifest["inputs_hash"], last)
         contents = re.findall(r"^- \[(.+?)\]\(#(.+?)\)", codebook, flags=re.MULTILINE)
         headings = re.findall(r"^## (.+)$", codebook, flags=re.MULTILINE)
         self.assertEqual([title for title, _ in contents], headings)
@@ -145,9 +149,66 @@ class ExportedGuideTests(unittest.TestCase):
     #   fails_when=a renamed column ships a guide with a broken query; seam=none
     def test_a_guide_that_does_not_run_stops_the_export(self) -> None:
         inputs = b._read_codebook_inputs()
-        broken = dataclasses.replace(inputs, guide_en="```sql\nSELECT gone FROM speeches;\n```\n\n{{result}}\n")
-        with mock.patch.object(b, "_read_codebook_inputs", return_value=broken), self.assertRaisesRegex(RuntimeError, "README.en.md.*gone"):
+        query = "```sql\nSELECT gone FROM speeches;\n```\n\n{{result}}\n"
+        broken = dataclasses.replace(inputs, guide_de=query, guide_en=query)
+        with mock.patch.object(b, "_read_codebook_inputs", return_value=broken), self.assertRaisesRegex(RuntimeError, "README.de.md.*gone"):
             self.export()
+
+    # Value: protects=an export never publishes different queries in its two languages;
+    #   fails_when=only the unit suite compares them, so an export from an edited checkout ships both; seam=none
+    def test_guides_with_different_queries_stop_the_export(self) -> None:
+        inputs = b._read_codebook_inputs()
+        edited = dataclasses.replace(inputs, guide_en=inputs.guide_en.replace("vote_id = '1050'", "vote_id = '1051'"))
+        self.assertNotEqual(inputs.guide_en, edited.guide_en)
+        with mock.patch.object(b, "_read_codebook_inputs", return_value=edited), self.assertRaisesRegex(RuntimeError, "same queries"):
+            self.export()
+
+
+class GuideValueTests(unittest.TestCase):
+    """The figures of a guide, from a manifest whose every count differs."""
+
+    @staticmethod
+    def values(language: str, *cut: dict) -> dict:
+        return b._guide_values({
+            "tag": "2027.1", "commit": "abc", "generation": "g-1", "recipes": [{}] * 10, "votes": {"count": 742},
+            "protocols": {"count": 813, "from": "2013-10-22", "to": "2026-12-11"},
+            "tables": [{"name": "votes", "rows": 742}, {"name": "speeches", "rows": 61786}],
+            "files": [{"name": "open-parlament-2027.1.sqlite.gz", "unpacked_bytes": 1179648000}],
+            "coverage": {"wahlperioden": [], "cut_protocols": {
+                "by_wahlperiode": list(cut),
+                "by_zusammenschluss": [{"wp": "20", "zusammenschluss": "SPD", "reden_stored": 100, "reden_missing": 100},
+                                       {"wp": "21", "zusammenschluss": "SPD", "reden_stored": 600, "reden_missing": 40},
+                                       {"wp": "21", "zusammenschluss": None, "reden_stored": 300, "reden_missing": 60}]}}}, language)
+
+    @staticmethod
+    def cut(wp: str, sittings: int, unindexed: int = 0, reden: int = 0, zu_protokoll: int = 0, unplaced_reden: int = 0) -> dict:
+        return {"wp": wp, "sittings": sittings, "unindexed": unindexed, "reden": reden, "zu_protokoll": zu_protokoll,
+                "unplaced_reden": unplaced_reden}
+
+    # Value: protects=each figure of the guide is the one its sentence names; fails_when=a marker takes a neighbour's count; seam=none
+    def test_each_figure_is_its_own(self) -> None:
+        values = self.values("de", self.cut("20", 11, reden=389, zu_protokoll=148), self.cut("21", 22, reden=786, zu_protokoll=284))
+        self.assertEqual((61786, 813, 742, 10, 33, 22), tuple(
+            values[name] for name in ("speeches", "sittings", "votes", "recipes", "cut_sittings", "cut_sittings_21")))
+        self.assertIn(" 1.175 Reden und 432 zu Protokoll", values["cut_missing"])
+        self.assertNotIn("mindestens", values["cut_missing"])
+        self.assertEqual("10,0 %", values["cut_share_21"])
+
+    # Value: protects=a count DIP has only in part reads as a floor, and one it does not have yet as unknown;
+    #   fails_when=an unindexed sitting counts as zero missing speeches; seam=none
+    def test_a_partial_count_is_a_floor_and_a_missing_one_unknown(self) -> None:
+        indexed = self.cut("20", 11, reden=389, zu_protokoll=148)
+        partly = self.values("en", indexed, self.cut("21", 2, unindexed=1, reden=5))["cut_missing"]
+        self.assertIn("at least 394 speeches and at least 148 speeches submitted in writing", partly)
+        unplaced = self.values("en", self.cut("20", 1, reden=7, zu_protokoll=3, unplaced_reden=2))["cut_missing"]
+        self.assertIn("at least 7 speeches and 3 speeches submitted in writing", unplaced)
+        for language, unknown in (("de", "nicht bekannt"), ("en", "not known")):
+            text = self.values(language, self.cut("21", 2, unindexed=2))["cut_missing"]
+            self.assertIn(unknown, text)
+        self.assertEqual("not yet known", self.values("en", self.cut("21", 2, unindexed=1, reden=5))["cut_share_21"])
+        for language in ("de", "en"):
+            text = self.values(language, self.cut("21", 2, unindexed=2))["cut_missing"]
+            self.assertNotRegex(text, r"\d")
 
 
 if __name__ == "__main__":
