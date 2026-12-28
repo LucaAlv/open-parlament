@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import sqlite3
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,6 +18,7 @@ import build_site
 import site_store
 from _daten_fixture import seed_store
 from _page import Page
+from render import static
 
 
 class DrawnAsALineTests(unittest.TestCase):
@@ -140,6 +142,15 @@ class PageTests(unittest.TestCase):
         self.assertIn("1 Sitzung ist ausgeschlossen", text)
         self.assertIn("nur 6 Sitzungen", text)
 
+    def test_a_withheld_share_that_rounds_to_zero_does_not_read_as_none(self) -> None:
+        def missing(percent: float) -> str:
+            rows = fixture.r7_rows([fixture.period(20, 2023, zurueckgehalten=percent)], {"Soziales": {"SPD": [(10.0, 900)]}}, {"Soziales": [10.0]})
+            return self.page(self.write(manifest(rows)), "politikfelder.html").select('[id="zeitraeume"]')[0].text()
+
+        self.assertIn("unter 0,1 % der Wörter sind zurückgehalten", missing(0.04))
+        self.assertIn("0,3 % der Wörter sind zurückgehalten", missing(0.3))
+        self.assertIn("nichts bekannt", missing(0.0))
+
     def test_the_marks_of_the_plenary(self) -> None:
         page = self.page(self.write(manifest(fixture.rows())), "politikfelder.html")
         panel = page.select('[data-component="panel"]')[0]
@@ -231,5 +242,13 @@ class AgreesWithTheRecipeTests(unittest.TestCase):
         self.assertEqual(site_store.seat_order(conn), ["AfD", "SPD", "FDP"])
 
 
+def write_browser_fixture(directory: Path) -> None:
+    static.write(directory)
+    build_site.write_analysen_pages(directory, manifest(fixture.rows()), ["SPD", "FDP", "Gruppe BSW"])
+
+
 if __name__ == "__main__":
-    unittest.main()
+    if len(sys.argv) == 3 and sys.argv[1] == "--browser-fixture":
+        write_browser_fixture(Path(sys.argv[2]))
+    else:
+        unittest.main()

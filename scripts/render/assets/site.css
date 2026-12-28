@@ -557,6 +557,7 @@ main > section > .origin + .fold, main > section > .note + .fold { margin-top: v
    part of a domain, an address or an abbreviation such as DSGVO. */
 .lead { max-width: var(--measure); }
 .lead + .contents { margin-top: var(--s4); }
+.lead + .prose { margin-top: var(--s3); }
 .contents a { display: inline-flex; align-items: center; min-height: var(--target); }
 .text > .prose { margin-top: var(--s3); hyphens: manual; }
 .text > h2 { break-after: avoid; break-inside: avoid; }
@@ -599,9 +600,9 @@ main > section > .origin + .fold, main > section > .note + .fold { margin-top: v
 .panel { break-inside: avoid; }
 .panel figcaption { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--s1) var(--s3); min-height: var(--target); }
 .panel h3 { overflow-wrap: anywhere; }
-.panel h3 > a { display: block; padding-block: 11px; }
+.panel h3 > a { display: flex; align-items: center; min-height: var(--target); }
 .panel-latest { font: var(--t-note); letter-spacing: var(--ls-note); white-space: nowrap; }
-.panel-latest b { font: var(--t-figure); letter-spacing: var(--ls-figure); }
+.panel-latest b { margin-right: var(--s1); font: var(--t-figure); letter-spacing: var(--ls-figure); }
 .plot { position: relative; touch-action: pan-y; }
 .plot svg { display: block; width: 100%; height: auto; overflow: visible; }
 .plot text { font: var(--t-figure-small); letter-spacing: var(--ls-figure-small); fill: var(--ink-2); }
@@ -625,11 +626,14 @@ main > section > .origin + .fold, main > section > .note + .fold { margin-top: v
 .period-head { display: grid; justify-items: end; }
 .period-head .key-mark { width: 20px; height: 10px; }
 .period-wp { font-weight: 400; }
+.few { position: absolute; }
+/* Inline, so the target is 44px high and the row is not. */
+#werte .data tbody th > a { padding-block: 12px; }
 .topic-links a { display: inline-flex; align-items: center; min-height: var(--target); }
 .entry { padding-block: var(--s4) var(--s5); border-top: 1px solid var(--hair); }
 main > * + .entry { margin-top: var(--s5); }
 .entry > * + * { margin-top: var(--s2); max-width: var(--measure); }
-.entry h2 a { display: inline-block; padding-block: 8px; }
+.entry h2 a { display: inline-flex; align-items: center; min-height: var(--target); }
 @media (forced-colors: active) { .panel, .key-mark { --c: CanvasText; --ghost: GrayText; --edge: GrayText; --ground: Canvas; } }
 
 /* Controls */

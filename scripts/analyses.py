@@ -144,7 +144,7 @@ def politikfelder(rows: Iterable[Mapping[str, Any]], seat_order: Sequence[str]) 
         ))
     if not found:
         return None
-    periods = sorted(found, key=lambda key: (key[0], key[1] is not None, key[1] or 0))
+    periods = sorted(found, key=lambda key: (key[0], key[1] is not None, 0 if key[1] is None else key[1]))
     groups = sorted({group for _, group in cells}, key=lambda group: _group_order(group, seat_order))
     topics = tuple(
         Topic(name, _plenary(name, groups, periods, cells), tuple(

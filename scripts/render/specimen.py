@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Iterable
 
 from . import shell
+from .common import fraktion_slug
+from .components.charts import FULL, SHORT, THIN, Axis, Line, Panel, Point, chart_key, panels
 from .components.controls import button, button_row, search_field, select_field, text_field
 from .components.lists import (
     Bullets, GroupCount, Row, contents, fact_list, figures, folded_group, fraktion_name, group_counts, lead, official_title, outcome_word, period_heading, prose, result_count, rows, section, share_line,
@@ -161,6 +163,27 @@ def _tables() -> Html:
     ))
 
 
+def _charts() -> Html:
+    periods = [f"{year} (WP {wahlperiode})" for wahlperiode, year in ((98, 2091), (98, 2092), (98, 2093), (99, 2093), (99, 2094), (99, 2095))]
+    marks = (FULL, THIN, FULL, SHORT, FULL, FULL)
+
+    def line(*values: float | None) -> Line:
+        points = [None if value is None else Point(value, mark) for value, mark in zip(values, marks, strict=True)]
+        return Line(points, [pair for pair in ((0, 1), (1, 2), (4, 5)) if all(points[index] is not None for index in pair)])
+
+    series = {"CDU/CSU": line(8, 9.5, 7, 14, 11, 12.4), "BÜNDNIS 90/DIE GRÜNEN": line(9, 11, 8.5, 3, 12, 10.8), "FDP": line(7.5, 8, 9.5, None, None, None)}
+    chart = panels(Axis(periods, [(0, "2091"), (3, "2093")], (0, 5, 10, 15)), (
+        Panel(
+            title=name, line=own, ghosts=[other for key, other in series.items() if key != name], latest=latest,
+            readings=["keine Rede" if point is None else f"{point.value} %".replace(".", ",") for point in own.points],
+            label=f"Liniendiagramm mit Beispieldaten: {name}.", colour=f"f-{fraktion_slug(name)}",
+        )
+        for (name, own), latest in zip(series.items(), (("12,4 %", "2095"), ("10,8 %", "2095"), ("9,5 %", "2093")), strict=True)))
+    return _section("diagramme", "Diagramme", (
+        ("Kleine Vielfache", chart_key([(FULL, "Jahr"), (THIN, "Jahr mit Lücken"), (SHORT, "Jahr mit wenigen Sitzungen"), ("ghost", "die übrigen Fraktionen")]) + chart),
+    ))
+
+
 def _controls() -> Html:
     return _section("filter", "Bedienung", (
         ("Auswahl aus bis zu sechs", button_row("Ergebnis", [
@@ -179,7 +202,7 @@ def page() -> Html:
         heading="Komponenten",
         body=join((
             prose(["Beispieldaten. Keine Zahl, kein Name und kein Titel auf dieser Seite ist echt."]),
-            _provenance(), _votes(), _lists(), _text(), _tables(), _controls(),
+            _provenance(), _votes(), _lists(), _text(), _tables(), _charts(), _controls(),
         )),
         data_note="Beispieldaten für die Entwicklung.",
         depth=1,

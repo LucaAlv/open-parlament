@@ -29,6 +29,8 @@ _NOTE = Template("text", '<p class="note">{text}</p>')
 _LINK = Template("target text", '<a href="{target}">{text}</a>')
 _COLUMN = Template("mark year wahlperiode", '<span class="period-head">{mark}{year} <span class="period-wp">WP {wahlperiode}</span></span>')
 _FRAKTION = Template("name", '<span class="fbar" aria-hidden="true"></span>{name}')
+# The star hangs beside the figure, so the commas of a column stay in line.
+_FEW = Template("value", '{value}<span class="few">*</span>')
 _TOPIC_LINKS = Template("items", '<ul class="topic-links">{items}</ul>')
 _TOPIC_LINK = Template("target text", '<li><a href="{target}">{text}</a></li>')
 
@@ -89,11 +91,12 @@ def missing(period: Period) -> str:
     if period.excluded_sittings:
         verb = "ist" if period.excluded_sittings == 1 else "sind"
         parts.append(f"{format_count(period.excluded_sittings, 'Sitzung', 'Sitzungen')} {verb} ausgeschlossen")
-    if period.withheld_percent or not parts:
-        parts.append(f"{_share(period.withheld_percent)} % der Wörter sind zurückgehalten")
+    if period.withheld_percent:
+        amount = _share(period.withheld_percent)
+        parts.append(f"{'unter 0,1' if amount == '0,0' else amount} % der Wörter sind zurückgehalten")
     if period.short:
         parts.append(f"nur {format_count(period.sittings, 'Sitzung', 'Sitzungen')}, einzelne Debatten bestimmen die Anteile")
-    return "; ".join(parts)
+    return "; ".join(parts) or "nichts bekannt"
 
 
 def _reading(period: Period, value: Value | None) -> str:
@@ -176,8 +179,9 @@ def _columns(name: str, analysis: Analysis) -> list[Column]:
     ]
 
 
-def _share_cells(series: Series) -> list[str]:
-    return ["keine" if value is None else _share(value.share) + ("" if value.drawn else "*") for value in reversed(series.values)]
+def _share_cells(series: Series) -> list[str | Html]:
+    return ["keine" if value is None else _share(value.share) if value.drawn else _FEW.render(value=_share(value.share))
+            for value in reversed(series.values)]
 
 
 def _count_cells(series: Series) -> list[str]:

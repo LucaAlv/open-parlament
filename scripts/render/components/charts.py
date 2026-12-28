@@ -16,7 +16,7 @@ from ..markup import Html, Template, attrs, join
 #: The drawing's own units. A panel is about as wide on the page, so a label
 #: keeps its size.
 WIDTH, HEIGHT = 340, 176
-LEFT, RIGHT, TOP, BOTTOM = 42, 14, 12, 26
+LEFT, RIGHT, TOP, BOTTOM = 52, 14, 12, 26
 
 #: How a value is marked: complete, with something missing, or a period too short
 #: to join. A shape each, since the colour already names the Fraktion.
