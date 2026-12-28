@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.1.0] - 2026-12-28
+
+Someone who downloads the data now meets a short guide first, in German and in English. `DATA.md` was in German only and opened with checksums. The guides and `DATA.md` also say how large two known gaps are. The official files of some sittings stop early, so 7.3 % of the speeches of the 21st Wahlperiode are missing. Only 7.9 % of the decisions counted were taken by roll-call vote, and the dataset holds no others. Which groups governed on a day is now a table. No figure moves.
+
+### Added
+
+- **Every download holds a start guide,** `README.de.md` and `README.en.md`. It says how to open the files, which table answers which question and what the data does not show. Three example queries stand there with their results, which each export computes anew.
+- **`DATA.md` says how many speeches are missing for each parliamentary group.** In the 21st Wahlperiode it is between 5.0 % (SPD) and 9.0 % (Die Linke) of a Fraktion's speeches. Counts there are too low, but no group's share of all speeches moves by more than 0.4 points. The recipes that count speeches (r1, r2 and r5) state the gap too. Where DIP, the Bundestag's documentation system, has no exact count yet, the text says so and gives no share.
+- **The recipes on voting patterns (r8 to r10) say how small their selection is.** For the sittings in the dataset, DIP lists 9,315 decisions on motions, laws and motions for a resolution, and 733 of them were roll-call votes. This was measured on 28 December 2026 and does not change with the data.
+- **The table `regierungsfraktionen` lists the governing groups by period,** with a page of the Bundestag as the source of each. Until now the periods stood only inside the query of recipe r10, which reads the table now. The download has 43 CSV tables (42 before).
+
+### Changed
+
+- **`DATA.md` opens with the German guide and a list of its sections.** The file list, the checksums and the build data stand at its end.
+- **The text share in recipe r2 is called `textanteil_prozent`** (`anteil_prozent` before), because recipe r10 uses the old name for something else.
+- **The export format goes from 45 to 49.** Format 46 is left to a change that is still open.
+
 ## [0.50.0.0] - 2026-12-27
 
 The pages for members and for sittings have the new design, and a sitting can be found by its number or date. An agenda item that was interrupted and taken up again now counts once. Until now each part the Protokoll prints counted as an item of its own, so the 813 sittings had 8,395 agenda items; they have 8,335. The download says which sittings the Bundestag's documentation system DIP lists, and which one the dataset leaves out. No speech, contribution or vote is added or lost.
