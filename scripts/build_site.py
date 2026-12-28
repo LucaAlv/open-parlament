@@ -2006,10 +2006,11 @@ def _read_roster_rows(database_path: Path) -> list[dict[str, Any]]:
             )
             # Retain biographies after a known non-MdB role clears its old flag,
             # and a re-issued DIP record, which the roster lists beside its
-            # successor (upsert_mp stores it with is_mdb 0): only a roster row,
-            # whose DIP funktion is "MdB", not one a report merely sampled.
+            # successor (upsert_mp stores it with is_mdb 0), also once its
+            # dip_successors entry is withdrawn. Only the roster ingest writes
+            # person_roles_json, so a row a report merely sampled is none.
             if row["is_mdb"] or row["id"] in roster_records
-            or (registry.superseded_dip_person(dict(row)) and derive.is_mdb_funktion(_parse_listish(row["function"])))
+            or derive.is_mdb_funktion(_parse_listish(dict(row).get("person_roles_json")))
         ]
     finally:
         previous.close()
@@ -9353,12 +9354,13 @@ def ingest_mdb_roster(
             member["compact"] = compact
     successors = registry.dip_successors()
     listed = {canonical_dip_person_id(key) for key in members}
-    for superseded in sorted(listed & successors.keys()):
-        if successors[superseded] not in listed:
-            # The reviewed entry names a record the roster no longer lists beside
-            # the old one: the entry needs a new review (scripts/person_corrections.json).
-            print(f"warning: [roster] DIP person {superseded} is listed but its successor "
-                  f"{successors[superseded]} (dip_successors) is not", file=sys.stderr)
+    alone = sorted(superseded for superseded in listed & successors.keys() if successors[superseded] not in listed)
+    if alone:
+        # The old record is stored as no MdB of its own, so without its successor
+        # the person would lose the page's Mandat, Wahlperioden and biography.
+        raise registry.RegistryError("; ".join(
+            f"DIP person {superseded} is on the roster but its successor {successors[superseded]} (dip_successors) is not"
+            for superseded in alone) + f". Review the entry in {registry.CORRECTIONS_PATH}, or fetch the Wahlperiode that lists the successor")
     now = pulse_store.utc_now()
     pulse_store.initialize(store)
     with store:

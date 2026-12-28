@@ -386,19 +386,34 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
     # Value: protects=a replay preserves a superseded DIP id's row only when the roster wrote it, so
     #   a row a report merely sampled under the old id is not re-upserted with roster fields it never
     #   had; fails_when=_read_roster_rows keeps every mps row with a superseded DIP id; why_new=the
-    #   /ship adversarial review of 2026-11-13 (item f); seam=none; no_claim=a sampled row whose DIP
-    #   funktion is itself "MdB", which reads as a roster row
+    #   /ship adversarial review of 2026-11-13 (item f); seam=none
     def test_a_replay_preserves_a_superseded_row_only_when_the_roster_wrote_it(self):
         sampled = report(names=("Ada Current",))
         sampled["sampled_people"] = [{"id": "7", "titel": "Ada Earlier, Parl. Staatssekretärin", "fraktion": ["SPD"],
                                       "funktion": ["Parl. Staatssekretärin"], "wahlperiode": 21}]
         with self.correction_file({"dip_successors": [successor("7", "9")]}):
-            self.rebuild([sampled], preserve_roster=False)
-            self.assertEqual([m["dip_person_id"] for m in self.rows("mps") if m["dip_person_id"]], ["7"])
-            self.assertEqual(build._read_roster_rows(self.db), [])
+            for funktion in ("Parl. Staatssekretärin", "MdB"):
+                with self.subTest(funktion):
+                    sampled["sampled_people"][0]["funktion"] = [funktion]
+                    self.rebuild([sampled], preserve_roster=False)
+                    self.assertEqual([m["dip_person_id"] for m in self.rows("mps") if m["dip_person_id"]], ["7"])
+                    self.assertEqual(build._read_roster_rows(self.db), [])
             roster = self.roster_of(dip_person("7", "Ada Earlier"), dip_person("9", "Ada Current"))
             self.rebuild([report(names=("Ada Current",))], preserve_roster=False, roster_ingest=roster)
             self.assertEqual(sorted(row["dip_person_id"] for row in build._read_roster_rows(self.db)), ["7", "9"])
+
+    # Value: protects=a withdrawn dip_successors entry gives the old roster record back in the next replay, as the MdB record
+    #   the roster listed; fails_when=_read_roster_rows keeps a superseded row only while its entry stands, so every replay
+    #   drops the MdB until the roster is fetched again; why_new=TODOS "Registry fix review" item (a); seam=rebuild_database_from_entries;
+    #   no_claim=undoing the merge of the two persons, which is durable
+    def test_a_withdrawn_successor_entry_keeps_the_old_roster_record(self):
+        roster = self.roster_of(dip_person("7", "Ada Earlier"), dip_person("9", "Ada Current"))
+        with self.correction_file({"dip_successors": [successor("7", "9")]}):
+            self.rebuild([report()], preserve_roster=False, roster_ingest=roster)
+        with self.correction_file({}):
+            for _replay in range(2):
+                self.rebuild([report()])
+                self.assertEqual({m["dip_person_id"]: m["is_mdb"] for m in self.rows("mps") if m["dip_person_id"]}, {"7": 1, "9": 1})
 
     # Value: protects=a speaker link that carries a superseded DIP id reaches the successor's page
     #   under every key mp_keys gives the successor, a partitioned dip:<id>:<partition> key included;
@@ -453,24 +468,23 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
             evidence = json.loads(conn.execute("SELECT evidence_json FROM person_records WHERE id=?", (record,)).fetchone()[0])
             self.assertFalse(registry.roster_member({**evidence, "ever_mdb": True}))
 
-    # Value: protects=the roster ingest counts a re-issued record apart from the MdBs and warns when
-    #   the roster lists it without its successor; fails_when=superseded records count as mdb or the
-    #   stale-entry warning is dropped; why_new=ingest_mdb_roster stats and warning are new; seam=none
-    def test_roster_ingest_counts_superseded_records_and_warns_when_the_successor_is_unlisted(self):
-        import contextlib
-        import io
-
+    # Value: protects=the roster ingest counts a re-issued record apart from the MdBs, and a roster that lists it without its
+    #   successor stops the build with the store untouched; fails_when=superseded records count as mdb, or the build goes on and
+    #   the person has no roster record left (page without Mandat, Wahlperioden and biography); why_new=TODOS "Registry fix
+    #   review" item (b), before that a warning; seam=ingest_mdb_roster and rebuild_database_from_entries
+    def test_a_roster_that_lists_a_superseded_record_without_its_successor_stops_the_build(self):
         both = [dip_person("7", "Ada Earlier"), dip_person("9", "Ada Current")]
         with self.correction_file({"dip_successors": [successor("7", "9")]}):
-            for persons, warned in ((both, False), (both[:1], True)):
-                conn = self.open_store(f"s{len(persons)}.sqlite")
-                registry.begin_build(conn)
-                stderr = io.StringIO()
-                with contextlib.redirect_stderr(stderr):
-                    stats = build.ingest_mdb_roster(roster_client(*persons), conn, wahlperioden=[21])
-                self.assertEqual((stats["superseded"], stats["mdb"]), (1, len(persons) - 1))
-                self.assertEqual("successor 9 (dip_successors) is not" in stderr.getvalue(), warned)
-                conn.close()
+            conn = self.open_store("s.sqlite")
+            registry.begin_build(conn)
+            stats = build.ingest_mdb_roster(roster_client(*both), conn, wahlperioden=[21])
+            conn.close()
+            self.assertEqual((stats["superseded"], stats["mdb"]), (1, 1))
+            self.rebuild([report()], preserve_roster=False, roster_ingest=self.roster_of(*both))
+            before = self.db.read_bytes()
+            with self.assertRaisesRegex(build.DatabaseRebuildError, r"DIP person 7 is on the roster but its successor 9 \(dip_successors\) is not"):
+                self.rebuild([report()], preserve_roster=False, roster_ingest=self.roster_of(both[0]))
+            self.assertEqual(self.db.read_bytes(), before)
 
     # Value: protects=a vacated roster record grants no page and joins no one as a stale partner,
     #   whatever its ever_mdb says; fails_when=page eligibility reads ever_mdb without
