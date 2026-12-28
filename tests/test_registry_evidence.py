@@ -723,6 +723,18 @@ class StammdatenNameTests(unittest.TestCase):
         groups, self.unmatched = results.pop()
         return list(groups)
 
+    # Value: protects=two roll-call records with different Wahlkreiszusätze stay two people also where the MdB-Stammdaten list one
+    #   bare name whose Mandate cover both; fails_when=the pass asks for shared roll calls and official ids only; why_new=/land
+    #   review of 2026-12-28, pass 3 refused the join and this pass made it; seam=match_rows
+    def test_two_differently_marked_voters_never_join_through_the_mandates(self):
+        speaker = self.record("s", "Ada Schmidt", party="SPD", xml_redner_id="11000001")
+        mandates = self.mandates(("11000001", "Ada Schmidt", "2013-10-22", None))
+        def voter(rid, name, day):
+            return self.record(rid, name, party="SPD", votes={rid: day})
+        koeln = voter("k", "Schmidt (Köln), Ada", "2014-01-01")
+        self.assertEqual(self.groups([speaker, koeln, voter("b", "Schmidt (Bonn), Ada", "2018-01-01")], mandates), ["b", "k", "s"])
+        self.assertEqual(self.groups([speaker, koeln, voter("b", "Schmidt, Ada", "2018-01-01")], mandates), ["bks"])
+
     # Value: protects=the Stimmen of an MdB the roll call prints with a title, a second given name, a particle, a hyphen or
     #   another Zusammenschluss than their Reden stand on their person; fails_when=the pass is dropped or a spelling must
     #   match letter for letter; why_new=pass 3 needs an equal name and party, so Merkel's 245 and von der Leyen's 318

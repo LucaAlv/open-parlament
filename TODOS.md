@@ -2334,10 +2334,14 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 
 ### Roster duplicates: edges and smells left after the fixes of 2026-12-28
 
-**What:** From `docs/plans/roster-duplicates/report.md` (v0.46.53.0) and the code review of 2026-11-24. No current input reaches item 1.
+**What:** From `docs/plans/roster-duplicates/report.md` (v0.46.53.0) and the code review of 2026-11-24, and the /land review of 2026-12-28 (items 4 to 7). No current input reaches items 1 and 5 to 7.
 1. **Input edges of the matching rules.** The guard against namesakes skips its check when the two sides print one (name, party) pair alike in another bucket, as any exact pair always joined. A voter of other Wahlperioden printed with another accent or mark vetoes the whole folded bucket, so a valid voter beside it stays unjoined. Two `same_person` ids with two different trusted abgeordnetenwatch ids would pull the record of the second in (no record holds a trusted id on an offline store).
 2. **Smells:** `same_person()` returns a map but reads like a predicate; `_load_rows` and `compare_store_values._zusammenfuehrung` repeat the pairing of vote and spoken evidence.
 3. **A withdrawn `same_person` or `dip_successors` entry leaves the two persons merged** until a store is built from nothing (`docs/stable-ids.md`). A split needs the placed-record redesign.
+4. **A plain `--offline` render right after a new `same_person` entry**, before a repersist: `mp_keys` gives both records the entry's first id, so `collect_abgeordnete` sees two owners for it and drops it from the link lookup. Links go through the occurrence bindings, which are there; no broken one is known.
+5. **A withdrawn `dip_successors` entry whose old record a report also samples in another office:** the replay reads `is_mdb` from the stored `function`, which can be that office, so the returned roster row is no MdB until the roster is fetched again (`_rebuild_database_from_entries`; `person_roles_json` still says "MdB"). No cached report samples a superseded id. Reading `person_roles_json` for every row would undo the rule that a known office clears the flag, so limit it to such rows. (Codex, 2026-12-28)
+6. **Leading zeros in a partition:** `same_person` refuses `xml:007`; `own_ids` and `xml_redner_id` accept it, and it would file the owner under an id no source prints. No shipped entry has one.
+7. **A redirect that forgets a person:** `emptied_records` reads the names a shared id's record printed in the last build that filled it. If a second person's sitting had left the store before that build, the old address leads to the first person only. Needs a sitting excluded, a new `own_ids` entry and the old page address, in that order.
 
 **Effort:** S
 **Priority:** P4

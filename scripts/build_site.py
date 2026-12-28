@@ -9333,11 +9333,13 @@ def ingest_mdb_roster(
     if store is None:
         return stats
     members: dict[str, dict[str, Any]] = {}
+    known: set[str | None] = set()  # every DIP person of these periods, MdB or not
     for wahlperiode in sorted(set(wahlperioden)):
         persons = client.list_all("/person", {"f.wahlperiode": wahlperiode})
         stats["fetched"] += len(persons)
         for person in persons:
             compact = dip.compact_person(person)
+            known.add(canonical_dip_person_id(compact.get("id")))
             funktion = compact.get("funktion") or []
             if not derive.is_mdb_funktion(funktion):
                 continue
@@ -9355,12 +9357,13 @@ def ingest_mdb_roster(
             member["compact"] = compact
     successors = registry.dip_successors()
     listed = {canonical_dip_person_id(key) for key in members}
-    alone = sorted(superseded for superseded in listed & successors.keys() if successors[superseded] not in listed)
+    alone = sorted(superseded for superseded in listed & successors.keys() if successors[superseded] not in known)
     if alone:
         # The old record is stored as no MdB of its own, so without its successor
-        # the person would lose the page's Mandat, Wahlperioden and biography.
+        # the person would lose the page's Mandat, Wahlperioden and biography. A
+        # successor DIP lists in another office is as reviewed: no reason to stop.
         raise registry.RegistryError("; ".join(
-            f"DIP person {superseded} is on the roster but its successor {successors[superseded]} (dip_successors) is not"
+            f"DIP person {superseded} is on the roster but DIP does not list its successor {successors[superseded]} (dip_successors)"
             for superseded in alone) + f". Review the entry in {registry.CORRECTIONS_PATH}, or fetch the Wahlperiode that lists the successor")
     now = pulse_store.utc_now()
     pulse_store.initialize(store)
@@ -9760,6 +9763,7 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
         page_eligible.update(row[0] for row in conn.execute(
             "SELECT DISTINCT person_id FROM person_bindings WHERE id >= ? AND id < ?", _prefix_range(key_prefix(namespace))))
     historical = []
+    emptied = registry.emptied_records(conn)
     for record in conn.execute("SELECT * FROM person_records ORDER BY id"):
         evidence = json.loads(record["evidence_json"])
         person_id = registry.resolve(conn, record["person_id"])
@@ -9770,9 +9774,9 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
         # stale roster partner pools into its live person; a stale record of a
         # person with current records stays off the page (the source no longer
         # supports its name, party or link key; docs/stable-ids.md). The emptied
-        # record of a shared Redner-ID keeps none: it was several people, and each
-        # has a person of their own.
-        if (record["id"] not in assignments and not registry.on_shared_id(record)
+        # record of a shared Redner-ID keeps none: each of its people has a person
+        # of their own, and its address redirects where it held one only.
+        if (record["id"] not in assignments and record["id"] not in emptied and not registry.on_shared_id(record)
                 and (person_id not in current_person_ids or registry.is_stale_roster_partner(evidence))):
             evidence.update(id=record["id"], identity_key=record["identity_key"], is_mdb=False, partition=record["partition"])
             historical.append(evidence)
@@ -9955,9 +9959,10 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
         lookup[person_id] = person_id
     # Every retired or moved key resolves to the person its records are on now:
     # first through the durable alias chain, then through the guess that may have
-    # moved that survivor's records.
-    current = {registry.resolve(conn, row["home_person_id"]): row["person_id"]
-               for row in conn.execute("SELECT DISTINCT home_person_id, person_id FROM person_records")}
+    # moved that survivor's records, or to the reviewed owner an emptied record's
+    # occurrences went to.
+    current = {registry.resolve(conn, row["home_person_id"]): emptied.get(row["id"], row["person_id"])
+               for row in conn.execute("SELECT id, home_person_id, person_id FROM person_records ORDER BY id")}
     aliases = {}
     for row in conn.execute("SELECT id FROM person_aliases"):
         survivor = registry.resolve(conn, row["id"])

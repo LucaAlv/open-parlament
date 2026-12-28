@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from functools import lru_cache
+from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
 from types import MappingProxyType
 import re
@@ -420,6 +421,41 @@ def on_shared_id(record: sqlite3.Row) -> bool:
                                                for partition in corrections()["partitions"])
 
 
+def emptied_records(conn: sqlite3.Connection) -> dict[str, str]:
+    """Record id -> the person its page address leads to now, for each record of a
+    shared Redner-ID that this build left empty (no ``mps`` row): every name it
+    printed last belongs to one reviewed owner, and one person holds that owner's
+    records. A record that printed two people leads nowhere.
+
+    Read off the corrections file on every call and never stored as an alias: an
+    alias joins two persons for good, and a corrected entry could not part them."""
+    partitions = {partition["xml_redner_id"]: partition for partition in corrections()["partitions"]}
+    live = {row[0] for row in conn.execute("SELECT id FROM mps")}
+    persons: dict[str, set[str]] = {}
+    emptied = []
+    homes = Counter()
+    for record in conn.execute("SELECT * FROM person_records ORDER BY id"):
+        evidence = {**json.loads(record["evidence_json"]), "partition": record["partition"]}
+        homes[resolve(conn, record["home_person_id"])] += 1
+        ids = _redner_ids(evidence)
+        if record["id"] in live:
+            for key in (record["identity_key"], *mp_keys(evidence)):
+                persons.setdefault(key, set()).add(resolve(conn, record["person_id"]))
+        elif len(ids) == 1 and ids <= partitions.keys():
+            emptied.append((record, evidence, partitions[next(iter(ids))]))
+    targets = {}
+    for record, evidence, partition in emptied:
+        owner_of = {_normalized_mp_name(label): owner for label, owner in partition["labels"].items()}
+        owners = {owner_of.get(_normalized_mp_name(name)) for name, _ in _name_party_pairs(evidence)}
+        if len(owners) != 1 or None in owners or homes[resolve(conn, record["home_person_id"])] > 1:
+            continue
+        [owner] = owners
+        found = persons.get(partition["own_ids"].get(owner, f"partition:{partition['xml_redner_id']}:{owner}"), ())
+        if len(found) == 1:
+            [targets[record["id"]]] = found
+    return targets
+
+
 def redner_id_profile_reaches(speaker: dict[str, Any], protocol_id: Any, rede_id: Any) -> bool:
     """Whether a profile found for some speaker of this speaker's Redner-ID holds
     for this occurrence too: any speaker of an id nobody shares; under a shared
@@ -530,37 +566,6 @@ def _first_touch(conn: sqlite3.Connection, record_id: str, baseline: str | None 
 def _no_touched_table(exc: sqlite3.OperationalError) -> bool:
     """The one error that means "nothing was touched on this connection yet"."""
     return str(exc) == "no such table: registry_touched"
-
-
-def _note_left(conn: sqlite3.Connection, old: str, new: str) -> None:
-    """Note that an occurrence left the record ``old`` of a shared Redner-ID for the
-    record ``new``, for ``_alias_emptied_records`` at the end of the build."""
-    conn.execute("CREATE TEMP TABLE IF NOT EXISTS registry_left (old TEXT NOT NULL, new TEXT NOT NULL, PRIMARY KEY (old, new))")
-    conn.execute("INSERT OR IGNORE INTO registry_left VALUES (?, ?)", (old, new))
-
-
-def _alias_emptied_records(conn: sqlite3.Connection) -> None:
-    """Retire the person key of a shared Redner-ID's record that this build emptied:
-    where everything it held went to one person, the key becomes that person's
-    alias, so the page address of a build before the ``own_ids`` entry still leads
-    there. A record that held several people, that still holds an occurrence (also
-    one no cached report prints any more), or whose person has another record gives
-    no alias. The record itself takes no occurrence again: ``partition_identity``
-    asks for a reviewed name under a shared id."""
-    if not conn.execute("SELECT 1 FROM sqlite_temp_master WHERE name = 'registry_left'").fetchone():
-        return
-    homes = dict(conn.execute("SELECT id, home_person_id FROM person_records").fetchall())
-    left: dict[str, set[str]] = {}
-    for old, new in conn.execute("SELECT old, new FROM registry_left ORDER BY old, new").fetchall():
-        left.setdefault(old, set()).add(resolve(conn, homes[new]))
-    for old, persons in left.items():
-        key = resolve(conn, homes[old])
-        if len(persons) > 1 or key in persons or conn.execute("SELECT 1 FROM person_bindings WHERE record_id = ?", (old,)).fetchone():
-            continue
-        if any(record != old and resolve(conn, home) == key for record, home in homes.items()):
-            continue
-        [person] = persons
-        merge(conn, [key, person], person)
 
 
 def _touched(conn: sqlite3.Connection, record_id: str) -> tuple[bool, str | None]:
@@ -747,8 +752,7 @@ def bind(
     bound_touched = False
     if bound:
         # Usually the identity's own record (a repeat build): already read.
-        previous_bound = previous = row if row and row["id"] == bound[0] else conn.execute(
-            "SELECT * FROM person_records WHERE id = ?", (bound[0],)).fetchone()
+        previous = row if row and row["id"] == bound[0] else conn.execute("SELECT * FROM person_records WHERE id = ?", (bound[0],)).fetchone()
         bound_touched, baseline = _touched(conn, bound[0])
         # A reviewed partition, or a source that now names a different official
         # id, moves a binding; otherwise the established source record wins over
@@ -789,8 +793,6 @@ def bind(
         evidence.update(aw_politician_id=None, aw_match=PARTITIONED, profile_url=None)
     if evidence.get("identities") == [identity]:
         del evidence["identities"]  # only its own identity: the usual case, not stored
-    if bound and bound[0] != record_id and (previous_bound["partition"] or on_shared_id(previous_bound)):
-        _note_left(conn, bound[0], record_id)
     if bound and bound[0] != record_id and not bound_touched:
         # The occurrence left its old record: the source now says that evidence
         # was someone else's, so the record may not rejoin as a stale roster
@@ -1258,7 +1260,9 @@ def require_reviewed_redner_ids(rows: list[dict[str, Any]]) -> None:
                 joined.setdefault(group, []).append(row)
     clashes = []
     for members in joined.values():
-        names = {name: words for row in members for name, _ in _name_party_pairs(row) if (words := _name_words(name))}
+        # A DIP record without a name shows its number, which contradicts nobody's name.
+        names = {name: words for row in members for name, _ in _name_party_pairs(row)
+                 if (words := _name_words(name)) and name != str(row.get("dip_person_id"))}
         if any(not names[left] & names[right] and not _same_office_surname(left, right)
                for left, right in itertools.combinations(names, 2)):
             ids = sorted(set().union(*map(_redner_ids, members)))
@@ -1421,14 +1425,14 @@ def _fitting_mdb_ids(voter: Mapping[str, Any], mandates: Mandates) -> set[str]:
 
 def _one_person(groups: list[list[dict[str, Any]]]) -> bool:
     """Whether nothing contradicts that all ``groups`` of records are one person:
-    no two voted in one roll call, are of two partitions or hold contradicting
-    official ids. Profile links are compared between roll-call records only, as
+    no two voted in one roll call, are of two partitions, print two
+    Wahlkreiszusätze or hold contradicting official ids. Profile links are compared between roll-call records only, as
     in pass 3."""
     votes = [set().union(*(row.get("vote_ids") or () for row in group)) for group in groups]
     ids = [{**_merge_external_ids(group), "profile": _merge_external_ids([row for row in group if row.get("vote_ids")])["profile"]}
            for group in groups]
     partitions = {row["partition"] for group in groups for row in group if row.get("partition")}
-    return len(partitions) < 2 and not any(votes[a] & votes[b] or _external_ids_conflict(ids[a], ids[b])
+    return len(partitions) < 2 and not any(votes[a] & votes[b] or _external_ids_conflict(ids[a], ids[b]) or _marked_apart(groups[a], groups[b])
                                            for a, b in itertools.combinations(range(len(groups)), 2))
 
 
@@ -1956,7 +1960,6 @@ def reconcile(conn: sqlite3.Connection) -> dict[str, Any]:
         merge(conn, sorted({resolve(conn, row["person_id"]) for row in members}))
     for keys, survivor in _reviewed_merge_groups(conn, data["merges"]):
         merge(conn, keys, survivor)
-    _alias_emptied_records(conn)
     totals = _guess_merges(conn, _load_rows(conn, touched))
     totals["same_person_unmatched"] = unmatched_same_person(rows)
     validate(conn)
