@@ -2424,6 +2424,9 @@ def persist_report(
     vote_bases, link_reviews = vote_links.reviewed_links(report)
     flag_notes = {(review.entry.vote_id, review.position): review.entry.note
                   for review in link_reviews if review.entry.action == "flag"}
+    # From here on every item has the DIP records of its own debate (agenda_item_positions,
+    # agenda_item_documents, the Politikfelder); only the vote links above weigh the wider list.
+    report = vote_links.debated_report(report)
     derive.check_sprechrollen([report])
     _warn_merged_redner_ids(report)
     with conn:
@@ -2458,10 +2461,10 @@ def persist_report(
         # A Gesetz DIP records for the sitting is stored also when no item lists it.
         for position in validate_dip_protocol.law_positions_without_item(report):
             persist_position(conn, validate_dip_protocol.compact_position(position), now, vorgang_cache, on_item=False)
-        for item, agenda_key, positions in zip(items, agenda_keys(items), vote_links.item_positions(items)):
+        for item, agenda_key in zip(items, agenda_keys(items)):
             agenda_item_id = persist_agenda_item(conn, protocol_id, item, agenda_key, now)
             agenda_ids[source_index(item.get("index"))] = agenda_item_id
-            persist_positions(conn, positions, agenda_item_id, now, vorgang_cache)
+            persist_positions(conn, (item.get("api") or {}).get("positions") or [], agenda_item_id, now, vorgang_cache)
             persist_agenda_documents(conn, item, agenda_item_id, now)
             persist_speeches(conn, protocol_id, item, agenda_item_id, now, protocol, printed)
             persist_contributions(conn, protocol_id, item, agenda_item_id, agenda_key, now, protocol, printed)

@@ -3012,7 +3012,7 @@ def refresh_vorgang_cache(
     build warns and goes on. Each save checks ``stamp``: an older cache in a newer
     site would make its next replay refuse. Returns the fetch counts.
     """
-    reports = [entry["report"] for entry in entries]
+    reports = [vote_links.debated_report(entry["report"]) for entry in entries]
     stats = {"vorgaenge": 0, "vorgaenge_failed": 0, "nummern": 0, "nummern_failed": 0, "shape_errors": 0,
              "drucksachen": 0, "drucksachen_failed": 0, "texte": 0, "texte_failed": 0}
 
@@ -3403,7 +3403,7 @@ def require_vorgang_cache_for_tags(
     context_states: dict[str, str] = {}
     passage_answers: dict[str, antrag_text.VotePassages] = {}
     for entry in sorted(entries, key=entry_sort_key, reverse=True):
-        report = entry["report"]
+        report = vote_links.debated_report(entry["report"])
         item_tags, vote_tags = politikfelder.report_politikfelder(report, cache)
         contexts = politikfelder.report_vote_vorgaenge(report, cache)
         passages = antrag_text.report_vote_passages(report, cache, contexts)
@@ -8179,7 +8179,7 @@ def collect_bill_pages(
 
     # Walk every dossier, every agenda item, every DIP position within it.
     for entry in detail_entries:
-        report = entry["report"]
+        report = vote_links.debated_report(entry["report"])
         protocol = report.get("protocol") or {}
         protocol_href = f"../protocols/{entry['page_path'].name}"
         # key -> name and pages of its positions on this sitting's Tagesordnungspunkte.
@@ -10865,6 +10865,8 @@ def render_site(
     # a guard rather than a fix, because every caller happens to sort already and
     # the DIP catalog arrives newest-first, but that ordering is undocumented.
     entries = sorted(entries, key=entry_sort_key, reverse=True)
+    # The pages say what an item is about as the store does; the caller's entries stay the evidence.
+    entries = [{**entry, "report": vote_links.debated_report(entry["report"])} if entry.get("report") else entry for entry in entries]
     protocols = sorted(protocols, key=protocol_sort_key, reverse=True)
     today = resolve_today(today)
 

@@ -189,6 +189,46 @@ class ItemPositionsTests(unittest.TestCase):
             self.assertEqual(places(placed(2, "Zusatzpunkt 1", "13882C-13897B", dip=[("146006", "13875B-13882A", "Befragung")])), [["146006"]])
 
 
+class DebatedItemsTests(unittest.TestCase):
+    """``vote_links.debated_items``: a report's items with the DIP records of their own debate."""
+
+    def items(self) -> list[dict[str, Any]]:
+        """20/149 cut down: the budget of the Bundesrat, passed without a debate, and the debate on the Finanzministerium
+        after it, under which the report lists both and the papers of an Antrag that ended on its first page."""
+        undebated = placed(2, "Einzelplan 03", None, heading="hier: Einzelplan 03 Bundesrat")
+        before = placed(1, "Tagesordnungspunkt 1", "18960A-18967D", dip=[("7", "18960A-18968A", "Beratung")])
+        debate = placed(3, "Einzelplan 08", "18968C-18992C", heading="hier: Einzelplan 08", dip=[
+            ("7", "18960A-18968A", "Beratung"),
+            ("648242", "18968A-18968B", "2. Beratung (Einzelpläne)", "Epl 03 - Bundesrat"),
+            ("648243", "18968B-18992D", "2. Beratung (Einzelpläne)", "Epl 08 - Bundesministerium der Finanzen")])
+        for item, vorgaenge in ((before, ["antrag"]), (debate, ["antrag", "bundesrat", "haushalt"])):
+            for position, vorgang in zip(item["api"]["positions"], vorgaenge):
+                position["vorgang_id"] = vorgang
+        debate["api"]["positions"][2]["mitberaten"] = [{"id": "finanzplan"}]
+        before["api"]["linked_drucksachen"] = [{"dokumentnummer": "20/1", "vorgang_id": "antrag"}]
+        debate["api"]["linked_drucksachen"] = [{"dokumentnummer": number, "vorgang_id": vorgang} for number, vorgang in (
+            ("20/1", "antrag"), ("20/2", "bundesrat"), ("20/3", "finanzplan"), ("20/4", "haushalt"))]
+        undebated["api"]["linked_drucksachen"] = []
+        return [before, undebated, debate]
+
+    # Value: protects=every reader of an item's DIP records (Politikfelder, Drucksachen, the Dossier's Thema) sees those of its own debate, and a position that moved takes its papers along; fails_when=the positions are filtered and linked_drucksachen or the raw records keep the neighbour's; why_new=63 links and 39 stored rows of the neighbour's debate; seam=vote_links.debated_items
+    def test_each_item_holds_the_positions_and_papers_of_its_own_debate(self) -> None:
+        items = self.items()
+        untouched = copy.deepcopy(items)
+        found = vote_links.debated_items(items)
+        self.assertEqual([[p["id"] for p in item["api"]["positions"]] for item in found], [["7"], ["648242"], ["648243"]])
+        self.assertEqual([[p["id"] for p in item["api"]["raw"]["positions"]] for item in found], [["7"], ["648242"], ["648243"]])
+        self.assertEqual([[d["dokumentnummer"] for d in item["api"]["linked_drucksachen"]] for item in found],
+                         [["20/1"], ["20/2"], ["20/3", "20/4"]])
+        self.assertEqual(items, untouched)  # the report is the evidence the vote links read
+        self.assertIs(found[0], items[0])
+        self.assertEqual(vote_links.debated_items(found), found)
+
+    def test_items_without_dip_records_come_back_as_they_are(self) -> None:
+        items = [{"index": 1, "heading": "Fragestunde"}, {"index": 2, "api": None}, {"index": 3, "api": {"positions": []}}]
+        self.assertEqual(vote_links.debated_items(items), items)
+
+
 class TopLinksTests(unittest.TestCase):
     def links(self, *votes: dict) -> dict[str, dict[int, str]]:
         return {vote_id: link.tops for vote_id, link in vote_links.top_links(copy.deepcopy(ITEMS), votes).items()}

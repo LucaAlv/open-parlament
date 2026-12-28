@@ -365,6 +365,46 @@ def item_positions(items: list[Mapping[str, Any]]) -> list[list[Mapping[str, Any
     return result
 
 
+def _named_vorgaenge(positions: Iterable[Mapping[str, Any]]) -> set[str]:
+    """The Vorgänge DIP positions name, those beraten with them included."""
+    return {str(vorgang) for position in positions
+            for vorgang in (position.get("vorgang_id"), *(other.get("id") for other in position.get("mitberaten") or [])) if vorgang}
+
+
+def debated_items(items: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """A report's items with the DIP records of their own debate: the positions
+    ``item_positions`` gives each, and of the Drucksachen those of a Vorgang these
+    positions name. A position that moved brings its papers from the item that
+    listed it. For whatever says what an item is about: the store, the
+    Politikfelder and the pages. The vote links read the report itself, whose wider
+    lists they weigh by page (``top_links``, step 5). An item nothing changes for
+    comes back itself; the others are copies, and the report stays as it was."""
+    sitting = [doc for item in items for doc in (item.get("api") or {}).get("linked_drucksachen") or []]
+    records = {record["id"]: record for item in items
+               for record in ((item.get("api") or {}).get("raw") or {}).get("positions") or [] if record.get("id")}
+    result: list[Mapping[str, Any]] = []
+    for item, positions in zip(items, item_positions(items)):
+        api = item.get("api") or {}
+        listed = api.get("positions") or []
+        if positions == listed:
+            result.append(item)
+            continue
+        had, has = _named_vorgaenge(listed), _named_vorgaenge(positions)
+        documents = [doc for doc in api.get("linked_drucksachen") or [] if str(doc.get("vorgang_id")) not in had - has]
+        for doc in sitting:
+            if str(doc.get("vorgang_id")) in has - had and doc not in documents:
+                documents.append(doc)
+        raw = [records[position["id"]] for position in positions if position.get("id") in records]
+        result.append({**item, "api": {**api, "positions": positions, "linked_drucksachen": documents,
+                                       "raw": {**(api.get("raw") or {}), "positions": raw}}})
+    return result
+
+
+def debated_report(report: Mapping[str, Any]) -> Mapping[str, Any]:
+    """``report`` with its ``debated_items``, for reading only: a copy that must not be cached."""
+    return {**report, "agenda_items": debated_items(report["agenda_items"])} if report.get("agenda_items") else report
+
+
 def _boundary_vorgaenge(items: list[Mapping[str, Any]]) -> list[set[str]]:
     """Per TOP, the Vorgänge whose every position reaches it only on one page
     while the same position covers another TOP on more pages (step 5)."""
