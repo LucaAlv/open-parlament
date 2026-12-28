@@ -1348,6 +1348,7 @@ class GateReceiptTests(ReleaseTestCase):
             "no checks": ({"checks": {}}, ["is not a store gate receipt"]),
             "no verdict": ({"checks": {"replay_exit_0": True}}, ["is not a store gate receipt"]),
             "a failed check": ({"checks": failed}, ["the store gate failed: sqlite_integrity_ok, no_erased_text"]),
+            "a gate that stopped at its first check": ({"checks": {"replay_exit_0": False, "all_passed": False}}, ["the store gate failed: replay_exit_0 ("]),
             "a verdict that is no true": ({"checks": self.passed(replay_exit_0="yes")}, ["the store gate failed: replay_exit_0"]),
             "a verdict its checks do not explain": ({"checks": self.passed(all_passed=False)}, ["the store gate failed: all_passed"]),
             "a receipt cut down to its verdict": ({"checks": {"all_passed": True}}, ["does not hold every check of the store gate", "replay_exit_0"]),
