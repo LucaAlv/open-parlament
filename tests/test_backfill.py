@@ -1536,6 +1536,29 @@ class GapPrimitiveTests(unittest.TestCase):
         month = next(p for p in periods if p["period_kind"] == "month")
         self.assertEqual([s["document_number"] for s in month["sittings"]], ["21/1", "21/2", "21/3"])
 
+    # Value: protects=a period names every component a sitting lacks; fails_when=incomplete_periods keeps only the
+    #   first or the last component's gap, so the build log hides the others
+    def test_a_period_keeps_the_gap_of_every_component_of_a_sitting(self) -> None:
+        cut = Gap(GapReason.CUT_PROTOCOL)
+        completeness = {"21/1": _facts_fixture.sitting_state(votes=self.BUDGET, speeches=cut), "21/2": _facts_fixture.sitting_state()}
+        catalog = facts.sitting_catalog(self.PERSISTED, authoritative=True)
+        periods = facts.incomplete_periods(self.PERSISTED, completeness, catalog)
+        self.assertEqual({p["period_kind"] for p in periods}, {"week", "month"})
+        for period in periods:
+            self.assertEqual([s["gaps"] for s in period["sittings"]], [{"votes": self.BUDGET, "speeches": cut}])
+
+    # Value: protects=a component nobody judged is unknown, and unknown is a gap; fails_when=a completeness map without
+    #   "times" crashes the build or counts the sitting as complete for times
+    def test_a_component_the_map_does_not_name_is_a_gap(self) -> None:
+        completeness = {n: {"votes": None, "speeches": None} for n in ("21/1", "21/2")}
+        catalog = facts.sitting_catalog(self.PERSISTED, authoritative=True)
+        unknown = {"times": Gap(GapReason.NOT_RECORDED)}
+        gaps = facts.sitting_gaps(self.PERSISTED, completeness, catalog)
+        self.assertEqual([gap["gaps"] for gap in gaps.values()], [unknown, unknown])
+        week = facts.build_periods(self.PERSISTED, catalog)[0][0]
+        self.assertEqual([gap["gaps"] for gap in facts.period_gaps(week, completeness, "times")], [unknown])
+        self.assertTrue(facts.week_is_complete(week, completeness, "votes"))
+
     def test_a_period_only_the_catalog_knows_takes_its_date_and_newest_wahlperiode_from_the_catalog(self) -> None:
         catalog = facts.sitting_catalog(
             self.PERSISTED

@@ -65,8 +65,34 @@ class VoteGapTests(unittest.TestCase):
                 self.assertEqual((gap.reason, gap.state), (reason, AcquisitionState.PARTIAL))
                 self.assertEqual(gap.scan_pages, 30 if reason is GapReason.SCAN_BUDGET_EXHAUSTED else None)
 
+    # Value: protects=a page budget the report does not hold as a number is unknown; fails_when=the backfill compares
+    #   the budget asked for now with a text or a zero, and ends in a traceback or skips the sitting for good
+    def test_a_page_budget_that_is_no_count_is_unknown(self) -> None:
+        for pages in ("30", 0, -1, True, None):
+            with self.subTest(pages=pages):
+                gap = self.gap({"acquisition_state": "partial", "failure_reasons": ["scan_budget_exhausted"]},
+                               roll_call_scan_pages=pages)
+                self.assertEqual(gap, Gap(GapReason.SCAN_BUDGET_EXHAUSTED, AcquisitionState.PARTIAL))
+                self.assertFalse(build._structural_gap({"gaps": {"votes": gap}}, 30))
+
     def test_a_state_this_build_does_not_know_is_a_gap(self) -> None:
         self.assertIs(self.gap({"acquisition_state": "someday"}).reason, GapReason.NOT_RECORDED)
+
+
+class GapTextTests(unittest.TestCase):
+    # Value: protects=the build log prints a reason as the README's table lists it ("Backfill incomplete sittings");
+    #   fails_when=a skipped scan reads "not_requested (not_requested)", or a failed one loses its state or its pages
+    def test_the_build_log_names_a_gap_as_the_readme_does(self) -> None:
+        for gap, text in (
+            (Gap(GapReason.NOT_REQUESTED, AcquisitionState.NOT_REQUESTED), "not_requested"),
+            (Gap(GapReason.SOURCE_UNAVAILABLE, AcquisitionState.FAILED), "failed (source_unavailable)"),
+            (Gap(GapReason.SCAN_BUDGET_EXHAUSTED, AcquisitionState.PARTIAL, 30),
+             "partial (scan_budget_exhausted after 30 pages)"),
+            (Gap(GapReason.NO_ACQUIRED_AT, AcquisitionState.COMPLETE), "cached without acquired_at"),
+            (Gap(GapReason.CUT_PROTOCOL), "cut_protocol"),
+        ):
+            with self.subTest(text):
+                self.assertEqual(gap.text, text)
 
 
 class BackfillDecisionTests(unittest.TestCase):
