@@ -4,6 +4,28 @@ Status: plan, 2026-12-28. Todos: "Politikfelder over time: which Zusammenschluss
 
 Frame, settled elsewhere and not reopened here: figures come from recipe `r7-politikfelder-jahre`; coverage minimum 98 % and the `duenn` mark (N9, ADR 0006); small multiples, one panel per Fraktion, no overlaid colours, a table for every chart (`DESIGN.md`); Python-drawn SVG (`docs/plans/frontend-go-no-go.md`); no figure defined in a renderer (`render-layer-and-order.md` L4).
 
+## ELI5
+
+The Bundestag's record says which topic each agenda item belongs to. Adding up how much was said under each topic, year by year, shows what the plenary spent its words on. This plan puts that on the website for the first time, as small line charts, one per topic. A second kind of page takes one topic and shows each Fraktion beside the others. The honest result there is that the Fraktionen barely differ, because they all speak on the same agenda, and the page says that first. Years with missing protocol parts look different from complete ones. Very short periods, a few sittings around an election, are never joined to the line. Every number comes from a published query, so anyone can recompute it.
+
+## Before → after
+
+Before: the site has the daily view only; "Analysen" is in no navigation. After:
+1. `analysen/index.html`: the list of analyses, one entry for now. Heading "Analysen", one sentence per analysis.
+2. `analysen/politikfelder.html`: "Worüber im Plenum gesprochen wird". One panel per Politikfeld, the plenary's split share per period, plus "Ohne Politikfeld". Then the table of all values. Each panel's title links to its page.
+3. `analysen/politikfelder-<slug>.html`, 14 pages, "Ohne Politikfeld" among them: one Politikfeld, one panel per Fraktion and Gruppe, the Bundesregierung and the whole plenary; table of all groups with their Reden.
+4. "Analysen" in both navigations.
+
+Next PR, stacked: the Tagesordnungspunkte behind each period on the Politikfeld page, linked into the Dossiers (PRODUCT.md criterion 3).
+
+## Why it matters
+
+`PRODUCT.md` promises two equal angles. The landing page's redesign (step 12) and the public site wait for the first analysis.
+
+## What caused this work
+
+The roadmap in `TODOS.md`, Stage 2 item 3, and the owner's request of 2026-12-28 to push the project as far as possible in a day.
+
 ## Measured on the baseline (813 sittings, 2026-12-28)
 
 | | WP 18 | WP 19 | WP 20 | WP 21 |
@@ -16,16 +38,8 @@ Frame, settled elsewhere and not reopened here: figures come from recipe `r7-pol
 - The untagged share is 0.7 to 7.4 % in full periods and up to 22.0 % in short ones.
 - The groups hardly differ: over periods of 20 sittings or more and groups with 100 Reden or more, the split share of a Fraktion or Gruppe lies a median 0.2 points from the plenary's, 90th percentile 0.8, largest 6.4 (Gruppe BSW, Außenpolitik, 2024). Bundesregierung: median 1.1, 90th percentile 3.3.
 
-## What the reader gets
+## Big decisions
 
-1. `analysen/index.html`: the list of analyses, one entry for now. Heading "Analysen", one sentence per analysis.
-2. `analysen/politikfelder.html`: "Worüber im Plenum gesprochen wird". One panel per Politikfeld, the plenary's split share per period, plus "Ohne Politikfeld". Then the table of all values. Each panel's title links to its page.
-3. `analysen/politikfelder-<slug>.html`, 13 pages: one Politikfeld, one panel per Fraktion and Gruppe, the Bundesregierung and the whole plenary; table of all groups with their Reden.
-4. "Analysen" in both navigations.
-
-Next PR, stacked: the Tagesordnungspunkte behind each period on the Politikfeld page, linked into the Dossiers (PRODUCT.md criterion 3).
-
-## Decisions
 
 | | Choice | Runner-up, and why not |
 |---|---|---|
@@ -40,20 +54,63 @@ Next PR, stacked: the Tagesordnungspunkte behind each period on the Politikfeld 
 | D9 Order of groups | Seats in the newest Wahlperiode, then groups no longer in the Bundestag by their last seats, then Bundesregierung | |
 | D10 What the page says first | That the shares follow the agenda, and that a Fraktion's share is a median x points from the plenary's (computed from r7 at build) | Leaving it in a footnote. It is the answer to the question the reader came with |
 
-## Build
+Bigger outcome (recommended off): measure emphasis where groups do choose, such as the Anträge, Kleine Anfragen and Aktuelle Stunden each one tables, instead of the shared agenda. That would answer "who emphasises what" where Redeanteile cannot. It takes the initiators of every Drucksache in the store and an analysis of its own.
+
+## Implementation plan
+
+The page has to answer two questions with figures that already exist, and keep a hurried reader from concluding more than they support. The one idea: the pages print the rows of r7 and nothing else, and one small module decides which of them may be drawn as a line. Added are that module, a chart component, two page modules and a few lines of script. Nothing can be deleted except the shell's `analysen` flag.
+
+### Files and steps
+
 
 - `scripts/analyses.py` (group "domain"): r7 rows to `Period`, `Series`, `Point` with the marks of D3 to D6 and the median of D10. No SQL, no HTML. Constants `SHORT_PERIOD_SITTINGS = 20`, `FEW_REDEN = 100`.
 - `scripts/render/components/charts.py`: `panels()` and `panel()`: SVG with `role="img"`, a label naming its table, vector-effect non-scaling strokes, ghost lines, markers. Text in HTML where it must not scale. `site.css` gets `.panels`, `.panel` as the inventory names them (3, 2, 1 columns).
 - `site.js`: pointer or touch over a panel shows the same period's value in every panel of the group. Without script the latest value stands and the table has all.
 - `scripts/render/pages/analysen.py`, `scripts/render/pages/politikfelder.py`.
-- `build_site.write_analysen_pages`: reads r7's rows from the manifest and the seat order from the store. Without a manifest, or with no r7 rows, the three kinds of page say so in a gap; the 13 pages are always written, so no link breaks.
+- `build_site.write_analysen_pages`: reads r7's rows from the manifest and the seat order from the store. Without a manifest, or with no r7 rows, the three kinds of page say so in a gap; the 14 pages are always written, so no link breaks.
+- Provenance: the Stand line and the source line come from the manifest the rows came from (its tag, first and last Sitzung), never from the local store, because `--data-manifest` can name another release. The source line links the recipe on the Daten page.
 - Nav: the shell's `analysen` flag goes, `features.NAV_ITEMS` gets the entry.
 
-## Tests
+### Failures
+
+| What fails | What the reader sees |
+|---|---|
+| The export failed or is missing | A gap on each page: the analysis needs the data export |
+| r7 has no rows, or one period | A gap, or dots without a line |
+| No seat table (build without the MdB-Stammdaten) | Groups in alphabetical order |
+| JavaScript off | The latest value in each panel and the full table |
+
+### Tests
+
 
 - Every number printed on the pages equals the r7 row it names (page read back with `tests/_page.py`), on the Daten fixture and once by hand on the baseline.
 - Marks: thin, short, few Reden, break at a Wahlperiode, a group that leaves.
 - Absent is not zero: a group without a Rede in a period has no point and "keine Rede" in the table; a real 0.0 is drawn.
+- Every panel link on the overview leads to a page the build writes, with and without rows.
+- A manifest of another release than the local store: the pages name the manifest's tag and last Sitzung.
 - Empty: no manifest, no rows, one period.
 - Browser: 1280 and 375 px, light, dark, no JavaScript, keyboard, no sideways scroll.
 - A fresh subagent looks for the wrong conclusion a hurried reader draws.
+
+### Alternatives
+
+- One page with a select for the Politikfeld: needs JavaScript to show anything but one topic, and has no address per topic to cite.
+- A heat table of groups against Politikfelder: compact, but it shows differences of 0.2 points as if they were findings.
+
+### Trade-offs
+
+Sixteen pages instead of one, and a chart whose main message about the Fraktionen is that there is little to see.
+
+### What can't be undone
+
+Nothing: the pages are not public, and a revert removes them.
+
+### What's still uncertain
+
+Whether readers take a hollow marker for what it is. The key says it in words, and the reader test (step 13) can check it.
+
+## Review record
+
+Read by gpt-6.1-sol on 2026-12-28 (`gstack-autoplan`, one read). The owner is away and had asked for autonomous work through to shipping, so no owner approval is recorded.
+- F1: fixed: 14 pages, one for "Ohne Politikfeld", and a test that every panel link has its page.
+- F2: fixed: provenance comes from the manifest, with a test on a manifest that differs from the store.
