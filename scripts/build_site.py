@@ -10610,7 +10610,7 @@ def render_sources_page(
           <article class="source-card">
             <span class="eyebrow">Originaldokumente</span>
             <h3>Drucksachen und PDFs</h3>
-            <p>Dokumentnummern werden aus Protokoll-Links extrahiert und mit DIP-Positionen abgeglichen. PDF-Links erscheinen, wenn der offizielle Datensatz sie enthält.</p>
+            <p>Dokumentnummern werden aus den Links und den Überschriftszeilen des Protokolls gelesen und mit DIP-Positionen abgeglichen. PDF-Links erscheinen, wenn der offizielle Datensatz sie enthält.</p>
             <a href="https://dip.bundestag.de">DIP-Dokumentensuche</a>
           </article>
           <article class="source-card">
