@@ -3,7 +3,8 @@
 A release's changes are assembled from two sources. What the two manifests say
 is derived here (the previous version, the export format, store schema, key
 version and schema hash that moved, the change of the protocol, vote and row
-counts), so it cannot be forgotten or mistyped. What only a person knows is
+counts, the codes a column newly or no longer holds), so it cannot be forgotten
+or mistyped. What only a person knows is
 authored in a small JSON file (summary, which schema changes were made and why,
 which coverage was added, every correction with old value, new value and reason)
 and is type-checked. A schema change the manifests detect but the authored file
@@ -152,6 +153,10 @@ WOULD_BE_LIST_FORMAT = 37
 #: The first export format whose manifest lists the nested Reden that count as
 #: withheld Reden (``withheld_nested_reden``, ADR 0005).
 NESTED_LIST_FORMAT = 40
+
+#: The first export format whose manifest lists the codes each coded column holds
+#: (``tables[].columns[].codes``, ``build_site.coded_columns``).
+CODES_FORMAT = 50
 
 #: The reason code of an erasure (speech_kinds.ERASED): a change to or from it is
 #: listed and capped although the key stays withheld (ADR 0007, D10).
@@ -304,6 +309,52 @@ def withheld_changes(manifest: dict[str, Any], previous_manifest: dict[str, Any]
     }
 
 
+def code_lists(source: dict[str, Any], where: str, *, required: bool = True) -> dict[tuple[str, str], list[str]] | None:
+    """The codes the manifest says each coded column holds, by (table, column),
+    refused where a list is malformed. Where the manifest names none at all:
+    None if it may (``required`` False: it did not say, which is not "no codes"),
+    else refused."""
+    lists: dict[tuple[str, str], list[str]] = {}
+    for table in source.get("tables") or []:
+        for column in table["columns"]:
+            if "codes" not in column:
+                continue
+            codes = column["codes"]
+            label = f"{where} gives {table['name']}.{column['name']} codes that"
+            if not isinstance(codes, list) or not all(isinstance(code, str) and code.strip() for code in codes):
+                raise ChangesError(f"{label} are no list of non-empty texts")
+            if len(set(codes)) != len(codes):
+                raise ChangesError(f"{label} name one twice")
+            lists[table["name"], column["name"]] = codes
+    if not lists:
+        if required:
+            raise ChangesError(f"{where} lists the codes of no column; export it again")
+        return None
+    return lists
+
+
+def code_changes(manifest: dict[str, Any], previous_manifest: dict[str, Any] | None) -> dict[str, list[dict[str, str]] | None]:
+    """The codes a column holds in this release and not in the previous one, and
+    the reverse. The manifests hold what the exported rows hold, so a code the
+    codebook described before any row had it counts as new here. Only columns
+    both list are compared: a new or dropped column is a schema change, which
+    the author describes. Both None where a manifest before CODES_FORMAT lists
+    no codes; both empty for the first release, which has nothing to compare
+    with."""
+    current = code_lists(manifest, "the manifest", required=not _before(manifest, CODES_FORMAT))
+    if previous_manifest is None:
+        return {"codes_added": [], "codes_removed": []}
+    previous = code_lists(previous_manifest, "the previous manifest", required=not _before(previous_manifest, CODES_FORMAT))
+    if current is None or previous is None:
+        return {"codes_added": None, "codes_removed": None}
+
+    def only_in(here: dict[tuple[str, str], list[str]], there: dict[tuple[str, str], list[str]]) -> list[dict[str, str]]:
+        return [{"table": key[0], "column": key[1], "code": code}
+                for key in sorted(here.keys() & there.keys()) for code in sorted(set(here[key]) - set(there[key]))]
+
+    return {"codes_added": only_in(current, previous), "codes_removed": only_in(previous, current)}
+
+
 def listed_as_erased(changes: dict[str, Any]) -> set[str]:
     """The keys this release newly lists as erased: an added erased Beitrag, an
     added erased Rede, or a Rede whose reason turned to ``erased``. A unit that
@@ -383,6 +434,7 @@ def assemble(
     # Before anything compares the two manifests: a list the cap cannot trust
     # is the first thing to refuse.
     withheld = withheld_fields(manifest, previous_manifest)
+    codes = code_changes(manifest, previous_manifest)
     detected = {}
     if not initial:
         for field in SCHEMA_FIELDS:
@@ -416,6 +468,7 @@ def assemble(
         "schema_changed": bool(detected),
         "detected": detected,
         "schema_changes": checked["schema_changes"],
+        **codes,
         "coverage": coverage,
         "coverage_added": checked["coverage_added"],
         **withheld,
@@ -508,6 +561,13 @@ def render_markdown(changes: dict[str, Any], guide: Sequence[str] = ()) -> str:
             lines += ["", "Geändert laut Manifest: " + ", ".join(f"{name} ({_change(delta)})" for name, delta in changes["detected"].items()) + "."]
     else:
         lines.append("Keine Schemaänderungen.")
+    codes_added, codes_removed = changes["codes_added"], changes["codes_removed"]
+    if codes_added is None or codes_added or codes_removed:
+        lines += ["", "Codes in den Daten:", ""]
+        if codes_added is None:
+            lines.append("- Änderungen nicht bekannt: Das Manifest der vorherigen Version führt keine Codes.")
+        lines += [f"- `{entry['table']}.{entry['column']}`: `{_cell(entry['code'])}` {label}"
+                  for label, entries in (("kommt neu vor", codes_added), ("kommt nicht mehr vor", codes_removed)) for entry in entries or []]
     lines += ["", "## Abdeckung", ""]
     coverage = changes["coverage"]
     for label, key in (

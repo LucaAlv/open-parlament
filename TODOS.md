@@ -163,7 +163,12 @@ Found by `code-review high main` and the `/ship` review (Codex, red team, native
 
 ### The export format stays the same when a column gets a new code
 
-**What:** `docs/project-documentation.md` says `export_format` is bumped whenever the transformation, provenance or authored metadata changes. v0.49.37.0 added the code `dip` to `votes.result_source`, and v0.49.28.0 and v0.49.31.0 changed the data dictionary, all under `EXPORT_FORMAT = 41`. Formats 18 and 22 were bumped for a new code. Decide on one rule before the first release: bump for these changes too, or say in the document which changes need no bump.
+**What:** Decide when `export_format` goes up. `docs/project-documentation.md` says it is bumped whenever the transformation, provenance or authored metadata changes. v0.49.37.0 added the code `dip` to `votes.result_source`, and v0.49.28.0 and v0.49.31.0 changed the data dictionary, all without a bump. Formats 18 and 22 were bumped for a new code. The options:
+- **(a) A program could trip over it (recommended):** bump for a new, renamed or dropped table, column, code, file or manifest key and for a changed unit or key. Do not bump for a reworded description or for corrected values, which `CHANGES.md` names. `docs/project-documentation.md` gets that sentence.
+- **(b) Every change, as the document says today:** every reworded codebook sentence takes a number, and since the release script refuses a new number without a `schema_changes` entry, one has to be written each time.
+- **(c) The shape alone:** a new code takes no number. `CHANGES.md` names it either way (below).
+
+**Built, and right under every option (2026-12-28, export format 50):** the manifest lists the codes each coded column holds, and `CHANGES.md` and `changes.json` name each code that newly or no longer occurs (`release_changes.code_changes`). The first release records them, so the second can name them.
 
 **Why:** Someone who reads only the number cannot tell that a column holds a value it did not have before. Nothing is published yet, so no reader is affected. Found by the documentation audit of v0.49.37.0.
 
@@ -227,14 +232,17 @@ Found by `code-review high main` and the `/ship` review (Codex, red team, native
 
 ### A nested reading changed to or from `own_words` moves the withheld word share without a changelog line
 
-**What:** `build_site._withheld_coverage` counts a turn's words where its `would_be` is in `N9_WORDS_WOULD_BE` (a whole Rede or `own_words`), but the manifest's `withheld_nested_reden` lists only the turns that count as whole Reden. So an edit in `scripts/reviewed_units.json` between `own_words` and a Beitrag reading or no reading changes `words_withheld` and the share per year, Fraktion and sitting, while the run summary, `CHANGES.md` and `changes.json` say nothing. A change between a Beitrag reading and no reading moves no figure, and the count of withheld Reden stays right either way. Decide whether such a change gets a line; if so, the manifest must also list the `own_words` turns.
+**What:** `build_site._withheld_coverage` counts a turn's words where its `would_be` is in `N9_WORDS_WOULD_BE` (a whole Rede or `own_words`), but the manifest's `withheld_nested_reden` lists only the turns that count as whole Reden. So an edit in `scripts/reviewed_units.json` between `own_words` and a Beitrag reading or no reading changes `words_withheld` and the share per year, Fraktion and sitting, while the run summary, `CHANGES.md` and `changes.json` say nothing. A change between a Beitrag reading and no reading moves no figure, and the count of withheld Reden stays right either way. Decide whether such a change gets a line:
+- **(a) A line per sitting whose withheld words moved (recommended):** `18/7: 2.466 → 2.510 zurückgehaltene Wörter`, derived from the two manifests. It covers every cause, a corrected word count too, not only this reading.
+- **(b) A line per turn,** as `withheld_nested_reden` has. The manifest must then list the `own_words` turns, and has to do so in the first release.
+- **(c) No line.** The store of 2026-12-28 holds 3 such turns with 44 words together.
 
-**Why:** The second release is compared with the first one's manifest, so what the first manifest leaves out cannot be named later.
+**It does not hold up the first release (checked 2026-12-28), unless (b) is chosen:** the manifest holds `words_withheld` per sitting (`coverage.withheld.by_sitting`), and a test keeps it there, so the second release can derive (a) from the first one's manifest.
 
 **Context:** Found while building item 14 of "Withheld Reden and nested readings: what the build of 2026-12-14 leaves open" (2026-12-19). It was item 26 there.
 
 **Effort:** S
-**Priority:** P1 (a decision before the first release)
+**Priority:** P2 (a decision; before the second release)
 **Depends on:** None
 
 ### `reads_as`: what the review of 2026-11-30 leaves open
