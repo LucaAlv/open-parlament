@@ -333,6 +333,9 @@ class RefreshTests(unittest.TestCase):
             f"2026-04-29-{hashlib.sha256(self.good).hexdigest()[:16]}.zip": self.good,
             f"2026-05-28-{hashlib.sha256(self.newer).hexdigest()[:16]}.zip": self.newer,
         })
+        # update_store and the README's copy recipes take what matches this as the files a store is built with.
+        self.assertEqual(sorted(path.name for path in self.cache.parent.glob("mdb-stammdaten.*")),
+                         [stammdaten.ETAG_NAME, stammdaten.CACHE_NAME])
 
     # Value: protects=a version the checks refuse (a renamed label, an older Stand) is kept although it never
     #   becomes the cache, and a body that is no Stammdaten file is not taken for one; fails_when=the archive
@@ -390,6 +393,7 @@ class RefreshTests(unittest.TestCase):
         self.seed(self.good)
         stammdaten.versions_dir(self.database).write_text("a file where the archive belongs")
         err = self.refresh((self.newer, '"new"'))
+        self.assertEqual(self.requests, [])  # nothing is fetched, as the README says
         self.assertEqual(self.cache.read_bytes(), self.good)
         self.assertEqual(json.loads(stammdaten.etag_path(self.database).read_text())["etag"], '"old"')
         self.assertIn("could not be archived", err)
