@@ -666,7 +666,7 @@
         },
         "name": {
           "meaning": "Anzeigename des parlamentarischen Zusammenschlusses. Die Zeile „Unbekannt“ ist kein Zusammenschluss der Quellen, sondern der Platzhalter des Projekts für ein abstimmendes Mitglied, dessen Abstimmungsliste keinen erkennbaren Zusammenschluss nennt.",
-          "unit": "Zusammenschlussname als Text. Nennt ein Protokoll bei einem Redner eine Fraktion, die das Projekt nicht kennt, nimmt der Build das Protokoll nicht an; andere unbekannte Namen, etwa aus einer Abstimmungsliste, stünden hier unverändert.",
+          "unit": "Zusammenschlussname als Text. Druckt ein Protokoll bei einem Redner als Fraktion etwas, das das Projekt nicht zuordnen kann, nimmt der Build das Protokoll nicht an; der Name eines Landes bei einem Mitglied des Bundesrates, das für dieses Land spricht, gilt als keine Angabe. Andere unbekannte Namen, etwa aus einer Abstimmungsliste, stünden hier unverändert.",
           "source": "Projektseitig normalisierter Zusammenschlussname aus DIP-Roster-/Protokollschreibweisen.",
           "license": "dip"
         },
