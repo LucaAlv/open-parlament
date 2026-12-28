@@ -62,7 +62,7 @@ class OnlineTests(unittest.TestCase):
         """19/154: DIP lists the vote on a reading, taken pages later, as a second row with the same label."""
         top = item("Tagesordnungspunkt 6", rede("Hubertus Heil", 19159, "A"))
         records = [reading("debate", "2. Beratung", 19159, 19169), reading("vote", "2. Beratung", 19191, 19191),
-                   reading("third", "3. Beratung", 19159, 19169)]
+                   reading("third", "3. Beratung", 19159, 19169), reading("earlier", "2. Beratung", 19150, 19158)]
         self.assertEqual(matched(top, records, [activity("Hubertus Heil", "19159A", ("298723", "2. Beratung"))]), ["debate"])
 
     def test_a_speaker_on_the_agenda_and_the_step_of_another_vorgang_bring_no_reading(self):
@@ -91,6 +91,14 @@ class OnlineTests(unittest.TestCase):
         top = {**item("Tagesordnungspunkt 1"), "speeches": [{"speaker": {"display_name": "Jens Spahn"}, "source_page": None}]}
         records = [reading("635014", "1. Beratung", 13175, 13198)]
         self.assertEqual(matched(top, records, [activity("Jens Spahn", "", ("298723", "1. Beratung"))]), [])
+
+    def test_a_reading_without_pages_is_the_debate_only_of_the_reden_it_names(self):
+        top = item("Zusatzpunkt 14", rede("Jens Spahn", 13176, "D"))
+        spoken = [activity("Jens Spahn", "13176D", ("298723", "1. Beratung"))]
+        unplaced = {**reading("635014", "1. Beratung", None, None), "fundstelle": {}}
+        self.assertEqual(matched(top, [unplaced], spoken), [])
+        named = {**unplaced, "aktivitaet_anzeige": [{"seite": "13176D", "aktivitaetsart": "Rede", "titel": "Jens Spahn, MdB, CDU/CSU"}]}
+        self.assertEqual(matched(top, [named], spoken), ["635014"])
 
     def test_a_budget_debate_is_left_to_the_note_of_its_einzelplan(self):
         """20/184: all Einzelpläne of the day have one label, and one ends on the page the next begins on."""
@@ -147,6 +155,12 @@ class ReplayTests(OldReport):
         dip.reparse_report_xml(self.report, self.parsed, papers)
         self.assertEqual(self.report, once)
 
+    def test_a_position_the_debate_held_stays_as_it_was_stored(self):
+        stored = {**self.debate["api"]["positions"][0], "titel": "EUFOR RCA, as DIP named it when the sitting was fetched"}
+        self.debate["api"]["positions"] = [stored]
+        dip.reparse_report_xml(self.report, self.parsed, self.papers)
+        self.assertEqual(self.debate["api"]["positions"], [stored, dip.compact_position(self.records[1])])
+
     def test_the_second_part_of_an_interrupted_debate_has_the_papers_the_first_part_holds(self):
         """21/102 Tagesordnungspunkt 8: the DIP cache keeps no Vorgang of the newest Wahlperiode."""
         (first,) = [i for i in self.report["agenda_items"] if i["top_id"] == "Einzelplan 11"]
@@ -167,9 +181,10 @@ class PapersOfTheReadingTests(OldReport):
             path = build_site.xml_cache_path(Path(tmp), "18/30")
             path.parent.mkdir(parents=True)
             path.write_text(split_sections.source("18/30"), encoding="utf-8")
-            lists = Path(tmp) / "data" / "dip-bulk" / "wp18"
-            lists.mkdir(parents=True)
-            (lists / "drucksachen-2014.json").write_text(json.dumps({"positions": [{"compact": paper} for paper in staged]}), encoding="utf-8")
+            if staged:
+                lists = Path(tmp) / "data" / "dip-bulk" / "wp18"
+                lists.mkdir(parents=True)
+                (lists / "drucksachen-2014.json").write_text(json.dumps({"positions": [{"compact": paper} for paper in staged]}), encoding="utf-8")
             if cached:
                 (Path(tmp) / "data" / "dip-vorgang-drucksachen-cache.json").write_text(json.dumps({"vorgaenge": cached}), encoding="utf-8")
             build_site.reparse_cached_xml(Path(tmp), [{"report": self.report}])
@@ -183,11 +198,25 @@ class PapersOfTheReadingTests(OldReport):
         staged = {"vorgang_id": "LAW", "dokumentnummer": "18/999"}
         self.assertEqual(self.replay(staged, cached=self.papers), ["18/700", "18/1081"])
 
-    def test_the_papers_another_item_of_the_sitting_holds_go_before_the_staged_lists(self):
+    def test_the_papers_another_item_of_the_sitting_holds_go_before_every_other_source(self):
         (first,) = [i for i in self.report["agenda_items"] if i["top_id"] == "Einzelplan 11"]
         first["api"]["positions"] = [dip.compact_position(self.records[1])]
         first["api"]["linked_drucksachen"] = self.papers["LAW"]["drucksachen"]
-        self.assertEqual(self.replay({"vorgang_id": "LAW", "dokumentnummer": "18/999"}), ["18/700", "18/1081"])
+        other, before = {"vorgang_id": "LAW", "dokumentnummer": "18/999"}, copy.deepcopy(self.report)
+        for source, held in (("staged lists", {"staged": [other]}), ("DIP cache", {"staged": [], "cached": {"LAW": {"drucksachen": [other]}}})):
+            with self.subTest(source):
+                self.report = copy.deepcopy(before)
+                (self.debate,) = [i for i in self.report["agenda_items"] if i["top_id"] == "Tagesordnungspunkt 6"]
+                self.assertEqual(self.replay(*held.pop("staged"), **held), ["18/700", "18/1081"])
+
+    def test_the_staged_lists_give_the_papers_of_a_vorgang_beraten_with_the_reading_too(self):
+        self.debate["api"]["linked_drucksachen"] = []
+        staged = [{"vorgang_id": "LAW", "dokumentnummer": "18/700"}, {"vorgang_id": "Vmission", "dokumentnummer": "18/1081"}]
+        self.assertEqual(self.replay(*staged), ["18/700", "18/1081"])
+
+    def test_a_reading_whose_papers_no_source_holds_is_linked_without_them(self):
+        self.assertEqual(self.replay(), ["18/1081"])
+        self.assertEqual(self.held()[0], ["mission", "bill"])
 
 
 class StaleReportTests(OldReport):

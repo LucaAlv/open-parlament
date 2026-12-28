@@ -8419,7 +8419,7 @@ def collect_bill_pages(
         bill["positions"] = unique_records(bill["positions"], ("id", "vorgang_id", "vorgangsposition"))
         bill["related"] = unique_records(bill["related"], ("vorgang_id",))
         bill["protocol_refs"] = unique_records(bill["protocol_refs"], ("protocol_number", "top_id", "heading"))
-        # No Tagesordnungspunkt of a stored sitting lists it: its Reden are unknown, not none.
+        # No Tagesordnungspunkt of a stored sitting lists it: that does not say that nobody spoke on it.
         bill["without_item"] = all(ref.get("without_item") for ref in bill["protocol_refs"])
         # A vote is on this bill when the store links it to its Vorgang, wherever
         # it was called; the votes on an Entschließungsantrag to it and the other
