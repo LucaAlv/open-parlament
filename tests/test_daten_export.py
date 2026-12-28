@@ -115,6 +115,13 @@ class ExportHelpersTests(unittest.TestCase):
             ["### Teil", "```sh", "# Kommentar", "```", "~~~~", "# auch Code", "~~~", "# noch Code", "~~~~", "#### Unterteil"],
         )
 
+    # Value: protects=a fence closes only on a bare marker and may be indented by up to three spaces (CommonMark), so a code line
+    #   that looks like a heading stays code; fails_when="```text" inside an open fence ends it; seam=none; no_claim=setext headings
+    def test_heading_demotion_closes_a_fence_only_on_a_bare_marker(self) -> None:
+        text = "```\n```text\n# Code\n```\n## Teil\n  ~~~sh\n# Code\n   ~~~\n## Teil"
+        self.assertEqual(b._demote_headings(text).split("\n"),
+                         ["```", "```text", "# Code", "```", "### Teil", "  ~~~sh", "# Code", "   ~~~", "### Teil"])
+
     # Value: protects=documents.id is described as the project key docs/stable-ids.md defines, not a DIP id; fails_when=the dictionary source again calls it a DIP-API id; why_new=the adversarial review found the stale text on 2026-10-30; seam=none; no_claim=other id columns
     def test_documents_id_source_names_the_project_key(self) -> None:
         source = json.loads(authored("dictionary").read_text())["tables"]["documents"]["columns"]["id"]["source"]
@@ -1246,7 +1253,9 @@ class ExportDistributionDataTests(unittest.TestCase):
                             path.unlink()
                         else:
                             path.write_bytes(content)
-                        with self.assertRaisesRegex(RuntimeError, message):
+                        # Before the store is copied: that copy and the CSVs take many minutes on the full store.
+                        with mock.patch.object(b, "_run_export", side_effect=AssertionError("the store was copied first")), \
+                                self.assertRaisesRegex(RuntimeError, message):
                             self.export()
                     finally:
                         path.write_bytes(originals[path])
@@ -1278,6 +1287,12 @@ class ExportDistributionDataTests(unittest.TestCase):
             self.export(recipes=undocumented)
         self.assertEqual({path.relative_to(self.exports_dir): path.read_bytes() for path in self.exports_dir.rglob("*") if path.is_file()}, before)
         self.assertEqual(list(b.export_work_dir(self.exports_dir).iterdir()), [])
+
+    # Value: protects=DATA.md defines no recipe column the CSV lacks; fails_when=a column leaves the SQL and its definition stays; seam=none
+    def test_recipe_definition_without_a_column_fails(self) -> None:
+        stale = ({**b.RECIPES[0], "columns": (*b.RECIPES[0]["columns"], {"name": "alt", "meaning": "Eine Spalte, die es nicht mehr gibt."})},) + b.RECIPES[1:]
+        with self.assertRaisesRegex(RuntimeError, "recipe r1-meiste-reden defines columns its SQL does not select: alt"):
+            self.export(recipes=stale)
 
     def test_r1_pools_the_consolidated_mp_like_the_profile_page(self) -> None:
         manifest = self.export()

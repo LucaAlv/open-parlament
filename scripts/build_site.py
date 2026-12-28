@@ -4854,7 +4854,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "JOIN protocols p ON p.id = " + _VOTE_PROTOCOL_SQL + "\n"
             "JOIN documents d ON d.id = vd.document_id\n"
             "JOIN json_each(d.origin_json) u\n"
-            "WHERE d.document_type LIKE 'Beschlussempfehlung%'\n"
+            "WHERE d.document_type GLOB 'Beschlussempfehlung*'\n"
             "  AND d.herausgeber = 'BT'\n"
             "GROUP BY wahlperiode, u.value\n"
             "ORDER BY wahlperiode DESC, abstimmungen DESC, beschlussempfehlung_urheber\n"
@@ -4873,7 +4873,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "Je Wahlperiode gezählt, die jüngste zuerst."
         ),
         "method": (
-            "Nur Bundestagsdrucksachen (herausgeber BT), deren Dokumenttyp mit „Beschlussempfehlung“ beginnt. "
+            "Nur Bundestagsdrucksachen (herausgeber BT), deren Dokumenttyp mit „Beschlussempfehlung“ beginnt; der Urheber steht, wie DIP ihn schreibt. "
             "Reihenfolge: Wahlperiode absteigend, dann Abstimmungen absteigend, dann Urheber. " + _WP_LIMIT_METHOD
         ),
     },
@@ -5626,23 +5626,31 @@ def _authored_text(value: Any, where: str) -> str:
     return value
 
 
-# Parse the authored dictionary and check it against the snapshot's actual
-# tables: every table and column described, nothing described that the export
-# can never contain, no placeholder or copied meaning. Returns it with each column's
-# licence-layer key replaced by that layer's text from the "licenses" map.
-def _load_data_dictionary(text: str, tables: list[dict[str, Any]]) -> dict[str, Any]:
+def _parse_data_dictionary(text: str) -> dict[str, Any]:
+    """The dictionary's JSON with its two maps, and a licence text and allowed
+    source tags for every layer: what can be checked without the tables."""
     try:
         payload = json.loads(text)
     except ValueError as exc:
         raise RuntimeError(f"export: data dictionary is not valid JSON: {exc}") from exc
     if not isinstance(payload, dict) or not isinstance(payload.get("licenses"), dict) or not isinstance(payload.get("tables"), dict):
         raise RuntimeError('export: data dictionary needs "licenses" and "tables" objects')
-    licenses, dictionary = payload["licenses"], payload["tables"]
+    licenses = payload["licenses"]
     for layer, notice in licenses.items():
         _authored_text(notice, f"licenses.{layer}")
     unmapped = sorted(licenses.keys() - LICENSE_LAYER_SOURCES.keys())
     if unmapped:
         raise RuntimeError(f"export: data dictionary licence layers without allowed source tags: {', '.join(unmapped)}")
+    return payload
+
+
+# Parse the authored dictionary and check it against the snapshot's actual
+# tables: every table and column described, nothing described that the export
+# can never contain, no placeholder or copied meaning. Returns it with each column's
+# licence-layer key replaced by that layer's text from the "licenses" map.
+def _load_data_dictionary(text: str, tables: list[dict[str, Any]]) -> dict[str, Any]:
+    payload = _parse_data_dictionary(text)
+    licenses, dictionary = payload["licenses"], payload["tables"]
     stale = sorted(dictionary.keys() - {table["name"] for table in tables})
     if stale:
         raise RuntimeError(f"export: data dictionary describes tables no export has: {', '.join(stale)}")
@@ -6086,8 +6094,9 @@ def _md_cell(value: Any) -> str:
 def _demote_headings(text: str) -> str:
     lines, fence = [], None
     for line in text.rstrip().split("\n"):
-        marker = re.match(r"^(`{3,}|~{3,})", line)
-        if marker and (fence is None or marker.group(1)[0] == fence[0] and len(marker.group(1)) >= len(fence)):
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)", line)
+        # A closing marker is bare; an opening one may name a language.
+        if marker and (fence is None or marker[1][0] == fence[0] and len(marker[1]) >= len(fence) and not marker[2].strip()):
             fence = None if fence else marker.group(1)
         elif fence is None:
             line = re.sub(r"^(#{1,5}) ", r"#\1 ", line)
@@ -6688,6 +6697,10 @@ def export_distribution_data(
         stat = database_path.stat()
         source_sha256 = _source_sha256(database_path, stat, previous)
         codebook = _read_codebook_inputs()
+        # What is wrong with these files alone fails here, not after the long
+        # copy of the store.
+        _parse_data_dictionary(codebook.dictionary)
+        _license_notice(codebook.license)
         recipes_hash = _recipes_hash(recipes)
         inputs_hash = _inputs_hash(
             source_sha256=source_sha256,
@@ -7032,6 +7045,9 @@ def _run_export(
             missing = set(columns) - definitions.keys()
             if missing:
                 raise RuntimeError(f"export: recipe {recipe['id']} missing output definitions: {', '.join(sorted(missing))}")
+            unused = definitions.keys() - set(columns)
+            if unused:
+                raise RuntimeError(f"export: recipe {recipe['id']} defines columns its SQL does not select: {', '.join(sorted(unused))}")
             csv_name = f"recipe-{recipe['id']}-{tag}.csv"
             csv_path = gen_dir / csv_name
             replacements = _write_recipe_csv(csv_path, columns, rows)
