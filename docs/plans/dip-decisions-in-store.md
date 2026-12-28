@@ -16,13 +16,15 @@ Measured on the 813 cached reports (43,845 positions, 22,285 of them with 23,292
 | without a Tagesordnungspunkt, of a Vorgang the store holds | 1,710 | no |
 | without a Tagesordnungspunkt, of any other Vorgang | 5,445 | no |
 
-A motion referred or decided without a debate has no Tagesordnungspunkt. Leaving it out would make every count of outcomes a count of debated motions only. New rule (`validate_dip_protocol.positions_without_item`): a position without a Tagesordnungspunkt is stored when it belongs to a Gesetzgebung, an Antrag or an Entschließungsantrag, or when DIP records a decision or a referral on it. So for these three types a missing decision means that DIP records none in a stored sitting. Left out: questions, notices and Unterrichtungen on which nothing was decided.
+A motion referred or decided without a debate has no Tagesordnungspunkt. Leaving it out would make every count of outcomes a count of debated motions only. New rule (`validate_dip_protocol.positions_without_item`): a position without a Tagesordnungspunkt is stored when it belongs to a Gesetzgebung, an Antrag or an Entschließungsantrag, or when DIP records a decision or a referral on it. So for these three types a missing decision means that DIP recorded none on the day the sitting was fetched. DIP adds decisions late, and a cached sitting is not fetched again for them (TODOS.md). Left out: questions, notices and Unterrichtungen on which nothing was decided.
 
 Runner-up: store all 43,845. The rule would be simpler, but it adds 12,583 oral questions as Vorgänge without a state, and questions are a table of their own to come.
 
 ## Schema
 
-`proceeding_positions.abstract`: DIP's note on the step, whitespace cleaned.
+`proceeding_positions`: `abstract` (DIP's note on the step, whitespace cleaned), `protocol_id` (the sitting, for a position without a Tagesordnungspunkt), `is_supplement` and `is_continuation` (`nachtrag`, `fortsetzung`).
+
+`proceeding_documents`, key (`proceeding_id`, `document_id`): the Drucksachen of a Vorgang, from its Tagesordnungspunkte and the lists staged in `data/dip-bulk/`. It leads from "20/1234" to the motion: 5,827 of 5,864 Anträge have exactly one paper of the type Antrag there.
 
 `position_decisions`, one row per entry of `beschlussfassung`, key (`proceeding_position_id`, `rank`): `tenor`, `vote_method` (NULL where DIP names none, which is no statement that hands were shown), `majority`, `note`, `document_numbers` (as DIP writes them), `page`.
 
@@ -30,22 +32,23 @@ Runner-up: store all 43,845. The rule would be simpler, but it adds 12,583 oral 
 
 `proceedings`: `wahlperiode`, `status` (`beratungsstand`), `status_as_of` (the day this project asked DIP), `last_document_date` (`datum`; DIP: "Datierung des letzten zugehörigen Dokuments"), `initiators_json` (`initiative`).
 
-`proceeding_promulgations`, one row per entry of `verkuendung`: `title`, `signed_on`, `promulgated_on`, `citation`, `pdf_url`. `proceeding_effective_dates`, one row per entry of `inkrafttreten`: `date`, `note`. Both key (`proceeding_id`, `rank`).
+`proceeding_promulgations`, one row per entry of `verkuendung`: `kind` (`einleitungstext`), `signed_on`, `promulgated_on`, `citation`, `pdf_url`. `proceeding_effective_dates`, one row per entry of `inkrafttreten`: `date`, `note`. Both key (`proceeding_id`, `rank`).
 
 DIP's words are stored as they are. There is no derived outcome column: `status` is DIP's own final word, and a tenor has 64 spellings whose reading would be a judgement of ours. NULL means unknown: the record was not fetched, or DIP gives no value. `status_as_of` tells the two apart.
 
 ## Fetch
 
-`vorgang_cache_record` keeps the new fields and `abgerufen`, the day of the answer. A new module `scripts/dip_vorgaenge.py` names the ids an online build asks for:
+`vorgang_cache_record` keeps the new fields in one block, `stand`, with `abgerufen`, the day of the answer. A refetch replaces the block whole, so a value DIP withdrew goes; an empty answer replaces the block alone and no label. A new module `scripts/dip_vorgaenge.py` names the ids an online build asks for:
 
 1. every Vorgang the store will hold whose cached record lacks the state fields;
-2. every one whose state is still open and that belongs to the newest or the preceding Wahlperiode, when its record is older than seven days or than a stored sitting that deals with it.
+2. every one whose record is no younger than a stored sitting that deals with it;
+3. every one whose state is still open and that belongs to the newest or the preceding Wahlperiode, when its record is seven days old. "Verkündet" stays open until DIP names the Inkrafttreten.
 
-`refresh_vorgang_cache` fetches them with the ids it already asks for. The first online build on an old cache asks for about 15,000 ids in 150 requests. The final states are a closed list; an unknown one counts as open and is asked again.
+`refresh_vorgang_cache` fetches them last, the highest id first. The first online build on an old cache asks for about 15,000 ids in 300 requests, and DIP stops answering after about a hundred, so a first fill takes several builds. A replay whose cache lost a state the store knows is refused, and the store gate counts `proceedings_without_state`. The final states are a closed list; an unknown one counts as open and is asked again.
 
 ## Recipe
 
-`r11-ausgang-antraege`: motions per Wahlperiode, initiator and state, every row in the CSV.
+`r11-ausgang`: Anträge, Entschließungsanträge and Gesetze that came up in a stored sitting, per Wahlperiode, initiators and state, every row in the CSV.
 
 ## Steps
 
