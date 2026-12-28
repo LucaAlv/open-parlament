@@ -191,11 +191,13 @@ class RetainedScopeTests(unittest.TestCase):
             conn.close()
         self.assertEqual(stored, [("20/123",)])
 
-    # Value: protects=a sitting fetched again without its votes keeps the cached ones, and their misread number is corrected before the store takes them; fails_when=the update corrects only the sittings it keeps, so the rebuild refuses the refreshed report and stores nothing; why_new=the test above covers the kept sitting; seam=main with build_dossiers_with_progress faked
+    # Value: protects=a sitting fetched again without its votes keeps the cached ones, and their misread number is corrected before the store takes them; fails_when=the update corrects only the sittings it keeps, so the rebuild refuses the refreshed report and stores nothing, or the cached vote is not carried over; why_new=the test above covers the kept sitting; seam=reuse_existing_dossier_enrichments, then main with build_dossiers_with_progress faked
     def test_an_update_corrects_a_misread_vote_number_of_a_refreshed_sitting(self) -> None:
-        report = report_for(2, acquisition=COMPLETE_VOTES)
-        [vote] = report["agenda_items"][0]["votes"]
+        cached, report = (report_for(2, acquisition=COMPLETE_VOTES) for _ in range(2))
+        [vote] = cached["agenda_items"][0]["votes"]
         vote.update(document_numbers=["20/20"], description="Antrag (Drucksache 20/20/123)")
+        report["agenda_items"][0]["votes"] = []
+        build.reuse_existing_dossier_enrichments(report, cached, votes=True, profiles=False)
         code, *_rest, stderr = self.run_main("--document-number", "21/2", "--vote-scan-pages", "0", generated=[write_cached(self.output_dir, report)])
         self.assertEqual(code, 0, stderr)
         with contextlib.closing(sqlite3.connect(self.database)) as conn:

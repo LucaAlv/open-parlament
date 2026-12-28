@@ -124,11 +124,30 @@ class MissingMetadataTests(unittest.TestCase):
         documents = self.documents(self.rebuilt()[0])
         self.assertEqual((documents["20/7"][2], documents["20/8"][2]), ("Neuer Titel", "Antrag B"))
 
-    # Value: protects=a build says how many Drucksachen of which Wahlperiode still have no type and which of those Wahlperioden have no staged list; fails_when=a folder that is missing for one Wahlperiode, or staged half-way, leaves cells empty that no store ever filled without a word; why_new=only the missing dip-bulk folder as a whole was reported; seam=rebuild_database_from_entries, its stderr
+    # Value: protects=an open list ends at the first day of the very next list, whatever follows that one, and the list of the first month, whose name starts with no day, ends there too; fails_when=the start of the last list counts instead, the next list's first day still counts, or the name "open_open" sorts after every date, so old and new value disagree and the cell stays empty; why_new=the test above has two lists and a day in the middle of the month; seam=rebuild_database_from_entries
+    def test_an_open_list_ends_at_the_start_of_the_very_next_one(self) -> None:
+        folder = self.output / "data" / "dip-bulk" / "wp20"
+        for older, day, *newer in (("2024-05-01_open", "2024-06-03", "2024-06-01_2024-06-30", "2024-07-01_open"),
+                                   ("2024-05-01_open", "2024-06-01", "2024-06-01_open"),
+                                   ("open_open", "2024-06-03", "2024-06-01_open")):
+            with self.subTest(older=older, day=day, newer=newer):
+                shutil.rmtree(self.output / "data", ignore_errors=True)  # no previous store to keep a value from
+                folder.mkdir(parents=True)
+                lists = {older: [listed("20/7", "Alter Titel", datum=day), listed("20/8", "Antrag B")],
+                         **{name: [] for name in newer}, newer[0]: [listed("20/7", "Neuer Titel", datum=day)]}
+                for name, positions in lists.items():
+                    (folder / f"drucksachen-{name}.json").write_text(json.dumps({"positions": positions}))
+                documents = self.documents(self.rebuilt()[0])
+                self.assertEqual((documents["20/7"][2], documents["20/8"][2]), ("Neuer Titel", "Antrag B"))
+
+    # Value: protects=a build says how many Drucksachen of which Wahlperiode still have no type and which of those Wahlperioden have no staged list; fails_when=a folder that is missing for one Wahlperiode, or staged half-way, leaves cells empty that no store ever filled without a word, a folder without a list counts as staged, or a Bundesrat Drucksache counts; why_new=only the missing dip-bulk folder as a whole was reported; seam=rebuild_database_from_entries, its stderr
     def test_the_drucksachen_left_without_a_type_are_counted_per_wahlperiode(self) -> None:
         self.report["agenda_items"][0]["xml_drucksachen"] += [{"dokumentnummer": number, "url": None} for number in ("17/5", "9/4", "9/5")]
+        self.report["agenda_items"][0]["api"]["linked_drucksachen"].append({"dokumentnummer": "9/6", "herausgeber": "BR"})
         self.stage(20, listed("20/7", "Antrag A"))
-        _conn, stderr = self.rebuilt()
+        (self.output / "data" / "dip-bulk" / "wp17").mkdir()
+        conn, stderr = self.rebuilt()
+        self.assertEqual(conn.execute("SELECT document_type FROM documents WHERE herausgeber = 'BR'").fetchall(), [(None,)])
         self.assertRegex(stderr, r"\[documents\] without a type after the fill: WP 9: 2, WP 17: 1, WP 20: 3\. No staged list for WP 9, 17\.")
 
     # Value: protects=a Vorgang only a roll call or a linked Drucksache names gets its Vorgangstyp and title from the Vorgang cache, and a Vorgang a Tagesordnungspunkt lists keeps its own; fails_when=the type stays NULL (423 Vorgänge, 251 of them Entschließungsanträge), or the cache overwrites what the position said; why_new=the vote path left the type empty, the linked Drucksache (363 Vorgänge) the title too; seam=rebuild_database_from_entries to SQL

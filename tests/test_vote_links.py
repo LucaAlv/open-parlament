@@ -587,6 +587,13 @@ class PathsTests(unittest.TestCase):
         report["api_records"] = {}
         self.assertNotIn("outcome", build.stale_causes(report))
 
+    # Value: protects=the offline warning names the older outcome rule and the sitting as the reason a report is stale; fails_when=stale_clauses has no text for the "outcome" cause, so the warning gives no reason; why_new=stale_causes gained a cause and stale_clauses keeps its own list; seam=none
+    def test_an_older_outcome_rule_is_named_in_the_stale_warning(self) -> None:
+        report = fixture_report()  # has no version at all
+        with contextlib.redirect_stderr(io.StringIO()) as stderr:
+            build.warn_unparsed_reports([{"report": report}])
+        self.assertIn(f"1 hold votes judged by an older rule for the outcome ({dip.VOTE_OUTCOME_VERSION}) ({report['protocol']['dokumentnummer']})", stderr.getvalue())
+
     # Value: protects=a misprint that stands only in a vote's topic or title is corrected too; fails_when=_misread_votes reads the description alone; why_new=every E24 test printed it in the description; seam=none
     def test_a_misprint_in_the_topic_or_the_title_alone_is_corrected(self) -> None:
         for field in ("topic", "title"):
