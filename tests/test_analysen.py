@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import sqlite3
 import sys
 import tempfile
@@ -86,7 +87,7 @@ class DrawnAsALineTests(unittest.TestCase):
 
 
 #: The three cut files of the fixture's 2024.
-CUT = [{"document_number": f"20/{number}", "date": f"2024-0{month}-10", "reden": reden} for number, month, reden in ((150, 2, 30), (160, 3, 0), (170, 4, 12))]
+CUT = [{"document_number": f"20/{number}", "date": f"2024-0{month}-10", "reden": reden, "unplaced_reden": 0} for number, month, reden in ((150, 2, 30), (160, 3, 0), (170, 4, 12))]
 
 
 def manifest(rows: list[dict[str, Any]], *, tag: str = "local", first: tuple[str, str] = ("20/80", "2023-01-18"),
@@ -153,16 +154,53 @@ class PageTests(unittest.TestCase):
             rows = fixture.r7_rows([fixture.period(20, 2023, zurueckgehalten=percent)], {"Soziales": {"SPD": [(10.0, 900)]}}, {"Soziales": [10.0]})
             return self.page(self.write(manifest(rows)), "politikfelder.html").select('[id="zeitraeume"]')[0].text()
 
-        self.assertIn("unter 0,1 % der Wörter sind zurückgehalten", missing(0.04))
-        self.assertIn("0,3 % der Wörter sind zurückgehalten", missing(0.3))
+        self.assertIn("0,04 % der Wörter sind zurückgehalten", missing(0.04))
+        # r7's own two decimals: rounding 3.25 again gave 3,2 where the share is 3.251.
+        self.assertIn("3,25 % der Wörter sind zurückgehalten", missing(3.25))
         self.assertIn("nichts bekannt", missing(0.0))
 
     def test_the_newest_year_says_how_many_reden_it_lacks_and_holds(self) -> None:
-        cut = [{"document_number": "21/140", "date": "2027-06-30", "reden": 1}]
+        cut = [{"document_number": "21/140", "date": "2027-06-30", "reden": 1, "unplaced_reden": 0}]
         rows = fixture.r7_rows([fixture.period(21, 2027, abgebrochen=1)], {"Soziales": {"SPD": [(10.0, 900)], "AfD": [(9.0, 1100)]}}, {"Soziales": [9.5]})
         text = self.page(self.write(manifest(rows, cut=cut)), "politikfelder.html").select('[id="anteile"]')[0].text()
         self.assertIn("reicht bis zur Sitzung 21/140 vom 30.06.2027. "
                       "1 Protokolldatei bricht vorzeitig ab, dort fehlt 1 Rede vom Ende des Tages. Gezählt sind 2.000 Reden.", text)
+
+    def test_a_count_dip_cannot_give_yet_is_a_floor_or_no_number(self) -> None:
+        def sitting(number: str, reden: int | None, unplaced: int | None, date: str | None = "2027-06-30") -> dict[str, Any]:
+            return {"document_number": number, "date": date, "reden": reden, "unplaced_reden": unplaced}
+
+        def note(*cut: dict[str, Any]) -> str:
+            rows = fixture.r7_rows([fixture.period(21, 2027, abgebrochen=2)], {"Soziales": {"SPD": [(10.0, 900)]}}, {"Soziales": [10.0]})
+            return self.page(self.write(manifest(rows, cut=list(cut))), "politikfelder.html").select('[id="zeitraeume"]')[0].text()
+
+        exact, unindexed = sitting("21/139", 38, 0), sitting("21/140", None, None)
+        self.assertIn("dort fehlen 38 Reden vom Ende des Tages", note(exact))
+        self.assertIn("dort fehlen mindestens 38 Reden vom Ende des Tages", note(exact, unindexed))
+        self.assertIn("dort fehlen mindestens 65 Reden vom Ende des Tages", note(exact, sitting("21/140", 27, 2)))
+        self.assertIn("dort fehlt das Ende des Tages", note(unindexed))
+        self.assertIn("dort fehlt das Ende des Tages", note(sitting("21/140", 5, 0, date=None)))
+
+    def test_the_newest_year_ends_with_the_export_only_if_the_newest_sitting_lies_in_it(self) -> None:
+        rows = fixture.r7_rows([fixture.period(20, 2024)], {"Soziales": {"SPD": [(10.0, 900)]}}, {"Soziales": [10.0]})
+        text = self.page(self.write(manifest(rows, last=("21/1", "2025-03-25"))), "politikfelder.html").select('[id="anteile"]')[0].text()
+        self.assertNotIn("2024 (WP 20) reicht bis", text)
+        self.assertIn("Der neueste Zeitraum mit Reden ist 2024 (WP 20), der Datenexport reicht bis zur Sitzung 21/1 vom 25.03.2025.", text)
+
+    def test_a_politikfeld_no_agenda_item_has_says_so_and_not_that_the_export_is_empty(self) -> None:
+        text = self.page(self.write(manifest(fixture.rows())), "politikfelder-verkehr.html").text()
+        self.assertIn("Kein Tagesordnungspunkt in diesem Datenexport hat dieses Politikfeld.", text)
+        self.assertNotIn("enthält keine Reden", text)
+
+    def test_the_chart_places_each_value_at_its_period_and_height(self) -> None:
+        panel = self.page(self.write(manifest(fixture.rows())), "politikfelder-energie-klima.html").select('[data-component="panel"]')[1]
+        # SPD on a scale to 15 %, from y 150 to y 12, six periods of 45.7 from x 52. Its two short years are not drawn: under 100 Reden.
+        marks = [(float(mark.attrs["cx"]), float(mark.attrs["cy"])) for mark in panel.select("circle")]
+        self.assertEqual(marks, [(74.8, 48.8), (120.5, 39.6), (257.5, 54.3), (303.2, 58.0)])
+
+    def test_the_tooltip_leaves_a_share_of_few_reden_to_the_table(self) -> None:
+        panel = self.page(self.write(manifest(fixture.rows())), "politikfelder-energie-klima.html").select('[data-component="panel"]')[3]
+        self.assertEqual(json.loads(panel.attrs["data-readings"])[4:], ["nur 99 Reden, Wert in der Tabelle", "0,0 %"])
 
     def test_a_topic_page_names_the_sachgebiete_behind_its_politikfeld(self) -> None:
         root = self.write(manifest(fixture.rows()))
@@ -174,13 +212,21 @@ class PageTests(unittest.TestCase):
                          "Wirtschaft; Öffentliche Finanzen, Steuern und Abgaben; Außenwirtschaft; Landwirtschaft und Ernährung")
 
     def test_the_example_of_a_budget_debate_is_what_the_rules_say(self) -> None:
-        self.assertEqual(politikfelder.EINZELPLAN_TO_POLITIKFELDER["21", "06"], ("Innere Sicherheit", "Migration"))
-        self.assertIn("Der Haushalt des Innenministeriums zählt zum Beispiel zu Innerer Sicherheit und Migration.",
+        for wahlperiode in ("18", "19", "20", "21"):
+            self.assertEqual(politikfelder.EINZELPLAN_TO_POLITIKFELDER[wahlperiode, "09"], ("Wirtschaft & Finanzen", "Energie & Klima"))
+        self.assertIn("Der Haushalt des Wirtschaftsministeriums zählt zum Beispiel zu Wirtschaft & Finanzen und zu Energie & Klima.",
                       self.page(self.write(manifest(fixture.rows())), "politikfelder.html").text())
+
+    def test_the_untagged_page_explains_its_own_counts_and_the_bundesregierung(self) -> None:
+        text = self.page(self.write(manifest(fixture.rows())), "politikfelder-ohne-politikfeld.html").text()
+        self.assertNotIn("in jedem Politikfeld ihres Tagesordnungspunkts ganz", text)
+        self.assertIn("Gezählt sind hier Reden, nicht Zeichen", text)
+        self.assertIn("Befragung der Bundesregierung", text)
+        self.assertNotIn("Bundesregierung und Gruppen halten viel weniger Reden", text)
 
     def test_the_count_table_says_first_that_a_rede_counts_more_than_once(self) -> None:
         section = self.page(self.write(manifest(fixture.rows())), "politikfelder-energie-klima.html").select('[id="werte"]')[0].text()
-        self.assertLess(section.index("Hier zählt eine Rede in jedem Politikfeld"), section.index("Reden zu Energie & Klima, von allen Reden"))
+        self.assertLess(section.index("eine Rede zählt in jedem Politikfeld ihres Tagesordnungspunkts ganz"), section.index("Reden zu Energie & Klima, von allen Reden"))
 
     def test_the_marks_of_the_plenary(self) -> None:
         page = self.page(self.write(manifest(fixture.rows())), "politikfelder.html")
@@ -194,7 +240,7 @@ class PageTests(unittest.TestCase):
         root = self.write(source)
         for name in ("politikfelder.html", "politikfelder-energie-klima.html"):
             page = self.page(root, name)
-            self.assertIn("neueste Sitzung 21/139 vom 24.06.2027", page.select(".stand")[0].text())
+            self.assertIn("Release 2027-07-01 · neueste Sitzung 21/139 vom 24.06.2027", page.select(".stand")[0].text())
             self.assertIn("Release 2027-07-01, Sitzungen 20/80 bis 21/139", page.text())
             self.assertIn("../database.html#recipe-r7-politikfelder-jahre-title", page.links())
 
@@ -256,6 +302,8 @@ class AgreesWithTheRecipeTests(unittest.TestCase):
                 self.assertEqual(shares["Ganzes Plenum", column], german(row["plenum_zeichen_geteilt_prozent"]))
                 self.assertEqual(shares[row["fraktion"], column].rstrip("*"), german(row["anteil_zeichen_geteilt_prozent"]))
                 self.assertEqual(counts[row["fraktion"], column], f"{row['reden']} von {row['reden_gruppe']}")
+                same = [other for other in rows if (other["politikfeld"], other["wahlperiode"], other["jahr"]) == (row["politikfeld"], row["wahlperiode"], row["jahr"])]
+                self.assertEqual(counts["Ganzes Plenum", column], f"{sum(other['reden'] for other in same)} von {sum(other['reden_gruppe'] for other in same)}")
         # And nothing beyond r7: every other cell says that the group gave no Rede.
         groups = {(row["fraktion"], f"{row['jahr']} WP {row['wahlperiode']}") for row in rows}
         for cell, text in table(pages["politikfelder-soziales.html"], 0).items():

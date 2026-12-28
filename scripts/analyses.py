@@ -29,6 +29,16 @@ TABLE_ONLY = ("fraktionslos", "Bundesrat", "weitere Sprechrolle", None)
 
 
 @dataclass(frozen=True)
+class MissingReden:
+    """The Reden DIP names that cut protocol files lack. ``floor`` marks a count
+    that may be higher: DIP has not indexed one of the Sitzungen yet, or names
+    Reden that can be placed neither before nor after the cut."""
+
+    count: int
+    floor: bool
+
+
+@dataclass(frozen=True)
 class Period:
     """A calendar year within a Wahlperiode, as r7 counts it. ``year`` is None
     for Sitzungen without a date."""
@@ -41,8 +51,7 @@ class Period:
     withheld_percent: float
     cut_sittings: int
     excluded_sittings: int
-    #: Reden DIP names that the cut files lack; None where nothing counts them.
-    missing_reden: int | None = None
+    missing: MissingReden | None = None
 
     @property
     def short(self) -> bool:
@@ -132,17 +141,24 @@ class Analysis:
         return next((index for index in reversed(range(len(self.periods))) if self._joinable(series, index)), None)
 
 
-def missing_reden(cut_sittings: Iterable[Mapping[str, Any]]) -> dict[tuple[int, int], int]:
-    """(Wahlperiode, year) -> the Reden DIP names that the cut protocol files of
-    the period lack, from ``coverage.cut_protocols.by_sitting`` of the export's manifest."""
-    found: Counter[tuple[int, int]] = Counter()
+def missing_reden(cut_sittings: Iterable[Mapping[str, Any]]) -> dict[tuple[int, int | None], MissingReden]:
+    """(Wahlperiode, year) -> what the cut protocol files of the period lack, from
+    ``coverage.cut_protocols.by_sitting`` of the export's manifest. A Sitzung DIP
+    has not indexed has ``reden`` None."""
+    counts: Counter[tuple[int, int | None]] = Counter()
+    floors: set[tuple[int, int | None]] = set()
     for sitting in cut_sittings:
-        found[int(sitting["document_number"].partition("/")[0]), int(sitting["date"][:4])] += sitting["reden"]
-    return dict(found)
+        date = sitting["date"]
+        key = int(sitting["document_number"].partition("/")[0]), int(date[:4]) if date else None
+        if sitting["reden"] is None or sitting["unplaced_reden"]:
+            floors.add(key)
+        if sitting["reden"] is not None:
+            counts[key] += sitting["reden"]
+    return {key: MissingReden(counts[key], key in floors) for key in {*counts, *floors}}
 
 
 def politikfelder(
-    rows: Iterable[Mapping[str, Any]], seat_order: Sequence[str], missing: Mapping[tuple[int, int], int] | None = None,
+    rows: Iterable[Mapping[str, Any]], seat_order: Sequence[str], missing: Mapping[tuple[int, int | None], MissingReden] | None = None,
 ) -> Analysis | None:
     """The analysis of r7's ``rows``, None without any. ``seat_order`` names the
     Zusammenschlüsse from the most seats to the fewest (``site_store.seat_order``),
@@ -155,7 +171,7 @@ def politikfelder(
         found.setdefault(key, Period(
             wahlperiode=row["wahlperiode"], year=row["jahr"], sittings=row["sitzungen"], thin=bool(row["duenn"]),
             withheld_percent=row["zurueckgehalten_prozent"], cut_sittings=row["sitzungen_abgebrochen"],
-            excluded_sittings=row["sitzungen_ausgeschlossen"], missing_reden=(missing or {}).get(key),
+            excluded_sittings=row["sitzungen_ausgeschlossen"], missing=(missing or {}).get(key),
         ))
     if not found:
         return None

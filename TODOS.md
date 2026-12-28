@@ -3320,7 +3320,7 @@ Done when the chart and the recipe give the same numbers on the same release, an
 
 ### Politikfelder over time: which Zusammenschluss emphasises what
 
-**Done 2026-12-28:** the overview `analysen/politikfelder.html`, a page per Politikfeld and the entry "Analysen" in the navigation (`docs/plans/analysen-politikfelder.md`). Every figure is a row of recipe `r7-politikfelder-jahre` in the export, with the split share.
+**Done 2026-12-28:** the overview `analysen/politikfelder.html`, a page per Politikfeld and the entry "Analysen" in the navigation (`docs/plans/analysen-politikfelder.md`). Every share and every count of Reden is a row of recipe `r7-politikfelder-jahre` in the export, with the split share. The median distance is computed from those rows, and the number of missing Reden comes from `coverage.cut_protocols`.
 
 **Measured on the store of 2026-12-28 (813 sittings), no published text holds these numbers:** tagged TOPs hold 97.5, 97.9, 96.8 and 96.2 % of the Reden characters of WP 18 to 21; 88.4, 87.4, 88.6 and 85.0 % of the TOPs have a Politikfeld (2,181 of 2,466, 2,310 of 2,643, 1,880 of 2,121, 990 of 1,165).
 
@@ -3329,6 +3329,16 @@ Done when the chart and the recipe give the same numbers on the same release, an
 2. *What a Fraktion emphasises is not answered by these shares,* since all speak on the same agenda: over 897 shares the median distance from the plenary is 0.2 points, nine in ten are within 0.8. Who tables which Anträge and Anfragen would answer it. Owner decision, recommended off for now (the plan, "Bigger outcome"). **P3, L.**
 3. *Five branches of r7 no test would catch if they broke* (found by breaking the code on purpose on 2026-12-23; each works today, and each fits an existing test). In `tests/test_daten_export.py`: a group without Fraktion and party keeps its shares (r7 joins it with `IS`, `test_r7_periods_are_the_years_within_a_wahlperiode`); a stored sitting without a Rede has 0 words in `sitting_coverage`, not NULL; Reden under TOPs without a tag row stand in `untagged` even when no TOP stores that label. In `tests/test_daten_page.py`: an empty r7 shows no "Auszug" line, and the line never names more rows than there are. **P3, S.**
 4. *The SQL of r7 is long on the Daten page.* Its section is about 2,270 px tall at 1280 px and 3,760 px at 375 px, and the SQL stands above the result. A collapsed SQL block would help every recipe. **P3, S.**
+5. *The number of missing Reden has no published query.* The pages say it is the rows of `unprinted_contributions` with `kind = 'rede'`, and no recipe on the Daten page counts them per period. A recipe would close the todo's "every figure can be recomputed with a published query"; it changes the export, so it belongs with the next export format. **P3, S.**
+6. *Left by the review of the pages (2026-12-28), P3, S each:*
+   - No test notices year labels off by one, dropped ghost lines, a wrong Fraktion colour, or a removed caveat ("nicht, dass eine Fraktion das Thema wichtiger nimmt", the overview's "Eigene Schwerpunkte … kaum ablesen", the key's "von dem Teile fehlen"). `tests/test_analysen.py` is the place.
+   - A group whose only Reden in a period have 0 characters gets a NULL share from r7, and `politikfelder._share` stops the build. The store has a Rede of 0 characters and no such group. The cell has to say that no share exists, not 0 %.
+   - Topic pages name the Sachgebiete and not the Einzelplan rule: a budget debate of Einzelplan 12 counts half to Digitales in WP 18 to 20.
+   - Nothing on the pages explains the high "Ohne Politikfeld" share of the short periods 2013 (22.0 %) and 2025 in WP 20 (15.8 %).
+   - "Anteil von Ohne Politikfeld an den Reden" and "Reden zu Ohne Politikfeld" read awkwardly as table titles.
+   - A store of few sittings has no panel for a Politikfeld without a Tagesordnungspunkt, and the overview does not say so; its topic page does.
+   - A renamed Politikfeld would leave its old page in `analysen/`, since the build deletes none there.
+   - `docs/plans/analysen-politikfelder.md` still names the heading "Worüber im Plenum gesprochen wird" and non-scaling strokes; neither was built.
 
 **Effort:** M
 **Priority:** P2

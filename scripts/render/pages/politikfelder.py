@@ -14,7 +14,7 @@ from render_html import format_count, format_date, format_int
 from .. import shell
 from ..common import fraktion_slug
 from ..components.charts import FULL, SHORT, THIN, Axis, Line, Panel, Point, chart_key, mark_icon, panels, steps
-from ..components.lists import Bullets, folded_group, lead, prose
+from ..components.lists import Bullets, lead, prose
 from ..components.provenance import Reference, gap, reference_slip, source_line
 from ..components.tables import Column, data_table
 from ..markup import Html, Template, href, join
@@ -28,7 +28,6 @@ _SECTION = Template("anchor heading body", '<section id="{anchor}"><h2>{heading}
 _NOTE = Template("text", '<p class="note">{text}</p>')
 _LINK = Template("target text", '<a href="{target}">{text}</a>')
 _COLUMN = Template("mark year wahlperiode", '<span class="period-head">{mark}{year} <span class="period-wp">WP {wahlperiode}</span></span>')
-_FRAKTION = Template("name", '<span class="fbar" aria-hidden="true"></span>{name}')
 # The star hangs beside the figure, so the commas of a column stay in line.
 _FEW = Template("value", '{value}<span class="few">*</span>')
 _TOPIC_LINKS = Template("items", '<ul class="topic-links">{items}</ul>')
@@ -42,10 +41,15 @@ class Source(NamedTuple):
     first: str
     last: str
     last_day: str
+    local: bool
 
     @property
     def newest(self) -> shell.Sitting:
         return shell.Sitting(self.last, self.last_day[:10])
+
+
+def stand(source: Source | None) -> Html:
+    return shell.stand_line(None) if source is None else shell.stand_line(source.newest, None if source.local else source.label)
 
 
 def topic_label(name: str) -> str:
@@ -86,15 +90,17 @@ def missing(period: Period) -> str:
     parts = []
     if period.cut_sittings:
         verb = "bricht" if period.cut_sittings == 1 else "brechen"
-        lost = "dort fehlt das Ende des Tages" if not period.missing_reden else (
-            f"dort {'fehlt' if period.missing_reden == 1 else 'fehlen'} {format_count(period.missing_reden, 'Rede', 'Reden')} vom Ende des Tages")
+        lacks = period.missing
+        lost = "dort fehlt das Ende des Tages" if lacks is None or not lacks.count else (
+            f"dort {'fehlt' if lacks.count == 1 else 'fehlen'} {'mindestens ' if lacks.floor else ''}"
+            f"{format_count(lacks.count, 'Rede', 'Reden')} vom Ende des Tages")
         parts.append(f"{format_count(period.cut_sittings, 'Protokolldatei', 'Protokolldateien')} {verb} vorzeitig ab, {lost}")
     if period.excluded_sittings:
         verb = "ist" if period.excluded_sittings == 1 else "sind"
         parts.append(f"{format_count(period.excluded_sittings, 'Sitzung', 'Sitzungen')} {verb} ausgeschlossen")
     if period.withheld_percent:
-        amount = _share(period.withheld_percent)
-        parts.append(f"{'unter 0,1' if amount == '0,0' else amount} % der Wörter sind zurückgehalten")
+        # r7's own two decimals: rounding them again can name another tenth.
+        parts.append(f"{period.withheld_percent:.2f}".replace(".", ",") + " % der Wörter sind zurückgehalten")
     if period.short:
         parts.append(f"nur {format_count(period.sittings, 'Sitzung', 'Sitzungen')}, einzelne Debatten bestimmen die Anteile")
     return "; ".join(parts) or "nichts bekannt"
@@ -104,10 +110,10 @@ def _reading(period: Period, value: Value | None) -> str:
     """A value as the tooltip says it, with what limits it."""
     if value is None:
         return "keine Rede"
-    limits = []
     if not value.drawn:
-        limits.append(f"nur {format_count(value.group_reden, 'Rede', 'Reden')}")
-    elif period.short:
+        return f"nur {format_count(value.group_reden, 'Rede', 'Reden')}, Wert in der Tabelle"
+    limits = []
+    if period.short:
         limits.append(f"nur {format_count(period.sittings, 'Sitzung', 'Sitzungen')}")
     elif period.thin:
         limits.append("unvollständig")
@@ -217,13 +223,23 @@ _COUNTING = (
 )
 _WHO_SET_IT = "Wer ein Thema auf die Tagesordnung gesetzt hat, zeigen die Zahlen nicht."
 _OPENING_DEBATE = "Die Aussprache zum Regierungsprogramm am Anfang einer Wahlperiode behandelt alle Themen und steht unter „Ohne Politikfeld“."
+_FEWER_REDEN = "Bundesregierung und Gruppen halten viel weniger Reden; bei ihnen verschieben schon einzelne Debatten den Anteil."
+_BEFRAGUNG = (
+    "Die einleitenden Worte in einer Befragung der Bundesregierung zählen als Rede der Bundesregierung und haben kein Politikfeld. "
+    "Das hebt ihren Anteil auf dieser Seite. Gruppen halten wenige Reden; bei ihnen verschieben schon einzelne Debatten den Anteil."
+)
+_COUNTED_REDEN = (
+    "Gezählt sind hier Reden, nicht Zeichen, und eine Rede zählt in jedem Politikfeld ihres Tagesordnungspunkts ganz. "
+    "Aus diesen Zahlen ergeben sich deshalb andere Anteile als oben, meist höhere."
+)
+_COUNTED_UNTAGGED = "Gezählt sind hier Reden, nicht Zeichen. Aus diesen Zahlen ergeben sich deshalb andere Anteile als oben."
 _AGENDA = "Die Linien zeigen, was auf der Tagesordnung stand. Was jemand dazu gesagt oder gewollt hat, zeigen sie nicht."
 
 
 def _page(*, title: str, heading: str, body: Html, source: Source | None, back: tuple[str, str]) -> Html:
     return shell.page(
         title=f"open-parlament · {title}", heading=heading, body=body, depth=1, active="analysen", back=back,
-        stand=shell.stand_line(None if source is None else source.newest),
+        stand=stand(source),
     )
 
 
@@ -244,7 +260,12 @@ def _source(source: Source) -> Html:
 def _newest_note(analysis: Analysis, source: Source) -> Html:
     """The newest year is still running or lacks parts, and it is the one a reader looks at first."""
     period = analysis.periods[-1]
-    text = f"{_period_name(period)} reicht bis zur Sitzung {source.last} vom {format_date(source.last_day)}."
+    end = f"bis zur Sitzung {source.last} vom {format_date(source.last_day)}."
+    # Sitzungen without a Rede have no period of their own.
+    if (str(period.wahlperiode), _year(period)) == (source.last.partition("/")[0], source.last_day[:4]):
+        text = f"{_period_name(period)} reicht {end}"
+    else:
+        text = f"Der neueste Zeitraum mit Reden ist {_period_name(period)}, der Datenexport reicht {end}"
     if period.thin or period.short:
         counted = next(value.group_reden for topic in analysis.topics for value in topic.plenary.values[-1:] if value is not None)
         text += f" {missing(period)}. Gezählt sind {format_count(counted, 'Rede', 'Reden')}."
@@ -252,11 +273,13 @@ def _newest_note(analysis: Analysis, source: Source) -> Html:
 
 
 def _periods_table(analysis: Analysis) -> Html:
-    return data_table(
+    return join((_NOTE.render(text=(
+        "Wie viele Reden in vorzeitig abbrechenden Protokolldateien fehlen, steht nicht in der Abfrage, sondern im Datenexport: "
+        "Es sind die Zeilen der Tabelle unprinted_contributions mit kind = 'rede'.")), data_table(
         "Zeiträume: ein Kalenderjahr innerhalb einer Wahlperiode",
         [Column("Zeitraum"), Column("Sitzungen", numeric=True), Column("Was fehlt")],
         [[_period_name(period), period.sittings, missing(period)] for period in reversed(analysis.periods)],
-    )
+    )))
 
 
 def overview(analysis: Analysis | None, source: Source | None) -> Html:
@@ -282,7 +305,7 @@ def overview(analysis: Analysis | None, source: Source | None) -> Html:
             prose([_COUNTING, _AGENDA]),
             _SECTION.render(anchor="anteile", heading="Anteil je Politikfeld", body=join((
                 _newest_note(analysis, source),
-                _NOTE.render(text=f"{_OPENING_DEBATE} In diesen Jahren sind die Anteile der Politikfelder etwas zu niedrig."),
+                _NOTE.render(text=f"{_OPENING_DEBATE} In diesen Jahren sind die Anteile der Politikfelder zu niedrig."),
                 _key(analysis, ghosts=False), chart,
                 _NOTE.render(text="Senkrechte Linien trennen die Wahlperioden. Der Titel eines Feldes führt zum Vergleich der Fraktionen."),
                 _source(source)))),
@@ -324,7 +347,7 @@ def _method(analysis: Analysis) -> Html:
     return _SECTION.render(anchor="zaehlung", heading="So ist gezählt", body=join((prose([Bullets((
         "Das Politikfeld ordnet diese Website jedem Tagesordnungspunkt nach festen Regeln zu: meist aus dem Sachgebiet, das die "
         "Parlamentsdokumentation (DIP) für seine Vorgänge nennt, bei Haushaltsdebatten aus dem Einzelplan. "
-        "Der Haushalt des Innenministeriums zählt zum Beispiel zu Innerer Sicherheit und Migration.",
+        "Der Haushalt des Wirtschaftsministeriums zählt zum Beispiel zu Wirtschaft & Finanzen und zu Energie & Klima.",
         f"„Ohne Politikfeld“ heißt, dass die Regeln keines fanden. {_OPENING_DEBATE} Steigt dieser Anteil, fehlen die Reden bei den anderen Feldern.",
         "Ein kleiner Anteil heißt nicht, dass ein Thema im Bundestag unwichtig war: Ausschüsse, schriftliche Anfragen, Fragen und Antworten in "
         "Fragestunde und Regierungsbefragung, Zwischenfragen, Kurzinterventionen und Reden, die nur zu Protokoll gegeben wurden, sind nicht gezählt.",
@@ -351,8 +374,12 @@ def topic_page(name: str, analysis: Analysis | None, source: Source | None) -> H
     label = topic_label(name)
     topic = None if analysis is None else analysis.topic(name)
     back = ("Politikfelder im Plenum", f"analysen/{OVERVIEW}")
-    if analysis is None or topic is None or source is None:
+    if analysis is None or source is None:
         return _page(title=label, heading=label, source=source, back=back, body=_no_rows(source))
+    if topic is None:
+        return _page(title=label, heading=label, source=source, back=back, body=gap(
+            "Keine Reden zu diesem Politikfeld", "Kein Tagesordnungspunkt in diesem Datenexport hat dieses Politikfeld.",
+            way_back=("Zu den anderen Politikfeldern", href(OVERVIEW))))
     return _page(title=label, heading=label, source=source, back=back, body=_topic_body(topic, label, analysis, source))
 
 
@@ -378,7 +405,7 @@ def _topic_body(topic: Topic, label: str, analysis: Analysis, source: Source) ->
             _contents(topic.name),
             f"Alle sprechen zur selben Tagesordnung, darum liegen die Linien der Fraktionen dicht beieinander. {_WHO_SET_IT} Ein höherer Anteil "
             "heißt, dass mehr vom Text der eigenen Reden auf diese Tagesordnungspunkte entfiel, nicht, dass eine Fraktion das Thema wichtiger nimmt.",
-            "Bundesregierung und Gruppen halten viel weniger Reden; bei ihnen verschieben schon einzelne Debatten den Anteil.",
+            _FEWER_REDEN if topic.name != politikfelder.UNTAGGED else _BEFRAGUNG,
         ]),
         _SECTION.render(anchor="anteile", heading="Anteil an den eigenen Reden", body=join((
             _newest_note(analysis, source), _key(analysis, ghosts=True), chart, _NOTE.render(text=_COUNTING),
@@ -391,7 +418,7 @@ def _topic_body(topic: Topic, label: str, analysis: Analysis, source: Source) ->
             data_table(table, _columns("Gruppe", analysis), rows(_share_cells), wide=True),
             _NOTE.render(text=f"* unter {FEW_REDEN} Reden der Gruppe in diesem Zeitraum; eine einzelne Debatte verschiebt den Anteil um Punkte. "
                               "„keine“: Die Gruppe hielt in diesem Zeitraum keine Rede."),
-            _NOTE.render(text="Hier zählt eine Rede in jedem Politikfeld ihres Tagesordnungspunkts ganz. Aus diesen Zahlen ergeben sich deshalb höhere Anteile als oben."),
+            _NOTE.render(text=_COUNTED_REDEN if topic.name != politikfelder.UNTAGGED else _COUNTED_UNTAGGED),
             data_table(f"Reden zu {label}, von allen Reden der Gruppe", _columns("Gruppe", analysis), rows(_count_cells), wide=True),
             _NOTE.render(text=join(("Was den Zeiträumen fehlt, steht unter ", _LINK.render(target=href(f"{OVERVIEW}#zeitraeume"), text="Zeiträume und Lücken"), "."))),
         ))),

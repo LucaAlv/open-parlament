@@ -12,6 +12,16 @@ async ({ charts }) => {
   if (panels.length !== charts) fail(`${panels.length} charts, not ${charts}`);
   if (!charts) return { charts };
 
+  // The star of a share from few Reden stays at its figure when the table is scrolled.
+  for (const region of document.querySelectorAll('.tablewrap')) for (const left of [0, region.scrollWidth]) {
+    region.scrollTo({ left, behavior: 'instant' });
+    for (const star of region.querySelectorAll('.few')) {
+      const cell = star.closest('td').getBoundingClientRect(), place = star.getBoundingClientRect();
+      if (place.left < cell.left || place.left > cell.right + 1 || Math.abs(place.top - cell.top) > cell.height) fail(`a star stands at ${place.left}, its cell ends at ${cell.right}`);
+    }
+    region.scrollTo({ left: 0, behavior: 'instant' });
+  }
+
   const columns = new Set(panels.map(panel => Math.round(panel.getBoundingClientRect().left))).size;
   const wanted = Math.min(charts, innerWidth <= 760 ? 1 : innerWidth <= 1000 ? 2 : 3);
   if (columns !== wanted) fail(`${columns} columns of charts, not ${wanted}`);

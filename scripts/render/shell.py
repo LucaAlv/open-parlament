@@ -66,24 +66,24 @@ class Sitting(NamedTuple):
 
 _STAND = Template("text", '<p class="stand" data-component="stand">{text}</p>')
 _NEWEST = Template(
-    "number iso day",
-    'lokaler Build · neueste Sitzung {number} vom <time datetime="{iso}" data-age>{day}</time>',
+    "origin number iso day",
+    '{origin} · neueste Sitzung {number} vom <time datetime="{iso}" data-age>{day}</time>',
 )
 
 
-def stand_line(newest: Sitting | None) -> Html:
+def stand_line(newest: Sitting | None, release: str | None = None) -> Html:
     """How far the figures on the page reach. ``newest`` is the newest Sitzung of
     the store the page was read from, or None when the writer has no store.
 
     Pages read the local store until A4 slice 10, whatever release is passed to
-    the build, so the line cannot take a release name: it would name one the
-    rows were not read from."""
+    the build, so they give no ``release``: it would name one the rows were not
+    read from. The analyses read a release's manifest and name it."""
     if newest is None:
         return _STAND.render(text="lokaler Build")
     day = newest.date if isinstance(newest.date, date) else date.fromisoformat(newest.date)
     if not newest.number:
         raise ValueError("the newest Sitzung has no number")
-    return _STAND.render(text=_NEWEST.render(number=newest.number, iso=day.isoformat(), day=render_html.format_date(day.isoformat())))
+    return _STAND.render(text=_NEWEST.render(origin=release or "lokaler Build", number=newest.number, iso=day.isoformat(), day=render_html.format_date(day.isoformat())))
 
 
 # ---------------------------------------------------------------------------

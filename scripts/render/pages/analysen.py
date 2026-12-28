@@ -20,10 +20,10 @@ def page(source: politikfelder.Source | None) -> Html:
         title="open-parlament · Analysen",
         heading="Analysen",
         body=join((
-            lead("Längere Linien in den Daten des Bundestages. Jede Zahl lässt sich mit einer veröffentlichten Abfrage nachrechnen."),
+            lead("Längere Linien in den Daten des Bundestages. Jeder Anteil lässt sich mit einer veröffentlichten Abfrage nachrechnen."),
             *(_ENTRY.render(target=href(file), title=title, text=text) for file, title, text in ENTRIES),
         )),
         depth=1,
         active="analysen",
-        stand=shell.stand_line(None if source is None else source.newest),
+        stand=politikfelder.stand(source),
     )

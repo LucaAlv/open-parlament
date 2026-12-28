@@ -7939,7 +7939,8 @@ def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, s
         cut = manifest["coverage"]["cut_protocols"]["by_sitting"]
         rows = next((recipe["rows"] for recipe in manifest["recipes"] if recipe["id"] == politikfelder_page.RECIPE), None)
         if protocols["last"] and protocols["to"]:
-            source = politikfelder_page.Source(_export_label(manifest), protocols["first"], protocols["last"], protocols["to"])
+            source = politikfelder_page.Source(
+                _export_label(manifest), protocols["first"], protocols["last"], protocols["to"], local=manifest["tag"] == "local")
     analysis = analyses.politikfelder(rows or (), seat_order, analyses.missing_reden(cut))
     directory = output_dir / "analysen"
     directory.mkdir(parents=True, exist_ok=True)
