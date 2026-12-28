@@ -370,6 +370,8 @@ ROLL_CALL_OUTAGE_COOLDOWN_SECONDS = 300
 #: A sitting this recent with no candidate, on a list whose newest entry is
 #: older than the sitting, may just be ahead of the list.
 ROLL_CALL_LIST_LAG_DAYS = 14
+#: The roll-call list pages one sitting's scan may read unless told otherwise.
+DEFAULT_VOTE_SCAN_PAGES = 30
 PAGE_FETCH_RETRIES = 2
 PAGE_FETCH_RETRY_DELAY_SECONDS = 1.5
 
@@ -6854,7 +6856,7 @@ def enrich_with_api(
     protocol: dict[str, Any],
     parsed_xml: dict[str, Any],
     person_limit: int,
-    vote_scan_pages: int = 30,
+    vote_scan_pages: int = DEFAULT_VOTE_SCAN_PAGES,
     roll_call_list_id: str | None = None,
     progress: Callable[[str], None] | None = None,
     roll_call_page_cache: dict[str, str] | None = None,
@@ -7251,7 +7253,7 @@ def build_report(
         protocol,
         parsed_xml,
         args.person_limit,
-        getattr(args, "vote_scan_pages", 30),
+        getattr(args, "vote_scan_pages", DEFAULT_VOTE_SCAN_PAGES),
         getattr(args, "roll_call_list_id", None),
         progress=progress,
         roll_call_page_cache=getattr(args, "roll_call_page_cache", None),
@@ -7268,7 +7270,7 @@ def build_report(
         # enrich_with_api always reports its own vote acquisition. Without one,
         # only "not requested" is a statement the caller can make; claiming a
         # requested scan complete would be unsupported.
-        if int(getattr(args, "vote_scan_pages", 30)) > 0:
+        if int(getattr(args, "vote_scan_pages", DEFAULT_VOTE_SCAN_PAGES)) > 0:
             raise DipError("Vote acquisition was requested but the enrichment reported no vote acquisition state.")
         acquisition = {
             "votes": publication.DomainFacts(

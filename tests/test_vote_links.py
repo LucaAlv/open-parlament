@@ -683,7 +683,7 @@ class OnlineReplayParityTests(unittest.TestCase):
             "drucksachen": (summary["xml_drucksache_count"], summary["tops_with_xml_drucksachen"]),
             "unmatched": (summary["unmatched_roll_call_vote_count"], sitting["api_records"]["unmatched_roll_call_vote_ids"]),
             "warnings": sitting["warnings"],
-            "votes complete": facts.completeness_from_reports([sitting])["20/999"]["votes"],
+            "votes complete": facts.completeness_from_reports([sitting])["20/999"]["votes"] is None,
         }
 
     # Value: protects=a replay says of a sitting's votes what an online build says, the links and every figure derived from them; fails_when=reparse_cached_xml keeps the unmatched count, ids and warning (18/115 showed its linked votes and still said none matched) or the Drucksachen count of the old parse; why_new=printed numbers move links on a replay; seam=build_report, reparse_cached_xml

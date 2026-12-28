@@ -31,6 +31,7 @@ import persist_store as pulse_store
 import reviewed_end_times
 import speech_kinds
 from test_facts import StoreCase, week_specs
+from publication_state import AcquisitionState, Gap, GapReason
 
 STAMP = "2026-09-28T10:00:00Z"
 
@@ -1333,10 +1334,10 @@ class IncompleteReportTests(StoreCase):
     # Value: protects=the build's incomplete report names withheld Reden as a parser or reviewed-list matter, once, and offers no backfill for them; fails_when=they are counted per count or sent to the backfill command; why_new=A3; seam=format_incomplete_report
     def test_withheld_reden_are_named_once_and_left_out_of_the_fix(self) -> None:
         gaps = {
-            "18/3": {"date": "2013-11-18", "reasons": {"speeches": facts.WITHHELD_REDEN}},
-            "18/6": {"date": "2013-12-17", "reasons": {"speeches": facts.WITHHELD_REDEN}},
-            "18/7": {"date": "2013-12-18", "reasons": {"speeches": facts.WITHHELD_REDEN,
-                                                        "votes": "votes partial (request_failed)"}},
+            "18/3": {"date": "2013-11-18", "gaps": {"speeches": Gap(GapReason.WITHHELD_UNITS)}},
+            "18/6": {"date": "2013-12-17", "gaps": {"speeches": Gap(GapReason.WITHHELD_UNITS)}},
+            "18/7": {"date": "2013-12-18", "gaps": {"speeches": Gap(GapReason.WITHHELD_UNITS),
+                                                     "votes": Gap(GapReason.PARTIAL_FETCH, AcquisitionState.PARTIAL)}},
         }
         catalog = [catalog_protocol(n, f"pp-{n}", gap["date"]) for n, gap in gaps.items()]
         text = "\n".join(self.lines({"incomplete_periods": [], "sitting_gaps": gaps}, catalog))
@@ -1346,8 +1347,8 @@ class IncompleteReportTests(StoreCase):
             "not a backfill (18/3, 18/6, 18/7)",
             text,
         )
-        self.assertIn("speeches: withheld_reden (3×)", text)
-        self.assertIn("votes: votes partial (request_failed) (1×)", text)
+        self.assertIn("speeches: withheld_units (3×)", text)
+        self.assertIn("votes: partial (partial_fetch) (1×)", text)
         self.assertNotIn("sittings a backfill cannot fix now", text)
         self.assertIn("(acquires 1 sittings;", text)
 
@@ -1355,24 +1356,22 @@ class IncompleteReportTests(StoreCase):
         seeded = self.seed(week_specs(10))
         completeness = {n: dict(state) for n, state in seeded["completeness"].items()}
         for number in ("21/3", "21/4"):
-            completeness[number]["votes"] = False
-            completeness[number]["reasons"] = {"votes": "votes partial (scan_budget_exhausted)"}
-        completeness["21/6"]["votes"] = False
-        completeness["21/6"]["reasons"] = {"votes": "no vote acquisition metadata (report predates it)"}
+            completeness[number]["votes"] = Gap(GapReason.SCAN_BUDGET_EXHAUSTED, AcquisitionState.PARTIAL)
+        completeness["21/6"]["votes"] = Gap(GapReason.NOT_RECORDED)
         conn = self.writable()
         report = facts.compute_and_store(
             conn, facts.ALL_REGISTRY, completeness, catalog=seeded["catalog"], built={"votes"}, out=io.StringIO()
         )
         text = "\n".join(self.lines(report, []))
         self.assertIn("3 sittings are in the store but not fully acquired:", text)
-        self.assertIn("votes: votes partial (scan_budget_exhausted) (2×)", text)
-        self.assertIn("votes: no vote acquisition metadata (report predates it) (1×)", text)
+        self.assertIn("votes: partial (scan_budget_exhausted) (2×)", text)
+        self.assertIn("votes: no acquisition record (report predates it) (1×)", text)
         # A budget-exhausted scan is only fixed by a wider scan.
         self.assertIn("--backfill-incomplete --vote-scan-pages 60", text)
 
     def test_the_printed_fix_lifts_a_vote_veto_instead_of_repeating_it(self) -> None:
         seeded = self.seed(week_specs(10))
-        completeness = {n: {**st, "votes": False, "reasons": {"votes": "votes not_requested"}} for n, st in seeded["completeness"].items()}
+        completeness = {n: {**st, "votes": Gap(GapReason.NOT_REQUESTED, AcquisitionState.NOT_REQUESTED)} for n, st in seeded["completeness"].items()}
         conn = self.writable()
         report = facts.compute_and_store(
             conn, facts.ALL_REGISTRY, completeness, catalog=seeded["catalog"], built={"votes"}, out=io.StringIO()
@@ -1438,7 +1437,7 @@ class IncompleteReportTests(StoreCase):
 
     def test_long_lists_are_cut_to_the_newest_periods(self) -> None:
         seeded = self.seed(week_specs(10))
-        completeness = {n: {**state, "votes": False, "reasons": {"votes": "votes not_requested"}} for n, state in seeded["completeness"].items()}
+        completeness = {n: {**state, "votes": Gap(GapReason.NOT_REQUESTED, AcquisitionState.NOT_REQUESTED)} for n, state in seeded["completeness"].items()}
         conn = self.writable()
         report = facts.compute_and_store(
             conn, facts.ALL_REGISTRY, completeness, catalog=seeded["catalog"], built={"votes"}, out=io.StringIO()
@@ -1478,28 +1477,12 @@ class IncompleteReportTests(StoreCase):
         self.assertIn("--backfill-incomplete", output)
 
 
-class WithheldCellNamesTheMissingSittingTests(StoreCase):
-    def test_gap_note_names_two_sittings_and_counts_the_rest(self) -> None:
-        gaps = [
-            {"document_number": "21/1", "date": "2025-01-01", "reason": "not_persisted"},
-            {"document_number": "21/2", "date": "2025-01-02", "reason": "no_report"},
-            {"document_number": "21/3", "date": "2025-01-03", "reason": "votes partial"},
-            {"document_number": "21/4", "date": "2025-01-04", "reason": "not_persisted"},
-        ]
-        self.assertEqual(
-            facts.gap_note(gaps, "votes"),
-            "Sitzung 21/1 (2025-01-01) fehlt, Sitzung 21/2: kein Bericht, und 2 weitere",
-        )
-        self.assertEqual(facts.gap_note(gaps[2:3], "votes"), "Sitzung 21/3: Abstimmungen nicht vollständig erfasst")
-        self.assertEqual(facts.gap_note(gaps[2:3], "speeches"), "Sitzung 21/3: Reden nicht erfasst")
-
-
 if __name__ == "__main__":
     unittest.main()
 
 
 class GapPrimitiveTests(unittest.TestCase):
-    """The pure functions behind the incomplete report and the withheld-cell notes."""
+    """The pure functions behind the incomplete report."""
 
     PERSISTED = [
         {"document_number": "21/1", "date": "2025-01-02"},
@@ -1508,20 +1491,18 @@ class GapPrimitiveTests(unittest.TestCase):
     # pregate-literal: VERSION=16 a sitting date, not the speech rule
     LISTED = PERSISTED + [{"document_number": "21/3", "date": "2025-01-16"}]  # pregate-literal: EXPORT_FORMAT=16 a sitting date (2025-01-16), not the export format
 
-    @staticmethod
-    def state(votes: bool, speeches: bool = True, reason: str | None = None) -> dict:
-        return {"votes": votes, "speeches": speeches, "times": True, "reasons": {"votes": reason, "speeches": None, "times": None}}
+    BUDGET = Gap(GapReason.SCAN_BUDGET_EXHAUSTED, AcquisitionState.PARTIAL)
 
     def completeness(self) -> dict:
-        return {"21/1": self.state(False, reason="votes partial (scan_budget_exhausted)")}
+        return {"21/1": _facts_fixture.sitting_state(votes=self.BUDGET)}
 
     def test_sitting_gaps_name_missing_unreported_and_partial_sittings_oldest_first(self) -> None:
         catalog = facts.sitting_catalog(self.LISTED, authoritative=True)
         gaps = facts.sitting_gaps(self.PERSISTED, self.completeness(), catalog)
         self.assertEqual(list(gaps), ["21/1", "21/2", "21/3"])
-        self.assertEqual(gaps["21/1"]["reasons"], {"votes": "votes partial (scan_budget_exhausted)"})
-        self.assertEqual(gaps["21/2"]["reasons"], {"dossier": "no_report"})
-        self.assertEqual(gaps["21/3"], {"date": "2025-01-16", "reasons": {"dossier": "not_persisted"}})  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
+        self.assertEqual(gaps["21/1"]["gaps"], {"votes": self.BUDGET})
+        self.assertEqual(gaps["21/2"]["gaps"], {"dossier": Gap(GapReason.NO_REPORT)})
+        self.assertEqual(gaps["21/3"], {"date": "2025-01-16", "gaps": {"dossier": Gap(GapReason.NOT_PERSISTED)}})  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
 
     # Value (CRITICAL, D3): protects=Fakt completeness keeps one meaning whatever the backfill
     # floor; fails_when=the floor leaks into expected_sittings/build_periods; seam=facts.
@@ -1530,13 +1511,13 @@ class GapPrimitiveTests(unittest.TestCase):
         catalog = facts.sitting_catalog(listed, authoritative=True)
         self.assertNotIn("18/1", facts.sitting_gaps(self.PERSISTED, self.completeness(), catalog))
         floored = facts.sitting_gaps(self.PERSISTED, self.completeness(), catalog, lower_bound="2013-10-22")
-        self.assertEqual(floored["18/1"], {"date": "2013-10-22", "reasons": {"dossier": "not_persisted"}})
-        self.assertEqual(floored["21/3"], {"date": "2025-01-16", "reasons": {"dossier": "not_persisted"}})  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
+        self.assertEqual(floored["18/1"], {"date": "2013-10-22", "gaps": {"dossier": Gap(GapReason.NOT_PERSISTED)}})
+        self.assertEqual(floored["21/3"], {"date": "2025-01-16", "gaps": {"dossier": Gap(GapReason.NOT_PERSISTED)}})  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
         weeks, months = facts.build_periods(self.PERSISTED, catalog)
         self.assertEqual(min(week.key for week in weeks), (2025, 1))
         self.assertEqual(min(month.key for month in months), (2025, 1))
-        self.assertEqual(facts.sitting_gaps([], {}, catalog, lower_bound="2013-10-22")["18/1"]["reasons"],
-                         {"dossier": "not_persisted"})
+        self.assertEqual(facts.sitting_gaps([], {}, catalog, lower_bound="2013-10-22")["18/1"]["gaps"],
+                         {"dossier": Gap(GapReason.NOT_PERSISTED)})
 
     def test_without_an_authoritative_catalog_nothing_can_be_listed(self) -> None:
         for catalog in (None, facts.sitting_catalog(self.LISTED, authoritative=False)):
@@ -1551,20 +1532,9 @@ class GapPrimitiveTests(unittest.TestCase):
         for period in periods:
             missing = [s for s in period["sittings"] if s["document_number"] == "21/3"]
             if missing:
-                self.assertEqual(missing[0]["reasons"], {"dossier": "not_persisted"}, period["period_key"])
+                self.assertEqual(missing[0]["gaps"], {"dossier": Gap(GapReason.NOT_PERSISTED)}, period["period_key"])
         month = next(p for p in periods if p["period_kind"] == "month")
         self.assertEqual([s["document_number"] for s in month["sittings"]], ["21/1", "21/2", "21/3"])
-
-    def test_gap_notes_cover_every_domain_and_period_or_say_why_none_can_be_judged(self) -> None:
-        catalog = facts.sitting_catalog(self.LISTED, authoritative=True)
-        notes = facts.gap_notes(self.PERSISTED, self.completeness(), catalog)
-        week_key = facts.build_periods(self.PERSISTED, catalog)[0][0].period_key
-        self.assertIn("Sitzung 21/1: Abstimmungen nicht vollständig erfasst", notes[("week", week_key, "votes")])
-        self.assertNotIn(("week", week_key, "speeches"), notes)
-        blind = facts.gap_notes(self.PERSISTED, self.completeness(), None)
-        self.assertTrue(blind)
-        self.assertTrue(all("DIP-Katalog" in note for note in blind.values()))
-        self.assertEqual({domain for _kind, _key, domain in blind}, {"votes", "speeches", "times"})
 
     def test_a_period_only_the_catalog_knows_takes_its_date_and_newest_wahlperiode_from_the_catalog(self) -> None:
         catalog = facts.sitting_catalog(
