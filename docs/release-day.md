@@ -12,7 +12,7 @@ Each of these is a decision or a check only the owner can make. The release wait
 
 - [ ] Every pull request that should be in the release is merged. `TODOS.md`, "Roadmap to v1", stage 1, has nothing open that the owner wants in it.
 - [ ] The version scheme stays calendar dates (`2027.01.15`). Another scheme is a change in `scripts/release_version.py`, and after the first release it is too late.
-- [ ] The two rules under `TODOS.md`, "The export format stays the same when a column gets a new code" and "A nested reading changed to or from `own_words` moves the withheld word share without a changelog line", are decided.
+- [ ] The rule under `TODOS.md`, "The export format stays the same when a column gets a new code", is decided. "A nested reading changed to or from `own_words` moves the withheld word share without a changelog line" can wait for the second release, unless such a change should get a line in `CHANGES.md`: that needs a record in the first release.
 - [ ] The processing record and the DPIA assessment are signed (`docs/legal/clinic-2026-11/`, papers 02 and 03; ADR 0003, amendment of 2026-12-14).
 - [ ] The confidential form was opened from a GitHub account other than the owner's: `https://github.com/LucaAlv/open-parlament/security/advisories/new` shows „Worum geht es?“. One test report and one test e-mail arrived.
 
@@ -127,7 +127,13 @@ rm -rf "release/data-$V"
 scripts/publish_release.sh --exports-dir "$R/data/exports" --output-dir release --initial --gate-receipt "$R-gate.json" | tee "$R-dry-run.log"
 ```
 
-**Good:** the output names the version and the release directory `release/data-<version>`, says "dry run: nothing was published.", holds no line that starts with `--publish would refuse`, and ends with the step to publish.
+**Good:** the output names the version and the release directory `release/data-<version>`, says "dry run: nothing was published.", and ends with the step to publish. This prints nothing:
+
+```bash
+grep 'would refuse' "$R-dry-run.log"
+```
+
+The output also holds a very long `gh release create` line "for information only". Skip it and never run it by hand, because it skips the checks. The command printed last is the one of step 10 with absolute paths.
 
 **If not:** each `--publish would refuse:` line says what is missing.
 - *vote links* or *sittings*: that is work on the store. Do it, then start again at step 1.
@@ -148,7 +154,7 @@ gunzip -c "release/data-$V"/*.gz | grep -a -c "$HOME"; grep -l "$HOME" "release/
 open "release/data-$V/CHANGES.md" "release/data-$V/DATA.md"
 ```
 
-**Good:** the first command prints no `FAILED` line, the second prints `0` and no file name (no path of this computer is in the files). `CHANGES.md` is the text of the release page. Read it as a stranger would: the version, the number of sittings and Reden, the licence, the two ways to send a confidential request.
+**Good:** the first command prints no `FAILED` line, followed by the number of files and their size (59 files and about 600 MB on 2026-12-28); the second prints `0` and no file name (no path of this computer is in the files). `CHANGES.md` is the text of the release page. Read it as a stranger would: the version, the number of Plenarprotokolle and Abstimmungen, the pointer to `LICENSE-DATA.md` for the licence, the two ways to send a confidential request.
 
 **If not:** no wording can be fixed by hand here, since every file is generated and checked. Fix the source through a pull request and start again at step 1.
 
@@ -174,7 +180,7 @@ scripts/publish_release.sh --exports-dir "$R/data/exports" --output-dir release 
 
 **If not:**
 - "--publish refused" or "cannot read from DIP": nothing was uploaded. The message says why; when DIP does not answer, run the same command again later the same day. "which sittings it lists now" with a new sitting means that the Bundestag published one since step 2: start again at step 1.
-- "gh release create failed": something may have arrived. The message names the two commands that show what, and the ones that remove it. A release that was visible to others, even for minutes, is published: do not delete it, and cut a new version instead.
+- "gh release create failed": something may have arrived. Look first: `gh release view "data-$V"`. If there is no release, or it is a draft, remove what is left with the commands the message names, and run step 10 again. If the release is published, even with files missing, do not delete it, whatever the message says: somebody may have it already. Cut a new version instead.
 
 ## 11. After publishing, on the same day
 
@@ -187,4 +193,4 @@ scripts/publish_release.sh --exports-dir "$R/data/exports" --output-dir release 
    Good: no `FAILED` line.
 2. Open the pull request that `docs/release-policy.md` describes under "The `CLAUDE.md` section after the first release". From now on a moved figure is a correction.
 3. Keep `$R`, `$R-gate.json`, `$R-cpp-bt.tsv` and `release/data-<version>`: the review of the release reads them (`docs/release-review.md`). Copy the CPP-BT result to `docs/release-reviews/<version>-cpp-bt.tsv` with that review.
-4. The next releases can be prepared by a weekly job (README, "Cut the next data release automatically"). It is off until someone turns it on.
+4. With the next deploy, not necessarily today, build the site with the command the dry run printed after "once published, build the site with:". It makes the Daten page link to the files of the release (README.md, the example with `--data-manifest`). The site works without it until then.

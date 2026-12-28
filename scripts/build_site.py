@@ -48,6 +48,7 @@
 #   abgeordnete/<id>.html    ``render/pages/abgeordnete.py``   one MP profile
 #   data/*.json          raw reports, catalog, bills.json, abgeordnete.json,
 #                        features.json
+#   data/build-finished  written last, by a finished build; the deploy reads its time
 #   data/exports/        distribution SQLite + CSVs + datenstand.json manifest
 #
 # A page outside ``render/pages/`` is emitted as one big f-string containing its

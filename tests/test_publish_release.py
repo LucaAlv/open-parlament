@@ -444,6 +444,16 @@ class WrapperTests(unittest.TestCase):
 
 
 class RefusalTests(ReleaseTestCase):
+    # Value: protects=text that cannot be written as UTF-8 (a lone surrogate in the changes file) ends in one error line and
+    #   leaves no release directory; fails_when=UnicodeEncodeError, a ValueError, escapes main as a traceback; why_new=
+    #   TODOS, release pipeline item 11; seam=main
+    def test_a_lone_surrogate_in_the_changes_file_is_refused_in_one_line(self) -> None:
+        changes = self.work / "changes.json"
+        changes.write_text(json.dumps({"summary": "x \ud800"}), encoding="utf-8")
+        code, _, stderr = self.run_script("--initial", "--changes", str(changes))
+        self.assert_refused(code, stderr, "surrogates not allowed")
+        self.assertEqual(list(self.out.iterdir()) if self.out.exists() else [], [])
+
     # Value: protects=a release is refused unless it is the initial one or says what it follows; fails_when=missing --initial/--previous-manifest is guessed as initial; why_new=release 2 from a fresh clone sees no local tags and would be labelled initial; seam=main; no_claim=changelog content
     def test_initial_or_previous_manifest_is_required(self) -> None:
         code, _, stderr = self.run_script()
@@ -2508,16 +2518,6 @@ class FollowUpReleaseTests(ReleaseTestCase):
         result = json.loads((self.out / f"data-{VERSION}" / "changes.json").read_text(encoding="utf-8"))
         self.assertEqual(result["previous_version"], "2026.10.01")
         self.assertEqual(result["schema_changes"][0]["description"], "Neue Tabelle.")
-
-    # Value: protects=text that cannot be written as UTF-8 (a lone surrogate in the changes file) ends in one error line and
-    #   leaves no release directory; fails_when=UnicodeEncodeError, a ValueError, escapes main as a traceback; why_new=
-    #   TODOS, release pipeline item 11; seam=main
-    def test_a_lone_surrogate_in_the_changes_file_is_refused_in_one_line(self) -> None:
-        code, _, stderr = self.run_script("--initial", "--changes", self.write_changes({"summary": "x \ud800"}))
-        self.assertEqual(code, 1)
-        self.assertIn("error: ", stderr)
-        self.assertNotIn("Traceback", stderr)
-        self.assertEqual(list(self.out.iterdir()) if self.out.exists() else [], [])
 
     def write_changes(self, content: dict) -> str:
         path = self.work / "changes-variant.json"

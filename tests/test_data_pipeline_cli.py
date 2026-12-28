@@ -636,7 +636,7 @@ class RunDataPipelineTests(unittest.TestCase):
                     self._run(data_tag=given)
                 else:
                     with self.assertRaises(RuntimeError):
-                        self._run(data_tag=given)
+                        self._run(data_tag=given, start_commit="0123456789ab")
             self.assertEqual(export_mock.call_args.kwargs["tag"], expected)
             self.assertEqual(export_mock.call_args.kwargs["commit"], "0123456789ab")
 
@@ -651,9 +651,10 @@ class RunDataPipelineTests(unittest.TestCase):
                     args=_pipeline_args(data_tag="2026.11.01"), output_dir=self.output_dir, database_path=missing_db,
                     entries=[], protocols=[], abg_mps=self.mps, mp_lookup=self.lookup, catalog=None,
                 )
-            with mock.patch.object(b, "export_distribution_data", side_effect=b.DataExportUnavailable("SQLite too old")):
+            with mock.patch.object(b, "export_distribution_data", side_effect=b.DataExportUnavailable("SQLite too old")), \
+                    mock.patch.object(b, "resolve_commit", return_value="0123456789ab"):
                 with self.assertRaisesRegex(RuntimeError, "release 2026.11.01 was not exported: SQLite too old"):
-                    self._run(data_tag="2026.11.01")
+                    self._run(data_tag="2026.11.01", start_commit="0123456789ab")
         override_path = self._override_manifest()
         # Value: protects=a release tag beside a manifest override is refused before the facts engine writes its tables into the store; fails_when=the refusal moves back after run_facts_engine, which would pass every other assertion here; why_new=the store exists in this class, so only a call check on the engine tells the two orders apart; seam=none; no_claim=what the engine writes
         with mock.patch.dict(os.environ, {"OPEN_PARLAMENT_DATA_MANIFEST": str(override_path)}), \
