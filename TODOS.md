@@ -2576,7 +2576,6 @@ Not covered: people without a Mandat in WP 18 to 21 (93 of the 1,582 rows of `pe
       - **The Sitzungen list is 29 % taller** (223,693 px instead of 173,938 at 1280 px, 401,594 instead of 306,138 at 375 px), because a row now prints whole subjects and what each was on for.
       - **A Rede the XML gives no id would get a dead anchor.** The store then holds a synthetic id (`2184:3:1`), which `_speech_target` puts into the link, while the Dossier numbers such a card by its place (`speech-3-1`). No Rede in the store has one today (2026-12-27: all 108,427 links from person pages to a Dossier's anchor resolve).
     - ~~**The search and the Fraktion buttons show without script,** with a note that they need it.~~ **Done 2026-12-25** (step 5), with the filter buttons above.
-  - **The Analysen link** on the specimen points at `analysen/index.html`, which does not exist yet. Only dev builds show it, and the link audit never sees a dev build.
 - **Deferred from the `/gstack-ship` review of the shared layer (2026-12-18).** None of these is reached by a page today:
   - ~~**The template scanner takes more characters as whitespace than HTML does.** `_Scanner` in `scripts/render/markup.py` (lines 243, 257, 282, 292, 299, 311) ends tag names, attribute names and unquoted values on `str.isspace()`, which also counts NBSP, `\v` and U+001C to U+001F. HTML counts only tab, LF, FF, CR and space. A literal such as `<a class=y\u00a0title="{x}">` (an NBSP typed with Option+Space) is accepted with `{x}` read as a quoted value, while a browser reads it as part of the unquoted `class` value, so a field value with a space adds attributes (`z onmouseover=…`). No template holds such a character. Fix: test `token in "\t\n\f\r "` and add a test with an NBSP literal. Fix before the pilot.~~ **Done 2026-12-19 (branch `claude/pilot-prep-041afb`):** `_HTML_SPACE` holds the five characters, pinned by `test_only_html_whitespace_separates_tag_parts`.
   - **`shell.stand_line` takes a `datetime` as a `date`.** `datetime` subclasses `date`, so `isoformat()` adds a time, site.js's `^\d{4}-\d{2}-\d{2}$` check then drops the data age without a word, and `format_date` gets a timestamp. The only caller passes a date string. Refuse `datetime` or call `.date()`.
@@ -3294,7 +3293,7 @@ Since v0.30.0.0 every export carries `LICENSE-DATA.md`, and items 6 and 10 of "R
 
 ## Analysen
 
-The long-term angle of the site (PRODUCT.md, 2026-09-30). None of it exists yet. Every series here counts Reden, so it waits for the Rede-counting items (#68, #70, Zwischenfragen and Gastansprachen, zu Protokoll gegebene Reden) and the v1 coverage backfill. Each recount moves every point of every series.
+The long-term angle of the site (PRODUCT.md, 2026-09-30). The first analysis, Politikfelder over time, exists since 2026-12-28. Every series here counts Reden, so it waits for the Rede-counting items (#68, #70, Zwischenfragen and Gastansprachen, zu Protokoll gegebene Reden) and the v1 coverage backfill. Each recount moves every point of every series.
 
 ### Diskursanalyse: precomputed term series per Zusammenschluss and month
 
@@ -3331,14 +3330,12 @@ Done when the chart and the recipe give the same numbers on the same release, an
 4. *The SQL of r7 is long on the Daten page.* Its section is about 2,270 px tall at 1280 px and 3,760 px at 375 px, and the SQL stands above the result. A collapsed SQL block would help every recipe. **P3, S.**
 5. *The number of missing Reden has no published query.* The pages say it is the rows of `unprinted_contributions` with `kind = 'rede'`, and no recipe on the Daten page counts them per period. A recipe would close the todo's "every figure can be recomputed with a published query"; it changes the export, so it belongs with the next export format. **P3, S.**
 6. *Left by the review of the pages (2026-12-28), P3, S each:*
-   - No test notices year labels off by one, dropped ghost lines, a wrong Fraktion colour, or a removed caveat ("nicht, dass eine Fraktion das Thema wichtiger nimmt", the overview's "Eigene Schwerpunkte … kaum ablesen", the key's "von dem Teile fehlen"). `tests/test_analysen.py` is the place.
    - A group whose only Reden in a period have 0 characters gets a NULL share from r7, and `politikfelder._share` stops the build. The store has a Rede of 0 characters and no such group. The cell has to say that no share exists, not 0 %.
    - Topic pages name the Sachgebiete and not the Einzelplan rule: a budget debate of Einzelplan 12 counts half to Digitales in WP 18 to 20.
    - Nothing on the pages explains the high "Ohne Politikfeld" share of the short periods 2013 (22.0 %) and 2025 in WP 20 (15.8 %).
    - "Anteil von Ohne Politikfeld an den Reden" and "Reden zu Ohne Politikfeld" read awkwardly as table titles.
    - A store of few sittings has no panel for a Politikfeld without a Tagesordnungspunkt, and the overview does not say so; its topic page does.
    - A renamed Politikfeld would leave its old page in `analysen/`, since the build deletes none there.
-   - `docs/plans/analysen-politikfelder.md` still names the heading "Worüber im Plenum gesprochen wird" and non-scaling strokes; neither was built.
 
 **Effort:** M
 **Priority:** P2
@@ -3665,7 +3662,7 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 
 **Effort:** L
 **Priority:** P2
-**Depends on:** None; best started before the Analysen pages, so new pages are store-first from the start
+**Depends on:** None; the first Analysen pages read the export's manifest and the store, not the JSON (2026-12-28)
 
 ### Reviewed reassignment of a source record
 
@@ -4039,6 +4036,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- "Politikfelder over time: which Zusammenschluss emphasises what": the overview `analysen/politikfelder.html`, a page per Politikfeld and the navigation entry, v0.50.1.0, 2026-12-28 (`docs/plans/analysen-politikfelder.md`). What is left stands in the entry.
 - A republished file whose corrected end time (`scripts/reviewed_end_times.json`) no longer fits stopped the whole online build after overwriting the cached report: v0.49.54.0, 2026-12-27. The sitting now keeps its report and is named `source_refused`; what stays open is under "from the review of the refused sittings and the store check (2026-12-23)".
 - "Government-office DIP records: a second person without a page": 200 of the 214 DIP records join the person DIP's activities name, by a rule and six reviewed entries; 14 have no speaker record to join, v0.49.53.0, 2026-12-27 (`docs/plans/person-matching/report.md`, part (b)).
 - "Read headings printed in another section", the three wrong pages of 18/121, and the positions under an item they do not overlap (item 6 of "Stable agenda ids, position links, filled metadata"): v0.49.52.0, 2026-12-26, [PR 352](https://github.com/LucaAlv/open-parlament/pull/352). Thirteen items got a heading or their opening line, 18/89 among them; items without a heading 435 → 430. 23 positions moved and three double links went; item–position links 13,049 → 13,050, item–Drucksache links 74,846 → 74,877, laws without an item 898 → 895. What is left stands in the entries.
