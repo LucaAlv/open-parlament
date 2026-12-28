@@ -1857,7 +1857,7 @@ class MissingSittingTests(ReleaseTestCase):
             if not key:
                 publish.os.environ.pop("DIP_API_KEY", None)
             publish.os.environ.pop("SSL_CERT_FILE", None)
-            if certificates:
+            if certificates is not None:
                 publish.os.environ["SSL_CERT_FILE"] = certificates
             result = self.run_script("--initial", "--publish")
             self.environ_after = dict(publish.os.environ)
@@ -1895,17 +1895,19 @@ class MissingSittingTests(ReleaseTestCase):
             seen.append(Path(publish.os.environ["SSL_CERT_FILE"]).read_text(encoding="utf-8"))
             raise b.dip.DipError("DIP API HTTP 503 for /plenarprotokoll: busy")
 
-        def ask(answer):
+        def ask(answer, certificates=None):
             with mock.patch.object(publish.sys, "platform", "darwin"), mock.patch.object(publish, "_system", return_value=answer):
-                return self.publish_through_dip(get_json, certificates=None)
+                return self.publish_through_dip(get_json, certificates=certificates)
 
         code, _, stderr = ask((0, "-----BEGIN CERTIFICATE-----roots"))
         self.assert_refused(code, stderr, "cannot read from DIP which sittings it lists now (DIP API HTTP 503")
         self.assertEqual(seen, ["-----BEGIN CERTIFICATE-----roots\n"])
         self.assertNotIn("SSL_CERT_FILE", self.environ_after)
+        code, _, stderr = ask((0, "-----BEGIN CERTIFICATE-----roots"), "")  # set but empty counts as unset, and stays empty
+        self.assertEqual((len(seen), self.environ_after["SSL_CERT_FILE"]), (2, ""))
         code, _, stderr = ask((1, "no keychain"))
         self.assert_refused(code, stderr, "could not read the system's root certificates: no keychain")
-        self.assertEqual(len(seen), 1)
+        self.assertEqual(len(seen), 2)
 
     # Value: protects=DIP is asked for every Wahlperiode from 18 to one past the newest known, over all pages, so the first sitting of a new Wahlperiode blocks the release; fails_when=the list stops at the saved catalog's newest Wahlperiode or at the first page; why_new=new request; seam=main with ApiClient.get_json replaced; no_claim=DIP's handling of the filter (817 sittings on 2026-12-17)
     def test_dip_is_asked_for_every_v1_wahlperiode_and_the_next(self) -> None:

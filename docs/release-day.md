@@ -42,10 +42,10 @@ V="$(scripts/publish_release.sh --next-version)"; R=".context/release-$V"; echo 
 "$PYTHON" scripts/update_store.py run
 ```
 
-**Good:** exit code 0, and `.context/store-update/report.md` says that the store is up to date or was updated. Read "Before publishing" in the report: every line there is one that step 10 would refuse.
+**Good:** exit code 0, and the command prints "nothing to fetch" (it writes no new report then) or has updated the store. After an update, read "Before publishing" in `.context/store-update/report.md`: every line there is one that step 10 would refuse.
 
 **If not:**
-- *Held* (exit 3): the report lists what to decide. An entry in a reviewed list is a commit, so it goes through a pull request; then start again at step 1.
+- *Held* (exit 3, or exit 0 with "still waits for a decision"): the report lists what to decide. An entry in a reviewed list is a commit, so it goes through a pull request; then start again at step 1.
 - *Failed* (exit 2): the store is unchanged. "DIP stopped answering" or "timed out": the Bundestag's server is down, which happened for hours on 2026-12-28. Wait for it. Step 10 asks the same server and refuses without an answer, so a release needs a day on which it works.
 
 ## 3. Check that the README tells this store's figures
@@ -115,7 +115,7 @@ grep -E '^ids_only_ours|read_by_hand' "$R-cpp-bt.tsv" | grep -v "$(printf '\trat
 
 **Good:** `exit 0`, `ids_only_ours` is 0, and no other line is printed. The command leaves out the `ratio` rows (1,699 on 2026-12-28): they compare word counts, are a lead and no error, and belong to the review of the release.
 
-**If not:** each printed row is a difference that nobody has explained. Read it in the protocol. An error of ours stops the release (a P1 entry in `TODOS.md`). A difference that is right, such as a spelling, goes into `scripts/cpp_bt_known_differences.tsv` with its reason; that is a commit, so it can also wait for the review of the release (`docs/release-review.md`, step 4), as long as our value is the right one. If the zip is missing, the step can be skipped: the review runs it again.
+**If not:** each printed row is a difference that nobody has explained. Read it in the protocol. An error of ours stops the release (a P1 entry in `TODOS.md`). A difference that is right, such as a spelling, goes into `scripts/cpp_bt_known_differences.tsv` with its reason; that is a commit, so it can also wait for the review of the release (`docs/release-review.md`, step 4), as long as our value is the right one. If the zip is missing, download it first: the comparison belongs to the gate before the first release (`TODOS.md`, "Coverage gate before the first data release"), and no script checks that it ran.
 
 ## 7. Dry run
 
@@ -143,7 +143,7 @@ The output also holds a very long `gh release create` line "for information only
 ## 8. Read what will be public
 
 ```bash
-(cd "release/data-$V" && shasum -a 256 -c SHA256SUMS | grep -v ': OK$'; ls | wc -l; du -sh .)
+(cd "release/data-$V" && shasum -a 256 -q -c SHA256SUMS && echo "checksums fit"; ls | wc -l; du -sh .)
 ```
 
 ```bash
@@ -154,7 +154,7 @@ gunzip -c "release/data-$V"/*.gz | grep -a -c "$HOME"; grep -l "$HOME" "release/
 open "release/data-$V/CHANGES.md" "release/data-$V/DATA.md"
 ```
 
-**Good:** the first command prints no `FAILED` line, followed by the number of files and their size (59 files and about 600 MB on 2026-12-28); the second prints `0` and no file name (no path of this computer is in the files). `CHANGES.md` is the text of the release page. Read it as a stranger would: the version, the number of Plenarprotokolle and Abstimmungen, the pointer to `LICENSE-DATA.md` for the licence, the two ways to send a confidential request.
+**Good:** the first command prints "checksums fit", then the number of files and their size (59 files and about 600 MB on 2026-12-28); the second prints `0` and no file name (no path of this computer is in the files). `CHANGES.md` is the text of the release page. Read it as a stranger would: the version, the number of Plenarprotokolle and Abstimmungen, the pointer to `LICENSE-DATA.md` for the licence, the two ways to send a confidential request.
 
 **If not:** no wording can be fixed by hand here, since every file is generated and checked. Fix the source through a pull request and start again at step 1.
 
@@ -164,7 +164,7 @@ open "release/data-$V/CHANGES.md" "release/data-$V/DATA.md"
 git status --short; git fetch origin && git log --oneline -1 origin/main && git log --oneline -1; gh auth status; date
 ```
 
-**Good:** no changed file, both commits are the one of step 1, `gh` is logged in to the account that owns the repository, and it is still the day of step 7.
+**Good:** no changed file, both commits are the one of step 1, `gh` is logged in to the account that owns the repository, and it is still the day of step 7. And no authority inquiry, no removal request that the takedown path cannot meet and no objection from the Bundestag is open: each of them stops a release (ADR 0003, "What would reverse this"), and no script checks it.
 
 **If not:** after midnight, run step 7 again (the version may keep yesterday's date; only the release directory is made anew). If `origin/main` has moved on, that is fine as long as this checkout has not: the release cites the commit that was checked.
 
@@ -180,17 +180,23 @@ scripts/publish_release.sh --exports-dir "$R/data/exports" --output-dir release 
 
 **If not:**
 - "--publish refused" or "cannot read from DIP": nothing was uploaded. The message says why; when DIP does not answer, run the same command again later the same day. "which sittings it lists now" with a new sitting means that the Bundestag published one since step 2: start again at step 1.
-- "gh release create failed": something may have arrived. Look first: `gh release view "data-$V"`. If there is no release, or it is a draft, remove what is left with the commands the message names, and run step 10 again. If the release is published, even with files missing, do not delete it, whatever the message says: somebody may have it already. Cut a new version instead.
+- "gh release create failed": something may have arrived. Look first: `gh release view "data-$V" --repo github.com/LucaAlv/open-parlament`. If there is no release, or it is a draft, remove what is left with the commands the message names, and run step 10 again. If the release is published, even with files missing, do not delete it, whatever the message says: somebody may have it already. Cut a new version instead.
 
 ## 11. After publishing, on the same day
 
 1. Download the files once as a reader would, and check them:
 
    ```bash
-   mkdir "$R-check" && gh release download "data-$V" --dir "$R-check" && (cd "$R-check" && shasum -a 256 -c SHA256SUMS | grep -v ': OK$')
+   mkdir "$R-check" && gh release download "data-$V" --dir "$R-check" && (cd "$R-check" && shasum -a 256 -q -c SHA256SUMS && echo "checksums fit")
    ```
 
-   Good: no `FAILED` line.
+   Good: "checksums fit".
 2. Open the pull request that `docs/release-policy.md` describes under "The `CLAUDE.md` section after the first release". From now on a moved figure is a correction.
 3. Keep `$R`, `$R-gate.json`, `$R-cpp-bt.tsv` and `release/data-<version>`: the review of the release reads them (`docs/release-review.md`). Copy the CPP-BT result to `docs/release-reviews/<version>-cpp-bt.tsv` with that review.
-4. With the next deploy, not necessarily today, build the site with the command the dry run printed after "once published, build the site with:". It makes the Daten page link to the files of the release (README.md, the example with `--data-manifest`). The site works without it until then.
+4. With the next deploy, not necessarily today, build the site so that its Daten page links to the files of the release (README.md, section 7, "Download links"). The site works without it until then:
+
+   ```bash
+   "$PYTHON" scripts/build_site.py --offline --data-manifest "release/data-$V/datenstand.json" --data-base-url "https://github.com/LucaAlv/open-parlament/releases/download/data-$V/"
+   ```
+
+   The dry run printed the same command after "once published, build the site with:", but with `--output-dir "$R"`. Leave that out: `$R` stays as the gate checked it, and the deploy sends `.context/site`.

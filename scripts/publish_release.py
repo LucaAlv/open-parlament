@@ -333,6 +333,8 @@ def dip_v1_protocols(newest_wahlperiode: int) -> list[dict[str, Any]]:
     finally:
         if given is None:
             os.environ.pop("SSL_CERT_FILE", None)
+        else:
+            os.environ["SSL_CERT_FILE"] = given
 
 
 def unreleased_sittings_problem(manifest: dict[str, Any], generation_dir: Path, catalog: dict[str, bool], *, source: str, advice: str) -> str | None:
