@@ -316,6 +316,50 @@ class RefreshTests(unittest.TestCase):
         self.assertIn("stammdaten: fetched, Stand 29.04.2026", err)
         self.assertEqual(self.leftovers(), [])
 
+    def versions(self) -> dict[str, bytes]:
+        folder = stammdaten.versions_dir(self.database)
+        return {path.name: path.read_bytes() for path in folder.iterdir()} if folder.exists() else {}
+
+    # Value: protects=no version of the file is lost when a newer one replaces it: its committee seats cover
+    #   the current Wahlperiode only, so an overwritten version cannot be fetched again; fails_when=refresh
+    #   replaces the cache without keeping the file it held, or keeps only one of the two;
+    #   why_new=the cache of 2026-11-10 was the only copy of its version; seam=stammdaten.refresh
+    def test_a_replaced_version_stays_in_the_archive_beside_the_new_one(self) -> None:
+        self.seed(self.good)
+        self.refresh((self.newer, '"new"'))
+        self.assertEqual(self.cache.read_bytes(), self.newer)
+        self.assertEqual(self.versions(), {
+            f"2026-04-29-{hashlib.sha256(self.good).hexdigest()[:16]}.zip": self.good,
+            f"2026-05-28-{hashlib.sha256(self.newer).hexdigest()[:16]}.zip": self.newer,
+        })
+
+    # Value: protects=a version the checks refuse (a renamed label, an older Stand) is kept although it never
+    #   becomes the cache, and a body that is no Stammdaten file is not taken for one; fails_when=the archive
+    #   is written only after the seat or Stand check, or with every download; why_new=see above;
+    #   seam=stammdaten.refresh
+    def test_a_refused_version_is_archived_and_an_error_page_is_not(self) -> None:
+        renamed = whole_bundestag_zip(self.tmp / "renamed.zip", art="Fraktion")
+        for label, cached, body in (("renamed label", self.good, renamed), ("older Stand", self.newer, self.good)):
+            with self.subTest(label):
+                self.seed(cached)
+                self.refresh((body, '"new"'))
+                self.assertEqual(self.cache.read_bytes(), cached)
+                self.assertIn(body, self.versions().values())
+        before = self.versions()
+        self.refresh((b"<html>Wartungsarbeiten</html>", '"new"'))
+        self.assertEqual(self.versions(), before)
+
+    # Value: protects=the cached version is not replaced while it cannot be archived; fails_when=refresh warns
+    #   about the archive and overwrites the only copy all the same; why_new=see above; seam=stammdaten.refresh
+    def test_nothing_is_replaced_while_the_archive_cannot_be_written(self) -> None:
+        self.seed(self.good)
+        stammdaten.versions_dir(self.database).write_text("a file where the archive belongs")
+        err = self.refresh((self.newer, '"new"'))
+        self.assertEqual(self.cache.read_bytes(), self.good)
+        self.assertEqual(json.loads(stammdaten.etag_path(self.database).read_text())["etag"], '"old"')
+        self.assertIn("could not be archived", err)
+        self.assertIn("keeping the cached file (Stand 29.04.2026)", err)
+
     # Value: protects=an unchanged file costs one 304 and touches nothing; fails_when=no If-None-Match is
     #   sent, or urllib's HTTPError(304) is treated as a failure; why_new=C1 step 4; seam=stammdaten.refresh
     def test_a_304_keeps_the_cache_and_says_unchanged(self) -> None:
@@ -483,9 +527,17 @@ class RefreshTests(unittest.TestCase):
     #   os.replace escapes refresh; why_new=checklist class 10 on step 4; seam=stammdaten.refresh with os.replace failing
     def test_a_failed_cache_write_keeps_the_previous_file_and_warns(self) -> None:
         self.seed(self.good)
-        with mock.patch.object(stammdaten.os, "replace", side_effect=OSError(28, "No space left on device")):
+        replace = os.replace
+
+        def full(source, target):
+            if Path(target) == self.cache:  # the archive beside it still takes the two versions
+                raise OSError(28, "No space left on device")
+            replace(source, target)
+
+        with mock.patch.object(stammdaten.os, "replace", side_effect=full):
             err = self.refresh((self.newer, '"n"'))
         self.assertIn("warning: [stammdaten]", err)
+        self.assertIn("could not be cached", err)
         self.assertIn("No space left on device", err)
         self.assertEqual(self.cache.read_bytes(), self.good)
         self.assertEqual(json.loads(stammdaten.etag_path(self.database).read_text())["etag"], '"old"')

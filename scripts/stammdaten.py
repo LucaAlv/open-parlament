@@ -42,6 +42,11 @@ CACHE_NAME = "mdb-stammdaten.zip"
 #: Beside the cache: the ETag of the cached file (for the conditional GET) and
 #: when it was fetched. Kept out of the store so a repersist stays byte-identical.
 ETAG_NAME = "mdb-stammdaten.json"
+#: Every version of the file a refresh met, in a directory beside the cache. The
+#: committee seats in the file cover the current Wahlperiode only, and the
+#: Bundestag serves no older version. The name is outside ``mdb-stammdaten.*``,
+#: the pattern the store's copies are made with.
+VERSIONS_NAME = "stammdaten-versions"
 #: The real download is 0.95 MB (plan step 1b); a larger body is refused.
 MAX_ZIP_BYTES = 32 * 1024 * 1024
 FETCH_TIMEOUT_SECONDS = 60
@@ -94,6 +99,10 @@ def cache_path(database_path: Path) -> Path:
 
 def etag_path(database_path: Path) -> Path:
     return registry.private_dir(database_path) / ETAG_NAME
+
+
+def versions_dir(database_path: Path) -> Path:
+    return registry.private_dir(database_path) / VERSIONS_NAME
 
 
 def crosscheck_path(database_path: Path) -> Path:
@@ -179,19 +188,24 @@ def _stand(version: str, name: str) -> str:
     return instant.isoformat()
 
 
-def read_zip(path: Path) -> Stammdaten:
-    """The Stammdaten in the zip at ``path``, read once: the sha256 names the
-    bytes the records came from, even if the file is replaced meanwhile. Raises
-    StammdatenError as ``read_zip_bytes`` does, and for a file that cannot be read."""
+def _zip_file_bytes(path: Path) -> bytes:
+    """The bytes of the zip at ``path``. Raises StammdatenError for a file that
+    cannot be read or is over MAX_ZIP_BYTES."""
     try:
         # A hand-placed file over the cap is refused unread (the cache is only ever written from a capped download).
         size = path.stat().st_size
         if size > MAX_ZIP_BYTES:
             raise StammdatenError(f"{path.name}: larger than {MAX_ZIP_BYTES} bytes")
-        data = path.read_bytes()
+        return path.read_bytes()
     except OSError as exc:
         raise StammdatenError(f"{path.name}: not a zip file the Stammdaten can be read from ({exc})") from None
-    return read_zip_bytes(data, path.name)
+
+
+def read_zip(path: Path) -> Stammdaten:
+    """The Stammdaten in the zip at ``path``, read once: the sha256 names the
+    bytes the records came from, even if the file is replaced meanwhile. Raises
+    StammdatenError as ``read_zip_bytes`` does, and for a file that cannot be read."""
+    return read_zip_bytes(_zip_file_bytes(path), path.name)
 
 
 def read_zip_bytes(data: bytes, name: str) -> Stammdaten:
@@ -475,12 +489,37 @@ def _download(etag: str | None) -> tuple[bytes, str | None] | None:
     return body, new_etag
 
 
+def _write_atomic(path: Path, body: bytes) -> None:
+    """Write ``body`` to ``path`` through a temp file beside it, so that ``path``
+    holds a whole file at every moment. Raises OSError; the temp file is gone then."""
+    handle, temp_name = tempfile.mkstemp(prefix=".mdb-stammdaten.", suffix=".tmp", dir=path.parent)
+    temp = Path(temp_name)
+    try:
+        with os.fdopen(handle, "wb") as out:
+            out.write(body)
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def archive_version(database_path: Path, body: bytes, version: Stammdaten) -> None:
+    """Keep the zip ``body`` under its Stand and sha256 in ``versions_dir``. A
+    version already there stays as it is. Raises OSError."""
+    folder = versions_dir(database_path)
+    registry.ensure_private_dir(folder)
+    path = folder / f"{version.stand[:10]}-{version.sha256[:16]}.zip"
+    if not path.exists():
+        _write_atomic(path, body)
+
+
 def refresh(database_path: Path, *, since_wahlperiode: int) -> None:
     """``--enrich mdb-stammdaten``: fetch the file into the store's cache when
     it changed. A download replaces the cache only after it passes the checks
     the rebuild applies (``read_zip``, ``seat_rows``); a failed fetch or check
     keeps the previous file and warns, so a Bundestag outage never empties the
-    seat tables. Every outcome is one stderr line."""
+    seat tables. Both versions stay in ``versions_dir``, also a download the
+    checks refuse, and nothing is replaced while one of them cannot be kept
+    there. Every outcome is one stderr line."""
     path = cache_path(database_path)
     sidecar = etag_path(database_path)
     # Before anything is read, swept or written there: a symlink, a foreign
@@ -492,10 +531,11 @@ def refresh(database_path: Path, *, since_wahlperiode: int) -> None:
         print(f"warning: [stammdaten] not fetching, the private directory cannot be used ({exc}); "
               "the cached file, if any, stays as it is", file=sys.stderr)
         return
-    previous = unreadable = None
+    previous = previous_body = unreadable = None
     if path.is_file():
         try:
-            previous = read_zip(path)
+            previous_body = _zip_file_bytes(path)
+            previous = read_zip_bytes(previous_body, path.name)
         except StammdatenError as exc:
             unreadable = exc  # replaced by a good download, never offered for a 304
     try:
@@ -526,9 +566,17 @@ def refresh(database_path: Path, *, since_wahlperiode: int) -> None:
     # rebuild stores names the bytes these checks passed.
     try:
         fetched = read_zip_bytes(body, "the download")
+        # Before the checks below: a version they refuse is a version all the same.
+        for version, content in ((previous, previous_body), (fetched, body)):
+            if version is not None:
+                archive_version(database_path, content, version)
         seat_rows(fetched.records, since_wahlperiode=since_wahlperiode)
     except StammdatenError as exc:
         print(f"warning: [stammdaten] the downloaded file fails the seat checks ({exc}); {kept}", file=sys.stderr)
+        return
+    except OSError as exc:
+        print(f"warning: [stammdaten] a version of the file could not be archived in {versions_dir(database_path)} ({exc}); {kept}",
+              file=sys.stderr)
         return
     # A CDN serving an older zip under another ETag must not move the seat
     # tables, r2 and the manifest Stand backwards.
@@ -536,17 +584,13 @@ def refresh(database_path: Path, *, since_wahlperiode: int) -> None:
         print(f"warning: [stammdaten] the downloaded file has Stand {_stand_day(fetched.stand)}, older than the cached file's; "
               f"{kept}", file=sys.stderr)
         return
-    temp: Path | None = None
     try:
         # A refresh killed while writing leaves its temp file; refreshes run one
         # per build, before the staged rebuild, so any still here is stale.
-        for stale in path.parent.glob(".mdb-stammdaten.*.tmp"):
-            stale.unlink(missing_ok=True)
-        handle, temp_name = tempfile.mkstemp(prefix=".mdb-stammdaten.", suffix=".tmp", dir=path.parent)
-        temp = Path(temp_name)
-        with os.fdopen(handle, "wb") as out:
-            out.write(body)
-        os.replace(temp, path)
+        for folder in (path.parent, versions_dir(database_path)):
+            for stale in folder.glob(".mdb-stammdaten.*.tmp"):
+                stale.unlink(missing_ok=True)
+        _write_atomic(path, body)
         # Written after the file: a crash in between leaves the new file with the
         # old ETag, which costs one full download next time, never a stale 304.
         try:
@@ -558,7 +602,4 @@ def refresh(database_path: Path, *, since_wahlperiode: int) -> None:
     except OSError as exc:
         print(f"warning: [stammdaten] the downloaded file could not be cached ({exc}); {kept}", file=sys.stderr)
         return
-    finally:
-        if temp is not None:
-            temp.unlink(missing_ok=True)
     print(f"stammdaten: fetched, Stand {_stand_day(fetched.stand)}, sha256 {fetched.sha256[:12]}…", file=sys.stderr)

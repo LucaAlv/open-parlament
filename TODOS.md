@@ -3115,6 +3115,16 @@ Done when no generated page carries `data-operator-missing`. The deploy gate in 
 **Priority:** P1 (the processing record: contact details and the decisions on the residual risk and the DPO question), P2 (the rest)
 **Depends on:** None
 
+### A version of the MdB-Stammdaten nobody fetches is still lost
+
+**What:** Since `stammdaten.archive_version` (2026-12-28) every version a refresh meets stays in `stammdaten-versions/` in the store's private directory. A refresh runs only with `--enrich mdb-stammdaten`, which is a decision each time, so a version that appears and is replaced between two refreshes is still lost. Let `update_store.py run` ask for the file with a conditional GET and archive it without putting it in the cache: no figure moves, because the rebuild reads only the cache. Two smaller points: a refresh into a scratch copy archives into that copy's private directory, which goes when the copy is deleted; and the copy recipes (`cp … mdb-stammdaten.*`) leave the archive behind on purpose, so putting a copy in the store's place must keep the old private directory, as `update_store.py` does.
+
+**Why:** The committee seats in the file cover only the current Wahlperiode, and the Bundestag serves only the newest file.
+
+**Effort:** S
+**Priority:** P2
+**Depends on:** None
+
 ### Settle the MdB-Stammdaten redistribution terms (`bundestag-stammdaten` layer)
 
 **Notice done 2026-12-15, export format 39.** `LICENSE-DATA.md`, the short attribution used in the manifest and `DATA.md`, the dictionary, the Quellen page and ADR 0003 name the MdB-Stammdaten. The Bundestag offers machine processing and gives no explicit redistribution licence. The source ZIP remains private. The 2026-11-21 inquiry covered these records. The owner decided on 2026-12-14 to proceed without a reply.
