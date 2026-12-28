@@ -114,6 +114,15 @@ class LegalPagesTests(unittest.TestCase):
         self.assertNotIn("Katalog durchsuchen", self.pages["overview.html"])
         self.assertNotIn("Alle API-Sitzungen", self.pages["overview.html"])
 
+    # Value: protects=no page's navigation leads nowhere; fails_when=render_site no longer writes a page the navigation names; why_new=dropping write_analysen_pages from render_site left the demo, build and upload tests green (2026-12-28); seam=build_demo; no_claim=links outside the navigation
+    def test_every_page_of_the_navigation_is_written(self) -> None:
+        for relative, markup in self.pages.items():
+            for nav in Page(markup).select("nav"):
+                for link in nav.links():
+                    target = link.partition("#")[0]
+                    with self.subTest(page=relative, link=link):
+                        self.assertTrue(not target or (self.output / relative).parent.joinpath(target).resolve().is_file())
+
     # Value: protects=the overview of a build without DIP's whole list says that only Sitzungen mit Dossier are counted and the votes archive footer treats DIP as neuter; fails_when=the sentence or the article is wrong; seam=build_demo; no_claim=wording beyond these two phrases
     def test_the_overview_names_what_its_counts_cover_and_the_footer_says_des_dip(self) -> None:
         self.assertIn("Gezählt sind nur Sitzungen mit Dossier.", self.pages["overview.html"])

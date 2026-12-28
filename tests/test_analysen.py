@@ -9,6 +9,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,7 @@ import site_store
 from _daten_fixture import seed_store
 from _page import Page
 from render import static
+from render.components import charts
 
 
 class DrawnAsALineTests(unittest.TestCase):
@@ -82,8 +84,19 @@ class DrawnAsALineTests(unittest.TestCase):
         # Sorted 0.0 0.0 0.1 0.5 1.0 2.5 9.9: the middle one is 0.5, nine in ten need the seventh.
         self.assertEqual(self.analysis.distance, analyses.Distance(count=7, median=0.5, nine_in_ten=9.9))
 
+    def test_without_seats_the_groups_run_by_name_and_the_bundesregierung_last(self) -> None:
+        topic = analyses.politikfelder(fixture.rows(), ()).topic("Energie & Klima")
+        self.assertEqual([series.name for series in topic.panels], ["FDP", "Gruppe BSW", "SPD", "Bundesregierung"])
+
     def test_no_rows_give_no_analysis(self) -> None:
         self.assertIsNone(analyses.politikfelder([], ()))
+
+
+class ScaleTests(unittest.TestCase):
+    def test_a_scale_starts_at_zero_and_holds_the_highest_value_in_at_most_five_labels(self) -> None:
+        for highest, expected in ((0.0, (0, 1)), (4.0, (0, 1, 2, 3, 4)), (4.1, (0, 2, 4, 6)), (15.0, (0, 5, 10, 15)), (22.0, (0, 10, 20, 30)), (100.0, (0, 25, 50, 75, 100))):
+            with self.subTest(highest):
+                self.assertEqual(charts.steps(highest), expected)
 
 
 #: The three cut files of the fixture's 2024.
@@ -235,6 +248,77 @@ class PageTests(unittest.TestCase):
         # 2023 to 2024 is dashed, since 2024 lacks parts of three sittings.
         self.assertEqual(panel.data("data-join"), ["thin", "full"])
 
+    def test_the_time_axis_names_the_first_year_of_each_wahlperiode_at_its_start(self) -> None:
+        panel = self.page(self.write(manifest(fixture.rows())), "politikfelder-energie-klima.html").select('[data-component="panel"]')[0]
+        # Six periods of 45.7 from x 52: WP 20 starts at 52, WP 21 with the fourth period at 189.
+        self.assertEqual([(label.text(), float(label.attrs["x"])) for label in panel.select(".year")], [("2023", 54.0), ("2025", 191.0)])
+        self.assertEqual([float(line.attrs["x1"]) for line in panel.select(".part")], [189.0])
+        self.assertEqual([label.text() for label in panel.select(".step")], ["0", "5", "10", "15 %"])
+
+    def test_a_topic_panel_repeats_the_other_lines_as_ghosts_and_the_overview_has_none(self) -> None:
+        root = self.write(manifest(fixture.rows()))
+        topic, overview = self.page(root, "politikfelder-energie-klima.html"), self.page(root, "politikfelder.html")
+        # Joined pairs: plenary 2, SPD 2, FDP 1, Gruppe BSW 0, Bundesregierung 2. Each panel shows those of the others.
+        self.assertEqual([len(panel.select(".ghost")) for panel in topic.select('[data-component="panel"]')], [5, 5, 6, 7, 5])
+        self.assertIn("die übrigen Linien dieser Seite zum Vergleich", topic.select('[data-component="chart-key"]')[0].text())
+        self.assertEqual([len(panel.select(".ghost")) for panel in overview.select('[data-component="panel"]')], [0, 0])
+        self.assertNotIn("die übrigen Linien", overview.select('[data-component="chart-key"]')[0].text())
+
+    def test_each_panel_has_the_colour_of_its_fraktion(self) -> None:
+        page = self.page(self.write(manifest(fixture.rows())), "politikfelder-energie-klima.html")
+        self.assertEqual([panel.attrs["class"] for panel in page.select('[data-component="panel"]')],
+                         ["panel f-none", "panel f-spd", "panel f-fdp", "panel f-bsw", "panel f-none"])
+
+    def test_each_chart_names_the_table_that_holds_its_values(self) -> None:
+        root = self.write(manifest(fixture.rows()))
+        for name in ("politikfelder.html", "politikfelder-energie-klima.html"):
+            page = self.page(root, name)
+            captions = [caption.text() for caption in page.select("caption")]
+            for drawing in page.select('svg[role="img"]'):
+                self.assertIn(drawing.attrs["aria-label"].partition("in der Tabelle „")[2].removesuffix("“."), captions)
+
+    def test_the_tooltip_says_what_limits_a_value(self) -> None:
+        panels = self.page(self.write(manifest(fixture.rows())), "politikfelder-energie-klima.html").select('[data-component="panel"]')
+        self.assertEqual(json.loads(panels[0].attrs["data-readings"]),
+                         ["11,0 %", "12,5 % (unvollständig)", "0,8 % (nur 6 Sitzungen)", "7,7 % (nur 7 Sitzungen)", "10,4 %", "9,9 %"])
+        self.assertEqual(json.loads(panels[2].attrs["data-readings"])[3:], ["keine Rede"] * 3)
+
+    def test_the_pages_say_what_the_shares_do_not_show(self) -> None:
+        root = self.write(manifest(fixture.rows()))
+        overview, topic = self.page(root, "politikfelder.html").text(), self.page(root, "politikfelder-energie-klima.html").text()
+        self.assertIn("Eigene Schwerpunkte einer Fraktion lassen sich aus diesen Anteilen kaum ablesen", overview)
+        self.assertIn("nicht, dass eine Fraktion das Thema wichtiger nimmt", topic)
+        for text in (overview, topic):
+            self.assertIn("Wer ein Thema auf die Tagesordnung gesetzt hat, zeigen die Zahlen nicht.", text)
+            self.assertIn("Jahr, von dem Teile fehlen", text)
+            self.assertIn("unter 20 Sitzungen: nicht verbunden", text)
+
+    def test_the_key_names_only_marks_the_charts_use(self) -> None:
+        rows = fixture.r7_rows([fixture.period(20, 2023), fixture.period(20, 2024)], {"Soziales": {"SPD": [(10.0, 900), (9.0, 900)]}}, {"Soziales": [10.0, 9.0]})
+        page = self.page(self.write(manifest(rows)), "politikfelder.html")
+        self.assertEqual(page.select('[data-component="chart-key"]')[0].text(), "Jahr")
+
+    def test_a_year_in_two_wahlperioden_is_explained_and_no_other(self) -> None:
+        def method(*periods: dict[str, Any]) -> str:
+            rows = fixture.r7_rows(periods, {"Soziales": {"SPD": [(10.0, 900)] * len(periods)}}, {"Soziales": [10.0] * len(periods)})
+            return self.page(self.write(manifest(rows)), "politikfelder.html").select('[id="zaehlung"]')[0].text()
+
+        self.assertIn("2025 liegt in zwei Wahlperioden und steht deshalb zweimal da.", method(fixture.period(20, 2025), fixture.period(21, 2025)))
+        self.assertIn("2021 und 2025 liegen in zwei Wahlperioden und stehen deshalb zweimal da.",
+                      method(*(fixture.period(*key) for key in ((19, 2021), (20, 2021), (20, 2025), (21, 2025)))))
+        self.assertNotIn("zweimal", method(fixture.period(20, 2024), fixture.period(20, 2025)))
+
+    def test_sittings_without_a_date_and_a_group_without_a_name_are_listed_and_not_joined(self) -> None:
+        rows = fixture.r7_rows([fixture.period(20, None), fixture.period(20, 2024)], {"Soziales": {"SPD": [(8.0, 900), (9.0, 900)], None: [(7.0, 900), (6.0, 900)]}},
+                               {"Soziales": [8.0, 9.0]})
+        page = self.page(self.write(manifest(rows)), "politikfelder-soziales.html")
+        table = page.select("table")[0]
+        self.assertEqual([cell.text() for cell in table.select("thead")[0].select("th")], ["Gruppe", "2024 WP 20", "ohne Datum WP 20"])
+        self.assertEqual([row.select("th")[0].text() for row in table.select("tbody")[0].select("tr")], ["Ganzes Plenum", "SPD", "ohne Angabe"])
+        panels = page.select('[data-component="panel"]')
+        self.assertEqual([panel.select("h3")[0].text() for panel in panels], ["Ganzes Plenum", "SPD"])
+        self.assertEqual((panels[0].data("data-mark"), panels[0].data("data-join")), (["short", "full"], []))
+
     def test_the_page_names_the_export_its_rows_came_from(self) -> None:
         source = manifest(fixture.rows(), tag="2027-07-01", last=("21/139", "2027-06-24"))
         root = self.write(source)
@@ -272,9 +356,12 @@ class AgreesWithTheRecipeTests(unittest.TestCase):
             seed_store(store)
             with contextlib.redirect_stderr(io.StringIO()):
                 exported = build_site.export_distribution_data(store, Path(tmp) / "data" / "exports")
-            with contextlib.closing(build_site.facts.open_readonly(store)) as conn:
-                order = site_store.seat_order(conn)
-            build_site.write_analysen_pages(Path(tmp), exported, order)
+                with contextlib.closing(build_site.facts.open_readonly(store)) as conn:
+                    order = tuple(site_store.seat_order(conn))
+                self.assertTrue(order)
+                self.assertEqual(build_site.read_sitting_rows(store, date(2026, 12, 28)).seat_order, order)
+                build_site.render_site(output_dir=Path(tmp), database_path=store, protocols=[], entries=[], abg_mps=[], mp_lookup={},
+                                       manifest=exported, today=date(2026, 12, 28))
             pages = {path.name: Page(path.read_text(encoding="utf-8")) for path in (Path(tmp) / "analysen").iterdir()}
         rows = next(recipe["rows"] for recipe in exported["recipes"] if recipe["id"] == "r7-politikfelder-jahre")
         self.assertTrue(rows)
