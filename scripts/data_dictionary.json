@@ -376,7 +376,7 @@
           "license": "dip"
         },
         "document_type": {
-          "meaning": "Drucksachentyp laut DIP, etwa Antrag, Gesetzentwurf oder Beschlussempfehlung; NULL bei Nummern, die nur aus Protokoll-XML oder Abstimmungsliste bekannt sind und zu denen auch die DIP-Liste der Drucksachen keinen eindeutigen Typ nennt.",
+          "meaning": "Drucksachentyp laut DIP, etwa Antrag, Gesetzentwurf oder Beschlussempfehlung; NULL, wo weder die DIP-Angaben zu einer Sitzung noch die DIP-Liste der Drucksachen einen eindeutigen Typ nennen.",
           "unit": "DIP-Drucksachentyp als Text.",
           "source": "DIP-API: document_type aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
@@ -388,7 +388,7 @@
           "license": "dip"
         },
         "title": {
-          "meaning": "Titel, unter dem DIP die Bundestags-/Bundesratsdrucksache führt; NULL, wo DIP keinen nennt oder die DIP-Liste einer nur aus Protokoll-XML oder Abstimmungsliste bekannten Drucksache mehrere Titel gibt.",
+          "meaning": "Titel, unter dem DIP die Bundestags-/Bundesratsdrucksache führt; NULL, wo DIP keinen nennt oder die DIP-Liste der Drucksachen ihr mehrere Titel gibt und keine Sitzung sie mit Titel aufführt.",
           "unit": "Drucksachentitel als Text.",
           "source": "DIP-API: title aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
@@ -943,7 +943,7 @@
       }
     },
     "position_decisions": {
-      "meaning": "Beschlüsse des Plenums laut DIP, eine Zeile je Beschluss einer Vorgangsposition, im Wortlaut von DIP. Umfasst alle Arten von Beschlüssen, auch Überweisungen, nicht nur namentliche Abstimmungen; wie die Fraktionen stimmten, nennt DIP nicht. Wie ein Vorgang ausging, sagt proceedings.status, nicht ein einzelner Beschluss: Auch ein angenommenes Gesetz hat oft Zeilen, die mit „Ablehnung“ beginnen, meist zu Änderungsanträgen. Derselbe Beschluss kann unter zwei Positionen stehen, meist unter der 2. und der 3. Beratung eines Gesetzes; wer Beschlüsse zählt, zählt solche Paare sonst doppelt. Fehlt zu einer Position ein Beschluss, so führte DIP keinen, als die Sitzung zuletzt abgerufen wurde; bei jungen Sitzungen trägt DIP Beschlüsse noch nach.",
+      "meaning": "Beschlüsse des Plenums laut DIP, eine Zeile je Beschluss einer Vorgangsposition, im Wortlaut von DIP. Umfasst alle Arten von Beschlüssen, auch Überweisungen, nicht nur namentliche Abstimmungen; wie die Fraktionen stimmten, nennt DIP nicht. Wie ein Vorgang ausging, sagt proceedings.status, nicht ein einzelner Beschluss: Auch ein verkündetes Gesetz kann Zeilen haben, die mit „Ablehnung“ beginnen, etwa zu Änderungsanträgen. Derselbe Beschluss kann unter zwei Positionen stehen, meist unter der 2. und der 3. Beratung eines Gesetzes; wer Beschlüsse zählt, zählt solche Paare sonst doppelt. Fehlt zu einer Position ein Beschluss, so führte DIP keinen, als die Sitzung zuletzt abgerufen wurde; bei jungen Sitzungen trägt DIP Beschlüsse noch nach.",
       "columns": {
         "proceeding_position_id": {
           "meaning": "Vorgangsposition, zu der DIP den Beschluss führt.",
@@ -1070,9 +1070,9 @@
           "license": "dip"
         },
         "wahlperiode": {
-          "meaning": "Wahlperiode, der DIP den Vorgang zuordnet; NULL, wenn der Vorgang nicht abgefragt ist (status_as_of NULL).",
+          "meaning": "Wahlperiode, der DIP den Vorgang zuordnet; NULL, wenn der Vorgang nicht abgefragt ist (status_as_of NULL) oder DIP keine nennt.",
           "unit": "Wahlperiode als Ganzzahl oder NULL.",
-          "source": "DIP-API-Feld wahlperiode des Vorgangs; Leerraum bereinigt, sonst unverändert.",
+          "source": "DIP-API-Feld wahlperiode des Vorgangs, unverändert.",
           "license": "dip"
         },
         "status": {
@@ -1094,7 +1094,7 @@
           "license": "dip"
         },
         "initiators_json": {
-          "meaning": "Wer den Vorgang eingebracht hat, laut DIP: Fraktionen, Bundesregierung, Bundesrat, Länder oder Ausschüsse. Leere Liste, wenn DIP niemanden nennt; NULL, wenn der Vorgang nicht abgefragt ist.",
+          "meaning": "Wer den Vorgang eingebracht hat, laut DIP: Fraktionen und Gruppen, Ausschüsse, die Bundesregierung oder ein Ministerium, einzelne Länder oder andere Stellen wie die Europäische Kommission. Den Bundesrat selbst nennt DIP hier nicht, nur Länder. Leere Liste, wenn DIP niemanden nennt; NULL, wenn der Vorgang nicht abgefragt ist.",
           "unit": "JSON-Text einer Liste von Namen in DIPs Schreibweise und Reihenfolge oder NULL.",
           "source": "DIP-API-Feld initiative des Vorgangs, unverändert.",
           "license": "dip"
@@ -1114,7 +1114,7 @@
       }
     },
     "proceeding_documents": {
-      "meaning": "Drucksachen eines Vorgangs, eine Zeile je Vorgang und Drucksache: die eigene Vorlage und jede weitere, etwa Beschlussempfehlungen, Änderungsanträge und bei Gesetzen Drucksachen des Bundesrates. Der Weg von einer Drucksachennummer zum Vorgang: Die eigene Vorlage eines Antrags ist die Drucksache mit documents.document_type „Antrag“, die eines Gesetzes „Gesetzentwurf“.",
+      "meaning": "Drucksachen eines Vorgangs, eine Zeile je Vorgang und Drucksache: die eigene Vorlage und weitere, etwa Beschlussempfehlungen, Änderungsanträge und bei Gesetzen Drucksachen des Bundesrates. Der Weg von einer Drucksachennummer zum Vorgang: Die eigene Vorlage eines Antrags ist die Drucksache mit documents.document_type „Antrag“, die eines Gesetzes „Gesetzentwurf“; ein Gesetzentwurf steht oft zweimal da, als Drucksache des Bundestages und des Bundesrates (documents.herausgeber). Drucksachen, die unter keinem Tagesordnungspunkt stehen, kommen aus Listen, die das Projekt nicht bei jedem Build neu abruft: Bei Vorgängen junger Sitzungen können sie ganz fehlen.",
       "columns": {
         "proceeding_id": {
           "meaning": "Vorgang, zu dem die Drucksache gehört.",
@@ -1131,7 +1131,7 @@
       }
     },
     "proceeding_promulgations": {
-      "meaning": "Verkündungen zu einem Vorgang laut DIP, eine Zeile je Eintrag: das Gesetz selbst und spätere Bekanntmachungen oder Berichtigungen dazu.",
+      "meaning": "Verkündungen zu einem Vorgang laut DIP, eine Zeile je Eintrag: das Gesetz selbst und spätere Bekanntmachungen oder Berichtigungen dazu. Einige Zeilen gehören nicht zu einem Gesetz, sondern meist zu einer Rechtsverordnung oder einer Geschäftsordnung (proceedings.proceeding_type).",
       "columns": {
         "proceeding_id": {
           "meaning": "Vorgang, zu dem die Verkündung gehört.",
@@ -1178,7 +1178,7 @@
       }
     },
     "proceeding_effective_dates": {
-      "meaning": "Tage des Inkrafttretens laut DIP, eine Zeile je Tag. Mehrere Zeilen heißen, dass Teile des Gesetzes an verschiedenen Tagen in Kraft treten.",
+      "meaning": "Tage des Inkrafttretens laut DIP, eine Zeile je Eintrag. Mehrere Zeilen heißen in der Regel, dass Teile des Gesetzes an verschiedenen Tagen in Kraft treten; vereinzelt nennt DIP denselben Tag zweimal.",
       "columns": {
         "proceeding_id": {
           "meaning": "Vorgang, zu dem das Inkrafttreten gehört.",

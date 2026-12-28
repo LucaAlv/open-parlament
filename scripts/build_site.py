@@ -171,9 +171,9 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "coverage_exclusions": "Sitzungen, die ganz ausgeschlossen sind, mit Grund.",
     "protocols": "Plenarprotokolle mit Dokumentnummer, Datum und offiziellen XML/PDF-Links.",
     "agenda_items": "Tagesordnungspunkte je Protokoll; ein unterbrochener und wieder aufgerufener hat eine Zeile je Abschnitt. Sie bilden die Themen-Grenze der aktuellen Pulse-Ansicht.",
-    "proceedings": "DIP-Vorgänge, die mit Tagesordnungspunkten oder namentlichen Abstimmungen verbunden werden, und jede Gesetzgebung, zu der DIP in einer erfassten Sitzung eine Position führt; abstract ist die DIP-Zusammenfassung als Klartext (HTML entfernt, Leerraum normalisiert); status ist der Beratungsstand laut DIP am Tag status_as_of, leer heißt unbekannt.",
-    "proceeding_promulgations": "Verkündungen eines Gesetzes laut DIP, mit Ausfertigung, Verkündung und Fundstelle; auch spätere Bekanntmachungen und Berichtigungen.",
-    "proceeding_documents": "Drucksachen eines Vorgangs, die eigene Vorlage und alle weiteren: der Weg von einer Drucksachennummer zum Vorgang.",
+    "proceedings": "DIP-Vorgänge, die mit Tagesordnungspunkten oder namentlichen Abstimmungen verbunden werden, auch ohne Tagesordnungspunkt jede Gesetzgebung, jeder Antrag und jeder Entschließungsantrag, zu denen DIP in einer erfassten Sitzung eine Position führt, und jeder andere Vorgang, zu dem DIP dort einen Beschluss oder eine Überweisung verzeichnet; abstract ist die DIP-Zusammenfassung als Klartext (HTML entfernt, Leerraum normalisiert); status ist der Beratungsstand laut DIP am Tag status_as_of, leer heißt unbekannt.",
+    "proceeding_promulgations": "Verkündungen eines Gesetzes, einer Rechtsverordnung oder einer Geschäftsordnung laut DIP, mit Ausfertigung, Verkündung und Fundstelle; auch spätere Bekanntmachungen und Berichtigungen.",
+    "proceeding_documents": "Drucksachen eines Vorgangs, die eigene Vorlage und weitere: der Weg von einer Drucksachennummer zum Vorgang. Bei jungen Sitzungen können sie fehlen.",
     "proceeding_effective_dates": "Tage, an denen ein Gesetz oder Teile davon laut DIP in Kraft treten.",
     "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API. Unter welchen Tagesordnungspunkten eine Position beraten wurde, steht in agenda_item_positions; zu Gesetzesvorhaben (proceeding_type Gesetzgebung) stehen hier auch Positionen ohne zugeordneten Tagesordnungspunkt, ebenso zu Anträgen und Entschließungsanträgen und überall, wo DIP einen Beschluss oder eine Überweisung verzeichnet.",
     "position_decisions": "Was der Bundestag laut DIP zu einer Vorgangsposition beschloss, im Wortlaut von DIP, mit Drucksachen und Seite; nicht nur namentliche Abstimmungen. Wer wie stimmte, nennt DIP nicht; wie ein Vorgang ausging, sagt proceedings.status.",
@@ -5271,8 +5271,8 @@ RECIPES: tuple[dict[str, Any], ...] = (
         ),
         "depends_on": None,
         "caveat": (
-            "Gezählt werden nur Vorgänge, die in einer erfassten Sitzung im Plenum vorkamen: Ein Antrag, der nie auf eine Tagesordnung kam, "
-            "fehlt, deshalb ist der Anteil unerledigter Anträge in Wirklichkeit höher. In der laufenden Wahlperiode ist vieles noch offen. "
+            "Gezählt werden nur Vorgänge, die in einer erfassten Sitzung im Plenum vorkamen: Ein Antrag, zu dem DIP dort nichts verzeichnet, "
+            "fehlt, und wie viele das sind, sagt dieser Datensatz nicht. In der laufenden Wahlperiode ist vieles noch offen. "
             "Wer einem Antrag zustimmte, steht nur bei namentlichen Abstimmungen fest (vote_proceedings, vote_fractions)."
         ),
         "method": (
@@ -9374,16 +9374,22 @@ def land_office_wahlperioden(person: Mapping[str, Any]) -> set[int]:
     return land - fraktion
 
 
+def fetch_roster(client: dip.ApiClient, wahlperioden: Iterable[int]) -> dict[int, list[dict[str, Any]]]:
+    """DIP's /person records of each legislative period, for ``ingest_mdb_roster``."""
+    return {wahlperiode: client.list_all("/person", {"f.wahlperiode": wahlperiode}) for wahlperiode in sorted(set(wahlperioden))}
+
+
 def ingest_mdb_roster(
     client: dip.ApiClient,
     store: Any,
     *,
     wahlperioden: Sequence[int],
     profile_resolver: Any | None = None,
+    persons: Mapping[int, list[dict[str, Any]]] | None = None,
 ) -> dict[str, int]:
-    """Fetch the MdBs of each legislative period in ``wahlperioden`` from DIP
-    /person and upsert one is_mdb=1 row per person, optionally enriched with
-    abgeordnetenwatch biographical data. It gives each MdB a biography and a
+    """Take the MdBs of each legislative period in ``wahlperioden`` from ``persons``
+    (``fetch_roster``; None fetches them here) and upsert one is_mdb=1 row per person,
+    optionally enriched with abgeordnetenwatch biographical data. It gives each MdB a biography and a
     page; who sits today is read from the roll calls (_current_members).
 
     A person listed in several periods is one row whose ``wahlperiode`` is the
@@ -9394,10 +9400,9 @@ def ingest_mdb_roster(
     if store is None:
         return stats
     members: dict[str, dict[str, Any]] = {}
-    for wahlperiode in sorted(set(wahlperioden)):
-        persons = client.list_all("/person", {"f.wahlperiode": wahlperiode})
-        stats["fetched"] += len(persons)
-        for person in persons:
+    for wahlperiode, records in (fetch_roster(client, wahlperioden) if persons is None else persons).items():
+        stats["fetched"] += len(records)
+        for person in records:
             compact = dip.compact_person(person)
             funktion = compact.get("funktion") or []
             if not derive.is_mdb_funktion(funktion):
@@ -13011,15 +13016,27 @@ def _build() -> int:
                 note=" (Dossiers wurden bereits geschrieben, puls.html nicht)",
             ):
                 return 2
+            roster_wahlperioden = roster_periods(args, protocols)
+            roster_persons: dict[int, list[dict[str, Any]]] = {}
+            if "mp-roster" in enrichments:
+                # Before the Vorgänge, whose first fill can end DIP's quota: without the
+                # roster nothing may be persisted, without a state the build goes on.
+                try:
+                    roster_persons = fetch_roster(client, roster_wahlperioden)
+                except dip.DipError as exc:
+                    print(
+                        f"ERROR [rebuild]: The Abgeordnetenkader could not be fetched: {exc}. The previous store is untouched and "
+                        "nothing was persisted. Fix: re-run once the API answers.",
+                        file=sys.stderr,
+                    )
+                    return 1
             refresh_vorgang_cache(client, entries, vorgang_cache, output_dir, stamp=stamp)
             if "mdb-stammdaten" in enrichments:
                 # Before the staged rebuild, which reads the cached file.
                 stammdaten.refresh(database_path, since_wahlperiode=V1_FIRST_WAHLPERIODE)
 
-            roster_wahlperioden = roster_periods(args, protocols)
-
             def ingest_roster(staged: sqlite3.Connection) -> None:
-                stats = ingest_mdb_roster(client, staged, wahlperioden=roster_wahlperioden, profile_resolver=profile_resolver)
+                stats = ingest_mdb_roster(client, staged, wahlperioden=roster_wahlperioden, profile_resolver=profile_resolver, persons=roster_persons)
                 print(
                     f"roster: {stats['mdb']} MdBs of {stats['fetched']} persons "
                     f"(WP {', '.join(str(n) for n in roster_wahlperioden)}), {stats['enriched']} enriched",
