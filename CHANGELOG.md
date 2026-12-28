@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.3.0] - 2026-12-28
+
+A data release can no longer go out with Drucksachen that lack their type and date because a preparation step was left out. A Drucksache that only a Protokoll names gets both from lists of the Bundestag's documentation system DIP, which are fetched beforehand. A new database built without these lists leaves about 6,200 Drucksachen without a type and a date, and until now the build only warned. No figure moves.
+
+### Added
+
+- **Every rebuild says how many Drucksachen still have no type,** per Wahlperiode, and for which of these Wahlperioden no DIP list is on disk. In the current database these are 46 of WP 21, 16 of WP 17 and two misread numbers of EU papers.
+
+### Changed
+
+- **The export of a release stops when DIP's lists are missing or incomplete** for a Wahlperiode whose sittings the database holds and whose Drucksachen lack a type. The message names the Wahlperiode and the commands that fix it. A local export still goes through.
+- **An online build judges the outcome of a vote again when the rule for it has changed.** Before, it did so only for the sittings it fetched or had to read again for another reason, and the others kept the result of the older rule until an offline rebuild. The next online build judges the votes of 314 sittings again, once.
+
+### Fixed
+
+- **A malformed answer from DIP about a Drucksache number no longer stops an update.** The number stays open, and the next update asks for it again.
+- **A type, date or title that DIP corrected at the turn of a month is no longer left empty.** While the unfinished lists of two months lie side by side, the older one now counts only up to the first day of the newer one.
+
 ## [0.50.0.0] - 2026-12-27
 
 The pages for members and for sittings have the new design, and a sitting can be found by its number or date. An agenda item that was interrupted and taken up again now counts once. Until now each part the Protokoll prints counted as an item of its own, so the 813 sittings had 8,395 agenda items; they have 8,335. The download says which sittings the Bundestag's documentation system DIP lists, and which one the dataset leaves out. No speech, contribution or vote is added or lost.
