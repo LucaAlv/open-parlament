@@ -18,11 +18,11 @@ Dieser Datensatz macht die Plenarprotokolle des Deutschen Bundestages auswertbar
 | Was wurde gesagt? | `speeches.text`; `speeches.id` ist `speech_overview.speech_id` |
 | Wie stimmte ein Mitglied, wie eine Fraktion? | `vote_member_overview`, eine Zeile je Person und namentlicher Abstimmung |
 | Wie ging eine Abstimmung aus? | `votes` |
-| Wie viele Reden und Stimmen hat eine Person? | `person_overview`, eine Zeile je Person |
+| Wie viele Reden und Stimmen hat eine Person? | `person_overview`, eine Zeile je Person, über alle Wahlperioden zusammen; für eine einzelne Wahlperiode in `speech_overview` und `vote_member_overview` zählen |
 | Zu welcher Drucksache wurde debattiert? | `documents`, über `agenda_item_documents` mit dem Tagesordnungspunkt verbunden |
 | Um welches Politikfeld ging es? | `agenda_item_politikfelder`, je Tagesordnungspunkt |
 | Zwischenfragen, Fragestunde, zu Protokoll gegebene Reden | `contributions` |
-| Wie viele Sitze hatte eine Fraktion an einem Tag? | `party_seats` |
+| Wie viele Sitze hatte eine Fraktion an einem Tag? | `party_seats`; `party_id` ist `parties.id`, eine Zeile ohne `valid_until` ist die letzte bekannte |
 
 Personen immer über `person_id` verbinden. Reden und Stimmen derselben Person tragen verschiedene `mp_id`; ein Join darüber bleibt leer und meldet keinen Fehler. `zusammenschluss` heißt die Fraktion oder Gruppe. Was jede Spalte bedeutet, steht in `DATA.md`.
 
@@ -74,6 +74,7 @@ ORDER BY COUNT(*) DESC, zusammenschluss;
 
 - **Namentliche Abstimmungen sind nicht alle Abstimmungen.** Über das meiste stimmt der Bundestag per Handzeichen oder durch Aufstehen ab, und wie die Fraktionen dabei stimmten, steht nicht im Datensatz. Wer hier oft gleich stimmt, tut es nicht zwingend auch sonst.
 - **Ein Ja ist nicht immer ein Ja zum Antrag.** Bei `inverted` = 1 wurde über die Empfehlung abgestimmt, den Antrag abzulehnen: Dann ist Ja eine Stimme gegen den Antrag. Ein leeres Feld heißt nur, dass das nicht festgestellt ist.
+- **Eine Abweichung ist nicht immer ein Bruch mit der Fraktion.** `abweichung` = 1 heißt nur: Ja oder Nein gegen die Mehrheit der eigenen Fraktion. Ob eine Fraktion ihren Mitgliedern die Stimme freigestellt hatte, steht nicht im Datensatz. Bei der Organspende (Abfrage 3) stimmte keine Fraktion geschlossen.
 - **Manche Sitzungen brechen ab.** Bei {{cut_sittings}} Sitzungen endet die Protokolldatei vor dem Ende der Sitzung, {{cut_sittings_21}} davon in der 21. Wahlperiode. DIP, das Informationssystem des Bundestages, nennt dort {{cut_reden}} Reden und {{cut_written}} zu Protokoll gegebene Reden, die hier fehlen. Betroffen sind die Sitzungen mit `protocols.xml_cut` = 1.
 - **Reden der Regierung zählen für keine Fraktion.** Wer als Ministerin oder Staatssekretär spricht, hat eine `sprechrolle` und kein `zusammenschluss`; die eigene Fraktion steht in `zugehoerigkeit`, wenn die Person ein Mandat hat.
 - **Das Politikfeld gehört zum Tagesordnungspunkt.** Es sagt, wozu gesprochen wurde, nicht was.

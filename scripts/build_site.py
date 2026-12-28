@@ -4368,7 +4368,7 @@ LICENSE_LAYER_SOURCES = {
 
 EXPORT_FORMAT = 47
 REPO_ROOT = Path(__file__).resolve().parents[1]
-EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes() + Path(start_guide.__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
 CODEBOOK_INPUT_FILES = {
     "dictionary": "scripts/data_dictionary.json",
@@ -6408,7 +6408,7 @@ def _guide_values(manifest: dict[str, Any], language: str) -> dict[str, Any]:
     unindexed = any(row["unindexed"] for row in cut)
 
     def after_the_cut(key: str, floor: bool) -> str | int:
-        count = sum(row[key] or 0 for row in cut)
+        count = sum(row[key] for row in cut)
         return f"{'mindestens' if language == 'de' else 'at least'} {start_guide.number(count, language)}" if floor else count
 
     sqlite_file = manifest["files"][0]
