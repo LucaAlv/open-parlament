@@ -235,12 +235,14 @@ class VotingRecipeTests(unittest.TestCase):
     def test_the_caveats_and_the_methods_give_the_same_roll_call_share(self) -> None:
         text = (build.REPO_ROOT / "docs/data-methods.md").read_text(encoding="utf-8")
         self.assertIn("Gemessen am 28.12.2026", text)
-        self.assertIn("DIP nennt dort 9.357 Beschlüsse", text)
-        self.assertIn("733 davon (7,8 %)", text)
+        self.assertIn("DIP nennt dort 9.315 Beschlüsse", text)
+        self.assertIn("733 davon (7,9 %)", text)
         for recipe_id in ("r8-gleiches-mehrheitsvotum", "r9-einheitliche-stimmen", "r10-mehrheitsvotum-und-ergebnis"):
             caveat = build.RECIPES_BY_ID[recipe_id]["caveat"]
-            self.assertIn("Von den 9.357 Beschlüssen", caveat)
-            self.assertIn("im Bestand vom 28.12.2026 nennt, fielen 733 namentlich (7,8 %)", caveat)
+            self.assertIn("Von den 9.315 Beschlüssen", caveat)
+            self.assertIn("im Bestand vom 28.12.2026 nennt, fielen 733 namentlich (7,9 %)", caveat)
+        for language, sample in (("de", "Sitzungen im Bestand vom {{roll_call_day}}"), ("en", "sittings stored on {{roll_call_day}}")):
+            self.assertIn(sample, (build.REPO_ROOT / f"docs/start-guide.{language}.md").read_text(encoding="utf-8"))
 
     # Value: protects=the caveat names the one Wahlperiode whose Fraktionen and Gruppen existed for different spans; the page shows WP
     #   21 only, where every pair has the same votes; fails_when=it says so of any Wahlperiode, so a reader takes a Fraktion of WP 21

@@ -1594,6 +1594,7 @@ class ExportDistributionDataTests(unittest.TestCase):
                 self.assertIn("wahlperiode", recipe["columns"])
                 self.assertTrue(all(isinstance(row["wahlperiode"], int) for row in recipe["rows"]), recipe["rows"])
         r2 = next(r for r in manifest["recipes"] if r["id"] == "r2-textanteil-fraktion")
+        self.assertIn("Textanteil (`textanteil_prozent`", (b.REPO_ROOT / "docs/data-methods.md").read_text(encoding="utf-8"))
         spd = {row["wahlperiode"]: row for row in r2["rows"] if row["fraktion"] == "SPD"}
         self.assertEqual((spd[18]["reden"], spd[18]["textanteil_prozent"]), (1, 100.0))
         self.assertEqual(spd[20]["reden"], 3)
@@ -1672,6 +1673,8 @@ class ExportDistributionDataTests(unittest.TestCase):
         stored = {row["fraktion"]: row["reden"] for recipe in manifest["recipes"] if recipe["id"] == "r2-textanteil-fraktion"
                   for row in recipe["rows"]}
         self.assertEqual(rows["20", "SPD"], (stored["SPD"], 1))
+        self.assertEqual({row["missing_percent"] for row in manifest["coverage"]["cut_protocols"]["by_zusammenschluss"]
+                          if row["zusammenschluss"] == "SPD"}, {round(100 / (stored["SPD"] + 1), 1)})
         # One Rede of the fixture has no speaker record, so r2 leaves it out; it is a Rede all the same.
         self.assertEqual((sum(row[0] for row in rows.values()), sum(stored.values())), (10, 9))
         total = 10 + 3
@@ -1700,6 +1703,12 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("laut DIP mindestens 10 in der 21. Wahlperiode", caveat(unindexed=1))
         self.assertIn("wie viele in der 21. Wahlperiode, hat DIP noch nicht erfasst", caveat(unindexed=2, reden=0))
         self.assertIsNone(b.recipe_caveat(recipe, None, {"by_wahlperiode": [], "by_sitting": [], "by_zusammenschluss": []}))
+        # DATA.md has the table per Fraktion for exact counts only, so no text promises it for the others.
+        for changes in ({}, {"unplaced_reden": 1}, {"unindexed": 2, "reden": 0}):
+            self.assertIn("steht für jede Wahlperiode, deren Zahl feststeht, in DATA.md", caveat(**changes))
+        self.assertEqual(b._codebook_cut_groups({"by_wahlperiode": [{**cell, "unplaced_reden": 1}], "by_zusammenschluss": group}), [])
+        for language, condition in (("de", "Wo die Zahl feststeht, zeigt `DATA.md`"), ("en", "Where the number is exact, `DATA.md` shows")):
+            self.assertIn(condition, (b.REPO_ROOT / f"docs/start-guide.{language}.md").read_text(encoding="utf-8"))
 
     # Value (code review of steps 7 to 10, findings 1 and 2): protects=a cut sitting DIP has not indexed exports as
     #   "offen", not as 0, and one whose count is a floor as "mindestens", in the manifest, DATA.md and the Daten line,
@@ -1718,6 +1727,7 @@ class ExportDistributionDataTests(unittest.TestCase):
                                                   "unplaced_reden": 0}])
         self.assertEqual({key: cut["by_sitting"][0][key] for key in ("reden", "zu_protokoll", "unplaced_reden")},
                          {"reden": None, "zu_protokoll": None, "unplaced_reden": None})
+        self.assertEqual({(row["reden_missing"], row["missing_percent"]) for row in cut["by_zusammenschluss"]}, {(None, None)})
         codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text(encoding="utf-8")
         self.assertIn("| 20 | 1 (1 von DIP noch nicht erfasst) | offen | offen |", codebook)
         self.assertIn("| R3 | offen | offen | 2026-10-13 | – |", codebook)
@@ -1743,6 +1753,10 @@ class ExportDistributionDataTests(unittest.TestCase):
                                                   "unplaced_reden": 2}])
         codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text(encoding="utf-8")
         self.assertIn("| 20 | 1 | mindestens 1 | 1 |", codebook)
+        # A floor is a number without a share.
+        self.assertEqual({(row["zusammenschluss"], row["reden_missing"]) for row in cut["by_zusammenschluss"] if row["reden_missing"]},
+                         {("Gruppe Die Linke", 1)})
+        self.assertEqual({row["missing_percent"] for row in cut["by_zusammenschluss"]}, {None})
         self.assertIn("| R3 | mindestens 1 | 1 | 2026-10-13 | – |", codebook)
         self.assertIn("(laut DIP mindestens 1 Rede und 1 zu Protokoll gegebene Rede nicht gedruckt;",
                       b.render_daten_datenstand(manifest))
@@ -2006,7 +2020,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 47)
+        self.assertEqual(manifest["export_format"], 49)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):

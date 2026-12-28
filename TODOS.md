@@ -1598,13 +1598,27 @@ The earlier entry here, "compare_store_values cannot find a tagged export's SQLi
 
 ### The roll-call share is a measurement of one day
 
-**What:** `ROLL_CALL_SHARE` in `scripts/build_site.py` (733 of 9,357 decisions, 2026-12-28) stands in the caveats of `r8` to `r10`, in both start guides and in `docs/data-methods.md` ("Wie groß die Auswahl ist"), because the export does not hold the decisions of show-of-hands votes. Once `position_decisions` is in the store (export format 46, branch `claude/dip-decisions-in-store`), compute the share at export by the rule the methods state, and drop the constant and its test.
+**What:** `ROLL_CALL_SHARE` in `scripts/build_site.py` (733 of 9,315 decisions, 2026-12-28) stands in the caveats of `r8` to `r10`, in both start guides and in `docs/data-methods.md` ("Wie groß die Auswahl ist"), because the export does not hold the decisions of show-of-hands votes. Once `position_decisions` is in the store (export format 46, branch `claude/dip-decisions-in-store`), compute the share at export by the rule the methods state, and drop the constant and its test.
 
-**Why:** Every other figure of the guides follows the data; this one goes stale with each new sitting, slowly (7.8 %; 6.0 to 10.4 % per Wahlperiode).
+**Why:** Every other figure of the guides follows the data; this one goes stale with each new sitting, slowly (7.9 %; 6.0 to 10.5 % per Wahlperiode).
 
 **Effort:** S
 **Priority:** P3
 **Depends on:** the pull request that adds `position_decisions`
+
+### Licence files do not name `regierungsfraktionen` (owner)
+
+**What:** Export format 49 adds the table `regierungsfraktionen`. `LICENSE-DATA.md` and `LICENSE-DATA.de.md` list the project's own tables twice (the `derived` row of the source table, and the list of tables `scripts/build_site.py` creates during export) and name it in neither. The wording is the owner's, so the branch leaves both files as they are. Prepared, for the `derived` row after `sitting_coverage (…)`:
+- English: "`regierungsfraktionen` (which Fraktionen governed in which period: a list kept by hand, with a Bundestag page as evidence for each period)"
+- German: „`regierungsfraktionen` (welche Fraktionen in welchem Zeitraum regierten: eine von Hand gepflegte Liste, mit einer Seite des Bundestages als Beleg je Zeitraum)“
+
+For the list of tables created during export, add the name after `sitting_coverage` in both files.
+
+**Why:** The dictionary gives every column of the table the layer `eigene-auswertung`, so its terms are in `DATA.md`; the licence file's own lists are incomplete until the owner adds it.
+
+**Effort:** XS
+**Priority:** P2, before the first data release
+**Depends on:** the owner
 
 ### C1 seat counts: deferred findings
 
