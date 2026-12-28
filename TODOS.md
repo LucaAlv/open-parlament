@@ -1588,8 +1588,9 @@ The earlier entry here, "compare_store_values cannot find a tagged export's SQLi
 2. `test_codebook_describes_all_real_columns_and_snapshot_coverage` packs about 40 assertions with negative string pins; `test_codebook_matches_stored_codes_and_period_units` and `test_authored_definitions_distinguish_sources_units_and_exact_quotations` grep German fragments. Derive the expectations from the store or the code where possible (/test-audit).
 3. Every row of the column tables in DATA.md repeats its licence text in full: about 55 of 428 KB on the export of 2026-12-28, and a reader who tested the download on 2026-12-28 named it as what slowed them down. A short name per layer with one legend would say the same; the legend is licence wording, so the owner sees it first.
 4. DATA.md cites files the download does not hold (`docs/source-errors.md`, `scripts/build_site.py`, "ADR 0001"); link them to the repository at the export's commit, or say once where they are.
+5. The start guides (`docs/start-guide.*.md`), from the landing review of 2026-12-28: they run to about 1,100 (German) and 1,300 (English) words, two to three printed pages where one was asked for, so cut before adding. The sentences around query 3 (vote 1050, its date, „keine Fraktion geschlossen“) are typed; they hold on the export of 2026-12-28, and nothing checks them on a later one. Query 2 orders by date and sitting only, so two agenda items of one sitting would come in no fixed order.
 
-**Why:** 1 and 2 are informational findings of the codebook /ship runs 4 and 5; 3 and 4 come from the test with a new reader.
+**Why:** 1 and 2 are informational findings of the codebook /ship runs 4 and 5; 3 to 5 come from the test with a new reader.
 
 **Effort:** S
 **Priority:** P3
