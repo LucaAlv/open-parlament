@@ -668,7 +668,8 @@ class ExportDistributionDataTests(unittest.TestCase):
 
     def test_recipe_csv_keeps_quotes_newlines_unicode_formula_text_and_nulls(self) -> None:
         text = '=1,"Grüße"\nzweite Zeile'
-        changed = ({**b.RECIPES[0], "sql": "SELECT " + "'" + text + "' AS display_name, NULL AS fraktion, '' AS mp_id;"},)
+        columns = tuple(column for column in b.RECIPES[0]["columns"] if column["name"] in ("display_name", "fraktion", "mp_id"))
+        changed = ({**b.RECIPES[0], "columns": columns, "sql": "SELECT " + "'" + text + "' AS display_name, NULL AS fraktion, '' AS mp_id;"},)
         manifest = self.export(recipes=changed)
         recipe = manifest["recipes"][0]
         with (self.exports_dir / manifest["generation"] / recipe["file"]).open(encoding="utf-8", newline="") as handle:
