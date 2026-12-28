@@ -11,7 +11,7 @@ Under [ADR 0003, amendment of 2026-12-14](adr/0003-licences-and-impressum.md#ame
 **Main release.** A directory `data-<YYYY.MM.DD>/`, built by `scripts/publish_release.py` from an export that carries a release tag. It holds the export's files, `datenstand.json`, `CHANGES.md`, `changes.json` and `SHA256SUMS` in one folder, as GitHub serves them, so `shasum -a 256 -c SHA256SUMS` works on the downloaded files, and `--publish` creates one GitHub release for it.
 - It is published only if every check of the release script passes. One of them asks DIP, at that moment, which sittings it lists: a release waits until every sitting from Wahlperiode 18 on with XML is in the export or on its exclusion record. Another reads the receipt of the store gate (below).
 - Every main release is kept, with its date and checksums.
-- Until "Scheduled data-release workflow" (TODOS.md) is built, each main release is cut by hand. After that, one is cut for each completed Sitzungswoche.
+- The first main release is cut by hand (below). From the second on, `scripts/release_job.py` cuts one for each completed Sitzungswoche (README, "Cut the next data release automatically"). It is off until someone turns it on, and a release that moves a published figure always waits for a person.
 
 **Stable release.** A main release the owner has reviewed with `docs/release-review.md`, about every three months.
 - It is a marker on that main release, not a second database: the annotated tag `stable-<version>` on the commit of `data-<version>`, and the record `docs/release-reviews/<version>.md` with the verdict "stable".

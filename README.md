@@ -230,6 +230,26 @@ python3 scripts/update_store.py schedule
 
 `--at 05:30` picks another time, and `unschedule` removes the job. The job runs the code of `origin/main` from its own checkout in `.context/store-update/code`, so edits and branches in your working checkout never reach the store. It reads only `DIP_API_KEY` from `.env.local`. Its log is `.context/store-update/job.log`, and the log of each step is in `.context/store-update/logs/`. A failed update sends a notification and writes the reason to `.context/store-update/failure.md`. If DIP cannot be reached for the daily check, the notification comes only after three days without a successful check. If DIP fails later, during the fetch, it comes at once, and the next run goes on where that one stopped: it asks only for the sittings that are not finished yet, and only for the count of a person list it already fetched that day.
 
+### Cut the next data release automatically
+
+From the second data release on, `scripts/release_job.py` cuts a main release when the week of the store's newest sitting is over and the store holds something the newest release does not. It clones the store, takes the store gate receipt of the update that made it (or runs the gate again when the code has changed since), exports the clone, compares the export with the published one, drafts the changes file and makes the dry run of `publish_release.py`.
+
+```bash
+python3 scripts/release_job.py run              # prepares the release and publishes nothing
+```
+
+`.context/release-job/report.md` then holds the one command that publishes it. With `--publish` the job runs that command itself, and a published release cannot be taken back.
+
+**It holds the release and sends a notification** when a value of a sitting that is already published has moved, when the dry run prints a line `--publish would refuse`, or when a step fails. A moved value needs a correction entry in a person's words: write the changes file (`docs/data-changelog.md`) and run it again with `--changes <file>`. The notification comes once for each state of the store and the code.
+
+**The weekly job (macOS)** is off until you set it up. It runs every Monday at 07:00, after the daily update, with the code of `origin/main`. Without `--publish` it only prepares:
+
+```bash
+python3 scripts/release_job.py schedule --publish
+```
+
+`unschedule` removes it. The daily update (above) has to be set up first, because the weekly job runs from its checkout. After a release went out, build and deploy the site by hand with the command in the job's log.
+
 ### Backfill incomplete sittings
 
 Every build that ran the facts engine prints what is incomplete, for example:
