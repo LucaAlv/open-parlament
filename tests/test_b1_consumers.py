@@ -11,7 +11,6 @@ import build_site as build
 import derive
 import facts
 import persist_store as pulse_store
-from render.pages import dossier as dossier_page
 from render.pages import puls as puls_page
 from _support import FIXTURES
 
@@ -124,19 +123,14 @@ class SittingVoteConsumerTests(unittest.TestCase):
         histories = [entry for mp in mps for entry in mp.get("votes", [])]
         self.assertTrue(any(str(entry.get("vote_id")) == str(vote["id"]) for entry in histories))
 
-    def test_weekly_sitting_count_includes_sitting_level_vote(self):
+    def test_the_votes_card_links_a_sitting_level_vote(self):
         vote = {"id": 9001, "date": "2026-04-24", "title": "TOP fehlt"}
-        stats = build.pulse_html.week_stats(
-            (2026, 17),
-            [{"report": {"protocol": {"datum": "2026-04-24", "dokumentnummer": "21/1"},
-                         "agenda_items": [], "sitting_votes": [vote]},
-              "protocol": {"dokumentnummer": "21/1", "datum": "2026-04-24"},
-              "page_path": "protocols/plenarprotokoll-21-1.html"}],
-        )
-        self.assertEqual(stats["vote_count"], 1)
-        self.assertEqual(stats["vote_sittings"][0][2:], (None, 1))
-        card = puls_page.render_votes_card(stats, "protocols/latest.html")
-        self.assertIn("#sitting-votes", card)
+        _, counts = _site_store_fixture.vote_counts([{"report": {
+            "protocol": {"datum": "2026-04-24", "dokumentnummer": "21/1"}, "agenda_items": [], "sitting_votes": [vote]}}])
+        [count] = counts.values()
+        self.assertEqual((len(count.vote_ids), count.top_count, count.first_index), (1, 0, None))
+        card = puls_page.render_votes_card([("21/1", "protocols/plenarprotokoll-21-1.html", count)], "protocols/latest.html")
+        self.assertIn("plenarprotokoll-21-1.html#sitting-votes", card)
 
     def test_dossier_renders_sitting_votes_section(self):
         report = json.loads((FIXTURES / "report.json").read_text(encoding="utf-8"))
@@ -146,7 +140,7 @@ class SittingVoteConsumerTests(unittest.TestCase):
             item["votes"] = []
         votes[0]["document_numbers"] = []  # no number under any TOP: a sitting vote by vote_links
         report["sitting_votes"] = votes[:1]
-        html = dossier_page.page(report)
+        html = _site_store_fixture.dossier(report)
         self.assertIn('id="sitting-votes"', html)
         self.assertIn("TOP nicht zugeordnet", html)
 

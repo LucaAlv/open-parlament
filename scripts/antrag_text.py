@@ -500,6 +500,11 @@ def _number_record(records: Any) -> Mapping[str, Any] | None:
     return max(usable, key=lambda r: (str(r.get("datum") or ""), str(r.get("id"))))
 
 
+def cached_drucksache(vorgang_cache: Mapping[str, Any], number: str) -> Mapping[str, Any] | None:
+    """What DIP's own record of the Bundestag Drucksache ``number`` says, if cached."""
+    return _number_record((_drucksachen(vorgang_cache).get("nummern") or {}).get(number))
+
+
 def vote_passages(
     vote: Mapping[str, Any],
     context: politikfelder.VoteContext,

@@ -261,7 +261,7 @@ class CollectTests(unittest.TestCase):
 
     # Value: protects=on a date tie the procedurally latest step is the bill's latest step whatever the insertion order: the sitting's Beratung over a Drucksache filed that day, the final Beratung over a same-day vote or Entschließungsantrag, a Gesetzesbeschluss over the 2. Beratung, and an unlisted Vorgangsposition over a same-day Drucksache; fails_when=the tie-break falls back to insertion order (documents first), so a Gesetzentwurf or Entschließungsantrag dated on the sitting day is shown as the latest step; why_new=the existing tie test dates its draft before the sitting, so the TODO's case was never exercised; seam=none; no_claim=the real DIP vocabulary beyond these kinds (measured on the cache separately)
     def test_same_day_ties_rank_by_procedural_step(self) -> None:
-        vote = {"id": "v1", "date": "2026-01-15", "title": "Gesetz zur Sache", "protocol_number": "21/5"}
+        vote = {"id": "v1", "date": "2026-01-15", "title": "Gesetz zur Sache", "protocol_number": "21/5", "application_result": None}
         voted = LinkedVotes({"v1": vote}, {"100": ["v1"]}, {})
 
         def latest(vorgangsposition: str, doc_type: str, votes: LinkedVotes = LinkedVotes()) -> str:
@@ -440,7 +440,7 @@ class NeighbourItemTests(unittest.TestCase):
         sitting["report"]["agenda_items"] = [item(2, "06", 14131, 14152, ep06, beside), item(3, "07", 14153, 14172, ep06, ep07, beside)]
         sitting["report"]["api_records"] = {"vorgangspositionen": [raw06, raw07, raw_beside]}
         sitting["report"]["protocol"]["id"] = "5900"
-        votes = LinkedVotes({"1": {"id": "1", "date": "2026-11-26", "title": "Einzelplan 07", "protocol_number": "21/112"}}, {}, {("5900", 3): ["1"]})
+        votes = LinkedVotes({"1": {"id": "1", "date": "2026-11-26", "title": "Einzelplan 07", "protocol_number": "21/112", "application_result": None}}, {}, {("5900", 3): ["1"]})
         bills = {bill["vorgang_id"]: bill for bill in build.collect_bill_pages([sitting], votes=votes)}
 
         verlauf = Page(build.render_bill_detail(bills["338317"])).select('section[id="verlauf"]')[0]
@@ -521,7 +521,7 @@ class VoteListTests(unittest.TestCase):
             {"id": f"pos-{vorgang_id}", "vorgang_id": vorgang_id, "vorgangstyp": kind, "titel": f"{kind} zum Zweiten Gesetz zur Sache",
              "mitberaten": [{"id": law["vorgang_id"], "vorgangstyp": law["vorgangstyp"], "titel": law["titel"]} for law in laws]}
             for vorgang_id, kind in (("9101", derive.ENTSCHLIESSUNGSANTRAG), ("9102", derive.ENTSCHLIESSUNGSANTRAG), ("9103", "Antrag"))]}
-        stored = {vote_id: {"id": vote_id, "date": "2023-05-10", "title": title, "protocol_number": "20/500"}
+        stored = {vote_id: {"id": vote_id, "date": "2023-05-10", "title": title, "protocol_number": "20/500", "application_result": None}
                   for vote_id, title in (("801", "Zur Sache (Entschließungsantrag A)"), ("802", "Zur Sache (Entschließungsantrag B)"), ("803", "Gesetz der Opposition"), ("804", "Zur Sache (Antrag)"))}
         votes = LinkedVotes(stored, {"9101": ["801"], "9102": ["802"], "9103": ["804"], "9002": ["803"]}, {("5900", 1): ["801", "803"], ("5900", 2): ["802"]})
         bills = {bill["vorgang_id"]: bill for bill in build.collect_bill_pages([sitting], votes=votes)}
@@ -1050,7 +1050,7 @@ class PageTests(unittest.TestCase):
                 {"protocol_number": "21/6", "protocol_date": "2026-06-06", "top_id": "Tagesordnungspunkt"},
             ],
             latest_step="Erste Beratung", latest_date="2026-06-01",
-            votes=[{"title": "Abstimmung A", "date": "2026-06-01", "href": "../protocols/plenarprotokoll-21-1.html#vote-100"}],
+            votes=[{"title": "Abstimmung A", "application_result": None, "date": "2026-06-01", "href": "../protocols/plenarprotokoll-21-1.html#vote-100"}],
         )
         markup = build.render_bill_detail(bill, {})
         page = Page(markup)
@@ -1150,7 +1150,7 @@ class PageTests(unittest.TestCase):
         partial = browser_fixture_bills()[0]
         partial.update(
             protocol_refs=[{"protocol_number": None, "protocol_date": None, "top_id": None}],
-            votes=[{"title": None, "date": None}],
+            votes=[{"title": None, "date": None, "application_result": None}],
         )
         body = build.render_bill_detail(partial, {}).split("</style>")[1]
         self.assertIn("<strong>BT-PlPr. ohne Nummer</strong>", body)

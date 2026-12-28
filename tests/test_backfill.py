@@ -17,6 +17,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from collections import defaultdict
 from datetime import date, datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -917,6 +918,7 @@ class BackfillSelectionTests(unittest.TestCase):
                     mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
                     mock.patch.object(build, "render_site", return_value=output_dir / "index.html"),
                     mock.patch.object(build, "collect_abgeordnete", return_value=([], {})),
+                    mock.patch.object(build, "stored_dossiers", return_value=defaultdict(build.dossier_page.Stored)),
                     mock.patch.object(build.facts, "open_readonly"),
                     mock.patch.object(build.pulse_store, "require_current_schema"),
                     mock.patch.object(build.pulse_store, "require_build_store"),
@@ -1018,6 +1020,7 @@ class BackfillSelectionTests(unittest.TestCase):
             mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None), side_effect=pipeline_effect),
             mock.patch.object(build, "render_site", side_effect=render),
             mock.patch.object(build, "collect_abgeordnete", return_value=([], {})),
+            mock.patch.object(build, "stored_dossiers", return_value=defaultdict(build.dossier_page.Stored)),  # the store is mocked out
             mock.patch.object(build.facts, "open_readonly"),
             mock.patch.object(build.pulse_store, "require_current_schema"),
             mock.patch.object(build.pulse_store, "require_build_store"),

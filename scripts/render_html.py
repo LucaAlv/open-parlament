@@ -1278,12 +1278,6 @@ def week_stats(week: tuple[int, int], entries: list[dict[str, Any]]) -> dict[str
     top_count = 0
     speech_count = 0
     total_chars = 0
-    # Roll-call votes are matched to agenda items by page overlap and can attach
-    # to two TOPs of one sitting (29 of 246 attachments in the 2026-09 cache), so
-    # votes are counted by id, never by attachment.
-    vote_ids: set[str] = set()
-    vote_top_count = 0
-    vote_sittings: list[tuple[str, Any, int, int]] = []
     truncated_items = 0
     speakers_incomplete = 0
     sittings: list[dict[str, Any]] = []
@@ -1301,9 +1295,6 @@ def week_stats(week: tuple[int, int], entries: list[dict[str, Any]]) -> dict[str
         sitting_chars = 0
         sitting_chars_complete = True
         sitting_speakers_complete = True
-        sitting_vote_ids: set[str] = set()
-        # The link goes to the part that has the vote.
-        first_vote_index = next((source_index(item.get("index")) for item in items if derive.item_votes(item)), None)
         for item in items:
             stats = item_stats(item, protocol)
             speech_count += stats["speech_count"]
@@ -1325,8 +1316,6 @@ def week_stats(week: tuple[int, int], entries: list[dict[str, Any]]) -> dict[str
                 speakers_incomplete += 1
                 sitting_speakers_complete = False
         for item in joined_items:
-            if derive.item_votes(item):
-                vote_top_count += 1
             item_types: set[str] = set()
             for position in ((item.get("api") or {}).get("positions") or []):
                 if position.get("vorgangstyp"):
@@ -1336,13 +1325,6 @@ def week_stats(week: tuple[int, int], entries: list[dict[str, Any]]) -> dict[str
                         item_types.add(kind)
                 if position.get("vorgang_id"):
                     vorgang_ids.add(str(position["vorgang_id"]))
-        for _, vote in derive.iter_report_votes(report):
-            sitting_vote_ids.add(vote_key(vote))
-        if sitting_vote_ids:
-            page_path = entry.get("page_path")
-            label = document or (Path(page_path).stem if page_path else "")
-            vote_sittings.append((label, page_path, first_vote_index, len(sitting_vote_ids)))
-        vote_ids.update(sitting_vote_ids)
         sittings.append({
             "datum": protocol.get("datum"),
             "speech_count": sitting_speeches,
@@ -1366,9 +1348,6 @@ def week_stats(week: tuple[int, int], entries: list[dict[str, Any]]) -> dict[str
         "party_counts": party_counts,
         "vorgangstyp_counts": vorgangstyp_counts,
         "vorgang_ids": vorgang_ids,
-        "vote_count": len(vote_ids),
-        "vote_top_count": vote_top_count,
-        "vote_sittings": vote_sittings,
         "sittings": sittings,
     }
 

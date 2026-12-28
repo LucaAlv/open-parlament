@@ -165,7 +165,7 @@ class FetchReportTests(unittest.TestCase):
 
 class DossierStateTests(unittest.TestCase):
     def page(self, **states) -> str:
-        return dossier_page.page(report("21/1", "1"), acquisition=states)
+        return dossier_page.page(report("21/1", "1"), stored=dossier_page.Stored(states))
 
     # Value: protects=a Dossier never says "keine Abstimmung" of votes nobody fetched; fails_when=the page reads the report, or an unknown state falls through to the copy of a complete one;
     #   why_new=an absent state read as complete; seam=dossier.page
@@ -189,8 +189,11 @@ class DossierStateTests(unittest.TestCase):
             with self.subTest(gap), tempfile.TemporaryDirectory() as tmp:
                 for directory in ("data", "protocols"):
                     (Path(tmp) / directory).mkdir()
-                acquired = {"votes": site_store.Acquired("complete", gap, None, STAMP)}
-                page = build.write_report_files(report("21/1", "1"), Path(tmp), acquired=acquired)["page_path"].read_text(encoding="utf-8")
+                with contextlib.closing(pulse_store.connect(Path(tmp) / "store.sqlite")) as conn:
+                    pulse_store.persist_report(conn, report("21/1", "1"))
+                    conn.execute("UPDATE protocol_acquisition SET state = 'complete', gap = ? WHERE component = 'votes'", (gap,))
+                    [stored] = build.stored_dossiers(conn).values()
+                page = build.write_report_files(report("21/1", "1"), Path(tmp), stored=stored)["page_path"].read_text(encoding="utf-8")
                 self.assertIn("Abstimmungsdaten sind unvollständig.", page)
                 self.assertNotIn("keine namentliche Abstimmung verzeichnet", page)
 

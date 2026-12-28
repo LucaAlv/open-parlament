@@ -1587,16 +1587,16 @@ def write_report_files(
     include_dev_view: bool = False,
     database_page_href: str | None = None,
     vorgang_cache: dict[str, Any] | None = None,
-    acquired: Mapping[str, site_store.Acquired] | None = None,
+    stored: dossier_page.Stored = dossier_page.Stored(),
 ) -> dict[str, Any]:
-    """Cache the report and write its Dossier. ``acquired`` is the sitting's part
-    of ``site_store.acquisitions``."""
+    """Cache the report and write its Dossier. ``stored`` is the sitting's part
+    of ``stored_dossiers``."""
     features = publication_selection()
     rendered = dossier_page.page(
         report, features=features, mp_lookup=mp_lookup,
         include_dev_view=include_dev_view, database_page_href=database_page_href,
         vorgang_cache=vorgang_cache,
-        acquisition={component: row.shown_state for component, row in (acquired or {}).items()},
+        stored=stored,
     )
     entry = write_report(report, output_dir)
     dip.write_text_atomic(entry["page_path"], rendered)
@@ -1864,7 +1864,7 @@ def rebuild_cached_detail_pages(
     include_dev_view: bool = False,
     database_page_href: str | None = None,
     vorgang_cache: dict[str, Any] | None = None,
-    acquisitions: Mapping[str, Mapping[str, site_store.Acquired]] | None = None,
+    stored: Mapping[str, dossier_page.Stored] | None = None,
 ) -> list[dict[str, Any]]:
     """Regenerate dossier HTML from cached JSON reports without API calls.
 
@@ -1884,7 +1884,7 @@ def rebuild_cached_detail_pages(
                 include_dev_view=include_dev_view,
                 database_page_href=database_page_href,
                 vorgang_cache=vorgang_cache,
-                acquired=(acquisitions or {}).get(stored_protocol_id(entry["report"])),
+                stored=(stored or {}).get(stored_protocol_id(entry["report"]), dossier_page.Stored()),
             )
         )
     return entries
@@ -2519,6 +2519,8 @@ def _rebuild_database_from_entries(
         # After every report and the roster: an entry's person never depends on sitting order (E16).
         pulse_store.resolve_unprinted_people(store)
         pulse_store.fill_missing_metadata(store, vorgang_cache, dip_bulk_dir, known_documents)
+        pulse_store.settle_listed_names(store)
+        pulse_store.settle_quoted_documents(store, vorgang_cache)
         store.commit()
         if facts_snapshot is not None:
             facts.write_snapshot(store, facts_snapshot)
@@ -4388,7 +4390,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 51
+EXPORT_FORMAT = 52
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -10794,7 +10796,12 @@ class SittingRows:
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN
     #: Component -> how completely each Sitzung is fetched.
     acquired: Mapping[str, Sequence[site_store.Acquired]] = field(default_factory=dict)
-    vote_count: int = 0
+    #: Protocol id -> its roll-call votes, counted.
+    vote_counts: Mapping[str, votes_feature.SittingVoteCount] = field(default_factory=dict)
+
+    @property
+    def vote_count(self) -> int:
+        return sum(len(votes.vote_ids) for votes in self.vote_counts.values())
 
     @property
     def newest(self) -> render_shell.Sitting | None:
@@ -10812,7 +10819,18 @@ def read_sitting_rows(database_path: Path, today: date) -> SittingRows:
         return SittingRows(
             sittings, None if catalog is None else site_store.listed_sittings(conn), tuple(site_store.coverage_exclusions(conn)),
             build_sitting_coverage(sittings, catalog, today), site_store.by_component(site_store.acquisitions(conn)),
-            conn.execute("SELECT COUNT(*) FROM votes").fetchone()[0])
+            votes_feature.sitting_vote_counts(conn))
+
+
+def stored_dossiers(conn: sqlite3.Connection) -> dict[str, dossier_page.Stored]:
+    """Protocol id -> what the store holds for its Dossier, for every stored sitting."""
+    votes, acquisitions = votes_feature.stored_sitting_votes(conn), site_store.acquisitions(conn)
+    return {
+        protocol_id: dossier_page.Stored(
+            {component: row.shown_state for component, row in acquisitions.get(protocol_id, {}).items()},
+            votes.get(protocol_id, votes_feature.SittingVotes()))
+        for (protocol_id,) in conn.execute("SELECT id FROM protocols")
+    }
 
 
 def read_acquisitions(database_path: Path) -> dict[str, dict[str, site_store.Acquired]]:
@@ -10991,6 +11009,7 @@ def render_site(
             vorgang_cache=vorgang_cache,
             sitzungskalender_cache=sitzungskalender.load_cache(output_dir),
             coverage=rows.coverage,
+            vote_counts=rows.vote_counts,
         ),
         encoding="utf-8",
     )
@@ -12642,7 +12661,7 @@ def _build() -> int:
             if coverage_gap:
                 print(f"error: {coverage_gap} {CONCURRENT_UPDATE_NOTE}", file=sys.stderr)
                 return 1
-            acquisitions = site_store.acquisitions(store)
+            stored = stored_dossiers(store)
             if "mp-pages" in features:
                 component_context = {
                     "selection": features,
@@ -12672,7 +12691,7 @@ def _build() -> int:
                 include_dev_view=args.include_dev_view,
                 database_page_href=dossier_database_page_href(args, database_path),
                 vorgang_cache=vorgang_cache,
-                acquisitions=acquisitions,
+                stored=stored,
             )
         log_politikfelder_summary(database_path, vorgang_cache)
         log_seat_crosscheck(database_path)
@@ -13005,7 +13024,7 @@ def _build() -> int:
                     if coverage_gap:
                         print(f"error: {coverage_gap}", file=sys.stderr)
                         return 1
-                    acquisitions = site_store.acquisitions(store)
+                    stored = stored_dossiers(store)
                     if "mp-pages" in features:
                         abg_mps, mp_lookup = collect_abgeordnete(store)
                 finally:
@@ -13020,7 +13039,7 @@ def _build() -> int:
                         include_dev_view=args.include_dev_view,
                         database_page_href=database_page_href,
                         vorgang_cache=vorgang_cache,
-                        acquired=acquisitions.get(stored_protocol_id(entry["report"])),
+                        stored=stored[stored_protocol_id(entry["report"])],
                     )
                     for entry in entries
                 ]

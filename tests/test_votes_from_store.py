@@ -1,0 +1,184 @@
+"""The vote panels of a Dossier and the votes card of Puls, read from the store
+(A4 slice 4): what the source prints about a vote reaches the page through the
+tables, not through the cached report."""
+from __future__ import annotations
+
+import contextlib
+import copy
+import tempfile
+import unittest
+from pathlib import Path
+
+import _site_store_fixture as store_fixture
+import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
+import facts
+import persist_store
+import politikfelder
+import render_dossier
+from _votes_fixture import fractions_of
+from features import votes as votes_feature
+from render.pages import dossier as dossier_page
+
+
+def pdf(number: str) -> str:
+    term, count = number.split("/")
+    return f"https://dserver.bundestag.de/btd/{term}/{int(count) // 100:03d}/{term}{int(count):05d}.pdf"
+
+
+def member(name: str, faction: str, vote: str, number: int) -> dict:
+    return {"name": name, "faction": faction, "vote": vote,
+            "profile_url": f"https://www.bundestag.de/abgeordnete/biografien/X/person-{number}"}
+
+
+def roll_call(identifier: str, *numbers: str, **fields) -> dict:
+    members = fields.pop("members", [member("Adam, Ada", "SPD", "yes", 1), member("Berg, Bo", "SPD", "yes", 2),
+                                     member("Cramer, Cy", "SPD", "no", 3), member("Dorn, Di", "AfD", "no", 4)])
+    counts = {key: sum(one["vote"] == key for one in members) for key in ("yes", "no", "abstain", "absent")}
+    return {"id": identifier, "date": "2026-06-10", "title": f"Abstimmung {identifier}", "total": counts,
+            "detail_url": f"https://www.bundestag.de/parlament/plenum/abstimmung/abstimmung?id={identifier}",
+            "document_numbers": list(numbers), "members": members, "fractions": fractions_of(members),
+            "result_raw": "accepted", "result_source": "derived", **fields}
+
+
+def top(index: int, *votes: dict, numbers: tuple[str, ...] = (), **fields) -> dict:
+    documents = [{"dokumentnummer": number, "url": pdf(number), "drucksachetyp": "Antrag", "titel": f"Titel {number}",
+                  "herausgeber": "BT", "urheber": ["Fraktion der SPD"]} for number in numbers]
+    return {"index": index, "top_id": f"Tagesordnungspunkt {index}", "heading": f"Gegenstand {index}", "xml_speakers": [],
+            "votes": list(votes), "api": {"linked_drucksachen": documents}, "xml_drucksachen": [], **fields}
+
+
+def sitting(*items: dict, number: str = "21/82", listed: tuple[str, ...] = (), **fields) -> dict:
+    return {"protocol": {"id": f"p-{number}", "dokumentnummer": number, "datum": "2026-06-10", "titel": number},
+            "agenda_items": list(items), "api_records": {"roll_call_vote_candidates": [{"id": one} for one in listed]}, **fields}
+
+
+@contextlib.contextmanager
+def stored(*reports: dict, vorgang_cache: dict | None = None):
+    with tempfile.TemporaryDirectory() as tmp:
+        entries = store_fixture.persistable([{"report": report} for report in reports])
+        path = store_fixture.build_site_store(Path(tmp) / "site", entries, vorgang_cache=vorgang_cache)
+        conn = facts.open_readonly(path)
+        try:
+            yield conn
+        finally:
+            conn.close()
+
+
+class VotePanelFromStoreTests(unittest.TestCase):
+    def page(self, report: dict, *others: dict, vorgang_cache: dict | None = None) -> str:
+        """The Dossier of ``report``, whose own votes are emptied so only the store can show them."""
+        with stored(report, *others, vorgang_cache=vorgang_cache) as conn:
+            votes = votes_feature.stored_sitting_votes(conn).get(report["protocol"]["id"])
+        bare = copy.deepcopy(report)
+        for item in bare["agenda_items"]:
+            item.pop("votes")
+        bare.pop("sitting_votes", None)
+        return dossier_page.page(bare, stored=dossier_page.Stored({"votes": "complete"}, votes))
+
+    # Value: protects=the wording the roll-call page prints over a vote names its subject on the panel; fails_when=the heading is not stored, so a split ballot reads like the whole Vorlage; why_new=vote_heading was not in the store; seam=stored_sitting_votes over a rebuilt store
+    def test_the_printed_heading_names_the_subject(self) -> None:
+        vote = roll_call("7", "21/1", description="Gesetz", vote_heading="Abstimmung über Artikel 3")
+        self.assertIn("„Gesetz · Abstimmung über Artikel 3“", self.page(sitting(top(1, vote, numbers=("21/1",)))))
+
+    # Value: protects=a voter reads as the roll call prints them; fails_when=the panel shows the person record's name, which another vote settled ("Ahmetovic", a Dr. earned later); why_new=the store kept only the person's name; seam=stored_sitting_votes over a rebuilt store
+    def test_a_voter_keeps_the_printed_name(self) -> None:
+        def ballot(identifier: str, name: str) -> dict:
+            return roll_call(identifier, "21/1", members=[member(name, "SPD", "yes", 9), member("Berg, Bo", "SPD", "yes", 2)])
+        first = sitting(top(1, ballot("7", "Bury, Yannick"), numbers=("21/1",)))
+        second = sitting(top(1, ballot("8", "Bury, Dr. Yannick"), numbers=("21/1",)), number="21/83")
+        with stored(first, second) as conn:
+            names = {vote_id: listed for vote_id, listed in conn.execute(
+                "SELECT vote_id, listed_name FROM vote_members JOIN mps ON mps.id = mp_id WHERE display_name LIKE 'Bury%'")}
+        self.assertEqual(sorted(names.values(), key=str), sorted([None, names["7"] or names["8"]], key=str))
+        self.assertIn("<strong>Bury, Yannick</strong>", self.page(first, second).replace(
+            '<a href="https://www.bundestag.de/abgeordnete/biografien/X/person-9">Bury, Yannick</a>', "Bury, Yannick"))
+        self.assertIn("Bury, Dr. Yannick</", self.page(second, first))
+
+    # Value: protects=the panels of a TOP stand in the order of the bundestag.de list; fails_when=they follow the vote ids, as 18 of the 105 lists with several votes do not; why_new=the order was only in the report; seam=stored_sitting_votes over a rebuilt store
+    def test_votes_keep_the_order_of_the_list(self) -> None:
+        listed = ("353", "352", "354")
+        report = sitting(top(1, *(roll_call(one, "21/1") for one in listed), numbers=("21/1",)), listed=listed)
+        text = self.page(report)
+        places = [text.index(f'id="vote-{one}"') for one in listed]
+        self.assertEqual(places, sorted(places))
+
+    # Value: protects=a Stimme the MdB-Stammdaten move is counted once and the panel names the printed group; fails_when=the stored counts, already moved, are moved again; why_new=the store holds the counts after the move, the report before; seam=stored_sitting_votes after persist_report
+    def test_a_refiled_vote_is_moved_once(self) -> None:
+        vote = roll_call("7", "21/1", members=[member("Dorn, Di", "AfD", "no", 4),
+                                               {**member("Kamann, Uwe", "fraktionslos", "no", 5), "refiled_to": "AfD"}])
+        report = store_fixture.persistable([{"report": sitting(top(1, vote, numbers=("21/1",)))}])[0]["report"]
+        with tempfile.TemporaryDirectory() as tmp, contextlib.closing(persist_store.connect(Path(tmp) / "store.sqlite")) as conn:
+            persist_store.persist_report(conn, report)
+            votes = votes_feature.stored_sitting_votes(conn)["p-21/82"]
+        text = dossier_page.page(report, stored=dossier_page.Stored({"votes": "complete"}, votes))
+        self.assertIn("Kamann, Uwe bei AfD (dort fraktionslos)", text)
+        self.assertEqual(votes.report["agenda_items"][0]["votes"][0]["fractions"],
+                         [{"name": "AfD", "counts": {"yes": 0, "no": 2, "abstain": 0, "absent": 0}, "total": 2}])
+
+    # Value: protects=a vote under no TOP and a vote under two show where they did; fails_when=the sitting's own section or the second panel is lost, or both panels carry the anchor; why_new=the placement now comes from agenda_item_votes; seam=stored_sitting_votes over a rebuilt store
+    def test_placement_and_anchor_come_from_the_links(self) -> None:
+        shared = roll_call("7", "21/1")
+        report = sitting(top(1, shared, numbers=("21/1",)), top(2, shared, numbers=("21/1",)), sitting_votes=[roll_call("9", "21/5")])
+        text = self.page(report)
+        self.assertEqual((text.count('class="vote-panel"'), text.count('id="vote-7"'), text.count('id="vote-9"')), (3, 1, 1))
+        self.assertLess(text.index('id="vote-7"'), text.index('id="sitting-votes"'))
+        self.assertLess(text.index('id="sitting-votes"'), text.index('id="vote-9"'))
+
+    # Value: protects=a Dossier says what its votes are about without the DIP cache; fails_when=the abstract, the committee or the Drucksache's PDF is missing from the stored rows; why_new=the panel read the cache file; seam=stored_sitting_votes over a rebuilt store
+    def test_the_context_comes_from_the_store(self) -> None:
+        cache = politikfelder.empty_cache()
+        cache["vorgaenge"]["900"] = {"id": "900", "titel": "Wohngeld", "abstract": "Erhöhung des Wohngelds", "sachgebiet": [], "vorgangstyp": "Antrag"}
+        cache["dokumentnummern"]["21/1"] = ["900"]
+        item = top(1, roll_call("7", "21/1", "21/2"), numbers=("21/1", "21/2"))
+        item["api"]["linked_drucksachen"][1].update(drucksachetyp="Beschlussempfehlung und Bericht", urheber=["Finanzausschuss"])
+        item["api"]["positions"] = [{"id": "77", "vorgang_id": "900", "titel": "Wohngeld", "vorgangstyp": "Antrag"}]
+        text = self.page(sitting(item), vorgang_cache=cache)
+        for shown in ("Erhöhung des Wohngelds", "Wohngeld · DIP", "Beschlussempfehlung des Finanzausschusses", pdf("21/2")):
+            self.assertIn(shown, text)
+
+
+    # Value: protects=a described Vorhaben reads in DIP's paragraphs and a quoted Antrag under the title and Fraktion the Drucksache itself carries; fails_when=the stored abstract runs together, or DIP's edited title of the Vorgangsposition stands in for the Drucksache's; why_new=both came from the DIP caches; seam=stored_sitting_votes over a rebuilt store
+    def test_wordings_of_dip_stay_as_the_source_has_them(self) -> None:
+        cache = politikfelder.empty_cache()
+        cache["vorgaenge"] = {
+            "900": {"id": "900", "titel": "Wohngeld", "abstract": "Erhöhung des Wohngelds<br />Änderung § 12 &lt;neu&gt;", "sachgebiet": []},
+            "901": {"id": "901", "titel": "Klima", "abstract": "", "sachgebiet": []},
+        }
+        cache["dokumentnummern"] = {"21/1": ["900"], "21/3": ["901"]}
+        cache["drucksachen"] = {
+            "version": 1,
+            "nummern": {"21/3": [{"id": "D3", "dokumentnummer": "21/3", "herausgeber": "BT", "drucksachetyp": "Entschließungsantrag",
+                                  "titel": "zu der dritten Beratung", "datum": "2026-06-09", "urheber": ["Fraktion Die Linke"],
+                                  "vorgang_ids": ["901"], "pdf_url": pdf("21/3")}]},
+            "texte": {"D3": {"text": "Der Bundestag wolle beschließen:\nDer Deutsche Bundestag fordert die Bundesregierung auf,\n1. zu handeln;\n2. zu berichten.\nBerlin, den 9. Juni 2026"}},
+        }
+        item = top(1, roll_call("7", "21/1"), roll_call("8", "21/3"), numbers=("21/1", "21/3"))
+        item["api"]["linked_drucksachen"][1].update(drucksachetyp="Entschließungsantrag", titel="Entschließungsantrag zum Klima", datum="2026-06-09", urheber=[], url="", fundstelle={})
+        text = self.page(sitting(item), vorgang_cache=cache)
+        self.assertIn("Erhöhung des Wohngelds</p><p>Änderung § 12 &lt;neu&gt;", text)
+        self.assertIn("„zu der dritten Beratung“ (Fraktion Die Linke, ", text)
+
+
+class SingleFileTests(unittest.TestCase):
+    # Value: protects=one validation JSON rendered outside a build still shows its votes; fails_when=render_dossier hands the page no stored votes; why_new=the page took the votes from the report; seam=render_dossier.render
+    def test_a_single_report_shows_its_votes(self) -> None:
+        self.assertIn('id="vote-7"', render_dossier.render(store_fixture.persistable([{"report": sitting(top(1, roll_call("7", "21/1"), numbers=("21/1",)))}])[0]["report"]))
+
+
+class WeekVotesTests(unittest.TestCase):
+    # Value: protects=the votes card counts a vote and an interrupted item once and links to the part with the vote; fails_when=a vote under two TOPs counts twice or a resumed item's second block counts as another TOP; why_new=the card counted the report; seam=sitting_vote_counts over a rebuilt store
+    def test_the_week_counts_votes_once(self) -> None:
+        shared = roll_call("7", "21/1")
+        opened, resumed = top(1, numbers=()), top(3, roll_call("8", "21/3"), numbers=("21/3",))
+        for part in (opened, resumed):
+            part.update(top_id="Tagesordnungspunkt 1", heading="Haushalt")
+        report = sitting(opened, top(2, shared, numbers=("21/1",)), resumed, top(4, shared, numbers=("21/1",)))
+        with stored(report, sitting(top(1), number="21/83")) as conn:
+            counts = votes_feature.sitting_vote_counts(conn)
+        self.assertEqual(set(counts), {"p-21/82"})
+        one = counts["p-21/82"]
+        self.assertEqual((one.vote_ids, one.top_count, one.first_index), (frozenset({"7", "8"}), 3, 2))
+
+
+if __name__ == "__main__":
+    unittest.main()

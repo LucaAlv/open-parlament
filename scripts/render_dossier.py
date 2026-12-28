@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Render the Dossier of one validation JSON, outside a site build."""
+"""Render the Dossier of one validation JSON, outside a site build.
+
+A Dossier reads its votes from the build store, so this persists the report into
+a temporary store first. What only a build has is missing: the Vorgang texts of
+the DIP cache, and the links to the pages of the site."""
 
 from __future__ import annotations
 
@@ -9,12 +13,15 @@ if __name__ == "__main__":
     require_supported_python()
 
 import argparse
+import contextlib
 import json
+import tempfile
 from pathlib import Path
+from typing import Any
 
-from persist_store import acquisition_rows
+import build_site
+import persist_store
 from render.pages import dossier
-from site_store import Acquired
 
 
 def parse_args() -> argparse.Namespace:
@@ -24,14 +31,20 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def render(report: dict[str, Any]) -> str:
+    """The Dossier of ``report``. ValueError where its votes cannot be read."""
+    with tempfile.TemporaryDirectory() as tmp, contextlib.closing(persist_store.connect(Path(tmp) / "store.sqlite")) as conn:
+        persist_store.persist_report(conn, report)
+        persist_store.settle_listed_names(conn)
+        [stored] = build_site.stored_dossiers(conn).values()
+    return dossier.page(report, stored=stored)
+
+
 def main() -> int:
     args = parse_args()
     report = json.loads(args.input.read_text(encoding="utf-8"))
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    # No store holds a single report, so its states come from the report itself.
-    states = {component: Acquired(state, gap, acquired_at, attempted_at).shown_state
-              for component, state, gap, _pages, acquired_at, attempted_at in acquisition_rows(report)}
-    args.output.write_text(dossier.page(report, acquisition=states), encoding="utf-8")
+    args.output.write_text(render(report), encoding="utf-8")
     print(args.output)
     return 0
 

@@ -411,6 +411,12 @@
           "source": "Lokale Projektbuchhaltung: documents.updated_at wird beim Anlegen/Aktualisieren im Store gesetzt und stammt nicht aus einer externen Quelle.",
           "license": "eigene-metadaten"
         },
+        "own_title": {
+          "meaning": "Titel aus dem DIP-Datensatz der Drucksache selbst, nur bei Anträgen und Entschließungsanträgen, die eine Abstimmung zitiert, und nur wo title, der Titel der Vorgangsposition, anders lautet; sonst leer, dann gilt title.",
+          "unit": "Freitext oder leer.",
+          "source": "DIP-API: titel aus dem Drucksachendatensatz (/drucksache).",
+          "license": "dip"
+        },
         "forderung": {
           "meaning": "Zitierter Forderungsteil eines Antrags oder Entschließungsantrags („Der Bundestag fordert die Bundesregierung … auf“): Einleitungssatz und Forderungen im Wortlaut, Layoutreste entfernt.",
           "unit": "Text, Absätze durch eine Leerzeile getrennt; NULL, wenn kein Forderungsteil gefunden, das Zitat zurückgehalten, der Text nicht abgerufen oder das Dokument nicht geprüft wurde.",
@@ -1434,6 +1440,12 @@
           "source": "bundestag.de, Namensliste der namentlichen Abstimmung (HTML-Liste, nicht die XLSX-Datei): veröffentlichte Mitgliederangabe.",
           "license": "bundestag-abstimmungen"
         },
+        "listed_name": {
+          "meaning": "Name, unter dem die Abstimmungsquelle das Mitglied führt, nur wo die Personenaufzeichnung (mps.display_name) einen anderen zeigt, zum Beispiel einen später erworbenen Titel oder eine Schreibweise ohne Sonderzeichen; sonst leer, dann gilt display_name auch für die Quelle.",
+          "unit": "Freitext oder leer.",
+          "source": "bundestag.de, Namensliste der namentlichen Abstimmung (HTML-Liste, nicht die XLSX-Datei): veröffentlichte Mitgliederangabe.",
+          "license": "bundestag-abstimmungen"
+        },
         "vote": {
           "meaning": "Einzelvotum des Mitglieds: yes, no, abstain, absent; unknown als Fallback, wenn das Quellvotum fehlt.",
           "unit": "Textcode yes, no, abstain, absent oder unknown.",
@@ -1568,10 +1580,22 @@
           "source": "Bundestagsquelle zur namentlichen Abstimmung (Abstimmungsliste und Detailseite auf bundestag.de); abgeleitete Werte werden gesondert als Projektregel bezeichnet.",
           "license": "bundestag-abstimmungen"
         },
+        "vote_heading": {
+          "meaning": "Überschrift der Abstimmung auf ihrer Seite bei bundestag.de; sie nennt oft genauer als title, worüber abgestimmt wurde, zum Beispiel einen Artikel eines Gesetzentwurfs.",
+          "unit": "Freitext oder leer.",
+          "source": "bundestag.de, Seite der namentlichen Abstimmung.",
+          "license": "bundestag-abstimmungen"
+        },
         "detail_url": {
           "meaning": "URL zur Detailseite der Abstimmung.",
           "unit": "URL als Text.",
           "source": "Bundestagsquelle zur namentlichen Abstimmung (Abstimmungsliste und Detailseite auf bundestag.de); abgeleitete Werte werden gesondert als Projektregel bezeichnet.",
+          "license": "bundestag-abstimmungen"
+        },
+        "rank": {
+          "meaning": "Platz der Abstimmung unter denen ihrer Sitzung, in der Reihenfolge der Liste auf bundestag.de; eine Abstimmung, die die Liste nicht nennt, steht danach.",
+          "unit": "Ganze Zahl ab 1.",
+          "source": "bundestag.de, Liste der namentlichen Abstimmungen; beim Speichern gezählt (scripts/vote_links.py, vote_order).",
           "license": "bundestag-abstimmungen"
         },
         "yes_count": {

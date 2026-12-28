@@ -124,18 +124,6 @@
         "count": 1
       },
       {
-        "file": "scripts/render/pages/puls.py",
-        "function": "render_votes_card",
-        "expression": "stats.get('vote_count') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/render/pages/puls.py",
-        "function": "render_votes_card",
-        "expression": "stats.get('vote_top_count') or 0",
-        "count": 1
-      },
-      {
         "file": "scripts/compare_store_values.py",
         "function": "_compare_maps",
         "expression": "row[1] or 0",

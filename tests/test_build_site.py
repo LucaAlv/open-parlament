@@ -20,6 +20,7 @@ from unittest import mock
 
 import _support  # noqa: F401
 import _site_store_fixture
+import render_dossier
 from _page import Page
 from _render_page import parse as parse_page
 from _sittings import landing, listed, overview, sitting
@@ -33,7 +34,7 @@ import speech_kinds
 from features import COMPONENTS, EnrichmentSelection, all_selection, default_selection
 from render.pages import abgeordnete, sitzungen
 from render.pages import puls as puls_page
-from render.pages import dossier as dossier_page
+from features.votes import SittingVoteCount
 import protocol_cut
 import vote_links
 from site_store import Listed
@@ -2547,22 +2548,6 @@ class WeekRadarDataTests(unittest.TestCase):
         self.assertEqual([r["vorgang_id"] for r in direct], ["B"])
         self.assertEqual(direct, via_index)
 
-    def test_week_stats_counts_distinct_votes_not_attachments(self) -> None:
-        vote = {"id": "v1", "title": "Namentlich", "date": "2026-06-10"}
-        entry = self._entry("2026-06-10", "21/82", [
-            dict(self._item(1, [("SPD", 100)]), votes=[vote]),
-            dict(self._item(2, [("SPD", 100)]), votes=[vote, {"id": "v2", "title": "Zweite", "date": "2026-06-10"}]),
-            dict(self._item(3, [("SPD", 100)]), votes=[{"id": "v3", "title": "Dritte", "date": "2026-06-10"}]),
-        ])
-        stats = pulse_html.week_stats((2026, 24), [entry])
-        self.assertEqual(stats["vote_count"], 3)  # v1 once, v2, v3
-        self.assertEqual(stats["vote_top_count"], 3)
-        self.assertEqual(stats["vote_sittings"], [("21/82", Path("plenarprotokoll-21-82.html"), 1, 3)])
-
-    def test_week_stats_has_no_vote_sittings_without_votes(self) -> None:
-        stats = pulse_html.week_stats((2026, 24), [self._entry("2026-06-10", "21/82", [self._item(1, [("SPD", 100)])])])
-        self.assertEqual((stats["vote_count"], stats["vote_top_count"], stats["vote_sittings"]), (0, 0, []))
-
     def test_week_stats_coverage_flags(self) -> None:
         complete = self._entry("2026-06-10", "21/82", [self._item(1, [("SPD", 100), ("CDU/CSU", 100)])])
         self.assertTrue(pulse_html.week_stats((2026, 24), [complete])["speakers_complete"])
@@ -2649,21 +2634,19 @@ class WeekTopicRowsTests(unittest.TestCase):
         self.assertEqual(second["identity"]["lead_title"], "Waldgesetz")
         self.assertEqual([n for _, _, n in radar["remaining"]], [1])
 
-    # Value: protects=the week counts a resumed Tagesordnungspunkt once: in its number, per Vorgangstyp ("jeder Tagesordnungspunkt einmal") and
-    #   among those with a namentliche Abstimmung, while the link goes to the part that has the vote; fails_when=2022-W2 says 25 for its 12;
+    # Value: protects=the week counts a resumed Tagesordnungspunkt once: in its number, per Vorgangstyp ("jeder Tagesordnungspunkt einmal"),
+    #   with the Reden of all its parts; fails_when=2022-W2 says 25 for its 12;
     #   seam=week_stats
     def test_the_week_counts_a_resumed_item_once(self) -> None:
-        vote = {"id": "v", "title": "V"}
         stats = pulse_html.week_stats((2026, 24), [self._entry("2026-06-12", "21/84", [
             self._part(1, "Tagesordnungspunkt 7", "Rente", [("SPD", 100)], [self._pos("R1", "Rentenantrag")]),
             self._part(2, "Tagesordnungspunkt 8", "Wald", [("SPD", 100)] * 2, [self._pos("W1", "Waldantrag")]),
-            self._part(3, "Tagesordnungspunkt 7", "", [("AfD", 100)], [self._pos("R1", "Rentenantrag")], votes=[vote]),
-            self._part(4, "Tagesordnungspunkt 7", "", [], votes=[{**vote, "id": "w"}]),
+            self._part(3, "Tagesordnungspunkt 7", "", [("AfD", 100)], [self._pos("R1", "Rentenantrag")]),
+            self._part(4, "Tagesordnungspunkt 7", "", []),
         ])])
-        self.assertEqual((stats["top_count"], stats["sittings"][0]["top_count"], stats["vote_top_count"]), (2, 2, 1))
+        self.assertEqual((stats["top_count"], stats["sittings"][0]["top_count"]), (2, 2))
         self.assertEqual(stats["vorgangstyp_counts"], {"Antrag": 2})
         self.assertEqual((stats["speech_count"], stats["party_counts"], stats["total_chars"]), (4, {"SPD": 3, "AfD": 1}, 400))
-        self.assertEqual(stats["vote_sittings"][0][2:], (3, 2))
 
     # Value: protects=a KI-Zusammenfassung stands beside the Reden it covers, and its receipts lead to them; fails_when=the summary of one
     #   part stands for a debate of two, or an empty later part takes a right summary away; seam=week_topic_rows
@@ -2859,39 +2842,8 @@ class WeekTopicRowsTests(unittest.TestCase):
         )
 
 
-class WeekStatsVoteSittingTests(unittest.TestCase):
-    """week_stats vote bookkeeping over several sittings of one week."""
-
-    _item = SittingWeekComparisonTests._item
-    _entry = SittingWeekComparisonTests._entry
-
-    def test_vote_sittings_follow_sitting_order_and_ids_dedup_across_the_week(self) -> None:
-        shared = {"id": "v-shared", "title": "Geteilt", "date": "2026-06-10"}
-        wed = self._entry("2026-06-10", "21/82", [
-            self._item(1, [("SPD", 100)]),
-            dict(self._item(3, [("SPD", 100)]), votes=[shared, {"id": "v-wed"}]),
-            dict(self._item(4, [("SPD", 100)]), votes=[shared]),
-        ])
-        thu = self._entry("2026-06-11", "21/83", [
-            dict(self._item(1, [("SPD", 100)]), votes=[{"id": "v-thu", "title": "Donnerstag", "date": "2026-06-11"}]),
-            dict(self._item(2, [("SPD", 100)]), votes=[shared]),
-        ])
-        fri = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])
-        stats = pulse_html.week_stats((2026, 24), [wed, thu, fri])
-        self.assertEqual(stats["vote_count"], 3)  # v-shared, v-wed, v-thu
-        self.assertEqual(stats["vote_top_count"], 4)
-        self.assertEqual(
-            stats["vote_sittings"],
-            [
-                ("21/82", Path("plenarprotokoll-21-82.html"), 3, 2),
-                ("21/83", Path("plenarprotokoll-21-83.html"), 1, 2),
-            ],
-        )
-        # A sitting without a dokumentnummer is labelled by its page stem.
-        unnumbered = self._entry("2026-06-12", "", [dict(self._item(2, [("SPD", 100)]), votes=[{"id": "v-fri"}])])
-        unnumbered["page_path"] = Path("plenarprotokoll-21-99.html")
-        stats = pulse_html.week_stats((2026, 24), [unnumbered])
-        self.assertEqual(stats["vote_sittings"], [("plenarprotokoll-21-99", Path("plenarprotokoll-21-99.html"), 2, 1)])
+class VoteKeyTests(unittest.TestCase):
+    def test_a_numeric_vote_id_is_its_text(self) -> None:
         # pregate-literal: EXPORT_FORMAT=42 the 42 is the id of a vote, not the export format
         self.assertEqual(pulse_html.vote_key({"id": 42, "title": "x"}), "42")
 
@@ -3122,7 +3074,7 @@ class LegacyVoteShapeTests(unittest.TestCase):
                 )
                 self.assertEqual([entry["report"]["protocol"]["dokumentnummer"] for entry in entries], ["21/82"])
 
-    # Value: protects=the standalone renderer refuses a stale vote shape instead of rendering a sitting without its votes; fails_when=render_html reads a singular "vote" as no votes; why_new=B4 ship review (2026-10-22); seam=none
+    # Value: protects=the standalone renderer refuses a stale vote shape instead of rendering a sitting without its votes; fails_when=render_dossier stores a singular "vote" as no votes; why_new=B4 ship review (2026-10-22); seam=none
     def test_the_standalone_renderer_refuses_a_stale_vote_shape(self) -> None:
         for reason, votes in (
             ('singular "vote"', {"vote": {"id": "v1"}}),
@@ -3130,7 +3082,7 @@ class LegacyVoteShapeTests(unittest.TestCase):
             ("has no id", {"votes": [{"id": " "}]}),
         ):
             with self.subTest(votes=votes), self.assertRaisesRegex(ValueError, reason):
-                dossier_page.page({"protocol": {}, "agenda_items": [{"index": 1, **votes}]})
+                render_dossier.render({"protocol": {"id": "p1"}, "agenda_items": [{"index": 1, **votes}]})
 
     # Value: protects=a build stopped by a stale cached report ends with an ERROR line naming the file and a fix that works (move it out, then update online), not a traceback; fails_when=a lenient call site lets CachedReportError escape main, or the message points back to the online update that just failed; why_new=the load refusal was tested, its call sites in main were not; seam=none; no_claim=the online entry point (same handler, needs a DIP client)
     def test_a_build_stopped_by_a_stale_report_names_the_file_and_the_fix(self) -> None:
@@ -3294,8 +3246,8 @@ class LegacyVoteShapeTests(unittest.TestCase):
 
 
 class VoteContextPageWiringTests(unittest.TestCase):
-    # Value: protects=the Vorgang cache the build holds reaches the written dossier page, so "Worum es geht" shows the DIP abstract persist stores for the same vote; fails_when=write_report_files or rebuild_cached_detail_pages stops passing vorgang_cache on, so every live vote panel says "Vorgang nicht abgerufen" while the store reads resolved; why_new=the panel and persist tests call the renderer with a cache directly, no test went through the page writers; seam=none; no_claim=the online fetch that fills the cache (fixture cache)
-    def test_the_page_writers_hand_the_vorgang_cache_to_the_vote_panel(self) -> None:
+    # Value: protects=what the store holds of a sitting reaches the written dossier page, so "Worum es geht" shows the DIP abstract persist stored; fails_when=write_report_files or rebuild_cached_detail_pages stops passing it on, so every live page shows no votes; why_new=the panel tests call the renderer directly, no test went through the page writers; seam=none; no_claim=the online fetch that fills the cache (fixture cache)
+    def test_the_page_writers_hand_the_stored_votes_to_the_page(self) -> None:
         vote = {"id": "v1", "date": "2026-06-10", "title": "Rentenpaket", "document_numbers": ["21/100"],
                 "detail_url": "https://www.bundestag.de/parlament/plenum/abstimmung/abstimmung?id=1"}
         report = {
@@ -3307,10 +3259,16 @@ class VoteContextPageWiringTests(unittest.TestCase):
             "vorgaenge": {"vg-1": {"titel": "Rentengesetz", "abstract": "Der Vorgang sichert die Rente."}},
             "dokumentnummern": {"21/100": ["vg-1"]},
         }
+        [entry] = _site_store_fixture.persistable([{"report": report}])
+        report = entry["report"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = _site_store_fixture.build_site_store(Path(tmp) / "site", [entry], vorgang_cache=cache)
+            with contextlib.closing(build_site.facts.open_readonly(path)) as conn:
+                stored = build_site.stored_dossiers(conn)
         writers = {
-            "write_report_files": lambda out: build_site.write_report_files(report, out, vorgang_cache=cache),
+            "write_report_files": lambda out: build_site.write_report_files(report, out, stored=stored[report["protocol"]["id"]]),
             "rebuild_cached_detail_pages": lambda out: build_site.rebuild_cached_detail_pages(
-                out, [], cached_entries=[{"report": report}], vorgang_cache=cache
+                out, [], cached_entries=[{"report": report}], stored=stored
             ),
         }
         for name, write in writers.items():
@@ -3614,7 +3572,7 @@ class VotesArchiveTests(unittest.TestCase):
         other["xml_drucksachen"] = [{"dokumentnummer": "20/123"}]  # shared with the vote: vote_links places it here too
         report["sitting_votes"] = [{**voted["votes"][0], "id": 99, "title": "Ohne TOP", "document_numbers": []}]
         rows = _site_store_fixture.archive_rows([{"report": report, "page_path": Path("plenarprotokoll-x.html")}])
-        page = dossier_page.page(report)
+        page = _site_store_fixture.dossier(report)
         self.assertEqual(len(rows), 2)
         for row in rows:
             fragment = row["href"].split("#", 1)[1]
@@ -5066,7 +5024,7 @@ class WeekRadarPageTests(unittest.TestCase):
         ])
         return [fri, thu, wed, older]
 
-    def _render(self, entries=None, *, today=None, features=None, week=None) -> str:
+    def _render(self, entries=None, *, today=None, features=None, week=None, vote_counts=None) -> str:
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
             return puls_page.page(
                 entries if entries is not None else self._week(),
@@ -5074,6 +5032,7 @@ class WeekRadarPageTests(unittest.TestCase):
                 features=features or all_selection(),
                 today=today or self.TODAY,
                 week=week,
+                vote_counts=vote_counts,
                 coverage=complete_coverage(entries if entries is not None else self._week()),
             )
 
@@ -5398,9 +5357,11 @@ class WeekRadarPageTests(unittest.TestCase):
 
     def test_votes_card_counts_distinct_votes_across_the_week(self) -> None:
         entries = self._week()
-        entries[0]["report"]["agenda_items"][0]["votes"] = [{"id": "vote-2"}]
-        entries[0]["report"]["agenda_items"][1]["votes"] = [{"id": "vote-2"}, {"id": "vote-3"}]
-        band = self._section(self._render(entries), "week-compare")
+        for number, entry in enumerate(entries):
+            entry["report"]["protocol"]["id"] = str(number)
+        # Friday's two TOPs share vote-2; the store counts a vote once per sitting and the card once per week.
+        counts = {"0": SittingVoteCount(frozenset({"vote-2", "vote-3"}), 2, 1), "1": SittingVoteCount(frozenset({"vote-1"}), 1, 1)}
+        band = self._section(self._render(entries, vote_counts=counts), "week-compare")
         card = re.search(r'<article class="week-card votes-card" id="abstimmungen">(.*?)</article>', band, re.S).group(1)
         self.assertIn('<span class="eyebrow">Erfasst</span>', card)
         self.assertIn("<h3>Namentliche Abstimmungen</h3>", card)
@@ -5416,7 +5377,10 @@ class WeekRadarPageTests(unittest.TestCase):
         self.assertNotIn("Sitzungsbelege", card)
 
     def test_votes_card_singulars_and_empty_state(self) -> None:
-        card = re.search(r'<article class="week-card votes-card".*?</article>', self._render(), re.S).group(0)
+        voted = self._week()
+        voted[1]["report"]["protocol"]["id"] = "thu"
+        counts = {"thu": SittingVoteCount(frozenset({"vote-1"}), 1, 1)}
+        card = re.search(r'<article class="week-card votes-card".*?</article>', self._render(voted, vote_counts=counts), re.S).group(0)
         self.assertIn("1 namentliche Abstimmung in 1 Tagesordnungspunkt dieser Woche", card)
         entries = [self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])]
         markup = self._render(entries)
