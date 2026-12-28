@@ -4,7 +4,7 @@
 
 ## Where it stands
 
-- `DATA.md` (422 KB in the export of 2026-12-27) opens with revisions, hashes and a file table of about 55 rows. The three tables a reader needs first come after about 270 KB of column descriptions.
+- `DATA.md` (422 KB in the export of 2026-12-27) opens with revisions, hashes and a file table of about 55 rows. The three tables a reader needs first come about 250 KB into the file, after the column descriptions.
 - Everything is in German. Nothing in the download is written for a first visit.
 - Two limits have a warning but no size: only roll-calls are stored, and 22 of the 116 sittings of WP 21 stop early.
 - Government or opposition on a date stands only in the SQL of `r10` (`REGIERUNGSFRAKTIONEN` in `build_site.py`).
