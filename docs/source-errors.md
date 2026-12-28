@@ -364,19 +364,19 @@ A list of places where an official source file says something wrong or files con
 ### E29. WP 18 and 19: invisible soft hyphens inside words
 
 - **Status:** verified on all 813 XML files 2026-12-28, and in the PDF for the words named below; corrected by a rule since that day.
-- **Source:** 234 files from `https://dserver.bundestag.de/btp/18/18119.xml` to `.../19/19109.xml` hold 7,778 characters U+00AD. One more stands in an address in 20/13.
-- **What is wrong:** the typesetting marks for a possible line break stayed in the text ("Generalin|spekteur", "Kramp-|Karrenbauer", "die |NATO-Truppen"). A search for "Generalinspekteur" misses the word. In 31 places the file also divides the word with a space ("Be| schäftigte", 18/140). In 22 places the mark stands where a hyphen belongs ("DB|Konzern" 19/107, "Steuer| und Sozialrecht" 18/130).
-- **What the PDF prints:** nothing within a line, a hyphen at a line's end. So 19/107 prints "DBKonzern", and 19/4 prints "NATO-" and "Kräfte" on two lines.
+- **Source:** 234 files from `https://dserver.bundestag.de/btp/18/18119.xml` to `.../19/19109.xml` hold 7,778 characters U+00AD in their text. 13 more stand in link attributes (19/145, 20/13, 20/16, 20/90), which no text shows.
+- **What is wrong:** the typesetting marks for a possible line break stayed in the text ("Generalin|spekteur", "Kramp-|Karrenbauer", "die |NATO-Truppen"). A search for "Generalinspekteur" misses the word. In 31 places the file also divides the word with a space ("Be| schäftigte", 18/140), and in 34 it divides a name, a compound or an address after its own hyphen ("Schielke-| Ziesing", 19/80). In 21 places the mark stands where a hyphen belongs ("DB|Konzern" 19/107, "Steuer| und Sozialrecht" 18/130).
+- **What the PDF prints:** as a rule nothing within a line and a hyphen at a line's end. So 19/107 prints "DBKonzern", and 19/4 prints "NATO-" and "Kräfte" on two lines. In the Inhaltsverzeichnis of 19/4 it prints "NATO-geführten" within a line.
 - **Effect if uncorrected:** 2,867 Reden and 951 Beiträge hold such a mark. In 19/61 the chair's "Müller-|Rosentritt" matched no speaker, so the Rede of Jürgen Braun (`ID196110900`) was withheld. In 19/107 "Beschlussemp|fehlung" was not read, so five decisions did not name Drucksache 19/11076.
-- **Our side:** `protocol_text.read_protocol` drops the mark, joins the divided words, and writes a hyphen at the 22 places.
+- **Our side:** `protocol_text.read_protocol` drops the mark, joins the divided words and names, and writes a hyphen at the 21 places.
 
 ### E30. WP 18 and 19: the space after a punctuation mark is missing
 
-- **Status:** verified 2026-12-28. Every place was read in the XML; five were checked in the PDF (18/17, 18/36, 18/112, 19/178), which prints the space each time.
-- **Source:** 158 files, 909 places in WP 18 (nearly all in 18/1 to 18/117) and 62 in WP 19, such as "gering ausgeprägt ist.Dort ist nur ein Funke notwendig" (`https://dserver.bundestag.de/btp/18/18017.xml`).
+- **Status:** verified 2026-12-28. Every corrected place was read in the XML; some were checked in the PDF (18/17, 18/36, 18/89, 18/112, 19/178), which prints the space each time.
+- **Source:** 180 files, 983 corrected places in WP 18 (all but 14 in 18/1 to 18/117) and 87 in WP 19, such as "gering ausgeprägt ist.Dort ist nur ein Funke notwendig" (`https://dserver.bundestag.de/btp/18/18017.xml`).
 - **What it should be:** "ist. Dort".
 - **Effect if uncorrected:** two words read as one, and a search by whole words finds neither.
-- **Our side:** `protocol_text.read_protocol` puts the space back in WP 18 and 19, except in addresses and a reviewed list of names. In WP 20 and 21 nearly every such place is a name ("Table.Media"), so those files are read as they stand.
+- **Our side:** `protocol_text.read_protocol` puts the space back in WP 18 and 19, except in addresses, a reviewed list of names, and the label "Überweisungsvorschlag:", which the print sets on a line of its own. A few odd places stay as the file has them ("im April des Jahres 2016.nicht beanstandet", 18/157). The files of WP 20 and 21 are read as they stand: many such places there are names ("Table.Media"), others lack a space ("Regelung?“Starker", 21/112), and nobody has read them one by one (TODOS "Lost spaces in WP 20 and 21").
 
 ## Candidates
 

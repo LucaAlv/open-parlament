@@ -11,7 +11,7 @@ There is no package manager, no framework, and no build toolchain. Two things ha
 
 **Covered range (v1):** every Sitzung of Wahlperiode 18 to 21 that the DIP catalog lists with Plenarprotokoll XML, from 18/1 (2013-10-22) on. In the reference store of 2026-12-25 that is 813 of 814 Sitzungen, up to 21/116 (2026-12-11): 244 of 245 in WP 18, all 239 in WP 19, all 214 in WP 20 and all 116 in WP 21. The catalog was last fetched on 2026-12-17; it then listed 21/117 to 21/119 without XML. What is missing:
 - **One Sitzung, 18/20:** the Bundestag's file of that name holds the 21st Sitzung. It is the only entry of the reviewed exclusion list (`data/coverage-exclusions.json`).
-- **99 single units, in 71 Sitzungen,** that the parser cannot read without guessing or that a review found wrong. They are withheld, and the rest of their Sitzung is kept (ADR 0005). 68 of them would be a Rede, and 4 more Reden stand inside withheld units; the others would be Beiträge or the rest of another Rede. The tables `withheld_units` and `withheld_turns` list them.
+- **98 single units, in 70 Sitzungen,** that the parser cannot read without guessing or that a review found wrong. They are withheld, and the rest of their Sitzung is kept (ADR 0005). 67 of them would be a Rede, and 4 more Reden stand inside withheld units; the others would be Beiträge or the rest of another Rede. The tables `withheld_units` and `withheld_turns` list them.
 - **The end of 34 Sitzungen** of WP 19 to 21 whose file is a first edition that stops before the Sitzung ends (`docs/source-errors.md` E16). The table `unprinted_contributions` lists the Reden and Reden zu Protokoll that DIP names after that point.
 
 Wahlperioden 1–17 have no structured XML in the catalog and come after v1 (PRODUCT.md).

@@ -1046,6 +1046,18 @@ From the fresh-eyes review and the ship reviews of 2026-12-17. None moves a figu
 
 **Priority:** P1 (9), P3 (the rest)
 
+### Lost spaces in WP 20 and 21, and names the file divides after their hyphen
+
+From the /land review of `claude/soft-hyphens` (2026-12-28), which reads the text of WP 18 and 19 without soft hyphens and puts lost spaces back there (`protocol_text.read_protocol`, `docs/source-errors.md` E29 and E30). All of this predates the branch, and no count of Reden, votes or links moves.
+
+1. **Lost spaces in WP 20 and 21.** `_LOST_SPACES` names WP 18 and 19 only. Run over the files of WP 20 and 21, the same rule finds 95 places: some 55 numbers of a list ("1.Der Bundesrat", 20/120), about as many names as lost spaces among the rest. Lost spaces: "Regelung?“Starker" (21/112), "–,mit" (20/131), "„taz,die" (20/121), "–:„Eigentümer" (20/172). Names: "Table.Media", "Smarte.Land.Regionen", "Sensor.Community", "Research.Table", "Blickpunkt:Film". Read the places, add the names to `_NO_LOST_SPACE`, add "20" and "21" to `_LOST_SPACES`, bump `speech_kinds.VERSION` and replay.
+2. **Hyphenated words with a space after the hyphen and no soft hyphen:** "SPD- Fraktion", "Winkelmeier- Becker", "Sachsen- Anhalt". About 2,600 places in the body text of WP 18 and 19, in 678 Reden. A search for the name misses them. The rule must keep "Bundes- und" and lists apart, and "Staat- Schiedsverfahren" needs a look at the print.
+3. **`vote_link_review.protocol_text` reads the raw XML,** not `protocol_text.read_protocol`. `find_tally` gives the same answer on both for all 455 votes of WP 18 and 19. Move it when the file is next changed.
+4. **Two calls no test pins:** `zwischenrufe.count_sitting` and `validate_store_gate.cut_protocol_check` read through `read_protocol`; put back to `ET.fromstring`, the tests near them still pass. `read_comment` and `protocol_cut._flat_text` drop the mark themselves, so no count differs today.
+5. **Six `proceedings.abstract` hold soft hyphens.** They come from DIP, not from the protocol.
+
+**Priority:** P2 (1, 2), P3 (the rest)
+
 ### Give the agenda items of 18/44 and 18/89 adopted from the Inhaltsverzeichnis their DIP links
 
 **What:** Offline replay gives an adopted item an empty `api`, because the cached report holds no match for it. The three items of 18/49 have their positions since every budget debate gets them on a replay (`docs/plans/budget-debates.md`). Left is "Zur Geschäftsordnung" (18/44, 3 Reden), whose heading is empty, so a fresh online acquisition would give it activities by page range but no position (`api_fields` falls back to `title_matches(top["heading"], titel)`, which is False for an empty heading). DIP's position is there: "Geschäftsordnungsantrag auf Absetzung von der TO", 3927–3931.
