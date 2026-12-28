@@ -11915,7 +11915,7 @@ def parse_args() -> argparse.Namespace:
         "--data-manifest",
         default=None,
         help=(
-            "Path or URL of the datenstand.json the Daten page renders from. Defaults to "
+            "Path or URL of the datenstand.json the Daten page and the analyses render from. Defaults to "
             "OUTPUT_DIR/data/exports/datenstand.json (or $OPEN_PARLAMENT_DATA_MANIFEST). "
             "A URL is an explicit opt-in fetch and is rejected under --offline. While an override is "
             "given the local export is skipped unless --force-export is passed."

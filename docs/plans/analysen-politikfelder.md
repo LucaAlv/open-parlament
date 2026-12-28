@@ -12,7 +12,7 @@ The Bundestag's record says which topic each agenda item belongs to. Adding up h
 
 Before: the site has the daily view only; "Analysen" is in no navigation. After:
 1. `analysen/index.html`: the list of analyses, one entry for now. Heading "Analysen", one sentence per analysis.
-2. `analysen/politikfelder.html`: "Worüber im Plenum gesprochen wird". One panel per Politikfeld, the plenary's split share per period, plus "Ohne Politikfeld". Then the table of all values. Each panel's title links to its page.
+2. `analysen/politikfelder.html`: "Politikfelder im Plenum". One panel per Politikfeld, the plenary's split share per period, plus "Ohne Politikfeld". Then the table of all values. Each panel's title links to its page.
 3. `analysen/politikfelder-<slug>.html`, 14 pages, "Ohne Politikfeld" among them: one Politikfeld, one panel per Fraktion and Gruppe, the Bundesregierung and the whole plenary; table of all groups with their Reden.
 4. "Analysen" in both navigations.
 
@@ -64,7 +64,7 @@ The page has to answer two questions with figures that already exist, and keep a
 
 
 - `scripts/analyses.py` (group "domain"): r7 rows to `Period`, `Series`, `Point` with the marks of D3 to D6 and the median of D10. No SQL, no HTML. Constants `SHORT_PERIOD_SITTINGS = 20`, `FEW_REDEN = 100`.
-- `scripts/render/components/charts.py`: `panels()` and `panel()`: SVG with `role="img"`, a label naming its table, vector-effect non-scaling strokes, ghost lines, markers. Text in HTML where it must not scale. `site.css` gets `.panels`, `.panel` as the inventory names them (3, 2, 1 columns).
+- `scripts/render/components/charts.py`: `panels()` and `panel()`: SVG with `role="img"`, a label naming its table, ghost lines, markers. Text in HTML where it must not scale. `site.css` gets `.panels`, `.panel` as the inventory names them (3, 2, 1 columns).
 - `site.js`: pointer or touch over a panel shows the same period's value in every panel of the group. Without script the latest value stands and the table has all.
 - `scripts/render/pages/analysen.py`, `scripts/render/pages/politikfelder.py`.
 - `build_site.write_analysen_pages`: reads r7's rows from the manifest and the seat order from the store. Without a manifest, or with no r7 rows, the three kinds of page say so in a gap; the 14 pages are always written, so no link breaks.
