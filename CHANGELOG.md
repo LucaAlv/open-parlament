@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.1.0] - 2026-12-28
+
+The README's paragraph on what the dataset covers is now written by a script from the exported data. Until now its figures were typed by hand and nothing checked them. No figure moves: it still says 813 of 814 sittings, 99 withheld units and 34 sittings whose file stops early. It no longer gives a date for the store, but the dates of the last sitting and of DIP's list are still there.
+
+### Added
+
+- **A script measures the covered range and writes it into the README.** `scripts/readme_coverage.py --write` replaces the paragraph with one measured on an export. `--check` says whether the paragraph still fits an export and names each figure that differs. Both refuse an export that lacks a sitting DIP lists with XML, and name the sitting.
+- **A test fails when someone edits the paragraph by hand.** It cannot notice that the data has moved on. Only `--check` can, and the release day's list in `TODOS.md` now names both commands.
+
 ## [0.50.0.0] - 2026-12-27
 
 The pages for members and for sittings have the new design, and a sitting can be found by its number or date. An agenda item that was interrupted and taken up again now counts once. Until now each part the Protokoll prints counted as an item of its own, so the 813 sittings had 8,395 agenda items; they have 8,335. The download says which sittings the Bundestag's documentation system DIP lists, and which one the dataset leaves out. No speech, contribution or vote is added or lost.

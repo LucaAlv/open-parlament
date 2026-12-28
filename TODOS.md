@@ -620,7 +620,7 @@ The parser rounds that shrink the withheld list have an entry of their own ("WP 
 4. **Some damaged inputs end in a traceback or in the text** instead of exit 2: a marker that holds `null`, `[]` or a number; `sittings` null in the manifest; a `fetched_at` that is no timestamp (it is written as it stands); a catalog and an export with no sitting.
 5. **The message for a missing catalog** comes from `publish_release.saved_catalog` and names `--catalog`, an option this script does not have.
 6. **Wording:** one withheld unit reads "1 single units, in 1 Sitzungen", and with nothing missing the paragraph still ends in "What is missing:".
-7. **Tests:** no test covers two blocks, `--check` on a README whose facts fit but whose text was edited, or the numeric order of several sittings in `without_xml` and `excluded`. `--write` uses `write_text`, not `write_text_atomic`.
+7. **The README is not written atomically:** `--write` uses `write_text`, not `write_text_atomic`.
 
 **Effort:** S
 **Priority:** P3 (1 and 2), P4 (the rest)
@@ -4059,6 +4059,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- Roadmap step 4, the figures of "Covered range (v1)", which were typed by hand and checked by no test: `scripts/readme_coverage.py` writes and checks them, v0.50.1.0, 2026-12-28. Running it on the release's store stays in step 4; what the review left open is under "The covered range written into README.md".
 - A republished file whose corrected end time (`scripts/reviewed_end_times.json`) no longer fits stopped the whole online build after overwriting the cached report: v0.49.54.0, 2026-12-27. The sitting now keeps its report and is named `source_refused`; what stays open is under "from the review of the refused sittings and the store check (2026-12-23)".
 - "Government-office DIP records: a second person without a page": 200 of the 214 DIP records join the person DIP's activities name, by a rule and six reviewed entries; 14 have no speaker record to join, v0.49.53.0, 2026-12-27 (`docs/plans/person-matching/report.md`, part (b)).
 - "Read headings printed in another section", the three wrong pages of 18/121, and the positions under an item they do not overlap (item 6 of "Stable agenda ids, position links, filled metadata"): v0.49.52.0, 2026-12-26, [PR 352](https://github.com/LucaAlv/open-parlament/pull/352). Thirteen items got a heading or their opening line, 18/89 among them; items without a heading 435 → 430. 23 positions moved and three double links went; item–position links 13,049 → 13,050, item–Drucksache links 74,846 → 74,877, laws without an item 898 → 895. What is left stands in the entries.
