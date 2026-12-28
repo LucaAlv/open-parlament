@@ -13,7 +13,7 @@
 
 - Sources `docs/start-guide.de.md` and `docs/start-guide.en.md`, about one page each. The export writes them as `README.de.md` and `README.en.md`, kind `guide`. They are codebook inputs, so their bytes are hashed and a release checks them against its commit.
 - Content, the same in both: what is in the download, how to open it, which table answers which question, three queries with their results, what not to conclude, how to cite. The publication check reads both files for internal text, as it reads the pages.
-- **No figure is typed.** `{{name}}` takes a value from the manifest, `{{result}}` after a `sql` block is replaced by the result of that block on the exported snapshot. An unknown or unused marker, a failing query and different SQL in the two languages stop the export. A query without rows says so.
+- **No figure is typed.** `{{name}}` takes a value from the manifest, `{{result}}` after a `sql` block is replaced by the result of that block on the exported snapshot. An unknown marker, a query without its result, a failing query and different SQL in the two languages stop the export. A query without rows says so.
 - `DATA.md` opens with a title, two lines on the export, a list of contents and the German guide. Then coverage, recipes, tables, methods, sources and citation, and last "Dateien und Verwendung" with hashes, inputs and build. "Drei Tabellen für den Einstieg" leaves `docs/data-methods.md`, because the guide says it.
 - The release text (`release_changes.file_guide`) and the download panel of the Daten page name the guides.
 
