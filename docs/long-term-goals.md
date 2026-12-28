@@ -40,7 +40,7 @@ A goal that can only be reached by breaking one of these is not reached.
 | 3 years | Positions for 95% of those where the chair states them |
 | 10 years | The same for every sitting goal 3 has reached |
 
-**First step:** "Gesetzesvorhaben: decisions and committees into the store" (TODOS.md, P2, effort M) brings the results. The positions need the parser for the chair's words, its point 2, which is rated apart: P3, effort L.
+**First step:** The results are in the store since schema 23 (2026-12-28). The positions need the parser for the chair's words, point 2 of "What became of a motion or bill: what the store still lacks" (TODOS.md, P3, effort L).
 
 ## Goal 2: every law, down to the paragraph
 
