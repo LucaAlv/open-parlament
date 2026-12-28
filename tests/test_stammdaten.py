@@ -369,14 +369,19 @@ class RefreshTests(unittest.TestCase):
     #   why_new=review of 2026-12-28; seam=stammdaten.refresh
     def test_a_version_the_reader_cannot_parse_is_archived_under_its_hash(self) -> None:
         changed = whole_bundestag_zip(self.tmp / "changed.zip", version=1780000000123)
-        name = f"unknown-stand-{hashlib.sha256(changed).hexdigest()[:16]}.zip"
-        for label, cached, body, left in (("download", self.good, changed, self.good), ("cached file", changed, self.newer, self.newer)):
+        renamed = io.BytesIO()
+        with zipfile.ZipFile(renamed, "w") as archive:
+            archive.writestr("daten/MDB_STAMMDATEN.XML", XML)
+        for label, cached, body, left, unknown in (("download", self.good, changed, self.good, changed),
+                                                   ("cached file", changed, self.newer, self.newer, changed),
+                                                   ("moved XML", self.good, renamed.getvalue(), self.good, renamed.getvalue())):
             with self.subTest(label):
+                name = f"unknown-stand-{hashlib.sha256(unknown).hexdigest()[:16]}.zip"
                 shutil.rmtree(stammdaten.versions_dir(self.database), ignore_errors=True)
                 self.seed(cached)
                 self.refresh((body, '"new"'))
                 self.assertEqual(self.cache.read_bytes(), left)
-                self.assertEqual(self.versions().get(name), changed)
+                self.assertEqual(self.versions().get(name), unknown)
                 self.assertEqual(len(self.versions()), 2)
 
     # Value: protects=the cached version is not replaced while it cannot be archived; fails_when=refresh warns

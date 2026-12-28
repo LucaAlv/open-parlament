@@ -42,9 +42,9 @@ CACHE_NAME = "mdb-stammdaten.zip"
 #: Beside the cache: the ETag of the cached file (for the conditional GET) and
 #: when it was fetched. Kept out of the store so a repersist stays byte-identical.
 ETAG_NAME = "mdb-stammdaten.json"
-#: Every version of the file a refresh downloaded or read from the cache, in a directory beside the cache. The
-#: committee seats in the file cover the current Wahlperiode only, and the
-#: Bundestag serves no older version. The name is outside ``mdb-stammdaten.*``,
+#: Every version of the file a refresh downloaded or read from the cache, in a
+#: directory beside the cache. The committee seats in the file cover the current
+#: Wahlperiode only, and the Bundestag serves no older version. The name is outside ``mdb-stammdaten.*``,
 #: the pattern the store's copies are made with.
 VERSIONS_NAME = "stammdaten-versions"
 #: The real download is 0.95 MB (plan step 1b); a larger body is refused.
@@ -502,22 +502,13 @@ def _write_atomic(path: Path, body: bytes) -> None:
         temp.unlink(missing_ok=True)
 
 
-def _holds_xml(body: bytes) -> bool:
-    """Whether ``body`` is a zip with the Stammdaten XML in it, readable or not."""
-    try:
-        with zipfile.ZipFile(io.BytesIO(body)) as archive:
-            return XML_MEMBER in archive.namelist()
-    except (zipfile.BadZipFile, zipfile.LargeZipFile, OSError, EOFError, ValueError, NotImplementedError):
-        return False
-
-
 def archive_version(database_path: Path, body: bytes, version: Stammdaten | None) -> None:
     """Keep the zip ``body`` under its Stand and sha256 in ``versions_dir``.
-    ``version`` is None for a body ``read_zip_bytes`` refuses: a zip with the
-    Stammdaten XML in it is then kept as ``unknown-stand-…``, because a later
-    reader may read it, and anything else (an error page) is no version. A
+    ``version`` is None for a body ``read_zip_bytes`` refuses: a zip is then kept
+    as ``unknown-stand-…``, because a later reader may read it (the Bundestag may
+    move or rename the XML), and anything else (an error page) is no version. A
     damaged file under that name is written again. Raises OSError."""
-    if version is None and not _holds_xml(body):
+    if version is None and not zipfile.is_zipfile(io.BytesIO(body)):
         return
     folder = versions_dir(database_path)
     registry.ensure_private_dir(folder)
@@ -534,8 +525,8 @@ def refresh(database_path: Path, *, since_wahlperiode: int) -> None:
     it changed. A download replaces the cache only after it passes the checks
     the rebuild applies (``read_zip``, ``seat_rows``); a failed fetch or check
     keeps the previous file and warns, so a Bundestag outage never empties the
-    seat tables. The cached version is kept in ``versions_dir`` before anything
-    is fetched, or nothing is; a download is kept there too, also one the checks
+    seat tables. A cached zip that can be opened is kept in ``versions_dir`` before
+    anything is fetched, or nothing is fetched; a download is kept there too, also one the checks
     refuse. Every outcome is one stderr line, and a download that could not be
     archived is one more."""
     path = cache_path(database_path)
