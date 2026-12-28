@@ -28,7 +28,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
    - Not holding up the release: has the Bundestag answered the e-mail of 2026-11-21 ("Settle the roll-call source for redistribution")? Nothing is on record.
 4. **The day of the release:**
    - "Coverage gate before the first data release": the gate and the CPP-BT comparison on the final store.
-   - Measure the figures of "Covered range (v1)" in README.md again on the store that is released. They describe the store of 2026-12-25, and no test checks them.
+   - Write the figures of "Covered range (v1)" in README.md from the store that is released: `scripts/readme_coverage.py --write`, before the gate, because a commit after the gate asks for a new run. A test holds the text to the facts in its marker; `--check` holds the facts to an export.
    - "Write the release script": the first `--publish`. By condition 1 of the amendment it is a main release without a DOI.
    - "Main and stable releases": the first review record and the swap of the `CLAUDE.md` section.
    - "Public repository: follow-ups": the `data-quality` issues, the roadmap milestones and a few contributor issues.
