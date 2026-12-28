@@ -1535,6 +1535,9 @@ def persist_agenda_documents(
                     """,
                     (proceeding_id, now, now),
                 )
+                # Here, not from agenda_item_documents: that keeps one Vorgang per
+                # Drucksache, and a Beschlussempfehlung can belong to several.
+                conn.execute("INSERT OR IGNORE INTO proceeding_documents(proceeding_id, document_id) VALUES (?, ?)", (proceeding_id, document_id))
             seen = conn.execute(
                 "SELECT 1 FROM agenda_item_documents WHERE agenda_item_id = ? AND document_id = ? AND source = 'api'",
                 (agenda_item_id, document_id),
@@ -2407,12 +2410,10 @@ def persist_vorgang_state(conn: sqlite3.Connection, vorgang_cache: dict[str, Any
 
 
 def persist_proceeding_documents(conn: sqlite3.Connection, bulk_dir: Path | None) -> None:
-    """Link every stored Vorgang to its Drucksachen: those a Tagesordnungspunkt gives it,
-    then those of the DIP lists staged in ``bulk_dir``. A Drucksache only the lists name
-    is added with its url and Urheber; ``fill_missing_metadata`` gives it the rest."""
-    conn.execute("DELETE FROM proceeding_documents")
-    conn.execute("INSERT OR IGNORE INTO proceeding_documents(proceeding_id, document_id) "
-                 "SELECT proceeding_id, document_id FROM agenda_item_documents WHERE proceeding_id IS NOT NULL")
+    """Link every stored Vorgang to the Drucksachen the DIP lists staged in ``bulk_dir``
+    give it, beside those of its Tagesordnungspunkte (``persist_agenda_documents``). A
+    Drucksache only the lists name is added with its url and Urheber;
+    ``fill_missing_metadata`` gives it the rest."""
     if bulk_dir is None:
         return
     stored = {row[0] for row in conn.execute("SELECT id FROM documents")}
@@ -2435,8 +2436,9 @@ def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any
     """Fill what the sittings' own DIP answers left NULL, once every report is
     persisted, so the result does not depend on their order; a filled cell stays.
 
-    - Where every Vorgang stands (``persist_vorgang_state``) and its Drucksachen
-      (``persist_proceeding_documents``): rewritten whole.
+    - Where every Vorgang stands (``persist_vorgang_state``): rewritten whole.
+    - The Drucksachen of a Vorgang no Tagesordnungspunkt lists
+      (``persist_proceeding_documents``): the lists in ``bulk_dir``.
     - Title and Vorgangstyp of a Vorgang no position names, only a linked
       Drucksache or a roll call: the Vorgang cache.
     - Type, date and title of a Drucksache only the XML or a roll call names: the

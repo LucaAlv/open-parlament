@@ -78,7 +78,8 @@ class RefetchTests(unittest.TestCase):
     def test_a_stored_vorgang_without_a_state_is_asked_for(self) -> None:
         sitting = report("21/5", "2026-12-01", position("1"), position("2", "Mündliche Frage"),
                          position("3", "Petition", beschlussfassung=[{"beschlusstenor": "Annahme"}]), position("5"), on_item=(position("4", "Aktuelle Stunde"),))
-        self.assertEqual(self.targets([sitting], {"5": stand("Abgelehnt"), "1": {"sachgebiet": ["Recht"]}}), ["4", "3", "1"])
+        sitting["agenda_items"][0]["api"]["linked_drucksachen"] = [{"vorgang_id": "6", "dokumentnummer": "21/9"}]
+        self.assertEqual(self.targets([sitting], {"5": stand("Abgelehnt"), "1": {"sachgebiet": ["Recht"]}}), ["6", "4", "3", "1"])
 
     # Value: protects=an open state is asked for again after a week, any state once a later sitting deals with the Vorgang, the newest Vorgang first, so a daily build does not ask for every Vorgang; fails_when=final states are refetched, or an open one stays as it was first read; why_new=beratungsstand changes after the sitting; seam=none
     def test_only_an_open_state_that_may_have_moved_is_asked_for_again(self) -> None:
@@ -93,9 +94,9 @@ class RefetchTests(unittest.TestCase):
             "5": stand("Abgelehnt", asked="2026-12-21"),            # final
             "12": stand("Abgelehnt", asked="2026-12-19"),           # final, but a later sitting deals with it
             "6": stand("Verkündet", asked="2026-12-21", inkrafttreten=[{"datum": "2023-12-01"}]),  # final
-            "11": stand("Verkündet", asked="2026-12-01", inkrafttreten=[]),  # when it takes effect is still to come
-            "7": stand(None, asked="2026-12-01"),                   # DIP gave none
-            "8": stand("Ein neuer Stand", asked="2026-12-01"),      # unknown to the list
+            "11": stand("Verkündet", asked="2026-12-21", inkrafttreten=[]),  # when it takes effect is still to come
+            "7": stand(None, asked="2026-12-21"),                   # DIP gave none
+            "8": stand("Ein neuer Stand", asked="2026-12-21"),      # unknown to the list
             "9": stand("Überwiesen", asked="2024-01-01", wahlperiode=20),
             "10": stand(None, asked="2024-01-01", wahlperiode=19),
             "99": stand("Abgelehnt"),
@@ -269,6 +270,16 @@ class StoreTests(unittest.TestCase):
             ("1", "19/100", "Antrag", "Titel der Liste"), ("1", "19/300", "Beschlussempfehlung", "Titel der Liste"),
             ("2", "19/200", "Antrag", "Titel am TOP"), ("2", "19/300", "Beschlussempfehlung", "Titel der Liste")])
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM documents WHERE document_number = '19/999'").fetchone()[0], 0)
+
+    # Value: protects=a Drucksache that belongs to several Vorgänge of one Tagesordnungspunkt, a joint Beschlussempfehlung, is linked to each of them, also when no staged list names it; fails_when=the links are copied from agenda_item_documents, which keeps one Vorgang per Drucksache; why_new=Beschlussempfehlung 21/9687 and Vorgang 335843 had no link; seam=persist_report to SQL
+    def test_a_shared_drucksache_is_linked_to_every_vorgang(self) -> None:
+        entry = self.sitting(position("1"), position("2"))
+        entry["agenda_items"][0]["api"]["linked_drucksachen"] = [
+            {"vorgang_id": number, "dokumentnummer": "19/300", "herausgeber": "BT", "drucksachetyp": "Beschlussempfehlung"} for number in ("1", "2")]
+        conn = self.store(entry)
+        self.assertEqual([tuple(row) for row in conn.execute(
+            "SELECT link.proceeding_id, d.document_number FROM proceeding_documents link JOIN documents d ON d.id = link.document_id ORDER BY 1")],
+            [("1", "19/300"), ("2", "19/300")])
 
     # Value: protects=a replay with a cache that has lost its states stops instead of turning known states into unknown ones; fails_when=an old cache file beside a newer store empties proceedings.status without a word; why_new=the guard looked at tags and vote contexts only; seam=require_vorgang_cache_for_tags with a store file
     def test_a_replay_that_would_lose_known_states_is_refused(self) -> None:
