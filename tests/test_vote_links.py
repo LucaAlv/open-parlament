@@ -62,20 +62,21 @@ ITEMS = [
 
 def placed(index: int, top_id: str, pages: str | None, *, heading: str = "", printed: list[str] = (), dip: list[tuple] = ()) -> dict[str, Any]:
     """A TOP over ``pages`` ("230C-231A") with its DIP positions (id, pages, kind, note, decided papers, and
-    what the Bundestag decided, by default "Annahme"), as a report holds them: the compact list and DIP's raw records."""
+    what the Bundestag decided, by default "Annahme", and the page of that decision), as a report holds them: the
+    compact list and DIP's raw records."""
     def point(text):
         return {"page": int(text[:-1]), "quadrant": text[-1]}
     ends = pages.split("-") if pages else [None, None]
     compact, raw = [], []
     for pid, span, kind, *rest in dip:
-        note, papers, tenor = (*rest, *("", "", "Annahme")[len(rest):])
+        note, papers, tenor, decided_on = (*rest, *("", "", "Annahme", None)[len(rest):])
         (start, end) = (point(text) for text in span.split("-"))
         compact.append({"id": pid, "vorgangsposition": kind,
                         "source": {"anfangsseite": start["page"], "endseite": end["page"]}})
         raw.append({"id": pid, "vorgangsposition": kind, "abstract": note,
                     "fundstelle": {"anfangsseite": start["page"], "anfangsquadrant": start["quadrant"],
                                    "endseite": end["page"], "endquadrant": end["quadrant"]},
-                    "beschlussfassung": [{"dokumentnummer": papers, "beschlusstenor": tenor}] if papers else []})
+                    "beschlussfassung": [{"dokumentnummer": papers, "beschlusstenor": tenor, "seite": decided_on}] if papers else []})
     return {"index": index, "top_id": top_id, "heading": heading,
             "page_range": {"start": pages and point(ends[0]), "end": pages and point(ends[1])},
             "xml_drucksachen": [{"dokumentnummer": number} for number in printed],
@@ -146,6 +147,46 @@ class ItemPositionsTests(unittest.TestCase):
         with self.subTest("two items list the position, as the budget law of a whole day"):
             self.assertEqual(places(undebated, placed(2, "Tagesordnungspunkt 2", "10B-12D", dip=[paper]),
                                     placed(3, "Tagesordnungspunkt 3", "13A-14D", dip=[paper])), [[], ["g"], ["g"]])
+
+
+    # Value: protects=a paper decided before a debate stands under the item that prints it, also where DIP's page span reaches into the debate; fails_when=only the span is read, so the second reading of the Haushalt 2022 (decided on 4196 C, span to 4222) stands under the third (20/42), and two Sammelübersichten under the next one (18/94); why_new=the span hid three wrong places from the rule; seam=vote_links.item_positions
+    def test_the_page_of_the_decision_counts_where_the_span_reaches_too_far(self) -> None:
+        self.assertEqual(places(
+            placed(6, "Tagesordnungspunkt I", None, heading="hier: Haushaltsgesetz 2022", printed=["20/1627", "20/1628"]),
+            placed(8, "Tagesordnungspunkt V", "4197B-4220A", heading="– Dritte Beratung des Entwurfs … (Haushaltsgesetz 2022)", printed=["20/1000"],
+                   dip=[("612469", "4196A-4222A", "2. Beratung (Gesetzentwurf)", "", "20/1627", "Annahme in Ausschussfassung", "4196C")])),
+            [["612469"], []])
+        overview = ("Beratung", "", "18/4207", "Annahme der Vorlage")
+        printing = placed(6, "Tagesordnungspunkt 22", None, printed=["18/4207"])
+        for case, decided_on, printed_here, expected in (
+            ("decided before the item begins", "8952D", ["18/4209"], [["136753"], []]),
+            ("the item prints the paper itself", "8952D", ["18/4207"], [[], ["136753"]]),
+            ("decided on the item", "8953A", ["18/4209"], [[], ["136753"]]),
+            ("no page of the decision", None, ["18/4209"], [[], ["136753"]]),
+            ("a page that is none", "s. Anlage", ["18/4209"], [[], ["136753"]]),
+        ):
+            with self.subTest(case):
+                self.assertEqual(places(printing, placed(8, "Tagesordnungspunkt 22", "8953A-8953A", printed=printed_here,
+                                                         dip=[("136753", "8952C-8954A", *overview, decided_on)])), expected)
+
+    # Value: protects=the second reading of a whole budget stands under the item of that name; fails_when=only DIP's label "2. Beratung (Gesetzentwurf)" counts, and 20/152 lists the reading DIP calls "2. Beratung" under the third; why_new=the one position of that label left under a third reading; seam=vote_links.item_positions
+    def test_a_second_reading_dip_labels_shortly_goes_to_the_budget_law(self) -> None:
+        self.assertEqual(places(
+            placed(3, "Tagesordnungspunkt I", None, heading="hier: Haushaltsgesetz 2024", printed=["20/8662"]),
+            placed(4, "Tagesordnungspunkt III, IV", "19410B-19434D", heading="III Zweite und dritte Beratung … IV Dritte Beratung des Entwurfs … (Haushaltsgesetz 2024)", printed=["20/7800"],
+                   dip=[("648641", "19409A-19410A", "2. Beratung", "Rednerlisten und Beschlüsse s. Einzelpläne")])),
+            [["648641"], []])
+
+    # Value: protects=the two positions no rule can place follow what the Protokoll prints: the Befragung on a Bundeswehr mandate stands under the Befragung and not under the Antrag debated next, and a remark of the chair before the first item under none; fails_when=they keep the item whose heading or page they share (18/142, 19/5); why_new=read against the Protokoll on 2026-12-28; seam=vote_links.item_positions
+    def test_a_position_read_against_the_protokoll_stands_where_it_says(self) -> None:
+        self.assertEqual(places(
+            placed(1, "Tagesordnungspunkt 1NEU", "13875C-13881D", heading="Befragung der Bundesregierung"),
+            placed(2, "Zusatzpunkt 1", "13882C-13897B", dip=[("146006", "13875B-13882A", "Einleitender Bericht und Befragung der Bundesregierung")])),
+            [["146006"], []])
+        self.assertEqual(places(placed(1, "Tagesordnungspunkt 10", "327D-335C", heading="Befragung der Bundesregierung",
+                                       dip=[("507144", "327B-327B", "Erklärung")])), [[]])
+        with self.subTest("a sitting without the item keeps the position"):
+            self.assertEqual(places(placed(2, "Zusatzpunkt 1", "13882C-13897B", dip=[("146006", "13875B-13882A", "Befragung")])), [["146006"]])
 
 
 class TopLinksTests(unittest.TestCase):

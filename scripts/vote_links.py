@@ -127,6 +127,14 @@ _JOINT_THIRD_READING_RE = re.compile(r"\s[IVX]{1,5} (?:[–-] ?)?Dritte Beratung
 _EINZELPLAN_NOTE_RE = re.compile(r"Epl (\d\d)\b")
 #: The heading of the item that votes on the budget bill itself ("hier: Haushaltsgesetz 2026").
 _BUDGET_LAW_RE = re.compile(r"\bHaushaltsgesetz \d{4}\b")
+_DECIDED_ON_RE = re.compile(r"(\d{1,6})\s*([A-D]?)")
+#: Positions read against the Protokoll that no rule can place: DIP's position id -> the heading of the item it was
+#: debated under, or None for one that stands before the first item is called. A sitting without that item keeps the
+#: position where it is.
+REVIEWED_PLACES: dict[str, str | None] = {
+    "146006": "Befragung der Bundesregierung",  # 18/142: its topic is the Bundeswehr mandate debated in the item after it
+    "507144": None,  # 19/5: the chair on the Befragung in general, "bevor ich die Befragung der Bundesregierung aufrufe"
+}
 _LEADING_MARKS_RE = re.compile(r"\W+")
 _CHAIR_CALL_RE = re.compile(r"\bDrucksachen? ((?:\d{2}/\d+\b(?: ?(?:,|und|sowie) ?)?)+)")
 _CHAIR_NUMBER_RE = re.compile(r"\d{2}/\d+")
@@ -266,18 +274,31 @@ def _side(item: Mapping[str, Any], position: Mapping[str, Any]) -> str:
     return "before" if end < begins else "after" if start > ended else ""
 
 
+def _decided_ahead(item: Mapping[str, Any], raw: Mapping[str, Any]) -> bool:
+    """Whether the Bundestag took every decision DIP records on a position before the
+    TOP begins, by page and quarter page. DIP's page span can reach into the next
+    debate all the same (20/42: the second reading of the Haushalt 2022, decided on
+    4196 C, spans 4196 A to 4222 A). False where a page is unknown."""
+    start = (item.get("page_range") or {}).get("start") or {}
+    begins = _quarter(start.get("page"), start.get("quadrant"), "A")
+    decided = [_DECIDED_ON_RE.fullmatch(derive.clean_text(decision.get("seite"))) for decision in raw.get("beschlussfassung") or []]
+    if begins is None or not decided or None in decided:
+        return False
+    return all((int(place[1]), place[2] or "D") < begins for place in decided if place)
+
+
 def _einzelplaene(item: Mapping[str, Any]) -> set[int]:
     return einzelplan_numbers(f"{item.get('top_id') or ''} {item.get('heading') or ''}")
 
 
 def _decided_before(items: list[Mapping[str, Any]], index: int, position: Mapping[str, Any]) -> int | None:
-    """The TOP without Reden, so without pages, that a position ending before TOP
-    ``index`` belongs to: the nearest one before it that names the position's
+    """The TOP without Reden, so without pages, that a position ending or decided
+    before TOP ``index`` belongs to: the nearest one before it that names the position's
     Einzelplan (DIP's note "Epl 03 - Bundesrat"), that is the "Haushaltsgesetz 2017"
     for the second reading of the bill under its third, or that prints a paper the
     Bundestag decided on there. None where TOP ``index`` has the same mark itself."""
     item, raw = items[index], _raw_position(items[index], position)
-    if _side(item, position) != "before":
+    if _side(item, position) != "before" and not _decided_ahead(item, raw):
         return None
     noted = _EINZELPLAN_NOTE_RE.match(derive.clean_text(raw.get("abstract")))
     decided = _canonical(
@@ -286,7 +307,8 @@ def _decided_before(items: list[Mapping[str, Any]], index: int, position: Mappin
         for number in _CHAIR_NUMBER_RE.findall(str(decision.get("dokumentnummer") or "")))
 
     heading_here = derive.clean_text(item.get("heading"))
-    second_reading = (raw.get("vorgangsposition") == "2. Beratung (Gesetzentwurf)"
+    # DIP names the second reading of a whole budget either way; 20/152 has both.
+    second_reading = (raw.get("vorgangsposition") in {"2. Beratung (Gesetzentwurf)", "2. Beratung"}
                       and "Dritte Beratung" in heading_here and bool(_BUDGET_LAW_RE.search(heading_here)))
 
     def marked(top: Mapping[str, Any]) -> bool:
@@ -311,7 +333,8 @@ def item_positions(items: list[Mapping[str, Any]]) -> list[list[Mapping[str, Any
     the position while another TOP that lists it does not merely adjoin it, and so
     does one whose quarter pages the position does not reach (18/4: the Vereidigung
     from 230D and the TOP "Wahl" on 230C). A position left under one TOP that begins
-    after it goes to the TOP without Reden it belongs to (``_decided_before``)."""
+    after it goes to the TOP without Reden it belongs to (``_decided_before``). What
+    ``REVIEWED_PLACES`` says of a position comes before all of this."""
     listed = [list((item.get("api") or {}).get("positions") or []) for item in items]
 
     def beside(item: Mapping[str, Any], position: Mapping[str, Any]) -> bool:
@@ -329,6 +352,14 @@ def item_positions(items: list[Mapping[str, Any]]) -> list[list[Mapping[str, Any
     result: list[list[Mapping[str, Any]]] = [[] for _ in items]
     for index, positions in enumerate(kept):
         for position in positions:
+            if position.get("id") in REVIEWED_PLACES:
+                place = REVIEWED_PLACES[position["id"]]
+                if place is None:
+                    continue
+                read = [other for other, item in enumerate(items) if derive.clean_text(item.get("heading")).startswith(place)]
+                if len(read) == 1:
+                    result[read[0]].append(position)
+                    continue
             target = _decided_before(items, index, position) if places[position.get("id")] == 1 else None
             result[index if target is None else target].append(position)
     return result
