@@ -1805,7 +1805,7 @@ class MissingSittingTests(ReleaseTestCase):
         self.assert_refused(code, stderr, f"--publish refused: DIP's current list lacks 1 sitting the export holds ({self.stored[0][0]})")
         self.assertEqual(self.runner.gh("release", "create"), [])
 
-    def publish_through_dip(self, get_json, key="test-key", local_env=None):
+    def publish_through_dip(self, get_json, key="test-key", local_env=None, certificates="/given.pem"):
         """--publish with the real DIP reader, only its HTTP call replaced. ``local_env``
         stands for this machine's .env.local, so a real one never decides a test."""
         environ = {"DIP_API_KEY": key} if key else {}
@@ -1819,7 +1819,12 @@ class MissingSittingTests(ReleaseTestCase):
                 mock.patch.object(b.dip, "load_local_env", load_local_env):
             if not key:
                 publish.os.environ.pop("DIP_API_KEY", None)
-            return self.run_script("--initial", "--publish")
+            publish.os.environ.pop("SSL_CERT_FILE", None)
+            if certificates:
+                publish.os.environ["SSL_CERT_FILE"] = certificates
+            result = self.run_script("--initial", "--publish")
+            self.environ_after = dict(publish.os.environ)
+            return result
 
     # Value: protects=--publish finds the DIP key where the README says to put it, .env.local, and an exported key still wins; fails_when=only the environment is read, so a set-up clone is refused for a missing key, or .env.local overrides the exported key
     def test_publish_reads_the_dip_key_from_env_local(self) -> None:
@@ -1835,6 +1840,26 @@ class MissingSittingTests(ReleaseTestCase):
                 code, _, stderr = self.publish_through_dip(get_json, key, {"DIP_API_KEY": "key-from-file"})
                 self.assert_refused(code, stderr, "cannot read from DIP which sittings it lists now (DIP API HTTP 503")
                 self.assertEqual(asked_with, [expected])
+
+    # Value: protects=--publish reaches DIP from uv's Python on a Mac, whose own list of certificates lacks the root DIP needs; fails_when=DIP is asked with Python's own list, so the release day ends in CERTIFICATE_VERIFY_FAILED, or the setting outlives the question and its file; why_new=only a real --publish asks DIP, so no dry run shows it; seam=main with ApiClient.get_json replaced
+    def test_publish_asks_dip_with_the_certificates_of_the_mac(self) -> None:
+        seen = []
+
+        def get_json(client, path, params):
+            seen.append(Path(publish.os.environ["SSL_CERT_FILE"]).read_text(encoding="utf-8"))
+            raise b.dip.DipError("DIP API HTTP 503 for /plenarprotokoll: busy")
+
+        def ask(answer):
+            with mock.patch.object(publish.sys, "platform", "darwin"), mock.patch.object(publish, "_system", return_value=answer):
+                return self.publish_through_dip(get_json, certificates=None)
+
+        code, _, stderr = ask((0, "-----BEGIN CERTIFICATE-----roots"))
+        self.assert_refused(code, stderr, "cannot read from DIP which sittings it lists now (DIP API HTTP 503")
+        self.assertEqual(seen, ["-----BEGIN CERTIFICATE-----roots\n"])
+        self.assertNotIn("SSL_CERT_FILE", self.environ_after)
+        code, _, stderr = ask((1, "no keychain"))
+        self.assert_refused(code, stderr, "could not read the system's root certificates: no keychain")
+        self.assertEqual(len(seen), 1)
 
     # Value: protects=DIP is asked for every Wahlperiode from 18 to one past the newest known, over all pages, so the first sitting of a new Wahlperiode blocks the release; fails_when=the list stops at the saved catalog's newest Wahlperiode or at the first page; why_new=new request; seam=main with ApiClient.get_json replaced; no_claim=DIP's handling of the filter (817 sittings on 2026-12-17)
     def test_dip_is_asked_for_every_v1_wahlperiode_and_the_next(self) -> None:
