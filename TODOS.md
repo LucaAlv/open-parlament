@@ -1612,6 +1612,16 @@ The earlier entry here, "compare_store_values cannot find a tagged export's SQLi
 **Priority:** P3
 **Depends on:** None
 
+### The roll-call share is a measurement of one day
+
+**What:** `ROLL_CALL_SHARE` in `scripts/build_site.py` (733 of 9,357 decisions, 2026-12-28) stands in the caveats of `r8` to `r10`, in both start guides and in `docs/data-methods.md` ("Wie groß die Auswahl ist"), because the export does not hold the decisions of show-of-hands votes. Once `position_decisions` is in the store (export format 46, branch `claude/dip-decisions-in-store`), compute the share at export by the rule the methods state, and drop the constant and its test.
+
+**Why:** Every other figure of the guides follows the data; this one goes stale with each new sitting, slowly (7.8 %; 6.0 to 10.4 % per Wahlperiode).
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** the pull request that adds `position_decisions`
+
 ### C1 seat counts: deferred findings
 
 **What:** Items from the C1 build (steps 3–9, 2026-11-01). Each was deferred under the fix-now-or-defer rule, because none is a wrong figure today:

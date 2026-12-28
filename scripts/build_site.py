@@ -4553,6 +4553,10 @@ def _share_de(part: int, whole: int) -> str:
     return f"{100 * part / whole:.1f}".replace(".", ",") + " %" if whole else "–"
 
 
+def _percent_en(share: str) -> str:
+    return share.replace(",", ".").replace(" %", "%")
+
+
 _FRAKTION_MEANING = "Fraktion oder Gruppe laut Stimmensummen (vote_fractions.party_id)"
 # How many of the decisions DIP lists were taken by roll-call: a measurement of
 # one day, because the export does not hold the decisions. docs/data-methods.md,
@@ -6507,17 +6511,18 @@ def _cut_share(cut: Mapping[str, Any], wp: str, language: str) -> str:
     """The share of the Reden of a Wahlperiode that cut files leave out, for a
     guide; in words where DIP's count is not exact."""
     if any(row["wp"] == wp and (row["unindexed"] or row["unplaced_reden"]) for row in cut["by_wahlperiode"]):
-        return "ein noch nicht feststehender Teil" if language == "de" else "a part not yet known in full"
+        return "noch nicht bekannt" if language == "de" else "not yet known"
     groups = [row for row in cut["by_zusammenschluss"] if row["wp"] == wp]
     missing = sum(row["reden_missing"] for row in groups)
     share = _share_de(missing, missing + sum(row["reden_stored"] for row in groups)) if groups else "0 %"
-    return share if language == "de" else share.replace(",", ".")
+    return share if language == "de" else _percent_en(share)
 
 
 def _guide_values(manifest: dict[str, Any], language: str) -> dict[str, Any]:
     """What the markers of a start guide stand for (docs/start-guide.*.md)."""
     protocols, cut = manifest["protocols"], manifest["coverage"]["cut_protocols"]["by_wahlperiode"]
     unindexed = any(row["unindexed"] for row in cut)
+    roll_call_share = _share_de(ROLL_CALL_SHARE["roll_calls"], ROLL_CALL_SHARE["decisions"])
 
     def after_the_cut(key: str, floor: bool) -> str | int:
         count = sum(row[key] for row in cut)
@@ -6539,9 +6544,8 @@ def _guide_values(manifest: dict[str, Any], language: str) -> dict[str, Any]:
         "cut_sittings_21": sum(row["sittings"] for row in cut if row["wp"] == "21"),
         "cut_share_21": _cut_share(manifest["coverage"]["cut_protocols"], "21", language),
         "roll_calls": ROLL_CALL_SHARE["roll_calls"], "decisions": ROLL_CALL_SHARE["decisions"],
-        "roll_call_percent": _share_de(ROLL_CALL_SHARE["roll_calls"], ROLL_CALL_SHARE["decisions"]) if language == "de"
-        else _share_de(ROLL_CALL_SHARE["roll_calls"], ROLL_CALL_SHARE["decisions"]).replace(",", "."),
-        "roll_call_day": ROLL_CALL_SHARE["day"],
+        "roll_call_percent": roll_call_share if language == "de" else _percent_en(roll_call_share),
+        "roll_call_day": ROLL_CALL_SHARE["day"] if language == "de" else "-".join(reversed(ROLL_CALL_SHARE["day"].split("."))),
         "cut_reden": after_the_cut("reden", unindexed or any(row["unplaced_reden"] for row in cut)),
         "cut_written": after_the_cut("zu_protokoll", unindexed),
     }
