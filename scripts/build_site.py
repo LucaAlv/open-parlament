@@ -6467,14 +6467,14 @@ def export_distribution_data(
             )
         # A build without the DIP lists leaves the type and date of every Drucksache
         # empty that only a protocol names; a later one fills them.
-        listed = dip_cache.listed_wahlperioden(database_path.parent / dip_cache.BULK_DIRNAME, complete=True)
+        listed = dip_cache.listed_wahlperioden(exports_dir.parent / dip_cache.BULK_DIRNAME, complete=True)  # both in OUTPUT_DIR/data
         stored = {int(number.partition("/")[0]) for (number,) in source.execute("SELECT document_number FROM protocols")}
         unlisted = sorted((stored & set(pulse_store.untyped_documents(source))) - listed)
         if tag != "local" and unlisted:
             raise RuntimeError(
                 f"export: release {tag} needs the DIP lists of WP {', '.join(map(str, unlisted))}, and this store has Drucksachen of them without "
-                "a type. Fix: run scripts/prefetch_dip_bulk.py --drucksachen for each until it is complete (with --overlap-only "
-                "for the newest Wahlperiode), then --offline --repersist"
+                "a type. Fix: run scripts/prefetch_dip_bulk.py --drucksachen --overlap-only for each until it is complete (if its counts "
+                "no longer add up, delete the Wahlperiode's folder in data/dip-bulk first), then --offline --repersist"
             )
     finally:
         source.close()

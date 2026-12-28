@@ -2451,7 +2451,8 @@ class ExportDistributionDataTests(unittest.TestCase):
     # Value: protects=a release never goes out with the empty Drucksachen types of a build that had no complete DIP
     #   list of a stored Wahlperiode, and the refusal names it and the fix; a Wahlperiode no sitting is stored of
     #   and a local export never ask; fails_when=a tagged export of a store with untyped Drucksachen and no
-    #   finished staging folder is written; why_new=a store built from nothing without the lists has about 6,200
+    #   finished staging folder is written, or the lists are looked for beside a store kept elsewhere (--database-path),
+    #   or the fix leaves out --overlap-only, without which a prefetch caches half of a Vorgang two Wahlperioden share; why_new=a store built from nothing without the lists has about 6,200
     #   Drucksachen without type and date and passed the gate; seam=export_distribution_data
     def test_a_release_refuses_untyped_drucksachen_of_a_wahlperiode_without_its_lists(self) -> None:
         conn = pulse_store.connect(self.db_path)
@@ -2462,8 +2463,10 @@ class ExportDistributionDataTests(unittest.TestCase):
             conn.commit()
         finally:
             conn.close()
-        refusal = rf"release v-test needs the DIP lists of WP {wahlperiode}\b.*prefetch_dip_bulk\.py --drucksachen.*--offline --repersist"
-        folder = self.db_path.parent / "dip-bulk" / f"wp{wahlperiode}"
+        refusal = rf"release v-test needs the DIP lists of WP {wahlperiode}\b.*prefetch_dip_bulk\.py --drucksachen --overlap-only.*--offline --repersist"
+        # As with --database-path: the lists are staged in OUTPUT_DIR/data, not beside the store.
+        self.exports_dir = self.tmp / "site" / "data" / "exports"
+        folder = self.exports_dir.parent / "dip-bulk" / f"wp{wahlperiode}"
         with self.assertRaisesRegex(RuntimeError, refusal):
             self.export(tag="v-test", commit="abc123def456")
         folder.mkdir(parents=True)
