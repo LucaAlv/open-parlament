@@ -82,6 +82,17 @@ class AcquisitionStoreTests(unittest.TestCase):
         self.assertEqual(stored["21/2"]["votes"], Gap(GapReason.SCAN_BUDGET_EXHAUSTED, AcquisitionState.PARTIAL, 30))
         self.assertEqual(stored["21/5"]["votes"], Gap(GapReason.VOTES_WITHOUT_ITEM, AcquisitionState.COMPLETE))
 
+    # Value: protects=the download says how the profile lookups and the reading of the XML ended; fails_when=a lookup that fell short, or that nobody recorded, has no gap, or an XML nobody read counts as fetched;
+    #   why_new=stored_completeness leaves profiles and these states out; seam=acquisition_rows
+    def test_profiles_and_an_unread_xml_name_their_gap(self) -> None:
+        for state, gap in (("complete", None), ("partial", "partial_fetch"), ("failed", "partial_fetch"),
+                           ("not_requested", "not_requested"), (None, "not_recorded")):
+            with self.subTest(profiles=state):
+                rows = {row[0]: row[1:3] for row in pulse_store.acquisition_rows(report("21/1", "1", profiles=state))}
+                self.assertEqual(rows["profiles"], (state, gap))
+        rows = {row[0]: row[1:3] for row in pulse_store.acquisition_rows(report("21/1", "1", xml_speech_count=None))}
+        self.assertEqual((rows["speeches"], rows["times"]), (("failed", "not_parsed"),) * 2)
+
     # Value: protects=a refreshed sitting keeps no gap of its older report; fails_when=the rows of the older report stay, or a second rebuild fails on the key; why_new=new table; seam=persist_report
     def test_a_refreshed_report_replaces_the_rows(self) -> None:
         conn = pulse_store.connect(self.output.parent / "one.sqlite")
