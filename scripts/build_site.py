@@ -7933,12 +7933,14 @@ def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, s
     Daten page shows, so both say the same. Without them every page is still
     written and says what is missing. Returns the index."""
     source = rows = None
+    cut: list[dict[str, Any]] = []
     if manifest is not None:
         protocols = manifest["protocols"]
+        cut = manifest["coverage"]["cut_protocols"]["by_sitting"]
         rows = next((recipe["rows"] for recipe in manifest["recipes"] if recipe["id"] == politikfelder_page.RECIPE), None)
         if protocols["last"] and protocols["to"]:
             source = politikfelder_page.Source(_export_label(manifest), protocols["first"], protocols["last"], protocols["to"])
-    analysis = analyses.politikfelder(rows or (), seat_order)
+    analysis = analyses.politikfelder(rows or (), seat_order, analyses.missing_reden(cut))
     directory = output_dir / "analysen"
     directory.mkdir(parents=True, exist_ok=True)
     pages = {

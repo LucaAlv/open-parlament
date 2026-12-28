@@ -603,6 +603,7 @@ main > section > .origin + .fold, main > section > .note + .fold { margin-top: v
 .panel h3 > a { display: flex; align-items: center; min-height: var(--target); }
 .panel-latest { font: var(--t-note); letter-spacing: var(--ls-note); white-space: nowrap; }
 .panel-latest b { margin-right: var(--s1); font: var(--t-figure); letter-spacing: var(--ls-figure); }
+.panel-beside { display: block; text-align: right; }
 .plot { position: relative; touch-action: pan-y; }
 .plot svg { display: block; width: 100%; height: auto; overflow: visible; }
 .plot text { font: var(--t-figure-small); letter-spacing: var(--ls-figure-small); fill: var(--ink-2); }

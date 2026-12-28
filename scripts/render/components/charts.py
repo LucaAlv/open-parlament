@@ -48,7 +48,8 @@ class Axis(NamedTuple):
 
 class Panel(NamedTuple):
     """``title`` is the panel's heading, ``latest`` the value and period printed
-    beside it, None without one. ``readings`` name the value of every period in
+    beside it, None without one, and ``beside`` a value to compare it with, for a
+    panel whose latest period is not the page's newest. ``readings`` name the value of every period in
     words, for the tooltip. ``label`` says what the drawing shows and where the
     same values stand as a table."""
 
@@ -59,6 +60,7 @@ class Panel(NamedTuple):
     readings: Sequence[str]
     label: str
     colour: str = "f-none"
+    beside: str = ""
 
 
 _PANELS = Template("state panels", '<div class="panels" {state} data-component="panels">{panels}</div>')
@@ -66,7 +68,8 @@ _PANEL = Template(
     "state title latest plot",
     '<figure {state} data-component="panel"><figcaption><h3>{title}</h3>{latest}</figcaption><div class="plot">{plot}</div></figure>',
 )
-_LATEST = Template("value period", '<p class="panel-latest"><b>{value}</b> {period}</p>')
+_LATEST = Template("value period beside", '<p class="panel-latest"><b>{value}</b> {period}{beside}</p>')
+_BESIDE = Template("text", ' <span class="panel-beside">{text}</span>')
 _SVG = Template("width height label drawing", '<svg viewBox="0 0 {width} {height}" role="img" aria-label="{label}">{drawing}</svg>')
 _LINE = Template("kind x1 y1 x2 y2 state", '<line class="{kind}" x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" {state}></line>')
 _TEXT = Template("kind x y text", '<text class="{kind}" x="{x}" y="{y}">{text}</text>')
@@ -141,7 +144,7 @@ def _panel(axis: Axis, panel: Panel) -> Html:
     return _PANEL.render(
         state=attrs({"class": f"panel {panel.colour}", "data-readings": json.dumps(list(panel.readings), ensure_ascii=False)}),
         title=panel.title,
-        latest="" if panel.latest is None else _LATEST.render(value=panel.latest[0], period=panel.latest[1]),
+        latest="" if panel.latest is None else _LATEST.render(value=panel.latest[0], period=panel.latest[1], beside=_BESIDE.render(text=panel.beside) if panel.beside else ""),
         plot=_SVG.render(
             width=WIDTH, height=HEIGHT, label=panel.label,
             drawing=join((

@@ -15,6 +15,7 @@ import _support  # noqa: F401  diff-guard-ok: puts scripts/ on sys.path
 import _analysen_fixture as fixture
 import analyses
 import build_site
+import politikfelder
 import site_store
 from _daten_fixture import seed_store
 from _page import Page
@@ -84,10 +85,15 @@ class DrawnAsALineTests(unittest.TestCase):
         self.assertIsNone(analyses.politikfelder([], ()))
 
 
+#: The three cut files of the fixture's 2024.
+CUT = [{"document_number": f"20/{number}", "date": f"2024-0{month}-10", "reden": reden} for number, month, reden in ((150, 2, 30), (160, 3, 0), (170, 4, 12))]
+
+
 def manifest(rows: list[dict[str, Any]], *, tag: str = "local", first: tuple[str, str] = ("20/80", "2023-01-18"),
-             last: tuple[str, str] = ("21/140", "2027-06-30")) -> dict[str, Any]:
+             last: tuple[str, str] = ("21/140", "2027-06-30"), cut: list[dict[str, Any]] = CUT) -> dict[str, Any]:
     """The parts of an export's manifest the analysis reads."""
     return {"tag": tag, "protocols": {"count": 9, "first": first[0], "from": first[1], "last": last[0], "to": last[1]},
+            "coverage": {"cut_protocols": {"by_sitting": cut}},
             "recipes": [{"id": "r6-ausschuss", "rows": []}, {"id": "r7-politikfelder-jahre", "rows": rows}]}
 
 
@@ -133,12 +139,12 @@ class PageTests(unittest.TestCase):
     def test_the_topic_page_has_the_plenary_and_a_panel_per_group(self) -> None:
         page = self.page(self.write(manifest(fixture.rows())), "politikfelder-energie-klima.html")
         self.assertEqual([(panel.select("h3")[0].text(), panel.select(".panel-latest")[0].text()) for panel in page.select('[data-component="panel"]')],
-                         [("Ganzes Plenum", "9,9 % 2027"), ("SPD", "10,0 % 2027"), ("FDP", "15,0 % 2024"), ("Gruppe BSW", "0,0 % 2027"),
+                         [("Ganzes Plenum", "9,9 % 2027"), ("SPD", "10,0 % 2027"), ("FDP", "15,0 % 2024 Plenum 12,5 %"), ("Gruppe BSW", "0,0 % 2027"),
                           ("Bundesregierung", "11,0 % 2027")])
 
     def test_incomplete_and_short_years_are_marked_in_words_beside_the_chart(self) -> None:
         text = self.page(self.write(manifest(fixture.rows())), "politikfelder.html").select('[id="zeitraeume"]')[0].text()
-        self.assertIn("3 Protokolldateien brechen vorzeitig ab", text)
+        self.assertIn("3 Protokolldateien brechen vorzeitig ab, dort fehlen 42 Reden vom Ende des Tages", text)
         self.assertIn("1 Sitzung ist ausgeschlossen", text)
         self.assertIn("nur 6 Sitzungen", text)
 
@@ -150,6 +156,31 @@ class PageTests(unittest.TestCase):
         self.assertIn("unter 0,1 % der Wörter sind zurückgehalten", missing(0.04))
         self.assertIn("0,3 % der Wörter sind zurückgehalten", missing(0.3))
         self.assertIn("nichts bekannt", missing(0.0))
+
+    def test_the_newest_year_says_how_many_reden_it_lacks_and_holds(self) -> None:
+        cut = [{"document_number": "21/140", "date": "2027-06-30", "reden": 1}]
+        rows = fixture.r7_rows([fixture.period(21, 2027, abgebrochen=1)], {"Soziales": {"SPD": [(10.0, 900)], "AfD": [(9.0, 1100)]}}, {"Soziales": [9.5]})
+        text = self.page(self.write(manifest(rows, cut=cut)), "politikfelder.html").select('[id="anteile"]')[0].text()
+        self.assertIn("reicht bis zur Sitzung 21/140 vom 30.06.2027. "
+                      "1 Protokolldatei bricht vorzeitig ab, dort fehlt 1 Rede vom Ende des Tages. Gezählt sind 2.000 Reden.", text)
+
+    def test_a_topic_page_names_the_sachgebiete_behind_its_politikfeld(self) -> None:
+        root = self.write(manifest(fixture.rows()))
+        self.assertIn("Dazu zählen die DIP-Sachgebiete „Energie“ und „Umwelt“.", self.page(root, "politikfelder-energie-klima.html").text())
+        self.assertIn("Aussprache zum Regierungsprogramm", self.page(root, "politikfelder-ohne-politikfeld.html").text())
+        listed = {row.select("th")[0].text(): row.select("td")[0].text() for row in self.page(root, "politikfelder.html").select('[id="zaehlung"]')[0].select("tbody")[0].select("tr")}
+        self.assertEqual(len(listed), 13)
+        self.assertEqual(listed["Wirtschaft & Finanzen"],
+                         "Wirtschaft; Öffentliche Finanzen, Steuern und Abgaben; Außenwirtschaft; Landwirtschaft und Ernährung")
+
+    def test_the_example_of_a_budget_debate_is_what_the_rules_say(self) -> None:
+        self.assertEqual(politikfelder.EINZELPLAN_TO_POLITIKFELDER["21", "06"], ("Innere Sicherheit", "Migration"))
+        self.assertIn("Der Haushalt des Innenministeriums zählt zum Beispiel zu Innerer Sicherheit und Migration.",
+                      self.page(self.write(manifest(fixture.rows())), "politikfelder.html").text())
+
+    def test_the_count_table_says_first_that_a_rede_counts_more_than_once(self) -> None:
+        section = self.page(self.write(manifest(fixture.rows())), "politikfelder-energie-klima.html").select('[id="werte"]')[0].text()
+        self.assertLess(section.index("Hier zählt eine Rede in jedem Politikfeld"), section.index("Reden zu Energie & Klima, von allen Reden"))
 
     def test_the_marks_of_the_plenary(self) -> None:
         page = self.page(self.write(manifest(fixture.rows())), "politikfelder.html")

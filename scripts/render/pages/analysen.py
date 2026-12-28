@@ -11,7 +11,7 @@ _ENTRY = Template("target title text", '<section class="entry"><h2><a href="{tar
 #: (file under analysen/, title, what it shows), in the order they were built.
 ENTRIES = (
     (politikfelder.OVERVIEW, "Politikfelder im Plenum",
-     "Welcher Anteil der Reden auf Migration, Gesundheit oder Verkehr entfällt, Jahr für Jahr, und wie wenig sich die Fraktionen darin unterscheiden."),
+     "Welcher Anteil der Reden auf Migration, Gesundheit oder Verkehr entfällt, Jahr für Jahr, für das ganze Plenum und für jede Fraktion."),
 )
 
 
