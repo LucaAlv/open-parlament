@@ -5995,7 +5995,8 @@ def _cut_size_sentence(cut: Mapping[str, Any] | None) -> str | None:
     parts = [f"laut DIP {listed(known)}"] if known else []
     parts += [f"wie viele {listed(open_)}, hat DIP noch nicht erfasst"] if open_ else []
     return (f"Es fehlen Reden, weil Protokolldateien vor dem Ende ihrer Sitzung enden: {'; '.join(parts)}. Wie viele es je "
-            "Fraktion oder Gruppe sind, steht in DATA.md unter „Abgebrochene Protokolldateien“.")
+            "Fraktion oder Gruppe sind, steht für jede Wahlperiode, deren Zahl feststeht, in DATA.md unter „Abgebrochene "
+            "Protokolldateien“.")
 
 
 def _cut_by_zusammenschluss(conn: sqlite3.Connection, wahlperioden: list[str]) -> list[dict[str, Any]]:

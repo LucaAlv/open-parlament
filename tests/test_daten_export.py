@@ -1578,6 +1578,7 @@ class ExportDistributionDataTests(unittest.TestCase):
                 self.assertIn("wahlperiode", recipe["columns"])
                 self.assertTrue(all(isinstance(row["wahlperiode"], int) for row in recipe["rows"]), recipe["rows"])
         r2 = next(r for r in manifest["recipes"] if r["id"] == "r2-textanteil-fraktion")
+        self.assertIn("Textanteil (`textanteil_prozent`", (b.REPO_ROOT / "docs/data-methods.md").read_text(encoding="utf-8"))
         spd = {row["wahlperiode"]: row for row in r2["rows"] if row["fraktion"] == "SPD"}
         self.assertEqual((spd[18]["reden"], spd[18]["textanteil_prozent"]), (1, 100.0))
         self.assertEqual(spd[20]["reden"], 3)
@@ -1684,6 +1685,12 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("laut DIP mindestens 10 in der 21. Wahlperiode", caveat(unindexed=1))
         self.assertIn("wie viele in der 21. Wahlperiode, hat DIP noch nicht erfasst", caveat(unindexed=2, reden=0))
         self.assertIsNone(b.recipe_caveat(recipe, None, {"by_wahlperiode": [], "by_sitting": [], "by_zusammenschluss": []}))
+        # DATA.md has the table per Fraktion for exact counts only, so no text promises it for the others.
+        for changes in ({}, {"unplaced_reden": 1}, {"unindexed": 2, "reden": 0}):
+            self.assertIn("steht für jede Wahlperiode, deren Zahl feststeht, in DATA.md", caveat(**changes))
+        self.assertEqual(b._codebook_cut_groups({"by_wahlperiode": [{**cell, "unplaced_reden": 1}], "by_zusammenschluss": group}), [])
+        for language, condition in (("de", "Sobald die Zahl feststeht, zeigt `DATA.md`"), ("en", "Once the number is final, `DATA.md` shows")):
+            self.assertIn(condition, (b.REPO_ROOT / f"docs/start-guide.{language}.md").read_text(encoding="utf-8"))
 
     # Value (code review of steps 7 to 10, findings 1 and 2): protects=a cut sitting DIP has not indexed exports as
     #   "offen", not as 0, and one whose count is a floor as "mindestens", in the manifest, DATA.md and the Daten line,
@@ -1990,7 +1997,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 47)
+        self.assertEqual(manifest["export_format"], 49)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
