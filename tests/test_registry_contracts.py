@@ -335,6 +335,18 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
             speakers[1]["speaker"]["display_name"] = "Ada Carla Example"
             self.rebuild([sitting])
 
+    # Value: protects=a same_person id no record holds is named in the build log, so a mistyped one shows; fails_when=it stays
+    #   silent, or an entry's first id is named, which leads to the MdB-Stammdaten without a record (15 shipped entries); why_new=TODOS
+    #   "Roster duplicates" item 7; seam=rebuild_database_from_entries, its stderr
+    def test_a_same_person_id_without_a_record_is_named(self):
+        entries = [{"report": report(names=("Ada Example", "Ada Carla Example")), "report_path": self.root / "s1.json"}]
+        for second, named in (("xml:2", None), ("xml:98", "same_person: 1 listed id without a record, so without effect (mistyped?): xml:98\n")):
+            with self.subTest(second), self.correction_file({"same_person": [same_person("xml:77", "xml:1", second)]}):
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    build.rebuild_database_from_entries(self.db, entries)
+                self.assertIn(named, stderr.getvalue()) if named else self.assertNotIn("same_person:", stderr.getvalue())
+
     # Value: protects=bind, mp_keys and roster_member read the successor map without rebuilding it
     #   on every call (about 524k binds on the reference store), and no caller can change the
     #   cached map; fails_when=dip_successors() builds a fresh dict per call again, or hands out the

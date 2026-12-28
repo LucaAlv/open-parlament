@@ -323,6 +323,15 @@ class EvidenceDecisionTests(EvidenceHelpers, unittest.TestCase):
             with self.subTest(other):
                 self.assertEqual(self._grouped([speaker, koeln, voter("b", other, 19)]), {(("b", "k", "s"),)})
 
+    # Value: protects=records whose names fold to nothing share no bucket, and a Wahlperiode text that is no list of Wahlperioden names none; fails_when=two nameless records of one party join, or "2021-03" reads as Wahlperiode 3; why_new=TODOS "Roster duplicates" item 5; seam=name_party_keys and match_rows
+    def test_a_name_of_marks_only_and_a_date_as_wahlperiode_say_nothing(self):
+        self.assertEqual(registry.name_party_keys({"display_name": "\u0301", "party": "SPD"}), set())
+        # Printed differently with no Wahlperiode in common, the two would be namesakes; a date is no Wahlperiode.
+        for wahlperiode, joined in (("[3]", False), ("2021-03", True)):
+            with self.subTest(wahlperiode):
+                rows = self._roster_and_speaker("Achim Post (Minden), MdB, SPD", "Achim Post", roster_wp=wahlperiode, spoken=(20,))
+                self.assertEqual(self._grouped(rows), {(("r", "s"),)} if joined else {(("r",), ("s",))})
+
     # Value: protects=the Wahlperioden the namesake guard compares come from the sittings a record gave a Rede or Beitrag in, as reconcile loads them; fails_when=reconcile hands match_rows no spoken Wahlperioden, so the guard never fires in a build; why_new=the guard tests above pass the set in by hand; seam=none
     def test_reconcile_reads_the_spoken_wahlperioden_of_a_record(self):
         def build(roster_wp, table):

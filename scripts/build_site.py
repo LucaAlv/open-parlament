@@ -2487,6 +2487,7 @@ def _rebuild_database_from_entries(
         totals = registry.reconcile(store)
         log_unmatched_voters(totals)
         log_contradicted_dip_persons(totals)
+        log_unmatched_same_person(totals)
         # After every report and the roster: an entry's person never depends on sitting order (E16).
         pulse_store.resolve_unprinted_people(store)
         pulse_store.fill_missing_metadata(store, vorgang_cache, dip_bulk_dir, known_documents)
@@ -9506,6 +9507,14 @@ def log_contradicted_dip_persons(totals: Mapping[str, Any]) -> None:
     if names:
         print(f"DIP persons: {len(names)} speaker{'s' if len(names) > 1 else ''} not joined through DIP's activities, which contradict each other or the speaker's own DIP record "
               f"(review: dip_successors or same_person): {_named(names)}", file=sys.stderr)
+
+
+def log_unmatched_same_person(totals: Mapping[str, Any]) -> None:
+    """Name the ids in ``same_person`` entries that no record holds (``person_registry.unmatched_same_person``)."""
+    names = totals["same_person_unmatched"]
+    if names:
+        print(f"same_person: {len(names)} listed id{'s' if len(names) > 1 else ''} without a record, so without effect (mistyped?): {_named(names)}",
+              file=sys.stderr)
 
 
 def _collect_mandates(

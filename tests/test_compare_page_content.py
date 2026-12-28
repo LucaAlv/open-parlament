@@ -223,22 +223,22 @@ class HostileInputTests(unittest.TestCase):
             f'<a href="{"a" * 100_000}" title="{digits}" data-x="{digits}">{"a " * 50_000}</a>'
             f'<meta http-equiv="refresh" content="url={"=" * 100_000}">'
         )
-        started = time.monotonic()
+        started = time.process_time()
         code, _, _ = compare_pages(hostile, hostile + " ")
         self.assertEqual(code, 0)
         # gstack-timing-ok: the bound is the contract, a backtracking regex takes minutes on this page
-        self.assertLess(time.monotonic() - started, 10)
+        self.assertLess(time.process_time() - started, 10)
 
     # Value: protects=many elements without text in one owner, nested or side by side, are placed and matched in linear time; fails_when=each element looks through every group or every equal bar, or copies its ancestors; why_new=40,000 nested bars took minutes before the group pass and the slot index; seam=none; no_claim=none beyond protects
     def test_many_bars_without_text_in_one_owner_take_linear_time(self) -> None:
         n = 40_000
         nested = '<p>x<span class="mini-bars">' + "".join(f'<i style="width:{i % 100}%">' for i in range(n)) + "</i>" * n + "</span></p>"
         pairs = "<p>x" + '<span><i style="width:1%"></i><i style="width:2%"></i></span>' * n + "</p>"
-        started = time.monotonic()
+        started = time.process_time()
         self.assertEqual(kinds(nested, nested + " "), [])
         self.assertEqual(kinds(pairs, pairs + " "), [])
         # gstack-timing-ok: the bound is the contract, a quadratic placement takes minutes on these pages
-        self.assertLess(time.monotonic() - started, 20)
+        self.assertLess(time.process_time() - started, 20)
 
     def test_a_deeply_nested_page_is_compared(self) -> None:
         deep = "<div>" * 20_000 + "12"

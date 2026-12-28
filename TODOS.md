@@ -2318,16 +2318,6 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 
 ## Abgeordnete
 
-### An own id in a partition retires a page address without an alias
-
-**What:** (Greptile on PR 350, checked on the rebuilt store 2026-12-26.) Giving a partition owner an `own_ids` entry moves the owner's occurrences to the record of that id. The record left behind keeps its person key but gets no page and no alias. Two addresses that a build of v0.49.49.0 serves are gone: the redirect `p-005036`, which led to Dirk-Ulrich Mende's page `p-003529`, and the former second page of Gabriele Lösekrug-Möller (`person-v1-ca79a5c5…`, Redner-ID 999990109). Their pages themselves are complete.
-
-**Why:** No link breaks today, because nothing is published. `docs/release-policy.md` promises that a retired person key stays as an alias after the first release, and a new `own_ids` entry would break that for a page that existed. An alias fits only where the record left behind held one person: Lösekrug-Möller's did, but the id also stands for Tim Ostermann in 19/234.
-
-**Effort:** S
-**Priority:** P2, before the first `own_ids` entry after the first data release
-**Depends on:** None
-
 ### Overview tables: what the coverage audit of 2026-12-25 leaves open
 
 **What:** No current input reaches any of these.
@@ -2342,25 +2332,15 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 **Priority:** P3
 **Depends on:** None
 
-### Roster duplicates: what the build and its code review leave open
+### Roster duplicates: edges and smells left after the fixes of 2026-12-28
 
-**What:** From `docs/plans/roster-duplicates/report.md` (v0.46.53.0) and the code review of 2026-11-24. No current input reaches items 1, 2 and 5.
-1. **Two differently marked voters join one bare speaker. Reproduced, latent; would merge two real people.** Pass 3 of `person_registry.match_rows` asks `_namesakes` of the anchor and each voter, never of two voters. Speaker "Ada Schmidt" (WP 18, 19) without a joined roster record, voters "Schmidt (Köln), Ada" (WP 18) and "Schmidt (Bonn), Ada" (WP 19) without a shared roll call or a contradicting member number: all three become one person, where before v0.46.53.0 each marked voter stayed alone. No roll-call record of the 806 sittings prints a Wahlkreiszusatz. Fix: ask it of every pair of `groups`, and in the final `by_anchor` clash check; test first.
-2. **A listed Redner-ID printed only for another person is not refused. Reproduced, latent; would merge two real people.** `require_reviewed_redner_ids` compares the names within one record. A store in which `xml:999990105` is printed only for "Bea Fremd", beside 11004962 for Janosch Dahmen, passes it, and the `same_person` entry joins the two durably. None of the 806 XML files prints a listed id for anyone else. Fix: run the same name check over the names of all live records of one entry. (Two names that share a word pass it either way.)
-3. ~~**Page headings follow DIP's spelling.** "Aniko Glogowski-Merten", "Zada Salihovic" and "Ana-Maria Trasnea" lose an accent the Bundestag prints, and recipes r1 and r3 show the same label.~~ **Built 2026-11-26** (`claude/accent-headings-67b4b7`): `person_registry.accented_label` gives the heading and the recipes' label the accents another printing of the person adds and nothing else, reading a roll call's "surname, given name" in the label's word order too; the export writes it to `mp_canonical.accented_name` (export format 27). Six headings move: the three, "Sevim Dağdelen", "Aydan Özoğuz" and "Adis Ahmetović"; the MdB-Stammdaten of the 2026-11-26 replay copy spell all six with the accent. Ahmetović's is printed only in the roll-call lists, in 177 of the 281 roll calls with his Stimme in the cached reports; a first version of the rule left it out because it counted by `mps.display_name`, which shows the accented spelling for 3 Stimmen only. Run against the same replay copy's store, the current code leaves no page whose printings add an accent its heading lacks; the HTML saved in `.context/accents-after` predates the Ahmetović fix and still heads his page "Adis Ahmetovic". A Wahlkreiszusatz is no accent: "Achim Post (Minden)" stays, the Bundestag prints the same bracket as `<ortszusatz>`. The Abgeordnete list's search strips accents from both sides; with the new headings "Dagdelen" or "Salihovic" would have found nobody ("Mijatovic" and "Muller" already did not). By design, one accented printing wins however rare it is; and a source record's own `mps.display_name` is still the spelling `person_registry._pair_rank` ranks first, with alphabetical order only as its last tie-break ("Sevim Dagdelen", "Ahmetovic, Adis"). Recipe r3 breaks a tie by that unaccented name, not by the shown label, so an accent this rule adds never changes who is in its five (found by Codex at ship); a source spelling that itself changes can still move a tie.
-4. **Wording:** CONTEXT.md "Namensabgleich" puts the fold into the sentence on roll-call records, although pass 2 and the stale-roster pass use it too; docs/stable-ids.md names the arrays of the corrections file without `dip_successors` and `same_person`, both required.
-5. **Input edges:** the guard skips its check when the two sides print one (name, party) pair alike in another bucket, as any exact pair always joined; a voter of other Wahlperioden printed with another accent or mark vetoes the whole folded bucket, so a valid voter beside it stays unjoined (none of the 806 sittings); two `same_person` ids with two different trusted abgeordnetenwatch ids would pull the record of the second in (no record holds a trusted id on an offline store); `xml:0001` is accepted in `same_person`, matches nothing and passes the partition check (`_validate_same_person`); a name of combining marks only folds to "" (`_bucket_name`), which `name_party_keys` no longer drops; a `wahlperiode` text such as "2021-03" would add 2021 and 3 (`_wahlperioden`).
-6. **A plain `--offline` render of a store from before the change.** `mp_keys` gives both records of a `same_person` entry the entry's first id, so `collect_abgeordnete` sees two owners for it and drops it from the link lookup (`xml:11004962` Dahmen, `xml:11003550` Heller) until the store is repersisted. Links go through the occurrence bindings, which are there; Codex found no broken one.
-7. **A listed id that matches no record is silently inert** (a typo such as `xml:98` for `xml:99`); a count of entries with fewer than two ids in the store would show it. Removing an entry keeps the merge as an alias until a fresh build (docs/stable-ids.md says so; its sentence "an incremental replay and a fresh replay ... group records identically" holds for unchanged corrections).
-8. ~~**Dark mode, predates v0.46.53.0:** on a Personenseite the box "Wahlperioden" (`.field`) prints pale text on white (seen on `p-000650`, 2026-11-25; computed colours rgb(230, 237, 243) on rgb(255, 255, 255)); the buttons "Alle Abgeordnete" and "Bundestag-Profil" are white too. Also predates, seen 2026-11-26 on `p-000300` at 1280px, light and dark: in "Namentliche Abstimmungen" the first titles wrap in a column about 60px wide and break mid-word ("Änderun / g des").~~ **Done v0.49.6.0** (2026-12-18): the three elements take the dark surface on Abgeordnete pages, and vote titles get the full row width.
-9. **Smells:** `same_person()` returns a map but reads like a predicate; `_load_rows` and `compare_store_values._zusammenfuehrung` repeat the pairing of vote and spoken evidence.
-10. **A test comment from the 17 joins of 2026-12-23** (/land review; no figure or row). A record that itself holds the MdB-Stammdaten number claims it in any order (Träger, Warken); the order of the ids decides for everyone else. The comment on `test_the_shipped_entries_give_each_split_mdb_one_person_with_their_mandat` says it fails when another id stands first; for those two only `test_each_shipped_same_person_entry_starts_with_the_stammdaten_id` does.
-11. **A wall-clock test fails under load** (two full runs of 2026-12-23 beside a replay): one in `tests/test_compare_page_content.py` took 20.03 s against a bound of 20. CPU time instead of wall-clock time would settle it, as in `tests/test_listed_units.py` since v0.49.38.0.
+**What:** From `docs/plans/roster-duplicates/report.md` (v0.46.53.0) and the code review of 2026-11-24. No current input reaches item 1.
+1. **Input edges of the matching rules.** The guard against namesakes skips its check when the two sides print one (name, party) pair alike in another bucket, as any exact pair always joined. A voter of other Wahlperioden printed with another accent or mark vetoes the whole folded bucket, so a valid voter beside it stays unjoined. Two `same_person` ids with two different trusted abgeordnetenwatch ids would pull the record of the second in (no record holds a trusted id on an offline store).
+2. **Smells:** `same_person()` returns a map but reads like a predicate; `_load_rows` and `compare_store_values._zusammenfuehrung` repeat the pairing of vote and spoken evidence.
+3. **A withdrawn `same_person` or `dip_successors` entry leaves the two persons merged** until a store is built from nothing (`docs/stable-ids.md`). A split needs the placed-record redesign.
 
-**Why:** Items 1 and 2 are the two ways the new rules could merge two people if a source ever prints such input.
-
-**Effort:** S (items 1 and 2)
-**Priority:** P2
+**Effort:** S
+**Priority:** P4
 **Depends on:** None
 
 ### Abgeordnete list on phones and its search: what /land of 2026-12-17 leaves open
@@ -2396,20 +2376,6 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 
 **Effort:** M
 **Priority:** P3
-**Depends on:** None
-
-### Registry fix review (dip_successors, live preserved roster rows): deferred findings (2026-11-13)
-
-**What:** Non-correctness findings from the `code-review high` of the registry fix (`docs/plans/registry-split-koestering-krampe.md`). None moves a figure on the 2026-11-12 reference store. The review's one gate gap (no hard replay-vs-fresh check once the input is itself a replay) was fixed in the same branch with `replay_vs_fresh`, and so was the page keying of `person_pages` (a person with a binding the input lacks showed as lost plus gained instead of changed).
-- (a) **A `dip_successors` entry cannot be withdrawn in a replay.** Pass 1 joins the old and new records durably (the retired person key stays an alias), and the old row is stored with `is_mdb = 0` and no `ever_mdb`. Deleting or correcting the entry therefore leaves the merge in place. `_read_roster_rows` then keeps the old row only through `is_mdb`, `roster_member` or `superseded_dip_person`, and all three are false, so every offline replay drops the record until the next `--enrich mp-roster` build. A wrong entry needs a `splits` entry, and the removal needs the old row to come back from the roster. Latent: all eight entries are reviewed. (The six added 2026-12-26 name no roster record as the old one, so the lost roster row cannot happen to them; the merge stays all the same.)
-- (b) **A successor the roster stops listing.** `ingest_mdb_roster` warns when the roster lists a superseded id without its successor, but `upsert_mp` still stores the old record as a non-MdB, so the person has no roster MdB record at all. If DIP dropped 8257 and kept 8054, Krampe's page would lose `is_mdb`, the roster Wahlperioden and the biography until the entry is edited. Consider keeping `is_mdb` on the old record when its successor is not on this roster, or refusing the build. Latent.
-- (d) **Test gap:** no test drives `run_gate` with the new checks (`replay_keeps_input_grouping_and_pages`, `fresh_build_lists_the_input_roster`, `replay_groups_like_fresh`): the snapshot taken before the replay, and the fresh store passed to `replay_vs_fresh`. A refactor that snapshots after the replay would pass every unit test. Only the full-data receipt shows the checks working.
-- (e) ~~**Efficiency:** `dip_successors()` rebuilt its dict on every call.~~ Done 2026-11-17 (see Completed, "Shared Redner-IDs: loader checks, role words, one record load").
-- (f) **Left from the fix of 2026-11-17** (`_read_roster_rows` now keeps a superseded-id row only when its `function` holds the exact "MdB"): a row a report sampled under the old id whose DIP `funktion` is itself "MdB" still reads as a roster row, since `mps` keeps no mark of which source wrote a row. Every cached report samples only the successor ids. A sharper test would also require `person_roles_json`, which only the roster ingest writes; check that every stored roster row of an older store carries it first.
-- ~~(i) **A gate edge in `validate_store_gate.persist_only`**~~ **Not open (checked 2026-11-18):** `persist_only` reads its protocols with `load_cached_protocols`, which already merges `data/plenarprotokoll-catalog.json` with the cached reports, so a catalog Wahlperiode with no cached sitting is counted; pinned by a test. (Its second half was fixed 2026-11-17.)
-
-**Effort:** S each
-**Priority:** P3 ((a) and (b) P2 if an entry is ever revised)
 **Depends on:** None
 
 ### Mandate on Personenseiten: what the first version leaves open

@@ -1136,7 +1136,7 @@ def name_party_keys(row: dict[str, Any]) -> set[tuple[str, str]]:
     """The keys of the buckets a record can join: its names as ``_bucket_name``
     reads them, with their parties. Two records in one bucket may still be printed
     differently, so a join also asks ``_namesakes``."""
-    return {(_bucket_name(name), party) for name, party in _printed_name_party_keys(row)}
+    return {(bucket, party) for name, party in _printed_name_party_keys(row) if (bucket := _bucket_name(name))}
 
 
 def _wahlperioden(rows: list[dict[str, Any]]) -> set[int]:
@@ -1145,7 +1145,7 @@ def _wahlperioden(rows: list[dict[str, Any]]) -> set[int]:
     periods: set[int] = set()
     for row in rows:
         periods.update(row.get("vote_wahlperioden") or (), row.get("spoken_wahlperioden") or (),
-                       (int(number) for number in re.findall(r"[0-9]+", str(row.get("wahlperiode") or ""))))
+                       (int(number) for number in re.findall(r"(?<![0-9-])[0-9]{1,2}(?![0-9-])", str(row.get("wahlperiode") or ""))))
     return periods
 
 
@@ -1267,6 +1267,15 @@ def require_reviewed_redner_ids(rows: list[dict[str, Any]]) -> None:
         raise RegistryError(
             f"Redner-IDs printed for more than one person: {'; '.join(sorted(clashes))}. Review who spoke and add a partition "
             f"to {CORRECTIONS_PATH}, or correct its same_person entry; one person printed under two unrelated names gets one owner for both (docs/stable-ids.md)")
+
+
+def unmatched_same_person(rows: list[dict[str, Any]]) -> list[str]:
+    """The ids of the ``same_person`` entries that no record holds and that do
+    nothing: any but an entry's first, which leads to the MdB-Stammdaten without a
+    record of its own. One of them may be mistyped."""
+    held = {f"xml:{xml_id}" for row in rows for xml_id in _redner_ids(row)}
+    held |= {f"dip:{current_dip_person_id(row.get('dip_person_id'))}" for row in rows}
+    return sorted(own_id for own_id, first in same_person().items() if own_id != first and own_id not in held)
 
 
 def _mandate_claims(rows: Iterable[dict[str, Any]], person_of: Mapping[str, str],
@@ -1949,6 +1958,7 @@ def reconcile(conn: sqlite3.Connection) -> dict[str, Any]:
         merge(conn, keys, survivor)
     _alias_emptied_records(conn)
     totals = _guess_merges(conn, _load_rows(conn, touched))
+    totals["same_person_unmatched"] = unmatched_same_person(rows)
     validate(conn)
     return totals
 
