@@ -420,13 +420,11 @@ def _fetch_page(url: str, accept: str, kind: str) -> str:
 VORGANG_BATCH = 100
 
 
-def _vorgang_stand(document: dict[str, Any], asked_on: date) -> dict[str, Any] | None:
+def _vorgang_stand(document: dict[str, Any], asked_on: date) -> dict[str, Any]:
     """Where the Vorgang stands, who brought it in, and a Gesetz's Verkündung and
     Inkrafttreten, with the day DIP gave them. One block, because a refetch replaces it
-    whole: merged field by field, a value DIP withdrew would stay. None for an
-    empty answer, which says nothing."""
-    if not document:
-        return None
+    whole: merged field by field, a value DIP withdrew would stay. An empty answer
+    leaves only the day, so it is not asked for again at every build."""
 
     def text(name: str) -> str | None:
         value = document.get(name)

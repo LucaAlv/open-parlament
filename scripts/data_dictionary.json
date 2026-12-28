@@ -921,11 +921,29 @@
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
           "source": "Lokale Projektbuchhaltung: proceeding_positions.updated_at wird beim Anlegen/Aktualisieren im Store gesetzt und stammt nicht aus einer externen Quelle.",
           "license": "eigene-metadaten"
+        },
+        "protocol_id": {
+          "meaning": "Sitzung, in der die Position steht; über diese Spalte hat auch eine Position ohne Tagesordnungspunkt eine Sitzung und ein Datum (protocols.date).",
+          "unit": "Kennung aus protocols als Text oder NULL.",
+          "source": "Projektseitig: die Sitzung, unter deren Plenarprotokoll DIP die Vorgangsposition führt.",
+          "license": "eigene-metadaten-zuordnung"
+        },
+        "is_supplement": {
+          "meaning": "Ob die Position ein Nachtrag zu einem anderen Schritt ist, etwa eine nachträgliche Überweisung oder Ergänzung. Wer Beratungen zählt, lässt Nachträge weg.",
+          "unit": "1 Nachtrag, 0 kein Nachtrag; NULL, wenn DIP es nicht sagt.",
+          "source": "DIP-API-Feld nachtrag der Vorgangsposition, als 0 oder 1.",
+          "license": "dip"
+        },
+        "is_continuation": {
+          "meaning": "Ob die Position einen Schritt fortsetzt, der schon an anderer Stelle begann.",
+          "unit": "1 Fortsetzung, 0 keine; NULL, wenn DIP es nicht sagt.",
+          "source": "DIP-API-Feld fortsetzung der Vorgangsposition, als 0 oder 1.",
+          "license": "dip"
         }
       }
     },
     "position_decisions": {
-      "meaning": "Beschlüsse des Plenums laut DIP, eine Zeile je Beschluss einer Vorgangsposition, im Wortlaut von DIP. Umfasst alle Arten von Beschlüssen, auch Überweisungen, nicht nur namentliche Abstimmungen; wie die Fraktionen stimmten, nennt DIP nicht. Derselbe Beschluss kann unter zwei Positionen stehen, meist unter der 2. und der 3. Beratung eines Gesetzes: Wer Beschlüsse zählt, muss solche Paare einmal zählen.",
+      "meaning": "Beschlüsse des Plenums laut DIP, eine Zeile je Beschluss einer Vorgangsposition, im Wortlaut von DIP. Umfasst alle Arten von Beschlüssen, auch Überweisungen, nicht nur namentliche Abstimmungen; wie die Fraktionen stimmten, nennt DIP nicht. Wie ein Vorgang ausging, sagt proceedings.status, nicht ein einzelner Beschluss: Auch ein angenommenes Gesetz hat oft Zeilen, die mit „Ablehnung“ beginnen, meist zu Änderungsanträgen. Derselbe Beschluss kann unter zwei Positionen stehen, meist unter der 2. und der 3. Beratung eines Gesetzes; wer Beschlüsse zählt, zählt solche Paare sonst doppelt. Fehlt zu einer Position ein Beschluss, so führte DIP keinen, als die Sitzung zuletzt abgerufen wurde; bei jungen Sitzungen trägt DIP Beschlüsse noch nach.",
       "columns": {
         "proceeding_position_id": {
           "meaning": "Vorgangsposition, zu der DIP den Beschluss führt.",
@@ -1092,6 +1110,23 @@
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
           "source": "Lokale Projektbuchhaltung: proceedings.updated_at wird beim Anlegen/Aktualisieren im Store gesetzt und stammt nicht aus einer externen Quelle.",
           "license": "eigene-metadaten"
+        }
+      }
+    },
+    "proceeding_documents": {
+      "meaning": "Drucksachen eines Vorgangs, eine Zeile je Vorgang und Drucksache: die eigene Vorlage und jede weitere, etwa Beschlussempfehlungen, Änderungsanträge und bei Gesetzen Drucksachen des Bundesrates. Der Weg von einer Drucksachennummer zum Vorgang: Die eigene Vorlage eines Antrags ist die Drucksache mit documents.document_type „Antrag“, die eines Gesetzes „Gesetzentwurf“.",
+      "columns": {
+        "proceeding_id": {
+          "meaning": "Vorgang, zu dem die Drucksache gehört.",
+          "unit": "DIP-Vorgangskennung als Text.",
+          "source": "DIP-API-Feld vorgang_id der Vorgangsposition, die die Drucksache nennt.",
+          "license": "dip-quellenangabe"
+        },
+        "document_id": {
+          "meaning": "Drucksache des Vorgangs.",
+          "unit": "Projektkennung des Dokuments als Text.",
+          "source": "Projektseitig aus Herausgeber und Nummer der Drucksache gebildet, die DIP zum Vorgang führt.",
+          "license": "eigene-metadaten-zuordnung"
         }
       }
     },

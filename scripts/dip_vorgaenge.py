@@ -59,11 +59,12 @@ def _is_final(stand: Mapping[str, Any]) -> bool:
 
 
 def state_targets(reports: Iterable[Mapping[str, Any]], cache: Mapping[str, Any], *, today: date | None = None) -> list[str]:
-    """The Vorgang ids of ``reports`` to ask DIP about, by id: those whose cached record
-    has no ``stand``, and those still open whose answer is ``STATE_MAX_AGE`` old or no
-    younger than a sitting that deals with them. DIP closes the open Vorgänge of a
-    Wahlperiode when it ends, so one of the newest two is asked for again and an
-    older one is left as it is."""
+    """The Vorgang ids of ``reports`` to ask DIP about, the highest first, so a fetch that
+    ends early leaves the oldest open: those whose cached record has no ``stand``, those
+    whose answer is no younger than a sitting that deals with them, and those still open
+    whose answer is ``STATE_MAX_AGE`` old. DIP closes the open Vorgänge of a Wahlperiode
+    when it ends, so one of the newest two is asked for again and an older one is left
+    as it is."""
     today = today or datetime.now(timezone.utc).date()
     records = cache.get("vorgaenge") or {}
     last_dealt: dict[str, str] = {}
@@ -80,9 +81,22 @@ def state_targets(reports: Iterable[Mapping[str, Any]], cache: Mapping[str, Any]
         stand = (records.get(vorgang_id) or {}).get("stand")
         if not stand:
             return True
-        if _is_final(stand) or (stand.get("wahlperiode") or newest) < newest - 1:
-            return False
         asked = str(stand.get("abgerufen") or "")
-        return asked <= max(oldest_answer, last_dealt[vorgang_id]) and asked != today.isoformat()
+        if asked == today.isoformat():
+            return False
+        if asked <= last_dealt[vorgang_id]:
+            return True
+        return asked <= oldest_answer and not _is_final(stand) and (stand.get("wahlperiode") or newest) >= newest - 1
 
-    return sorted(filter(wanted, last_dealt), key=lambda vorgang_id: (len(vorgang_id), vorgang_id))
+    return sorted(filter(wanted, last_dealt), key=lambda vorgang_id: (len(vorgang_id), vorgang_id), reverse=True)
+
+
+def merged(cached: Mapping[str, Any] | None, record: Mapping[str, Any]) -> dict[str, Any]:
+    """The cache record after asking again: a field the new answer lacks (None) keeps the
+    cached value, so a vote's "Worum es geht" keeps its titel and abstract, and an empty
+    answer replaces the ``stand`` alone and no label."""
+    if cached and not any(value for key, value in record.items() if key != "stand"):
+        return {**cached, "stand": record.get("stand")}
+    kept = dict(cached or {})
+    kept.update({key: value for key, value in record.items() if value is not None or key not in kept})
+    return kept

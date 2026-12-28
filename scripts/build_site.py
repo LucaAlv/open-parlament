@@ -173,9 +173,10 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "agenda_items": "Tagesordnungspunkte je Protokoll; ein unterbrochener und wieder aufgerufener hat eine Zeile je Abschnitt. Sie bilden die Themen-Grenze der aktuellen Pulse-Ansicht.",
     "proceedings": "DIP-Vorgänge, die mit Tagesordnungspunkten oder namentlichen Abstimmungen verbunden werden, und jede Gesetzgebung, zu der DIP in einer erfassten Sitzung eine Position führt; abstract ist die DIP-Zusammenfassung als Klartext (HTML entfernt, Leerraum normalisiert); status ist der Beratungsstand laut DIP am Tag status_as_of, leer heißt unbekannt.",
     "proceeding_promulgations": "Verkündungen eines Gesetzes laut DIP, mit Ausfertigung, Verkündung und Fundstelle; auch spätere Bekanntmachungen und Berichtigungen.",
+    "proceeding_documents": "Drucksachen eines Vorgangs, die eigene Vorlage und alle weiteren: der Weg von einer Drucksachennummer zum Vorgang.",
     "proceeding_effective_dates": "Tage, an denen ein Gesetz oder Teile davon laut DIP in Kraft treten.",
     "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API. Unter welchen Tagesordnungspunkten eine Position beraten wurde, steht in agenda_item_positions; zu Gesetzesvorhaben (proceeding_type Gesetzgebung) stehen hier auch Positionen ohne zugeordneten Tagesordnungspunkt, ebenso zu Anträgen und Entschließungsanträgen und überall, wo DIP einen Beschluss oder eine Überweisung verzeichnet.",
-    "position_decisions": "Was der Bundestag laut DIP zu einer Vorgangsposition beschloss, im Wortlaut von DIP, mit Drucksachen und Seite; nicht nur namentliche Abstimmungen. Wer wie stimmte, nennt DIP nicht.",
+    "position_decisions": "Was der Bundestag laut DIP zu einer Vorgangsposition beschloss, im Wortlaut von DIP, mit Drucksachen und Seite; nicht nur namentliche Abstimmungen. Wer wie stimmte, nennt DIP nicht; wie ein Vorgang ausging, sagt proceedings.status.",
     "position_referrals": "Ausschüsse, an die eine Vorgangsposition laut DIP überwiesen wurde, mit Federführung.",
     "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
     "documents": "Drucksachen und andere Dokumente, die aus XML, DIP oder Abstimmungen referenziert werden; forderung ist bei Anträgen, die eine namentliche Abstimmung ohne DIP-Zusammenfassung betreffen, der wörtliche Forderungsteil aus dem DIP-Volltext der Drucksache (nur Layout bereinigt), forderung_state sagt, ob er gefunden wurde (extracted), ob er fehlt oder zurückgehalten ist, weil er vom amtlichen PDF abweicht (no_passage), oder ob der Text nicht abgerufen ist (not_fetched), forderung_version ist die Version der Extraktionsregel.",
@@ -3011,7 +3012,8 @@ def refresh_vorgang_cache(
     ``cache`` (updated in place) and ``data/dip-vorgang-cache.json``.
 
     Fetches only what is missing, plus cached Vorgänge that still have no
-    Sachgebiet (DIP may have filled it since). Ids go first: when they show the
+    Sachgebiet (DIP may have filled it since), and last where the stored Vorgänge
+    stand (``dip_vorgaenge.state_targets``). Ids go first: when they show the
     API is down, the number lookups are not tried. A failed
     call leaves a cache miss, which the Politikfelder store as ``not_fetched``; the
     build warns and goes on. Each save checks ``stamp``: an older cache in a newer
@@ -3047,12 +3049,7 @@ def refresh_vorgang_cache(
                     client, batch, page_pause=NUMBER_LOOKUP_PAUSE, on_shape_error=shape_error
                 )
                 for record_id, record in records.items():
-                    # A refetch (a cached Vorgang still without Sachgebiet) merges into
-                    # the cached record: a field the answer lacks (None) keeps the
-                    # cached value, so a vote's "Worum es geht" keeps its titel and abstract.
-                    merged = dict(cache["vorgaenge"].get(record_id) or {})
-                    merged.update({key: value for key, value in record.items() if value is not None or key not in merged})
-                    cache["vorgaenge"][record_id] = merged
+                    cache["vorgaenge"][record_id] = dip_vorgaenge.merged(cache["vorgaenge"].get(record_id), record)
                 stats["vorgaenge"] += len(records)
                 stats["vorgaenge_failed"] += len(set(batch) - records.keys())
                 failures = 0
@@ -3116,8 +3113,6 @@ def refresh_vorgang_cache(
         return False
 
     ids, numbers = politikfelder.fetch_targets(reports, cache)
-    known = set(ids)
-    ids += [vorgang_id for vorgang_id in dip_vorgaenge.state_targets(reports, cache) if vorgang_id not in known]
     try:
         down = fetch_ids(ids)
     finally:
@@ -3127,6 +3122,13 @@ def refresh_vorgang_cache(
     # Either pass showing the API down skips the later ones.
     if not down and not resolve_numbers(numbers):
         refresh_drucksache_texts(client, reports, cache, output_dir, stats, stamp=stamp)
+        # Last, because a first fill (about 15,000 Vorgänge, 300 requests) can end
+        # DIP's quota. An id asked for above is not asked for twice, answered or not.
+        asked = set(ids)
+        try:
+            fetch_ids([vorgang_id for vorgang_id in dip_vorgaenge.state_targets(reports, cache) if vorgang_id not in asked])
+        finally:
+            save()
     print(
         f"politikfelder: fetched {stats['vorgaenge']} Vorgänge and {stats['nummern']} Drucksache numbers "
         f"({stats['vorgaenge_failed']} Vorgänge and {stats['nummern_failed']} numbers failed, left retryable; "
@@ -3388,6 +3390,11 @@ def require_vorgang_cache_for_tags(
                 dict(conn.execute("SELECT id, context_state FROM votes WHERE context_state IN ('resolved', 'none')"))
                 if "context_state" in vote_columns else {}
             )
+            # None before schema 23, whose store has no state to lose.
+            known_states = (
+                {row[0] for row in conn.execute("SELECT id FROM proceedings WHERE status_as_of IS NOT NULL")}
+                if "status_as_of" in {row[1] for row in conn.execute("PRAGMA table_info(proceedings)")} else set()
+            )
             # Per vote and Drucksache: a vote quoting two Anträge can lose one text
             # while the other keeps the vote's state at extracted.
             known_passages = (
@@ -3405,6 +3412,13 @@ def require_vorgang_cache_for_tags(
             "Fix: restore read access, release any database lock, or restore a healthy store before replay"
         ) from exc
     cache = vorgang_cache or politikfelder.empty_cache()
+    stateless = {key for key in known_states if not (cache["vorgaenge"].get(key) or {}).get("stand")}
+    if stateless:
+        raise DatabaseRebuildError(
+            f"with the Vorgang cache {politikfelder.cache_path(output_dir)} as it is, {len(stateless)} Vorgänge would lose their state "
+            f"(proceedings.status; examples: {sorted(stateless)[:3]}). "
+            "Fix: run an online update (it refills the cache) or restore the cache file, then re-run"
+        )
     missing_tops: set[str] = set()
     vote_sources: dict[str, str] = {}
     context_states: dict[str, str] = {}
@@ -5231,7 +5245,9 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "excerpt": 10,
         "sql": (
             "WITH vorgang AS (\n"
-            "  SELECT pr.wahlperiode, pr.proceeding_type AS typ, pr.status,\n"
+            "  SELECT COALESCE(pr.wahlperiode, (SELECT CAST(MIN(substr(p.document_number, 1, 2)) AS INTEGER) FROM proceeding_positions pos\n"
+            "                                   JOIN protocols p ON p.id = pos.protocol_id WHERE pos.proceeding_id = pr.id)) AS wahlperiode,\n"
+            "         pr.proceeding_type AS typ, pr.status,\n"
             "         (SELECT group_concat(name, ', ') FROM (SELECT value AS name FROM json_each(pr.initiators_json) ORDER BY value)) AS urheber\n"
             "  FROM proceedings pr\n"
             "  WHERE pr.proceeding_type IN ('Antrag', 'Entschließungsantrag BT', 'Gesetzgebung')\n"
@@ -5245,7 +5261,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "ORDER BY wahlperiode DESC, typ, vorgaenge_urheber DESC, urheber, vorgaenge DESC, stand;"
         ),
         "columns": (
-            {"name": "wahlperiode", "meaning": "Wahlperiode des Vorgangs laut DIP (proceedings.wahlperiode); leer, wenn der Vorgang nicht abgefragt ist.", "align": "num"},
+            {"name": "wahlperiode", "meaning": "Wahlperiode des Vorgangs laut DIP (proceedings.wahlperiode); ist der Vorgang nicht abgefragt, die der ersten Sitzung, in der er vorkam.", "align": "num"},
             {"name": "typ", "meaning": "Vorgangstyp gemäß DIP: Antrag, Entschließungsantrag BT oder Gesetzgebung.", "align": "text"},
             {"name": "urheber", "meaning": "Alle Urheber des Vorgangs laut DIP (proceedings.initiators_json), nach Name geordnet, durch Komma und Leerzeichen getrennt; ein gemeinsamer Vorgang steht unter allen zusammen, nicht unter jedem einzeln. Leer, wenn DIP keinen nennt oder der Vorgang nicht abgefragt ist.", "align": "text"},
             {"name": "stand", "meaning": "Beratungsstand laut DIP im Wortlaut (proceedings.status). Leer heißt unbekannt, nicht abgelehnt.", "align": "text"},
