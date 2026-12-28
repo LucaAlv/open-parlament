@@ -413,6 +413,15 @@ class CodeTests(unittest.TestCase):
         self.assertIn("- `votes.result_source`: `dip` kommt neu vor\n", text)
         self.assertIn("- `votes.result_source`: `derived` kommt nicht mehr vor\n", text)
 
+    # Value: protects=a release that only lost a code, or only gained one, says so; fails_when=render_markdown shows the
+    #   section for one of the two lists alone; why_new=the test above moves both at once; seam=assemble + render_markdown
+    def test_a_code_that_moved_alone_is_named(self) -> None:
+        both, one = ["derived", "official"], ["official"]
+        for label, codes, previous in (("kommt neu vor", both, one), ("kommt nicht mehr vor", one, both)):
+            with self.subTest(label):
+                text = rc.render_markdown(self.assemble(self.with_codes(codes), self.with_codes(previous, tag="2026.11.01")))
+                self.assertIn(f"Codes in den Daten:\n\n- `votes.result_source`: `derived` {label}\n", text)
+
     # Value: protects=the section stands only where a code moved, and a first release compares with nothing;
     #   fails_when=an unchanged list, a new column (named under schema_changes) or the first release prints every code;
     #   why_new=as above; seam=assemble + render_markdown
@@ -429,12 +438,12 @@ class CodeTests(unittest.TestCase):
                 self.assertEqual((changes["codes_added"], changes["codes_removed"]), ([], []))
                 self.assertNotIn("Codes", rc.render_markdown(changes))
 
-    # Value: protects=a previous manifest from before the lists (format 45) said nothing about codes, so the changes are
+    # Value: protects=a previous manifest from before the lists (format 49) said nothing about codes, so the changes are
     #   null; fails_when=the missing lists read as "no code moved"; why_new=as above; seam=assemble + render_markdown
     def test_a_previous_manifest_without_code_lists_gives_not_known(self) -> None:
         authored = {"summary": "Test.", "schema_changes": [{"table": "votes", "column": None, "change": "other", "description": "x"}]}
         changes = rc.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest=self.with_codes(["dip"]),
-                              previous_manifest=self.with_codes(None, fmt=45, tag="2026.11.01"),  # pregate-literal: EXPORT_FORMAT=45 the last format before the list, the input under test
+                              previous_manifest=self.with_codes(None, fmt=49, tag="2026.11.01"),  # pregate-literal: EXPORT_FORMAT=49 the last format before the list, the input under test
                               authored=authored)
         self.assertIsNone(changes["codes_added"])
         self.assertIsNone(changes["codes_removed"])

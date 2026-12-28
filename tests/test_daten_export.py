@@ -435,6 +435,22 @@ class ExportDistributionDataTests(unittest.TestCase):
         for column in ("id", "title", "yes_count"):
             self.assertNotIn("codes", columns["votes", column])
 
+    # Value: protects=a code stands once in the list, and a row without one (NULL or '') adds none, so the next release names
+    #   no "None" or blank code; fails_when=_held_codes loses its DISTINCT or its NULL and '' filter; why_new=the test above
+    #   gives every vote its own code; seam=export
+    def test_a_code_is_listed_once_and_a_row_without_one_adds_none(self) -> None:
+        conn = pulse_store.connect(self.db_path)
+        try:
+            speeches = [row[0] for row in conn.execute("SELECT id FROM speeches ORDER BY id")]
+            self.assertGreaterEqual(len(speeches), 4)
+            for speech, quadrant in zip(speeches, ("B", "B", "", None)):
+                conn.execute("UPDATE speeches SET page_quadrant = ? WHERE id = ?", (quadrant, speech))
+            conn.commit()
+        finally:
+            conn.close()
+        [speeches] = [table for table in self.export()["tables"] if table["name"] == "speeches"]
+        self.assertEqual([column["codes"] for column in speeches["columns"] if column["name"] == "page_quadrant"], [["B"]])
+
     # Value: protects=a column is coded if its unit says so or its schema holds it to a list of texts, so a new Politikfeld,
     #   whose unit says Label, is named too; fails_when=one of the two signs is dropped, or a number list (inverted IN (0, 1))
     #   counts; why_new=as above; seam=coded_columns over the real dictionary and schema
