@@ -183,7 +183,7 @@ One parliamentary procedure as DIP records it, such as a Gesetzgebung or an Antr
 _Avoid_: bill (only Gesetzgebung is legislation), proceeding in public text, crediting a bundled Tagesordnungspunkt's Reden to one of its Vorgänge
 
 **Vorgangsposition**:
-One step in a Vorgang as DIP records it, such as a Beratung in a Sitzung or a Beschlussempfehlung, citing the Drucksache or Plenarprotokoll pages it rests on. A Vorgangsposition is how a Tagesordnungspunkt is linked to a Vorgang. DIP names the Sitzung and the pages, not the Tagesordnungspunkt; the project assigns that. A Vorgangsposition of a Gesetzgebung stays in the data when none can be assigned, and then nobody can say which Reden belong to it.
+One step in a Vorgang as DIP records it, such as a Beratung in a Sitzung or a Beschlussempfehlung, citing the Drucksache or Plenarprotokoll pages it rests on. A Vorgangsposition is how a Tagesordnungspunkt is linked to a Vorgang. DIP names the Sitzung and the pages, not the Tagesordnungspunkt; the project assigns that. A Vorgangsposition of a Gesetzgebung stays in the data when none can be assigned. Mostly DIP names no Rede given on it; where it names some, the data does not say which they are.
 _Avoid_: position (unqualified), treating it as a Vorgang
 
 **Vorgangstyp**:

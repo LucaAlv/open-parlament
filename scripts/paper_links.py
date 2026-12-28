@@ -1,11 +1,12 @@
 """Places a reading on the Tagesordnungspunkt that prints its Drucksache.
 
-DIP names no Tagesordnungspunkt for a Vorgangsposition. ``validate_dip_protocol.api_fields``
-finds it by shared pages, which leaves two kinds of reading on none: the third reading,
-which DIP books on the page after the last Rede, and a reading nobody spoke to, whose
-item has no pages. Both items print the paper the reading is about. Where the pages do
-decide, the only item that prints a motion's own paper is that item for 6,133 of 6,138
-positions, and the other five are budget debates (813 sittings, 2026-12-28).
+DIP names no Tagesordnungspunkt for a Vorgangsposition. ``validate_dip_protocol`` finds it
+by shared pages and by the Reden DIP links to a Gesetz (``spoken_readings``), which leaves
+two kinds of reading on none: the third reading, which DIP books on the page after the last
+Rede, and a reading nobody spoke to, whose item has no pages. Both items print the paper the
+reading is about. Where the pages do decide, the only item that prints a motion's own paper
+is that item for 6,133 of 6,138 positions, and the other five are budget debates (813
+sittings, 2026-12-28).
 
 The links are marked ``by_paper``. Votes and Politikfelder pass over them: they read the
 printed numbers themselves.
@@ -32,10 +33,12 @@ PAGES_AFTER_REDEN = 2
 
 def _is_reading(position: Mapping[str, Any]) -> bool:
     """A Beratung of a motion or bill, or the referral that stands in for its first one; not a
-    motion on the agenda, nor a referral changed later, whose item prints another paper."""
+    motion on the agenda, nor a referral changed later, whose item prints another paper, nor
+    the decision on an Einzelplan: DIP's note names it, the paper only the whole budget."""
     step = str(position.get("vorgangsposition") or "")
     return position.get("vorgangstyp") in OWN_PAPER and (
-        step == "Ausschussüberweisung" or "Beratung" in step and not step.startswith("Geschäftsordnungsantrag"))
+        step == "Ausschussüberweisung" or "Beratung" in step and not step.startswith("Geschäftsordnungsantrag")
+    ) and not dip.noted_budget_debates(position)
 
 
 def _readings(report: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -72,8 +75,8 @@ def _follows(item: Mapping[str, Any], position: dict[str, Any]) -> bool:
 
 def place(report: Mapping[str, Any], papers: Mapping[str, set[str]]) -> int:
     """Put every reading of ``report`` that is on no item under the only one that prints its
-    own paper (``papers``, from ``own_papers``), where ``_follows`` allows it. Drops what an
-    earlier run placed first, so the result depends on the records alone. Returns the count."""
+    own paper (``papers``, from ``own_papers``), where ``_follows`` allows it and the speakers
+    DIP names for it did not speak at another item. Drops what an earlier run placed first, so the result depends on the records alone. Returns the count."""
     items = report.get("agenda_items") or []
     for item in items:
         api = item.get("api") or {}
@@ -81,12 +84,20 @@ def place(report: Mapping[str, Any], papers: Mapping[str, set[str]]) -> int:
             api["positions"] = [position for position in api["positions"] if not position.get("by_paper")]
     held = {str(position.get("id")) for item in items for position in (item.get("api") or {}).get("positions") or []}
     printed = [{derive.canonical_document_number(doc.get("dokumentnummer")) for doc in derive.xml_drucksachen(item)} for item in items]
+    readings = _readings(report)
+    named = dip.named_steps((report.get("api_records") or {}).get("aktivitaeten") or [])
+    spoken = [{position["id"] for position in dip.spoken_positions(item, readings, named)} for item in items]
     count = 0
-    for position in _readings(report):
+    for position in readings:
         own = papers.get(str(position["vorgang_id"])) or set()
-        prints = [item for item, numbers in zip(items, printed) if own & numbers]
-        if str(position["id"]) in held or len(prints) != 1 or not _follows(prints[0], position):
+        prints = [index for index, numbers in enumerate(printed) if own & numbers]
+        if str(position["id"]) in held or len(prints) != 1 or not _follows(items[prints[0]], position):
             continue
-        prints[0].setdefault("api", dip.no_api_fields())["positions"].append({**dip.compact_position(position), "by_paper": True})
+        # The Reden DIP names for it outweigh the paper: 18/89 prints the one on the Institut für Menschenrechte
+        # under the debate before.
+        debated = {index for index, ids in enumerate(spoken) if position["id"] in ids}
+        if debated and prints[0] not in debated:
+            continue
+        items[prints[0]].setdefault("api", dip.no_api_fields())["positions"].append({**dip.compact_position(position), "by_paper": True})
         count += 1
     return count

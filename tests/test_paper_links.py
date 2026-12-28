@@ -27,6 +27,16 @@ def item(index: int, *numbers: str, reden: int = 4, pages: tuple[int, int] | Non
             "api": {"positions": list(held), "linked_drucksachen": [], "raw": {"positions": list(held), "activities": []}}}
 
 
+def rede(name: str, page: int, quadrant: str = "B") -> dict[str, Any]:
+    """A stored Rede of an item."""
+    return {"source_page": {"page": page, "quadrant": quadrant}, "speaker": {"display_name": f"Dr. {name}"}}
+
+
+def named(name: str, page: int, quadrant: str = "B") -> dict[str, Any]:
+    """The same Rede as DIP lists it with the position."""
+    return {"aktivitaetsart": "Rede", "titel": f"Dr. {name}, MdB, CDU/CSU", "seite": f"{page}{quadrant}", "anfangsseite": page, "anfangsquadrant": quadrant}
+
+
 def report(items: list[dict[str, Any]], *positions: dict[str, Any]) -> dict[str, Any]:
     return {"protocol": {"dokumentnummer": "20/9", "datum": "2022-01-20"}, "agenda_items": items, "api_records": {"vorgangspositionen": list(positions)}}
 
@@ -50,11 +60,26 @@ class PlaceTests(unittest.TestCase):
                        position("1", pages=(112, 112)), position("2", pages=(113, 113)), position("3", pages=(99, 99)), position("4"))
         self.assertEqual(placed(entry, {f"v{n}": {f"20/{n}"} for n in range(1, 5)}), {1: ["p1"]})
 
-    # Value: protects=a motion on the agenda and a changed referral are no debate of the Gesetz they name; fails_when=every kind of position is placed; why_new=a Geschäftsordnungsantrag prints the numbers of the item it asks for; seam=none
+    # Value: protects=no page of a Gesetz or Antrag counts Reden on another subject: where the speakers DIP names for a reading spoke at another item, the printed paper does not decide; fails_when=the only item that prints the paper takes the reading all the same; why_new=18/89 printed the paper of the Institut für Menschenrechte under the GVVG debate, 18/33 an Antrag one Zusatzpunkt early; seam=none
+    def test_an_item_loses_a_reading_whose_speakers_spoke_elsewhere(self) -> None:
+        for typ in ("Gesetzgebung", "Antrag"):
+            for reden in (4, 0):
+                with self.subTest(typ=typ, reden=reden):
+                    printing, spoken = item(1, "20/1", reden=reden), {**item(2, pages=(111, 115)), "speeches": [rede("Strässer", 112)]}
+                    reading = {**position("1", step="Beratung", typ=typ, pages=(110, 115)), "aktivitaet_anzeige": [named("Strässer", 112)]}
+                    self.assertEqual(placed(report([printing, spoken], reading), {"v1": {"20/1"}}), {})
+                    printing["speeches"] = [rede("Strässer", 112)]
+                    self.assertEqual(placed(report([printing, item(2)], reading), {"v1": {"20/1"}}), {1: ["p1"]})
+        unknown = {**position("1"), "aktivitaet_anzeige": [named("Nirgends", 112)]}
+        self.assertEqual(placed(report([item(1, "20/1"), {**item(2), "speeches": [rede("Strässer", 112)]}], unknown), {"v1": {"20/1"}}), {1: ["p1"]})
+
+    # Value: protects=a motion on the agenda and a changed referral are no debate of the Gesetz they name, and the decision on one Einzelplan is not that on the whole budget; fails_when=every kind of position is placed; why_new=a Geschäftsordnungsantrag prints the numbers of the item it asks for, and 20/39 put Einzelplan 01 to 03 on the Haushaltsgesetz; seam=none
     def test_only_a_beratung_is_placed(self) -> None:
         steps = ("Geschäftsordnungsantrag zur Beratung", "Änderung der Ausschussüberweisung", None)
         entry = report([item(1, "20/1")], *({**position("1", step=step), "id": str(step)} for step in steps), position("1", typ="Kleine Anfrage"))
         self.assertEqual(placed(entry, {"v1": {"20/1"}}), {})
+        einzelplan = {**position("1", step="2. Beratung (Einzelpläne)"), "abstract": "Epl 01 - Bundespräsident und Bundespräsidialamt"}
+        self.assertEqual(placed(report([item(1, "20/1", reden=0)], einzelplan), {"v1": {"20/1"}}), {})
         referred = report([item(1, "20/1", reden=0)], position("1", step="Ausschussüberweisung", typ="Antrag"))
         self.assertEqual(placed(referred, {"v1": {"20/1"}}), {1: ["p1"]})
 
