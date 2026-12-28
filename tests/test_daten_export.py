@@ -675,7 +675,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("Mit einem SQL-`LIMIT` enden r1-meiste-reden, r2-textanteil-fraktion, r3-abweichler, "
                       "r4-knappste-abstimmungen, r5-vorgaenge-meiste-reden, r6-ausschuss:", intro)
         self.assertIn("Alle Zeilen ihrer Abfrage enthält die CSV von r7-politikfelder-jahre, r8-gleiches-mehrheitsvotum, "
-                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis.", intro)
+                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis, r11-ausgang.", intro)
         self.assertNotIn("Alle Abfragen", intro)
         self.assertNotIn("Link-IDs", intro)
 
@@ -2494,6 +2494,8 @@ class ExportDistributionDataTests(unittest.TestCase):
             "mp_canonical": ["mp_id"], "mps": ["id"], "parties": ["id"],
             "party_seats": ["party_id", "wahlperiode", "valid_from"], "person_aliases": ["id"],
             "person_bindings": ["id"], "person_overview": ["person_id"], "person_records": ["id"], "persons": ["id"],
+            "position_decisions": ["proceeding_position_id", "rank"], "position_referrals": ["proceeding_position_id", "rank"],
+            "proceeding_effective_dates": ["proceeding_id", "rank"], "proceeding_promulgations": ["proceeding_id", "rank"],
             "proceeding_positions": ["id"], "proceedings": ["id"], "protocols": ["id"],
             "schema_migrations": ["version"], "sitting_catalog_stand": ["fetched_at"], "sitting_coverage": ["document_number"],
             "sittings": ["id"], "speech_overview": ["speech_id"], "speech_rule_inputs": ["protocol_id"], "speeches": ["id"],

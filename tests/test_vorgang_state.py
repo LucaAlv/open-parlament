@@ -1,0 +1,245 @@
+"""Where a Vorgang stands (DIP's ``beratungsstand``), who brought it in and when it took
+effect: what the Vorgang cache keeps, which records an online build asks for again, and
+what the store makes of them."""
+from __future__ import annotations
+
+import contextlib
+import copy
+import io
+import json
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+import _support  # noqa: F401
+from _law_positions_fixture import LOBBYREGISTER, lobbyregister_entry
+import build_site as build
+import dip_vorgaenge
+import persist_store as pulse_store
+import politikfelder as pf
+import validate_dip_protocol as dip
+
+TODAY = date(2026, 12, 28)
+
+#: DIP's record of the Saubere-Fahrzeuge-Beschaffungs-Gesetz (302814), cut to the fields read here.
+LAW = {
+    "id": "302814", "vorgangstyp": "Gesetzgebung", "wahlperiode": 20, "beratungsstand": "Verkündet", "datum": "2024-06-14",
+    "initiative": ["Bundesregierung"], "titel": "Erstes Gesetz zur Änderung des Saubere-Fahrzeuge-Beschaffungs-Gesetzes",
+    "sachgebiet": ["Umwelt", "Verkehr"], "aktualisiert": "2025-10-31T15:14:36+01:00",
+    "verkuendung": [{"jahrgang": "2024", "seite": "1", "ausfertigungsdatum": "2024-06-10", "verkuendungsdatum": "2024-06-13",
+                     "fundstelle": "BGBl I 2024, Nr. 193", "einleitungstext": "Gesetz vom 10.06.2024", "pdf_url": "https://www.recht.bund.de/bgbl/1/2024/193/VO"}],
+    "inkrafttreten": [{"datum": "2024-06-14"}],
+}
+
+
+def stand(state: str | None, *, asked: str = "2026-12-28", wahlperiode: int = 21, **fields: Any) -> dict[str, Any]:
+    return {"sachgebiet": ["Recht"], "stand": {"abgerufen": asked, "beratungsstand": state, "wahlperiode": wahlperiode, **fields}}
+
+
+def position(vorgang_id: str, typ: str = "Antrag", **fields: Any) -> dict[str, Any]:
+    return {"id": f"p{vorgang_id}", "vorgang_id": vorgang_id, "vorgangstyp": typ, **fields}
+
+
+def report(number: str, day: str, *positions: dict[str, Any], on_item: tuple[dict[str, Any], ...] = ()) -> dict[str, Any]:
+    return {"protocol": {"dokumentnummer": number, "datum": day}, "api_records": {"vorgangspositionen": [*positions, *on_item]},
+            "agenda_items": [{"index": 1, "api": {"positions": [dip.compact_position(p) for p in on_item]}}]}
+
+
+class CacheRecordTests(unittest.TestCase):
+    # Value: protects=the Vorgang cache keeps DIP's state, initiators, dates, promulgation and effective dates with the day they were asked for; fails_when=vorgang_cache_record keeps the six older fields only, so proceedings.status stays empty; why_new=2,420 Gesetze had no state in any table; seam=none
+    def test_the_record_keeps_the_state_with_the_day_it_was_asked(self) -> None:
+        kept = dip.vorgang_cache_record(LAW, asked_on=TODAY)["stand"]
+        self.assertEqual(kept, {
+            "abgerufen": "2026-12-28", "beratungsstand": "Verkündet", "initiative": ["Bundesregierung"], "datum": "2024-06-14",
+            "wahlperiode": 20, "verkuendung": LAW["verkuendung"], "inkrafttreten": LAW["inkrafttreten"],
+        })
+
+    # Value: protects=a record DIP did not return says nothing about its state, so an earlier answer survives and the store shows unknown rather than an empty state asked today; fails_when=the empty record carries a stand block; why_new=fetch_vorgaenge writes an empty record for an id missing from the answer; seam=none
+    def test_an_id_dip_did_not_return_has_no_state_block(self) -> None:
+        self.assertIsNone(dip.vorgang_cache_record({}, asked_on=TODAY)["stand"])
+
+    # Value: protects=a malformed list or field in DIP's answer is dropped and the rest of the record is kept; fails_when=a string is stored as a list of letters or a junk entry reaches the store; why_new=the new fields are nested lists; seam=none
+    def test_malformed_fields_are_dropped(self) -> None:
+        kept = dip.vorgang_cache_record({**LAW, "initiative": "Bundesregierung", "verkuendung": ["x", {"fundstelle": "BGBl"}], "inkrafttreten": None,
+                                         "wahlperiode": "zwanzig", "beratungsstand": 7}, asked_on=TODAY)["stand"]
+        self.assertEqual((kept["initiative"], kept["verkuendung"], kept["inkrafttreten"], kept["wahlperiode"], kept["beratungsstand"]),
+                         ([], [{"fundstelle": "BGBl"}], [], None, None))
+
+
+class RefetchTests(unittest.TestCase):
+    def targets(self, reports: list[dict[str, Any]], records: dict[str, Any]) -> list[str]:
+        return dip_vorgaenge.state_targets(reports, {"vorgaenge": records}, today=TODAY)
+
+    # Value: protects=every Vorgang the store will hold is asked for once its record has no state, with or without a Tagesordnungspunkt, and one the store leaves out is not; fails_when=only the Vorgänge on an item are asked for, or the 12,583 oral questions are; why_new=the state is new; seam=none
+    def test_a_stored_vorgang_without_a_state_is_asked_for(self) -> None:
+        sitting = report("21/5", "2026-12-01", position("1"), position("2", "Mündliche Frage"),
+                         position("3", "Petition", beschlussfassung=[{"beschlusstenor": "Annahme"}]), position("5"), on_item=(position("4", "Aktuelle Stunde"),))
+        self.assertEqual(self.targets([sitting], {"5": stand("Abgelehnt"), "1": {"sachgebiet": ["Recht"]}}), ["1", "3", "4"])
+
+    # Value: protects=an open state is asked for again after a week or once a later sitting deals with the Vorgang, a final one never, so a daily build does not ask for every Vorgang; fails_when=final states are refetched, or an open one stays as it was first read; why_new=beratungsstand changes after the sitting; seam=none
+    def test_only_an_open_state_that_may_have_moved_is_asked_for_again(self) -> None:
+        dealt = report("21/90", "2026-12-20", *(position(str(number)) for number in (*range(1, 9), 11)))
+        older = report("20/9", "2022-01-20", position("9"), position("10"))
+        newest = report("22/1", "2026-12-21", position("99"))
+        records = {
+            "1": stand("Überwiesen"),                               # asked today
+            "2": stand("Überwiesen", asked="2026-12-21"),           # a week ago
+            "3": stand("Überwiesen", asked="2026-12-22"),           # six days ago, after the sitting
+            "4": stand("Überwiesen", asked="2026-12-20"),           # on the day of the sitting
+            "5": stand("Abgelehnt", asked="2024-01-01"),            # final
+            "6": stand("Verkündet", asked="2024-01-01", inkrafttreten=[{"datum": "2023-12-01"}]),  # final
+            "11": stand("Verkündet", asked="2026-12-01", inkrafttreten=[]),  # when it takes effect is still to come
+            "7": stand(None, asked="2026-12-01"),                   # DIP gave none
+            "8": stand("Ein neuer Stand", asked="2026-12-01"),      # unknown to the list
+            "9": stand("Überwiesen", asked="2024-01-01", wahlperiode=20),
+            "10": stand(None, asked="2024-01-01", wahlperiode=19),
+            "99": stand("Abgelehnt"),
+        }
+        self.assertEqual(self.targets([dealt, older], records), ["2", "4", "7", "8", "9", "11"])
+        # Two Wahlperioden later DIP leaves the open ones as they are.
+        self.assertEqual(self.targets([dealt, older, newest], records), ["2", "4", "7", "8", "11"])
+
+    # Value: protects=an online build fetches the missing states with the ids it already asks for, a withdrawn promulgation goes, and a second build asks for nothing; fails_when=refresh_vorgang_cache never calls state_targets, or merges the block field by field; why_new=wiring; seam=a client that answers /vorgang
+    def test_a_build_fetches_the_state_and_replaces_the_block_whole(self) -> None:
+        self.enterContext(mock.patch.object(build, "NUMBER_LOOKUP_PAUSE", 0))
+        client = mock.Mock(list_all=mock.Mock(side_effect=lambda path, params, **_: [{**LAW, "verkuendung": None}]))
+        cache = pf.empty_cache()
+        cache["vorgaenge"]["302814"] = {**dip.vorgang_cache_record(LAW, asked_on=date(2024, 6, 1))}
+        cache["vorgaenge"]["302814"]["stand"]["beratungsstand"] = "Beschlussempfehlung liegt vor"
+        entries = [{"report": report("20/174", "2024-06-05", position("302814", "Gesetzgebung"))}]
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
+            for _build in range(2):
+                build.refresh_vorgang_cache(client, copy.deepcopy(entries), cache, Path(tmp) / "site")
+        self.assertEqual([call.args[1]["f.id"] for call in client.list_all.call_args_list], [["302814"]])
+        self.assertEqual((cache["vorgaenge"]["302814"]["stand"]["beratungsstand"], cache["vorgaenge"]["302814"]["stand"]["verkuendung"]), ("Verkündet", []))
+
+
+class StoreTests(unittest.TestCase):
+    def store(self, *reports: dict[str, Any], cache: dict[str, Any] | None = None):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        conn = pulse_store.connect(Path(tmp.name) / "store.sqlite")
+        self.addCleanup(conn.close)
+        for entry in reports:
+            pulse_store.persist_report(conn, entry, cache)
+        pulse_store.fill_missing_metadata(conn, cache, None)
+        return conn
+
+    def sitting(self, *positions: dict[str, Any]) -> dict[str, Any]:
+        """Sitting 19/218 with DIP's positions ``positions`` and none on a Tagesordnungspunkt."""
+        entry = lobbyregister_entry()["report"]
+        template = entry["api_records"]["vorgangspositionen"][0]
+        entry["api_records"]["vorgangspositionen"] = [
+            {**{key: value for key, value in template.items() if key != "beschlussfassung"}, **fields} for fields in positions]
+        return entry
+
+    # Value: protects=every decision and referral DIP records on a stored position is a row in DIP's order and wording, with its paper, page and note, and a kind of vote DIP does not name stays unknown; fails_when=only the first decision is kept, a blank becomes "", or an unnamed kind of vote reads as a show of hands; why_new=22,285 positions held a decision no table had; seam=persist_report to SQL
+    def test_decisions_referrals_and_the_note_are_stored_as_dip_words_them(self) -> None:
+        conn = self.store(self.sitting(position(
+            "7", id="70", abstract="  Epl 05 -\r\nAuswärtiges Amt ",
+            beschlussfassung=[
+                {"beschlusstenor": "Annahme ", "dokumentnummer": "19/1, 19/2", "seite": "27602B", "abstimmungsart": "Namentliche Abstimmung",
+                 "mehrheit": "Absolute Mehrheit", "abstimm_ergebnis_bemerkung": "361:289:1"},
+                "junk",
+                {"beschlusstenor": "Überweisung", "seite": " "},
+            ],
+            ueberweisung=[
+                {"ausschuss": "Haushaltsausschuss", "ausschuss_kuerzel": "HHA", "federfuehrung": False, "ueberweisungsart": "gemäß § 96 Geschäftsordnung BT"},
+                {"ausschuss": "Rechtsausschuss", "ausschuss_kuerzel": "RA", "federfuehrung": True},
+                {"ausschuss": "Innenausschuss"},
+            ])))
+        self.assertEqual([tuple(row) for row in conn.execute(
+            "SELECT rank, tenor, vote_method, majority, note, document_numbers, page FROM position_decisions WHERE proceeding_position_id = '70' ORDER BY rank")],
+            [(1, "Annahme", "Namentliche Abstimmung", "Absolute Mehrheit", "361:289:1", "19/1, 19/2", "27602B"),
+             (2, "Überweisung", None, None, None, None, None)])
+        self.assertEqual([tuple(row) for row in conn.execute(
+            "SELECT rank, committee, committee_short, is_lead, referral_type FROM position_referrals ORDER BY rank")],
+            [(1, "Haushaltsausschuss", "HHA", 0, "gemäß § 96 Geschäftsordnung BT"), (2, "Rechtsausschuss", "RA", 1, None),
+             (3, "Innenausschuss", None, None, None)])
+        self.assertEqual(conn.execute("SELECT abstract FROM proceeding_positions").fetchone()[0], "Epl 05 - Auswärtiges Amt")
+
+    # Value: protects=a motion referred or decided without a debate is in the store, a question or notice on which nothing was decided is not, so a stored motion without a decision has none in DIP either; fails_when=only a Gesetz is kept without a Tagesordnungspunkt (1,728 decided motions had no row), or every oral question becomes a Vorgang; why_new=the rule kept a Gesetzgebung only; seam=persist_report to SQL
+    def test_a_position_without_an_item_is_stored_when_it_can_say_what_became_of_a_vorgang(self) -> None:
+        conn = self.store(self.sitting(
+            position("1"), position("2", "Entschließungsantrag BT"), position("3", "Gesetzgebung"), position("4", "Mündliche Frage"),
+            position("5", "Petition", beschlussfassung=[{"beschlusstenor": "Annahme"}]),
+            position("6", "Bericht, Gutachten, Programm", ueberweisung=[{"ausschuss": "Haushaltsausschuss"}]),
+            position("7", "Bericht, Gutachten, Programm", beschlussfassung=[], ueberweisung=None)))
+        self.assertEqual([row[0] for row in conn.execute("SELECT proceeding_id FROM proceeding_positions ORDER BY 1")], ["1", "2", "3", "5", "6"])
+
+    # Value: protects=a decision the report no longer holds leaves the store when the sitting is persisted again; fails_when=the rows are only added to, so a corrected DIP record keeps its old decision beside the new one; why_new=the rows are keyed by rank; seam=persist_report twice
+    def test_a_second_persist_replaces_the_rows(self) -> None:
+        two = self.sitting(position("7", beschlussfassung=[{"beschlusstenor": "Überweisung"}, {"beschlusstenor": "Ablehnung der Vorlage"}],
+                                    ueberweisung=[{"ausschuss": "Innenausschuss"}]))
+        one = self.sitting(position("7", beschlussfassung=[{"beschlusstenor": "Annahme der Vorlage"}]))
+        conn = self.store(two, one)
+        self.assertEqual([row[0] for row in conn.execute("SELECT tenor FROM position_decisions")], ["Annahme der Vorlage"])
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM position_referrals").fetchone()[0], 0)
+
+    # Value: protects=a position on a Tagesordnungspunkt has its decisions too, though the compact copy under the item lacks them; fails_when=decisions are read from the item's compact positions; why_new=two shapes of one position; seam=persist_report to SQL
+    def test_a_position_on_an_item_has_its_decisions(self) -> None:
+        entry = lobbyregister_entry()["report"]
+        entry["agenda_items"][0]["api"]["positions"] = [dip.compact_position(entry["api_records"]["vorgangspositionen"][0])]
+        conn = self.store(entry)
+        self.assertEqual([tuple(row) for row in conn.execute(
+            "SELECT d.tenor, COUNT(link.agenda_item_id) FROM position_decisions d LEFT JOIN agenda_item_positions link USING (proceeding_position_id) "
+            "GROUP BY d.proceeding_position_id ORDER BY 2")], [("Annahme in Ausschussfassung", 0), ("Annahme in Ausschussfassung", 1)])
+
+    # Value: protects=proceedings says where the Vorgang stands, on which day DIP said so, who brought it in and when it was promulgated and takes effect; an unfetched record and a state DIP does not give both read as unknown and are told apart by the day; fails_when=a missing state is stored as a text, or status_as_of is set for a record never fetched; why_new=the state was in no table; seam=persist_report and fill_missing_metadata to SQL
+    def test_the_state_of_a_vorgang_is_stored_with_its_day(self) -> None:
+        cache = pf.empty_cache()
+        cache["vorgaenge"] = {
+            LOBBYREGISTER: dip.vorgang_cache_record({**LAW, "id": LOBBYREGISTER}, asked_on=TODAY),
+            "2": dip.vorgang_cache_record({"id": "2", "wahlperiode": 19, "vorgangstyp": "Aktuelle Stunde"}, asked_on=TODAY),
+            "3": {"sachgebiet": [], "titel": "alter Datensatz ohne Stand"},
+        }
+        entry = lobbyregister_entry()["report"]
+        entry["api_records"]["vorgangspositionen"] += [{**entry["api_records"]["vorgangspositionen"][0], **position(number)} for number in ("2", "3", "4")]
+        conn = self.store(entry, cache=cache)
+        rows = {row["id"]: (row["wahlperiode"], row["status"], row["status_as_of"], row["last_document_date"], json.loads(row["initiators_json"] or "null"))
+                for row in conn.execute("SELECT * FROM proceedings")}
+        self.assertEqual(rows, {
+            LOBBYREGISTER: (20, "Verkündet", "2026-12-28", "2024-06-14", ["Bundesregierung"]),
+            "2": (19, None, "2026-12-28", None, []),
+            "3": (None, None, None, None, None), "4": (None, None, None, None, None),
+        })
+        self.assertEqual([tuple(row) for row in conn.execute(
+            "SELECT proceeding_id, rank, kind, signed_on, promulgated_on, citation, pdf_url FROM proceeding_promulgations")],
+            [(LOBBYREGISTER, 1, "Gesetz vom 10.06.2024", "2024-06-10", "2024-06-13", "BGBl I 2024, Nr. 193", "https://www.recht.bund.de/bgbl/1/2024/193/VO")])
+        self.assertEqual([tuple(row) for row in conn.execute("SELECT proceeding_id, rank, date, note FROM proceeding_effective_dates")],
+                         [(LOBBYREGISTER, 1, "2024-06-14", None)])
+
+    # Value: protects=a store from before the decisions is refused with the command that rebuilds it; fails_when=initialize() adds the tables empty and stamps the new version, so every motion reads as undecided; why_new=schema 23; seam=require_current_schema
+    def test_a_store_without_the_decisions_is_refused(self) -> None:
+        conn = self.store(self.sitting(position("7")))
+        conn.execute("DROP TABLE position_decisions")
+        with self.assertRaisesRegex(RuntimeError, "--offline --repersist"):
+            pulse_store.require_current_schema(conn)
+
+
+    # Value: protects=recipe r11 counts each Antrag, Entschließungsantrag and Gesetz once under DIP's own word for where it stands, a joint one under all its initiators, and an unknown state in a row of its own; fails_when=a Vorgang with two initiators counts twice, an unknown state vanishes from the total or reads as rejected, or a Petition counts as a motion; why_new=r11; seam=recipe SQL
+    def test_r11_counts_every_motion_once_and_shows_the_unknown(self) -> None:
+        def record(number: int, state: str | None, initiators: list[str], typ: str = "Antrag") -> dict[str, Any]:
+            return dip.vorgang_cache_record({"id": str(number), "wahlperiode": 19, "beratungsstand": state, "initiative": initiators, "vorgangstyp": typ}, asked_on=TODAY)
+
+        cache = pf.empty_cache()
+        cache["vorgaenge"] = {str(number): record(number, *fields) for number, fields in enumerate([
+            ("Abgelehnt", ["Fraktion der FDP"]), ("Abgelehnt", ["Fraktion der FDP"]), (None, ["Fraktion der FDP"]),
+            ("Angenommen", ["Fraktion der SPD", "Fraktion der CDU/CSU"]), ("Angenommen", ["Petitionsausschuss"]),
+        ], 1)}
+        conn = self.store(self.sitting(*(position(str(number)) for number in range(1, 5)), position("6"),
+                                       position("5", "Petition", beschlussfassung=[{"beschlusstenor": "Annahme"}])), cache=cache)
+        rows = [tuple(row) for row in conn.execute(build.RECIPES_BY_ID["r11-ausgang"]["sql"])]
+        self.assertEqual(rows, [
+            (19, "Antrag", "Fraktion der FDP", "Abgelehnt", 2, 66.7, 3),
+            (19, "Antrag", "Fraktion der FDP", None, 1, 33.3, 3),
+            (19, "Antrag", "Fraktion der CDU/CSU, Fraktion der SPD", "Angenommen", 1, 100.0, 1),
+            (None, "Antrag", None, None, 1, 100.0, 1),
+        ])
+
+
+if __name__ == "__main__":
+    unittest.main()
