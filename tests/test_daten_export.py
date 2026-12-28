@@ -1570,7 +1570,7 @@ class ExportDistributionDataTests(unittest.TestCase):
                 self.assertTrue(all(isinstance(row["wahlperiode"], int) for row in recipe["rows"]), recipe["rows"])
         r2 = next(r for r in manifest["recipes"] if r["id"] == "r2-textanteil-fraktion")
         spd = {row["wahlperiode"]: row for row in r2["rows"] if row["fraktion"] == "SPD"}
-        self.assertEqual((spd[18]["reden"], spd[18]["anteil_prozent"]), (1, 100.0))
+        self.assertEqual((spd[18]["reden"], spd[18]["textanteil_prozent"]), (1, 100.0))
         self.assertEqual(spd[20]["reden"], 3)
         # The fixture's Stammdaten cover WP 20 only: the WP 18 share is empty, WP 20's is its own.
         self.assertEqual((spd[18]["sitzanteil_prozent"], spd[20]["sitzanteil_prozent"]), (None, 50.0))
@@ -1624,6 +1624,57 @@ class ExportDistributionDataTests(unittest.TestCase):
         empty = self.export(force=True)
         self.assertNotIn("vorzeitig", b.render_daten_datenstand({**empty, "coverage": {**empty["coverage"], "cut_protocols": {
             "by_wahlperiode": [], "by_sitting": []}}}))
+
+    # Value (download for newcomers, PR 2): protects=a reader who compares Fraktionen sees how many of each one's Reden
+    #   the cut files leave out, in the manifest, DATA.md and the caveat of every recipe that counts Reden, the same
+    #   text on the Daten page; fails_when=counts across Fraktionen are published without the size of the gap, or a
+    #   Rede given in an office counts for a Fraktion; seam=export
+    def test_the_reden_missing_after_a_cut_are_counted_per_zusammenschluss(self) -> None:
+        import test_cut_protocols as tc
+        extra = [{**tc.CUT["entries"][0], "dip_activity_id": f"y{index}", "dip_person_id": None, "speaker": speaker}
+                 for index, speaker in enumerate(("Fritz Fern, MdB, SPD", "Gerda Groß, Bundesmin., Bundesministerium der Finanzen"))]
+        conn = pulse_store.connect(self.db_path)
+        try:
+            pulse_store.persist_report(conn, tc.cut_report({**tc.CUT, "entries": [*tc.CUT["entries"], *extra]}), None)
+        finally:
+            conn.close()
+        manifest = self.export()
+        rows = {(row["wp"], row["zusammenschluss"]): (row["reden_stored"], row["reden_missing"])
+                for row in manifest["coverage"]["cut_protocols"]["by_zusammenschluss"]}
+        self.assertEqual({key[1]: missing for key, (_stored, missing) in rows.items() if missing},
+                         {"Gruppe Die Linke": 1, "SPD": 1, None: 1})
+        # r2 counts the same Reden with its own SQL.
+        stored = {row["fraktion"]: row["reden"] for recipe in manifest["recipes"] if recipe["id"] == "r2-textanteil-fraktion"
+                  for row in recipe["rows"]}
+        self.assertEqual(rows["20", "SPD"], (stored["SPD"], 1))
+        # One Rede of the fixture has no speaker record, so r2 leaves it out; it is a Rede all the same.
+        self.assertEqual((sum(row[0] for row in rows.values()), sum(stored.values())), (10, 9))
+        total = 10 + 3
+        sentence = f"laut DIP 3 von {total} (" + f"{300 / total:.1f}".replace(".", ",") + " %) in der 20. Wahlperiode"
+        caveats = {recipe["id"]: recipe["caveat"] or "" for recipe in manifest["recipes"]}
+        self.assertEqual({key for key, caveat in caveats.items() if sentence in caveat},
+                         {"r1-meiste-reden", "r2-textanteil-fraktion", "r5-vorgaenge-meiste-reden"})
+        self.assertEqual(b.render_daten_recipes(manifest, mp_lookup={}, document_numbers=set(), bill_slugs=set()).count(sentence), 3)
+        codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text(encoding="utf-8")
+        self.assertIn(f"| 20 | SPD | {stored['SPD']} | 1 |", codebook)
+        self.assertIn(f"| 20 | alle Reden | 10 | 3 |", codebook)
+
+    # Value: protects=an unknown gap is not printed as a size; fails_when=a sitting DIP has not indexed yields "0 von N"
+    #   in a caveat, or a floor reads as the exact count; seam=recipe_caveat
+    def test_the_caveat_says_when_the_size_of_the_gap_is_a_floor_or_unknown(self) -> None:
+        recipe = {"caveat": None, "cut_caveat": True}
+        group = [{"wp": "21", "zusammenschluss": "SPD", "reden_stored": 90, "reden_missing": 10}]
+        cell = {"wp": "21", "sittings": 2, "unindexed": 0, "reden": 10, "zu_protokoll": 0, "unplaced_reden": 0}
+
+        def caveat(**changes):
+            missing = changes.get("reden", 10)
+            return b.recipe_caveat(recipe, None, {"by_wahlperiode": [{**cell, **changes}], "by_sitting": [],
+                                                  "by_zusammenschluss": [{**group[0], "reden_missing": missing}]})
+        self.assertIn("laut DIP 10 von 100 (10,0 %) in der 21. Wahlperiode", caveat())
+        self.assertIn("laut DIP mindestens 10 in der 21. Wahlperiode", caveat(unplaced_reden=1))
+        self.assertIn("laut DIP mindestens 10 in der 21. Wahlperiode", caveat(unindexed=1))
+        self.assertIn("wie viele in der 21. Wahlperiode, hat DIP noch nicht erfasst", caveat(unindexed=2, reden=0))
+        self.assertIsNone(b.recipe_caveat(recipe, None, {"by_wahlperiode": [], "by_sitting": [], "by_zusammenschluss": []}))
 
     # Value (code review of steps 7 to 10, findings 1 and 2): protects=a cut sitting DIP has not indexed exports as
     #   "offen", not as 0, and one whose count is a floor as "mindestens", in the manifest, DATA.md and the Daten line,
