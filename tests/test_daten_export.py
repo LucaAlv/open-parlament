@@ -1671,6 +1671,25 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn(f"| 20 | SPD | {stored['SPD']} | 1 |", codebook)
         self.assertIn(f"| 20 | alle Reden | 10 | 3 |", codebook)
 
+    # Value: protects=a missing Rede counts for the group its speaker belonged to on the day of the sitting, as a stored one does;
+    #   fails_when=DIP prints a later Fraktion beside the name and the Rede counts for that one; seam=export
+    def test_a_missing_rede_counts_for_the_group_of_its_day(self) -> None:
+        with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
+            # Ada Lovelace changes from the SPD to the CDU/CSU on the day of the second sitting; DIP prints the other group each time.
+            conn.execute("UPDATE mdb_zugehoerigkeiten SET valid_until = '2024-05-22' WHERE mdb_id = '11001'")
+            conn.execute("INSERT INTO mdb_zugehoerigkeiten(mdb_id, name, wahlperiode, party_id, valid_from, valid_until) "
+                         "SELECT '11001', 'Ada Lovelace', 20, id, '2024-05-22', NULL FROM parties WHERE name = 'CDU/CSU'")
+            conn.execute("UPDATE protocols SET xml_cut = 1, xml_cut_unplaced_reden = 0")
+            conn.executemany(
+                "INSERT INTO unprinted_contributions(id, protocol_id, dip_activity_id, kind, mp_id, speaker, created_at, updated_at) "
+                "VALUES (?, ?, ?, 'rede', ?, ?, '', '')",
+                [("u1", "5801", "a1", self.ids["speaker_mp"], "Ada Lovelace, MdB, CDU/CSU"),
+                 ("u2", "5801", "a2", self.ids["speaker_mp"], "Ada Lovelace, MdB, CDU/CSU"),
+                 ("u3", "5802", "a3", self.ids["speaker_mp"], "Ada Lovelace, MdB, SPD")])
+        groups = self.export()["coverage"]["cut_protocols"]["by_zusammenschluss"]
+        self.assertEqual({row["zusammenschluss"]: row["reden_missing"] for row in groups if row["reden_missing"]},
+                         {"SPD": 2, "CDU/CSU": 1})
+
     # Value: protects=an unknown gap is not printed as a size; fails_when=a sitting DIP has not indexed yields "0 von N"
     #   in a caveat, or a floor reads as the exact count; seam=recipe_caveat
     def test_the_caveat_says_when_the_size_of_the_gap_is_a_floor_or_unknown(self) -> None:
@@ -2393,6 +2412,15 @@ class ExportDistributionDataTests(unittest.TestCase):
         (gen_dir / first["files"][0]["name"]).unlink()
         second = self.export()
         self.assertTrue((gen_dir / second["files"][0]["name"]).exists())
+
+    # Value: protects=a start guide changed on disk is written anew, not shipped beside a checksum it no longer matches;
+    #   fails_when=guides leave _REUSE_HASHED_KINDS, because the size alone still fits; seam=none
+    def test_a_guide_changed_on_disk_triggers_a_reexport(self) -> None:
+        guide = self.exports_dir / self.export()["generation"] / "README.en.md"
+        written = guide.read_bytes()
+        guide.write_bytes(written.swapcase())
+        second = self.export()
+        self.assertEqual((self.exports_dir / second["generation"] / "README.en.md").read_bytes(), written)
 
     def test_stale_generation_directory_is_removed_after_a_reexport(self) -> None:
         first = self.export()
