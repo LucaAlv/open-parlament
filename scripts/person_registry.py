@@ -338,6 +338,8 @@ def _validate_same_person(entries: list[Any], text: Any, texts: Any, partitioned
             kind, _, value = own_id.partition(":")
             if kind == "xml" and value in partitioned_ids:
                 raise ValueError(f"{where}: Redner-ID {value} is partitioned; its printed names decide who it is")
+            if kind == "xml" and value != str(int(value)):
+                raise ValueError(f"{where}: {own_id} is not a canonical Redner-ID")
             if kind == "dip" and canonical_dip_person_id(value) != value:
                 raise ValueError(f"{where}: {own_id} is not a canonical DIP id")
             if kind == "dip" and value in successor_of:
@@ -1122,14 +1124,19 @@ def _namesakes(left: list[dict[str, Any]], right: list[dict[str, Any]]) -> bool:
     def printed(rows: list[dict[str, Any]]) -> set[tuple[str, str]]:
         return set().union(*(_printed_name_party_keys(row) for row in rows))
 
-    ours, theirs = printed(left), printed(right)
-    if ours & theirs:
+    if printed(left) & printed(right):
         return False
-    marks, others = ({match.group(1) for name, _ in keys if (match := _WAHLKREISZUSATZ.search(name))} for keys in (ours, theirs))
-    if marks and others and not marks & others:
+    if _marked_apart(left, right):
         return True
     periods, other_periods = _wahlperioden(left), _wahlperioden(right)
     return bool(periods and other_periods and not periods & other_periods)
+
+
+def _marked_apart(left: list[dict[str, Any]], right: list[dict[str, Any]]) -> bool:
+    """Whether both sides print a Wahlkreiszusatz and none is shared."""
+    marks, others = ({match.group(1) for row in rows for name, _ in _printed_name_party_keys(row) if (match := _WAHLKREISZUSATZ.search(name))}
+                     for rows in (left, right))
+    return bool(marks and others and not marks & others)
 
 
 def _names(row: dict[str, Any]) -> set[str]:
@@ -1202,21 +1209,30 @@ def require_reviewed_redner_ids(rows: list[dict[str, Any]]) -> None:
     """A Redner-ID printed with names that share no word names two people, so this
     build would file both under one record. Compared on the record's folded
     (name, party) pairs, which do not depend on persist order, and on live records
-    only, because a stale record's names are not what this build read. A person who
+    only, because a stale record's names are not what this build read. The records
+    that one ``same_person`` entry joins are compared as one. A person who
     changes a surname keeps the given name, and the Bundestag's name changes all do
     (Obermeier/Bartz); two people who share a word are not caught."""
-    clashes = []
+    reviewed = same_person()
+    joined: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
-        if not row["live"] or row.get("partition") or not _redner_ids(row):
+        if not row["live"] or row.get("partition"):
             continue
-        names = {name: words for name, _ in _name_party_pairs(row) if (words := _name_words(name))}
+        entries = {reviewed[key] for key in mp_keys(row) if key in reviewed}
+        if entries or _redner_ids(row):
+            for group in entries or {row["id"]}:
+                joined.setdefault(group, []).append(row)
+    clashes = []
+    for members in joined.values():
+        names = {name: words for row in members for name, _ in _name_party_pairs(row) if (words := _name_words(name))}
         if any(not names[left] & names[right] and not _same_office_surname(left, right)
                for left, right in itertools.combinations(names, 2)):
-            clashes.append(f"{min(_redner_ids(row))} ({', '.join(sorted(names))})")
+            ids = sorted(set().union(*map(_redner_ids, members)))
+            clashes.append(f"{', '.join(ids if len(members) > 1 else ids[:1])} ({', '.join(sorted(names))})")
     if clashes:
         raise RegistryError(
             f"Redner-IDs printed for more than one person: {'; '.join(sorted(clashes))}. Review who spoke and add a partition "
-            f"to {CORRECTIONS_PATH}; one person printed under two unrelated names gets one owner for both (docs/stable-ids.md)")
+            f"to {CORRECTIONS_PATH}, or correct its same_person entry; one person printed under two unrelated names gets one owner for both (docs/stable-ids.md)")
 
 
 def _mandate_claims(rows: Iterable[dict[str, Any]], person_of: Mapping[str, str],
@@ -1615,8 +1631,9 @@ def match_rows(
     # the buckets that accept it name exactly one anchor (a bucket with several
     # anchors vetoes it), so the result does not depend on which bucket is
     # visited first. Voters that reach one anchor through different buckets are
-    # finally checked against each other for a shared roll call or contradicting
-    # official ids; their profile links may differ (one per legislative period).
+    # finally checked against each other for a shared roll call, contradicting
+    # official ids or two Wahlkreiszusätze; their profile links may differ (one per
+    # legislative period), and so may their Wahlperioden.
     attach: dict[str, set[str]] = {}
     blocked: set[str] = set()
     for _, records in sorted(buckets.items()):
@@ -1655,7 +1672,8 @@ def match_rows(
         for external in ids:
             external["profile"] = set()
         clash = {voters[side] for a, b in itertools.combinations(range(len(voters)), 2)
-                 if votes[a] & votes[b] or _external_ids_conflict(ids[a], ids[b]) for side in (a, b)}
+                 if votes[a] & votes[b] or _external_ids_conflict(ids[a], ids[b])
+                 or _marked_apart(rows_of[voters[a]], rows_of[voters[b]]) for side in (a, b)}
         for voter in voters:
             if voter not in clash and union(voter, anchor, "unique_name"):
                 rows_of[anchor].extend(rows_of.pop(voter))

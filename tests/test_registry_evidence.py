@@ -308,6 +308,21 @@ class EvidenceDecisionTests(EvidenceHelpers, unittest.TestCase):
         # A speaker whose Wahlperioden the store does not know contradicts nothing.
         self.assertEqual(self._grouped(self._roster_and_speaker("Achim Post (Minden), MdB, SPD", "Achim Post", spoken=())), {(("r", "s"),)})
 
+    # Value: protects=two roll-call records with different Wahlkreiszusätze are two people, also where one bare speaker of both Wahlperioden is the only record they could join, through one party's bucket or two; fails_when=the guard asks the marks of the speaker and each voter only, so all three become one person; why_new=TODOS "Roster duplicates" item 1; seam=match_rows
+    def test_two_differently_marked_voters_never_join_one_bare_speaker(self):
+        def voter(rid, name, wp, party="SPD"):
+            return dict(id=rid, display_name=name, party=party, person_id=rid, live=True, vote_ids={rid}, vote_wahlperioden={wp})
+        speaker = dict(id="s", display_name="Ada Schmidt", party="SPD", person_id="s", live=True, xml_redner_id="1", spoken_wahlperioden={18, 19},
+                       pairs=[["Ada Schmidt", "SPD"], ["Ada Schmidt", "FDP"]])
+        koeln = voter("k", "Schmidt (Köln), Ada", 18)
+        for bonn in (voter("b", "Schmidt (Bonn), Ada", 19), voter("b", "Schmidt (Bonn), Ada", 19, "FDP")):
+            with self.subTest(bonn["party"]):
+                self.assertEqual(self._grouped([speaker, koeln, bonn]), {(("b",), ("k",), ("s",))})
+        # Control: one mark, or a mark beside a bare name, contradicts nothing, whatever the Wahlperiode.
+        for other in ("Schmidt (Köln), Ada", "Schmidt, Ada"):
+            with self.subTest(other):
+                self.assertEqual(self._grouped([speaker, koeln, voter("b", other, 19)]), {(("b", "k", "s"),)})
+
     # Value: protects=the Wahlperioden the namesake guard compares come from the sittings a record gave a Rede or Beitrag in, as reconcile loads them; fails_when=reconcile hands match_rows no spoken Wahlperioden, so the guard never fires in a build; why_new=the guard tests above pass the set in by hand; seam=none
     def test_reconcile_reads_the_spoken_wahlperioden_of_a_record(self):
         def build(roster_wp, table):

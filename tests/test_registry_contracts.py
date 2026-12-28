@@ -318,6 +318,23 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
                 self.assertEqual({lookup[key] for key in ("xml:11", "xml:99", "dip:5")}, {adas[0]["id"]})
                 self.assertEqual({m["xml_redner_id"] for m in self.rows("mps")} - {None}, {"11", "99"})
 
+    # Value: protects=a listed id the sources print for somebody else stops the rebuild instead of joining two people for good; fails_when=the name check compares the names within one record only; why_new=TODOS "Roster duplicates" item 2; seam=rebuild_database_from_entries; no_claim=two people who share a name word
+    def test_a_same_person_entry_whose_ids_are_printed_for_two_people_is_refused(self):
+        sitting = report()
+        speakers = sitting["agenda_items"][0]["xml_speakers"]
+        speakers[0]["speaker"].update(xml_redner_id="11", display_name="Ada Example")
+        speakers.append(copy.deepcopy(speakers[0]))
+        speakers[1]["rede_id"] = "s1-later"
+        speakers[1]["speaker"].update(xml_redner_id="99", display_name="Bea Fremd")
+        self.rebuild([sitting])
+        before = self.db.read_bytes()
+        with self.correction_file({"same_person": [same_person("xml:11", "xml:99")]}):
+            with self.assertRaisesRegex(build.DatabaseRebuildError, r"11, 99 \(ada example, bea fremd\)"):
+                self.rebuild([sitting])
+            self.assertEqual(before, self.db.read_bytes())
+            speakers[1]["speaker"]["display_name"] = "Ada Carla Example"
+            self.rebuild([sitting])
+
     # Value: protects=bind, mp_keys and roster_member read the successor map without rebuilding it
     #   on every call (about 524k binds on the reference store), and no caller can change the
     #   cached map; fails_when=dip_successors() builds a fresh dict per call again, or hands out the
@@ -608,6 +625,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
             ("same_person id in two entries", {"same_person": [same_person("xml:1", "xml:2"), same_person("xml:2", "xml:3")]}, "xml:2 is listed twice in same_person"),
             ("same_person id form", {"same_person": [same_person("xml:1", "aw:2")]}, "must read xml:<Redner-ID> or dip:<DIP id>"),
             ("same_person id without a kind", {"same_person": [same_person("xml:1", "2")]}, "must read xml:<Redner-ID> or dip:<DIP id>"),
+            ("same_person Redner-ID with a leading zero", {"same_person": [same_person("xml:1", "xml:007")]}, "xml:007 is not a canonical Redner-ID"),
             ("same_person DIP id not canonical", {"same_person": [same_person("xml:1", "dip:07")]}, "dip:07 is not a canonical DIP id"),
             ("same_person with two DIP records", {"same_person": [same_person("xml:1", "dip:7", "dip:8")]}, "two DIP ids"),
             ("same_person with a shared Redner-ID", {"same_person": [same_person("xml:1", "xml:9")], "partitions": [{"xml_redner_id": "9", "labels": {"a": "b"}}]}, "Redner-ID 9 is partitioned"),
