@@ -6468,7 +6468,8 @@ def export_distribution_data(
         # A build without the DIP lists leaves the type and date of every Drucksache
         # empty that only a protocol names; a later one fills them.
         listed = dip_cache.listed_wahlperioden(exports_dir.parent / dip_cache.BULK_DIRNAME, complete=True)  # both in OUTPUT_DIR/data
-        stored = {int(number.partition("/")[0]) for (number,) in source.execute("SELECT document_number FROM protocols")}
+        stored = {int(period) for (number,) in source.execute("SELECT document_number FROM protocols")
+                  if (period := protocol_wahlperiode(number)).isdigit()}
         unlisted = sorted((stored & set(pulse_store.untyped_documents(source))) - listed)
         if tag != "local" and unlisted:
             raise RuntimeError(
