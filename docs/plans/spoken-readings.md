@@ -6,7 +6,7 @@ Measured 2026-12-27 on the 813 sittings of the reference store (v0.50.0.0). `val
 
 DIP gives the pages of a Vorgangsposition but no Tagesordnungspunkt. The page rule (`api_fields`) links the two where they share a page and the item's heading fits the title, or its section links a Drucksache of the Vorgang. A debate on several papers often does neither: its heading names another paper, or the XML prints the Drucksachen without a link, which the page rule does not count. So 448 readings that were debated stood on no item, although the store held both the reading and its Reden: 139 of the 668 debates on a Gesetz in WP 18, 194 of 992 in WP 19, 115 of 701 in WP 20 and none of 392 in WP 21 (each Gesetz counted once per sitting). 430 of them have three or more Reden. The first reading of the Heizungsgesetz (20/109) was one: the heading it was debated under is "Abschaffung der Modernisierungsumlage …".
 
-Anyone counting Reden per Gesetz saw a rise in WP 21 that never happened. The page of such a Gesetz listed no Reden, or said that some may be missing.
+The gap hit WP 18 to 20 and not WP 21, so it skewed comparisons: the share of Reden at an item with a Gesetz seemed to rise from 35.8% in WP 20 to 48.0% in WP 21, and rose from 40.0% to 48.3%. The page of such a Gesetz listed no Reden, or said that some may be missing.
 
 ## The rule
 
@@ -21,7 +21,7 @@ DIP links Reden and readings in both directions, and the cached reports hold bot
 4. **A vote taken later.** DIP lists it as a second position with the same step (19/154, S. 19191). It lists no Rede, so it stays without an item.
 5. **Not used for** speakers on the agenda, whom DIP lists as "Zur Geschäftsordnung BT", budget debates, which share one step per day, and other Vorgänge than a Gesetz.
 
-A replay only adds, and only to items the rule finds a reading for. The Drucksachen come from the cache of the Vorgang Drucksachen, or from another item of the sitting: that cache holds nothing of the current Wahlperiode. `build_site.stale_causes` names a report "readings" when an item lacks one.
+A replay only adds, and only to items the rule finds a reading for. The Drucksachen come from another item of the sitting, else from the cache of the Vorgang Drucksachen, else from the staged DIP lists (`build_site.staged_drucksachen`): the cache holds nothing of the current Wahlperiode, and lacks four Vorgänge of closed ones (74562, 255322, 268540, 280940). `build_site.stale_causes` names a report "readings" when an item lacks one.
 
 It links the Vorgangsposition to the Tagesordnungspunkt. A Rede still belongs to its item and is attributed to no Vorgang (`CONTEXT.md`).
 
@@ -38,7 +38,7 @@ The Drucksache numbers in the second row come from the Protokoll, so that check 
 
 ## Figures that move
 
-Both sides are offline rebuilds of one copy of the store on 2026-12-27; old is v0.50.0.0.
+Both sides are offline rebuilds of one copy of the store on 2026-12-28; old is v0.50.0.0.
 
 | Figure | Old | New |
 |---|---|---|
@@ -48,14 +48,16 @@ Both sides are offline rebuilds of one copy of the store on 2026-12-27; old is v
 | Reden at an item with a Gesetz | 23,591 | 26,050 |
 | Reden at an item with any Vorgang, of 61,786 | 58,432 (94.6%) | 59,640 (96.5%) |
 | Positions at several items of a sitting | 253 | 260 |
-| Rows in `agenda_item_documents` | 74,877 | 76,445 |
-| Drucksachen in `documents` | 27,323 | 27,784 |
+| Rows in `agenda_item_documents` | 74,877 | 76,497 |
+| Drucksachen in `documents` | 27,323 | 27,806 |
 | Vorgänge in `proceedings` (debated together with a new reading) | 10,068 | 10,130 |
 | Interrupted items with a part without a Vorgang | 10 with 138 Reden | 6 with 112 |
 
 - **Not moved:** Reden, Beiträge, persons, votes, the 713 links of votes to items, and the values and winners of all 1,964 stored facts. For 31 facts the number of candidates of the week (`week_n`) rises. No position or Drucksache leaves an item.
 - **Politikfelder:** 11 items with 74 Reden have other fields. Six had none: five later parts of interrupted debates, and 20/207 Zusatzpunkt 9d. In the other five, the new Gesetz changes the three fields that count most. In 19/160 Tagesordnungspunkt 15, for one, Außenpolitik (from DIP's "Europapolitik") and Gesundheit take the place of Digitales and Justiz. 18 more items have the same fields in another order.
-- **Pages:** 353 pages of a Gesetz and 125 of a sitting read differently. The page of the Heizungsgesetz names 26 speakers (20 before).
+- **Pages:** 354 pages of a Gesetz and 127 of a sitting read differently. The page of the Heizungsgesetz names 26 speakers (20 before). In the list of votes, 25 votes name the kind of paper they were on ("–" before), and on the pages of the sittings 24 votes name the committee ("Ausschuss nicht ermittelt" before).
+- **An interrupted debate counts once** on the page of a Gesetz, with the Reden of all its parts: 21/21 Tagesordnungspunkt 7 with 15 Reden (6 before). 20/175 still counts twice, because the XML labels its later part Zusatzpunkt 4 and the first Zusatzpunkt 3 (`TODOS.md`).
+- **Drucksachen of a Vorgang that already had its item:** 563/24 at 19/212 Tagesordnungspunkt 11 (an Unterrichtung of 2024, now the last step on the page of Gesetz 272824) and 21/1661 at 21/25 Einzelplan 07. The staged lists name both.
 - **A second replay** changes none of the 813 reports.
 
 ## What still has no item

@@ -48,7 +48,7 @@ The project also documents its limits unusually well, which researchers value.
 | 21 | 0 | 392 | 0% | 0 |
 
 - **These were real debates.** 430 of the 448 have three or more speeches. The first reading of the Heizungsgesetz (20/109) is one.
-- **The change over time was an artefact.** Anyone counting speeches per bill saw a jump in WP 21 that never happened.
+- **The gap skewed comparisons over time,** because it hit WP 18 to 20 and not WP 21. The share of speeches held on an item with a bill seemed to rise from 35.8% in WP 20 to 48.0% in WP 21; it rose from 40.0% to 48.3%. So the rise is real, but a third of it was the gap.
 - **The first count here was 445 of 2,710.** It read only the bills DIP names for each speech, at most four, and so missed debates on more bills. It also counted a few motions about the agenda, which are not debates on the bill.
 - **Twelve more debated readings are still missing,** in five sittings where the stored page of the speeches differs from DIP's (19/118, 19/26, 20/73, 20/80, 21/109). They are not in the table, because it matches speeches by page.
 - **A further 182 readings were debated after the point where a protocol file is cut off.** Their speeches are not in the store at all.
@@ -92,7 +92,7 @@ The recipe on voting agreement already says that it counts roll-calls only and t
 `TODOS.md` rates the parser "L, P3". A prototype of about 120 lines changes that picture:
 
 - It found 13,414 votes with a result, and a position for every group in 11,906 of them (89%).
-- Two random samples of non-unanimous votes were read by hand: 56 of 60 and 75 of 80 were fully right. For the second sample, the 95% interval is 86 to 98%.
+- Two random samples of non-unanimous votes were read by hand: 56 of 60 and 75 of 80 were fully right. The second sample took 20 votes from each Wahlperiode, although WP 19 has four times as many as WP 21: 20, 18, 17 and 20 were right, which is 92% when each period counts by its number of votes.
 - **BSW positions are not usable yet.** Of 478 complete votes since February 2024, 151 give the BSW a position the chair never stated.
 - **The gaps are not random.** Votes the chair sums up briefly ("gegen die Stimmen der Linken angenommen") are more often incomplete, so complete rows understate consensus. The word "Linksfraktion" is not recognised yet.
 - Comparing the result with the seat majority is a useful alarm but not proof: it caught one of the five errors in the second sample.
@@ -121,7 +121,7 @@ Steps 1 to 3 change existing tables, so they are cheapest before the first relea
 
 | | Step | Size | Why here |
 |---|---|---|---|
-| 1 | **Done:** attach the debated readings to their agenda items, using the DIP activities | S–M | Repaired the project's core promise, and removed a false trend |
+| 1 | **Done:** attach the debated readings to their agenda items, using the DIP activities | S–M | Repaired the project's core promise, and made the Wahlperioden comparable |
 | 2 | Export decisions and referrals as a table | S–M | Outcomes for 75% of motions instead of 7% |
 | 3 | Fill in gender, birth year and seat per period; keep the office of government speakers; archive every Stammdaten version | S | Needs the owner's word on Q12. Archiving is urgent, because old versions are lost |
 | 4 | Kleine Anfragen and DIP descriptors as tables | S–M | Six of the 24 studies used question records |
