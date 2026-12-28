@@ -445,7 +445,8 @@ class ExportDistributionDataTests(unittest.TestCase):
         tables = [{"name": name, "sql": sql} for name, sql in conn.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table'")]
         coded = b.coded_columns(dictionary, tables)
         self.assertLessEqual({("votes", "result_source"), ("vote_politikfelder", "politikfeld"), ("withheld_units", "would_be"),
-                              ("mps", "aw_match")}, coded)
+                              ("mps", "aw_match"), ("coverage_exclusions", "reason"), ("speeches", "page_quadrant"),
+                              ("unprinted_contributions", "page_quadrant"), ("withheld_units", "page_quadrant")}, coded)
         self.assertFalse({("votes", "inverted"), ("votes", "title"), ("vote_members", "abweichung")} & coded)
 
     # Value: protects=the second release can name every sitting whose withheld words moved, because the first one's manifest

@@ -1200,7 +1200,7 @@
         },
         "page_quadrant": {
           "meaning": "Viertel der Druckseite (A bis D), das DIP angibt.",
-          "unit": "Buchstabe A bis D oder NULL.",
+          "unit": "Textcode A, B, C, D oder NULL.",
           "source": "DIP-API: Aktivitäten (aktivitaetsart „Rede“ oder „Rede (zu Protokoll gegeben)“) der Sitzung; die Auswahl nach dem Abbruch trifft scripts/protocol_cut.py, geschrieben von scripts/persist_store.py.",
           "license": "dip"
         },
@@ -1862,7 +1862,7 @@
         },
         "page_quadrant": {
           "meaning": "Seitenviertel (A–D) des Beginns der Einheit.",
-          "unit": "Buchstabe oder NULL.",
+          "unit": "Textcode A, B, C, D oder NULL.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; zurückgehalten nach ADR 0005 (docs/adr/0005-withhold-refused-reden.md). Bei fünf Einheiten die amtliche PDF (scripts/reviewed_units.json, Art page).",
           "license": "dip"
         },
@@ -2133,7 +2133,7 @@
         },
         "reason": {
           "meaning": "Grund als Kürzel: source_defect (Fehler der Quelle, der die ganze Sitzung betrifft), not_narrowable (Fehler, der sich nicht auf einzelne Reden eingrenzen lässt), awaiting_rule (wartet auf eine bestätigte Parserregel) oder awaiting_acquisition (wartet auf den Abruf der DIP-Daten).",
-          "unit": "Kürzel als Text.",
+          "unit": "Textcode source_defect, not_narrowable, awaiting_rule oder awaiting_acquisition.",
           "source": "Geprüfte Ausschlussliste, Feld reason.",
           "license": "eigene-auswertung"
         },

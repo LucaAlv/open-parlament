@@ -451,6 +451,22 @@ class CodeTests(unittest.TestCase):
             with self.subTest(f"previous, {label}"), self.assertRaisesRegex(rc.ChangesError, "the previous manifest .*codes"):
                 self.assemble(good, self.with_codes(codes, **before))
 
+    # Value: protects=a `--previous-manifest` file whose tables or columns have another shape ends in a refusal, not a
+    #   traceback (class 9); fails_when=code_lists reads an entry before it checks that it is an object with a name;
+    #   why_new=as above; seam=assemble
+    def test_tables_of_another_shape_are_refused_in_either_manifest(self) -> None:
+        good = self.with_codes(["dip"])
+        named = {"name": "result_source", "codes": ["dip"]}
+        for label, tables in (("a number", 5), ("an object", {"votes": {}}), ("a text as table", ["votes"]), ("null as table", [None]),
+                              ("a table without columns", [{"name": "votes"}]), ("null as columns", [{"name": "votes", "columns": None}]),
+                              ("a table without name", [{"columns": [named]}]), ("null as column", [{"name": "votes", "columns": [None, named]}]),
+                              ("a column without name", [{"name": "votes", "columns": [{"codes": ["dip"]}]}]),
+                              ("a list as name", [{"name": "votes", "columns": [{"name": [], "codes": ["dip"]}]}])):
+            with self.subTest(f"current, {label}"), self.assertRaisesRegex(rc.ChangesError, "^the manifest .*tables"):
+                self.assemble({**good, "tables": tables}, manifest(tag="2026.11.01"))
+            with self.subTest(f"previous, {label}"), self.assertRaisesRegex(rc.ChangesError, "^the previous manifest .*tables"):
+                self.assemble(good, manifest(tag="2026.11.01", tables=tables))
+
 
 if __name__ == "__main__":
     unittest.main()

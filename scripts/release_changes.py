@@ -311,11 +311,17 @@ def withheld_changes(manifest: dict[str, Any], previous_manifest: dict[str, Any]
 
 def code_lists(source: dict[str, Any], where: str, *, required: bool = True) -> dict[tuple[str, str], list[str]] | None:
     """The codes the manifest says each coded column holds, by (table, column),
-    refused where a list is malformed. Where the manifest names none at all:
+    refused where a list, a table or a column is malformed. Where the manifest names none at all:
     None if it may (``required`` False: it did not say, which is not "no codes"),
     else refused."""
+    def named(entries: Any) -> bool:
+        return isinstance(entries, list) and all(isinstance(entry, dict) and isinstance(entry.get("name"), str) for entry in entries)
+
+    tables = source.get("tables") or []
+    if not named(tables) or not all(named(table.get("columns")) for table in tables):
+        raise ChangesError(f"{where} gives tables that are no list of named tables with named columns")
     lists: dict[tuple[str, str], list[str]] = {}
-    for table in source.get("tables") or []:
+    for table in tables:
         for column in table["columns"]:
             if "codes" not in column:
                 continue

@@ -24,7 +24,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
    - The processing record and the DPIA assessment ("ADR 0003 legal questions: what the research leaves to do"; ADR 0003, amendment 2026-12-14, condition 3), with the figures in the drafts brought up to date ("Review of the 21/110 to 21/116 update: deferred findings", item 9).
    - The confidential form and the test e-mail, seen from a second GitHub account ("Contribution governance: the half that needs the domain").
    - The licence wording for the pages taken from the PDF ("Reden whose Inhaltsverzeichnis entry prints no page", item 11).
-   - Two rules the first release fixes: "The export format stays the same when a column gets a new code" and "A nested reading changed to or from `own_words` moves the withheld word share without a changelog line".
+   - One rule the first release fixes: "The export format stays the same when a column gets a new code". "A nested reading changed to or from `own_words` moves the withheld word share without a changelog line" can wait for the second release, unless its option (b) is wanted.
    - Not holding up the release: has the Bundestag answered the e-mail of 2026-11-21 ("Settle the roll-call source for redistribution")? Nothing is on record.
 4. **The day of the release:**
    - "Coverage gate before the first data release": the gate and the CPP-BT comparison on the final store.
@@ -176,6 +176,20 @@ Found by `code-review high main` and the `/ship` review (Codex, red team, native
 **Priority:** P1 (one decision, before the first release fixes what the number means)
 **Depends on:** None
 
+### Code lists in the manifest: what the review of 2026-12-28 leaves open
+
+Found by the `/land` review of export format 50 (`code-review high`, Codex, a fresh-eyes subagent). None is a wrong figure or output today.
+
+1. **A column that only one of two manifests lists is passed over in silence.** `release_changes.code_changes` compares the columns both list, on the ground that a new or dropped column is a schema change. A column that stays but gains or loses its list (its `unit` in `scripts/data_dictionary.json` is reworded, which moves no `schema_hash`) is skipped too: `codes_added` is `[]` and `CHANGES.md` says nothing. A manifest that lost some of its lists, but not all, passes the same way. Fix: where both manifests have the column and one lists no codes, say in `CHANGES.md` that its changes are not known, or refuse. Both manifests name every column, so this needs nothing from the first release; do it before the second. **P2.**
+2. **Vocabularies DIP and abgeordnetenwatch assign are listed unevenly.** `proceeding_positions.position_type` has a list, because its unit says Textcode. `proceeding_positions.proceeding_type` and `document_kind`, `proceedings.proceeding_type`, `documents.document_type` and `mps.gender` have none, so `CHANGES.md` does not name a new Vorgangstyp. Decide with item 1 whether they are codes. If they are to be compared from the first release on, their units must say so before it.
+3. **Test gaps, each a mutation that leaves the tests green:** `_held_codes` without its NULL and `''` filter (the fixture has two votes and both get a code) or without `DISTINCT`; `render_markdown` with the section shown only where codes were added; `CODES_FORMAT = 46`.
+4. **Comments and documentation:** the comment "Each column's DATA.md licence layer must fit …" now stands above `build_site.coded_columns` and belongs to `_check_license_layers`; the docstring of `coded_columns` does not say that `CHECK (x IS NULL OR x IN ('…'))` is not recognised (the one such column, `withheld_turns.would_be`, is caught by its unit); the release script's list of refusals in `docs/project-documentation.md` names formats 17 to 40, not 50.
+5. **Export time:** `_held_codes` reads `speeches` once for each of its two coded columns, 40 to 52 s for all lists on the loaded machine of 2026-12-28, under 1 s of CPU per scan. One scan for both would halve that part.
+
+**Effort:** S
+**Priority:** P3 (item 1: P2, before the second release)
+**Depends on:** None
+
 ### An online build does not notice a changed rule for vote outcomes
 
 **What:** `stale_causes` in `scripts/build_site.py` has no cause for the rule that decides a vote's outcome and `procedure_type`. An online build on an existing store therefore interprets only the votes of sittings it fetches or re-reads for another cause, and the others keep the outcome of the older rule. Give the rule a version in `validation_summary` and a cause of its own, as `HEADING_PARAGRAPHS_VERSION` has.
@@ -233,7 +247,7 @@ Found by `code-review high main` and the `/ship` review (Codex, red team, native
 ### A nested reading changed to or from `own_words` moves the withheld word share without a changelog line
 
 **What:** `build_site._withheld_coverage` counts a turn's words where its `would_be` is in `N9_WORDS_WOULD_BE` (a whole Rede or `own_words`), but the manifest's `withheld_nested_reden` lists only the turns that count as whole Reden. So an edit in `scripts/reviewed_units.json` between `own_words` and a Beitrag reading or no reading changes `words_withheld` and the share per year, Fraktion and sitting, while the run summary, `CHANGES.md` and `changes.json` say nothing. A change between a Beitrag reading and no reading moves no figure, and the count of withheld Reden stays right either way. Decide whether such a change gets a line:
-- **(a) A line per sitting whose withheld words moved (recommended):** `18/7: 2.466 → 2.510 zurückgehaltene Wörter`, derived from the two manifests. It covers every cause, a corrected word count too, not only this reading.
+- **(a) A line per sitting whose withheld words moved (recommended):** for example `19/18: 2.755 → 2.711 zurückgehaltene Wörter` if the three turns below were read as Beiträge, derived from the two manifests. It covers every cause, a corrected word count too, not only this reading.
 - **(b) A line per turn,** as `withheld_nested_reden` has. The manifest must then list the `own_words` turns, and has to do so in the first release.
 - **(c) No line.** The store of 2026-12-28 holds 3 such turns with 44 words together.
 
