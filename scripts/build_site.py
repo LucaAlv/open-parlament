@@ -1032,9 +1032,9 @@ def acquisition_gap(store: sqlite3.Connection, entries: Iterable[dict[str, Any]]
         stored.setdefault(protocol_id, set()).add(tuple(row))
     changed = []
     for entry in entries:
-        protocol = entry["report"].get("protocol") or {}
-        if stored.get(pulse_store.clean(protocol.get("id")) or "") != set(pulse_store.acquisition_rows(entry["report"])):
-            changed.append(normalized_document_number(protocol.get("dokumentnummer")))
+        report = entry["report"]
+        if stored.get(stored_protocol_id(report)) != set(pulse_store.acquisition_rows(report)):
+            changed.append(normalized_document_number(report["protocol"].get("dokumentnummer")))
     if not changed:
         return None
     shown = ", ".join(sorted(changed, key=document_sort_key)[:limit]) + (f" and {len(changed) - limit} more" if len(changed) > limit else "")
@@ -10496,7 +10496,7 @@ def summed_state(states: Sequence[str | None], records: int) -> publication.Acqu
         return publication.AcquisitionState.NOT_REQUESTED
     if states and all(state == "complete" for state in states):
         return publication.AcquisitionState.COMPLETE
-    if not records and not {"complete"}.issuperset(state for state in states if state not in (None, "not_requested")):
+    if not records and any(state in {"partial", "failed"} for state in states):
         return publication.AcquisitionState.FAILED
     return publication.AcquisitionState.PARTIAL
 
