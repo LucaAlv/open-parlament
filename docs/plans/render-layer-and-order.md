@@ -130,6 +130,7 @@ The reader test (Q16) comes after step 13.
 - The theme is kept in `sessionStorage`, as today's code, its test and the Datenschutz page say. The first version of this table said `localStorage`.
 - `verdict`, `vote_lead`, the code block, `releases` and `charts` are not built. Nor are the home doors, Speech, the lead figure and one person's votes. Each comes with the first page that needs it, and DESIGN.md's inventory marks them.
 - `site.js` has no filter chips. Their rules move with the pilot.
+- `charts` came with the first analysis on 2026-12-28 (`docs/plans/analysen-politikfelder.md`), the small multiples only.
 - `common.py` starts with only the map from Fraktion to colour class.
 - A second nav list (`shell.NAV`) and a second theme toggle exist until step 13 deletes the old shell, because `features.NAV_ITEMS` feeds every page not yet converted.
 - The asset writer runs at the start of `render_site` and the pruner after the last page, so an interrupted build keeps the stylesheet its old pages link. Dossiers are written before `render_site`: before step 6 converts them, the write must move to where the output directories are created.

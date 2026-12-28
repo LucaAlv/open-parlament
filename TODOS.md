@@ -44,7 +44,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
 
    Slice 11 dissolves into the per-page moves and a closing PR. All of it comes before going public. Slice details are in `docs/plans/a4-site-from-release.md`. Slice 2 took schema 22 and export format 45, so the next slice takes the numbers after those. Decided: D8 no summaries, D9 no new third-party data, D10 both dumps dropped.
 2. ~~"Persist or prove the vote outcome and Abweichler count", before slice 2.~~ **Done in #160 (v0.44.0.0):** schema 13, export format 19.
-3. "Politikfelder over time: which Zusammenschluss emphasises what", the first analysis. It takes C1's seat table where it needs a denominator. Agenda-item tag coverage in WP 18 is 60.7% (1,445 of 2,381 items, the tagging replayed over the reports of the 801-sitting store on 2026-11-18; its stored tables read 1,443 until the next repersist; 59.7% was measured before T4): check it before calling the analysis good enough. The Reden-character coverage in `docs/plans/v1-scope-review.md` E9 (92.7% for WP 18) is still the 2026-11-06 measure: in the stored tables of the 801-sitting store, 91.6% of WP 18 Reden characters sit under a TOP with a Politikfeld (71,915,490 of 78,488,817, read 2026-11-19), and 91.9% once the two Einzelplan 21 TOPs (25 Reden, 192,790 characters) are repersisted. Re-measure all four Wahlperioden with the analysis.
+3. ~~"Politikfelder over time: which Zusammenschluss emphasises what", the first analysis~~ (done 2026-12-28: `analysen/politikfelder.html`, a page per Politikfeld and the navigation entry; what is left stands under the entry).
 4. Abstimmungen: "B4 extractive fallback: finish validation locally" and the rest of "Abstimmungen for the daily view".
 5. "Site hosting plan": ~~the provider~~ (Uberspace, 2026-12-19), ~~the upload script with the deploy gate~~ (2026-12-19), ~~the link scheme~~ (2026-12-19). ~~The Impressum inputs and Datenschutz values, the home address included~~ (2026-12-21, in the operator file). The first upload waits for item 1 (owner, 2026-12-22).
 6. Automatic main releases: "Scheduled data-release workflow", with an alert when an update fails.
@@ -970,7 +970,7 @@ Left by the code review of the rename's PR B (standards, spec and review-checkli
 
 ### Apply the v1 surface list
 
-**What:** Cut `api-sitzungen.html` (WP 1–17 metadata goes to the release through slice 2, the exclusion list to `overview.html`) and `settings.html`. Remove the 333 KB sitting list from `sources.html`. Take Fakt der Woche off `puls.html`, the nav and its archive pages, ~~and its `facts` tables out of the release~~ (done 2026-11-27, v0.46.60.0, export format 29; `docs/plans/facts-out-of-export.md`). Once the pages are gone, also drop the sentences on the Daten page (intro and transformation note) that say the download lacks the Fakt der Woche tables, or reread them. Set the nav to Aktuell, Sitzungen, Abstimmungen, Gesetzesvorhaben, Abgeordnete, Analysen (once it exists), Daten, and the footer to Quellen und Methode, So arbeitet der Bundestag, Impressum, Datenschutz. ~~Drop the "Erfasste Quelldaten" block in slice 7, after checking no field readers need exists only there.~~ (done 2026-12-23, `docs/plans/v1-scope-review.md`, "Q7 check"). Shorten the Daten page.
+**What:** Cut `api-sitzungen.html` (WP 1–17 metadata goes to the release through slice 2, the exclusion list to `overview.html`) and `settings.html`. Remove the 333 KB sitting list from `sources.html`. Take Fakt der Woche off `puls.html`, the nav and its archive pages, ~~and its `facts` tables out of the release~~ (done 2026-11-27, v0.46.60.0, export format 29; `docs/plans/facts-out-of-export.md`). Once the pages are gone, also drop the sentences on the Daten page (intro and transformation note) that say the download lacks the Fakt der Woche tables, or reread them. Set the nav to Aktuell, Sitzungen, Abstimmungen, Gesetzesvorhaben, Abgeordnete, Analysen (in the shell's nav since 2026-12-28), Daten, and the footer to Quellen und Methode, So arbeitet der Bundestag, Impressum, Datenschutz. ~~Drop the "Erfasste Quelldaten" block in slice 7, after checking no field readers need exists only there.~~ (done 2026-12-23, `docs/plans/v1-scope-review.md`, "Q7 check"). Shorten the Daten page.
 
 **Why:** Decisions Q5, Q6, Q7, Q10.
 
@@ -3320,32 +3320,18 @@ Done when the chart and the recipe give the same numbers on the same release, an
 
 ### Politikfelder over time: which Zusammenschluss emphasises what
 
-**Recipe half done (2026-12-23):** recipe `r7-politikfelder-jahre` gives the shares per Zusammenschluss, Politikfeld and calendar year within a Wahlperiode, with the whole plenary beside them, and marks a thin period (`duenn`, N9 and ADR 0006). The page next to the term series is still open. It can share `COVERAGE_MINIMUM_PERCENT` (`scripts/build_site.py`) and the table `sitting_coverage`.
+**Done 2026-12-28:** the overview `analysen/politikfelder.html`, a page per Politikfeld and the entry "Analysen" in the navigation (`docs/plans/analysen-politikfelder.md`). Every figure is a row of recipe `r7-politikfelder-jahre` in the export, with the split share.
 
-**What the page has to know** (reference store of 2026-12-19, 813 sittings):
-- *Attention over time needs the split share.* TOPs carry more Politikfelder in some years than in others, and that alone moves the full-count share. Wirtschaft & Finanzen in the plenary from 20/2024 to 20/2025 rises from 35.3 to 41.3 % counted fully and falls from 24.9 to 20.2 % split.
-- *"Who emphasises what" is answered only weakly.* All groups speak on the same agenda. Over the group-periods with 100 Reden or more, the median distance of a full-count share from the plenary's is 0.4 points (90th percentile 2.3). Bundesregierung, Gruppe BSW and fraktionslose MdBs differ by up to 12 points; without them the 90th percentile is 1.0 and the largest distance 5.7 (Gruppe Die Linke, 20/2024).
+**Measured on the store of 2026-12-28 (813 sittings), no published text holds these numbers:** tagged TOPs hold 97.5, 97.9, 96.8 and 96.2 % of the Reden characters of WP 18 to 21; 88.4, 87.4, 88.6 and 85.0 % of the TOPs have a Politikfeld (2,181 of 2,466, 2,310 of 2,643, 1,880 of 2,121, 990 of 1,165).
 
-**Coverage to measure again:** on that store, tagged TOPs hold 91.8, 95.5, 94.5 and 95.2 % of the Reden characters of WP 18 to 21. No code or published text holds these numbers.
-
-**Measured with the first of the two (2026-12-23):** with the tags of the printed Drucksachen ("Printed Drucksachen are read only from links", see Completed) tagged TOPs hold 96.1, 97.4, 96.3 and 95.4 %. Wirtschaft & Finanzen from 20/2024 to 20/2025 goes from 34.5 to 41.3 % counted fully and from 23.9 to 20.2 % split. The median distance (0.4), both 90th percentiles (2.3 and 1.0) and the up to 12 points stay; the largest distance without the three is 4.9 (still Gruppe Die Linke, 20/2024).
-
-**Measured after the number lookup fix (2026-12-24, on a repaired clone):** no figure moves. The four TOPs whose Politikfelder change (18/6, 19/5, 21/1 and 21/108) hold no Rede.
-
-**Left by the ship of recipe r7 (2026-12-23), P3, S:**
-1. *Five branches no test would catch if they broke* (found by breaking the code on purpose; each works today, and each fits an existing test). In `tests/test_daten_export.py`: a group without Fraktion and party keeps its shares (r7 joins it with `IS`, `test_r7_periods_are_the_years_within_a_wahlperiode`); a stored sitting without a Rede has 0 words in `sitting_coverage`, not NULL; Reden under TOPs without a tag row stand in `untagged` even when no TOP stores that label. In `tests/test_daten_page.py`: an empty r7 shows no "Auszug" line, and the line never names more rows than there are.
-2. *The SQL of r7 is long on the Daten page.* Its section is about 2,270 px tall at 1280 px and 3,760 px at 375 px, and the SQL stands above the result. A collapsed SQL block would help every recipe.
-3. ~~*`test_a_surname_group_of_a_thousand_units` has a 1 s wall-clock limit* and failed once under heavy load on 2026-12-23.~~ **Done 2026-12-23:** it measures CPU time, 0.3 s at a load of 50 where the wall time reached 1.4 s.
-
-**What:** Using the Politikfeld tags, show per Zusammenschluss and per period the share of its Reden (and of its speaking time by characters) that falls under each Politikfeld, and how the share of each Politikfeld in the whole plenary changes over time. Ship as a recipe first, then as a page next to the term series. The page declares a minimum coverage (decision N9, 2026-11-09) and marks a period below it as thin, not drawn as complete. The number is 98% (below).
-
-**Why:** This answers "which party has which priorities" and "how does attention to a topic change" (PRODUCT.md) from the agenda side, without depending on vocabulary. The term series answers it from the language side. The two complement each other.
+**Left:**
+1. *The Tagesordnungspunkte behind a value.* A topic page shows that Gesundheit rose in 2021 and not which debates did it. List the largest TOPs of each period, linked into the Dossiers, so a reader can check a value (PRODUCT.md, criterion 3). Follow-up PR of the same lane. **P2, M.**
+2. *What a Fraktion emphasises is not answered by these shares,* since all speak on the same agenda: over 897 shares the median distance from the plenary is 0.2 points, nine in ten are within 0.8. Who tables which Anträge and Anfragen would answer it. Owner decision, recommended off for now (the plan, "Bigger outcome"). **P3, L.**
+3. *Five branches of r7 no test would catch if they broke* (found by breaking the code on purpose on 2026-12-23; each works today, and each fits an existing test). In `tests/test_daten_export.py`: a group without Fraktion and party keeps its shares (r7 joins it with `IS`, `test_r7_periods_are_the_years_within_a_wahlperiode`); a stored sitting without a Rede has 0 words in `sitting_coverage`, not NULL; Reden under TOPs without a tag row stand in `untagged` even when no TOP stores that label. In `tests/test_daten_page.py`: an empty r7 shows no "Auszug" line, and the line never names more rows than there are. **P3, S.**
+4. *The SQL of r7 is long on the Daten page.* Its section is about 2,270 px tall at 1280 px and 3,760 px at 375 px, and the SQL stands above the result. A collapsed SQL block would help every recipe. **P3, S.**
 
 **Effort:** M
 **Priority:** P2
-**Coverage minimum (N9, owner 2026-11-21):** the analysis declares 98% and marks each period below it, or holding an excluded sitting, as thin (decision N9, ADR 0006).
-
-**Depends on:** Politikfeld tags; the Rede-counting items; v1 coverage
 
 ## Abstimmungen
 
