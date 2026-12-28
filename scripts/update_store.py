@@ -227,7 +227,8 @@ def private_dir(site: Path) -> Path:
 def stammdaten_files(site: Path) -> dict[str, str]:
     """Name and hash of the cached MdB-Stammdaten a store is built with. Nothing
     else in the private directory belongs to the store: it holds the lock, work
-    files and a report that can be made again."""
+    files, a report that can be made again and the older Stammdaten, which no
+    build reads."""
     return {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(private_dir(site).glob("mdb-stammdaten.*"))}
 
 
