@@ -23,6 +23,7 @@ Dieser Datensatz macht die Plenarprotokolle des Deutschen Bundestages auswertbar
 | Um welches Politikfeld ging es? | `agenda_item_politikfelder`, je Tagesordnungspunkt |
 | Zwischenfragen, Fragestunde, zu Protokoll gegebene Reden | `contributions` |
 | Wie viele Sitze hatte eine Fraktion an einem Tag? | `party_seats`; `party_id` ist `parties.id`, eine Zeile ohne `valid_until` ist die letzte bekannte |
+| Welche Fraktionen regierten an einem Tag? | `regierungsfraktionen`; beim Verbinden auch `wahlperiode` gleichsetzen |
 
 Personen immer über `person_id` verbinden. Reden und Stimmen derselben Person tragen verschiedene `mp_id`; ein Join darüber bleibt leer und meldet keinen Fehler. `zusammenschluss` heißt die Fraktion oder Gruppe. Was jede Spalte bedeutet, steht in `DATA.md`.
 

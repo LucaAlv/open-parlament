@@ -199,17 +199,9 @@ Die Zahlen beschreiben namentliche Abstimmungen, eine Auswahl, nicht das Abstimm
 
 Ob ein Ja für oder gegen einen Antrag stand (`votes.inverted`), brauchen `r8` und `r9` nicht: Alle stimmten über denselben Gegenstand ab. `r10` vergleicht mit dem Ergebnis des abgestimmten Gegenstands. Nennt die Quelle stattdessen das Ergebnis des Antrags (`result_scope = application`) und ist belegt, dass die Abstimmung seine Ablehnung betraf (`inverted = 1`), wird es zurückgedreht. Abstimmungen ohne bekanntes Ergebnis stehen in `ohne_ergebnis` und in keinem Muster: etwa solche in einem Verfahren mit besonderer Mehrheit (`votes.procedure_type`), für die sich weder auf bundestag.de noch in DIP ein Ergebnis zuordnen lässt. Dort zählen auch Abstimmungen mit Gruppensummen, die nicht zur Namensliste oder nicht zur Gesamtzahl passen (`votes.abweichler_count` NULL). Zurzeit gibt es weder die einen noch die anderen (Stand 24.12.2026).
 
-**Regierungsfraktionen.** Welche Fraktionen an einem Tag die Bundesregierung stellten, steht in keiner Tabelle des Datensatzes. Die MdB-Stammdaten nennen Ministerien nur für die 21. Wahlperiode und nur bei Mitgliedern des Bundestages. `r10` trägt die Zeiträume deshalb als Liste im SQL, von Hand gepflegt (`REGIERUNGSFRAKTIONEN` in `scripts/build_site.py`), Stand 23.12.2026:
+**Regierungsfraktionen.** Welche Fraktionen an einem Tag die Bundesregierung stellten, steht in der Tabelle `regierungsfraktionen`, mit einer Seite des Bundestages als Beleg für jeden Zeitraum. Sie ist von Hand gepflegt (`REGIERUNGSFRAKTIONEN` in `scripts/build_site.py`), Stand 23.12.2026, weil keine der Quellen sie enthält: Die MdB-Stammdaten nennen Ministerien nur für die 21. Wahlperiode und nur bei Mitgliedern des Bundestages. Ein Zeitraum beginnt an dem Tag, an dem die Ministerinnen und Minister ernannt oder die einer Fraktion entlassen wurden, und reicht bis zum Tag vor der nächsten Änderung oder bis zum Ende der Wahlperiode. `r10` liest die Tabelle.
 
-| Wahlperiode | Abstimmungen ab | bis vor | Regierungsfraktionen | Quelle |
-|---|---|---|---|---|
-| 18 | 17.12.2013 | Ende der Wahlperiode | CDU/CSU, SPD | [Vereidigung](https://www.bundestag.de/webarchiv/textarchiv/2013/48311241_kw51_kanzlerwahl_nachher-214202) |
-| 19 | 14.03.2018 | Ende der Wahlperiode | CDU/CSU, SPD | [Vereidigung](https://www.bundestag.de/webarchiv/textarchiv/2018/kw11-de-kanzlerwahl-regierung-vereidigung-546772) |
-| 20 | 08.12.2021 | 07.11.2024 | BÜNDNIS 90/DIE GRÜNEN, FDP, SPD | [Vereidigung](https://www.bundestag.de/dokumente/textarchiv/2021/kw49-de-kanzlerwahl-bundesregierung-vereidigung-870148) |
-| 20 | 07.11.2024 | Ende der Wahlperiode | BÜNDNIS 90/DIE GRÜNEN, SPD | [Entlassung der FDP-Minister](https://www.bundestag.de/dokumente/textarchiv/2025/kw13-geschaeftsfuehrende-bundesregierung-1056536) |
-| 21 | 06.05.2025 | offen | CDU/CSU, SPD | [Vereidigung](https://www.bundestag.de/dokumente/textarchiv/2025/kw19-de-kanzlerwahl-bundesregierung-vereidigung-1063998) |
-
-Vor dem ersten genannten Tag einer Wahlperiode war eine Bundesregierung aus der vorigen Wahlperiode im Amt; `r10` nennt für Abstimmungen aus dieser Zeit keine Regierungsfraktionen. Volker Wissing blieb nach dem 7. November 2024 Minister, war aber aus der FDP ausgetreten. An keinem der genannten Tage gab es eine gespeicherte namentliche Abstimmung.
+Vor dem ersten Tag, den die Tabelle für eine Wahlperiode nennt, war eine Bundesregierung aus der vorigen Wahlperiode im Amt; `r10` nennt für Abstimmungen aus dieser Zeit keine Regierungsfraktionen. Volker Wissing blieb nach dem 7. November 2024 Minister, war aber aus der FDP ausgetreten. An keinem der genannten Tage gab es eine gespeicherte namentliche Abstimmung.
 
 ## Abdeckung und bekannte Grenzen
 

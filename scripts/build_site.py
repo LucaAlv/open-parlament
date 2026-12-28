@@ -198,6 +198,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "person_records": "Quellenidentitäten mit dauerhafter Personenzuordnung und Abgleichbelegen.",
     "person_bindings": "Dauerhafte Zuordnung einzelner Reden, Beiträge, MdB-Einträge und Abstimmungsmitglieder.",
     "mp_canonical": "Bildet jede mps-Zeile auf die konsolidierte Person ab. Nur in der Verteilkopie.",
+    "regierungsfraktionen": "Regierungsfraktionen je Wahlperiode und Zeitraum, von Hand gepflegt, mit Quelle. Nur in der Verteilkopie.",
     "sitting_coverage": "Gespeicherte und zurückgehaltene Wörter der Reden je Sitzung, dazu eine Zeile ohne Zahlen je ausgeschlossener Sitzung. Nur in der Verteilkopie.",
     "person_overview": "Eine Zeile je Person mit Rede, Beitrag, Stimme oder Mandat: Name, letzter Zusammenschluss, Wahlperioden mit Mandat und Zahlen. Der einfachste Einstieg; person_id verbindet sie mit den anderen Tabellen. Nur in der Verteilkopie.",
     "speech_overview": "Eine Zeile je Rede mit Tag, Sitzung, Tagesordnungspunkt, Name, Zusammenschluss und Umfang, ohne den Wortlaut; er steht unter derselben Kennung in speeches. Nur in der Verteilkopie.",
@@ -4259,7 +4260,7 @@ OVERVIEW_TABLES = frozenset({"person_overview", "speech_overview", "vote_member_
 _TABLE_SOURCE_DERIVED = (
     set(registry.REGISTRY_TABLES)
     | {
-        "mp_canonical", "sitting_coverage", *OVERVIEW_TABLES, "datenstand", "coverage_exclusions", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
+        "mp_canonical", "sitting_coverage", "regierungsfraktionen", *OVERVIEW_TABLES, "datenstand", "coverage_exclusions", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
         "vote_proceedings", "vote_passages",
         # The project's own review of vote links (scripts/reviewed_vote_links.json).
         "vote_link_reviews",
@@ -4366,7 +4367,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 48
+EXPORT_FORMAT = 49
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes() + Path(start_guide.__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -4525,29 +4526,26 @@ FEW_VOTES = 30
 # appointed (von, inclusive) to the day that changed (bis, exclusive; None: to the
 # end of the Wahlperiode). The store does not hold this, and the MdB-Stammdaten
 # list ministries for WP 21 only and only for ministers who are MdBs, so a
-# change is entered by hand with its source, here and in the table of
-# docs/data-methods.md, and the Stand below moves. A day of a Wahlperiode no row
+# change is entered by hand with its source and the Stand below moves, here and
+# in docs/data-methods.md. The export writes the rows to `regierungsfraktionen`. A day of a Wahlperiode no row
 # covers has none: a government still in office from the Wahlperiode before was
 # not formed by this Bundestag.
 REGIERUNGSFRAKTIONEN = (
-    # https://www.bundestag.de/webarchiv/textarchiv/2013/48311241_kw51_kanzlerwahl_nachher-214202
-    (18, "2013-12-17", None, ("CDU/CSU", "SPD")),
-    # https://www.bundestag.de/webarchiv/textarchiv/2018/kw11-de-kanzlerwahl-regierung-vereidigung-546772
-    (19, "2018-03-14", None, ("CDU/CSU", "SPD")),
-    # https://www.bundestag.de/dokumente/textarchiv/2021/kw49-de-kanzlerwahl-bundesregierung-vereidigung-870148
-    (20, "2021-12-08", "2024-11-07", ("BÜNDNIS 90/DIE GRÜNEN", "FDP", "SPD")),
+    (18, "2013-12-17", None, ("CDU/CSU", "SPD"),
+     "https://www.bundestag.de/webarchiv/textarchiv/2013/48311241_kw51_kanzlerwahl_nachher-214202"),
+    (19, "2018-03-14", None, ("CDU/CSU", "SPD"),
+     "https://www.bundestag.de/webarchiv/textarchiv/2018/kw11-de-kanzlerwahl-regierung-vereidigung-546772"),
+    (20, "2021-12-08", "2024-11-07", ("BÜNDNIS 90/DIE GRÜNEN", "FDP", "SPD"),
+     "https://www.bundestag.de/dokumente/textarchiv/2021/kw49-de-kanzlerwahl-bundesregierung-vereidigung-870148"),
     # The three FDP ministers were dismissed on 2024-11-07; Volker Wissing stayed after leaving the FDP.
-    # https://www.bundestag.de/dokumente/textarchiv/2025/kw13-geschaeftsfuehrende-bundesregierung-1056536
-    (20, "2024-11-07", None, ("BÜNDNIS 90/DIE GRÜNEN", "SPD")),
-    # https://www.bundestag.de/dokumente/textarchiv/2025/kw19-de-kanzlerwahl-bundesregierung-vereidigung-1063998
-    (21, "2025-05-06", None, ("CDU/CSU", "SPD")),
+    (20, "2024-11-07", None, ("BÜNDNIS 90/DIE GRÜNEN", "SPD"),
+     "https://www.bundestag.de/dokumente/textarchiv/2025/kw13-geschaeftsfuehrende-bundesregierung-1056536"),
+    (21, "2025-05-06", None, ("CDU/CSU", "SPD"),
+     "https://www.bundestag.de/dokumente/textarchiv/2025/kw19-de-kanzlerwahl-bundesregierung-vereidigung-1063998"),
 )
 # The day somebody last checked that the open row still holds.
 REGIERUNGSFRAKTIONEN_STAND = "23.12.2026"
-_REGIERUNG_VALUES_SQL = ",\n".join(
-    f"    ({wahlperiode}, '{von}', {repr(bis) if bis else 'NULL'}, '{fraktion}')"
-    for wahlperiode, von, bis, fraktionen in REGIERUNGSFRAKTIONEN for fraktion in fraktionen
-)
+
 
 def _share_de(part: int, whole: int) -> str:
     return f"{100 * part / whole:.1f}".replace(".", ",") + " %" if whole else "–"
@@ -5155,10 +5153,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "title": "Bei welchen Fraktionen und Gruppen entsprach das Mehrheitsvotum dem Ergebnis?",
         "excerpt": 5,
         "sql": (
-            "WITH regierung(wahlperiode, von, bis, fraktion) AS (\n"
-            "  VALUES\n" + _REGIERUNG_VALUES_SQL + "\n"
-            "),\n"
-            "abstimmung AS (\n"
+            "WITH abstimmung AS (\n"
             "  SELECT v.id, v.date, " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
             "         CASE WHEN v.result_raw IS NULL OR v.abweichler_count IS NULL THEN NULL\n"
             "              WHEN (v.result_raw = 'accepted') <> (v.inverted IS 1 AND v.result_scope IS 'application') THEN 'yes'\n"
@@ -5167,13 +5162,13 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "  JOIN protocols p ON p.id = " + _VOTE_PROTOCOL_SQL + "\n"
             "),\n"
             "stimme AS (\n"
-            "  SELECT a.id, a.wahlperiode, a.date, a.ergebnis, pa.name AS fraktion, r.von,\n"
+            "  SELECT a.id, a.wahlperiode, a.date, a.ergebnis, pa.name AS fraktion, r.valid_from AS von,\n"
             "         f.leading_vote IS NOT NULL AND f.leading_vote = a.ergebnis AS wie_ergebnis\n"
             "  FROM abstimmung a\n"
             "  JOIN vote_fractions f ON f.vote_id = a.id\n"
             "  JOIN parties pa ON pa.id = f.party_id\n"
-            "  LEFT JOIN regierung r ON r.wahlperiode = a.wahlperiode AND r.fraktion = pa.name\n"
-            "                       AND a.date >= r.von AND (r.bis IS NULL OR a.date < r.bis)\n"
+            "  LEFT JOIN regierungsfraktionen r ON r.wahlperiode = a.wahlperiode AND r.zusammenschluss = pa.name\n"
+            "                       AND a.date >= r.valid_from AND (r.valid_until IS NULL OR a.date < r.valid_until)\n"
             "  WHERE pa.name NOT IN " + _NO_ZUSAMMENSCHLUSS_SQL + "\n"
             "),\n"
             "muster AS (\n"
@@ -5206,7 +5201,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "columns": (
             {"name": "wahlperiode", "meaning": _WP_VOTE_MEANING, "align": "num"},
             {"name": "regierung_seit", "meaning": "Beginn des Abschnitts: Tag, seit dem die genannten Regierungsfraktionen gelten, JJJJ-MM-TT; leer für Abstimmungen, bevor in dieser Wahlperiode eine Bundesregierung ernannt war.", "align": "text", "hidden": True},
-            {"name": "regierungsfraktionen", "meaning": "Fraktionen, deren Parteien am Tag der Abstimmung Ministerien der in dieser Wahlperiode gebildeten Bundesregierung führten, nach der im SQL eingetragenen Liste; leer, solange nur eine Regierung aus der vorigen Wahlperiode im Amt war.", "align": "text"},
+            {"name": "regierungsfraktionen", "meaning": "Fraktionen, deren Parteien am Tag der Abstimmung Ministerien der in dieser Wahlperiode gebildeten Bundesregierung führten, nach der Tabelle regierungsfraktionen; leer, solange nur eine Regierung aus der vorigen Wahlperiode im Amt war.", "align": "text"},
             {"name": "fraktionen_wie_ergebnis", "meaning": "Fraktionen und Gruppen, deren Mehrheitsvotum dem Ergebnis der Abstimmung entsprach: Ja, wo der abgestimmte Gegenstand angenommen, Nein, wo er abgelehnt wurde. Wer nicht genannt ist, hatte ein anderes Mehrheitsvotum, auch Enthaltung, oder keines.", "align": "text"},
             {"name": "regierungsfraktionen_wie_ergebnis", "meaning": "alle, einige oder keine der Regierungsfraktionen stehen in fraktionen_wie_ergebnis; leer ohne Regierungsfraktionen.", "align": "text", "hidden": True},
             {"name": "abstimmungen", "meaning": "Anzahl der namentlichen Abstimmungen des Abschnitts mit genau diesen Fraktionen und Gruppen auf der Seite des Ergebnisses.", "align": "num"},
@@ -5221,15 +5216,15 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "caveat": (
             "Das Muster zeigt, wessen Mehrheitsvotum dem Ergebnis entsprach, nicht, wer es herbeigeführt oder abgesprochen hat: "
             "Auch wer einen Antrag aus anderen Gründen ablehnt, steht bei einer Ablehnung auf der Seite des Ergebnisses. "
-            "Welche Fraktionen regierten, steht in keiner Tabelle: Die Liste im SQL ist von Hand gepflegt (Stand "
-            + REGIERUNGSFRAKTIONEN_STAND + ", Quellen in DATA.md). "
+            "Welche Fraktionen regierten, sagt die Tabelle regierungsfraktionen, eine von Hand gepflegte Liste mit Quellen "
+            "(Stand " + REGIERUNGSFRAKTIONEN_STAND + "). "
             + _SELECTION_CAVEAT
         ),
         "method": (
-            "Ein Abschnitt ist die Zeit mit denselben Regierungsfraktionen innerhalb einer Wahlperiode. Sie stehen als Liste im "
-            "SQL, von dem Tag, an dem die Ministerinnen und Minister ernannt oder die einer Fraktion entlassen wurden, bis zum Tag vor "
-            "der nächsten Änderung oder bis zum Ende der Wahlperiode; die Zeiträume mit ihren Quellen nennt der Abschnitt "
-            "„Abstimmungsmuster“. Für Abstimmungen vor der ersten Ernennung in einer Wahlperiode gibt es keine "
+            "Ein Abschnitt ist die Zeit mit denselben Regierungsfraktionen innerhalb einer Wahlperiode. Sie stehen mit ihren "
+            "Quellen in regierungsfraktionen, von dem Tag, an dem die Ministerinnen und Minister ernannt oder die einer Fraktion entlassen wurden, bis zum Tag vor "
+            "der nächsten Änderung oder bis zum Ende der Wahlperiode. "
+            "Für Abstimmungen vor der ersten Ernennung in einer Wahlperiode gibt es keine "
             "Regierungsfraktionen: Im Amt war noch die Regierung aus der vorigen Wahlperiode. "
             "Das Ergebnis ist das des abgestimmten Gegenstands (votes.result_raw): Ja zu einer Beschlussempfehlung, die einen Antrag "
             "ablehnt, steht auf der Seite des Ergebnisses, wenn die Empfehlung angenommen wurde. Nennt die Quelle stattdessen das "
@@ -5756,6 +5751,21 @@ def _write_sitting_coverage(conn: sqlite3.Connection, sittings: list[dict[str, A
         "INSERT INTO sitting_coverage(document_number, protocol_id, date, words_stored, words_withheld, excluded) VALUES (?, ?, ?, ?, ?, ?)",
         [(row["document_number"], row["protocol_id"], row["date"], row["words_stored"], row["words_withheld"], 0) for row in sittings]
         + [(row["document_number"], None, row["date"], None, None, 1) for row in excluded],
+    )
+
+
+def _write_regierungsfraktionen(conn: sqlite3.Connection) -> None:
+    """Create ``regierungsfraktionen`` on the distribution copy from
+    ``REGIERUNGSFRAKTIONEN``, one row per Fraktion and period. It holds the name
+    (``parties.name``) and no key into ``parties``: the list is the same for every
+    store, and a store may hold no row for one of its Fraktionen."""
+    conn.execute(
+        "CREATE TABLE regierungsfraktionen (wahlperiode INTEGER NOT NULL, zusammenschluss TEXT NOT NULL, valid_from TEXT NOT NULL, "
+        "valid_until TEXT, source_url TEXT NOT NULL, PRIMARY KEY (wahlperiode, zusammenschluss, valid_from))"
+    )
+    conn.executemany(
+        "INSERT INTO regierungsfraktionen(wahlperiode, zusammenschluss, valid_from, valid_until, source_url) VALUES (?, ?, ?, ?, ?)",
+        [(wahlperiode, fraktion, von, bis, url) for wahlperiode, von, bis, fraktionen, url in REGIERUNGSFRAKTIONEN for fraktion in fraktionen],
     )
 
 
@@ -6862,6 +6872,7 @@ def _run_export(
         excluded_coverage = site_store.coverage_exclusions(dist_conn)
         catalog_count = site_store.listed_protocols(dist_conn)
         _write_sitting_coverage(dist_conn, withheld_coverage.pop("sittings"), excluded_coverage)
+        _write_regierungsfraktionen(dist_conn)
         _write_person_overview(dist_conn)
         _write_speech_overview(dist_conn)
         _write_vote_member_overview(dist_conn)

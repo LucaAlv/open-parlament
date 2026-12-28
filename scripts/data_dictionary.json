@@ -335,7 +335,7 @@
           "license": "eigene-auswertung"
         },
         "schema_hash": {
-          "meaning": "SHA-256 über die sortierten CREATE-TABLE-Anweisungen der Distributionskopie nach Hinzufügen von mp_canonical und sitting_coverage, vor Hinzufügen von datenstand; keine Dateninhaltsprüfsumme.",
+          "meaning": "SHA-256 über die sortierten CREATE-TABLE-Anweisungen der Distributionskopie nach Hinzufügen der Tabellen, die nur die Verteilkopie enthält, außer datenstand; keine Dateninhaltsprüfsumme.",
           "unit": "SHA-256 als 64-stelliger Hexadezimaltext.",
           "source": "Vom Exporter aus Distribution-SQL-Schemata gebildete Prüfsumme.",
           "license": "eigene-auswertung"
@@ -1074,6 +1074,41 @@
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
           "source": "Lokale Projektbuchhaltung: schema_migrations.applied_at wird beim Anlegen/Aktualisieren im Store gesetzt und stammt nicht aus einer externen Quelle.",
           "license": "eigene-metadaten-zuordnung"
+        }
+      }
+    },
+    "regierungsfraktionen": {
+      "meaning": "Welche Fraktionen an einem Tag Regierungsfraktionen waren: Fraktionen, deren Partei oder eine ihrer Parteien Ministerien einer in dieser Wahlperiode gebildeten Bundesregierung führte. Eine Zeile je Fraktion und Zeitraum. Ein Tag, für den die Wahlperiode keine Zeile hat, liegt vor der ersten Ernennung: Im Amt war noch die Regierung aus der vorigen Wahlperiode, und keine Fraktion gilt als Regierungsfraktion. Beim Verbinden auch die Wahlperiode gleichsetzen, weil ein offenes Ende nur bis zum Ende der Wahlperiode reicht.",
+      "columns": {
+        "wahlperiode": {
+          "meaning": "Wahlperiode, in der die Bundesregierung gebildet wurde und für die die Zeile gilt.",
+          "unit": "Nummer der Wahlperiode als Ganzzahl (ab 18).",
+          "source": "Von Hand gepflegte Liste (scripts/build_site.py, REGIERUNGSFRAKTIONEN).",
+          "license": "eigene-auswertung"
+        },
+        "zusammenschluss": {
+          "meaning": "Name der Regierungsfraktion, geschrieben wie parties.name und die Spalte zusammenschluss der Übersichtstabellen.",
+          "unit": "Name der Fraktion als Text.",
+          "source": "Von Hand gepflegte Liste (scripts/build_site.py, REGIERUNGSFRAKTIONEN).",
+          "license": "eigene-auswertung"
+        },
+        "valid_from": {
+          "meaning": "Erster Tag des Zeitraums (einschließlich): der Tag, an dem die Ministerinnen und Minister ernannt wurden oder die einer anderen Fraktion entlassen.",
+          "unit": "Datum als ISO-Text JJJJ-MM-TT.",
+          "source": "Bericht des Bundestages, den source_url nennt.",
+          "license": "eigene-auswertung"
+        },
+        "valid_until": {
+          "meaning": "Erster Tag mit anderen Regierungsfraktionen in derselben Wahlperiode (ausschließlich); leer, wenn der Zeitraum bis zum Ende der Wahlperiode reicht oder noch läuft.",
+          "unit": "Datum als ISO-Text JJJJ-MM-TT oder leer.",
+          "source": "valid_from des nächsten Zeitraums derselben Wahlperiode.",
+          "license": "eigene-auswertung"
+        },
+        "source_url": {
+          "meaning": "Seite des Bundestages, die den Beginn des Zeitraums belegt: die Vereidigung der Bundesregierung oder die Entlassung der Ministerinnen und Minister einer Fraktion.",
+          "unit": "URL als Text.",
+          "source": "Von Hand gepflegte Liste (scripts/build_site.py, REGIERUNGSFRAKTIONEN).",
+          "license": "eigene-auswertung"
         }
       }
     },

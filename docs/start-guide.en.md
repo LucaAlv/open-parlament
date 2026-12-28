@@ -23,6 +23,7 @@ This dataset makes the plenary records of the German Bundestag ready for analysi
 | Which policy field was it about? | `agenda_item_politikfelder`, per agenda item |
 | Interposed questions, question time, speeches submitted in writing | `contributions` |
 | How many seats did a group hold on a given day? | `party_seats`; `party_id` is `parties.id`, a row without `valid_until` is the latest known |
+| Which groups were governing on a given day? | `regierungsfraktionen`; match `wahlperiode` as well when joining |
 
 Always join people on `person_id`. Speeches and votes of the same person carry different `mp_id` values; joining on those returns nothing and reports no error.
 

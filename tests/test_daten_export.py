@@ -414,12 +414,15 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertEqual(withheld["unit_rede_count"], 2)
         self.assertEqual(sum(row["reden_withheld"] for row in withheld["by_year"]), 3)
 
+    def sqlite_copy(self, manifest: dict) -> contextlib.closing:
+        """The unpacked SQLite file of the release, open for reading."""
+        path = self.tmp / f"{manifest['generation']}.sqlite"
+        path.write_bytes(gzip.decompress((self.exports_dir / manifest["generation"] / manifest["files"][0]["name"]).read_bytes()))
+        return contextlib.closing(sqlite3.connect(path))
+
     def sitting_coverage(self, manifest: dict) -> dict[str, tuple]:
         """document_number -> (protocol_id, date, words_stored, words_withheld, excluded), from the unpacked release file."""
-        packed = (self.exports_dir / manifest["generation"] / manifest["files"][0]["name"]).read_bytes()
-        path = self.tmp / "coverage.sqlite"
-        path.write_bytes(gzip.decompress(packed))
-        with contextlib.closing(sqlite3.connect(path)) as conn:
+        with self.sqlite_copy(manifest) as conn:
             return {row[0]: row[1:] for row in conn.execute(
                 "SELECT document_number, protocol_id, date, words_stored, words_withheld, excluded FROM sitting_coverage")}
 
@@ -1907,17 +1910,36 @@ class ExportDistributionDataTests(unittest.TestCase):
                 self.assertNotIn(f"{name}-local.csv.gz", listed | on_disk)
         self.assertEqual(store_rows(), before)
 
+    # Value (download for newcomers, PR 3): protects=government or opposition on a day is a join, not a list to copy out of
+    #   r10's SQL: every period with its source, by the name the other tables use, in a store without a row for the FDP too;
+    #   fails_when=a period is left out, or the table needs a party the store does not have; seam=export
+    def test_the_government_periods_are_a_table(self) -> None:
+        manifest = self.export()
+        with self.sqlite_copy(manifest) as conn:
+            rows = [tuple(row) for row in conn.execute(
+                "SELECT wahlperiode, zusammenschluss, valid_from, valid_until FROM regierungsfraktionen ORDER BY valid_from, zusammenschluss")]
+            self.assertEqual(rows[:2], [(18, "CDU/CSU", "2013-12-17", None), (18, "SPD", "2013-12-17", None)])
+            self.assertIn((20, "FDP", "2021-12-08", "2024-11-07"), rows)
+            self.assertNotIn((20, "FDP", "2024-11-07", None), rows)
+            self.assertEqual(rows[-2:], [(21, "CDU/CSU", "2025-05-06", None), (21, "SPD", "2025-05-06", None)])
+            self.assertEqual(len(rows), 11)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM parties WHERE name = 'FDP'").fetchone()[0], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM regierungsfraktionen WHERE source_url NOT LIKE 'https://www.bundestag.de/%'").fetchone()[0], 0)
+        r10 = next(recipe for recipe in manifest["recipes"] if recipe["id"] == "r10-mehrheitsvotum-und-ergebnis")
+        self.assertIn("regierungsfraktionen", r10["sql"])
+        self.assertNotIn("2013-12-17", r10["sql"])
+
     def test_every_csv_named_and_headered(self) -> None:
         manifest = self.export()
         csv_files = [f["name"] for f in manifest["files"] if f["name"].endswith(".csv.gz")]
-        self.assertEqual(len(csv_files), 42)
+        self.assertEqual(len(csv_files), 43)
         for name in (
             "agenda_item_politikfelder-local.csv.gz", "vote_politikfelder-local.csv.gz",
             "vote_proceedings-local.csv.gz", "vote_passages-local.csv.gz",
             "mdb_zugehoerigkeiten-local.csv.gz", "party_seats-local.csv.gz", "mdb_stammdaten_stand-local.csv.gz",
             "withheld_units-local.csv.gz", "withheld_turns-local.csv.gz", "withheld_contributions-local.csv.gz",
             "vote_link_reviews-local.csv.gz", "sitting_coverage-local.csv.gz", "person_overview-local.csv.gz", "speech_overview-local.csv.gz",
-            "vote_member_overview-local.csv.gz",
+            "vote_member_overview-local.csv.gz", "regierungsfraktionen-local.csv.gz",
             "sittings-local.csv.gz", "sitting_catalog_stand-local.csv.gz", "coverage_exclusions-local.csv.gz",
         ):
             with self.subTest(name=name):
@@ -2546,6 +2568,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             "party_seats": ["party_id", "wahlperiode", "valid_from"], "person_aliases": ["id"],
             "person_bindings": ["id"], "person_overview": ["person_id"], "person_records": ["id"], "persons": ["id"],
             "proceeding_positions": ["id"], "proceedings": ["id"], "protocols": ["id"],
+            "regierungsfraktionen": ["wahlperiode", "zusammenschluss", "valid_from"],
             "schema_migrations": ["version"], "sitting_catalog_stand": ["fetched_at"], "sitting_coverage": ["document_number"],
             "sittings": ["id"], "speech_overview": ["speech_id"], "speech_rule_inputs": ["protocol_id"], "speeches": ["id"],
             "unprinted_contributions": ["id"],
