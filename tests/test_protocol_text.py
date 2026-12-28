@@ -92,7 +92,7 @@ class RuleEquivalenceTests(unittest.TestCase):
     #   both, then replay as README "Validate a data correction" says); why_new=TODOS "protocol_text" item 1: the rule was
     #   tied to the stamps only by a docstring; seam=none; no_claim=which stamp a given rule change needs
     def test_the_rule_is_pinned_next_to_the_stamps(self):
-        self.assertEqual((stable_ids.KEY_VERSION, speech_kinds.VERSION), (1, 24))
+        self.assertEqual((stable_ids.KEY_VERSION, speech_kinds.VERSION), (1, 25))
         hostile = [
             ("a\xa0b", "a b"),  # NBSP
             ("a\u2028b", "a b"),  # line separator
@@ -107,6 +107,99 @@ class RuleEquivalenceTests(unittest.TestCase):
         for value, expected in hostile:
             with self.subTest(value[:12]):
                 self.assertEqual(protocol_text.collapse_whitespace(value), expected)
+
+
+class ReadProtocolTests(unittest.TestCase):
+    """The text of a Plenarprotokoll XML as the Bundestag prints it: no invisible soft
+    hyphen, no space lost after a mark. The words stand in the cached files; what the
+    PDF prints was read for the ones named with a page."""
+
+    SHY = "\u00ad"
+
+    def _text(self, text: str, wahlperiode: str = "18") -> str:
+        text = text.replace("¬", self.SHY)
+        root = protocol_text.read_protocol(
+            f'<dbtplenarprotokoll wahlperiode="{wahlperiode}" sitzung-nr="1"><p>{text}</p></dbtplenarprotokoll>')
+        return protocol_text.printed_text(root.find("p"))
+
+    def test_a_soft_hyphen_goes_and_the_word_stays_whole(self):
+        for source, printed in (
+            ("wenn der Generalin¬spekteur", "wenn der Generalinspekteur"),
+            ("Frau Kramp-¬Karrenbauer", "Frau Kramp-Karrenbauer"),
+            ("durch die ¬NATO-Truppen", "durch die NATO-Truppen"),
+            ("https://bit.ly/¬2Ha03Ep", "https://bit.ly/2Ha03Ep"),
+            ("(SSZ/PESCO)¬¬ einzurichten", "(SSZ/PESCO) einzurichten"),
+            ("auf John Maynard ¬ Keynes", "auf John Maynard Keynes"),
+        ):
+            with self.subTest(source):
+                self.assertEqual(self._text(source), printed)
+
+    def test_the_halves_of_a_divided_word_are_joined(self):
+        for source, printed in (
+            ("280 000 Be¬ schäftigte", "280 000 Beschäftigte"),  # 18/140, p. 13714
+            ("an Grenz ¬ übergängen", "an Grenzübergängen"),
+            ("In¬stru ¬ menten", "Instrumenten"),
+            ("das Gem einde¬ verkehrsfinanzierungsgesetz", "das Gemeindeverkehrsfinanzierungsgesetz"),  # 18/228
+            ("nur der Adres ¬sat ist falsch", "nur der Adressat ist falsch"),
+            ("des Verkehrs ¬infrastrukturfinanzierungsgesetzes", "des Verkehrsinfrastrukturfinanzierungsgesetzes"),
+        ):
+            with self.subTest(source):
+                self.assertEqual(self._text(source), printed)
+
+    def test_two_words_stay_two(self):
+        for source, printed in (
+            ("denn das Mantra¬ der schwarzen Null", "denn das Mantra der schwarzen Null"),  # 19/4
+            ("das ¬iPhone auf den Markt", "das iPhone auf den Markt"),
+            ("Des ¬miass m’r stoppe", "Des miass m’r stoppe"),
+        ):
+            with self.subTest(source):
+                self.assertEqual(self._text(source), printed)
+
+    def test_the_hyphen_of_a_compound_stays_one(self):
+        for source, printed in (
+            ("innerhalb der NATO¬Kräfte", "innerhalb der NATO-Kräfte"),
+            ("Annegret Kramp¬Karrenbauer", "Annegret Kramp-Karrenbauer"),
+            ("der EU-Mobilitäts¬Richtlinie", "der EU-Mobilitäts-Richtlinie"),
+            ("Schnittstellen zum Steuer¬ und Sozialrecht", "Schnittstellen zum Steuer- und Sozialrecht"),
+            ("Ausschuss für Außenhandels¬‑ und Wirtschaftsfragen", "Ausschuss für Außenhandels‑ und Wirtschaftsfragen"),
+        ):
+            with self.subTest(source):
+                self.assertEqual(self._text(source), printed)
+
+    def test_a_name_written_as_one_word_gets_no_hyphen(self):
+        for source in ("von Power¬Point-Präsentationen", "mit Prog¬Ress II", "im ARD-Deutschland¬Trend",
+                       "Deutsches GeoForschungs¬Zentrum", "Lux¬Leaks", "Street¬Scooter GmbH",
+                       "www.ohchr.org/en/News¬Events/Pages"):
+            with self.subTest(source):
+                self.assertEqual(self._text(source), source.replace("¬", ""))
+
+    def test_a_space_lost_after_a_mark_comes_back(self):
+        for source, printed in (
+            ("gering ausgeprägt ist.Dort ist nur", "gering ausgeprägt ist. Dort ist nur"),  # 18/17
+            ("eine Chance geben?Nein, es muss", "eine Chance geben? Nein, es muss"),  # 18/36
+            ("Fachbehandlungen beenden“.Ich gehe", "Fachbehandlungen beenden“. Ich gehe"),  # 18/112
+            ("Da kann ich sagen:Sie müssen", "Da kann ich sagen: Sie müssen"),
+            ("sicherzustellen,dass", "sicherzustellen, dass"),
+            ("unterfüttern;denn", "unterfüttern; denn"),
+            ("– so ist es –,dass", "– so ist es –, dass"),
+        ):
+            with self.subTest(source):
+                self.assertEqual(self._text(source), printed)
+                self.assertEqual(self._text(source, "19"), printed)
+
+    def test_names_and_addresses_keep_their_dots(self):
+        for source in ("Stadt.Land.Digital", "die Band Frei.Wild", "Belltower.News", "zum,Supergrundrecht’“", "„Covid.Ex“", "der Verein „Deutscher.Soldat.“",
+                       "Kontext:Wochenzeitung", "die Bürger:innen", "www.Make-it.de", "e.V.", "g.U.", "Art.5", "2,5",
+                       "www.faz.net/aktuell/waermedaemmung,waermedaemmung100.html", "name@Bund.De", "z.B."):
+            with self.subTest(source):
+                self.assertEqual(self._text(source), source)
+
+    def test_later_wahlperioden_keep_the_dots_of_their_names(self):
+        """In WP 20 and 21 nearly every such place is a name ("Table.Media")."""
+        self.assertEqual(self._text("das Briefing Table.Media", "21"), "das Briefing Table.Media")
+
+    def test_the_tail_of_an_element_is_read_too(self):
+        self.assertEqual(self._text("ein<a>wort</a>Kon¬text ist.Das gilt"), "einwortKontext ist. Das gilt")
 
 
 class LeafModuleTests(unittest.TestCase):

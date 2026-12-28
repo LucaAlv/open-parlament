@@ -3932,7 +3932,7 @@ def reconcile_reden(sitting: str, inventory: dict[str, str], statuses: dict[str,
 def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = None) -> dict[str, Any]:
     """Parse one Plenarprotokoll XML. ``reviewed``: the reviewed-list entries
     of this sitting; by default those of ``scripts/reviewed_units.json``."""
-    root = ET.fromstring(xml_text)
+    root = protocol_text.read_protocol(xml_text)
     unwrap_quotes(root)
     loose_keys = loose_marker_keys(root)
     mark_stage_direction_names(root)

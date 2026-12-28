@@ -361,6 +361,23 @@ A list of places where an official source file says something wrong or files con
 - **What it should be:** the item of the elections. The Inhaltsverzeichnis, in the XML and in the PDF, lists both under Tagesordnungspunkt 13. They speak on the election under 11 b (the Gremium of the Bundeswehrfinanzierungs- und sondervermögensgesetz), and DIP links both to that Vorgang (291487).
 - **Our side:** each has a `page` entry with `item` "Tagesordnungspunkt 11" in `scripts/reviewed_units.json`. The chair calls the items 11 to 13 together, and the XML has one section for them under that label. A pair of `section` entries would have cut the debate on 16 in two and left its last five Reden without heading, papers and Politikfeld.
 
+### E29. WP 18 and 19: invisible soft hyphens inside words
+
+- **Status:** verified on all 813 XML files 2026-12-28, and in the PDF for the words named below; corrected by a rule since that day.
+- **Source:** 234 files from `https://dserver.bundestag.de/btp/18/18119.xml` to `.../19/19109.xml` hold 7,778 characters U+00AD. One more stands in an address in 20/13.
+- **What is wrong:** the typesetting marks for a possible line break stayed in the text ("Generalin|spekteur", "Kramp-|Karrenbauer", "die |NATO-Truppen"). A search for "Generalinspekteur" misses the word. In 31 places the file also divides the word with a space ("Be| schäftigte", 18/140). In 22 places the mark stands where a hyphen belongs ("DB|Konzern" 19/107, "Steuer| und Sozialrecht" 18/130).
+- **What the PDF prints:** nothing within a line, a hyphen at a line's end. So 19/107 prints "DBKonzern", and 19/4 prints "NATO-" and "Kräfte" on two lines.
+- **Effect if uncorrected:** 2,867 Reden and 951 Beiträge hold such a mark. In 19/61 the chair's "Müller-|Rosentritt" matched no speaker, so the Rede of Jürgen Braun (`ID196110900`) was withheld. In 19/107 "Beschlussemp|fehlung" was not read, so five decisions did not name Drucksache 19/11076.
+- **Our side:** `protocol_text.read_protocol` drops the mark, joins the divided words, and writes a hyphen at the 22 places.
+
+### E30. WP 18 and 19: the space after a punctuation mark is missing
+
+- **Status:** verified 2026-12-28. Every place was read in the XML; five were checked in the PDF (18/17, 18/36, 18/112, 19/178), which prints the space each time.
+- **Source:** 158 files, 909 places in WP 18 (nearly all in 18/1 to 18/117) and 62 in WP 19, such as "gering ausgeprägt ist.Dort ist nur ein Funke notwendig" (`https://dserver.bundestag.de/btp/18/18017.xml`).
+- **What it should be:** "ist. Dort".
+- **Effect if uncorrected:** two words read as one, and a search by whole words finds neither.
+- **Our side:** `protocol_text.read_protocol` puts the space back in WP 18 and 19, except in addresses and a reviewed list of names. In WP 20 and 21 nearly every such place is a name ("Table.Media"), so those files are read as they stand.
+
 ## Candidates
 
 ### C1. Whole speeches and replies filed inside the previous speaker's `<rede>` (WP 18/19)

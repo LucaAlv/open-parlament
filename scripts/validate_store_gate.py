@@ -660,7 +660,7 @@ def cut_protocol_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
             continue
         try:
             text = xml_path.read_text(encoding="utf-8")
-            root = ET.fromstring(text)
+            root = protocol_text.read_protocol(text)
         except (OSError, UnicodeDecodeError, ET.ParseError) as exc:
             # ET.ParseError is a SyntaxError, no ValueError. The replay refuses such
             # a file first (build_site.reparse_cached_xml).

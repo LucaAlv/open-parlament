@@ -1,5 +1,5 @@
-"""How the parser reads text out of the Plenarprotokoll XML: the one whitespace
-rule, the paragraph join, the walk that collects ``<p>`` texts into printed
+"""How the parser reads text out of the Plenarprotokoll XML: the soft hyphens and
+lost spaces of the files (``read_protocol``), the one whitespace rule, the paragraph join, the walk that collects ``<p>`` texts into printed
 paragraphs, the ``klasse`` values those readers compare, and the reader that
 skips page anchors.
 
@@ -15,6 +15,7 @@ Imports only the standard library, so every layer may import it.
 
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
 from typing import Iterable, Iterator
 
@@ -36,6 +37,81 @@ def collapse_whitespace(value: str) -> str:
     whitespace. Str only: each caller keeps its own rule for None, blank and
     non-str input."""
     return " ".join(value.split())
+
+
+#: The character that marks where a word may break and prints nothing unless a line
+#: ends there. The files of WP 18 (from 18/119) and WP 19 (to 19/109) hold some 7,800.
+SOFT_HYPHEN = "\u00ad"
+#: Names written as one word: here a soft hyphen before a capital is no hyphen.
+_ONE_WORD = ("DeutschlandTrend", "GeoForschungsZentrum", "LuxLeaks", "PowerPoint", "ProgRess", "StreetScooter",
+             # In addresses.
+             "NewsEvents", "PerPage", "StellungnahmeAsyl", "VisaEinreise")
+_ONE_WORD_BREAK = re.compile("|".join(
+    f"(?<={name[:at]}){SOFT_HYPHEN}(?={name[at:]})"
+    for name in _ONE_WORD for at in range(1, len(name)) if name[at].isupper() and name[at - 1].islower()))
+_LETTER = r"[^\W\d_]"
+_SMALL = "[a-zäöüß]"
+#: In order; each takes the soft hyphens it reads, the last one takes the rest.
+_SOFT_HYPHEN_RULES = (
+    (_ONE_WORD_BREAK, ""),
+    (re.compile(f"(?<=Gem) einde{SOFT_HYPHEN} (?=verkehrs)"), "einde"),  # 18/228, divided twice
+    # The hyphen of a compound, set as a soft one: "NATO|Kräfte", "Steuer| und Sozialrecht".
+    (re.compile(f"(?<={_LETTER}){SOFT_HYPHEN}(?=[A-ZÄÖÜ])"), "-"),
+    (re.compile(f"(?<={_LETTER}){SOFT_HYPHEN}(?= und )"), "-"),
+    # A word the file divides with a space: "Be| schäftigte", "Grenz | übergängen", and
+    # three with the space before the mark. "Mantra| der" is the one pair of two words.
+    (re.compile(f"(?<={_SMALL})(?<!Mantra) ?{SOFT_HYPHEN} (?={_SMALL})"), ""),
+    (re.compile(f"(?<=Adres) {SOFT_HYPHEN}(?=sat)|(?<=Hon) {SOFT_HYPHEN}(?=our)|(?<=Verkehrs) {SOFT_HYPHEN}(?=infra)"), ""),
+    (re.compile(SOFT_HYPHEN), ""),
+)
+
+#: The Wahlperioden whose files lost spaces after a mark (18/1 to 18/117, few later).
+#: Read place by place 2026-12-28. In WP 20 and 21 nearly every such place is a name
+#: ("Table.Media", "Smarte.Land.Regionen"), so their files are read as they stand.
+_LOST_SPACES = frozenset({"18", "19"})
+#: What the rule below would divide in WP 18 and 19 and must not: names, abbreviations,
+#: a comma set as an opening quote ("zum,Supergrundrecht’"), and the label of a TOP's referrals, which the print sets on a line of its own.
+_NO_LOST_SPACE = ("Belltower.News", "Beta.Bund", "Content.Outlook", "Covid.Ex", "Deutscher.Soldat", "Ext.Orga",
+                  "Fam.Asyl", "Frei.Wild", "Kontext:Wochenzeitung", "Land.Digital", "PharmNet.Bund", "Pro!Afrika",
+                  "VorOrt.Vernetzt.Verbunden", "Wein.Schöner.Land", "zum,Supergrundrecht", "Überweisungsvorschlag:")
+#: Whitespace-free runs that are an address and no wording.
+_ADDRESS = re.compile(r"www\.|https?:|[/@_=\\]|\.(?:html?|pdf|de|com|org|net|eu)\b", re.IGNORECASE)
+_LOST_SPACE = re.compile(
+    f"(?<={_SMALL}{_SMALL})([.!?:][“«)]?)(?=[A-ZÄÖÜ]{_SMALL})"  # "ist.Dort", "beenden“.Ich"
+    f"|(?<={_SMALL}{_SMALL})([“«)][.!?:])(?=[A-ZÄÖÜ]{_SMALL})"
+    f"|(?<={_SMALL}{_SMALL})([,;])(?={_LETTER}{_SMALL})"  # "sicherzustellen,dass"
+    f"|(?<=–)([,;:])(?={_LETTER}|„)")  # "–,dass"
+
+
+def _with_lost_spaces(run: str) -> str:
+    if _ADDRESS.search(run) or any(name in run for name in _NO_LOST_SPACE):
+        return run
+    return _LOST_SPACE.sub(lambda mark: f"{mark[0]} ", run)
+
+
+def read_protocol(xml_text: str | bytes) -> ET.Element:
+    """The root of a Plenarprotokoll XML, its text as the protocol prints it: soft
+    hyphens read (``_SOFT_HYPHEN_RULES``) and, in WP 18 and 19, the spaces the file
+    lost after a mark put back. Every reader of wording starts here, so a word is the
+    same in a Rede, a Zwischenruf and a heading. Attributes and the file stay as they
+    are, so its checksum does."""
+    root = ET.fromstring(xml_text)
+    lost_spaces = root.get("wahlperiode") in _LOST_SPACES
+
+    def printed(text: str) -> str:
+        if SOFT_HYPHEN in text:
+            for rule, replacement in _SOFT_HYPHEN_RULES:
+                text = rule.sub(replacement, text)
+        if lost_spaces and _LOST_SPACE.search(text):
+            text = re.sub(r"\S+", lambda run: _with_lost_spaces(run[0]), text)
+        return text
+
+    for element in root.iter():
+        if element.text:
+            element.text = printed(element.text)
+        if element.tail:
+            element.tail = printed(element.tail)
+    return root
 
 
 def without_brackets(name: str) -> str:
