@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.1.0] - 2026-12-28
+
+The first data release now has a written guide, and the script that publishes it refuses more mistakes, because a published release cannot be taken back. A website build that stopped halfway can no longer go online with old and new pages mixed. No figure in the data moves. Two of the project's data-protection papers now give the current figures: 813 sittings (806 before), 61,786 speeches (61,103), 46,742 contributions (46,510), 742 roll-call votes (736) with 506,477 single votes (502,697), and 1,596 persons (1,876) in 6,434 entries (6,429). There are fewer persons because records of the same person were joined since.
+
+### Added
+
+- **`docs/release-day.md` lists every step of the first release,** with what a good result looks like and what to do when a step fails. It includes the comparison with CPP-BT, another project's collection of the same speeches.
+
+### Changed
+
+- **The list of changes of the first release calls nothing new.** It would have said "neu zurückgehalten" of all 99 withheld speeches, although no version came before it. It now says "zurückgehalten".
+- **The list of changes of a later release claims no more than is known.** Without a named correction it says "Für diese Version sind keine Korrekturen veröffentlichter Werte angegeben." Before, it said that there were none.
+
+### Fixed
+
+- **The upload refuses a website whose last build did not finish.** A finished build writes the file `data/build-finished` last, and no page may be newer than that file. Until now such a site could go online as long as no link was dead. A site built before this version has to be built once more.
+- **Publishing needs the result of every check of the database.** The script accepted a result file that had been cut down to "all passed". It now asks for all 24 checks by name.
+- **A release is not built when the code changed during the build.** Its files would have named a version of the code that did not make them.
+- **Publishing works on a Mac.** The script could not reach the parliament's database DIP there, because Python did not know the certificate of the server. It now uses the certificates of the system.
+- **An extra folder in the release directory stops the publishing.** An empty one went unnoticed and was handed to GitHub as a file.
+- **Broken input ends in one line that says what is wrong.** This holds for an unexpected answer from DIP, a file of changes that is empty (`null`) or holds invalid characters, and a previous release whose counts are no whole numbers.
+
 ## [0.50.0.0] - 2026-12-27
 
 The pages for members and for sittings have the new design, and a sitting can be found by its number or date. An agenda item that was interrupted and taken up again now counts once. Until now each part the Protokoll prints counted as an item of its own, so the 813 sittings had 8,395 agenda items; they have 8,335. The download says which sittings the Bundestag's documentation system DIP lists, and which one the dataset leaves out. No speech, contribution or vote is added or lost.
