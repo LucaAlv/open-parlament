@@ -236,7 +236,7 @@ class VoteStateCopyTests(unittest.TestCase):
         }
         for state, copy in expected.items():
             with self.subTest(state=state):
-                markup = vote_summary({}, {"acquisition_state": state})
+                markup = vote_summary({}, state)
                 self.assertIn(copy, markup)
 
 

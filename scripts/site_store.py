@@ -8,7 +8,7 @@ from __future__ import annotations
 import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Mapping
 
 import derive
 from stable_ids import document_sort_key, parse_wahlperiode
@@ -101,6 +101,36 @@ def listed_sittings(conn: sqlite3.Connection) -> Listed:
         return Listed(0, None, None)
     number, day = max(rows, key=lambda row: ((row[1] or "")[:10], document_sort_key(row[0] or "")))
     return Listed(len(rows), number, (day or "")[:10] or None)
+
+
+@dataclass(frozen=True)
+class Acquired:
+    """One component of one Sitzung (``protocol_acquisition``)."""
+
+    #: How the fetch ended, None where nothing recorded it.
+    state: str | None
+    #: What is still missing (a ``GapReason`` value), None for nothing.
+    gap: str | None
+    acquired_at: str | None
+    attempted_at: str | None
+
+
+def acquisitions(conn: sqlite3.Connection) -> dict[str, dict[str, Acquired]]:
+    """Protocol id -> component -> how completely it is fetched."""
+    rows: dict[str, dict[str, Acquired]] = defaultdict(dict)
+    for protocol_id, component, *row in conn.execute(
+            "SELECT protocol_id, component, state, gap, acquired_at, attempted_at FROM protocol_acquisition"):
+        rows[protocol_id][component] = Acquired(*row)
+    return dict(rows)
+
+
+def by_component(sittings: Mapping[str, Mapping[str, Acquired]]) -> dict[str, list[Acquired]]:
+    """``acquisitions`` turned round: component -> its row of every Sitzung."""
+    rows: dict[str, list[Acquired]] = defaultdict(list)
+    for components in sittings.values():
+        for component, row in components.items():
+            rows[component].append(row)
+    return dict(rows)
 
 
 def coverage_exclusions(conn: sqlite3.Connection) -> list[dict[str, Any]]:

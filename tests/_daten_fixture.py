@@ -131,6 +131,12 @@ def seed_store(path: Path) -> dict[str, Any]:
                 """,
                 (now, now),
             )
+            conn.executemany(
+                "INSERT INTO protocol_acquisition(protocol_id, component, state, acquired_at, attempted_at) VALUES (?, ?, 'complete', ?, ?)",
+                [(protocol, component, stamp, stamp)
+                 for protocol in ("5801", "5802")
+                 for component, stamp in (("votes", "2026-09-28T10:00:00Z"), ("speeches", None), ("times", None), ("profiles", None))],
+            )
             conn.execute(
                 """
                 INSERT INTO agenda_items(id, protocol_id, item_index, top_id, heading, created_at, updated_at)

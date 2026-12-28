@@ -156,6 +156,7 @@ def build_demo(
         output_dir,
         mp_lookup,
         include_dev_view=include_dev_view,
+        acquired=site.read_acquisitions(database_path).get(str(report["protocol"]["id"])),
     )
     protocol = copy.deepcopy(report["protocol"])
     protocol["wahlperiode"] = str((protocol.get("xml_header") or {}).get("wahlperiode") or "20")

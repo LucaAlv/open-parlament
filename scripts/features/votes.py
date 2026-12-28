@@ -588,10 +588,12 @@ def _member_sections_html(vote: dict[str, Any], panel: VotePanelContext) -> str:
     return "".join(member_sections)
 
 
-def render_vote_summary(item: dict[str, Any], acquisition: dict[str, Any] | None, panel: VotePanelContext) -> str:
-    """The vote panels of one TOP (or of a sitting's votes under no TOP)."""
+def render_vote_summary(item: dict[str, Any], acquisition_state: str | None, panel: VotePanelContext) -> str:
+    """The vote panels of one TOP (or of a sitting's votes under no TOP).
+    ``acquisition_state`` is how the sitting's vote scan ended; one nobody
+    recorded says no more than one that never ran."""
     votes = derive.item_votes(item)
-    acquisition_state = str((acquisition or {}).get("acquisition_state") or "complete")
+    acquisition_state = acquisition_state or "not_requested"
     if not votes:
         message = _STATUS_COPY.get(
             acquisition_state,
@@ -869,7 +871,6 @@ def linked_votes(conn: Any) -> LinkedVotes:
 
 class VotesComponent(BaseComponent):
     def dossier_sections(self, report: dict[str, Any], ctx: dict[str, Any]) -> list[str]:
-        acquisition = (report.get("acquisition") or {}).get("votes") or {}
         panel = VotePanelContext(
             report=report,
             vote_contexts=ctx["vote_contexts"],
@@ -880,7 +881,7 @@ class VotesComponent(BaseComponent):
             site_prefix=ctx.get("site_prefix", "../"),
             link_reviews=ctx.get("link_reviews") or {},
         )
-        return [render_vote_summary(ctx["item"], acquisition, panel)]
+        return [render_vote_summary(ctx["item"], ctx.get("acquisition_state"), panel)]
 
 
 COMPONENT = VotesComponent(REGISTRY["votes"])

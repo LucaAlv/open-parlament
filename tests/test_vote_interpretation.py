@@ -1093,7 +1093,7 @@ class OnlineAndReplayAgreeTests(unittest.TestCase):
             self.assertEqual({key: item.get(key) for key in INTERPRETATION_KEYS}, values)
         self.assertEqual([self.vorgaenge(report)["883"] for report in (online, saved)], [["306000"]] * 2)
 
-    # Value: protects=an online build without a vote scan (--no-votes) reads the votes it carries from this run's DIP records and XML, as the next replay does; fails_when=the cached votes are copied as they stand, so a decision DIP recorded since, or a rule changed since, is in the report but not on its vote until the next --repersist, and stale_causes names nothing; why_new=DIP's decision now gives the outcome and the Vorgang the procedure_type; seam=write_report_and_page
+    # Value: protects=an online build without a vote scan (--no-votes) reads the votes it carries from this run's DIP records and XML, as the next replay does; fails_when=the cached votes are copied as they stand, so a decision DIP recorded since, or a rule changed since, is in the report but not on its vote until the next --repersist, and stale_causes names nothing; why_new=DIP's decision now gives the outcome and the Vorgang the procedure_type; seam=fetch_report
     def test_a_build_without_a_scan_interprets_the_votes_it_carries_again(self) -> None:
         parsed = dip.parse_protocol_xml(PROTOCOL_XML)
         ballot = {"id": "9002", "date": "2024-03-14", "title": "Grundgesetz", "document_numbers": ["20/7777"],
@@ -1117,8 +1117,8 @@ class OnlineAndReplayAgreeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()), \
                 mock.patch.object(dip, "load_local_env"), mock.patch.object(dip, "ApiClient", return_value=self.client), \
                 mock.patch.object(dip, "fetch_text", return_value=PROTOCOL_XML), mock.patch.object(dip, "overlaps", return_value=True), \
-                mock.patch.object(build, "write_report_files", side_effect=lambda report, *_args, **_kwargs: {"report": report}):
-            fresh = build.write_report_and_page(
+                mock.patch.object(build, "write_report", side_effect=lambda report, *_args, **_kwargs: {"report": report}):
+            fresh = build.fetch_report(
                 protocol=protocol, output_dir=Path(tmp), api_key="k", sleep=0, person_limit=0, vote_scan_pages=0,
                 roll_call_list_id=None, summary_mode="off", summary_provider="auto", anthropic_api_key=None,
                 gemini_api_key=None, summary_model=None, existing_report=cached,

@@ -5,6 +5,7 @@ A component is complete only with evidence: absent is unknown, and unknown is a 
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from typing import Any, Mapping
 
 import protocol_cut
@@ -12,6 +13,12 @@ from publication_state import VOTE_FAILURES, AcquisitionState, Gap, GapReason
 
 #: What the facts judge a period by.
 COMPONENTS = ("votes", "speeches", "times")
+
+#: What the store records of a Sitzung (``protocol_acquisition``).
+STORED_COMPONENTS = (*COMPONENTS, "profiles")
+#: The gaps of a component. The others are a Sitzung's as a whole, which has no row.
+STORED_GAPS = tuple(reason for reason in GapReason
+                    if reason not in {GapReason.NOT_PERSISTED, GapReason.NO_REPORT, GapReason.DATE_CHANGED})
 
 #: How a roll-call scan may end for its votes to count as verified.
 COMPLETE_SCAN_ENDS = ("date_passed", "list_end")
@@ -47,15 +54,51 @@ def report_gaps(report: Mapping[str, Any]) -> dict[str, Gap | None]:
     }
 
 
+@dataclass(frozen=True)
+class Acquisition:
+    """One component of one Sitzung: how its fetch ended (None where the report
+    does not say), what is still missing, and when it was fetched and tried."""
+
+    state: AcquisitionState | None
+    gap: Gap | None
+    acquired_at: str | None = None
+    attempted_at: str | None = None
+
+
+def report_acquisition(report: Mapping[str, Any]) -> dict[str, Acquisition]:
+    """The row of each of ``STORED_COMPONENTS`` for one cached report. Reden and
+    times come with the XML, which carries no time of its fetch."""
+    gaps = report_gaps(report)
+    recorded = report.get("acquisition") or {}
+    parsed = (report.get("validation_summary") or {}).get("xml_speech_count") is not None
+    xml = AcquisitionState.COMPLETE if parsed else AcquisitionState.FAILED
+    profiles = recorded.get("profiles") or {}
+    state = _recorded_state(profiles)
+    gap = (None if state is AcquisitionState.COMPLETE else Gap(GapReason.NOT_RECORDED) if state is None
+           else Gap(GapReason.NOT_REQUESTED, state) if state is AcquisitionState.NOT_REQUESTED
+           else Gap(GapReason.PARTIAL_FETCH, state))
+    votes = recorded.get("votes") or {}
+    return {
+        "votes": Acquisition(_recorded_state(votes), gaps["votes"], votes.get("acquired_at"), votes.get("attempted_at")),
+        "speeches": Acquisition(xml, gaps["speeches"]),
+        "times": Acquisition(xml, gaps["times"]),
+        "profiles": Acquisition(state, gap, profiles.get("acquired_at"), profiles.get("attempted_at")),
+    }
+
+
+def _recorded_state(facts: Mapping[str, Any]) -> AcquisitionState | None:
+    try:
+        return AcquisitionState(facts.get("acquisition_state"))
+    except ValueError:
+        return None
+
+
 def _votes_gap(votes: Mapping[str, Any] | None, summary: Mapping[str, Any]) -> Gap | None:
     """Votes are complete when their acquisition says so *and* carries
     ``acquired_at``, every vote it found hangs on a TOP and the scan recorded how
     it ended."""
-    if not votes:
-        return Gap(GapReason.NOT_RECORDED)
-    try:
-        state = AcquisitionState(votes.get("acquisition_state"))
-    except ValueError:
+    state = _recorded_state(votes or {})
+    if state is None:
         return Gap(GapReason.NOT_RECORDED)
     if state is AcquisitionState.NOT_REQUESTED:
         return Gap(GapReason.NOT_REQUESTED, state)

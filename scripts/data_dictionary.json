@@ -2387,6 +2387,53 @@
           "license": "eigene-auswertung"
         }
       }
+    },
+    "protocol_acquisition": {
+      "meaning": "Wie vollständig jede Sitzung mit Dossier abgerufen ist, eine Zeile je Sitzung und Bestandteil. Damit lässt sich „keine namentliche Abstimmung“ von „nicht abgerufen“ unterscheiden. Vollständig ist ein Bestandteil, wenn gap NULL ist.",
+      "columns": {
+        "protocol_id": {
+          "meaning": "Kennung des Plenarprotokolls, dessen Rede-/Beitragsklassifikation versioniert wird.",
+          "unit": "DIP-Protokollkennung als Text.",
+          "source": "DIP-API-Protokollkennung des übergeordneten Sitzungsdatensatzes; die Zuordnung der XML-Auswertung erfolgt durch das Projekt.",
+          "license": "eigene-auswertung"
+        },
+        "component": {
+          "meaning": "Bestandteil: votes (namentliche Abstimmungen von bundestag.de), speeches (Reden und Beiträge aus dem Protokoll-XML), times (Beginn und Ende der Sitzung im Kopf des XML) oder profiles (Verknüpfungen zu abgeordnetenwatch.de).",
+          "unit": "Kürzel als Text.",
+          "source": "Festlegung dieses Projekts.",
+          "license": "eigene-auswertung"
+        },
+        "state": {
+          "meaning": "Wie der Abruf endete: complete (ganz gelesen), partial (nicht alles erreicht), failed (nichts erreicht) oder not_requested (nicht abgerufen). NULL, wenn der Bericht es nicht festhält. complete heißt nicht, dass nichts fehlt; was fehlt, steht in gap.",
+          "unit": "Kürzel als Text oder NULL.",
+          "source": "Bericht des Abrufs der Sitzung in der Build-Eingabe.",
+          "license": "eigene-auswertung"
+        },
+        "gap": {
+          "meaning": "Der eine Grund, aus dem der Bestandteil nicht vollständig ist; NULL, wenn nichts fehlt. Bei votes: votes_without_item (eine Abstimmung ließ sich keinem Tagesordnungspunkt zuordnen), scan_budget_exhausted (die Suche in der Abstimmungsliste endete vor der Sitzung), source_changed, source_unavailable, source_stale oder partial_fetch (die Quelle war verändert, nicht erreichbar, noch nicht nachgeführt oder nur teilweise lesbar), not_recorded, no_acquired_at oder no_scan_end (der Abruf ist nicht belegt). Bei speeches: withheld_units (Einheiten der Sitzung sind zurückgehalten, siehe withheld_units), cut_protocol (die Protokolldatei bricht ab) oder cut_protocol_unindexed (ebenso, und DIP hatte die Sitzung beim Abruf noch nicht erfasst), no_withheld_count oder no_cut_check (nicht geprüft). Bei times: no_sitting_times (der Kopf des XML nennt Beginn oder Ende nicht). not_parsed: Das XML ist nicht gelesen. not_requested: nicht abgerufen.",
+          "unit": "Kürzel als Text oder NULL.",
+          "source": "Bericht des Abrufs der Sitzung in der Build-Eingabe.",
+          "license": "eigene-auswertung"
+        },
+        "scan_pages": {
+          "meaning": "Nur bei scan_budget_exhausted: wie viele Seiten der Abstimmungsliste die Suche gelesen hat.",
+          "unit": "Ganze Zahl oder NULL.",
+          "source": "Bericht des Abrufs der Sitzung in der Build-Eingabe.",
+          "license": "eigene-auswertung"
+        },
+        "acquired_at": {
+          "meaning": "Zeitpunkt des Abrufs, der die Daten brachte; NULL ohne belegten Abruf, bei speeches und times immer.",
+          "unit": "Zeitpunkt als ISO-Text in UTC oder NULL.",
+          "source": "Bericht des Abrufs der Sitzung in der Build-Eingabe.",
+          "license": "eigene-auswertung"
+        },
+        "attempted_at": {
+          "meaning": "Zeitpunkt des letzten Abrufversuchs; NULL ohne Versuch, bei speeches und times immer.",
+          "unit": "Zeitpunkt als ISO-Text in UTC oder NULL.",
+          "source": "Bericht des Abrufs der Sitzung in der Build-Eingabe.",
+          "license": "eigene-auswertung"
+        }
+      }
     }
   }
 }

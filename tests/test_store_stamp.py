@@ -216,7 +216,7 @@ class StoreStampTests(unittest.TestCase):
             with self.assertRaisesRegex(person_registry.RegistryError, "Another writer"):
                 self.replace()
 
-        steps = {"online": ("write_report_files", "_rebuild_database_from_entries", "write_coverage_exclusions", "write_classification_diagnostics"),
+        steps = {"online": ("write_report", "write_report_files", "_rebuild_database_from_entries", "write_coverage_exclusions", "write_classification_diagnostics"),
                  "--offline --repersist": ("_rebuild_database_from_entries", "write_classification_diagnostics", "write_report_files"),
                  "--offline": ("write_classification_diagnostics", "write_report_files", "compute_and_store")}
         for mode, at in [(mode, at) for mode in MODES for at in steps[mode]]:
@@ -225,6 +225,18 @@ class StoreStampTests(unittest.TestCase):
                 code, stderr = self.run_main(mode, at=at, action=refused, when="before")
                 self.assertEqual(code, 0, stderr)
                 self.assertEqual(self.texts(), {"first", "fetched"} if mode == "online" else {"first"})
+
+    # Value: protects=no Dossier stands on the site that the store does not back; fails_when=an online run writes the page of a fetched sitting before the rebuild, so a failed rebuild leaves a page without links and states;
+    #   why_new=the page was written twice, the first time without a store; seam=main online, the rebuild failing
+    def test_an_online_run_writes_a_dossier_only_after_the_rebuild(self) -> None:
+        page, report = self.site / "protocols" / "plenarprotokoll-21-3.html", self.site / "data" / "plenarprotokoll-21-3.json"
+        page.unlink(missing_ok=True)
+        failing = mock.patch.object(build, "rebuild_database_from_entries", side_effect=build.DatabaseRebuildError("boom"))
+        code, stderr = self.run_main("online", patches=(failing,))
+        self.assertEqual((code, page.exists()), (1, False), stderr)
+        self.assertIn("fetched", report.read_text(encoding="utf-8"))
+        code, stderr = self.run_main("online")
+        self.assertEqual((code, page.exists()), (0, True), stderr)
 
     # Value: protects=the newer site's reports survive a build that already wrote once; fails_when=its next step trusts the first check, or the stamp it renewed is one of the newer store; why_new=each build writes in several holds of the lock; seam=main in its three modes, the store replaced between two of them
     def test_a_store_replaced_between_two_writes_stays(self) -> None:

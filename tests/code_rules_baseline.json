@@ -35,30 +35,6 @@
       },
       {
         "file": "scripts/build_site.py",
-        "function": "build_publication_manifest.aggregate_report_domain",
-        "expression": "fact.get('records') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
-        "function": "build_publication_manifest.aggregate_report_domain",
-        "expression": "fact.get('rejected') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
-        "function": "build_publication_manifest.aggregate_report_domain",
-        "expression": "fact.get('reused') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
-        "function": "build_publication_manifest.aggregate_report_domain",
-        "expression": "fact.get(key) or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
         "function": "collect_abgeordnete",
         "expression": "mp['speech_count'] or 0",
         "count": 1

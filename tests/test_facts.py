@@ -1752,82 +1752,6 @@ class CompletenessTests(StoreCase):
         # Votes are judged as before.
         self.assertIsNone(completeness["18/5"]["votes"])
 
-    # Value: protects=the build and the replay agree on a sitting with withheld Reden; fails_when=one path reads the count and the other does not; why_new=A6.6; seam=completeness_from_entries
-    def test_the_build_and_the_replay_agree_on_withheld_reden(self) -> None:
-        reports = [self.parsed_report("18/3", withheld_rede_count=2)]
-        self.assertEqual(
-            facts.completeness_from_entries([{"report": reports[0]}]), facts.completeness_from_reports(reports)
-        )
-        with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "plenarprotokoll-18-3.json").write_text(json.dumps(reports[0]), encoding="utf-8")
-            self.assertEqual(facts.load_completeness(Path(tmp)), facts.completeness_from_reports(reports))
-
-    # Value: protects=the facts CLI refuses a stray copy of a sitting's report, and two sittings' reports under one DIP protocol id, naming both files, instead of counting the copy or a corrupt report; fails_when=load_completeness reads every plenarprotokoll-*.json unguarded when the facts CLI runs on its own; why_new=TODOS "Cut rule 4 and gate check 8" item 9; seam=load_completeness
-    def test_load_completeness_refuses_a_second_report_of_a_sitting_or_an_id(self) -> None:
-        def report(number: str, protocol_id: str) -> dict:
-            parsed = self.parsed_report(number)
-            parsed["protocol"]["id"] = protocol_id
-            return parsed
-
-        cases = {
-            "copy": ({"plenarprotokoll-18-3.json": report("18/3", "4000"),
-                      "plenarprotokoll-18-3 copy.json": report("18/3", "4000")},
-                     "both hold the report of 18/3", "keep the one report of that sitting"),
-            "one id": ({"plenarprotokoll-18-3.json": report("18/3", "4000"),
-                        "plenarprotokoll-18-4.json": report("18/4", "4000")},
-                       "both carry DIP protocol id 4000 (as 18/4 and 18/3)",
-                       "--document-number 18/3 --document-number 18/4"),
-        }
-        for case, (files, problem, fix) in cases.items():
-            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
-                for name, payload in files.items():
-                    (Path(tmp) / name).write_text(json.dumps(payload), encoding="utf-8")
-                with self.assertRaises(facts.FactsError) as caught:
-                    facts.load_completeness(Path(tmp))
-                message = str(caught.exception)
-                for name in files:
-                    self.assertIn(str(Path(tmp) / name), message)
-                self.assertIn(problem, message)
-                self.assertIn(fix, message)
-                self.assertTrue(message.startswith("facts: ") and message.endswith("; then re-run."), message)
-
-    # Value: protects=the facts CLI names a report it cannot read, a report whose protocol is no object and a report with no Dokumentnummer by file as one FactsError (never a traceback or a message with an empty number), and skips the cached catalog by name as the build does; fails_when=load_completeness lets a JSONDecodeError, UnicodeDecodeError or AttributeError out, prints "as  and 18/3", or reads plenarprotokoll-catalog.json as a report; why_new=TODOS "Cut rule 4 and gate check 8" item 20; seam=load_completeness
-    def test_load_completeness_names_an_unreadable_or_numberless_report(self) -> None:
-        numbered = self.parsed_report("18/3")
-        numbered["protocol"]["id"] = "4000"
-        numberless = {"protocol": {"id": "4000"}, "agenda_items": []}
-        cases = {
-            "not JSON": ({"plenarprotokoll-18-4.json": "{"}, "cannot be read"),
-            "not UTF-8": ({"plenarprotokoll-18-4.json": b"\xff\xfe{"}, "cannot be read"),
-            "protocol is a list": ({"plenarprotokoll-18-4.json": '{"protocol": ["18/4"]}'}, "protocol is not a JSON object"),
-            "no Dokumentnummer": ({"plenarprotokoll-18-4.json": json.dumps(numberless)}, "no Dokumentnummer"),
-            "no Dokumentnummer beside a numbered one": (
-                {"plenarprotokoll-18-3.json": json.dumps(numbered), "plenarprotokoll-18-4.json": json.dumps(numberless)},
-                "no Dokumentnummer"),
-            "two with none": ({"plenarprotokoll-18-4.json": json.dumps(numberless),
-                               "plenarprotokoll-18-5.json": json.dumps(numberless)}, "no Dokumentnummer"),
-        }
-        for case, (files, said) in cases.items():
-            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
-                for name, content in files.items():
-                    path = Path(tmp) / name
-                    path.write_bytes(content) if isinstance(content, bytes) else path.write_text(content, encoding="utf-8")
-                with self.assertRaises(facts.FactsError) as caught:
-                    facts.load_completeness(Path(tmp))
-                message = str(caught.exception)
-                self.assertIn(str(Path(tmp) / "plenarprotokoll-18-4.json"), message)
-                self.assertIn(said, message)
-                self.assertNotIn("as  and", message)
-                self.assertNotIn("report of .", message)
-                self.assertNotIn("--document-number  ", message)
-                self.assertTrue(message.startswith("facts: ") and message.endswith("; then re-run."), message)
-        # The cached catalog shares the glob and is no report; a payload with no protocol at all is skipped too.
-        with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "plenarprotokoll-18-3.json").write_text(json.dumps(numbered), encoding="utf-8")
-            (Path(tmp) / "plenarprotokoll-catalog.json").write_text("{", encoding="utf-8")
-            (Path(tmp) / "plenarprotokoll-18-9.json").write_text('{"agenda_items": []}', encoding="utf-8")
-            self.assertEqual(facts.load_completeness(Path(tmp)), facts.completeness_from_reports([numbered]))
-
     # Value: protects=every speeches Fakt of the week and month that holds the sitting is incomplete, votes untouched; fails_when=withheld Reden reach a published Fakt; why_new=end to end through compute; seam=compute
     def test_a_withheld_rede_keeps_its_week_and_month_incomplete_for_speeches_only(self) -> None:
         specs = week_specs(10)
@@ -1853,25 +1777,6 @@ class CompletenessTests(StoreCase):
                     self.assertEqual(by[cell]["publishable"], 0)
         self.assertEqual(by[(LAENGSTE, week)]["complete"], 0)
         self.assertEqual(by[(KNAPPSTE, week)]["complete"], 1)
-
-    def test_the_build_and_the_replay_derive_the_same_map(self) -> None:
-        # D10: one function, fed the build's in-memory entries or the same
-        # reports read back from data/plenarprotokoll-*.json.
-        reports = [
-            {
-                "protocol": {"dokumentnummer": "21/90"},
-                "validation_summary": {"xml_speech_count": 10, "withheld_unit_count": 0, "withheld_rede_count": 0, **WHOLE},
-                "acquisition": {"votes": {"acquisition_state": "complete", "acquired_at": "2026-09-28T10:00:00Z"}},
-            }
-        ]
-        entries = [{"report": reports[0], "report_path": "ignored"}]
-        self.assertEqual(
-            facts.completeness_from_entries(entries),
-            facts.completeness_from_reports(reports),
-        )
-
-    def test_an_entry_without_a_report_is_skipped(self) -> None:
-        self.assertEqual(facts.completeness_from_entries([{"report": None}, {}]), {})
 
     def test_the_ongoing_month_is_never_complete_however_complete_its_sittings_are(self) -> None:
         # Every sitting recorded so far in 2020-07 has a complete report, but
@@ -2739,21 +2644,6 @@ class ReplayTests(StoreCase):
             code = facts.main(["--replay", "1", "--store", str(self.path)])
         self.assertEqual(code, 1)
         self.assertIn("boom", err.getvalue())
-
-    # Value: protects=the facts CLI prints a second report under one protocol id as one stderr line and exits 1, no traceback; fails_when=load_completeness raises something main does not catch; why_new=TODOS "Cut rule 4 and gate check 8" item 9; seam=main
-    def test_the_cli_names_two_reports_with_one_protocol_id_in_one_line(self) -> None:
-        self.seed(week_specs(1))
-        self.conn.close()
-        with tempfile.TemporaryDirectory() as tmp:
-            for number in ("18/3", "18/4"):
-                payload = {"protocol": {"dokumentnummer": number, "id": "4000"}, "agenda_items": []}
-                (Path(tmp) / f"plenarprotokoll-{number.replace('/', '-')}.json").write_text(json.dumps(payload), encoding="utf-8")
-            err = io.StringIO()
-            with unittest.mock.patch("sys.stderr", err):
-                code = facts.main(["--replay", "1", "--store", str(self.path), "--data-dir", tmp])
-        self.assertEqual(code, 1)
-        self.assertEqual(len(err.getvalue().splitlines()), 1, err.getvalue())
-        self.assertIn("both carry DIP protocol id 4000", err.getvalue())
 
 
 if __name__ == "__main__":

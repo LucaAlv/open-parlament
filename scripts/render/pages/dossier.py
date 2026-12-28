@@ -5,7 +5,7 @@ It still counts Reden and Beiträge itself (A4 slice 5 moves that into the store
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Mapping
 
 import antrag_text
 import derive
@@ -895,7 +895,12 @@ def page(
     include_dev_view: bool = False,
     database_page_href: str | None = None,
     vorgang_cache: dict[str, Any] | None = None,
+    acquisition: Mapping[str, str | None] | None = None,
 ) -> str:
+    """The Dossier of one Sitzung. ``acquisition`` is how the fetch of each
+    component ended (``protocol_acquisition.state``); one it does not name was
+    never recorded."""
+    acquisition = acquisition or {}
     derive.require_vote_shape(report)
     features = publication_selection()
     from features.loader import load as load_components
@@ -931,6 +936,7 @@ def page(
         "mp_prefix": "../abgeordnete/",
         "site_prefix": "../",
         "vorgang_cache": cache,
+        "acquisition_state": acquisition.get("votes"),
         "vote_contexts": politikfelder.report_vote_vorgaenge(report, cache),
     }
     votes_component_ctx["vote_passages"] = antrag_text.report_vote_passages(
@@ -1153,15 +1159,11 @@ def page(
     warning_html = ""
     if warnings:
         warning_html = '<div class="notice">' + " ".join(esc(w) for w in warnings) + "</div>"
-    profile_state = str(
-        (((report.get("acquisition") or {}).get("profiles") or {}).get("acquisition_state"))
-        or "complete"
-    )
     profile_copy = {
         "not_requested": "Hinweis: Profilverknüpfungen wurden nicht abgerufen.",
         "partial": "Teilweise verfügbar: Einige Profilverknüpfungen fehlen.",
         "failed": "Nicht verfügbar: Profilverknüpfungen konnten nicht abgerufen werden.",
-    }.get(profile_state)
+    }.get(acquisition.get("profiles") or "not_requested")
     profile_notice = f'<div class="notice profile-state">{esc(profile_copy)}</div>' if profile_copy else ""
     footer_links = [
         '<a href="../overview.html">Sitzungen</a>',
