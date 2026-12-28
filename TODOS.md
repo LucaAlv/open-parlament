@@ -21,7 +21,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
    - An online update. DIP's list was last fetched on 2026-12-17, when 21/117 to 21/119 had no XML yet; `--publish` refuses while DIP lists a sitting with XML that the export lacks.
    - Last, "Stable agenda ids, position links, filled metadata: what the build of 2026-12-23 leaves open", item 11 (mint the person registry anew), together with item 7 of "E4 /gstack-review: deferred findings (2026-11-05)". Both need an online build with the roster.
 3. **Decisions and checks by the owner:**
-   - The processing record and the DPIA assessment ("ADR 0003 legal questions: what the research leaves to do"; ADR 0003, amendment 2026-12-14, condition 3), with the figures in the drafts brought up to date ("Review of the 21/110 to 21/116 update: deferred findings", item 9).
+   - The processing record and the DPIA assessment ("ADR 0003 legal questions: what the research leaves to do"; ADR 0003, amendment 2026-12-14, condition 3).
    - The confidential form and the test e-mail, seen from a second GitHub account ("Contribution governance: the half that needs the domain").
    - The licence wording for the pages taken from the PDF ("Reden whose Inhaltsverzeichnis entry prints no page", item 11).
    - Two rules the first release fixes: "The export format stays the same when a column gets a new code" and "A nested reading changed to or from `own_words` moves the withheld word share without a changelog line".
@@ -1041,10 +1041,10 @@ From the fresh-eyes review and the ship reviews of 2026-12-17. None moves a figu
 6. **DATA.md's sentence on later vote-link reviews is fixed text.** `build_site.vote_link_review_paragraph` writes "KI-Agenten (Claude Opus)" and "später hinzugekommene Sitzungen" for every review sheet after the first sample. Both are true of today's eight entries. Each entry already names its reader (`reviewer`), so build the sentence from that field before the next sheet is added.
 7. **"ein Fall" in `docs/data-methods.md` (Erwiderungen without a tag).** The text says that in the 806 sittings one case, 20/210 `ID2021004000`, has no "Erwiderung" tag. Leaving out one `erwiderung` entry at a time stops the run in 96 of 113 tries (92 of them in the 806 older sittings), so the entries cover many such cases; 20/210 was the one missing when the rule was built. The sentence dates from 2026-11-28 (1975ffb). Suggested: "beim Einbau der Regel am 28. November 2026 fehlte er in einem Fall, 20/210 …".
 8. **`docs/plans/vote-pr-c.md`, step 6,** still describes the rule without the joint heading of two items. Add a dated amendment.
-9. **P1: old figures in the legal drafts.** `docs/legal/clinic-2026-11/01-anschreiben.md` (61.600 Reden, 806 Sitzungen), `02-verzeichnis-verarbeitungstaetigkeiten.md` and `03-dsfa-schwellenwert.md` (6.430 Personenaufzeichnungen). Update them before the first `--publish`.
+9. ~~**P1: old figures in the legal drafts.**~~ Done 2026-12-28 (`claude/release-day`): papers 02 and 03 hold the figures of the store of 2026-12-27 (813 Sitzungen, 61.786 Reden, 6.434 Personenaufzeichnungen). 01 and 04 stay as written: the folder's README calls them historical and never sent.
 10. **Loading `.env.local` in `--publish`.** `test_publish_reads_the_dip_key_from_env_local` replaces the loader with a stub, so nothing tests the real `load_local_env`: that an exported key wins, or which file it reads. Point the real loader at a temporary file instead. Every variable in the file also reaches the `gh` and `git` children (a `GH_REPO` line would redirect `gh`; `.env.example` has none), and a file that is not UTF-8 ends in a traceback. Nothing is published then.
 
-**Priority:** P1 (9), P3 (the rest)
+**Priority:** P3
 
 ### Give the agenda items of 18/44 and 18/89 adopted from the Inhaltsverzeichnis their DIP links
 
