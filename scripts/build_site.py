@@ -1596,7 +1596,7 @@ def write_report_files(
         report, features=features, mp_lookup=mp_lookup,
         include_dev_view=include_dev_view, database_page_href=database_page_href,
         vorgang_cache=vorgang_cache,
-        acquisition={component: row.state for component, row in (acquired or {}).items()},
+        acquisition={component: row.shown_state for component, row in (acquired or {}).items()},
     )
     entry = write_report(report, output_dir)
     dip.write_text_atomic(entry["page_path"], rendered)
@@ -10512,6 +10512,8 @@ def domain_acquisition(
     """One component over every sitting. ``failure_reasons`` names what a fetch
     fell short of, not what is missing from one that ended well."""
     state = summed_state([row.state for row in rows], records)
+    if state is publication.AcquisitionState.COMPLETE and any(row.shown_state != "complete" for row in rows):
+        state = publication.AcquisitionState.PARTIAL
     reasons = tuple(dict.fromkeys(
         _FAILURE_OF_GAP[row.gap] for row in rows if row.state in {"partial", "failed"} and row.gap in _FAILURE_OF_GAP))
     fetched = [row for row in rows if row.state not in (None, "not_requested")]
@@ -10741,7 +10743,7 @@ def derive_feature_readiness(
     without a sitting's lookups, and lookups that all failed end like any others."""
     votes = acquired.get("votes", ())
     scanned = any(row.state in {"complete", "partial"} for row in votes)
-    proven = all(row.state == "complete" and row.gap in {None, GapReason.VOTES_WITHOUT_ITEM.value} for row in votes)
+    proven = all(row.shown_state == "complete" for row in votes)
     profiles = acquired.get("profiles", ())
     linked = any(mp.get("aw_politician_id") for mp in abg_mps)
     looked_up = bool(profiles) and all(row.state == "complete" for row in profiles)

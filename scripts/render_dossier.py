@@ -12,8 +12,9 @@ import argparse
 import json
 from pathlib import Path
 
-from acquisition import report_acquisition
+from persist_store import acquisition_rows
 from render.pages import dossier
+from site_store import Acquired
 
 
 def parse_args() -> argparse.Namespace:
@@ -28,7 +29,8 @@ def main() -> int:
     report = json.loads(args.input.read_text(encoding="utf-8"))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     # No store holds a single report, so its states come from the report itself.
-    states = {component: row.state and row.state.value for component, row in report_acquisition(report).items()}
+    states = {component: Acquired(state, gap, acquired_at, attempted_at).shown_state
+              for component, state, gap, _pages, acquired_at, attempted_at in acquisition_rows(report)}
     args.output.write_text(dossier.page(report, acquisition=states), encoding="utf-8")
     print(args.output)
     return 0

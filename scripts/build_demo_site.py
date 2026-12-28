@@ -59,6 +59,8 @@ def demo_report(fixture: Path) -> dict[str, Any]:
         )
         >= dip.SUMMARY_CHUNK_MIN
     )
+    # The scan of this sitting passed its date, as the full site's report of 21/84 records.
+    report.setdefault("validation_summary", {})["roll_call_scan_end"] = "date_passed"
     report["acquisition"] = {
         "votes": publication.DomainFacts(
             domain="votes",

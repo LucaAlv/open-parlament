@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 import derive
+from publication_state import GapReason
 from stable_ids import document_sort_key, parse_wahlperiode
 
 
@@ -113,6 +114,14 @@ class Acquired:
     gap: str | None
     acquired_at: str | None
     attempted_at: str | None
+
+    @property
+    def shown_state(self) -> str | None:
+        """``state`` as a page may say it: a fetch that calls itself complete and
+        left no evidence of it is a part, as for the facts. What it could not place
+        (``votes_without_item``) is fetched all the same."""
+        unproven = self.gap in {GapReason.NO_ACQUIRED_AT.value, GapReason.NO_SCAN_END.value}
+        return "partial" if self.state == "complete" and unproven else self.state
 
 
 def acquisitions(conn: sqlite3.Connection) -> dict[str, dict[str, Acquired]]:

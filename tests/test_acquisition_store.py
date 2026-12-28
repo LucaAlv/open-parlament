@@ -172,6 +172,17 @@ class DossierStateTests(unittest.TestCase):
                 self.assertIn(text, page)
                 self.assertEqual(none in page, state == "complete")
 
+    # Value: protects=a Dossier says "keine Abstimmung" only of a scan proven to have ended; fails_when=the page takes "complete" without the gap no_scan_end or no_acquired_at beside it; why_new=the facts count such a sitting as unknown; seam=write_report_files
+    def test_a_scan_without_evidence_does_not_say_there_was_no_vote(self) -> None:
+        for gap in ("no_scan_end", "no_acquired_at"):
+            with self.subTest(gap), tempfile.TemporaryDirectory() as tmp:
+                for directory in ("data", "protocols"):
+                    (Path(tmp) / directory).mkdir()
+                acquired = {"votes": site_store.Acquired("complete", gap, None, STAMP)}
+                page = build.write_report_files(report("21/1", "1"), Path(tmp), acquired=acquired)["page_path"].read_text(encoding="utf-8")
+                self.assertIn("Abstimmungsdaten sind unvollständig.", page)
+                self.assertNotIn("keine namentliche Abstimmung verzeichnet", page)
+
     # Value: protects=the note on missing profile links follows the store; fails_when=the page reads the report's own state; why_new=the state moved to the table; seam=dossier.page
     def test_the_profile_note_follows_the_stored_state(self) -> None:
         self.assertIn("Profilverknüpfungen wurden nicht abgerufen", self.page(votes="complete", profiles="not_requested"))
@@ -207,6 +218,8 @@ class ManifestStateTests(unittest.TestCase):
             ([(None, "not_recorded")], 0, "not_requested", ()),
             ([("not_requested", "not_requested")], 5, "partial", ()),
             ([], 0, "not_requested", ()),
+            ([("complete", None), ("complete", "no_scan_end")], 3, "partial", ()),
+            ([("complete", "no_scan_end")], 0, "partial", ()),
         ):
             with self.subTest(rows=rows):
                 domain = build.domain_acquisition("votes", "bundestag-roll-call", self.rows(*rows), records)
