@@ -2285,7 +2285,9 @@ def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any
     - What the lists say nothing about: the Drucksache's (id, type, date, title) in
       the ``previous`` store, with a warning, so a rebuild whose lists are missing
       or staged half-way empties no cell an earlier one filled. A value the lists
-      no longer agree on goes."""
+      no longer agree on goes.
+
+    What is left without a type is counted per Wahlperiode."""
     records = (vorgang_cache or {}).get("vorgaenge") or {}
     for (proceeding_id,) in conn.execute("SELECT id FROM proceedings WHERE title IS NULL OR proceeding_type IS NULL").fetchall():
         record = records.get(proceeding_id) or {}
@@ -2316,6 +2318,18 @@ def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any
     if kept:
         print(f"warning: [documents] {kept} Drucksachen keep the type, date or title of the previous store, because the lists in {bulk_dir} do not "
               "name them. Fix: run scripts/prefetch_dip_bulk.py --drucksachen for their Wahlperiode until it stages every month", file=sys.stderr)
+    untyped = untyped_documents(conn)
+    if untyped:
+        unlisted = sorted(set(untyped) - dip_cache.listed_wahlperioden(bulk_dir))
+        print("[documents] without a type after the fill: " + ", ".join(f"WP {wp}: {count}" for wp, count in sorted(untyped.items())) + "."
+              + (f" No staged list for WP {', '.join(map(str, unlisted))}." if unlisted else ""), file=sys.stderr)
+
+
+def untyped_documents(conn: sqlite3.Connection) -> dict[int, int]:
+    """Per Wahlperiode, how many Bundestag Drucksachen have no type."""
+    return {wahlperiode: count for wahlperiode, count in conn.execute(
+        "SELECT CAST(substr(document_number, 1, instr(document_number, '/') - 1) AS INTEGER) AS wp, COUNT(*) FROM documents "
+        "WHERE document_type IS NULL AND herausgeber = 'BT' GROUP BY wp")}
 
 
 def persist_vote_passages(

@@ -114,6 +114,23 @@ class MissingMetadataTests(unittest.TestCase):
         documents = self.documents(self.rebuilt()[0])
         self.assertEqual((documents["20/7"][2], documents["20/8"][2]), ("Neuer Titel", "Antrag B"))
 
+    # Value: protects=while a run DIP stopped leaves the open lists of two months side by side, a value DIP corrected in the newer one is filled, and what only the older month lists stays; fails_when=the older open list still counts for the days of the newer one, so old and new value disagree and the cell stays empty, or the whole older list is dropped; why_new=only the dated list of the same month replaced an open one; seam=rebuild_database_from_entries
+    def test_an_older_open_list_ends_where_the_next_list_begins(self) -> None:
+        folder = self.output / "data" / "dip-bulk" / "wp20"
+        folder.mkdir(parents=True)
+        for name, *positions in (("2024-05-01_open", listed("20/7", "Alter Titel", datum="2024-06-03"), listed("20/8", "Antrag B")),
+                                 ("2024-06-01_open", listed("20/7", "Neuer Titel", datum="2024-06-03"))):
+            (folder / f"drucksachen-{name}.json").write_text(json.dumps({"positions": positions}))
+        documents = self.documents(self.rebuilt()[0])
+        self.assertEqual((documents["20/7"][2], documents["20/8"][2]), ("Neuer Titel", "Antrag B"))
+
+    # Value: protects=a build says how many Drucksachen of which Wahlperiode still have no type and which of those Wahlperioden have no staged list; fails_when=a folder that is missing for one Wahlperiode, or staged half-way, leaves cells empty that no store ever filled without a word; why_new=only the missing dip-bulk folder as a whole was reported; seam=rebuild_database_from_entries, its stderr
+    def test_the_drucksachen_left_without_a_type_are_counted_per_wahlperiode(self) -> None:
+        self.report["agenda_items"][0]["xml_drucksachen"] += [{"dokumentnummer": number, "url": None} for number in ("17/5", "9/4", "9/5")]
+        self.stage(20, listed("20/7", "Antrag A"))
+        _conn, stderr = self.rebuilt()
+        self.assertRegex(stderr, r"\[documents\] without a type after the fill: WP 9: 2, WP 17: 1, WP 20: 3\. No staged list for WP 9, 17\.")
+
     # Value: protects=a Vorgang only a roll call or a linked Drucksache names gets its Vorgangstyp and title from the Vorgang cache, and a Vorgang a Tagesordnungspunkt lists keeps its own; fails_when=the type stays NULL (423 Vorgänge, 251 of them Entschließungsanträge), or the cache overwrites what the position said; why_new=the vote path left the type empty, the linked Drucksache (363 Vorgänge) the title too; seam=rebuild_database_from_entries to SQL
     def test_a_vorgang_without_a_type_gets_it_from_the_cache(self) -> None:
         cache = {"version": 1, "dokumentnummern": {"20/123": ["vote-only", "vorgang-1"]}, "vorgaenge": {

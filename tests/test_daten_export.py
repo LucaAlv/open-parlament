@@ -2448,6 +2448,33 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertFalse(self.exports_dir.exists())
         self.assertIsNone(self.export(tag="local", commit=None)["stammdaten"])
 
+    # Value: protects=a release never goes out with the empty Drucksachen types of a build that had no complete DIP
+    #   list of a stored Wahlperiode, and the refusal names it and the fix; a Wahlperiode no sitting is stored of
+    #   and a local export never ask; fails_when=a tagged export of a store with untyped Drucksachen and no
+    #   finished staging folder is written; why_new=a store built from nothing without the lists has about 6,200
+    #   Drucksachen without type and date and passed the gate; seam=export_distribution_data
+    def test_a_release_refuses_untyped_drucksachen_of_a_wahlperiode_without_its_lists(self) -> None:
+        conn = pulse_store.connect(self.db_path)
+        try:
+            [wahlperiode] = {row[0].split("/")[0] for row in conn.execute("SELECT document_number FROM protocols")}
+            for number in (f"{wahlperiode}/99999", "9/5"):
+                conn.execute("INSERT INTO documents(id, herausgeber, document_number, created_at, updated_at) VALUES (?, 'BT', ?, 't', 't')", (number, number))
+            conn.commit()
+        finally:
+            conn.close()
+        refusal = rf"release v-test needs the DIP lists of WP {wahlperiode}\b.*prefetch_dip_bulk\.py --drucksachen.*--offline --repersist"
+        folder = self.db_path.parent / "dip-bulk" / f"wp{wahlperiode}"
+        with self.assertRaisesRegex(RuntimeError, refusal):
+            self.export(tag="v-test", commit="abc123def456")
+        folder.mkdir(parents=True)
+        (folder / "drucksachen-2026-01-01_open.json").write_text('{"positions": []}', encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, refusal):  # staged half-way
+            self.export(tag="v-test", commit="abc123def456")
+        self.assertFalse(self.exports_dir.exists())
+        self.export(tag="local", commit=None)
+        (folder / "vorgaenge.json").write_text("[]", encoding="utf-8")
+        self.export(tag="v-test", commit="abc123def456")
+
     # Value: protects=the exported party_seats recount exactly from the exported mdb_zugehoerigkeiten
     #   under the lookup rule (the plan's traceability claim), with an open stretch exported as an empty
     #   valid_until and fraktionslos as its parties row; fails_when=the CSVs drop or reorder rows, write

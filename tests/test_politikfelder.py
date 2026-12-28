@@ -1275,7 +1275,7 @@ class FetchTests(unittest.TestCase):
         cache = cache_of({v: vorgang() for v in wide}, {"21/7007": wide, "21/8008": wide[1:]})
         self.assertEqual(pf.fetch_targets([report], cache), (wide[1:], []))
 
-    # Value: protects=a paced caller's list_all pauses before every page after the first, so one lookup (two requests) stays under DIP's bot-challenge rate; fails_when=page_pause is dropped or applied before the first request only; why_new=fake clients hid that a lookup is two requests; seam=none
+    # Value: protects=a paced caller's list_all pauses before every page after the first, so a list of several pages stays under DIP's bot-challenge rate; fails_when=page_pause is dropped or applied before the first request only; why_new=fake clients hid that a list can take several requests; seam=none
     def test_list_all_pauses_between_pages(self) -> None:
         client = dip.ApiClient.__new__(dip.ApiClient)
         pages = iter([{"documents": [{"id": "1"}], "cursor": "c1"}, {"documents": [{"id": "2"}], "cursor": "c2"}, {"documents": [], "cursor": "c2"}])

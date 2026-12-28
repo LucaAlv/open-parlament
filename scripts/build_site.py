@@ -2991,9 +2991,9 @@ def write_classification_diagnostics(output_dir: Path, entries: list[dict[str, A
 
 #: Failed DIP calls in a row after which the Vorgang fetch stops for this build.
 VORGANG_FETCH_MAX_FAILURES = 5
-#: Seconds before every DIP request of the Vorgang fetch. A lookup is one list_all,
-#: which takes two requests (the second confirms the cursor ended), and the pause
-#: goes before each, so the fetch stays near 1.5 requests a second. At about 4 a
+#: Seconds before every DIP request of the Vorgang fetch. A lookup usually takes one
+#: request, or two for a number up to 400 (its positions, then their Vorgänge), and the
+#: pause goes before each, so the fetch stays near 1.5 requests a second. At about 4 a
 #: second DIP's edge answered 400 with a bot challenge to the whole API for over
 #: an hour (2026-10-04). Even at this rate DIP stops answering for an hour or more
 #: after a few hundred requests (2026-12-23), so a first fill (about 9,300 numbers)
@@ -6464,6 +6464,17 @@ def export_distribution_data(
             raise RuntimeError(
                 f"export: release {tag} needs the MdB-Stammdaten, and this store was built without them. Fix: an online build "
                 "with --enrich mdb-stammdaten, or restore mdb-stammdaten.* to the store's private directory and run --offline --repersist"
+            )
+        # A build without the DIP lists leaves the type and date of every Drucksache
+        # empty that only a protocol names; a later one fills them.
+        listed = dip_cache.listed_wahlperioden(database_path.parent / dip_cache.BULK_DIRNAME, complete=True)
+        stored = {int(number.partition("/")[0]) for (number,) in source.execute("SELECT document_number FROM protocols")}
+        unlisted = sorted((stored & set(pulse_store.untyped_documents(source))) - listed)
+        if tag != "local" and unlisted:
+            raise RuntimeError(
+                f"export: release {tag} needs the DIP lists of WP {', '.join(map(str, unlisted))}, and this store has Drucksachen of them without "
+                "a type. Fix: run scripts/prefetch_dip_bulk.py --drucksachen for each until it is complete (with --overlap-only "
+                "for the newest Wahlperiode), then --offline --repersist"
             )
     finally:
         source.close()

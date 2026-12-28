@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -46,6 +47,15 @@ def shipped_reviewed_units():
         yield reviewed_units.load()
     finally:
         reviewed_units.use(DEMO_ENTRIES)
+
+
+def stage_drucksache(output_dir: Path, number: str, typ: str) -> None:
+    """Stage one DIP list in ``data/dip-bulk`` that names this Drucksache and its type."""
+    folder = output_dir / "data" / "dip-bulk" / f"wp{number.partition('/')[0]}"
+    folder.mkdir(parents=True, exist_ok=True)
+    position = {"id": number, "datum": "2024-05-02", "compact": {
+        "dokumentnummer": number, "herausgeber": "BT", "drucksachetyp": typ, "datum": "2024-05-02", "titel": "Antrag A"}}
+    (folder / "drucksachen-2024-05-01_open.json").write_text(json.dumps({"positions": [position]}), encoding="utf-8")
 
 
 def stamp_reviewed(report: dict) -> dict:

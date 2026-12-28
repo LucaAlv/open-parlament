@@ -203,6 +203,16 @@ class RetainedScopeTests(unittest.TestCase):
                 "SELECT d.document_number FROM vote_documents v JOIN documents d ON d.id = v.document_id WHERE v.vote_id = ?", (vote["id"],)).fetchall()
         self.assertEqual(stored, [("20/123",)])
 
+    # Value: protects=the online build fills the type of a Drucksache only the XML names from the lists staged in data/dip-bulk; fails_when=main's online call drops dip_bulk_dir, which means "no fill asked for", so nothing warns; why_new=every test of the fill called the rebuild itself; seam=main to SQL
+    def test_an_online_build_fills_drucksachen_from_the_staged_lists(self) -> None:
+        report = report_for(2, acquisition=COMPLETE_VOTES)
+        report["agenda_items"][0]["xml_drucksachen"] = [{"dokumentnummer": "20/7", "url": None}]
+        _support.stage_drucksache(self.output_dir, "20/7", "Antrag")
+        code, *_rest, stderr = self.run_main("--document-number", "21/2", generated=[write_cached(self.output_dir, report)])
+        self.assertEqual(code, 0, stderr)
+        with contextlib.closing(sqlite3.connect(self.database)) as conn:
+            self.assertEqual(conn.execute("SELECT document_type FROM documents WHERE document_number = '20/7'").fetchall(), [("Antrag",)])
+
     # Value: protects=the online build hands --without-stammdaten to its rebuild, as --offline --repersist does,
     #   and leaves it off by default (TODOS E4 deferred item 1, sibling path); fails_when=main's online call drops
     #   the flag, so an online build over a store built with a file can never be rebuilt without it; why_new=item 1;
