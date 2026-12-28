@@ -293,6 +293,25 @@ def v1_sittings(protocols: list[Any]) -> dict[str, bool]:
     return sittings
 
 
+def _system(*command: str) -> tuple[int, str]:
+    result = subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL, env=build_revision.clean_env())
+    return result.returncode, (result.stdout or result.stderr).strip()
+
+
+def use_system_certificates(directory: Path, system: Callable[..., tuple[int, str]] | None = None) -> None:
+    """uv's Python reads /etc/ssl/cert.pem, which lacks the root of
+    bundestag.de's chain (docs/plans/coverage-gate-w1-w2.md), so on macOS it
+    gets the system's own roots, in a file in ``directory``. Checks stay on."""
+    if sys.platform != "darwin" or os.environ.get("SSL_CERT_FILE"):
+        return
+    code, roots = (system or _system)("security", "find-certificate", "-a", "-p", "/System/Library/Keychains/SystemRootCertificates.keychain")
+    if code or "BEGIN CERTIFICATE" not in roots:
+        raise ReleaseError(f"could not read the system's root certificates: {roots[:200]}")
+    path = directory / "system-roots.pem"
+    path.write_text(roots + "\n", encoding="utf-8")
+    os.environ["SSL_CERT_FILE"] = str(path)
+
+
 def dip_v1_protocols(newest_wahlperiode: int) -> list[dict[str, Any]]:
     """Every v1 sitting as DIP lists it now (about nine requests). It asks for one
     Wahlperiode past the newest one known, so the first sitting of a new one
@@ -304,10 +323,16 @@ def dip_v1_protocols(newest_wahlperiode: int) -> list[dict[str, Any]]:
     if not api_key:
         raise ReleaseError("--publish asks DIP which sittings it lists now and needs DIP_API_KEY, exported or in .env.local")
     wahlperioden = list(range(site.V1_FIRST_WAHLPERIODE, newest_wahlperiode + 2))
+    given = os.environ.get("SSL_CERT_FILE")
     try:
-        return site._catalog_list(site.dip.ApiClient(api_key=api_key), {"f.zuordnung": "BT", "f.wahlperiode": wahlperioden})
+        with tempfile.TemporaryDirectory() as directory:
+            use_system_certificates(Path(directory))
+            return site._catalog_list(site.dip.ApiClient(api_key=api_key), {"f.zuordnung": "BT", "f.wahlperiode": wahlperioden})
     except (site.dip.DipError, site.CatalogCountMismatch) as exc:
         raise ReleaseError(f"cannot read from DIP which sittings it lists now ({exc}); run --publish again once DIP answers") from exc
+    finally:
+        if given is None:
+            os.environ.pop("SSL_CERT_FILE", None)
 
 
 def unreleased_sittings_problem(manifest: dict[str, Any], generation_dir: Path, catalog: dict[str, bool], *, source: str, advice: str) -> str | None:

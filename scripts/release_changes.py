@@ -530,9 +530,10 @@ def render_markdown(changes: dict[str, Any], guide: Sequence[str] = ()) -> str:
     beitraege_added = changes.get("withheld_beitraege_added") or []
     beitraege_released = changes.get("withheld_beitraege_released") or []
     erased = listed_as_erased(changes)
+    first = changes["initial_release"]  # no version came before it, so nothing in it is new
     if added or released or changed or changed_would_be:
         lines += ["", "Zurückgehaltene Einheiten (nicht mitgezählt, siehe withheld_units):", ""]
-        lines += [f"- neu zurückgehalten: {_cell(unit['document_number'])} {_cell(unit['rede_id'])} ({_cell(unit['reason'])})" for unit in added]
+        lines += [f"- {'zurückgehalten' if first else 'neu zurückgehalten'}: {_cell(unit['document_number'])} {_cell(unit['rede_id'])} ({_cell(unit['reason'])})" for unit in added]
         lines += [_released_rede_line(unit, erased) for unit in released]
         lines += [f"- Grund geändert: {_cell(unit['document_number'])} {_cell(unit['rede_id'])} "
                   f"({_cell(unit['previous_reason'])} → {_cell(unit['reason'])})" for unit in changed]
@@ -543,9 +544,9 @@ def render_markdown(changes: dict[str, Any], guide: Sequence[str] = ()) -> str:
         lines += ["", "Reden anderer Redner in zurückgehaltenen Einheiten (siehe withheld_turns):", ""]
         if nested_added is None:
             lines.append("- Änderungen nicht bekannt: Das Manifest der vorherigen Version führt diese Liste nicht.")
-        lines += [f"- unter diesem Schlüssel {label} als zurückgehaltene Rede gezählt: "
+        lines += [f"- {label}als zurückgehaltene Rede gezählt: "
                   f"{_cell(turn['document_number'])} {_cell(turn['rede_id'])}, Marker {turn['marker']}"
-                  for label, turns in (("neu", nested_added), ("nicht mehr", nested_removed)) for turn in turns or []]
+                  for label, turns in (("" if first else "unter diesem Schlüssel neu ", nested_added), ("unter diesem Schlüssel nicht mehr ", nested_removed)) for turn in turns or []]
     if beitraege_added or beitraege_released:
         lines += ["", "Auf Verlangen entfernte Beiträge (nicht mitgezählt, siehe withheld_contributions):", ""]
         lines += [f"- Beitrag entfernt: {_cell(unit['document_number'])} {_cell(unit['rede_id'])}" for unit in beitraege_added]

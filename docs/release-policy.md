@@ -17,6 +17,8 @@ Under [ADR 0003, amendment of 2026-12-14](adr/0003-licences-and-impressum.md#ame
 - It is a marker on that main release, not a second database: the annotated tag `stable-<version>` on the commit of `data-<version>`, and the record `docs/release-reviews/<version>.md` with the verdict "stable".
 - The first release is reviewed in full and published as main only. Only stable releases get a Zenodo DOI. The first stable release waits until one month after the first `--publish` with no unresolved removal request or authority inquiry, or until question 4 is answered, whichever comes first (user, 2026-12-14: "One month"). The stop conditions in ADR 0003 still apply.
 
+**The day of a release.** `docs/release-day.md` has every step in order, with what a good result looks like and what to do when one fails.
+
 **The store gate receipt.** The store gate (`scripts/validate_store_gate.py`) replays the whole store with the current code and checks the result. Its receipt names the store it left (`store_sha256`) and the commit it ran at (`commit`). `--publish` refuses without a receipt (`--gate-receipt`), when a check in it failed or is missing, when the export was made from another store (`source_sha256` in `datenstand.json`), or when the export cites another commit; a dry run says so as `--publish would refuse`. So a release cannot cite a commit whose fixes are missing from its data. The gate changes the copy it runs on, so the export is made from that copy afterwards, all at one clean commit. Leave the checkout alone while the gate runs: every replay loads `scripts/` again, so the gate fails when a file there was written during the run, even if it is back as it was.
 
 ```bash
