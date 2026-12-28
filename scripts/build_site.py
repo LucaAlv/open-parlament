@@ -7873,7 +7873,7 @@ def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
     The store is read once (``votes_feature.stored_votes``) and each vote runs
     through the rules the dossier panel runs (plan R5): ``derive.merge_fractions``
     and ``_fraction_position``, ``_vote_procedure_type``, ``politikfelder.shown``
-    on the stored tags, and the item's links through
+    on the stored tags, and the links of the item, else of the sitting, through
     ``votes_feature.document_source_links``. The Abweichler count and the outcome
     are the persisted ``votes.abweichler_count`` and ``votes.application_result``,
     written with the derive functions the panel calls. With no store
@@ -7897,8 +7897,8 @@ def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
         rows.append({
             "vote": vote,
             "politikfelder": politikfelder.shown(entry.tagging),
-            "document_links": votes_feature.document_source_links(item) if item else {},
-            "document_chambers": votes_feature.document_source_chambers(item) if item else {},
+            "document_links": votes_feature.document_source_links(item or {}, entry.sitting_documents),
+            "document_chambers": votes_feature.document_source_chambers(item or {}, entry.sitting_documents),
             "fraction_positions": fraction_positions,
             "procedure_type": _vote_procedure_type(vote, item, entry.sitting_documents),
             "abweichler": vote["abweichler_count"],

@@ -218,6 +218,17 @@ class RenderVoteSummaryBadgeTests(unittest.TestCase):
         self.assertIn('href="https://dserver.bundestag.de/btd/21/000/2100002.pdf">21/2</a>', markup)
         self.assertNotIn("BR-Drs. 21/2", markup)
 
+    # Value: protects=a vote's Drucksache keeps its link where only another TOP of the sitting has its address, and the vote's own TOP wins where both do; fails_when=the panel reads the links of its own TOP alone: 20/71 TOP II votes on 20/3101, whose DIP record stands at the Einzelpläne; why_new=lost when the items got the DIP records of their own debate; seam=render_vote_summary
+    def test_a_vote_links_a_drucksache_another_top_of_the_sitting_lists(self) -> None:
+        def paper(number: str, name: str) -> dict[str, str]:
+            return {"dokumentnummer": number, "herausgeber": "BT", "url": f"https://dserver.bundestag.de/btd/20/031/{name}.pdf"}
+        item = {"votes": [_vote(document_numbers=["20/3100", "20/3101"])], "api": {"linked_drucksachen": [paper("20/3100", "own")]}}
+        other = {"votes": [], "api": {"linked_drucksachen": [paper("20/3100", "other"), paper("20/3101", "2003101")]}}
+        markup = vote_summary(item, report={"agenda_items": [other, item]})
+        self.assertIn('/own.pdf">20/3100</a>', markup)
+        self.assertIn('/2003101.pdf">20/3101</a>', markup)
+        self.assertNotIn("/other.pdf", markup)
+
     def test_xlsx_link_present_when_url_is_known(self) -> None:
         item = {"votes": [_vote(xlsx_url="https://www.bundestag.de/resource/blob/1/x.xlsx")]}
         markup = vote_summary(item)

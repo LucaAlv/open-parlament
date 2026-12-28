@@ -74,15 +74,19 @@ def render_result_badge(vote: dict[str, Any]) -> str:
     )
 
 
-def document_source_links(item: dict[str, Any]) -> dict[str, tuple[str, str]]:
-    """Map a Drucksache number to (url, source) using the same XML/DIP objects
-    ``vote_links.top_links`` already matched this vote
-    against, so a vote's ``document_numbers`` never need a second URL builder.
-    The XML protocol is authoritative (footer: "Das XML-Protokoll ist
-    maßgeblich") and wins over the DIP API when both name a URL for the number.
+def document_source_links(
+    item: Mapping[str, Any], sitting: Mapping[str, Mapping[str, Any]] | None = None,
+) -> dict[str, tuple[str, str]]:
+    """Map a Drucksache number to (url, source), so a vote's ``document_numbers``
+    never need a second URL builder. The XML protocol is authoritative (footer:
+    "Das XML-Protokoll ist maßgeblich") and wins over the DIP API when both name a
+    URL for the number. ``sitting`` (``derive.report_drucksachen``) serves a number
+    DIP lists only under another TOP: the TOP holds the papers of its own debate,
+    and a vote can name others (20/3101 at the vote on the Haushalt 2023, 20/71).
     """
     links: dict[str, tuple[str, str]] = {}
-    for doc in (item.get("api") or {}).get("linked_drucksachen") or []:
+    listed = (item.get("api") or {}).get("linked_drucksachen") or []
+    for doc in listed:
         number = doc.get("dokumentnummer")
         url = doc.get("url")
         if number and url:
@@ -92,12 +96,19 @@ def document_source_links(item: dict[str, Any]) -> dict[str, tuple[str, str]]:
         url = doc.get("url")
         if number and url:
             links[str(number)] = (url, "bundestag-xml")
+    own = {str(doc.get("dokumentnummer")) for doc in listed}
+    for number, doc in (sitting or {}).items():
+        if number not in own and doc.get("url"):
+            links.setdefault(number, (doc["url"], "bundestag-dip"))
     return links
 
 
-def document_source_chambers(item: dict[str, Any]) -> dict[str, str]:
-    links = document_source_links(item)
-    documents = [*derive.xml_drucksachen(item), *((item.get("api") or {}).get("linked_drucksachen") or [])]
+def document_source_chambers(
+    item: Mapping[str, Any], sitting: Mapping[str, Mapping[str, Any]] | None = None,
+) -> dict[str, str]:
+    links = document_source_links(item, sitting)
+    # The TOP's own records come last, so they win over the sitting's.
+    documents = [*(sitting or {}).values(), *derive.xml_drucksachen(item), *((item.get("api") or {}).get("linked_drucksachen") or [])]
     chambers = {}
     for doc in documents:
         number = str(doc.get("dokumentnummer") or "")
@@ -616,8 +627,9 @@ def render_vote_summary(item: dict[str, Any], acquisition: dict[str, Any] | None
         )
     first_item = {derive.vote_identity(vote): first for first, vote in derive.iter_report_votes(panel.report)}
     anchored: set[str] = set()
-    document_links = document_source_links(item)
-    document_chambers = document_source_chambers(item)
+    sitting = derive.report_drucksachen(panel.report)
+    document_links = document_source_links(item, sitting)
+    document_chambers = document_source_chambers(item, sitting)
     for vote in votes:
         context = panel.vote_contexts[derive.vote_identity(vote)]
         vote_context_html = render_vote_context(

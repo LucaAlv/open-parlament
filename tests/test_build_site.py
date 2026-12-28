@@ -3553,6 +3553,16 @@ class VotesArchiveTests(unittest.TestCase):
         rows = _site_store_fixture.archive_rows([self._entry("2026-06-10", "21/82", [first, second])])
         self.assertEqual(rows[0]["document_links"], {"21/1": ("https://dserver.bundestag.de/btd/21/000/2100001.pdf", "bundestag-dip")})
 
+    # Value: protects=the archive links a vote's Drucksache that only another TOP of the sitting lists, as the Dossier panel does; fails_when=votes_archive_rows reads the links of the supplying TOP alone (vote 823 in 20/71 and Drucksache 20/3101); why_new=lost when the items got the DIP records of their own debate; seam=votes_archive_rows
+    def test_the_archive_links_a_drucksache_another_top_of_the_sitting_lists(self) -> None:
+        url = "https://dserver.bundestag.de/btd/20/031/2003101.pdf"
+        vote = {"id": "v1", "date": "2022-11-25", "title": "T", "document_numbers": ["20/3101"]}
+        # The vote's TOP prints the number without an address, as 20/71 does.
+        own = {**self._item(1, [vote]), "xml_drucksachen": [{"dokumentnummer": "20/3101"}]}
+        other = {"index": 2, "votes": [], "api": {"linked_drucksachen": [{"dokumentnummer": "20/3101", "url": url, "drucksachetyp": "Unterrichtung"}]}}
+        rows = _site_store_fixture.archive_rows([self._entry("2022-11-25", "20/71", [own, other])])
+        self.assertEqual([row["document_links"] for row in rows], [{"20/3101": (url, "bundestag-dip")}])
+
     # Value: protects=a vote without Drucksachen renders without a link list and with the dash type; fails_when=a vote with no vote_documents rows drops out of the archive or crashes the adapter; why_new=4 votes on the A3 store have none (outside voice O9); seam=none
     def test_a_vote_without_drucksachen_stays_in_the_archive(self) -> None:
         vote = {"id": "v1", "date": "2026-06-10", "title": "Ohne Drucksache"}
