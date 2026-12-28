@@ -77,6 +77,13 @@ SUMMARY_SCHEMA_VERSION = 1
 #: <sitzungsbeginn> of an item named "Zusatztagesordnungspunkt" (18/89). 4: the lines the
 #: chair's call assigns to an item from outside its section (``restore_cut_headings``).
 HEADING_PARAGRAPHS_VERSION = 4
+#: The rule that judges a vote from what its report holds: outcome and its source,
+#: inversion, scope and ``procedure_type`` (``interpret_sitting_votes`` and all it calls,
+#: ``dip_decisions`` too). A change that can move one of them bumps this, so an online
+#: build judges the votes of the sittings it keeps again (``build_site.stale_causes``,
+#: cause "outcome"); a replay judges every vote anyway. 1: DIP's recorded decision
+#: comes before a count of Ja and Nein (v0.49.37.0).
+VOTE_OUTCOME_VERSION = 1
 SUMMARY_PROMPT_VERSION = "fixed-public-v1"
 # Gemini's default models are reasoning models whose internal "thinking" tokens
 # count against maxOutputTokens. The short JSON answer needs ~150 tokens, but the
@@ -513,7 +520,8 @@ def resolve_dokumentnummer(client: ApiClient, number: str, *, page_pause: float 
     not for one with this number (18/180: 71 Vorgänge with it, 72 without, 2 right;
     2026-12-24). A position has one document, so there both filters mean the same one."""
     tail = number.rpartition("/")[2]
-    if tail.isdecimal() and int(tail) > SHARED_NUMBER_MAX:
+    # By length first: int() refuses more than 4,300 digits.
+    if tail.isdecimal() and (len(tail) > 9 or int(tail) > SHARED_NUMBER_MAX):
         return client.list_all("/vorgang", {"f.dokumentnummer": number}, page_pause=page_pause)
     try:
         positions = client.list_all(
@@ -522,6 +530,10 @@ def resolve_dokumentnummer(client: ApiClient, number: str, *, page_pause: float 
     except DipShapeError as exc:
         # Its documents are positions, which the caller would cache as Vorgänge.
         raise DipShapeError(str(exc)) from exc
+    for position in positions:
+        if not isinstance(position.get("fundstelle") or {}, dict):
+            raise DipShapeError(f"DIP position {position.get('id')} of Drucksache {number} has an unexpected fundstelle: "
+                                f"{str(position['fundstelle'])[:100]}")
     ids = list(dict.fromkeys(
         vorgang_id({"id": position.get("vorgang_id")}) for position in positions
         if (position.get("fundstelle") or {}).get("herausgeber") in (None, "BT")
@@ -5214,6 +5226,7 @@ def interpret_report_votes(report: dict[str, Any], recommendations: list[dict[st
     report.setdefault("sitting_votes", records.get("sitting_votes") or [])
     interpret_sitting_votes(report.get("agenda_items") or [], listed_votes(report), recommendations,
                             records.get("vorgangspositionen"))
+    report.setdefault("validation_summary", {})["vote_outcome_version"] = VOTE_OUTCOME_VERSION
 
 
 _BESCHLUSS_SECTION_RE = re.compile(
@@ -6395,6 +6408,8 @@ def contribution_summary(agenda_items: list[dict[str, Any]], sitting_contributio
         # What the vote-link rule reads from this parse (build_site.stale_causes, "votes").
         "vote_inputs_version": vote_links.INPUTS_VERSION,
         "heading_paragraphs_version": HEADING_PARAGRAPHS_VERSION,
+        # Whoever reads a parse interprets the report's votes after it (interpret_report_votes).
+        "vote_outcome_version": VOTE_OUTCOME_VERSION,
         "xml_drucksache_count": sum(len(top["drucksachen"]) for top in agenda_items),
         "tops_with_xml_drucksachen": sum(1 for top in agenda_items if top["drucksachen"]),
         "xml_speech_count": sum(len(top["speeches"]) for top in agenda_items),

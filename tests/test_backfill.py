@@ -191,6 +191,18 @@ class RetainedScopeTests(unittest.TestCase):
             conn.close()
         self.assertEqual(stored, [("20/123",)])
 
+    # Value: protects=a sitting fetched again without its votes keeps the cached ones, and their misread number is corrected before the store takes them; fails_when=the update corrects only the sittings it keeps, so the rebuild refuses the refreshed report and stores nothing; why_new=the test above covers the kept sitting; seam=main with build_dossiers_with_progress faked
+    def test_an_update_corrects_a_misread_vote_number_of_a_refreshed_sitting(self) -> None:
+        report = report_for(2, acquisition=COMPLETE_VOTES)
+        [vote] = report["agenda_items"][0]["votes"]
+        vote.update(document_numbers=["20/20"], description="Antrag (Drucksache 20/20/123)")
+        code, *_rest, stderr = self.run_main("--document-number", "21/2", "--vote-scan-pages", "0", generated=[write_cached(self.output_dir, report)])
+        self.assertEqual(code, 0, stderr)
+        with contextlib.closing(sqlite3.connect(self.database)) as conn:
+            stored = conn.execute(
+                "SELECT d.document_number FROM vote_documents v JOIN documents d ON d.id = v.document_id WHERE v.vote_id = ?", (vote["id"],)).fetchall()
+        self.assertEqual(stored, [("20/123",)])
+
     # Value: protects=the online build hands --without-stammdaten to its rebuild, as --offline --repersist does,
     #   and leaves it off by default (TODOS E4 deferred item 1, sibling path); fails_when=main's online call drops
     #   the flag, so an online build over a store built with a file can never be rebuilt without it; why_new=item 1;

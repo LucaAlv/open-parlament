@@ -430,6 +430,18 @@ class DemoSiteTests(unittest.TestCase):
             with self.assertRaisesRegex(demo.DemoFixtureError, r"vote's Drucksache number misread"):
                 demo.build_demo(root / "site", fixture)
 
+    # Value: protects=a fixture whose votes were judged by an older outcome rule is refused with a message naming the cause; fails_when=build_demo_store has no reason for the "outcome" cause and ends in a KeyError; why_new=stale_causes gained a cause and the demo keeps its own list of them; seam=build_demo
+    def test_a_fixture_judged_by_an_older_outcome_rule_is_refused_by_cause(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = json.loads(demo.DEFAULT_FIXTURE.read_text(encoding="utf-8"))
+            report["validation_summary"].pop("vote_outcome_version", None)
+            report["sitting_votes"] = [{"id": "1", "description": "Antrag", "document_numbers": []}]
+            fixture = root / "old.json"
+            fixture.write_text(json.dumps(report), encoding="utf-8")
+            with self.assertRaisesRegex(demo.DemoFixtureError, r"votes judged by an older rule"):
+                demo.build_demo(root / "site", fixture)
+
     # Value: protects=a missing scripts/reviewed_units.json stops the demo build with a message and exit 1
     #   before the store is touched, not a traceback from the stale-report check; fails_when=main does not
     #   call reviewed_units.load() first; why_new=TODOS "Withheld-Reden PRs A and B" B robustness; seam=reviewed_units.load patched
