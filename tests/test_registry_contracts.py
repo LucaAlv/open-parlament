@@ -951,6 +951,40 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         self.assertEqual(self.grouping(second), self.grouping(fresh))
         self.assertEqual(len(self.grouping(second)), 3)
 
+    # Value: protects=a page address stays reachable when a new own_ids entry moves everything its record held to one person's own
+    #   record, from the shared Redner-ID's plain record and from a partition owner's, and stays so in the next replay; a record that
+    #   held two people, or still holds an occurrence, gives no alias; fails_when=the record left behind keeps its person key with no
+    #   page and no alias, or the key leads to one of two people; why_new=p-005036 (Mende) and Lösekrug-Möller's second page were
+    #   gone after the own_ids of 2026-12-26; seam=rebuild_database_from_entries to person_aliases
+    def test_an_own_id_that_takes_over_a_whole_record_leaves_an_alias(self):
+        labels = {"Ada Example": "ada", "Bea Example": "bea"}
+        plain = {"partitions": []}
+        shared = {"partitions": [{"xml_redner_id": "9", "labels": labels}]}
+        both_own = {"partitions": [{"xml_redner_id": "9", "labels": labels, "own_ids": {"ada": "xml:5", "bea": "xml:6"}}]}
+        ada_owns = {"partitions": [{"xml_redner_id": "9", "labels": labels, "own_ids": {"ada": "xml:5"}}]}
+        for label, names, before, after, aliased in (
+                ("plain record of one person", ("Ada Example",), plain, both_own, True),
+                ("partition record", ("Ada Example", "Bea Example"), shared, ada_owns, True),
+                ("plain record of two people", ("Ada Example", "Bea Example"), plain, both_own, False)):
+            with self.subTest(label):
+                self.db.unlink(missing_ok=True)
+                sitting = report(names=names)
+                for speech in sitting["agenda_items"][0]["xml_speakers"]:
+                    speech["speaker"]["xml_redner_id"] = "9"
+                with self.correction_file(before):
+                    self.rebuild([sitting])
+                    old = self.person_named("Ada Example")
+                with self.correction_file(after):
+                    for _replay in range(2):
+                        self.rebuild([sitting])
+                        new = self.person_named("Ada Example", xml_redner_id="5")
+                        self.assertNotEqual(new, old)
+                        self.assertEqual([(row["id"], row["person_id"]) for row in self.rows("person_aliases")], [(old, new)] if aliased else [])
+
+    def person_named(self, name, **columns):
+        [person] = {m["person_id"] for m in self.rows("mps") if m["display_name"] == name and columns.items() <= m.items()}
+        return person
+
     # Value: protects=a partition correction added after a store exists moves the occurrences to new persons, keeps the old record and person, and a further replay changes nothing; fails_when=bind keeps the pre-partition binding or replay mints new keys each time; why_new=the shipped Foehr/Mende test only built from an empty store; seam=none
     def test_a_partition_added_to_an_existing_store_splits_it_and_replays_stably(self):
         r = report(names=("Alexander Föhr", "Dirk-Ulrich Mende"))

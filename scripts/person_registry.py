@@ -532,6 +532,37 @@ def _no_touched_table(exc: sqlite3.OperationalError) -> bool:
     return str(exc) == "no such table: registry_touched"
 
 
+def _note_left(conn: sqlite3.Connection, old: str, new: str) -> None:
+    """Note that an occurrence left the record ``old`` of a shared Redner-ID for the
+    record ``new``, for ``_alias_emptied_records`` at the end of the build."""
+    conn.execute("CREATE TEMP TABLE IF NOT EXISTS registry_left (old TEXT NOT NULL, new TEXT NOT NULL, PRIMARY KEY (old, new))")
+    conn.execute("INSERT OR IGNORE INTO registry_left VALUES (?, ?)", (old, new))
+
+
+def _alias_emptied_records(conn: sqlite3.Connection) -> None:
+    """Retire the person key of a shared Redner-ID's record that this build emptied:
+    where everything it held went to one person, the key becomes that person's
+    alias, so the page address of a build before the ``own_ids`` entry still leads
+    there. A record that held several people, that still holds an occurrence (also
+    one no cached report prints any more), or whose person has another record gives
+    no alias. The record itself takes no occurrence again: ``partition_identity``
+    asks for a reviewed name under a shared id."""
+    if not conn.execute("SELECT 1 FROM sqlite_temp_master WHERE name = 'registry_left'").fetchone():
+        return
+    homes = dict(conn.execute("SELECT id, home_person_id FROM person_records").fetchall())
+    left: dict[str, set[str]] = {}
+    for old, new in conn.execute("SELECT old, new FROM registry_left ORDER BY old, new").fetchall():
+        left.setdefault(old, set()).add(resolve(conn, homes[new]))
+    for old, persons in left.items():
+        key = resolve(conn, homes[old])
+        if len(persons) > 1 or key in persons or conn.execute("SELECT 1 FROM person_bindings WHERE record_id = ?", (old,)).fetchone():
+            continue
+        if any(record != old and resolve(conn, home) == key for record, home in homes.items()):
+            continue
+        [person] = persons
+        merge(conn, [key, person], person)
+
+
 def _touched(conn: sqlite3.Connection, record_id: str) -> tuple[bool, str | None]:
     """``(touched in this build, baseline evidence json)`` of a record."""
     try:
@@ -716,7 +747,8 @@ def bind(
     bound_touched = False
     if bound:
         # Usually the identity's own record (a repeat build): already read.
-        previous = row if row and row["id"] == bound[0] else conn.execute("SELECT * FROM person_records WHERE id = ?", (bound[0],)).fetchone()
+        previous_bound = previous = row if row and row["id"] == bound[0] else conn.execute(
+            "SELECT * FROM person_records WHERE id = ?", (bound[0],)).fetchone()
         bound_touched, baseline = _touched(conn, bound[0])
         # A reviewed partition, or a source that now names a different official
         # id, moves a binding; otherwise the established source record wins over
@@ -757,6 +789,8 @@ def bind(
         evidence.update(aw_politician_id=None, aw_match=PARTITIONED, profile_url=None)
     if evidence.get("identities") == [identity]:
         del evidence["identities"]  # only its own identity: the usual case, not stored
+    if bound and bound[0] != record_id and (previous_bound["partition"] or on_shared_id(previous_bound)):
+        _note_left(conn, bound[0], record_id)
     if bound and bound[0] != record_id and not bound_touched:
         # The occurrence left its old record: the source now says that evidence
         # was someone else's, so the record may not rejoin as a stale roster
@@ -1913,6 +1947,7 @@ def reconcile(conn: sqlite3.Connection) -> dict[str, Any]:
         merge(conn, sorted({resolve(conn, row["person_id"]) for row in members}))
     for keys, survivor in _reviewed_merge_groups(conn, data["merges"]):
         merge(conn, keys, survivor)
+    _alias_emptied_records(conn)
     totals = _guess_merges(conn, _load_rows(conn, touched))
     validate(conn)
     return totals
