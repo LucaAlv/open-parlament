@@ -115,6 +115,7 @@ import reviewed_units
 import speech_kinds
 import sqlite_open
 import stammdaten
+import start_guide
 import publication_state as publication
 import facts
 import politikfelder
@@ -4365,7 +4366,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 45
+EXPORT_FORMAT = 47
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -4378,7 +4379,12 @@ CODEBOOK_INPUT_FILES = {
     "vote_links": "scripts/reviewed_vote_links.json",
     # The repository a release's DATA.md names as the place its release is published.
     "citation": "CITATION.cff",
+    # The start guides; the export fills in their figures and query results.
+    "guide_de": "docs/start-guide.de.md",
+    "guide_en": "docs/start-guide.en.md",
 }
+# The start guides of a generation: file name, codebook input, language.
+GUIDE_FILES = (("README.de.md", "guide_de", "de"), ("README.en.md", "guide_en", "en"))
 # The data licence file: a codebook input, and a file of every generation.
 LICENSE_FILE_NAME = Path(CODEBOOK_INPUT_FILES["license"]).name
 DIP_TERMS_URL = "https://dip.bundestag.de/documents/nutzungsbedingungen_dip.pdf"
@@ -5352,9 +5358,9 @@ def _read_previous_manifest(exports_dir: Path) -> dict[str, Any] | None:
     return manifest if isinstance(manifest, dict) else None
 
 
-# The small text files (DATA.md, LICENSE-DATA.md, recipe CSVs) are also hashed:
+# The small text files (DATA.md, the start guides, LICENSE-DATA.md, recipe CSVs) are also hashed:
 # DATA.md tells readers to check every file's SHA-256, and these cost nothing to verify.
-_REUSE_HASHED_KINDS = ("codebook", "license", "recipe_csv")
+_REUSE_HASHED_KINDS = ("codebook", "guide", "license", "recipe_csv")
 
 
 # F1.1: a manifest is only reusable when it parses, matches the current
@@ -5564,6 +5570,8 @@ class CodebookInputs:
     license: str
     vote_links: str
     citation: str
+    guide_de: str
+    guide_en: str
     sha256: dict[str, str]  # path below REPO_ROOT -> SHA-256 of the bytes read
 
 
@@ -6041,18 +6049,13 @@ def _latest_sitting(manifest: dict[str, Any]) -> str:
 def _license_line_text(text: str) -> str:
     line = " ".join(text.split())
     if not line:
-        return "keiner; es gelten die geschichteten Quellenbedingungen unten."
+        return "keiner; es gelten die geschichteten Bedingungen unter „Quellen, Bedingungen und Transformationen“."
     return line if line.endswith(".") else line + "."
 
 
-def _codebook_header(manifest: dict[str, Any]) -> list[str]:
+def _codebook_files(manifest: dict[str, Any]) -> list[str]:
+    """The last section: file format, every file with its hash, the inputs and the build."""
     lines = [
-        "# DATA — Datenwörterbuch dieses Exports", "",
-        f"Export: {_export_label(manifest)}; letzte gespeicherte Sitzung: {_latest_sitting(manifest)}. Erzeugungszeitpunkt: `generated_at` in `datenstand.json`.",
-        f"Build-Revision und Quellenrevision der beigefügten Methoden: `{_export_revision(manifest)}` ({REVISION_SUFFIX_NOTE}).",
-        f"Exportformat: {manifest['export_format']}; Store-Schema: {manifest['store_schema']}; Schlüsselversion: {manifest['key_version']}.",
-        f"Generation: `{manifest['generation']}`; Eingabehash: `{manifest['inputs_hash']}`; Quell-SHA-256: `{manifest['source_sha256']}`.", "",
-        f"Schema-SHA-256: `{manifest['schema_hash']}`. Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): {_license_line_text(manifest['license'])}", "",
         "## Dateien und Verwendung", "",
         f"Alle folgenden Dateien gehören zu dieser Generation. `datenstand.json` liegt {'eine Ebene darüber' if manifest['tag'] == 'local' else 'im Release neben ihnen'} und enthält auch den SHA-256 von `DATA.md`. Das Codebook enthält keinen eigenen Hash.",
         "SQLite ist maßgeblich: CSV bildet NULL und die leere Zeichenfolge beide als leeres Feld ab. UTF-8, Kopfzeile, Komma als Trennzeichen, minimale Anführungszeichen, LF als Zeilenende. Text einschließlich Zeilenumbrüchen und führender Formelzeichen bleibt unverändert; Tabellenkalkulationen als Text importieren: beim bloßen Öffnen per Doppelklick wertet eine Tabellenkalkulation Zellen, die mit `=`, `+`, `-` oder `@` beginnen, als Formel aus (etwa DIP-Titel, die mit „- “ beginnen), und die Dateien entschärfen solchen Quelltext nicht. Ein Zeichen, das sich nicht als UTF-8 kodieren lässt (ein einzelnes Surrogat aus der Quelle), steht in der CSV als „?“; die Datei verzeichnet dann im Manifest `replacements` > 0.", "",
@@ -6063,7 +6066,14 @@ def _codebook_header(manifest: dict[str, Any]) -> list[str]:
     lines += ["", "## Eingaben", "", "Die mit diesem Build gelesenen Dateien sind durch ihre Bytes identifiziert:", ""]
     for path, digest in manifest["codebook_inputs"].items():
         lines.append(f"- `{path}`: `{digest}`")
-    return lines
+    return lines + [
+        "", "## Build dieses Exports", "",
+        "Erzeugungszeitpunkt: `generated_at` in `datenstand.json`.",
+        f"Build-Revision und Quellenrevision der beigefügten Methoden: `{_export_revision(manifest)}` ({REVISION_SUFFIX_NOTE}).",
+        f"Exportformat: {manifest['export_format']}; Store-Schema: {manifest['store_schema']}; Schlüsselversion: {manifest['key_version']}.",
+        f"Generation: `{manifest['generation']}`; Eingabehash: `{manifest['inputs_hash']}`; Quell-SHA-256: `{manifest['source_sha256']}`; Schema-SHA-256: `{manifest['schema_hash']}`.",
+        f"Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): {_license_line_text(manifest['license'])}",
+    ]
 
 
 def _codebook_coverage(coverage: dict[str, Any]) -> list[str]:
@@ -6392,16 +6402,81 @@ def _methods_with_vote_link_review(methods: str, vote_links_text: str) -> str:
     return methods.replace(VOTE_LINK_REVIEW_MARKER, vote_link_review_paragraph(entries))
 
 
-def _render_codebook(manifest: dict[str, Any], dictionary: dict[str, Any], inputs: CodebookInputs) -> str:
-    lines = [
-        *_codebook_header(manifest),
+def _guide_values(manifest: dict[str, Any], language: str) -> dict[str, Any]:
+    """What the markers of a start guide stand for (docs/start-guide.*.md)."""
+    protocols, cut = manifest["protocols"], manifest["coverage"]["cut_protocols"]["by_wahlperiode"]
+    unindexed = any(row["unindexed"] for row in cut)
+
+    def after_the_cut(key: str, floor: bool) -> str | int:
+        count = sum(row[key] or 0 for row in cut)
+        return f"{'mindestens' if language == 'de' else 'at least'} {start_guide.number(count, language)}" if floor else count
+
+    sqlite_file = manifest["files"][0]
+    unpacked = format_size_de(sqlite_file["unpacked_bytes"])
+    # The citation holds German words only; in English the same facts read in English.
+    citation = export_citation(manifest) if language == "de" else (
+        f"{ATTRIBUTION_NAME}, {'local export' if manifest['tag'] == 'local' else 'release ' + manifest['tag']}, "
+        f"revision {manifest.get('commit') or 'unknown'}, generation {manifest['generation']}, last sitting stored {protocols['to'] or 'unknown'}")
+    return {
+        "tag": manifest["tag"], "sqlite": sqlite_file["name"], "unpacked_name": sqlite_file["name"].removesuffix(".gz"),
+        "unpacked": unpacked if language == "de" else unpacked.replace(",", "."), "citation": citation,
+        "sittings": protocols["count"], "from": protocols["from"] or "–", "to": protocols["to"] or "–",
+        "speeches": next(table["rows"] for table in manifest["tables"] if table["name"] == "speeches"),
+        "votes": manifest["votes"]["count"], "recipes": len(manifest["recipes"]),
+        "cut_sittings": sum(row["sittings"] for row in cut),
+        "cut_sittings_21": sum(row["sittings"] for row in cut if row["wp"] == "21"),
+        "cut_reden": after_the_cut("reden", unindexed or any(row["unplaced_reden"] for row in cut)),
+        "cut_written": after_the_cut("zu_protokoll", unindexed),
+    }
+
+
+def _render_guides(manifest: dict[str, Any], inputs: CodebookInputs, snapshot_path: Path) -> dict[str, str]:
+    """The start guides by file name, their queries run on the exported tables."""
+    guides = {}
+    conn = sqlite_open.open_readonly(snapshot_path)
+    try:
+        for name, field, language in GUIDE_FILES:
+            try:
+                guides[name] = start_guide.render(getattr(inputs, field), language, _guide_values(manifest, language), conn)
+            except RuntimeError as exc:
+                raise RuntimeError(f"export: {name} ({CODEBOOK_INPUT_FILES[field]}): {exc}") from exc
+    finally:
+        conn.close()
+    return guides
+
+
+def _heading_anchor(title: str) -> str:
+    """The anchor GitHub and most Markdown viewers give a heading."""
+    return re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
+
+
+def _codebook_opening(manifest: dict[str, Any], guide: str, body: str) -> str:
+    """What a reader meets first: which export this is, what DATA.md holds and
+    the German start guide. ``body`` is the rest, whose sections the list names."""
+    guide_title, _, guide_text = guide.partition("\n")
+    start = f"## {guide_title.lstrip('# ')}\n{_demote_headings(guide_text)}"
+    titles = re.findall(r"^## (.+)$", _without_fences(f"{start}\n{body}"), flags=re.MULTILINE)
+    return "\n".join([
+        "# DATA — Datenwörterbuch dieses Exports", "",
+        f"Export: {_export_label(manifest)}; letzte gespeicherte Sitzung: {_latest_sitting(manifest)}. "
+        "Dateiliste, Prüfsummen und Build stehen am Ende unter „Dateien und Verwendung“.", "",
+        *(f"- [{title}](#{_heading_anchor(title)})" for title in titles), "", start, ""])
+
+
+def _without_fences(text: str) -> str:
+    return re.sub(r"^```.*?^```$", "", text, flags=re.MULTILINE | re.DOTALL)
+
+
+def _render_codebook(manifest: dict[str, Any], dictionary: dict[str, Any], inputs: CodebookInputs, guide: str) -> str:
+    body = "\n".join([
         *_codebook_coverage(manifest["coverage"]),
-        *_codebook_tables(manifest["tables"], dictionary),
-        _demote_headings(_methods_with_vote_link_review(inputs.methods, inputs.vote_links)),
         *_codebook_recipes(manifest),
+        *_codebook_tables(manifest["tables"], dictionary),
+        _demote_headings(_methods_with_vote_link_review(inputs.methods, inputs.vote_links)), "",
         *_codebook_sources_and_citation(manifest, inputs.license, inputs.citation),
-    ]
-    return "\n".join(lines)
+        *_codebook_files(manifest),
+    ])
+    return _codebook_opening(manifest, guide, body) + body + "\n"
 
 
 # Build the distribution copy, the CSVs and datenstand.json from the build
@@ -6871,7 +6946,6 @@ def _run_export(
         cut_coverage = _cut_coverage(snapshot_conn)
     finally:
         snapshot_conn.close()
-    vacuum_path.unlink()
 
     coverage_labels = {"ready": "erfasst", "partial": "teilweise erfasst", "unavailable": "nicht erfasst"}
     manifest: dict[str, Any] = {
@@ -6949,8 +7023,14 @@ def _run_export(
     license_path.write_bytes(codebook.license.encode("utf-8"))
     files.append({"name": license_path.name, "kind": "license", "bytes": license_path.stat().st_size,
                   "sha256": _hash_file(license_path)})
+    guides = _render_guides(manifest, codebook, vacuum_path)
+    vacuum_path.unlink()
+    for name, text in guides.items():
+        guide_path = gen_dir / name
+        guide_path.write_text(text, encoding="utf-8")
+        files.append({"name": name, "kind": "guide", "bytes": guide_path.stat().st_size, "sha256": _hash_file(guide_path)})
     codebook_path = gen_dir / "DATA.md"
-    codebook_path.write_text(_render_codebook(manifest, dictionary, codebook), encoding="utf-8")
+    codebook_path.write_text(_render_codebook(manifest, dictionary, codebook, guides["README.de.md"]), encoding="utf-8")
     files.append({"name": codebook_path.name, "kind": "codebook", "bytes": codebook_path.stat().st_size,
                   "sha256": _hash_file(codebook_path)})
     return manifest
@@ -7057,7 +7137,12 @@ def render_daten_downloads(manifest: dict[str, Any], *, data_base_url: str | Non
     csv_files = [file for file in manifest["files"] if file["kind"] == "table_csv"]
     (codebook,) = [file for file in manifest["files"] if file["kind"] == "codebook"]
     (license_file,) = [file for file in manifest["files"] if file["kind"] == "license"]
+    guide_links = " &middot; ".join(
+        f'<a href="{pulse_html.esc(release_file_href(data_base_url, name))}">{label}</a>'
+        for (name, _, _), label in zip(GUIDE_FILES, ("Erste Schritte (deutsch)", "First steps (English)"))
+    )
     codebook_link = (
+        f'<p>{guide_links}</p>'
         f'<p><a href="{pulse_html.esc(release_file_href(data_base_url, codebook["name"]))}">Datenwörterbuch (DATA.md)</a>'
         f' &middot; <a href="{pulse_html.esc(release_file_href(data_base_url, license_file["name"]))}">Datenlizenz ({pulse_html.esc(license_file["name"])})</a></p>'
     )
@@ -11506,7 +11591,7 @@ def validate_manifest(
 def _manifest_inventory_problems(manifest: dict[str, Any], files: list[Any]) -> list[str]:
     problems: list[str] = []
     inventory: dict[str, dict[str, Any]] = {}
-    kinds: dict[str, list[str]] = {"sqlite": [], "table_csv": [], "recipe_csv": [], "codebook": [], "license": []}
+    kinds: dict[str, list[str]] = {"sqlite": [], "table_csv": [], "recipe_csv": [], "codebook": [], "guide": [], "license": []}
     for index, entry in enumerate(files):
         if not isinstance(entry, dict):
             continue
@@ -11532,6 +11617,8 @@ def _manifest_inventory_problems(manifest: dict[str, Any], files: list[Any]) -> 
         problems.append("files[0].unpacked_bytes must be a nonnegative integer")
     if kinds["codebook"] != ["DATA.md"]:
         problems.append("codebook needs exactly one typed DATA.md")
+    if sorted(kinds["guide"]) != sorted(name for name, _, _ in GUIDE_FILES):
+        problems.append("guide needs exactly " + " and ".join(name for name, _, _ in GUIDE_FILES))
     if kinds["license"] != [LICENSE_FILE_NAME]:
         problems.append(f"license needs exactly one typed {LICENSE_FILE_NAME}")
     recipe_refs, recipe_ids = set(), set()

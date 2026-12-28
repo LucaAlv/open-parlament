@@ -2,18 +2,6 @@
 
 Dieses in `DATA.md` eingebettete Dokument beschreibt den jeweiligen **konkreten Export**; es wird nicht als separate Datei ausgegeben. Der Export ist ein Snapshot, keine laufende Abfrage aktueller Bundestagsdaten. `DATA.md` nennt Release-Tag, Build-Revision, Exportformat, Schema-/Quellprüfsummen und Datenzeitpunkte; `local` bedeutet lokaler Export ohne Release-DOI. Die Schema- und Feldangaben werden aus dem Snapshot gelesen; die Bedeutungen stammen aus `scripts/data_dictionary.json`.
 
-## Drei Tabellen für den Einstieg
-
-Drei Tabellen enthalten Namen und Zusammenschluss schon selbst, die zu Reden und Stimmen auch den Tag. Ihre CSV-Dateien lassen sich in eine Tabellenkalkulation importieren (als Text, siehe „Dateien und Verwendung“):
-
-- `person_overview`: eine Zeile je Person mit der Zahl ihrer Reden, Beiträge, Stimmen und Abweichungen.
-- `speech_overview`: eine Zeile je Rede, ohne den Wortlaut. Er steht unter derselben Kennung in `speeches`.
-- `vote_member_overview`: eine Zeile je Person und namentlicher Abstimmung.
-
-`person_id` verbindet alle drei. `speeches.mp_id` und `vote_members.mp_id` lassen sich dagegen nicht miteinander verbinden: Reden und Stimmen einer Person stehen in `mps` unter verschiedenen Personenaufzeichnungen. Der Join bleibt leer und meldet keinen Fehler.
-
-Eine Rede in einer Sprechrolle, etwa als Bundesministerin, zählt für keinen Zusammenschluss. In `speech_overview` ist `zusammenschluss` dann leer, und `zugehoerigkeit` nennt den Zusammenschluss, dem die Person an diesem Tag als MdB angehörte. Bei einer Abstimmung mit `inverted` = 1 ist ein Ja eine Stimme gegen den Antrag, weil über die Empfehlung abgestimmt wurde, ihn abzulehnen.
-
 ## Begriffe und Zählgrenzen
 
 Die folgenden englischen Originaldefinitionen stammen aus `CONTEXT.md`; die deutsche Erläuterung daneben hält die festgelegte Zählregel für Leser dieses Codebooks fest.

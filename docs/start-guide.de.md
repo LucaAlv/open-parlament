@@ -1,0 +1,84 @@
+# Erste Schritte mit den Daten
+
+*English version: `README.en.md`.*
+
+Dieser Datensatz macht die Plenarprotokolle des Deutschen Bundestages auswertbar: {{speeches}} Reden aus {{sittings}} Sitzungen vom {{from}} bis zum {{to}} mit Person, Tagesordnungspunkt und Wortlaut, dazu {{votes}} namentliche Abstimmungen mit den Stimmen der einzelnen Mitglieder.
+
+## Öffnen
+
+- **Mit SQL:** `{{sqlite}}` entpacken (`gunzip -k {{sqlite}}`, unter Windows etwa mit 7-Zip; entpackt {{unpacked}}) und mit einem SQLite-Programm öffnen, zum Beispiel DB Browser for SQLite, Python (`sqlite3`) oder R (`DBI` mit `RSQLite`). Diese Datei enthält alles und ist maßgeblich.
+- **Ohne SQL:** Jede Tabelle liegt auch als `<Tabelle>-{{tag}}.csv.gz` bei. Entpacken und in eine Tabellenkalkulation als Text importieren, nicht per Doppelklick öffnen. Dafür eignen sich `speech_overview`, `vote_member_overview` und `person_overview`: Sie enthalten Namen und Fraktion schon. Lange Reden in `speeches` passen nicht in eine Zelle.
+- **Mit R:** `con <- DBI::dbConnect(RSQLite::SQLite(), "{{unpacked_name}}")`, dann `DBI::dbGetQuery(con, "SELECT …")`.
+
+## Welche Tabelle beantwortet welche Frage?
+
+| Frage | Tabelle |
+| --- | --- |
+| Wer sprach wann, für wen und zu welchem Tagesordnungspunkt? | `speech_overview`, eine Zeile je Rede |
+| Was wurde gesagt? | `speeches.text`; `speeches.id` ist `speech_overview.speech_id` |
+| Wie stimmte ein Mitglied, wie eine Fraktion? | `vote_member_overview`, eine Zeile je Person und namentlicher Abstimmung |
+| Wie ging eine Abstimmung aus? | `votes` |
+| Wie viele Reden und Stimmen hat eine Person? | `person_overview`, eine Zeile je Person |
+| Zu welcher Drucksache wurde debattiert? | `documents`, über `agenda_item_documents` mit dem Tagesordnungspunkt verbunden |
+| Um welches Politikfeld ging es? | `agenda_item_politikfelder`, je Tagesordnungspunkt |
+| Zwischenfragen, Fragestunde, zu Protokoll gegebene Reden | `contributions` |
+| Wie viele Sitze hatte eine Fraktion an einem Tag? | `party_seats` |
+
+Personen immer über `person_id` verbinden. Reden und Stimmen derselben Person tragen verschiedene `mp_id`; ein Join darüber bleibt leer und meldet keinen Fehler. `zusammenschluss` heißt die Fraktion oder Gruppe. Was jede Spalte bedeutet, steht in `DATA.md`.
+
+## Drei Abfragen
+
+**1. In wie vielen Reden der 21. Wahlperiode fällt ein Wort, je Fraktion?** `replace` entfernt unsichtbare Trennstriche, die mitten im Wort stehen können. `LIKE` unterscheidet bei Umlauten Groß- und Kleinschreibung: `%öl%` findet „Öl“ nicht.
+
+```sql
+SELECT COALESCE(o.zusammenschluss, o.sprechrolle) AS gruppe, COUNT(*) AS reden
+FROM speeches s
+JOIN speech_overview o ON o.speech_id = s.id
+WHERE o.wahlperiode = 21 AND replace(s.text, char(173), '') LIKE '%Wärmepumpe%'
+GROUP BY gruppe
+ORDER BY reden DESC, gruppe;
+```
+
+{{result}}
+
+**2. Wer sprach zu einem Gesetzentwurf?** Hier zur Drucksache 20/6875, der Änderung des Gebäudeenergiegesetzes, gezählt je Debatte. Für die Namen die erste Zeile durch `SELECT DISTINCT o.date, o.name, o.zusammenschluss` ersetzen und das `GROUP BY` weglassen.
+
+```sql
+SELECT o.date, o.document_number AS sitzung, o.top_id, COUNT(DISTINCT o.speech_id) AS reden
+FROM documents d
+JOIN agenda_item_documents ad ON ad.document_id = d.id
+JOIN speech_overview o ON o.agenda_item_id = ad.agenda_item_id
+WHERE d.herausgeber = 'BT' AND d.document_number = '20/6875'
+GROUP BY o.agenda_item_id
+ORDER BY o.date, o.document_number;
+```
+
+{{result}}
+
+**3. Wie stimmten die Fraktionen ab?** Hier über die Widerspruchsregelung bei der Organspende am 9. Dezember 2026, dritte Lesung. Die `id` einer Abstimmung findet man in `votes` über `date` und `title`.
+
+```sql
+SELECT zusammenschluss, SUM(vote = 'yes') AS ja, SUM(vote = 'no') AS nein,
+       SUM(vote = 'abstain') AS enthaltung, SUM(vote = 'absent') AS nicht_abgegeben
+FROM vote_member_overview
+WHERE vote_id = '1050'
+GROUP BY zusammenschluss
+ORDER BY COUNT(*) DESC, zusammenschluss;
+```
+
+{{result}}
+
+{{recipes}} weitere Abfragen mit ihren Ergebnissen stehen in `DATA.md` unter „Veröffentlichte SQL-Rezepte“.
+
+## Was man daraus nicht schließen darf
+
+- **Namentliche Abstimmungen sind nicht alle Abstimmungen.** Über das meiste stimmt der Bundestag per Handzeichen oder durch Aufstehen ab, und wie die Fraktionen dabei stimmten, steht nicht im Datensatz. Wer hier oft gleich stimmt, tut es nicht zwingend auch sonst.
+- **Ein Ja ist nicht immer ein Ja zum Antrag.** Bei `inverted` = 1 wurde über die Empfehlung abgestimmt, den Antrag abzulehnen: Dann ist Ja eine Stimme gegen den Antrag. Ein leeres Feld heißt nur, dass das nicht festgestellt ist.
+- **Manche Sitzungen brechen ab.** Bei {{cut_sittings}} Sitzungen endet die Protokolldatei vor dem Ende der Sitzung, {{cut_sittings_21}} davon in der 21. Wahlperiode. DIP, das Informationssystem des Bundestages, nennt dort {{cut_reden}} Reden und {{cut_written}} zu Protokoll gegebene Reden, die hier fehlen. Betroffen sind die Sitzungen mit `protocols.xml_cut` = 1.
+- **Reden der Regierung zählen für keine Fraktion.** Wer als Ministerin oder Staatssekretär spricht, hat eine `sprechrolle` und kein `zusammenschluss`; die eigene Fraktion steht in `zugehoerigkeit`, wenn die Person ein Mandat hat.
+- **Das Politikfeld gehört zum Tagesordnungspunkt.** Es sagt, wozu gesprochen wurde, nicht was.
+- **Eine leere Antwort heißt nicht null.** Was der Datensatz nicht enthält, nennt `DATA.md` unter „Gespeicherte Abdeckung je Wahlperiode“ und „Abdeckung und bekannte Grenzen“.
+
+## Zitieren
+
+{{citation}}. Welche Bedingungen für welche Quelle gelten, steht in `LICENSE-DATA.md`.

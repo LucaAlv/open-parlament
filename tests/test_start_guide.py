@@ -1,0 +1,154 @@
+"""The start guides README.de.md and README.en.md of an export (scripts/start_guide.py)."""
+from __future__ import annotations
+
+import dataclasses
+import re
+import shutil
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import _support  # noqa: F401
+import _daten_fixture
+import build_site as b
+import persist_store as pulse_store
+import release_changes
+import start_guide
+import update_store
+
+
+def sql_blocks(text: str) -> list[str]:
+    return re.findall(r"^```sql\n(.*?)\n```$", text, flags=re.MULTILINE | re.DOTALL)
+
+
+class RenderTests(unittest.TestCase):
+    VALUES = {"tag": "2027.1", "speeches": 61786}
+
+    def setUp(self) -> None:
+        self.conn = sqlite3.connect(":memory:")
+        self.addCleanup(self.conn.close)
+        self.conn.execute("CREATE TABLE t (name TEXT, n INTEGER)")
+        self.conn.executemany("INSERT INTO t VALUES (?, ?)", [("a|b", 1234), (None, 2)])
+
+    def render(self, text: str, language: str = "de") -> str:
+        return start_guide.render(text, language, self.VALUES, self.conn)
+
+    # Value: protects=a guide states the export's own figures in the notation of its language;
+    #   fails_when=a figure is typed in, or printed with the other language's separator; seam=none
+    def test_figures_follow_the_language(self) -> None:
+        self.assertEqual("61.786 Reden, 2027.1\n", self.render("{{speeches}} Reden, {{tag}}\n"))
+        self.assertEqual("61,786 speeches\n", self.render("{{speeches}} speeches\n", "en"))
+
+    # Value: protects=the table under a query is what that query returns on the exported data;
+    #   fails_when=results are typed, a pipe breaks the row, or an empty field reads "None"; seam=none
+    def test_a_result_is_the_answer_of_the_query_above_it(self) -> None:
+        text = self.render("```sql\nSELECT name, n FROM t ORDER BY n DESC;\n```\n\n{{result}}\n")
+        self.assertIn("| name | n |\n| --- | ---: |\n| a\\|b | 1234 |\n|  | 2 |\n", text)
+        self.assertIn("SELECT name, n FROM t ORDER BY n DESC;", text)
+
+    def test_a_query_without_rows_says_so(self) -> None:
+        text = "```sql\nSELECT name FROM t WHERE n = 0;\n```\n\n{{result}}\n"
+        self.assertIn("*Keine Zeile in diesem Export.*", self.render(text))
+        self.assertIn("*No row in this export.*", self.render(text, "en"))
+
+    # Value: protects=a guide with a broken marker or query stops the export instead of reaching a reader;
+    #   fails_when=an unknown marker, a result without a query, a query without its result or an SQL error passes; seam=none
+    def test_a_broken_guide_is_refused(self) -> None:
+        for text, message in (
+            ("{{spechees}}", "spechees"),
+            ("{{ speeches }}", "marker"),
+            ("{{result}}", "query"),
+            ("```sql\nSELECT 1;\n```\n\nNothing here.\n", "query"),
+            ("```sql\nSELECT nope FROM t;\n```\n\n{{result}}\n", "nope"),
+        ):
+            with self.subTest(text=text), self.assertRaisesRegex(RuntimeError, message):
+                self.render(text)
+
+
+class ExportedGuideTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.db_path = self.tmp / "pulse.sqlite"
+        _daten_fixture.seed_store(self.db_path)
+        conn = pulse_store.connect(self.db_path)
+        try:
+            _, self.lookup = b.collect_abgeordnete(conn)
+        finally:
+            conn.close()
+
+    def export(self) -> tuple[dict, Path]:
+        manifest = b.export_distribution_data(
+            self.db_path, self.tmp / "exports", mp_lookup=self.lookup, readiness={}, license_text="", commit="abc123")
+        return manifest, self.tmp / "exports" / manifest["generation"]
+
+    # Value: protects=every download holds both guides, listed and hashed like its other files;
+    #   fails_when=a guide is missing, untyped or carries an unfilled marker; seam=none
+    def test_every_export_holds_both_guides(self) -> None:
+        manifest, folder = self.export()
+        listed = {file["name"]: file for file in manifest["files"] if file["kind"] == "guide"}
+        self.assertEqual({"README.de.md", "README.en.md"}, set(listed))
+        for name, file in listed.items():
+            text = (folder / name).read_text(encoding="utf-8")
+            self.assertEqual(file["sha256"], b._hash_file(folder / name))
+            self.assertNotIn("{{", text)
+            self.assertIn(f"{manifest['protocols']['count']} S" if name == "README.de.md" else f"{manifest['protocols']['count']} s", text)
+        broken = {**manifest, "files": [file for file in manifest["files"] if file["name"] != "README.en.md"]}
+        with self.assertRaisesRegex(RuntimeError, "guide"):
+            b.validate_manifest(broken, "x")
+
+    # Value: protects=DATA.md opens with what a reader needs first and still holds every checksum;
+    #   fails_when=hashes come before the guide, or the contents list names a section that is not there; seam=none
+    def test_data_md_opens_with_the_guide_and_ends_with_the_checksums(self) -> None:
+        manifest, folder = self.export()
+        codebook = (folder / "DATA.md").read_text(encoding="utf-8")
+        opening = codebook[:codebook.index("## Gespeicherte Abdeckung je Wahlperiode")]
+        self.assertIn("Welche Tabelle beantwortet welche Frage?", opening)
+        self.assertIn("Was man daraus nicht schließen darf", opening)
+        self.assertNotRegex(opening, r"[0-9a-f]{64}")
+        self.assertLess(codebook.index("## Diesen Export zitieren"), codebook.index("## Dateien und Verwendung"))
+        for file in manifest["files"]:
+            if file["name"] != "DATA.md":
+                self.assertIn(file["sha256"], codebook)
+        contents = re.findall(r"^- \[(.+?)\]\(#(.+?)\)", codebook, flags=re.MULTILINE)
+        headings = re.findall(r"^## (.+)$", codebook, flags=re.MULTILINE)
+        self.assertEqual([title for title, _ in contents], headings)
+
+    # Value: protects=a changed guide runs a held update again, like every other text of DATA.md;
+    #   fails_when=a codebook input is added and update_store.CHECKED_INPUTS is not; seam=none
+    def test_an_update_checks_every_text_of_the_codebook(self) -> None:
+        for path in b.CODEBOOK_INPUT_FILES.values():
+            with self.subTest(path=path):
+                self.assertTrue(any(path == checked or path.startswith(f"{checked}/") for checked in update_store.CHECKED_INPUTS))
+
+    # Value: protects=a reader finds the guides from the release text and from the Daten page;
+    #   fails_when=either names only DATA.md; seam=none
+    def test_the_release_text_and_the_daten_page_name_the_guides(self) -> None:
+        manifest, _ = self.export()
+        release = "\n".join(release_changes.file_guide(manifest["files"], "Zitat"))
+        page = b.render_daten_downloads(manifest, data_base_url="https://dl.example.org/x/")
+        for name in ("README.de.md", "README.en.md"):
+            self.assertIn(f"`{name}`", release)
+            self.assertIn(f'href="https://dl.example.org/x/{name}"', page)
+
+    # Value: protects=both languages publish the same three queries;
+    #   fails_when=one guide's SQL is corrected and the other's is not; seam=none
+    def test_both_guides_hold_the_same_queries(self) -> None:
+        german, english = (sql_blocks((b.REPO_ROOT / b.CODEBOOK_INPUT_FILES[field]).read_text(encoding="utf-8"))
+                           for field in ("guide_de", "guide_en"))
+        self.assertEqual(3, len(german))
+        self.assertEqual(german, english)
+
+    # Value: protects=a guide whose query fails on the exported tables stops the export and leaves the last one in place;
+    #   fails_when=a renamed column ships a guide with a broken query; seam=none
+    def test_a_guide_that_does_not_run_stops_the_export(self) -> None:
+        inputs = b._read_codebook_inputs()
+        broken = dataclasses.replace(inputs, guide_en="```sql\nSELECT gone FROM speeches;\n```\n\n{{result}}\n")
+        with mock.patch.object(b, "_read_codebook_inputs", return_value=broken), self.assertRaisesRegex(RuntimeError, "README.en.md.*gone"):
+            self.export()
+
+
+if __name__ == "__main__":
+    unittest.main()

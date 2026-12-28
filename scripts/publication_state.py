@@ -405,7 +405,7 @@ def _missing_assets(root: Path, relative: str, line: str) -> list[str]:
 
 def validate_public_output(root: Path) -> list[str]:
     """Return presentation-surface findings for a completed ordinary build: the
-    HTML (and the ``assets/`` files its pages link), the stylesheets and scripts, the presentation JSON files and week-radar feeds, and the export's DATA.md and datenstand.json."""
+    HTML (and the ``assets/`` files its pages link), the stylesheets and scripts, the presentation JSON files and week-radar feeds, and the export's DATA.md, start guides and datenstand.json."""
     findings: list[str] = []
     for path in sorted(root.rglob("*")):
         if not path.is_file():
@@ -421,7 +421,7 @@ def validate_public_output(root: Path) -> list[str]:
         # The export's authored codebook and manifest are public text too; the
         # CSV and SQLite files are data, not authored prose.
         is_export_document = relative == "data/exports/datenstand.json" or (
-            relative.startswith("data/exports/") and path.name == "DATA.md"
+            relative.startswith("data/exports/") and path.name in ("DATA.md", "README.de.md", "README.en.md")
         )
         if path.suffix.lower() not in {".html", ".css", ".js"} and not is_presentation_json and not is_export_document:
             continue
