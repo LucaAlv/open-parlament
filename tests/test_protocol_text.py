@@ -142,6 +142,11 @@ class ReadProtocolTests(unittest.TestCase):
             ("das Gem einde¬ verkehrsfinanzierungsgesetz", "das Gemeindeverkehrsfinanzierungsgesetz"),  # 18/228
             ("nur der Adres ¬sat ist falsch", "nur der Adressat ist falsch"),
             ("des Verkehrs ¬infrastrukturfinanzierungsgesetzes", "des Verkehrsinfrastrukturfinanzierungsgesetzes"),
+            # Divided after a hyphen of its own.
+            ("Frau Schielke-¬ Ziesing hat es", "Frau Schielke-Ziesing hat es"),  # 19/80
+            ("Dr. Marie-Agnes Strack-¬ Zimmermann [FDP]", "Dr. Marie-Agnes Strack-Zimmermann [FDP]"),  # 19/83, PDF
+            ("noch einmal Norbert Walter- ¬Borjans", "noch einmal Norbert Walter-Borjans"),  # 18/156
+            ("Nazanin Zaghari- ¬ Ratcliffe", "Nazanin Zaghari-Ratcliffe"),  # 18/189
         ):
             with self.subTest(source):
                 self.assertEqual(self._text(source), printed)
@@ -159,6 +164,7 @@ class ReadProtocolTests(unittest.TestCase):
         for source, printed in (
             ("innerhalb der NATO¬Kräfte", "innerhalb der NATO-Kräfte"),
             ("Annegret Kramp¬Karrenbauer", "Annegret Kramp-Karrenbauer"),
+            ("am NATO¬geführten Einsatz", "am NATO-geführten Einsatz"),  # 19/4, PDF
             ("der EU-Mobilitäts¬Richtlinie", "der EU-Mobilitäts-Richtlinie"),
             ("Schnittstellen zum Steuer¬ und Sozialrecht", "Schnittstellen zum Steuer- und Sozialrecht"),
             ("Ausschuss für Außenhandels¬‑ und Wirtschaftsfragen", "Ausschuss für Außenhandels‑ und Wirtschaftsfragen"),
@@ -169,7 +175,7 @@ class ReadProtocolTests(unittest.TestCase):
     def test_a_name_written_as_one_word_gets_no_hyphen(self):
         for source in ("von Power¬Point-Präsentationen", "mit Prog¬Ress II", "im ARD-Deutschland¬Trend",
                        "Deutsches GeoForschungs¬Zentrum", "Lux¬Leaks", "Street¬Scooter GmbH",
-                       "www.ohchr.org/en/News¬Events/Pages"):
+                       "des 26. BAföG¬ÄndG", "www.ohchr.org/en/News¬Events/Pages"):
             with self.subTest(source):
                 self.assertEqual(self._text(source), source.replace("¬", ""))
 
@@ -182,6 +188,26 @@ class ReadProtocolTests(unittest.TestCase):
             ("sicherzustellen,dass", "sicherzustellen, dass"),
             ("unterfüttern;denn", "unterfüttern; denn"),
             ("– so ist es –,dass", "– so ist es –, dass"),
+            # After an abbreviation, a number, a bracket or a hyphen.
+            ("schon erwähnten Morbi-RSA.Mit diesem", "schon erwähnten Morbi-RSA. Mit diesem"),  # 18/34
+            ("Defence and Space GmbH.Diese GmbH", "Defence and Space GmbH. Diese GmbH"),  # 18/73
+            ("bei der CDU/CSU, der FDP,der LINKEN", "bei der CDU/CSU, der FDP, der LINKEN"),
+            ("der Fraktion DIE LINKE:Die Verhandlungen", "der Fraktion DIE LINKE: Die Verhandlungen"),  # 18/36, PDF
+            ("(Ulli Nissen [SPD]:Starbucks!)", "(Ulli Nissen [SPD]: Starbucks!)"),
+            ("mit Nein haben gestimmt 70,Enthaltungen 51", "mit Nein haben gestimmt 70, Enthaltungen 51"),  # 18/36, PDF
+            ("Rente mit 60,also auch", "Rente mit 60, also auch"),
+            ("Drucksache 18/3183.Es gilt", "Drucksache 18/3183. Es gilt"),  # 18/66
+            ("2.Mit der Wiederaufblähung", "2. Mit der Wiederaufblähung"),  # 18/89, PDF
+            ("auch im Kunst-,Kultur- und", "auch im Kunst-, Kultur- und"),
+            # Before a quotation mark, a dash or a word all in capitals.
+            ("Antrag nur fordern,„die Ausstattung", "Antrag nur fordern, „die Ausstattung"),
+            ("„Profiling“,„ganzheitliche", "„Profiling“, „ganzheitliche"),
+            ("müsst ihr doch gar nicht.– Jetzt", "müsst ihr doch gar nicht. – Jetzt"),
+            ("Tierdichte stimmt?– Und das", "Tierdichte stimmt? – Und das"),
+            ("in der Mandatsbegründung steht:UNMISS ist", "in der Mandatsbegründung steht: UNMISS ist"),
+            ("Und das läuft so:erste Lesung", "Und das läuft so: erste Lesung"),
+            ("den Ausbau des ÖPNV:mindestens stündliche", "den Ausbau des ÖPNV: mindestens stündliche"),
+            ("„Bail-in“ –.Das läppische", "„Bail-in“ –. Das läppische"),
         ):
             with self.subTest(source):
                 self.assertEqual(self._text(source), printed)
@@ -190,7 +216,14 @@ class ReadProtocolTests(unittest.TestCase):
     def test_names_and_addresses_keep_their_dots(self):
         for source in ("Stadt.Land.Digital", "die Band Frei.Wild", "Belltower.News", "zum,Supergrundrecht’“", "„Covid.Ex“", "der Verein „Deutscher.Soldat.“",
                        "Kontext:Wochenzeitung", "die Bürger:innen", "www.Make-it.de", "e.V.", "g.U.", "Art.5", "2,5",
-                       "www.faz.net/aktuell/waermedaemmung,waermedaemmung100.html", "name@Bund.De", "z.B."):
+                       "www.faz.net/aktuell/waermedaemmung,waermedaemmung100.html",
+                       # The rest of an address the file divides with spaces (18/65, 19/91).
+                       "Meistver bauter-Daemmstoff-ist-brandgefaehrlich,waermedaemmung 224.html",
+                       "Drohnen-Opfer-nicht-mehr-nennen;art1459,561396",
+                       "re:publica", "„pro:connect“", "UR:BAN", "MARE:N", "NRW.BANK", "Straßen.NRW", "Weltnetz.TV", "DTEC.Bw",
+                       "von A.Öcalan", "K.I.T.T.“", "LL.M.", "2 L 364/18.A", "Mue 15.2.Be 15/2", "1.a) Der", "D,L-Methadon", "0,x Prozent",
+                       "H-1,STAREX,GRAND", "01.–15.06.2018", "Hannover Hbf.–Braunschweig", "Furth i. W.–Prag", "Schachtar“(rpl.kiev.ua",
+                       "Überweisungsvorschlag:Ausschuss", "name@Bund.De", "z.B."):
             with self.subTest(source):
                 self.assertEqual(self._text(source), source)
 

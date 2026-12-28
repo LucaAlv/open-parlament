@@ -1,6 +1,6 @@
 """How the parser reads text out of the Plenarprotokoll XML: the soft hyphens and
-lost spaces of the files (``read_protocol``), the one whitespace rule, the paragraph join, the walk that collects ``<p>`` texts into printed
-paragraphs, the ``klasse`` values those readers compare, and the reader that
+lost spaces of the files (``read_protocol``), the one whitespace rule, the
+paragraph join, the walk that collects ``<p>`` texts into printed paragraphs, the ``klasse`` values those readers compare, and the reader that
 skips page anchors.
 
 A change here that changes the shape of a stored text must bump
@@ -54,10 +54,14 @@ _SMALL = "[a-zäöüß]"
 #: In order; each takes the soft hyphens it reads, the last one takes the rest.
 _SOFT_HYPHEN_RULES = (
     (_ONE_WORD_BREAK, ""),
+    (re.compile(f"(?<=BAföG){SOFT_HYPHEN}(?=ÄndG)"), ""),  # 19/108, one word in the other files
+    # A name or compound divided after the hyphen it has: "Strack-| Zimmermann", "Walter- |Borjans".
+    (re.compile(rf"(?<=\w[-‑])(?:{SOFT_HYPHEN}+\s+|\s+{SOFT_HYPHEN}+\s*)(?=\w)"), ""),
     (re.compile(f"(?<=Gem) einde{SOFT_HYPHEN} (?=verkehrs)"), "einde"),  # 18/228, divided twice
     # The hyphen of a compound, set as a soft one: "NATO|Kräfte", "Steuer| und Sozialrecht".
     (re.compile(f"(?<={_LETTER}){SOFT_HYPHEN}(?=[A-ZÄÖÜ])"), "-"),
     (re.compile(f"(?<={_LETTER}){SOFT_HYPHEN}(?= und )"), "-"),
+    (re.compile(f"(?<=NATO){SOFT_HYPHEN}(?=geführt)"), "-"),  # 19/4, so printed
     # A word the file divides with a space: "Be| schäftigte", "Grenz | übergängen", and
     # three with the space before the mark. "Mantra| der" is the one pair of two words.
     (re.compile(f"(?<={_SMALL})(?<!Mantra) ?{SOFT_HYPHEN} (?={_SMALL})"), ""),
@@ -65,22 +69,33 @@ _SOFT_HYPHEN_RULES = (
     (re.compile(SOFT_HYPHEN), ""),
 )
 
-#: The Wahlperioden whose files lost spaces after a mark (18/1 to 18/117, few later).
-#: Read place by place 2026-12-28. In WP 20 and 21 nearly every such place is a name
-#: ("Table.Media", "Smarte.Land.Regionen"), so their files are read as they stand.
+#: The Wahlperioden whose files lost spaces after a mark (most in 18/1 to 18/117).
+#: Read place by place 2026-12-28. The files of WP 20 and 21 are read as they stand:
+#: many such places there are names ("Table.Media", "Smarte.Land.Regionen"), and nobody
+#: has read them one by one (TODOS "Lost spaces in WP 20 and 21").
 _LOST_SPACES = frozenset({"18", "19"})
 #: What the rule below would divide in WP 18 and 19 and must not: names, abbreviations,
-#: a comma set as an opening quote ("zum,Supergrundrecht’"), and the label of a TOP's referrals, which the print sets on a line of its own.
-_NO_LOST_SPACE = ("Belltower.News", "Beta.Bund", "Content.Outlook", "Covid.Ex", "Deutscher.Soldat", "Ext.Orga",
-                  "Fam.Asyl", "Frei.Wild", "Kontext:Wochenzeitung", "Land.Digital", "PharmNet.Bund", "Pro!Afrika",
-                  "VorOrt.Vernetzt.Verbunden", "Wein.Schöner.Land", "zum,Supergrundrecht", "Überweisungsvorschlag:")
-#: Whitespace-free runs that are an address and no wording.
-_ADDRESS = re.compile(r"www\.|https?:|[/@_=\\]|\.(?:html?|pdf|de|com|org|net|eu)\b", re.IGNORECASE)
+#: a comma set as an opening quote ("zum,Supergrundrecht’"), the label of a TOP's
+#: referrals, which the print sets on a line of its own, and the rest of two addresses
+#: the file divides with spaces.
+_NO_LOST_SPACE = ("Belltower.News", "Beta.Bund", "Content.Outlook", "Covid.Ex", "DTEC.Bw", "Deutscher.Soldat",
+                  "Ext.Orga", "Fam.Asyl", "Frei.Wild", "Kontext:Wochenzeitung", "Land.Digital", "PharmNet.Bund",
+                  "Pro!Afrika", "VorOrt.Vernetzt.Verbunden", "Wein.Schöner.Land", "zum,Supergrundrecht",
+                  "Überweisungsvorschlag:", "brandgefaehrlich,waermedaemmung", "nennen;art1459")
+#: Whitespace-free runs that are an address and no wording. The number of a Drucksache
+#: ("18/3183") is none.
+_ADDRESS = re.compile(r"www\.|https?:|(?<!\d)/|/(?!\d)|[@_=\\]|\.(?:html?|pdf|de|com|org|net|eu)\b", re.IGNORECASE)
+_WORD_END = rf"(?:(?<=[^\W_]{{2}})|(?<=[^\W_]{{2}}-)|(?<=[)\]]))"
 _LOST_SPACE = re.compile(
-    f"(?<={_SMALL}{_SMALL})([.!?:][“«)]?)(?=[A-ZÄÖÜ]{_SMALL})"  # "ist.Dort", "beenden“.Ich"
+    f"{_WORD_END}([.!?:;,][“«)]?)(?=[A-ZÄÖÜ]{_SMALL})"  # "ist.Dort", "beenden“.Ich", "GmbH.Diese", "[SPD]:Man"
     f"|(?<={_SMALL}{_SMALL})([“«)][.!?:])(?=[A-ZÄÖÜ]{_SMALL})"
-    f"|(?<={_SMALL}{_SMALL})([,;])(?={_LETTER}{_SMALL})"  # "sicherzustellen,dass"
-    f"|(?<=–)([,;:])(?={_LETTER}|„)")  # "–,dass"
+    rf"|(?<![^\s(„])(\d\.)(?=[A-ZÄÖÜ]{_SMALL})"  # "1.Der Bundesrat"
+    f"|{_WORD_END}([,;])(?={_LETTER}{_SMALL})"  # "sicherzustellen,dass", "FDP,der"
+    f"|(?<={_SMALL}{_SMALL}):(?=[A-ZÄÖÜ]{{3}})"  # "steht:UNMISS"
+    f"|(?<={_LETTER}{_LETTER}):(?!innen|publica|connect)(?={_SMALL}{{5}})"  # "läuft so:erste"
+    f"|(?<={_LETTER}{_LETTER})[,:](?=„{_LETTER})|(?<={_SMALL}“),(?=„{_LETTER})"  # "fordern,„die"
+    rf"|(?<={_SMALL}{_SMALL})[.?!](?=–(?:\s|$))"  # "nicht.– Jetzt"
+    f"|(?<=–)([,;:.])(?={_LETTER}|„)")  # "–,dass"
 
 
 def _with_lost_spaces(run: str) -> str:
@@ -92,8 +107,8 @@ def _with_lost_spaces(run: str) -> str:
 def read_protocol(xml_text: str | bytes) -> ET.Element:
     """The root of a Plenarprotokoll XML, its text as the protocol prints it: soft
     hyphens read (``_SOFT_HYPHEN_RULES``) and, in WP 18 and 19, the spaces the file
-    lost after a mark put back. Every reader of wording starts here, so a word is the
-    same in a Rede, a Zwischenruf and a heading. Attributes and the file stay as they
+    lost after a mark put back. The parser, the count of Zwischenrufe and the store
+    gate start here, so a word is the same in a Rede, a Zwischenruf and a heading. Attributes and the file stay as they
     are, so its checksum does."""
     root = ET.fromstring(xml_text)
     lost_spaces = root.get("wahlperiode") in _LOST_SPACES
