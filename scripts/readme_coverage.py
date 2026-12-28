@@ -7,9 +7,11 @@
 The block stands between two HTML comments. The first holds the facts as JSON
 and the text after it is ``render`` of them, so a test can hold the text to its
 facts without a store, and ``--check`` can hold the facts to the export that is
-about to be released (docs/release-day.md). The facts come from the export's
+about to be released (docs/release-policy.md). The facts come from the export's
 ``datenstand.json`` and from the list of sittings DIP gave the last online build
-(``plenarprotokoll-catalog.json`` beside the exports directory).
+(``plenarprotokoll-catalog.json`` beside the exports directory). An export that
+lacks a listed sitting is refused, as ``--publish`` refuses it: the block would
+count the sitting as missing and not name it.
 
 Exit codes: 0 the block fits (``--check``) or was written, 1 it does not fit,
 2 an input is unusable.
@@ -163,8 +165,15 @@ def measured(exports_dir: Path) -> dict[str, Any]:
 
     try:
         manifest = publish_release._read_json(exports_dir / "datenstand.json", "manifest")
-        catalog = publish_release.saved_catalog(exports_dir.parent / fact_engine.CATALOG_FILENAME)
-        return measure(manifest, publish_release.v1_sittings(catalog["protocols"]), str(catalog["fetched_at"]))
+        catalog_path = exports_dir.parent / fact_engine.CATALOG_FILENAME
+        catalog = publish_release.saved_catalog(catalog_path)
+        listed = publish_release.v1_sittings(catalog["protocols"])
+        unreleased = publish_release.unreleased_sittings_problem(
+            manifest, exports_dir / manifest["generation"], listed,
+            source=f"the catalog {catalog_path}", advice="; refresh it with an online build")
+        if unreleased:
+            raise InputError(unreleased)
+        return measure(manifest, listed, str(catalog["fetched_at"]))
     except publish_release.ReleaseError as exc:
         raise InputError(str(exc)) from exc
     except (KeyError, TypeError, ValueError, AttributeError) as exc:

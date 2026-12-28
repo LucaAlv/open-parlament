@@ -28,7 +28,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
    - Not holding up the release: has the Bundestag answered the e-mail of 2026-11-21 ("Settle the roll-call source for redistribution")? Nothing is on record.
 4. **The day of the release:**
    - "Coverage gate before the first data release": the gate and the CPP-BT comparison on the final store.
-   - Write the figures of "Covered range (v1)" in README.md from the store that is released: `scripts/readme_coverage.py --write`, before the gate, because a commit after the gate asks for a new run. A test holds the text to the facts in its marker; `--check` holds the facts to an export.
+   - Write the figures of "Covered range (v1)" in README.md from the refreshed reference store: `python3 scripts/readme_coverage.py --exports-dir .context/site/data/exports --write`, and commit it before the gate, because a commit after the gate asks for a new run. After the gate, run it with `--check` on the release's own export (`.context/release-<version>/data/exports`). A test holds the text to the facts in its marker; only `--check` holds the facts to an export.
    - "Write the release script": the first `--publish`. By condition 1 of the amendment it is a main release without a DOI.
    - "Main and stable releases": the first review record and the swap of the `CLAUDE.md` section.
    - "Public repository: follow-ups": the `data-quality` issues, the roadmap milestones and a few contributor issues.
@@ -609,6 +609,22 @@ The parser rounds that shrink the withheld list have an entry of their own ("WP 
 **Effort:** S
 **Priority:** P1 (1 and 2), P3 (3)
 **Depends on:** The other data work of stage 1, since every rebuild owes 1 and 2 again
+
+### The covered range written into README.md: what the landing review of 2026-12-28 leaves open
+
+`scripts/readme_coverage.py` writes the block "Covered range (v1)". No current export reaches any of these; items 1 and 2 can come with a new store, so read the block after each `--write`.
+
+1. **Kinds of withheld units the text does not know.** `render` says every withheld unit is one the parser cannot read or a review found wrong, and that those that are no Rede would be Beiträge or the rest of another Rede. A unit with reason `erased` (ADR 0007), or with `would_be` `zu_protokoll`, `procedural` or `unreviewed`, would be described falsely, and an erased Beitrag (`withheld_beitraege`) is not mentioned. On the export of 2026-12-28 there is none: 68 `speech`, 29 `beitrag`, 2 `own_words`; reasons 76 `refused_nested_contribution`, 23 `reviewed`. Fix: count both fields of `withheld_reden` as facts and name the kinds that occur, as `_codebook_withheld` does.
+2. **A stored sitting whose XML link DIP drops** stays in the export but leaves the count of sittings with XML, so the text could say "240 of 239". Fix: count the stored sittings among the listed ones and name the others.
+3. **A second start marker above the block** makes `--write` replace everything from it to the end marker. Fix: `read_block` counts start and end markers, one each.
+4. **Some damaged inputs end in a traceback or in the text** instead of exit 2: a marker that holds `null`, `[]` or a number; `sittings` null in the manifest; a `fetched_at` that is no timestamp (it is written as it stands); a catalog and an export with no sitting.
+5. **The message for a missing catalog** comes from `publish_release.saved_catalog` and names `--catalog`, an option this script does not have.
+6. **Wording:** one withheld unit reads "1 single units, in 1 Sitzungen", and with nothing missing the paragraph still ends in "What is missing:".
+7. **Tests:** no test covers two blocks, `--check` on a README whose facts fit but whose text was edited, or the numeric order of several sittings in `without_xml` and `excluded`. `--write` uses `write_text`, not `write_text_atomic`.
+
+**Effort:** S
+**Priority:** P3 (1 and 2), P4 (the rest)
+**Depends on:** None
 
 ### Withheld-Reden PRs A and B: deferred review findings (2026-11-15)
 

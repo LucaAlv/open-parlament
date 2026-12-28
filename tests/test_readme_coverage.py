@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import gzip
 import io
 import json
 import tempfile
@@ -27,12 +28,13 @@ FACTS = {
 def manifest() -> dict:
     """The parts of datenstand.json the block is written from."""
     return {
+        "generation": "g-1", "files": [{"name": "protocols-local.csv.gz", "kind": "table_csv"}],
         "protocols": {"count": 3, "first": "18/1", "last": "19/2", "from": "2013-10-22", "to": "2017-11-21"},
         "coverage": {
             "wahlperioden": [{"wp": "18", "sittings": 1}, {"wp": "19", "sittings": 2}],
             "excluded": [{"document_number": "18/20", "reason": "source_defect"}],
             "withheld": {"unit_count": 3, "unit_rede_count": 2},
-            "cut_protocols": {"by_wahlperiode": [{"wp": "19", "sittings": 1}]},
+            "cut_protocols": {"by_wahlperiode": [{"wp": "18", "sittings": 1}, {"wp": "19", "sittings": 2}]},
         },
         "withheld_reden": [{"document_number": "18/1"}, {"document_number": "18/1"}, {"document_number": "19/1"}],
         "withheld_nested_reden": [{"document_number": "18/1"}],
@@ -86,7 +88,7 @@ class FactsTests(unittest.TestCase):
             "first": ["18/1", "2013-10-22"], "last": ["19/2", "2017-11-21"],
             "wahlperioden": [["18", 1, 2], ["19", 2, 2]], "catalog_fetched": "2026-12-17", "without_xml": ["19/3"],
             "excluded": ["18/20"], "withheld": {"units": 3, "sittings": 2, "reden": 2, "nested_reden": 1},
-            "cut": {"sittings": 1, "wahlperioden": ["19"]}})
+            "cut": {"sittings": 3, "wahlperioden": ["18", "19"]}})
 
     # Value: protects=a Wahlperiode of which the export holds no sitting yet is still in the total; fails_when=the count is
     #   led by the export, so a whole missing Wahlperiode goes unnamed; why_new=as above; seam=measure
@@ -105,9 +107,15 @@ class CommandTests(unittest.TestCase):
         self.readme = Path(tmp.name) / "README.md"
         self.readme.write_text("before\n\n" + rc.block({**FACTS, "excluded": []}) + "\n\nafter\n", encoding="utf-8")
         (self.data / "exports" / "datenstand.json").write_text(json.dumps(manifest()), encoding="utf-8")
+        (self.data / "exports" / "g-1").mkdir()
+        with gzip.open(self.data / "exports" / "g-1" / "protocols-local.csv.gz", "wt", encoding="utf-8") as handle:
+            handle.write("id,document_number\n1,18/1\n2,19/1\n3,19/2\n")
+        self.write_listed(CATALOG)
+
+    def write_listed(self, listed: dict[str, bool]) -> None:
         protocols = [{"dokumentnummer": number, "wahlperiode": int(number[:2]), "datum": "2017-01-01",
                       "fundstelle": {"xml_url": f"https://dserver.bundestag.de/btp/{number}.xml"} if has_xml else {}}
-                     for number, has_xml in CATALOG.items()]
+                     for number, has_xml in listed.items()]
         self.write_catalog({"authoritative": True, "fetched_at": "2026-12-17T11:55:05Z", "protocols": protocols})
 
     def write_catalog(self, payload) -> None:
@@ -133,6 +141,20 @@ class CommandTests(unittest.TestCase):
         self.assertTrue(text.startswith("before\n\n<!-- covered-range "))
         self.assertTrue(text.endswith("\n\nafter\n"))
         self.assertIn("that is 3 of 4 Sitzungen", text)
+
+    # Value: protects="What is missing" never leaves a missing Sitzung out: an export that lacks one DIP lists with XML, or a
+    #   list older than the export, is refused; fails_when=an update DIP stopped partway is written as "2 of 3 in WP 19" with
+    #   only 18/20 named; why_new=the review of this branch found it; seam=main
+    def test_an_export_that_lacks_a_listed_sitting_is_refused_and_named(self) -> None:
+        before = self.readme.read_text(encoding="utf-8")
+        for listed, named in (({**CATALOG, "19/3": True}, "19/3"), ({**CATALOG, "20/1": True}, "20/1"),
+                              ({number: xml for number, xml in CATALOG.items() if number != "19/2"}, "19/2")):
+            self.write_listed(listed)
+            for mode in ("--write", "--check"):
+                with self.subTest(named=named, mode=mode):
+                    code, out = self.run_main(mode)
+                    self.assertEqual((code, named in out), (2, True), out)
+        self.assertEqual(self.readme.read_text(encoding="utf-8"), before)
 
     # Value: protects=an input the command cannot judge by ends in one line and exit 2, never in a figure; fails_when=a
     #   traceback, or a README without the block read as current; why_new=as above; seam=main
