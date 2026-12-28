@@ -77,6 +77,11 @@ class BlockTests(unittest.TestCase):
         self.assertIn("- **2 Sitzungen, 18/20 and 20/7:** the Bundestag's file of the name 18/20 holds the 21st Sitzung. "
                       "`data/coverage-exclusions.json` gives the reason for 20/7.", text)
         self.assertIn("- **The end of one Sitzung** of WP 20 ", text)
+        text = rc.render({**FACTS, "excluded": ["20/7"], "withheld": {"units": 0, "sittings": 0, "reden": 0, "nested_reden": 0},
+                          "cut": {"sittings": 5, "wahlperioden": ["18", "20", "21"]}})
+        self.assertIn("- **One Sitzung, 20/7:** `data/coverage-exclusions.json` gives the reason for 20/7. It is the only entry", text)
+        self.assertNotIn("single units", text)
+        self.assertIn("- **The end of 5 Sitzungen** of WP 18, 20 and 21 ", text)
 
 
 class FactsTests(unittest.TestCase):
@@ -89,6 +94,15 @@ class FactsTests(unittest.TestCase):
             "wahlperioden": [["18", 1, 2], ["19", 2, 2]], "catalog_fetched": "2026-12-17", "without_xml": ["19/3"],
             "excluded": ["18/20"], "withheld": {"units": 3, "sittings": 2, "reden": 2, "nested_reden": 1},
             "cut": {"sittings": 3, "wahlperioden": ["18", "19"]}})
+
+    # Value: protects=sittings are named in the order they were held, so a run of neighbours reads as one; fails_when=they are
+    #   sorted as text, 21/100 before 21/99; why_new=as above; seam=measure
+    def test_sittings_are_ordered_by_number(self) -> None:
+        data = manifest()
+        data["coverage"]["excluded"] = [{"document_number": number} for number in ("19/100", "19/99", "18/20")]
+        facts = rc.measure(data, {"21/100": False, "21/99": False, **CATALOG}, "2026-12-17T11:55:05Z")
+        self.assertEqual(facts["without_xml"], ["19/3", "21/99", "21/100"])
+        self.assertEqual(facts["excluded"], ["18/20", "19/99", "19/100"])
 
     # Value: protects=a Wahlperiode of which the export holds no sitting yet is still in the total; fails_when=the count is
     #   led by the export, so a whole missing Wahlperiode goes unnamed; why_new=as above; seam=measure
@@ -142,6 +156,15 @@ class CommandTests(unittest.TestCase):
         self.assertTrue(text.endswith("\n\nafter\n"))
         self.assertIn("that is 3 of 4 Sitzungen", text)
 
+    # Value: protects=--check judges the text a visitor reads, not only the marker, and never writes; fails_when=a figure edited
+    #   by hand under unchanged facts passes on the release day; why_new=the comparison of the facts alone was tested; seam=main
+    def test_check_refuses_a_text_edited_under_facts_that_fit(self) -> None:
+        self.assertEqual(self.run_main("--write")[0], 0)
+        edited = self.readme.read_text(encoding="utf-8").replace("that is 3 of 4", "that is 2 of 4")
+        self.readme.write_text(edited, encoding="utf-8")
+        self.assertEqual(self.run_main("--check")[0], 1)
+        self.assertEqual(self.readme.read_text(encoding="utf-8"), edited)
+
     # Value: protects="What is missing" never leaves a missing Sitzung out: an export that lacks one DIP lists with XML, or a
     #   list older than the export, is refused; fails_when=an update DIP stopped partway is written as "2 of 3 in WP 19" with
     #   only 18/20 named; why_new=the review of this branch found it; seam=main
@@ -164,14 +187,22 @@ class CommandTests(unittest.TestCase):
         self.assertEqual((code, "not a complete DIP catalog" in out), (2, True), out)
         self.setUp()
         for text in ("no block here\n", "<!-- covered-range {broken -->\nx\n<!-- /covered-range -->\n",
-                     "<!-- covered-range {} -->\nno end\n"):
+                     "<!-- covered-range {} -->\nno end\n", rc.block(FACTS) + "\n\n" + rc.block(FACTS) + "\n"):
             with self.subTest(text):
                 self.readme.write_text(text, encoding="utf-8")
                 code, out = self.run_main("--check")
                 self.assertEqual(code, 2, out)
                 self.assertIn("covered-range", out)
+        self.setUp()
         (self.data / "exports" / "datenstand.json").write_text("[]", encoding="utf-8")
         self.assertEqual(self.run_main("--check")[0], 2)
+        for name in ("datenstand.json", "README.md"):
+            with self.subTest(missing=name):
+                self.setUp()
+                missing = self.readme if name == "README.md" else self.data / "exports" / "datenstand.json"
+                missing.unlink()
+                code, out = self.run_main("--check")
+                self.assertEqual((code, out.startswith("error: ")), (2, True), out)
 
 
 if __name__ == "__main__":
