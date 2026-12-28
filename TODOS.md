@@ -1562,13 +1562,13 @@ Kept as they are (2026-12-28): `render_daten_recipes` defaults `data_base_url`, 
 3. **Member moves are silent when one side lacks `vote_members.abweichung`.** `member_changes` returns nothing then, and the "N votes ... changed" header counts outcome and count moves only. Unreachable today: schema 13 added the three columns together. Fix: say on which side the member flags are unavailable.
 4. ~~Manifest names are joined unchecked.~~ Done in v0.46.14.0.
 5. ~~A corrupt `.gz` copy raises.~~ Done in v0.46.14.0.
-6. **The copy can be older than the store.** `datenstand.json` names the last export, which can predate the store being compared, as the old glob could. A check against the manifest's source size or mtime would warn.
+6. ~~**The copy can be older than the store.**~~ **Done 2026-12-28 (branch `claude/compare-checks`):** a copy exported from another state of the store reads unavailable (`source_sha256`).
 7. ~~An open store on the exit-2 path.~~ Done in v0.46.14.0.
 8. ~~A member-list change reads as an Abweichung move.~~ Done in v0.46.14.0.
 9. ~~Orphan member rows drop out silently.~~ Done in v0.46.14.0.
 
 From the v0.46.14.0 /gstack-ship review (specialist and adversarial passes, 2026-11-18). None is reachable by a store the current code builds, or each is wording only:
-10. **The one-sided member rows header can be false.** It says "the member list changed, no Abweichung moved", but a re-keyed member (item 2) or an orphan row on one side can carry abweichung 1 in old and 0 in new: a real flag move then reads as a list change. Figures stay right, and the vote still lists under "changed" through `abweichler_count`. Fix: drop "no Abweichung moved", or count the one-sided rows that carry abweichung 1.
+10. ~~**The one-sided member rows header can be false.**~~ **Done 2026-12-28 (branch `claude/compare-checks`):** the header no longer says that no Abweichung moved; the rows below it show each flag. It said "the member list changed, no Abweichung moved", but a re-keyed member (item 2) or an orphan row on one side can carry abweichung 1 in old and 0 in new: a real flag move then reads as a list change. Figures stay right, and the vote still lists under "changed" through `abweichler_count`. Fix: drop "no Abweichung moved", or count the one-sided rows that carry abweichung 1.
 11. ~~**Stale docstrings.**~~ Done 2026-11-18.
 12. ~~**The vote groups section reads "(all) present -> present" when one store lacks the vote figures.**~~ Done 2026-11-18: the side reads `unavailable`.
 13. **Two keys can fold into one.** A `vote_fractions` row whose party has no `parties` row is keyed "None" in the count lines (the member lines print "NULL"), so two such rows in one vote collapse; an orphan `mp_id` equal to another member's `identity_key` would collapse the same way. Unreachable: `party_id` is a NOT NULL foreign key with ON DELETE CASCADE, and 0 such rows exist on the reference store. Fix: key a missing party by `vf.party_id` with a marker, and prefix orphan keys (`mp_id:<id>`).
@@ -2777,7 +2777,7 @@ Not covered: people without a Mandat in WP 18 to 21 (93 of the 1,582 rows of `pe
   - Groups waiting for an outer owner are rescanned and rebuilt at every later text owner (`_place`, the `groups` filter in `extract`): 0.5 s at 4,000 two-bar spans followed by 4,000 paragraphs, 2.1 s at 8,000. Keep the pending groups per owner.
 - **Attributes never read:**
   - `aria-pressed`, `aria-expanded`, `<details open>`, `selected`, `value`, `disabled`, `colspan` and `srcset`. A sort `<option>` whose `value` goes from `date-desc` to `date-asc` exits 0. In the 806-sitting build, `aria-pressed` is always "false", and there is no `details open` and no `colspan`.
-  - Hiding other than `hidden`: `aria-hidden="true"`, `inert`, and inline `display:none` or `visibility:hidden` on an element that holds figures all exit 0. Today the build puts `aria-hidden` only on decoration and keeps `display:none` in `<style>` blocks.
+  - `aria-hidden="true"` on an element that holds figures exits 0. Today the build puts it only on decoration. (~~`inert`, inline `display:none` and `visibility:hidden`~~ **Done 2026-12-28 (branch `claude/compare-checks`):** each reads as `hidden`.)
   - SVG shapes are skipped whole, not just their coordinates, so their `class` (Fraktion `f-*`), `data-*` and `id` go unread. Read those once the first chart lands.
   - The empty-cell token covers only `td`/`th`: `<li>1</li><li>23</li>` → `<li>1 23</li><li></li>` exits 0.
   - A duplicated attribute is read as its last value, while browsers use the first: `<span class="vote-no" class="vote-yes">` reads as `vote-yes`. The build writes no duplicates.
@@ -2788,7 +2788,7 @@ Not covered: people without a Mandat in WP 18 to 21 (93 of the 1,582 rows of `pe
   - A `rel="preconnect"` link (missing from `ASSET_RELS`).
   - `muted` moved from a row to its cells.
   - A whole-card link ("#a now covers …"). A table a restyle turns into cards also reports every cell.
-  - A percentage bar redrawn with `share_line` (found 2026-12-19). The component (`scripts/render/components/lists.py`) writes `--n:{value};--of:{of}` and `site.css` computes the width, so the new page holds no percentage and every old `width:40%` is reported as "40% lost". The vote archive has no such bar; the first restyle of a page that has them (Puls, dossier, Wochenradar) meets it. The same gap then hides changes: between two pages that both use `share_line`, `--n:2` turned into `--n:4` exits 0, because an inline value without a percentage is skipped. The vote strip's `--n:{count}` is skipped the same way. Fix: read `--n` with `--of` as a percentage, rounded to the two decimals the old pages print, and compare a lone `--n` as a value by place.
+  - ~~A percentage bar redrawn with `share_line` (found 2026-12-19).~~ **Done 2026-12-28 (branch `claude/compare-checks`):** `--n` of `--of` reads as the percentage `site.css` draws. A lone `--n`, as on the vote strip's segments (`--n:{count}`), is still skipped, so a changed one exits 0.
   - Found 2026-12-19 by the /land review of the Fraktion compare, each met by no page today. An inline Fraktion colour on an element that holds text is reported as lost when it becomes the right `f-*` class (all five `PARTY_COLORS` call sites write empty elements). A decorative empty element put before two dots of one paragraph, or a dot redrawn as `<svg>`, reads as "no counterpart".
   - An unmarked icon with a label put before labelled bars reports each later label as moved, and two label attributes of one empty element that swap their texts (`title="A" aria-label="B"`) are two differences, though the docstring says the attribute does not matter.
   - A changed width on a stateful bar is printed twice, under `style` and `state`.

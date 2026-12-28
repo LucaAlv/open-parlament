@@ -314,6 +314,28 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertEqual(line_of(out, "... 1 more members", section), "... 1 more members")
         self.assertEqual(line_of(out, "... 1 more votes", section), "... 1 more votes")
 
+    # Value: protects=the recipe's row count belongs to the store compared: a copy exported from an earlier state of it reads
+    #   unavailable; fails_when=a replayed store without a new export reports the old store's count as its own; why_new=
+    #   TODOS, "compare_store_values: review notes", item 6; seam=build.RECIPES_BY_ID
+    def test_a_copy_of_an_earlier_store_counts_for_nothing(self) -> None:
+        import gzip
+        import json
+
+        import build_site as build
+
+        root = make_output(self.tmp / "store", protocols={"21/1": [("R1", "SPD", 100, None)]}, sprechrolle=True)
+        generation = root / "data/exports/g-1"
+        generation.mkdir(parents=True)
+        store = (root / "data/open-parlament.sqlite").read_bytes()
+        (generation / "copy.sqlite.gz").write_bytes(gzip.compress(store))
+        with mock.patch.dict(build.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM speeches"}}):
+            for sha256, rows in ((hashlib.sha256(store).hexdigest(), 1), ("0" * 64, None)):
+                (root / "data/exports/datenstand.json").write_text(json.dumps(
+                    {"generation": "g-1", "files": [{"name": "copy.sqlite.gz"}], "source_sha256": sha256}), encoding="utf-8")
+                opened = compare.open_store(root)
+                self.addCleanup(opened.close)
+                self.assertEqual(compare._recipe_rows(opened, "r3-abweichler"), rows)
+
     # Value: protects=a missing or unusable datenstand.json, or one naming an absent copy, leaves the recipe rows unavailable instead of raising or guessing a file; fails_when=a manifest error escapes or the old glob fallback returns; why_new=the tagged-export test covers only the manifest that resolves; seam=none
     def test_distribution_copy_is_none_unless_the_manifest_names_an_existing_file(self) -> None:
         import json
@@ -1077,7 +1099,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertEqual(line_of(out, "v1: application_result", section), "v1: application_result accepted -> accepted; abweichler_count 0 -> 0; abweichung moved for 1 members")
         body = out.split(f"== {section}", 1)[1].split("\n== ", 1)[0]
         self.assertNotIn("v2: application_result", body)
-        self.assertEqual(line_of(out, "member rows on one side only (", section), "member rows on one side only (the member list changed, no Abweichung moved): 2 rows in 2 votes")
+        self.assertEqual(line_of(out, "member rows on one side only (", section), "member rows on one side only (the member list changed): 2 rows in 2 votes")
         self.assertEqual(line_of(out, "MdB R2 (mp-R2) only in old", section), "MdB R2 (mp-R2) only in old, abweichung 0")
         self.assertEqual(line_of(out, "MdB R2 (mp-R2) only in new", section), "MdB R2 (mp-R2) only in new, abweichung 0")
 

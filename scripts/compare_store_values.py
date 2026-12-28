@@ -41,6 +41,7 @@ if __name__ == "__main__":
 
 import argparse
 import gzip
+import hashlib
 import json
 import re
 import shutil
@@ -522,13 +523,23 @@ def _distribution_copy(directory: Path) -> Path | None:
     return path if path.is_file() else None
 
 
+def _exported_from(directory: Path) -> str | None:
+    """The SHA-256 of the store the export was made from, as its manifest says."""
+    return json.loads((directory / "data" / "exports" / "datenstand.json").read_text(encoding="utf-8")).get("source_sha256")
+
+
+def _sha256(path: Path) -> str:
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
 def _recipe_rows(store: Store, recipe_id: str) -> int | None:
     """Row count of a Daten recipe (without its LIMIT) run on the store's own
     Verteilkopie, the copy that carries the derived ``mp_canonical`` table. The
     SQL is the recipe as this tree defines it."""
     copy = _distribution_copy(store.directory)
-    if copy is None:
-        return None
+    if copy is None or _exported_from(store.directory) not in (None, _sha256(store.directory / sqlite_open.STORE_RELATIVE)):
+        return None  # no copy, or one of an earlier state of this store
     import build_site as build
 
     recipe = build.RECIPES_BY_ID.get(recipe_id)
@@ -1202,7 +1213,7 @@ def _vote_figure_rows(report: Report, old: Measured, new: Measured, scope: set[s
     if listed_only:
         rows = sum(len(rows) for _vote, rows in listed_only)
         report.line(
-            f"member rows on one side only (the member list changed, no Abweichung moved): "
+            f"member rows on one side only (the member list changed): "
             f"{rows} rows in {len(listed_only)} votes"
         )
         for vote_id, rows_of_vote in listed_only[:LIST_LIMIT]:
