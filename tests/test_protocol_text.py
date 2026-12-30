@@ -141,6 +141,7 @@ class ReadProtocolTests(unittest.TestCase):
             ("In¬stru ¬ menten", "Instrumenten"),
             ("das Gem einde¬ verkehrsfinanzierungsgesetz", "das Gemeindeverkehrsfinanzierungsgesetz"),  # 18/228
             ("nur der Adres ¬sat ist falsch", "nur der Adressat ist falsch"),
+            ("Als Blood &amp; Hon ¬our im Jahr", "Als Blood & Honour im Jahr"),  # 19/107
             ("des Verkehrs ¬infrastrukturfinanzierungsgesetzes", "des Verkehrsinfrastrukturfinanzierungsgesetzes"),
             # Divided after a hyphen of its own.
             ("Frau Schielke-¬ Ziesing hat es", "Frau Schielke-Ziesing hat es"),  # 19/80
@@ -175,7 +176,8 @@ class ReadProtocolTests(unittest.TestCase):
     def test_a_name_written_as_one_word_gets_no_hyphen(self):
         for source in ("von Power¬Point-Präsentationen", "mit Prog¬Ress II", "im ARD-Deutschland¬Trend",
                        "Deutsches GeoForschungs¬Zentrum", "Lux¬Leaks", "Street¬Scooter GmbH",
-                       "des 26. BAföG¬ÄndG", "www.ohchr.org/en/News¬Events/Pages"):
+                       "des 26. BAföG¬ÄndG", "www.ohchr.org/en/News¬Events/Pages", "Per¬Page", "Stellungnahme¬Asyl",
+                       "Visa¬Einreise"):
             with self.subTest(source):
                 self.assertEqual(self._text(source), source.replace("¬", ""))
 
@@ -223,13 +225,21 @@ class ReadProtocolTests(unittest.TestCase):
                        "re:publica", "„pro:connect“", "UR:BAN", "MARE:N", "NRW.BANK", "Straßen.NRW", "Weltnetz.TV", "DTEC.Bw",
                        "von A.Öcalan", "K.I.T.T.“", "LL.M.", "2 L 364/18.A", "Mue 15.2.Be 15/2", "1.a) Der", "D,L-Methadon", "0,x Prozent",
                        "H-1,STAREX,GRAND", "01.–15.06.2018", "Hannover Hbf.–Braunschweig", "Furth i. W.–Prag", "Schachtar“(rpl.kiev.ua",
-                       "Überweisungsvorschlag:Ausschuss", "name@Bund.De", "z.B."):
+                       "Überweisungsvorschlag:Ausschuss", "name@Bund.De", "z.B.", "Beta.Bund", "Content.Outlook", "Ext.Orga",
+                       "Fam.Asyl", "PharmNet.Bund", "Pro!Afrika", "VorOrt.Vernetzt.Verbunden", "Wein.Schöner.Land"):
             with self.subTest(source):
                 self.assertEqual(self._text(source), source)
 
     def test_later_wahlperioden_keep_the_dots_of_their_names(self):
-        """In WP 20 and 21 nearly every such place is a name ("Table.Media")."""
+        """In WP 20 and 21 many such places are names ("Table.Media"), and nobody has read them one by one."""
         self.assertEqual(self._text("das Briefing Table.Media", "21"), "das Briefing Table.Media")
+        self.assertEqual(self._text("das Kon¬text", "21"), "das Kontext")
+
+    def test_attributes_stay_as_the_file_has_them(self):
+        """Ids, page numbers and links are keys, no wording."""
+        root = protocol_text.read_protocol(
+            '<dbtplenarprotokoll wahlperiode="18"><a href="x\u00ady ist.Dort">Kon\u00adtext</a></dbtplenarprotokoll>')
+        self.assertEqual((root[0].get("href"), root[0].text), ("x\u00ady ist.Dort", "Kontext"))
 
     def test_the_tail_of_an_element_is_read_too(self):
         self.assertEqual(self._text("ein<a>wort</a>Kon¬text ist.Das gilt"), "einwortKontext ist. Das gilt")

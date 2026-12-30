@@ -1090,6 +1090,16 @@ class GateTests(unittest.TestCase):
         self.assertEqual((result["problems"], result["sittings"], result["rede"], result["zu_protokoll"], result["marked"]),
                          ([], 1, 1, 1, ["20/999"]))
 
+    # Value: protects=the gate reads a cached XML as the parser does, so a notice the file divides at a soft hyphen is
+    #   one for both; fails_when=check 8 reads the raw text and says the marked sitting prints no notice;
+    #   why_new=TODOS "Lost spaces in WP 20 and 21" named the call as pinned by no test; seam=gate
+    def test_a_notice_divided_at_a_soft_hyphen_is_read(self):
+        xml = cut_fixture_xml()
+        self.assertEqual(xml.count("veröffentlicht"), 1)
+        output, database = self.output(xml.replace("veröffentlicht", "veröffent\u00ad licht"), self.gate_report(CUT))
+        result = gate.cut_protocol_check(output, database)
+        self.assertEqual((result["problems"], result["marked"]), ([], ["20/999"]))
+
     # Value: protects=check 8 judges every marked sitting, not only those whose report it happens to read, and a run
     #   that reads no report fails instead of passing with nothing checked; fails_when=a marked sitting without its
     #   cached report, or an empty data/, passes check 8; why_new=TODOS cut-protocols item 4; seam=gate
