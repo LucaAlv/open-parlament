@@ -82,6 +82,8 @@ BILL_STEP_RANK = {
     "Zurückverweisung an die Ausschüsse": 36,
     "Zurückverweisung an die Ausschüsse in 2./3. Beratung": 36,
     "Gesetzesbeschluss": 40,
+    # The Bundesrat's, on the papers of the same day.
+    "Beschluss": 18,
 }
 
 #: DIP words a Geschäftsordnungsantrag by its aim ("… auf Absetzung von der TO");
