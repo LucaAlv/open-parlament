@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.1.0] - 2026-12-30
+
+Some agenda items carried papers and topics of the debate next to them. In sitting 20/42, the second reading of the 2022 budget stood under the third. The pages of the sittings and the bills, and the download, now give each item only the DIP records of its own debate. 41 wrong links between an agenda item and a Drucksache are gone, at 14 items. 466 new ones came with the records that moved, so there are 75,302 (74,877 before). The links between items and DIP records number 13,049 (13,050), and the policy fields of all items fill 14,505 rows (14,507). No speech, contribution or vote moves.
+
+### Fixed
+
+- **Six DIP records no longer stand under the wrong agenda item.** The second readings of the 2022 and 2024 budgets (20/42 and 20/152) stand under their own item, and so do two lists of petitions in 18/94. The questioning of the government in 18/142 has its record back, which stood under the debate after it. A remark of the chair in 19/5 belongs to no item. It and its Vorgang left the download, which has 16,546 DIP records (16,547) and 10,067 Vorgänge (10,068).
+- **The third readings of eight budgets no longer list the papers of the financial plan.** DIP's record of that plan only touches their first page, or moved to another item.
+- **Item 32 of sitting 19/121 has no policy field any more.** It had foreign policy, justice and education, read from papers it only prints. The one record DIP has for it names no subject area.
+- **The page of the 2022 budget act names 36 places in the plenary** (35 before). The page of the 2024 budget act names the Bundesrat paper 320/23 as its first document, where the number of a Protokoll stood.
+- **One monthly figure rests on 15 Vorgänge instead of 16:** the most discussed bill of December 2017. Its value stays the same, and no page shows it.
+
+### Changed
+
+- **The data dictionary says which links are our own work.** DIP does not say to which agenda item a record belongs, and the Bundestag's vote pages do not say it of a vote. The columns `agenda_item_positions.agenda_item_id`, `agenda_item_positions.rank` and `agenda_item_votes.agenda_item_id` are now marked `derived`. Before, they named DIP and bundestag.de as their source.
+
+An offline rebuild with `--offline --repersist` brings these changes to an existing store.
+
 ## [0.50.0.0] - 2026-12-27
 
 The pages for members and for sittings have the new design, and a sitting can be found by its number or date. An agenda item that was interrupted and taken up again now counts once. Until now each part the Protokoll prints counted as an item of its own, so the 813 sittings had 8,395 agenda items; they have 8,335. The download says which sittings the Bundestag's documentation system DIP lists, and which one the dataset leaves out. No speech, contribution or vote is added or lost.
