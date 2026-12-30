@@ -12,15 +12,18 @@ import unittest
 from datetime import date
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import _support  # noqa: F401
 import _site_store_fixture
 import build_site as build
 import politikfelder
 import render.pages.dossier as dossier_page
+import reviewed_vote_links as reviewed
 import vote_links
 from _page import Page
 from test_politikfelder import cache_of, fixture_report, vorgang
+from test_vote_link_reviews import entry as reviewed_entry
 from test_vote_links import placed
 
 UNAMID, UNMISS = "Fortsetzung UNAMID", "Fortsetzung UNMISS"
@@ -48,6 +51,33 @@ def sitting() -> dict[str, Any]:
 
 
 CACHE = cache_of({"unamid": vorgang("Verkehr", typ="Antrag"), "unmiss": vorgang("Gesundheit", typ="Antrag")})
+
+
+def lone_neighbour() -> dict[str, Any]:
+    """``sitting()`` whose second debate has no DIP record but the neighbour's, and prints a Drucksache of its own."""
+    report = sitting()
+    second = report["agenda_items"][1]
+    second["api"] = {"positions": second["api"]["positions"][:1], "linked_drucksachen": second["api"]["linked_drucksachen"][:1]}
+    second["xml_drucksachen"] = [{"dokumentnummer": "20/33"}]
+    return report
+
+
+def moved_reading() -> dict[str, Any]:
+    """20/42 cut down: the report lists the second reading of the budget, a Gesetzgebung, under the third alone."""
+    report = sitting()
+    law, paper = "Haushaltsgesetz 2022", {"dokumentnummer": "20/1627", "vorgang_id": "law", "herausgeber": "BT",
+                                          "drucksachetyp": "Beschlussempfehlung", "url": "https://dserver.bundestag.de/btd/20/016/2001627.pdf"}
+    tops = [placed(1, "Tagesordnungspunkt I", None, heading=f"hier: {law}", printed=["20/1000"]),
+            placed(2, "Tagesordnungspunkt V", "4197A-4220D", heading=f"Dritte Beratung des Entwurfs eines Gesetzes … ({law})",
+                   dip=[("612469", "4196A-4222A", "2. Beratung (Gesetzentwurf)", "", "20/1627", "Annahme in Ausschussfassung", "4196C")])]
+    tops[1]["api"]["positions"][0].update(vorgang_id="law", vorgangstyp="Gesetzgebung", titel=law)
+    tops[1]["api"]["linked_drucksachen"] = [paper]
+    report["agenda_items"] = [{"votes": [], "xml_speech_count": 0, "xml_speakers": [], **top} for top in tops]
+    return report
+
+
+def roll_call(*numbers: str) -> dict[str, Any]:
+    return {**fixture_report()["agenda_items"][0]["votes"][0], "document_numbers": list(numbers)}
 
 
 class DebatedItemsReadersTests(unittest.TestCase):
@@ -106,6 +136,61 @@ class DebatedItemsReadersTests(unittest.TestCase):
                                   abg_mps=[], mp_lookup={}, today=date(2026, 9, 15), vorgang_cache=CACHE)
             radar = Page((output_dir / "puls.html").read_text(encoding="utf-8")).select(".radar-list")[0].text()
         self.assertEqual((radar.count(UNAMID), radar.count(UNMISS)), (1, 1))
+
+    # Value: protects=the store keeps the links and the step the vote-link rule finds on the report's wide lists; fails_when=persist_report narrows the DIP records before it reads the vote links, so a vote that rests on step 5 is stored as a plain match and needs no review before a release (vote 493 in 19/5), or gets a second TOP (vote 961 in 21/25); why_new=the order of the two calls had no test; seam=persist_report to SQL
+    def test_the_store_weighs_a_vote_on_the_wide_list(self) -> None:
+        report = sitting()
+        report["agenda_items"][0]["votes"] = [roll_call("20/11")]
+        vote_links.attribute_votes(report)
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = Path(tmp) / "site"
+            (output_dir / "data").mkdir(parents=True)
+            store = _site_store_fixture.build_site_store(output_dir, _site_store_fixture.persistable([{"report": report}]), vorgang_cache=CACHE)
+            with contextlib.closing(sqlite3.connect(store)) as conn:
+                self.assertEqual(conn.execute("SELECT ai.item_index, v.top_link_step FROM votes v JOIN agenda_item_votes aiv ON aiv.vote_id = v.id "
+                                              "JOIN agenda_items ai ON ai.id = aiv.agenda_item_id").fetchall(), [(1, "narrowed")])
+
+    # Value: protects=the Dossier reads the reviewed drops against the list the rule linked by; fails_when=page() narrows the DIP records first, so a drop on the TOP a position left no longer fits: the build stops, or on a report that waits for its re-parse the panel loses the line; why_new=the order of the two calls had no test; seam=reviewed_vote_links.using
+    def test_the_dossier_finds_a_reviewed_drop_on_the_wide_list(self) -> None:
+        report = moved_reading()
+        report["agenda_items"][1]["votes"] = [roll_call("20/1627")]
+        drop = reviewed_entry(top_id="Tagesordnungspunkt V", page_start=4197,
+                              heading_starts=reviewed.heading_start(report["agenda_items"][1]["heading"]))
+        with reviewed.using([drop]):
+            vote_links.attribute_votes(report)
+            text = dossier_page.page(report)
+        self.assertIn("verband diese Abstimmung mit Tagesordnungspunkt V", text)
+
+    # Value: protects=an online build asks DIP for the printed Drucksache of a debate whose only DIP record was the neighbour's; fails_when=refresh_vorgang_cache reads the wide list, which gives that debate a Vorgang, and the store leaves it not_fetched on every build; why_new=the call had no test; seam=dip client faked
+    def test_the_fetch_asks_for_what_the_own_debate_needs(self) -> None:
+        asked: list[Any] = []
+
+        class Client:
+            def list_all(self, path: str, params: dict[str, Any], *, page_pause: float = 0.0) -> list[dict[str, Any]]:
+                asked.append(params.get("f.dokumentnummer"))
+                return []
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(build, "NUMBER_LOOKUP_PAUSE", 0), contextlib.redirect_stderr(io.StringIO()):
+            build.refresh_vorgang_cache(Client(), [{"report": lone_neighbour()}], copy.deepcopy(CACHE), Path(tmp))
+        self.assertIn("20/33", str(asked))
+
+    # Value: protects=a replay is refused when the cache lost what a debate's own tag rests on; fails_when=require_vorgang_cache_for_tags reads the wide list, finds the neighbour's Vorgang there and lets the known tag turn into not_fetched; why_new=the call had no test; seam=none
+    def test_the_replay_guard_reads_the_own_debate(self) -> None:
+        full = {**copy.deepcopy(CACHE), "dokumentnummern": {"20/33": ["unmiss"]}}
+        entries = _site_store_fixture.persistable([{"report": lone_neighbour()}])
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = Path(tmp) / "site"
+            (output_dir / "data").mkdir(parents=True)
+            store = _site_store_fixture.build_site_store(output_dir, entries, vorgang_cache=full)
+            build.require_vorgang_cache_for_tags(store, full, output_dir, entries)
+            with self.assertRaisesRegex(build.DatabaseRebuildError, "leave 1 previously known TOPs"):
+                build.require_vorgang_cache_for_tags(store, copy.deepcopy(CACHE), output_dir, entries)
+
+    # Value: protects=a law's page lists the papers of a reading that moved to another TOP; fails_when=collect_bill_pages reads the wide lists, where the TOP the reading moved to has no papers, so the page names no Drucksache for it; why_new=the call had no test; seam=collect_bill_pages
+    def test_a_laws_page_keeps_the_papers_of_a_reading_that_moved(self) -> None:
+        (bill,) = build.collect_bill_pages([{"report": moved_reading(), "page_path": Path("plenarprotokoll-20-999.html")}])
+        self.assertEqual([ref["top_id"] for ref in bill["protocol_refs"]], ["Tagesordnungspunkt I"])
+        self.assertEqual([doc["dokumentnummer"] for doc in bill["documents"]], ["20/1627"])
 
 
 if __name__ == "__main__":
