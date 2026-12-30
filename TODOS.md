@@ -1604,13 +1604,50 @@ The earlier entry here, "compare_store_values cannot find a tagged export's SQLi
 
 ### Codebook follow-ups: licence layers and test hygiene
 
-**What:** (1) The CC BY metadata layers (`eigene-metadaten`, `eigene-metadaten-zuordnung`, `eigene-auswertung-uebernommene-quelldaten`) accept `dip`/`bundestag.de` tags, so whether e.g. `mps.identity_key` (built from DIP/XML names) is own metadata rests on authoring judgment; decide per column. (2) Join tables tagged `bundestag.de` may need their own bundestag.de licence layer instead of a DIP one. (3) ~~The Unbekannt party row is not described under `parties.name`.~~ Done 2026-10-31: the dictionary now says it is the project's placeholder for a vote member whose list names no Zusammenschluss. (4) `test_codebook_describes_all_real_columns_and_snapshot_coverage` packs ~40 assertions with negative string pins; `test_codebook_matches_stored_codes_and_period_units` and `test_authored_definitions_distinguish_sources_units_and_exact_quotations` grep German fragments; derive expectations from the store or code where possible (/test-audit). (5) ~~The embedded short string says „Details in LICENSE-DATA.md“, a file only a published release carries; say so in DATA.md or ship the file with every export.~~ Done 2026-11-01: every export carries `LICENSE-DATA.md`, and DATA.md says so. (6) ~~DATA.md links into the old repository name.~~ Done: the links name open-parlament, and the repository is public. (7) `person_records.home_person_id` can keep a retired person id within one generation (`person_registry.merge` repoints `person_id` but not `home_person_id`), while DATA.md's alias line speaks only of cross-generation joins; latent today (0 merges in `scripts/person_corrections.json`). (8) The audit's "Could not verify" list (docs/research/codebook-dictionary-audit-2026-10-31.md section 3). Done when each has a decision or a fix.
+**What:** (1) The CC BY metadata layers (`eigene-metadaten`, `eigene-metadaten-zuordnung`, `eigene-auswertung-uebernommene-quelldaten`) accept `dip`/`bundestag.de` tags, so whether e.g. `mps.identity_key` (built from DIP/XML names) is own metadata rests on authoring judgment; decide per column. (2) Join tables tagged `bundestag.de` may need their own bundestag.de licence layer instead of a DIP one. (3) ~~The Unbekannt party row is not described under `parties.name`.~~ Done 2026-10-31: the dictionary now says it is the project's placeholder for a vote member whose list names no Zusammenschluss. (4) `test_codebook_describes_all_real_columns_and_snapshot_coverage` packs ~40 assertions with negative string pins; `test_codebook_matches_stored_codes_and_period_units` and `test_authored_definitions_distinguish_sources_units_and_exact_quotations` grep German fragments; derive expectations from the store or code where possible (/test-audit). (5) ~~The embedded short string says „Details in LICENSE-DATA.md“, a file only a published release carries; say so in DATA.md or ship the file with every export.~~ Done 2026-11-01: every export carries `LICENSE-DATA.md`, and DATA.md says so. (6) ~~DATA.md links into the old repository name.~~ Done: the links name open-parlament, and the repository is public. (7) `person_records.home_person_id` can keep a retired person id within one generation (`person_registry.merge` repoints `person_id` but not `home_person_id`), while DATA.md's alias line speaks only of cross-generation joins; latent today (0 merges in `scripts/person_corrections.json`). (8) The audit's "Could not verify" list (docs/research/codebook-dictionary-audit-2026-10-31.md section 3). (9) Every row of the column tables in DATA.md repeats its licence text in full: about 55 of 428 KB on the export of 2026-12-28, and a reader who tested the download on 2026-12-28 named it as what slowed them down. A short name per layer with one legend would say the same; the legend is licence wording, so the owner sees it first. (10) DATA.md cites files the download does not hold (`docs/source-errors.md`, `scripts/build_site.py`, "ADR 0001"); link them to the repository at the export's commit, or say once where they are. (11) The start guides (`docs/start-guide.*.md`), from the landing review of 2026-12-28: they run to about 1,100 (German) and 1,300 (English) words, two to three printed pages where one was asked for, so cut before adding; the sentences around query 3 (vote 1050, its date, „keine Fraktion geschlossen“) are typed and hold on the export of 2026-12-28, but nothing checks them on a later one; query 2 orders by date and sitting only, so two agenda items of one sitting would come in no fixed order (none does for 20/6875). `tests/test_start_guide.py` does not notice when `guide` leaves `_REUSE_HASHED_KINDS` or `start_guide.py` leaves `EXPORTER_SHA256`. Done when each has a decision or a fix.
 
 **Why:** Informational findings from the codebook /ship runs 4 and 5, deferred under the CLAUDE.md fix-now-or-defer rule.
 
 **Effort:** S
 **Priority:** P3
 **Depends on:** None
+
+### The roll-call share is a measurement of one day
+
+**What:** `ROLL_CALL_SHARE` in `scripts/build_site.py` (733 of 9,315 decisions, 2026-12-28) stands in the caveats of `r8` to `r10`, in both start guides and in `docs/data-methods.md` ("Wie groß die Auswahl ist"), because the share was measured before the store held the decisions of show-of-hands votes. `position_decisions` holds them since export format 46: compute the share at export by the rule the methods state, and drop the constant and its test.
+
+**Why:** Every other figure of the guides follows the data; this one goes stale with each new sitting, slowly (7.9 %; 6.0 to 10.5 % per Wahlperiode).
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** the pull request that adds `position_decisions`
+
+### Cut Protokoll files: three cases no stored sitting reaches
+
+**What:** Greptile's comments on [PR 364](https://github.com/LucaAlv/open-parlament/pull/364), checked on 2026-12-30 against the store of 2026-12-28. Each is right about the code, and none changes a figure or sentence today:
+1. `_cut_by_zusammenschluss` splits DIP's speaker title at ", MdB, ". A title that ends in ", MdB" would count for no group, although the query already has the group of the day. None of the 1,648 stored missing contributions and none of the cached reports has such a title; only `tests/test_cut_protocols.py` writes it. Fix: treat the ending as "MdB" with no printed Fraktion.
+2. `_cut_size_sentence` and `_guide_cut_missing` speak of missing Reden also where only written submissions are missing (`reden` 0, `unplaced_reden` 0): "Es fehlen Reden … 0 von N", and the guides say that counts are too low. Each of the 34 cut sittings misses at least one Rede. Fix: leave such a Wahlperiode out of the sentence, and give the guides a wording for it.
+3. `_run_export` writes the guides and `DATA.md` with the line ends of the system, so an export on Windows would have other checksums. No export runs there: `build_site.py` imports `person_registry.py`, which needs `fcntl`. Fix with the first Windows port: `newline="\n"`.
+
+**Why:** A new cut sitting can bring case 2, and a changed DIP title case 1; both would then print a wrong figure or sentence.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### Licence files do not name `regierungsfraktionen` (owner)
+
+**What:** Export format 49 adds the table `regierungsfraktionen`. `LICENSE-DATA.md` and `LICENSE-DATA.de.md` list the project's own tables twice (the `derived` row of the source table, and the list of tables `scripts/build_site.py` creates during export) and name it in neither. The wording is the owner's, so the branch leaves both files as they are. Prepared, for the `derived` row after `sitting_coverage (…)`:
+- English: "`regierungsfraktionen` (which Fraktionen governed in which period: a list kept by hand, with a Bundestag page as evidence for each period)"
+- German: „`regierungsfraktionen` (welche Fraktionen in welchem Zeitraum regierten: eine von Hand gepflegte Liste, mit einer Seite des Bundestages als Beleg je Zeitraum)“
+
+For the list of tables created during export, add the name after `sitting_coverage` in both files.
+
+**Why:** The dictionary gives every column of the table the layer `eigene-auswertung`, so its terms are in `DATA.md`; the licence file's own lists are incomplete until the owner adds it.
+
+**Effort:** XS
+**Priority:** P2, before the first data release
+**Depends on:** the owner
 
 ### C1 seat counts: deferred findings
 
@@ -3050,11 +3087,11 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 
 ### Muster: agreement matrix, coalition patterns and Geschlossenheit
 
-**Recipes done (2026-12-23, branch `claude/voting-patterns`):** `r8-gleiches-mehrheitsvotum`, `r9-einheitliche-stimmen` and `r10-mehrheitsvotum-und-ergebnis`, for WP 18 to 21, on the Daten page. No page of its own for now. The governing Fraktionen are a hand-kept list (`REGIERUNGSFRAKTIONEN` in `scripts/build_site.py`): **a change of government has to be entered there and in the table of `docs/data-methods.md`, with its source**, and `REGIERUNGSFRAKTIONEN_STAND` moves. Last checked 2026-12-23 against the cabinet page of bundesregierung.de and its 18 profile pages: only CDU, CSU and SPD lead ministries (for two ministers, in office since 2025-05-06, only the Bundestag's page on the swearing-in names the party).
+**Recipes done (2026-12-23, branch `claude/voting-patterns`):** `r8-gleiches-mehrheitsvotum`, `r9-einheitliche-stimmen` and `r10-mehrheitsvotum-und-ergebnis`, for WP 18 to 21, on the Daten page. No page of its own for now. The governing Fraktionen are a hand-kept list (`REGIERUNGSFRAKTIONEN` in `scripts/build_site.py`): **a change of government has to be entered there, with its source**, and `REGIERUNGSFRAKTIONEN_STAND` and the Stand in `docs/data-methods.md` move. Last checked 2026-12-23 against the cabinet page of bundesregierung.de and its 18 profile pages: only CDU, CSU and SPD lead ministries (for two ministers, in office since 2025-05-06, only the Bundestag's page on the swearing-in names the party).
 
 **Owner decisions of 2026-12-24** (both as built):
 1. *The word "Regierungsfraktion" stays.* A new term readers see on the Daten page, in DATA.md and in the CSV of r10, defined in CONTEXT.md. The alternative is "Koalition", which names an agreement the data does not hold and is disputed after 2024-11-07.
-2. *The hand-kept list of governments stays.* Five sourced periods in the SQL of r10. Without it the patterns stay and three columns go (`regierung_seit`, `regierungsfraktionen`, `regierungsfraktionen_wie_ergebnis`), and "coalition patterns" can only be read by hand.
+2. *The hand-kept list of governments stays.* Five sourced periods, in the table `regierungsfraktionen` that r10 reads. Without it the patterns stay and three columns go (`regierung_seit`, `regierungsfraktionen`, `regierungsfraktionen_wie_ergebnis`), and "coalition patterns" can only be read by hand.
 
 **Open, P4:**
 - A page `muster.html` that renders the recipe rows. Done when its numbers equal the recipe output.
@@ -4074,7 +4111,8 @@ One line per finished item, giving the version and PR that shipped it, or the da
 
 - "Gesetze without a Tagesordnungspunkt: what is left open", items 1, 7, 9 and 11 as numbered in v0.50.2.0: v0.50.3.0, 2026-12-30, branch `claude/law-readings-on-items`. A reading still on no item goes to the only one that prints its own paper (`scripts/paper_links.py`); item–position links 13,505 → 18,770, Gesetze without an item 666 → 73, Anträge 1,352 → 154. Votes 299, 300 and 767 name their own Vorgang first, tied decisions of DIP that agree give an outcome, and the section "Beratungen im Plenum" has no introduction when it is empty. What is left stands in that entry.
 - "Gesetze without a Tagesordnungspunkt: what is left open", item 1 for every reading DIP links to a stored Rede, with the later parts of interrupted debates and one entry per interrupted debate on the page of a Gesetz: v0.50.1.0, 2026-12-28, branch `claude/project-research-data-assessment-e44341`. 448 readings got their item; item–position links 13,050 → 13,505, Gesetze without an item 895 → 666 (`docs/plans/spoken-readings.md`). The same version adds `docs/research/research-data-assessment-2026-12.md`. What is left stands in items 1 and 4 to 7 of that entry and in "Debated motions without a Tagesordnungspunkt".
-- "Gesetzesvorhaben: decisions and committees into the store", with the state, the initiators, the Verkündung and the Drucksachen of a Vorgang (point 1 of its open points): v0.50.1.0, 2026-12-30 (`docs/plans/dip-decisions-in-store.md`). What is left stands under "What became of a motion or bill: what the store still lacks".
+- "Gesetzesvorhaben: decisions and committees into the store", with the state, the initiators, the Verkündung and the Drucksachen of a Vorgang (point 1 of its open points): v0.50.2.0, 2026-12-30 (`docs/plans/dip-decisions-in-store.md`). What is left stands under "What became of a motion or bill: what the store still lacks".
+- A download a newcomer can use (`docs/plans/download-for-newcomers.md`): start guides in German and English, the size of the two gaps, and the table `regierungsfraktionen`: v0.50.4.0, 2026-12-28. What stays open is under "The roll-call share is a measurement of one day", "Licence files do not name `regierungsfraktionen` (owner)" and "Codebook follow-ups: licence layers and test hygiene", items 9 to 11.
 - A republished file whose corrected end time (`scripts/reviewed_end_times.json`) no longer fits stopped the whole online build after overwriting the cached report: v0.49.54.0, 2026-12-27. The sitting now keeps its report and is named `source_refused`; what stays open is under "from the review of the refused sittings and the store check (2026-12-23)".
 - "Government-office DIP records: a second person without a page": 200 of the 214 DIP records join the person DIP's activities name, by a rule and six reviewed entries; 14 have no speaker record to join, v0.49.53.0, 2026-12-27 (`docs/plans/person-matching/report.md`, part (b)).
 - "Read headings printed in another section", the three wrong pages of 18/121, and the positions under an item they do not overlap (item 6 of "Stable agenda ids, position links, filled metadata"): v0.49.52.0, 2026-12-26, [PR 352](https://github.com/LucaAlv/open-parlament/pull/352). Thirteen items got a heading or their opening line, 18/89 among them; items without a heading 435 → 430. 23 positions moved and three double links went; item–position links 13,049 → 13,050, item–Drucksache links 74,846 → 74,877, laws without an item 898 → 895. What is left stands in the entries.

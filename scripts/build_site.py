@@ -117,6 +117,7 @@ import reviewed_units
 import speech_kinds
 import sqlite_open
 import stammdaten
+import start_guide
 import publication_state as publication
 import facts
 import politikfelder
@@ -204,6 +205,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "person_records": "Quellenidentitäten mit dauerhafter Personenzuordnung und Abgleichbelegen.",
     "person_bindings": "Dauerhafte Zuordnung einzelner Reden, Beiträge, MdB-Einträge und Abstimmungsmitglieder.",
     "mp_canonical": "Bildet jede mps-Zeile auf die konsolidierte Person ab. Nur in der Verteilkopie.",
+    "regierungsfraktionen": "Regierungsfraktionen je Wahlperiode und Zeitraum, von Hand gepflegt, mit Quelle. Nur in der Verteilkopie.",
     "sitting_coverage": "Gespeicherte und zurückgehaltene Wörter der Reden je Sitzung, dazu eine Zeile ohne Zahlen je ausgeschlossener Sitzung. Nur in der Verteilkopie.",
     "person_overview": "Eine Zeile je Person mit Rede, Beitrag, Stimme oder Mandat: Name, letzter Zusammenschluss, Wahlperioden mit Mandat und Zahlen. Der einfachste Einstieg; person_id verbindet sie mit den anderen Tabellen. Nur in der Verteilkopie.",
     "speech_overview": "Eine Zeile je Rede mit Tag, Sitzung, Tagesordnungspunkt, Name, Zusammenschluss und Umfang, ohne den Wortlaut; er steht unter derselben Kennung in speeches. Nur in der Verteilkopie.",
@@ -4305,7 +4307,7 @@ OVERVIEW_TABLES = frozenset({"person_overview", "speech_overview", "vote_member_
 _TABLE_SOURCE_DERIVED = (
     set(registry.REGISTRY_TABLES)
     | {
-        "mp_canonical", "sitting_coverage", *OVERVIEW_TABLES, "datenstand", "coverage_exclusions", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
+        "mp_canonical", "sitting_coverage", "regierungsfraktionen", *OVERVIEW_TABLES, "datenstand", "coverage_exclusions", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
         "vote_proceedings", "vote_passages",
         # The project's own review of vote links (scripts/reviewed_vote_links.json).
         "vote_link_reviews",
@@ -4412,9 +4414,9 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 46
+EXPORT_FORMAT = 49
 REPO_ROOT = Path(__file__).resolve().parents[1]
-EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes() + Path(start_guide.__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
 CODEBOOK_INPUT_FILES = {
     "dictionary": "scripts/data_dictionary.json",
@@ -4425,7 +4427,12 @@ CODEBOOK_INPUT_FILES = {
     "vote_links": "scripts/reviewed_vote_links.json",
     # The repository a release's DATA.md names as the place its release is published.
     "citation": "CITATION.cff",
+    # The start guides; the export fills in their figures and query results.
+    "guide_de": "docs/start-guide.de.md",
+    "guide_en": "docs/start-guide.en.md",
 }
+# The start guides of a generation: file name, codebook input, language.
+GUIDE_FILES = (("README.de.md", "guide_de", "de"), ("README.en.md", "guide_en", "en"))
 # The data licence file: a codebook input, and a file of every generation.
 LICENSE_FILE_NAME = Path(CODEBOOK_INPUT_FILES["license"]).name
 DIP_TERMS_URL = "https://dip.bundestag.de/documents/nutzungsbedingungen_dip.pdf"
@@ -4566,34 +4573,47 @@ FEW_VOTES = 30
 # appointed (von, inclusive) to the day that changed (bis, exclusive; None: to the
 # end of the Wahlperiode). The store does not hold this, and the MdB-Stammdaten
 # list ministries for WP 21 only and only for ministers who are MdBs, so a
-# change is entered by hand with its source, here and in the table of
-# docs/data-methods.md, and the Stand below moves. A day of a Wahlperiode no row
+# change is entered by hand with its source and the Stand below moves, here and
+# in docs/data-methods.md. The export writes the rows to `regierungsfraktionen`. A day of a Wahlperiode no row
 # covers has none: a government still in office from the Wahlperiode before was
 # not formed by this Bundestag.
 REGIERUNGSFRAKTIONEN = (
-    # https://www.bundestag.de/webarchiv/textarchiv/2013/48311241_kw51_kanzlerwahl_nachher-214202
-    (18, "2013-12-17", None, ("CDU/CSU", "SPD")),
-    # https://www.bundestag.de/webarchiv/textarchiv/2018/kw11-de-kanzlerwahl-regierung-vereidigung-546772
-    (19, "2018-03-14", None, ("CDU/CSU", "SPD")),
-    # https://www.bundestag.de/dokumente/textarchiv/2021/kw49-de-kanzlerwahl-bundesregierung-vereidigung-870148
-    (20, "2021-12-08", "2024-11-07", ("BÜNDNIS 90/DIE GRÜNEN", "FDP", "SPD")),
+    (18, "2013-12-17", None, ("CDU/CSU", "SPD"),
+     "https://www.bundestag.de/webarchiv/textarchiv/2013/48311241_kw51_kanzlerwahl_nachher-214202"),
+    (19, "2018-03-14", None, ("CDU/CSU", "SPD"),
+     "https://www.bundestag.de/webarchiv/textarchiv/2018/kw11-de-kanzlerwahl-regierung-vereidigung-546772"),
+    (20, "2021-12-08", "2024-11-07", ("BÜNDNIS 90/DIE GRÜNEN", "FDP", "SPD"),
+     "https://www.bundestag.de/dokumente/textarchiv/2021/kw49-de-kanzlerwahl-bundesregierung-vereidigung-870148"),
     # The three FDP ministers were dismissed on 2024-11-07; Volker Wissing stayed after leaving the FDP.
-    # https://www.bundestag.de/dokumente/textarchiv/2025/kw13-geschaeftsfuehrende-bundesregierung-1056536
-    (20, "2024-11-07", None, ("BÜNDNIS 90/DIE GRÜNEN", "SPD")),
-    # https://www.bundestag.de/dokumente/textarchiv/2025/kw19-de-kanzlerwahl-bundesregierung-vereidigung-1063998
-    (21, "2025-05-06", None, ("CDU/CSU", "SPD")),
+    (20, "2024-11-07", None, ("BÜNDNIS 90/DIE GRÜNEN", "SPD"),
+     "https://www.bundestag.de/dokumente/textarchiv/2025/kw13-geschaeftsfuehrende-bundesregierung-1056536"),
+    (21, "2025-05-06", None, ("CDU/CSU", "SPD"),
+     "https://www.bundestag.de/dokumente/textarchiv/2025/kw19-de-kanzlerwahl-bundesregierung-vereidigung-1063998"),
 )
 # The day somebody last checked that the open row still holds.
 REGIERUNGSFRAKTIONEN_STAND = "23.12.2026"
-_REGIERUNG_VALUES_SQL = ",\n".join(
-    f"    ({wahlperiode}, '{von}', {repr(bis) if bis else 'NULL'}, '{fraktion}')"
-    for wahlperiode, von, bis, fraktionen in REGIERUNGSFRAKTIONEN for fraktion in fraktionen
-)
+
+
+def _share_de(part: int, whole: int) -> str:
+    return f"{100 * part / whole:.1f}".replace(".", ",") + " %" if whole else "–"
+
+
+def _percent_en(share: str) -> str:
+    return share.replace(",", ".").replace(" %", "%")
+
 
 _FRAKTION_MEANING = "Fraktion oder Gruppe laut Stimmensummen (vote_fractions.party_id)"
+# How many of the decisions DIP lists were taken by roll-call: a measurement of
+# one day, from before the store held `position_decisions`. docs/data-methods.md,
+# "Abstimmungsmuster", says what is counted and gives the same figures.
+ROLL_CALL_SHARE = {"day": "28.12.2026", "roll_calls": 733, "decisions": 9315}
 _SELECTION_CAVEAT = (
-    "Gezählt sind nur namentliche Abstimmungen, eine Auswahl, die nicht für alle Abstimmungen im Bundestag steht; wie "
-    "Fraktionen und Gruppen sonst abstimmten, etwa per Handzeichen, speichert der Datensatz nicht."
+    "Gezählt sind nur namentliche Abstimmungen, eine Auswahl, die nicht für alle Abstimmungen im Bundestag steht: Von den "
+    f"{start_guide.number(ROLL_CALL_SHARE['decisions'], 'de')} Beschlüssen zu Anträgen, Gesetzen und Entschließungsanträgen, "
+    f"die DIP für die Sitzungen im Bestand vom {ROLL_CALL_SHARE['day']} nennt, fielen "
+    f"{start_guide.number(ROLL_CALL_SHARE['roll_calls'], 'de')} namentlich "
+    f"({_share_de(ROLL_CALL_SHARE['roll_calls'], ROLL_CALL_SHARE['decisions'])}). Wie Fraktionen und Gruppen sonst abstimmten, etwa "
+    "per Handzeichen, speichert der Datensatz nicht."
 )
 
 # The recipes executed at build time against the distribution copy and
@@ -4665,6 +4685,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "Eintritt in die Bundesregierung, nennt die Zeile alles, das mit den meisten Reden zuerst, und zählt alle Reden "
             "zusammen."
         ),
+        "cut_caveat": True,
         "method": (
             "Gezählt wird je konsolidierter Person (mp_canonical) und Wahlperiode der Sitzung; Reden, deren "
             "Redneraufzeichnung keiner Person zugeordnet ist, fehlen. Je Person und Wahlperiode steht eine Zeile, auch "
@@ -4703,14 +4724,14 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "         " + _SPEECH_GROUP_SQL + " AS fraktion,\n"
             "         COUNT(*) AS reden, SUM(s.char_count) AS zeichen,\n"
             "         ROUND(100.0 * SUM(s.char_count) / SUM(SUM(s.char_count)) OVER (PARTITION BY "
-            + _wahlperiode_sql("p") + "), 1) AS anteil_prozent\n"
+            + _wahlperiode_sql("p") + "), 1) AS textanteil_prozent\n"
             "  FROM speeches s\n"
             "  JOIN protocols p ON p.id = s.protocol_id\n"
             "  JOIN mps m ON m.id = s.mp_id\n"
             "  LEFT JOIN parties pa ON pa.id = m.party_id\n"
             "  GROUP BY 1, 2\n"
             ")\n"
-            "SELECT r.wahlperiode, r.fraktion, r.reden, r.anteil_prozent,\n"
+            "SELECT r.wahlperiode, r.fraktion, r.reden, r.textanteil_prozent,\n"
             "       CASE WHEN r.fraktion NOT IN ('Bundesregierung', 'Bundesrat', 'weitere Sprechrolle')\n"
             "            THEN ROUND(ss.sitzanteil, 1) END AS sitzanteil_prozent\n"
             "FROM speech_share r\n"
@@ -4722,7 +4743,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             {"name": "wahlperiode", "meaning": _WP_SPEECH_MEANING, "align": "num"},
             {"name": "fraktion", "meaning": _SPEECH_GROUP_MEANING, "align": "text"},
             {"name": "reden", "meaning": "Anzahl erfasster Reden dieser Gruppe in dieser Wahlperiode mit Redneraufzeichnung.", "align": "num"},
-            {"name": "anteil_prozent", "meaning": "Textanteil: Anteil der Gruppe an den Zeichen der Reden mit Redneraufzeichnung derselben Wahlperiode, Prozent mit einer Nachkommastelle; Zeichen sind keine Redezeit.", "align": "num"},
+            {"name": "textanteil_prozent", "meaning": "Textanteil: Anteil der Gruppe an den Zeichen der Reden mit Redneraufzeichnung derselben Wahlperiode, Prozent mit einer Nachkommastelle; Zeichen sind keine Redezeit.", "align": "num"},
             {"name": "sitzanteil_prozent", "meaning": (
                 "Mittlerer Sitzanteil des Zusammenschlusses (oder der Fraktionslosen) über die Sitzungstage der "
                 "Wahlperiode im Store: Summe seiner Sitze an diesen Tagen (party_seats) geteilt durch die Summe aller "
@@ -4732,6 +4753,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             ), "align": "num"},
         ),
         "seat_caveat": True,
+        "cut_caveat": True,
         "depends_on": None,
         "caveat": (
             "Anteile je Wahlperiode, die jüngste zuerst: Fraktionen gleichen Namens aus verschiedenen Wahlperioden "
@@ -4857,6 +4879,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "berät, werden die Reden zu allen Einzelplänen zugerechnet, die mit ihm verknüpft sind. Haushaltsgesetze "
             "und Finanzpläne stehen deshalb weit oben."
         ),
+        "cut_caveat": True,
         "method": (
             "Nur Verknüpfungen über proceeding_positions, agenda_item_positions und agenda_items zählen; ein Vorgang mit Sitzungen in zwei "
             "Wahlperioden erscheint mit einer Zeile je Wahlperiode. Die erste Sitzung ist die mit der kleinsten "
@@ -5177,10 +5200,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "title": "Bei welchen Fraktionen und Gruppen entsprach das Mehrheitsvotum dem Ergebnis?",
         "excerpt": 5,
         "sql": (
-            "WITH regierung(wahlperiode, von, bis, fraktion) AS (\n"
-            "  VALUES\n" + _REGIERUNG_VALUES_SQL + "\n"
-            "),\n"
-            "abstimmung AS (\n"
+            "WITH abstimmung AS (\n"
             "  SELECT v.id, v.date, " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
             "         CASE WHEN v.result_raw IS NULL OR v.abweichler_count IS NULL THEN NULL\n"
             "              WHEN (v.result_raw = 'accepted') <> (v.inverted IS 1 AND v.result_scope IS 'application') THEN 'yes'\n"
@@ -5189,13 +5209,13 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "  JOIN protocols p ON p.id = " + _VOTE_PROTOCOL_SQL + "\n"
             "),\n"
             "stimme AS (\n"
-            "  SELECT a.id, a.wahlperiode, a.date, a.ergebnis, pa.name AS fraktion, r.von,\n"
+            "  SELECT a.id, a.wahlperiode, a.date, a.ergebnis, pa.name AS fraktion, r.valid_from AS von,\n"
             "         f.leading_vote IS NOT NULL AND f.leading_vote = a.ergebnis AS wie_ergebnis\n"
             "  FROM abstimmung a\n"
             "  JOIN vote_fractions f ON f.vote_id = a.id\n"
             "  JOIN parties pa ON pa.id = f.party_id\n"
-            "  LEFT JOIN regierung r ON r.wahlperiode = a.wahlperiode AND r.fraktion = pa.name\n"
-            "                       AND a.date >= r.von AND (r.bis IS NULL OR a.date < r.bis)\n"
+            "  LEFT JOIN regierungsfraktionen r ON r.wahlperiode = a.wahlperiode AND r.zusammenschluss = pa.name\n"
+            "                       AND a.date >= r.valid_from AND (r.valid_until IS NULL OR a.date < r.valid_until)\n"
             "  WHERE pa.name NOT IN " + _NO_ZUSAMMENSCHLUSS_SQL + "\n"
             "),\n"
             "muster AS (\n"
@@ -5228,7 +5248,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "columns": (
             {"name": "wahlperiode", "meaning": _WP_VOTE_MEANING, "align": "num"},
             {"name": "regierung_seit", "meaning": "Beginn des Abschnitts: Tag, seit dem die genannten Regierungsfraktionen gelten, JJJJ-MM-TT; leer für Abstimmungen, bevor in dieser Wahlperiode eine Bundesregierung ernannt war.", "align": "text", "hidden": True},
-            {"name": "regierungsfraktionen", "meaning": "Fraktionen, deren Parteien am Tag der Abstimmung Ministerien der in dieser Wahlperiode gebildeten Bundesregierung führten, nach der im SQL eingetragenen Liste; leer, solange nur eine Regierung aus der vorigen Wahlperiode im Amt war.", "align": "text"},
+            {"name": "regierungsfraktionen", "meaning": "Fraktionen, deren Parteien am Tag der Abstimmung Ministerien der in dieser Wahlperiode gebildeten Bundesregierung führten, nach der Tabelle regierungsfraktionen; leer, solange nur eine Regierung aus der vorigen Wahlperiode im Amt war.", "align": "text"},
             {"name": "fraktionen_wie_ergebnis", "meaning": "Fraktionen und Gruppen, deren Mehrheitsvotum dem Ergebnis der Abstimmung entsprach: Ja, wo der abgestimmte Gegenstand angenommen, Nein, wo er abgelehnt wurde. Wer nicht genannt ist, hatte ein anderes Mehrheitsvotum, auch Enthaltung, oder keines.", "align": "text"},
             {"name": "regierungsfraktionen_wie_ergebnis", "meaning": "alle, einige oder keine der Regierungsfraktionen stehen in fraktionen_wie_ergebnis; leer ohne Regierungsfraktionen.", "align": "text", "hidden": True},
             {"name": "abstimmungen", "meaning": "Anzahl der namentlichen Abstimmungen des Abschnitts mit genau diesen Fraktionen und Gruppen auf der Seite des Ergebnisses.", "align": "num"},
@@ -5243,15 +5263,15 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "caveat": (
             "Das Muster zeigt, wessen Mehrheitsvotum dem Ergebnis entsprach, nicht, wer es herbeigeführt oder abgesprochen hat: "
             "Auch wer einen Antrag aus anderen Gründen ablehnt, steht bei einer Ablehnung auf der Seite des Ergebnisses. "
-            "Welche Fraktionen regierten, steht in keiner Tabelle: Die Liste im SQL ist von Hand gepflegt (Stand "
-            + REGIERUNGSFRAKTIONEN_STAND + ", Quellen in DATA.md). "
+            "Welche Fraktionen regierten, sagt die Tabelle regierungsfraktionen, eine von Hand gepflegte Liste mit Quellen "
+            "(Stand " + REGIERUNGSFRAKTIONEN_STAND + "). "
             + _SELECTION_CAVEAT
         ),
         "method": (
-            "Ein Abschnitt ist die Zeit mit denselben Regierungsfraktionen innerhalb einer Wahlperiode. Sie stehen als Liste im "
-            "SQL, von dem Tag, an dem die Ministerinnen und Minister ernannt oder die einer Fraktion entlassen wurden, bis zum Tag vor "
-            "der nächsten Änderung oder bis zum Ende der Wahlperiode; die Zeiträume mit ihren Quellen nennt der Abschnitt "
-            "„Abstimmungsmuster“. Für Abstimmungen vor der ersten Ernennung in einer Wahlperiode gibt es keine "
+            "Ein Abschnitt ist die Zeit mit denselben Regierungsfraktionen innerhalb einer Wahlperiode. Sie stehen mit ihren "
+            "Quellen in regierungsfraktionen, von dem Tag, an dem die Ministerinnen und Minister ernannt oder die einer Fraktion entlassen wurden, bis zum Tag vor "
+            "der nächsten Änderung oder bis zum Ende der Wahlperiode. "
+            "Für Abstimmungen vor der ersten Ernennung in einer Wahlperiode gibt es keine "
             "Regierungsfraktionen: Im Amt war noch die Regierung aus der vorigen Wahlperiode. "
             "Das Ergebnis ist das des abgestimmten Gegenstands (votes.result_raw): Ja zu einer Beschlussempfehlung, die einen Antrag "
             "ablehnt, steht auf der Seite des Ergebnisses, wenn die Empfehlung angenommen wurde. Nennt die Quelle stattdessen das "
@@ -5316,13 +5336,18 @@ def stammdaten_stand_day(source: Mapping[str, Any]) -> str:
     return f"{datetime.fromisoformat(source['stand']).astimezone(timezone.utc):%d.%m.%Y}"
 
 
-def recipe_caveat(recipe: Mapping[str, Any], source: Mapping[str, Any] | None) -> str | None:
+def recipe_caveat(recipe: Mapping[str, Any], source: Mapping[str, Any] | None,
+                  cut: Mapping[str, Any] | None = None) -> str | None:
     """The caveat a recipe is published with. A recipe with seat figures adds
     the MdB-Stammdaten's Stand and that later sittings carry the composition at
-    the Stand forward (C1 D6 (a)), or that it has no seats without the file.
-    The export writes it to the manifest and DATA.md, and the Daten page builds
-    it here from the manifest's ``stammdaten``, so the two never disagree."""
+    the Stand forward (C1 D6 (a)), or that it has no seats without the file. One
+    that counts Reden adds how many the cut Protokoll files leave out. The
+    export writes it to the manifest and DATA.md, and the Daten page builds it
+    here from the manifest's ``stammdaten`` and ``coverage.cut_protocols``, so
+    the two never disagree."""
     caveat = recipe.get("caveat")
+    if recipe.get("cut_caveat"):
+        caveat = " ".join(part for part in (caveat, _cut_size_sentence(cut)) if part) or None
     if not recipe.get("seat_caveat"):
         return caveat
     if source:
@@ -5369,6 +5394,7 @@ def _recipes_hash(recipes: tuple[dict[str, Any], ...]) -> str:
             "sql": recipe["sql"],
             "caveat": recipe.get("caveat"),
             "seat_caveat": bool(recipe.get("seat_caveat")),
+            "cut_caveat": bool(recipe.get("cut_caveat")),
             "method": recipe.get("method"),
             "depends_on": recipe.get("depends_on"),
             "columns": [{"name": column["name"], "meaning": column["meaning"]} for column in recipe["columns"]],
@@ -5441,9 +5467,9 @@ def _read_previous_manifest(exports_dir: Path) -> dict[str, Any] | None:
     return manifest if isinstance(manifest, dict) else None
 
 
-# The small text files (DATA.md, LICENSE-DATA.md, recipe CSVs) are also hashed:
+# The small text files (DATA.md, the start guides, LICENSE-DATA.md, recipe CSVs) are also hashed:
 # DATA.md tells readers to check every file's SHA-256, and these cost nothing to verify.
-_REUSE_HASHED_KINDS = ("codebook", "license", "recipe_csv")
+_REUSE_HASHED_KINDS = ("codebook", "guide", "license", "recipe_csv")
 
 
 # F1.1: a manifest is only reusable when it parses, matches the current
@@ -5653,6 +5679,8 @@ class CodebookInputs:
     license: str
     vote_links: str
     citation: str
+    guide_de: str
+    guide_en: str
     sha256: dict[str, str]  # path below REPO_ROOT -> SHA-256 of the bytes read
 
 
@@ -5812,6 +5840,21 @@ def _write_sitting_coverage(conn: sqlite3.Connection, sittings: list[dict[str, A
         "INSERT INTO sitting_coverage(document_number, protocol_id, date, words_stored, words_withheld, excluded) VALUES (?, ?, ?, ?, ?, ?)",
         [(row["document_number"], row["protocol_id"], row["date"], row["words_stored"], row["words_withheld"], 0) for row in sittings]
         + [(row["document_number"], None, row["date"], None, None, 1) for row in excluded],
+    )
+
+
+def _write_regierungsfraktionen(conn: sqlite3.Connection) -> None:
+    """Create ``regierungsfraktionen`` on the distribution copy from
+    ``REGIERUNGSFRAKTIONEN``, one row per Fraktion and period. It holds the name
+    (``parties.name``) and no key into ``parties``: the list is the same for every
+    store, and a store may hold no row for one of its Fraktionen."""
+    conn.execute(
+        "CREATE TABLE regierungsfraktionen (wahlperiode INTEGER NOT NULL, zusammenschluss TEXT NOT NULL, valid_from TEXT NOT NULL, "
+        "valid_until TEXT, source_url TEXT NOT NULL, PRIMARY KEY (wahlperiode, zusammenschluss, valid_from))"
+    )
+    conn.executemany(
+        "INSERT INTO regierungsfraktionen(wahlperiode, zusammenschluss, valid_from, valid_until, source_url) VALUES (?, ?, ?, ?, ?)",
+        [(wahlperiode, fraktion, von, bis, url) for wahlperiode, von, bis, fraktionen, url in REGIERUNGSFRAKTIONEN for fraktion in fraktionen],
     )
 
 
@@ -6017,6 +6060,68 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
                              for turn in (_nested_reden(conn) if has_table else [])]}
 
 
+def _cut_size_sentence(cut: Mapping[str, Any] | None) -> str | None:
+    """How many Reden a count leaves out because Protokoll files are cut, per
+    Wahlperiode, from ``coverage.cut_protocols``; None when no file is cut. The
+    share needs an exact count, so a floor names the number alone."""
+    known, open_ = [], []
+    for row in (cut or {}).get("by_wahlperiode") or []:
+        where = f"in der {row['wp']}."
+        if row["unindexed"] == row["sittings"]:
+            open_.append(where)
+        elif row["unindexed"] or row["unplaced_reden"]:
+            known.append(f"mindestens {start_guide.number(row['reden'], 'de')} {where}")
+        else:
+            groups = [group for group in cut["by_zusammenschluss"] if group["wp"] == row["wp"]]
+            total = sum(group["reden_stored"] + group["reden_missing"] for group in groups)
+            known.append(f"{start_guide.number(row['reden'], 'de')} von {start_guide.number(total, 'de')} "
+                         f"({_share_de(row['reden'], total)}) {where}")
+    if not known and not open_:
+        return None
+    def listed(items: list[str]) -> str:
+        return " und ".join(part for part in (", ".join(items[:-1]), items[-1]) if part) + " Wahlperiode"
+
+    parts = [f"laut DIP {listed(known)}"] if known else []
+    parts += [f"wie viele {listed(open_)}, hat DIP noch nicht erfasst"] if open_ else []
+    return (f"Es fehlen Reden, weil Protokolldateien vor dem Ende ihrer Sitzung enden: {'; '.join(parts)}. Wie viele es je "
+            "Fraktion oder Gruppe sind, steht für jede Wahlperiode, deren Zahl feststeht, in DATA.md unter „Abgebrochene "
+            "Protokolldateien“.")
+
+
+def _cut_by_zusammenschluss(conn: sqlite3.Connection, by_wahlperiode: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The stored Reden and those DIP lists after a cut, per Wahlperiode and
+    Zusammenschluss, for every Wahlperiode with a cut file. DIP prints "MdB"
+    beside a speaker without an office: that Rede counts for the Zusammenschluss
+    the person belonged to on the day (``mdb_zugehoerigkeiten``), or, where the
+    person has no row there, for the Fraktion DIP prints. Every other Rede was
+    given in an office and counts for none, as in ``speech_overview``.
+    ``reden_missing`` is None where DIP has indexed no cut sitting of the
+    Wahlperiode, and ``missing_percent`` where its count is a floor or unknown."""
+    wahlperioden = [cell["wp"] for cell in by_wahlperiode]
+    unknown = {cell["wp"] for cell in by_wahlperiode if cell["unindexed"] == cell["sittings"]}
+    inexact = {cell["wp"] for cell in by_wahlperiode if cell["unindexed"] or cell["unplaced_reden"]}
+    stored = Counter({(str(wp), group): int(count) for wp, group, count in conn.execute(
+        "SELECT wahlperiode, zusammenschluss, COUNT(*) FROM speech_overview GROUP BY 1, 2")})
+    missing: Counter[tuple[str, str | None]] = Counter()
+    for number, day, speaker, belonged in conn.execute(
+        "SELECT p.document_number, p.date, u.speaker, "
+        "(SELECT pa.name FROM mps m JOIN person_overview o ON o.person_id = m.person_id "
+        " JOIN mdb_zugehoerigkeiten z ON z.mdb_id = o.mdb_id AND z.wahlperiode = " + _wahlperiode_sql("p") +
+        "  AND z.valid_from <= p.date AND (z.valid_until IS NULL OR p.date < z.valid_until) "
+        " JOIN parties pa ON pa.id = z.party_id WHERE m.id = u.mp_id) "
+        "FROM unprinted_contributions u JOIN protocols p ON p.id = u.protocol_id WHERE u.kind = 'rede'"
+    ):
+        _name, is_mdb, printed = speaker.partition(", MdB, ")
+        group = (belonged or derive.speech_zusammenschluss({"fraktion": printed}, {"dokumentnummer": number, "datum": day})) if is_mdb else None
+        missing[protocol_wahlperiode(number), group] += 1
+    keys = [key for key in {**stored, **missing} if key[0] in wahlperioden]
+    keys.sort(key=lambda key: (wahlperioden.index(key[0]), key[1] is None, -stored[key] - missing[key], key[1] or ""))
+    return [{"wp": wp, "zusammenschluss": group, "reden_stored": stored[wp, group],
+             "reden_missing": None if wp in unknown else missing[wp, group],
+             "missing_percent": None if wp in inexact else round(100 * missing[wp, group] / (stored[wp, group] + missing[wp, group]), 1)}
+            for wp, group in keys]
+
+
 def _cut_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
     """The cut Protokoll files (E16) and what DIP lists after each cut, per
     Wahlperiode and per sitting, read from the store: the manifest, DATA.md and
@@ -6051,7 +6156,8 @@ def _cut_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
         cell["zu_protokoll"] += row["zu_protokoll"]
         cell["unplaced_reden"] += row["unplaced_reden"]
     by_wahlperiode = [cell for _wp, cell in sorted(by_wp.items(), key=lambda item: (not item[0].isdigit(), int(item[0]) if item[0].isdigit() else 0))]
-    return {"by_wahlperiode": by_wahlperiode, "by_sitting": by_sitting}
+    return {"by_wahlperiode": by_wahlperiode, "by_sitting": by_sitting,
+            "by_zusammenschluss": _cut_by_zusammenschluss(conn, by_wahlperiode)}
 
 
 # Each column's DATA.md licence layer must fit the source tag datenstand.json
@@ -6130,18 +6236,13 @@ def _latest_sitting(manifest: dict[str, Any]) -> str:
 def _license_line_text(text: str) -> str:
     line = " ".join(text.split())
     if not line:
-        return "keiner; es gelten die geschichteten Quellenbedingungen unten."
+        return "keiner; es gelten die geschichteten Quellenbedingungen unter „Quellen, Bedingungen und Transformationen“."
     return line if line.endswith(".") else line + "."
 
 
-def _codebook_header(manifest: dict[str, Any]) -> list[str]:
+def _codebook_files(manifest: dict[str, Any]) -> list[str]:
+    """The last section: file format, every file with its hash, the inputs and the build."""
     lines = [
-        "# DATA — Datenwörterbuch dieses Exports", "",
-        f"Export: {_export_label(manifest)}; letzte gespeicherte Sitzung: {_latest_sitting(manifest)}. Erzeugungszeitpunkt: `generated_at` in `datenstand.json`.",
-        f"Build-Revision und Quellenrevision der beigefügten Methoden: `{_export_revision(manifest)}` ({REVISION_SUFFIX_NOTE}).",
-        f"Exportformat: {manifest['export_format']}; Store-Schema: {manifest['store_schema']}; Schlüsselversion: {manifest['key_version']}.",
-        f"Generation: `{manifest['generation']}`; Eingabehash: `{manifest['inputs_hash']}`; Quell-SHA-256: `{manifest['source_sha256']}`.", "",
-        f"Schema-SHA-256: `{manifest['schema_hash']}`. Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): {_license_line_text(manifest['license'])}", "",
         "## Dateien und Verwendung", "",
         f"Alle folgenden Dateien gehören zu dieser Generation. `datenstand.json` liegt {'eine Ebene darüber' if manifest['tag'] == 'local' else 'im Release neben ihnen'} und enthält auch den SHA-256 von `DATA.md`. Das Codebook enthält keinen eigenen Hash.",
         "SQLite ist maßgeblich: CSV bildet NULL und die leere Zeichenfolge beide als leeres Feld ab. UTF-8, Kopfzeile, Komma als Trennzeichen, minimale Anführungszeichen, LF als Zeilenende. Text einschließlich Zeilenumbrüchen und führender Formelzeichen bleibt unverändert; Tabellenkalkulationen als Text importieren: beim bloßen Öffnen per Doppelklick wertet eine Tabellenkalkulation Zellen, die mit `=`, `+`, `-` oder `@` beginnen, als Formel aus (etwa DIP-Titel, die mit „- “ beginnen), und die Dateien entschärfen solchen Quelltext nicht. Ein Zeichen, das sich nicht als UTF-8 kodieren lässt (ein einzelnes Surrogat aus der Quelle), steht in der CSV als „?“; die Datei verzeichnet dann im Manifest `replacements` > 0.", "",
@@ -6149,10 +6250,17 @@ def _codebook_header(manifest: dict[str, Any]) -> list[str]:
     ]
     for file in manifest["files"]:
         lines.append(f"| [{file['name']}]({file['name']}) | {file['kind']} | {file.get('rows', '—')} | {file['bytes']} | `{file['sha256']}` |")
-    lines += ["", "## Eingaben", "", "Die mit diesem Build gelesenen Dateien sind durch ihre Bytes identifiziert:", ""]
+    lines += ["", "### Eingaben", "", "Die mit diesem Build gelesenen Dateien sind durch ihre Bytes identifiziert:", ""]
     for path, digest in manifest["codebook_inputs"].items():
         lines.append(f"- `{path}`: `{digest}`")
-    return lines
+    return lines + [
+        "", "### Build dieses Exports", "",
+        "Erzeugungszeitpunkt: `generated_at` in `datenstand.json`.",
+        f"Build-Revision und Quellenrevision der beigefügten Methoden: `{_export_revision(manifest)}` ({REVISION_SUFFIX_NOTE}).",
+        f"Exportformat: {manifest['export_format']}; Store-Schema: {manifest['store_schema']}; Schlüsselversion: {manifest['key_version']}.",
+        f"Generation: `{manifest['generation']}`; Eingabehash: `{manifest['inputs_hash']}`; Quell-SHA-256: `{manifest['source_sha256']}`; Schema-SHA-256: `{manifest['schema_hash']}`.",
+        f"Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): {_license_line_text(manifest['license'])}",
+    ]
 
 
 def _codebook_coverage(coverage: dict[str, Any]) -> list[str]:
@@ -6188,6 +6296,30 @@ def _cut_count(count: int | None, *, floor: bool, open_: bool) -> str:
     return "offen" if open_ else f"mindestens {count}" if floor else str(count)
 
 
+def _codebook_cut_groups(cut: Mapping[str, Any]) -> list[str]:
+    """What the cut files leave out per Zusammenschluss, for the Wahlperioden
+    whose count is exact: a share needs one."""
+    exact = [row["wp"] for row in cut["by_wahlperiode"] if not row["unindexed"] and not row["unplaced_reden"]]
+    if not exact:
+        return []
+    lines = ["", "Wie viele Reden je Fraktion oder Gruppe fehlen, für jede Wahlperiode, deren Zahl feststeht. „Fehlt“ ist der "
+             "Anteil der nicht gedruckten an den gespeicherten und nicht gedruckten Reden zusammen, „Anteil“ der Anteil der "
+             "Zeile an allen Reden der Wahlperiode, erst nur mit den gespeicherten, dann mit den fehlenden. Eine fehlende Rede, "
+             "bei der DIP „MdB“ nennt, zählt für die Fraktion oder Gruppe, der die Person an dem Tag angehörte "
+             "(`mdb_zugehoerigkeiten`), sonst für die, die DIP nennt. Jede andere fehlende Rede wurde in einem Amt gehalten und "
+             "steht wie die gespeicherten Reden in einer `sprechrolle` in der Zeile „Sprechrolle oder ohne Angabe“.", "",
+             "| WP | Fraktion oder Gruppe | Reden gespeichert | nicht gedruckt | fehlt | Anteil gespeichert | Anteil mit den fehlenden |",
+             "| --- | --- | ---: | ---: | ---: | ---: | ---: |"]
+    for wp in exact:
+        rows = [row for row in cut["by_zusammenschluss"] if row["wp"] == wp]
+        stored, missing = sum(row["reden_stored"] for row in rows), sum(row["reden_missing"] for row in rows)
+        for name, have, lack in [*((row["zusammenschluss"] or "Sprechrolle oder ohne Angabe", row["reden_stored"], row["reden_missing"])
+                                   for row in rows), ("alle Reden", stored, missing)]:
+            lines.append(f"| {wp} | {_md_cell(name)} | {have} | {lack} | {_share_de(lack, have + lack)} | "
+                         f"{_share_de(have, stored)} | {_share_de(have + lack, stored + missing)} |")
+    return lines
+
+
 def _codebook_cut(coverage: dict[str, Any]) -> list[str]:
     """The cut Protokoll files (E16) per Wahlperiode and per sitting, from the
     manifest's ``coverage.cut_protocols``: generated, so the figures follow
@@ -6214,6 +6346,7 @@ def _codebook_cut(coverage: dict[str, Any]) -> list[str]:
         reden = _cut_count(row["reden"], floor=bool(row["unindexed"] or row["unplaced_reden"]), open_=open_)
         written = _cut_count(row["zu_protokoll"], floor=bool(row["unindexed"]), open_=open_)
         lines.append(f"| {row['wp']} | {sittings} | {reden} | {written} |")
+    lines += _codebook_cut_groups(cut)
     lines += ["", "| Sitzung | Datum | Letzte gedruckte Rede | Reden nicht gedruckt | zu Protokoll nicht gedruckt | "
               "Endgültiger Bericht angekündigt für | Ende laut PDF |",
               "| --- | --- | --- | ---: | ---: | --- | --- |"]
@@ -6481,16 +6614,120 @@ def _methods_with_vote_link_review(methods: str, vote_links_text: str) -> str:
     return methods.replace(VOTE_LINK_REVIEW_MARKER, vote_link_review_paragraph(entries))
 
 
-def _render_codebook(manifest: dict[str, Any], dictionary: dict[str, Any], inputs: CodebookInputs) -> str:
-    lines = [
-        *_codebook_header(manifest),
+def _cut_share(coverage: Mapping[str, Any], wp: str, language: str) -> str:
+    """The share of the Reden of a Wahlperiode that cut files leave out, for a
+    guide; in words where the export holds no Rede of it or DIP's count is not
+    exact."""
+    cut = coverage["cut_protocols"]
+    if not any(row["wp"] == wp and row["speeches"] for row in coverage["wahlperioden"]):
+        return "kein Wert, weil der Datensatz keine enthält" if language == "de" else "no figure, because the dataset holds none"
+    if any(row["wp"] == wp and (row["unindexed"] or row["unplaced_reden"]) for row in cut["by_wahlperiode"]):
+        return "noch nicht bekannt" if language == "de" else "not yet known"
+    groups = [row for row in cut["by_zusammenschluss"] if row["wp"] == wp]
+    if not groups:
+        return "0 %" if language == "de" else "0%"
+    missing = sum(row["reden_missing"] for row in groups)
+    share = _share_de(missing, missing + sum(row["reden_stored"] for row in groups))
+    return f"{share}, je Fraktion verschieden hoch" if language == "de" else f"{_percent_en(share)}, different for each group"
+
+
+def _guide_values(manifest: dict[str, Any], language: str) -> dict[str, Any]:
+    """What the markers of a start guide stand for (docs/start-guide.*.md)."""
+    protocols, cut = manifest["protocols"], manifest["coverage"]["cut_protocols"]["by_wahlperiode"]
+    roll_call_share = _share_de(ROLL_CALL_SHARE["roll_calls"], ROLL_CALL_SHARE["decisions"])
+    sqlite_file = manifest["files"][0]
+    unpacked = format_size_de(sqlite_file["unpacked_bytes"])
+    # The citation holds German words only; in English the same facts read in English.
+    citation = export_citation(manifest) if language == "de" else (
+        f"{ATTRIBUTION_NAME}, {'local export' if manifest['tag'] == 'local' else 'release ' + manifest['tag']}, "
+        f"revision {manifest.get('commit') or 'unknown'}, generation {manifest['generation']}, last sitting stored {protocols['to'] or 'unknown'}")
+    return {
+        "tag": manifest["tag"], "sqlite": sqlite_file["name"], "unpacked_name": sqlite_file["name"].removesuffix(".gz"),
+        "unpacked": unpacked if language == "de" else unpacked.replace(",", "."), "citation": citation,
+        "sittings": protocols["count"], "from": protocols["from"] or "–", "to": protocols["to"] or "–",
+        "speeches": next(table["rows"] for table in manifest["tables"] if table["name"] == "speeches"),
+        "votes": manifest["votes"]["count"], "recipes": len(manifest["recipes"]),
+        "cut_sittings": sum(row["sittings"] for row in cut),
+        "cut_sittings_21": sum(row["sittings"] for row in cut if row["wp"] == "21"),
+        "cut_share_21": _cut_share(manifest["coverage"], "21", language),
+        "roll_calls": ROLL_CALL_SHARE["roll_calls"], "decisions": ROLL_CALL_SHARE["decisions"],
+        "roll_call_percent": roll_call_share if language == "de" else _percent_en(roll_call_share),
+        "roll_call_day": ROLL_CALL_SHARE["day"] if language == "de" else "-".join(reversed(ROLL_CALL_SHARE["day"].split("."))),
+        "cut_missing": _guide_cut_missing(cut, language),
+    }
+
+
+def _guide_cut_missing(cut: list[dict[str, Any]], language: str) -> str:
+    """What DIP lists after the cuts, in one sentence: a floor or unknown in the
+    cases where ``_codebook_cut`` says „mindestens“ or „offen“."""
+    unindexed = sum(row["unindexed"] for row in cut)
+    if cut and unindexed == sum(row["sittings"] for row in cut):
+        return ("DIP hat diese Sitzungen noch nicht erfasst; wie viele Reden hier fehlen, ist nicht bekannt."
+                if language == "de" else
+                "DIP has not indexed these sittings yet; how many speeches are missing here is not known.")
+
+    def count(key: str, floor: bool) -> str:
+        found = start_guide.number(sum(row[key] for row in cut), language)
+        return f"{'mindestens' if language == 'de' else 'at least'} {found}" if floor else found
+
+    reden = count("reden", bool(unindexed or any(row["unplaced_reden"] for row in cut)))
+    written = count("zu_protokoll", bool(unindexed))
+    return (f"DIP nennt dort {reden} Reden und {written} zu Protokoll gegebene Reden, die hier fehlen."
+            if language == "de" else
+            f"DIP lists {reden} speeches and {written} speeches submitted in writing there that are missing here.")
+
+
+def _render_guides(manifest: dict[str, Any], inputs: CodebookInputs, snapshot_path: Path) -> dict[str, str]:
+    """The start guides by file name, their queries run on the exported tables.
+    Raises RuntimeError when the languages hold different queries."""
+    guides = {}
+    if len({tuple(start_guide.queries(getattr(inputs, field))) for _, field, _ in GUIDE_FILES}) > 1:
+        raise RuntimeError("export: the start guides do not hold the same queries: "
+                           + ", ".join(CODEBOOK_INPUT_FILES[field] for _, field, _ in GUIDE_FILES))
+    conn = sqlite_open.open_readonly(snapshot_path)
+    try:
+        for name, field, language in GUIDE_FILES:
+            try:
+                guides[name] = start_guide.render(getattr(inputs, field), language, _guide_values(manifest, language), conn)
+            except RuntimeError as exc:
+                raise RuntimeError(f"export: {name} ({CODEBOOK_INPUT_FILES[field]}): {exc}") from exc
+    finally:
+        conn.close()
+    return guides
+
+
+def _heading_anchor(title: str) -> str:
+    """The anchor GitHub and most Markdown viewers give a heading."""
+    return re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
+
+
+def _codebook_opening(manifest: dict[str, Any], guide: str, body: str) -> str:
+    """What a reader meets first: which export this is, what DATA.md holds and
+    the German start guide. ``body`` is the rest, whose sections the list names."""
+    guide_title, _, guide_text = guide.partition("\n")
+    start = f"## {guide_title.lstrip('# ')}\n{_demote_headings(guide_text)}"
+    titles = re.findall(r"^## (.+)$", _without_fences(f"{start}\n{body}"), flags=re.MULTILINE)
+    return "\n".join([
+        "# DATA — Datenwörterbuch dieses Exports", "",
+        f"Export: {_export_label(manifest)}; letzte gespeicherte Sitzung: {_latest_sitting(manifest)}. "
+        "Dateiliste, Prüfsummen und Build stehen am Ende unter „Dateien und Verwendung“.", "",
+        *(f"- [{title}](#{_heading_anchor(title)})" for title in titles), "", start, ""])
+
+
+def _without_fences(text: str) -> str:
+    return re.sub(r"^```.*?^```$", "", text, flags=re.MULTILINE | re.DOTALL)
+
+
+def _render_codebook(manifest: dict[str, Any], dictionary: dict[str, Any], inputs: CodebookInputs, guide: str) -> str:
+    body = "\n".join([
         *_codebook_coverage(manifest["coverage"]),
-        *_codebook_tables(manifest["tables"], dictionary),
-        _demote_headings(_methods_with_vote_link_review(inputs.methods, inputs.vote_links)),
         *_codebook_recipes(manifest),
+        *_codebook_tables(manifest["tables"], dictionary),
+        _demote_headings(_methods_with_vote_link_review(inputs.methods, inputs.vote_links)), "",
         *_codebook_sources_and_citation(manifest, inputs.license, inputs.citation),
-    ]
-    return "\n".join(lines)
+        *_codebook_files(manifest),
+    ])
+    return _codebook_opening(manifest, guide, body) + body + "\n"
 
 
 # Build the distribution copy, the CSVs and datenstand.json from the build
@@ -6755,6 +6992,7 @@ def _run_export(
         excluded_coverage = site_store.coverage_exclusions(dist_conn)
         catalog_count = site_store.listed_protocols(dist_conn)
         _write_sitting_coverage(dist_conn, withheld_coverage.pop("sittings"), excluded_coverage)
+        _write_regierungsfraktionen(dist_conn)
         _write_person_overview(dist_conn)
         _write_speech_overview(dist_conn)
         _write_vote_member_overview(dist_conn)
@@ -6901,6 +7139,7 @@ def _run_export(
 
         stammdaten_row = snapshot_conn.execute("SELECT stand, sha256 FROM mdb_stammdaten_stand").fetchone()
         stammdaten_source = {"stand": stammdaten_row["stand"], "sha256": stammdaten_row["sha256"]} if stammdaten_row else None
+        cut_coverage = _cut_coverage(snapshot_conn)
         recipe_rows: list[dict[str, Any]] = []
         for recipe in recipes:
             try:
@@ -6937,7 +7176,7 @@ def _run_export(
                     "sql": recipe["sql"],
                     "columns": columns,
                     "column_definitions": {name: definitions[name] for name in columns},
-                    "caveat": recipe_caveat(recipe, stammdaten_source),
+                    "caveat": recipe_caveat(recipe, stammdaten_source, cut_coverage),
                     "method": recipe.get("method"),
                     "file": csv_name,
                     "rows": rows,
@@ -6957,10 +7196,8 @@ def _run_export(
         relationships_count = sum(len(table["foreign_keys"]) for table in tables_info)
         total_rows = sum(table["row_count"] for table in tables_info)
         wahlperioden = _snapshot_coverage(snapshot_conn)
-        cut_coverage = _cut_coverage(snapshot_conn)
     finally:
         snapshot_conn.close()
-    vacuum_path.unlink()
 
     coverage_labels = {"ready": "erfasst", "partial": "teilweise erfasst", "unavailable": "nicht erfasst"}
     manifest: dict[str, Any] = {
@@ -7038,8 +7275,14 @@ def _run_export(
     license_path.write_bytes(codebook.license.encode("utf-8"))
     files.append({"name": license_path.name, "kind": "license", "bytes": license_path.stat().st_size,
                   "sha256": _hash_file(license_path)})
+    guides = _render_guides(manifest, codebook, vacuum_path)
+    vacuum_path.unlink()
+    for name, text in guides.items():
+        guide_path = gen_dir / name
+        guide_path.write_text(text, encoding="utf-8")
+        files.append({"name": name, "kind": "guide", "bytes": guide_path.stat().st_size, "sha256": _hash_file(guide_path)})
     codebook_path = gen_dir / "DATA.md"
-    codebook_path.write_text(_render_codebook(manifest, dictionary, codebook), encoding="utf-8")
+    codebook_path.write_text(_render_codebook(manifest, dictionary, codebook, guides["README.de.md"]), encoding="utf-8")
     files.append({"name": codebook_path.name, "kind": "codebook", "bytes": codebook_path.stat().st_size,
                   "sha256": _hash_file(codebook_path)})
     return manifest
@@ -7146,7 +7389,12 @@ def render_daten_downloads(manifest: dict[str, Any], *, data_base_url: str | Non
     csv_files = [file for file in manifest["files"] if file["kind"] == "table_csv"]
     (codebook,) = [file for file in manifest["files"] if file["kind"] == "codebook"]
     (license_file,) = [file for file in manifest["files"] if file["kind"] == "license"]
+    guide_links = " &middot; ".join(
+        f'<a href="{pulse_html.esc(release_file_href(data_base_url, name))}">{label}</a>'
+        for (name, _, _), label in zip(GUIDE_FILES, ("Erste Schritte (deutsch)", "First steps (English)"))
+    )
     codebook_link = (
+        f'<p>{guide_links}</p>'
         f'<p><a href="{pulse_html.esc(release_file_href(data_base_url, codebook["name"]))}">Datenwörterbuch (DATA.md)</a>'
         f' &middot; <a href="{pulse_html.esc(release_file_href(data_base_url, license_file["name"]))}">Datenlizenz ({pulse_html.esc(license_file["name"])})</a></p>'
     )
@@ -7353,7 +7601,7 @@ def render_daten_recipes(
                 </table>
               </div>
             """
-        caveat_text = recipe_caveat(recipe, manifest.get("stammdaten"))
+        caveat_text = recipe_caveat(recipe, manifest.get("stammdaten"), (manifest.get("coverage") or {}).get("cut_protocols"))
         caveat = f'<p class="caveat">{pulse_html.esc(caveat_text)}</p>' if caveat_text else ""
         excerpt = ""
         if recipe.get("excerpt") and rows:
@@ -11613,7 +11861,7 @@ def validate_manifest(
 def _manifest_inventory_problems(manifest: dict[str, Any], files: list[Any]) -> list[str]:
     problems: list[str] = []
     inventory: dict[str, dict[str, Any]] = {}
-    kinds: dict[str, list[str]] = {"sqlite": [], "table_csv": [], "recipe_csv": [], "codebook": [], "license": []}
+    kinds: dict[str, list[str]] = {"sqlite": [], "table_csv": [], "recipe_csv": [], "codebook": [], "guide": [], "license": []}
     for index, entry in enumerate(files):
         if not isinstance(entry, dict):
             continue
@@ -11639,6 +11887,8 @@ def _manifest_inventory_problems(manifest: dict[str, Any], files: list[Any]) -> 
         problems.append("files[0].unpacked_bytes must be a nonnegative integer")
     if kinds["codebook"] != ["DATA.md"]:
         problems.append("codebook needs exactly one typed DATA.md")
+    if sorted(kinds["guide"]) != sorted(name for name, _, _ in GUIDE_FILES):
+        problems.append("guide needs exactly " + " and ".join(name for name, _, _ in GUIDE_FILES))
     if kinds["license"] != [LICENSE_FILE_NAME]:
         problems.append(f"license needs exactly one typed {LICENSE_FILE_NAME}")
     recipe_refs, recipe_ids = set(), set()

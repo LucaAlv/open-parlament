@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.4.0] - 2026-12-28
+
+Someone who downloads the data now meets a short guide first, in German and in English. `DATA.md` was in German only and opened with checksums. The guides and `DATA.md` also say how large two known gaps are. The official files of some sittings stop early, so 7.3 % of the speeches of the 21st Wahlperiode are missing. Only 7.9 % of the decisions counted were taken by roll-call vote, and only for these does the dataset say who voted how. Which groups governed on a day is now a table. No figure moves.
+
+### Added
+
+- **Every download holds a start guide,** `README.de.md` and `README.en.md`. It says how to open the files, which table answers which question and what the data does not show. Three example queries stand there with their results, which each export computes anew.
+- **`DATA.md` says how many speeches are missing for each parliamentary group.** In the 21st Wahlperiode it is between 5.0 % (SPD) and 9.0 % (Die Linke) of a Fraktion's speeches. Counts there are too low, but no group's share of all speeches moves by more than 0.4 points. The recipes that count speeches (r1, r2 and r5) state the gap too. Where DIP, the Bundestag's documentation system, has no exact count yet, the text says so and gives no share.
+- **The recipes on voting patterns (r8 to r10) say how small their selection is.** For the sittings in the dataset, DIP lists 9,315 decisions on motions, laws and motions for a resolution, and 733 of them were roll-call votes. This was measured on 28 December 2026 and does not change with the data.
+- **The table `regierungsfraktionen` lists the governing groups by period,** with a page of the Bundestag as the source of each. Until now the periods stood only inside the query of recipe r10, which reads the table now. The download has 48 CSV tables (47 before).
+
+### Changed
+
+- **`DATA.md` opens with the German guide and a list of its sections.** The file list, the checksums and the build data stand at its end.
+- **The text share in recipe r2 is called `textanteil_prozent`** (`anteil_prozent` before), because recipe r10 uses the old name for something else.
+- **The export format goes from 46 to 49.**
+
 ## [0.50.3.0] - 2026-12-30
 
 Nearly every bill and motion now names the agenda item it was dealt with under. 73 of the 2,420 bills name none (666 before), and 154 of the 5,864 motions (1,352). Most of the new links lead to items that were called without a debate, so few pages gain speeches: 78 motions have speeches for the first time, and 95 more have additional ones. The motion to have the Federal Constitutional Court rule on the AfD, debated in sitting 20/210, is one of the 78, with 22 speeches. No speech, contribution or vote result changes.
