@@ -404,7 +404,8 @@ class SectionEntryTests(unittest.TestCase):
         read = [*BORDERS_18_30, *BORDERS_18_26, *BORDERS_19_143, *BORDERS_19_4]
         self.assertEqual([labels[entry["sitting"], entry["rede_id"]] for entry in read], [entry["item"] for entry in read])
         for entry in shipped:
-            if entry["item"].startswith("Einzelplan"):
+            # "Einzelplan I.7" (21/42) is a place in the agenda, not the number of a budget plan.
+            if entry["item"].startswith("Einzelplan") and not entry["item"].startswith("Einzelplan I."):
                 self.assertIn((entry["sitting"].split("/")[0], entry["item"].removeprefix("Einzelplan ")),
                               politikfelder.EINZELPLAN_TO_POLITIKFELDER, entry["sitting"])
 
