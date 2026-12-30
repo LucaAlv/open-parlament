@@ -227,11 +227,16 @@ class ReleaseTestCase(unittest.TestCase):
             raise self.dip_answer
         return self.dip_answer
 
+    @staticmethod
+    def passed(**changes) -> dict:
+        """The checks of a store gate that passed, with ``changes``."""
+        return {**dict.fromkeys(publish.GATE_CHECKS, True), "all_passed": True, **changes}
+
     def write_receipt(self, **changes) -> Path:
         """The receipt of a store gate that passed for this class's export (validate_store_gate.run_gate), with ``changes``."""
         path = self.work / "gate.json"
         path.write_text(json.dumps({"commit": self.head, "store_sha256": self.manifest["source_sha256"],
-                                    "checks": {"replay_exit_0": True, "all_passed": True}, **changes}), encoding="utf-8")
+                                    "checks": self.passed(), **changes}), encoding="utf-8")
         return path
 
     @property
@@ -439,6 +444,16 @@ class WrapperTests(unittest.TestCase):
 
 
 class RefusalTests(ReleaseTestCase):
+    # Value: protects=text that cannot be written as UTF-8 (a lone surrogate in the changes file) ends in one error line and
+    #   leaves no release directory; fails_when=UnicodeEncodeError, a ValueError, escapes main as a traceback; why_new=
+    #   TODOS, release pipeline item 11; seam=main
+    def test_a_lone_surrogate_in_the_changes_file_is_refused_in_one_line(self) -> None:
+        changes = self.work / "changes.json"
+        changes.write_text(json.dumps({"summary": "x \ud800"}), encoding="utf-8")
+        code, _, stderr = self.run_script("--initial", "--changes", str(changes))
+        self.assert_refused(code, stderr, "surrogates not allowed")
+        self.assertEqual(list(self.out.iterdir()) if self.out.exists() else [], [])
+
     # Value: protects=a release is refused unless it is the initial one or says what it follows; fails_when=missing --initial/--previous-manifest is guessed as initial; why_new=release 2 from a fresh clone sees no local tags and would be labelled initial; seam=main; no_claim=changelog content
     def test_initial_or_previous_manifest_is_required(self) -> None:
         code, _, stderr = self.run_script()
@@ -893,6 +908,17 @@ class PublishTests(ReleaseTestCase):
         self.assertEqual(sorted(path.relative_to(release).as_posix() for path in release.rglob("*") if path.is_file()), before)
         self.assertEqual([path.name for path in self.out.iterdir()], [f"data-{VERSION}"])
 
+    # Value: protects=what gh uploads is what the script built: an empty folder put into the kept directory between the dry
+    #   run and --publish refuses the run; fails_when=the comparison skips folders and gh gets one as an asset; why_new=
+    #   TODOS, release pipeline item 15 (b); seam=main with a recorded gh
+    def test_publish_refuses_a_kept_directory_that_gained_an_empty_folder(self) -> None:
+        self.assertEqual(self.run_script("--initial")[0], 0)
+        (self.out / f"data-{VERSION}" / "notes").mkdir()
+        code, _, stderr = self.run_script("--initial", "--publish")
+        self.assertEqual(code, 1)
+        self.assertIn("differs from this release (extra notes)", stderr)
+        self.assertEqual(self.runner.gh("release", "create"), [])
+
     # Value: protects=--publish asks origin for the release tag before gh and refuses when it already exists or origin cannot be asked; fails_when=gh release create attaches to a left-behind remote tag and ignores --target (release item 2), or a failed ls-remote reads as "no tag"; why_new=release item 2; seam=main with a recorded git ls-remote and gh; no_claim=the real remote (mocked)
     def test_publish_refuses_a_tag_that_already_exists_on_origin(self) -> None:
         for label, runner, fragments in (
@@ -1312,7 +1338,7 @@ class GateReceiptTests(ReleaseTestCase):
     def test_a_release_needs_a_passed_store_gate_for_its_store_and_commit(self) -> None:
         other = "f" * 64
         store = self.manifest["source_sha256"]
-        failed = {"replay_exit_0": True, "no_erased_text": False, "sqlite_integrity_ok": False, "all_passed": False}
+        failed = self.passed(no_erased_text=False, sqlite_integrity_ok=False, all_passed=False)
         cases = {
             "no receipt": (None, ["no store gate receipt", "--gate-receipt", "validate_store_gate.py"]),
             "no such file": (self.work / "gone.json", ["cannot read store gate receipt", "gone.json"]),
@@ -1321,9 +1347,13 @@ class GateReceiptTests(ReleaseTestCase):
             "a list": ("[]", ["is not a store gate receipt"]),
             "no checks": ({"checks": {}}, ["is not a store gate receipt"]),
             "no verdict": ({"checks": {"replay_exit_0": True}}, ["is not a store gate receipt"]),
-            "a failed check": ({"checks": failed}, ["the store gate failed: no_erased_text, sqlite_integrity_ok"]),
-            "a verdict that is no true": ({"checks": {"replay_exit_0": "yes", "all_passed": True}}, ["the store gate failed: replay_exit_0"]),
-            "a verdict its checks do not explain": ({"checks": {"replay_exit_0": True, "all_passed": False}}, ["the store gate failed: all_passed"]),
+            "a failed check": ({"checks": failed}, ["the store gate failed: sqlite_integrity_ok, no_erased_text"]),
+            "a gate that stopped at its first check": ({"checks": {"replay_exit_0": False, "all_passed": False}}, ["the store gate failed: replay_exit_0 ("]),
+            "a verdict that is no true": ({"checks": self.passed(replay_exit_0="yes")}, ["the store gate failed: replay_exit_0"]),
+            "a verdict its checks do not explain": ({"checks": self.passed(all_passed=False)}, ["the store gate failed: all_passed"]),
+            "a receipt cut down to its verdict": ({"checks": {"all_passed": True}}, ["does not hold every check of the store gate", "replay_exit_0"]),
+            "one check gone": ({"checks": {name: True for name in self.passed() if name != "no_erased_text"}},
+                               ["does not hold every check of the store gate (missing: no_erased_text)"]),
             "another store": ({"store_sha256": other}, [f"the store gate checked the store {other[:12]}", f"made from {store[:12]}"]),
             "no store": ({"store_sha256": None}, ["the store gate checked the store none"]),
             "another commit": ({"commit": "e" * 40}, ["the store gate ran at commit eeeeeeeeeeee", f"cites {self.head[:12]}"]),
@@ -1354,6 +1384,14 @@ class GateReceiptTests(ReleaseTestCase):
                 code, _, stderr = self.run_script("--initial", "--publish")
                 self.assert_refused(code, stderr, "--publish refused: ", *fragments)
                 self.assertEqual((self.runner.gh(), self.dip_asked), ([], []))
+
+    # Value: protects=the checks a receipt must hold are the ones the gate writes; fails_when=the gate gains or renames a check
+    #   and the release script goes on asking for the old list; why_new=TODOS, release pipeline item 15 (c); seam=the source
+    #   of validate_store_gate.run_gate
+    def test_the_required_checks_are_the_ones_the_gate_writes(self) -> None:
+        source = (Path(publish.__file__).with_name("validate_store_gate.py")).read_text(encoding="utf-8")
+        written = re.findall(r'^    +checks\["(\w+)"\] = ', source, flags=re.M)
+        self.assertEqual([name for name in written if name != "all_passed"], list(publish.GATE_CHECKS))
 
     # Value: protects=a manifest that names no store is no match for a receipt that names none; fails_when=null equals null
     #   and the release passes ungated, or the missing field ends in a traceback; why_new=validate_manifest does not
@@ -1442,7 +1480,7 @@ class NestedRedenExportTests(ReleaseTestCase):
         self.edit_manifest(withheld_nested_reden=self.KEYS)
         code, _, stderr = self.run_script("--initial")
         self.assertEqual(code, 0, stderr)
-        self.assertIn("neu als zurückgehaltene Rede gezählt: 18/8 R5, Marker 3",
+        self.assertIn("- als zurückgehaltene Rede gezählt: 18/8 R5, Marker 3",
                       (self.out / f"data-{VERSION}" / "CHANGES.md").read_text(encoding="utf-8"))
 
     # Value: protects=a nested list that cannot be compared is refused, never passed as "nothing to compare" (class 9);
@@ -1805,7 +1843,7 @@ class MissingSittingTests(ReleaseTestCase):
         self.assert_refused(code, stderr, f"--publish refused: DIP's current list lacks 1 sitting the export holds ({self.stored[0][0]})")
         self.assertEqual(self.runner.gh("release", "create"), [])
 
-    def publish_through_dip(self, get_json, key="test-key", local_env=None):
+    def publish_through_dip(self, get_json, key="test-key", local_env=None, certificates="/given.pem"):
         """--publish with the real DIP reader, only its HTTP call replaced. ``local_env``
         stands for this machine's .env.local, so a real one never decides a test."""
         environ = {"DIP_API_KEY": key} if key else {}
@@ -1819,7 +1857,12 @@ class MissingSittingTests(ReleaseTestCase):
                 mock.patch.object(b.dip, "load_local_env", load_local_env):
             if not key:
                 publish.os.environ.pop("DIP_API_KEY", None)
-            return self.run_script("--initial", "--publish")
+            publish.os.environ.pop("SSL_CERT_FILE", None)
+            if certificates is not None:
+                publish.os.environ["SSL_CERT_FILE"] = certificates
+            result = self.run_script("--initial", "--publish")
+            self.environ_after = dict(publish.os.environ)
+            return result
 
     # Value: protects=--publish finds the DIP key where the README says to put it, .env.local, and an exported key still wins; fails_when=only the environment is read, so a set-up clone is refused for a missing key, or .env.local overrides the exported key
     def test_publish_reads_the_dip_key_from_env_local(self) -> None:
@@ -1835,6 +1878,37 @@ class MissingSittingTests(ReleaseTestCase):
                 code, _, stderr = self.publish_through_dip(get_json, key, {"DIP_API_KEY": "key-from-file"})
                 self.assert_refused(code, stderr, "cannot read from DIP which sittings it lists now (DIP API HTTP 503")
                 self.assertEqual(asked_with, [expected])
+
+    # Value: protects=an answer DIP has not given so far (no object, no list, a row that is none) refuses --publish in one
+    #   line; fails_when=it ends in an AttributeError traceback; why_new=TODOS, 21/110 to 21/116 item 1; seam=main with
+    #   ApiClient.get_json replaced
+    def test_a_malformed_answer_from_dip_is_refused_cleanly(self) -> None:
+        for page in ([], None, {"numFound": 1, "documents": None}, {"numFound": 1, "documents": ["21/1"]}):
+            with self.subTest(page=page):
+                code, _, stderr = self.publish_through_dip(lambda client, path, params: page)
+                self.assert_refused(code, stderr, "cannot read from DIP which sittings it lists now (DIP API returned")
+
+    # Value: protects=--publish reaches DIP from uv's Python on a Mac, whose own list of certificates lacks the root DIP needs; fails_when=DIP is asked with Python's own list, so the release day ends in CERTIFICATE_VERIFY_FAILED, or the setting outlives the question and its file; why_new=only a real --publish asks DIP, so no dry run shows it; seam=main with ApiClient.get_json replaced
+    def test_publish_asks_dip_with_the_certificates_of_the_mac(self) -> None:
+        seen = []
+
+        def get_json(client, path, params):
+            seen.append(Path(publish.os.environ["SSL_CERT_FILE"]).read_text(encoding="utf-8"))
+            raise b.dip.DipError("DIP API HTTP 503 for /plenarprotokoll: busy")
+
+        def ask(answer, certificates=None):
+            with mock.patch.object(publish.sys, "platform", "darwin"), mock.patch.object(publish, "_system", return_value=answer):
+                return self.publish_through_dip(get_json, certificates=certificates)
+
+        code, _, stderr = ask((0, "-----BEGIN CERTIFICATE-----roots"))
+        self.assert_refused(code, stderr, "cannot read from DIP which sittings it lists now (DIP API HTTP 503")
+        self.assertEqual(seen, ["-----BEGIN CERTIFICATE-----roots\n"])
+        self.assertNotIn("SSL_CERT_FILE", self.environ_after)
+        code, _, stderr = ask((0, "-----BEGIN CERTIFICATE-----roots"), "")  # set but empty counts as unset, and stays empty
+        self.assertEqual((len(seen), self.environ_after["SSL_CERT_FILE"]), (2, ""))
+        code, _, stderr = ask((1, "no keychain"))
+        self.assert_refused(code, stderr, "could not read the system's root certificates: no keychain")
+        self.assertEqual(len(seen), 2)
 
     # Value: protects=DIP is asked for every Wahlperiode from 18 to one past the newest known, over all pages, so the first sitting of a new Wahlperiode blocks the release; fails_when=the list stops at the saved catalog's newest Wahlperiode or at the first page; why_new=new request; seam=main with ApiClient.get_json replaced; no_claim=DIP's handling of the filter (817 sittings on 2026-12-17)
     def test_dip_is_asked_for_every_v1_wahlperiode_and_the_next(self) -> None:
@@ -2254,6 +2328,13 @@ class FollowUpReleaseTests(ReleaseTestCase):
         self.assertNotIn("gh release create", stdout)
         self.assertNotIn("note:", stdout)
         self.assertIn("--publish would refuse: cannot fetch the datenstand.json", stdout)
+        # Value: protects=this dry run names a missing store gate too; fails_when=its _would_refuse call is handed no gate
+        #   problem and the operator learns of it at --publish; why_new=TODOS, release pipeline item 15 (a); seam=as above
+        receipt, self.receipt = self.receipt, None
+        code, ungated, stderr = self.run_script(*args)
+        self.receipt = receipt
+        self.assertEqual(code, 0, stderr)
+        self.assertIn("--publish would refuse: no store gate receipt is given", ungated)
         # It kept no directory, so the step to run has no note about a later day (TODOS "A dry run prints a gh command").
         sentence, step = step_to_publish(stdout)
         self.assertEqual(sentence, 'to publish, settle every "--publish would refuse" line above, then run this:')
@@ -2424,6 +2505,8 @@ class FollowUpReleaseTests(ReleaseTestCase):
             ("votes without members", {"votes": {"count": 1}}, "votes needs count/members"),
             ("boolean total_rows", {"total_rows": True}, "total_rows is not an integer"),
             ("text total_rows", {"total_rows": "12"}, "total_rows is not an integer"),
+            ("text protocols.count", {"protocols": {**self.manifest["protocols"], "count": "1"}}, "protocols needs count as an integer"),
+            ("text votes.members", {"votes": {**self.manifest["votes"], "members": "1"}}, "votes needs count/members as integers"),
         )
         for label, changes, fragment in refusals:
             with self.subTest(label):
