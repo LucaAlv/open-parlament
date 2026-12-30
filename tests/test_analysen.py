@@ -467,7 +467,9 @@ class AgreesWithTheRecipeTests(unittest.TestCase):
 
 def write_browser_fixture(directory: Path) -> None:
     static.write(directory)
-    build_site.write_analysen_pages(directory, manifest(fixture.rows()), ["SPD", "FDP", "Gruppe BSW"], POSITIONS)
+    title = "Beratung des Antrags der Fraktion der AfD Donaudampfschifffahrtsgesellschaftskapitänsmützenverordnung und weitere Vorhaben ohne Aufschub"
+    debates = [fixture.r12_row("Energie & Klima", 21, 2026, rang, "21/84", rang, ueberschrift=title) for rang in range(1, 6)]
+    build_site.write_analysen_pages(directory, manifest(fixture.rows(), debates=debates), ["SPD", "FDP", "Gruppe BSW"], POSITIONS)
 
 
 if __name__ == "__main__":
