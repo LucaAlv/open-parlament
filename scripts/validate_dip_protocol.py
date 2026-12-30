@@ -5701,6 +5701,8 @@ def roll_call_vote_url(vote_id: str) -> str:
 
 #: A number the list prints with its Wahlperiode twice: vote 746 has "Drucksache 19/19/30398" (docs/source-errors.md, E24).
 _WAHLPERIODE_TWICE_RE = re.compile(r"\b([1-9][0-9])/(?=\1/[0-9])")
+#: A number the list prints with its slash doubled: vote 611 has "19//9956" (E24).
+_SLASH_TWICE_RE = re.compile(r"(?<=\b[1-9][0-9]/)/(?=[0-9])")
 #: Numbers the list misprints, checked against the Protokoll and DIP: (vote id, as printed) -> the Drucksache meant (E24).
 LISTED_MISPRINTS = {
     ("532", "19/1077"): "19/1700",
@@ -5709,14 +5711,16 @@ LISTED_MISPRINTS = {
 
 def _listed_numbers(text: str, vote_id: str) -> set[str]:
     """The Drucksache numbers the text of a vote on the list page means: "19/19/30398" is 19/30398, not 19/19,
-    and a listed misprint (``LISTED_MISPRINTS``) is the number meant."""
+    "19//9956" is 19/9956, and a listed misprint (``LISTED_MISPRINTS``) is the number meant."""
+    text = _WAHLPERIODE_TWICE_RE.sub("", _SLASH_TWICE_RE.sub("", text))
     return {LISTED_MISPRINTS.get((vote_id, number), number)
-            for number in derive.VOTE_DOCUMENT_NUMBER_RE.findall(_WAHLPERIODE_TWICE_RE.sub("", text))}
+            for number in derive.VOTE_DOCUMENT_NUMBER_RE.findall(text)}
 
 
 def _misread_votes(report: dict[str, Any]) -> Iterator[tuple[dict[str, Any], list[str]]]:
     """(vote, the numbers it should have) for every copy of a vote that ``report``
-    holds with "19/19/30398" read as 19/19, or with a number of ``LISTED_MISPRINTS``.
+    holds with "19/19/30398" read as 19/19, without the number printed "19//9956", or with
+    a number of ``LISTED_MISPRINTS``.
     Only the numbers in its topic, title and description are judged; any other it was
     given stays."""
     records = report.get("api_records") or {}

@@ -729,6 +729,19 @@ class PathsTests(unittest.TestCase):
                 self.assertEqual(report["agenda_items"][0]["votes"][0]["document_numbers"], [meant, "19/1701"])
                 self.assertNotIn("numbers", build.stale_causes(report))
 
+    # Value: protects=vote 611 names the Antrag 19/9956 the list prints as "19//9956", read online or replayed; fails_when=a number with a doubled slash is dropped, so the vote's Drucksachen lack it and DIP's decision on it proves no direction; why_new=E24 covered a doubled Wahlperiode and a wrong number, not a number the pattern does not see; seam=none
+    def test_a_number_printed_with_a_doubled_slash_is_read(self) -> None:
+        listed = (Path(__file__).parent / "fixtures" / "roll_call_list.html").read_text(encoding="utf-8").replace("20/123 und 20/456.", "19//9956 und 19/10722.")
+        numbers = dip.parse_roll_call_list_page(listed)[0]["document_numbers"]
+        self.assertLessEqual({"19/9956", "19/10722"}, set(numbers))
+        report = fixture_report()
+        report["agenda_items"][0]["votes"][0].update(
+            topic="", title="", document_numbers=["19/10722"], description="UNIFIL (Drucksachen 19//9956 und 19/10722)")
+        self.assertIn("numbers", build.stale_causes(report))
+        dip.correct_listed_numbers(report)
+        self.assertEqual(report["agenda_items"][0]["votes"][0]["document_numbers"], ["19/10722", "19/9956"])
+        self.assertNotIn("numbers", build.stale_causes(report))
+
     # Value: protects=the offline warning names the misread vote number and its sitting as the reason a report is stale; fails_when=stale_clauses has no text for the "numbers" cause, so the warning gives no reason; why_new=stale_causes gained a cause and stale_clauses keeps its own list; seam=none
     def test_a_misread_number_is_named_in_the_stale_warning(self) -> None:
         report = fixture_report()
