@@ -210,18 +210,59 @@ class DipCache:
                 print(f"warning: could not save the DIP cache {name}: {exc}", file=sys.stderr)
 
 
+class BulkListError(dip.DipError):
+    """A bulk list that cannot be trusted: a count that does not add up, or a
+    Wahlperiode ``prefetch_dip_bulk`` does not serve."""
+
+
+def counted_list(
+    client: Any, path: str, params: dict[str, Any], *, below: int | None = None
+) -> tuple[list[dict[str, Any]], int]:
+    """Every document of a cursor-paged list and DIP's count, raising unless the
+    distinct ids equal the count, and after the first page when the count is not
+    ``below`` the given bound."""
+    params = dict(params)
+    documents: list[dict[str, Any]] = []
+    num_found: int | None = None
+    previous_cursor = None
+    while True:
+        page = client.get_json(path, params)
+        batch = page.get("documents") or [] if isinstance(page, dict) else None
+        if not isinstance(batch, list) or not all(isinstance(d, dict) for d in batch):
+            raise dip.DipError(f"DIP API returned an unexpected body for {path}: {str(page)[:200]}")
+        documents.extend(batch)
+        num_found = dip.page_count(page) if dip.page_count(page) is not None else num_found
+        if below is not None and (num_found is None or num_found >= below):
+            raise BulkListError(f"DIP counts {num_found} documents for {path} {params}, not fewer than {below}")
+        below = None
+        cursor = page.get("cursor")
+        if not batch or not cursor or cursor == previous_cursor or dip.holds_all(documents, num_found):
+            break
+        previous_cursor = cursor
+        params["cursor"] = cursor
+    distinct = len({str(d.get("id")) for d in documents})
+    if num_found is None or distinct != num_found:
+        raise BulkListError(f"DIP listed {distinct} distinct documents for {path} {params}, not {num_found}")
+    return documents, num_found
+
+
 @dataclass
 class PersonLists:
-    """The /person lists the roster is made of (``build_site.ingest_mdb_roster``): from
-    the cache when fetched today, else from DIP, each saved as soon as it is there."""
-    client: Any
+    """The /person lists an online build makes its roster of (``build_site.ingest_mdb_roster``),
+    each saved as soon as it is there: from the cache when fetched today, else from DIP.
+
+    When DIP left the last request of the run unanswered, the list is asked for although it is
+    cached. The fetch of the Vorgänge before it only warns about a silent DIP; this request then
+    fails and stops the build, so no sitting enters the store without its Vorgänge."""
+    client: dip.ApiClient
     cache: DipCache
 
     def list_all(self, path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
         wahlperiode = params["f.wahlperiode"]
-        persons = self.cache.person_list(wahlperiode)
+        silent = self.client.breaker is not None and self.client.breaker.consecutive > 0
+        persons = None if silent else self.cache.person_list(wahlperiode)
         if persons is None:
-            persons = self.client.list_all(path, params)
+            persons, _ = counted_list(self.client, path, params)
             self.cache.keep_person_list(wahlperiode, persons)
             self.cache.save()
         return persons

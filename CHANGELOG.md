@@ -4,13 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [0.50.5.0] - 2026-12-30
 
-An update of the data asks the Bundestag's DIP service for the new sittings almost at once. DIP often stops answering after about a hundred requests. The update sent 89 before it asked for the first new sitting, and twice on 30 December it got no further. Now it sends 6.
+An update of the data asks the Bundestag's DIP service for the new sittings almost at once. DIP often stops answering after about a hundred requests. The update sent 89 before it asked for the first new sitting, and twice on 30 December it got no further. Now it usually sends 6. On the one day a week when the whole list of sittings is fetched again, it sends about 50.
 
 ### Changed
 
 - **The update fetches the new sittings before the lists of persons,** as long as the stored person records are not older than 30 days.
 - **The list of all sittings is no longer fetched twice in one update.** The build takes it from the check that runs before it and asks only for the current Wahlperiode again.
-- **An update that DIP cut off continues where it stopped.** Finished sittings were kept before; now the lists of persons are too, for the rest of the day.
+- **An update that DIP cut off continues where it stopped.** Finished sittings were kept before; now the lists of persons are too, for the rest of the day. If DIP is silent when the lists are due, the build still stops, so no sitting goes in without the Vorgänge it belongs to.
 - **A build with `--enrich mp-roster` keeps the person records it fetches,** so the check of the store finds everyone the list of members names.
 
 ## [0.50.0.0] - 2026-12-27

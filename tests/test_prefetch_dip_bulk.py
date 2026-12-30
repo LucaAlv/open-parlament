@@ -150,7 +150,7 @@ class DrucksachenTests(PrefetchTestCase):
             return page
 
         fake.get_json = short_total
-        with self.assertRaises(prefetch.PrefetchError):
+        with self.assertRaises(dip_cache.BulkListError):
             self.drucksachen(fake)
         self.assertEqual(self.cache().vorgang_drucksachen, {})
 
@@ -159,7 +159,7 @@ class DrucksachenTests(PrefetchTestCase):
     # seam=prefetch_drucksachen.
     def test_the_current_wahlperiode_is_refused_before_any_request(self) -> None:
         fake = FakeDip([])
-        with self.assertRaises(prefetch.PrefetchError):
+        with self.assertRaises(dip_cache.BulkListError):
             self.drucksachen(fake, wahlperiode=20)
         self.assertEqual(fake.requests, [])
 
@@ -202,7 +202,7 @@ class DrucksachenTests(PrefetchTestCase):
         real = fake.get_json
         fake.get_json = lambda path, params=None: real(path, {k: v for k, v in (params or {}).items()
                                                                if not k.startswith("f.datum")})
-        with self.assertRaises(prefetch.PrefetchError):
+        with self.assertRaises(dip_cache.BulkListError):
             self.drucksachen(fake)
         self.assertEqual(len(fake.requests), 2)  # the Wahlperiode's total, then the chunk's first page
         self.assertEqual(prefetch.staged_positions(self.output_dir, 19), [])
@@ -257,7 +257,7 @@ class DrucksachenTests(PrefetchTestCase):
     # evidence, before any request; fails_when=overlap_only lifts every bound; seam=prefetch_drucksachen.
     def test_a_wahlperiode_after_the_newest_is_refused_even_as_overlap_only(self) -> None:
         fake = FakeDip([])
-        with self.assertRaises(prefetch.PrefetchError), mock.patch("sys.stderr"):
+        with self.assertRaises(dip_cache.BulkListError), mock.patch("sys.stderr"):
             prefetch.prefetch_drucksachen(fake, self.output_dir, 21, now=NOW, overlap_only=True)
         self.assertEqual(fake.requests, [])
 

@@ -17,6 +17,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+import urllib.parse
 from datetime import date, datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -444,8 +445,9 @@ class SilentDipTests(unittest.TestCase):
         self.catalog[:0] = [catalog_protocol("21/5", "pp-5", "2026-06-15"), catalog_protocol("21/4", "pp-4", "2026-06-14")]
         self.asked: list[str] = []
 
-    def run_main(self, *, silent: tuple[str, ...]) -> int:
-        """The update's build; DIP does not answer for the sittings and the person lists ("WP 20") in ``silent``."""
+    def run_main(self, *, silent: tuple[str, ...] = (), vorgang_fetch=lambda _client: None) -> int:
+        """The update's build; DIP does not answer for the sittings and the person lists ("WP 20") in
+        ``silent``. ``vorgang_fetch`` stands for the requests between the sittings and the roster."""
         def answer(what: str, value):
             self.asked.append(what)
             if what in silent:
@@ -457,20 +459,24 @@ class SilentDipTests(unittest.TestCase):
             args.xml_sink["text"] = "<new/>"
             return answer(number, report_for(int(number.partition("/")[2]), acquisition=COMPLETE_VOTES))
 
-        def list_all(_client, path, params):
-            self.assertEqual(path, "/person")
-            wahlperiode = params["f.wahlperiode"]
-            return answer(f"WP {wahlperiode}", [{
-                "id": str(900 + wahlperiode), "vorname": "Ada", "nachname": f"Test{wahlperiode}", "funktion": ["MdB"],
-                "fraktion": ["SPD"], "wahlperiode": [wahlperiode], "titel": f"Ada Test{wahlperiode}, MdB, SPD"}])
+        def read(request, *_args):
+            path, _, query = request.full_url.partition("?")
+            wahlperiode = urllib.parse.parse_qs(query).get("f.wahlperiode", [None])[0]
+            what = f"WP {wahlperiode}" if path.endswith("/person") else path.rpartition("/")[2]
+            self.asked.append(what)
+            if what in silent:
+                raise TimeoutError("timed out")
+            return json.dumps({"numFound": 1, "documents": [{
+                "id": f"9{wahlperiode}", "vorname": "Ada", "nachname": f"Test{wahlperiode}", "funktion": ["MdB"],
+                "fraktion": ["SPD"], "wahlperiode": [int(wahlperiode)], "titel": f"Ada Test{wahlperiode}, MdB, SPD"}]}).encode()
 
         argv = ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(self.output_dir),
                 "--backfill-incomplete", "--enrich", "mp-roster"]
         with (
             mock.patch.object(sys, "argv", argv), dip_lists(self.catalog),
             mock.patch.object(build.dip, "build_report", side_effect=build_report),
-            mock.patch.object(build.dip.ApiClient, "list_all", list_all),
-            mock.patch.object(build, "refresh_vorgang_cache", return_value={}),
+            mock.patch.object(build.dip, "_read_logged", side_effect=read), mock.patch.object(build.dip.time, "sleep"),
+            mock.patch.object(build, "refresh_vorgang_cache", side_effect=lambda client, *_a, **_k: vorgang_fetch(client)),
             mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
             mock.patch.object(build, "render_site", return_value=self.output_dir / "index.html"),
             mock.patch.object(sys, "stderr", new_callable=io.StringIO) as self.stderr,
@@ -486,14 +492,34 @@ class SilentDipTests(unittest.TestCase):
     def test_the_next_run_asks_only_for_what_is_missing(self) -> None:
         before = self.stored()
         self.assertNotEqual(self.run_main(silent=("21/4", "WP 20")), 0)
-        self.assertEqual(self.asked, ["21/5", "21/4", "WP 18", "WP 19", "WP 20"])
+        self.assertEqual(list(dict.fromkeys(self.asked)), ["21/5", "21/4", "WP 18", "WP 19", "WP 20"])
         self.assertEqual(self.stored(), before)  # as a whole or not at all
         self.asked.clear()
-        self.assertEqual(self.run_main(silent=()), 0, self.stderr.getvalue())
+        self.assertEqual(self.run_main(), 0, self.stderr.getvalue())
         self.assertEqual(self.asked, ["21/4", "WP 20", "WP 21"])
         self.assertEqual(self.stored(), before | {"21/4", "21/5"})
         with contextlib.closing(sqlite3.connect(self.database)) as conn:
             self.assertEqual(conn.execute("SELECT count(*) FROM mps WHERE is_mdb = 1 AND display_name LIKE 'Ada Test%'").fetchone()[0], 4)
+
+    # Value: protects=a build does not put sittings in the store whose Vorgänge DIP no longer answered for; fails_when=the roster comes from today's lists without a request, so nothing notices that DIP is silent and the sittings go in as not_fetched; why_new=the roster's own requests stopped such a build before the lists were kept (review of this change, 2026-12-30); seam=build_site.main, one failed request before the roster
+    def test_lists_of_today_do_not_hide_that_dip_went_silent(self) -> None:
+        def cut_off(client) -> None:
+            with contextlib.suppress(build.dip.DipError):  # refresh_vorgang_cache warns and goes on
+                client.get_json("/vorgang")
+
+        before = self.stored()
+        self.assertNotEqual(self.run_main(silent=("21/4", "WP 21")), 0)
+        cache = build.dip_cache.DipCache.load(self.output_dir, newest_wahlperiode=21)
+        cache.keep_person_list(21, [{"id": "921", "wahlperiode": [21]}])
+        cache.save()
+        self.asked.clear()
+        self.assertNotEqual(self.run_main(silent=("vorgang", "WP 18"), vorgang_fetch=cut_off), 0)
+        self.assertEqual(list(dict.fromkeys(self.asked)), ["21/4", "vorgang", "WP 18"])
+        self.assertEqual(self.stored(), before)
+        self.asked.clear()
+        self.assertEqual(self.run_main(), 0, self.stderr.getvalue())
+        self.assertEqual(self.asked, [])  # DIP is not known to be silent, and all is there
+        self.assertEqual(self.stored(), before | {"21/4", "21/5"})
 
 
 class RefusedSourceTests(unittest.TestCase):
