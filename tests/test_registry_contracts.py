@@ -353,8 +353,11 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
     #   silent, or an entry's first id is named, which leads to the MdB-Stammdaten without a record (15 shipped entries); why_new=TODOS
     #   "Roster duplicates" item 7; seam=rebuild_database_from_entries, its stderr
     def test_a_same_person_id_without_a_record_is_named(self):
-        entries = [{"report": report(names=("Ada Example", "Ada Carla Example")), "report_path": self.root / "s1.json"}]
-        for second, named in (("xml:2", None), ("xml:98", "same_person: 1 listed id without a record, so without effect (mistyped?): xml:98\n")):
+        sitting = report(names=("Ada Example", "Ada Carla Example"))
+        sitting["sampled_people"] = [{"id": "7", "titel": "Ada Example, MdB, SPD", "funktion": ["MdB"], "wahlperiode": 21}]
+        entries = [{"report": sitting, "report_path": self.root / "s1.json"}]
+        message = "same_person: 1 listed id without a record, so without effect (mistyped?): "
+        for second, named in (("xml:2", None), ("xml:98", f"{message}xml:98\n"), ("dip:7", None), ("dip:8", f"{message}dip:8\n")):
             with self.subTest(second), self.correction_file({"same_person": [same_person("xml:77", "xml:1", second)]}):
                 stderr = io.StringIO()
                 with contextlib.redirect_stderr(stderr):
@@ -514,6 +517,11 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
             # A successor in a government office is still listed, only not as "MdB": nothing to review, so the build goes on.
             minister = {**both[1], "funktion": ["Bundesministerin"]}
             self.rebuild([report()], preserve_roster=False, roster_ingest=self.roster_of(both[0], minister))
+            # So is one that DIP lists in another of the fetched Wahlperioden only.
+            client = mock.Mock()
+            client.list_all.side_effect = lambda _path, params: [both[1] if params["f.wahlperiode"] == 20 else both[0]]
+            self.rebuild([report()], preserve_roster=False,
+                         roster_ingest=lambda staged: build.ingest_mdb_roster(client, staged, wahlperioden=[20, 21]))
 
     # Value: protects=a vacated roster record grants no page and joins no one as a stale partner,
     #   whatever its ever_mdb says; fails_when=page eligibility reads ever_mdb without
@@ -1014,8 +1022,10 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         plain, shared = {"partitions": []}, entry()
         ada_owns, both_own = entry(own_ids={"ada": "xml:5"}), entry(own_ids={"ada": "xml:5", "bea": "xml:6"})
         ada, bea = ("Ada Example", "9"), ("Bea Example", "9")
-        by_profile = self.printed(ada)
-        by_profile["agenda_items"][0]["xml_speakers"][0]["speaker"]["abgeordnetenwatch"] = {"id": 50, "match": "ext_id"}
+        by_profile, of_two_ids = self.printed(ada), self.printed(ada, ("Ada Example", "8"))
+        for sitting in (by_profile, of_two_ids):
+            for speech in sitting["agenda_items"][0]["xml_speakers"]:
+                speech["speaker"]["abgeordnetenwatch"] = {"id": 50, "match": "ext_id"}
         for label, first, later, files, redirected in (
                 ("plain record", self.printed(ada), self.printed(ada), (plain, both_own), True),
                 ("plain record without an own id", self.printed(ada), self.printed(ada), (plain, shared), True),
@@ -1025,6 +1035,8 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
                 ("profile key", by_profile, by_profile, (plain, both_own), True),
                 ("a speech gone since", self.printed(ada, ada), self.printed(ada), (plain, both_own), True),
                 ("a partition's speech gone since", self.printed(ada, bea, ada), self.printed(ada, bea), (shared, ada_owns), True),
+                ("a record of an unreviewed Redner-ID too", of_two_ids, by_profile, (plain, both_own), False),
+                ("a second person no label names", self.printed(ada, ("Cy Example", "9")), self.printed(ada), (plain, both_own), False),
                 ("two people", self.printed(ada, bea), self.printed(ada, bea), (plain, both_own), False)):
             with self.subTest(label):
                 self.db.unlink(missing_ok=True)
@@ -1039,6 +1051,27 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
                     left_behind |= current
                 self.assertEqual(len(left_behind), len(files))
                 self.assertEqual(self.rows("person_aliases"), [])
+
+    # Value: protects=a person who still holds another record keeps their page and the keys retired into it when a reviewed entry
+    #   empties one of their records; fails_when=the emptied record's redirect stands for the whole person, so a retired key leads
+    #   to the entry's owner; why_new=/open-pr mutation of emptied_records, 2026-12-30; seam=rebuild_database_from_entries to collect_abgeordnete
+    def test_an_emptied_record_does_not_move_the_retired_keys_of_a_person_with_another_record(self):
+        for other_id in ("6", "7", "8"):  # which of the two records is read last depends on their ids
+            with self.subTest(other_id):
+                self.db.unlink(missing_ok=True)
+                sitting = self.printed(("Ada Example", "9"), ("Bea Other", other_id))
+                with self.correction_file({}):
+                    self.rebuild([sitting])
+                shared, other = self.person_named("Ada Example"), self.person_named("Bea Other")
+                merges = [{"persons": [shared, other], "survivor": shared}]
+                with self.correction_file({"merges": merges}):
+                    self.rebuild([sitting])
+                partition = {"xml_redner_id": "9", "labels": {"Ada Example": "ada"}, "own_ids": {"ada": "xml:5"}}
+                with self.correction_file({"merges": merges, "partitions": [partition]}):
+                    self.rebuild([sitting])
+                    self.assertEqual(self.person_named("Bea Other"), shared)
+                    self.assertNotEqual(self.person_named("Ada Example"), shared)
+                    self.assertEqual(self.leads_to(), {other: {"Bea Other"}})
 
     # Value: protects=correcting a reviewed entry never leaves two people as one: a wrong own id withdrawn or changed, a label moved to
     #   its real owner, an owner found to be the id's holder; the replay groups them as a fresh build does and the address follows the
