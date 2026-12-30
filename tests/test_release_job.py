@@ -231,6 +231,11 @@ class ReleaseJobTests(unittest.TestCase):
             self.assertEqual(self.main("run")[0], 2)
         self.assertEqual((self.root / "report.md").read_text(encoding="utf-8"), held)
         self.assertIn("no network", (self.root / "failure.md").read_text(encoding="utf-8"))
+        self.assertRegex(held, r"\n- and \d+ more\n")
+        with self.subTest("a run that finishes takes the failure away"):
+            self.tools.commit = "b" * 40
+            self.assertEqual(self.main("run")[0], release_job.HELD)
+            self.assertFalse((self.root / "failure.md").exists())
 
     # Value: protects=no empty release; fails_when=the gate rewrote the published copy, so its hash is never the store's, and
     #   each Monday publishes "Keine neue Sitzung"; why_new=the hash was the only test; seam=as above, the gate writing
@@ -271,6 +276,51 @@ class ReleaseJobTests(unittest.TestCase):
         self.assertTrue((kept / "gate.json").is_file() and update_store.store_path(kept / "site").is_file())
         self.assertEqual({path.name for path in (self.root / "releases").iterdir()}, {"2027.01.18", "2027.01.26"})
 
+    # Value: protects=the store is checked once, by the update that made it, and only that store at that commit; fails_when=
+    #   the receipt of another store, another commit or a failed gate passes for this one, or a fitting one is not used;
+    #   why_new=/open-pr found no test for it; seam=as above, with a receipt in the update's place
+    def test_the_receipt_of_the_update_serves_only_the_store_and_commit_it_names(self) -> None:
+        receipt = self.site.parent / "store-update/gate.json"
+        receipt.parent.mkdir(exist_ok=True)
+        fits = {"checks": {"all_passed": True}, "store_sha256": digest(update_store.store_path(self.site)), "commit": "a" * 40, "today": "2027-01-15"}
+        for label, made, steps in (("fits", fits, ["export", "release"]),
+                                   ("another store", {**fits, "store_sha256": "0" * 64}, ["gate", "export", "release"]),
+                                   ("another commit", {**fits, "commit": "b" * 40}, ["gate", "export", "release"]),
+                                   ("a failed gate", {**fits, "checks": {"all_passed": False}}, ["gate", "export", "release"]),
+                                   ("malformed", [], ["gate", "export", "release"])):
+            with self.subTest(label):
+                self.tools.commands.clear()
+                receipt.write_text(json.dumps(made), encoding="utf-8")
+                code, output = self.main("run")
+                self.assertEqual((code, self.tools.steps()), (0, steps), output)
+                self.assertEqual(self.tools.option("export", "--today"), "2027-01-15" if label == "fits" else "2027-01-18")
+
+    # Value: protects=the reasons a person has filled in survive a further run; fails_when=the run writes its new list over
+    #   them; why_new=/open-pr found no test for it; seam=as above
+    def test_a_filled_in_list_is_kept_when_the_job_writes_a_new_one(self) -> None:
+        self.publish_a_release({"21/110": [("R1", "SPD", 90, None)]})
+        self.assertEqual(self.main("run")[0], release_job.HELD)
+        (self.root / "corrections-2027.01.18.json").write_text("meine Gründe", encoding="utf-8")
+        self.tools.commit = "b" * 40  # another commit, so the job looks again
+        self.assertEqual(self.main("run")[0], release_job.HELD)
+        self.assertEqual((self.root / "corrections-2027.01.18.old.json").read_text(encoding="utf-8"), "meine Gründe")
+        self.assertTrue(json.loads((self.root / "corrections-2027.01.18.json").read_text(encoding="utf-8"))["corrections"])
+
+    # Value: protects=the release holds the store whose hash the run took; fails_when=a store replaced before the copy goes on
+    #   under the old hash; why_new=/open-pr found no test for it; seam=as above, the copy changing the store
+    def test_a_store_that_changes_while_the_run_begins_stops_it(self) -> None:
+        clone = update_store.clone_site
+
+        def changed(site, target):
+            clone(site, target)
+            with contextlib.closing(persist_store.connect(update_store.store_path(target))) as conn, conn:
+                conn.execute("UPDATE mps SET title = 'Dr.'")
+
+        with mock.patch.object(update_store, "clone_site", changed):
+            code, output = self.main("run", "--publish")
+        self.assertEqual((code, self.tools.commands), (2, []), output)
+        self.assertIn("the store changed", self.tools.notices[0])
+
     # Value: protects=the comparison reads the release GitHub holds; fails_when=a cached file that was cut short stops every
     #   later run, or is compared; why_new=only the manifest's presence was looked at; seam=as above
     def test_a_damaged_download_is_fetched_again(self) -> None:
@@ -278,6 +328,13 @@ class ReleaseJobTests(unittest.TestCase):
         next((self.root / "published").rglob("*.sqlite.gz")).write_bytes(b"")
         code, output = self.main("run")
         self.assertEqual((code, self.tools.downloads), (0, 2), output)
+        with self.subTest("a release that arrives damaged is not compared"):
+            for archive in (self.tools.published, next((self.root / "published").iterdir())):
+                next(archive.glob("*.sqlite.gz")).write_bytes(b"")
+            self.tools.commands.clear()
+            code, output = self.main("run")
+            self.assertEqual((code, self.tools.commands), (2, []), output)
+            self.assertIn("is not the one its manifest names", output)
 
     # Value: protects=the drafted changelog says that no published value changed only when none did; fails_when=a Rede keeps
     #   its length and gets another text or page, and the job publishes "Kein Wert … hat sich geändert"; why_new=the job
@@ -397,6 +454,27 @@ class ReleaseJobTests(unittest.TestCase):
                 self.assertEqual(plist["StartCalendarInterval"], {"Weekday": 1, "Hour": 7, "Minute": 0})
             self.assertEqual(self.main("unschedule")[0], 0)
             self.assertEqual(list((self.work / "agents").iterdir()), [])
+
+    # Value: protects=whoever turns the job on learns when it is not on; fails_when=a missing gh or a refusal of launchd ends
+    #   in "every Monday", or setting it up stops a run at work; why_new=/open-pr found no test for it; seam=as above
+    def test_a_schedule_that_did_not_take_says_so(self) -> None:
+        script = self.site.parent / "store-update/code/scripts/release_job.py"
+        script.parent.mkdir(parents=True)
+        script.touch()
+        self.tools.system = mock.Mock(return_value=(5, "Input/output error"))
+        with mock.patch.object(release_job, "LAUNCH_AGENTS", self.work / "agents"), mock.patch.object(release_job.shutil, "which") as which:
+            which.return_value = None
+            code, output = self.main("schedule")
+            self.assertEqual((code, self.tools.system.called), (2, False), output)
+            self.assertIn("gh is not on the PATH", output)
+            which.return_value = "/opt/x/bin/gh"
+            with update_store.Update(self.site, self.tools, MONDAY).locked():
+                code, output = self.main("schedule")
+            self.assertEqual((code, self.tools.system.called), (2, False), output)
+            code, output = self.main("schedule")
+            self.assertEqual(code, 2, output)
+            self.assertIn("launchd did not take the job", output)
+            self.assertNotIn("every Monday", output)
 
 
 if __name__ == "__main__":

@@ -98,6 +98,16 @@ class ExportMovesTests(unittest.TestCase):
         self.assertEqual(export_moves.Move("speeches", "s3", "id", "s3", None, True).correction(),
                          {"table": "speeches", "key": "s3", "column": "id", "old": "s3", "new": None, "reason": ""})
 
+    # Value: protects=a person may quote a long text in their own way, and a short value only as it is; fails_when=a correct
+    #   entry holds the release for its excerpt, or an entry with another value passes; why_new=/open-pr found no test for
+    #   it; seam=Move.named_by
+    def test_an_entry_names_a_long_text_in_any_excerpt(self) -> None:
+        long, short = export_moves.Move("speeches", "s1", "text", "Wort " * 100, "Nein."), export_moves.Move("speeches", "s1", "page", "12", "13")
+        self.assertTrue(long.named_by({**long.correction(), "old": "Wort Wort", "new": "Nein."}))
+        self.assertFalse(long.named_by({**long.correction(), "key": "s2"}))
+        self.assertTrue(short.named_by(short.correction()))
+        self.assertFalse(short.named_by({**short.correction(), "new": "14"}))
+
     # Value: protects=a Vorgang that goes on, and a paper DIP links later, are told to the reader and hold nothing; fails_when=
     #   either holds each weekly release, or passes without a word; why_new=as above; seam=as above
     def test_what_goes_on_after_a_sitting_is_counted_apart(self) -> None:

@@ -44,7 +44,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
 3. ~~"Politikfelder over time: which Zusammenschluss emphasises what", the first analysis~~ (done 2026-12-28: `analysen/politikfelder.html`, a page per Politikfeld and the navigation entry; what is left stands under the entry).
 4. Abstimmungen: "B4 extractive fallback: finish validation locally" and the rest of "Abstimmungen for the daily view".
 5. "Site hosting plan": ~~the provider~~ (Uberspace, 2026-12-19), ~~the upload script with the deploy gate~~ (2026-12-19), ~~the link scheme~~ (2026-12-19). ~~The Impressum inputs and Datenschutz values, the home address included~~ (2026-12-21, in the operator file). The first upload waits for item 1 (owner, 2026-12-22).
-6. Automatic main releases: "Scheduled data-release workflow", with an alert when an update fails.
+6. Automatic main releases: "Scheduled data-release workflow". The release job and its alerts are built and off; turning it on waits for the first release.
 7. "Reader test before launch".
 
 **Stage 3: further analyses,** each when ready.
