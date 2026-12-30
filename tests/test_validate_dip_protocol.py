@@ -379,6 +379,16 @@ class ValidateDipProtocolParserTests(unittest.TestCase):
         two = (FIXTURES / "roll_call_list.html").read_text(encoding="utf-8").replace("20/123 und 20/456.", "18/19/300.")
         self.assertNotIn("19/300", dip.parse_roll_call_list_page(two)[0]["document_numbers"])
 
+    # Value: protects=the Protokoll says whether anybody spoke of a namentliche Abstimmung, across a page mark and as a verb; fails_when=the phrase is searched per paragraph node or in one inflection only, so a sitting with votes reads as vote-free; why_new=new parsed field; seam=parse_protocol_xml
+    def test_the_protokoll_says_whether_it_names_a_roll_call_vote(self) -> None:
+        xml = (FIXTURES / "protocol.xml").read_text(encoding="utf-8")
+        for words, named in (("", False), ("Wir kommen zur namentlichen Abstimmung.", True), ("Wir werden namentlich abstimmen.", True),
+                             ("Es folgt die zweite namentliche <a id=\"S5\"/>Abstimmung.", True),
+                             ("Ich nenne namentlich die Fraktion und die Abstimmung.", False)):
+            with self.subTest(words):
+                changed = xml.replace("</sitzungsverlauf>", f'<tagesordnungspunkt top-id="Zusatzpunkt 9"><p klasse="J">{words}</p></tagesordnungspunkt></sitzungsverlauf>')
+                self.assertIs(dip.parse_protocol_xml(changed)["names_roll_call_vote"], named)
+
     def test_parse_roll_call_list_page(self) -> None:
         entries = dip.parse_roll_call_list_page((FIXTURES / "roll_call_list.html").read_text(encoding="utf-8"))
 

@@ -4499,6 +4499,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
         "sitting_contributions": sitting_contributions,
         "sitting_withheld_contributions": sitting_withheld_contributions,
         "vote_recommendations": parse_vote_recommendations(root),
+        "names_roll_call_vote": names_roll_call_vote(root),
         "xml_protocol": {
             "wahlperiode": root.attrib.get("wahlperiode"),
             "sitzung_nr": root.attrib.get("sitzung-nr"),
@@ -4980,6 +4981,18 @@ def chair_paragraph_texts(root: ET.Element) -> list[tuple[str, str]]:
             else:
                 continued = False
     return paragraphs
+
+
+#: "namentliche Abstimmung", "namentlichen Schlussabstimmung", "namentlich abstimmen".
+_ROLL_CALL_WORDS_RE = re.compile(r"\bnamentlich\w* (?:\w+ )?\w*abstimm", re.IGNORECASE)
+
+
+def names_roll_call_vote(root: ET.Element) -> bool:
+    """Whether the Protokoll speaks of a namentliche Abstimmung anywhere. One that
+    never does had none: on 2026-12-30 all 314 sittings with votes said it, and 442
+    of the 499 without did not. The words alone prove no vote: a speaker can
+    mention an earlier one."""
+    return _ROLL_CALL_WORDS_RE.search(" ".join(" ".join(root.itertext()).split())) is not None
 
 
 def parse_vote_recommendations(root: ET.Element) -> list[dict[str, Any]]:
@@ -6059,11 +6072,16 @@ def _days_since(day: str) -> int | None:
         return None
 
 
-def vote_acquisition(votes: SittingVotes, sitting_date: str | None) -> publication.DomainFacts:
+def vote_acquisition(
+    votes: SittingVotes, sitting_date: str | None, *, protocol_names_one: bool = True, dip_records_one: bool = False,
+) -> publication.DomainFacts:
     """How complete the votes of a sitting are, from how their fetch went.
 
     Complete needs full evidence: the scan passed the sitting's date and no
-    request failed. A vote on no TOP is no gap:
+    request failed. When the list shows no vote on that date, two other sources
+    judge that: ``protocol_names_one`` (``names_roll_call_vote``; False proves
+    there was none) and ``dip_records_one`` (``dip_records_roll_call_vote``; True
+    says the list lacks it). A vote on no TOP is no gap:
     ``sitting_votes`` keeps it."""
     records = len(votes.details)
     if votes.scan_pages <= 0:
@@ -6082,20 +6100,15 @@ def vote_acquisition(votes: SittingVotes, sitting_date: str | None) -> publicati
         failure_reasons.append("source_unavailable")
     if scan.scan_end == "budget_exhausted":
         failure_reasons.append("scan_budget_exhausted")
-    # A recent sitting with no candidate on a list whose newest entry is
-    # older than the sitting: the list may simply not have caught up.
-    target_day = iso_date(sitting_date)
-    if (
-        not scan.candidates
-        and votes.list_error is None
-        and scan.scan_end == "date_passed"
-        and scan.newest_entry_date
-        and target_day
-        and scan.newest_entry_date < target_day
-        and _days_since(target_day) is not None
-        and 0 <= _days_since(target_day) <= ROLL_CALL_LIST_LAG_DAYS
-    ):
-        failure_reasons.append("source_stale")
+    if not scan.candidates and votes.list_error is None and scan.scan_end == "date_passed":
+        # A recent sitting on a list whose newest entry is older than the
+        # sitting: the list may simply not have caught up.
+        target_day = iso_date(sitting_date)
+        age = _days_since(target_day) if target_day else None
+        may_lag = (bool(scan.newest_entry_date and target_day and scan.newest_entry_date < target_day)
+                   and age is not None and 0 <= age <= ROLL_CALL_LIST_LAG_DAYS)
+        if dip_records_one or (may_lag and protocol_names_one):
+            failure_reasons.append("source_stale")
     if failure_reasons:
         return publication.DomainFacts(
             domain="votes",
@@ -6123,6 +6136,13 @@ def vote_acquisition(votes: SittingVotes, sitting_date: str | None) -> publicati
         attempted_at=attempted_at,
         attempted=True,
     )
+
+
+def dip_records_roll_call_vote(positions: list[dict[str, Any]]) -> bool:
+    """Whether DIP records a namentliche Abstimmung among the sitting's Beschlussfassungen.
+    On 2026-12-30 it did for each of the 314 sittings with votes and for no other."""
+    return any(decision.get("abstimmungsart") == "Namentliche Abstimmung"
+               for position in positions for decision in position.get("beschlussfassung") or [])
 
 
 def configured_summary_provider(args: argparse.Namespace) -> str:
@@ -7320,7 +7340,9 @@ def enrich_with_api(
         "agenda_items": enriched_tops,
         "sitting_votes": sitting_votes,
         "warnings": warnings,
-        "acquisition": {"votes": vote_acquisition(votes, protocol.get("datum")).as_dict()},
+        "acquisition": {"votes": vote_acquisition(
+            votes, protocol.get("datum"), protocol_names_one=parsed_xml.get("names_roll_call_vote", True),
+            dip_records_one=dip_records_roll_call_vote(positions)).as_dict()},
     }
 
 

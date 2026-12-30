@@ -8,6 +8,7 @@ keeps, and that a failed scan does not delete the votes an earlier one found.
 
 from __future__ import annotations
 
+import datetime
 import io
 import unittest
 from unittest import mock
@@ -188,6 +189,38 @@ class VotesAsDataTests(unittest.TestCase):
         self.assertEqual(enrichment["api_records"]["unmatched_roll_call_vote_ids"], ["3"])
         state = enrichment["acquisition"]["votes"]
         self.assertEqual((state["acquisition_state"], state["records"], state["failure_reasons"]), ("partial", 2, ["source_unavailable"]))
+
+    def judged(self, days_ago: int, *, protocol_names_one: bool, dip_records_one: bool) -> tuple[str, tuple[str, ...]]:
+        """The state of a sitting for which the list, whose newest entry is older, shows no vote."""
+        day = dip.datetime.now(dip.timezone.utc).date() - datetime.timedelta(days=days_ago)
+        scan = dip.RollCallCandidateFetch([], True, 10, False, scan_end="date_passed", newest_entry_date="2020-01-01")
+        state = dip.vote_acquisition(dip.SittingVotes(30, scan), day.isoformat(),
+                                     protocol_names_one=protocol_names_one, dip_records_one=dip_records_one)
+        return state.acquisition_state.value, state.failure_reasons
+
+    # Value: protects=a recent sitting whose Protokoll and DIP name no namentliche Abstimmung is verified as vote-free at once, and one where DIP records a ballot the list lacks is never a verified zero, however old; fails_when=the 14-day wait holds a vote-free week, or an old sitting with a missing vote reads as complete; why_new=the judgement knew only the dates; seam=vote_acquisition
+    def test_protokoll_and_dip_decide_whether_a_sitting_without_a_listed_vote_has_a_gap(self) -> None:
+        complete, stale = ("complete", ()), ("partial", ("source_stale",))
+        for days_ago, protocol_names_one, dip_records_one, expected in (
+            (2, False, False, complete), (2, True, False, stale), (2, True, True, stale),
+            (30, True, False, complete), (30, False, True, stale),
+        ):
+            with self.subTest(days_ago=days_ago, protocol=protocol_names_one, dip=dip_records_one):
+                self.assertEqual(self.judged(days_ago, protocol_names_one=protocol_names_one, dip_records_one=dip_records_one), expected)
+
+    # Value: protects=the two proofs reach the judgement from the parsed Protokoll and from DIP's Beschlussfassungen; fails_when=enrich_with_api passes neither; why_new=new inputs; seam=enrich_with_api(votes=...)
+    def test_the_proofs_come_from_the_protokoll_and_from_dip(self) -> None:
+        day = (dip.datetime.now(dip.timezone.utc).date() - datetime.timedelta(days=2)).isoformat()
+        scan = dip.RollCallCandidateFetch([], True, 10, False, scan_end="date_passed", newest_entry_date="2020-01-01")
+        ballot = {"id": "9", "vorgang_id": "9", "beschlussfassung": [{"abstimmungsart": "Namentliche Abstimmung"}]}
+        for named, positions, expected in ((False, [], "complete"), (True, [], "partial"), (False, [ballot], "partial")):
+            client = mock.Mock()
+            client.list_all.side_effect = lambda path, params, held=positions: list(held) if path == "/vorgangsposition" else []
+            with self.subTest(named=named, positions=len(positions)), mock.patch("sys.stderr", io.StringIO()):
+                enrichment = dip.enrich_with_api(
+                    client, {"id": "p1", "dokumentnummer": "21/90", "datum": day},
+                    {**agenda("21/1"), "names_roll_call_vote": named}, person_limit=0, votes=dip.SittingVotes(30, scan))
+                self.assertEqual(enrichment["acquisition"]["votes"]["acquisition_state"], expected)
 
     # Value: protects=a sitting nobody scanned for votes is not_requested, never a verified zero; fails_when=the default SittingVotes reads as a finished scan; why_new=the default replaces vote_scan_pages=0; seam=enrich_with_api(votes=...)
     def test_votes_nobody_asked_for_are_not_requested(self) -> None:
