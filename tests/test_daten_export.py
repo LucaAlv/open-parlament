@@ -770,7 +770,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("Mit einem SQL-`LIMIT` enden r1-meiste-reden, r2-textanteil-fraktion, r3-abweichler, "
                       "r4-knappste-abstimmungen, r5-vorgaenge-meiste-reden, r6-ausschuss:", intro)
         self.assertIn("Alle Zeilen ihrer Abfrage enthält die CSV von r7-politikfelder-jahre, r8-gleiches-mehrheitsvotum, "
-                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis, r11-ausgang.", intro)
+                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis, r11-ausgang, r12-politikfelder-debatten, r13-fehlende-reden.", intro)
         self.assertNotIn("Alle Abfragen", intro)
         self.assertNotIn("Link-IDs", intro)
 
@@ -1614,6 +1614,55 @@ class ExportDistributionDataTests(unittest.TestCase):
                 self.assertEqual((row["reden"], row["zeichen"], row["reden_gruppe"], row["sitzungen"], row["anteil_zeichen_prozent"],
                                   row["plenum_zeichen_prozent"]), (1, 50, 1, 1, 100.0, 100.0))
 
+    def recipe_rows(self, recipe: str) -> list[dict]:
+        return next(r for r in self.export()["recipes"] if r["id"] == recipe)["rows"]
+
+    # Value: protects=r12 explains r7: a TOP with two Politikfelder counts half in each, a TOP without one stands under
+    #   untagged, and a cell's text is r7's; fails_when=the debates behind a share add up to another share, or other Reden
+    #   count; why_new=recipe r12; seam=export; no_claim=the real store's figures
+    def test_r12_splits_a_debate_as_r7_does(self) -> None:
+        # ai-5801 (Wirtschaft & Finanzen, Soziales) holds 490 Zeichen. A second TOP of Soziales alone holds 50.
+        self.add_sitting("20/102", "2024-06-05")
+        self.change_store("INSERT INTO agenda_item_politikfelder VALUES ('ai-p-20-102', 'Soziales', 1, 'sachgebiet')")
+        rows = self.recipe_rows("r12-politikfelder-debatten")
+        found = [(row["politikfeld"], row["rang"], row["agenda_item_id"], row["reden"], row["anteil_am_politikfeld_prozent"], row["tops_im_zeitraum"]) for row in rows]
+        self.assertEqual(found, [
+            ("Soziales", 1, "ai-5801", 3, 83.1, 2), ("Soziales", 2, "ai-p-20-102", 1, 16.9, 2),  # 245 and 50 of 295
+            ("Wirtschaft & Finanzen", 1, "ai-5801", 3, 100.0, 1), ("untagged", 1, "ai-5802", 3, 100.0, 1)])
+
+    # Value: protects=five debates per Politikfeld and period, the earlier sitting first at a tie and 20/99 before 20/100;
+    #   fails_when=a sixth appears, or the order hangs on the rows' order in the store; why_new=recipe r12; seam=export
+    def test_r12_stops_at_five_and_orders_a_tie_by_sitting(self) -> None:
+        for number in ("20/206", "20/205", "20/99", "20/204", "20/203", "20/207"):
+            self.add_sitting(number, "2025-06-05")
+        rows = [row for row in self.recipe_rows("r12-politikfelder-debatten") if row["jahr"] == 2025]
+        self.assertEqual([(row["rang"], row["sitzung"]) for row in rows], [(1, "20/99"), (2, "20/203"), (3, "20/204"), (4, "20/205"), (5, "20/206")])
+        self.assertEqual({row["tops_im_zeitraum"] for row in rows}, {6})
+
+    # Value: protects=the number of missing Reden a page prints: only kind = 'rede', a whole period is 0, a count DIP cannot
+    #   settle is marked or empty; fails_when=an unknown count reads as 0 or as exact; why_new=recipe r13; seam=export
+    def test_r13_counts_the_missing_reden_and_never_calls_an_open_count_exact(self) -> None:
+        for number, day in (("20/110", "2025-02-11"), ("20/111", "2025-02-12"), ("21/1", "2025-03-25")):
+            self.add_sitting(number, day)
+        with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
+            now = pulse_store.utc_now()
+            for index, (protocol, kind) in enumerate((("p-20-110", "rede"), ("p-20-110", "rede"), ("p-20-110", "zu_protokoll"))):
+                conn.execute("INSERT INTO unprinted_contributions(id, protocol_id, dip_activity_id, kind, speaker, created_at, updated_at)"
+                             " VALUES (?, ?, ?, ?, 'N.', ?, ?)", (f"u{index}", protocol, f"a{index}", kind, now, now))
+
+        def rows() -> dict[tuple[int, int], tuple]:
+            return {(row["wahlperiode"], row["jahr"]): (row["sitzungen"], row["sitzungen_abgebrochen"], row["reden_fehlend"], row["mindestens"])
+                    for row in self.recipe_rows("r13-fehlende-reden")}
+
+        cut = "UPDATE protocols SET xml_cut = 1, xml_cut_unplaced_reden = {} WHERE id = '{}'"
+        self.change_store(cut.format(0, "p-20-110"))
+        self.assertEqual(rows(), {(21, 2025): (1, 0, 0, 0), (20, 2025): (2, 1, 2, 0), (20, 2024): (2, 0, 0, 0)})
+        self.change_store(cut.format(3, "p-20-110"))
+        self.assertEqual(rows()[20, 2025], (2, 1, 2, 1))
+        self.change_store(cut.format(0, "p-20-110"), cut.format("NULL", "p-20-111"), cut.format("NULL", "p-21-1"))
+        self.assertEqual(rows()[20, 2025], (2, 2, 2, 1))
+        self.assertEqual(rows()[21, 2025], (1, 1, None, 1))
+
     def r7_marks(self, wahlperiode: int, jahr: int, **overrides) -> tuple:
         [mark] = {(row["duenn"], row["zurueckgehalten_prozent"], row["sitzungen_abgebrochen"], row["sitzungen_ausgeschlossen"], row["sitzungen"])
                   for row in self.r7(**overrides) if (row["wahlperiode"], row["jahr"]) == (wahlperiode, jahr)}
@@ -2124,7 +2173,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 52)
+        self.assertEqual(manifest["export_format"], 53)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
