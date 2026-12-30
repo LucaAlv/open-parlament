@@ -822,7 +822,7 @@
   "warnings": [],
   "validation_summary": {
     "xml_top_count": 1,
-    "speech_kinds_version": 25,
+    "speech_kinds_version": 26,
     "vote_inputs_version": 2,
     "heading_paragraphs_version": 4,
     "vote_outcome_version": 1,

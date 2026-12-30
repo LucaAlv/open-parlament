@@ -399,13 +399,6 @@ def _speakers_labels(root: ET.Element, entries: list[dict[str, str]]) -> set[int
             if (hosts.get(id(label), f"N{ordinal}"), dip.name_tag(label)) in listed}
 
 
-def _chair_paragraph(paragraph: ET.Element, chairs: set[str]) -> bool:
-    """A chair's label printed as an ordinary paragraph (19/87, 21/115): the presidium role,
-    the name of someone who chairs this sitting and a colon, nothing else."""
-    named = dip.sitting_chairs([paragraph]) if dip.elem_text(paragraph).endswith(":") else set()
-    return bool(named) and named <= chairs
-
-
 def _comments(root: ET.Element, protocol: dict[str, Any]) -> Iterator[tuple[ET.Element, str]]:
     """Every ``<kommentar>`` with who had the floor: the last speaker the file prints
     before it, as a speaker marker or a label. A member of the presidium who speaks for
@@ -413,8 +406,10 @@ def _comments(root: ET.Element, protocol: dict[str, Any]) -> Iterator[tuple[ET.E
     reviewed entries (ADR 0004)."""
     entries = reviewed_units.for_sitting(protocol["dokumentnummer"])
     dip.mark_stage_direction_names(root)
+    dip.mark_chair_paragraphs(root)
     dip.mark_reviewed_units(root, [entry for entry in entries if entry["kind"] in reviewed_units.PRESIDIUM_KINDS])
     dip.mark_presidium_fraktionsreden(root)
+    dip.mark_presidium_askers(root)
     dip.mark_presidium_markers_outside_reden(root)
     dip.mark_roleless_chairs(root)
     spoken = {id(element) for element in root.iterfind("sitzungsverlauf//")}
@@ -422,8 +417,7 @@ def _comments(root: ET.Element, protocol: dict[str, Any]) -> Iterator[tuple[ET.E
               if (element.tag == "name" and len(element) == 0) or dip.label_paragraph(element)]
     chairs = dip.sitting_chairs(labels)
     speaking = _speakers_labels(root, entries)
-    floors = {id(paragraph): CHAIR for paragraph in root.iterfind("sitzungsverlauf//p") if _chair_paragraph(paragraph, chairs)}
-    floors |= {id(label): _label_floor(dip.name_tag(label), chairs, protocol, speaks=id(label) in speaking) for label in labels}
+    floors = {id(label): _label_floor(dip.name_tag(label), chairs, protocol, speaks=id(label) in speaking) for label in labels}
     floor = NOT_NAMED
     for element in root.iter():
         if element.tag == "kommentar":

@@ -186,6 +186,47 @@ class VizepraesidentTests(unittest.TestCase):
                          (sk.ANSPRACHE, 'Vizepräsidentin', 'DIE LINKE'))
 
 
+class PresidiumAskerTests(unittest.TestCase):
+    """ADR 0004 amendment 2026-12-30: a Vizepräsident(in) whom the person in the chair gives the floor asks as an MdB."""
+
+    OWNER = redner('11000001', 'Meier', 'SPD', first='Anna', printed='Anna Meier (SPD):')
+    PAU = redner('11003206', 'Pau', 'DIE LINKE', role='Vizepräsidentin', first='Petra', printed='Petra Pau (DIE LINKE):')
+
+    def _turns(self, between, marker=None, heading='Asylgesetz'):
+        body = rede('ID1', self.OWNER, '<p>Frau Präsidentin! Eine Rede zur Sache.</p>' + between + (marker or self.PAU)
+                    + '<p>Geht es um eine Regel oder um einen Anschein?</p>' + self.OWNER + '<p>Um einen Anschein.</p>')
+        top = top_of(parse(body, wp=18, nr=113, heading=heading))
+        self.assertEqual(top['withheld'], [])
+        return ([(c['kind'], c['speaker']['display_name'], c['speaker']['fraktion'], c['speaker']['role']) for c in top['contributions']],
+                [(d['speaker']['display_name'], d['treatment']) for d in top['xml_turn_diagnostics']])
+
+    def test_the_question_another_chair_gives_the_floor_for_is_a_zwischenfrage(self):  # 18/113
+        between = ('<name>Vizepräsidentin Edelgard Bulmahn:</name><p>Frau Meier, lassen Sie die Zwischenfrage von Frau Pau zu?</p>'
+                   + self.OWNER + '<p>Ja. Bitte schön.</p><name>Vizepräsidentin Edelgard Bulmahn:</name><p>Frau Pau.</p>')
+        self.assertEqual(self._turns(between), ([(sk.ZWISCHENFRAGE, 'Petra Pau', 'DIE LINKE', None)], []))
+
+    def test_a_nachfrage_in_a_befragung_is_a_frage(self):  # 18/96
+        between = '<name>Vizepräsidentin Edelgard Bulmahn:</name><p>Frau Kollegin Pau, Sie haben das Wort.</p>'
+        self.assertEqual(self._turns(between, heading='Befragung der Bundesregierung'),
+                         ([(sk.BEFRAGUNG_FRAGE, 'Anna Meier', 'SPD', None), (sk.BEFRAGUNG_FRAGE, 'Petra Pau', 'DIE LINKE', None)], []))
+
+    def test_who_takes_the_chair_or_sits_in_it_asks_nothing(self):
+        chairing = ([], [('Petra Pau', 'procedural')])
+        for name, between in (
+            ('no chair stands before the turn (18/60)', ''),
+            ('the chair spoke before another turn', '<name>Präsident Dr. Norbert Lammert:</name><p>Frau Pau.</p>' + self.OWNER + '<p>Danke.</p>'),
+            ('she chairs herself (18/82)', '<name>Vizepräsidentin Petra Pau:</name><p>Frau Meier, bitte. Pau heiße ich.</p>'),
+            ('the chair names somebody else', '<name>Präsident Dr. Norbert Lammert:</name><p>Frau Meier, bitte zum Ende.</p>'),
+        ):
+            with self.subTest(name):
+                self.assertEqual(self._turns(between), chairing)
+
+    def test_the_praesident_keeps_the_role(self):
+        lammert = redner('11001274', 'Lammert', 'CDU/CSU', role='Präsident', first='Norbert', printed='Dr. Norbert Lammert (CDU/CSU):')
+        between = '<name>Vizepräsidentin Petra Pau:</name><p>Herr Lammert, bitte.</p>'
+        self.assertEqual(self._turns(between, lammert), ([], [('Norbert Lammert', 'procedural')]))
+
+
 class StaleEntryTests(unittest.TestCase):
     def test_a_stale_entry_stops_the_run_naming_it(self):
         # T6. One rule for the whole list (ADR 0005): the list, not the source,

@@ -116,11 +116,11 @@ class ReadProtocolTests(unittest.TestCase):
 
     SHY = "\u00ad"
 
-    def _text(self, text: str, wahlperiode: str = "18") -> str:
+    def _text(self, text: str, wahlperiode: str = "18", tag: str = "p") -> str:
         text = text.replace("¬", self.SHY)
         root = protocol_text.read_protocol(
-            f'<dbtplenarprotokoll wahlperiode="{wahlperiode}" sitzung-nr="1"><p>{text}</p></dbtplenarprotokoll>')
-        return protocol_text.printed_text(root.find("p"))
+            f'<dbtplenarprotokoll wahlperiode="{wahlperiode}" sitzung-nr="1"><{tag}>{text}</{tag}></dbtplenarprotokoll>')
+        return protocol_text.printed_text(root.find(tag))
 
     def test_a_soft_hyphen_goes_and_the_word_stays_whole(self):
         for source, printed in (
@@ -191,8 +191,6 @@ class ReadProtocolTests(unittest.TestCase):
             ("unterfüttern;denn", "unterfüttern; denn"),
             ("– so ist es –,dass", "– so ist es –, dass"),
             # After an abbreviation, a number, a bracket or a hyphen.
-            ("schon erwähnten Morbi-RSA.Mit diesem", "schon erwähnten Morbi-RSA. Mit diesem"),  # 18/34
-            ("Defence and Space GmbH.Diese GmbH", "Defence and Space GmbH. Diese GmbH"),  # 18/73
             ("bei der CDU/CSU, der FDP,der LINKEN", "bei der CDU/CSU, der FDP, der LINKEN"),
             ("der Fraktion DIE LINKE:Die Verhandlungen", "der Fraktion DIE LINKE: Die Verhandlungen"),  # 18/36, PDF
             ("(Ulli Nissen [SPD]:Starbucks!)", "(Ulli Nissen [SPD]: Starbucks!)"),
@@ -210,10 +208,36 @@ class ReadProtocolTests(unittest.TestCase):
             ("Und das läuft so:erste Lesung", "Und das läuft so: erste Lesung"),
             ("den Ausbau des ÖPNV:mindestens stündliche", "den Ausbau des ÖPNV: mindestens stündliche"),
             ("„Bail-in“ –.Das läppische", "„Bail-in“ –. Das läppische"),
+            ("(Zuruf von der CDU/CSU:Wie geht es denn besser?)", "(Zuruf von der CDU/CSU: Wie geht es denn besser?)"),
+            ("[CDU/CSU]:Wie geht es denn besser?", "[CDU/CSU]: Wie geht es denn besser?"),  # 19/15
+            # WP 20 and 21.
+            ("1.Der Bundesrat stellt fest", "1. Der Bundesrat stellt fest"),  # 20/120
+            ("eine Regelung?“Starker Rechtsstaat", "eine Regelung?“ Starker Rechtsstaat"),  # 21/112
+            ("auch an der Macht –,mit Blick", "auch an der Macht –, mit Blick"),  # 20/131
+            ("in „taz,die tageszeitung“", "in „taz, die tageszeitung“"),  # 20/121
+            ("ich zitiere –:„Eigentümer von", "ich zitiere –: „Eigentümer von"),  # 20/172
+            ("Gerrit Huy,Ulrike Schielke-Ziesing", "Gerrit Huy, Ulrike Schielke-Ziesing"),  # 20/209
+        ):
+            for wahlperiode in ("18", "19", "20", "21"):
+                with self.subTest(source, wahlperiode=wahlperiode):
+                    self.assertEqual(self._text(source, wahlperiode), printed)
+
+    def test_a_dot_between_two_capitals_is_a_lost_space_until_wp_19_and_a_name_after(self):
+        for source, printed in (
+            ("schon erwähnten Morbi-RSA.Mit diesem", "schon erwähnten Morbi-RSA. Mit diesem"),  # 18/34
+            ("Defence and Space GmbH.Diese GmbH", "Defence and Space GmbH. Diese GmbH"),  # 18/73
         ):
             with self.subTest(source):
-                self.assertEqual(self._text(source), printed)
+                self.assertEqual(self._text(source, "18"), printed)
                 self.assertEqual(self._text(source, "19"), printed)
+        # A name no list holds yet.
+        self.assertEqual(self._text("das Projekt Neue.Wege", "21"), "das Projekt Neue.Wege")
+        for source, printed in (
+            ("(Zuruf des Abg.Sebastian Hartmann [SPD])", "(Zuruf des Abg. Sebastian Hartmann [SPD])"),  # 20/149
+            ("II.Zu den in der Antwort", "II. Zu den in der Antwort"),  # 20/146
+        ):
+            with self.subTest(source):
+                self.assertEqual(self._text(source, "20"), printed)
 
     def test_names_and_addresses_keep_their_dots(self):
         for source in ("Stadt.Land.Digital", "die Band Frei.Wild", "Belltower.News", "zum,Supergrundrecht’“", "„Covid.Ex“", "der Verein „Deutscher.Soldat.“",
@@ -227,13 +251,59 @@ class ReadProtocolTests(unittest.TestCase):
                        "H-1,STAREX,GRAND", "01.–15.06.2018", "Hannover Hbf.–Braunschweig", "Furth i. W.–Prag", "Schachtar“(rpl.kiev.ua",
                        "Überweisungsvorschlag:Ausschuss", "name@Bund.De", "z.B.", "Beta.Bund", "Content.Outlook", "Ext.Orga",
                        "Fam.Asyl", "PharmNet.Bund", "Pro!Afrika", "VorOrt.Vernetzt.Verbunden", "Wein.Schöner.Land"):
+            for wahlperiode in ("18", "21"):
+                with self.subTest(source, wahlperiode=wahlperiode):
+                    self.assertEqual(self._text(source, wahlperiode), source)
+        for source in ("„Aller.Land“,", "Balkon.Solar", "„Blickpunkt:Film“.", "„Frauen.Leben.Landwirtschaft.“", "ID.Buzz",
+                       "„Logbuch:Netzpolitik“-Podcast", "(NRW.Energy4Climate):", "des Research.Table vom", "Sensor.Community",
+                       "„Smarte.Land.Regionen“", "bei Table.Media", "Der im iga.Report 40"):
+            with self.subTest(source):
+                self.assertEqual(self._text(source, "20"), source)
+
+    def test_a_compound_divided_after_its_hyphen_is_one_word(self):
+        for source, printed in (
+            ("deshalb seitens der CDU/CSU- Fraktion den", "deshalb seitens der CDU/CSU-Fraktion den"),  # 18/10
+            ("Frau Winkelmeier- Becker", "Frau Winkelmeier-Becker"),
+            ("in Sachsen- Anhalt", "in Sachsen-Anhalt"),
+            ("die Investor-Staat- Schiedsverfahren", "die Investor-Staat-Schiedsverfahren"),
+            ("im Rahmen der G‑7- Präsidentschaft", "im Rahmen der G‑7-Präsidentschaft"),  # 20/24
+            ("die 40-, 50- und 60- Jährige", "die 40-, 50- und 60-Jährige"),  # 18/95
+            ("das GKV- Finanzstruktur- und Qualitäts-Weiterentwicklungsgesetz", "das GKV-Finanzstruktur- und Qualitäts-Weiterentwicklungsgesetz"),
+            ("über die Cloud-\n          Infrastruktur", "über die Cloud-Infrastruktur"),  # 20/71
+            ("bei Abgeordneten des BÜND- NISSES 90/DIE GRÜNEN", "bei Abgeordneten des BÜNDNISSES 90/DIE GRÜNEN"),
+        ):
+            for wahlperiode in ("18", "21"):
+                with self.subTest(source, wahlperiode=wahlperiode):
+                    self.assertEqual(self._text(source, wahlperiode), printed)
+
+    def test_a_hyphen_that_ends_a_word_keeps_its_space(self):
+        for source in ("Bundes- und Landesebene", "Groß-, Mittel- und Kleinbetriebe",
+                       "die Steuer - Das ist", "liebe Gen- Ich hätte mich fast versprochen",  # 20/122
+                       "der sogenannten Kommerz- Kommerzionalisierung –",  # 20/48
+                       "grundlegende Lese- Und Schreibfähigkeiten",  # 18/33
+                       "(§ 356 -neu- KAGB)",  # 18/143
+                       "(Zuruf des Abg- Gereon Bollmann [AfD])",  # 21/39
+                       "an allen Entscheidungen- Gesamtschutzquote (in Prozent)"):  # 19/208, two lines of a table
             with self.subTest(source):
                 self.assertEqual(self._text(source), source)
 
-    def test_later_wahlperioden_keep_the_dots_of_their_names(self):
-        """In WP 20 and 21 many such places are names ("Table.Media"), and nobody has read them one by one."""
-        self.assertEqual(self._text("das Briefing Table.Media", "21"), "das Briefing Table.Media")
-        self.assertEqual(self._text("das Kon¬text", "21"), "das Kontext")
+    def test_the_dash_between_two_notes_set_as_a_hyphen_is_a_dash(self):
+        """In a ``<kommentar>`` a Fraktion ends a note, and the next one opens with a name or a word like "Zuruf"."""
+        for source, printed in (
+            ("(Beifall bei der SPD- Ulli Nissen [SPD]: Super!)", "(Beifall bei der SPD – Ulli Nissen [SPD]: Super!)"),  # 19/228
+            ("(Zurufe von der CDU/CSU und der FDP- Gegenruf des Abg. Dr. Götz Frömming [AfD]: 30 000!)",
+             "(Zurufe von der CDU/CSU und der FDP – Gegenruf des Abg. Dr. Götz Frömming [AfD]: 30 000!)"),  # 19/234
+            ("(Beifall bei Abgeordneten der FDP- Zuruf des Abg. Martin Reichardt [AfD])",
+             "(Beifall bei Abgeordneten der FDP – Zuruf des Abg. Martin Reichardt [AfD])"),  # 20/55
+            ("(Beifall beim BÜNDNIS 90/DIE GRÜNEN- Kay-Uwe Ziegler [AfD]: Unwahrheiten!)",
+             "(Beifall beim BÜNDNIS 90/DIE GRÜNEN – Kay-Uwe Ziegler [AfD]: Unwahrheiten!)"),  # 20/31
+            ("(Beifall bei der FDP- Carsten Schneider [Erfurt] [SPD]: Wie viel?)",
+             "(Beifall bei der FDP – Carsten Schneider [Erfurt] [SPD]: Wie viel?)"),  # 19/200
+            ("(Zuruf von der SPD: Und die CDU/CSU- Fraktion?)", "(Zuruf von der SPD: Und die CDU/CSU-Fraktion?)"),
+            ("(Max Straubinger [CDU/CSU]: Das ist SPD- Politik [so geht es])", "(Max Straubinger [CDU/CSU]: Das ist SPD-Politik [so geht es])"),
+        ):
+            with self.subTest(source):
+                self.assertEqual(self._text(source, tag="kommentar"), printed)
 
     def test_attributes_stay_as_the_file_has_them(self):
         """Ids, page numbers and links are keys, no wording."""

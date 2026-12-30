@@ -8372,17 +8372,6 @@
     },
     {
       "sitting": "18/39",
-      "rede_id": "ID1803906300:2",
-      "redner_id": "11003888",
-      "kind": "page",
-      "page": "3406A",
-      "printed": "",
-      "source": "pdf",
-      "dip": "3406A",
-      "reason": "split off another person's <rede>, and the Inhaltsverzeichnis has no entry that is surely its own; the PDF prints the speaker's label there and lists the same place"
-    },
-    {
-      "sitting": "18/39",
       "rede_id": "ID1803909000",
       "redner_id": "11004350",
       "kind": "page",
