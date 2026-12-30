@@ -271,7 +271,7 @@ class PersistTests(unittest.TestCase):
         conn = self.store(report("21/1", MERZ, GESUNDHEIT, SOEDER, EVA, ADA, STAATSSEKRETAER_MDB))
         recipe = next(r for r in build.RECIPES if r["id"] == "r2-textanteil-fraktion")
         sql = recipe["sql"].rstrip().removesuffix("LIMIT 5;")
-        rows = {row["fraktion"]: (row["reden"], row["anteil_prozent"]) for row in conn.execute(sql)}
+        rows = {row["fraktion"]: (row["reden"], row["textanteil_prozent"]) for row in conn.execute(sql)}
         self.assertEqual(set(rows), {"Bundesregierung", "Bundesrat", "weitere Sprechrolle", "SPD"})
         self.assertEqual(rows["Bundesregierung"][0], 3)
         self.assertAlmostEqual(sum(share for _, share in rows.values()), 100.0, places=0)
@@ -284,7 +284,7 @@ class PersistTests(unittest.TestCase):
         conn = self.store(report("21/1", ADA, adam, SOEDER, cdu))
         recipe = build.RECIPES_BY_ID["r2-textanteil-fraktion"]
         self.assertEqual(recipe["title"], "Textanteil je Fraktion oder Gruppe")
-        rows = [(row["fraktion"], row["reden"], row["anteil_prozent"]) for row in conn.execute(recipe["sql"])]
+        rows = [(row["fraktion"], row["reden"], row["textanteil_prozent"]) for row in conn.execute(recipe["sql"])]
         self.assertEqual(rows, [("CDU/CSU", 1, 40.0), ("Bundesrat", 1, 30.0), ("SPD", 2, 30.0)])
 
     def test_a_fact_row_names_the_side_not_a_fraktion_for_a_role_speech(self) -> None:

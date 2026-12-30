@@ -1,8 +1,10 @@
-# The authored codebook inputs are exported with LF (docs/data-methods.md,
-# LICENSE-DATA.md); keep them LF in every checkout so the shipped bytes equal
+# The authored codebook inputs are exported with LF (docs/data-methods.md, the
+# start guides, LICENSE-DATA.md); keep them LF in every checkout so the shipped bytes equal
 # the committed ones.
 LICENSE-DATA.md text eol=lf
 docs/data-methods.md text eol=lf
+docs/start-guide.de.md text eol=lf
+docs/start-guide.en.md text eol=lf
 scripts/reviewed_vote_links.json text eol=lf
 scripts/data_dictionary.json text eol=lf
 CITATION.cff text eol=lf

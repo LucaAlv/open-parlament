@@ -27,7 +27,7 @@ The state of an MdB who belongs to no Fraktion and no Gruppe at a given date. It
 _Avoid_: treating "fraktionslos" as a Fraktion
 
 **Regierungsfraktion**:
-A Fraktion whose party, or one of whose parties, leads ministries in a Bundesregierung formed in the current Wahlperiode, from the day its ministers were appointed until the day the last of them was dismissed. While only a government from the Wahlperiode before is in office, no Fraktion is one. The dates are kept by hand with their source (`REGIERUNGSFRAKTIONEN` in `scripts/build_site.py`); the store does not hold them, and the MdB-Stammdaten list ministries for WP 21 only and only for ministers who are MdBs.
+A Fraktion whose party, or one of whose parties, leads ministries in a Bundesregierung formed in the current Wahlperiode, from the day its ministers were appointed until the day the last of them was dismissed. While only a government from the Wahlperiode before is in office, no Fraktion is one. The dates are kept by hand with their source (`REGIERUNGSFRAKTIONEN` in `scripts/build_site.py`); the export writes them to the table `regierungsfraktionen`, the build store does not hold them, and the MdB-Stammdaten list ministries for WP 21 only and only for ministers who are MdBs.
 _Avoid_: Koalition (an agreement we do not record), nicknames such as Ampel, Regierungslager
 
 **Partei**:
@@ -183,7 +183,7 @@ One parliamentary procedure as DIP records it, such as a Gesetzgebung or an Antr
 _Avoid_: bill (only Gesetzgebung is legislation), proceeding in public text, crediting a bundled Tagesordnungspunkt's Reden to one of its Vorgänge
 
 **Vorgangsposition**:
-One step in a Vorgang as DIP records it, such as a Beratung in a Sitzung or a Beschlussempfehlung, citing the Drucksache or Plenarprotokoll pages it rests on. A Vorgangsposition is how a Tagesordnungspunkt is linked to a Vorgang. DIP names the Sitzung and the pages, not the Tagesordnungspunkt; the project assigns that. A Vorgangsposition of a Gesetzgebung stays in the data when none can be assigned, and then nobody can say which Reden belong to it.
+One step in a Vorgang as DIP records it, such as a Beratung in a Sitzung or a Beschlussempfehlung, citing the Drucksache or Plenarprotokoll pages it rests on. A Vorgangsposition is how a Tagesordnungspunkt is linked to a Vorgang. DIP names the Sitzung and the pages, not the Tagesordnungspunkt; the project assigns that. A Vorgangsposition of a Gesetzgebung, an Antrag or an Entschließungsantrag, and any other on which DIP records a decision or a referral, stays in the data when none can be assigned. Mostly DIP names no Rede given on it; where it names some, the data does not say which they are.
 _Avoid_: position (unqualified), treating it as a Vorgang
 
 **Vorgangstyp**:
@@ -407,4 +407,4 @@ _Avoid_: Quelle (names this site's data sources), receipt in public text
 
 ## Stable release identities (A.2)
 
-Build-store schema 22 / export format 45 persists source-derived text keys and a durable person registry. Facts, recipes and person pages consume stored person assignments. Merges resting on a shared Personenkennung and reviewed corrections are durable; name-based guesses are recomputed on every reconcile. Old stores upgrade only through explicit `--offline --repersist` using complete cached reports; registry history survives independently of roster preservation. The key/correction/backup contract is in `docs/stable-ids.md`; reference validation is in `docs/a2-validation.md`.
+Build-store schema 23 / export format 50 persists source-derived text keys and a durable person registry. Facts, recipes and person pages consume stored person assignments. Merges resting on a shared Personenkennung and reviewed corrections are durable; name-based guesses are recomputed on every reconcile. Old stores upgrade only through explicit `--offline --repersist` using complete cached reports; registry history survives independently of roster preservation. The key/correction/backup contract is in `docs/stable-ids.md`; reference validation is in `docs/a2-validation.md`.

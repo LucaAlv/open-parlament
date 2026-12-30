@@ -481,7 +481,7 @@ def _missing_assets(root: Path, relative: str, line: str) -> list[str]:
 
 def validate_public_output(root: Path) -> list[str]:
     """Return presentation-surface findings for a completed ordinary build: the
-    HTML (and the ``assets/`` files its pages link), the stylesheets and scripts, the presentation JSON files and week-radar feeds, and the export's DATA.md and datenstand.json."""
+    HTML (and the ``assets/`` files its pages link), the stylesheets and scripts, the presentation JSON files and week-radar feeds, and the export's DATA.md, start guides and datenstand.json."""
     findings: list[str] = []
     for path in sorted(root.rglob("*")):
         if not path.is_file():
@@ -497,7 +497,7 @@ def validate_public_output(root: Path) -> list[str]:
         # The export's authored codebook and manifest are public text too; the
         # CSV and SQLite files are data, not authored prose.
         is_export_document = relative == "data/exports/datenstand.json" or (
-            relative.startswith("data/exports/") and path.name == "DATA.md"
+            relative.startswith("data/exports/") and path.name in ("DATA.md", "README.de.md", "README.en.md")
         )
         if path.suffix.lower() not in {".html", ".css", ".js"} and not is_presentation_json and not is_export_document:
             continue
@@ -514,6 +514,27 @@ def validate_public_output(root: Path) -> list[str]:
             if is_page and "assets/" in line:
                 findings += [f"{relative}:{line_number}: missing-asset ({value})" for value in _missing_assets(root, relative, line)]
     return findings
+
+
+#: The last file a build writes. A public file newer than it comes from a build that did not finish.
+BUILD_FINISHED = "data/build-finished"
+
+
+def mark_build_finished(root: Path) -> None:
+    (root / BUILD_FINISHED).write_text("The build that wrote these pages finished. scripts/deploy_site.py reads the time of this file.\n", encoding="utf-8")
+
+
+def unfinished_build(root: Path, names: Iterable[str]) -> str | None:
+    """Why the pages ``names`` of ``root`` may come from two builds, or None."""
+    try:
+        finished = (root / BUILD_FINISHED).stat().st_mtime_ns
+    except OSError:
+        return f"nothing says that a build of the site finished ({BUILD_FINISHED} is missing)"
+    newer = sorted(name for name in names if (root / name).stat().st_mtime_ns > finished)
+    if newer:
+        return (f"the last build of the site did not finish, so old and new pages lie side by side: {len(newer)} "
+                f"{'file is' if len(newer) == 1 else 'files are'} newer than its end, such as {newer[0]}")
+    return None
 
 
 def validate_publication_directory(root: Path) -> None:
