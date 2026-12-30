@@ -8,8 +8,8 @@ Nothing changes yet for readers of the data or the site. A planned page for each
 
 ### Added
 
-- **The seven undecided cases of a vote's page, each with a count, the options and a recommendation** (`docs/plans/vote-page-states.md`). One example: on two votes the site does not know whether the committee recommended accepting or rejecting the motion. The page should then say so, because "angenommen" alone would read as the outcome of the motion.
-- **Two gaps in the vote data are recorded as open work:** votes 397 and 398 lack the committee recommendation they were taken on, and for vote 611 the Protokoll states the direction of the recommendation, but the site does not use it yet.
+- **The seven undecided cases of a vote's page, each with a count, the options and a recommendation** (`docs/plans/vote-page-states.md`). One example: on one vote (948) the site does not know whether the committee recommended accepting or rejecting the motion. The page should then say so, because "angenommen" alone would read as the outcome of the motion.
+- **A gap in the vote data is recorded as open work:** votes 397 and 398 lack the committee recommendation they were taken on.
 
 ## [0.50.19.1] - 2026-12-30
 

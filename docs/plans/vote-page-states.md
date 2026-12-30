@@ -6,7 +6,7 @@ For the owner to decide. A page per vote cannot be built before these states hav
 
 | State | Votes that have it | Recommendation |
 |---|---|---|
-| (a) Direction of a Beschlussempfehlung not known | 2 of the 265 whose listing names one (611, 948); 155 until `inverted = 0` is stored | Name the Beschlussempfehlung and say that its direction is not established |
+| (a) Direction of a Beschlussempfehlung not known | 1 of the 265 whose listing names one (948); 155 until `inverted = 0` is stored | Name the Beschlussempfehlung and say that its direction is not established |
 | (b) Votes of a sitting not fully acquired | 0; all 813 sittings are `complete`. Sitting 18/20 has no Protokoll and is not among them | Say "nicht abgerufen", never "keine Abstimmung" |
 | (c) A count or a Stimme the source does not give | 0 counts, 0 Stimmen | "nicht überliefert" in words, no strip |
 | (d) Release states | every page, none of the votes | The Stand line alone, until a stable release exists |
@@ -21,9 +21,9 @@ A Beschlussempfehlung can ask to accept or to reject an Antrag. Without knowing 
 1. **"Beschlussempfehlung angenommen"**, with one sentence below: "Ob sie empfahl, den Antrag anzunehmen oder abzulehnen, konnten wir nicht eindeutig zuordnen."
 2. The same verdict without the sentence. Shorter, but a reader takes it for the outcome of the Antrag.
 
-**Recommended: 1.** Two votes have it, so the sentence costs almost nothing. The sentence speaks of the site and not of the sources, because for 611 the sources do say it: the chair names a recommendation to accept, and only a misprinted number in the listing ("19//9956") keeps the rule from using it (`TODOS.md`, "Vote direction", item 23). On 948 DIP counts 585 Ja and bundestag.de 584.
+**Recommended: 1.** One vote has it, so the sentence costs almost nothing. On 948 DIP counts 585 Ja and bundestag.de 584, so the rule does not take DIP's decision for this ballot. The sentence speaks of the site and not of the sources, because a source can state a direction that the rule fails to use: until 2026-12-30 that was so for vote 611, where the listing misprints a number ("19//9956").
 
-Where the direction is known to be "annehmen" (162 votes), the verdict reads "Beschlussempfehlung angenommen". Vote 846 is the exception: bundestag.de states its result on the Antrag itself (`result_scope = application`), so it reads "Antrag angenommen", as today. The sentence "Der Ausschuss empfahl die Annahme" follows only on the 125 of them where the chair says so. On the other 37 the proof is DIP's note on the ballot, and the page quotes that note: some of these had no committee recommending an Antrag, such as the Vermittlungsausschuss votes 574 and 647 or the Wahleinsprüche 816 and 989.
+Where the direction is known to be "annehmen" (163 votes), the verdict reads "Beschlussempfehlung angenommen". Vote 846 is the exception: bundestag.de states its result on the Antrag itself (`result_scope = application`), so it reads "Antrag angenommen", as today. The sentence "Der Ausschuss empfahl die Annahme" follows only on the 125 of them where the chair says so. On the other 38 the proof is DIP's note on the ballot, and the page quotes that note: some of these had no committee recommending an Antrag, such as the Vermittlungsausschuss votes 574 and 647 or the Wahleinsprüche 816 and 989.
 
 Another 14 votes have no direction, and the site's rule finds neither a Vorlage nor a Beschlussempfehlung at the start of their listing. Some are neither (the Einsprüche against an Ordnungsruf, 514 and 741), some are a Gesetzentwurf worded differently (657), and at least two, 397 and 398, were on a Beschlussempfehlung. For all 14 the page keeps the site's neutral sentence of today, "Das verzeichnete Ergebnis lautet: …" with the stored outcome (8 accepted, 6 rejected), and does not name an Antrag.
 
