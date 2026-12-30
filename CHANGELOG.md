@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.19.0] - 2026-12-30
+
+397 speeches and other contributions in 16 sittings now carry the page the printed Protokoll gives. The official XML file lists wrong page numbers for them, and the dataset had copied those. In sitting 21/109 every speech stood 12 pages too early: the first is printed on page 13813, not 13801. Agenda items that stood on wrong pages also get more of their links to proceedings and documents in DIP, the Bundestag's documentation system. No speech, contribution or vote is added or lost.
+
+### Fixed
+
+- **377 speeches have the right page,** and 96 of them also the right quarter of the page. 369 are in five sittings whose official table of contents is wrong for long runs of speeches: 19/26, 19/118, 19/125, 20/80 and 21/109. The other eight are single places. The pages come from the official PDF, read by a program and an AI agent. 859 speeches have their page from the PDF now (482 before).
+- **34 other contributions have the right page.** For 20 of them the page was read in the PDF: 17 in the sittings 19/26, 20/80 and 21/109, and one each in 18/173, 19/72 and 21/108. The other 14 are interposed questions, which take the page of the speech they stand in.
+- **48 agenda items have the right range of pages:** 13 in 19/118, 10 in 19/125, 8 in 19/26, 7 each in 20/80 and 21/109, and one each in 18/61, 18/173 and 19/115.
+- **38 links from agenda items to the proceedings in DIP are new, and none is lost:** 18,836 links (18,798 before). 25 of them are in 19/118, 8 in 20/80 and 5 in 21/109. 15 are readings of bills, so 1,145 stages of bills are left without an agenda item (1,160 before). The data holds 23,942 stages of proceedings (23,941) and 15,058 proceedings (15,057).
+- **Agenda items have 77,058 links to documents (76,946 before).** Eight more documents have a web address.
+- **One agenda item of 20/80, Zusatzpunkt 15, now has policy fields.** It gets three, so there are 14,516 rows of policy fields (14,514 before). For 41 rows of other items only the stated source changes, for five of these also the rank among the fields.
+- **The ranking of the bills discussed most counts more bills in October 2019 and January 2023.** No value and no place in the ranking changes.
+
+### Changed
+
+- **Rebuilding the data offline looks up the DIP records of an agenda item again when its pages change.** Before, the item kept the records that fitted its old pages. The documents a sitting already holds for a proceeding stay: the stored DIP lists, which can be older, only fill in a proceeding without any. The rebuild needs proceeding 295629 (sitting 20/80) in `data/dip-vorgang-cache.json`. Without it, `--offline --repersist` refuses that sitting, and an online update fetches the proceeding.
+- **The list of errors in the official sources has three new entries:** the wrong pages (E27), four speeches listed under the item before their own (E28), and places where DIP names another page than the Protokoll prints (C12).
+
+Three agenda items of 21/109 still lack documents from DIP. For 1,150 speeches DIP names the same page as the dataset but another quarter of it. Which one is right has not been checked.
+
 ## [0.50.18.0] - 2026-12-30
 
 The texts of the 18th and 19th Wahlperiode lose two typesetting errors of the Bundestag's files. Invisible marks for a possible line break stood inside words, so a search for "Generalinspekteur" missed places that look the same on screen. And 1,070 times the space after a punctuation mark was missing ("ist.Dort"). One speech that such a mark had kept out is in the data now: Jürgen Braun (AfD) in sitting 19/61, with the question Frank Müller-Rosentritt (FDP) put to him. So there are 61,787 speeches (61,786 before), 46,743 contributions that are no speeches (46,742), and 98 withheld units in 70 sittings (99 in 71). All speeches together have 292,113,751 characters (292,111,768). No vote moves.

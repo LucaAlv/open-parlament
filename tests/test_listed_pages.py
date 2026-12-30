@@ -322,6 +322,44 @@ class ReviewedPageTests(unittest.TestCase):
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, 'gives 2050A, the entry says 2050B'):
             parse_source(source, [reviewed_page('ID1', HEIN_ID, '2049D', '2050B')])
 
+    # Value: protects=an item whose Reden get another page has the DIP records of that page after a replay (19/118 repeats page
+    #   14524 for 60 Reden); fails_when=a replay moves the page range and keeps the positions of the old one; why_new=only a split
+    #   section and a restored heading were matched again; seam=reviewed
+    def test_a_replay_matches_the_dip_records_of_an_item_whose_pages_move(self):
+        item = top(T5, rede('ID1', HEIN, SPEECH))
+        listed_wrong = [block(T5, listed('Rosemarie Hein (DIE LINKE)', '2043 B', rid='ID1'))]
+        before, after = (parse(listed_wrong, [item], entries) for entries in ([], [reviewed_page('ID1', HEIN_ID, '2051B', '2043B')]))
+        records = [{'id': number, 'titel': 'Beratung des Antrags', 'fundstelle': {'seite': f'{page}B', 'anfangsseite': page, 'endseite': page}}
+                   for number, page in (('1', 2043), ('2', 2051))]
+        report = {'protocol': {'dokumentnummer': '18/26', 'reviewed_digest': before['reviewed_digest']},
+                  'agenda_items': [{'index': before['agenda_items'][0]['index'], **dip.xml_top_fields(before['agenda_items'][0]),
+                                    'api': dip.api_fields(before['agenda_items'][0], records, [], lambda _: []), 'votes': []}],
+                  'api_records': {'vorgangspositionen': records, 'aktivitaeten': []}}
+        self.assertEqual([p['id'] for p in report['agenda_items'][0]['api']['positions']], ['1'])
+        dip.reparse_report_xml(report, after)
+        self.assertEqual([p['id'] for p in report['agenda_items'][0]['api']['positions']], ['2'])
+
+    # Value: protects=such an item gets the Drucksachen of a Vorgang the DIP cache holds only at a later replay, as one replay with
+    #   the full cache gives them (20/80 Zusatzpunkt 15), also after the reviewed list changed in between; fails_when=the later replay
+    #   sees the range unmoved and drops the note of the missing Vorgang; why_new=the test above replays once; seam=reviewed
+    def test_a_vorgang_cached_later_reaches_an_item_whose_pages_moved(self):
+        item = top(T5, rede('ID1', HEIN, SPEECH))
+        listed_wrong = [block(T5, listed('Rosemarie Hein (DIE LINKE)', '2043 B', rid='ID1'))]
+        before, after = (parse(listed_wrong, [item], entries) for entries in ([], [reviewed_page('ID1', HEIN_ID, '2051B', '2043B')]))
+        record = {'id': '2', 'vorgang_id': 'V2', 'titel': 'Beratung des Antrags', 'fundstelle': {'seite': '2051B', 'anfangsseite': 2051, 'endseite': 2051}}
+        report = {'protocol': {'dokumentnummer': '18/26', 'reviewed_digest': before['reviewed_digest']},
+                  'agenda_items': [{'index': before['agenda_items'][0]['index'], **dip.xml_top_fields(before['agenda_items'][0]),
+                                    'api': dip.api_fields(before['agenda_items'][0], [record], [], lambda _: []), 'votes': []}],
+                  'api_records': {'vorgangspositionen': [record], 'aktivitaeten': []}}
+        dip.reparse_report_xml(report, after)
+        self.assertEqual(report['protocol']['uncached_vorgaenge'], ['V2'])
+        dip.reparse_report_xml(report, {**after, 'reviewed_digest': 'another list'})
+        self.assertEqual(report['protocol']['uncached_vorgaenge'], ['V2'])
+        paper = {'dokumentnummer': '18/477', 'vorgang_id': 'V2'}
+        dip.reparse_report_xml(report, {**after, 'reviewed_digest': 'another list'}, {'V2': {'drucksachen': [paper]}})
+        self.assertEqual(report['agenda_items'][0]['api']['linked_drucksachen'], [paper])
+        self.assertNotIn('uncached_vorgaenge', report['protocol'])
+
     # Value: protects=an entry that no longer fits stops the run: another speaker, no such Rede, or the Inhaltsverzeichnis now
     #   prints a place the entry does not know of; fails_when=it is passed over or applied; why_new=new kind; seam=reviewed
     def test_an_entry_that_no_longer_fits_stops_the_run(self):
@@ -442,10 +480,10 @@ class StatedSourceTests(unittest.TestCase):
     def test_the_data_dictionary_gives_the_number_of_pages_from_the_pdf(self) -> None:
         methods = (_support.SCRIPTS.parent / 'docs' / 'data-methods.md').read_text(encoding='utf-8')
         reden = re.search(r'\*\*Amtliche PDF \((\d+) Reden\)', methods)[1]
-        beitraege, withheld, turns = re.search(r'gelten für (\w+) Beiträge, (\w+) zurückgehaltene Einheiten und (\w+) Wortmeldungen', methods).groups()
+        beitraege, withheld, turns = re.search(r'gelten für (\d+) Beiträge, (\w+) zurückgehaltene Einheiten und (\w+) Wortmeldungen', methods).groups()
         number = {'zwei': 2, 'drei': 3, 'vier': 4, 'fünf': 5, 'sechs': 6, 'sieben': 7, 'acht': 8, 'neun': 9}
         corrected = [e for entries in reviewed_units.load().values() for e in entries if e['kind'] == 'page' and e['page'] != e['printed']]
-        self.assertEqual(int(reden) + number[beitraege] + number[withheld] + number[turns], len(corrected))
+        self.assertEqual(int(reden) + int(beitraege) + number[withheld] + number[turns], len(corrected))
         tables = json.loads((_support.SCRIPTS / 'data_dictionary.json').read_text(encoding='utf-8'))['tables']
         for table, column, stated in (('speeches', 'page', f'Bei {reden} Reden, für die'), ('speeches', 'page_quadrant', f'Bei {reden} Reden, für die'),
                                       ('contributions', 'page', f'Bei {beitraege} Beiträgen die amtliche PDF')):

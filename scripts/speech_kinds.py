@@ -299,7 +299,7 @@ def dip_typed_reden(report: dict[str, Any], listed: Any = frozenset()) -> list[d
 
     Stage 2 (``_unseen_rows``): a unit at whose place no Aktivität of its person stands,
     or that has no place (a page-less sitting, or one whose pages run off DIP's, as
-    20/80, 19/118 and 21/109), is compared by surname with the Aktivitäten of the sitting
+    20/80, 19/118 and 21/109 did until 2026-12-28), is compared by surname with the Aktivitäten of the sitting
     no unit of their person stands at. Stage 2 only adds rows; each carries ``dip_at``,
     each Kind with a place DIP prints it at (None on every other row). DIP
     is a lead, not the verdict: the entry in ``reviewed_units.json`` is.

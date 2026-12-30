@@ -43,7 +43,7 @@
         }
       ],
       "api": {
-        "positions": [
+        "activities_count": 0, "positions": [
           {
             "id": "pos-1",
             "vorgang_id": "vorgang-1",
