@@ -516,8 +516,9 @@ class OfficialVoteBlockTests(unittest.TestCase):
                 return ""
             return "" if "namensliste.form" in url else page
 
-        dip._namenslisten_entries = None
+        dip._namenslisten_entries = dip._namenslisten_outage_at = None
         self.addCleanup(setattr, dip, "_namenslisten_entries", None)
+        self.addCleanup(setattr, dip, "_namenslisten_outage_at", None)
         with patch.object(dip, "fetch_html", side_effect=fake_fetch_html), patch("sys.stderr", StringIO()):
             vote = dip.fetch_roll_call_vote_detail(listing)
 
@@ -668,8 +669,9 @@ class NamenslistenRowBoundaryTests(unittest.TestCase):
 class FetchRollCallVoteDetailTests(unittest.TestCase):
     def setUp(self) -> None:
         # namenslisten_entries() memoizes per process; each test brings its own page.
-        dip._namenslisten_entries = None
+        dip._namenslisten_entries = dip._namenslisten_outage_at = None
         self.addCleanup(setattr, dip, "_namenslisten_entries", None)
+        self.addCleanup(setattr, dip, "_namenslisten_outage_at", None)
 
     def test_wires_official_result_and_xlsx_url_onto_the_vote(self) -> None:
         beschluss_html = (FIXTURES_DIR / "roll_call_detail_beschluss.html").read_text(encoding="utf-8")
@@ -772,6 +774,17 @@ class FetchRollCallVoteDetailTests(unittest.TestCase):
         with patch.object(dip, "fetch_html", side_effect=dip.DipError("Failed to fetch HTML: timed out")):
             self.assertEqual(dip.namenslisten_entries(), [])
         with patch.object(dip, "fetch_html", return_value=self._namenslisten_row(1)):
+            self.assertEqual(len(dip.namenslisten_entries()), 1)
+
+    # Value: protects=an outage of the Namenslisten page costs one round of timeouts, not one per vote, and the page is asked again after the cooldown; fails_when=every vote retries it (about 3 minutes each); why_new=the roll-call list has such a cooldown, this page had none; seam=none
+    def test_an_outage_of_the_namenslisten_page_is_not_waited_out_for_every_vote(self) -> None:
+        outage = dip.DipError("Failed to fetch HTML: timed out")
+        outage.transient = True
+        with patch.object(dip, "fetch_html", side_effect=outage) as fetch, patch.object(dip.time, "monotonic", return_value=1000.0) as clock:
+            self.assertEqual([dip.namenslisten_entries() for _ in range(3)], [[], [], []])
+            self.assertEqual(fetch.call_count, 1)
+            clock.return_value += dip.ROLL_CALL_OUTAGE_COOLDOWN_SECONDS
+            fetch.side_effect, fetch.return_value = None, self._namenslisten_row(1)
             self.assertEqual(len(dip.namenslisten_entries()), 1)
 
     def test_namenslisten_list_is_fetched_once_for_several_votes(self) -> None:

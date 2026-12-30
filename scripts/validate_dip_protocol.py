@@ -147,10 +147,11 @@ class RollCallCandidateFetch:
     parsed_entry_count: int
     selector_warning: bool
     # How the scan ended: "date_passed" (an entry older than the sitting was
-    # seen), "list_end" (the list ran out), "budget_exhausted" (all
-    # --vote-scan-pages used with neither: older votes may still be listed
-    # beyond the window) or "not_scanned". Only the first two prove that every
-    # candidate of the sitting's date was seen.
+    # seen), "no_entries" (a page held none: changed markup or a maintenance
+    # page; the list reaches back before WP 18, so no scan ends it),
+    # "budget_exhausted" (all --vote-scan-pages used without either: older votes
+    # may still be listed beyond the window), "failed" or "not_scanned". Only the
+    # first proves that every candidate of the sitting's date was seen.
     scan_end: str = "not_scanned"
     pages_fetched: int = 0
     pages_from_cache: int = 0
@@ -5609,16 +5610,24 @@ def parse_namenslisten_page(html_text: str) -> list[dict[str, str | None]]:
 
 
 # The Namenslisten list is the same page for every vote, so one build process
-# fetches it once. A failed fetch is not memoized: the next vote retries.
+# fetches it once. A failed fetch is not memoized: the next vote retries, but
+# after an outage (network or server) only once the cooldown has passed, or each
+# vote would wait out the same timeouts.
 _namenslisten_entries: list[dict[str, str | None]] | None = None
+_namenslisten_outage_at: float | None = None
 
 
 def namenslisten_entries() -> list[dict[str, str | None]]:
-    global _namenslisten_entries
+    global _namenslisten_entries, _namenslisten_outage_at
     if _namenslisten_entries is None:
+        if _namenslisten_outage_at is not None and time.monotonic() - _namenslisten_outage_at < ROLL_CALL_OUTAGE_COOLDOWN_SECONDS:
+            return []
+        _namenslisten_outage_at = None
         try:
             html_text = fetch_html(namenslisten_list_url())
-        except DipError:
+        except DipError as exc:
+            if getattr(exc, "transient", False):
+                _namenslisten_outage_at = time.monotonic()
             return []
         entries = parse_namenslisten_page(html_text)
         raw_rows = len(namenslisten_blocks(html_text))
@@ -5821,9 +5830,11 @@ def fetch_roll_call_vote_candidates(
             newest_entry_date = max(first_dates) if first_dates else None
         parsed_entry_count += len(page_entries)
         if not page_entries:
-            scan_end = "list_end"
+            scan_end = "no_entries"
             break
-        candidates.extend(entry for entry in page_entries if entry.get("date") == target_date)
+        # The list shifts by an entry when a vote is added between two requests: the last one of a page returns on the next.
+        seen = {entry["id"] for entry in candidates}
+        candidates.extend(entry for entry in page_entries if entry.get("date") == target_date and entry["id"] not in seen)
         dated = [entry.get("date") for entry in page_entries if entry.get("date")]
         if dated and min(dated) < target_date:
             scan_end = "date_passed"
@@ -5832,9 +5843,9 @@ def fetch_roll_call_vote_candidates(
         candidates=candidates,
         list_html_seen=list_html_seen,
         parsed_entry_count=parsed_entry_count,
-        # A blank page 1 is as unverifiable as a page whose markup changed: it
-        # must not read as "the list is empty, so this sitting had no votes".
-        selector_warning=parsed_entry_count == 0,
+        # A blank page is as unverifiable as one whose markup changed: it must
+        # not read as "the list ends here, so this sitting had no more votes".
+        selector_warning=scan_end == "no_entries",
         scan_end=scan_end,
         pages_fetched=pages_fetched,
         pages_from_cache=pages_from_cache,
@@ -6051,8 +6062,8 @@ def _days_since(day: str) -> int | None:
 def vote_acquisition(votes: SittingVotes, sitting_date: str | None) -> publication.DomainFacts:
     """How complete the votes of a sitting are, from how their fetch went.
 
-    Complete needs full evidence: the scan passed the sitting's date or reached
-    the end of the list, and no request failed. A vote on no TOP is no gap:
+    Complete needs full evidence: the scan passed the sitting's date and no
+    request failed. A vote on no TOP is no gap:
     ``sitting_votes`` keeps it."""
     records = len(votes.details)
     if votes.scan_pages <= 0:
@@ -6101,8 +6112,8 @@ def vote_acquisition(votes: SittingVotes, sitting_date: str | None) -> publicati
             attempted_at=attempted_at,
             attempted=True,
         )
-    # A verified zero-vote sitting is stamped too: acquired_at says
-    # the list was read to the end of the date, not that a vote exists.
+    # A verified zero-vote sitting is stamped too: acquired_at says the list
+    # was read past the date, not that a vote exists.
     return publication.DomainFacts(
         domain="votes",
         acquisition_state=publication.AcquisitionState.COMPLETE,

@@ -3898,7 +3898,7 @@ def _keep_prior_scan_end(report: dict[str, Any], existing_report: dict[str, Any]
     """Votes reused from the cache keep the evidence their scan recorded.
 
     validation_summary.roll_call_scan_end says how the roll-call scan ended
-    (date_passed / list_end). A build that does not scan writes "not_scanned"
+    (``acquisition.COMPLETE_SCAN_END``). A build that does not scan writes "not_scanned"
     for itself, which must not erase what the reused votes were verified by.
     A report cached before the field existed has none, and stays unverified.
     """

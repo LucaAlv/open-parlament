@@ -410,14 +410,14 @@ class UnmatchedVotesHoldACachedReportBackTests(unittest.TestCase):
 
 
 class RollCallPageCacheTests(unittest.TestCase):
-    def test_an_empty_page_is_never_cached_as_the_end_of_the_list(self) -> None:
+    def test_a_page_without_entries_is_never_cached(self) -> None:
         pages = [list_page(("1", "05.07.2026", "21/1"))]  # page 2 comes back empty
         cache: dict[str, str] = {}
         fake = paged(pages)
         with mock.patch.object(dip, "fetch_html", side_effect=fake):
             first = dip.fetch_roll_call_vote_candidates("2026-07-01", 5, include_diagnostics=True, page_cache=cache)
             second = dip.fetch_roll_call_vote_candidates("2026-07-01", 5, include_diagnostics=True, page_cache=cache)
-        self.assertEqual(first.scan_end, "list_end")
+        self.assertEqual(first.scan_end, "no_entries")
         self.assertEqual(len(cache), 1)
         # The second sitting had to ask for the empty page again instead of reusing it.
         self.assertEqual((second.pages_fetched, second.pages_from_cache), (1, 1))

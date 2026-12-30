@@ -653,7 +653,7 @@ def judged(number="21/99", protocol_cut=None, header=None, **summary):
         "protocol": {"dokumentnummer": number,
                      "xml_header": {"sitzung_start": "09:00", "sitzung_end": "01:07"} if header is None else header},
         "validation_summary": {"xml_speech_count": 3, "withheld_unit_count": 0, "withheld_rede_count": 0, "protocol_cut": protocol_cut,
-                               "cut_rule_version": cut.CUT_RULE_VERSION, "roll_call_scan_end": "list_end", **summary},
+                               "cut_rule_version": cut.CUT_RULE_VERSION, "roll_call_scan_end": "date_passed", **summary},
         "acquisition": {"votes": {"acquisition_state": "complete", "acquired_at": "2026-10-09T10:00:00Z"}},
         "api_records": {"aktivitaeten": copy.deepcopy(ACTIVITIES)},
     }

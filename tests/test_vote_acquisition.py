@@ -1,9 +1,8 @@
 """E4: a vote acquisition is `complete` only with full evidence.
 
 The roll-call list is read newest first. A scan proves it saw every vote of a
-sitting's date only when it passed that date or ran off the end of the list;
-using every --vote-scan-pages page without either proves nothing about older
-sittings. These tests pin the state each ending produces, what a cached report
+sitting's date only when it passed that date; a page without entries, or every
+--vote-scan-pages page used without passing it, proves nothing. These tests pin the state each ending produces, what a cached report
 keeps, and that a failed scan does not delete the votes an earlier one found.
 """
 
@@ -70,11 +69,19 @@ class ScanEndTests(unittest.TestCase):
         self.assertEqual(result.scan_end, "date_passed")
         self.assertEqual([c["id"] for c in result.candidates], ["2"])
 
-    def test_running_off_the_end_of_the_list_is_list_end(self) -> None:
-        pages = [list_page(("1", "02.07.2026", "21/1"))]
+    # Value: protects=a list page without entries never proves that a sitting's votes were all seen: it may be a maintenance page, and no scan of the 813 sittings ever reached the list's end; fails_when=an empty page after page 1 ends the scan as finished; why_new=it did (list_end); seam=none
+    def test_a_later_page_without_entries_proves_nothing(self) -> None:
+        pages = [list_page(("1", "02.07.2026", "21/1")), "<html>Wartungsarbeiten</html>"]
         result = self.fetch(pages, "2026-07-01", 5)
-        self.assertEqual(result.scan_end, "list_end")
-        self.assertFalse(result.selector_warning)
+        self.assertEqual((result.scan_end, result.selector_warning), ("no_entries", True))
+        state = dip.vote_acquisition(dip.SittingVotes(5, result), "2026-07-01")
+        self.assertEqual((state.acquisition_state.value, state.failure_reasons), ("failed", ("source_changed",)))
+
+    # Value: protects=a vote on the page boundary is one candidate when the list shifts between two requests; fails_when=the scan keeps both entries, so the report counts a vote twice; why_new=the build-wide page cache makes the shift likely; seam=none
+    def test_an_entry_repeated_on_the_next_page_is_one_candidate(self) -> None:
+        pages = [list_page(("3", "02.07.2026", "21/3"), ("2", "01.07.2026", "21/2")),
+                 list_page(("2", "01.07.2026", "21/2"), ("1", "30.06.2026", "21/1"))]
+        self.assertEqual([vote["id"] for vote in self.fetch(pages, "2026-07-01", 5).candidates], ["2"])
 
     def test_using_every_page_without_reaching_the_date_is_budget_exhausted(self) -> None:
         pages = [list_page(("1", "05.07.2026", "21/1")), list_page(("2", "04.07.2026", "21/2")), list_page(("3", "03.07.2026", "21/3"))]

@@ -1004,7 +1004,7 @@ class OnlineAndReplayAgreeTests(unittest.TestCase):
 
         protocol = {"id": "157", "dokumentnummer": "20/157", "datum": "2024-03-14"}
         listing = dip.RollCallCandidateFetch(self.candidates, True, 3, False, scan_end="date_passed")
-        dip._namenslisten_entries = None
+        dip._namenslisten_entries = dip._namenslisten_outage_at = None
         self.addCleanup(setattr, dip, "_namenslisten_entries", None)
         with contextlib.redirect_stderr(io.StringIO()), \
                 mock.patch.object(dip, "fetch_roll_call_vote_candidates", return_value=listing), \
