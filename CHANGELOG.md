@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.20.0] - 2026-12-30
+
+Two checks that vouch for the redesign and for data corrections report more, and one no longer counts from an outdated file. On the 9,683 pages of the reference build, the page comparison reads the same content as before. No figure moves.
+
+### Changed
+
+- **The page comparison understands the bars of the new design.** They are drawn from two numbers, such as 2 of 62, instead of a width written into the page. `scripts/compare_page_content.py` reported such a bar as lost when a page was redesigned, and missed a later change from 2 to 4 of 62. It now reads the two numbers as the percentage that the old pages print.
+- **It reports content that a page hides with inline CSS.** `display:none` and `visibility:hidden` in an element's `style` count as hidden, like the attribute `hidden`. An element that becomes `inert` is reported separately, because readers still see it. `TODOS.md` lists the ways of hiding that the check does not notice yet.
+
+### Fixed
+
+- **The store comparison no longer counts from an outdated export.** `scripts/compare_store_values.py` counts the rows of the recipe `r3-abweichler` on the store's exported copy. If that copy comes from another state of the store, the count now reads `unavailable`.
+- **One heading in its report no longer claims too much.** Above votes whose member list differs between the two stores, it said that no Abweichung had moved. That could be wrong, so it now only says that the member list changed.
+
 ## [0.50.19.1] - 2026-12-30
 
 One sentence of the methods text was wrong. It said that the download lacks the decisions behind the share of roll-call votes. The download has had them since 0.50.2.0. No figure moves.
