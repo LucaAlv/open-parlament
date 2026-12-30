@@ -58,7 +58,7 @@ V="$(scripts/publish_release.sh --next-version)"; R=".context/release-$V"; echo 
 "$PYTHON" scripts/readme_coverage.py --exports-dir .context/site/data/exports --check
 ```
 
-**Good:** both end with exit code 0.
+**Good:** both end with exit code 0. The build leaves „Angabe folgt.“ in Impressum and Datenschutz, because the release does not need the operator's details. Step 11, item 4, builds the site for the deploy.
 
 **If not:** the check names the figures that differ. Run it with `--write` in place of `--check`, merge the changed `README.md` through a pull request, and start again at step 1. This comes before the gate because every commit after the gate costs a new gate.
 
@@ -196,7 +196,13 @@ scripts/publish_release.sh --exports-dir "$R/data/exports" --output-dir release 
 4. With the next deploy, not necessarily today, build the site so that its Daten page links to the files of the release (README.md, section 7, "Download links"). The site works without it until then:
 
    ```bash
-   "$PYTHON" scripts/build_site.py --offline --data-manifest "release/data-$V/datenstand.json" --data-base-url "https://github.com/LucaAlv/open-parlament/releases/download/data-$V/"
+   "$PYTHON" scripts/build_site.py --offline --data-manifest "release/data-$V/datenstand.json" --data-base-url "https://github.com/LucaAlv/open-parlament/releases/download/data-$V/" --operator-file /path/to/operator.json
    ```
 
-   The dry run printed the same command after "once published, build the site with:", but with `--output-dir "$R"`. Leave that out: `$R` stays as the gate checked it, and the deploy sends `.context/site`.
+   ```bash
+   grep -l data-operator-missing .context/site/impressum.html .context/site/datenschutz.html
+   ```
+
+   Good: the build ends with exit code 0 and the second command prints nothing. Put the path of your own operator file into the first. The operator file holds the name, address and hosting details for Impressum and Datenschutz (`docs/project-documentation.md`, "Operator file"). Without it the build succeeds too, but it writes „Angabe folgt.“ into both pages, and the deploy refuses the site. The same goes for every later build of `.context/site`, so build it right before the deploy.
+
+   The dry run printed this command after "once published, build the site with:", but with `--output-dir "$R"` and without the operator file. Leave `--output-dir` out: `$R` stays as the gate checked it, and the deploy sends `.context/site`.
