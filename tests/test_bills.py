@@ -29,6 +29,7 @@ import validate_dip_protocol as validator
 from features.bills import COMPONENT as BILLS_COMPONENT
 from features.votes import LinkedVotes
 from stable_ids import speech_occurrence_id, synthetic_rede_id
+from render.pages import quellen
 
 
 def position(vorgang_id: str, typ: str, title: str, number: str) -> dict:
@@ -1020,7 +1021,7 @@ class PageTests(unittest.TestCase):
 
     # Value: protects=every glossary link on bill pages lands on an id the sources page really renders; fails_when=a slug/prefix/alias drifts from the sources-page anchor; why_new=only the href string of single terms was asserted, never the target; seam=none; no_claim=tooltip JS and in-browser :target scrolling (static HTML only)
     def test_every_glossary_link_on_bill_pages_resolves_to_a_sources_page_anchor(self) -> None:
-        sources = build.render_sources_page([], features=build.publication_selection())
+        sources = quellen.render_sources_page([], features=build.publication_selection())
         source_ids = {i for i in Page(sources).data("id") if i}
         for term, entry in html.PARLIAMENTARY_GLOSSARY.items():
             self.assertIn(f"parlament-{entry['slug']}", source_ids, term)
@@ -1066,7 +1067,7 @@ class PageTests(unittest.TestCase):
         self.assertIn(">Drucksache</a>", items[2])
         self.assertNotIn("Bundesrat", items[2])
         self.assertIn("Bundesrat", html.PARLIAMENTARY_GLOSSARY["Stellungnahme"]["kurz"])
-        sources = build.render_sources_page([], features=build.publication_selection())
+        sources = quellen.render_sources_page([], features=build.publication_selection())
         sprechrolle = sources.split('id="parlament-sprechrolle"')[1].split("</li>")[0]
         self.assertIn(">Plenarprotokolle, in denen die Rolle erfasst ist</a>", sprechrolle)
         self.assertNotIn("Erläuterung beim Deutschen Bundestag", sprechrolle)

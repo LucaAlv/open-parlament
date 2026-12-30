@@ -39,6 +39,7 @@ import protocol_cut
 import vote_links
 from site_store import Listed
 from sitting_coverage import SittingCoverage
+from render.pages import quellen
 
 
 
@@ -2473,12 +2474,12 @@ class SittingWeekComparisonTests(unittest.TestCase):
 
     # Value: protects=the sources page links the explainer, and the Vorgangstyp glossary links its section on Vorlagen; fails_when=a link or the anchor it names is dropped; why_new=split from the explainer's own test when that page moved to render/pages; seam=none
     def test_sources_page_links_the_explainer_and_its_section_on_vorlagen(self) -> None:
-        sources = build_site.render_sources_page([], features=default_selection())
+        sources = quellen.render_sources_page([], features=default_selection())
         self.assertIn('<a href="bundestag.html">So arbeitet der Bundestag</a>', sources)
         self.assertIn('<a href="bundestag.html#vorlagen">So arbeitet der Bundestag</a>', sources)
 
     def test_sources_page_explains_speech_ranking_and_text_share(self) -> None:
-        markup = build_site.render_sources_page([], features=default_selection())
+        markup = quellen.render_sources_page([], features=default_selection())
 
         self.assertIn(
             '<strong>Meiste Reden</strong><span>'
@@ -2491,12 +2492,12 @@ class SittingWeekComparisonTests(unittest.TestCase):
 
     # Value: protects=the Quellen page says in both places where a TOP's Drucksachen come from; fails_when=one of them names only linked Drucksachen while most come from print; why_new=the card was restated and the list item was not; seam=render_sources_page
     def test_sources_page_says_twice_that_printed_drucksachen_count(self) -> None:
-        markup = build_site.render_sources_page([], features=default_selection())
+        markup = quellen.render_sources_page([], features=default_selection())
         self.assertEqual(markup.count("unter einem Tagesordnungspunkt verlinkt oder in seinen Überschriftszeilen gedruckt sind"), 2)
 
     # Value: protects=the pages that describe Dossiers call them "Dossier", not a name on CONTEXT.md's avoid list; fails_when=Sitzungsseite, Sitzungsdossier or Protokoll-Dossier returns to the Methodik or the overview, or the component list labels them otherwise; why_new=both pages and the component list used avoided names; seam=none; no_claim=pages that render no Dossier description
     def test_dossier_pages_say_dossier_not_an_avoided_name(self) -> None:
-        sources = build_site.render_sources_page([], features=default_selection())
+        sources = quellen.render_sources_page([], features=default_selection())
         archive = overview([], listed=listed([sitting("21/84")]))
         self.assertIn("Dossier", sources)
         self.assertIn("<h1>Sitzungen</h1>", archive)
@@ -2506,7 +2507,7 @@ class SittingWeekComparisonTests(unittest.TestCase):
         self.assertEqual(next(c for c in COMPONENTS if c.id == "dossiers").label, "Dossiers")
 
     def test_sources_page_has_a_glossary_entry_per_vorgangstyp(self) -> None:
-        markup = build_site.render_sources_page([], features=default_selection())
+        markup = quellen.render_sources_page([], features=default_selection())
 
         self.assertIn('id="vorgangstypen"', markup)
         self.assertIn("Vorgangstypen im Debattenprofil", markup)
@@ -4985,7 +4986,7 @@ class SourceLinkGuardTests(unittest.TestCase):
         protocol = dict(CurrentPulseOrderTests._protocol("21/84", "5799", "2026-06-12"), xml_url=xml_url, pdf_url=pdf_url)
         with tempfile.TemporaryDirectory() as tmp:
             entry = CurrentPulseOrderTests._entry(CurrentPulseOrderTests._output_dir(tmp), protocol)
-            sources = build_site.render_sources_page([entry], features=default_selection())
+            sources = quellen.render_sources_page([entry], features=default_selection())
         return overview([sitting("21/84", xml_url=xml_url, pdf_url=pdf_url)]), sources
 
     def test_unsafe_protocol_urls_are_omitted(self) -> None:
@@ -5759,7 +5760,7 @@ class MethodikCoverageTests(unittest.TestCase):
             ("no coverage", {}, "Wie viele Sitzungen fehlen, ist für diesen Build nicht bekannt."),
         ):
             with self.subTest(name):
-                markup = build_site.render_sources_page([], features=default_selection(), **kwargs)
+                markup = quellen.render_sources_page([], features=default_selection(), **kwargs)
                 self.assertIn(f"{self.RULE}{tail}</span></li>", markup)
                 self.assertLess(markup.index("Nur Sitzungen mit Dossier</strong>"), markup.index("Was als Rede zählt</strong>"))
 

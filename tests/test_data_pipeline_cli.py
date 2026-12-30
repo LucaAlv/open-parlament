@@ -33,6 +33,7 @@ import build_site as b
 from _sittings import landing, overview
 import facts
 import persist_store as pulse_store
+from render.pages import quellen
 
 
 def _pipeline_args(**overrides) -> SimpleNamespace:
@@ -776,7 +777,7 @@ class DatenLabelRenameAcrossPagesTests(unittest.TestCase):
     def test_overview_and_sources_pages_use_the_new_label(self) -> None:
         cases = (
             (overview, dict(sittings=[])),
-            (b.render_sources_page, dict(entries=[], database_page_href="database.html")),
+            (quellen.render_sources_page, dict(entries=[], database_page_href="database.html")),
         )
         for renderer, kwargs in cases:
             with self.subTest(renderer=renderer.__name__):

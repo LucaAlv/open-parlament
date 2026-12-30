@@ -36,6 +36,7 @@ import release_changes
 import reviewed_vote_links
 import validate_dip_protocol as dip
 from stable_ids import stable_key
+from render.pages import quellen
 
 
 READINESS = {"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"}
@@ -2997,7 +2998,7 @@ class AttributionTests(unittest.TestCase):
         for key, text in cc_by.items():
             with self.subTest(layer=key):
                 self.assertIn(f"CC BY 4.0 ({attribution})", text)
-        sources = b.render_sources_page([], features=b.publication_selection())
+        sources = quellen.render_sources_page([], features=b.publication_selection())
         self.assertIn(f"Namensnennung „{attribution}“", sources)
 
 

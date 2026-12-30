@@ -14,6 +14,9 @@ from stable_ids import parse_wahlperiode
 
 from .markup import Html, Template, href
 
+# The attribution name LICENSE-DATA.md uses; PRODUCT.md has not settled the product name.
+ATTRIBUTION_NAME = "open-parlament"
+
 #: The product's name in a sentence. It never breaks at its hyphen (DESIGN.md Header).
 PRODUCT = Template("", '<span class="product">open-parlament</span>').render()
 
