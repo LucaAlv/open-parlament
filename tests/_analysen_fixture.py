@@ -72,7 +72,7 @@ def r12_row(politikfeld: str, wahlperiode: int, jahr: int | None, rang: int, sit
     """One row of recipe r12: a Tagesordnungspunkt among the largest of its Politikfeld and period."""
     return {"politikfeld": politikfeld, "wahlperiode": wahlperiode, "jahr": jahr, "rang": rang, "sitzung": sitzung,
             "datum": f"{jahr}-05-08" if jahr else None, "position": position, "bezeichnung": f"Tagesordnungspunkt {position}",
-            "ueberschrift": None, "reden": 12, "anteil_am_politikfeld_prozent": 5.0, "tops_im_zeitraum": 38, **values}
+            "ueberschrift": None, "reden": 12, "anteil_am_politikfeld_prozent": 5.0, "tops_im_zeitraum": 38, "agenda_item_id": f"{sitzung}#{position}", **values}
 
 
 def r13_row(wahlperiode: int, jahr: int | None, fehlend: int | None, *, mindestens: int = 0) -> dict[str, Any]:

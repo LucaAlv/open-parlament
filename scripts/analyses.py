@@ -153,11 +153,11 @@ def missing_reden(rows: Iterable[Mapping[str, Any]]) -> dict[tuple[int, int | No
 @dataclass(frozen=True)
 class Debate:
     """A Tagesordnungspunkt among the largest of a Politikfeld and period, as
-    r12 counts it. ``position`` is its place in the Sitzung, from 1."""
+    r12 counts it. ``key`` is its ``agenda_items.id``, ``date`` YYYY-MM-DD."""
 
+    key: str
     sitting: str
     date: str | None
-    position: int
     label: str | None
     heading: str | None
     reden: int
@@ -184,7 +184,7 @@ def debates(rows: Iterable[Mapping[str, Any]], politikfeld: str) -> tuple[Period
             periods.setdefault((row["wahlperiode"], row["jahr"]), []).append(row)
     return tuple(
         PeriodDebates(key[0], key[1], found[0]["tops_im_zeitraum"], tuple(
-            Debate(row["sitzung"], row["datum"], row["position"], row["bezeichnung"], row["ueberschrift"], row["reden"], row["anteil_am_politikfeld_prozent"])
+            Debate(row["agenda_item_id"], row["sitzung"], (row["datum"] or "")[:10] or None, row["bezeichnung"], row["ueberschrift"], row["reden"], row["anteil_am_politikfeld_prozent"])
             for row in sorted(found, key=lambda row: row["rang"])))
         for key, found in sorted(periods.items(), key=lambda item: _period_order(item[0]), reverse=True)
     )

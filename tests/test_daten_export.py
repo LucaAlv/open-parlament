@@ -32,6 +32,7 @@ import data_export
 import member_rows
 import data_manifest
 import data_recipes
+import derive
 from render.pages import daten
 import facts
 import persist_store as pulse_store
@@ -1638,6 +1639,36 @@ class ExportDistributionDataTests(unittest.TestCase):
         rows = [row for row in self.recipe_rows("r12-politikfelder-debatten") if row["jahr"] == 2025]
         self.assertEqual([(row["rang"], row["sitzung"]) for row in rows], [(1, "20/99"), (2, "20/203"), (3, "20/204"), (4, "20/205"), (5, "20/206")])
         self.assertEqual({row["tops_im_zeitraum"] for row in rows}, {6})
+
+    # Value: protects=an interrupted and resumed TOP is one debate (derive.resumed_parts): ranked and counted once, under its first
+    #   section, while each section keeps its own Politikfelder; fails_when=its sections stand in the list as several debates and
+    #   push another out; why_new=recipe r12 (Codex, 2026-12-30: 21/4 TOP 2 held ranks 1 and 4); seam=export
+    def test_r12_counts_a_resumed_top_once(self) -> None:
+        blocks = [("T2", "Aussprache"), ("T2", None), ("T9", "Anderes"), ("T2", "Aussprache (Fortsetzung der Aussprache)"), ("T2", "Neues Thema"),
+                  ("T2", ""), ("T2", "Aussprache"), (None, "Ohne Bezeichnung"), (None, "Ohne Bezeichnung"), ("T7", None), ("T7", None)]
+        parts = derive.resumed_parts(blocks)
+        self.assertEqual(parts, [[0, 1, 3, 6], [2], [4, 5], [7], [8], [9, 10]])
+        now = pulse_store.utc_now()
+        with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
+            conn.execute("INSERT INTO protocols(id, document_number, date, title, xml_header_json, created_at, updated_at)"
+                         " VALUES ('px', '21/4', '2025-05-14', 'Zusatz', '{}', ?, ?)", (now, now))
+            conn.execute("INSERT OR REPLACE INTO speech_rule_inputs SELECT id, ?, ?, ? FROM protocols",
+                         (pulse_store.speech_kinds.VERSION, pulse_store.reviewed_units.digest([]), pulse_store.protocol_cut.CUT_RULE_VERSION))
+            mp = conn.execute("SELECT mp_id FROM speeches WHERE mp_id IS NOT NULL").fetchone()[0]
+            for index, (label, heading) in enumerate(blocks):
+                conn.execute("INSERT INTO agenda_items(id, protocol_id, item_index, top_id, heading, created_at, updated_at)"
+                             " VALUES (?, 'px', ?, ?, ?, ?, ?)", (f"x{index}", index + 1, label, heading, now, now))
+                # Of different lengths, so that every place in the list is settled.
+                conn.execute("INSERT INTO speeches(id, protocol_id, agenda_item_id, rede_id, sequence, mp_id, char_count, text, created_at, updated_at)"
+                             " VALUES (?, 'px', ?, ?, 1, ?, ?, 'x', ?, ?)", (f"sx{index}", f"x{index}", f"Rx{index}", mp, 100 + index, now, now))
+            # The second section of the first TOP alone has a Politikfeld.
+            conn.execute("INSERT INTO agenda_item_politikfelder VALUES ('x1', 'Verkehr', 1, 'sachgebiet')")
+        rows = [row for row in self.recipe_rows("r12-politikfelder-debatten") if row["sitzung"] == "21/4"]
+        [verkehr] = [row for row in rows if row["politikfeld"] == "Verkehr"]
+        self.assertEqual((verkehr["agenda_item_id"], verkehr["position"], verkehr["ueberschrift"], verkehr["reden"]), ("x0", 1, "Aussprache", 1))
+        untagged = [(row["agenda_item_id"], row["reden"]) for row in rows if row["politikfeld"] == "untagged"]
+        self.assertEqual(untagged, [("x0", 3), ("x9", 2), ("x4", 2), ("x8", 1), ("x7", 1)])
+        self.assertEqual({row["tops_im_zeitraum"] for row in rows if row["politikfeld"] == "untagged"}, {6})
 
     # Value: protects=the number of missing Reden a page prints: only kind = 'rede', a whole period is 0, a count DIP cannot
     #   settle is marked or empty; fails_when=an unknown count reads as 0 or as exact; why_new=recipe r13; seam=export

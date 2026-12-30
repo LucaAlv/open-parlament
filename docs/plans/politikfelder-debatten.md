@@ -13,10 +13,10 @@ A page says that health took up more of the plenary's Reden in 2021 than before.
 
 ## Measured on the baseline (813 sittings)
 
-- 11,547 pairs of Tagesordnungspunkt and Politikfeld have a Rede; the five largest of each of the 17 × 14 cells are 1,069 rows (some cells have fewer than five).
+- 11,510 pairs of Tagesordnungspunkt and Politikfeld have a Rede, an interrupted and resumed Tagesordnungspunkt counted once; the five largest of each of the 17 × 14 cells are 1,069 rows (some cells have fewer than five).
 - The five hold 43 % of a cell's text on average, 9 % in the lowest cell. So the page calls them the largest, and gives the number of all others.
 - All 6,576 Tagesordnungspunkte with a Rede have their anchor in the Dossier.
-- 240 of the 1,069 have no heading in the source, nearly all budget debates ("Einzelplan 15"). They are shown by their label.
+- 231 of the 1,069 have no heading in the source, nearly all budget debates ("Einzelplan 15"). They are shown by their label.
 - Missing Reden: 41 (19/2018), 31 (20/2023), 259 (20/2024), 99 (20/2025), 269 (21/2025), 517 (21/2026), 1,216 in all, none of them in a sitting whose file is whole.
 
 ## Big decisions
@@ -25,7 +25,7 @@ A page says that health took up more of the plenary's Reden in 2021 than before.
 |---|---|---|
 | D1 Source | A recipe of its own, `r12-politikfelder-debatten`, read from the manifest | A query in the page: a second definition of the figure, and not recomputable |
 | D2 Measure | The split share of r7: characters under several Politikfelder divided equally | The full count. The list would not add up to the value it explains |
-| D3 How many | Five per Politikfeld and period, ties by Sitzung and position | Ten: twice the rows for a tail of small debates. All 11,547: a table nobody reads, and the store has them |
+| D3 How many | Five per Politikfeld and period, ties by Sitzung and position | Ten: twice the rows for a tail of small debates. All 11,510: a table nobody reads, and the store has them |
 | D4 Whose | The whole plenary's | Per Fraktion. All speak on the same agenda, so it would be nearly the same list eleven times |
 | D5 Missing Reden | A recipe of its own, `r13-fehlende-reden`, one row per period, with periods that lack nothing as 0 | A column in r7. Its rows are groups, and a missing Rede has no stored group to file it under |
 | D6 Open counts | A column says whether the number is a floor, by the rule of `protocols.xml_cut_unplaced_reden` | Only the number. It would read as exact where DIP has not indexed a sitting |
@@ -39,8 +39,7 @@ A page says that health took up more of the plenary's Reden in 2021 than before.
 
 ## Failures
 
-- An export without r12 (an older release passed with `--data-manifest`): the section says that the list is missing, the rest of the page stands.
-- An export without r13: the page says that the number is not in this export. It never reads as 0.
+- An export without r12 or r13: `validate_manifest` refuses it, since its recipes are not this build's. The pages need no fallback.
 - A Tagesordnungspunkt without label and heading: "Tagesordnungspunkt ohne Bezeichnung".
 
 ## Tests
@@ -62,3 +61,10 @@ Read against the code on 2026-12-30 with the checks of `/plan-eng-review` (scope
 - F2, order: `document_number` sorts as text ("21/80" before "21/9"). Ties run by date, then position, then id.
 - F3, the same Reden: r7 joins `mps` (inner). r12 uses the same join, and a test compares the sum of a cell with r7's `zeichen`.
 - F4, speed: r12 is one pass over 61,787 Reden without their text; measure it in the export.
+
+Read by Codex on 2026-12-30 (`codex review` on 99ed336e). All five findings held and are fixed:
+- C1: sections of an interrupted and resumed Tagesordnungspunkt ranked as debates of their own. They are now one, by the rule of `derive.resumed_parts`. On the baseline 15 of the 229 lists change, 11 of them in which debates they name. The first recount had missed it, because it grouped like the query; the new one groups through `derive.resumed_parts`.
+- C2: F1's check by position could link the wrong debate of another release. Links now go by `agenda_items.id`.
+- C3: a date with a time stopped the render.
+- C4: the fallback for older exports could not be reached and is gone.
+- C5: the note left out Reden of the Bundesrat and other roles, which count too.

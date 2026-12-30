@@ -80,6 +80,13 @@ def sittings(conn: sqlite3.Connection) -> list[StoredSitting]:
             "SELECT id, document_number, date, title, verteildatum, pdf_url, xml_url FROM protocols"))
 
 
+def agenda_places(conn: sqlite3.Connection) -> dict[str, tuple[str, int]]:
+    """The key of each Tagesordnungspunkt -> its Sitzung and its place in it,
+    the ``#top-<n>`` of the Dossier."""
+    return {key: (number, index) for key, number, index in conn.execute(
+        "SELECT ai.id, p.document_number, ai.item_index FROM agenda_items ai JOIN protocols p ON p.id = ai.protocol_id")}
+
+
 _LISTED_PROTOCOLS = (
     "SELECT document_number, date FROM sittings UNION ALL SELECT document_number, date FROM protocols "
     "WHERE document_number NOT IN (SELECT document_number FROM sittings WHERE document_number IS NOT NULL)")

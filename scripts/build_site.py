@@ -89,6 +89,7 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Any, Callable, Collection, Iterable, Iterator, Mapping, Sequence
 
 # Sibling scripts, imported as plain modules (scripts/ is on sys.path when this
@@ -4364,12 +4365,14 @@ def write_votes_archive_page(output_dir: Path, rows: list[dict[str, Any]], newes
     return {"count": len(rows), "index_path": index_path}
 
 
-def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, seat_order: Sequence[str], positions: Mapping[str, int]) -> Path:
+def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, seat_order: Sequence[str],
+                         places: Mapping[str, tuple[str, int]]) -> Path:
     """Write ``analysen/``: the index, the Politikfelder overview and a page per
     Politikfeld. The figures are rows of the recipes in ``manifest``, the export
     the Daten page shows, so both say the same. Without them every page is still
-    written and says what is missing. ``positions`` counts the Tagesordnungspunkte
-    of each Sitzung with a Dossier here. Returns the index."""
+    written and says what is missing. ``places`` holds the
+    Tagesordnungspunkte with a Dossier here (``site_store.agenda_places``).
+    Returns the index."""
     source = None
     recipes: dict[str, Any] = {}
     if manifest is not None:
@@ -4378,15 +4381,16 @@ def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, s
         if protocols["last"] and protocols["to"]:
             source = politikfelder_page.Source(
                 data_manifest.export_label(manifest), protocols["first"], protocols["last"], protocols["to"], local=manifest["tag"] == "local")
-    missing, debates = recipes.get(politikfelder_page.MISSING_RECIPE), recipes.get(politikfelder_page.DEBATES_RECIPE)
-    analysis = analyses.politikfelder(recipes.get(politikfelder_page.RECIPE) or (), seat_order, analyses.missing_reden(missing or ()))
+    debates = recipes.get(politikfelder_page.DEBATES_RECIPE, ())
+    analysis = analyses.politikfelder(recipes.get(politikfelder_page.RECIPE) or (), seat_order,
+                                      analyses.missing_reden(recipes.get(politikfelder_page.MISSING_RECIPE, ())))
     directory = output_dir / "analysen"
     directory.mkdir(parents=True, exist_ok=True)
     pages = {
         "index.html": analysen.page(source),
-        politikfelder_page.OVERVIEW: politikfelder_page.overview(analysis, source, missing_known=missing is not None),
+        politikfelder_page.OVERVIEW: politikfelder_page.overview(analysis, source),
         **{politikfelder_page.topic_file(name): politikfelder_page.topic_page(
-            name, analysis, source, debates=None if debates is None else analyses.debates(debates, name), positions=positions)
+            name, analysis, source, analyses.debates(debates, name), places)
             for name in politikfelder_page.TOPICS},
     }
     for name, markup in pages.items():
@@ -6326,6 +6330,8 @@ class SittingRows:
     vote_counts: Mapping[str, votes_feature.SittingVoteCount] = field(default_factory=dict)
     #: The Zusammenschlüsse, most seats first (``site_store.seat_order``).
     seat_order: tuple[str, ...] = ()
+    #: agenda_items.id -> Sitzung and place in it (``site_store.agenda_places``).
+    agenda_places: Mapping[str, tuple[str, int]] = MappingProxyType({})
 
     @property
     def vote_count(self) -> int:
@@ -6347,7 +6353,7 @@ def read_sitting_rows(database_path: Path, today: date) -> SittingRows:
         return SittingRows(
             sittings, None if catalog is None else site_store.listed_sittings(conn), tuple(site_store.coverage_exclusions(conn)),
             build_sitting_coverage(sittings, catalog, today), site_store.by_component(site_store.acquisitions(conn)),
-            votes_feature.sitting_vote_counts(conn), tuple(site_store.seat_order(conn)))
+            votes_feature.sitting_vote_counts(conn), tuple(site_store.seat_order(conn)), site_store.agenda_places(conn))
 
 
 def stored_dossiers(conn: sqlite3.Connection) -> dict[str, dossier_page.Stored]:
@@ -6500,7 +6506,7 @@ def render_site(
     # The archive reads the store, not the reports (A4 slice 1).
     votes_output = write_votes_archive_page(output_dir, votes_archive_rows(database_path), rows.newest)
     print(f"abstimmungen: {votes_output['count']} im Archiv", file=sys.stderr)
-    write_analysen_pages(output_dir, manifest, rows.seat_order, {sitting.number: len(sitting.items) for sitting in rows.sittings})
+    write_analysen_pages(output_dir, manifest, rows.seat_order, rows.agenda_places)
     # Pages the site no longer builds: an output directory rendered before the
     # cut still holds them, and a rebuild must leave the same tree a fresh one does.
     shutil.rmtree(output_dir / "fakt", ignore_errors=True)

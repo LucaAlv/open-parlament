@@ -869,22 +869,48 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "  SELECT agenda_item_id, politikfeld, COUNT(*) OVER (PARTITION BY agenda_item_id) AS felder\n"
             "  FROM agenda_item_politikfelder\n"
             "),\n"
-            "je_top AS (\n"
+            "block AS (\n"
+            "  SELECT id, protocol_id, item_index, NULLIF(TRIM(top_id), '') AS bezeichnung, TRIM(COALESCE(heading, '')) AS titel,\n"
+            "         TRIM(COALESCE(heading, '')) = '' OR TRIM(heading) LIKE '%(Fortsetzung der Aussprache)' AS fortsetzung\n"
+            "  FROM agenda_items\n"
+            "),\n"
+            "anschluss AS (\n"
+            "  SELECT *, CASE WHEN bezeichnung IS NULL THEN item_index\n"
+            "                 ELSE COALESCE(MAX(CASE WHEN NOT fortsetzung THEN item_index END) OVER (je_bezeichnung ORDER BY item_index),\n"
+            "                               MIN(item_index) OVER je_bezeichnung) END AS an,\n"
+            "         CASE WHEN bezeichnung IS NULL OR fortsetzung THEN item_index\n"
+            "              ELSE MIN(item_index) OVER (PARTITION BY protocol_id, bezeichnung, titel) END AS erster\n"
+            "  FROM block\n"
+            "  WINDOW je_bezeichnung AS (PARTITION BY protocol_id, bezeichnung)\n"
+            "),\n"
+            "abschnitt AS (\n"
+            "  SELECT a.id, t.id AS top_id\n"
+            "  FROM anschluss a\n"
+            "  JOIN anschluss v ON v.protocol_id = a.protocol_id AND v.item_index = a.an\n"
+            "  JOIN agenda_items t ON t.protocol_id = v.protocol_id AND t.item_index = v.erster\n"
+            "),\n"
+            "je_abschnitt AS (\n"
             "  SELECT s.agenda_item_id, COUNT(*) AS reden, SUM(s.char_count) AS zeichen\n"
             "  FROM speeches s\n"
             "  JOIN mps m ON m.id = s.mp_id\n"
             "  GROUP BY s.agenda_item_id\n"
             "),\n"
+            "summe AS (\n"
+            "  SELECT ab.top_id, COALESCE(z.politikfeld, 'untagged') AS politikfeld, SUM(r.reden) AS reden,\n"
+            "         SUM(r.zeichen * 6 / COALESCE(z.felder, 1)) AS sechstel\n"
+            "  FROM je_abschnitt r\n"
+            "  JOIN abschnitt ab ON ab.id = r.agenda_item_id\n"
+            "  LEFT JOIN zuordnung z ON z.agenda_item_id = r.agenda_item_id\n"
+            "  GROUP BY 1, 2\n"
+            "),\n"
             "top AS (\n"
             "  SELECT " + wahlperiode_sql("p") + " AS wahlperiode, " + _year_sql("p.date") + " AS jahr,\n"
-            "         COALESCE(z.politikfeld, 'untagged') AS politikfeld, p.document_number AS sitzung, p.date AS datum,\n"
+            "         su.politikfeld, p.document_number AS sitzung, p.date AS datum,\n"
             "         " + sitting_number_sql("p") + " AS nummer, ai.item_index AS position, ai.top_id AS bezeichnung,\n"
-            "         ai.heading AS ueberschrift, ai.id AS agenda_item_id, t.reden,\n"
-            "         t.zeichen * 6 / COALESCE(z.felder, 1) AS sechstel\n"
-            "  FROM je_top t\n"
-            "  JOIN agenda_items ai ON ai.id = t.agenda_item_id\n"
+            "         ai.heading AS ueberschrift, ai.id AS agenda_item_id, su.reden, su.sechstel\n"
+            "  FROM summe su\n"
+            "  JOIN agenda_items ai ON ai.id = su.top_id\n"
             "  JOIN protocols p ON p.id = ai.protocol_id\n"
-            "  LEFT JOIN zuordnung z ON z.agenda_item_id = ai.id\n"
             "),\n"
             "gereiht AS (\n"
             "  SELECT *, ROW_NUMBER() OVER (PARTITION BY wahlperiode, jahr, politikfeld\n"
@@ -906,16 +932,16 @@ RECIPES: tuple[dict[str, Any], ...] = (
             {"name": "rang", "meaning": "Platz des TOPs unter denen dieses Politikfelds im Zeitraum, nach der Länge seiner Reden in Zeichen, 1 bis 5.", "align": "num"},
             {"name": "sitzung", "meaning": "Nummer der Sitzung (protocols.document_number).", "align": "text"},
             {"name": "datum", "meaning": "Tag der Sitzung (protocols.date).", "align": "text", "hidden": True},
-            {"name": "position", "meaning": "Platz des TOPs in der Sitzung, ab 1 (agenda_items.item_index).", "align": "num", "hidden": True},
+            {"name": "position", "meaning": "Platz des TOPs in der Sitzung, ab 1 (agenda_items.item_index); bei einem unterbrochenen TOP der seines ersten Abschnitts.", "align": "num", "hidden": True},
             {"name": "bezeichnung", "meaning": "Bezeichnung des TOPs im Protokoll (agenda_items.top_id).", "align": "text"},
             {"name": "ueberschrift", "meaning": "Überschrift des TOPs im Protokoll (agenda_items.heading). Leer, wo das Protokoll keine druckt, meist bei Einzelplänen.", "align": "text", "truncate": 90},
-            {"name": "reden", "meaning": "Anzahl der Reden unter diesem TOP.", "align": "num"},
+            {"name": "reden", "meaning": "Anzahl der Reden unter diesem TOP, die zu diesem Politikfeld zählen.", "align": "num"},
             {"name": "anteil_am_politikfeld_prozent", "meaning": (
                 "Anteil des TOPs an den Zeichen aller Reden, die im Zeitraum zu diesem Politikfeld zählen, Prozent mit einer Nachkommastelle. "
                 "Die Zeichen unter einem TOP mit mehreren Politikfeldern sind zu gleichen Teilen auf sie verteilt."
             ), "align": "num"},
             {"name": "tops_im_zeitraum", "meaning": "Anzahl aller TOPs dieses Politikfelds im Zeitraum, zu denen eine Rede gespeichert ist.", "align": "num", "hidden": True},
-            {"name": "agenda_item_id", "meaning": "Schlüssel des TOPs (agenda_items.id).", "align": "text", "hidden": True},
+            {"name": "agenda_item_id", "meaning": "Schlüssel des TOPs (agenda_items.id); bei einem unterbrochenen TOP der seines ersten Abschnitts.", "align": "text", "hidden": True},
         ),
         "depends_on": None,
         "caveat": (
@@ -924,7 +950,10 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "fehlen die letzten Debatten dieses Tages (r13-fehlende-reden)."
         ),
         "method": (
-            "Zeiträume, Reden und Politikfelder sind die von r7-politikfelder-jahre, über alle Gruppen zusammen. Reihenfolge: "
+            "Zeiträume, Reden und Politikfelder sind die von r7-politikfelder-jahre, über alle Gruppen zusammen. "
+            "Einen unterbrochenen und wieder aufgerufenen TOP druckt das Protokoll in mehreren Abschnitten; hier zählt er einmal, "
+            "und jeder Abschnitt behält seine Politikfelder. Ein Abschnitt gehört zu einem früheren mit derselben Bezeichnung, wenn auch "
+            "die Überschrift gleich ist; ohne Überschrift oder mit einer, die auf „(Fortsetzung der Aussprache)“ endet, zum letzten davor. Reihenfolge: "
             "Wahlperiode absteigend, dann Jahr absteigend, dann Politikfeld, dann rang; bei gleich vielen Zeichen steht die frühere Sitzung "
             "zuerst, dann der frühere Platz in der Sitzung."
         ),
