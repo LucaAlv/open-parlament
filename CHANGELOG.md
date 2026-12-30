@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.13.0] - 2026-12-30
+
+An update of the data asks the Bundestag's DIP service for the new sittings almost at once. DIP often stops answering after about a hundred requests. The update sent 89 before it asked for the first new sitting, and twice on 30 December it got no further. Now it usually sends 6. On the one day a week when the whole list of sittings is fetched again, it sends about 50. No figure moves.
+
+### Changed
+
+- **The update fetches the new sittings before the lists of persons,** as long as the stored person records are not older than 30 days.
+- **The list of all sittings is no longer fetched twice in one update.** The build takes it from the check that runs before it and asks only for the current Wahlperiode again.
+- **An update that DIP cut off continues where it stopped.** Finished sittings were kept before; now the lists of persons are too, for the rest of the day. If DIP is silent when the lists are due, the build still stops.
+- **An update stops when DIP does not give the proceedings of its sittings,** and the database stays as it was. Before, it stopped only if DIP was still silent afterwards; if DIP answered again, the sittings went in with topics missing. When only the state of proceedings is missing, the update goes on.
+- **A build with `--enrich mp-roster` keeps the person records it fetches,** so the check of the store finds everyone the list of members names.
+
 ## [0.50.12.0] - 2026-12-30
 
 The votes on a sitting's page and on the week page now come from the same database as the votes archive and the download. Until now they were worked out from saved files, so a page and the download could have disagreed. The download gains six columns that hold what only those files knew, such as the heading the Bundestag prints over a vote. No figure moves, and the pages of all 813 sittings are the same as before. One row is completed: Drucksache 19/16151 now names its author, the Fraktion DIE LINKE, and links to its PDF. Both were empty before.

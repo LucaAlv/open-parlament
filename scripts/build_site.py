@@ -3079,13 +3079,15 @@ def refresh_vorgang_cache(
     Sachgebiet (DIP may have filled it since), and last where the stored Vorgänge
     stand (``dip_vorgaenge.state_targets``). Ids go first: when they show the
     API is down, the number lookups are not tried. A failed
-    call leaves a cache miss, which the Politikfelder store as ``not_fetched``; the
-    build warns and goes on. Each save checks ``stamp``: an older cache in a newer
-    site would make its next replay refuse. Returns the fetch counts.
+    call leaves a cache miss, which the Politikfelder store as ``not_fetched``, and
+    a warning. Each save checks ``stamp``: an older cache in a newer site would make
+    its next replay refuse. Returns the fetch counts; ``missing`` counts the ids and
+    numbers of the sittings the cache still lacks because DIP did not answer for them.
     """
     reports = [entry["report"] for entry in entries]
     stats = {"vorgaenge": 0, "vorgaenge_failed": 0, "nummern": 0, "nummern_failed": 0, "shape_errors": 0,
-             "drucksachen": 0, "drucksachen_failed": 0, "texte": 0, "texte_failed": 0}
+             "drucksachen": 0, "drucksachen_failed": 0, "texte": 0, "texte_failed": 0, "missing": 0}
+    unanswered: set[str] = set()
 
     def shape_error(exc: dip.DipShapeError) -> None:
         stats["shape_errors"] += 1
@@ -3119,10 +3121,12 @@ def refresh_vorgang_cache(
                 failures = 0
             except dip.DipError as exc:
                 stats["vorgaenge_failed"] += len(batch)
+                unanswered.update(batch)
                 failures += 1
                 print(f"warning: Vorgang fetch failed for {len(batch)} ids: {exc}", file=sys.stderr)
                 if failures >= VORGANG_FETCH_MAX_FAILURES:
                     stats["vorgaenge_failed"] += len(ids) - start - len(batch)
+                    unanswered.update(ids[start:])
                     return True
         return False
 
@@ -3144,10 +3148,12 @@ def refresh_vorgang_cache(
                     complete = False
                 except dip.DipError as exc:
                     stats["nummern_failed"] += 1
+                    unanswered.add(number)
                     failures += 1
                     print(f"warning: could not resolve Drucksache {number}: {exc}", file=sys.stderr)
                     if failures >= VORGANG_FETCH_MAX_FAILURES:
                         stats["nummern_failed"] += len(numbers) - position - 1
+                        unanswered.update(numbers[position:])
                         return True
                     continue
                 failures = 0
@@ -3184,7 +3190,11 @@ def refresh_vorgang_cache(
 
     # A lookup returns its Vorgang records inline, so no further id pass is needed.
     # Either pass showing the API down skips the later ones.
-    if not down and not resolve_numbers(numbers):
+    if down:
+        unanswered.update(numbers)
+    down = down or resolve_numbers(numbers)
+    stats["missing"] = len(unanswered - cache["vorgaenge"].keys() - cache["dokumentnummern"].keys())
+    if not down:
         refresh_drucksache_texts(client, reports, cache, output_dir, stats, stamp=stamp)
         # Last, because a first fill (about 15,000 Vorgänge, 300 requests) can end
         # DIP's quota. An id asked for above is not asked for twice, answered or not.
@@ -13373,7 +13383,7 @@ def _build() -> int:
                 # Before the Vorgänge, whose first fill can end DIP's quota: without the
                 # roster nothing may be persisted, without a state the build goes on.
                 try:
-                    roster_persons = fetch_roster(client, roster_wahlperioden)
+                    roster_persons = fetch_roster(dip_cache.PersonLists(client, dip_request_cache), roster_wahlperioden)
                 except dip.DipError as exc:
                     print(
                         f"ERROR [rebuild]: The Abgeordnetenkader could not be fetched: {exc}. The previous store is untouched and "
@@ -13381,7 +13391,17 @@ def _build() -> int:
                         file=sys.stderr,
                     )
                     return 1
-            refresh_vorgang_cache(client, entries, vorgang_cache, output_dir, stamp=stamp)
+            vorgaenge = refresh_vorgang_cache(client, entries, vorgang_cache, output_dir, stamp=stamp)
+            if "mp-roster" in enrichments and vorgaenge["missing"]:
+                # The update of the store takes no sitting in without its Vorgänge. Only
+                # their states, asked for last, may be missing.
+                print(
+                    f"ERROR [rebuild]: DIP did not answer for {vorgaenge['missing']} Vorgänge or Drucksache numbers of the sittings. "
+                    "The previous store is untouched and nothing was persisted. Fix: re-run once the API answers; "
+                    "what it gave is kept and not asked for again.",
+                    file=sys.stderr,
+                )
+                return 1
             if "mdb-stammdaten" in enrichments:
                 # Before the staged rebuild, which reads the cached file.
                 stammdaten.refresh(database_path, since_wahlperiode=V1_FIRST_WAHLPERIODE)

@@ -17,6 +17,8 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+import urllib.error
+import urllib.parse
 from collections import defaultdict
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -141,7 +143,7 @@ class RetainedScopeTests(unittest.TestCase):
             mock.patch.object(build, "fetch_protocols", return_value=copy.deepcopy(self.catalog)) as fetch,
             mock.patch.object(build, "build_dossiers_with_progress", return_value=generated) as build_dossiers,
             mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)) as pipeline,
-            mock.patch.object(build, "refresh_vorgang_cache", side_effect=lambda *a, **k: self.order.append("refresh") or {}) as refresh,  # never reach DIP from a test
+            mock.patch.object(build, "refresh_vorgang_cache", side_effect=lambda *a, **k: self.order.append("refresh") or {"missing": 0}) as refresh,  # never reach DIP from a test
             mock.patch.object(build, "fetch_roster", side_effect=self.fetch_roster),
             mock.patch.object(build, "rebuild_database_from_entries", side_effect=rebuild),
             mock.patch.object(build, "render_site", return_value=self.output_dir / "index.html") as render_site,
@@ -451,6 +453,103 @@ def cut_output(root: Path, xml: bytes = b"<dbtplenarprotokoll/>", **record: str)
     build.xml_cache_path(output_dir, "21/1").write_bytes(xml)
     return output_dir
 
+
+
+class SilentDipTests(unittest.TestCase):
+    """DIP goes silent in the middle of an online build with the roster, and the build runs again."""
+
+    def setUp(self) -> None:
+        RetainedScopeTests.setUp(self)
+        self.catalog[:0] = [catalog_protocol("21/5", "pp-5", "2026-06-15"), catalog_protocol("21/4", "pp-4", "2026-06-14")]
+        self.asked: list[str] = []
+
+    def run_main(self, *, silent: tuple[str, ...] = (), failure=TimeoutError("timed out"), vorgaenge: bool = False) -> int:
+        """The update's build; DIP does not answer for the sittings and the person lists ("WP 20") in
+        ``silent``: each request ends in ``failure``. ``vorgaenge`` asks for those of the sittings too."""
+        def answer(what: str, value):
+            self.asked.append(what)
+            if what in silent:
+                raise build.dip.DipError(f"DIP API request failed for {what}: timed out")
+            return value
+
+        def build_report(args, protocol):
+            number = protocol["dokumentnummer"]
+            args.xml_sink["text"] = "<new/>"
+            return answer(number, report_for(int(number.partition("/")[2]), acquisition=COMPLETE_VOTES))
+
+        def read(request, *_args):
+            path, _, query = request.full_url.partition("?")
+            wahlperiode = urllib.parse.parse_qs(query).get("f.wahlperiode", [None])[0]
+            what = f"WP {wahlperiode}" if path.endswith("/person") else path.rpartition("/")[2]
+            self.asked.append(what)
+            if what in silent:
+                raise failure
+            return json.dumps({"numFound": 1, "documents": [{
+                "id": f"9{wahlperiode}", "vorname": "Ada", "nachname": f"Test{wahlperiode}", "funktion": ["MdB"],
+                "fraktion": ["SPD"], "wahlperiode": [int(wahlperiode)], "titel": f"Ada Test{wahlperiode}, MdB, SPD"}]}).encode()
+
+        argv = ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(self.output_dir),
+                "--backfill-incomplete", "--enrich", "mp-roster"]
+        with (
+            mock.patch.object(sys, "argv", argv), dip_lists(self.catalog),
+            mock.patch.object(build.dip, "build_report", side_effect=build_report),
+            mock.patch.object(build.dip, "_read_logged", side_effect=read), mock.patch.object(build.dip.time, "sleep"),
+            mock.patch.object(build, "refresh_vorgang_cache", **({"wraps": build.refresh_vorgang_cache} if vorgaenge else {"return_value": {"missing": 0}})),
+            mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
+            mock.patch.object(build, "render_site", return_value=self.output_dir / "index.html"),
+            mock.patch.object(sys, "stderr", new_callable=io.StringIO) as self.stderr,
+            mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+        ):
+            return build.main()
+
+    def stored(self) -> set[str]:
+        with contextlib.closing(sqlite3.connect(self.database)) as conn:
+            return {number for (number,) in conn.execute("SELECT document_number FROM protocols")}
+
+    # Value: protects=a build that DIP cut off keeps the finished sittings and person lists, and the next one asks only for the rest, sittings first; fails_when=a finished sitting or a list of today is fetched again, or the finished sitting never reaches the store; why_new=three updates ended so on 2026-12-28 and 2026-12-30; seam=build_site.main twice over one site, DIP answered here
+    def test_the_next_run_asks_only_for_what_is_missing(self) -> None:
+        before = self.stored()
+        self.assertNotEqual(self.run_main(silent=("21/4", "WP 20")), 0)
+        self.assertEqual(list(dict.fromkeys(self.asked)), ["21/5", "21/4", "WP 18", "WP 19", "WP 20"])
+        self.assertEqual(self.stored(), before)  # as a whole or not at all
+        self.asked.clear()
+        self.assertEqual(self.run_main(), 0, self.stderr.getvalue())
+        self.assertEqual(self.asked, ["21/4", "WP 18", "WP 19", "WP 20", "WP 21"])  # of 18 and 19 only the count
+        self.assertEqual(self.stored(), before | {"21/4", "21/5"})
+        with contextlib.closing(sqlite3.connect(self.database)) as conn:
+            self.assertEqual(conn.execute("SELECT count(*) FROM mps WHERE is_mdb = 1 AND display_name LIKE 'Ada Test%'").fetchone()[0], 4)
+
+    # Value: protects=an update that DIP cut off after the person lists does not swap its sittings in without their Vorgänge; fails_when=
+    #   only the roster, which is fetched before them (or comes from today's lists), stops a build that DIP no longer answers;
+    #   why_new=PRs 371 and 377 each rested on another order of the two; seam=main, DIP's answers are faked at the socket
+    def test_a_build_without_the_vorgaenge_of_its_sittings_leaves_the_store_as_it_was(self) -> None:
+        before = self.stored()
+        cache = build.dip_cache.DipCache.load(self.output_dir, newest_wahlperiode=21)
+        for wahlperiode in range(18, 22):
+            cache.keep_person_list(wahlperiode, [{"id": f"9{wahlperiode}", "wahlperiode": [wahlperiode]}])
+        cache.save()
+        refused = urllib.error.HTTPError("https://dip.example", 400, "Bad Request", None, io.BytesIO(b"challenge"))
+        for failure in (TimeoutError("timed out"), refused):
+            with self.subTest(failure=failure):
+                self.asked.clear()
+                code = self.run_main(silent=("vorgang", "vorgangsposition"), failure=failure, vorgaenge=True)
+                self.assertNotEqual(code, 0)
+                self.assertLess(self.asked.index("WP 21"), self.asked.index("vorgang"))
+                self.assertIn("previous store is untouched", self.stderr.getvalue())
+                self.assertEqual(self.stored(), before)
+
+    # Value: protects=an update stores its sittings when DIP goes silent while it gives the states of about 15,000 Vorgänge; fails_when=
+    #   a state DIP did not give counts as a missing Vorgang, so the first fill of the states blocks every new sitting;
+    #   why_new=the other half of the rule above; seam=main, DIP's answers are faked at the socket
+    def test_missing_states_alone_do_not_stop_the_update(self) -> None:
+        before = self.stored()
+        cache = build.politikfelder.empty_cache()
+        cache["vorgaenge"]["vorgang-1"] = {"sachgebiet": ["Recht"], "abstract": "Ein Antrag."}
+        cache["dokumentnummern"]["20/123"] = ["vorgang-1"]
+        build.politikfelder.save_cache(self.output_dir, cache)
+        self.assertEqual(self.run_main(silent=("vorgang",), vorgaenge=True), 0, self.stderr.getvalue())
+        self.assertIn("vorgang", self.asked)
+        self.assertEqual(self.stored(), before | {"21/4", "21/5"})
 
 
 class RefusedSourceTests(unittest.TestCase):
