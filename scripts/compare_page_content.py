@@ -26,8 +26,8 @@ What a page yields (the plan is ``docs/plans/render-layer-and-order.md``, L5):
   target, by place.
 * ``data``: ``data-*`` values (without ``data-component`` and ``data-tip``), by place, whitespace inside
   them included: a page's script reads them as written.
-* ``state``: ``aria-current``, ``hidden`` (also ``inert`` and inline ``display:none`` or
-  ``visibility:hidden``) and the meaning of each class in
+* ``state``: ``aria-current``, ``hidden`` (also inline ``display:none`` or
+  ``visibility:hidden``), ``inert`` (still drawn, but out of reach) and the meaning of each class in
   ``MEANING_CLASSES``, by place. On an element without text the entry also
   carries its percentages and hover text, so "open" on the wrong one of two bars
   is a difference. An inline Fraktion colour on an element with text is one too.
@@ -426,10 +426,11 @@ def visible_whitespace(value: str) -> str:
 
 
 def _share(style: dict[str, str]) -> str:
-    """The width ``site.css`` gives a bar of ``--n`` parts of ``--of``, rounded as the pages that wrote a width did."""
+    """The width ``site.css`` gives a bar of ``--n`` parts of ``--of``, rounded as the pages that wrote a width did
+    (``render_html.percent``: the same order of operations, or a tie falls the other way)."""
     try:
-        return f"{100 * int(style['--n']) / int(style['--of']):.2f}"
-    except (KeyError, ValueError, ZeroDivisionError):
+        return f"{int(style['--n']) / int(style['--of']) * 100:.2f}"
+    except (KeyError, ValueError, ZeroDivisionError, OverflowError):
         return ""
 
 
@@ -458,7 +459,7 @@ def _read_attributes(node: Node, frame: _Frame, content: Content, fraktion: bool
     # Through any wrapper: a plain span around a mini-bar keeps it the bar it was.
     metric = next((name for (bars_class, tag), name in BAR_METRICS.items()
                    if tag == node.tag and bars_open[bars_class]), "")
-    hidden = "hidden" in attrs or "inert" in attrs
+    hidden = "hidden" in attrs
     declarations = [declaration for declaration in attrs.get("style", "").split(";") if declaration.strip()]
     share = _share({name.strip(): value.strip() for name, _, value in (declaration.partition(":") for declaration in declarations)})
     for declaration in declarations:
@@ -481,6 +482,8 @@ def _read_attributes(node: Node, frame: _Frame, content: Content, fraktion: bool
         frame.states.append(f"aria-current={attrs['aria-current']}")
     if hidden:
         frame.states.append("hidden")
+    if "inert" in attrs:
+        frame.states.append("inert")
     classes = frame.classes
     frame.states += class_meanings(classes)
     for name in classes:
