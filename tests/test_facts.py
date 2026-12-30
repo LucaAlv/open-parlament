@@ -1339,8 +1339,8 @@ class MeistdiskutierterVorgangTests(StoreCase):
 
         ea = "Entschließungsantrag BT"
 
-        def position(pid, vorgang, twins=(), typ="Antrag"):
-            return {"id": pid, "vorgang_id": vorgang, "vorgangsposition": "Beratung", "vorgangstyp": typ,
+        def position(pid, vorgang, twins=(), typ="Antrag", step: str | None = "Beratung"):
+            return {"id": pid, "vorgang_id": vorgang, "vorgangsposition": step, "vorgangstyp": typ,
                     "titel": f"Vorgang {vorgang}", "source": {}, "mitberaten": list(twins)}
 
         twin = {"id": 4711, "titel": "Gesetz T", "vorgangstyp": "Gesetzgebung", "vorgangsposition": "Beratung"}
@@ -1355,6 +1355,11 @@ class MeistdiskutierterVorgangTests(StoreCase):
             "an Entschließungsantrag twin": ("v1", [position("p1", "v1", [{**twin, "id": 815, "vorgangstyp": ea}])]),
             "only an Entschließungsantrag": ("e1", [position("p1", "e1", typ=ea)]),
             "two Entschließungsanträge": (None, [position("p1", "e1", typ=ea), position("p2", "e2", typ=ea)]),
+            "a twin only a motion on the agenda names": ("v1", [position("p1", "v1", [twin], step="Geschäftsordnungsantrag auf Aufsetzung auf die TO"), position("p2", "v1")]),
+            "a twin only an Antrag zur Geschäftsordnung names": ("v1", [position("p1", "v1", [twin], step="Antrag zur Geschäftsordnung")]),
+            "a twin of a motion on the agenda and of the debate": (None, [position("p1", "v1", [twin], step="Geschäftsordnungsantrag"), position("p2", "v1", [twin])]),
+            "a twin of a report under the Geschäftsordnung": (None, [position("p1", "v1", [twin], step="Beratung über Bericht gemäß § 62 Abs. 2 Geschäftsordnung BT")]),
+            "a twin of a position without a step": (None, [position("p1", "v1", [twin], step=None)]),
             "two Vorgänge and an Entschließungsantrag": (None, [position("p1", "v1"), position("p2", "v2"), position("p3", "e1", typ=ea)]),
         }
         for label, (debated, positions) in variants.items():

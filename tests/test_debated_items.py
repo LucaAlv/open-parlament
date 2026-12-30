@@ -17,6 +17,7 @@ from unittest import mock
 import _support  # noqa: F401
 import _site_store_fixture
 import build_site as build
+import derive
 import politikfelder
 import render.pages.dossier as dossier_page
 import reviewed_vote_links as reviewed
@@ -76,6 +77,28 @@ def moved_reading() -> dict[str, Any]:
     return report
 
 
+def agenda_motion(motion: str) -> dict[str, Any]:
+    """20/109 cut down: a motion to put the Antrag on the Modernisierungsumlage on the agenda, which names the
+    Gebäudeenergiegesetz and the Eisenbahngesetz too, then the debate on the first two."""
+    report = sitting()
+    item = report["agenda_items"][0]
+    template = item["api"]["positions"][0]
+    rent, heating, railway = ({"id": of, "titel": title, "vorgangstyp": "Antrag"} for of, title in (
+        ("miete", "Abschaffung der Modernisierungsumlage"), ("heizung", "Gebäudeenergiegesetz"), ("eisenbahn", "Allgemeines Eisenbahngesetz")))
+    item["api"] = {
+        "positions": [{**template, "id": of, "vorgang_id": rent["id"], "titel": rent["titel"], "vorgangsposition": kind, "mitberaten": twins}
+                      for of, kind, twins in (("motion", motion, [heating, railway]), ("debate", "Beratung", [heating]))],
+        "linked_drucksachen": [{**item["api"]["linked_drucksachen"][0], "dokumentnummer": number, "vorgang_id": of,
+                                "url": f"https://dserver.bundestag.de/btd/20/000/{number.replace('/', '000')}.pdf"}
+                               for number, of in (("20/11", "miete"), ("20/22", "heizung"), ("20/33", "eisenbahn"))]}
+    report["agenda_items"] = [item]
+    return report
+
+
+AGENDA_CACHE = cache_of({"miete": vorgang("Verkehr", typ="Antrag"), "heizung": vorgang("Gesundheit", typ="Antrag"),
+                         "eisenbahn": vorgang("Verteidigung", typ="Antrag")})
+
+
 def roll_call(*numbers: str) -> dict[str, Any]:
     return {**fixture_report()["agenda_items"][0]["votes"][0], "document_numbers": list(numbers)}
 
@@ -97,6 +120,34 @@ class DebatedItemsReadersTests(unittest.TestCase):
         self.assertEqual(rows, [(1, "20/11"), (2, "20/22")])
         self.assertEqual(tags, [(1, "Verkehr"), (2, "Gesundheit")])
         self.assertEqual([item["api"] for item in report["agenda_items"]], [item["api"] for item in before["agenda_items"]])
+
+    # Value: protects=an item gets no Drucksache and no Politikfeld of a matter that a motion on the agenda only names beside its own; fails_when=the store or agenda_procedures counts every Vorgang DIP lists as beraten with a Geschäftsordnungsantrag; why_new=ZP 14 of 20/109 (Modernisierungsumlage) held ten papers of the Eisenbahngesetz, ZP 12 of 19/105 the papers of ten other matters; seam=persist_report to SQL
+    def test_the_store_holds_nothing_of_a_matter_only_a_procedural_motion_names(self) -> None:
+        for motion in ("Geschäftsordnungsantrag auf Aufsetzung auf die TO", "Antrag zur Geschäftsordnung"):
+            with self.subTest(motion), tempfile.TemporaryDirectory() as tmp:
+                report = agenda_motion(motion)
+                output_dir = Path(tmp) / "site"
+                (output_dir / "data").mkdir(parents=True)
+                store = _site_store_fixture.build_site_store(output_dir, _site_store_fixture.persistable([{"report": report}]), vorgang_cache=AGENDA_CACHE)
+                with contextlib.closing(sqlite3.connect(store)) as conn:
+                    papers = conn.execute("SELECT d.document_number FROM agenda_item_documents aid JOIN documents d ON d.id = aid.document_id "
+                                          "WHERE aid.source = 'api' ORDER BY 1").fetchall()
+                    tags = conn.execute("SELECT politikfeld FROM agenda_item_politikfelder ORDER BY 1").fetchall()
+                    twins = conn.execute("SELECT mitberaten_json FROM proceeding_positions WHERE id = 'motion'").fetchone()[0]
+            self.assertEqual(papers, [("20/11",), ("20/22",)])
+            self.assertEqual(tags, [("Gesundheit",), ("Verkehr",)])
+            self.assertIn("eisenbahn", twins)  # what DIP says of the position stays as it is
+
+    # Value: protects=a matter the item debated keeps its papers though a motion on the agenda named it too; fails_when=every twin of a procedural motion is dropped; why_new=the Gebäudeenergiegesetz was named by the motion and debated under ZP 14 of 20/109; seam=vote_links.debated_items
+    def test_a_procedural_motion_takes_nothing_from_the_debate_it_opened(self) -> None:
+        report = agenda_motion("Geschäftsordnungsantrag auf Aufsetzung auf die TO")
+        untouched = copy.deepcopy(report)
+        [item] = vote_links.debated_items(report["agenda_items"])
+        self.assertEqual([p["vorgang_id"] for p in derive.agenda_procedures(item)[0]], ["miete", "heizung"])
+        self.assertEqual([p["id"] for p in item["api"]["positions"]], ["motion", "debate"])
+        self.assertEqual(report, untouched)
+        [again] = vote_links.debated_items([item])
+        self.assertIs(again, item)
 
     # Value: protects=an item gets no Politikfeld from a motion decided in another debate; fails_when=a position that moved counts every Vorgang DIP lists as beraten with it; why_new=an Entschließungsantrag on Bürgerräte, rejected after the third reading of the Haushalt 2022 (20/42), gave the second reading "Staat & Demokratie"; seam=vote_links.debated_items to politikfelder.tags_for_agenda_item
     def test_a_position_that_moved_brings_no_politikfeld_of_a_motion_that_stayed(self) -> None:

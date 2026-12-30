@@ -172,6 +172,8 @@ ITEM_LEAD_POSITION_CTE = (
 # passes over those of paper_links.
 # The parts of a resumed item are one item (item_id, its first part), with the
 # Vorgänge of all of them.
+# A motion on the agenda gives none of its twins (derive.dealt_twins).
+_PROCEDURAL_MOTION_SQL = " OR ".join(f"COALESCE(pp.position_type, '') GLOB '{words}*'" for words in derive.PROCEDURAL_MOTIONS)
 SINGLE_VORGANG_CTE = (
     "WITH RECURSIVE " + ITEM_PARTS_CTE + ",\n"
     "item_vorgaenge AS (\n"
@@ -187,6 +189,7 @@ SINGLE_VORGANG_CTE = (
     "       JOIN item_parts ip ON ip.part_id = link.agenda_item_id,\n"
     "       json_each(pp.mitberaten_json) twin\n"
     "  WHERE TRIM(COALESCE(CAST(json_extract(twin.value, '$.id') AS TEXT), '')) <> ''\n"
+    f"    AND NOT ({_PROCEDURAL_MOTION_SQL})\n"
     "),\n"
     "item_counts AS (\n"
     "  SELECT item_id,\n"
@@ -665,8 +668,9 @@ MONTHLY_REGISTRY: tuple[dict[str, Any], ...] = (
         # (2026-12-23): every item keeps all its positions, so an Einzelplan debated
         # with Haushaltsgesetz and Finanzplan is bundled wherever DIP lists both.
         # Version 5 (2026-12-26): the Reden of a resumed item's parts without a
-        # DIP position count for its Vorgang too.
-        "version": 5,
+        # DIP position count for its Vorgang too. Version 6 (2026-12-30): a Vorgang
+        # that only a motion on the agenda names does not make an item bundled.
+        "version": 6,
         "title": "Der meistdiskutierte Vorgang des Monats",
         "unit": "Reden",
         "direction": "max",

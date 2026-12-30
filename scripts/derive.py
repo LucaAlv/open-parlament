@@ -702,12 +702,28 @@ def matched_positions(item: Mapping[str, Any]) -> list[dict[str, Any]]:
     return [position for position in (item.get("api") or {}).get("positions") or [] if not position.get("by_paper")]
 
 
+#: How DIP words the position of a motion on the agenda or the procedure, before what it aims at
+#: ("Geschäftsordnungsantrag auf Aufsetzung auf die TO"). "Beratung über Bericht gemäß § 62 Abs. 2
+#: Geschäftsordnung BT" is a debate on the matter itself.
+PROCEDURAL_MOTIONS = ("Geschäftsordnungsantrag", "Antrag zur Geschäftsordnung")
+
+
+def dealt_twins(position: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """The Vorgänge a DIP position says were beraten with its own: its ``mitberaten`` list, but none for a
+    motion on the agenda (``PROCEDURAL_MOTIONS``). Such a motion names every matter it wants on or off the agenda,
+    and the item it stands under deals with its own alone (20/109: the Eisenbahngesetz under the debate on rents)."""
+    if clean_text(position.get("vorgangsposition")).startswith(PROCEDURAL_MOTIONS):
+        return []
+    return list(position.get("mitberaten") or [])
+
+
 def agenda_procedures(item: Mapping[str, Any]) -> tuple[list[dict[str, str]], dict[str, str] | None]:
     """The DIP procedures of one agenda item, and the lead among them.
 
     Procedures come from ``matched_positions`` in DIP order, then from each position's
     ``mitberaten`` twins (they carry id, titel, vorgangstyp and vorgangsposition;
-    in 40 TOPs of the archive the only Gesetzgebung procedure is a twin). Dedup is
+    in 40 TOPs of the archive the only Gesetzgebung procedure is a twin), but for
+    those a motion on the agenda names (``dealt_twins``). Dedup is
     first-seen by id; titles are whitespace-normalised. A twin decided under
     another item (``api.motions_elsewhere``, ``vote_links.debated_items``) is none.
 
@@ -735,7 +751,7 @@ def agenda_procedures(item: Mapping[str, Any]) -> tuple[list[dict[str, str]], di
     for position in positions:
         add(position, position.get("vorgang_id"))
     for position in positions:
-        for twin in position.get("mitberaten") or []:
+        for twin in dealt_twins(position):
             if str(twin.get("id")) not in elsewhere:
                 add(twin, twin.get("id"))
 
