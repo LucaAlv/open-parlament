@@ -105,7 +105,7 @@ FROM proceeding_positions pp"""
 _SPEECHES = """
 SELECT s.agenda_item_id, s.id, s.rede_id, s.sequence, s.char_count, s.page, s.page_quadrant, s.fraktion, s.sprechrolle,
        m.display_name, m.person_id
-FROM speeches s LEFT JOIN mps m ON m.id = s.mp_id ORDER BY s.agenda_item_id, s.sequence"""
+FROM speeches s LEFT JOIN mps m ON m.id = s.mp_id"""
 
 
 def _rows(conn: sqlite3.Connection, query: str) -> list[dict[str, Any]]:
@@ -138,7 +138,8 @@ def collect_bill_pages(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     links = _rows(conn, "SELECT agenda_item_id, proceeding_position_id, rank FROM agenda_item_positions ORDER BY agenda_item_id, rank")
     on_item = _grouped(links, "agenda_item_id")
     items_of = _grouped(links, "proceeding_position_id")
-    speeches = _grouped(_rows(conn, _SPEECHES), "agenda_item_id")
+    # Sorted here: an ORDER BY reads the table through its index, one jump over the text of each Rede.
+    speeches = _grouped(sorted(_rows(conn, _SPEECHES), key=lambda speech: speech["sequence"]), "agenda_item_id")
     documents = {row["id"]: row for row in _rows(conn, "SELECT id, herausgeber, document_number, document_type, date, url, origin_json FROM documents")}
     papers = _grouped(_rows(conn, "SELECT proceeding_id, document_id FROM proceeding_documents"), "proceeding_id")
     printed: dict[str, set[str]] = defaultdict(set)
