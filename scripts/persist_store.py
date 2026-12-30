@@ -477,7 +477,8 @@ def initialize(conn: sqlite3.Connection) -> None:
         -- assigns them by shared pages and title or Drucksache
         -- (vote_links.item_positions), DIP names none. One position can lie under
         -- several (the Haushaltsgesetz under several Einzelpläne): one row per
-        -- item, rank the position's place among that item's, in DIP order from 1.
+        -- item, rank the position's place among that item's, from 1: in DIP order,
+        -- then those placed by their own Drucksache (paper_links).
         CREATE TABLE IF NOT EXISTS agenda_item_positions (
           agenda_item_id TEXT NOT NULL REFERENCES agenda_items(id) ON DELETE CASCADE,
           proceeding_position_id TEXT NOT NULL REFERENCES proceeding_positions(id) ON DELETE CASCADE,

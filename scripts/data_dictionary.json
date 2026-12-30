@@ -1763,7 +1763,7 @@
           "license": "eigene-auswertung"
         },
         "rank": {
-          "meaning": "Reihenfolge der Vorgänge einer Abstimmung: aus DIPs Beschluss nach Kennung, aus den Drucksachennummern nach Trefferzahl; 1 steht zuerst.",
+          "meaning": "Reihenfolge der Vorgänge einer Abstimmung: zuerst der, den die Abstimmung selbst nennt (mit seinem Titel oder als Entschließungsantrag); die übrigen aus DIPs Beschluss nach Kennung, aus den Drucksachennummern nach Trefferzahl; 1 steht zuerst.",
           "unit": "Ganzzahliger Rang, aufsteigend; Rang 1 kommt zuerst.",
           "source": "scripts/politikfelder.py: der Vorgang, unter dem DIP zu einer Drucksache den Beschluss mit diesem Abstimmungsergebnis führt (scripts/dip_decisions.py); sonst werden die Drucksachennummern der Bundestagsabstimmung regelbasiert DIP-Vorgängen zugeordnet.",
           "license": "eigene-auswertung"

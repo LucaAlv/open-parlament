@@ -1,14 +1,19 @@
 """A reading DIP's pages place on no Tagesordnungspunkt, placed by the Drucksache it is about."""
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
 
+import _site_store_fixture as store_fixture
 import _support  # noqa: F401
+import build_site as build
 import derive
 import paper_links
 import politikfelder as pf
@@ -124,6 +129,21 @@ class PlaceTests(unittest.TestCase):
         self.assertEqual(states[0][0], [dip.NO_POSITION_WARNING])
         self.assertEqual(states[1], states[0])
 
+    # Value: protects=a reading whose Reden DIP names is a debated one also where its paper placed it first, so votes and Politikfelder read it; fails_when=the report counts as up to date, or the replay keeps the mark of the paper link; why_new=the pages of 10 readings' Reden still await correction, and a corrected one turns a paper link into a debated reading; seam=match_debates, which each replay runs before the pass
+    def test_a_reading_with_its_reden_loses_the_mark_of_the_paper_link(self) -> None:
+        reading = {**position("1", step="2. Beratung", pages=(100, 110)), "aktivitaet_anzeige": [named("Strässer", 105)]}
+        entry = report([{**item(1, "20/1"), "speeches": [rede("Strässer", 107)]}], reading)
+        [top] = entry["agenda_items"]
+        top["api"].update(activities_count=1)
+        self.assertEqual(placed(entry, {"v1": {"20/1"}}), {1: ["p1"]})
+        self.assertFalse(dip.lacks_spoken_readings(entry))
+        top["speeches"] = [rede("Strässer", 105)]
+        self.assertTrue(dip.lacks_spoken_readings(entry))
+        dip.match_debates(entry, [(top, top)], {})
+        self.assertEqual(placed(entry, {"v1": {"20/1"}}), {1: ["p1"]})
+        self.assertEqual([p["id"] for p in derive.matched_positions(top)], ["p1"])
+        self.assertFalse(dip.lacks_spoken_readings(entry))
+
     # Value: protects=the links move no vote and no Politikfeld, which read the printed numbers themselves; fails_when=agenda_procedures or the vote rule reads a placed position; why_new=both read api.positions; seam=none
     def test_votes_and_politikfelder_do_not_read_the_link(self) -> None:
         entry = report([item(1, "20/1")], position("1"))
@@ -148,6 +168,27 @@ class OwnPaperTests(unittest.TestCase):
                 {"compact": {"vorgang_id": vorgang, "dokumentnummer": number, "drucksachetyp": kind, "herausgeber": issuer}} for vorgang, number, kind, issuer in rows]}))
             self.assertEqual(paper_links.own_papers([entry], Path(tmp), cache), {"v1": {"20/1"}, "v2": {"20/2"}, "v3": {"20/3", "20/5"}})
         self.assertEqual(paper_links.own_papers([entry], None, None), {})
+
+
+class RebuildTests(unittest.TestCase):
+    # Value: protects=every build writes the paper links to the download, after the positions the pages match, and says how many it placed; fails_when=the rebuild skips the pass, or drops the staged DIP lists or the Vorgang cache on the way to it; why_new=the rule was tested on reports only; seam=rebuild_database_from_entries
+    def test_a_rebuild_stores_the_links_after_the_matched_positions(self) -> None:
+        held = position("8", pages=(100, 105))
+        entry = report([item(1, "20/1", "20/3", held=(held,))], position("1"), position("3"), held)
+        cache = pf.empty_cache()
+        cache["dokumentnummern"] = {"20/3": ["v3"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            database = store_fixture.store_path(Path(tmp) / "site")
+            folder = Path(tmp) / "bulk" / "wp20"
+            folder.mkdir(parents=True)
+            (folder / "drucksachen-2022-01-01_2022-01-31.json").write_text(json.dumps({"positions": [
+                {"compact": {"vorgang_id": "v1", "dokumentnummer": "20/1", "drucksachetyp": "Gesetzentwurf", "herausgeber": "BT"}}]}))
+            with contextlib.redirect_stderr(io.StringIO()) as stderr:
+                build.rebuild_database_from_entries(database, store_fixture.persistable([{"report": entry}]), vorgang_cache=cache, dip_bulk_dir=folder.parent)
+            with contextlib.closing(sqlite3.connect(database)) as store:
+                links = store.execute("SELECT proceeding_position_id FROM agenda_item_positions ORDER BY rank").fetchall()
+        self.assertEqual(links, [("p8",), ("p1",), ("p3",)])
+        self.assertIn("[positions] 2 readings placed", stderr.getvalue())
 
 
 if __name__ == "__main__":

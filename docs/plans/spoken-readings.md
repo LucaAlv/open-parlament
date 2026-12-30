@@ -62,6 +62,8 @@ Both sides are offline rebuilds of one copy of the store on 2026-12-28; old is v
 
 ## What still has no item
 
+As of 2026-12-28, before `scripts/paper_links.py` placed most of these readings by their own Drucksache; 1,160 positions are left since (`docs/data-methods.md`, "Vorgänge und Tagesordnungspunkte").
+
 3,846 positions of a Gesetz:
 
 | Positions | Why |
