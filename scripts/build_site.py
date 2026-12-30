@@ -18,8 +18,7 @@
 #   3. For a subset of those sittings, build a full "dossier" (agenda items,
 #      speeches, documents, roll-call votes, optional LLM summaries) by delegating
 #      the heavy extraction work to ``validate_dip_protocol.build_report``
-#      -> ``write_report_and_page``. Every dossier is written twice: as JSON under
-#      ``data/`` and as an HTML page under ``protocols/``.
+#      -> ``fetch_report``, which writes the report under ``data/``.
 #   4. Rebuild the SQLite graph store from those dossiers
 #      -> ``rebuild_database_from_entries``: staged under the writer lock, with the
 #      optional roster ingest, ``person_registry.reconcile``, the facts engine and
@@ -29,7 +28,8 @@
 #   6. Export a distribution copy of the store, its CSVs and the executed SQL
 #      recipes for the Daten page -> ``export_distribution_data``, writing
 #      ``data/exports/datenstand.json`` and ``data/exports/g-<hash>/``.
-#   7. Render every remaining page of the site -> ``render_site``.
+#   7. Render the site: the Dossiers under ``protocols/`` -> ``write_report_files``
+#      (before step 6, which links them), every other page -> ``render_site``.
 #
 # Which code writes which part of the website:
 #
@@ -48,6 +48,7 @@
 #   abgeordnete/<id>.html    ``render/pages/abgeordnete.py``   one MP profile
 #   data/*.json          raw reports, catalog, bills.json, abgeordnete.json,
 #                        features.json
+#   data/build-finished  written last, by a finished build; the deploy reads its time
 #   data/exports/        distribution SQLite + CSVs + datenstand.json manifest
 #
 # A page outside ``render/pages/`` is emitted as one big f-string containing its
@@ -90,7 +91,7 @@ import urllib.request
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -103,6 +104,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 #   facts       - the Fakt der Woche metric registry, rule and storage engine
 import analyses
 import render_html as pulse_html
+import paper_links
 import persist_store as pulse_store
 import validate_dip_protocol as dip
 import vote_links
@@ -110,12 +112,14 @@ import protocol_cut
 import reviewed_end_times
 import reviewed_vote_links
 import dip_cache
+import dip_vorgaenge
 import abgeordnetenwatch as aw
 import derive
 import reviewed_units
 import speech_kinds
 import sqlite_open
 import stammdaten
+import start_guide
 import publication_state as publication
 import facts
 import politikfelder
@@ -132,6 +136,7 @@ import sitzungskalender
 import week_radar_feed
 import weekly
 from derive import V1_FIRST_WAHLPERIODE
+from publication_state import Gap, GapReason
 from stable_ids import (
     KEY_VERSION, agenda_keys, agenda_occurrence_id, canonical_dip_person_id, document_sort_key, key_prefix,
     parse_wahlperiode, roster_occurrence_id, source_index, speech_occurrence_id, speech_rede_id,
@@ -169,12 +174,18 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "party_seats": "Sitzzahl je Zusammenschluss (und fraktionslos), Wahlperiode und Zeitraum, gezählt aus mdb_zugehoerigkeiten.",
     "sittings": "Alle Plenarprotokolle, die DIP führt, mit und ohne Dossier, von der 1. Wahlperiode an: Nummer, Datum, Titel und PDF-Link. Leer, wenn der Build die Liste nicht ganz abgerufen hat.",
     "sitting_catalog_stand": "Zeitpunkt, zu dem die Liste in sittings bei DIP abgerufen wurde; ohne Zeile, wenn der Build die Liste nicht ganz abgerufen hat.",
+    "protocol_acquisition": "Je Sitzung mit Dossier und Bestandteil (Abstimmungen, Reden, Sitzungszeiten, Profile): wie der Abruf endete und was noch fehlt.",
     "coverage_exclusions": "Sitzungen, die ganz ausgeschlossen sind, mit Grund.",
     "protocols": "Plenarprotokolle mit Dokumentnummer, Datum und offiziellen XML/PDF-Links.",
     "agenda_items": "Tagesordnungspunkte je Protokoll; ein unterbrochener und wieder aufgerufener hat eine Zeile je Abschnitt. Sie bilden die Themen-Grenze der aktuellen Pulse-Ansicht.",
-    "proceedings": "DIP-Vorgänge, die mit Tagesordnungspunkten oder namentlichen Abstimmungen verbunden werden, und jede Gesetzgebung, zu der DIP in einer erfassten Sitzung eine Position führt; abstract ist die DIP-Zusammenfassung als Klartext (HTML entfernt, Leerraum normalisiert).",
-    "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API. Unter welchen Tagesordnungspunkten eine Position beraten wurde, steht in agenda_item_positions; zu Gesetzesvorhaben (proceeding_type Gesetzgebung) stehen hier auch Positionen ohne zugeordneten Tagesordnungspunkt.",
-    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
+    "proceedings": "DIP-Vorgänge, die mit Tagesordnungspunkten oder namentlichen Abstimmungen verbunden werden, auch ohne Tagesordnungspunkt jede Gesetzgebung, jeder Antrag und jeder Entschließungsantrag, zu denen DIP in einer erfassten Sitzung eine Position führt, und jeder andere Vorgang, zu dem DIP dort einen Beschluss oder eine Überweisung verzeichnet; abstract ist die DIP-Zusammenfassung als Klartext (HTML entfernt, Leerraum normalisiert); status ist der Beratungsstand laut DIP am Tag status_as_of, leer heißt unbekannt.",
+    "proceeding_promulgations": "Verkündungen eines Gesetzes, einer Rechtsverordnung oder einer Geschäftsordnung laut DIP, mit Ausfertigung, Verkündung und Fundstelle; auch spätere Bekanntmachungen und Berichtigungen.",
+    "proceeding_documents": "Drucksachen eines Vorgangs, die eigene Vorlage und weitere: der Weg von einer Drucksachennummer zum Vorgang. Bei jungen Sitzungen können sie fehlen.",
+    "proceeding_effective_dates": "Tage, an denen ein Gesetz oder Teile davon laut DIP in Kraft treten.",
+    "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API. Unter welchen Tagesordnungspunkten eine Position beraten wurde, steht in agenda_item_positions; zu Gesetzesvorhaben (proceeding_type Gesetzgebung) stehen hier auch Positionen ohne zugeordneten Tagesordnungspunkt, ebenso zu Anträgen und Entschließungsanträgen und überall, wo DIP einen Beschluss oder eine Überweisung verzeichnet.",
+    "position_decisions": "Was der Bundestag laut DIP zu einer Vorgangsposition beschloss, im Wortlaut von DIP, mit Drucksachen und Seite; nicht nur namentliche Abstimmungen. Wer wie stimmte, nennt DIP nicht; wie ein Vorgang ausging, sagt proceedings.status.",
+    "position_referrals": "Ausschüsse, an die eine Vorgangsposition laut DIP überwiesen wurde, mit Federführung.",
+    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei der Beratung eines Gesetzes auch über die Reden, die DIP dazu nennt, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt, und bei einer Beratung, die so keinen Punkt erhält, über die eigene Drucksache des Vorgangs, wenn nur ein Punkt sie druckt. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
     "documents": "Drucksachen und andere Dokumente, die aus XML, DIP oder Abstimmungen referenziert werden; forderung ist bei Anträgen, die eine namentliche Abstimmung ohne DIP-Zusammenfassung betreffen, der wörtliche Forderungsteil aus dem DIP-Volltext der Drucksache (nur Layout bereinigt), forderung_state sagt, ob er gefunden wurde (extracted), ob er fehlt oder zurückgehalten ist, weil er vom amtlichen PDF abweicht (no_passage), oder ob der Text nicht abgerufen ist (not_fetched), forderung_version ist die Version der Extraktionsregel.",
     "agenda_item_documents": "Verknüpfung zwischen Tagesordnungspunkten und Dokumenten, inklusive Quelle xml/api.",
     "speeches": "Extrahierte Reden mit Redner, Seite, Textumfang (nur die Worte des Redners), Snippet, optionalem Volltext und der Sprechrolle (bundesregierung, bundesrat, weitere). Nur Reden: Kurzinterventionen, Erwiderungen, mündliche Erklärungen sowie Fragen und Antworten stehen in contributions.",
@@ -199,6 +210,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "person_records": "Quellenidentitäten mit dauerhafter Personenzuordnung und Abgleichbelegen.",
     "person_bindings": "Dauerhafte Zuordnung einzelner Reden, Beiträge, MdB-Einträge und Abstimmungsmitglieder.",
     "mp_canonical": "Bildet jede mps-Zeile auf die konsolidierte Person ab. Nur in der Verteilkopie.",
+    "regierungsfraktionen": "Regierungsfraktionen je Wahlperiode und Zeitraum, von Hand gepflegt, mit Quelle. Nur in der Verteilkopie.",
     "sitting_coverage": "Gespeicherte und zurückgehaltene Wörter der Reden je Sitzung, dazu eine Zeile ohne Zahlen je ausgeschlossener Sitzung. Nur in der Verteilkopie.",
     "person_overview": "Eine Zeile je Person mit Rede, Beitrag, Stimme oder Mandat: Name, letzter Zusammenschluss, Wahlperioden mit Mandat und Zahlen. Der einfachste Einstieg; person_id verbindet sie mit den anderen Tabellen. Nur in der Verteilkopie.",
     "speech_overview": "Eine Zeile je Rede mit Tag, Sitzung, Tagesordnungspunkt, Name, Zusammenschluss und Umfang, ohne den Wortlaut; er steht unter derselben Kennung in speeches. Nur in der Verteilkopie.",
@@ -414,7 +426,10 @@ def _catalog_list(client: dip.ApiClient, params: dict[str, Any]) -> list[dict[st
     num_found: int | None = None
     while True:
         page = client.get_json("/plenarprotokoll", params)
-        protocols.extend(page.get("documents") or [])
+        documents = page.get("documents") if isinstance(page, dict) else None
+        if not isinstance(documents, list) or not all(isinstance(document, dict) for document in documents):
+            raise dip.DipShapeError(f"DIP API returned an unexpected body for /plenarprotokoll: {str(page)[:200]}", protocols)
+        protocols.extend(documents)
         num_found = dip.page_count(page) if dip.page_count(page) is not None else num_found
         cursor = page.get("cursor")
         if not cursor or cursor == previous_cursor or dip.holds_all(protocols, num_found):
@@ -589,44 +604,34 @@ def v1_coverage_floor(catalog: list[dict[str, Any]]) -> str | None:
 # (missing), or when its report says votes or speeches are not fully acquired.
 # Sittings DIP has published no XML for cannot be acquired yet and are
 # returned separately so the caller can say so instead of failing on them.
-_BUDGET_PAGES_RE = re.compile(r"scan_budget_exhausted after (\d+) pages")
-
-
 #: Gaps that a re-fetch of the same files reproduces (ADR 0005, E16): withheld
-#: Reden (a parser rule or the reviewed list releases them), a cut Protokoll
+#: units (a parser rule or the reviewed list releases them), a cut Protokoll
 #: file (only a replaced file does, see ``replaced_cut_files``) and an XML head
-#: without a sitting time. A cut file whose report holds no DIP Aktivitäten
-#: (``facts.CUT_PROTOCOL_UNINDEXED``) is not among them: a re-fetch reads them.
-_UNACQUIRABLE = {("speeches", facts.WITHHELD_REDEN), ("speeches", facts.CUT_PROTOCOL), ("times", facts.NO_SITTING_TIMES)}
+#: without a sitting time. ``CUT_PROTOCOL_UNINDEXED`` is not among them: a
+#: re-fetch reads the DIP Aktivitäten it lacks.
+_UNACQUIRABLE = {GapReason.WITHHELD_UNITS, GapReason.CUT_PROTOCOL, GapReason.NO_SITTING_TIMES}
 
 
-def _acquirable_reasons(gap: dict[str, Any]) -> dict[str, str]:
-    """The gap's reasons without those a re-fetch never closes
-    (``_UNACQUIRABLE``)."""
-    return {domain: reason for domain, reason in gap["reasons"].items() if (domain, reason) not in _UNACQUIRABLE}
+def _acquirable_gaps(gap: dict[str, Any]) -> dict[str, Gap]:
+    """A sitting's gaps without those a re-fetch never closes (``_UNACQUIRABLE``)."""
+    return {domain: held for domain, held in gap["gaps"].items() if held.reason not in _UNACQUIRABLE}
 
 
 def _structural_gap(gap: dict[str, Any], scan_pages: int | None = None) -> bool:
     """A gap a re-acquisition at the current settings reproduces exactly:
-    withheld Reden and nothing else, votes the list shows that no agenda item
+    withheld units and nothing else, votes the list shows that no agenda item
     claims (only a better match rule closes it), or a scan that ran out of pages
     at a budget no larger than the one asked for now. ``scan_pages`` is the
     budget the next acquisition would use."""
-    reasons = _acquirable_reasons(gap)
-    if not reasons:
+    held = _acquirable_gaps(gap)
+    if not held:
         return True
-    if set(reasons) != {"votes"}:
+    if set(held) != {"votes"}:
         return False
-    text = reasons["votes"]
-    if text == "roll-call votes matched no TOP":
+    votes = held["votes"]
+    if votes.reason is GapReason.VOTES_WITHOUT_ITEM:
         return True
-    listed = text[text.index("(") + 1 : text.rindex(")")].split(", ") if "(" in text and text.endswith(")") else []
-    tokens = {token.split(" after ")[0] for token in listed}
-    # Reproduced by a rescan whatever else is going on: the list shows votes no
-    # TOP claims.
-    if "unmatched_candidate" in tokens:
-        return True
-    if text == "votes partial (source_stale)":
+    if votes.reason is GapReason.SOURCE_STALE:
         # Only while the list may still be catching up; after that a rescan can
         # settle it, so the backfill takes it again.
         day = str(gap.get("date") or "")[:10]
@@ -635,8 +640,8 @@ def _structural_gap(gap: dict[str, Any], scan_pages: int | None = None) -> bool:
         except ValueError:
             return False
         return age <= dip.ROLL_CALL_LIST_LAG_DAYS
-    used = _BUDGET_PAGES_RE.search(text)
-    return bool(used) and bool(scan_pages) and scan_pages <= int(used.group(1))
+    return (votes.reason is GapReason.SCAN_BUDGET_EXHAUSTED and votes.scan_pages is not None
+            and bool(scan_pages) and scan_pages <= votes.scan_pages)
 
 
 def incomplete_sitting_protocols(
@@ -667,7 +672,8 @@ def incomplete_sitting_protocols(
             }
         )
     gaps = facts.sitting_gaps(
-        stored, facts.completeness_from_entries(entries), facts.sitting_catalog(catalog, authoritative=True),
+        stored, facts.completeness_from_reports(entry.get("report") or {} for entry in entries),
+        facts.sitting_catalog(catalog, authoritative=True),
         lower_bound=v1_coverage_floor(catalog),
     )
     acquirable: list[dict[str, Any]] = []
@@ -681,11 +687,11 @@ def incomplete_sitting_protocols(
             continue
         if normalized_document_number(protocol.get("dokumentnummer")) in replaced:
             (acquirable if protocol_xml_url(protocol) else waiting).append(protocol)
-        elif not _acquirable_reasons(gap):
+        elif not _acquirable_gaps(gap):
             withheld.append(protocol)
         elif _structural_gap(gap, scan_pages):
             structural.append(protocol)
-        elif not votes and set(_acquirable_reasons(gap)) == {"votes"}:
+        elif not votes and set(_acquirable_gaps(gap)) == {"votes"}:
             # Votes are off, so re-acquiring this sitting would download it
             # again and leave it exactly as incomplete as it is.
             vote_only.append(protocol)
@@ -1030,6 +1036,27 @@ def exclusion_rows_gap(recorded: list[dict[str, Any]], stored: list[dict[str, An
             "Fix: run --offline --repersist, which takes the record into the store.")
 
 
+def acquisition_gap(store: sqlite3.Connection, entries: Iterable[dict[str, Any]], *, limit: int = 5) -> str | None:
+    """None when the store holds what the cached reports say of their fetches;
+    otherwise the refusal. An update that fetched a sitting anew and then failed to
+    rebuild leaves such a pair, and a Dossier would show the new report's votes
+    with the state of the old fetch."""
+    stored: dict[str, set[tuple[Any, ...]]] = {}
+    for protocol_id, *row in store.execute(
+            "SELECT protocol_id, component, state, gap, scan_pages, acquired_at, attempted_at FROM protocol_acquisition"):
+        stored.setdefault(protocol_id, set()).add(tuple(row))
+    changed = []
+    for entry in entries:
+        report = entry["report"]
+        if stored.get(stored_protocol_id(report)) != set(pulse_store.acquisition_rows(report)):
+            changed.append(normalized_document_number(report["protocol"].get("dokumentnummer")))
+    if not changed:
+        return None
+    shown = ", ".join(sorted(changed, key=document_sort_key)[:limit]) + (f" and {len(changed) - limit} more" if len(changed) > limit else "")
+    return (f"{len(changed)} cached report(s) record another fetch than the store ({shown}). "
+            "Fix: run --offline --repersist to rebuild the store from the cached reports.")
+
+
 def planned_coverage_exclusions(
     recorded: list[dict[str, Any]], excluded: list[dict[str, Any]], stored: list[dict[str, Any]], *, included: set[str] = frozenset(),
     reason: str | None = None, reason_detail: str | None = None,
@@ -1127,6 +1154,11 @@ def _first_numbers(numbers: list[str], limit: int = 3) -> str:
     return f"{shown}, …" if len(numbers) > limit else shown
 
 
+def _gap_reason(gap: dict[str, Any], domain: str) -> GapReason | None:
+    held = gap["gaps"].get(domain)
+    return held.reason if held else None
+
+
 # What keeps facts periods from being complete, printed on every build that
 # ran the engine: the periods, the sittings behind them, and the exact command
 # that acquires them.
@@ -1148,20 +1180,20 @@ def format_incomplete_report(
     }
     weeks = [period for period in periods if period["period_kind"] == "week"]
     months = [period for period in periods if period["period_kind"] == "month"]
-    missing = [number for number, gap in gaps.items() if gap["reasons"].get("dossier") == "not_persisted"]
+    missing = [number for number, gap in gaps.items() if _gap_reason(gap, "dossier") is GapReason.NOT_PERSISTED]
     waiting = [number for number in missing if not has_xml.get(number, True)]
-    partial = {number: gap for number, gap in gaps.items() if "dossier" not in gap["reasons"]}
-    redated = [number for number, gap in gaps.items() if gap["reasons"].get("dossier") == "date_changed"]
+    partial = {number: gap for number, gap in gaps.items() if "dossier" not in gap["gaps"]}
+    redated = [number for number, gap in gaps.items() if _gap_reason(gap, "dossier") is GapReason.DATE_CHANGED]
     # A scan that ran out of pages is only fixed by a wider scan, so the fix
     # below raises the budget and judges what it would reach at that budget.
-    exhausted = any("scan_budget_exhausted" in reason for gap in partial.values() for reason in gap["reasons"].values())
+    exhausted = any(_gap_reason(gap, "votes") is GapReason.SCAN_BUDGET_EXHAUSTED for gap in partial.values())
     raised_pages = max(2 * vote_scan_pages, vote_scan_pages + 30) if exhausted and vote_scan_pages else vote_scan_pages
     structural = [number for number, gap in gaps.items() if _structural_gap(gap, raised_pages)]
-    withheld = [number for number, gap in gaps.items() if gap["reasons"].get("speeches") == facts.WITHHELD_REDEN]
-    cut = [number for number, gap in gaps.items() if gap["reasons"].get("speeches") == facts.CUT_PROTOCOL]
+    withheld = [number for number, gap in gaps.items() if _gap_reason(gap, "speeches") is GapReason.WITHHELD_UNITS]
+    cut = [number for number, gap in gaps.items() if _gap_reason(gap, "speeches") is GapReason.CUT_PROTOCOL]
     # The votes reasons of the structural line; a sitting that is structural
     # only for its withheld Reden gets the withheld line instead.
-    vote_structural = [number for number in structural if _acquirable_reasons(gaps[number])]
+    vote_structural = [number for number in structural if _acquirable_gaps(gaps[number])]
     no_xml = [number for number in gaps if not has_xml.get(number, True)]
     acquirable = [number for number in gaps if number not in no_xml and number not in structural]
     lines = [
@@ -1192,7 +1224,7 @@ def format_incomplete_report(
         lines.append(f"  DIP dates {len(redated)} stored sittings differently now: {_first_numbers(redated, 12)}")
     if partial:
         counts = Counter(
-            f"{domain}: {reason}" for gap in partial.values() for domain, reason in sorted(gap["reasons"].items())
+            f"{domain}: {held.text}" for gap in partial.values() for domain, held in sorted(gap["gaps"].items())
         )
         lines.append(f"  {len(partial)} sittings are in the store but not fully acquired:")
         lines.extend(f"    {label} ({count}×)" for label, count in counts.most_common())
@@ -1202,8 +1234,8 @@ def format_incomplete_report(
         newest = sorted(group, key=lambda period: period["period_key"], reverse=True)[:shown_periods]
         rendered = []
         for period in newest:
-            lost = [s["document_number"] for s in period["sittings"] if "dossier" in s["reasons"]]
-            weak = [s["document_number"] for s in period["sittings"] if "dossier" not in s["reasons"]]
+            lost = [s["document_number"] for s in period["sittings"] if "dossier" in s["gaps"]]
+            weak = [s["document_number"] for s in period["sittings"] if "dossier" not in s["gaps"]]
             detail = "; ".join(
                 part
                 for part in (
@@ -1217,7 +1249,7 @@ def format_incomplete_report(
         lines.append(f"  incomplete {label}{more}: {'; '.join(rendered)}")
     if acquirable:
         command = f"python3 scripts/build_site.py --output-dir {shlex.quote(str(output_dir))} --backfill-incomplete"
-        vote_gaps = any("votes" in gap["reasons"] for gap in gaps.values())
+        vote_gaps = any("votes" in gap["gaps"] for gap in gaps.values())
         if vote_scan_pages == 0 and vote_gaps:
             # Votes are switched off in this build's configuration; an
             # explicit --enrich lifts a config veto (not --no-votes).
@@ -1412,6 +1444,22 @@ def budget_drucksachen(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any
     return found
 
 
+def staged_drucksachen(output_dir: Path, entries: list[dict[str, Any]], known: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """The Drucksachen the staged DIP lists give the Gesetze of these reports, and what was beraten with them, where
+    neither ``known`` nor an item of the sitting holds any; in the shape of ``dip_cache.stored_vorgaenge``."""
+    wanted: set[str] = set()
+    for entry in entries:
+        report = entry["report"]
+        laws = [position for position in (report.get("api_records") or {}).get("vorgangspositionen") or [] if derive.is_gesetzgebung(position)]
+        wanted |= dip.position_vorgang_ids(laws) - {
+            str(doc.get("vorgang_id")) for item in report.get("agenda_items") or [] for doc in (item.get("api") or {}).get("linked_drucksachen") or []}
+    wanted -= set(known)
+    if not wanted:
+        return {}
+    listed = dip_cache.bulk_vorgang_drucksachen(output_dir / "data" / dip_cache.BULK_DIRNAME, wanted)
+    return {vorgang_id: {"drucksachen": docs} for vorgang_id, docs in listed.items()}
+
+
 def redner_id_profiles(entries: list[dict[str, Any]]) -> dict[str, Any]:
     """Redner-ID -> the abgeordnetenwatch profile the cached reports resolved for
     it, taken only from an occurrence whose profile may follow its Redner-ID
@@ -1545,6 +1593,19 @@ def report_paths(output_dir: Path, document_number: str) -> tuple[Path, Path, st
     )
 
 
+def stored_protocol_id(report: Mapping[str, Any]) -> str:
+    """The key of this report's sitting in the store."""
+    return pulse_store.clean((report.get("protocol") or {}).get("id")) or ""
+
+
+def write_report(report: dict[str, Any], output_dir: Path) -> dict[str, Any]:
+    """Cache the report of one sitting and return its entry."""
+    document_number = normalized_document_number((report.get("protocol") or {}).get("dokumentnummer"))
+    report_path, page_path, slug = report_paths(output_dir, document_number)
+    dip.write_text_atomic(report_path, json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+    return {"report": report, "report_path": report_path, "page_path": page_path, "slug": slug}
+
+
 # Persist one dossier: the JSON report plus its HTML page. The page itself is
 # rendered by render/pages/dossier.py; mp_lookup lets speaker
 # names in it link to the Abgeordnete profile pages.
@@ -1557,24 +1618,20 @@ def write_report_files(
     include_dev_view: bool = False,
     database_page_href: str | None = None,
     vorgang_cache: dict[str, Any] | None = None,
+    stored: dossier_page.Stored = dossier_page.Stored(),
 ) -> dict[str, Any]:
+    """Cache the report and write its Dossier. ``stored`` is the sitting's part
+    of ``stored_dossiers``."""
     features = publication_selection()
-    protocol = report.get("protocol") or {}
-    document_number = normalized_document_number(protocol.get("dokumentnummer"))
-    report_path, page_path, slug = report_paths(output_dir, document_number)
     rendered = dossier_page.page(
         report, features=features, mp_lookup=mp_lookup,
         include_dev_view=include_dev_view, database_page_href=database_page_href,
         vorgang_cache=vorgang_cache,
+        stored=stored,
     )
-    dip.write_text_atomic(report_path, json.dumps(report, ensure_ascii=False, indent=2) + "\n")
-    dip.write_text_atomic(page_path, rendered)
-    return {
-        "report": report,
-        "report_path": report_path,
-        "page_path": page_path,
-        "slug": slug,
-    }
+    entry = write_report(report, output_dir)
+    dip.write_text_atomic(entry["page_path"], rendered)
+    return entry
 
 
 # Load a previously built report for this sitting, if one is on disk. Used both
@@ -1838,6 +1895,7 @@ def rebuild_cached_detail_pages(
     include_dev_view: bool = False,
     database_page_href: str | None = None,
     vorgang_cache: dict[str, Any] | None = None,
+    stored: Mapping[str, dossier_page.Stored] | None = None,
 ) -> list[dict[str, Any]]:
     """Regenerate dossier HTML from cached JSON reports without API calls.
 
@@ -1857,6 +1915,7 @@ def rebuild_cached_detail_pages(
                 include_dev_view=include_dev_view,
                 database_page_href=database_page_href,
                 vorgang_cache=vorgang_cache,
+                stored=(stored or {}).get(stored_protocol_id(entry["report"]), dossier_page.Stored()),
             )
         )
     return entries
@@ -2008,10 +2067,11 @@ def _read_roster_rows(database_path: Path) -> list[dict[str, Any]]:
             )
             # Retain biographies after a known non-MdB role clears its old flag,
             # and a re-issued DIP record, which the roster lists beside its
-            # successor (upsert_mp stores it with is_mdb 0): only a roster row,
-            # whose DIP funktion is "MdB", not one a report merely sampled.
+            # successor (upsert_mp stores it with is_mdb 0), also once its
+            # dip_successors entry is withdrawn. Only the roster ingest writes
+            # person_roles_json, so a row a report merely sampled is none.
             if row["is_mdb"] or row["id"] in roster_records
-            or (registry.superseded_dip_person(dict(row)) and derive.is_mdb_funktion(_parse_listish(row["function"])))
+            or derive.is_mdb_funktion(_parse_listish(dict(row).get("person_roles_json")))
         ]
     finally:
         previous.close()
@@ -2143,7 +2203,7 @@ def read_cached_stammdaten(database_path: Path) -> stammdaten.Stammdaten | None:
 
 
 def stammdaten_store_mismatch(database_path: Path, cached: stammdaten.Stammdaten | None) -> str | None:
-    """Why the offline render must not file the vote panels from ``cached`` (the
+    """Why the offline render must not file the reports' votes from ``cached`` (the
     file on disk) for the store at ``database_path``, or None when the store was
     built from that very file (same sha256 in ``mdb_stammdaten_stand``), or
     without one and none is cached, or there is no store yet. A refresh swaps
@@ -2168,16 +2228,16 @@ def stammdaten_store_mismatch(database_path: Path, cached: stammdaten.Stammdaten
         return None
     if row is None:
         return (f"a MdB-Stammdaten file is cached (Stand {cached.stand}, sha256 {cached.sha256[:12]}…), but the store was "
-                "built without one, so the vote panels would re-file Stimmen the store keeps under the page's groups. "
+                "built without one, so the votes in the cached reports would move Stimmen the store keeps under the page's groups. "
                 f"{rebuild} and that file.")
     if cached is None:
         return (f"no MdB-Stammdaten file is cached, but the store was built with one (Stand {row[0]}, sha256 {row[1][:12]}…), "
-                "so the vote panels would put back the Stimmen the store re-filed. "
+                "so the votes in the cached reports would put back the Stimmen the store re-filed. "
                 "Fix: run --offline --repersist --without-stammdaten to rebuild the store from the cached reports without "
                 f"it, or restore that file to {stammdaten.cache_path(database_path)} and re-run.")
     return (f"the cached MdB-Stammdaten file (Stand {cached.stand}, sha256 {cached.sha256[:12]}…) is not the file the store "
-            f"was built with (Stand {row[0]}, sha256 {row[1][:12]}…), so the vote panels would file Stimmen differently "
-            f"from the store. {rebuild} and the cached file.")
+            f"was built with (Stand {row[0]}, sha256 {row[1][:12]}…), so the votes in the cached reports would file Stimmen "
+            f"differently from the store. {rebuild} and the cached file.")
 
 
 def refile_entries_from(entries: list[dict[str, Any]], cached: stammdaten.Stammdaten | None) -> None:
@@ -2408,6 +2468,10 @@ def _rebuild_database_from_entries(
             finally:
                 previous.close()
         roster_rows = _read_roster_rows(database_path) if preserve_roster else []
+        reports = [entry["report"] for entry in entries]
+        papers = paper_links.own_papers(reports, dip_bulk_dir, vorgang_cache)
+        placed = sum(paper_links.place(report, papers) for report in reports)
+        print(f"[positions] {placed} readings placed by the Drucksache their Tagesordnungspunkt prints", file=sys.stderr)
         for entry in sorted(entries, key=entry_sort_key, reverse=True):
             try:
                 # Every report passes here: online, offline, backfill and kept
@@ -2488,13 +2552,16 @@ def _rebuild_database_from_entries(
         totals = registry.reconcile(store)
         log_unmatched_voters(totals)
         log_contradicted_dip_persons(totals)
+        log_unmatched_same_person(totals)
         # After every report and the roster: an entry's person never depends on sitting order (E16).
         pulse_store.resolve_unprinted_people(store)
         pulse_store.fill_missing_metadata(store, vorgang_cache, dip_bulk_dir, known_documents)
+        pulse_store.settle_listed_names(store)
+        pulse_store.settle_quoted_documents(store, vorgang_cache)
         store.commit()
         if facts_snapshot is not None:
             facts.write_snapshot(store, facts_snapshot)
-        report = facts.compute_and_store(store, facts.ALL_REGISTRY, facts.completeness_from_entries(entries),
+        report = facts.compute_and_store(store, facts.ALL_REGISTRY, facts.stored_completeness(store),
                                          built=facts.built_sources(store), catalog=catalog, today=today)
         registry.validate(store)
         if store.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
@@ -2676,7 +2743,9 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
     that marks a first edition cut short (``protocol_cut.CUT_RULE_VERSION``, E16),
     "heading" when its ``heading_paragraphs`` are missing or read another way
     (``dip.HEADING_PARAGRAPHS_VERSION``), "budget" when a budget debate lacks the position DIP notes its
-    Einzelplan on (``dip.lacks_budget_positions``).
+    Einzelplan on (``dip.lacks_budget_positions``), "readings" when an item lacks the reading of a Gesetz DIP
+    names for one of its Reden (``dip.lacks_spoken_readings``), "outcome" when it holds a vote judged
+    by an older rule (``dip.VOTE_OUTCOME_VERSION``), which needs no XML.
     Empty when current."""
     causes = []
     summary = report.get("validation_summary") or {}
@@ -2696,6 +2765,10 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
         causes.append("heading")
     if dip.lacks_budget_positions(report):
         causes.append("budget")
+    if dip.lacks_spoken_readings(report):
+        causes.append("readings")
+    if summary.get("vote_outcome_version") != dip.VOTE_OUTCOME_VERSION and vote_links.report_votes(report):
+        causes.append("outcome")
     return tuple(causes)
 
 
@@ -2729,6 +2802,8 @@ def stale_clauses(stale: list[dict[str, Any]]) -> list[str]:
         ("cut", f"predate the current rule for cut Protokoll files ({protocol_cut.CUT_RULE_VERSION})"),
         ("heading", f"predate the current heading paragraphs ({dip.HEADING_PARAGRAPHS_VERSION})"),
         ("budget", "lack the DIP position of a budget debate (docs/plans/budget-debates.md)"),
+        ("readings", "lack the DIP position of a debated reading (docs/plans/spoken-readings.md)"),
+        ("outcome", f"hold votes judged by an older rule for the outcome ({dip.VOTE_OUTCOME_VERSION})"),
     ):
         numbers = sorted(_report_number(entry) for entry in stale if cause in stale_causes(entry["report"]))
         if numbers:
@@ -2779,8 +2854,8 @@ def reparse_cached_xml(
     """Re-read Reden and Beiträge of every cached report from its cached XML,
     where the XML exists, keeping the abgeordnetenwatch profiles its speakers
     carry or that ``profiles_from`` (default: ``entries``) holds for them, give the
-    budget debates their DIP positions (``dip.match_budget_debates``) with the
-    Drucksachen the DIP cache or ``profiles_from`` holds of the bill, correct
+    budget debates and the readings of a Gesetz their DIP positions (``dip.match_debates``) with the
+    Drucksachen the DIP cache, ``profiles_from`` or the staged DIP lists hold of the bill, correct
     the numbers of votes cached misread (``dip.correct_listed_numbers``), place
     the report's votes under their TOPs again (``vote_links.attribute_votes``,
     after the re-parse, which can add or renumber TOPs), say again which of them
@@ -2793,6 +2868,7 @@ def reparse_cached_xml(
     known = entries if profiles_from is None else profiles_from
     by_redner_id = redner_id_profiles(known)
     vorgaenge = {**budget_drucksachen(known), **dip_cache.stored_vorgaenge(output_dir)}
+    vorgaenge.update(staged_drucksachen(output_dir, entries, vorgaenge))
     reparsed = 0
     for entry in entries:
         report = entry["report"]
@@ -2989,9 +3065,9 @@ def write_classification_diagnostics(output_dir: Path, entries: list[dict[str, A
 
 #: Failed DIP calls in a row after which the Vorgang fetch stops for this build.
 VORGANG_FETCH_MAX_FAILURES = 5
-#: Seconds before every DIP request of the Vorgang fetch. A lookup is one list_all,
-#: which takes two requests (the second confirms the cursor ended), and the pause
-#: goes before each, so the fetch stays near 1.5 requests a second. At about 4 a
+#: Seconds before every DIP request of the Vorgang fetch. A lookup usually takes one
+#: request, or two for a number up to 400 (its positions, then their Vorgänge), and the
+#: pause goes before each, so the fetch stays near 1.5 requests a second. At about 4 a
 #: second DIP's edge answered 400 with a bot challenge to the whole API for over
 #: an hour (2026-10-04). Even at this rate DIP stops answering for an hour or more
 #: after a few hundred requests (2026-12-23), so a first fill (about 9,300 numbers)
@@ -3008,15 +3084,18 @@ def refresh_vorgang_cache(
     ``cache`` (updated in place) and ``data/dip-vorgang-cache.json``.
 
     Fetches only what is missing, plus cached Vorgänge that still have no
-    Sachgebiet (DIP may have filled it since). Ids go first: when they show the
+    Sachgebiet (DIP may have filled it since), and last where the stored Vorgänge
+    stand (``dip_vorgaenge.state_targets``). Ids go first: when they show the
     API is down, the number lookups are not tried. A failed
-    call leaves a cache miss, which the Politikfelder store as ``not_fetched``; the
-    build warns and goes on. Each save checks ``stamp``: an older cache in a newer
-    site would make its next replay refuse. Returns the fetch counts.
+    call leaves a cache miss, which the Politikfelder store as ``not_fetched``, and
+    a warning. Each save checks ``stamp``: an older cache in a newer site would make
+    its next replay refuse. Returns the fetch counts; ``missing`` counts the ids and
+    numbers of the sittings the cache still lacks because DIP did not answer for them.
     """
     reports = [entry["report"] for entry in entries]
     stats = {"vorgaenge": 0, "vorgaenge_failed": 0, "nummern": 0, "nummern_failed": 0, "shape_errors": 0,
-             "drucksachen": 0, "drucksachen_failed": 0, "texte": 0, "texte_failed": 0}
+             "drucksachen": 0, "drucksachen_failed": 0, "texte": 0, "texte_failed": 0, "missing": 0}
+    unanswered: set[str] = set()
 
     def shape_error(exc: dip.DipShapeError) -> None:
         stats["shape_errors"] += 1
@@ -3044,21 +3123,18 @@ def refresh_vorgang_cache(
                     client, batch, page_pause=NUMBER_LOOKUP_PAUSE, on_shape_error=shape_error
                 )
                 for record_id, record in records.items():
-                    # A refetch (a cached Vorgang still without Sachgebiet) merges into
-                    # the cached record: a field the answer lacks (None) keeps the
-                    # cached value, so a vote's "Worum es geht" keeps its titel and abstract.
-                    merged = dict(cache["vorgaenge"].get(record_id) or {})
-                    merged.update({key: value for key, value in record.items() if value is not None or key not in merged})
-                    cache["vorgaenge"][record_id] = merged
+                    cache["vorgaenge"][record_id] = dip_vorgaenge.merged(cache["vorgaenge"].get(record_id), record)
                 stats["vorgaenge"] += len(records)
                 stats["vorgaenge_failed"] += len(set(batch) - records.keys())
                 failures = 0
             except dip.DipError as exc:
                 stats["vorgaenge_failed"] += len(batch)
+                unanswered.update(batch)
                 failures += 1
                 print(f"warning: Vorgang fetch failed for {len(batch)} ids: {exc}", file=sys.stderr)
                 if failures >= VORGANG_FETCH_MAX_FAILURES:
                     stats["vorgaenge_failed"] += len(ids) - start - len(batch)
+                    unanswered.update(ids[start:])
                     return True
         return False
 
@@ -3080,10 +3156,12 @@ def refresh_vorgang_cache(
                     complete = False
                 except dip.DipError as exc:
                     stats["nummern_failed"] += 1
+                    unanswered.add(number)
                     failures += 1
                     print(f"warning: could not resolve Drucksache {number}: {exc}", file=sys.stderr)
                     if failures >= VORGANG_FETCH_MAX_FAILURES:
                         stats["nummern_failed"] += len(numbers) - position - 1
+                        unanswered.update(numbers[position:])
                         return True
                     continue
                 failures = 0
@@ -3120,8 +3198,19 @@ def refresh_vorgang_cache(
 
     # A lookup returns its Vorgang records inline, so no further id pass is needed.
     # Either pass showing the API down skips the later ones.
-    if not down and not resolve_numbers(numbers):
+    if down:
+        unanswered.update(numbers)
+    down = down or resolve_numbers(numbers)
+    stats["missing"] = len(unanswered - cache["vorgaenge"].keys() - cache["dokumentnummern"].keys())
+    if not down:
         refresh_drucksache_texts(client, reports, cache, output_dir, stats, stamp=stamp)
+        # Last, because a first fill (about 15,000 Vorgänge, 300 requests) can end
+        # DIP's quota. An id asked for above is not asked for twice, answered or not.
+        asked = set(ids)
+        try:
+            fetch_ids([vorgang_id for vorgang_id in dip_vorgaenge.state_targets(reports, cache) if vorgang_id not in asked])
+        finally:
+            save()
     print(
         f"politikfelder: fetched {stats['vorgaenge']} Vorgänge and {stats['nummern']} Drucksache numbers "
         f"({stats['vorgaenge_failed']} Vorgänge and {stats['nummern_failed']} numbers failed, left retryable; "
@@ -3383,6 +3472,11 @@ def require_vorgang_cache_for_tags(
                 dict(conn.execute("SELECT id, context_state FROM votes WHERE context_state IN ('resolved', 'none')"))
                 if "context_state" in vote_columns else {}
             )
+            # None before schema 23, whose store has no state to lose.
+            known_states = (
+                {row[0] for row in conn.execute("SELECT id FROM proceedings WHERE status_as_of IS NOT NULL")}
+                if "status_as_of" in {row[1] for row in conn.execute("PRAGMA table_info(proceedings)")} else set()
+            )
             # Per vote and Drucksache: a vote quoting two Anträge can lose one text
             # while the other keeps the vote's state at extracted.
             known_passages = (
@@ -3400,6 +3494,13 @@ def require_vorgang_cache_for_tags(
             "Fix: restore read access, release any database lock, or restore a healthy store before replay"
         ) from exc
     cache = vorgang_cache or politikfelder.empty_cache()
+    stateless = {key for key in known_states if not (cache["vorgaenge"].get(key) or {}).get("stand")}
+    if stateless:
+        raise DatabaseRebuildError(
+            f"with the Vorgang cache {politikfelder.cache_path(output_dir)} as it is, {len(stateless)} Vorgänge would lose their state "
+            f"(proceedings.status; examples: {sorted(stateless)[:3]}). "
+            "Fix: run an online update (it refills the cache) or restore the cache file, then re-run"
+        )
     missing_tops: set[str] = set()
     vote_sources: dict[str, str] = {}
     context_states: dict[str, str] = {}
@@ -3872,7 +3973,7 @@ def annotate_report_acquisition(
     # With a scan the result of that scan stands as it is (enrich_with_api wrote
     # its state): nothing is merged from the cache and no earlier verification
     # is restored. A scan that failed for a transient reason never gets here
-    # when the cache holds votes (write_report_and_page keeps the cached dossier).
+    # when the cache holds votes (fetch_report keeps the cached dossier).
 
     profile_records, _profile_targets = _report_profile_counts(report)
     if profile_resolver is None:
@@ -3988,13 +4089,13 @@ def keep_cached_dossier_when_votes_failed(
         )
 
 
-# Build one complete dossier for a single sitting and write both of its files.
+# Build the report of a single sitting and cache it. Its page waits for the store.
 #
 # The heavy lifting (XML download, agenda/speech extraction, DIP lookups,
 # roll-call scraping, LLM summaries) happens in validate_dip_protocol.build_report.
 # This function only assembles the argparse.Namespace that function expects, then
 # lets the enabled feature components enrich the resulting report.
-def write_report_and_page(
+def fetch_report(
     protocol: dict[str, Any],
     output_dir: Path,
     api_key: str,
@@ -4009,14 +4110,11 @@ def write_report_and_page(
     summary_model: str | None,
     existing_report: dict[str, Any] | None,
     profile_resolver: Any | None = None,
-    mp_lookup: dict[str, str] | None = None,
     features: Selection | None = None,
     include_dev_view: bool = False,
     summary_max_calls: int = 25,
     summary_timeout: float = 60,
-    database_page_href: str | None = None,
     roll_call_page_cache: dict[str, str] | None = None,
-    vorgang_cache: dict[str, Any] | None = None,
     person_cache: dict[str, dict[str, Any]] | None = None,
     xml_pacer: dip.XmlPacer | None = None,
     vorgang_drucksachen_cache: dict[str, dict[str, Any]] | None = None,
@@ -4126,25 +4224,21 @@ def write_report_and_page(
                 + ", ".join(missing)
                 + ". Fix: increase --summary-max-calls, provide provider credentials, or use --summary-mode auto."
             )
-    # Before anything is written: the rebuild refuses an unmapped role and a corrected
-    # end time that no longer fits too, but by then this report would have taken the
+    # Before anything is written: the rebuild refuses an unmapped role, a corrected
+    # end time or a reviewed vote link that no longer fits, a vote it cannot read and
+    # two Beiträge with one key too, but by then this report would have taken the
     # place of the one that is cached.
     derive.check_sprechrollen([report])
     pulse_store.corrected_end(report.get("protocol") or {})
+    derive.require_vote_shape(report)
+    dossier_page.refuse_repeated_card_keys(report, report.get("protocol") or {})
+    vote_links.reviewed_links(report)
     with stamp.locked() if stamp is not None else contextlib.nullcontext():
         if "text" in xml_sink:
             xml_path = xml_cache_path(output_dir, normalized_document_number(protocol.get("dokumentnummer")))
             xml_path.parent.mkdir(parents=True, exist_ok=True)
             dip.write_text_atomic(xml_path, xml_sink["text"])
-        return write_report_files(
-            report,
-            output_dir,
-            mp_lookup,
-            features,
-            include_dev_view=include_dev_view,
-            database_page_href=database_page_href,
-            vorgang_cache=vorgang_cache,
-        )
+        return write_report(report, output_dir)
 
 
 # ---------------------------------------------------------------------------
@@ -4260,7 +4354,7 @@ OVERVIEW_TABLES = frozenset({"person_overview", "speech_overview", "vote_member_
 _TABLE_SOURCE_DERIVED = (
     set(registry.REGISTRY_TABLES)
     | {
-        "mp_canonical", "sitting_coverage", *OVERVIEW_TABLES, "datenstand", "coverage_exclusions", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
+        "mp_canonical", "sitting_coverage", "regierungsfraktionen", *OVERVIEW_TABLES, "datenstand", "coverage_exclusions", "protocol_acquisition", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
         "vote_proceedings", "vote_passages",
         # The project's own review of vote links (scripts/reviewed_vote_links.json).
         "vote_link_reviews",
@@ -4289,6 +4383,7 @@ _COLUMN_SOURCE_DERIVED = {
     ("votes", "context_state"),
     # The Antrag passage and its state (antrag_text), extracted from the DIP text.
     ("votes", "passage_state"),
+    ("votes", "passage_metadata_missing"),
     ("documents", "forderung"),
     ("documents", "forderung_state"),
     ("documents", "forderung_version"),
@@ -4367,9 +4462,9 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 45
+EXPORT_FORMAT = 52
 REPO_ROOT = Path(__file__).resolve().parents[1]
-EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes() + Path(start_guide.__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
 CODEBOOK_INPUT_FILES = {
     "dictionary": "scripts/data_dictionary.json",
@@ -4380,7 +4475,12 @@ CODEBOOK_INPUT_FILES = {
     "vote_links": "scripts/reviewed_vote_links.json",
     # The repository a release's DATA.md names as the place its release is published.
     "citation": "CITATION.cff",
+    # The start guides; the export fills in their figures and query results.
+    "guide_de": "docs/start-guide.de.md",
+    "guide_en": "docs/start-guide.en.md",
 }
+# The start guides of a generation: file name, codebook input, language.
+GUIDE_FILES = (("README.de.md", "guide_de", "de"), ("README.en.md", "guide_en", "en"))
 # The data licence file: a codebook input, and a file of every generation.
 LICENSE_FILE_NAME = Path(CODEBOOK_INPUT_FILES["license"]).name
 DIP_TERMS_URL = "https://dip.bundestag.de/documents/nutzungsbedingungen_dip.pdf"
@@ -4521,34 +4621,47 @@ FEW_VOTES = 30
 # appointed (von, inclusive) to the day that changed (bis, exclusive; None: to the
 # end of the Wahlperiode). The store does not hold this, and the MdB-Stammdaten
 # list ministries for WP 21 only and only for ministers who are MdBs, so a
-# change is entered by hand with its source, here and in the table of
-# docs/data-methods.md, and the Stand below moves. A day of a Wahlperiode no row
+# change is entered by hand with its source and the Stand below moves, here and
+# in docs/data-methods.md. The export writes the rows to `regierungsfraktionen`. A day of a Wahlperiode no row
 # covers has none: a government still in office from the Wahlperiode before was
 # not formed by this Bundestag.
 REGIERUNGSFRAKTIONEN = (
-    # https://www.bundestag.de/webarchiv/textarchiv/2013/48311241_kw51_kanzlerwahl_nachher-214202
-    (18, "2013-12-17", None, ("CDU/CSU", "SPD")),
-    # https://www.bundestag.de/webarchiv/textarchiv/2018/kw11-de-kanzlerwahl-regierung-vereidigung-546772
-    (19, "2018-03-14", None, ("CDU/CSU", "SPD")),
-    # https://www.bundestag.de/dokumente/textarchiv/2021/kw49-de-kanzlerwahl-bundesregierung-vereidigung-870148
-    (20, "2021-12-08", "2024-11-07", ("BÜNDNIS 90/DIE GRÜNEN", "FDP", "SPD")),
+    (18, "2013-12-17", None, ("CDU/CSU", "SPD"),
+     "https://www.bundestag.de/webarchiv/textarchiv/2013/48311241_kw51_kanzlerwahl_nachher-214202"),
+    (19, "2018-03-14", None, ("CDU/CSU", "SPD"),
+     "https://www.bundestag.de/webarchiv/textarchiv/2018/kw11-de-kanzlerwahl-regierung-vereidigung-546772"),
+    (20, "2021-12-08", "2024-11-07", ("BÜNDNIS 90/DIE GRÜNEN", "FDP", "SPD"),
+     "https://www.bundestag.de/dokumente/textarchiv/2021/kw49-de-kanzlerwahl-bundesregierung-vereidigung-870148"),
     # The three FDP ministers were dismissed on 2024-11-07; Volker Wissing stayed after leaving the FDP.
-    # https://www.bundestag.de/dokumente/textarchiv/2025/kw13-geschaeftsfuehrende-bundesregierung-1056536
-    (20, "2024-11-07", None, ("BÜNDNIS 90/DIE GRÜNEN", "SPD")),
-    # https://www.bundestag.de/dokumente/textarchiv/2025/kw19-de-kanzlerwahl-bundesregierung-vereidigung-1063998
-    (21, "2025-05-06", None, ("CDU/CSU", "SPD")),
+    (20, "2024-11-07", None, ("BÜNDNIS 90/DIE GRÜNEN", "SPD"),
+     "https://www.bundestag.de/dokumente/textarchiv/2025/kw13-geschaeftsfuehrende-bundesregierung-1056536"),
+    (21, "2025-05-06", None, ("CDU/CSU", "SPD"),
+     "https://www.bundestag.de/dokumente/textarchiv/2025/kw19-de-kanzlerwahl-bundesregierung-vereidigung-1063998"),
 )
 # The day somebody last checked that the open row still holds.
 REGIERUNGSFRAKTIONEN_STAND = "23.12.2026"
-_REGIERUNG_VALUES_SQL = ",\n".join(
-    f"    ({wahlperiode}, '{von}', {repr(bis) if bis else 'NULL'}, '{fraktion}')"
-    for wahlperiode, von, bis, fraktionen in REGIERUNGSFRAKTIONEN for fraktion in fraktionen
-)
+
+
+def _share_de(part: int, whole: int) -> str:
+    return f"{100 * part / whole:.1f}".replace(".", ",") + " %" if whole else "–"
+
+
+def _percent_en(share: str) -> str:
+    return share.replace(",", ".").replace(" %", "%")
+
 
 _FRAKTION_MEANING = "Fraktion oder Gruppe laut Stimmensummen (vote_fractions.party_id)"
+# How many of the decisions DIP lists were taken by roll-call: a measurement of
+# one day, from before the store held `position_decisions`. docs/data-methods.md,
+# "Abstimmungsmuster", says what is counted and gives the same figures.
+ROLL_CALL_SHARE = {"day": "28.12.2026", "roll_calls": 733, "decisions": 9315}
 _SELECTION_CAVEAT = (
-    "Gezählt sind nur namentliche Abstimmungen, eine Auswahl, die nicht für alle Abstimmungen im Bundestag steht; wie "
-    "Fraktionen und Gruppen sonst abstimmten, etwa per Handzeichen, speichert der Datensatz nicht."
+    "Gezählt sind nur namentliche Abstimmungen, eine Auswahl, die nicht für alle Abstimmungen im Bundestag steht: Von den "
+    f"{start_guide.number(ROLL_CALL_SHARE['decisions'], 'de')} Beschlüssen zu Anträgen, Gesetzen und Entschließungsanträgen, "
+    f"die DIP für die Sitzungen im Bestand vom {ROLL_CALL_SHARE['day']} nennt, fielen "
+    f"{start_guide.number(ROLL_CALL_SHARE['roll_calls'], 'de')} namentlich "
+    f"({_share_de(ROLL_CALL_SHARE['roll_calls'], ROLL_CALL_SHARE['decisions'])}). Wie Fraktionen und Gruppen sonst abstimmten, etwa "
+    "per Handzeichen, speichert der Datensatz nicht."
 )
 
 # The recipes executed at build time against the distribution copy and
@@ -4620,6 +4733,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "Eintritt in die Bundesregierung, nennt die Zeile alles, das mit den meisten Reden zuerst, und zählt alle Reden "
             "zusammen."
         ),
+        "cut_caveat": True,
         "method": (
             "Gezählt wird je konsolidierter Person (mp_canonical) und Wahlperiode der Sitzung; Reden, deren "
             "Redneraufzeichnung keiner Person zugeordnet ist, fehlen. Je Person und Wahlperiode steht eine Zeile, auch "
@@ -4658,14 +4772,14 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "         " + _SPEECH_GROUP_SQL + " AS fraktion,\n"
             "         COUNT(*) AS reden, SUM(s.char_count) AS zeichen,\n"
             "         ROUND(100.0 * SUM(s.char_count) / SUM(SUM(s.char_count)) OVER (PARTITION BY "
-            + _wahlperiode_sql("p") + "), 1) AS anteil_prozent\n"
+            + _wahlperiode_sql("p") + "), 1) AS textanteil_prozent\n"
             "  FROM speeches s\n"
             "  JOIN protocols p ON p.id = s.protocol_id\n"
             "  JOIN mps m ON m.id = s.mp_id\n"
             "  LEFT JOIN parties pa ON pa.id = m.party_id\n"
             "  GROUP BY 1, 2\n"
             ")\n"
-            "SELECT r.wahlperiode, r.fraktion, r.reden, r.anteil_prozent,\n"
+            "SELECT r.wahlperiode, r.fraktion, r.reden, r.textanteil_prozent,\n"
             "       CASE WHEN r.fraktion NOT IN ('Bundesregierung', 'Bundesrat', 'weitere Sprechrolle')\n"
             "            THEN ROUND(ss.sitzanteil, 1) END AS sitzanteil_prozent\n"
             "FROM speech_share r\n"
@@ -4677,7 +4791,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             {"name": "wahlperiode", "meaning": _WP_SPEECH_MEANING, "align": "num"},
             {"name": "fraktion", "meaning": _SPEECH_GROUP_MEANING, "align": "text"},
             {"name": "reden", "meaning": "Anzahl erfasster Reden dieser Gruppe in dieser Wahlperiode mit Redneraufzeichnung.", "align": "num"},
-            {"name": "anteil_prozent", "meaning": "Textanteil: Anteil der Gruppe an den Zeichen der Reden mit Redneraufzeichnung derselben Wahlperiode, Prozent mit einer Nachkommastelle; Zeichen sind keine Redezeit.", "align": "num"},
+            {"name": "textanteil_prozent", "meaning": "Textanteil: Anteil der Gruppe an den Zeichen der Reden mit Redneraufzeichnung derselben Wahlperiode, Prozent mit einer Nachkommastelle; Zeichen sind keine Redezeit.", "align": "num"},
             {"name": "sitzanteil_prozent", "meaning": (
                 "Mittlerer Sitzanteil des Zusammenschlusses (oder der Fraktionslosen) über die Sitzungstage der "
                 "Wahlperiode im Store: Summe seiner Sitze an diesen Tagen (party_seats) geteilt durch die Summe aller "
@@ -4687,6 +4801,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             ), "align": "num"},
         ),
         "seat_caveat": True,
+        "cut_caveat": True,
         "depends_on": None,
         "caveat": (
             "Anteile je Wahlperiode, die jüngste zuerst: Fraktionen gleichen Namens aus verschiedenen Wahlperioden "
@@ -4812,6 +4927,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "berät, werden die Reden zu allen Einzelplänen zugerechnet, die mit ihm verknüpft sind. Haushaltsgesetze "
             "und Finanzpläne stehen deshalb weit oben."
         ),
+        "cut_caveat": True,
         "method": (
             "Nur Verknüpfungen über proceeding_positions, agenda_item_positions und agenda_items zählen; ein Vorgang mit Sitzungen in zwei "
             "Wahlperioden erscheint mit einer Zeile je Wahlperiode. Die erste Sitzung ist die mit der kleinsten "
@@ -4833,7 +4949,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "JOIN protocols p ON p.id = " + _VOTE_PROTOCOL_SQL + "\n"
             "JOIN documents d ON d.id = vd.document_id\n"
             "JOIN json_each(d.origin_json) u\n"
-            "WHERE d.document_type LIKE 'Beschlussempfehlung%'\n"
+            "WHERE d.document_type GLOB 'Beschlussempfehlung*'\n"
             "  AND d.herausgeber = 'BT'\n"
             "GROUP BY wahlperiode, u.value\n"
             "ORDER BY wahlperiode DESC, abstimmungen DESC, beschlussempfehlung_urheber\n"
@@ -4852,7 +4968,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "Je Wahlperiode gezählt, die jüngste zuerst."
         ),
         "method": (
-            "Nur Bundestagsdrucksachen (herausgeber BT), deren Dokumenttyp mit „Beschlussempfehlung“ beginnt. "
+            "Nur Bundestagsdrucksachen (herausgeber BT), deren Dokumenttyp mit „Beschlussempfehlung“ beginnt; der Urheber steht, wie DIP ihn schreibt. "
             "Reihenfolge: Wahlperiode absteigend, dann Abstimmungen absteigend, dann Urheber. " + _WP_LIMIT_METHOD
         ),
     },
@@ -5132,10 +5248,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "title": "Bei welchen Fraktionen und Gruppen entsprach das Mehrheitsvotum dem Ergebnis?",
         "excerpt": 5,
         "sql": (
-            "WITH regierung(wahlperiode, von, bis, fraktion) AS (\n"
-            "  VALUES\n" + _REGIERUNG_VALUES_SQL + "\n"
-            "),\n"
-            "abstimmung AS (\n"
+            "WITH abstimmung AS (\n"
             "  SELECT v.id, v.date, " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
             "         CASE WHEN v.result_raw IS NULL OR v.abweichler_count IS NULL THEN NULL\n"
             "              WHEN (v.result_raw = 'accepted') <> (v.inverted IS 1 AND v.result_scope IS 'application') THEN 'yes'\n"
@@ -5144,13 +5257,13 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "  JOIN protocols p ON p.id = " + _VOTE_PROTOCOL_SQL + "\n"
             "),\n"
             "stimme AS (\n"
-            "  SELECT a.id, a.wahlperiode, a.date, a.ergebnis, pa.name AS fraktion, r.von,\n"
+            "  SELECT a.id, a.wahlperiode, a.date, a.ergebnis, pa.name AS fraktion, r.valid_from AS von,\n"
             "         f.leading_vote IS NOT NULL AND f.leading_vote = a.ergebnis AS wie_ergebnis\n"
             "  FROM abstimmung a\n"
             "  JOIN vote_fractions f ON f.vote_id = a.id\n"
             "  JOIN parties pa ON pa.id = f.party_id\n"
-            "  LEFT JOIN regierung r ON r.wahlperiode = a.wahlperiode AND r.fraktion = pa.name\n"
-            "                       AND a.date >= r.von AND (r.bis IS NULL OR a.date < r.bis)\n"
+            "  LEFT JOIN regierungsfraktionen r ON r.wahlperiode = a.wahlperiode AND r.zusammenschluss = pa.name\n"
+            "                       AND a.date >= r.valid_from AND (r.valid_until IS NULL OR a.date < r.valid_until)\n"
             "  WHERE pa.name NOT IN " + _NO_ZUSAMMENSCHLUSS_SQL + "\n"
             "),\n"
             "muster AS (\n"
@@ -5183,7 +5296,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "columns": (
             {"name": "wahlperiode", "meaning": _WP_VOTE_MEANING, "align": "num"},
             {"name": "regierung_seit", "meaning": "Beginn des Abschnitts: Tag, seit dem die genannten Regierungsfraktionen gelten, JJJJ-MM-TT; leer für Abstimmungen, bevor in dieser Wahlperiode eine Bundesregierung ernannt war.", "align": "text", "hidden": True},
-            {"name": "regierungsfraktionen", "meaning": "Fraktionen, deren Parteien am Tag der Abstimmung Ministerien der in dieser Wahlperiode gebildeten Bundesregierung führten, nach der im SQL eingetragenen Liste; leer, solange nur eine Regierung aus der vorigen Wahlperiode im Amt war.", "align": "text"},
+            {"name": "regierungsfraktionen", "meaning": "Fraktionen, deren Parteien am Tag der Abstimmung Ministerien der in dieser Wahlperiode gebildeten Bundesregierung führten, nach der Tabelle regierungsfraktionen; leer, solange nur eine Regierung aus der vorigen Wahlperiode im Amt war.", "align": "text"},
             {"name": "fraktionen_wie_ergebnis", "meaning": "Fraktionen und Gruppen, deren Mehrheitsvotum dem Ergebnis der Abstimmung entsprach: Ja, wo der abgestimmte Gegenstand angenommen, Nein, wo er abgelehnt wurde. Wer nicht genannt ist, hatte ein anderes Mehrheitsvotum, auch Enthaltung, oder keines.", "align": "text"},
             {"name": "regierungsfraktionen_wie_ergebnis", "meaning": "alle, einige oder keine der Regierungsfraktionen stehen in fraktionen_wie_ergebnis; leer ohne Regierungsfraktionen.", "align": "text", "hidden": True},
             {"name": "abstimmungen", "meaning": "Anzahl der namentlichen Abstimmungen des Abschnitts mit genau diesen Fraktionen und Gruppen auf der Seite des Ergebnisses.", "align": "num"},
@@ -5198,15 +5311,15 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "caveat": (
             "Das Muster zeigt, wessen Mehrheitsvotum dem Ergebnis entsprach, nicht, wer es herbeigeführt oder abgesprochen hat: "
             "Auch wer einen Antrag aus anderen Gründen ablehnt, steht bei einer Ablehnung auf der Seite des Ergebnisses. "
-            "Welche Fraktionen regierten, steht in keiner Tabelle: Die Liste im SQL ist von Hand gepflegt (Stand "
-            + REGIERUNGSFRAKTIONEN_STAND + ", Quellen in DATA.md). "
+            "Welche Fraktionen regierten, sagt die Tabelle regierungsfraktionen, eine von Hand gepflegte Liste mit Quellen "
+            "(Stand " + REGIERUNGSFRAKTIONEN_STAND + "). "
             + _SELECTION_CAVEAT
         ),
         "method": (
-            "Ein Abschnitt ist die Zeit mit denselben Regierungsfraktionen innerhalb einer Wahlperiode. Sie stehen als Liste im "
-            "SQL, von dem Tag, an dem die Ministerinnen und Minister ernannt oder die einer Fraktion entlassen wurden, bis zum Tag vor "
-            "der nächsten Änderung oder bis zum Ende der Wahlperiode; die Zeiträume mit ihren Quellen nennt der Abschnitt "
-            "„Abstimmungsmuster“. Für Abstimmungen vor der ersten Ernennung in einer Wahlperiode gibt es keine "
+            "Ein Abschnitt ist die Zeit mit denselben Regierungsfraktionen innerhalb einer Wahlperiode. Sie stehen mit ihren "
+            "Quellen in regierungsfraktionen, von dem Tag, an dem die Ministerinnen und Minister ernannt oder die einer Fraktion entlassen wurden, bis zum Tag vor "
+            "der nächsten Änderung oder bis zum Ende der Wahlperiode. "
+            "Für Abstimmungen vor der ersten Ernennung in einer Wahlperiode gibt es keine "
             "Regierungsfraktionen: Im Amt war noch die Regierung aus der vorigen Wahlperiode. "
             "Das Ergebnis ist das des abgestimmten Gegenstands (votes.result_raw): Ja zu einer Beschlussempfehlung, die einen Antrag "
             "ablehnt, steht auf der Seite des Ergebnisses, wenn die Empfehlung angenommen wurde. Nennt die Quelle stattdessen das "
@@ -5220,6 +5333,48 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "Abschnitt absteigend, dann Abstimmungen absteigend, dann die Namen."
         ),
     },
+    {
+        "id": "r11-ausgang",
+        "title": "Was wurde aus den Anträgen und Gesetzen, je Urheber?",
+        "excerpt": 10,
+        "sql": (
+            "WITH vorgang AS (\n"
+            "  SELECT COALESCE(pr.wahlperiode, (SELECT CAST(MIN(substr(p.document_number, 1, 2)) AS INTEGER) FROM proceeding_positions pos\n"
+            "                                   JOIN protocols p ON p.id = pos.protocol_id WHERE pos.proceeding_id = pr.id)) AS wahlperiode,\n"
+            "         pr.proceeding_type AS typ, pr.status,\n"
+            "         (SELECT group_concat(name, ', ') FROM (SELECT value AS name FROM json_each(pr.initiators_json) ORDER BY value)) AS urheber\n"
+            "  FROM proceedings pr\n"
+            "  WHERE pr.proceeding_type IN ('Antrag', 'Entschließungsantrag BT', 'Gesetzgebung')\n"
+            ")\n"
+            "SELECT wahlperiode, typ, urheber, status AS stand, COUNT(*) AS vorgaenge,\n"
+            "       ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER je, 1) AS anteil_prozent,\n"
+            "       SUM(COUNT(*)) OVER je AS vorgaenge_urheber\n"
+            "FROM vorgang\n"
+            "GROUP BY wahlperiode, typ, urheber, status\n"
+            "WINDOW je AS (PARTITION BY wahlperiode, typ, urheber)\n"
+            "ORDER BY wahlperiode DESC, typ, vorgaenge_urheber DESC, urheber, vorgaenge DESC, stand;"
+        ),
+        "columns": (
+            {"name": "wahlperiode", "meaning": "Wahlperiode des Vorgangs laut DIP (proceedings.wahlperiode); ist der Vorgang nicht abgefragt, die der ersten Sitzung, in der er vorkam.", "align": "num"},
+            {"name": "typ", "meaning": "Vorgangstyp gemäß DIP: Antrag, Entschließungsantrag BT oder Gesetzgebung.", "align": "text"},
+            {"name": "urheber", "meaning": "Alle Urheber des Vorgangs laut DIP (proceedings.initiators_json), nach Name geordnet, durch Komma und Leerzeichen getrennt; ein gemeinsamer Vorgang steht unter allen zusammen, nicht unter jedem einzeln. Leer, wenn DIP keinen nennt oder der Vorgang nicht abgefragt ist.", "align": "text"},
+            {"name": "stand", "meaning": "Beratungsstand laut DIP im Wortlaut (proceedings.status). Leer heißt unbekannt, nicht abgelehnt.", "align": "text"},
+            {"name": "vorgaenge", "meaning": "Anzahl der Vorgänge dieser Wahlperiode, dieses Typs und dieser Urheber mit diesem Stand.", "align": "num"},
+            {"name": "anteil_prozent", "meaning": "Anteil an vorgaenge_urheber, Prozent mit einer Nachkommastelle.", "align": "num"},
+            {"name": "vorgaenge_urheber", "meaning": "Nenner: Anzahl der Vorgänge dieser Wahlperiode, dieses Typs und dieser Urheber, auch derer mit unbekanntem Stand.", "align": "num", "hidden": True},
+        ),
+        "depends_on": None,
+        "caveat": (
+            "Gezählt werden nur Vorgänge, die in einer erfassten Sitzung im Plenum vorkamen: Ein Antrag, zu dem DIP dort nichts verzeichnet, "
+            "fehlt, und wie viele das sind, sagt dieser Datensatz nicht. In der laufenden Wahlperiode ist vieles noch offen. "
+            "Wer einem Antrag zustimmte, steht nur bei namentlichen Abstimmungen fest (vote_proceedings, vote_fractions)."
+        ),
+        "method": (
+            "Der Stand ist DIPs eigenes Wort und wird nicht zusammengefasst: Angenommen und Verkündet, Abgelehnt, Erledigt durch Ablauf der "
+            "Wahlperiode und die Zwischenstände haben je eine Zeile. Er gilt am Tag proceedings.status_as_of. Reihenfolge: Wahlperiode "
+            "absteigend, dann Typ, dann Vorgänge der Urheber absteigend, dann Urheber, dann Vorgänge absteigend, dann Stand."
+        ),
+    },
 )
 RECIPES_BY_ID = {recipe["id"]: recipe for recipe in RECIPES}
 
@@ -5229,13 +5384,18 @@ def stammdaten_stand_day(source: Mapping[str, Any]) -> str:
     return f"{datetime.fromisoformat(source['stand']).astimezone(timezone.utc):%d.%m.%Y}"
 
 
-def recipe_caveat(recipe: Mapping[str, Any], source: Mapping[str, Any] | None) -> str | None:
+def recipe_caveat(recipe: Mapping[str, Any], source: Mapping[str, Any] | None,
+                  cut: Mapping[str, Any] | None = None) -> str | None:
     """The caveat a recipe is published with. A recipe with seat figures adds
     the MdB-Stammdaten's Stand and that later sittings carry the composition at
-    the Stand forward (C1 D6 (a)), or that it has no seats without the file.
-    The export writes it to the manifest and DATA.md, and the Daten page builds
-    it here from the manifest's ``stammdaten``, so the two never disagree."""
+    the Stand forward (C1 D6 (a)), or that it has no seats without the file. One
+    that counts Reden adds how many the cut Protokoll files leave out. The
+    export writes it to the manifest and DATA.md, and the Daten page builds it
+    here from the manifest's ``stammdaten`` and ``coverage.cut_protocols``, so
+    the two never disagree."""
     caveat = recipe.get("caveat")
+    if recipe.get("cut_caveat"):
+        caveat = " ".join(part for part in (caveat, _cut_size_sentence(cut)) if part) or None
     if not recipe.get("seat_caveat"):
         return caveat
     if source:
@@ -5282,6 +5442,7 @@ def _recipes_hash(recipes: tuple[dict[str, Any], ...]) -> str:
             "sql": recipe["sql"],
             "caveat": recipe.get("caveat"),
             "seat_caveat": bool(recipe.get("seat_caveat")),
+            "cut_caveat": bool(recipe.get("cut_caveat")),
             "method": recipe.get("method"),
             "depends_on": recipe.get("depends_on"),
             "columns": [{"name": column["name"], "meaning": column["meaning"]} for column in recipe["columns"]],
@@ -5354,9 +5515,9 @@ def _read_previous_manifest(exports_dir: Path) -> dict[str, Any] | None:
     return manifest if isinstance(manifest, dict) else None
 
 
-# The small text files (DATA.md, LICENSE-DATA.md, recipe CSVs) are also hashed:
+# The small text files (DATA.md, the start guides, LICENSE-DATA.md, recipe CSVs) are also hashed:
 # DATA.md tells readers to check every file's SHA-256, and these cost nothing to verify.
-_REUSE_HASHED_KINDS = ("codebook", "license", "recipe_csv")
+_REUSE_HASHED_KINDS = ("codebook", "guide", "license", "recipe_csv")
 
 
 # F1.1: a manifest is only reusable when it parses, matches the current
@@ -5566,6 +5727,8 @@ class CodebookInputs:
     license: str
     vote_links: str
     citation: str
+    guide_de: str
+    guide_en: str
     sha256: dict[str, str]  # path below REPO_ROOT -> SHA-256 of the bytes read
 
 
@@ -5600,23 +5763,31 @@ def _authored_text(value: Any, where: str) -> str:
     return value
 
 
-# Parse the authored dictionary and check it against the snapshot's actual
-# tables: every table and column described, nothing described that the export
-# can never contain, no placeholder or copied meaning. Returns it with each column's
-# licence-layer key replaced by that layer's text from the "licenses" map.
-def _load_data_dictionary(text: str, tables: list[dict[str, Any]]) -> dict[str, Any]:
+def _parse_data_dictionary(text: str) -> dict[str, Any]:
+    """The dictionary's JSON with its two maps, and a licence text and allowed
+    source tags for every layer: what can be checked without the tables."""
     try:
         payload = json.loads(text)
     except ValueError as exc:
         raise RuntimeError(f"export: data dictionary is not valid JSON: {exc}") from exc
     if not isinstance(payload, dict) or not isinstance(payload.get("licenses"), dict) or not isinstance(payload.get("tables"), dict):
         raise RuntimeError('export: data dictionary needs "licenses" and "tables" objects')
-    licenses, dictionary = payload["licenses"], payload["tables"]
+    licenses = payload["licenses"]
     for layer, notice in licenses.items():
         _authored_text(notice, f"licenses.{layer}")
     unmapped = sorted(licenses.keys() - LICENSE_LAYER_SOURCES.keys())
     if unmapped:
         raise RuntimeError(f"export: data dictionary licence layers without allowed source tags: {', '.join(unmapped)}")
+    return payload
+
+
+# Parse the authored dictionary and check it against the snapshot's actual
+# tables: every table and column described, nothing described that the export
+# can never contain, no placeholder or copied meaning. Returns it with each column's
+# licence-layer key replaced by that layer's text from the "licenses" map.
+def _load_data_dictionary(text: str, tables: list[dict[str, Any]]) -> dict[str, Any]:
+    payload = _parse_data_dictionary(text)
+    licenses, dictionary = payload["licenses"], payload["tables"]
     stale = sorted(dictionary.keys() - {table["name"] for table in tables})
     if stale:
         raise RuntimeError(f"export: data dictionary describes tables no export has: {', '.join(stale)}")
@@ -5725,6 +5896,21 @@ def _write_sitting_coverage(conn: sqlite3.Connection, sittings: list[dict[str, A
         "INSERT INTO sitting_coverage(document_number, protocol_id, date, words_stored, words_withheld, excluded) VALUES (?, ?, ?, ?, ?, ?)",
         [(row["document_number"], row["protocol_id"], row["date"], row["words_stored"], row["words_withheld"], 0) for row in sittings]
         + [(row["document_number"], None, row["date"], None, None, 1) for row in excluded],
+    )
+
+
+def _write_regierungsfraktionen(conn: sqlite3.Connection) -> None:
+    """Create ``regierungsfraktionen`` on the distribution copy from
+    ``REGIERUNGSFRAKTIONEN``, one row per Fraktion and period. It holds the name
+    (``parties.name``) and no key into ``parties``: the list is the same for every
+    store, and a store may hold no row for one of its Fraktionen."""
+    conn.execute(
+        "CREATE TABLE regierungsfraktionen (wahlperiode INTEGER NOT NULL, zusammenschluss TEXT NOT NULL, valid_from TEXT NOT NULL, "
+        "valid_until TEXT, source_url TEXT NOT NULL, PRIMARY KEY (wahlperiode, zusammenschluss, valid_from))"
+    )
+    conn.executemany(
+        "INSERT INTO regierungsfraktionen(wahlperiode, zusammenschluss, valid_from, valid_until, source_url) VALUES (?, ?, ?, ?, ?)",
+        [(wahlperiode, fraktion, von, bis, url) for wahlperiode, von, bis, fraktionen, url in REGIERUNGSFRAKTIONEN for fraktion in fraktionen],
     )
 
 
@@ -5930,6 +6116,68 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
                              for turn in (_nested_reden(conn) if has_table else [])]}
 
 
+def _cut_size_sentence(cut: Mapping[str, Any] | None) -> str | None:
+    """How many Reden a count leaves out because Protokoll files are cut, per
+    Wahlperiode, from ``coverage.cut_protocols``; None when no file is cut. The
+    share needs an exact count, so a floor names the number alone."""
+    known, open_ = [], []
+    for row in (cut or {}).get("by_wahlperiode") or []:
+        where = f"in der {row['wp']}."
+        if row["unindexed"] == row["sittings"]:
+            open_.append(where)
+        elif row["unindexed"] or row["unplaced_reden"]:
+            known.append(f"mindestens {start_guide.number(row['reden'], 'de')} {where}")
+        else:
+            groups = [group for group in cut["by_zusammenschluss"] if group["wp"] == row["wp"]]
+            total = sum(group["reden_stored"] + group["reden_missing"] for group in groups)
+            known.append(f"{start_guide.number(row['reden'], 'de')} von {start_guide.number(total, 'de')} "
+                         f"({_share_de(row['reden'], total)}) {where}")
+    if not known and not open_:
+        return None
+    def listed(items: list[str]) -> str:
+        return " und ".join(part for part in (", ".join(items[:-1]), items[-1]) if part) + " Wahlperiode"
+
+    parts = [f"laut DIP {listed(known)}"] if known else []
+    parts += [f"wie viele {listed(open_)}, hat DIP noch nicht erfasst"] if open_ else []
+    return (f"Es fehlen Reden, weil Protokolldateien vor dem Ende ihrer Sitzung enden: {'; '.join(parts)}. Wie viele es je "
+            "Fraktion oder Gruppe sind, steht für jede Wahlperiode, deren Zahl feststeht, in DATA.md unter „Abgebrochene "
+            "Protokolldateien“.")
+
+
+def _cut_by_zusammenschluss(conn: sqlite3.Connection, by_wahlperiode: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The stored Reden and those DIP lists after a cut, per Wahlperiode and
+    Zusammenschluss, for every Wahlperiode with a cut file. DIP prints "MdB"
+    beside a speaker without an office: that Rede counts for the Zusammenschluss
+    the person belonged to on the day (``mdb_zugehoerigkeiten``), or, where the
+    person has no row there, for the Fraktion DIP prints. Every other Rede was
+    given in an office and counts for none, as in ``speech_overview``.
+    ``reden_missing`` is None where DIP has indexed no cut sitting of the
+    Wahlperiode, and ``missing_percent`` where its count is a floor or unknown."""
+    wahlperioden = [cell["wp"] for cell in by_wahlperiode]
+    unknown = {cell["wp"] for cell in by_wahlperiode if cell["unindexed"] == cell["sittings"]}
+    inexact = {cell["wp"] for cell in by_wahlperiode if cell["unindexed"] or cell["unplaced_reden"]}
+    stored = Counter({(str(wp), group): int(count) for wp, group, count in conn.execute(
+        "SELECT wahlperiode, zusammenschluss, COUNT(*) FROM speech_overview GROUP BY 1, 2")})
+    missing: Counter[tuple[str, str | None]] = Counter()
+    for number, day, speaker, belonged in conn.execute(
+        "SELECT p.document_number, p.date, u.speaker, "
+        "(SELECT pa.name FROM mps m JOIN person_overview o ON o.person_id = m.person_id "
+        " JOIN mdb_zugehoerigkeiten z ON z.mdb_id = o.mdb_id AND z.wahlperiode = " + _wahlperiode_sql("p") +
+        "  AND z.valid_from <= p.date AND (z.valid_until IS NULL OR p.date < z.valid_until) "
+        " JOIN parties pa ON pa.id = z.party_id WHERE m.id = u.mp_id) "
+        "FROM unprinted_contributions u JOIN protocols p ON p.id = u.protocol_id WHERE u.kind = 'rede'"
+    ):
+        _name, is_mdb, printed = speaker.partition(", MdB, ")
+        group = (belonged or derive.speech_zusammenschluss({"fraktion": printed}, {"dokumentnummer": number, "datum": day})) if is_mdb else None
+        missing[protocol_wahlperiode(number), group] += 1
+    keys = [key for key in {**stored, **missing} if key[0] in wahlperioden]
+    keys.sort(key=lambda key: (wahlperioden.index(key[0]), key[1] is None, -stored[key] - missing[key], key[1] or ""))
+    return [{"wp": wp, "zusammenschluss": group, "reden_stored": stored[wp, group],
+             "reden_missing": None if wp in unknown else missing[wp, group],
+             "missing_percent": None if wp in inexact else round(100 * missing[wp, group] / (stored[wp, group] + missing[wp, group]), 1)}
+            for wp, group in keys]
+
+
 def _cut_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
     """The cut Protokoll files (E16) and what DIP lists after each cut, per
     Wahlperiode and per sitting, read from the store: the manifest, DATA.md and
@@ -5964,11 +6212,29 @@ def _cut_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
         cell["zu_protokoll"] += row["zu_protokoll"]
         cell["unplaced_reden"] += row["unplaced_reden"]
     by_wahlperiode = [cell for _wp, cell in sorted(by_wp.items(), key=lambda item: (not item[0].isdigit(), int(item[0]) if item[0].isdigit() else 0))]
-    return {"by_wahlperiode": by_wahlperiode, "by_sitting": by_sitting}
+    return {"by_wahlperiode": by_wahlperiode, "by_sitting": by_sitting,
+            "by_zusammenschluss": _cut_by_zusammenschluss(conn, by_wahlperiode)}
 
 
 # Each column's DATA.md licence layer must fit the source tag datenstand.json
 # ships for it, so the two files never give one column different terms.
+def coded_columns(dictionary: dict[str, Any], tables: list[dict[str, Any]]) -> set[tuple[str, str]]:
+    """The (table, column) pairs that hold codes: the dictionary's ``unit`` calls
+    the values codes, or the table's schema holds the column to a list of texts
+    (``CHECK (action IN ('drop', 'flag'))``). The manifest lists the codes each
+    holds, so a release can name a code the one before did not have
+    (``release_changes.code_changes``)."""
+    named = {(table, column) for table, entry in dictionary.items() for column, definition in entry["columns"].items()
+             if "code" in definition["unit"].lower()}
+    return named | {(table["name"], column) for table in tables for column in re.findall(r"\(\s*(\w+) IN \(\s*'", table["sql"] or "")}
+
+
+def _held_codes(conn: sqlite3.Connection, table: str, column: str) -> list[str]:
+    """The codes a coded column holds, in order; NULL and '' are no code."""
+    return sorted(str(code) for (code,) in conn.execute(
+        f"SELECT DISTINCT {sqlite_identifier(column)} FROM {sqlite_identifier(table)}") if code not in (None, ""))
+
+
 def _check_license_layers(manifest_tables: list[dict[str, Any]], dictionary: dict[str, Any]) -> None:
     for table in manifest_tables:
         for column in table["columns"]:
@@ -5990,8 +6256,9 @@ def _md_cell(value: Any) -> str:
 def _demote_headings(text: str) -> str:
     lines, fence = [], None
     for line in text.rstrip().split("\n"):
-        marker = re.match(r"^(`{3,}|~{3,})", line)
-        if marker and (fence is None or marker.group(1)[0] == fence[0] and len(marker.group(1)) >= len(fence)):
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)", line)
+        # A closing marker is bare; an opening one may name a language.
+        if marker and (fence is None or marker[1][0] == fence[0] and len(marker[1]) >= len(fence) and not marker[2].strip()):
             fence = None if fence else marker.group(1)
         elif fence is None:
             line = re.sub(r"^(#{1,5}) ", r"#\1 ", line)
@@ -6043,18 +6310,13 @@ def _latest_sitting(manifest: dict[str, Any]) -> str:
 def _license_line_text(text: str) -> str:
     line = " ".join(text.split())
     if not line:
-        return "keiner; es gelten die geschichteten Quellenbedingungen unten."
+        return "keiner; es gelten die geschichteten Quellenbedingungen unter „Quellen, Bedingungen und Transformationen“."
     return line if line.endswith(".") else line + "."
 
 
-def _codebook_header(manifest: dict[str, Any]) -> list[str]:
+def _codebook_files(manifest: dict[str, Any]) -> list[str]:
+    """The last section: file format, every file with its hash, the inputs and the build."""
     lines = [
-        "# DATA — Datenwörterbuch dieses Exports", "",
-        f"Export: {_export_label(manifest)}; letzte gespeicherte Sitzung: {_latest_sitting(manifest)}. Erzeugungszeitpunkt: `generated_at` in `datenstand.json`.",
-        f"Build-Revision und Quellenrevision der beigefügten Methoden: `{_export_revision(manifest)}` ({REVISION_SUFFIX_NOTE}).",
-        f"Exportformat: {manifest['export_format']}; Store-Schema: {manifest['store_schema']}; Schlüsselversion: {manifest['key_version']}.",
-        f"Generation: `{manifest['generation']}`; Eingabehash: `{manifest['inputs_hash']}`; Quell-SHA-256: `{manifest['source_sha256']}`.", "",
-        f"Schema-SHA-256: `{manifest['schema_hash']}`. Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): {_license_line_text(manifest['license'])}", "",
         "## Dateien und Verwendung", "",
         f"Alle folgenden Dateien gehören zu dieser Generation. `datenstand.json` liegt {'eine Ebene darüber' if manifest['tag'] == 'local' else 'im Release neben ihnen'} und enthält auch den SHA-256 von `DATA.md`. Das Codebook enthält keinen eigenen Hash.",
         "SQLite ist maßgeblich: CSV bildet NULL und die leere Zeichenfolge beide als leeres Feld ab. UTF-8, Kopfzeile, Komma als Trennzeichen, minimale Anführungszeichen, LF als Zeilenende. Text einschließlich Zeilenumbrüchen und führender Formelzeichen bleibt unverändert; Tabellenkalkulationen als Text importieren: beim bloßen Öffnen per Doppelklick wertet eine Tabellenkalkulation Zellen, die mit `=`, `+`, `-` oder `@` beginnen, als Formel aus (etwa DIP-Titel, die mit „- “ beginnen), und die Dateien entschärfen solchen Quelltext nicht. Ein Zeichen, das sich nicht als UTF-8 kodieren lässt (ein einzelnes Surrogat aus der Quelle), steht in der CSV als „?“; die Datei verzeichnet dann im Manifest `replacements` > 0.", "",
@@ -6062,10 +6324,17 @@ def _codebook_header(manifest: dict[str, Any]) -> list[str]:
     ]
     for file in manifest["files"]:
         lines.append(f"| [{file['name']}]({file['name']}) | {file['kind']} | {file.get('rows', '—')} | {file['bytes']} | `{file['sha256']}` |")
-    lines += ["", "## Eingaben", "", "Die mit diesem Build gelesenen Dateien sind durch ihre Bytes identifiziert:", ""]
+    lines += ["", "### Eingaben", "", "Die mit diesem Build gelesenen Dateien sind durch ihre Bytes identifiziert:", ""]
     for path, digest in manifest["codebook_inputs"].items():
         lines.append(f"- `{path}`: `{digest}`")
-    return lines
+    return lines + [
+        "", "### Build dieses Exports", "",
+        "Erzeugungszeitpunkt: `generated_at` in `datenstand.json`.",
+        f"Build-Revision und Quellenrevision der beigefügten Methoden: `{_export_revision(manifest)}` ({REVISION_SUFFIX_NOTE}).",
+        f"Exportformat: {manifest['export_format']}; Store-Schema: {manifest['store_schema']}; Schlüsselversion: {manifest['key_version']}.",
+        f"Generation: `{manifest['generation']}`; Eingabehash: `{manifest['inputs_hash']}`; Quell-SHA-256: `{manifest['source_sha256']}`; Schema-SHA-256: `{manifest['schema_hash']}`.",
+        f"Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): {_license_line_text(manifest['license'])}",
+    ]
 
 
 def _codebook_coverage(coverage: dict[str, Any]) -> list[str]:
@@ -6075,7 +6344,7 @@ def _codebook_coverage(coverage: dict[str, Any]) -> list[str]:
         if known else "Erwartete Sitzungszahlen und Erwerbsvollständigkeit je Wahlperiode: **unbekannt**."
     )
     lines = ["", "## Gespeicherte Abdeckung je Wahlperiode", "",
-             f"Beobachtungen aus genau dieser SQLite-Datei; keine Erwerbs- oder Vollständigkeitsbescheinigung. Wahlperiode aus der Protokollnummer, nicht aus dem Datum. Nicht zuordenbare Datensätze stehen unter unbekannt. {expected} Fehlende Stimmen beweisen keine abstimmungsfreie Sitzung.", ""]
+             f"Beobachtungen aus genau dieser SQLite-Datei; keine Erwerbs- oder Vollständigkeitsbescheinigung. Wahlperiode aus der Protokollnummer, nicht aus dem Datum. Nicht zuordenbare Datensätze stehen unter unbekannt. {expected} Wie der Abruf jeder gespeicherten Sitzung endete und was ihr fehlt, sagt `protocol_acquisition`: Ohne gespeicherte Stimmen gab es laut bundestag.de nur dann keine namentliche Abstimmung, wenn dort für `votes` kein `gap` steht.", ""]
     if coverage["wahlperioden"]:
         lines += ["| WP | Sitzungen | Von | Bis | TOPs | Reden | Weitere Beiträge | Abstimmungen | Stimmen |",
                   "| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |"]
@@ -6099,6 +6368,30 @@ def _cut_count(count: int | None, *, floor: bool, open_: bool) -> str:
     some are not indexed or a cut leaves DIP Reden unplaced, else N. An open
     count is None."""
     return "offen" if open_ else f"mindestens {count}" if floor else str(count)
+
+
+def _codebook_cut_groups(cut: Mapping[str, Any]) -> list[str]:
+    """What the cut files leave out per Zusammenschluss, for the Wahlperioden
+    whose count is exact: a share needs one."""
+    exact = [row["wp"] for row in cut["by_wahlperiode"] if not row["unindexed"] and not row["unplaced_reden"]]
+    if not exact:
+        return []
+    lines = ["", "Wie viele Reden je Fraktion oder Gruppe fehlen, für jede Wahlperiode, deren Zahl feststeht. „Fehlt“ ist der "
+             "Anteil der nicht gedruckten an den gespeicherten und nicht gedruckten Reden zusammen, „Anteil“ der Anteil der "
+             "Zeile an allen Reden der Wahlperiode, erst nur mit den gespeicherten, dann mit den fehlenden. Eine fehlende Rede, "
+             "bei der DIP „MdB“ nennt, zählt für die Fraktion oder Gruppe, der die Person an dem Tag angehörte "
+             "(`mdb_zugehoerigkeiten`), sonst für die, die DIP nennt. Jede andere fehlende Rede wurde in einem Amt gehalten und "
+             "steht wie die gespeicherten Reden in einer `sprechrolle` in der Zeile „Sprechrolle oder ohne Angabe“.", "",
+             "| WP | Fraktion oder Gruppe | Reden gespeichert | nicht gedruckt | fehlt | Anteil gespeichert | Anteil mit den fehlenden |",
+             "| --- | --- | ---: | ---: | ---: | ---: | ---: |"]
+    for wp in exact:
+        rows = [row for row in cut["by_zusammenschluss"] if row["wp"] == wp]
+        stored, missing = sum(row["reden_stored"] for row in rows), sum(row["reden_missing"] for row in rows)
+        for name, have, lack in [*((row["zusammenschluss"] or "Sprechrolle oder ohne Angabe", row["reden_stored"], row["reden_missing"])
+                                   for row in rows), ("alle Reden", stored, missing)]:
+            lines.append(f"| {wp} | {_md_cell(name)} | {have} | {lack} | {_share_de(lack, have + lack)} | "
+                         f"{_share_de(have, stored)} | {_share_de(have + lack, stored + missing)} |")
+    return lines
 
 
 def _codebook_cut(coverage: dict[str, Any]) -> list[str]:
@@ -6127,6 +6420,7 @@ def _codebook_cut(coverage: dict[str, Any]) -> list[str]:
         reden = _cut_count(row["reden"], floor=bool(row["unindexed"] or row["unplaced_reden"]), open_=open_)
         written = _cut_count(row["zu_protokoll"], floor=bool(row["unindexed"]), open_=open_)
         lines.append(f"| {row['wp']} | {sittings} | {reden} | {written} |")
+    lines += _codebook_cut_groups(cut)
     lines += ["", "| Sitzung | Datum | Letzte gedruckte Rede | Reden nicht gedruckt | zu Protokoll nicht gedruckt | "
               "Endgültiger Bericht angekündigt für | Ende laut PDF |",
               "| --- | --- | --- | ---: | ---: | --- | --- |"]
@@ -6394,16 +6688,120 @@ def _methods_with_vote_link_review(methods: str, vote_links_text: str) -> str:
     return methods.replace(VOTE_LINK_REVIEW_MARKER, vote_link_review_paragraph(entries))
 
 
-def _render_codebook(manifest: dict[str, Any], dictionary: dict[str, Any], inputs: CodebookInputs) -> str:
-    lines = [
-        *_codebook_header(manifest),
+def _cut_share(coverage: Mapping[str, Any], wp: str, language: str) -> str:
+    """The share of the Reden of a Wahlperiode that cut files leave out, for a
+    guide; in words where the export holds no Rede of it or DIP's count is not
+    exact."""
+    cut = coverage["cut_protocols"]
+    if not any(row["wp"] == wp and row["speeches"] for row in coverage["wahlperioden"]):
+        return "kein Wert, weil der Datensatz keine enthält" if language == "de" else "no figure, because the dataset holds none"
+    if any(row["wp"] == wp and (row["unindexed"] or row["unplaced_reden"]) for row in cut["by_wahlperiode"]):
+        return "noch nicht bekannt" if language == "de" else "not yet known"
+    groups = [row for row in cut["by_zusammenschluss"] if row["wp"] == wp]
+    if not groups:
+        return "0 %" if language == "de" else "0%"
+    missing = sum(row["reden_missing"] for row in groups)
+    share = _share_de(missing, missing + sum(row["reden_stored"] for row in groups))
+    return f"{share}, je Fraktion verschieden hoch" if language == "de" else f"{_percent_en(share)}, different for each group"
+
+
+def _guide_values(manifest: dict[str, Any], language: str) -> dict[str, Any]:
+    """What the markers of a start guide stand for (docs/start-guide.*.md)."""
+    protocols, cut = manifest["protocols"], manifest["coverage"]["cut_protocols"]["by_wahlperiode"]
+    roll_call_share = _share_de(ROLL_CALL_SHARE["roll_calls"], ROLL_CALL_SHARE["decisions"])
+    sqlite_file = manifest["files"][0]
+    unpacked = format_size_de(sqlite_file["unpacked_bytes"])
+    # The citation holds German words only; in English the same facts read in English.
+    citation = export_citation(manifest) if language == "de" else (
+        f"{ATTRIBUTION_NAME}, {'local export' if manifest['tag'] == 'local' else 'release ' + manifest['tag']}, "
+        f"revision {manifest.get('commit') or 'unknown'}, generation {manifest['generation']}, last sitting stored {protocols['to'] or 'unknown'}")
+    return {
+        "tag": manifest["tag"], "sqlite": sqlite_file["name"], "unpacked_name": sqlite_file["name"].removesuffix(".gz"),
+        "unpacked": unpacked if language == "de" else unpacked.replace(",", "."), "citation": citation,
+        "sittings": protocols["count"], "from": protocols["from"] or "–", "to": protocols["to"] or "–",
+        "speeches": next(table["rows"] for table in manifest["tables"] if table["name"] == "speeches"),
+        "votes": manifest["votes"]["count"], "recipes": len(manifest["recipes"]),
+        "cut_sittings": sum(row["sittings"] for row in cut),
+        "cut_sittings_21": sum(row["sittings"] for row in cut if row["wp"] == "21"),
+        "cut_share_21": _cut_share(manifest["coverage"], "21", language),
+        "roll_calls": ROLL_CALL_SHARE["roll_calls"], "decisions": ROLL_CALL_SHARE["decisions"],
+        "roll_call_percent": roll_call_share if language == "de" else _percent_en(roll_call_share),
+        "roll_call_day": ROLL_CALL_SHARE["day"] if language == "de" else "-".join(reversed(ROLL_CALL_SHARE["day"].split("."))),
+        "cut_missing": _guide_cut_missing(cut, language),
+    }
+
+
+def _guide_cut_missing(cut: list[dict[str, Any]], language: str) -> str:
+    """What DIP lists after the cuts, in one sentence: a floor or unknown in the
+    cases where ``_codebook_cut`` says „mindestens“ or „offen“."""
+    unindexed = sum(row["unindexed"] for row in cut)
+    if cut and unindexed == sum(row["sittings"] for row in cut):
+        return ("DIP hat diese Sitzungen noch nicht erfasst; wie viele Reden hier fehlen, ist nicht bekannt."
+                if language == "de" else
+                "DIP has not indexed these sittings yet; how many speeches are missing here is not known.")
+
+    def count(key: str, floor: bool) -> str:
+        found = start_guide.number(sum(row[key] for row in cut), language)
+        return f"{'mindestens' if language == 'de' else 'at least'} {found}" if floor else found
+
+    reden = count("reden", bool(unindexed or any(row["unplaced_reden"] for row in cut)))
+    written = count("zu_protokoll", bool(unindexed))
+    return (f"DIP nennt dort {reden} Reden und {written} zu Protokoll gegebene Reden, die hier fehlen."
+            if language == "de" else
+            f"DIP lists {reden} speeches and {written} speeches submitted in writing there that are missing here.")
+
+
+def _render_guides(manifest: dict[str, Any], inputs: CodebookInputs, snapshot_path: Path) -> dict[str, str]:
+    """The start guides by file name, their queries run on the exported tables.
+    Raises RuntimeError when the languages hold different queries."""
+    guides = {}
+    if len({tuple(start_guide.queries(getattr(inputs, field))) for _, field, _ in GUIDE_FILES}) > 1:
+        raise RuntimeError("export: the start guides do not hold the same queries: "
+                           + ", ".join(CODEBOOK_INPUT_FILES[field] for _, field, _ in GUIDE_FILES))
+    conn = sqlite_open.open_readonly(snapshot_path)
+    try:
+        for name, field, language in GUIDE_FILES:
+            try:
+                guides[name] = start_guide.render(getattr(inputs, field), language, _guide_values(manifest, language), conn)
+            except RuntimeError as exc:
+                raise RuntimeError(f"export: {name} ({CODEBOOK_INPUT_FILES[field]}): {exc}") from exc
+    finally:
+        conn.close()
+    return guides
+
+
+def _heading_anchor(title: str) -> str:
+    """The anchor GitHub and most Markdown viewers give a heading."""
+    return re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
+
+
+def _codebook_opening(manifest: dict[str, Any], guide: str, body: str) -> str:
+    """What a reader meets first: which export this is, what DATA.md holds and
+    the German start guide. ``body`` is the rest, whose sections the list names."""
+    guide_title, _, guide_text = guide.partition("\n")
+    start = f"## {guide_title.lstrip('# ')}\n{_demote_headings(guide_text)}"
+    titles = re.findall(r"^## (.+)$", _without_fences(f"{start}\n{body}"), flags=re.MULTILINE)
+    return "\n".join([
+        "# DATA — Datenwörterbuch dieses Exports", "",
+        f"Export: {_export_label(manifest)}; letzte gespeicherte Sitzung: {_latest_sitting(manifest)}. "
+        "Dateiliste, Prüfsummen und Build stehen am Ende unter „Dateien und Verwendung“.", "",
+        *(f"- [{title}](#{_heading_anchor(title)})" for title in titles), "", start, ""])
+
+
+def _without_fences(text: str) -> str:
+    return re.sub(r"^```.*?^```$", "", text, flags=re.MULTILINE | re.DOTALL)
+
+
+def _render_codebook(manifest: dict[str, Any], dictionary: dict[str, Any], inputs: CodebookInputs, guide: str) -> str:
+    body = "\n".join([
         *_codebook_coverage(manifest["coverage"]),
-        *_codebook_tables(manifest["tables"], dictionary),
-        _demote_headings(_methods_with_vote_link_review(inputs.methods, inputs.vote_links)),
         *_codebook_recipes(manifest),
+        *_codebook_tables(manifest["tables"], dictionary),
+        _demote_headings(_methods_with_vote_link_review(inputs.methods, inputs.vote_links)), "",
         *_codebook_sources_and_citation(manifest, inputs.license, inputs.citation),
-    ]
-    return "\n".join(lines)
+        *_codebook_files(manifest),
+    ])
+    return _codebook_opening(manifest, guide, body) + body + "\n"
 
 
 # Build the distribution copy, the CSVs and datenstand.json from the build
@@ -6463,6 +6861,22 @@ def export_distribution_data(
                 f"export: release {tag} needs the MdB-Stammdaten, and this store was built without them. Fix: an online build "
                 "with --enrich mdb-stammdaten, or restore mdb-stammdaten.* to the store's private directory and run --offline --repersist"
             )
+        # A build without the DIP lists leaves the type and date of every Drucksache
+        # empty that only a protocol names; a later one fills them.
+        listed = dip_cache.listed_wahlperioden(exports_dir.parent / dip_cache.BULK_DIRNAME, complete=True)  # both in OUTPUT_DIR/data
+        stored = {int(period) for (number,) in source.execute("SELECT document_number FROM protocols")
+                  if (period := protocol_wahlperiode(number)).isdigit()}
+        unlisted = sorted((stored & set(pulse_store.untyped_documents(source))) - listed)
+        if tag != "local" and unlisted:
+            output_dir = exports_dir.parent.parent
+            site = f"--output-dir {shlex.quote(str(output_dir))}"
+            store = "" if database_path == output_dir / sqlite_open.STORE_RELATIVE else f" --database-path {shlex.quote(str(database_path))}"
+            prefetches = ", ".join(f"`python3 scripts/prefetch_dip_bulk.py {site} --wahlperiode {period} --drucksachen --overlap-only`" for period in unlisted)
+            raise RuntimeError(
+                f"export: release {tag} needs the DIP lists of WP {', '.join(map(str, unlisted))}, and this store has Drucksachen of them without "
+                f"a type. Fix: run {prefetches} until each is complete (if its counts no longer add up, delete the Wahlperiode's folder in "
+                f"{exports_dir.parent / dip_cache.BULK_DIRNAME} first), then `python3 scripts/build_site.py {site}{store} --offline --repersist`"
+            )
     finally:
         source.close()
     has_page_ids = set((mp_lookup or {}).values())
@@ -6484,6 +6898,10 @@ def export_distribution_data(
         stat = database_path.stat()
         source_sha256 = _source_sha256(database_path, stat, previous)
         codebook = _read_codebook_inputs()
+        # What is wrong with these files alone fails here, not after the long
+        # copy of the store.
+        _parse_data_dictionary(codebook.dictionary)
+        _license_notice(codebook.license)
         recipes_hash = _recipes_hash(recipes)
         inputs_hash = _inputs_hash(
             source_sha256=source_sha256,
@@ -6668,6 +7086,7 @@ def _run_export(
         excluded_coverage = site_store.coverage_exclusions(dist_conn)
         catalog_count = site_store.listed_protocols(dist_conn)
         _write_sitting_coverage(dist_conn, withheld_coverage.pop("sittings"), excluded_coverage)
+        _write_regierungsfraktionen(dist_conn)
         _write_person_overview(dist_conn)
         _write_speech_overview(dist_conn)
         _write_vote_member_overview(dist_conn)
@@ -6782,6 +7201,7 @@ def _run_export(
             )
             print(f"export: {csv_name} {row_count} rows {format_size_de(csv_path.stat().st_size)}", file=sys.stderr)
 
+        coded = coded_columns(dictionary, tables_info)
         manifest_tables = [
             {
                 "name": table["name"],
@@ -6802,6 +7222,8 @@ def _run_export(
                             None,
                         ),
                         "source": column_source(table["name"], column["name"]),
+                        **({"codes": _held_codes(snapshot_conn, table["name"], column["name"])}
+                           if (table["name"], column["name"]) in coded else {}),
                     }
                     for column in table["columns"]
                 ],
@@ -6814,6 +7236,7 @@ def _run_export(
 
         stammdaten_row = snapshot_conn.execute("SELECT stand, sha256 FROM mdb_stammdaten_stand").fetchone()
         stammdaten_source = {"stand": stammdaten_row["stand"], "sha256": stammdaten_row["sha256"]} if stammdaten_row else None
+        cut_coverage = _cut_coverage(snapshot_conn)
         recipe_rows: list[dict[str, Any]] = []
         for recipe in recipes:
             try:
@@ -6826,6 +7249,9 @@ def _run_export(
             missing = set(columns) - definitions.keys()
             if missing:
                 raise RuntimeError(f"export: recipe {recipe['id']} missing output definitions: {', '.join(sorted(missing))}")
+            unused = definitions.keys() - set(columns)
+            if unused:
+                raise RuntimeError(f"export: recipe {recipe['id']} defines columns its SQL does not select: {', '.join(sorted(unused))}")
             csv_name = f"recipe-{recipe['id']}-{tag}.csv"
             csv_path = gen_dir / csv_name
             replacements = _write_recipe_csv(csv_path, columns, rows)
@@ -6850,7 +7276,7 @@ def _run_export(
                     "sql": recipe["sql"],
                     "columns": columns,
                     "column_definitions": {name: definitions[name] for name in columns},
-                    "caveat": recipe_caveat(recipe, stammdaten_source),
+                    "caveat": recipe_caveat(recipe, stammdaten_source, cut_coverage),
                     "method": recipe.get("method"),
                     "file": csv_name,
                     "rows": rows,
@@ -6870,10 +7296,8 @@ def _run_export(
         relationships_count = sum(len(table["foreign_keys"]) for table in tables_info)
         total_rows = sum(table["row_count"] for table in tables_info)
         wahlperioden = _snapshot_coverage(snapshot_conn)
-        cut_coverage = _cut_coverage(snapshot_conn)
     finally:
         snapshot_conn.close()
-    vacuum_path.unlink()
 
     coverage_labels = {"ready": "erfasst", "partial": "teilweise erfasst", "unavailable": "nicht erfasst"}
     manifest: dict[str, Any] = {
@@ -6951,8 +7375,14 @@ def _run_export(
     license_path.write_bytes(codebook.license.encode("utf-8"))
     files.append({"name": license_path.name, "kind": "license", "bytes": license_path.stat().st_size,
                   "sha256": _hash_file(license_path)})
+    guides = _render_guides(manifest, codebook, vacuum_path)
+    vacuum_path.unlink()
+    for name, text in guides.items():
+        guide_path = gen_dir / name
+        guide_path.write_text(text, encoding="utf-8")
+        files.append({"name": name, "kind": "guide", "bytes": guide_path.stat().st_size, "sha256": _hash_file(guide_path)})
     codebook_path = gen_dir / "DATA.md"
-    codebook_path.write_text(_render_codebook(manifest, dictionary, codebook), encoding="utf-8")
+    codebook_path.write_text(_render_codebook(manifest, dictionary, codebook, guides["README.de.md"]), encoding="utf-8")
     files.append({"name": codebook_path.name, "kind": "codebook", "bytes": codebook_path.stat().st_size,
                   "sha256": _hash_file(codebook_path)})
     return manifest
@@ -7059,7 +7489,12 @@ def render_daten_downloads(manifest: dict[str, Any], *, data_base_url: str | Non
     csv_files = [file for file in manifest["files"] if file["kind"] == "table_csv"]
     (codebook,) = [file for file in manifest["files"] if file["kind"] == "codebook"]
     (license_file,) = [file for file in manifest["files"] if file["kind"] == "license"]
+    guide_links = " &middot; ".join(
+        f'<a href="{pulse_html.esc(release_file_href(data_base_url, name))}">{label}</a>'
+        for (name, _, _), label in zip(GUIDE_FILES, ("Erste Schritte (deutsch)", "First steps (English)"))
+    )
     codebook_link = (
+        f'<p>{guide_links}</p>'
         f'<p><a href="{pulse_html.esc(release_file_href(data_base_url, codebook["name"]))}">Datenwörterbuch (DATA.md)</a>'
         f' &middot; <a href="{pulse_html.esc(release_file_href(data_base_url, license_file["name"]))}">Datenlizenz ({pulse_html.esc(license_file["name"])})</a></p>'
     )
@@ -7266,7 +7701,7 @@ def render_daten_recipes(
                 </table>
               </div>
             """
-        caveat_text = recipe_caveat(recipe, manifest.get("stammdaten"))
+        caveat_text = recipe_caveat(recipe, manifest.get("stammdaten"), (manifest.get("coverage") or {}).get("cut_protocols"))
         caveat = f'<p class="caveat">{pulse_html.esc(caveat_text)}</p>' if caveat_text else ""
         excerpt = ""
         if recipe.get("excerpt") and rows:
@@ -8188,11 +8623,15 @@ def collect_bill_pages(
             },
         )
 
+    def is_drucksache(doc: Mapping[str, Any]) -> bool:
+        """Whether a document of a Gesetz is a paper, not the page of the Protokoll a reading stands on."""
+        return doc.get("drucksachetyp") != "Plenarprotokoll"
+
     def add_documents(bill: dict[str, Any], docs: list[dict[str, Any]], fallback_date: str | None, fallback_title: str | None) -> None:
         bill["documents"].extend(docs)
         bill["introduced_by"].extend(origin for doc in docs for origin in (doc.get("urheber") or []))
         if not bill.get("primary_document"):
-            bill["primary_document"] = first_value(*(doc.get("dokumentnummer") for doc in docs))
+            bill["primary_document"] = first_value(*(doc.get("dokumentnummer") for doc in docs if is_drucksache(doc)))
         for doc in docs:
             add_event(
                 bill,
@@ -8223,8 +8662,12 @@ def collect_bill_pages(
                 for law in derive.entschliessungsantrag_laws(position):
                     entschliessung_votes.setdefault(law, set()).update(votes.of_vorgang.get(str(position.get("vorgang_id")), []))
         items = report.get("agenda_items") or []
+        # An interrupted item is one Beratung im Plenum: its later parts add their Reden to the first.
+        first_part = {part: parts[0] for parts in derive.resumed_parts((item.get("top_id"), item.get("heading")) for item in items) for part in parts}
+        debates: dict[tuple[str, int], dict[str, Any]] = {}
+        counted: set[tuple[str, int]] = set()
         # The store's rule for which item a position was debated at (agenda_item_positions).
-        for item, positions in zip(items, vote_links.item_positions(items)):
+        for number, (item, positions) in enumerate(zip(items, vote_links.item_positions(items))):
             linked_docs = (item.get("api") or {}).get("linked_drucksachen") or []
             # What else is on this agenda item next to its Gesetzgebungen:
             # Entschließungsanträge, Anträge and the like. DIP has no field for the
@@ -8284,16 +8727,21 @@ def collect_bill_pages(
 
                 # A "Plenarstelle": where in which sitting this bill was debated.
                 # href points at the agenda-item anchor inside the dossier page.
-                ref = {
-                    "protocol_number": protocol.get("dokumentnummer"),
-                    "protocol_date": protocol.get("datum"),
-                    "protocol_title": protocol.get("titel"),
-                    "top_id": item.get("top_id"),
-                    "heading": item.get("heading"),
-                    "href": f"{protocol_href}#top-{source_index(item.get('index'))}",
-                    "speech_count": item.get("xml_speech_count") or 0,
-                }
-                bill["protocol_refs"].append(ref)
+                ref = debates.get((key, first_part[number]))
+                if ref is None:
+                    ref = debates[key, first_part[number]] = {
+                        "protocol_number": protocol.get("dokumentnummer"),
+                        "protocol_date": protocol.get("datum"),
+                        "protocol_title": protocol.get("titel"),
+                        "top_id": item.get("top_id"),
+                        "heading": item.get("heading"),
+                        "href": f"{protocol_href}#top-{source_index(item.get('index'))}",
+                        "speech_count": 0,
+                    }
+                    bill["protocol_refs"].append(ref)
+                if (key, number) not in counted:
+                    counted.add((key, number))
+                    ref["speech_count"] += item.get("xml_speech_count") or 0
                 # Timeline entries ("Verlauf" on the detail page): one per linked
                 # document, plus one for the plenary debate itself.
                 add_documents(bill, position_docs, protocol.get("datum"), position.get("titel"))
@@ -8304,7 +8752,7 @@ def collect_bill_pages(
                         "date": protocol.get("datum"),
                         "kind": first_value(position.get("vorgangsposition"), "Plenarberatung"),
                         "title": first_value(position.get("titel"), item.get("heading")),
-                        "source": f"BT-PlPr. {protocol.get('dokumentnummer')} · {item.get('top_id')}",
+                        "source": f"BT-PlPr. {protocol.get('dokumentnummer')} · {' '.join(str(ref['top_id']).split())}",
                         "url": ref["href"],
                         "details": position_details(raw_position),
                     }
@@ -8362,7 +8810,7 @@ def collect_bill_pages(
                         entry_count["xml_redner_id"] = speaker.get("xml_redner_id")
 
         # The readings DIP records in this sitting that no Tagesordnungspunkt lists.
-        # Which Reden belong to one is not known, so none is counted. A Nachtrag
+        # ``dip.spoken_readings`` finds no stored Rede for one, so none is counted. A Nachtrag
         # carries the name of the step it adds to and follows it.
         unassigned: dict[str, list[dict[str, Any]]] = {}
         for position in dip.law_positions_without_item(report):
@@ -8400,13 +8848,13 @@ def collect_bill_pages(
                     "pages": _printed_pages(readings),
                 })
 
-    # A law on no Tagesordnungspunkt has no linked Drucksachen; the staged DIP
-    # lists hold them by Vorgang.
-    undocumented = {bill["vorgang_id"]: bill for bill in bills.values() if bill["vorgang_id"] and not bill["documents"]}
+    # A law on no Tagesordnungspunkt, or on one only by its paper (``paper_links``), has
+    # no linked Drucksachen; the staged DIP lists hold them by Vorgang.
+    undocumented = {bill["vorgang_id"]: bill for bill in bills.values() if bill["vorgang_id"] and not any(map(is_drucksache, bill["documents"]))}
     if undocumented and dip_bulk_dir is not None:
         for vorgang_id, docs in dip_cache.bulk_vorgang_drucksachen(dip_bulk_dir, undocumented).items():
             add_documents(undocumented[vorgang_id], docs, None, undocumented[vorgang_id]["title"])
-        unnamed = sum(not bill["documents"] for bill in undocumented.values())
+        unnamed = sum(not any(map(is_drucksache, bill["documents"])) for bill in undocumented.values())
         if unnamed:
             print(f"warning: [bills] {unnamed} Gesetzesvorhaben have no Drucksachen, because the lists in {dip_bulk_dir} do not name them. "
                   "Fix: run scripts/prefetch_dip_bulk.py --drucksachen for their Wahlperiode, or accept the empty lists", file=sys.stderr)
@@ -8418,7 +8866,7 @@ def collect_bill_pages(
         bill["positions"] = unique_records(bill["positions"], ("id", "vorgang_id", "vorgangsposition"))
         bill["related"] = unique_records(bill["related"], ("vorgang_id",))
         bill["protocol_refs"] = unique_records(bill["protocol_refs"], ("protocol_number", "top_id", "heading"))
-        # No Tagesordnungspunkt of a stored sitting lists it: its Reden are unknown, not none.
+        # No Tagesordnungspunkt of a stored sitting lists it: that does not say that nobody spoke on it.
         bill["without_item"] = all(ref.get("without_item") for ref in bill["protocol_refs"])
         # A vote is on this bill when the store links it to its Vorgang, wherever
         # it was called; the votes on an Entschließungsantrag to it and the other
@@ -9230,7 +9678,7 @@ def render_bill_detail(
       </section></div>
       <aside class="bill-support" aria-label="Beratungen im Plenum und Beteiligte">
         <section class="panel" id="plenarstellen"><h2>Beratungen im Plenum</h2>
-          <p>{debates_intro}</p>
+          {f'<p>{debates_intro}</p>' if debates else ''}
           {'<ul class="bill-debates">' + ''.join(debates) + '</ul>' if debates else '<p>Keine Beratungen im Plenum in den erfassten Daten verknüpft.</p>'}
         </section>
         <section class="panel" id="redner"><h2>Rednerinnen und Redner</h2>
@@ -9340,16 +9788,22 @@ def land_office_wahlperioden(person: Mapping[str, Any]) -> set[int]:
     return land - fraktion
 
 
+def fetch_roster(client: dip.ApiClient, wahlperioden: Iterable[int]) -> dict[int, list[dict[str, Any]]]:
+    """DIP's /person records of each legislative period, for ``ingest_mdb_roster``."""
+    return {wahlperiode: client.list_all("/person", {"f.wahlperiode": wahlperiode}) for wahlperiode in sorted(set(wahlperioden))}
+
+
 def ingest_mdb_roster(
     client: dip.ApiClient,
     store: Any,
     *,
     wahlperioden: Sequence[int],
     profile_resolver: Any | None = None,
+    persons: Mapping[int, list[dict[str, Any]]] | None = None,
 ) -> dict[str, int]:
-    """Fetch the MdBs of each legislative period in ``wahlperioden`` from DIP
-    /person and upsert one is_mdb=1 row per person, optionally enriched with
-    abgeordnetenwatch biographical data. It gives each MdB a biography and a
+    """Take the MdBs of each legislative period in ``wahlperioden`` from ``persons``
+    (``fetch_roster``; None fetches them here) and upsert one is_mdb=1 row per person,
+    optionally enriched with abgeordnetenwatch biographical data. It gives each MdB a biography and a
     page; who sits today is read from the roll calls (_current_members).
 
     A person listed in several periods is one row whose ``wahlperiode`` is the
@@ -9360,11 +9814,12 @@ def ingest_mdb_roster(
     if store is None:
         return stats
     members: dict[str, dict[str, Any]] = {}
-    for wahlperiode in sorted(set(wahlperioden)):
-        persons = client.list_all("/person", {"f.wahlperiode": wahlperiode})
-        stats["fetched"] += len(persons)
-        for person in persons:
+    known: set[str | None] = set()  # every DIP person of these periods, MdB or not
+    for wahlperiode, records in (fetch_roster(client, wahlperioden) if persons is None else persons).items():
+        stats["fetched"] += len(records)
+        for person in records:
             compact = dip.compact_person(person)
+            known.add(canonical_dip_person_id(compact.get("id")))
             funktion = compact.get("funktion") or []
             if not derive.is_mdb_funktion(funktion):
                 continue
@@ -9382,12 +9837,14 @@ def ingest_mdb_roster(
             member["compact"] = compact
     successors = registry.dip_successors()
     listed = {canonical_dip_person_id(key) for key in members}
-    for superseded in sorted(listed & successors.keys()):
-        if successors[superseded] not in listed:
-            # The reviewed entry names a record the roster no longer lists beside
-            # the old one: the entry needs a new review (scripts/person_corrections.json).
-            print(f"warning: [roster] DIP person {superseded} is listed but its successor "
-                  f"{successors[superseded]} (dip_successors) is not", file=sys.stderr)
+    alone = sorted(superseded for superseded in listed & successors.keys() if successors[superseded] not in known)
+    if alone:
+        # The old record is stored as no MdB of its own, so without its successor
+        # the person would lose the page's Mandat, Wahlperioden and biography. A
+        # successor DIP lists in another office is as reviewed: no reason to stop.
+        raise registry.RegistryError("; ".join(
+            f"DIP person {superseded} is on the roster but DIP does not list its successor {successors[superseded]} (dip_successors)"
+            for superseded in alone) + f". Review the entry in {registry.CORRECTIONS_PATH}, or fetch the Wahlperiode that lists the successor")
     now = pulse_store.utc_now()
     pulse_store.initialize(store)
     with store:
@@ -9533,6 +9990,14 @@ def log_contradicted_dip_persons(totals: Mapping[str, Any]) -> None:
     if names:
         print(f"DIP persons: {len(names)} speaker{'s' if len(names) > 1 else ''} not joined through DIP's activities, which contradict each other or the speaker's own DIP record "
               f"(review: dip_successors or same_person): {_named(names)}", file=sys.stderr)
+
+
+def log_unmatched_same_person(totals: Mapping[str, Any]) -> None:
+    """Name the ids in ``same_person`` entries that no record holds (``person_registry.unmatched_same_person``)."""
+    names = totals["same_person_unmatched"]
+    if names:
+        print(f"same_person: {len(names)} listed id{'s' if len(names) > 1 else ''} without a record, so without effect (mistyped?): {_named(names)}",
+              file=sys.stderr)
 
 
 def _collect_mandates(
@@ -9778,6 +10243,7 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
         page_eligible.update(row[0] for row in conn.execute(
             "SELECT DISTINCT person_id FROM person_bindings WHERE id >= ? AND id < ?", _prefix_range(key_prefix(namespace))))
     historical = []
+    emptied = registry.emptied_records(conn)
     for record in conn.execute("SELECT * FROM person_records ORDER BY id"):
         evidence = json.loads(record["evidence_json"])
         person_id = registry.resolve(conn, record["person_id"])
@@ -9788,9 +10254,9 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
         # stale roster partner pools into its live person; a stale record of a
         # person with current records stays off the page (the source no longer
         # supports its name, party or link key; docs/stable-ids.md). The emptied
-        # record of a shared Redner-ID keeps none: it was several people, and each
-        # has a person of their own.
-        if (record["id"] not in assignments and not registry.on_shared_id(record)
+        # record of a shared Redner-ID keeps none: each of its people has a person
+        # of their own, and its address redirects where it held one only.
+        if (record["id"] not in assignments and record["id"] not in emptied and not registry.on_shared_id(record)
                 and (person_id not in current_person_ids or registry.is_stale_roster_partner(evidence))):
             evidence.update(id=record["id"], identity_key=record["identity_key"], is_mdb=False, partition=record["partition"])
             historical.append(evidence)
@@ -9973,9 +10439,10 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
         lookup[person_id] = person_id
     # Every retired or moved key resolves to the person its records are on now:
     # first through the durable alias chain, then through the guess that may have
-    # moved that survivor's records.
-    current = {registry.resolve(conn, row["home_person_id"]): row["person_id"]
-               for row in conn.execute("SELECT DISTINCT home_person_id, person_id FROM person_records")}
+    # moved that survivor's records, or to the reviewed owner an emptied record's
+    # occurrences went to.
+    current = {registry.resolve(conn, row["home_person_id"]): emptied.get(row["id"], row["person_id"])
+               for row in conn.execute("SELECT id, home_person_id, person_id FROM person_records ORDER BY id")}
     aliases = {}
     for row in conn.execute("SELECT id FROM person_aliases"):
         survivor = registry.resolve(conn, row["id"])
@@ -10422,7 +10889,7 @@ def render_sources_page(
           <article class="source-card">
             <span class="eyebrow">Originaldokumente</span>
             <h3>Drucksachen und PDFs</h3>
-            <p>Dokumentnummern werden aus Protokoll-Links extrahiert und mit DIP-Positionen abgeglichen. PDF-Links erscheinen, wenn der offizielle Datensatz sie enthält.</p>
+            <p>Dokumentnummern werden aus den Links und den Überschriftszeilen des Protokolls gelesen und mit DIP-Positionen abgeglichen. PDF-Links erscheinen, wenn der offizielle Datensatz sie enthält.</p>
             <a href="https://dip.bundestag.de">DIP-Dokumentensuche</a>
           </article>
           <article class="source-card">
@@ -10493,6 +10960,52 @@ def _publication_timestamp() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
+def summed_state(states: Sequence[str | None], records: int) -> publication.AcquisitionState:
+    """How the fetches of all sittings ended, taken together: a state only where
+    they all share it, else partial, or failed where one fell short and nothing
+    came of any. A state nobody recorded says no more than ``not_requested``, and
+    records without a fetch (profiles the roster brought) are a part."""
+    if not records and all(state in (None, "not_requested") for state in states):
+        return publication.AcquisitionState.NOT_REQUESTED
+    if states and all(state == "complete" for state in states):
+        return publication.AcquisitionState.COMPLETE
+    if not records and any(state in {"partial", "failed"} for state in states):
+        return publication.AcquisitionState.FAILED
+    return publication.AcquisitionState.PARTIAL
+
+
+#: The failure code of a vote gap (``publication.VOTE_FAILURES``) and of any other fetch that fell short.
+_FAILURE_OF_GAP = {reason.value: code for code, reason in publication.VOTE_FAILURES.items()} | {
+    GapReason.PARTIAL_FETCH.value: "partial_fetch"}
+
+
+def domain_acquisition(
+    domain: str, source: str, rows: Sequence[site_store.Acquired], records: int, *, reused: int = 0, rejected: int = 0
+) -> publication.DomainFacts:
+    """One component over every sitting. ``failure_reasons`` names what a fetch
+    fell short of, not what is missing from one that ended well."""
+    state = summed_state([row.state for row in rows], records)
+    if state is publication.AcquisitionState.COMPLETE and any(row.shown_state != "complete" for row in rows):
+        state = publication.AcquisitionState.PARTIAL
+    reasons = tuple(dict.fromkeys(
+        _FAILURE_OF_GAP[row.gap] for row in rows if row.state in {"partial", "failed"} and row.gap in _FAILURE_OF_GAP))
+    fetched = [row for row in rows if row.state not in (None, "not_requested")]
+    acquired_at = min((row.acquired_at for row in fetched if row.acquired_at), default=None)
+    attempted_at = max((row.attempted_at for row in fetched if row.attempted_at), default=None)
+    return publication.DomainFacts(
+        domain=domain,
+        acquisition_state=state,
+        source=source,
+        records=records,
+        reused=reused,
+        rejected=rejected,
+        failure_reasons=reasons or (("source_unavailable",) if state is publication.AcquisitionState.FAILED else ()),
+        acquired_at=acquired_at,
+        attempted_at=attempted_at,
+        attempted=attempted_at is not None,
+    )
+
+
 def build_publication_manifest(
     *,
     root: Path,
@@ -10500,6 +11013,8 @@ def build_publication_manifest(
     entries: list[dict[str, Any]],
     abg_mps: list[dict[str, Any]],
     bill_count: int,
+    acquired: Mapping[str, Sequence[site_store.Acquired]],
+    vote_count: int,
     enrichments: EnrichmentSelection | None,
     summary_mode: str,
     acquisition_attempted: bool,
@@ -10543,20 +11058,6 @@ def build_publication_manifest(
                 )
             )
 
-    vote_records = sum(len(list(derive.iter_report_votes(report))) for report in reports)
-    profile_targets = len(abg_mps) + sum(len(item.get("xml_speakers") or []) for item in agenda_items)
-    profile_records = sum(1 for mp in abg_mps if mp.get("profile_url")) + sum(
-        1
-        for item in agenda_items
-        for speech in (item.get("xml_speakers") or [])
-        if ((speech.get("speaker") or {}).get("abgeordnetenwatch") or {}).get("url")
-    )
-    for report in reports:
-        for _, vote in derive.iter_report_votes(report):
-            for member in vote.get("members") or []:
-                profile_targets += 1
-                if (member.get("abgeordnetenwatch") or {}).get("url"):
-                    profile_records += 1
     roster_records = sum(1 for mp in abg_mps if mp.get("is_mdb"))
     summary_records = sum(1 for item in agenda_items if usable_llm_summary(item.get("llm_summary")))
     summary_eligible = max(summary_records, sum(
@@ -10570,108 +11071,60 @@ def build_publication_manifest(
         >= 3
     ))
 
-    def optional_domain(domain: str, source: str, records: int, selected_id: str) -> publication.DomainFacts:
-        # Selected is a configuration; requested is something this run did. An
-        # offline render selects the default enrichments too but fetches nothing.
-        requested = selected_id in selected and acquisition_attempted
-        cached = records > 0 and not requested
-        state = publication.AcquisitionState.COMPLETE if requested or cached else publication.AcquisitionState.NOT_REQUESTED
-        return publication.DomainFacts(
-            domain=domain,
-            acquisition_state=state,
-            source=source,
-            records=records,
-            reused=records if cached else 0,
-            acquired_at=now if requested and acquisition_attempted and records else None,
-            attempted_at=now if requested and acquisition_attempted else None,
-            attempted=requested and acquisition_attempted,
-        )
+    def counted(domain: str) -> dict[str, int]:
+        """The records taken from the cache and those rejected; the store has no
+        count of them, so they come from the reports."""
+        facts_of = [(report.get("acquisition") or {}).get(domain) or {} for report in reports]
+        return {key: sum(int(one.get(key, 0)) for one in facts_of) for key in ("reused", "rejected")}
 
-    def aggregate_report_domain(
-        domain: str,
-        source: str,
-        records: int,
-        selected_id: str,
-    ) -> publication.DomainFacts:
-        raw_facts = [
-            ((report.get("acquisition") or {}).get(domain) or {})
-            for report in reports
-            if ((report.get("acquisition") or {}).get(domain) or {})
-        ]
+    def summaries_domain() -> publication.DomainFacts:
+        """Read from the reports until the Dossier's own port (A4 slice 5)."""
+        raw_facts = [fact for report in reports if (fact := (report.get("acquisition") or {}).get("summaries"))]
         if not raw_facts:
-            if domain == "summaries":
-                requested = summary_mode != "off"
-                generated = records if requested and acquisition_attempted else 0
-                reused_count = records - generated
-                return publication.DomainFacts(
-                    domain=domain,
-                    acquisition_state=(
-                        publication.AcquisitionState.COMPLETE
-                        if requested or records
-                        else publication.AcquisitionState.NOT_REQUESTED
-                    ),
-                    source=source,
-                    records=records,
-                    reused=reused_count,
-                    acquired_at=now if generated else None,
-                    attempted_at=now if requested and acquisition_attempted else None,
-                    attempted=requested and acquisition_attempted,
-                    counters={
-                        "eligible": summary_eligible,
-                        "generated": generated,
-                        "omitted": max(0, summary_eligible - records),
-                        "failed": 0,
-                        "fallbacks": 0,
-                    },
-                )
-            return optional_domain(domain, source, records, selected_id)
-
-        states = [str(fact.get("acquisition_state")) for fact in raw_facts]
-        aggregate_records = sum(int(fact.get("records") or 0) for fact in raw_facts)
-        reused = sum(int(fact.get("reused") or 0) for fact in raw_facts)
-        rejected = sum(int(fact.get("rejected") or 0) for fact in raw_facts)
-        reasons = tuple(
-            dict.fromkeys(
-                reason
-                for fact in raw_facts
-                for reason in (fact.get("failure_reasons") or [])
+            requested = summary_mode != "off"
+            generated = summary_records if requested and acquisition_attempted else 0
+            return publication.DomainFacts(
+                domain="summaries",
+                acquisition_state=(
+                    publication.AcquisitionState.COMPLETE
+                    if requested or summary_records
+                    else publication.AcquisitionState.NOT_REQUESTED
+                ),
+                source="llm-with-bundestag-citations",
+                records=summary_records,
+                reused=summary_records - generated,
+                acquired_at=now if generated else None,
+                attempted_at=now if requested and acquisition_attempted else None,
+                attempted=requested and acquisition_attempted,
+                counters={
+                    "eligible": summary_eligible,
+                    "generated": generated,
+                    "omitted": max(0, summary_eligible - summary_records),
+                    "failed": 0,
+                    "fallbacks": 0,
+                },
             )
-        )
-        if all(state == "not_requested" for state in states):
-            state = publication.AcquisitionState.NOT_REQUESTED
-        elif any(state in {"partial", "failed"} for state in states) or len(set(states)) > 1:
-            state = (
-                publication.AcquisitionState.PARTIAL
-                if aggregate_records
-                else publication.AcquisitionState.FAILED
-            )
-            if state is publication.AcquisitionState.FAILED and not reasons:
-                reasons = ("source_unavailable",)
-        else:
-            state = publication.AcquisitionState.COMPLETE
 
+        def total(key: str) -> int:
+            return sum(int(fact.get(key, 0)) for fact in raw_facts)
+
+        records = total("records")
+        reasons = tuple(dict.fromkeys(reason for fact in raw_facts for reason in fact.get("failure_reasons") or ()))
+        state = summed_state([fact.get("acquisition_state") for fact in raw_facts], records)
         acquired_times = sorted(str(fact["acquired_at"]) for fact in raw_facts if fact.get("acquired_at"))
         attempted_times = sorted(str(fact["attempted_at"]) for fact in raw_facts if fact.get("attempted_at"))
-        source_times = sorted(str(fact["source_updated_at"]) for fact in raw_facts if fact.get("source_updated_at"))
-        counters: dict[str, int] = {}
-        if domain == "summaries":
-            counters = {
-                key: sum(int(fact.get(key) or 0) for fact in raw_facts)
-                for key in ("eligible", "generated", "omitted", "failed", "fallbacks")
-            }
         return publication.DomainFacts(
-            domain=domain,
+            domain="summaries",
             acquisition_state=state,
-            source=source,
-            records=aggregate_records,
-            reused=reused,
-            rejected=rejected,
-            failure_reasons=reasons,
+            source="llm-with-bundestag-citations",
+            records=records,
+            reused=total("reused"),
+            rejected=total("rejected"),
+            failure_reasons=reasons or (("source_unavailable",) if state is publication.AcquisitionState.FAILED else ()),
             acquired_at=acquired_times[0] if acquired_times else None,
             attempted_at=attempted_times[-1] if attempted_times else None,
-            source_updated_at=source_times[0] if source_times else None,
             attempted=bool(attempted_times),
-            counters=counters,
+            counters={key: total(key) for key in ("eligible", "generated", "omitted", "failed", "fallbacks")},
         )
 
     catalog_state = publication.AcquisitionState.COMPLETE if protocols else publication.AcquisitionState.FAILED
@@ -10700,8 +11153,9 @@ def build_publication_manifest(
             attempted=acquisition_attempted and bool(entries),
             items=tuple(dossier_items),
         ),
-        aggregate_report_domain("votes", "bundestag-roll-call", vote_records, "votes"),
-        aggregate_report_domain("profiles", "abgeordnetenwatch", profile_records, "aw-profiles"),
+        domain_acquisition("votes", "bundestag-roll-call", acquired.get("votes", ()), vote_count, **counted("votes")),
+        domain_acquisition("profiles", "abgeordnetenwatch", acquired.get("profiles", ()),
+                           sum(1 for mp in abg_mps if mp.get("aw_politician_id")), **counted("profiles")),
         (
             publication.DomainFacts(
                 domain="roster",
@@ -10742,12 +11196,7 @@ def build_publication_manifest(
             source="derived-dip",
             records=bill_count,
         ),
-        aggregate_report_domain(
-            "summaries",
-            "llm-with-bundestag-citations",
-            summary_records,
-            "summaries",
-        ),
+        summaries_domain(),
     )
     return publication.manifest(
         generated_at=now,
@@ -10758,44 +11207,23 @@ def build_publication_manifest(
 
 
 def derive_feature_readiness(
-    entries: list[dict[str, Any]],
-    abg_mps: list[dict[str, Any]],
-    *,
-    bill_count: int,
+    acquired: Mapping[str, Sequence[site_store.Acquired]], abg_mps: list[dict[str, Any]]
 ) -> dict[str, str]:
-    """Summarize acquired coverage for export metadata, never for UI gating."""
-    reports = [entry.get("report") or {} for entry in entries]
-    agenda_items = [item for report in reports for item in (report.get("agenda_items") or [])]
-    vote_items = sum(len(list(derive.iter_report_votes(report))) for report in reports)
-    summary_items = sum(1 for item in agenda_items if usable_llm_summary(item.get("llm_summary")))
-    profile_targets = len(abg_mps)
-    profile_count = sum(1 for mp in abg_mps if mp.get("profile_url"))
-    for item in agenda_items:
-        for speech in item.get("xml_speakers") or []:
-            profile_targets += 1
-            if ((speech.get("speaker") or {}).get("abgeordnetenwatch") or {}).get("url"):
-                profile_count += 1
-    for report in reports:
-        for _, vote in derive.iter_report_votes(report):
-            for member in vote.get("members") or []:
-                profile_targets += 1
-                if (member.get("abgeordnetenwatch") or {}).get("url"):
-                    profile_count += 1
-
-    def coverage(present: int, total: int) -> str:
-        if present <= 0:
-            return "unavailable"
-        return "ready" if total > 0 and present >= total else "partial"
-
-    bills_state = "ready" if bill_count else "unavailable"
+    """How far the optional sources were fetched, for the export's metadata. Votes
+    go by how the scan of each sitting ended, never by what it brought, because
+    most agenda items have no roll-call vote; a scan without evidence of its end
+    is not a whole one. Profiles need one in the store: the roster can bring them
+    without a sitting's lookups, and lookups that all failed end like any others."""
+    votes = acquired.get("votes", ())
+    scanned = any(row.state in {"complete", "partial"} for row in votes)
+    proven = all(row.shown_state == "complete" for row in votes)
+    profiles = acquired.get("profiles", ())
+    linked = any(mp.get("aw_politician_id") for mp in abg_mps)
+    looked_up = bool(profiles) and all(row.state == "complete" for row in profiles)
     return {
-        "votes": coverage(vote_items, len(agenda_items)),
-        "summaries": coverage(summary_items, len(agenda_items)),
-        "aw-profiles": coverage(profile_count, profile_targets),
-        "mp-pages": "ready" if abg_mps else "unavailable",
+        "votes": "unavailable" if not scanned else "ready" if proven else "partial",
+        "aw-profiles": "unavailable" if not linked else "ready" if looked_up else "partial",
         "mp-roster": "ready" if any(mp.get("is_mdb") for mp in abg_mps) else "unavailable",
-        "bills": bills_state,
-        "dev-view": "ready",
     }
 
 
@@ -10837,8 +11265,16 @@ class SittingRows:
     listed: site_store.Listed | None = None
     exclusions: tuple[dict[str, Any], ...] = ()
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN
+    #: Component -> how completely each Sitzung is fetched.
+    acquired: Mapping[str, Sequence[site_store.Acquired]] = field(default_factory=dict)
+    #: Protocol id -> its roll-call votes, counted.
+    vote_counts: Mapping[str, votes_feature.SittingVoteCount] = field(default_factory=dict)
     #: The Zusammenschlüsse, most seats first (``site_store.seat_order``).
     seat_order: tuple[str, ...] = ()
+
+    @property
+    def vote_count(self) -> int:
+        return sum(len(votes.vote_ids) for votes in self.vote_counts.values())
 
     @property
     def newest(self) -> render_shell.Sitting | None:
@@ -10855,7 +11291,27 @@ def read_sitting_rows(database_path: Path, today: date) -> SittingRows:
         catalog = facts.stored_sitting_catalog(conn)
         return SittingRows(
             sittings, None if catalog is None else site_store.listed_sittings(conn), tuple(site_store.coverage_exclusions(conn)),
-            build_sitting_coverage(sittings, catalog, today), tuple(site_store.seat_order(conn)))
+            build_sitting_coverage(sittings, catalog, today), site_store.by_component(site_store.acquisitions(conn)),
+            votes_feature.sitting_vote_counts(conn), tuple(site_store.seat_order(conn)))
+
+
+def stored_dossiers(conn: sqlite3.Connection) -> dict[str, dossier_page.Stored]:
+    """Protocol id -> what the store holds for its Dossier, for every stored sitting."""
+    votes, acquisitions = votes_feature.stored_sitting_votes(conn), site_store.acquisitions(conn)
+    return {
+        protocol_id: dossier_page.Stored(
+            {component: row.shown_state for component, row in acquisitions.get(protocol_id, {}).items()},
+            votes.get(protocol_id, votes_feature.SittingVotes()))
+        for (protocol_id,) in conn.execute("SELECT id FROM protocols")
+    }
+
+
+def read_acquisitions(database_path: Path) -> dict[str, dict[str, site_store.Acquired]]:
+    """``site_store.acquisitions``, empty without a store."""
+    if not database_path.exists():
+        return {}
+    with contextlib.closing(facts.open_readonly(database_path)) as conn:
+        return site_store.acquisitions(conn)
 
 
 # Write every page of the site that is not a per-sitting dossier.
@@ -10969,6 +11425,8 @@ def render_site(
         entries=entries,
         abg_mps=abg_mps,
         bill_count=int(bill_output["count"]),
+        acquired=rows.acquired,
+        vote_count=rows.vote_count,
         enrichments=enrichments,
         summary_mode=summary_mode,
         acquisition_attempted=acquisition_attempted,
@@ -11025,6 +11483,7 @@ def render_site(
             vorgang_cache=vorgang_cache,
             sitzungskalender_cache=sitzungskalender.load_cache(output_dir),
             coverage=rows.coverage,
+            vote_counts=rows.vote_counts,
         ),
         encoding="utf-8",
     )
@@ -11083,6 +11542,7 @@ def render_site(
     render_static.prune(output_dir)
     if not include_dev_view:
         publication.validate_publication_directory(output_dir)
+        publication.mark_build_finished(output_dir)  # the last write: the deploy refuses a page newer than it
     return index_path
 
 
@@ -11253,7 +11713,7 @@ def apply_to_args(args: argparse.Namespace, selection: EnrichmentSelection) -> N
     args.no_roster = "mp-roster" not in selection
     args.no_abgeordnetenwatch = "aw-profiles" not in selection
     if "votes" in selection:
-        default_pages = BACKFILL_VOTE_SCAN_PAGES if getattr(args, "backfill_incomplete", False) else 30
+        default_pages = BACKFILL_VOTE_SCAN_PAGES if getattr(args, "backfill_incomplete", False) else dip.DEFAULT_VOTE_SCAN_PAGES
         args.vote_scan_pages = default_pages if getattr(args, "vote_scan_pages", None) is None else args.vote_scan_pages
     else:
         args.vote_scan_pages = 0
@@ -11538,7 +11998,7 @@ def validate_manifest(
 def _manifest_inventory_problems(manifest: dict[str, Any], files: list[Any]) -> list[str]:
     problems: list[str] = []
     inventory: dict[str, dict[str, Any]] = {}
-    kinds: dict[str, list[str]] = {"sqlite": [], "table_csv": [], "recipe_csv": [], "codebook": [], "license": []}
+    kinds: dict[str, list[str]] = {"sqlite": [], "table_csv": [], "recipe_csv": [], "codebook": [], "guide": [], "license": []}
     for index, entry in enumerate(files):
         if not isinstance(entry, dict):
             continue
@@ -11564,6 +12024,8 @@ def _manifest_inventory_problems(manifest: dict[str, Any], files: list[Any]) -> 
         problems.append("files[0].unpacked_bytes must be a nonnegative integer")
     if kinds["codebook"] != ["DATA.md"]:
         problems.append("codebook needs exactly one typed DATA.md")
+    if sorted(kinds["guide"]) != sorted(name for name, _, _ in GUIDE_FILES):
+        problems.append("guide needs exactly " + " and ".join(name for name, _, _ in GUIDE_FILES))
     if kinds["license"] != [LICENSE_FILE_NAME]:
         problems.append(f"license needs exactly one typed {LICENSE_FILE_NAME}")
     recipe_refs, recipe_ids = set(), set()
@@ -11832,7 +12294,8 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=None,
         help=(
-            "Roll-call list pages scanned per sitting (default 30, with --backfill-incomplete 200: votes are "
+            f"Roll-call list pages scanned per sitting (default {dip.DEFAULT_VOTE_SCAN_PAGES}, with "
+            f"--backfill-incomplete {BACKFILL_VOTE_SCAN_PAGES}: votes are "
             "acquired by default; each scan stops at the sitting's date). "
             "0 turns vote acquisition off, like --no-votes. A sitting whose date lies beyond the "
             "window is recorded as partial (scan_budget_exhausted); raise this to reach older sittings."
@@ -12222,7 +12685,6 @@ def resolve_commit() -> str | None:
 # build naming the metric (FactsError is a RuntimeError, which main() reports).
 def run_facts_engine(
     database_path: Path,
-    entries: list[dict[str, Any]],
     catalog: facts.SittingCatalog | None,
     today: date | None = None,
     *,
@@ -12231,8 +12693,8 @@ def run_facts_engine(
     """Compute the facts for a store no rebuild staged in this build. They are
     computed read-only; a changed snapshot is written into a staged copy that
     replaces the store, so the published store never has a write (or SQLite's
-    rollback journal) beside it. ``stamp`` is the store ``entries`` were read
-    beside: another one in its place raises StoreReplacedError."""
+    rollback journal) beside it. ``stamp`` is the store this build read its
+    reports beside: another one in its place raises StoreReplacedError."""
     database_path = Path(database_path).resolve()
     with registry.writer_lock(database_path):
         if stamp is not None:
@@ -12244,7 +12706,7 @@ def run_facts_engine(
             report = facts.compute_and_store(
                 store,
                 facts.ALL_REGISTRY,
-                facts.completeness_from_entries(entries),
+                facts.stored_completeness(store),
                 catalog=catalog,
                 built=facts.built_sources(store),
                 today=today,
@@ -12306,7 +12768,7 @@ def run_data_pipeline(
     refuse_release_with_unlisted_dip_typed_reden(tag, entries)
     bills = collect_bill_pages(entries, mp_lookup)
     bill_slugs = {bill["slug"] for bill in bills}
-    readiness = derive_feature_readiness(entries, abg_mps, bill_count=len(bills))
+    readiness = derive_feature_readiness(site_store.by_component(read_acquisitions(database_path)), abg_mps)
 
     # Before the export: the engine writes the store the export hashes and
     # copies (the export itself leaves the facts tables out). A rebuild in this
@@ -12316,7 +12778,6 @@ def run_data_pipeline(
         if facts_report is None:
             facts_report = run_facts_engine(
                 database_path,
-                entries,
                 catalog,
                 today=resolve_today(getattr(args, "today", None)),
                 stamp=stamp,
@@ -12325,7 +12786,7 @@ def run_data_pipeline(
             facts_report,
             output_dir=output_dir,
             catalog_protocols=protocols,
-            vote_scan_pages=30 if getattr(args, "vote_scan_pages", None) is None else int(args.vote_scan_pages),
+            vote_scan_pages=dip.DEFAULT_VOTE_SCAN_PAGES if getattr(args, "vote_scan_pages", None) is None else int(args.vote_scan_pages),
         ):
             print(line, file=sys.stderr)
 
@@ -12340,6 +12801,10 @@ def run_data_pipeline(
         exports_dir = output_dir / "data" / "exports"
         if stamp is not None:
             stamp.require_unchanged()  # with ``facts_report`` handed in, nothing above has looked
+        commit, started = resolve_commit(), getattr(args, "start_commit", None)
+        if tag != "local" and commit != started:
+            raise RuntimeError(f"release {tag} was not exported: the build started at commit {started} and the checkout is now at {commit}; "
+                               "leave the checkout alone while a release is built, then run it again")
         try:
             manifest = export_distribution_data(
                 database_path,
@@ -12349,7 +12814,7 @@ def run_data_pipeline(
                 license_text=license_text,
                 issues_url=issues_url,
                 tag=tag,
-                commit=resolve_commit(),
+                commit=commit,
                 force=force_export,
             )
         except DataExportUnavailable as exc:
@@ -12404,6 +12869,7 @@ def _build() -> int:
     # Reads .env so DIP_API_KEY and the LLM keys can live outside the shell.
     dip.load_local_env()
     args = parse_args()
+    args.start_commit = resolve_commit()  # the code this process loaded; a release export compares it with the checkout then
     args.include_dev_view = bool(getattr(args, "include_dev_view", False))
     args.summary_mode = getattr(args, "summary_mode", "reuse")
     # The reviewed list is read and checked before any sitting is touched: a
@@ -12623,7 +13089,7 @@ def _build() -> int:
                 return 1
             warn_unparsed_reports(cached_entries)
             # The store may have been rebuilt without writing these reports back
-            # (validate_store_gate --persist-only): the panels must match it, so
+            # (validate_store_gate --persist-only): their votes must match it, so
             # they are filed from the file the store was built with, read once.
             try:
                 cached_stammdaten = read_cached_stammdaten(database_path)
@@ -12673,10 +13139,11 @@ def _build() -> int:
         try:
             coverage_gap = store_coverage_gap(
                 store, cached_entries, excluded=recorded_exclusions(output_dir)
-            ) or exclusion_record_gap(store, load_coverage_exclusions(output_dir))
+            ) or exclusion_record_gap(store, load_coverage_exclusions(output_dir)) or acquisition_gap(store, cached_entries)
             if coverage_gap:
                 print(f"error: {coverage_gap} {CONCURRENT_UPDATE_NOTE}", file=sys.stderr)
                 return 1
+            stored = stored_dossiers(store)
             if "mp-pages" in features:
                 component_context = {
                     "selection": features,
@@ -12706,6 +13173,7 @@ def _build() -> int:
                 include_dev_view=args.include_dev_view,
                 database_page_href=dossier_database_page_href(args, database_path),
                 vorgang_cache=vorgang_cache,
+                stored=stored,
             )
         log_politikfelder_summary(database_path, vorgang_cache)
         log_seat_crosscheck(database_path)
@@ -12918,12 +13386,11 @@ def _build() -> int:
         catalog = facts.sitting_catalog(protocols, authoritative=True, fetched_at=catalog_fetched_at)
         rebuilt_facts: dict[str, Any] | None = None
         try:
-            # Step 2: build the selected dossiers. Each one writes its own JSON
-            # report and HTML page as a side effect.
+            # Step 2: fetch the selected sittings. Each one caches its own report.
             generated_entries = build_dossiers_with_progress(
                 detail_protocols,
                 load_existing=lambda protocol: load_existing_report(output_dir, protocol),
-                build_dossier=lambda protocol, existing_report: write_report_and_page(
+                build_dossier=lambda protocol, existing_report: fetch_report(
                     protocol=protocol,
                     output_dir=output_dir,
                     api_key=api_key,
@@ -12942,11 +13409,9 @@ def _build() -> int:
                     profile_resolver=profile_resolver,
                     features=features,
                     include_dev_view=args.include_dev_view,
-                    database_page_href=dossier_database_page_href(args, database_path),
                     roll_call_page_cache=roll_call_page_cache,
                     person_cache=person_cache,
                     xml_pacer=xml_pacer,
-                    vorgang_cache=vorgang_cache,
                     vorgang_drucksachen_cache=vorgang_drucksachen_cache,
                     save_dip_caches=dip_request_cache.save,
                     dip_breaker=dip_breaker,
@@ -12955,8 +13420,8 @@ def _build() -> int:
             )
             # Step 3: persist everything into a freshly rebuilt SQLite store,
             # then read it back for the MP pages. The dossier pages are written
-            # a second time afterwards because mp_lookup only exists now, and it
-            # is what makes speaker names in them link to MP profiles.
+            # only now: they link speakers to their MP pages and say how
+            # completely the sitting is fetched, and both come from the store.
             entries = merge_detail_entries(protocols, existing_entries, generated_entries)
             # A sitting whose refresh failed keeps its cached report: re-read a kept pre-A1
             # one from its cached XML, and persist none that is still pre-A1.
@@ -12966,7 +13431,7 @@ def _build() -> int:
             except CachedReportError as exc:
                 print(
                     f"ERROR [persist]: {exc}. The previous store is untouched "
-                    "(Dossiers wurden bereits geschrieben, puls.html nicht). "
+                    "(die Berichte unter data/ wurden bereits geschrieben, die Seiten nicht). "
                     + fix_sentence(backfill_report_fix(exc) if getattr(args, "backfill_incomplete", False)
                                    else cached_report_fix(exc)),
                     file=sys.stderr,
@@ -12977,18 +13442,40 @@ def _build() -> int:
             if reject_unknown_week(
                 pulse_week,
                 [entry["report"].get("protocol") or {} for entry in entries],
-                note=" (Dossiers wurden bereits geschrieben, puls.html nicht)",
+                note=" (die Berichte unter data/ wurden bereits geschrieben, die Seiten nicht)",
             ):
                 return 2
-            refresh_vorgang_cache(client, entries, vorgang_cache, output_dir, stamp=stamp)
+            roster_wahlperioden = roster_periods(args, protocols)
+            roster_persons: dict[int, list[dict[str, Any]]] = {}
+            if "mp-roster" in enrichments:
+                # Before the Vorgänge, whose first fill can end DIP's quota: without the
+                # roster nothing may be persisted, without a state the build goes on.
+                try:
+                    roster_persons = fetch_roster(dip_cache.PersonLists(client, dip_request_cache), roster_wahlperioden)
+                except dip.DipError as exc:
+                    print(
+                        f"ERROR [rebuild]: The Abgeordnetenkader could not be fetched: {exc}. The previous store is untouched and "
+                        "nothing was persisted. Fix: re-run once the API answers.",
+                        file=sys.stderr,
+                    )
+                    return 1
+            vorgaenge = refresh_vorgang_cache(client, entries, vorgang_cache, output_dir, stamp=stamp)
+            if "mp-roster" in enrichments and vorgaenge["missing"]:
+                # The update of the store takes no sitting in without its Vorgänge. Only
+                # their states, asked for last, may be missing.
+                print(
+                    f"ERROR [rebuild]: DIP did not answer for {vorgaenge['missing']} Vorgänge or Drucksache numbers of the sittings. "
+                    "The previous store is untouched and nothing was persisted. Fix: re-run once the API answers; "
+                    "what it gave is kept and not asked for again.",
+                    file=sys.stderr,
+                )
+                return 1
             if "mdb-stammdaten" in enrichments:
                 # Before the staged rebuild, which reads the cached file.
                 stammdaten.refresh(database_path, since_wahlperiode=V1_FIRST_WAHLPERIODE)
 
-            roster_wahlperioden = roster_periods(args, protocols)
-
             def ingest_roster(staged: sqlite3.Connection) -> None:
-                stats = ingest_mdb_roster(client, staged, wahlperioden=roster_wahlperioden, profile_resolver=profile_resolver)
+                stats = ingest_mdb_roster(client, staged, wahlperioden=roster_wahlperioden, profile_resolver=profile_resolver, persons=roster_persons)
                 print(
                     f"roster: {stats['mdb']} MdBs of {stats['fetched']} persons "
                     f"(WP {', '.join(str(n) for n in roster_wahlperioden)}), {stats['enriched']} enriched",
@@ -13041,6 +13528,7 @@ def _build() -> int:
                     if coverage_gap:
                         print(f"error: {coverage_gap}", file=sys.stderr)
                         return 1
+                    stored = stored_dossiers(store)
                     if "mp-pages" in features:
                         abg_mps, mp_lookup = collect_abgeordnete(store)
                 finally:
@@ -13055,6 +13543,7 @@ def _build() -> int:
                         include_dev_view=args.include_dev_view,
                         database_page_href=database_page_href,
                         vorgang_cache=vorgang_cache,
+                        stored=stored[stored_protocol_id(entry["report"])],
                     )
                     for entry in entries
                 ]

@@ -367,6 +367,18 @@ class RuleStepTests(unittest.TestCase):
         self.assertEqual(self.link(self.neighbours(printed=["18/9"]), full_vote("1", "MINUSMA", "18/9")),
                          ({0: "drucksache_vorgang", 1: "drucksache_xml"}, "match"))
 
+    # Value: protects=a vote keeps its Tagesordnungspunkt when a reading placed by its paper joins an item that names or touches its Vorgang; fails_when=step B or step 5 counts such a reading as proof that the item deals with the Vorgang; why_new=both read api.positions, where paper_links puts its readings; seam=top_links
+    def test_a_reading_placed_by_its_paper_moves_no_vote(self) -> None:
+        motion = top(1, "Zusatzpunkt 12", docs=[("18/9", "minusma")], positions=[position("own", "Geschäftsordnungsantrag", mitberaten=["minusma"])])
+        debate = top(2, "MINUSMA", docs=[("18/9", "minusma")], positions=[position("minusma")])
+        for name, items, index in (("step B", [motion, debate], 0), ("step 5", self.neighbours(), 1)):
+            with self.subTest(name):
+                before = self.link(items, full_vote("1", "MINUSMA", "18/9"))
+                self.assertEqual(len(before[0]), 1)
+                items = copy.deepcopy(items)
+                items[index]["api"]["positions"].append({**position("minusma", "3. Beratung", pages=(3734, 3734)), "by_paper": True})
+                self.assertEqual(self.link(items, full_vote("1", "MINUSMA", "18/9")), before)
+
     # Step 6 (A3). The third reading.
     def test_the_heading_that_begins_with_dritte_beratung_is_kept(self) -> None:
         items = [top(1, "Zweite Beratung des Haushaltsgesetzes", docs=[("21/1", "h")]),
@@ -563,6 +575,47 @@ class PathsTests(unittest.TestCase):
             build.reparse_cached_xml(Path(tmp), [{"report": report}])
         self.assertEqual([v["document_numbers"] for v in report["agenda_items"][0]["votes"]], [["20/123"]])
 
+    # Value: protects=an online build judges the votes of every sitting it keeps by today's outcome rule, not only those it fetches; fails_when=stale_causes has no cause for the rule, so a store from before v0.49.37.0 exports 25 votes without an outcome; why_new=the rule had no version; seam=stale_causes, unparsed_reports with reparse_cached_xml (what the online build runs)
+    def test_a_vote_judged_by_an_older_outcome_rule_is_judged_again(self) -> None:
+        report = fixture_report()
+        with contextlib.redirect_stderr(io.StringIO()):
+            build.reparse_cached_xml(Path("/nonexistent"), [{"report": report}])
+        self.assertNotIn("outcome", build.stale_causes(report))
+        [vote] = report["agenda_items"][0]["votes"]
+        judged = vote["result_raw"], vote["result_source"]
+        self.assertNotIn(None, judged)
+        for version in (None, dip.VOTE_OUTCOME_VERSION + 1):
+            with self.subTest(version=version):
+                report["validation_summary"]["vote_outcome_version"] = version
+                vote.update(result_raw=None, result_source=None)
+                self.assertIn("outcome", build.stale_causes(report))
+                with contextlib.redirect_stderr(io.StringIO()):
+                    build.reparse_cached_xml(Path("/nonexistent"), build.unparsed_reports([{"report": report}]))
+                self.assertEqual((vote["result_raw"], vote["result_source"]), judged)
+                self.assertNotIn("outcome", build.stale_causes(report))
+        # A sitting without a vote has nothing to judge.
+        report["validation_summary"]["vote_outcome_version"] = None
+        report["agenda_items"][0]["votes"], report["sitting_votes"] = [], []
+        report["api_records"] = {}
+        self.assertNotIn("outcome", build.stale_causes(report))
+
+    # Value: protects=the offline warning names the older outcome rule and the sitting as the reason a report is stale; fails_when=stale_clauses has no text for the "outcome" cause, so the warning gives no reason; why_new=stale_causes gained a cause and stale_clauses keeps its own list; seam=none
+    def test_an_older_outcome_rule_is_named_in_the_stale_warning(self) -> None:
+        report = fixture_report()  # has no version at all
+        with contextlib.redirect_stderr(io.StringIO()) as stderr:
+            build.warn_unparsed_reports([{"report": report}])
+        self.assertIn(f"1 hold votes judged by an older rule for the outcome ({dip.VOTE_OUTCOME_VERSION}) ({report['protocol']['dokumentnummer']})", stderr.getvalue())
+
+    # Value: protects=a misprint that stands only in a vote's topic or title is corrected too; fails_when=_misread_votes reads the description alone; why_new=every E24 test printed it in the description; seam=none
+    def test_a_misprint_in_the_topic_or_the_title_alone_is_corrected(self) -> None:
+        for field in ("topic", "title"):
+            with self.subTest(field):
+                report = fixture_report()
+                [cached] = report["agenda_items"][0]["votes"]
+                cached.update({"topic": "", "title": "", "description": "", "document_numbers": ["20/20"], field: "Antrag (Drucksache 20/20/123)"})
+                dip.correct_listed_numbers(report)
+                self.assertEqual(cached["document_numbers"], ["20/123"])
+
     # Value: protects=vote 532 names the Haushaltsgesetz 2018 (19/1700) and not the Kleine Anfrage 19/1077 the list misprints, read online or replayed, and no other vote loses 19/1077; fails_when=the misprint is not listed, or is applied to every vote; why_new=E24 read only a doubled Wahlperiode; seam=none
     def test_the_misprinted_number_of_vote_532_is_corrected(self) -> None:
         listed = (Path(__file__).parent / "fixtures" / "roll_call_list.html").read_text(encoding="utf-8").replace("20/123 und 20/456.", "19/1077, 19/1701.")
@@ -683,7 +736,7 @@ class OnlineReplayParityTests(unittest.TestCase):
             "drucksachen": (summary["xml_drucksache_count"], summary["tops_with_xml_drucksachen"]),
             "unmatched": (summary["unmatched_roll_call_vote_count"], sitting["api_records"]["unmatched_roll_call_vote_ids"]),
             "warnings": sitting["warnings"],
-            "votes complete": facts.completeness_from_reports([sitting])["20/999"]["votes"],
+            "votes complete": facts.completeness_from_reports([sitting])["20/999"]["votes"] is None,
         }
 
     # Value: protects=a replay says of a sitting's votes what an online build says, the links and every figure derived from them; fails_when=reparse_cached_xml keeps the unmatched count, ids and warning (18/115 showed its linked votes and still said none matched) or the Drucksachen count of the old parse; why_new=printed numbers move links on a replay; seam=build_report, reparse_cached_xml
@@ -857,7 +910,7 @@ class PersistBasisTests(unittest.TestCase):
                     pulse_store.require_current_schema(conn)
             finally:
                 conn.close()
-        self.assertEqual(pulse_store.SCHEMA_VERSION, 22)
+        self.assertEqual(pulse_store.SCHEMA_VERSION, 25)
 
     def test_persist_refuses_a_placement_the_rule_does_not_make(self) -> None:
         built = fixture_report()

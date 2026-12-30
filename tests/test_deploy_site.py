@@ -109,6 +109,7 @@ class DeployTestCase(unittest.TestCase):
             path = self.site / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
+        publication_state.mark_build_finished(self.site)  # the last thing a build does
 
     def deploy(self, *args: str, expected: int = 0) -> str:
         self.now += timedelta(minutes=1)
@@ -195,6 +196,24 @@ class RefusalTests(DeployTestCase):
         self.assertIn("impressum.html", self.deploy("--publish", expected=2))
         shutil.rmtree(self.site)
         self.assertIn("there is no built site", self.deploy("--publish", expected=2))
+
+
+    # Value: protects=a build that stopped halfway, whose old and new pages all link to files that are there, cannot be
+    #   published; fails_when=the deploy takes any folder without a dead link for a finished site; why_new=TODOS, "Add
+    #   atomic/versioned publication promotion"; seam=main with a page newer than the build's last act; no_claim=pages
+    #   changed by hand with their old time kept
+    def test_a_build_that_did_not_finish_is_refused(self) -> None:
+        later = (self.site / publication_state.BUILD_FINISHED).stat().st_mtime_ns + 1
+        page = self.site / "protocols/index.html" if (self.site / "protocols/index.html").exists() else self.site / "index.html"
+        os.utime(page, ns=(later, later))
+        said = self.deploy("--publish", expected=2)
+        self.assertIn("the last build of the site did not finish", said)
+        self.assertIn(page.name, said)
+        self.assertFalse(self.web.exists())
+        publication_state.mark_build_finished(self.site)
+        self.deploy("--publish")
+        (self.site / publication_state.BUILD_FINISHED).unlink()
+        self.assertIn("nothing says that a build of the site finished", self.deploy("--publish", expected=2))
 
 
 class DryRunTests(DeployTestCase):

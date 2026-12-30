@@ -45,8 +45,8 @@ Each spec is a dict:
                    numbering within the item (D3), so a test places the
                    withheld Rede before or after a stored one; "redner_id" may
                    be None. A sitting with one is incomplete for speeches
-                   unless ``complete`` says otherwise, as facts.completeness_
-                   from_reports reads it. An entry may add "turns", the other
+                   unless ``complete`` says otherwise, as acquisition.
+                   report_gaps reads it. An entry may add "turns", the other
                    speakers' turns inside it (withheld_turns), each
                    {"redner_id":..., "marker":..., "would_be":...}
   complete         optional {"votes": bool, "speeches": bool, "times": bool} overrides
@@ -72,7 +72,16 @@ import _support  # noqa: F401
 import derive
 import facts
 import persist_store as pulse_store
+from publication_state import Gap, GapReason
 from stable_ids import AgendaKey, agenda_occurrence_id, stable_key, synthetic_rede_id
+
+
+def sitting_state(*, votes: bool | Gap = True, speeches: bool | Gap = True, times: bool | Gap = True) -> dict[str, Gap | None]:
+    """One entry of a completeness map: True for a complete component, False for
+    one with a gap whose reason does not matter, or the gap itself."""
+    return {
+        name: value if isinstance(value, Gap) else None if value else Gap(GapReason.NOT_RECORDED)
+        for name, value in (("votes", votes), ("speeches", speeches), ("times", times))}
 
 
 def catalog_for(sittings: list[dict[str, str]], *, authoritative: bool = True) -> facts.SittingCatalog:
@@ -381,14 +390,14 @@ def seed_weeks(
                         )
 
                 # Complete by default, as the rest of the map; a test of the times
-                # basis passes "complete" (facts.completeness_from_reports reads the head).
+                # basis passes "complete" (acquisition.report_gaps reads the head).
                 complete = {"votes": True, "speeches": not spec.get("withheld"), "times": True}
                 complete.update(spec.get("complete") or {})
                 result["protocol_ids"][document_number] = protocol_id
                 result["agenda_item_ids"][document_number] = agenda_item_ids
                 result["speech_ids"][document_number] = speech_ids
                 result["vote_ids"][document_number] = vote_ids
-                result["completeness"][document_number] = complete
+                result["completeness"][document_number] = sitting_state(**complete)
         # E11: the sittings DIP would list for exactly these specs, so a test
         # that seeds a week judges it against a matching authoritative catalog
         # and keeps its intent. A test about a listed-but-missing sitting adds
