@@ -73,11 +73,25 @@ def _follows(item: Mapping[str, Any], position: dict[str, Any]) -> bool:
     return reden is not None and pages is not None and reden[0] <= pages[1] and pages[0] <= reden[1] + PAGES_AFTER_REDEN
 
 
+def _debated_vorgaenge(item: dict[str, Any], activities: Iterable[Mapping[str, Any]]) -> set[str] | None:
+    """The Vorgänge DIP names for the Reden of the item; None where it names none, or cut a
+    Rede's list (after four), so that another Vorgang may have been debated too."""
+    reden, vorgaenge = dip.stored_reden(item), set()
+    for activity in activities:
+        if dip.rede_place(activity) in reden:
+            steps = activity.get("vorgangsbezug") or []
+            if (activity.get("vorgangsbezug_anzahl") or 0) > len(steps):
+                return None
+            vorgaenge |= {str(step.get("id")) for step in steps}
+    return vorgaenge or None
+
+
 def place(report: Mapping[str, Any], papers: Mapping[str, set[str]]) -> int:
     """Put every reading of ``report`` that is on no item under the only one that prints its
     own paper (``papers``, from ``own_papers``), where ``_follows`` allows it, unless the
-    speakers DIP names for it spoke at another item and none of them here. Drops what an earlier
-    run placed first, so the result depends on the records alone. Returns the count."""
+    speakers DIP names for it spoke at another item and none of them here, or DIP names the
+    item's Reden for other Vorgänge only. Drops what an earlier run placed first, so the result
+    depends on the records alone. Returns the count."""
     items = report.get("agenda_items") or []
     for item in items:
         api = item.get("api") or {}
@@ -86,8 +100,10 @@ def place(report: Mapping[str, Any], papers: Mapping[str, set[str]]) -> int:
     held = {str(position.get("id")) for item in items for position in (item.get("api") or {}).get("positions") or []}
     printed = [{derive.canonical_document_number(doc.get("dokumentnummer")) for doc in derive.xml_drucksachen(item)} for item in items]
     readings = _readings(report)
-    named = dip.named_steps((report.get("api_records") or {}).get("aktivitaeten") or [])
+    activities = (report.get("api_records") or {}).get("aktivitaeten") or []
+    named = dip.named_steps(activities)
     spoken = [{position["id"] for position in dip.spoken_positions(item, readings, named)} for item in items]
+    about = [_debated_vorgaenge(item, activities) for item in items]
     count = 0
     for position in readings:
         own = papers.get(str(position["vorgang_id"])) or set()
@@ -98,6 +114,10 @@ def place(report: Mapping[str, Any], papers: Mapping[str, set[str]]) -> int:
         # under the debate before.
         debated = {index for index, ids in enumerate(spoken) if position["id"] in ids}
         if debated and prints[0] not in debated:
+            continue
+        # 20/188 prints a Passgesetz on an item whose Reden were on a supervisory board and a petition.
+        others = about[prints[0]]
+        if not debated and others is not None and str(position["vorgang_id"]) not in others:
             continue
         items[prints[0]].setdefault("api", dip.no_api_fields())["positions"].append({**dip.compact_position(position), "by_paper": True})
         count += 1

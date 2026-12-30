@@ -4619,14 +4619,19 @@ def spoken_readings(top: dict[str, Any], positions: list[dict[str, Any]],
     return spoken_positions(top, readings, named)
 
 
+def stored_reden(top: dict[str, Any]) -> set[tuple[int, str, str]]:
+    """The Reden of an item, parsed or of a cached report, as ``rede_place`` gives those of DIP."""
+    return {(place["page"], place.get("quadrant") or "", speech_kinds._last_word(speech["speaker"]["display_name"]))
+            for speech in top.get("speeches") or top.get("xml_speakers") or [] if (place := speech.get("source_page"))}
+
+
 def spoken_positions(top: dict[str, Any], positions: list[dict[str, Any]],
                      named: dict[tuple[int, str, str], set[tuple[str, Any]]]) -> list[dict[str, Any]]:
     """The ``positions`` debated under an item, parsed or of a cached report: those that list one of its Reden, or that
     DIP names (``named_steps``) for one that begins on their pages. Both, because DIP cuts either list after four: a
     debate on more Vorgänge, and the later part of an interrupted one, need the other. DIP lists a vote taken later in
     the sitting as a second position with the same label."""
-    reden = {(place["page"], place.get("quadrant") or "", speech_kinds._last_word(speech["speaker"]["display_name"]))
-             for speech in top.get("speeches") or top.get("xml_speakers") or [] if (place := speech.get("source_page"))}
+    reden = stored_reden(top)
     begun: dict[tuple[str, Any], set[int]] = {}
     for place in reden:
         for step in named.get(place, ()):

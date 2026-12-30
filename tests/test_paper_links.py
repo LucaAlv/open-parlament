@@ -74,6 +74,20 @@ class PlaceTests(unittest.TestCase):
         unknown = {**position("1"), "aktivitaet_anzeige": [named("Nirgends", 112)]}
         self.assertEqual(placed(report([item(1, "20/1"), {**item(2), "speeches": [rede("Strässer", 112)]}], unknown), {"v1": {"20/1"}}), {1: ["p1"]})
 
+    # Value: protects=no page of a Gesetz or Antrag counts the Reden of a collective item that DIP names for other Vorgänge only; fails_when=a reading right after such Reden is placed, or one of a joint debate is refused because DIP cut the Rede's list after four Vorgänge; why_new=20/188 TOP 40 gave the page of a Passgesetz three speakers on a supervisory board and a petition, six links in three sittings; seam=none
+    def test_reden_on_other_vorgaenge_only_keep_a_reading_out(self) -> None:
+        def entry(*steps: str, count: int | None = None) -> dict[str, Any]:
+            activity = {"aktivitaetsart": "Rede", "titel": "Dr. Strässer, MdB, SPD", "fundstelle": {"anfangsseite": 105, "anfangsquadrant": "B", "seite": "105B"},
+                        "vorgangsbezug": [{"id": step, "vorgangsposition": "Beratung"} for step in steps], "vorgangsbezug_anzahl": count or len(steps)}
+            entry = report([{**item(1, "20/1", "20/2"), "speeches": [rede("Strässer", 105), rede("Nirgends", 107)]}], position("1"))
+            entry["api_records"]["aktivitaeten"] = [activity]
+            return entry
+        papers = {"v1": {"20/1"}}
+        self.assertEqual(placed(entry("v2"), papers), {})
+        self.assertEqual(placed(entry("v2", "v1"), papers), {1: ["p1"]})
+        self.assertEqual(placed(entry("v2", "v3", "v4", "v5", count=6), papers), {1: ["p1"]})
+        self.assertEqual(placed(entry(), papers), {1: ["p1"]})
+
     # Value: protects=a motion on the agenda and a changed referral are no debate of the Gesetz they name, and the decision on one Einzelplan is not that on the whole budget; fails_when=every kind of position is placed; why_new=a Geschäftsordnungsantrag prints the numbers of the item it asks for, and 20/39 put Einzelplan 01 to 03 on the Haushaltsgesetz; seam=none
     def test_only_a_beratung_is_placed(self) -> None:
         steps = ("Geschäftsordnungsantrag zur Beratung", "Änderung der Ausschussüberweisung", None)
