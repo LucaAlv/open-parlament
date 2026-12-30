@@ -632,7 +632,7 @@ class PersistTests(unittest.TestCase):
         self.assertEqual(rows, {'Dr. Norbert Lammert': ('ansprache', 'CDU/CSU', None, 1),
                                 'Malu Dreyer': ('ansprache', None, None, 1)})
         self.assertEqual(conn.execute('SELECT COUNT(*) FROM speeches').fetchone()[0], 1)
-        recipe = __import__('build_site').RECIPES_BY_ID['r2-textanteil-fraktion']
+        recipe = __import__('data_recipes').RECIPES_BY_ID['r2-textanteil-fraktion']
         self.assertEqual([(r['fraktion'], r['reden']) for r in conn.execute(recipe['sql'])], [('SPD', 1)])
 
 
@@ -660,7 +660,6 @@ class SiteTests(unittest.TestCase):
 
     def test_the_dossier_and_the_person_page_show_an_ansprache(self):
         # T17.
-        import build_site as build
         xml = sitting(rede('ID1', SCHAEUBLE, '<p>Liebe Kolleginnen und Kollegen, ich danke Ihnen.</p>'
                            '<name>Präsident Dr. Wolfgang Schäuble:</name><p>Das Wort hat die Kollegin Meier.</p>')
                       + rede('ID2', MEMBER_A, DEBATE), wp=19, nr=73)
@@ -690,7 +689,7 @@ class SiteTests(unittest.TestCase):
 
     def test_a_sitting_whose_every_rede_is_procedural(self):
         # T21: 18/4, 20/5, 21/2's shape. 0 Reden is a real zero, not an extraction gap.
-        import build_site as build
+        import data_recipes
         minister = redner('11000003', 'Ministerin', role='Bundesministerin für Bildung', first='Eva')
         xml = sitting(rede('ID1', MEMBER_A, '<p>Ich nehme die Wahl an.</p>')
                       + rede('ID2', minister, '<p>Ich schwöre es, so wahr mir Gott helfe.</p>'),
@@ -710,7 +709,7 @@ class SiteTests(unittest.TestCase):
         self.assertIn('Keine Reden: Was das Protokoll hier als Rede druckt, sind Verfahrensschritte '
                       '(Wahlvorschlag, Annahme einer Wahl, Eid, Sitzungsleitung), die nicht als Rede zählen.', page)
         for recipe_id in ('r2-textanteil-fraktion', 'r5-vorgaenge-meiste-reden'):  # r1 needs the export's mp_canonical
-            recipe = build.RECIPES_BY_ID[recipe_id]
+            recipe = data_recipes.RECIPES_BY_ID[recipe_id]
             with self.subTest(recipe=recipe_id):
                 self.assertEqual(conn.execute(recipe['sql']).fetchall(), [])
 

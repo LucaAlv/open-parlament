@@ -30,6 +30,8 @@ from unittest import mock
 import _support  # noqa: F401
 import _daten_fixture
 import build_site as b
+import data_manifest
+import data_recipes
 from _sittings import landing, overview
 import facts
 import persist_store as pulse_store
@@ -122,7 +124,7 @@ class ResolveDataExportOptionsTests(unittest.TestCase):
         text = b.default_license_text()
         # The mention render_daten_downloads links; the wording around it is the owner's to change.
         self.assertTrue(text.endswith("Details in LICENSE-DATA.md."), text)
-        self.assertIn(f"> {text}", (b.REPO_ROOT / "LICENSE-DATA.md").read_text(encoding="utf-8"))
+        self.assertIn(f"> {text}", (data_manifest.REPO_ROOT / "LICENSE-DATA.md").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for label, content in (
@@ -131,14 +133,14 @@ class ResolveDataExportOptionsTests(unittest.TestCase):
             ):
                 with self.subTest(label):
                     (root / "LICENSE-DATA.md").write_text(content, encoding="utf-8")
-                    with mock.patch.object(b, "REPO_ROOT", root), self.assertRaisesRegex(RuntimeError, "Short string.*pass --data-license"):
+                    with mock.patch.object(data_manifest, "REPO_ROOT", root), self.assertRaisesRegex(RuntimeError, "Short string.*pass --data-license"):
                         b.default_license_text()
                     # The release gate reuses the helper, where a --data-license override is refused: no advice to pass one.
                     with self.assertRaises(RuntimeError) as caught:
                         b.license_short_string(content, "LICENSE-DATA.md at commit x")
                     self.assertNotIn("--data-license", str(caught.exception))
             (root / "LICENSE-DATA.md").unlink()
-            with mock.patch.object(b, "REPO_ROOT", root), self.assertRaisesRegex(RuntimeError, "cannot read"):
+            with mock.patch.object(data_manifest, "REPO_ROOT", root), self.assertRaisesRegex(RuntimeError, "cannot read"):
                 b.default_license_text()
 
 
@@ -418,7 +420,7 @@ class ResolveCommitTests(unittest.TestCase):
     def test_delegates_to_build_revision_for_this_checkout(self) -> None:
         with mock.patch.object(b.build_revision, "resolve_commit", return_value="0123456789ab") as resolve:
             self.assertEqual(b.resolve_commit(), "0123456789ab")
-        resolve.assert_called_once_with(b.REPO_ROOT)
+        resolve.assert_called_once_with(data_manifest.REPO_ROOT)
 
 
 class LoadRemoteManifestTests(unittest.TestCase):
@@ -790,7 +792,7 @@ class RenderLandingPageDatenCardTests(unittest.TestCase):
     def test_daten_card_present_with_meta_or_absent_by_database_page_href(self) -> None:
         with_page = landing(
             [],
-            recipe_count=b._recipe_count_word(),
+            recipe_count=data_recipes.recipe_count_word(),
             database_page_href="database.html",
             data_stand="Stand 15.09.2026, 12:00 MESZ · 42 Protokolle",
         )
@@ -799,7 +801,7 @@ class RenderLandingPageDatenCardTests(unittest.TestCase):
         self.assertNotIn("Datenbank erkunden", with_page)
         self.assertRegex(with_page, r'<li><h3><a href="database.html">Daten</a></h3>')
         # Value: protects=the landing card counts the recipes the Daten page runs ("sechs geprüfte SQL-Abfragen" for six); fails_when=the card's count word is hard-coded again and stays "fünf" after a recipe is added; why_new=the Daten page test counts its own eyebrow, nothing read the landing card's number; seam=none; no_claim=German wording beyond the count word
-        word = {7: "sieben", 8: "acht", 9: "neun", 10: "zehn", 11: "elf"}[len(b.RECIPES)]
+        word = {7: "sieben", 8: "acht", 9: "neun", 10: "zehn", 11: "elf"}[len(data_recipes.RECIPES)]
         self.assertIn(f"{word} geprüfte SQL-Abfragen", with_page)
 
         # The global header nav always links to database.html regardless (a

@@ -17,6 +17,7 @@ from unittest import mock
 import _support  # noqa: F401
 import antrag_text
 import build_site as build
+from render.pages import daten
 import persist_store as pulse_store
 import politikfelder
 import speech_kinds
@@ -632,7 +633,7 @@ class DescriptionTests(unittest.TestCase):
     def test_the_data_page_says_that_no_passage_can_be_a_withheld_quote(self) -> None:
         for table in ("documents", "votes"):
             with self.subTest(table):
-                _chips, rows, _ = build.render_daten_schema({"tables": [{"name": table, "rows": 1, "columns": [], "sql": "", "foreign_keys": [], "indexes": []}]})
+                _chips, rows, _ = daten.render_daten_schema({"tables": [{"name": table, "rows": 1, "columns": [], "sql": "", "foreign_keys": [], "indexes": []}]})
                 before, _, _ = rows.partition("(no_passage)")
                 self.assertRegex(before.rpartition("(extracted")[2], "zurückgehalten ist, weil (er|es) vom amtlichen PDF abweicht")
 

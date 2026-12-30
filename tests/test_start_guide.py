@@ -13,6 +13,8 @@ from unittest import mock
 import _support  # noqa: F401
 import _daten_fixture
 import build_site as b
+import data_manifest
+from render.pages import daten
 import persist_store as pulse_store
 import release_changes
 import start_guide
@@ -92,12 +94,12 @@ class ExportedGuideTests(unittest.TestCase):
         self.assertEqual({"README.de.md", "README.en.md"}, set(listed))
         for name, file in listed.items():
             text = (folder / name).read_text(encoding="utf-8")
-            self.assertEqual(file["sha256"], b._hash_file(folder / name))
+            self.assertEqual(file["sha256"], data_manifest.hash_file(folder / name))
             self.assertNotIn("{{", text)
             self.assertIn(f"{manifest['protocols']['count']} S" if name == "README.de.md" else f"{manifest['protocols']['count']} s", text)
         broken = {**manifest, "files": [file for file in manifest["files"] if file["name"] != "README.en.md"]}
         with self.assertRaisesRegex(RuntimeError, "guide"):
-            b.validate_manifest(broken, "x")
+            data_manifest.validate_manifest(broken, "x")
 
     # Value: protects=DATA.md opens with what a reader needs first and still holds every checksum;
     #   fails_when=hashes come before the guide, or the contents list names a section that is not there; seam=none
@@ -123,7 +125,7 @@ class ExportedGuideTests(unittest.TestCase):
     # Value: protects=a changed guide runs a held update again, like every other text of DATA.md;
     #   fails_when=a codebook input is added and update_store.CHECKED_INPUTS is not; seam=none
     def test_an_update_checks_every_text_of_the_codebook(self) -> None:
-        for path in b.CODEBOOK_INPUT_FILES.values():
+        for path in data_manifest.CODEBOOK_INPUT_FILES.values():
             with self.subTest(path=path):
                 self.assertTrue(any(path == checked or path.startswith(f"{checked}/") for checked in update_store.CHECKED_INPUTS))
 
@@ -132,7 +134,7 @@ class ExportedGuideTests(unittest.TestCase):
     def test_the_release_text_and_the_daten_page_name_the_guides(self) -> None:
         manifest, _ = self.export()
         release = "\n".join(release_changes.file_guide(manifest["files"], "Zitat"))
-        page = b.render_daten_downloads(manifest, data_base_url="https://dl.example.org/x/")
+        page = daten.render_daten_downloads(manifest, data_base_url="https://dl.example.org/x/")
         for name in ("README.de.md", "README.en.md"):
             self.assertIn(f"`{name}`", release)
             self.assertIn(f'href="https://dl.example.org/x/{name}"', page)
@@ -140,7 +142,7 @@ class ExportedGuideTests(unittest.TestCase):
     # Value: protects=both languages publish the same three queries;
     #   fails_when=one guide's SQL is corrected and the other's is not; seam=none
     def test_both_guides_hold_the_same_queries(self) -> None:
-        german, english = (sql_blocks((b.REPO_ROOT / b.CODEBOOK_INPUT_FILES[field]).read_text(encoding="utf-8"))
+        german, english = (sql_blocks((data_manifest.REPO_ROOT / data_manifest.CODEBOOK_INPUT_FILES[field]).read_text(encoding="utf-8"))
                            for field in ("guide_de", "guide_en"))
         self.assertEqual(3, len(german))
         self.assertEqual(german, english)

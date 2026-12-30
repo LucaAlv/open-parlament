@@ -14,6 +14,8 @@ from pathlib import Path
 import _site_store_fixture as store_fixture
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 import build_site as build
+import data_manifest
+from render.pages import daten
 import derive
 import facts
 from _sittings import sitting
@@ -284,11 +286,11 @@ class SittingsStoreTests(unittest.TestCase):
                 with contextlib.redirect_stderr(io.StringIO()):
                     manifest = build.export_distribution_data(self.path, self.output / "data" / "exports", recipes=(), commit="test")
                 self.assertEqual((manifest["coverage"]["catalog_count"], manifest["coverage"]["dossier_count"]), (count, 1))
-                build.validate_manifest(manifest, source="test", recipes=())
+                data_manifest.validate_manifest(manifest, source="test", recipes=())
                 codebook = next((self.output / "data" / "exports").rglob("DATA.md")).read_text(encoding="utf-8")
                 self.assertIn(table, codebook)
                 self.assertEqual("führt die Tabelle `sittings`" in codebook, count is not None)
-                self.assertIn(page, build.render_daten_datenstand(manifest))
+                self.assertIn(page, daten.render_daten_datenstand(manifest))
 
     # Value: protects=a store from before the tables is refused until it is built again; fails_when=initialize() adds them empty and
     #   the site says no sitting was left out; seam=require_current_schema

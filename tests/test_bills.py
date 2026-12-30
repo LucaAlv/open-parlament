@@ -19,6 +19,7 @@ from _law_positions_fixture import LOBBYREGISTER, lobbyregister_entry  # in "tes
 from _page import Page
 from _site_store_fixture import build_site_store, persistable
 import build_site as build
+from render.pages import daten
 import derive
 import paper_links
 import persist_store as pulse_store
@@ -861,7 +862,7 @@ class PageTests(unittest.TestCase):
 
     def test_a_link_to_a_vorgang_without_a_page_is_plain_text(self) -> None:
         slugs = {bill["slug"] for bill in self.bills}
-        link = lambda vorgang: build.resolve_entity_link(  # noqa: E731
+        link = lambda vorgang: daten.resolve_entity_link(  # noqa: E731
             "proceeding", vorgang, mp_lookup={}, document_numbers=set(), bill_slugs=slugs
         )
         self.assertEqual(link("100"), f"bills/{self.bills[0]['slug']}.html")

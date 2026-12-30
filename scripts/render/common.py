@@ -122,3 +122,17 @@ def entry_protocol(entry: dict[str, Any]) -> dict[str, Any]:
 
 def dossier_href(entry: dict[str, Any]) -> str:
     return f"protocols/{Path(entry['page_path']).name}"
+
+
+# Return the first of the given values that is non-empty after stripping.
+def first_value(*values: Any) -> str:
+    for value in values:
+        if value is not None and str(value).strip():
+            return str(value).strip()
+    return ""
+
+
+# File name for a bill's detail page, e.g. "bill-315678.html".
+def bill_slug(bill: dict[str, Any]) -> str:
+    identity = first_value(bill.get("vorgang_id"), bill.get("primary_document"), bill.get("title"), "bill")
+    return "bill-" + slugify_document_number(identity)

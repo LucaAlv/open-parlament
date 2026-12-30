@@ -25,6 +25,8 @@ from _page import Page
 from _render_page import parse as parse_page
 from _sittings import landing, listed, overview, sitting
 import build_site
+import data_recipes
+from render.pages import daten
 import facts
 import persist_store as pulse_store
 import person_registry
@@ -854,11 +856,11 @@ class CitationLabelTests(unittest.TestCase):
         manifest = {"generation": "g-0123456789ab",
                     "recipes": [{"id": "r5-vorgaenge-meiste-reden", "title": "Test", "sql": "SELECT ...", "rows": [row],
                                  "file": "recipe-r5-vorgaenge-meiste-reden-local.csv"}]}
-        markup = build_site.render_daten_recipes(manifest, mp_lookup={}, document_numbers={"21/84"}, bill_slugs=set())
+        markup = daten.render_daten_recipes(manifest, mp_lookup={}, document_numbers={"21/84"}, bill_slugs=set())
         self.assertIn("<td>BT-PlPr. 21/84</td>", markup)
         self.assertEqual(row["erste_drucksache"], "21/84")
         # Title and SQL are this build's, never the manifest's text.
-        local = build_site.RECIPES_BY_ID["r5-vorgaenge-meiste-reden"]
+        local = data_recipes.RECIPES_BY_ID["r5-vorgaenge-meiste-reden"]
         self.assertIn(f">{local['title']}</h3>", markup)
         self.assertNotIn("SELECT ...", markup)
         self.assertNotIn(">Test</h3>", markup)
@@ -3840,7 +3842,7 @@ class VotesArchiveTests(unittest.TestCase):
     #   fails_when=the caption calls every erased unit a Rede ("eine auf Verlangen entfernte Rede", "ist die Rede
     #   gelöscht"); why_new=TODOS.md "reads_as: what the review of 2026-11-30 leaves open", item 8; seam=none
     def test_withheld_units_caption_does_not_call_every_erased_unit_a_rede(self) -> None:
-        caption = build_site.DATABASE_TABLE_DESCRIPTIONS["withheld_units"]
+        caption = daten.DATABASE_TABLE_DESCRIPTIONS["withheld_units"]
         self.assertNotIn("entfernte Rede", caption)
         self.assertNotIn("ist die Rede gelöscht", caption)
         self.assertIn("Beitrag", caption)
@@ -3859,8 +3861,8 @@ class VotesArchiveTests(unittest.TestCase):
             for text in texts:
                 for phrase in false_phrases:
                     self.assertNotIn(phrase, text, f"{table}: {text[:60]}")
-        self.assertNotIn("entfernten Rede", build_site.DATABASE_TABLE_DESCRIPTIONS["withheld_turns"])
-        self.assertNotIn("zurückgehaltenen Rede", build_site.DATABASE_TABLE_DESCRIPTIONS["withheld_turns"])
+        self.assertNotIn("entfernten Rede", daten.DATABASE_TABLE_DESCRIPTIONS["withheld_turns"])
+        self.assertNotIn("zurückgehaltenen Rede", daten.DATABASE_TABLE_DESCRIPTIONS["withheld_turns"])
         self.assertNotIn("zurückgehaltene Rede", dictionary["contributions"]["columns"]["parent_rede_id"]["meaning"])
 
     # Value: protects=the Daten dictionary labels B4's vote context by origin: the vote→Vorgang selection and its state are derived, the sanitised abstract stays DIP text; fails_when=vote_proceedings or votes.context_state fall to the table defaults (dip, bundestag.de), so a derived selection is captioned as source data; why_new=schema 6 adds them; seam=none

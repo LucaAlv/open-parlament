@@ -371,7 +371,7 @@ class CommitteeRecipeParityTests(unittest.TestCase):
         import tempfile
         from pathlib import Path
 
-        import build_site as build
+        import data_recipes
         import persist_store as pulse_store
 
         report = self.report()
@@ -384,7 +384,7 @@ class CommitteeRecipeParityTests(unittest.TestCase):
             panel,
             {"Haushaltsausschuss": 2, "Auswärtiger Ausschuss": 1, "Ausschuss für Inneres und Heimat": 1, "Rechtsausschuss": 1},
         )
-        recipe = build.RECIPES_BY_ID["r6-ausschuss"]
+        recipe = data_recipes.RECIPES_BY_ID["r6-ausschuss"]
         self.assertEqual(recipe["depends_on"], "votes")
         self.assertEqual([column["name"] for column in recipe["columns"]], ["wahlperiode", "beschlussempfehlung_urheber", "abstimmungen"])
         with tempfile.TemporaryDirectory() as tmp:

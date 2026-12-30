@@ -40,7 +40,7 @@
 #   bundestag.html       ``render/pages/bundestag.py``     how the Bundestag works (GG, GOBT)
 #   impressum.html       ``render/pages/impressum.py``     who runs the site (ADR 0003 D4)
 #   datenschutz.html     ``render/pages/datenschutz.py``   what is processed on a visit
-#   database.html        ``render_database_page``    Daten: downloads, Datenstand, Rezepte, Schema
+#   database.html        ``render/pages/daten.py``   Daten: downloads, Datenstand, Rezepte, Schema
 #   protocols/*.html     ``render/pages/dossier.py``   per-sitting dossier
 #   bills/index.html     ``render_bills_index``      Gesetzesvorhaben list with search
 #   bills/bill-*.html    ``render_bill_detail``      one legislative procedure
@@ -93,7 +93,6 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Any, Callable, Collection, Iterable, Iterator, Mapping, Sequence
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # Sibling scripts, imported as plain modules (scripts/ is on sys.path when this
 # file is run directly):
@@ -126,6 +125,8 @@ import politikfelder
 import antrag_text
 import person_registry as registry
 import build_revision
+import data_manifest
+import data_recipes
 import confidential_requests
 import release_changes
 import release_version
@@ -156,67 +157,13 @@ from render import shell as render_shell
 from render import specimen as render_specimen
 from render import static as render_static
 from render.markup import href as render_href
-from render.common import ATTRIBUTION_NAME, dossier_href, entry_protocol, protocol_wahlperiode, resolve_today, slugify_document_number
-from render.pages import abgeordnete, analysen, bundestag, datenschutz, home, impressum, puls, quellen, sitzungen, votes_archive
+from render.common import (
+    ATTRIBUTION_NAME, bill_slug, dossier_href, entry_protocol, first_value, protocol_wahlperiode, resolve_today, slugify_document_number,
+)
+from render.pages import abgeordnete, analysen, bundestag, daten, datenschutz, home, impressum, puls, quellen, sitzungen, votes_archive
 from render.pages import politikfelder as politikfelder_page
 from render.pages import dossier as dossier_page
 
-
-# Human-readable one-liners for every table in the SQLite store. Used only by the
-# Daten page (database.html) to caption each schema row; a table that is missing
-# here falls back to a generic sentence in render_daten_schema().
-DATABASE_TABLE_DESCRIPTIONS = {
-    "schema_migrations": "Interne Versionsmarke des SQLite-Schemas.",
-    "parties": "Zusammenschlüsse (Fraktionen und Gruppen, etwa CDU/CSU oder Gruppe BSW) und fraktionslos für Abgeordnete ohne Zusammenschluss.",
-    "mps": "Personen, die in Reden, DIP-Personendaten oder namentlichen Abstimmungen auftauchen.",
-    "mdb_zugehoerigkeiten": "Zugehörigkeit jedes MdB je Wahlperiode und Zeitraum: welcher Zusammenschluss oder fraktionslos, aus den MdB-Stammdaten des Bundestages.",
-    "mdb_stammdaten_stand": "Stand und sha256 der MdB-Stammdaten-Datei, aus der mdb_zugehoerigkeiten und party_seats gebildet und Stimmen in vote_members und vote_fractions umgebucht sind; leer ohne geladene Datei.",
-    "party_seats": "Sitzzahl je Zusammenschluss (und fraktionslos), Wahlperiode und Zeitraum, gezählt aus mdb_zugehoerigkeiten.",
-    "sittings": "Alle Plenarprotokolle, die DIP führt, mit und ohne Dossier, von der 1. Wahlperiode an: Nummer, Datum, Titel und PDF-Link. Leer, wenn der Build die Liste nicht ganz abgerufen hat.",
-    "sitting_catalog_stand": "Zeitpunkt, zu dem die Liste in sittings bei DIP abgerufen wurde; ohne Zeile, wenn der Build die Liste nicht ganz abgerufen hat.",
-    "protocol_acquisition": "Je Sitzung mit Dossier und Bestandteil (Abstimmungen, Reden, Sitzungszeiten, Profile): wie der Abruf endete und was noch fehlt.",
-    "coverage_exclusions": "Sitzungen, die ganz ausgeschlossen sind, mit Grund.",
-    "protocols": "Plenarprotokolle mit Dokumentnummer, Datum und offiziellen XML/PDF-Links.",
-    "agenda_items": "Tagesordnungspunkte je Protokoll; ein unterbrochener und wieder aufgerufener hat eine Zeile je Abschnitt. Sie bilden die Themen-Grenze der aktuellen Pulse-Ansicht.",
-    "proceedings": "DIP-Vorgänge, die mit Tagesordnungspunkten oder namentlichen Abstimmungen verbunden werden, auch ohne Tagesordnungspunkt jede Gesetzgebung, jeder Antrag und jeder Entschließungsantrag, zu denen DIP in einer erfassten Sitzung eine Position führt, und jeder andere Vorgang, zu dem DIP dort einen Beschluss oder eine Überweisung verzeichnet; abstract ist die DIP-Zusammenfassung als Klartext (HTML entfernt, Leerraum normalisiert); status ist der Beratungsstand laut DIP am Tag status_as_of, leer heißt unbekannt.",
-    "proceeding_promulgations": "Verkündungen eines Gesetzes, einer Rechtsverordnung oder einer Geschäftsordnung laut DIP, mit Ausfertigung, Verkündung und Fundstelle; auch spätere Bekanntmachungen und Berichtigungen.",
-    "proceeding_documents": "Drucksachen eines Vorgangs, die eigene Vorlage und weitere: der Weg von einer Drucksachennummer zum Vorgang. Bei jungen Sitzungen können sie fehlen.",
-    "proceeding_effective_dates": "Tage, an denen ein Gesetz oder Teile davon laut DIP in Kraft treten.",
-    "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API. Unter welchen Tagesordnungspunkten eine Position beraten wurde, steht in agenda_item_positions; zu Gesetzesvorhaben (proceeding_type Gesetzgebung) stehen hier auch Positionen ohne zugeordneten Tagesordnungspunkt, ebenso zu Anträgen und Entschließungsanträgen und überall, wo DIP einen Beschluss oder eine Überweisung verzeichnet.",
-    "position_decisions": "Was der Bundestag laut DIP zu einer Vorgangsposition beschloss, im Wortlaut von DIP, mit Drucksachen und Seite; nicht nur namentliche Abstimmungen. Wer wie stimmte, nennt DIP nicht; wie ein Vorgang ausging, sagt proceedings.status.",
-    "position_referrals": "Ausschüsse, an die eine Vorgangsposition laut DIP überwiesen wurde, mit Federführung.",
-    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei der Beratung eines Gesetzes auch über die Reden, die DIP dazu nennt, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt, und bei einer Beratung, die so keinen Punkt erhält, über die eigene Drucksache des Vorgangs, wenn nur ein Punkt sie druckt. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
-    "documents": "Drucksachen und andere Dokumente, die aus XML, DIP oder Abstimmungen referenziert werden; forderung ist bei Anträgen, die eine namentliche Abstimmung ohne DIP-Zusammenfassung betreffen, der wörtliche Forderungsteil aus dem DIP-Volltext der Drucksache (nur Layout bereinigt), forderung_state sagt, ob er gefunden wurde (extracted), ob er fehlt oder zurückgehalten ist, weil er vom amtlichen PDF abweicht (no_passage), oder ob der Text nicht abgerufen ist (not_fetched), forderung_version ist die Version der Extraktionsregel.",
-    "agenda_item_documents": "Verknüpfung zwischen Tagesordnungspunkten und Dokumenten, inklusive Quelle xml/api.",
-    "speeches": "Extrahierte Reden mit Redner, Seite, Textumfang (nur die Worte des Redners), Snippet, optionalem Volltext und der Sprechrolle (bundesregierung, bundesrat, weitere). Nur Reden: Kurzinterventionen, Erwiderungen, mündliche Erklärungen sowie Fragen und Antworten stehen in contributions.",
-    "speech_rule_inputs": "Tatsächlich persistierte Zählregel je Plenarprotokoll und Prüfsumme der angewendeten Einträge der geprüften Liste; fehlende oder alte Version oder eine geänderte Liste verlangt einen expliziten XML-Replay.",
-    "withheld_units": "Zurückgehaltene Einheiten (ADR 0005), meist Reden, auch Beiträge: Einheiten, die der Parser wegen eines Beitrags eines anderen Redners nicht eindeutig lesen kann, oder Einheiten auf der geprüften Liste, je mit Grund, was die Einheit wäre (would_be: Rede, Beitrag, Rede zu Protokoll, Verfahren, ungeprüft oder Rest einer anderen Rede), Redner wie gedruckt, Seite, eigenen Worten und Wortzahl; eine auf Verlangen entfernte Einheit (Grund erased, ADR 0007), Rede oder Beitrag, ohne Wortlaut. Sie stehen in keiner Zählung; die Redner-ID oder, ist der Text entfernt, die DIP-Personenkennung bindet sie an Personen (ADR 0005).",
-    "withheld_contributions": "Beiträge, deren Text auf ein Lösch- oder Widerspruchsverlangen nach DSGVO entfernt ist (ADR 0007), je mit Art, Parserschlüssel, Redner wie gedruckt, Seite und Zahlen, ohne Wortlaut. Sie stehen in keiner Zählung und nie in contributions.",
-    "unprinted_contributions": "Was DIP im Teil einer Sitzung nennt, den ihre abgebrochene Protokolldatei nicht druckt (protocols.xml_cut = 1): Reden nach der letzten gedruckten Rede und zu Protokoll gegebene Reden, die keiner gespeicherten entsprechen, je mit Redner wie DIP ihn nennt, Seite und DIP-Kennungen. Ohne Wortlaut und in keiner Zählung: Sie sind keine Reden des Datensatzes.",
-    "withheld_turns": "Reden und Beiträge anderer Redner innerhalb einer zurückgehaltenen Einheit (meist eine Rede, auch ein Beitrag), in Markerreihenfolge, mit Redner wie gedruckt, Wortzahl und Wortlaut (in einer auf Verlangen entfernten Einheit ohne Wortlaut); getrennt von den eigenen Worten des Redners in withheld_units.",
-    "contributions": "Beiträge, die keine Rede sind: Zwischenfrage, schriftlicher Beitrag (zu_protokoll), Kurzintervention, Erwiderung, mündliche Erklärung (erklaerung), Frage und Antwort der Befragung der Bundesregierung und der Fragestunde, Ansprache (ansprache) des Präsidiums oder eines Gastes, je mit kind, Redner, Textumfang und Volltext. Ohne Seitenangabe bei Fragestunde-Beiträgen; Ein vorgelesener Fragesteller erhält mp_id nur bei eindeutiger Quellevidenz.",
-    "votes": "Namentliche Abstimmungen mit Summen, Bundestag-Detailseite und optionalem debate_url zum zugeordneten Bundestagsbericht (aus der Debatte-Zuordnung auf bundestag.de ermittelt); context_state sagt, ob ihr DIP-Vorgang ermittelt wurde (resolved), keiner zu ermitteln ist (none) oder die Angaben nicht abgerufen wurden (not_fetched: ein ermittelter Vorgang oder eine dafür gebrauchte Drucksache fehlt im Cache; bekannte Zeilen stehen trotzdem in vote_proceedings); passage_state sagt, ob für einen Vorgang ohne DIP-Zusammenfassung der Forderungsteil eines Antrags zitiert wird (extracted, siehe vote_passages), der Antrag keinen hat oder sein Zitat zurückgehalten ist, weil es vom amtlichen PDF abweicht (no_passage), sein Text nicht abgerufen ist (not_fetched) oder kein Zitat infrage kommt (not_applicable).",
-    "agenda_item_votes": "Zuordnung von namentlichen Abstimmungen zu Tagesordnungspunkten, mit dem Grund jeder Verknüpfung (basis).",
-    "vote_link_reviews": "Geprüfte Verknüpfungen von Abstimmungen und Tagesordnungspunkten, die ein Einzelfalleintrag entfernt oder als unsicher markiert.",
-    "vote_documents": "Drucksachen, die bei namentlichen Abstimmungen referenziert wurden.",
-    "vote_passages": "Antrag- und Entschließungsantrag-Drucksachen, die für eine namentliche Abstimmung als Zitatquelle geprüft wurden, mit dem DIP-Vorgang ohne Zusammenfassung, für den sie stehen, und Rang; zitiert wird nur ein Dokument mit documents.forderung_state extracted.",
-    "vote_proceedings": "DIP-Vorgänge, um die es bei einer namentlichen Abstimmung geht, mit Rang: der Vorgang, unter dem DIP zu einer Drucksache den Beschluss mit dem Ergebnis dieser Abstimmung führt; eine Abstimmung über einen Entschließungsantrag steht damit bei dessen eigenem Vorgang, nicht beim Gesetz. Nur wo sich kein solcher Beschluss zuordnen lässt, abgeleitet aus ihren Drucksachen, die genau einen Vorgang nennen, sonst aus denen, die zwei nennen, eingeschränkt auf die Vorgänge ihres Tagesordnungspunkts, wo sie sich überschneiden. Keine Zeile oder unvollständig: siehe votes.context_state (not_fetched: ein Vorgang oder eine dafür gebrauchte Drucksache fehlt im Cache; bekannte Zeilen stehen trotzdem hier).",
-    "agenda_item_politikfelder": "Politikfelder (1 bis 3 von 13, sonst untagged) je Tagesordnungspunkt, abgeleitet aus dem DIP-Sachgebiet der Vorgänge des Tagesordnungspunkts (siehe proceedings.sachgebiet), bei Bedarf über seine Drucksachen oder seinen Haushalts-Einzelplan (bei einem Punkt, der mit einem Einzelplan beginnt, zuerst über diesen); Rang und Herkunft stehen in der Zeile.",
-    "vote_politikfelder": "Politikfelder (1 bis 3 von 13, sonst untagged) je namentlicher Abstimmung, abgeleitet aus dem DIP-Sachgebiet des Vorgangs, unter dem DIP ihren Beschluss führt, sonst ihrer Drucksachen oder ihrer Tagesordnungspunkte; Rang und Herkunft stehen in der Zeile.",
-    "vote_fractions": "Summen je Zusammenschluss und namentlicher Abstimmung; leading_vote ist das Mehrheitsvotum, leer bei Gleichstand oder wenn niemand abgestimmt hat.",
-    "vote_members": "Einzelne Stimmen von Abgeordneten je namentlicher Abstimmung.",
-    "persons": "Dauerhafte Personenkennungen und Reihenfolge ihrer Vergabe.",
-    "person_aliases": "Historische Personenkennungen und die Kennung, auf die sie verweisen; ein Ziel kann selbst wieder zurückgezogen sein.",
-    "person_records": "Quellenidentitäten mit dauerhafter Personenzuordnung und Abgleichbelegen.",
-    "person_bindings": "Dauerhafte Zuordnung einzelner Reden, Beiträge, MdB-Einträge und Abstimmungsmitglieder.",
-    "mp_canonical": "Bildet jede mps-Zeile auf die konsolidierte Person ab. Nur in der Verteilkopie.",
-    "regierungsfraktionen": "Regierungsfraktionen je Wahlperiode und Zeitraum, von Hand gepflegt, mit Quelle. Nur in der Verteilkopie.",
-    "sitting_coverage": "Gespeicherte und zurückgehaltene Wörter der Reden je Sitzung, dazu eine Zeile ohne Zahlen je ausgeschlossener Sitzung. Nur in der Verteilkopie.",
-    "person_overview": "Eine Zeile je Person mit Rede, Beitrag, Stimme oder Mandat: Name, letzter Zusammenschluss, Wahlperioden mit Mandat und Zahlen. Der einfachste Einstieg; person_id verbindet sie mit den anderen Tabellen. Nur in der Verteilkopie.",
-    "speech_overview": "Eine Zeile je Rede mit Tag, Sitzung, Tagesordnungspunkt, Name, Zusammenschluss und Umfang, ohne den Wortlaut; er steht unter derselben Kennung in speeches. Nur in der Verteilkopie.",
-    "vote_member_overview": "Eine Zeile je Person und namentlicher Abstimmung mit Tag, Titel, Name, Zusammenschluss, Stimme und Abweichung. Nur in der Verteilkopie.",
-    "datenstand": "Herkunft dieser Verteilkopie: Tag, Exportformat, Lizenz, Schema- und Quell-Prüfsumme. Nur in der Verteilkopie.",
-}
 
 # ---------------------------------------------------------------------------
 # Document numbers, slugs and sort keys
@@ -4272,19 +4219,6 @@ def sqlite_identifier(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-# "47,2 MB" - German decimal comma, used everywhere the manifest reports a size.
-def format_size_de(num_bytes: int) -> str:
-    units = ["B", "KB", "MB", "GB"]
-    value = float(num_bytes)
-    for unit in units:
-        if value < 1024 or unit == units[-1]:
-            if unit == "B":
-                return f"{int(value)} B"
-            return f"{value:.1f} {unit}".replace(".", ",")
-        value /= 1024
-    return f"{num_bytes} B"
-
-
 # One sqlite_master walk shared by the export step (CSV + manifest columns) and
 # anything else that needs to describe every table read-only. Never used on a
 # writable connection to the live build store.
@@ -4472,68 +4406,18 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 52
-REPO_ROOT = Path(__file__).resolve().parents[1]
-EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes() + Path(start_guide.__file__).read_bytes()).hexdigest()
-# The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
-CODEBOOK_INPUT_FILES = {
-    "dictionary": "scripts/data_dictionary.json",
-    "methods": "docs/data-methods.md",
-    "license": "LICENSE-DATA.md",
-    # The reviewed vote links: DATA.md states the review's figures from it, and
-    # the release gate reads it as the export's commit holds it.
-    "vote_links": "scripts/reviewed_vote_links.json",
-    # The repository a release's DATA.md names as the place its release is published.
-    "citation": "CITATION.cff",
-    # The start guides; the export fills in their figures and query results.
-    "guide_de": "docs/start-guide.de.md",
-    "guide_en": "docs/start-guide.en.md",
-}
-# The start guides of a generation: file name, codebook input, language.
-GUIDE_FILES = (("README.de.md", "guide_de", "de"), ("README.en.md", "guide_en", "en"))
-# The data licence file: a codebook input, and a file of every generation.
-LICENSE_FILE_NAME = Path(CODEBOOK_INPUT_FILES["license"]).name
-# Per-Wahlperiode counts in DATA.md, in table order.
-COVERAGE_COUNT_TABLES = ("agenda_items", "speeches", "contributions", "votes", "vote_members")
-# Each counted table's rows joined to their protocol (LEFT: a row without one counts as unbekannt).
-_COVERAGE_SOURCES = {
-    "agenda_items": "agenda_items s LEFT JOIN protocols p ON p.id = s.protocol_id",
-    "speeches": "speeches s LEFT JOIN protocols p ON p.id = s.protocol_id",
-    "contributions": "contributions s LEFT JOIN protocols p ON p.id = s.protocol_id",
-    "votes": "votes s LEFT JOIN protocols p ON p.id = s.protocol_id",
-    "vote_members": "vote_members s JOIN votes v ON v.id = s.vote_id LEFT JOIN protocols p ON p.id = v.protocol_id",
-}
-assert set(_COVERAGE_SOURCES) == set(COVERAGE_COUNT_TABLES)
+EXPORTER_SHA256 = hashlib.sha256(
+    b"".join(Path(path).read_bytes() for path in (__file__, data_manifest.__file__, data_recipes.__file__, start_guide.__file__))
+).hexdigest()
+assert set(data_manifest.COVERAGE_SOURCES) == set(data_manifest.COVERAGE_COUNT_TABLES)
 # speech_overview.heading stops here; agenda_items.heading runs to 48,000 characters,
 # and a spreadsheet cell holds 32,767.
 OVERVIEW_HEADING_CHARS = 300
-# Exported in the SQLite file but not as a CSV extract: an internal version mark.
-TABLES_WITHOUT_CSV = frozenset({"schema_migrations"})
-BAUSTEINE_LABELS = {"votes": "Namentliche Abstimmungen", "aw-profiles": "abgeordnetenwatch-Profile", "mp-roster": "MdB-Kader"}
 DATA_TABLE_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-# A file name in a generation: no path, query or hidden-file syntax.
-EXPORT_FILE_NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
 SYNTHETIC_REDE_ID_RE = re.compile(r"^[0-9]+:[0-9]+:[0-9]+$")
 
 # All exported primary keys identify stable source rows or issued registry keys.
 # The manifest derives their declared order directly from the table schema.
-
-# The row whose name r1 and r3 show for a person, chosen once per person: a
-# roster row first, then a speaker row, then by identity_key, a source key
-# (mps.id is a hash). collect_abgeordnete orders a person's rows the same way,
-# so the name is the one the Personenseite takes its heading from. Where
-# another printing of the person only adds accents to that row's name, both show
-# it: the export writes it to mp_canonical.accented_name (_write_accented_names).
-REPRESENTATIVE_SQL = (
-    "WITH representative AS (\n"
-    "  SELECT person_id, COALESCE(accented_name, display_name) AS display_name, display_name AS sort_name FROM (\n"
-    "    SELECT m.person_id, m.display_name, c.accented_name,\n"
-    "           ROW_NUMBER() OVER (PARTITION BY m.person_id\n"
-    "                              ORDER BY m.is_mdb DESC, m.xml_redner_id IS NULL, m.identity_key) AS rank\n"
-    "    FROM mps m JOIN mp_canonical c ON c.mp_id = m.id\n"
-    "  ) WHERE rank = 1\n"
-    ")\n"
-)
 
 
 def _write_accented_names(conn: sqlite3.Connection) -> None:
@@ -4545,897 +4429,19 @@ def _write_accented_names(conn: sqlite3.Connection) -> None:
         "SELECT m.person_id, m.display_name, pr.evidence_json FROM mps m LEFT JOIN person_records pr ON pr.id = m.id"
     ):
         names.setdefault(row["person_id"], []).extend(registry.printed_names(dict(row)))
-    shown = conn.execute(REPRESENTATIVE_SQL + "SELECT person_id, display_name FROM representative").fetchall()
+    shown = conn.execute(data_recipes.REPRESENTATIVE_SQL + "SELECT person_id, display_name FROM representative").fetchall()
     accented = [(label, person_id) for person_id, name in shown
                 if (label := registry.accented_label(name, names[person_id])) is not None]
     conn.executemany("UPDATE mp_canonical SET accented_name = ? WHERE canonical_id = ?", accented)
 
-# Output definitions shared verbatim by r1 and r3, which select the same columns.
-_MP_ID_MEANING = "Konsolidierte Personenkennung (persons.id), im HTML nur Linkschlüssel."
-_DISPLAY_NAME_MEANING = (
-    "Anzeigename der repräsentativen Quellaufzeichnung: MdB-Kader vor XML-Redner, dann identity_key. Druckt eine "
-    "Aufzeichnung der Person denselben Namen mit zusätzlichen Akzenten, auch als „Nachname, Vorname“, steht er in "
-    "dieser Schreibweise (mp_canonical.accented_name). Ein Zusatz wie „, MdB, SPD“ gehört zu diesem Namen und muss "
-    "nicht die Fraktion der Zeile sein."
-)
 
-# Parties are keyed by name across Wahlperioden (per-WP Fraktion identity is its
-# own issue), so every recipe carries the Wahlperiode of its sitting and groups
-# by it: no figure pools the SPD of WP 18 with the SPD of WP 21. The protocols
-# table has no Wahlperiode column; it is the document number's prefix.
-def _wahlperiode_sql(alias: str) -> str:
-    return f"CAST(substr({alias}.document_number, 1, instr({alias}.document_number, '/') - 1) AS INTEGER)"
-
-
-# The sitting's number within its Wahlperiode: the part after the slash as a
-# number, so "21/99" comes before "21/100" (as text it comes after).
-def _sitting_number_sql(alias: str) -> str:
-    return f"CAST(substr({alias}.document_number, instr({alias}.document_number, '/') + 1) AS INTEGER)"
-
-
-# The sitting of a vote: its own protocol, else the first sitting whose agenda
-# item claims it, by Wahlperiode, then sitting number.
-_VOTE_PROTOCOL_SQL = (
-    "COALESCE((SELECT ai.protocol_id FROM agenda_item_votes aiv JOIN agenda_items ai ON ai.id = aiv.agenda_item_id\n"
-    "                  JOIN protocols p0 ON p0.id = ai.protocol_id\n"
-    "                  WHERE aiv.vote_id = v.id\n"
-    "                  ORDER BY " + _wahlperiode_sql("p0") + ", " + _sitting_number_sql("p0") + ", p0.document_number LIMIT 1), v.protocol_id)"
-)
-
-# Output definitions of the wahlperiode column, by what the row counts.
-_WP_SPEECH_MEANING = "Wahlperiode der Sitzung der Rede: Präfix der Protokollnummer (protocols.document_number) als Zahl."
-_WP_VOTE_MEANING = (
-    "Wahlperiode der Sitzung der Abstimmung: Präfix der Protokollnummer der ersten Sitzung (nach Wahlperiode, dann "
-    "Sitzungsnummer als Zahl), deren TOP sie zugeordnet ist, ersatzweise von votes.protocol_id, als Zahl."
-)
-# The group r1, r2 and r7 count a Rede for: its Sprechrolle, else the Fraktion at
-# the time of the Rede, else the party of the speaker's record.
-_SPEECH_GROUP_SQL = (
-    "CASE s.sprechrolle WHEN 'bundesregierung' THEN 'Bundesregierung' WHEN 'bundesrat' THEN 'Bundesrat'\n"
-    "                            WHEN 'weitere' THEN 'weitere Sprechrolle'\n"
-    "                            ELSE COALESCE(NULLIF(s.fraktion, ''), pa.name) END"
-)
-_SPEECH_GROUP_MEANING = "Gruppe der Rede: Bundesregierung, Bundesrat oder weitere Sprechrolle nach speeches.sprechrolle, sonst speeches.fraktion, ersatzweise die Partei der Redneraufzeichnung."
-
-# The smallest share of a period's Reden words, in percent, that must be stored
-# for an analysis over time to show the period as complete (N9, owner 2026-11-21).
-COVERAGE_MINIMUM_PERCENT = 98
-_WITHHELD_MAXIMUM_PERCENT = 100 - COVERAGE_MINIMUM_PERCENT
 # r7 splits a Rede among the 1 to 3 Politikfelder of its TOP in whole sixths of
 # a Zeichen, so its sums are integers and no digit depends on the row order.
 assert all(6 % tags == 0 for tags in range(1, politikfelder.MAX_TAGS + 1)), "r7 splits Zeichen in sixths"
 
 
-def _year_sql(column: str) -> str:
-    return f"CAST(substr(NULLIF({column}, ''), 1, 4) AS INTEGER)"
-
-
-# What LIMIT 5 does to a recipe ordered by Wahlperiode first.
-_WP_LIMIT_METHOD = (
-    "Die Ausgabe ist auf fünf Zeilen begrenzt; da zuerst nach Wahlperiode absteigend sortiert wird, zeigt sie die "
-    "obersten Zeilen der jüngsten Wahlperiode und ältere Wahlperioden nur, wenn die jüngste weniger als fünf Zeilen hat."
-)
-
-# The rows of vote_fractions that are no Zusammenschluss (derive.NO_ZUSAMMENSCHLUSS).
-_NO_ZUSAMMENSCHLUSS_SQL = "(" + ", ".join(f"'{name}'" for name in sorted(derive.NO_ZUSAMMENSCHLUSS)) + ")"
-
-# r8 to r10 mark a share over fewer namentliche Abstimmungen than this: below it
-# one Abstimmung moves the share by more than 3.3 percentage points.
-FEW_VOTES = 30
-
-# The Fraktionen whose parties hold ministries in a Bundesregierung formed in the
-# Wahlperiode (CONTEXT.md, Regierungsfraktion), from the day the ministers were
-# appointed (von, inclusive) to the day that changed (bis, exclusive; None: to the
-# end of the Wahlperiode). The store does not hold this, and the MdB-Stammdaten
-# list ministries for WP 21 only and only for ministers who are MdBs, so a
-# change is entered by hand with its source and the Stand below moves, here and
-# in docs/data-methods.md. The export writes the rows to `regierungsfraktionen`. A day of a Wahlperiode no row
-# covers has none: a government still in office from the Wahlperiode before was
-# not formed by this Bundestag.
-REGIERUNGSFRAKTIONEN = (
-    (18, "2013-12-17", None, ("CDU/CSU", "SPD"),
-     "https://www.bundestag.de/webarchiv/textarchiv/2013/48311241_kw51_kanzlerwahl_nachher-214202"),
-    (19, "2018-03-14", None, ("CDU/CSU", "SPD"),
-     "https://www.bundestag.de/webarchiv/textarchiv/2018/kw11-de-kanzlerwahl-regierung-vereidigung-546772"),
-    (20, "2021-12-08", "2024-11-07", ("BÜNDNIS 90/DIE GRÜNEN", "FDP", "SPD"),
-     "https://www.bundestag.de/dokumente/textarchiv/2021/kw49-de-kanzlerwahl-bundesregierung-vereidigung-870148"),
-    # The three FDP ministers were dismissed on 2024-11-07; Volker Wissing stayed after leaving the FDP.
-    (20, "2024-11-07", None, ("BÜNDNIS 90/DIE GRÜNEN", "SPD"),
-     "https://www.bundestag.de/dokumente/textarchiv/2025/kw13-geschaeftsfuehrende-bundesregierung-1056536"),
-    (21, "2025-05-06", None, ("CDU/CSU", "SPD"),
-     "https://www.bundestag.de/dokumente/textarchiv/2025/kw19-de-kanzlerwahl-bundesregierung-vereidigung-1063998"),
-)
-# The day somebody last checked that the open row still holds.
-REGIERUNGSFRAKTIONEN_STAND = "23.12.2026"
-
-
-def _share_de(part: int, whole: int) -> str:
-    return f"{100 * part / whole:.1f}".replace(".", ",") + " %" if whole else "–"
-
-
-def _percent_en(share: str) -> str:
-    return share.replace(",", ".").replace(" %", "%")
-
-
-_FRAKTION_MEANING = "Fraktion oder Gruppe laut Stimmensummen (vote_fractions.party_id)"
-# How many of the decisions DIP lists were taken by roll-call: a measurement of
-# one day, from before the store held `position_decisions`. docs/data-methods.md,
-# "Abstimmungsmuster", says what is counted and gives the same figures.
-ROLL_CALL_SHARE = {"day": "28.12.2026", "roll_calls": 733, "decisions": 9315}
-_SELECTION_CAVEAT = (
-    "Gezählt sind nur namentliche Abstimmungen, eine Auswahl, die nicht für alle Abstimmungen im Bundestag steht: Von den "
-    f"{start_guide.number(ROLL_CALL_SHARE['decisions'], 'de')} Beschlüssen zu Anträgen, Gesetzen und Entschließungsanträgen, "
-    f"die DIP für die Sitzungen im Bestand vom {ROLL_CALL_SHARE['day']} nennt, fielen "
-    f"{start_guide.number(ROLL_CALL_SHARE['roll_calls'], 'de')} namentlich "
-    f"({_share_de(ROLL_CALL_SHARE['roll_calls'], ROLL_CALL_SHARE['decisions'])}). Wie Fraktionen und Gruppen sonst abstimmten, etwa "
-    "per Handzeichen, speichert der Datensatz nicht."
-)
-
-# The recipes executed at build time against the distribution copy and
-# rendered next to their SQL (design doc appendix, amended per the eng
-# addendum: R1/R3 join mp_canonical). R1 groups by the canonical id and
-# Wahlperiode, so its counts equal the pooled counts on the MP profile pages
-# within one Wahlperiode, and its label names every group those Reden count for;
-# R3 groups by the canonical id, Wahlperiode and Fraktion, so a member who
-# switched Fraktion has one row per Fraktion.
-#
-# A "hidden" column is selected but never rendered as its own cell: a link key,
-# or a figure only the CSV carries (r7 to r10). The "link" on a visible column says
-# which kind of link to try resolving for that row (see resolve_entity_link).
-# "truncate" caps a cell's visible text, keeping the full value in the HTML
-# title attribute. "excerpt" is how many rows the page shows of a result
-# without LIMIT, with a line that names the whole. "method"
-# (counting rule and row order) and each column's "meaning" are written to
-# DATA.md and the manifest only.
-RECIPES: tuple[dict[str, Any], ...] = (
-    {
-        "id": "r1-meiste-reden",
-        "title": "Wer hielt die meisten Reden?",
-        # The window orders the names inside the label; a plain group_concat
-        # joins them in any order.
-        "sql": (
-            REPRESENTATIVE_SQL.rstrip() + ",\n"
-            "gruppe AS (\n"
-            "  SELECT mc.canonical_id AS mp_id, " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
-            "         " + _SPEECH_GROUP_SQL + " AS fraktion,\n"
-            "         COUNT(*) AS reden, SUM(s.char_count) AS zeichen\n"
-            "  FROM speeches s\n"
-            "  JOIN protocols p ON p.id = s.protocol_id\n"
-            "  JOIN mps m ON m.id = s.mp_id\n"
-            "  LEFT JOIN parties pa ON pa.id = m.party_id\n"
-            "  JOIN mp_canonical mc ON mc.mp_id = s.mp_id\n"
-            "  GROUP BY 1, 2, 3\n"
-            "),\n"
-            "zeile AS (\n"
-            "  SELECT mp_id, wahlperiode, reden, zeichen,\n"
-            "         group_concat(fraktion, ', ') OVER (PARTITION BY mp_id, wahlperiode ORDER BY reden DESC, zeichen DESC, fraktion\n"
-            "                                            ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS fraktion\n"
-            "  FROM gruppe\n"
-            ")\n"
-            "SELECT z.mp_id, z.wahlperiode, r.display_name, z.fraktion,\n"
-            "       SUM(z.reden) AS reden, SUM(z.zeichen) AS zeichen\n"
-            "FROM zeile z\n"
-            "JOIN representative r ON r.person_id = z.mp_id\n"
-            "GROUP BY z.mp_id, z.wahlperiode, r.display_name, z.fraktion\n"
-            "ORDER BY z.wahlperiode DESC, SUM(z.reden) DESC, SUM(z.zeichen) DESC, z.mp_id\n"
-            "LIMIT 5;"
-        ),
-        "columns": (
-            {"name": "mp_id", "meaning": _MP_ID_MEANING, "align": "text", "hidden": True},
-            {"name": "wahlperiode", "meaning": _WP_SPEECH_MEANING, "align": "num"},
-            {"name": "display_name", "meaning": _DISPLAY_NAME_MEANING, "align": "text", "link": "mp"},
-            {"name": "fraktion", "meaning": (
-                "Alle Gruppen, für die diese Reden zählen, durch Komma und Leerzeichen getrennt: die mit den meisten Reden "
-                "zuerst, dann nach Zeichen absteigend, dann nach Name. " + _SPEECH_GROUP_MEANING + " Leer, wenn keine der "
-                "Reden eine Gruppe hat; hat nur ein Teil keine, zählt er mit und fehlt im Label."
-            ), "align": "text"},
-            {"name": "reden", "meaning": "Anzahl erfasster Reden dieser Person in dieser Wahlperiode über alle ihre Quellaufzeichnungen und alle genannten Gruppen.", "align": "num"},
-            {"name": "zeichen", "meaning": "Summe von speeches.char_count der erfassten Reden dieser Person in dieser Wahlperiode; Zeichen, keine Zeit.", "align": "num"},
-        ),
-        "depends_on": None,
-        "caveat": (
-            "Je Wahlperiode gezählt, die jüngste zuerst. Die Spalte fraktion nennt, wofür die Reden zählen: Bundesregierung, "
-            "Bundesrat oder weitere Sprechrolle, wenn die Person in dieser Rolle sprach, sonst die Fraktion oder Gruppe der "
-            "Rede oder „fraktionslos“. Trifft in einer Wahlperiode mehreres zu, etwa nach einem Fraktionswechsel oder dem "
-            "Eintritt in die Bundesregierung, nennt die Zeile alles, das mit den meisten Reden zuerst, und zählt alle Reden "
-            "zusammen."
-        ),
-        "cut_caveat": True,
-        "method": (
-            "Gezählt wird je konsolidierter Person (mp_canonical) und Wahlperiode der Sitzung; Reden, deren "
-            "Redneraufzeichnung keiner Person zugeordnet ist, fehlen. Je Person und Wahlperiode steht eine Zeile, auch "
-            "wenn ihre Reden für mehrere Gruppen zählen. Die Gruppe wird für jede Rede einzeln bestimmt, nach derselben "
-            "Regel wie in r2-textanteil-fraktion, nicht aus der repräsentativen Aufzeichnung der Person: Eine Rede in "
-            "einer Sprechrolle zählt für die Rolle, auch wenn das Protokoll eine Fraktion nennt. Bei mehreren Gruppen "
-            "zeigt die Zeile nicht, wie viele Reden auf jede entfallen. "
-            "Reihenfolge: Wahlperiode absteigend, dann Reden, dann Zeichen absteigend, dann Kennung. " + _WP_LIMIT_METHOD
-        ),
-    },
-    {
-        "id": "r2-textanteil-fraktion",
-        "title": "Textanteil je Fraktion oder Gruppe",
-        "sql": (
-            "WITH sitting AS (\n"
-            "  SELECT DISTINCT " + _wahlperiode_sql("p") + " AS wahlperiode, p.date FROM protocols p\n"
-            "),\n"
-            "daily AS (\n"
-            "  SELECT si.wahlperiode, si.date, pa.name AS fraktion, ps.seats\n"
-            "  FROM sitting si\n"
-            "  JOIN party_seats ps ON ps.wahlperiode = si.wahlperiode AND ps.valid_from <= si.date\n"
-            "                     AND (ps.valid_until IS NULL OR si.date < ps.valid_until)\n"
-            "  JOIN parties pa ON pa.id = ps.party_id\n"
-            "),\n"
-            "complete AS (\n"
-            "  SELECT d.wahlperiode, SUM(d.seats) AS seat_days FROM daily d GROUP BY d.wahlperiode\n"
-            "  HAVING COUNT(DISTINCT d.date) = (SELECT COUNT(*) FROM sitting si WHERE si.wahlperiode = d.wahlperiode)\n"
-            "),\n"
-            "seat_share AS (\n"
-            "  SELECT d.wahlperiode AS seat_wahlperiode, d.fraktion AS seat_fraktion, 100.0 * SUM(d.seats) / c.seat_days AS sitzanteil\n"
-            "  FROM daily d JOIN complete c ON c.wahlperiode = d.wahlperiode\n"
-            "  GROUP BY d.wahlperiode, d.fraktion, c.seat_days\n"
-            "),\n"
-            "speech_share AS (\n"
-            "  SELECT " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
-            "         " + _SPEECH_GROUP_SQL + " AS fraktion,\n"
-            "         COUNT(*) AS reden, SUM(s.char_count) AS zeichen,\n"
-            "         ROUND(100.0 * SUM(s.char_count) / SUM(SUM(s.char_count)) OVER (PARTITION BY "
-            + _wahlperiode_sql("p") + "), 1) AS textanteil_prozent\n"
-            "  FROM speeches s\n"
-            "  JOIN protocols p ON p.id = s.protocol_id\n"
-            "  JOIN mps m ON m.id = s.mp_id\n"
-            "  LEFT JOIN parties pa ON pa.id = m.party_id\n"
-            "  GROUP BY 1, 2\n"
-            ")\n"
-            "SELECT r.wahlperiode, r.fraktion, r.reden, r.textanteil_prozent,\n"
-            "       CASE WHEN r.fraktion NOT IN ('Bundesregierung', 'Bundesrat', 'weitere Sprechrolle')\n"
-            "            THEN ROUND(ss.sitzanteil, 1) END AS sitzanteil_prozent\n"
-            "FROM speech_share r\n"
-            "LEFT JOIN seat_share ss ON ss.seat_wahlperiode = r.wahlperiode AND ss.seat_fraktion = r.fraktion\n"
-            "ORDER BY r.wahlperiode DESC, r.zeichen DESC, r.fraktion\n"
-            "LIMIT 5;"
-        ),
-        "columns": (
-            {"name": "wahlperiode", "meaning": _WP_SPEECH_MEANING, "align": "num"},
-            {"name": "fraktion", "meaning": _SPEECH_GROUP_MEANING, "align": "text"},
-            {"name": "reden", "meaning": "Anzahl erfasster Reden dieser Gruppe in dieser Wahlperiode mit Redneraufzeichnung.", "align": "num"},
-            {"name": "textanteil_prozent", "meaning": "Textanteil: Anteil der Gruppe an den Zeichen der Reden mit Redneraufzeichnung derselben Wahlperiode, Prozent mit einer Nachkommastelle; Zeichen sind keine Redezeit.", "align": "num"},
-            {"name": "sitzanteil_prozent", "meaning": (
-                "Mittlerer Sitzanteil des Zusammenschlusses (oder der Fraktionslosen) über die Sitzungstage der "
-                "Wahlperiode im Store: Summe seiner Sitze an diesen Tagen (party_seats) geteilt durch die Summe aller "
-                "Sitze an denselben Tagen, Prozent mit einer Nachkommastelle. An Tagen ohne Sitz zählt er 0. Leer "
-                "für Sprechrollen, für Gruppen ohne Sitzzahl und für eine Wahlperiode, in der an einem Sitzungstag "
-                "keine Sitzzahl vorliegt."
-            ), "align": "num"},
-        ),
-        "seat_caveat": True,
-        "cut_caveat": True,
-        "depends_on": None,
-        "caveat": (
-            "Anteile je Wahlperiode, die jüngste zuerst: Fraktionen gleichen Namens aus verschiedenen Wahlperioden "
-            "werden nicht zusammengezählt. Bundesregierung, Bundesrat und weitere Sprechrollen stehen als eigene Zeilen "
-            "und zählen im Nenner mit. Nur die fünf obersten Zeilen erscheinen, sie ergeben daher zusammen nicht "
-            "unbedingt 100 %."
-        ),
-        "method": (
-            "Der Nenner ist je Wahlperiode SUM(char_count) über dieselben Reden, die gezählt werden: Reden mit "
-            "Redneraufzeichnung in mps (innerer Join). Der Sitzanteil mittelt über alle Sitzungstage der Wahlperiode "
-            "im Store (verschiedene protocols.date), dieselben Sitzungen mit Dossier, aus denen die Reden stammen; "
-            "die Sitze eines Tages sind die party_seats-Zeilen derselben Wahlperiode, die ihn abdecken. Der Nenner "
-            "enthält alle Zusammenschlüsse mit Sitzen und die Fraktionslosen, auch ohne Rede, sodass die gezeigten "
-            "Sitzanteile zusammen weniger als 100 % ergeben können. Ein Zusammenschluss, den es nur einen Teil der "
-            "Wahlperiode gab, zählt an den übrigen Tagen 0: Sein Wert ist der Mittelwert über die ganze Wahlperiode, "
-            "nicht sein Anteil, solange er bestand. Die Gruppe wird über den Namen zugeordnet (parties.name). "
-            "Reihenfolge: Wahlperiode absteigend, dann Zeichen (SUM(char_count)) absteigend, dann Gruppenname; die Zahl der "
-            "Reden bestimmt die Reihenfolge nicht. " + _WP_LIMIT_METHOD
-        ),
-    },
-    {
-        "id": "r3-abweichler",
-        "title": "Wer stimmt am häufigsten anders als die Mehrheit der eigenen Fraktion oder Gruppe?",
-        "sql": (
-            REPRESENTATIVE_SQL
-            + "SELECT mc.canonical_id AS mp_id, " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
-            "       m.display_name, pa.name AS fraktion,\n"
-            "       COUNT(DISTINCT vm.vote_id) AS abweichungen\n"
-            "FROM vote_members vm\n"
-            "JOIN votes v ON v.id = vm.vote_id\n"
-            "JOIN protocols p ON p.id = " + _VOTE_PROTOCOL_SQL + "\n"
-            "JOIN mp_canonical mc ON mc.mp_id = vm.mp_id\n"
-            "JOIN representative m ON m.person_id = mc.canonical_id\n"
-            "JOIN parties pa ON pa.id = vm.party_id\n"
-            "WHERE vm.abweichung = 1\n"
-            "GROUP BY mc.canonical_id, wahlperiode, pa.name\n"
-            "ORDER BY wahlperiode DESC, abweichungen DESC, m.sort_name, mc.canonical_id, fraktion\n"
-            "LIMIT 5;"
-        ),
-        "columns": (
-            {"name": "mp_id", "meaning": _MP_ID_MEANING, "align": "text", "hidden": True},
-            {"name": "wahlperiode", "meaning": _WP_VOTE_MEANING, "align": "num"},
-            {"name": "display_name", "meaning": _DISPLAY_NAME_MEANING, "align": "text", "link": "mp"},
-            {"name": "fraktion", "meaning": "Fraktion oder Gruppe laut Stimme (vote_members.party_id); Stimmen fraktionsloser Mitglieder und solcher ohne erkennbaren Zusammenschluss sind ausgeschlossen.", "align": "text"},
-            {"name": "abweichungen", "meaning": "Anzahl unterschiedlicher Abstimmungen mit eigenem Ja/Nein entgegen dem Ja/Nein-Mehrheitsvotum der eigenen Fraktion oder Gruppe, je Person, Wahlperiode und Fraktion oder Gruppe.", "align": "num"},
-        ),
-        "depends_on": "votes",
-        "caveat": "Je Wahlperiode gezählt, die jüngste zuerst.",
-        "method": (
-            "Gezählt werden unterschiedliche Abstimmungen je konsolidierter Person, Wahlperiode und Fraktion oder Gruppe, "
-            "nicht einzelne Stimmen; wer die Fraktion gewechselt hat, erscheint mit einer Zeile je Fraktion. Gezählt wird "
-            "vote_members.abweichung = 1: Die Stimmen der Namensliste müssen die Gruppensumme (vote_fractions) genau "
-            "ergeben; fehlt einer Gruppe ein Mitglied oder hat sie keine Summe, zählt in ihr niemand (abweichung NULL). "
-            "Enthaltungen, nicht abgegebene Stimmen, Abstimmungen ohne Ja/Nein-Mehrheitsvotum, fraktionslose Mitglieder "
-            "und Mitglieder ohne erkennbaren Zusammenschluss zählen nicht. Reihenfolge: Wahlperiode absteigend, "
-            "dann Abweichungen absteigend, dann Anzeigename ohne die ergänzten Akzente (mps.display_name der "
-            "repräsentativen Aufzeichnung), Personenkennung und Fraktion. " + _WP_LIMIT_METHOD
-        ),
-    },
-    {
-        "id": "r4-knappste-abstimmungen",
-        "title": "Die knappsten namentlichen Abstimmungen",
-        "sql": (
-            "SELECT p.document_number, " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
-            "       v.date, v.title, v.yes_count AS ja, v.no_count AS nein,\n"
-            "       ABS(v.yes_count - v.no_count) AS differenz\n"
-            "FROM votes v\n"
-            "JOIN protocols p ON p.id = " + _VOTE_PROTOCOL_SQL + "\n"
-            "WHERE v.yes_count IS NOT NULL AND v.no_count IS NOT NULL\n"
-            "ORDER BY differenz ASC, v.date DESC, v.id\n"
-            "LIMIT 5;"
-        ),
-        "columns": (
-            {"name": "document_number", "meaning": "Protokollnummer der ersten Sitzung (nach Wahlperiode, dann Sitzungsnummer als Zahl), deren TOP die Abstimmung zugeordnet ist, ersatzweise Nummer von votes.protocol_id; im HTML nur Linkschlüssel.", "align": "text", "hidden": True},
-            {"name": "wahlperiode", "meaning": _WP_VOTE_MEANING, "align": "num"},
-            {"name": "date", "meaning": "Datum der Abstimmung als ISO-Kalendertag YYYY-MM-DD, ohne Uhrzeit/Zeitzone.", "align": "text"},
-            {"name": "title", "meaning": "Titel der Abstimmung laut Quelle (votes.title).", "align": "text", "link": "document", "truncate": 90},
-            {"name": "ja", "meaning": "Zahl der Ja-Stimmen laut Abstimmungssumme.", "align": "num"},
-            {"name": "nein", "meaning": "Zahl der Nein-Stimmen laut Abstimmungssumme.", "align": "num"},
-            {"name": "differenz", "meaning": "Absoluter Abstand zwischen Ja- und Nein-Stimmen; keine Aussage zum erforderlichen Quorum.", "align": "num"},
-        ),
-        "depends_on": "votes",
-        "caveat": None,
-        "method": (
-            "Enthält auch Abstimmungen ohne zugeordneten Tagesordnungspunkt; deren Protokoll kommt aus votes.protocol_id. "
-            "Gehört eine Abstimmung zu TOPs mehrerer Sitzungen, zählt die erste nach Wahlperiode, dann Sitzungsnummer als "
-            "Zahl (21/99 vor 21/100). Eine Abstimmung ganz ohne Protokoll fehlt, ebenso eine, für die die Quelle keine "
-            "Ja- oder Nein-Gesamtzahl nennt (votes.yes_count oder no_count NULL). Über alle Wahlperioden gereiht, nicht je Wahlperiode. "
-            "Reihenfolge: Differenz aufsteigend, dann Datum absteigend, dann Kennung."
-        ),
-    },
-    {
-        "id": "r5-vorgaenge-meiste-reden",
-        "title": "Vorgänge mit den meisten Reden",
-        "sql": (
-            "SELECT pr.id AS proceeding_id, " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
-            "       pr.title, pr.proceeding_type AS typ,\n"
-            "       COUNT(DISTINCT s.id) AS reden, COUNT(DISTINCT ai.protocol_id) AS sitzungen,\n"
-            "       substr(MIN(printf('%09d', " + _sitting_number_sql("p") + ") || p.document_number), 10) AS erste_drucksache\n"
-            "FROM proceedings pr\n"
-            "JOIN proceeding_positions pp ON pp.proceeding_id = pr.id\n"
-            "JOIN agenda_item_positions link ON link.proceeding_position_id = pp.id\n"
-            "JOIN agenda_items ai ON ai.id = link.agenda_item_id\n"
-            "JOIN speeches s ON s.agenda_item_id = ai.id\n"
-            "JOIN protocols p ON p.id = ai.protocol_id\n"
-            "GROUP BY pr.id, wahlperiode\n"
-            "ORDER BY wahlperiode DESC, reden DESC, sitzungen DESC, pr.id\n"
-            "LIMIT 5;"
-        ),
-        "columns": (
-            {"name": "proceeding_id", "meaning": "DIP-Kennung des Vorgangs; im HTML nur Linkschlüssel.", "align": "text", "hidden": True},
-            {"name": "wahlperiode", "meaning": "Wahlperiode der Sitzungen mit verknüpftem TOP: Präfix der Protokollnummer (protocols.document_number) als Zahl.", "align": "num"},
-            {"name": "title", "meaning": "Titel des Vorgangs laut DIP (proceedings.title).", "align": "text", "link": "proceeding", "truncate": 90},
-            {"name": "typ", "meaning": "Vorgangstyp gemäß DIP.", "align": "text"},
-            {"name": "erste_drucksache", "meaning": "Trotz des Namens: Plenarprotokollnummer der ersten der verknüpften Sitzungen dieser Wahlperiode (kleinste Sitzungsnummer als Zahl), keine Drucksache.", "align": "text"},
-            {"name": "reden", "meaning": "Anzahl unterschiedlicher Reden (speeches.id) zu Tagesordnungspunkten dieses Vorgangs in dieser Wahlperiode.", "align": "num"},
-            {"name": "sitzungen", "meaning": "Anzahl unterschiedlicher Sitzungen dieser Wahlperiode mit verknüpftem TOP und mindestens einer Rede zu diesem Vorgang.", "align": "num"},
-        ),
-        "depends_on": None,
-        "caveat": (
-            "Je Wahlperiode gezählt, die jüngste zuerst. Eine Rede zählt für jeden Vorgang ihres "
-            "Tagesordnungspunkts: Einem Finanzplan, den der Bundestag zusammen mit den Einzelplänen des Haushalts "
-            "berät, werden die Reden zu allen Einzelplänen zugerechnet, die mit ihm verknüpft sind. Haushaltsgesetze "
-            "und Finanzpläne stehen deshalb weit oben."
-        ),
-        "cut_caveat": True,
-        "method": (
-            "Nur Verknüpfungen über proceeding_positions, agenda_item_positions und agenda_items zählen; ein Vorgang mit Sitzungen in zwei "
-            "Wahlperioden erscheint mit einer Zeile je Wahlperiode. Die erste Sitzung ist die mit der kleinsten "
-            "Sitzungsnummer als Zahl (21/99 vor 21/100). Reihenfolge: Wahlperiode absteigend, dann Reden, dann "
-            "Sitzungen absteigend, dann Kennung. " + _WP_LIMIT_METHOD + " Die CSV folgt der SQL-Projektion; das HTML "
-            "zeigt erste_drucksache vor reden und sitzungen."
-        ),
-    },
-    {
-        # The same Beschlussempfehlung urheber the vote panels cite
-        # (derive.vote_committees), joined by the vote's Drucksache numbers.
-        "id": "r6-ausschuss",
-        "title": "Aus welchen Ausschüssen kommen die Beschlussempfehlungen namentlicher Abstimmungen?",
-        "sql": (
-            "SELECT " + _wahlperiode_sql("p") + " AS wahlperiode, u.value AS beschlussempfehlung_urheber,\n"
-            "       COUNT(DISTINCT vd.vote_id) AS abstimmungen\n"
-            "FROM vote_documents vd\n"
-            "JOIN votes v ON v.id = vd.vote_id\n"
-            "JOIN protocols p ON p.id = " + _VOTE_PROTOCOL_SQL + "\n"
-            "JOIN documents d ON d.id = vd.document_id\n"
-            "JOIN json_each(d.origin_json) u\n"
-            "WHERE d.document_type GLOB 'Beschlussempfehlung*'\n"
-            "  AND d.herausgeber = 'BT'\n"
-            "GROUP BY wahlperiode, u.value\n"
-            "ORDER BY wahlperiode DESC, abstimmungen DESC, beschlussempfehlung_urheber\n"
-            "LIMIT 5;"
-        ),
-        "columns": (
-            {"name": "wahlperiode", "meaning": _WP_VOTE_MEANING, "align": "num"},
-            {"name": "beschlussempfehlung_urheber", "meaning": "Urheber aus DIP origin_json einer Bundestagsdrucksache vom Typ Beschlussempfehlung; kein Beleg für Federführung.", "align": "text"},
-            {"name": "abstimmungen", "meaning": "Anzahl unterschiedlicher Abstimmungen dieser Wahlperiode mit mindestens einer solchen Beschlussempfehlung dieses Urhebers.", "align": "num"},
-        ),
-        "depends_on": "votes",
-        "caveat": (
-            "Zählt die Abstimmungen, unter deren Drucksachen eine Beschlussempfehlung dieses Ausschusses ist "
-            "(Urheber laut DIP). Das zitiert das Dokument und sagt nicht, dass der Ausschuss federführend war: "
-            "Eine Abstimmung über einen Entschließungsantrag nennt oft die Beschlussempfehlung zum Gesetz. "
-            "Je Wahlperiode gezählt, die jüngste zuerst."
-        ),
-        "method": (
-            "Nur Bundestagsdrucksachen (herausgeber BT), deren Dokumenttyp mit „Beschlussempfehlung“ beginnt; der Urheber steht, wie DIP ihn schreibt. "
-            "Reihenfolge: Wahlperiode absteigend, dann Abstimmungen absteigend, dann Urheber. " + _WP_LIMIT_METHOD
-        ),
-    },
-    {
-        "id": "r7-politikfelder-jahre",
-        "title": "Auf welche Politikfelder entfallen die Reden, je Zusammenschluss und Jahr?",
-        "excerpt": 5,
-        "sql": (
-            "WITH rede AS (\n"
-            "  SELECT " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
-            "         " + _year_sql("p.date") + " AS jahr,\n"
-            "         " + _SPEECH_GROUP_SQL + " AS fraktion,\n"
-            "         s.agenda_item_id, s.char_count AS zeichen\n"
-            "  FROM speeches s\n"
-            "  JOIN protocols p ON p.id = s.protocol_id\n"
-            "  JOIN mps m ON m.id = s.mp_id\n"
-            "  LEFT JOIN parties pa ON pa.id = m.party_id\n"
-            "),\n"
-            "gruppe AS (\n"
-            "  SELECT wahlperiode, jahr, fraktion, COUNT(*) AS reden, SUM(zeichen) AS zeichen FROM rede GROUP BY 1, 2, 3\n"
-            "),\n"
-            "plenum AS (\n"
-            "  SELECT wahlperiode, jahr, SUM(zeichen) AS zeichen FROM rede GROUP BY 1, 2\n"
-            "),\n"
-            "feld AS (\n"
-            "  SELECT politikfeld FROM agenda_item_politikfelder UNION SELECT 'untagged'\n"
-            "),\n"
-            "zuordnung AS (\n"
-            "  SELECT agenda_item_id, politikfeld, COUNT(*) OVER (PARTITION BY agenda_item_id) AS felder\n"
-            "  FROM agenda_item_politikfelder\n"
-            "),\n"
-            "zelle AS (\n"
-            "  SELECT r.wahlperiode, r.jahr, r.fraktion, COALESCE(z.politikfeld, 'untagged') AS politikfeld,\n"
-            "         COUNT(*) AS reden, SUM(r.zeichen) AS zeichen,\n"
-            "         SUM(r.zeichen * 6 / COALESCE(z.felder, 1)) AS sechstel\n"
-            "  FROM rede r\n"
-            "  LEFT JOIN zuordnung z ON z.agenda_item_id = r.agenda_item_id\n"
-            "  GROUP BY 1, 2, 3, 4\n"
-            "),\n"
-            "plenum_zelle AS (\n"
-            "  SELECT wahlperiode, jahr, politikfeld, SUM(zeichen) AS zeichen, SUM(sechstel) AS sechstel\n"
-            "  FROM zelle GROUP BY 1, 2, 3\n"
-            "),\n"
-            "sitzung AS (\n"
-            "  SELECT " + _wahlperiode_sql("c") + " AS wahlperiode,\n"
-            "         " + _year_sql("c.date") + " AS jahr,\n"
-            "         c.excluded, p.xml_cut, c.words_stored, c.words_withheld\n"
-            "  FROM sitting_coverage c\n"
-            "  LEFT JOIN protocols p ON p.id = c.protocol_id\n"
-            "),\n"
-            "periode AS (\n"
-            "  SELECT pl.wahlperiode, pl.jahr, SUM(si.excluded = 0) AS sitzungen, SUM(si.xml_cut) AS abgebrochen,\n"
-            "         SUM(si.excluded) AS ausgeschlossen, SUM(si.words_withheld) AS zurueckgehalten,\n"
-            "         SUM(si.words_stored) + SUM(si.words_withheld) AS woerter\n"
-            "  FROM plenum pl\n"
-            "  JOIN sitzung si ON si.wahlperiode = pl.wahlperiode\n"
-            "                 AND (si.jahr IS pl.jahr OR (si.excluded = 1 AND si.jahr IS NULL))\n"
-            "  GROUP BY 1, 2\n"
-            ")\n"
-            "SELECT g.wahlperiode, g.jahr, g.fraktion, f.politikfeld,\n"
-            "       COALESCE(z.reden, 0) AS reden, COALESCE(z.zeichen, 0) AS zeichen,\n"
-            "       ROUND(100.0 * COALESCE(z.zeichen, 0) / g.zeichen, 1) AS anteil_zeichen_prozent,\n"
-            "       ROUND(100.0 * COALESCE(z.sechstel, 0) / (6 * g.zeichen), 1) AS anteil_zeichen_geteilt_prozent,\n"
-            "       ROUND(100.0 * COALESCE(z.reden, 0) / g.reden, 1) AS anteil_reden_prozent,\n"
-            "       ROUND(100.0 * COALESCE(pz.zeichen, 0) / pl.zeichen, 1) AS plenum_zeichen_prozent,\n"
-            "       ROUND(100.0 * COALESCE(pz.sechstel, 0) / (6 * pl.zeichen), 1) AS plenum_zeichen_geteilt_prozent,\n"
-            "       g.reden AS reden_gruppe,\n"
-            "       (100 * pe.zurueckgehalten > " + str(_WITHHELD_MAXIMUM_PERCENT) + " * pe.woerter OR pe.abgebrochen > 0 OR pe.ausgeschlossen > 0) AS duenn,\n"
-            "       ROUND(100.0 * pe.zurueckgehalten / pe.woerter, 2) AS zurueckgehalten_prozent,\n"
-            "       pe.abgebrochen AS sitzungen_abgebrochen, pe.ausgeschlossen AS sitzungen_ausgeschlossen, pe.sitzungen\n"
-            "FROM gruppe g\n"
-            "CROSS JOIN feld f\n"
-            "JOIN plenum pl ON pl.wahlperiode = g.wahlperiode AND pl.jahr IS g.jahr\n"
-            "JOIN periode pe ON pe.wahlperiode = g.wahlperiode AND pe.jahr IS g.jahr\n"
-            "LEFT JOIN zelle z ON z.wahlperiode = g.wahlperiode AND z.jahr IS g.jahr AND z.fraktion IS g.fraktion\n"
-            "                 AND z.politikfeld = f.politikfeld\n"
-            "LEFT JOIN plenum_zelle pz ON pz.wahlperiode = g.wahlperiode AND pz.jahr IS g.jahr AND pz.politikfeld = f.politikfeld\n"
-            "ORDER BY g.wahlperiode DESC, g.jahr DESC, COALESCE(pz.zeichen, 0) DESC, f.politikfeld, COALESCE(z.zeichen, 0) DESC, g.fraktion;"
-        ),
-        "columns": (
-            {"name": "wahlperiode", "meaning": _WP_SPEECH_MEANING, "align": "num"},
-            # Text, so the page prints the year without a thousands separator.
-            {"name": "jahr", "meaning": "Kalenderjahr der Sitzung der Rede (protocols.date); mit der Wahlperiode bildet es den Zeitraum der Zeile. Leer für Sitzungen ohne Datum.", "align": "text"},
-            {"name": "fraktion", "meaning": _SPEECH_GROUP_MEANING, "align": "text"},
-            {"name": "politikfeld", "meaning": "Politikfeld des Tagesordnungspunkts der Rede (agenda_item_politikfelder); untagged für Reden unter TOPs ohne Politikfeld.", "align": "text"},
-            {"name": "reden", "meaning": "Anzahl der Reden der Gruppe im Zeitraum unter TOPs dieses Politikfelds; 0, wenn sie dort keine hielt.", "align": "num", "hidden": True},
-            {"name": "zeichen", "meaning": "Summe von speeches.char_count dieser Reden; Zeichen, keine Zeit.", "align": "num", "hidden": True},
-            {"name": "anteil_zeichen_prozent", "meaning": "Anteil dieses Politikfelds an den Zeichen aller Reden der Gruppe im Zeitraum, Prozent mit einer Nachkommastelle. Ein TOP mit mehreren Politikfeldern zählt in jedem voll.", "align": "num"},
-            {"name": "anteil_zeichen_geteilt_prozent", "meaning": "Wie anteil_zeichen_prozent, aber die Zeichen unter einem TOP mit mehreren Politikfeldern sind zu gleichen Teilen auf sie verteilt; je Gruppe und Zeitraum zusammen 100 % (bis auf Rundung).", "align": "num", "hidden": True},
-            {"name": "anteil_reden_prozent", "meaning": "Anteil dieses Politikfelds an der Anzahl aller Reden der Gruppe im Zeitraum, Prozent mit einer Nachkommastelle; mehrere Politikfelder zählen voll.", "align": "num", "hidden": True},
-            {"name": "plenum_zeichen_prozent", "meaning": "Zum Vergleich: Anteil dieses Politikfelds an den Zeichen der Reden aller Gruppen im Zeitraum, gezählt wie anteil_zeichen_prozent.", "align": "num"},
-            {"name": "plenum_zeichen_geteilt_prozent", "meaning": "Anteil dieses Politikfelds an den Zeichen der Reden aller Gruppen im Zeitraum, verteilt wie anteil_zeichen_geteilt_prozent.", "align": "num", "hidden": True},
-            {"name": "reden_gruppe", "meaning": "Anzahl aller Reden der Gruppe im Zeitraum, über alle Politikfelder und untagged; jede zählt einmal.", "align": "num", "hidden": True},
-            {"name": "duenn", "meaning": (
-                f"1, wenn der Zeitraum dünn belegt ist: mehr als {_WITHHELD_MAXIMUM_PERCENT} % der Wörter seiner Reden sind zurückgehalten "
-                "(ungerundet verglichen), eine seiner Protokolldateien bricht vorzeitig ab oder eine seiner Sitzungen ist ausgeschlossen. Sonst 0."
-            ), "align": "num"},
-            {"name": "zurueckgehalten_prozent", "meaning": "Anteil der zurückgehaltenen an allen eigenen Wörtern der Reden des Zeitraums, gespeichert oder zurückgehalten (sitting_coverage), Prozent mit zwei Nachkommastellen.", "align": "num", "hidden": True},
-            {"name": "sitzungen_abgebrochen", "meaning": "Anzahl der gespeicherten Sitzungen des Zeitraums, deren Protokolldatei vorzeitig abbricht (protocols.xml_cut = 1).", "align": "num", "hidden": True},
-            {"name": "sitzungen_ausgeschlossen", "meaning": "Anzahl der ausgeschlossenen Sitzungen des Zeitraums (sitting_coverage.excluded = 1); eine ohne gültiges Datum zählt in jedem Jahr ihrer Wahlperiode.", "align": "num", "hidden": True},
-            {"name": "sitzungen", "meaning": "Anzahl der gespeicherten Sitzungen des Zeitraums, ohne die ausgeschlossenen.", "align": "num", "hidden": True},
-        ),
-        "depends_on": None,
-        "caveat": (
-            "Ein Tagesordnungspunkt mit mehreren Politikfeldern zählt in jedem voll, die Anteile einer Gruppe können "
-            "zusammen daher mehr als 100 % ergeben. Wie viele Politikfelder ein TOP trägt, schwankt von Jahr zu Jahr: Für "
-            "Vergleiche über Jahre sind die geteilten Anteile da (anteil_zeichen_geteilt_prozent, "
-            "plenum_zeichen_geteilt_prozent). Das Politikfeld beschreibt den TOP, nicht das Gesagte: Weil alle zur selben "
-            "Tagesordnung sprechen, zeigen die Anteile eher diese als die Schwerpunkte einer Gruppe. untagged sind Reden "
-            "unter TOPs ohne Politikfeld; dieser nicht zugeordnete Anteil schwankt von Jahr zu Jahr und geht nicht in duenn "
-            f"ein. duenn = 1 heißt, dass vom Zeitraum etwas fehlt: mehr als {_WITHHELD_MAXIMUM_PERCENT} % der Redewörter sind "
-            "zurückgehalten, eine Protokolldatei bricht vorzeitig ab oder eine Sitzung ist ausgeschlossen."
-        ),
-        "method": (
-            "Ein Zeitraum ist ein Kalenderjahr innerhalb einer Wahlperiode; ein Jahr mit Sitzungen zweier Wahlperioden ergibt "
-            "zwei Zeiträume. Gezählt werden Reden mit Redneraufzeichnung in mps (innerer Join). Der Nenner von "
-            "anteil_zeichen_prozent ist SUM(char_count) über alle diese Reden der Gruppe im Zeitraum, der von "
-            "plenum_zeichen_prozent dieselbe Summe über alle Gruppen; beide enthalten die Reden unter TOPs ohne Politikfeld, "
-            "und jede Rede steht im Nenner einmal. Für jede Gruppe mit einer Rede im Zeitraum steht je Politikfeld eine Zeile, "
-            "auch mit 0. untagged umfasst alle TOPs, für die die feste Regel kein Politikfeld fand; das heißt nicht, dass DIP "
-            "zum Thema kein Sachgebiet führt: Die Regel kann die Verknüpfung zum Vorgang verfehlen, oder dessen DIP-Daten waren "
-            "nicht geladen (agenda_item_politikfelder.source). Bundesregierung, Bundesrat und weitere Sprechrollen sind eigene Zeilen und "
-            "zählen im Plenum mit: Reden von Ministerinnen und Ministern in dieser Rolle stehen nicht in der Zeile ihrer "
-            "Fraktion. Eine Fraktion und eine Gruppe derselben Partei (Die Linke) sind getrennte Zeilen. duenn gilt für den "
-            "Zeitraum, nicht für die einzelne Gruppe, und misst Wörter, während die Anteile Zeichen zählen. Einer "
-            "abgebrochenen Protokolldatei fehlen die letzten Debatten eines langen Sitzungstags. Auch ein Zeitraum ohne duenn "
-            "kann kurz sein (sitzungen) oder für eine Gruppe wenige Reden enthalten (reden_gruppe), und Haushaltswochen "
-            "liegen nur in manchen Zeiträumen. Reihenfolge: Wahlperiode absteigend, dann Jahr absteigend, dann Zeichen "
-            "des Politikfelds im Plenum absteigend, dann Politikfeld, dann Zeichen der Gruppe in diesem Politikfeld "
-            "absteigend, dann Gruppenname."
-        ),
-    },
-    {
-        "id": "r8-gleiches-mehrheitsvotum",
-        "title": "Wie oft hatten zwei Fraktionen oder Gruppen dasselbe Mehrheitsvotum?",
-        "excerpt": 10,
-        "sql": (
-            "WITH abstimmung AS (\n"
-            "  SELECT v.id, v.date, " + _wahlperiode_sql("p") + " AS wahlperiode\n"
-            "  FROM votes v\n"
-            "  JOIN protocols p ON p.id = " + _VOTE_PROTOCOL_SQL + "\n"
-            "),\n"
-            "votum AS (\n"
-            "  SELECT a.id, a.date, a.wahlperiode, pa.name AS fraktion, f.leading_vote AS votum\n"
-            "  FROM abstimmung a\n"
-            "  JOIN vote_fractions f ON f.vote_id = a.id\n"
-            "  JOIN parties pa ON pa.id = f.party_id\n"
-            "  WHERE pa.name NOT IN " + _NO_ZUSAMMENSCHLUSS_SQL + "\n"
-            "),\n"
-            "paar AS (\n"
-            "  SELECT x.wahlperiode, x.date, x.fraktion AS fraktion_a, y.fraktion AS fraktion_b,\n"
-            "         x.votum = y.votum AS gleich,\n"
-            "         x.votum <> y.votum AND 'abstain' NOT IN (x.votum, y.votum) AS gegensatz\n"
-            "  FROM votum x\n"
-            "  JOIN votum y ON y.id = x.id AND y.fraktion > x.fraktion\n"
-            ")\n"
-            "SELECT wahlperiode, fraktion_a, fraktion_b,\n"
-            "       COUNT(gleich) AS abstimmungen,\n"
-            "       ROUND(100.0 * SUM(gleich) / COUNT(gleich), 1) AS gleich_prozent,\n"
-            "       ROUND(100.0 * SUM(gegensatz) / COUNT(gleich), 1) AS ja_gegen_nein_prozent,\n"
-            "       SUM(gleich) AS gleich, SUM(gegensatz) AS ja_gegen_nein,\n"
-            "       COUNT(gleich) - SUM(gleich) - SUM(gegensatz) AS eine_enthaltung,\n"
-            "       COUNT(*) - COUNT(gleich) AS ohne_mehrheitsvotum,\n"
-            "       COUNT(gleich) < " + str(FEW_VOTES) + " AS wenige_abstimmungen,\n"
-            "       COUNT(DISTINCT date) AS tage, MIN(date) AS erste_abstimmung, MAX(date) AS letzte_abstimmung\n"
-            "FROM paar\n"
-            "GROUP BY wahlperiode, fraktion_a, fraktion_b\n"
-            "ORDER BY wahlperiode DESC, fraktion_a, fraktion_b;"
-        ),
-        "columns": (
-            {"name": "wahlperiode", "meaning": _WP_VOTE_MEANING, "align": "num"},
-            {"name": "fraktion_a", "meaning": _FRAKTION_MEANING + "; jedes Paar steht einmal, die im Alphabet frühere zuerst.", "align": "text"},
-            {"name": "fraktion_b", "meaning": _FRAKTION_MEANING + ".", "align": "text"},
-            {"name": "abstimmungen", "meaning": "Nenner: Anzahl der namentlichen Abstimmungen der Wahlperiode, in denen beide ein Mehrheitsvotum (Ja, Nein oder Enthaltung) hatten.", "align": "num"},
-            {"name": "gleich_prozent", "meaning": "Anteil der Abstimmungen mit demselben Mehrheitsvotum beider, auch Enthaltung, Prozent mit einer Nachkommastelle; leer ohne eine solche Abstimmung.", "align": "num"},
-            {"name": "ja_gegen_nein_prozent", "meaning": "Anteil der Abstimmungen, in denen die eine das Mehrheitsvotum Ja und die andere das Mehrheitsvotum Nein hatte, Prozent mit einer Nachkommastelle. Was beide Anteile zu 100 % offenlassen, sind Abstimmungen, in denen genau eine der beiden das Mehrheitsvotum Enthaltung hatte.", "align": "num"},
-            {"name": "gleich", "meaning": "Anzahl der Abstimmungen mit demselben Mehrheitsvotum.", "align": "num", "hidden": True},
-            {"name": "ja_gegen_nein", "meaning": "Anzahl der Abstimmungen mit Ja gegen Nein.", "align": "num", "hidden": True},
-            {"name": "eine_enthaltung", "meaning": "Anzahl der Abstimmungen, in denen genau eine der beiden das Mehrheitsvotum Enthaltung hatte.", "align": "num", "hidden": True},
-            {"name": "ohne_mehrheitsvotum", "meaning": "Anzahl der Abstimmungen, in denen beide als Fraktion oder Gruppe vorkommen, aber mindestens eine kein Mehrheitsvotum hatte (Gleichstand oder niemand gab eine Stimme ab); nicht im Nenner.", "align": "num", "hidden": True},
-            {"name": "wenige_abstimmungen", "meaning": f"1, wenn der Nenner kleiner als {FEW_VOTES} ist. Sonst 0.", "align": "num", "hidden": True},
-            {"name": "tage", "meaning": "Anzahl der Tage, an denen beide gemeinsam in einer Abstimmung vorkommen; Abstimmungen eines Tages können zum selben Vorhaben gehören.", "align": "num", "hidden": True},
-            {"name": "erste_abstimmung", "meaning": "Tag der ersten gemeinsamen Abstimmung, JJJJ-MM-TT.", "align": "text", "hidden": True},
-            {"name": "letzte_abstimmung", "meaning": "Tag der letzten gemeinsamen Abstimmung, JJJJ-MM-TT.", "align": "text", "hidden": True},
-        ),
-        "depends_on": "votes",
-        "caveat": (
-            "Das Mehrheitsvotum ist die häufigste der abgegebenen Stimmen einer Fraktion oder Gruppe (Ja, Nein oder Enthaltung), "
-            "auch ohne absolute Mehrheit. Dasselbe Mehrheitsvotum heißt nicht dieselbe Begründung und keine Absprache: Zwei "
-            "Fraktionen können denselben Antrag aus entgegengesetzten Gründen ablehnen. " + _SELECTION_CAVEAT + " In der 20. Wahlperiode "
-            "bestanden nicht alle Fraktionen und Gruppen gleich lang; Anteile mit verschiedenem Nenner beruhen auf verschiedenen Abstimmungen."
-        ),
-        "method": (
-            "Verglichen wird vote_fractions.leading_vote, das Mehrheitsvotum: die häufigste Stimme unter Ja, "
-            "Nein und Enthaltung. Bei Gleichstand oder ohne abgegebene Stimme gibt es keines, und die Abstimmung zählt "
-            "für das Paar nicht. Eine Mindestgröße gibt es nicht. Fraktionslose Mitglieder und solche ohne erkennbaren "
-            "Zusammenschluss bilden keine Gruppe und fehlen. Eine Fraktion und eine Gruppe derselben Partei (Die Linke, "
-            "20. Wahlperiode) sind getrennte Zeilen; vom Ende der Fraktion Die Linke bis zur Anerkennung der Gruppen Die Linke "
-            "und BSW zählen ihre Mitglieder als fraktionslos. Gleichnamige Fraktionen verschiedener Wahlperioden werden nie "
-            "zusammengezählt. Ob ein Ja für oder gegen einen Antrag stand (votes.inverted), spielt keine Rolle: Alle stimmten "
-            "über denselben Gegenstand ab, eine Umkehrung träfe beide. Paare ohne gemeinsame Abstimmung haben keine Zeile. "
-            "Reihenfolge: Wahlperiode absteigend, dann die Namen; keine Rangliste."
-        ),
-    },
-    {
-        "id": "r9-einheitliche-stimmen",
-        "title": "Wie oft gaben alle Abstimmenden einer Fraktion oder Gruppe dieselbe Stimme ab?",
-        "excerpt": 5,
-        "sql": (
-            "WITH abstimmung AS (\n"
-            "  SELECT v.id, " + _wahlperiode_sql("p") + " AS wahlperiode\n"
-            "  FROM votes v\n"
-            "  JOIN protocols p ON p.id = " + _VOTE_PROTOCOL_SQL + "\n"
-            "),\n"
-            "summe AS (\n"
-            "  SELECT a.wahlperiode, pa.name AS fraktion, f.leading_vote, f.total_count AS mitglieder,\n"
-            "         f.yes_count > 0 AND f.no_count > 0 AS ja_und_nein,\n"
-            "         MAX(f.yes_count, f.no_count, f.abstain_count) AS haeufigste,\n"
-            "         f.yes_count + f.no_count + f.abstain_count AS stimmen\n"
-            "  FROM abstimmung a\n"
-            "  JOIN vote_fractions f ON f.vote_id = a.id\n"
-            "  JOIN parties pa ON pa.id = f.party_id\n"
-            "  WHERE pa.name NOT IN " + _NO_ZUSAMMENSCHLUSS_SQL + "\n"
-            ")\n"
-            "SELECT wahlperiode, fraktion,\n"
-            "       SUM(stimmen > 0) AS abstimmungen,\n"
-            "       ROUND(100.0 * SUM(stimmen > 0 AND haeufigste = stimmen) / NULLIF(SUM(stimmen > 0), 0), 1) AS einheitlich_prozent,\n"
-            "       ROUND(100.0 * SUM(ja_und_nein) / NULLIF(SUM(stimmen > 0), 0), 1) AS ja_und_nein_prozent,\n"
-            "       ROUND(100.0 * SUM(CASE WHEN leading_vote IS NOT NULL THEN haeufigste END)\n"
-            "             / SUM(CASE WHEN leading_vote IS NOT NULL THEN stimmen END), 1) AS wie_mehrheit_prozent,\n"
-            "       ROUND(1.0 * SUM(stimmen) / NULLIF(SUM(stimmen > 0), 0), 1) AS stimmen_je_abstimmung,\n"
-            "       SUM(stimmen > 0 AND haeufigste = stimmen) AS einheitlich, SUM(ja_und_nein) AS ja_und_nein,\n"
-            "       SUM(stimmen > 0 AND leading_vote IS NULL) AS gleichstand, SUM(stimmen = 0) AS ohne_stimme,\n"
-            "       MIN(mitglieder) AS mitglieder_min, MAX(mitglieder) AS mitglieder_max,\n"
-            "       SUM(stimmen > 0) < " + str(FEW_VOTES) + " AS wenige_abstimmungen\n"
-            "FROM summe\n"
-            "GROUP BY wahlperiode, fraktion\n"
-            "ORDER BY wahlperiode DESC, fraktion;"
-        ),
-        "columns": (
-            {"name": "wahlperiode", "meaning": _WP_VOTE_MEANING, "align": "num"},
-            {"name": "fraktion", "meaning": _FRAKTION_MEANING + ".", "align": "text"},
-            {"name": "abstimmungen", "meaning": "Nenner: Anzahl der namentlichen Abstimmungen der Wahlperiode, in denen mindestens ein Mitglied Ja, Nein oder Enthaltung abgab.", "align": "num"},
-            {"name": "einheitlich_prozent", "meaning": "Anteil der Abstimmungen, in denen alle abgegebenen Stimmen gleich waren (nur Ja, nur Nein oder nur Enthaltung), Prozent mit einer Nachkommastelle. Eine einzige andere Stimme genügt, damit eine Abstimmung nicht als einheitlich zählt.", "align": "num"},
-            {"name": "ja_und_nein_prozent", "meaning": "Anteil der Abstimmungen, in denen Mitglieder sowohl mit Ja als auch mit Nein stimmten, Prozent mit einer Nachkommastelle. Was beide Anteile zu 100 % offenlassen, sind Abstimmungen, in denen neben Enthaltungen nur Ja- oder nur Nein-Stimmen vorkamen.", "align": "num", "hidden": True},
-            {"name": "wie_mehrheit_prozent", "meaning": "Anteil der einzelnen Stimmen, die dem Mehrheitsvotum entsprachen, an allen abgegebenen Stimmen der Abstimmungen mit Mehrheitsvotum, Prozent mit einer Nachkommastelle; hängt weniger von der Größe ab als einheitlich_prozent.", "align": "num"},
-            {"name": "stimmen_je_abstimmung", "meaning": "Mittlere Anzahl abgegebener Stimmen (Ja, Nein, Enthaltung) je gezählter Abstimmung, eine Nachkommastelle.", "align": "num", "hidden": True},
-            {"name": "einheitlich", "meaning": "Anzahl der Abstimmungen mit nur einer Art von Stimme.", "align": "num", "hidden": True},
-            {"name": "ja_und_nein", "meaning": "Anzahl der Abstimmungen mit Ja- und Nein-Stimmen.", "align": "num", "hidden": True},
-            {"name": "gleichstand", "meaning": "Anzahl der gezählten Abstimmungen ohne Mehrheitsvotum, weil keine Stimme allein am häufigsten war.", "align": "num", "hidden": True},
-            {"name": "ohne_stimme", "meaning": "Anzahl der Abstimmungen, in denen kein Mitglied eine Stimme abgab; nicht im Nenner.", "align": "num", "hidden": True},
-            {"name": "mitglieder_min", "meaning": "Kleinste Mitgliederzahl in einer Abstimmung der Wahlperiode (vote_fractions.total_count: Zuordnung der Abstimmungsseite nach der Berichtigung aus den MdB-Stammdaten).", "align": "num", "hidden": True},
-            {"name": "mitglieder_max", "meaning": "Größte Mitgliederzahl in einer Abstimmung der Wahlperiode, ebenso nach der Berichtigung aus den MdB-Stammdaten.", "align": "num", "hidden": True},
-            {"name": "wenige_abstimmungen", "meaning": f"1, wenn der Nenner kleiner als {FEW_VOTES} ist. Sonst 0.", "align": "num", "hidden": True},
-        ),
-        "depends_on": "votes",
-        "caveat": (
-            "Je mehr Mitglieder abstimmen, desto eher stimmt eines anders: einheitlich_prozent lässt sich zwischen einer "
-            "großen Fraktion und einer kleinen Gruppe nicht direkt vergleichen; wie_mehrheit_prozent, der Anteil der einzelnen "
-            "Stimmen, die dem Mehrheitsvotum entsprachen, hängt weniger davon ab. Warum ein Mitglied anders als die übrigen "
-            "stimmte oder keine Stimme abgab, zeigen diese Zahlen nicht. "
-            + _SELECTION_CAVEAT
-        ),
-        "method": (
-            "Gezählt wird aus den Summen je Fraktion und Gruppe (vote_fractions), ohne nicht abgegebene Stimmen: Sie sagen nichts "
-            "über Anwesenheit oder Meinung. Eine Enthaltung neben Ja-Stimmen macht eine Abstimmung uneinheitlich, ist aber keine "
-            "Abweichung im Sinn von r3-abweichler; ja_und_nein ist deshalb die engere Zählung. Auch sie zählt keine "
-            "Abweichungen: Wo das Mehrheitsvotum Enthaltung ist oder fehlt, ist weder Ja noch Nein eine. Es zählen auch "
-            "Abstimmungen ohne Mehrheitsvotum (gleichstand), nur nicht in wie_mehrheit_prozent. Fraktionslose Mitglieder und solche "
-            "ohne erkennbaren Zusammenschluss bilden keine Gruppe und fehlen. Eine Fraktion und eine Gruppe derselben Partei sind "
-            "getrennte Zeilen, gleichnamige Fraktionen verschiedener Wahlperioden ebenso. Reihenfolge: Wahlperiode absteigend, "
-            "dann der Name; keine Rangliste."
-        ),
-    },
-    {
-        "id": "r10-mehrheitsvotum-und-ergebnis",
-        "title": "Bei welchen Fraktionen und Gruppen entsprach das Mehrheitsvotum dem Ergebnis?",
-        "excerpt": 5,
-        "sql": (
-            "WITH abstimmung AS (\n"
-            "  SELECT v.id, v.date, " + _wahlperiode_sql("p") + " AS wahlperiode,\n"
-            "         CASE WHEN v.result_raw IS NULL OR v.abweichler_count IS NULL THEN NULL\n"
-            "              WHEN (v.result_raw = 'accepted') <> (v.inverted IS 1 AND v.result_scope IS 'application') THEN 'yes'\n"
-            "              ELSE 'no' END AS ergebnis\n"
-            "  FROM votes v\n"
-            "  JOIN protocols p ON p.id = " + _VOTE_PROTOCOL_SQL + "\n"
-            "),\n"
-            "stimme AS (\n"
-            "  SELECT a.id, a.wahlperiode, a.date, a.ergebnis, pa.name AS fraktion, r.valid_from AS von,\n"
-            "         f.leading_vote IS NOT NULL AND f.leading_vote = a.ergebnis AS wie_ergebnis\n"
-            "  FROM abstimmung a\n"
-            "  JOIN vote_fractions f ON f.vote_id = a.id\n"
-            "  JOIN parties pa ON pa.id = f.party_id\n"
-            "  LEFT JOIN regierungsfraktionen r ON r.wahlperiode = a.wahlperiode AND r.zusammenschluss = pa.name\n"
-            "                       AND a.date >= r.valid_from AND (r.valid_until IS NULL OR a.date < r.valid_until)\n"
-            "  WHERE pa.name NOT IN " + _NO_ZUSAMMENSCHLUSS_SQL + "\n"
-            "),\n"
-            "muster AS (\n"
-            "  SELECT DISTINCT id, wahlperiode, date, ergebnis,\n"
-            "         MAX(von) OVER je AS von,\n"
-            "         group_concat(CASE WHEN von IS NOT NULL THEN fraktion END, ', ') OVER je AS regierungsfraktionen,\n"
-            "         group_concat(CASE WHEN wie_ergebnis THEN fraktion END, ', ') OVER je AS fraktionen_wie_ergebnis,\n"
-            "         COUNT(von) OVER je AS regierend, COUNT(CASE WHEN wie_ergebnis THEN von END) OVER je AS regierend_wie_ergebnis\n"
-            "  FROM stimme\n"
-            "  WINDOW je AS (PARTITION BY id ORDER BY fraktion ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)\n"
-            "),\n"
-            "abschnitt AS (\n"
-            "  SELECT wahlperiode, von, COUNT(ergebnis) AS abstimmungen, COUNT(*) - COUNT(ergebnis) AS ohne_ergebnis,\n"
-            "         MIN(date) AS erste_abstimmung, MAX(date) AS letzte_abstimmung\n"
-            "  FROM muster\n"
-            "  GROUP BY wahlperiode, von\n"
-            ")\n"
-            "SELECT m.wahlperiode, m.von AS regierung_seit, m.regierungsfraktionen, m.fraktionen_wie_ergebnis,\n"
-            "       CASE WHEN m.regierend = 0 THEN NULL WHEN m.regierend_wie_ergebnis = m.regierend THEN 'alle'\n"
-            "            WHEN m.regierend_wie_ergebnis = 0 THEN 'keine' ELSE 'einige' END AS regierungsfraktionen_wie_ergebnis,\n"
-            "       COUNT(*) AS abstimmungen, ROUND(100.0 * COUNT(*) / a.abstimmungen, 1) AS anteil_prozent,\n"
-            "       a.abstimmungen AS abstimmungen_abschnitt, a.ohne_ergebnis, a.erste_abstimmung, a.letzte_abstimmung,\n"
-            "       a.abstimmungen < " + str(FEW_VOTES) + " AS wenige_abstimmungen\n"
-            "FROM muster m\n"
-            "JOIN abschnitt a ON a.wahlperiode = m.wahlperiode AND a.von IS m.von\n"
-            "WHERE m.ergebnis IS NOT NULL\n"
-            "GROUP BY m.wahlperiode, m.von, m.regierungsfraktionen, m.fraktionen_wie_ergebnis\n"
-            "ORDER BY m.wahlperiode DESC, m.von DESC, COUNT(*) DESC, m.fraktionen_wie_ergebnis;"
-        ),
-        "columns": (
-            {"name": "wahlperiode", "meaning": _WP_VOTE_MEANING, "align": "num"},
-            {"name": "regierung_seit", "meaning": "Beginn des Abschnitts: Tag, seit dem die genannten Regierungsfraktionen gelten, JJJJ-MM-TT; leer für Abstimmungen, bevor in dieser Wahlperiode eine Bundesregierung ernannt war.", "align": "text", "hidden": True},
-            {"name": "regierungsfraktionen", "meaning": "Fraktionen, deren Parteien am Tag der Abstimmung Ministerien der in dieser Wahlperiode gebildeten Bundesregierung führten, nach der Tabelle regierungsfraktionen; leer, solange nur eine Regierung aus der vorigen Wahlperiode im Amt war.", "align": "text"},
-            {"name": "fraktionen_wie_ergebnis", "meaning": "Fraktionen und Gruppen, deren Mehrheitsvotum dem Ergebnis der Abstimmung entsprach: Ja, wo der abgestimmte Gegenstand angenommen, Nein, wo er abgelehnt wurde. Wer nicht genannt ist, hatte ein anderes Mehrheitsvotum, auch Enthaltung, oder keines.", "align": "text"},
-            {"name": "regierungsfraktionen_wie_ergebnis", "meaning": "alle, einige oder keine der Regierungsfraktionen stehen in fraktionen_wie_ergebnis; leer ohne Regierungsfraktionen.", "align": "text", "hidden": True},
-            {"name": "abstimmungen", "meaning": "Anzahl der namentlichen Abstimmungen des Abschnitts mit genau diesen Fraktionen und Gruppen auf der Seite des Ergebnisses.", "align": "num"},
-            {"name": "anteil_prozent", "meaning": "Anteil an abstimmungen_abschnitt, Prozent mit einer Nachkommastelle.", "align": "num"},
-            {"name": "abstimmungen_abschnitt", "meaning": "Nenner: Anzahl der Abstimmungen des Abschnitts mit bekanntem Ergebnis, deren Gruppensummen zur Namensliste und zur Gesamtzahl passen.", "align": "num", "hidden": True},
-            {"name": "ohne_ergebnis", "meaning": "Anzahl der Abstimmungen des Abschnitts ohne bekanntes Ergebnis (votes.result_raw NULL) oder mit Gruppensummen, die nicht zur Namensliste oder nicht zur Gesamtzahl passen (votes.abweichler_count NULL); nicht im Nenner.", "align": "num", "hidden": True},
-            {"name": "erste_abstimmung", "meaning": "Tag der ersten Abstimmung des Abschnitts, JJJJ-MM-TT.", "align": "text", "hidden": True},
-            {"name": "letzte_abstimmung", "meaning": "Tag der letzten Abstimmung des Abschnitts, JJJJ-MM-TT.", "align": "text", "hidden": True},
-            {"name": "wenige_abstimmungen", "meaning": f"1, wenn der Nenner kleiner als {FEW_VOTES} ist. Sonst 0.", "align": "num", "hidden": True},
-        ),
-        "depends_on": "votes",
-        "caveat": (
-            "Das Muster zeigt, wessen Mehrheitsvotum dem Ergebnis entsprach, nicht, wer es herbeigeführt oder abgesprochen hat: "
-            "Auch wer einen Antrag aus anderen Gründen ablehnt, steht bei einer Ablehnung auf der Seite des Ergebnisses. "
-            "Welche Fraktionen regierten, sagt die Tabelle regierungsfraktionen, eine von Hand gepflegte Liste mit Quellen "
-            "(Stand " + REGIERUNGSFRAKTIONEN_STAND + "). "
-            + _SELECTION_CAVEAT
-        ),
-        "method": (
-            "Ein Abschnitt ist die Zeit mit denselben Regierungsfraktionen innerhalb einer Wahlperiode. Sie stehen mit ihren "
-            "Quellen in regierungsfraktionen, von dem Tag, an dem die Ministerinnen und Minister ernannt oder die einer Fraktion entlassen wurden, bis zum Tag vor "
-            "der nächsten Änderung oder bis zum Ende der Wahlperiode. "
-            "Für Abstimmungen vor der ersten Ernennung in einer Wahlperiode gibt es keine "
-            "Regierungsfraktionen: Im Amt war noch die Regierung aus der vorigen Wahlperiode. "
-            "Das Ergebnis ist das des abgestimmten Gegenstands (votes.result_raw): Ja zu einer Beschlussempfehlung, die einen Antrag "
-            "ablehnt, steht auf der Seite des Ergebnisses, wenn die Empfehlung angenommen wurde. Nennt die Quelle stattdessen das "
-            "Ergebnis des Antrags (result_scope = application) und ist die Umkehrung belegt (inverted = 1), wird es zurückgedreht. "
-            "Es stammt von bundestag.de, sonst aus der in DIP verzeichneten Beschlussfassung (votes.result_source). Lässt sich der "
-            "Abstimmung aus keiner der beiden Quellen ein Ergebnis zuordnen, ist es aus Ja und Nein berechnet, außer in einem "
-            "Verfahren mit besonderer Mehrheit (votes.procedure_type) oder wo DIP eine solche Mehrheit verzeichnet: Diese "
-            "Abstimmungen zählen dann in ohne_ergebnis. Abschnitte mit wenige_abstimmungen = 1 "
-            "beschreiben einzelne Abstimmungen, keine Regelmäßigkeit. Mehrheitsvotum, Fraktionslose und "
-            "die Trennung von Fraktion und Gruppe wie in r8-gleiches-mehrheitsvotum. Reihenfolge: Wahlperiode absteigend, dann "
-            "Abschnitt absteigend, dann Abstimmungen absteigend, dann die Namen."
-        ),
-    },
-    {
-        "id": "r11-ausgang",
-        "title": "Was wurde aus den Anträgen und Gesetzen, je Urheber?",
-        "excerpt": 10,
-        "sql": (
-            "WITH vorgang AS (\n"
-            "  SELECT COALESCE(pr.wahlperiode, (SELECT CAST(MIN(substr(p.document_number, 1, 2)) AS INTEGER) FROM proceeding_positions pos\n"
-            "                                   JOIN protocols p ON p.id = pos.protocol_id WHERE pos.proceeding_id = pr.id)) AS wahlperiode,\n"
-            "         pr.proceeding_type AS typ, pr.status,\n"
-            "         (SELECT group_concat(name, ', ') FROM (SELECT value AS name FROM json_each(pr.initiators_json) ORDER BY value)) AS urheber\n"
-            "  FROM proceedings pr\n"
-            "  WHERE pr.proceeding_type IN ('Antrag', 'Entschließungsantrag BT', 'Gesetzgebung')\n"
-            ")\n"
-            "SELECT wahlperiode, typ, urheber, status AS stand, COUNT(*) AS vorgaenge,\n"
-            "       ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER je, 1) AS anteil_prozent,\n"
-            "       SUM(COUNT(*)) OVER je AS vorgaenge_urheber\n"
-            "FROM vorgang\n"
-            "GROUP BY wahlperiode, typ, urheber, status\n"
-            "WINDOW je AS (PARTITION BY wahlperiode, typ, urheber)\n"
-            "ORDER BY wahlperiode DESC, typ, vorgaenge_urheber DESC, urheber, vorgaenge DESC, stand;"
-        ),
-        "columns": (
-            {"name": "wahlperiode", "meaning": "Wahlperiode des Vorgangs laut DIP (proceedings.wahlperiode); ist der Vorgang nicht abgefragt, die der ersten Sitzung, in der er vorkam.", "align": "num"},
-            {"name": "typ", "meaning": "Vorgangstyp gemäß DIP: Antrag, Entschließungsantrag BT oder Gesetzgebung.", "align": "text"},
-            {"name": "urheber", "meaning": "Alle Urheber des Vorgangs laut DIP (proceedings.initiators_json), nach Name geordnet, durch Komma und Leerzeichen getrennt; ein gemeinsamer Vorgang steht unter allen zusammen, nicht unter jedem einzeln. Leer, wenn DIP keinen nennt oder der Vorgang nicht abgefragt ist.", "align": "text"},
-            {"name": "stand", "meaning": "Beratungsstand laut DIP im Wortlaut (proceedings.status). Leer heißt unbekannt, nicht abgelehnt.", "align": "text"},
-            {"name": "vorgaenge", "meaning": "Anzahl der Vorgänge dieser Wahlperiode, dieses Typs und dieser Urheber mit diesem Stand.", "align": "num"},
-            {"name": "anteil_prozent", "meaning": "Anteil an vorgaenge_urheber, Prozent mit einer Nachkommastelle.", "align": "num"},
-            {"name": "vorgaenge_urheber", "meaning": "Nenner: Anzahl der Vorgänge dieser Wahlperiode, dieses Typs und dieser Urheber, auch derer mit unbekanntem Stand.", "align": "num", "hidden": True},
-        ),
-        "depends_on": None,
-        "caveat": (
-            "Gezählt werden nur Vorgänge, die in einer erfassten Sitzung im Plenum vorkamen: Ein Antrag, zu dem DIP dort nichts verzeichnet, "
-            "fehlt, und wie viele das sind, sagt dieser Datensatz nicht. In der laufenden Wahlperiode ist vieles noch offen. "
-            "Wer einem Antrag zustimmte, steht nur bei namentlichen Abstimmungen fest (vote_proceedings, vote_fractions)."
-        ),
-        "method": (
-            "Der Stand ist DIPs eigenes Wort und wird nicht zusammengefasst: Angenommen und Verkündet, Abgelehnt, Erledigt durch Ablauf der "
-            "Wahlperiode und die Zwischenstände haben je eine Zeile. Er gilt am Tag proceedings.status_as_of. Reihenfolge: Wahlperiode "
-            "absteigend, dann Typ, dann Vorgänge der Urheber absteigend, dann Urheber, dann Vorgänge absteigend, dann Stand."
-        ),
-    },
-)
-RECIPES_BY_ID = {recipe["id"]: recipe for recipe in RECIPES}
-
-
-def stammdaten_stand_day(source: Mapping[str, Any]) -> str:
-    """The Stand of the manifest's ``stammdaten`` as TT.MM.JJJJ (UTC)."""
-    return f"{datetime.fromisoformat(source['stand']).astimezone(timezone.utc):%d.%m.%Y}"
-
-
-def recipe_caveat(recipe: Mapping[str, Any], source: Mapping[str, Any] | None,
-                  cut: Mapping[str, Any] | None = None) -> str | None:
-    """The caveat a recipe is published with. A recipe with seat figures adds
-    the MdB-Stammdaten's Stand and that later sittings carry the composition at
-    the Stand forward (C1 D6 (a)), or that it has no seats without the file. One
-    that counts Reden adds how many the cut Protokoll files leave out. The
-    export writes it to the manifest and DATA.md, and the Daten page builds it
-    here from the manifest's ``stammdaten`` and ``coverage.cut_protocols``, so
-    the two never disagree."""
-    caveat = recipe.get("caveat")
-    if recipe.get("cut_caveat"):
-        caveat = " ".join(part for part in (caveat, _cut_size_sentence(cut)) if part) or None
-    if not recipe.get("seat_caveat"):
-        return caveat
-    if source:
-        seats = (f"Sitzanteile aus den MdB-Stammdaten, Stand {stammdaten_stand_day(source)}: Spätere Wechsel "
-                 "fehlen dort, daher gilt für spätere Sitzungstage die Zusammensetzung am Stand.")
-    else:
-        seats = "sitzanteil_prozent ist leer: keine MdB-Stammdaten geladen."
-    return " ".join(part for part in (caveat, seats) if part)
-
-
-_NUMBER_WORDS = ("null", "eine", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf")
-
-
-def _recipe_count_word() -> str:
-    """``len(RECIPES)`` as the German word the Daten page and landing text use."""
-    count = len(RECIPES)
-    return _NUMBER_WORDS[count] if count < len(_NUMBER_WORDS) else str(count)
-
-
 class DataExportUnavailable(RuntimeError):
     """The store exists but cannot be exported (e.g. SQLite below 3.35)."""
-
-
-def _hash_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def _canonical_json(payload: Any) -> str:
-    return json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
 # Only what the export writes (manifest, CSVs, DATA.md) is hashed: the HTML-only
@@ -5456,7 +4462,7 @@ def _recipes_hash(recipes: tuple[dict[str, Any], ...]) -> str:
         }
         for recipe in recipes
     ]
-    return hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
+    return hashlib.sha256(data_manifest.canonical_json(payload).encode("utf-8")).hexdigest()
 
 
 # Everything the page renders from the manifest is part of the skip rule, so a
@@ -5493,7 +4499,7 @@ def _inputs_hash(
             feature_id: (readiness or {}).get(feature_id, "unavailable") for feature_id in ("votes", "aw-profiles", "mp-roster")
         },
     }
-    return hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()
+    return hashlib.sha256(data_manifest.canonical_json(payload).encode("utf-8")).hexdigest()
 
 
 # Rehash the build store only when its (mtime, size) changed since the last
@@ -5507,7 +4513,7 @@ def _source_sha256(database_path: Path, stat: os.stat_result, previous: dict[str
         and previous.get("source_sha256")
     ):
         return str(previous["source_sha256"])
-    return _hash_file(database_path)
+    return data_manifest.hash_file(database_path)
 
 
 def _read_previous_manifest(exports_dir: Path) -> dict[str, Any] | None:
@@ -5537,7 +4543,7 @@ def _manifest_reusable(
     *,
     inputs_hash: str,
     export_format: int,
-    recipes: tuple[dict[str, Any], ...] = RECIPES,
+    recipes: tuple[dict[str, Any], ...] = data_recipes.RECIPES,
 ) -> bool:
     if not manifest:
         return False
@@ -5546,7 +4552,7 @@ def _manifest_reusable(
     if manifest.get("inputs_hash") != inputs_hash:
         return False
     try:
-        validate_manifest(manifest, "cached datenstand.json", recipes=recipes)
+        data_manifest.validate_manifest(manifest, "cached datenstand.json", recipes=recipes)
     except RuntimeError:
         return False
     generation = manifest.get("generation")
@@ -5561,7 +4567,7 @@ def _manifest_reusable(
             file_path = gen_dir / str(file_info["name"])
             if file_path.stat().st_size != file_info["bytes"]:
                 return False
-            if file_info.get("kind") in _REUSE_HASHED_KINDS and _hash_file(file_path) != file_info["sha256"]:
+            if file_info.get("kind") in _REUSE_HASHED_KINDS and data_manifest.hash_file(file_path) != file_info["sha256"]:
                 return False
         except (KeyError, OSError, TypeError):
             return False
@@ -5741,8 +4747,8 @@ class CodebookInputs:
 
 def _read_codebook_inputs() -> CodebookInputs:
     texts, hashes = {}, {}
-    for field, relative in CODEBOOK_INPUT_FILES.items():
-        path = REPO_ROOT / relative
+    for field, relative in data_manifest.CODEBOOK_INPUT_FILES.items():
+        path = data_manifest.REPO_ROOT / relative
         try:
             # LF, as the commit holds it: a core.autocrlf=true checkout has CRLF
             # here, and the release script hashes the committed blob.
@@ -5861,13 +4867,13 @@ def _snapshot_coverage(conn: sqlite3.Connection) -> list[dict[str, Any]]:
             row["date_from"] = date_from
         if date_to is not None and (row["date_to"] is None or date_to > row["date_to"]):
             row["date_to"] = date_to
-    for name in COVERAGE_COUNT_TABLES:
-        for document_number, n in conn.execute(f"SELECT p.document_number, COUNT(*) FROM {_COVERAGE_SOURCES[name]} GROUP BY 1"):
+    for name in data_manifest.COVERAGE_COUNT_TABLES:
+        for document_number, n in conn.execute(f"SELECT p.document_number, COUNT(*) FROM {data_manifest.COVERAGE_SOURCES[name]} GROUP BY 1"):
             wp = protocol_wahlperiode(document_number)
             row = coverage.setdefault(wp, {"wp": wp, "sittings": 0, "date_from": None, "date_to": None})
             row[name] = row.get(name, 0) + n
     return [
-        {**row, **{name: row.get(name, 0) for name in COVERAGE_COUNT_TABLES}}
+        {**row, **{name: row.get(name, 0) for name in data_manifest.COVERAGE_COUNT_TABLES}}
         for _, row in sorted(coverage.items(), key=lambda item: (not item[0].isdigit(), int(item[0]) if item[0].isdigit() else 0))
     ]
 
@@ -5917,7 +4923,7 @@ def _write_regierungsfraktionen(conn: sqlite3.Connection) -> None:
     )
     conn.executemany(
         "INSERT INTO regierungsfraktionen(wahlperiode, zusammenschluss, valid_from, valid_until, source_url) VALUES (?, ?, ?, ?, ?)",
-        [(wahlperiode, fraktion, von, bis, url) for wahlperiode, von, bis, fraktionen, url in REGIERUNGSFRAKTIONEN for fraktion in fraktionen],
+        [(wahlperiode, fraktion, von, bis, url) for wahlperiode, von, bis, fraktionen, url in data_recipes.REGIERUNGSFRAKTIONEN for fraktion in fraktionen],
     )
 
 
@@ -5967,7 +4973,7 @@ def _write_speech_overview(conn: sqlite3.Connection) -> None:
     conn.execute(
         f"""
         INSERT INTO speech_overview
-        SELECT p.date, {_wahlperiode_sql("p")}, p.document_number, s.page, ai.top_id,
+        SELECT p.date, {data_recipes.wahlperiode_sql("p")}, p.document_number, s.page, ai.top_id,
                CASE WHEN length(ai.heading) > {OVERVIEW_HEADING_CHARS}
                     THEN substr(ai.heading, 1, {OVERVIEW_HEADING_CHARS - 1}) || '…' ELSE NULLIF(ai.heading, '') END,
                o.name, {derive.ZUSAMMENSCHLUSS_SQL}, zp.name, s.sprechrolle, s.char_count, m.person_id, s.agenda_item_id, s.id
@@ -5977,10 +4983,10 @@ def _write_speech_overview(conn: sqlite3.Connection) -> None:
         LEFT JOIN mps m ON m.id = s.mp_id
         LEFT JOIN parties pa ON pa.id = m.party_id
         LEFT JOIN person_overview o ON o.person_id = m.person_id
-        LEFT JOIN mdb_zugehoerigkeiten z ON z.mdb_id = o.mdb_id AND z.wahlperiode = {_wahlperiode_sql("p")}
+        LEFT JOIN mdb_zugehoerigkeiten z ON z.mdb_id = o.mdb_id AND z.wahlperiode = {data_recipes.wahlperiode_sql("p")}
              AND z.valid_from <= p.date AND (z.valid_until IS NULL OR p.date < z.valid_until)
         LEFT JOIN parties zp ON zp.id = z.party_id
-        ORDER BY {_wahlperiode_sql("p")}, {_sitting_number_sql("p")}, ai.item_index, s.sequence, s.id
+        ORDER BY {data_recipes.wahlperiode_sql("p")}, {data_recipes.sitting_number_sql("p")}, ai.item_index, s.sequence, s.id
         """
     )
 
@@ -5997,7 +5003,7 @@ def _write_vote_member_overview(conn: sqlite3.Connection) -> None:
     conn.execute(
         f"""
         INSERT INTO vote_member_overview
-        SELECT v.date, {_wahlperiode_sql("p")}, v.topic, v.title, v.inverted, o.name, pa.name, vm.vote, vm.abweichung, v.id, o.person_id
+        SELECT v.date, {data_recipes.wahlperiode_sql("p")}, v.topic, v.title, v.inverted, o.name, pa.name, vm.vote, vm.abweichung, v.id, o.person_id
         FROM vote_members vm
         JOIN votes v ON v.id = vm.vote_id
         JOIN mps m ON m.id = vm.mp_id
@@ -6007,12 +5013,6 @@ def _write_vote_member_overview(conn: sqlite3.Connection) -> None:
         ORDER BY v.date, CAST(v.id AS INTEGER), v.id, o.name, o.person_id
         """
     )
-
-
-def _share(withheld: int, stored: int) -> float | None:
-    """Withheld own words as a share of all own words of Reden, stored or withheld."""
-    total = withheld + stored
-    return round(withheld / total, 4) if total else None
 
 
 #: The ``withheld_units.would_be`` values whose own words N9 counts as withheld
@@ -6092,14 +5092,14 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
         held = sum(v[0] for (y, _f), v in withheld.items() if y == year)
         held_words = sum(v[1] for (y, _f), v in withheld.items() if y == year)
         by_year.append({"year": year, "sittings": sittings_by_year[year], "reden_stored": reden, "reden_withheld": held,
-                        "words_stored": words, "words_withheld": held_words, "share": _share(held_words, words)})
+                        "words_stored": words, "words_withheld": held_words, "share": data_manifest.share_percent(held_words, words)})
     by_fraktion = [
         {"year": year, "fraktion": label, "reden_withheld": cell[0], "words_withheld": cell[1],
-         "words_stored": stored.get((year, label), [0, 0])[1], "share": _share(cell[1], stored.get((year, label), [0, 0])[1])}
+         "words_stored": stored.get((year, label), [0, 0])[1], "share": data_manifest.share_percent(cell[1], stored.get((year, label), [0, 0])[1])}
         for (year, label), cell in sorted(withheld.items())
     ]
     by_sitting = [
-        {**row, "words_stored": stored_by_protocol.get(number, 0), "share": _share(row["words_withheld"], stored_by_protocol.get(number, 0))}
+        {**row, "words_stored": stored_by_protocol.get(number, 0), "share": data_manifest.share_percent(row["words_withheld"], stored_by_protocol.get(number, 0))}
         for number, row in sorted(sittings.items(), key=lambda item: _document_number_order(item[0]))
     ]
     all_sittings = [
@@ -6123,34 +5123,6 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
                              for turn in (_nested_reden(conn) if has_table else [])]}
 
 
-def _cut_size_sentence(cut: Mapping[str, Any] | None) -> str | None:
-    """How many Reden a count leaves out because Protokoll files are cut, per
-    Wahlperiode, from ``coverage.cut_protocols``; None when no file is cut. The
-    share needs an exact count, so a floor names the number alone."""
-    known, open_ = [], []
-    for row in (cut or {}).get("by_wahlperiode") or []:
-        where = f"in der {row['wp']}."
-        if row["unindexed"] == row["sittings"]:
-            open_.append(where)
-        elif row["unindexed"] or row["unplaced_reden"]:
-            known.append(f"mindestens {start_guide.number(row['reden'], 'de')} {where}")
-        else:
-            groups = [group for group in cut["by_zusammenschluss"] if group["wp"] == row["wp"]]
-            total = sum(group["reden_stored"] + group["reden_missing"] for group in groups)
-            known.append(f"{start_guide.number(row['reden'], 'de')} von {start_guide.number(total, 'de')} "
-                         f"({_share_de(row['reden'], total)}) {where}")
-    if not known and not open_:
-        return None
-    def listed(items: list[str]) -> str:
-        return " und ".join(part for part in (", ".join(items[:-1]), items[-1]) if part) + " Wahlperiode"
-
-    parts = [f"laut DIP {listed(known)}"] if known else []
-    parts += [f"wie viele {listed(open_)}, hat DIP noch nicht erfasst"] if open_ else []
-    return (f"Es fehlen Reden, weil Protokolldateien vor dem Ende ihrer Sitzung enden: {'; '.join(parts)}. Wie viele es je "
-            "Fraktion oder Gruppe sind, steht für jede Wahlperiode, deren Zahl feststeht, in DATA.md unter „Abgebrochene "
-            "Protokolldateien“.")
-
-
 def _cut_by_zusammenschluss(conn: sqlite3.Connection, by_wahlperiode: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The stored Reden and those DIP lists after a cut, per Wahlperiode and
     Zusammenschluss, for every Wahlperiode with a cut file. DIP prints "MdB"
@@ -6169,7 +5141,7 @@ def _cut_by_zusammenschluss(conn: sqlite3.Connection, by_wahlperiode: list[dict[
     for number, day, speaker, belonged in conn.execute(
         "SELECT p.document_number, p.date, u.speaker, "
         "(SELECT pa.name FROM mps m JOIN person_overview o ON o.person_id = m.person_id "
-        " JOIN mdb_zugehoerigkeiten z ON z.mdb_id = o.mdb_id AND z.wahlperiode = " + _wahlperiode_sql("p") +
+        " JOIN mdb_zugehoerigkeiten z ON z.mdb_id = o.mdb_id AND z.wahlperiode = " + data_recipes.wahlperiode_sql("p") +
         "  AND z.valid_from <= p.date AND (z.valid_until IS NULL OR p.date < z.valid_until) "
         " JOIN parties pa ON pa.id = z.party_id WHERE m.id = u.mp_id) "
         "FROM unprinted_contributions u JOIN protocols p ON p.id = u.protocol_id WHERE u.kind = 'rede'"
@@ -6278,7 +5250,7 @@ def _demote_headings(text: str) -> str:
 def _license_notice(text: str) -> str:
     start = re.search(r"^## ", text, flags=re.MULTILINE)
     if start is None:
-        raise RuntimeError(f"export: {CODEBOOK_INPUT_FILES['license']} has no \"## \" section to embed in DATA.md")
+        raise RuntimeError(f"export: {data_manifest.CODEBOOK_INPUT_FILES['license']} has no \"## \" section to embed in DATA.md")
     return _demote_headings(text[start.start():])
 
 
@@ -6286,19 +5258,8 @@ def citation_repository_url(citation: str) -> str:
     """The `repository-code` of CITATION.cff: the repository whose releases hold the data."""
     match = re.search(r'^repository-code:\s*"?(https://[^"\s]+?)/?"?\s*$', citation, flags=re.MULTILINE)
     if match is None:
-        raise RuntimeError(f"export: {CODEBOOK_INPUT_FILES['citation']} has no https:// repository-code, which DATA.md names for a release")
+        raise RuntimeError(f"export: {data_manifest.CODEBOOK_INPUT_FILES['citation']} has no https:// repository-code, which DATA.md names for a release")
     return match[1]
-
-
-def _export_label(manifest: dict[str, Any]) -> str:
-    return "lokaler Export" if manifest["tag"] == "local" else f"Release {manifest['tag']}"
-
-
-# What a suffix on the cited revision means (DATA.md and the Daten page).
-REVISION_SUFFIX_NOTE = (
-    "Zusatz `-dirty-<Hash>`: versionierte Dateien wichen vom Commit ab, der Hash bezeichnet diese Änderungen; "
-    "Zusatz `-unverified`: ob sie abwichen, ließ sich nicht prüfen. Ein Release trägt immer die reine Commit-ID"
-)
 
 
 def _export_revision(manifest: dict[str, Any]) -> str:
@@ -6337,7 +5298,7 @@ def _codebook_files(manifest: dict[str, Any]) -> list[str]:
     return lines + [
         "", "### Build dieses Exports", "",
         "Erzeugungszeitpunkt: `generated_at` in `datenstand.json`.",
-        f"Build-Revision und Quellenrevision der beigefügten Methoden: `{_export_revision(manifest)}` ({REVISION_SUFFIX_NOTE}).",
+        f"Build-Revision und Quellenrevision der beigefügten Methoden: `{_export_revision(manifest)}` ({data_manifest.REVISION_SUFFIX_NOTE}).",
         f"Exportformat: {manifest['export_format']}; Store-Schema: {manifest['store_schema']}; Schlüsselversion: {manifest['key_version']}.",
         f"Generation: `{manifest['generation']}`; Eingabehash: `{manifest['inputs_hash']}`; Quell-SHA-256: `{manifest['source_sha256']}`; Schema-SHA-256: `{manifest['schema_hash']}`.",
         f"Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): {_license_line_text(manifest['license'])}",
@@ -6356,10 +5317,10 @@ def _codebook_coverage(coverage: dict[str, Any]) -> list[str]:
         lines += ["| WP | Sitzungen | Von | Bis | TOPs | Reden | Weitere Beiträge | Abstimmungen | Stimmen |",
                   "| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |"]
         for row in coverage["wahlperioden"]:
-            lines.append("| " + " | ".join(str(row[key]) if row[key] is not None else "unbekannt" for key in ("wp", "sittings", "date_from", "date_to", *COVERAGE_COUNT_TABLES)) + " |")
+            lines.append("| " + " | ".join(str(row[key]) if row[key] is not None else "unbekannt" for key in ("wp", "sittings", "date_from", "date_to", *data_manifest.COVERAGE_COUNT_TABLES)) + " |")
     else:
         lines.append("Leerer Datenbestand: keine gespeicherten Sitzungen oder zuordenbaren Datensätze.")
-    bausteine = "; ".join(f"{BAUSTEINE_LABELS[key]} {value}" for key, value in coverage["bausteine"].items()) or "keine"
+    bausteine = "; ".join(f"{data_manifest.BAUSTEINE_LABELS[key]} {value}" for key, value in coverage["bausteine"].items()) or "keine"
     lines += ["", f"Separater Build-Kontext (nicht WP-Abdeckung): Katalog {coverage['catalog_count'] if known else 'unbekannt'}, Dossiers {coverage['dossier_count']}; Bausteine: {_md_cell(bausteine)}.",
               f"In diesem Snapshot nachgewiesen: {coverage['synthetic_rede_ids']} synthetische Rede-IDs; {coverage['conflicting_votes']} Person/Abstimmung-Paare mit widersprüchlichen Stimmen."]
     return lines + _codebook_withheld(coverage)
@@ -6396,8 +5357,8 @@ def _codebook_cut_groups(cut: Mapping[str, Any]) -> list[str]:
         stored, missing = sum(row["reden_stored"] for row in rows), sum(row["reden_missing"] for row in rows)
         for name, have, lack in [*((row["zusammenschluss"] or "Sprechrolle oder ohne Angabe", row["reden_stored"], row["reden_missing"])
                                    for row in rows), ("alle Reden", stored, missing)]:
-            lines.append(f"| {wp} | {_md_cell(name)} | {have} | {lack} | {_share_de(lack, have + lack)} | "
-                         f"{_share_de(have, stored)} | {_share_de(have + lack, stored + missing)} |")
+            lines.append(f"| {wp} | {_md_cell(name)} | {have} | {lack} | {data_recipes.share_de(lack, have + lack)} | "
+                         f"{data_recipes.share_de(have, stored)} | {data_recipes.share_de(have + lack, stored + missing)} |")
     return lines
 
 
@@ -6585,7 +5546,7 @@ def _codebook_recipes(manifest: dict[str, Any]) -> list[str]:
 
 def export_citation(manifest: dict[str, Any]) -> str:
     """How DATA.md, and the text of the release that carries it, cite an export."""
-    return (f"{ATTRIBUTION_NAME}, {_export_label(manifest)}, Revision {_export_revision(manifest)}, Generation {manifest['generation']}, "
+    return (f"{ATTRIBUTION_NAME}, {data_manifest.export_label(manifest)}, Revision {_export_revision(manifest)}, Generation {manifest['generation']}, "
             f"letzte gespeicherte Sitzung {_latest_sitting(manifest)}")
 
 
@@ -6602,9 +5563,9 @@ def _citation_reference(manifest: dict[str, Any], citation: str) -> list[str]:
 
 
 def _codebook_sources_and_citation(manifest: dict[str, Any], license_doc: str, citation: str) -> list[str]:
-    path = CODEBOOK_INPUT_FILES["license"]
+    path = data_manifest.CODEBOOK_INPUT_FILES["license"]
     return ["## Quellen, Bedingungen und Transformationen", "",
-            f"Lizenz- und Transformationshinweis aus `{path}` dieser Build-Eingabe (ADR `docs/adr/0003-licences-and-impressum.md`), wörtlich ab seinem ersten Abschnitt („Short string“), Überschriften eine Ebene tiefer; der Kurzstring ist deutsch, die übrigen Abschnitte sind englisch. Die vollständige Datei liegt diesem Export als `{LICENSE_FILE_NAME}` bei:", "",
+            f"Lizenz- und Transformationshinweis aus `{path}` dieser Build-Eingabe (ADR `docs/adr/0003-licences-and-impressum.md`), wörtlich ab seinem ersten Abschnitt („Short string“), Überschriften eine Ebene tiefer; der Kurzstring ist deutsch, die übrigen Abschnitte sind englisch. Die vollständige Datei liegt diesem Export als `{data_manifest.LICENSE_FILE_NAME}` bei:", "",
             _license_notice(license_doc), "",
             "Für die Weiterverbreitung der namentlichen Abstimmungsdaten und der MdB-Stammdaten liegt keine ausdrückliche Erlaubnis des Bundestages vor (ADR 0003).", "",
             *confidential_requests.SECTION, "",
@@ -6687,9 +5648,9 @@ def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
 
 def _methods_with_vote_link_review(methods: str, vote_links_text: str) -> str:
     if methods.count(VOTE_LINK_REVIEW_MARKER) != 1:
-        raise RuntimeError(f"export: {CODEBOOK_INPUT_FILES['methods']} must hold the line {VOTE_LINK_REVIEW_MARKER} once")
+        raise RuntimeError(f"export: {data_manifest.CODEBOOK_INPUT_FILES['methods']} must hold the line {VOTE_LINK_REVIEW_MARKER} once")
     try:
-        entries = reviewed_vote_links.parse(vote_links_text, CODEBOOK_INPUT_FILES["vote_links"])
+        entries = reviewed_vote_links.parse(vote_links_text, data_manifest.CODEBOOK_INPUT_FILES["vote_links"])
     except reviewed_vote_links.ReviewedVoteLinksError as exc:
         raise RuntimeError(f"export: {exc}") from exc
     return methods.replace(VOTE_LINK_REVIEW_MARKER, vote_link_review_paragraph(entries))
@@ -6708,16 +5669,16 @@ def _cut_share(coverage: Mapping[str, Any], wp: str, language: str) -> str:
     if not groups:
         return "0 %" if language == "de" else "0%"
     missing = sum(row["reden_missing"] for row in groups)
-    share = _share_de(missing, missing + sum(row["reden_stored"] for row in groups))
-    return f"{share}, je Fraktion verschieden hoch" if language == "de" else f"{_percent_en(share)}, different for each group"
+    share = data_recipes.share_de(missing, missing + sum(row["reden_stored"] for row in groups))
+    return f"{share}, je Fraktion verschieden hoch" if language == "de" else f"{data_recipes.percent_en(share)}, different for each group"
 
 
 def _guide_values(manifest: dict[str, Any], language: str) -> dict[str, Any]:
     """What the markers of a start guide stand for (docs/start-guide.*.md)."""
     protocols, cut = manifest["protocols"], manifest["coverage"]["cut_protocols"]["by_wahlperiode"]
-    roll_call_share = _share_de(ROLL_CALL_SHARE["roll_calls"], ROLL_CALL_SHARE["decisions"])
+    roll_call_share = data_recipes.share_de(data_recipes.ROLL_CALL_SHARE["roll_calls"], data_recipes.ROLL_CALL_SHARE["decisions"])
     sqlite_file = manifest["files"][0]
-    unpacked = format_size_de(sqlite_file["unpacked_bytes"])
+    unpacked = data_manifest.format_size_de(sqlite_file["unpacked_bytes"])
     # The citation holds German words only; in English the same facts read in English.
     citation = export_citation(manifest) if language == "de" else (
         f"{ATTRIBUTION_NAME}, {'local export' if manifest['tag'] == 'local' else 'release ' + manifest['tag']}, "
@@ -6731,9 +5692,9 @@ def _guide_values(manifest: dict[str, Any], language: str) -> dict[str, Any]:
         "cut_sittings": sum(row["sittings"] for row in cut),
         "cut_sittings_21": sum(row["sittings"] for row in cut if row["wp"] == "21"),
         "cut_share_21": _cut_share(manifest["coverage"], "21", language),
-        "roll_calls": ROLL_CALL_SHARE["roll_calls"], "decisions": ROLL_CALL_SHARE["decisions"],
-        "roll_call_percent": roll_call_share if language == "de" else _percent_en(roll_call_share),
-        "roll_call_day": ROLL_CALL_SHARE["day"] if language == "de" else "-".join(reversed(ROLL_CALL_SHARE["day"].split("."))),
+        "roll_calls": data_recipes.ROLL_CALL_SHARE["roll_calls"], "decisions": data_recipes.ROLL_CALL_SHARE["decisions"],
+        "roll_call_percent": roll_call_share if language == "de" else data_recipes.percent_en(roll_call_share),
+        "roll_call_day": data_recipes.ROLL_CALL_SHARE["day"] if language == "de" else "-".join(reversed(data_recipes.ROLL_CALL_SHARE["day"].split("."))),
         "cut_missing": _guide_cut_missing(cut, language),
     }
 
@@ -6762,16 +5723,16 @@ def _render_guides(manifest: dict[str, Any], inputs: CodebookInputs, snapshot_pa
     """The start guides by file name, their queries run on the exported tables.
     Raises RuntimeError when the languages hold different queries."""
     guides = {}
-    if len({tuple(start_guide.queries(getattr(inputs, field))) for _, field, _ in GUIDE_FILES}) > 1:
+    if len({tuple(start_guide.queries(getattr(inputs, field))) for _, field, _ in data_manifest.GUIDE_FILES}) > 1:
         raise RuntimeError("export: the start guides do not hold the same queries: "
-                           + ", ".join(CODEBOOK_INPUT_FILES[field] for _, field, _ in GUIDE_FILES))
+                           + ", ".join(data_manifest.CODEBOOK_INPUT_FILES[field] for _, field, _ in data_manifest.GUIDE_FILES))
     conn = sqlite_open.open_readonly(snapshot_path)
     try:
-        for name, field, language in GUIDE_FILES:
+        for name, field, language in data_manifest.GUIDE_FILES:
             try:
                 guides[name] = start_guide.render(getattr(inputs, field), language, _guide_values(manifest, language), conn)
             except RuntimeError as exc:
-                raise RuntimeError(f"export: {name} ({CODEBOOK_INPUT_FILES[field]}): {exc}") from exc
+                raise RuntimeError(f"export: {name} ({data_manifest.CODEBOOK_INPUT_FILES[field]}): {exc}") from exc
     finally:
         conn.close()
     return guides
@@ -6790,7 +5751,7 @@ def _codebook_opening(manifest: dict[str, Any], guide: str, body: str) -> str:
     titles = re.findall(r"^## (.+)$", _without_fences(f"{start}\n{body}"), flags=re.MULTILINE)
     return "\n".join([
         "# DATA — Datenwörterbuch dieses Exports", "",
-        f"Export: {_export_label(manifest)}; letzte gespeicherte Sitzung: {_latest_sitting(manifest)}. "
+        f"Export: {data_manifest.export_label(manifest)}; letzte gespeicherte Sitzung: {_latest_sitting(manifest)}. "
         "Dateiliste, Prüfsummen und Build stehen am Ende unter „Dateien und Verwendung“.", "",
         *(f"- [{title}](#{_heading_anchor(title)})" for title in titles), "", start, ""])
 
@@ -6831,7 +5792,7 @@ def export_distribution_data(
     database_path: Path,
     exports_dir: Path,
     *,
-    recipes: tuple[dict[str, Any], ...] = RECIPES,
+    recipes: tuple[dict[str, Any], ...] = data_recipes.RECIPES,
     mp_lookup: dict[str, str] | None = None,
     readiness: dict[str, str] | None = None,
     tag: str = "local",
@@ -6846,7 +5807,7 @@ def export_distribution_data(
             "upgrade Python or run the export on another machine"
         )
     # The tag ends every file name of the generation.
-    if not EXPORT_FILE_NAME_RE.fullmatch(tag):
+    if not data_manifest.EXPORT_FILE_NAME_RE.fullmatch(tag):
         raise RuntimeError(f"export: tag {tag!r} cannot be part of a file name")
     # A release cites its revision, so it must be one anyone can check out: a
     # bare commit id, and the authored inputs (untracked files do not move the
@@ -6854,7 +5815,7 @@ def export_distribution_data(
     if tag != "local":
         if not build_revision.is_release_revision(commit):
             raise RuntimeError(f"export: release {tag} needs a clean, known build revision (got {commit or 'none'})")
-        problem = build_revision.authored_inputs_problem(REPO_ROOT, tuple(CODEBOOK_INPUT_FILES.values()))
+        problem = build_revision.authored_inputs_problem(data_manifest.REPO_ROOT, tuple(data_manifest.CODEBOOK_INPUT_FILES.values()))
         if problem:
             raise RuntimeError(f"export: release {tag} needs its authored inputs committed: {problem}")
 
@@ -6913,7 +5874,7 @@ def export_distribution_data(
         inputs_hash = _inputs_hash(
             source_sha256=source_sha256,
             recipes_hash=recipes_hash,
-            export_format=EXPORT_FORMAT,
+            export_format=data_manifest.EXPORT_FORMAT,
             tag=tag,
             license_text=license_text,
             issues_url=issues_url,
@@ -6922,7 +5883,7 @@ def export_distribution_data(
             codebook_sha256=codebook.sha256,
         )
 
-        if not force and _manifest_reusable(previous, exports_dir, inputs_hash=inputs_hash, export_format=EXPORT_FORMAT, recipes=recipes):
+        if not force and _manifest_reusable(previous, exports_dir, inputs_hash=inputs_hash, export_format=data_manifest.EXPORT_FORMAT, recipes=recipes):
             print("export: reused data/exports (unchanged)", file=sys.stderr)
             return previous  # type: ignore[return-value]
 
@@ -6958,7 +5919,7 @@ def export_distribution_data(
             )
 
             # Publish only what the site's own validator accepts on the next run.
-            validate_manifest(manifest, "new export", subject="the export's new datenstand.json", recipes=recipes)
+            data_manifest.validate_manifest(manifest, "new export", subject="the export's new datenstand.json", recipes=recipes)
             manifest_tmp_path = scratch / "datenstand.json"
             manifest_tmp_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             # A forced re-export of unchanged inputs names the published
@@ -6992,8 +5953,8 @@ def export_distribution_data(
         sqlite_file = manifest["files"][0]
         elapsed = time.monotonic() - started
         print(
-            f"export: distribution copy {format_size_de(sqlite_file['unpacked_bytes'])} -> "
-            f"{format_size_de(sqlite_file['bytes'])} gz in {elapsed:.1f} s",
+            f"export: distribution copy {data_manifest.format_size_de(sqlite_file['unpacked_bytes'])} -> "
+            f"{data_manifest.format_size_de(sqlite_file['bytes'])} gz in {elapsed:.1f} s",
             file=sys.stderr,
         )
         return manifest
@@ -7114,9 +6075,9 @@ def _run_export(
         )
         dist_conn.execute(
             "INSERT INTO datenstand(tag, export_format, license, schema_hash, source_sha256) VALUES (?, ?, ?, ?, ?)",
-            (tag, EXPORT_FORMAT, license_text, schema_hash, source_sha256),
+            (tag, data_manifest.EXPORT_FORMAT, license_text, schema_hash, source_sha256),
         )
-        dist_conn.execute(f"PRAGMA user_version = {int(EXPORT_FORMAT)}")
+        dist_conn.execute(f"PRAGMA user_version = {int(data_manifest.EXPORT_FORMAT)}")
         vacuum_target = str(vacuum_path).replace("'", "''")
         dist_conn.execute(f"VACUUM INTO '{vacuum_target}'")
     finally:
@@ -7157,7 +6118,7 @@ def _run_export(
         )
 
         unpacked_bytes = vacuum_path.stat().st_size
-        unpacked_sha256 = _hash_file(vacuum_path)
+        unpacked_sha256 = data_manifest.hash_file(vacuum_path)
         sqlite_name = f"open-parlament-{tag}.sqlite.gz"
         sqlite_path = gen_dir / sqlite_name
         with vacuum_path.open("rb") as source_file, sqlite_path.open("wb") as target_file:
@@ -7166,7 +6127,7 @@ def _run_export(
                 shutil.copyfileobj(source_file, gz)
             finally:
                 gz.close()
-        sqlite_sha256 = _hash_file(sqlite_path)
+        sqlite_sha256 = data_manifest.hash_file(sqlite_path)
 
         files: list[dict[str, Any]] = [
             {
@@ -7179,7 +6140,7 @@ def _run_export(
             }
         ]
         for table in tables_info:
-            if table["name"] in TABLES_WITHOUT_CSV:
+            if table["name"] in data_manifest.TABLES_WITHOUT_CSV:
                 continue
             # Every listed table must have its CSV (validate_manifest checks),
             # so a name that cannot be a file name fails the export.
@@ -7201,12 +6162,12 @@ def _run_export(
                     "kind": "table_csv",
                     "bytes": csv_path.stat().st_size,
                     "rows": row_count,
-                    "sha256": _hash_file(csv_path),
+                    "sha256": data_manifest.hash_file(csv_path),
                     "id_columns": id_columns,
                     "replacements": replacements,
                 }
             )
-            print(f"export: {csv_name} {row_count} rows {format_size_de(csv_path.stat().st_size)}", file=sys.stderr)
+            print(f"export: {csv_name} {row_count} rows {data_manifest.format_size_de(csv_path.stat().st_size)}", file=sys.stderr)
 
         coded = coded_columns(dictionary, tables_info)
         manifest_tables = [
@@ -7265,7 +6226,7 @@ def _run_export(
             if replacements:
                 print(f"export: recipe {recipe['id']}: {replacements} values had unencodable characters", file=sys.stderr)
             files.append({"name": csv_name, "kind": "recipe_csv", "bytes": csv_path.stat().st_size,
-                          "rows": len(rows), "sha256": _hash_file(csv_path), "replacements": replacements})
+                          "rows": len(rows), "sha256": data_manifest.hash_file(csv_path), "replacements": replacements})
             empty_reason = None
             if not rows:
                 depends_on = recipe.get("depends_on")
@@ -7283,7 +6244,7 @@ def _run_export(
                     "sql": recipe["sql"],
                     "columns": columns,
                     "column_definitions": {name: definitions[name] for name in columns},
-                    "caveat": recipe_caveat(recipe, stammdaten_source, cut_coverage),
+                    "caveat": data_recipes.recipe_caveat(recipe, stammdaten_source, cut_coverage),
                     "method": recipe.get("method"),
                     "file": csv_name,
                     "rows": rows,
@@ -7308,7 +6269,7 @@ def _run_export(
 
     coverage_labels = {"ready": "erfasst", "partial": "teilweise erfasst", "unavailable": "nicht erfasst"}
     manifest: dict[str, Any] = {
-        "export_format": EXPORT_FORMAT,
+        "export_format": data_manifest.EXPORT_FORMAT,
         "store_schema": pulse_store.SCHEMA_VERSION,
         "key_version": KEY_VERSION,
         "codebook_inputs": codebook.sha256,
@@ -7378,20 +6339,20 @@ def _run_export(
     # The bytes _read_codebook_inputs hashed, so the listed sha256 equals
     # codebook_inputs["LICENSE-DATA.md"], which a release checks against its
     # commit. Before DATA.md, whose file table lists it.
-    license_path = gen_dir / LICENSE_FILE_NAME
+    license_path = gen_dir / data_manifest.LICENSE_FILE_NAME
     license_path.write_bytes(codebook.license.encode("utf-8"))
     files.append({"name": license_path.name, "kind": "license", "bytes": license_path.stat().st_size,
-                  "sha256": _hash_file(license_path)})
+                  "sha256": data_manifest.hash_file(license_path)})
     guides = _render_guides(manifest, codebook, vacuum_path)
     vacuum_path.unlink()
     for name, text in guides.items():
         guide_path = gen_dir / name
         guide_path.write_text(text, encoding="utf-8")
-        files.append({"name": name, "kind": "guide", "bytes": guide_path.stat().st_size, "sha256": _hash_file(guide_path)})
+        files.append({"name": name, "kind": "guide", "bytes": guide_path.stat().st_size, "sha256": data_manifest.hash_file(guide_path)})
     codebook_path = gen_dir / "DATA.md"
     codebook_path.write_text(_render_codebook(manifest, dictionary, codebook, guides["README.de.md"]), encoding="utf-8")
     files.append({"name": codebook_path.name, "kind": "codebook", "bytes": codebook_path.stat().st_size,
-                  "sha256": _hash_file(codebook_path)})
+                  "sha256": data_manifest.hash_file(codebook_path)})
     return manifest
 
 
@@ -7416,821 +6377,6 @@ def load_remote_manifest(url: str, *, timeout: float = 10.0) -> dict[str, Any]:
         return json.loads(payload.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise RuntimeError(f"error: --data-manifest {url} did not return valid JSON: {exc}") from exc
-
-
-# "14.09.2026, 23:02 MESZ" plus the ISO string for <time datetime>. Falls back
-# to UTC with an explicit label when the platform has no IANA tz database.
-def format_datenstand_timestamp(generated_at: str) -> tuple[str, str]:
-    try:
-        parsed = datetime.fromisoformat(generated_at)
-    except ValueError:
-        return generated_at, generated_at
-    try:
-        localized = parsed.astimezone(ZoneInfo("Europe/Berlin"))
-        label = "MESZ" if localized.dst() else "MEZ"
-    except ZoneInfoNotFoundError:
-        localized = parsed.astimezone(timezone.utc)
-        label = "UTC"
-    display = f"{localized:%d.%m.%Y}, {localized:%H:%M} {label}"
-    return display, localized.isoformat()
-
-
-def resolve_entity_link(
-    link_kind: str | None,
-    value: Any,
-    *,
-    mp_lookup: dict[str, str],
-    document_numbers: set[str],
-    bill_slugs: set[str],
-) -> str | None:
-    """Resolve an entity key into an href, or None when the target page does not
-    exist in this build (the caller still renders the row, just as plain text).
-
-    Used by the recipe tables, which cite three entity kinds ("mp",
-    "document", "proceeding").
-    """
-    if value is None or link_kind is None:
-        return None
-    if link_kind == "mp":
-        cid = mp_lookup.get(str(value))
-        return f"abgeordnete/{cid}.html" if cid is not None else None
-    if link_kind == "document":
-        document_number = str(value)
-        if document_number in document_numbers:
-            return f"protocols/plenarprotokoll-{slugify_document_number(document_number)}.html"
-        return None
-    if link_kind == "proceeding":
-        slug = bill_slug({"vorgang_id": value})
-        return f"bills/{slug}.html" if slug in bill_slugs else None
-    return None
-
-
-def _truncate(text: str, limit: int) -> tuple[str, str | None]:
-    if len(text) <= limit:
-        return text, None
-    return text[: limit - 1].rstrip() + "…", text
-
-
-# The URL of one file of a data release (unescaped). GitHub serves a release's
-# files flat, so the g-<hash> folder they have on disk is not part of it.
-def release_file_href(data_base_url: str, name: str) -> str:
-    return f"{data_base_url}{name}"
-
-
-# The manifest was written by export_distribution_data or passed
-# validate_manifest: its files list the sqlite first, exactly one codebook and one licence file.
-# Without data_base_url there is no release to download from, and the panel says so.
-def render_daten_downloads(manifest: dict[str, Any], *, data_base_url: str | None) -> str:
-    if data_base_url is None:
-        licence = manifest.get("license")
-        tables = sum(file["kind"] == "table_csv" for file in manifest["files"])
-        return f"""
-      <div class="download-panel">
-        <span class="eyebrow">Rohdaten</span>
-        <p>Die Dateien zum Herunterladen erscheinen mit der ersten Datenveröffentlichung: eine SQLite-Datei, {pulse_html.format_count(tables, "CSV-Tabelle", "CSV-Tabellen")} und das Datenwörterbuch.</p>
-        <p class="licence-line">{f"{pulse_html.esc(licence)} &middot; " if licence else ""}<a href="sources.html#lizenz">Lizenzschichten</a></p>
-      </div>
-    """
-    sqlite_file = manifest["files"][0]
-    href = release_file_href(data_base_url, sqlite_file["name"])
-    csv_files = [file for file in manifest["files"] if file["kind"] == "table_csv"]
-    (codebook,) = [file for file in manifest["files"] if file["kind"] == "codebook"]
-    (license_file,) = [file for file in manifest["files"] if file["kind"] == "license"]
-    guide_links = " &middot; ".join(
-        f'<a href="{pulse_html.esc(release_file_href(data_base_url, name))}">{label}</a>'
-        for (name, _, _), label in zip(GUIDE_FILES, ("Erste Schritte (deutsch)", "First steps (English)"))
-    )
-    codebook_link = (
-        f'<p>{guide_links}</p>'
-        f'<p><a href="{pulse_html.esc(release_file_href(data_base_url, codebook["name"]))}">Datenwörterbuch (DATA.md)</a>'
-        f' &middot; <a href="{pulse_html.esc(release_file_href(data_base_url, license_file["name"]))}">Datenlizenz ({pulse_html.esc(license_file["name"])})</a></p>'
-    )
-    csv_rows = "".join(
-        f"""
-        <li class="file">
-          <a href="{pulse_html.esc(release_file_href(data_base_url, file['name']))}">{pulse_html.esc(file['name'])}</a>
-          <span>{pulse_html.esc(format_size_de(file['bytes']))}</span>
-        </li>
-        """
-        for file in csv_files
-    )
-    license_text = manifest.get("license") or ""
-    # The string names the file ("Details in LICENSE-DATA.md"); that mention
-    # becomes the link to the release's copy. A manifest without a licence
-    # (an older remote one) keeps the pointer to the sources page alone.
-    if license_text:
-        name = pulse_html.esc(license_file["name"])
-        link = f'<a href="{pulse_html.esc(release_file_href(data_base_url, license_file["name"]))}">{name}</a>'
-        escaped = pulse_html.esc(license_text)
-        license_line = (escaped.replace(name, link, 1) if name in escaped else f"{escaped} ({link})") + (
-            ' &middot; <a href="sources.html#lizenz">Lizenzschichten</a>'
-        )
-    else:
-        license_line = '<a href="sources.html#lizenz">Lizenzhinweis: siehe Quellen und Methode</a>'
-    return f"""
-      <div class="download-panel">
-        <span class="eyebrow">Rohdaten &middot; Release {pulse_html.esc(manifest['tag'])}</span>
-        <a class="button primary" href="{pulse_html.esc(href)}">SQLite herunterladen ({pulse_html.esc(format_size_de(sqlite_file['bytes']))})</a>
-        <p class="file-meta">{pulse_html.esc(sqlite_file['name'])} &middot; {pulse_html.esc(format_size_de(sqlite_file['bytes']))} gepackt / {pulse_html.esc(format_size_de(sqlite_file['unpacked_bytes']))} entpackt</p>
-        <p class="sha-label">sha256</p>
-        <code class="sha">{pulse_html.esc(sqlite_file['sha256'])}</code>
-        {codebook_link}
-        <details>
-          <summary>CSV-Tabellen ({len(csv_files)})</summary>
-          <ul class="file-list">{csv_rows}</ul>
-        </details>
-        <p class="transformation-note">{pulse_html.esc(manifest.get('transformation') or '')}</p>
-        <p class="licence-line">{license_line}</p>
-      </div>
-    """
-
-
-def render_daten_datenstand(manifest: dict[str, Any]) -> str:
-    display, iso = format_datenstand_timestamp(manifest["generated_at"])
-    protocols = manifest["protocols"]
-    range_text = "&ndash;"
-    if protocols.get("first") and protocols.get("last"):
-        range_text = (
-            f"{pulse_html.esc(protocols['first'])} bis {pulse_html.esc(protocols['last'])} &middot; "
-            f"{pulse_html.esc(protocols.get('from') or '?')} bis {pulse_html.esc(protocols.get('to') or '?')}"
-        )
-    votes = manifest["votes"]
-    coverage = manifest["coverage"]
-    coverage_line = (
-        f"{pulse_html.format_int(coverage['dossier_count'])} von {pulse_html.format_int(coverage['catalog_count'])} "
-        "Protokollen im Katalog als Dossier erfasst"
-    ) if coverage["catalog_count"] is not None else (
-        f"{pulse_html.format_int(coverage['dossier_count'])} als Dossier erfasst. "
-        "Wie viele Protokolle DIP führt, ist für diesen Stand nicht bekannt"
-    )
-    excluded = coverage.get("excluded") or []
-    if excluded:
-        coverage_line += (
-            f" &middot; {pulse_html.format_int(len(excluded))} nicht erfasst (ausgeschlossen): "
-            + pulse_html.esc("; ".join(
-                f"{row['document_number']} ({EXCLUSION_REASONS.get(row['reason'], row['reason'])}: {row['reason_detail']})"
-                for row in excluded))
-        )
-    withheld_rows = (coverage.get("withheld") or {}).get("by_year") or []
-    held = sum(row["reden_withheld"] for row in withheld_rows)
-    if held:
-        held_words = sum(row["words_withheld"] for row in withheld_rows)
-        stored_words = sum(row["words_stored"] for row in withheld_rows)
-        share = _share(held_words, stored_words) or 0
-        coverage_line += (
-            f" &middot; {pulse_html.format_int(held)} {'Rede' if held == 1 else 'Reden'} zurückgehalten ({pulse_html.format_int(held_words)} Wörter, "
-            f"{share * 100:.2f} % der Redewörter; nicht mitgezählt, Text in withheld_units und withheld_turns, soweit nicht auf Verlangen entfernt)"
-        )
-    cut_sittings = (coverage.get("cut_protocols") or {}).get("by_sitting") or []
-    if cut_sittings:
-        # A sitting DIP has not indexed has no count (reden None): the sums leave
-        # it out and become floors, as does a cut that leaves DIP Reden unplaced.
-        indexed = [row for row in cut_sittings if row["unplaced_reden"] is not None]
-        unindexed = len(cut_sittings) - len(indexed)
-        head = pulse_html.format_count(len(cut_sittings), "Protokolldatei endet", "Protokolldateien enden")
-        if not indexed:
-            detail = "was fehlt, hat DIP noch nicht erfasst"
-        else:
-            reden = pulse_html.format_count(sum(row["reden"] for row in indexed), "Rede", "Reden")
-            written = pulse_html.format_count(sum(row["zu_protokoll"] for row in indexed), "zu Protokoll gegebene Rede",
-                                              "zu Protokoll gegebene Reden")
-            reden_floor = "mindestens " if unindexed or any(row["unplaced_reden"] for row in indexed) else ""
-            written_floor = "mindestens " if unindexed else ""
-            detail = f"laut DIP {reden_floor}{reden} und {written_floor}{written} nicht gedruckt"
-            if unindexed:
-                detail += f", {pulse_html.format_count(unindexed, 'Sitzung', 'Sitzungen')} von DIP noch nicht erfasst"
-        coverage_line += (
-            f" &middot; {pulse_html.esc(head)} vorzeitig ({pulse_html.esc(detail)}; nicht mitgezählt, Liste in "
-            "unprinted_contributions)"
-        )
-    scope_exceptions = ", bis auf die ausgeschlossenen Sitzungen (unten)" if excluded else ""
-    bausteine_line = " &middot; ".join(
-        f"{pulse_html.esc(BAUSTEINE_LABELS[key])}: {pulse_html.esc(value)}" for key, value in coverage["bausteine"].items()
-    )
-    provenance_bits = [f"Exportformat {manifest['export_format']}"]
-    if manifest.get("commit"):
-        provenance_bits.append(f"Commit {manifest['commit']}")
-        if not build_revision.is_release_revision(manifest["commit"]):
-            provenance_bits.append(REVISION_SUFFIX_NOTE.replace("`", ""))
-    provenance_line = " &middot; ".join(pulse_html.esc(bit) for bit in provenance_bits)
-    source = manifest.get("stammdaten")
-    if source:
-        stammdaten_line = (f"Sitzzahlen: MdB-Stammdaten des Bundestages, Stand {stammdaten_stand_day(source)} &middot; sha256 "
-                           f"<code>{pulse_html.esc(source['sha256'])}</code> &middot; auch Grundlage der berichtigten Zuordnung namentlicher Abstimmungen")
-    else:
-        stammdaten_line = "Sitzzahlen: keine (MdB-Stammdaten nicht geladen); jede Stimme zählt, wo die Abstimmungsseite das Mitglied führt"
-    return f"""
-    <section class="summary-band">
-      <div><span class="eyebrow">Datenstand</span><strong><time datetime="{pulse_html.esc(iso)}">{pulse_html.esc(display)}</time></strong></div>
-      <div><span class="eyebrow">Plenarprotokolle</span><strong>{pulse_html.format_int(protocols['count'])}</strong><p class="tile-sub">{range_text}</p></div>
-      <div><span class="eyebrow">Zeilen</span><strong>{pulse_html.format_int(manifest['total_rows'])}</strong><p class="tile-sub">{pulse_html.format_int(len(manifest['tables']))} Tabellen &middot; {pulse_html.format_int(manifest['relationships'])} Beziehungen</p></div>
-      <div><span class="eyebrow">Namentliche Abstimmungen</span><strong>{pulse_html.format_int(votes['count'])}</strong><p class="tile-sub">{pulse_html.format_int(votes['members'])} Einzelstimmen</p></div>
-    </section>
-    <p class="scope-line">Umfang (v1): jede Sitzung ab der {V1_FIRST_WAHLPERIODE}. Wahlperiode, f&uuml;r die der DIP-Katalog ein XML-Protokoll f&uuml;hrt{scope_exceptions}. Fr&uuml;here Wahlperioden haben kein strukturiertes XML.</p>
-    <p class="stammdaten-line">{stammdaten_line}</p>
-    <p class="coverage-line">{coverage_line}</p>
-    <p class="bausteine-line">{bausteine_line}</p>
-    <p class="provenance-line">{provenance_line}</p>
-    """
-
-
-def render_daten_recipes(
-    manifest: dict[str, Any],
-    *,
-    mp_lookup: dict[str, str],
-    document_numbers: set[str],
-    bill_slugs: set[str],
-    data_base_url: str | None = None,
-) -> str:
-    blocks = []
-    for recipe_row in manifest["recipes"]:
-        # validate_manifest (an override) or the export itself (this build's
-        # manifest) guarantees every id is a local recipe with the same SQL.
-        recipe = RECIPES_BY_ID[recipe_row["id"]]
-        columns = recipe["columns"]
-        visible_columns = [column for column in columns if not column.get("hidden")]
-        rows = recipe_row["rows"]
-        if not rows:
-            body = f'<p class="recipe-empty">{pulse_html.esc(recipe_row.get("empty_reason") or "keine Daten in diesem Build")}</p>'
-        else:
-            header = "".join(f"<th scope=\"col\">{pulse_html.esc(column['name'])}</th>" for column in visible_columns)
-            body_rows = []
-            link_column = next((column for column in columns if column.get("link")), None)
-            for row in rows[: recipe.get("excerpt")]:
-                link_href = None
-                if link_column:
-                    hidden_column = next((c for c in columns if c.get("hidden")), None)
-                    key_value = row.get(hidden_column["name"]) if hidden_column else None
-                    link_href = resolve_entity_link(
-                        link_column.get("link"),
-                        key_value,
-                        mp_lookup=mp_lookup,
-                        document_numbers=document_numbers,
-                        bill_slugs=bill_slugs,
-                    )
-                cells = []
-                for column in visible_columns:
-                    value = row.get(column["name"])
-                    if value is None:
-                        cells.append('<td><span class="null">—</span></td>' if column["align"] != "num" else '<td class="num"><span class="null">—</span></td>')
-                        continue
-                    if column["align"] == "num":
-                        if isinstance(value, float):
-                            text_value = pulse_html.esc(str(value).replace(".", ","))
-                        elif isinstance(value, int):
-                            text_value = pulse_html.format_int(value)
-                        else:
-                            text_value = pulse_html.esc(value)
-                        cells.append(f'<td class="num">{text_value}</td>')
-                        continue
-                    text_value = str(value)
-                    if column["name"] == "erste_drucksache":
-                        # r5 selects protocols.document_number despite this export column's name.
-                        text_value = f"BT-PlPr. {text_value}"
-                    title_attr = ""
-                    if column.get("truncate"):
-                        truncated, full = _truncate(text_value, column["truncate"])
-                        if full is not None:
-                            title_attr = f' title="{pulse_html.esc(full)}"'
-                        text_value = truncated
-                    escaped = pulse_html.esc(text_value)
-                    if column is link_column and link_href:
-                        cells.append(f'<td><a href="{pulse_html.esc(link_href)}"{title_attr}>{escaped}</a></td>')
-                    else:
-                        cells.append(f"<td{title_attr}>{escaped}</td>")
-                body_rows.append(f"<tr>{''.join(cells)}</tr>")
-            body = f"""
-              <div class="table-scroll" tabindex="0" role="region" aria-label="Ergebnis: {pulse_html.esc(recipe['title'])}">
-                <table>
-                  <caption class="visually-hidden">{pulse_html.esc(recipe['title'])}</caption>
-                  <thead><tr>{header}</tr></thead>
-                  <tbody>{''.join(body_rows)}</tbody>
-                </table>
-              </div>
-            """
-        caveat_text = recipe_caveat(recipe, manifest.get("stammdaten"), (manifest.get("coverage") or {}).get("cut_protocols"))
-        caveat = f'<p class="caveat">{pulse_html.esc(caveat_text)}</p>' if caveat_text else ""
-        excerpt = ""
-        if recipe.get("excerpt") and rows:
-            excerpt = (f'<p class="caveat">Auszug: {pulse_html.format_int(min(recipe["excerpt"], len(rows)))} von {pulse_html.format_int(len(rows))} Zeilen, '
-                       f'{len(visible_columns)} von {len(columns)} Spalten.{" Die CSV enthält alle." if data_base_url is not None else ""}</p>')
-        title_id = f"recipe-{pulse_html.esc(recipe_row['id'])}-title"
-        csv_link = (
-            f'<p><a href="{pulse_html.esc(release_file_href(data_base_url, recipe_row["file"]))}">Ergebnis als CSV</a></p>'
-            if data_base_url is not None else ""
-        )
-        blocks.append(
-            f"""
-            <section class="recipe" aria-labelledby="{title_id}">
-              <div class="recipe-sql">
-                <h3 id="{title_id}">{pulse_html.esc(recipe['title'])}</h3>
-                <pre><code>{pulse_html.esc(recipe['sql'])}</code></pre>
-                <button type="button" class="recipe-copy" aria-live="polite" hidden>Kopieren</button>
-              </div>
-              <div class="recipe-result">
-                {body}
-                {excerpt}
-                {csv_link}
-                {caveat}
-              </div>
-            </section>
-            """
-        )
-    return "".join(blocks)
-
-
-# Rendered without JS as hidden ("no dead button shows without JS") and
-# revealed once this script has wired up a click handler for it. One script
-# tag for all recipe buttons, next to the markup it controls rather than
-# folded into page_scripts (shared by every page, most of which have none).
-def recipe_copy_runtime_script() -> str:
-    return """
-  <script>
-    (() => {
-      const buttons = document.querySelectorAll(".recipe-copy");
-      if (!buttons.length) return;
-      const clipboardAvailable = !!(navigator.clipboard && window.isSecureContext);
-      // Page-wide, bumped on every copy click: a clipboard write that fails
-      // late (e.g. behind a permission prompt) must not select its SQL over
-      // a newer click or a selection the reader made in the meantime.
-      let latestCopy = 0;
-
-      buttons.forEach((button) => {
-        const sqlBlock = button.closest(".recipe-sql");
-        const code = sqlBlock && sqlBlock.querySelector("pre code");
-        if (!code) return;
-        const defaultLabel = button.textContent;
-        let resetTimer = null;
-
-        const flash = (label) => {
-          if (resetTimer) window.clearTimeout(resetTimer);
-          button.textContent = label;
-          resetTimer = window.setTimeout(() => {
-            button.textContent = defaultLabel;
-            resetTimer = null;
-          }, 2000);
-        };
-
-        // Non-secure contexts (e.g. a page opened straight off disk, no
-        // server) have no navigator.clipboard at all; select the SQL text
-        // instead so Cmd/Ctrl+C still works, and never fall back to the
-        // deprecated document.execCommand.
-        const selectFallback = () => {
-          const range = document.createRange();
-          range.selectNodeContents(code);
-          const selection = window.getSelection();
-          if (selection) {
-            selection.removeAllRanges();
-            selection.addRange(range);
-          }
-          flash("Markiert – mit ⌘C/Strg+C kopieren");
-        };
-
-        button.addEventListener("click", () => {
-          const copy = ++latestCopy;
-          if (!clipboardAvailable) {
-            selectFallback();
-            return;
-          }
-          const selection = window.getSelection();
-          const selectionAtClick = Array.from({ length: selection ? selection.rangeCount : 0 }, (_, i) => {
-            const range = selection.getRangeAt(i);
-            return [range.startContainer, range.startOffset, range.endContainer, range.endOffset];
-          });
-          navigator.clipboard.writeText(code.textContent).then(
-            () => {
-              if (copy === latestCopy) flash("Kopiert");
-            },
-            () => {
-              if (copy !== latestCopy) return;
-              const current = window.getSelection();
-              const untouched = (current ? current.rangeCount : 0) === selectionAtClick.length &&
-                selectionAtClick.every(([startContainer, startOffset, endContainer, endOffset], i) => {
-                  const range = current.getRangeAt(i);
-                  return range.startContainer === startContainer && range.startOffset === startOffset &&
-                    range.endContainer === endContainer && range.endOffset === endOffset;
-                });
-              if (untouched) selectFallback();
-              else flash("Nicht kopiert");
-            },
-          );
-        });
-
-        button.hidden = false;
-      });
-    })();
-  </script>
-"""
-
-
-def render_daten_schema(manifest: dict[str, Any]) -> tuple[str, str, str]:
-    chips = "".join(
-        f'<a href="#table-{pulse_html.esc(table["name"])}">{pulse_html.esc(table["name"])} <span>{pulse_html.format_int(table["rows"])}</span></a>'
-        for table in manifest["tables"]
-    )
-    table_rows = []
-    for table in manifest["tables"]:
-        column_rows = "".join(
-            f"""
-            <tr>
-              <td><code>{pulse_html.esc(column['name'])}</code></td>
-              <td>{pulse_html.esc(column['type'] or 'untypisiert')}</td>
-              <td>{pulse_html.esc(_column_hint(column))}</td>
-            </tr>
-            """
-            for column in table["columns"]
-        )
-        description = DATABASE_TABLE_DESCRIPTIONS.get(table["name"], "Persistierte Tabelle aus dem open-parlament-Graph.")
-        table_rows.append(
-            f"""
-            <div class="table-row" id="table-{pulse_html.esc(table['name'])}">
-              <div class="table-row-head">
-                <div>
-                  <span class="table-name">{pulse_html.esc(table['name'])}</span>
-                  <p>{pulse_html.esc(description)}</p>
-                </div>
-                <strong>{pulse_html.format_int(table['rows'])} Zeilen</strong>
-              </div>
-              <details>
-                <summary>Spalten ({len(table['columns'])})</summary>
-                <div class="table-scroll" tabindex="0" role="region" aria-label="Spalten von {pulse_html.esc(table['name'])}">
-                  <table>
-                    <thead><tr><th scope="col">Name</th><th scope="col">Typ</th><th scope="col">Hinweis</th></tr></thead>
-                    <tbody>{column_rows}</tbody>
-                  </table>
-                </div>
-              </details>
-              <details>
-                <summary>CREATE TABLE {pulse_html.esc(table['name'])}</summary>
-                <pre>{pulse_html.esc(table['sql'])}</pre>
-              </details>
-            </div>
-            """
-        )
-
-    relationship_rows_all = [
-        {**fk, "table": table["name"]} for table in manifest["tables"] for fk in table["foreign_keys"]
-    ]
-    def render_relationship_row(item: dict[str, Any]) -> str:
-        return f"""
-        <tr>
-          <td><a href="#table-{pulse_html.esc(item['table'])}">{pulse_html.esc(item['table'])}</a></td>
-          <td><code>{pulse_html.esc(item['from'])}</code></td>
-          <td><a href="#table-{pulse_html.esc(item['to_table'])}">{pulse_html.esc(item['to_table'])}</a>.<code>{pulse_html.esc(item['to_column'])}</code></td>
-          <td>{pulse_html.esc(item['on_delete'])}</td>
-        </tr>
-        """
-    visible_relationships = "".join(render_relationship_row(item) for item in relationship_rows_all[:8])
-    hidden_relationships = "".join(render_relationship_row(item) for item in relationship_rows_all[8:])
-    head = '<thead><tr><th scope="col">Tabelle</th><th scope="col">Spalte</th><th scope="col">Ziel</th><th scope="col">Löschen</th></tr></thead>'
-    relationships_block = f"""
-      <div class="table-scroll" tabindex="0" role="region" aria-label="Fremdschlüssel">
-        <table>
-          <caption class="visually-hidden">Fremdschlüssel</caption>
-          {head}
-          <tbody>{visible_relationships}</tbody>
-        </table>
-      </div>
-      {f'<details><summary>Weitere Beziehungen ({len(relationship_rows_all[8:])})</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Weitere Beziehungen ({len(relationship_rows_all[8:])})"><table>{head}<tbody>{hidden_relationships}</tbody></table></div></details>' if hidden_relationships else ''}
-    """
-    return chips, "".join(table_rows), relationships_block
-
-
-def _column_hint(column: dict[str, Any]) -> str:
-    flags = []
-    if column["pk"]:
-        flags.append("Primärschlüssel")
-    if column.get("fk"):
-        flags.append(f"→ {column['fk']}")
-    if column["notnull"]:
-        flags.append("Pflichtfeld")
-    if column.get("source") and column["source"] != "dip":
-        flags.append(column["source"])
-    return ", ".join(flags) or "optional"
-
-
-def _daten_page_styles() -> str:
-    return """
-    :root {
-      --ink:#171a1f;
-      --muted:#606a78;
-      --line:#d9dee6;
-      --paper:#f7f8fa;
-      --panel:#ffffff;
-      --blue:#174ea6;
-      --teal:#0f766e;
-      --surface-2:#f4f6f9;
-      --surface-3:#e9edf2;
-      --on-blue:#ffffff;
-    }
-    * { box-sizing:border-box; }
-    body {
-      margin:0;
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color:var(--ink);
-      background:var(--paper);
-      font-size:16px;
-      line-height:1.55;
-    }
-    a { color:var(--blue); text-decoration:none; }
-    a:hover { text-decoration:underline; }
-    summary:focus-visible, .button:focus-visible {
-      outline:2px solid var(--blue);
-      outline-offset:2px;
-    }
-    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; }
-    .shell { max-width:1360px; margin:0 auto; padding:28px 22px; }
-    .visually-hidden {
-      position:absolute; width:1px; height:1px; padding:0; margin:-1px;
-      overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;
-    }
-    .page-header {
-      display:grid;
-      grid-template-columns:minmax(0,1fr) 340px;
-      gap:24px;
-      align-items:start;
-      padding-bottom:22px;
-      border-bottom:1px solid var(--line);
-    }
-    .eyebrow {
-      display:block;
-      color:var(--muted);
-      font-size:12px;
-      text-transform:uppercase;
-      letter-spacing:.08em;
-      font-weight:700;
-    }
-    h1 { margin:6px 0 0; font-size:30px; line-height:1.1; }
-    h2 { margin:0; font-size:20px; line-height:1.2; }
-    h3 { margin:0 0 8px; font-size:16px; font-weight:650; }
-    p { margin:8px 0 0; color:var(--muted); }
-    .lede { max-width:68ch; }
-    .button {
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      min-height:44px;
-      padding:8px 16px;
-      border:1px solid var(--blue);
-      border-radius:8px;
-      background:var(--blue);
-      color:var(--on-blue);
-      font-weight:700;
-    }
-    .download-panel { display:grid; gap:8px; padding:16px; border:1px solid var(--line); border-radius:10px; background:var(--panel); }
-    .file-meta, .sha-label { font-size:14px; margin-top:10px; }
-    .sha-label { margin-bottom:0; color:var(--muted); }
-    code.sha { display:block; overflow-wrap:anywhere; font-size:13px; background:var(--surface-2); padding:8px; border-radius:6px; }
-    .file-list { list-style:none; margin:0; padding:0; display:grid; gap:0; }
-    .file { display:flex; justify-content:space-between; gap:10px; padding:6px 0; border-bottom:1px dotted var(--line); font-size:14px; background:var(--surface-2); }
-    .file:last-child { border-bottom:none; }
-    .transformation-note, .licence-line { font-size:14px; }
-    main { display:block; }
-    .rule-section { border-top:1px solid var(--line); padding-top:20px; margin-top:28px; }
-    .summary-band {
-      display:grid;
-      grid-template-columns:repeat(4, minmax(0,1fr));
-      gap:12px;
-    }
-    .summary-band div { border:1px solid var(--line); border-radius:8px; background:var(--panel); padding:13px 14px; }
-    .summary-band strong { display:block; margin-top:4px; font-size:26px; font-variant-numeric:tabular-nums; }
-    .tile-sub { font-size:12px; margin-top:2px; }
-    .scope-line, .stammdaten-line, .coverage-line, .bausteine-line, .provenance-line { font-size:14px; }
-    /* The 64-hex sha256 stays inline in the sentence but may break anywhere at 375px. */
-    .stammdaten-line code { overflow-wrap:anywhere; }
-    .table-nav { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
-    .table-nav a {
-      display:inline-flex;
-      min-height:32px;
-      align-items:center;
-      gap:7px;
-      padding:4px 9px;
-      border:1px solid var(--line);
-      border-radius:999px;
-      background:var(--panel);
-      font-size:12px;
-      font-weight:700;
-    }
-    .table-nav span { color:var(--muted); font-weight:650; }
-    .recipes { display:grid; gap:24px; margin-top:18px; }
-    .recipe {
-      display:grid;
-      grid-template-columns:minmax(0,2fr) minmax(0,3fr);
-      gap:20px;
-      padding-top:18px;
-      border-top:1px solid var(--line);
-    }
-    .recipe:first-child { border-top:none; padding-top:0; }
-    .recipe pre { margin:8px 0 0; padding:12px; background:var(--surface-2); border-radius:8px; overflow:auto; font-size:13px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
-    .recipe-copy {
-      appearance:none;
-      display:inline-flex;
-      align-items:center;
-      justify-content:center;
-      min-height:36px;
-      margin-top:8px;
-      padding:6px 12px;
-      border:1px solid var(--line);
-      border-radius:6px;
-      background:var(--panel);
-      color:var(--blue);
-      font:inherit;
-      font-size:13px;
-      font-weight:650;
-      cursor:pointer;
-    }
-    .recipe-copy[hidden] { display:none; }
-    .recipe-copy:hover { border-color:var(--blue); }
-    .recipe-copy:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
-    .recipe-empty { font-size:14px; }
-    table { width:100%; border-collapse:collapse; font-size:14px; }
-    th, td { padding:8px; border-bottom:1px solid var(--surface-3); text-align:left; vertical-align:top; }
-    th { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight:600; font-size:13px; color:var(--muted); white-space:nowrap; }
-    td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
-    .table-scroll { max-width:100%; overflow-x:auto; }
-    .table-scroll:focus-visible, .loslegen pre:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
-    .table-scroll:focus-visible { border-radius:2px; }
-    .table-scroll table { min-width:28rem; }
-    .caveat { font-size:14px; margin-top:8px; }
-    .null { color:var(--muted); }
-    .loslegen pre { margin:8px 0 0; padding:12px; background:var(--surface-2); border-radius:8px; overflow:auto; font-size:13px; line-height:1.5; }
-    .table-row { border-bottom:1px solid var(--line); padding:16px 0; }
-    .table-row-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:16px; align-items:start; }
-    .table-name { font-size:16px; font-weight:650; }
-    details { margin-top:10px; }
-    summary { cursor:pointer; color:var(--blue); font-weight:650; min-height:40px; display:flex; align-items:center; }
-    details pre { margin:8px 0 0; padding:12px; background:var(--surface-2); border-radius:8px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; line-height:1.45; }
-    footer { padding-top:24px; margin-top:24px; border-top:1px solid var(--line); color:var(--muted); font-size:14px; }
-    @media print {
-      .site-header, .download-panel, .recipe-copy { display:none; }
-      /* On screen these blocks scroll; paper would cut them off. */
-      .loslegen pre { white-space:pre-wrap; overflow-wrap:anywhere; }
-    }
-    @media screen and (max-width: 1024px) {
-      .recipe { grid-template-columns:minmax(0,1fr); }
-    }
-    @media screen and (max-width: 900px) {
-      .page-header { grid-template-columns:minmax(0,1fr); }
-      .summary-band { grid-template-columns:repeat(2, minmax(0,1fr)); }
-    }
-    @media screen and (max-width: 480px) {
-      .summary-band { grid-template-columns:minmax(0,1fr); }
-      .table-nav a { flex:1 1 auto; }
-      .file { flex-wrap:wrap; }
-    }
-    """
-
-
-def render_database_page(
-    manifest: dict[str, Any],
-    *,
-    data_base_url: str | None = None,
-    mp_lookup: dict[str, str] | None = None,
-    document_numbers: set[str] | None = None,
-    bill_slugs: set[str] | None = None,
-    features: Selection | None = None,
-) -> str:
-    features = features or publication_selection()
-    mp_lookup = mp_lookup or {}
-    document_numbers = document_numbers or set()
-    bill_slugs = bill_slugs or set()
-
-    chips, table_rows_html, relationships_block = render_daten_schema(manifest)
-    downloads_html = render_daten_downloads(manifest, data_base_url=data_base_url)
-    datenstand_html = render_daten_datenstand(manifest)
-    recipes_html = render_daten_recipes(
-        manifest, mp_lookup=mp_lookup, document_numbers=document_numbers, bill_slugs=bill_slugs,
-        data_base_url=data_base_url,
-    )
-    # What needs the files: how to open them, and that the recipes can be run on them.
-    lede = "Abdeckung, Schema und geprüfte Abfragen zu den Personen, Reden, Vorgängen und namentlichen Abstimmungen, aus denen diese Website aufgebaut ist."
-    run_it_yourself = loslegen_html = ""
-    if data_base_url is not None:
-        lede = "Alle Personen, Reden, Vorgänge und namentlichen Abstimmungen, aus denen diese Website aufgebaut ist, als SQLite-Datei und als CSV."
-        run_it_yourself = ' Wer die Datei herunterlädt und die SQL <a href="#loslegen">lokal aus</a>führt, bekommt dieselben Zeilen.'
-        loslegen_html = f"""
-      <section class="rule-section loslegen" id="loslegen">
-        <span class="eyebrow">So geht's los</span>
-        <h2>Drei Wege zu den Daten</h2>
-        <p>Shell (sqlite3):</p>
-        <pre tabindex="0" role="region" aria-label="Codebeispiel: Shell (sqlite3)"><code>curl -LO {pulse_html.esc(release_file_href(data_base_url, manifest['files'][0]['name']))}
-gunzip {pulse_html.esc(manifest['files'][0]['name'])}
-sqlite3 -header -column {pulse_html.esc(manifest['files'][0]['name'].removesuffix('.gz'))}</code></pre>
-        <p>Python (stdlib):</p>
-        <pre tabindex="0" role="region" aria-label="Codebeispiel: Python (stdlib)"><code>import gzip, shutil, sqlite3, urllib.request
-url = "{pulse_html.esc(release_file_href(data_base_url, manifest['files'][0]['name']))}"
-urllib.request.urlretrieve(url, "open-parlament.sqlite.gz")
-with gzip.open("open-parlament.sqlite.gz", "rb") as src, open("open-parlament.sqlite", "wb") as dst:
-    shutil.copyfileobj(src, dst)
-conn = sqlite3.connect("open-parlament.sqlite")
-print(conn.execute("SELECT COUNT(*) FROM protocols").fetchone())</code></pre>
-        <p>Pandas:</p>
-        <pre tabindex="0" role="region" aria-label="Codebeispiel: Pandas"><code>import pandas as pd, sqlite3
-conn = sqlite3.connect("open-parlament.sqlite")
-speeches = pd.read_sql("SELECT * FROM speeches", conn)
-# CSV alternative: pd.read_csv("speeches-{pulse_html.esc(manifest['tag'])}.csv.gz", keep_default_na=False, dtype={{"mp_id": "string"}})</code></pre>
-        <p>SQLite ist die maßgebliche Quelle; die CSV-Dateien sind ein verbatim Export ohne Formel-Escaping &mdash; beim Import in Tabellenkalkulationen als Text behandeln.</p>
-      </section>
-"""
-
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament · Daten</title>
-  {pulse_html.page_head(features)}
-  <style>
-    {_daten_page_styles()}
-    {pulse_html.global_header_styles()}
-  </style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header(active="database")}
-    <main>
-      <header class="page-header">
-        <div>
-          <span class="eyebrow">Rohdaten</span>
-          <h1>Daten</h1>
-          <p class="lede">{lede}</p>
-        </div>
-        {downloads_html}
-      </header>
-      <section class="rule-section">
-        <span class="eyebrow">Datenstand</span>
-        {datenstand_html}
-      </section>
-      <section class="rule-section">
-        <span class="eyebrow">{_recipe_count_word().capitalize()} Abfragen</span>
-        <h2>Rezepte</h2>
-        <p class="lede">Diese {_recipe_count_word()} SQL-Abfragen laufen bei jedem Build gegen die Verteilkopie; ihre Ergebniszeilen, bei langen Ergebnissen ein Auszug, stehen rechts daneben.{run_it_yourself}</p>
-        <div class="recipes">{recipes_html}</div>
-      </section>
-      {loslegen_html}
-      <section class="rule-section">
-        <span class="eyebrow">Schema</span>
-        <h2>{len(manifest['tables'])} Tabellen</h2>
-        <div class="table-nav">{chips}</div>
-        {table_rows_html}
-        <h2>Beziehungen</h2>
-        {relationships_block}
-      </section>
-      <footer>
-        Diese Seite ist statisch aus der Verteilkopie der SQLite-Datenbank erzeugt. Sie führt keine SQL-Abfragen im Browser aus. <a href="sources.html">Quellen und Methode</a> · <a href="index.html">Start</a>{f' · <a href="{pulse_html.esc(safe_issues_url(manifest.get("issues_url")))}">{issues_link_label(safe_issues_url(manifest.get("issues_url")) or "")}</a>' if safe_issues_url(manifest.get("issues_url")) else ''} {pulse_html.render_legal_links(depth=0)}
-      </footer>
-    </main>
-  </div>
-  {pulse_html.page_scripts(features)}
-  {recipe_copy_runtime_script()}
-</body>
-</html>
-"""
-
-
-# Fallback for database.html when there is no manifest to render from. In a
-# build (main) that means export_distribution_data raised DataExportUnavailable
-# (old SQLite), and `reason` names it; only a direct render_site call with no
-# store and no export reaches the default.
-def render_database_unavailable_page(features: Selection, *, reason: str | None = None) -> str:
-    body = reason or (
-        "Dieser Build hat keine SQLite-Datei exportiert. Downloads, Datenstand und Rezepte "
-        "stehen deshalb nicht zur Verfügung."
-    )
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament · Daten</title>
-  {pulse_html.page_head(features)}
-  <style>
-    :root {{ --ink:#171a1f; --muted:#606a78; --line:#d9dee6; --paper:#f7f8fa; --panel:#ffffff; --blue:#174ea6; }}
-    * {{ box-sizing:border-box; }}
-    body {{ margin:0; font-family:Inter, ui-sans-serif, system-ui, sans-serif; color:var(--ink); background:var(--paper); }}
-    a {{ color:var(--blue); }}
-    .shell {{ max-width:980px; margin:0 auto; padding:24px; }}
-    {pulse_html.global_header_styles()}
-    .panel {{ margin-top:32px; padding:24px; border:1px solid var(--line); border-radius:10px; background:var(--panel); }}
-    .panel h1 {{ margin-top:0; }}
-    .panel p {{ color:var(--muted); line-height:1.55; }}
-    footer {{ margin-top:24px; padding-top:18px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; }}
-  </style>
-</head>
-<body>
-  <div class="shell">
-    {pulse_html.render_global_header(active="database")}
-    <main class="panel">
-      <span class="eyebrow">Primärquellen</span>
-      <h1>Daten nicht erzeugt</h1>
-      <p>{body}</p>
-    </main>
-    <footer><a href="sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=0)}</footer>
-  </div>
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-"""
 
 
 # ---------------------------------------------------------------------------
@@ -8382,7 +6528,7 @@ def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, s
         rows = next((recipe["rows"] for recipe in manifest["recipes"] if recipe["id"] == politikfelder_page.RECIPE), None)
         if protocols["last"] and protocols["to"]:
             source = politikfelder_page.Source(
-                _export_label(manifest), protocols["first"], protocols["last"], protocols["to"], local=manifest["tag"] == "local")
+                data_manifest.export_label(manifest), protocols["first"], protocols["last"], protocols["to"], local=manifest["tag"] == "local")
     analysis = analyses.politikfelder(rows or (), seat_order, analyses.missing_reden(cut))
     directory = output_dir / "analysen"
     directory.mkdir(parents=True, exist_ok=True)
@@ -8467,14 +6613,6 @@ def reject_unknown_week(week: tuple[int, int] | None, protocols: list[dict[str, 
 # ---------------------------------------------------------------------------
 
 
-# Return the first of the given values that is non-empty after stripping.
-def first_value(*values: Any) -> str:
-    for value in values:
-        if value is not None and str(value).strip():
-            return str(value).strip()
-    return ""
-
-
 # De-duplicate strings while preserving order.
 def unique_values(values: list[Any]) -> list[str]:
     seen: set[str] = set()
@@ -8534,12 +6672,6 @@ BILL_STEP_RANK = {
 #: every one is dealt with before the Beratung it is about.
 GESCHAEFTSORDNUNG_RANK = 28
 BILL_EVENT_ORIGIN_RANK = {"document": 10, "vote": 25, "position": 30}
-
-
-# File name for a bill's detail page, e.g. "bill-315678.html".
-def bill_slug(bill: dict[str, Any]) -> str:
-    identity = first_value(bill.get("vorgang_id"), bill.get("primary_document"), bill.get("title"), "bill")
-    return "bill-" + slugify_document_number(identity)
 
 
 # The Vorgänge on an agenda item that are not Gesetzgebungen, one row each with
@@ -10718,7 +8850,7 @@ def build_publication_manifest(
 
     catalog_state = publication.AcquisitionState.COMPLETE if protocols else publication.AcquisitionState.FAILED
     catalog_reasons = () if protocols else ("empty_required_dataset",)
-    version = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    version = (data_manifest.REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
     domains = (
         publication.DomainFacts(
             domain="catalog",
@@ -10839,7 +8971,7 @@ def build_sitting_coverage(
         if wahlperiode >= V1_FIRST_WAHLPERIODE:
             listed.append((number, wahlperiode, pulse_html._parse_datum(sitting["date"])))
     # fetched_at is UTC; the day shown is the one in Berlin.
-    _display, fetched = format_datenstand_timestamp(str(catalog.fetched_at or ""))
+    _display, fetched = data_manifest.format_datenstand_timestamp(str(catalog.fetched_at or ""))
     return sitting_coverage.SittingCoverage.build(
         dossiers, listed, today, catalog_day=pulse_html.format_date(fetched)
     )
@@ -10976,14 +9108,14 @@ def render_site(
     # uploaded. Without a release address there is no link.
     database_href = None
     if manifest is not None and data_base_url is not None:
-        database_href = release_file_href(data_base_url, manifest["files"][0]["name"])
+        database_href = data_manifest.release_file_href(data_base_url, manifest["files"][0]["name"])
     # database.html carries content exactly when a manifest exists (an export
     # from this build, or a --data-manifest override), so that is what the
     # in-page "Daten" links key on.
     database_page_href = "database.html" if manifest is not None else None
     data_stand = None
     if manifest is not None:
-        stand_display, _ = format_datenstand_timestamp(manifest["generated_at"])
+        stand_display, _ = data_manifest.format_datenstand_timestamp(manifest["generated_at"])
         data_stand = f"Stand {stand_display} · {pulse_html.format_int(manifest['protocols']['count'])} Protokolle"
 
     rows = read_sitting_rows(database_path, today)
@@ -11059,7 +9191,7 @@ def render_site(
             rows.sittings,
             features=features,
             today=today,
-            recipe_count=_recipe_count_word(),
+            recipe_count=data_recipes.recipe_count_word(),
             database_page_href=database_page_href,
             data_stand=data_stand,
             downloads=database_href is not None,
@@ -11106,7 +9238,7 @@ def render_site(
     )
     if manifest is not None:
         database_page_path.write_text(
-            render_database_page(
+            daten.render_database_page(
                 manifest,
                 data_base_url=data_base_url,
                 mp_lookup=mp_lookup,
@@ -11118,7 +9250,7 @@ def render_site(
         )
     else:
         database_page_path.write_text(
-            render_database_unavailable_page(features, reason=data_export_error),
+            daten.render_database_unavailable_page(features, reason=data_export_error),
             encoding="utf-8",
         )
     (output_dir / "impressum.html").write_text(impressum.page(operator), encoding="utf-8")
@@ -11450,206 +9582,6 @@ def require_release_address(data_base_url: str, tag: object) -> None:
 
 def is_url(value: str) -> bool:
     return bool(re.match(r"^https?://", value))
-
-
-# The "Datenfehler melden (GitHub)" footer link may come from a --data-manifest that
-# the operator fetched from elsewhere, so it gets the same scheme discipline
-# as --data-base-url: https://, http://, mailto: or a site-relative path.
-_ISSUES_URL_RE = re.compile(r"^(https?://|mailto:|/)")
-
-
-def safe_issues_url(value: Any) -> str | None:
-    if not isinstance(value, str) or not value.strip():
-        return None
-    value = value.strip()
-    return value if _ISSUES_URL_RE.match(value) else None
-
-
-def issues_link_label(url: str) -> str:
-    """The footer link text: "(GitHub)" only for an https://github.com URL, as
-    --data-issues-url also takes a mailto: address or a site-relative path."""
-    try:
-        parts = urllib.parse.urlsplit(url)
-        github = parts.scheme == "https" and parts.hostname == "github.com"
-    except ValueError:
-        github = False
-    return "Datenfehler melden (GitHub)" if github else "Datenfehler melden"
-
-
-# What the page and render_site read from a manifest. A --data-manifest
-# override is operator input, so a wrong-shaped file fails here with one
-# named error instead of a KeyError somewhere inside render_site().
-_MANIFEST_REQUIRED: tuple[tuple[str, type | tuple[type, ...]], ...] = (
-    ("export_format", int),
-    ("tag", str),
-    ("generated_at", str),
-    ("generation", str),
-    ("files", list),
-    ("protocols", dict),
-    ("tables", list),
-    ("relationships", int),
-    ("total_rows", int),
-    ("votes", dict),
-    ("recipes", list),
-    ("coverage", dict),
-)
-
-
-# The Daten page shows each recipe's SQL next to its rows and offers it for
-# copying, so an override must carry exactly this build's recipes: the rows
-# came from the manifest's SQL, and showing any other SQL beside them (local or
-# tampered, sqlite3 dot-commands included) would misstate where they came from.
-# Titles are display copy the page takes from RECIPES, so they are not compared
-# here (recipes_hash does include them: a title edit re-exports DATA.md).
-def _manifest_recipe_problems(recipes: list[Any], expected_recipes: tuple[dict[str, Any], ...] = RECIPES) -> list[str]:
-    if not all(
-        isinstance(r, dict)
-        and isinstance(r.get("id"), str)
-        and isinstance(r.get("rows"), list)
-        and all(isinstance(row, dict) for row in r["rows"])
-        and (r.get("empty_reason") is None or isinstance(r.get("empty_reason"), str))
-        for r in recipes
-    ):
-        return ["recipes[] entries need id, rows (a list of objects) and empty_reason (text or null)"]
-    problems = []
-    by_id = {recipe["id"]: recipe for recipe in expected_recipes}
-    for index, recipe in enumerate(recipes):
-        local = by_id.get(recipe["id"])
-        if local is None:
-            problems.append(f"recipes[{index}] id {recipe['id']!r} is not a recipe of this build")
-        elif recipe.get("sql") != local["sql"]:
-            problems.append(
-                f"recipes[{index}] ({recipe['id']}) SQL differs from this build's; export the data with this version of the code"
-            )
-    ids = [recipe["id"] for recipe in recipes]
-    expected = [recipe["id"] for recipe in expected_recipes]
-    if not problems and ids != expected:
-        problems.append(f"recipes ids {ids} differ from this build's {expected}")
-    return problems
-
-
-# `subject` names the manifest in errors; by default it is the --data-manifest
-# argument, the only place an operator supplies one. The exporter passes the
-# recipes it ran, which tests may replace; the page checks against this build's.
-def validate_manifest(
-    manifest: Any, source: str, *, subject: str | None = None, recipes: tuple[dict[str, Any], ...] = RECIPES
-) -> dict[str, Any]:
-    subject = subject or f"--data-manifest {source}"
-    if not isinstance(manifest, dict):
-        raise RuntimeError(f"error: {subject} is not a JSON object")
-    problems = []
-    for key, expected in _MANIFEST_REQUIRED:
-        if key not in manifest:
-            problems.append(f"missing {key}")
-        elif not isinstance(manifest[key], expected) or (expected is int and isinstance(manifest[key], bool)):
-            problems.append(f"{key} is not {getattr(expected, '__name__', expected)}")
-    files = manifest.get("files")
-    if isinstance(files, list):
-        if not files:
-            problems.append("files is empty")
-        for index, entry in enumerate(files):
-            if not isinstance(entry, dict) or not isinstance(entry.get("name"), str) or not isinstance(entry.get("bytes"), int):
-                problems.append(f"files[{index}] needs name and bytes")
-                break
-            if "/" in entry["name"] or "\\" in entry["name"] or entry["name"] in ("", ".", ".."):
-                problems.append(f"files[{index}].name {entry['name']!r} is not a plain file name")
-                break
-        if files and isinstance(files[0], dict) and not all(k in files[0] for k in ("unpacked_bytes", "sha256")):
-            problems.append("files[0] needs unpacked_bytes and sha256")
-    generation = manifest.get("generation")
-    if isinstance(generation, str) and not re.fullmatch(r"g-[0-9a-f]{12}", generation):
-        problems.append(f"generation {generation!r} is not g-<12 hex>")
-    for key in ("protocols", "votes", "coverage"):
-        value = manifest.get(key)
-        if isinstance(value, dict) and key == "protocols" and "count" not in value:
-            problems.append("protocols.count missing")
-        if isinstance(value, dict) and key == "votes" and not all(k in value for k in ("count", "members")):
-            problems.append("votes.count/members missing")
-        if isinstance(value, dict) and key == "coverage" and not all(
-            k in value for k in ("catalog_count", "dossier_count", "bausteine")
-        ):
-            problems.append("coverage.catalog_count/dossier_count/bausteine missing")
-    if isinstance(manifest.get("tables"), list) and not all(
-        isinstance(t, dict) and isinstance(t.get("name"), str) and isinstance(t.get("columns"), list) for t in manifest["tables"]
-    ):
-        problems.append("tables[] entries need name and columns")
-    if isinstance(manifest.get("recipes"), list):
-        problems.extend(_manifest_recipe_problems(manifest["recipes"], recipes))
-    if manifest.get("export_format") != EXPORT_FORMAT:
-        problems.append(f"export_format {manifest.get('export_format')!r} is not the current format {EXPORT_FORMAT}")
-    elif isinstance(files, list):
-        problems += _manifest_inventory_problems(manifest, files)
-    if problems:
-        raise RuntimeError(f"error: {subject} is not a usable Daten manifest: " + "; ".join(problems))
-    return manifest
-
-
-# The typed file inventory and the references into it. Every file is named,
-# typed and hashed; the recipes and tables point at exactly the CSVs listed.
-def _manifest_inventory_problems(manifest: dict[str, Any], files: list[Any]) -> list[str]:
-    problems: list[str] = []
-    inventory: dict[str, dict[str, Any]] = {}
-    kinds: dict[str, list[str]] = {"sqlite": [], "table_csv": [], "recipe_csv": [], "codebook": [], "guide": [], "license": []}
-    for index, entry in enumerate(files):
-        if not isinstance(entry, dict):
-            continue
-        name, kind = entry.get("name"), entry.get("kind")
-        if not isinstance(name, str) or not EXPORT_FILE_NAME_RE.fullmatch(name):
-            problems.append(f"files[{index}].name is not a plain file name")
-            continue
-        if name in inventory:
-            problems.append(f"duplicate files name {name}")
-        inventory[name] = entry
-        if not isinstance(kind, str) or kind not in kinds:
-            problems.append(f"files[{index}].kind unsupported: {kind!r}")
-            continue
-        kinds[kind].append(name)
-        for key in (("bytes", "rows") if kind in ("table_csv", "recipe_csv") else ("bytes",)):
-            if type(entry.get(key)) is not int or entry[key] < 0:
-                problems.append(f"files[{index}].{key} must be a nonnegative integer")
-        if not isinstance(entry.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]):
-            problems.append(f"files[{index}].sha256 must be a SHA-256 hex digest")
-    if len(kinds["sqlite"]) != 1 or not files or not isinstance(files[0], dict) or files[0].get("kind") != "sqlite":
-        problems.append("files needs exactly one sqlite, first")
-    elif type(files[0].get("unpacked_bytes")) is not int or files[0]["unpacked_bytes"] < 0:
-        problems.append("files[0].unpacked_bytes must be a nonnegative integer")
-    if kinds["codebook"] != ["DATA.md"]:
-        problems.append("codebook needs exactly one typed DATA.md")
-    if sorted(kinds["guide"]) != sorted(name for name, _, _ in GUIDE_FILES):
-        problems.append("guide needs exactly " + " and ".join(name for name, _, _ in GUIDE_FILES))
-    if kinds["license"] != [LICENSE_FILE_NAME]:
-        problems.append(f"license needs exactly one typed {LICENSE_FILE_NAME}")
-    recipe_refs, recipe_ids = set(), set()
-    for index, recipe in enumerate(manifest.get("recipes", []) if isinstance(manifest.get("recipes"), list) else []):
-        if not isinstance(recipe, dict):
-            continue
-        recipe_id, reference = recipe.get("id"), recipe.get("file")
-        if isinstance(recipe_id, str):
-            if recipe_id in recipe_ids:
-                problems.append(f"duplicate recipe id {recipe_id}")
-            recipe_ids.add(recipe_id)
-        if not isinstance(reference, str) or reference not in inventory or inventory[reference].get("kind") != "recipe_csv":
-            problems.append(f"recipes[{index}].file needs a recipe_csv reference")
-        else:
-            if reference in recipe_refs:
-                problems.append(f"duplicate recipe_csv reference {reference}")
-            recipe_refs.add(reference)
-            if isinstance(recipe.get("rows"), list) and inventory[reference].get("rows") != len(recipe["rows"]):
-                problems.append(f"recipes[{index}].file rows mismatch")
-        columns = recipe.get("columns")
-        if not isinstance(columns, list) or not columns or not all(isinstance(name, str) for name in columns) or len(set(columns)) != len(columns):
-            problems.append(f"recipes[{index}].columns needs unique column names")
-    if set(kinds["recipe_csv"]) != recipe_refs:
-        problems.append("dangling recipe_csv inventory entry")
-    tables = manifest.get("tables")
-    if isinstance(tables, list):
-        expected_tables = {table["name"] for table in tables if isinstance(table, dict)
-                           and isinstance(table.get("name"), str) and table["name"] not in TABLES_WITHOUT_CSV}
-        # Release labels can be supplied independently of asset filenames.
-        csv_tables = [name.partition("-")[0] for name in kinds["table_csv"] if name.endswith(".csv.gz")]
-        if set(csv_tables) != expected_tables or len(csv_tables) != len(kinds["table_csv"]) or len(csv_tables) != len(expected_tables):
-            problems.append("table_csv inventory does not match tables")
-    return problems
 
 
 def parse_args() -> argparse.Namespace:
@@ -12201,7 +10133,7 @@ def resolve_operator(args: argparse.Namespace) -> dict[str, str] | None:
 # The default --data-license: the blockquote under "## Short string" in
 # LICENSE-DATA.md, so the string is written once.
 def default_license_text() -> str:
-    path = REPO_ROOT / CODEBOOK_INPUT_FILES["license"]
+    path = data_manifest.REPO_ROOT / data_manifest.CODEBOOK_INPUT_FILES["license"]
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
@@ -12212,7 +10144,7 @@ def default_license_text() -> str:
         raise RuntimeError(f"{exc}; pass --data-license") from exc
 
 
-def license_short_string(text: str, source: str = CODEBOOK_INPUT_FILES["license"]) -> str:
+def license_short_string(text: str, source: str = data_manifest.CODEBOOK_INPUT_FILES["license"]) -> str:
     """The blockquote under "## Short string" of a LICENSE-DATA.md text; raises
     RuntimeError naming ``source`` when there is none."""
     section = re.search(r"^## Short string[ \t]*\n(.*?)(?=^## |\Z)", text, flags=re.MULTILINE | re.DOTALL)
@@ -12233,7 +10165,7 @@ def resolve_data_export_options(args: argparse.Namespace) -> tuple[str | None, s
     license_text = getattr(args, "data_license", None) or os.environ.get("OPEN_PARLAMENT_DATA_LICENSE") or default_license_text()
     issues_url = getattr(args, "data_issues_url", None) or os.environ.get("OPEN_PARLAMENT_DATA_ISSUES_URL")
     issues_url = (issues_url or "").strip() or None
-    if issues_url and safe_issues_url(issues_url) is None:
+    if issues_url and data_manifest.safe_issues_url(issues_url) is None:
         raise ValueError(f"--data-issues-url {issues_url!r} must start with https://, http://, mailto: or /")
     return base_url_raw, manifest_raw, license_text, issues_url
 
@@ -12265,7 +10197,7 @@ def validate_data_export_options(args: argparse.Namespace) -> None:
 # <commit>-unverified[-<hash>] when git could not say. Untracked files are not
 # counted; a release export checks its authored inputs separately.
 def resolve_commit() -> str | None:
-    return build_revision.resolve_commit(REPO_ROOT)
+    return build_revision.resolve_commit(data_manifest.REPO_ROOT)
 
 
 # D1A/D3A: the Fakt der Woche engine sits between the finalised store and the
@@ -12418,9 +10350,9 @@ def run_data_pipeline(
 
     if manifest_raw:
         if is_url(manifest_raw):
-            manifest = validate_manifest(load_remote_manifest(manifest_raw), manifest_raw)
+            manifest = data_manifest.validate_manifest(load_remote_manifest(manifest_raw), manifest_raw)
         else:
-            manifest = validate_manifest(json.loads(Path(manifest_raw).read_text(encoding="utf-8")), manifest_raw)
+            manifest = data_manifest.validate_manifest(json.loads(Path(manifest_raw).read_text(encoding="utf-8")), manifest_raw)
     if manifest is not None and data_base_url is not None:
         require_release_address(data_base_url, manifest["tag"])
     return manifest, data_export_error, bill_slugs, data_base_url
@@ -12508,7 +10440,7 @@ def _build() -> int:
         return 1 if failed else 0
 
     # Resolve update-time enrichments before doing any network work.
-    root = REPO_ROOT
+    root = data_manifest.REPO_ROOT
     try:
         enrichments = resolve_from_args(args, root=root)
     except FeatureError as exc:

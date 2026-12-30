@@ -276,12 +276,12 @@ def check_export(output_dir: Path) -> dict[str, Any]:
     """The export the Daten page publishes matches the store: the manifest passes
     the Daten validator, each listed file has its size and checksum, and the
     protocol and vote counts are the store's."""
-    import build_site as site
+    import data_manifest
 
     exports = Path(output_dir) / "data" / "exports"
     manifest_path = exports / "datenstand.json"
     try:
-        manifest = site.validate_manifest(json.loads(manifest_path.read_text(encoding="utf-8")), str(manifest_path))
+        manifest = data_manifest.validate_manifest(json.loads(manifest_path.read_text(encoding="utf-8")), str(manifest_path))
     except (OSError, ValueError, RuntimeError) as exc:
         return {"problems": [str(exc)]}
     problems: list[str] = []

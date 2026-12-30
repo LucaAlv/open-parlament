@@ -68,6 +68,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 import build_revision
+import data_manifest
 import release_changes
 import release_version
 import reviewed_vote_links
@@ -607,7 +608,7 @@ def release_repository(repo_root: Path, full_commit: str) -> str:
     the export's commit), as owner/name: the release goes there (gh --repo
     github.com/<owner>/<name>), not to whatever GH_REPO, GH_HOST or gh's default names."""
     site = _site()
-    relative = site.CODEBOOK_INPUT_FILES["citation"]
+    relative = data_manifest.CODEBOOK_INPUT_FILES["citation"]
     try:
         url = site.citation_repository_url(build_revision.blob_text(repo_root, full_commit, relative) or "")
     except RuntimeError as exc:
@@ -796,7 +797,7 @@ def verify_export(exports_dir: Path, repo_root: Path) -> tuple[dict[str, Any], s
     site = _site()
     manifest_path = exports_dir / "datenstand.json"
     parsed, raw = _read_json_bytes(manifest_path, "manifest")
-    manifest = site.validate_manifest(parsed, str(manifest_path), subject=str(manifest_path))
+    manifest = data_manifest.validate_manifest(parsed, str(manifest_path), subject=str(manifest_path))
     version = manifest.get("tag")
     if not release_version.is_version(version):
         raise ReleaseError(
@@ -812,7 +813,7 @@ def verify_export(exports_dir: Path, repo_root: Path) -> tuple[dict[str, Any], s
     if not manifest.get("stammdaten"):
         raise ReleaseError(f"release {version} needs the MdB-Stammdaten (the manifest's stammdaten is null): rebuild the store with them, then export again")
     inputs = manifest.get("codebook_inputs")
-    if not isinstance(inputs, dict) or set(inputs) != set(site.CODEBOOK_INPUT_FILES.values()):
+    if not isinstance(inputs, dict) or set(inputs) != set(data_manifest.CODEBOOK_INPUT_FILES.values()):
         raise ReleaseError("the manifest does not name the authored codebook inputs")
     for relative, digest in sorted(inputs.items()):
         if build_revision.blob_sha256(repo_root, full, relative) != digest:
@@ -821,7 +822,7 @@ def verify_export(exports_dir: Path, repo_root: Path) -> tuple[dict[str, Any], s
     # the commit holds (hashed as a codebook input), and the manifest's licence
     # string must be that blob's short string.
     (licence,) = [entry for entry in manifest["files"] if entry["kind"] == "license"]
-    license_file = site.CODEBOOK_INPUT_FILES["license"]
+    license_file = data_manifest.CODEBOOK_INPUT_FILES["license"]
     if licence["sha256"] != inputs.get(license_file):
         raise ReleaseError(f"the export's {licence['name']} is not the {license_file} of commit {commit}; rebuild the export")
     try:

@@ -17,6 +17,7 @@ from typing import Any
 import _support  # noqa: F401
 import _site_store_fixture
 import build_site as build
+import data_recipes
 import derive
 import facts
 import persist_store as pulse_store
@@ -216,7 +217,7 @@ class MergeRecomputesTests(unittest.TestCase):
 
 
 class ReadersUseTheColumnsTests(unittest.TestCase):
-    R3 = next(recipe for recipe in build.RECIPES if recipe["id"] == "r3-abweichler")
+    R3 = next(recipe for recipe in data_recipes.RECIPES if recipe["id"] == "r3-abweichler")
 
     def r3_rows(self, conn: sqlite3.Connection) -> list[tuple]:
         conn.execute("DROP TABLE IF EXISTS temp.mp_canonical")
