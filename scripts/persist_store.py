@@ -2243,7 +2243,8 @@ def settle_listed_names(conn: sqlite3.Connection) -> None:
 def settle_quoted_documents(conn: sqlite3.Connection, vorgang_cache: dict[str, Any] | None) -> None:
     """Give each Antrag a vote quotes the title of its own DIP record and, where
     neither the sittings' DIP answers nor the DIP lists name one, its type, Urheber
-    and PDF address. ``documents.title`` stays the one the Vorgangsposition gives, as for every other Drucksache. Runs once every
+    and PDF address. ``documents.title`` stays the one the Vorgangsposition gives,
+    as for every other Drucksache. Runs once every
     report is persisted and ``fill_missing_metadata`` is done, for only then is
     ``title`` settled."""
     for key, number, title, origin, url in conn.execute(
@@ -2404,7 +2405,7 @@ def persist_vote_passages(
     """Write the Anträge each vote's "Worum es geht" quotes (``vote_passages``),
     their passage on the document row (``documents.forderung``) and the state of
     the answer (``votes.passage_state``), from the same ``report_vote_passages``
-    ``fetch_targets`` reads. A document's passage depends on the cache alone, so
+    ``require_vorgang_cache_for_tags`` reads. A document's passage depends on the cache alone, so
     every vote that quotes it writes the same value."""
     cache = vorgang_cache or politikfelder.empty_cache()
     passages = antrag_text.report_vote_passages(report, cache)

@@ -160,8 +160,8 @@ class VotePanelFromStoreTests(unittest.TestCase):
         self.assertIn("„zu der dritten Beratung“ (Fraktion Die Linke, ", text)
 
     @staticmethod
-    def quoted_cache(**numbers) -> dict:
-        """A Vorgang 901 without an abstract whose Antrag 21/3 is quoted; ``numbers``: more Drucksachen metadata."""
+    def quoted_cache() -> dict:
+        """A Vorgang 901 without an abstract whose Antrag 21/3 is quoted, and a Vorgang 902 whose Antrag 21/4 has no cached text."""
         cache = politikfelder.empty_cache()
         cache["vorgaenge"] = {key: {"id": key, "titel": title, "abstract": "", "sachgebiet": []} for key, title in (("901", "Klima"), ("902", "Wald"))}
         cache["dokumentnummern"] = {"21/3": ["901"], "21/4": ["902"]}
