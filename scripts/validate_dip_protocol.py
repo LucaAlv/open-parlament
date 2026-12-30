@@ -5641,21 +5641,12 @@ def title_match_key(value: str | None) -> str:
     return re.sub(r"[^0-9a-zA-Z]+", "", value or "").lower()
 
 
-def find_roll_call_xlsx_url(
-    date: str | None, title: str | None, namenslisten: list[dict[str, str | None]]
-) -> str | None:
-    """Match a vote to its XLSX export by (date, normalized title): the two
-    bundestag.de pages hyphenate the same title slightly differently, so
-    matching compares letters and digits only. No match, or more than one
-    distinct XLSX for the same key, returns None - never guess a URL.
-    """
-    matches = roll_call_xlsx_matches(date, title, namenslisten)
-    return next(iter(matches)) if len(matches) == 1 else None
-
-
 def roll_call_xlsx_matches(
     date: str | None, title: str | None, namenslisten: list[dict[str, str | None]]
 ) -> set[str | None]:
+    """The XLSX exports listed under a vote's date and title. The two bundestag.de
+    pages hyphenate one title slightly differently, so only letters and digits
+    are compared. More than one means nobody can say which is the vote's."""
     target_title = title_match_key(title)
     if not date or not target_title:
         return set()
