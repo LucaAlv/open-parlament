@@ -16,7 +16,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
    - "Single Reden that stand under another Tagesordnungspunkt than the Inhaltsverzeichnis names".
    - "Stable agenda ids, position links, filled metadata: what the build of 2026-12-23 leaves open", items 5, 6 and 12.
 2. **Refresh the reference store.** Needs the DIP key. No go from the owner is needed each time (user, 2026-12-27: "it doesn't need my go everytime"); make a copy of the store first:
-   - An online update. DIP's list was last fetched on 2026-12-28, when 21/117 to 21/119 had no XML yet; `--publish` refuses while DIP lists a sitting with XML that the export lacks.
+   - An online update. On 2026-12-30 DIP listed 21/117 to 21/119 with an XML, and three tries that day and on 2026-12-28 ended because DIP went silent ("DIP stops accepting connections in the middle of an update"); `--publish` refuses while DIP lists a sitting with XML that the export lacks.
    - Last, "Stable agenda ids, position links, filled metadata: what the build of 2026-12-23 leaves open", item 11 (mint the person registry anew), together with item 7 of "E4 /gstack-review: deferred findings (2026-11-05)". Both need an online build with the roster.
 3. **Decisions and checks by the owner:**
    - The processing record and the DPIA assessment ("ADR 0003 legal questions: what the research leaves to do"; ADR 0003, amendment 2026-12-14, condition 3), with the figures in the drafts brought up to date ("Review of the 21/110 to 21/116 update: deferred findings", item 9).
@@ -1935,22 +1935,26 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 
 ### DIP stops accepting connections in the middle of an update
 
-**What:** Two runs of `scripts/update_store.py run` ended because DIP accepted no connection while www.bundestag.de answered (tested on `search.dip.bundestag.de`, on 30 December on `dip.bundestag.de` too). The live store stayed as it was both times. Whether this is an outage or a block of our address is not known.
+**What:** Three runs of `scripts/update_store.py run` ended because DIP accepted no connection while www.bundestag.de answered (tested on `search.dip.bundestag.de`, on 30 December on `dip.bundestag.de` too). The live store stayed as it was each time, so it still ends at 21/116 although DIP offers 21/117 to 21/119. Whether this is an outage or a block of our address is not known.
 
 | When (CET) | Before it | Silent | Answered again |
 |---|---|---|---|
 | 2026-12-28, about 11:27 | 242 requests by one build from 11:19 to 11:21; another branch had fetched the states of 9,100 Vorgänge by then | until some time before 12:35 | 12:35; that branch then fetched the other 5,954 of its 15,054 Vorgänge |
 | 2026-12-28, 14:36 or earlier | that second fetch | still silent at 15:04 | not tested until 2026-12-30, about 12:35 |
-| 2026-12-30, 12:39 | 119 requests of the update in 3.5 minutes, 2 s apart, all answered | still silent at 12:43 | not known when this was written (2026-12-30, 13:20) |
+| 2026-12-30, 12:39 | 119 requests of the update in 3.5 minutes, 2 s apart, all answered | still silent at 12:43 | 13:44, the first test after that |
+| 2026-12-30, 13:48 | 89 requests of the update from 13:44 on, 2 s apart, all answered | still silent at 13:55, when the run ended | not tested |
 
 `docs/plans/a3-pilot.md` ("DIP `/person` probe, 2026-10-22") saw the same after 63 requests with 2 s between them and concluded that a rate limit does not explain it; the probe of that evening left the question of a request limit open.
 
-**Why:** The daily job would stop in the same way. A run that stops goes on with its copy, but asks for the whole catalog again.
+**Why:** The daily job would stop in the same way, and no new sitting enters the store. The third run sent 3 requests for the check, 39 for the persons of four Wahlperioden and 47 for the catalog, and only then the first for a new sitting. DIP went silent at that one.
 
-**Fix:** Give `update_store.py` an option for a longer pause, passed on to `prefetch_dip_bulk.py --sleep` and `build_site.py --sleep` (both use 2 s today, `SLEEP_SECONDS` and `BACKFILL_SLEEP_SECONDS`), and measure whether it helps. Then keep the catalog pages already fetched, so a second try asks for less.
+**Fix:** Ask for less before the sittings.
+1. `update_store.check_dip` fetches the catalog into `store-update/check` and keeps it; the build that follows fetches all of it again, because the copy holds the store's older catalog (`CATALOG_FULL_FETCH_DAYS`, 7 days). Give the copy the catalog of the check. That saves most of the 47 requests.
+2. The persons are fetched anew on every try, also into a copy that got them an hour before. Skip a Wahlperiode whose list this copy fetched today.
+3. Give `update_store.py` an option for a longer pause, passed on to `prefetch_dip_bulk.py --sleep` and `build_site.py --sleep` (both use 2 s today, `SLEEP_SECONDS` and `BACKFILL_SLEEP_SECONDS`), and measure whether it helps.
 
 **Effort:** S
-**Priority:** P2
+**Priority:** P1
 **Depends on:** DIP answering, for the measurement
 
 ### Join the openers that filled TOP headings leave out
