@@ -15,9 +15,10 @@ import sitting_coverage
 import speech_kinds
 from derive import V1_FIRST_WAHLPERIODE
 from render_html import cut_gap_sentence, format_count, format_date, format_int, listed_label_and_title, source_url, speech_anchor, split_heading
+from stable_ids import protocol_wahlperiode
 
 from .. import shell
-from ..common import protocol_wahlperiode, slugify_document_number
+from ..common import slugify_document_number
 from ..components.controls import button, button_row, search_field
 from ..components.lists import GroupCount, Row, day, fact_list, figures, folded_group, fraktion_name, group_counts, prose, rows
 from ..components.provenance import Part, Reference, gap, origin_line, slip

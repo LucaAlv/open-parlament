@@ -14,6 +14,8 @@ from pathlib import Path
 import _support  # noqa: F401
 import _daten_fixture
 import build_site as b
+import data_export
+import member_rows
 import data_manifest
 import data_recipes
 from render.pages import daten
@@ -60,10 +62,10 @@ def build_manifest(tmp: Path) -> tuple[dict, dict]:
     ids = _daten_fixture.seed_store(db_path)
     conn = pulse_store.connect(db_path)
     try:
-        mps, lookup = b.collect_abgeordnete(conn)
+        mps, lookup = member_rows.collect_abgeordnete(conn)
     finally:
         conn.close()
-    manifest = b.export_distribution_data(
+    manifest = data_export.export_distribution_data(
         db_path,
         tmp / "exports",
         mp_lookup=lookup,

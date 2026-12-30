@@ -11,7 +11,7 @@ from datetime import date
 from pathlib import Path
 
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
-import build_site as build
+import data_export
 import data_manifest
 import data_recipes
 import derive
@@ -27,7 +27,7 @@ class VotingRecipeTests(unittest.TestCase):
         self.conn = pulse_store.connect(Path(tmp.name) / "store.sqlite")
         self.addCleanup(self.conn.close)
         pulse_store.initialize(self.conn)
-        build._write_regierungsfraktionen(self.conn)
+        data_export._write_regierungsfraktionen(self.conn)
         self.count = 0
 
     def vote(self, sitting: str, day: str | None, groups: dict[str, tuple[int, ...]], *, result: str | None = "accepted",

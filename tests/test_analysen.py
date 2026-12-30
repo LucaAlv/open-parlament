@@ -17,6 +17,7 @@ import _support  # noqa: F401  diff-guard-ok: puts scripts/ on sys.path
 import _analysen_fixture as fixture
 import analyses
 import build_site
+import data_export
 import politikfelder
 import site_store
 from _daten_fixture import seed_store
@@ -367,7 +368,7 @@ class AgreesWithTheRecipeTests(unittest.TestCase):
             store.parent.mkdir()
             seed_store(store)
             with contextlib.redirect_stderr(io.StringIO()):
-                exported = build_site.export_distribution_data(store, Path(tmp) / "data" / "exports")
+                exported = data_export.export_distribution_data(store, Path(tmp) / "data" / "exports")
                 with contextlib.closing(build_site.facts.open_readonly(store)) as conn:
                     order = tuple(site_store.seat_order(conn))
                 self.assertTrue(order)

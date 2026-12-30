@@ -26,6 +26,8 @@ from unittest import mock
 import _support  # noqa: F401
 import _daten_fixture
 import build_site as b
+import data_export
+import member_rows
 import data_manifest
 import persist_store as pulse_store
 import publish_release as publish
@@ -180,13 +182,13 @@ class ReleaseTestCase(unittest.TestCase):
             )
             pulse_store.persist_report(conn, tw.report(parsed))
             cls.prepare_store(conn)
-            _mps, lookup = b.collect_abgeordnete(conn)
+            _mps, lookup = member_rows.collect_abgeordnete(conn)
         finally:
             conn.close()
         cls.exports = cls.root / "exports"
         with mock.patch.object(b.build_revision, "authored_inputs_problem", return_value=None), \
                 mock.patch.object(data_manifest, "REPO_ROOT", cls.repo):
-            cls.manifest = b.export_distribution_data(
+            cls.manifest = data_export.export_distribution_data(
                 db_path, cls.exports, mp_lookup=lookup, readiness=READINESS, tag=VERSION, commit=cls.head[:12], license_text=b.default_license_text()
             )
         (protocols,) = [entry["name"] for entry in cls.manifest["files"] if entry["name"].startswith("protocols-")]
@@ -784,7 +786,7 @@ class LineEndingTests(unittest.TestCase):
         some = repo / data_manifest.CODEBOOK_INPUT_FILES["methods"]
         self.assertIn(b"\r\n", some.read_bytes(), "the checkout must hold CRLF for this test to mean anything")
         with mock.patch.object(data_manifest, "REPO_ROOT", repo):
-            inputs = b._read_codebook_inputs()
+            inputs = data_export._read_codebook_inputs()
         self.assertEqual(inputs.sha256, {relative: b.build_revision.blob_sha256(repo, head, relative) for relative in data_manifest.CODEBOOK_INPUT_FILES.values()})
         self.assertNotIn("\r", inputs.methods)
 
@@ -1324,7 +1326,7 @@ class DownloadTests(ReleaseTestCase):
         self.assertLessEqual({self.manifest["files"][0]["name"], f"speeches-{VERSION}.csv.gz", "DATA.md", "LICENSE-DATA.md", "datenstand.json",
                               "CHANGES.md", "changes.json", "SHA256SUMS"}, named)
         self.assertTrue(list(folder.glob(next(name for name in re.findall(r"`([^` ]+)`", guide) if "*" in name))))
-        citation = b.export_citation(self.manifest)
+        citation = data_export.export_citation(self.manifest)
         self.assertIn(f"{citation}, https://{REPOSITORY}/releases/tag/data-{VERSION}", guide)
         self.assertIn(f"{citation}.", (folder / "DATA.md").read_text(encoding="utf-8"))
 

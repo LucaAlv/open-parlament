@@ -68,6 +68,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 import build_revision
+import data_export
 import data_manifest
 import release_changes
 import release_version
@@ -607,10 +608,9 @@ def release_repository(repo_root: Path, full_commit: str) -> str:
     """The repository a release DATA.md cites (CITATION.cff's repository-code at
     the export's commit), as owner/name: the release goes there (gh --repo
     github.com/<owner>/<name>), not to whatever GH_REPO, GH_HOST or gh's default names."""
-    site = _site()
     relative = data_manifest.CODEBOOK_INPUT_FILES["citation"]
     try:
-        url = site.citation_repository_url(build_revision.blob_text(repo_root, full_commit, relative) or "")
+        url = data_export.citation_repository_url(build_revision.blob_text(repo_root, full_commit, relative) or "")
     except RuntimeError as exc:
         raise ReleaseError(str(exc)) from exc
     repository = github_repository(url)
@@ -1147,7 +1147,7 @@ def run_release(
     problem = withheld_cap_problem(changes, args.confirm_withheld)
     if problem:
         raise ReleaseError(problem)
-    guide = release_changes.file_guide(manifest["files"], f"{_site().export_citation(manifest)}, https://github.com/{repository}/releases/tag/{tag}")
+    guide = release_changes.file_guide(manifest["files"], f"{data_export.export_citation(manifest)}, https://github.com/{repository}/releases/tag/{tag}")
     header = [
         f"version: {version}",
         f"tag: {tag}",

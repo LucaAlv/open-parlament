@@ -25,6 +25,8 @@ from _page import Page
 from _render_page import parse as parse_page
 from _sittings import landing, listed, overview, sitting
 import build_site
+import data_export
+import member_rows
 import data_recipes
 from render.pages import daten
 import facts
@@ -799,7 +801,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
                     )
 
                 person_registry.reconcile(conn)
-                mps, lookup = build_site.collect_abgeordnete(conn)
+                mps, lookup = member_rows.collect_abgeordnete(conn)
 
                 self.assertEqual(len(mps), 1)
                 mp = mps[0]
@@ -3785,26 +3787,26 @@ class VotesArchiveTests(unittest.TestCase):
         self.assertEqual(page.select("[data-row]")[0].attrs["data-month"], "Juni 2026")
 
     def test_outcome_columns_are_labelled_derived_in_the_data_dictionary(self) -> None:
-        self.assertEqual(build_site.column_source("votes", "result_raw"), "derived")
-        self.assertEqual(build_site.column_source("votes", "result_source"), "derived")
-        self.assertEqual(build_site.column_source("votes", "inverted"), "derived")
-        self.assertEqual(build_site.column_source("votes", "inversion_source"), "derived")
-        self.assertEqual(build_site.column_source("votes", "inversion_excerpt"), "derived")
-        self.assertEqual(build_site.column_source("votes", "xlsx_url"), "bundestag.de")
+        self.assertEqual(data_export.column_source("votes", "result_raw"), "derived")
+        self.assertEqual(data_export.column_source("votes", "result_source"), "derived")
+        self.assertEqual(data_export.column_source("votes", "inverted"), "derived")
+        self.assertEqual(data_export.column_source("votes", "inversion_source"), "derived")
+        self.assertEqual(data_export.column_source("votes", "inversion_excerpt"), "derived")
+        self.assertEqual(data_export.column_source("votes", "xlsx_url"), "bundestag.de")
 
     # Value: protects=the Daten dictionary labels the Politikfeld tables derived and keeps the raw Sachgebiet list as DIP data; fails_when=a tag table drops out of _TABLE_SOURCE_DERIVED, so derived tags are captioned as DIP data; why_new=the export test checks table names and keys, not provenance; seam=none
     def test_politikfeld_columns_are_labelled_derived_and_sachgebiet_stays_dip(self) -> None:
         for table in ("agenda_item_politikfelder", "vote_politikfelder"):
             for column in ("politikfeld", "rank", "source"):
-                self.assertEqual(build_site.column_source(table, column), "derived", (table, column))
-        self.assertEqual(build_site.column_source("proceedings", "sachgebiet"), "dip")
+                self.assertEqual(data_export.column_source(table, column), "derived", (table, column))
+        self.assertEqual(data_export.column_source("proceedings", "sachgebiet"), "dip")
 
     # Value: protects=withheld_units.would_be, the project's own reading of what a withheld unit would be (the parser's
     #   label or a withhold entry's reads_as), is labelled derived and licensed as eigene Auswertung, as contributions.kind
     #   is; fails_when=the column falls back to the table's dip tag and the mixed layer, so the export captions a
     #   classification DIP never supplies as source data; why_new=schema 19 adds the column; seam=none
     def test_withheld_would_be_is_labelled_derived(self) -> None:
-        self.assertEqual(build_site.column_source("withheld_units", "would_be"), "derived")
+        self.assertEqual(data_export.column_source("withheld_units", "would_be"), "derived")
         dictionary = json.loads((_support.SCRIPTS / "data_dictionary.json").read_text(encoding="utf-8"))
         self.assertEqual(dictionary["tables"]["withheld_units"]["columns"]["would_be"]["license"], "eigene-auswertung")
 
@@ -3825,7 +3827,7 @@ class VotesArchiveTests(unittest.TestCase):
         }
         for (table, column), layer in layers.items():
             with self.subTest(table=table, column=column):
-                self.assertEqual(build_site.column_source(table, column), "derived")
+                self.assertEqual(data_export.column_source(table, column), "derived")
                 self.assertEqual(dictionary[table]["columns"][column]["license"], layer)
 
     # Value: protects=withheld_contributions.kind, the parser's Kind of an erased Beitrag, is labelled derived and
@@ -3833,7 +3835,7 @@ class VotesArchiveTests(unittest.TestCase):
     #   falls back to the table's dip tag and the mixed layer, so the export captions the project's classification as
     #   DIP data; why_new=TODOS.md "Withheld reasons are licensed as mixed source data"; seam=none
     def test_withheld_contribution_kind_is_labelled_derived(self) -> None:
-        self.assertEqual(build_site.column_source("withheld_contributions", "kind"), "derived")
+        self.assertEqual(data_export.column_source("withheld_contributions", "kind"), "derived")
         dictionary = json.loads((_support.SCRIPTS / "data_dictionary.json").read_text(encoding="utf-8"))["tables"]
         self.assertEqual(dictionary["withheld_contributions"]["columns"]["kind"]["license"], "eigene-auswertung")
 
@@ -3868,9 +3870,9 @@ class VotesArchiveTests(unittest.TestCase):
     # Value: protects=the Daten dictionary labels B4's vote context by origin: the vote→Vorgang selection and its state are derived, the sanitised abstract stays DIP text; fails_when=vote_proceedings or votes.context_state fall to the table defaults (dip, bundestag.de), so a derived selection is captioned as source data; why_new=schema 6 adds them; seam=none
     def test_vote_context_columns_are_labelled_by_origin(self) -> None:
         for column in ("vote_id", "proceeding_id", "rank"):
-            self.assertEqual(build_site.column_source("vote_proceedings", column), "derived", column)
-        self.assertEqual(build_site.column_source("votes", "context_state"), "derived")
-        self.assertEqual(build_site.column_source("proceedings", "abstract"), "dip")
+            self.assertEqual(data_export.column_source("vote_proceedings", column), "derived", column)
+        self.assertEqual(data_export.column_source("votes", "context_state"), "derived")
+        self.assertEqual(data_export.column_source("proceedings", "abstract"), "dip")
 
     # Value: protects=the link between a Tagesordnungspunkt and a DIP position or a vote is labelled as this project's assignment, which neither DIP nor bundestag.de states; fails_when=the columns fall to their table's tag, so datenstand.json names DIP as the source of an assignment the table's own description says DIP does not make; why_new=TODOS.md "Stable agenda ids", item 12; seam=none
     def test_assigned_agenda_items_are_labelled_derived(self) -> None:
@@ -3881,8 +3883,8 @@ class VotesArchiveTests(unittest.TestCase):
             ("agenda_item_votes", "agenda_item_id", "derived"), ("agenda_item_votes", "vote_id", "bundestag.de"),
         ):
             with self.subTest(table=table, column=column):
-                self.assertEqual(build_site.column_source(table, column), source)
-                self.assertIn(source, build_site.LICENSE_LAYER_SOURCES[dictionary[table]["columns"][column]["license"]])
+                self.assertEqual(data_export.column_source(table, column), source)
+                self.assertIn(source, data_export.LICENSE_LAYER_SOURCES[dictionary[table]["columns"][column]["license"]])
 
     # Value: protects=the Daten dictionary labels C1's seat tables by origin: the Stammdaten fields as bundestag.de, the interval bounds cut by the rules and the counted seats as derived; fails_when=a seat table drops out of _TABLE_SOURCE_BUNDESTAG/_TABLE_SOURCE_DERIVED (falling back to dip) or valid_from/valid_until lose their override, so a cut stretch is captioned as copied source data; why_new=schema 9 adds them; seam=none
     def test_seat_count_columns_are_labelled_by_origin(self) -> None:
@@ -3896,7 +3898,7 @@ class VotesArchiveTests(unittest.TestCase):
         }
         for table, columns in expected.items():
             for column, source in columns.items():
-                self.assertEqual(build_site.column_source(table, column), source, (table, column))
+                self.assertEqual(data_export.column_source(table, column), source, (table, column))
 
     def test_month_label_out_of_range_month_is_unknown_not_wrapped(self) -> None:
         self.assertEqual(build_site._month_label("2026-00-10"), "Unbekanntes Datum")
@@ -4667,7 +4669,7 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
                     mock.patch.object(build_site.facts, "open_readonly", side_effect=capture),
                     self.assertRaisesRegex(RuntimeError, "distribution copy"),
                 ):
-                    build_site.open_checked_store(store)
+                    data_export.open_checked_store(store)
                 self.assertEqual(len(opened), 1)
                 with self.assertRaises(sqlite3.ProgrammingError):
                     opened[0].execute("SELECT 1")
@@ -5531,10 +5533,10 @@ class ContributionsOnAbgeordnetePagesTests(unittest.TestCase):
     Reden, never in them, and are reason enough for a page."""
 
     def test_a_person_who_only_contributed_gets_a_page(self) -> None:
-        self.assertTrue(build_site.has_abgeordnete_page({"contribution_count": 3}))
-        self.assertTrue(build_site.has_abgeordnete_page({"speech_count": 1}))
-        self.assertTrue(build_site.has_abgeordnete_page({"is_mdb": True}))
-        self.assertFalse(build_site.has_abgeordnete_page({"speech_count": 0, "contribution_count": 0}))
+        self.assertTrue(member_rows.has_abgeordnete_page({"contribution_count": 3}))
+        self.assertTrue(member_rows.has_abgeordnete_page({"speech_count": 1}))
+        self.assertTrue(member_rows.has_abgeordnete_page({"is_mdb": True}))
+        self.assertFalse(member_rows.has_abgeordnete_page({"speech_count": 0, "contribution_count": 0}))
 
     def test_the_panel_lists_kinds_and_stays_out_of_reden(self) -> None:
         mp = {"speech_count": 4, "contribution_counts": {"kurzintervention": 2, "befragung_frage": 40}}  # pregate-literal: EXPORT_FORMAT=40 a number of Fragen, not the export format

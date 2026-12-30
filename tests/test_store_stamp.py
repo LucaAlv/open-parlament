@@ -28,6 +28,7 @@ from unittest import mock
 import _support
 import antrag_text
 import build_site as build
+import data_export
 import dip_vorgaenge
 import person_registry
 import politikfelder
@@ -101,7 +102,8 @@ class StoreStampTests(unittest.TestCase):
     def acting(self, name: str, action, *, when: str = "after"):
         """``action`` runs once, before or after the first call of build_site's function ``name``
         (``build_report`` stands for the fetch of a sitting)."""
-        owner = {"build_report": build.dip, "compute_and_store": build.facts, "load_cache": politikfelder}.get(name, build)
+        owner = {"build_report": build.dip, "compute_and_store": build.facts, "load_cache": politikfelder,
+                 "export_distribution_data": data_export}.get(name, build)
         real, done = getattr(owner, name), []
 
         def call(*args, **kwargs):
@@ -139,7 +141,7 @@ class StoreStampTests(unittest.TestCase):
             mock.patch.object(dip_vorgaenge, "state_targets", return_value=[]),  # never reach DIP from a test
             mock.patch.object(build, "NUMBER_LOOKUP_PAUSE", 0),
             mock.patch.object(build.sitzungskalender, "refresh_if_due"),
-            mock.patch.object(build, "export_distribution_data", side_effect=lambda *a, **k: None) as self.export,
+            mock.patch.object(data_export, "export_distribution_data", side_effect=lambda *a, **k: None) as self.export,
             mock.patch.object(build, "render_site", return_value=self.site / "index.html") as self.render_site,
             mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
             mock.patch.object(sys, "stdout", new_callable=io.StringIO),

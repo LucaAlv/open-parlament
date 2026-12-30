@@ -16,6 +16,7 @@ import _support  # puts scripts/ on sys.path
 from _registry_fixture import RegistryFixture
 from _render_page import Element, parse
 import build_site as build
+import member_rows
 import person_registry as registry
 import persist_store as store
 from render import shell
@@ -41,7 +42,7 @@ class MandateFixture(RegistryFixture):
         registry.reconcile(conn)
         log = io.StringIO()
         with contextlib.redirect_stderr(log):
-            mps, _lookup = build.collect_abgeordnete(conn)
+            mps, _lookup = member_rows.collect_abgeordnete(conn)
         return {mp["name"]: mp for mp in mps}, log.getvalue()
 
 
@@ -187,7 +188,7 @@ class RollCallNameTests(MandateFixture, unittest.TestCase):
         self.assertEqual(replay.execute("SELECT COUNT(*) FROM person_aliases").fetchone()[0], 0)
         person = replay.execute("SELECT DISTINCT person_id FROM person_records").fetchone()[0]
         with contextlib.redirect_stderr(io.StringIO()):
-            mps, _lookup = build.collect_abgeordnete(replay)
+            mps, _lookup = member_rows.collect_abgeordnete(replay)
         self.assertEqual([mp["id"] for mp in mps], [person])
         self.assertIn(old_page, mps[0]["aliases"])
         without = self.next_build(replay)
@@ -283,7 +284,7 @@ class MandateCollectTests(MandateFixture, unittest.TestCase):
         _, log = self.collect(conn)
         self.assertEqual(log, "mandates: 1 of 3 MdB ids matched to a person; "
                               "2 unmatched: 11000007 Bea Zwo, 11000008 Cleo Drei\n")
-        with mock.patch.object(build, "UNMATCHED_MANDATES_LISTED", 1):
+        with mock.patch.object(member_rows, "UNMATCHED_MANDATES_LISTED", 1):
             _, log = self.collect(conn)
         self.assertEqual(log, "mandates: 1 of 3 MdB ids matched to a person; 2 unmatched: 11000007 Bea Zwo and 1 more\n")
         conn.execute("DELETE FROM mdb_zugehoerigkeiten WHERE mdb_id != '11000006'")
@@ -342,8 +343,8 @@ class MembershipTests(MandateFixture, unittest.TestCase):
         conn = self.open_store()
         self.roll_call(conn, "v1", "2026-12-11", ("Trabert, Dr. Gerhard", "Die Linke"))
         registry.reconcile(conn)
-        mps, lookup = build.collect_abgeordnete(conn)
-        self.assertEqual([(mp["name"], mp["membership"], build.has_abgeordnete_page(mp)) for mp in mps],
+        mps, lookup = member_rows.collect_abgeordnete(conn)
+        self.assertEqual([(mp["name"], mp["membership"], member_rows.has_abgeordnete_page(mp)) for mp in mps],
                          [("Dr. Gerhard Trabert", "current", True)])
         self.assertIn(mps[0]["id"], lookup.values())
         self.assertTrue(mps[0]["has_page"])
@@ -372,7 +373,7 @@ class MembershipTests(MandateFixture, unittest.TestCase):
         people, _ = self.collect(conn)
         self.assertEqual(self.states(people), {"Spät Stamm": None, "Otto Amt": "former", "Rita Rede": None, "Dora Dip": None,
                                                "Hugo Wehr": None, "Stella Still": "former", "Anna Alt": "current"})
-        self.assertTrue(build.has_abgeordnete_page(people["Stella Still"]), "a row of the list links to a page")
+        self.assertTrue(member_rows.has_abgeordnete_page(people["Stella Still"]), "a row of the list links to a page")
 
     # Value: protects=before the first roll call of a new Wahlperiode the open Mandate and DIP's newcomers say who sits, and
     #   without the Stammdaten DIP alone; a list shorter than the page's totals makes nobody a former MdB; fails_when=the

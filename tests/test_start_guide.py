@@ -12,7 +12,8 @@ from unittest import mock
 
 import _support  # noqa: F401
 import _daten_fixture
-import build_site as b
+import data_export
+import member_rows
 import data_manifest
 from render.pages import daten
 import persist_store as pulse_store
@@ -77,12 +78,12 @@ class ExportedGuideTests(unittest.TestCase):
         _daten_fixture.seed_store(self.db_path)
         conn = pulse_store.connect(self.db_path)
         try:
-            _, self.lookup = b.collect_abgeordnete(conn)
+            _, self.lookup = member_rows.collect_abgeordnete(conn)
         finally:
             conn.close()
 
     def export(self) -> tuple[dict, Path]:
-        manifest = b.export_distribution_data(
+        manifest = data_export.export_distribution_data(
             self.db_path, self.tmp / "exports", mp_lookup=self.lookup, readiness={}, license_text="", commit="abc123")
         return manifest, self.tmp / "exports" / manifest["generation"]
 
@@ -150,19 +151,19 @@ class ExportedGuideTests(unittest.TestCase):
     # Value: protects=a guide whose query fails on the exported tables stops the export and leaves the last one in place;
     #   fails_when=a renamed column ships a guide with a broken query; seam=none
     def test_a_guide_that_does_not_run_stops_the_export(self) -> None:
-        inputs = b._read_codebook_inputs()
+        inputs = data_export._read_codebook_inputs()
         query = "```sql\nSELECT gone FROM speeches;\n```\n\n{{result}}\n"
         broken = dataclasses.replace(inputs, guide_de=query, guide_en=query)
-        with mock.patch.object(b, "_read_codebook_inputs", return_value=broken), self.assertRaisesRegex(RuntimeError, "README.de.md.*gone"):
+        with mock.patch.object(data_export, "_read_codebook_inputs", return_value=broken), self.assertRaisesRegex(RuntimeError, "README.de.md.*gone"):
             self.export()
 
     # Value: protects=an export never publishes different queries in its two languages;
     #   fails_when=only the unit suite compares them, so an export from an edited checkout ships both; seam=none
     def test_guides_with_different_queries_stop_the_export(self) -> None:
-        inputs = b._read_codebook_inputs()
+        inputs = data_export._read_codebook_inputs()
         edited = dataclasses.replace(inputs, guide_en=inputs.guide_en.replace("vote_id = '1050'", "vote_id = '1051'"))
         self.assertNotEqual(inputs.guide_en, edited.guide_en)
-        with mock.patch.object(b, "_read_codebook_inputs", return_value=edited), self.assertRaisesRegex(RuntimeError, "same queries"):
+        with mock.patch.object(data_export, "_read_codebook_inputs", return_value=edited), self.assertRaisesRegex(RuntimeError, "same queries"):
             self.export()
 
 
@@ -171,7 +172,7 @@ class GuideValueTests(unittest.TestCase):
 
     @staticmethod
     def values(language: str, *cut: dict, speeches_21: int = 900) -> dict:
-        return b._guide_values({
+        return data_export._guide_values({
             "tag": "2027.1", "commit": "abc", "generation": "g-1", "recipes": [{}] * 10, "votes": {"count": 742},
             "protocols": {"count": 813, "from": "2013-10-22", "to": "2026-12-11"},
             "tables": [{"name": "votes", "rows": 742}, {"name": "speeches", "rows": 61786}],

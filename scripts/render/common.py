@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from render_html import format_date
-from stable_ids import parse_wahlperiode
 
 from .markup import Html, Template, href
 
@@ -81,12 +80,6 @@ def slugify_document_number(document_number: str) -> str:
     value = document_number.strip().replace("/", "-")
     value = re.sub(r"[^a-zA-Z0-9_.-]+", "-", value)
     return value.strip("-").lower()
-
-
-def protocol_wahlperiode(document_number: Any) -> str:
-    """"21/94" -> "21"; "unbekannt" for a number that names no Wahlperiode."""
-    wahlperiode = parse_wahlperiode(document_number)
-    return "unbekannt" if wahlperiode is None else str(wahlperiode)
 
 
 def day_html(day: str) -> str:

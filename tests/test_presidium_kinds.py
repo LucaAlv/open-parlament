@@ -649,13 +649,14 @@ def site_report(xml, entries, number):
 class SiteTests(unittest.TestCase):
     def build(self, report):
         import build_site as build
+        import member_rows
         import persist_store as pulse_store
         tmp = Path(tempfile.mkdtemp())
         path = tmp / 'store.sqlite'
         self.assertTrue(build.rebuild_database_from_entries(path, [{'report': report}]).replaced)
         conn = pulse_store.connect(path)
         self.addCleanup(conn.close)
-        people, lookup = build.collect_abgeordnete(conn)
+        people, lookup = member_rows.collect_abgeordnete(conn)
         return conn, people, dossier_page.page(report, mp_lookup=lookup)
 
     def test_the_dossier_and_the_person_page_show_an_ansprache(self):

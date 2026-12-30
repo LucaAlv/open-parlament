@@ -30,6 +30,8 @@ from unittest import mock
 import _support  # noqa: F401
 import _daten_fixture
 import build_site as b
+import data_export
+import member_rows
 import data_manifest
 import data_recipes
 from _sittings import landing, overview
@@ -549,7 +551,7 @@ class RunDataPipelineTests(unittest.TestCase):
         _daten_fixture.seed_store(self.database_path)
         conn = pulse_store.connect(self.database_path)
         try:
-            self.mps, self.lookup = b.collect_abgeordnete(conn)
+            self.mps, self.lookup = member_rows.collect_abgeordnete(conn)
         finally:
             conn.close()
 
@@ -596,7 +598,7 @@ class RunDataPipelineTests(unittest.TestCase):
         }
         for label, kwargs in cases.items():
             with self.subTest(case=label):
-                with mock.patch.object(b, "export_distribution_data") as export_mock:
+                with mock.patch.object(data_export, "export_distribution_data") as export_mock:
                     manifest, data_export_error, _bill_slugs, _base = b.run_data_pipeline(
                         args=kwargs["args"],
                         output_dir=self.output_dir,
@@ -616,7 +618,7 @@ class RunDataPipelineTests(unittest.TestCase):
         # tag so the override is recognisable; shape-valid by construction.
         scratch = self.tmp / "scratch-exports"
         with mock.patch.object(b.build_revision, "authored_inputs_problem", return_value=None):
-            exported = b.export_distribution_data(
+            exported = data_export.export_distribution_data(
                 self.database_path, scratch, mp_lookup=self.lookup, tag="override", commit="0123456789ab"
             )
         exported.update(changes)
@@ -626,7 +628,7 @@ class RunDataPipelineTests(unittest.TestCase):
 
     def test_local_data_manifest_overrides_and_skips_the_export(self) -> None:
         override_path = self._override_manifest()
-        with mock.patch.object(b, "export_distribution_data") as export_mock:
+        with mock.patch.object(data_export, "export_distribution_data") as export_mock:
             manifest, _data_export_error, _bill_slugs, _base = self._run(data_manifest=str(override_path))
         export_mock.assert_not_called()
         self.assertEqual(manifest["tag"], "override")
@@ -634,7 +636,7 @@ class RunDataPipelineTests(unittest.TestCase):
     # Value: protects=--data-tag reaches the export as its tag and --data-tag-less builds stay local; fails_when=the tag is dropped, or a release tag is exported with a revision other than resolve_commit's; why_new=no production caller passed a tag before the release script; seam=none; no_claim=export content
     def test_data_tag_becomes_the_export_tag_and_defaults_to_local(self) -> None:
         for given, expected in ((None, "local"), ("2026.11.01", "2026.11.01")):
-            with self.subTest(tag=given), mock.patch.object(b, "export_distribution_data", side_effect=b.DataExportUnavailable("stop")) as export_mock, mock.patch.object(b, "resolve_commit", return_value="0123456789ab"):
+            with self.subTest(tag=given), mock.patch.object(data_export, "export_distribution_data", side_effect=data_export.DataExportUnavailable("stop")) as export_mock, mock.patch.object(b, "resolve_commit", return_value="0123456789ab"):
                 if given is None:
                     self._run(data_tag=given)
                 else:
@@ -654,14 +656,14 @@ class RunDataPipelineTests(unittest.TestCase):
                     args=_pipeline_args(data_tag="2026.11.01"), output_dir=self.output_dir, database_path=missing_db,
                     entries=[], protocols=[], abg_mps=self.mps, mp_lookup=self.lookup, catalog=None,
                 )
-            with mock.patch.object(b, "export_distribution_data", side_effect=b.DataExportUnavailable("SQLite too old")), \
+            with mock.patch.object(data_export, "export_distribution_data", side_effect=data_export.DataExportUnavailable("SQLite too old")), \
                     mock.patch.object(b, "resolve_commit", return_value="0123456789ab"):
                 with self.assertRaisesRegex(RuntimeError, "release 2026.11.01 was not exported: SQLite too old"):
                     self._run(data_tag="2026.11.01", start_commit="0123456789ab")
         override_path = self._override_manifest()
         # Value: protects=a release tag beside a manifest override is refused before the facts engine writes its tables into the store; fails_when=the refusal moves back after run_facts_engine, which would pass every other assertion here; why_new=the store exists in this class, so only a call check on the engine tells the two orders apart; seam=none; no_claim=what the engine writes
         with mock.patch.dict(os.environ, {"OPEN_PARLAMENT_DATA_MANIFEST": str(override_path)}), \
-                mock.patch.object(b, "export_distribution_data") as export_mock, \
+                mock.patch.object(data_export, "export_distribution_data") as export_mock, \
                 mock.patch.object(b, "run_facts_engine") as engine_mock:
             with self.assertRaisesRegex(RuntimeError, "OPEN_PARLAMENT_DATA_MANIFEST"):
                 self._run(data_tag="2026.11.01")
