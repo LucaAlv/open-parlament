@@ -200,6 +200,30 @@ class RetainedScopeTests(unittest.TestCase):
             conn.close()
         self.assertEqual(stored, [("20/123",)])
 
+    # Value: protects=a sitting fetched again without its votes keeps the cached ones, and their misread number is corrected before the store takes them; fails_when=the update corrects only the sittings it keeps, so the rebuild refuses the refreshed report and stores nothing, or the cached vote is not carried over; why_new=the test above covers the kept sitting; seam=reuse_existing_dossier_enrichments, then main with build_dossiers_with_progress faked
+    def test_an_update_corrects_a_misread_vote_number_of_a_refreshed_sitting(self) -> None:
+        cached, report = (report_for(2, acquisition=COMPLETE_VOTES) for _ in range(2))
+        [vote] = cached["agenda_items"][0]["votes"]
+        vote.update(document_numbers=["20/20"], description="Antrag (Drucksache 20/20/123)")
+        report["agenda_items"][0]["votes"] = []
+        build.reuse_existing_dossier_enrichments(report, cached, votes=True, profiles=False)
+        code, *_rest, stderr = self.run_main("--document-number", "21/2", "--vote-scan-pages", "0", generated=[write_cached(self.output_dir, report)])
+        self.assertEqual(code, 0, stderr)
+        with contextlib.closing(sqlite3.connect(self.database)) as conn:
+            stored = conn.execute(
+                "SELECT d.document_number FROM vote_documents v JOIN documents d ON d.id = v.document_id WHERE v.vote_id = ?", (vote["id"],)).fetchall()
+        self.assertEqual(stored, [("20/123",)])
+
+    # Value: protects=the online build fills the type of a Drucksache only the XML names from the lists staged in data/dip-bulk; fails_when=main's online call drops dip_bulk_dir, which means "no fill asked for", so nothing warns; why_new=every test of the fill called the rebuild itself; seam=main to SQL
+    def test_an_online_build_fills_drucksachen_from_the_staged_lists(self) -> None:
+        report = report_for(2, acquisition=COMPLETE_VOTES)
+        report["agenda_items"][0]["xml_drucksachen"] = [{"dokumentnummer": "20/7", "url": None}]
+        _support.stage_drucksache(self.output_dir, "20/7", "Antrag")
+        code, *_rest, stderr = self.run_main("--document-number", "21/2", generated=[write_cached(self.output_dir, report)])
+        self.assertEqual(code, 0, stderr)
+        with contextlib.closing(sqlite3.connect(self.database)) as conn:
+            self.assertEqual(conn.execute("SELECT document_type FROM documents WHERE document_number = '20/7'").fetchall(), [("Antrag",)])
+
     # Value: protects=the online build hands --without-stammdaten to its rebuild, as --offline --repersist does,
     #   and leaves it off by default (TODOS E4 deferred item 1, sibling path); fails_when=main's online call drops
     #   the flag, so an online build over a store built with a file can never be rebuilt without it; why_new=item 1;

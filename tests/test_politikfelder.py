@@ -1028,6 +1028,8 @@ class ResolveNumberTests(unittest.TestCase):
         for answer in (
             {"return_value": [position, {"id": "p2"}]},
             {"return_value": [position, {"id": "p2", "vorgang_id": " "}]},
+            {"return_value": [{**position, "fundstelle": "Drucksache 21/9"}]},
+            {"return_value": [{**position, "fundstelle": [{"herausgeber": "BT"}]}]},
             {"side_effect": dip.DipShapeError("cut off", [position])},
         ):
             with self.subTest(answer), self.assertRaises(dip.DipShapeError) as raised:
@@ -1041,6 +1043,31 @@ class ResolveNumberTests(unittest.TestCase):
             dip.resolve_dokumentnummer(client, "21/9")
         self.assertEqual([d["id"] for d in raised.exception.documents], ["a"])
 
+    # Value: protects=a second answer DIP cuts off is not taken for the whole list; fails_when=resolve_dokumentnummer swallows its DipShapeError and returns the documents that came, which hold every Vorgang asked for and so pass the check for missing ones; why_new=only the first answer was tested cut off; seam=dip.resolve_dokumentnummer
+    def test_a_cut_off_second_answer_leaves_the_number_incomplete(self) -> None:
+        client = mock.Mock(list_all=mock.Mock(side_effect=[[{"id": "p", "vorgang_id": "a"}], dip.DipShapeError("cut off", [{"id": "a"}])]))
+        with self.assertRaises(dip.DipShapeError) as raised:
+            dip.resolve_dokumentnummer(client, "21/9")
+        self.assertEqual([d["id"] for d in raised.exception.documents], ["a"])
+
+    # Value: protects=every Vorgang of a number is asked for, and one two positions name is asked for once; fails_when=the ids are cut to a batch of 100, or a repeated id is sent twice; why_new=no test names more than two Vorgänge or one twice; seam=dip.resolve_dokumentnummer
+    def test_every_vorgang_of_the_positions_is_asked_for_once(self) -> None:
+        ids = [str(n) for n in range(120)]
+        client = FakeClient({i: raw("Recht") for i in ids}, {"21/9": ids + ids[:1]})
+        self.assertEqual([d["id"] for d in dip.resolve_dokumentnummer(client, "21/9")], ids)
+        self.assertEqual(client.calls[1], ("/vorgang", {"f.id": ids}))
+
+    # Value: protects=a number that is no plain number, or absurdly long, is asked for and never stops the update; fails_when=its tail goes to int() unchecked, which raises ValueError for "9a" and for more than 4,300 digits; why_new=every number asked for was a short plain one; seam=dip.resolve_dokumentnummer
+    def test_a_malformed_number_is_asked_for_and_does_not_raise(self) -> None:
+        for number in ("21/9a", "21/", "21/" + "9" * 5000):
+            with self.subTest(number[:8]):
+                self.assertEqual(dip.resolve_dokumentnummer(MatchingClient({}), number), [])
+
+    # Value: protects=the numbers of the longest Wahlperioden so far (282 sittings) are looked up as shared ones; fails_when=SHARED_NUMBER_MAX falls below 282; why_new=no test used a number near the bound; seam=dip.resolve_dokumentnummer
+    def test_the_highest_sitting_number_so_far_counts_as_shared(self) -> None:
+        client = MatchingClient({"own": [("Drucksache", "BT", "12/282")], "debated": [("Plenarprotokoll", "BT", "12/282")]})
+        self.assertEqual([d["id"] for d in dip.resolve_dokumentnummer(client, "12/282")], ["own"])
+
     # Value: protects=a paced lookup of a shared number pauses before its second request and paces the pages of both, so it stays under DIP's bot-challenge rate; fails_when=the sleep between the requests or page_pause on either is dropped; why_new=the second request is new and every caller test sets the pause to 0; seam=dip.time.sleep patched
     def test_a_paced_lookup_pauses_before_its_second_request(self) -> None:
         client = mock.Mock(list_all=mock.Mock(side_effect=[[{"id": "p", "vorgang_id": "a"}], [{"id": "a"}]]))
@@ -1048,6 +1075,9 @@ class ResolveNumberTests(unittest.TestCase):
             dip.resolve_dokumentnummer(client, "21/9", page_pause=0.5)
         self.assertEqual(sleep.call_args_list, [mock.call(0.5)])
         self.assertEqual([call.kwargs for call in client.list_all.call_args_list], [{"page_pause": 0.5}] * 2)
+        high = mock.Mock(list_all=mock.Mock(return_value=[]))
+        dip.resolve_dokumentnummer(high, "21/9001", page_pause=0.5)  # one request, its pages paced too
+        self.assertEqual(high.list_all.call_args.kwargs, {"page_pause": 0.5})
 
 
 class FetchTests(unittest.TestCase):
@@ -1262,7 +1292,7 @@ class FetchTests(unittest.TestCase):
         cache = cache_of({v: vorgang() for v in wide}, {"21/7007": wide, "21/8008": wide[1:]})
         self.assertEqual(pf.fetch_targets([report], cache), (wide[1:], []))
 
-    # Value: protects=a paced caller's list_all pauses before every page after the first, so one lookup (two requests) stays under DIP's bot-challenge rate; fails_when=page_pause is dropped or applied before the first request only; why_new=fake clients hid that a lookup is two requests; seam=none
+    # Value: protects=a paced caller's list_all pauses before every page after the first, so a list of several pages stays under DIP's bot-challenge rate; fails_when=page_pause is dropped or applied before the first request only; why_new=fake clients hid that a list can take several requests; seam=none
     def test_list_all_pauses_between_pages(self) -> None:
         client = dip.ApiClient.__new__(dip.ApiClient)
         pages = iter([{"documents": [{"id": "1"}], "cursor": "c1"}, {"documents": [{"id": "2"}], "cursor": "c2"}, {"documents": [], "cursor": "c2"}])

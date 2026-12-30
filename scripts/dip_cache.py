@@ -73,11 +73,30 @@ def bulk_chunks(folder: Path) -> list[Path]:
 
 
 def _bulk_drucksachen(bulk_dir: Path) -> Iterator[dict[str, Any]]:
-    """The Drucksache of every staged position, in ``compact_drucksache_position``'s shape."""
+    """The Drucksache of every staged position, in ``compact_drucksache_position``'s shape.
+    An open list counts up to the first day of the next list only: a run DIP stopped at
+    the turn of a month leaves two open ones, and the newer one knows its days better."""
     for folder in sorted(bulk_dir.glob("wp*")):
-        for path in bulk_chunks(folder):
+        paths = bulk_chunks(folder)
+        starts = sorted(_chunk_start(path) for path in paths)
+        for path in paths:
+            later = [start for start in starts if start > _chunk_start(path)] if path.name.endswith("_open.json") else []
             for position in _read(path).get("positions") or []:
-                yield position.get("compact") or {}
+                if not later or str(position.get("datum") or "") < later[0]:
+                    yield position.get("compact") or {}
+
+
+def _chunk_start(path: Path) -> str:
+    """The first day a staged list covers, empty for the oldest, which has none."""
+    start = path.name.removeprefix("drucksachen-").partition("_")[0]
+    return "" if start == "open" else start
+
+
+def listed_wahlperioden(bulk_dir: Path, *, complete: bool = False) -> set[int]:
+    """The Wahlperioden with at least one staged list; ``complete``, only those whose
+    prefetch once staged them all (it then writes ``vorgaenge.json``)."""
+    return {int(folder.name[2:]) for folder in bulk_dir.glob("wp*")
+            if folder.name[2:].isdigit() and bulk_chunks(folder) and (not complete or (folder / "vorgaenge.json").is_file())}
 
 
 def bulk_drucksache_values(bulk_dir: Path, wanted: Collection[str]) -> dict[str, dict[str, set[str]]]:

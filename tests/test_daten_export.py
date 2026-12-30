@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import contextlib
 import csv
 import dataclasses
@@ -9,6 +10,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import sqlite3
 import tempfile
@@ -28,6 +30,7 @@ import _daten_fixture
 import build_site as b
 import facts
 import persist_store as pulse_store
+import prefetch_dip_bulk
 import publish_release as publish
 import release_changes
 import reviewed_vote_links
@@ -2649,6 +2652,82 @@ class ExportDistributionDataTests(unittest.TestCase):
             self.export(tag="v-test", commit="abc123def456")
         self.assertFalse(self.exports_dir.exists())
         self.assertIsNone(self.export(tag="local", commit=None)["stammdaten"])
+
+    # Value: protects=a release never goes out with the empty Drucksachen types of a build that had no complete DIP
+    #   list of a stored Wahlperiode, and the refusal names it; a Wahlperiode no sitting is stored of
+    #   and a local export never ask; fails_when=a tagged export of a store with untyped Drucksachen and no
+    #   finished staging folder is written, or the lists are looked for beside a store kept elsewhere (--database-path);
+    #   why_new=a store built from nothing without the lists has about 6,200
+    #   Drucksachen without type and date and passed the gate; seam=export_distribution_data
+    def test_a_release_refuses_untyped_drucksachen_of_a_wahlperiode_without_its_lists(self) -> None:
+        conn = pulse_store.connect(self.db_path)
+        try:
+            [wahlperiode] = {row[0].split("/")[0] for row in conn.execute("SELECT document_number FROM protocols")}
+            for number in (f"{wahlperiode}/99999", "9/5"):
+                conn.execute("INSERT INTO documents(id, herausgeber, document_number, created_at, updated_at) VALUES (?, 'BT', ?, 't', 't')", (number, number))
+            conn.commit()
+        finally:
+            conn.close()
+        refusal = rf"release v-test needs the DIP lists of WP {wahlperiode}\b"
+        # As with --database-path: the lists are staged in OUTPUT_DIR/data, not beside the store.
+        self.exports_dir = self.tmp / "site" / "data" / "exports"
+        folder = self.exports_dir.parent / "dip-bulk" / f"wp{wahlperiode}"
+        with self.assertRaisesRegex(RuntimeError, refusal):
+            self.export(tag="v-test", commit="abc123def456")
+        folder.mkdir(parents=True)
+        (folder / "drucksachen-2026-01-01_open.json").write_text('{"positions": []}', encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, refusal):  # staged half-way
+            self.export(tag="v-test", commit="abc123def456")
+        self.assertFalse(self.exports_dir.exists())
+        self.export(tag="local", commit=None)
+        (folder / "vorgaenge.json").write_text("[]", encoding="utf-8")
+        self.export(tag="v-test", commit="abc123def456")
+
+    # Value: protects=whoever copies the commands of that refusal fills the lists of the site at hand and rebuilds the
+    #   store at hand; fails_when=a printed command lacks an option its script requires, names another output
+    #   directory, store or Wahlperiode, breaks at a space in a path, or leaves out --overlap-only, without which a
+    #   prefetch caches half of a Vorgang two Wahlperioden share; why_new=the refusal named the script without
+    #   --output-dir and --wahlperiode, so its parser stopped (review comment on PR 369); seam=the printed commands,
+    #   read by the two scripts' own parsers
+    def test_the_refusal_without_dip_lists_prints_commands_that_run(self) -> None:
+        conn = pulse_store.connect(self.db_path)
+        try:
+            [wahlperiode] = {int(row[0].split("/")[0]) for row in conn.execute("SELECT document_number FROM protocols")}
+            conn.execute("INSERT INTO documents(id, herausgeber, document_number, created_at, updated_at) VALUES ('d', 'BT', ?, 't', 't')", (f"{wahlperiode}/99999",))
+            conn.commit()
+        finally:
+            conn.close()
+        site = self.tmp / "my site"
+        self.exports_dir = site / "data" / "exports"
+
+        def printed_commands() -> list[list[str]]:
+            with self.assertRaises(RuntimeError) as refused:
+                self.export(tag="v-test", commit="abc123def456")
+            commands = [shlex.split(command) for command in re.findall(r"`([^`]+)`", str(refused.exception))]
+            self.assertEqual([command[:2] for command in commands],
+                             [["python3", "scripts/prefetch_dip_bulk.py"], ["python3", "scripts/build_site.py"]])
+            return [command[2:] for command in commands]
+
+        def rebuild_of(arguments: list[str]) -> argparse.Namespace:
+            with mock.patch("sys.argv", ["build_site.py", *arguments]):
+                return b.parse_args()
+
+        prefetch, rebuild = printed_commands()
+        with (mock.patch.dict(os.environ, {"DIP_API_KEY": "test"}), mock.patch.object(dip, "load_local_env"),
+              mock.patch.object(prefetch_dip_bulk, "prefetch_drucksachen", return_value=prefetch_dip_bulk.DrucksachenResult(wahlperiode, 0, 0)) as fetch,
+              contextlib.redirect_stdout(io.StringIO())):
+            prefetch_dip_bulk.main(prefetch)
+        self.assertEqual(fetch.call_args.args[1:], (site, wahlperiode))
+        self.assertTrue(fetch.call_args.kwargs["overlap_only"])
+        args = rebuild_of(rebuild)
+        self.assertEqual((args.output_dir, args.database_path, args.offline, args.repersist), (site, self.db_path, True, True))
+
+        # The store in its usual place needs no --database-path.
+        (site / sqlite_open.STORE_RELATIVE).parent.mkdir(parents=True)
+        shutil.move(self.db_path, site / sqlite_open.STORE_RELATIVE)
+        self.db_path = site / sqlite_open.STORE_RELATIVE
+        args = rebuild_of(printed_commands()[1])
+        self.assertEqual((args.output_dir, args.database_path), (site, None))
 
     # Value: protects=the exported party_seats recount exactly from the exported mdb_zugehoerigkeiten
     #   under the lookup rule (the plan's traceability claim), with an open stretch exported as an empty

@@ -575,6 +575,47 @@ class PathsTests(unittest.TestCase):
             build.reparse_cached_xml(Path(tmp), [{"report": report}])
         self.assertEqual([v["document_numbers"] for v in report["agenda_items"][0]["votes"]], [["20/123"]])
 
+    # Value: protects=an online build judges the votes of every sitting it keeps by today's outcome rule, not only those it fetches; fails_when=stale_causes has no cause for the rule, so a store from before v0.49.37.0 exports 25 votes without an outcome; why_new=the rule had no version; seam=stale_causes, unparsed_reports with reparse_cached_xml (what the online build runs)
+    def test_a_vote_judged_by_an_older_outcome_rule_is_judged_again(self) -> None:
+        report = fixture_report()
+        with contextlib.redirect_stderr(io.StringIO()):
+            build.reparse_cached_xml(Path("/nonexistent"), [{"report": report}])
+        self.assertNotIn("outcome", build.stale_causes(report))
+        [vote] = report["agenda_items"][0]["votes"]
+        judged = vote["result_raw"], vote["result_source"]
+        self.assertNotIn(None, judged)
+        for version in (None, dip.VOTE_OUTCOME_VERSION + 1):
+            with self.subTest(version=version):
+                report["validation_summary"]["vote_outcome_version"] = version
+                vote.update(result_raw=None, result_source=None)
+                self.assertIn("outcome", build.stale_causes(report))
+                with contextlib.redirect_stderr(io.StringIO()):
+                    build.reparse_cached_xml(Path("/nonexistent"), build.unparsed_reports([{"report": report}]))
+                self.assertEqual((vote["result_raw"], vote["result_source"]), judged)
+                self.assertNotIn("outcome", build.stale_causes(report))
+        # A sitting without a vote has nothing to judge.
+        report["validation_summary"]["vote_outcome_version"] = None
+        report["agenda_items"][0]["votes"], report["sitting_votes"] = [], []
+        report["api_records"] = {}
+        self.assertNotIn("outcome", build.stale_causes(report))
+
+    # Value: protects=the offline warning names the older outcome rule and the sitting as the reason a report is stale; fails_when=stale_clauses has no text for the "outcome" cause, so the warning gives no reason; why_new=stale_causes gained a cause and stale_clauses keeps its own list; seam=none
+    def test_an_older_outcome_rule_is_named_in_the_stale_warning(self) -> None:
+        report = fixture_report()  # has no version at all
+        with contextlib.redirect_stderr(io.StringIO()) as stderr:
+            build.warn_unparsed_reports([{"report": report}])
+        self.assertIn(f"1 hold votes judged by an older rule for the outcome ({dip.VOTE_OUTCOME_VERSION}) ({report['protocol']['dokumentnummer']})", stderr.getvalue())
+
+    # Value: protects=a misprint that stands only in a vote's topic or title is corrected too; fails_when=_misread_votes reads the description alone; why_new=every E24 test printed it in the description; seam=none
+    def test_a_misprint_in_the_topic_or_the_title_alone_is_corrected(self) -> None:
+        for field in ("topic", "title"):
+            with self.subTest(field):
+                report = fixture_report()
+                [cached] = report["agenda_items"][0]["votes"]
+                cached.update({"topic": "", "title": "", "description": "", "document_numbers": ["20/20"], field: "Antrag (Drucksache 20/20/123)"})
+                dip.correct_listed_numbers(report)
+                self.assertEqual(cached["document_numbers"], ["20/123"])
+
     # Value: protects=vote 532 names the Haushaltsgesetz 2018 (19/1700) and not the Kleine Anfrage 19/1077 the list misprints, read online or replayed, and no other vote loses 19/1077; fails_when=the misprint is not listed, or is applied to every vote; why_new=E24 read only a doubled Wahlperiode; seam=none
     def test_the_misprinted_number_of_vote_532_is_corrected(self) -> None:
         listed = (Path(__file__).parent / "fixtures" / "roll_call_list.html").read_text(encoding="utf-8").replace("20/123 und 20/456.", "19/1077, 19/1701.")

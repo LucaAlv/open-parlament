@@ -2740,7 +2740,8 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
     "heading" when its ``heading_paragraphs`` are missing or read another way
     (``dip.HEADING_PARAGRAPHS_VERSION``), "budget" when a budget debate lacks the position DIP notes its
     Einzelplan on (``dip.lacks_budget_positions``), "readings" when an item lacks the reading of a Gesetz DIP
-    names for one of its Reden (``dip.lacks_spoken_readings``).
+    names for one of its Reden (``dip.lacks_spoken_readings``), "outcome" when it holds a vote judged
+    by an older rule (``dip.VOTE_OUTCOME_VERSION``), which needs no XML.
     Empty when current."""
     causes = []
     summary = report.get("validation_summary") or {}
@@ -2762,6 +2763,8 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
         causes.append("budget")
     if dip.lacks_spoken_readings(report):
         causes.append("readings")
+    if summary.get("vote_outcome_version") != dip.VOTE_OUTCOME_VERSION and vote_links.report_votes(report):
+        causes.append("outcome")
     return tuple(causes)
 
 
@@ -2796,6 +2799,7 @@ def stale_clauses(stale: list[dict[str, Any]]) -> list[str]:
         ("heading", f"predate the current heading paragraphs ({dip.HEADING_PARAGRAPHS_VERSION})"),
         ("budget", "lack the DIP position of a budget debate (docs/plans/budget-debates.md)"),
         ("readings", "lack the DIP position of a debated reading (docs/plans/spoken-readings.md)"),
+        ("outcome", f"hold votes judged by an older rule for the outcome ({dip.VOTE_OUTCOME_VERSION})"),
     ):
         numbers = sorted(_report_number(entry) for entry in stale if cause in stale_causes(entry["report"]))
         if numbers:
@@ -3057,9 +3061,9 @@ def write_classification_diagnostics(output_dir: Path, entries: list[dict[str, A
 
 #: Failed DIP calls in a row after which the Vorgang fetch stops for this build.
 VORGANG_FETCH_MAX_FAILURES = 5
-#: Seconds before every DIP request of the Vorgang fetch. A lookup is one list_all,
-#: which takes two requests (the second confirms the cursor ended), and the pause
-#: goes before each, so the fetch stays near 1.5 requests a second. At about 4 a
+#: Seconds before every DIP request of the Vorgang fetch. A lookup usually takes one
+#: request, or two for a number up to 400 (its positions, then their Vorgänge), and the
+#: pause goes before each, so the fetch stays near 1.5 requests a second. At about 4 a
 #: second DIP's edge answered 400 with a bot challenge to the whole API for over
 #: an hour (2026-10-04). Even at this rate DIP stops answering for an hour or more
 #: after a few hundred requests (2026-12-23), so a first fill (about 9,300 numbers)
@@ -6852,6 +6856,22 @@ def export_distribution_data(
             raise RuntimeError(
                 f"export: release {tag} needs the MdB-Stammdaten, and this store was built without them. Fix: an online build "
                 "with --enrich mdb-stammdaten, or restore mdb-stammdaten.* to the store's private directory and run --offline --repersist"
+            )
+        # A build without the DIP lists leaves the type and date of every Drucksache
+        # empty that only a protocol names; a later one fills them.
+        listed = dip_cache.listed_wahlperioden(exports_dir.parent / dip_cache.BULK_DIRNAME, complete=True)  # both in OUTPUT_DIR/data
+        stored = {int(period) for (number,) in source.execute("SELECT document_number FROM protocols")
+                  if (period := protocol_wahlperiode(number)).isdigit()}
+        unlisted = sorted((stored & set(pulse_store.untyped_documents(source))) - listed)
+        if tag != "local" and unlisted:
+            output_dir = exports_dir.parent.parent
+            site = f"--output-dir {shlex.quote(str(output_dir))}"
+            store = "" if database_path == output_dir / sqlite_open.STORE_RELATIVE else f" --database-path {shlex.quote(str(database_path))}"
+            prefetches = ", ".join(f"`python3 scripts/prefetch_dip_bulk.py {site} --wahlperiode {period} --drucksachen --overlap-only`" for period in unlisted)
+            raise RuntimeError(
+                f"export: release {tag} needs the DIP lists of WP {', '.join(map(str, unlisted))}, and this store has Drucksachen of them without "
+                f"a type. Fix: run {prefetches} until each is complete (if its counts no longer add up, delete the Wahlperiode's folder in "
+                f"{exports_dir.parent / dip_cache.BULK_DIRNAME} first), then `python3 scripts/build_site.py {site}{store} --offline --repersist`"
             )
     finally:
         source.close()
