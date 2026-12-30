@@ -314,23 +314,6 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertEqual(line_of(out, "... 1 more members", section), "... 1 more members")
         self.assertEqual(line_of(out, "... 1 more votes", section), "... 1 more votes")
 
-    # Value: protects=a missing or unusable datenstand.json, or one naming an absent copy, leaves the recipe rows unavailable instead of raising or guessing a file; fails_when=a manifest error escapes or the old glob fallback returns; why_new=the tagged-export test covers only the manifest that resolves; seam=none
-    def test_distribution_copy_is_none_unless_the_manifest_names_an_existing_file(self) -> None:
-        import json
-
-        exports = self.tmp / "dist" / "data" / "exports"
-        (exports / "g").mkdir(parents=True)
-        directory = self.tmp / "dist"
-        self.assertIsNone(compare._distribution_copy(directory))  # no manifest
-        manifest = exports / "datenstand.json"
-        for text in ("not json", json.dumps({"generation": "g"}), json.dumps({"generation": "g", "files": []}),
-                     json.dumps({"generation": "g", "files": [{"name": "absent.sqlite.gz"}]})):
-            manifest.write_text(text, encoding="utf-8")
-            self.assertIsNone(compare._distribution_copy(directory), text)
-        (exports / "g" / "copy.sqlite.gz").write_bytes(b"x")
-        manifest.write_text(json.dumps({"generation": "g", "files": [{"name": "copy.sqlite.gz"}]}), encoding="utf-8")
-        self.assertEqual(compare._distribution_copy(directory), exports / "g" / "copy.sqlite.gz")
-
     def test_reconciliation_diagnostic_keeps_same_vote_namesakes_split(self) -> None:
         root = make_output(
             self.tmp / "diagnostic",
@@ -955,19 +938,6 @@ class CompareStoreValuesTests(unittest.TestCase):
         with mock.patch.object(compare, "LIST_LIMIT", 1):
             _, out, _ = run(old, new, "--cohort", "all")
         self.assertEqual(line_of(out, "only in old:", section), "only in old: v8 ... 1 more")
-
-    # Value: protects=a manifest whose generation or file name is not a plain name finds no copy, so the read cannot leave the export directory; fails_when=the Path(x).name check is dropped; why_new=the names were joined unchecked; seam=none
-    def test_distribution_copy_refuses_names_that_are_not_plain_file_names(self) -> None:
-        import json
-
-        directory = self.tmp / "dist"
-        exports = directory / "data" / "exports"
-        (exports / "g").mkdir(parents=True)
-        (exports / "outside.gz").write_bytes(b"x")
-        (exports / "g" / "copy.gz").write_bytes(b"x")
-        for generation, name in (("g", "../outside.gz"), ("..", "outside.gz"), ("g/", "copy.gz"), ("g", "/etc/hosts"), ("", "copy.gz"), (".", "g")):
-            (exports / "datenstand.json").write_text(json.dumps({"generation": generation, "files": [{"name": name}]}), encoding="utf-8")
-            self.assertIsNone(compare._distribution_copy(directory), (generation, name))
 
     # Value: protects=a truncated or corrupt .gz Verteilkopie reads unavailable instead of a traceback; fails_when=OSError, EOFError or zlib.error escape _recipe_rows; why_new=only sqlite3.Error was caught; seam=build.RECIPES_BY_ID
     def test_a_corrupt_distribution_copy_reads_unavailable(self) -> None:

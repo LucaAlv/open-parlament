@@ -110,6 +110,7 @@ SCRIPTS = Path(__file__).resolve().parent
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 import build_revision  # noqa: E402  diff-guard-ok: scripts/ is put on sys.path just above
+import data_manifest  # noqa: E402
 from dip_cache import PERSON_FILENAME  # noqa: E402
 import persist_store  # noqa: E402
 import protocol_cut  # noqa: E402
@@ -264,34 +265,16 @@ def audit_links(site_dir: Path) -> dict[str, Any]:
     return {"pages": pages, "links": links, "broken": broken}
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def check_export(output_dir: Path) -> dict[str, Any]:
     """The export the Daten page publishes matches the store: the manifest passes
-    the Daten validator, each listed file has its size and checksum, and the
-    protocol and vote counts are the store's."""
-    import data_manifest
-
-    exports = Path(output_dir) / "data" / "exports"
-    manifest_path = exports / "datenstand.json"
+    the Daten validator, its folder holds exactly the listed files with their size
+    and checksum, and the protocol and vote counts are the store's."""
     try:
-        manifest = data_manifest.validate_manifest(json.loads(manifest_path.read_text(encoding="utf-8")), str(manifest_path))
-    except (OSError, ValueError, RuntimeError) as exc:
+        export = data_manifest.open_export(Path(output_dir) / "data" / "exports")
+    except RuntimeError as exc:
         return {"problems": [str(exc)]}
-    problems: list[str] = []
-    generation = exports / manifest["generation"]
-    for entry in manifest["files"]:
-        path = generation / entry["name"]
-        if not path.is_file():
-            problems.append(f"{entry['name']}: listed in the manifest, missing in {generation.name}")
-        elif path.stat().st_size != entry["bytes"] or _sha256(path) != entry["sha256"]:
-            problems.append(f"{entry['name']}: size or sha256 differs from the manifest")
+    manifest = export.manifest
+    problems = [f"{export.folder.name}: {problem}" for problem in export.file_problems()]
     conn = open_readonly(Path(output_dir) / STORE_RELATIVE)
     try:
         store = {
@@ -874,7 +857,7 @@ def withheld_would_be_check(output_dir: Path, database_path: Path) -> dict[str, 
 
 def _store_identity(database_path: Path) -> dict[str, Any]:
     status = database_path.stat()
-    return {"sha256": _sha256(database_path), "bytes": status.st_size, "mtime_ns": status.st_mtime_ns, "inode": status.st_ino}
+    return {"sha256": data_manifest.hash_file(database_path), "bytes": status.st_size, "mtime_ns": status.st_mtime_ns, "inode": status.st_ino}
 
 
 def _run(command: list[str], log_path: Path) -> dict[str, Any]:

@@ -1099,6 +1099,18 @@ class ExportCheckTest(unittest.TestCase):
         self.assertTrue(any("votes-local.csv.gz" in problem for problem in problems))
         self.assertTrue(any("protocols" in problem for problem in problems))
 
+    # Value: protects=the gate refuses what the release script would refuse: a file the manifest does not list;
+    #   fails_when=check_export looks at listed files only; why_new=the gate passed such an export and the release
+    #   stopped on it after the hours-long gate; seam=check_export(output dir).
+    def test_a_file_the_manifest_does_not_list_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = _export_dir(Path(tmp))
+            (generation,) = (output / "data" / "exports").glob("g-*")
+            (generation / "notes.txt").write_text("x")
+            problems = gate.check_export(output)["problems"]
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("notes.txt", problems[0])
+
 
 class OrderIndependenceTest(unittest.TestCase):
     NAMES = [f"plenarprotokoll-18-{n}.json" for n in range(1, 5)]

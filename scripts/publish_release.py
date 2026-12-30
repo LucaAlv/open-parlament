@@ -108,14 +108,6 @@ def _site():
     return build_site
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def _read_json(path: Path, what: str) -> Any:
     return _read_json_bytes(path, what)[0]
 
@@ -765,7 +757,7 @@ def published_manifest_problem(repo_root: Path, run: Callable[..., Any], reposit
                 f"({failure}); the changelog and the withheld cap count against it, "
                 f"so the --previous-manifest cannot be checked{orphan}"
             )
-        published = _sha256(asset)
+        published = data_manifest.hash_file(asset)
     local = hashlib.sha256(raw).hexdigest()
     if local == published:
         return None
@@ -795,9 +787,8 @@ def verify_export(exports_dir: Path, repo_root: Path) -> tuple[dict[str, Any], s
     """The manifest, the release version, the full commit of an export that may
     be released, and the sha256 of the datenstand.json bytes that were checked."""
     site = _site()
-    manifest_path = exports_dir / "datenstand.json"
-    parsed, raw = _read_json_bytes(manifest_path, "manifest")
-    manifest = data_manifest.validate_manifest(parsed, str(manifest_path), subject=str(manifest_path))
+    export = data_manifest.open_export(exports_dir)
+    manifest = export.manifest
     version = manifest.get("tag")
     if not release_version.is_version(version):
         raise ReleaseError(
@@ -834,19 +825,10 @@ def verify_export(exports_dir: Path, repo_root: Path) -> tuple[dict[str, Any], s
             f"the export's licence string {manifest.get('license')!r} is not the short string of {license_file} at commit {commit}; "
             "rebuild the export without --data-license and without $OPEN_PARLAMENT_DATA_LICENSE"
         )
-    generation = exports_dir / manifest["generation"]
-    listed = {entry["name"]: entry for entry in manifest["files"]}
-    present = {path.name for path in generation.iterdir()} if generation.is_dir() else set()
-    if present != set(listed):
-        problems = [f"extra file {name}" for name in sorted(present - set(listed))] + [f"missing file {name}" for name in sorted(set(listed) - present)]
-        raise ReleaseError(f"{generation} does not match the manifest: {', '.join(problems)}")
-    for name, entry in sorted(listed.items()):
-        path = generation / name
-        if not path.is_file():
-            raise ReleaseError(f"{path} is not a regular file")
-        if path.stat().st_size != entry["bytes"] or _sha256(path) != entry.get("sha256"):
-            raise ReleaseError(f"{path} does not match the manifest (size or sha256)")
-    return manifest, version, full, hashlib.sha256(raw).hexdigest()
+    problems = export.file_problems()
+    if problems:
+        raise ReleaseError(f"{export.folder} does not match the manifest: {', '.join(map(str, problems))}")
+    return manifest, version, full, export.manifest_sha256
 
 
 def _link_or_copy(source: Path, target: Path) -> None:
@@ -875,7 +857,7 @@ def shared_name_problem(manifest: dict[str, Any]) -> str | None:
 def _write_checksums(directory: Path) -> None:
     """One line per file, by the name GitHub serves it under, so that
     ``shasum -a 256 -c SHA256SUMS`` holds where a reader downloaded them."""
-    lines = [f"{_sha256(path)}  {path.name}" for path in sorted(directory.iterdir(), key=lambda path: path.name)]
+    lines = [f"{data_manifest.hash_file(path)}  {path.name}" for path in sorted(directory.iterdir(), key=lambda path: path.name)]
     (directory / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -883,12 +865,9 @@ def staging_problem(staging: Path, manifest: dict[str, Any], manifest_sha256: st
     """Why the staged copy is not the export verify_export checked, or None.
     The export may be replaced between the check and the copy (release item 5)."""
     changed = []
-    if _sha256(staging / "datenstand.json") != manifest_sha256:
+    if data_manifest.hash_file(staging / "datenstand.json") != manifest_sha256:
         changed.append("datenstand.json")
-    for entry in manifest["files"]:
-        path = staging / entry["name"]
-        if not path.is_file() or path.stat().st_size != entry["bytes"] or _sha256(path) != entry["sha256"]:
-            changed.append(entry["name"])
+    changed += [problem.name for problem in data_manifest.file_problems(staging, manifest["files"]) if problem.name != "datenstand.json"]
     if not changed:
         return None
     return f"the export's {', '.join(changed)} changed after it was verified; let a running export finish, then export it again"
@@ -897,7 +876,7 @@ def staging_problem(staging: Path, manifest: dict[str, Any], manifest_sha256: st
 def _file_digests(directory: Path) -> dict[str, str]:
     """Every entry below ``directory``, folders too: gh is handed all of them."""
     return {
-        path.relative_to(directory).as_posix(): (_sha256(path) if path.is_file() and not path.is_symlink() else "not a regular file")
+        path.relative_to(directory).as_posix(): (data_manifest.hash_file(path) if path.is_file() and not path.is_symlink() else "not a regular file")
         for path in directory.rglob("*")
     }
 

@@ -503,33 +503,16 @@ def _zusammenfuehrung(store: Store) -> dict[str, int] | None:
         conn.row_factory = None
 
 
-def _distribution_copy(directory: Path) -> Path | None:
-    """The store's Verteilkopie as its export's ``datenstand.json`` names it:
-    the first file of the manifest's generation (the export reads it the same
-    way). Its name ends in the export's tag, ``local`` or a ``--data-tag``
-    version, so it is never guessed. None without a readable manifest or file."""
-    exports = directory / "data" / "exports"
-    try:
-        manifest = json.loads((exports / "datenstand.json").read_text(encoding="utf-8"))
-        generation, name = str(manifest["generation"]), str(manifest["files"][0]["name"])
-    except (OSError, ValueError, KeyError, IndexError, TypeError):
-        return None
-    # The manifest is the build's own output, but a name that is not a plain file
-    # name ("../x", "a/b", "") must not lead the read out of the export directory.
-    if any(not part or Path(part).name != part or part in (".", "..") for part in (generation, name)):
-        return None
-    path = exports / generation / name
-    return path if path.is_file() else None
-
-
 def _recipe_rows(store: Store, recipe_id: str) -> int | None:
     """Row count of a Daten recipe (without its LIMIT) run on the store's own
     Verteilkopie, the copy that carries the derived ``mp_canonical`` table. The
     SQL is the recipe as this tree defines it."""
-    copy = _distribution_copy(store.directory)
+    import data_manifest
+    import data_recipes
+
+    copy = data_manifest.distribution_copy(store.directory / "data" / "exports")
     if copy is None:
         return None
-    import data_recipes
 
     recipe = data_recipes.RECIPES_BY_ID.get(recipe_id)
     if recipe is None:

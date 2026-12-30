@@ -1533,7 +1533,7 @@ Left by the v0.46.30.0 /ship review (red team, native adversarial reader; Codex 
 1. A dictionary that lacks a column of the store is found only after the store copy, because the check needs the finished tables. Checking it against the source schema first would save the copy (many minutes on the full store).
 2. An export `RuntimeError` (dictionary drift, recipe failure, copy failure) stops `main()` with exit 1 after the store was persisted, so no site renders. Decide whether `main()` turns it into `data_export_error`.
 3. The check for a repeated recipe column name runs in `_write_recipe_csv`, after `dict(row)` has collapsed the rows; it belongs at the cursor in `_run_export`.
-4. `_manifest_reusable` takes an `export_format` that `validate_manifest` overrides with the global.
+4. ~~`_manifest_reusable` takes an `export_format` that `validate_manifest` overrides with the global.~~ (done 2026-12-30: the parameter is gone; the inputs hash holds the format)
 5. `_demote_headings` does not know setext headings. No embedded document has one.
 
 Kept as they are (2026-12-28): `render_daten_recipes` defaults `data_base_url`, because every caller that needs it passes it; `_recipes_hash` raises a `KeyError` for a recipe without its keys, because the only recipes are `RECIPES`; `_PLACEHOLDER_RE` and the minimum length of 8 refuse a few legitimate short texts, which is cheaper than publishing a placeholder. The question of formula-leading CSV cells is under "CSV formula injection".
@@ -3949,24 +3949,6 @@ Tests fake HTTP six ways: the global `urllib.request.urlopen` (`test_abgeordnete
 **Priority:** P3
 **Depends on:** None
 
-### One reader for a Daten export on disk
-
-**What:** The export module owns its layout in both directions. It opens an exports directory through `datenstand.json`, exposes the generation, its listed files and the SQLite copy, and runs one verification that returns typed problems (missing, extra, size, hash), with a cheap mode for reuse. The release checks (tag, commit, licence) stay in `publish_release.py`. Today three places check a generation against `datenstand.json`, each differently, and a fourth reads the export by its own route:
-- `_manifest_reusable` (`build_site.py` 4014) checks sizes and hashes only the small files.
-- `validate_store_gate.check_export` (224) hashes every listed file and ignores extra files.
-- `publish_release.verify_export` (205) hashes every file and refuses extra or missing ones.
-- `compare_store_values._distribution_copy` reads the SQLite copy's name from `datenstand.json` (generation and first file), as the export does.
-- `publish_release.staging_problem` is one more check of the same files.
-- The SHA-256 helper is copied at `validate_store_gate.py` 216, `publish_release.py` 68 and `build_site.py` 3904.
-
-**Why:** The store gate passes an export with an extra file that the release then refuses. Each consumer knows the layout, and each verifier's tests build a real export and tamper with it on their own (`test_validate_store_gate.py` 525, `test_publish_release.py` 247–265, `test_daten_export.py` 1635ff).
-
-**Context:** Found by the architecture review of 2026-11-15. This is the reading half of the `export(store, out_dir) -> manifest` module that "Split the dataset from the site" proposes, so build both together. Local-substitutable (a temp directory). The tamper cases are then tested once, and the gate and publish tests keep only their own checks.
-
-**Effort:** M
-**Priority:** P2
-**Depends on:** None; best with the export move in "Split the dataset from the site"
-
 ### The reviewed list applied and checked by its own module
 
 **What:** `reviewed_units.py` decides what `reviewed_units.json` says for a Sitzung's units at both grains (a whole `<rede>` before the split, a withheld unit after it) and raises on a stale entry. It also owns the check that a parse is current under the list, which build and persist call. Today the module only loads, validates and digests the list, and tests inject entries two ways (the global `use()` at 104 and a `reviewed=` parameter):
@@ -4086,6 +4068,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- "One reader for a Daten export on disk": 2026-12-30, branch `claude/export-reader`. `data_manifest.open_export`, `file_problems` and `distribution_copy` replace the four readers and three hash helpers, so the store gate also refuses an export with a file its manifest does not list. The reuse check still accepts such a file, because it changes nothing the manifest says.
 - "Gesetze without a Tagesordnungspunkt: what is left open", items 1, 7, 9 and 11 as numbered in v0.50.2.0: v0.50.3.0, 2026-12-30, branch `claude/law-readings-on-items`. A reading still on no item goes to the only one that prints its own paper (`scripts/paper_links.py`); item–position links 13,505 → 18,770, Gesetze without an item 666 → 73, Anträge 1,352 → 154. Votes 299, 300 and 767 name their own Vorgang first, tied decisions of DIP that agree give an outcome, and the section "Beratungen im Plenum" has no introduction when it is empty. What is left stands in that entry.
 - "Gesetze without a Tagesordnungspunkt: what is left open", item 1 for every reading DIP links to a stored Rede, with the later parts of interrupted debates and one entry per interrupted debate on the page of a Gesetz: v0.50.1.0, 2026-12-28, branch `claude/project-research-data-assessment-e44341`. 448 readings got their item; item–position links 13,050 → 13,505, Gesetze without an item 895 → 666 (`docs/plans/spoken-readings.md`). The same version adds `docs/research/research-data-assessment-2026-12.md`. What is left stands in items 1 and 4 to 7 of that entry and in "Debated motions without a Tagesordnungspunkt".
 - "Gesetzesvorhaben: decisions and committees into the store", with the state, the initiators, the Verkündung and the Drucksachen of a Vorgang (point 1 of its open points): v0.50.2.0, 2026-12-30 (`docs/plans/dip-decisions-in-store.md`). What is left stands under "What became of a motion or bill: what the store still lacks".
