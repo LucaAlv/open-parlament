@@ -48,7 +48,7 @@ CACHE = cache_of({"unamid": vorgang("Verkehr", typ="Antrag"), "unmiss": vorgang(
 
 
 class DebatedItemsReadersTests(unittest.TestCase):
-    # Value: protects=the store gives an item the Drucksachen and Politikfelder of its own debate; fails_when=persist_agenda_documents or persist_politikfelder reads the report's unfiltered list again; why_new=39 rows of agenda_item_documents and the tags of eleven items came from the debate beside them; seam=persist_report to SQL
+    # Value: protects=the store gives an item the Drucksachen and Politikfelder of its own debate; fails_when=persist_agenda_documents or persist_politikfelder reads the report's unfiltered list again; why_new=41 rows of agenda_item_documents and the tags of eleven items came from the debate beside them; seam=persist_report to SQL
     def test_the_store_holds_no_paper_and_no_politikfeld_of_the_neighbour(self) -> None:
         report = sitting()
         before = copy.deepcopy(report)

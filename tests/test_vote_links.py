@@ -211,7 +211,7 @@ class DebatedItemsTests(unittest.TestCase):
         undebated["api"]["linked_drucksachen"] = []
         return [before, undebated, debate]
 
-    # Value: protects=every reader of an item's DIP records (Politikfelder, Drucksachen, the Dossier's Thema) sees those of its own debate, and a position that moved takes its papers along; fails_when=the positions are filtered and linked_drucksachen or the raw records keep the neighbour's; why_new=63 links and 39 stored rows of the neighbour's debate; seam=vote_links.debated_items
+    # Value: protects=every reader of an item's DIP records (Politikfelder, Drucksachen, the Dossier's Thema) sees those of its own debate, and a position that moved takes its papers along; fails_when=the positions are filtered and linked_drucksachen or the raw records keep the neighbour's; why_new=63 links and 41 stored rows of the neighbour's debate; seam=vote_links.debated_items
     def test_each_item_holds_the_positions_and_papers_of_its_own_debate(self) -> None:
         items = self.items()
         untouched = copy.deepcopy(items)
@@ -223,6 +223,22 @@ class DebatedItemsTests(unittest.TestCase):
         self.assertEqual(items, untouched)  # the report is the evidence the vote links read
         self.assertIs(found[0], items[0])
         self.assertEqual(vote_links.debated_items(found), found)
+
+    # Value: protects=a position that moves does not bring the papers of a motion decided in the debate it leaves; fails_when=every Vorgang beraten with it gives its papers; why_new=five Entschließungsanträge decided after the third reading of the Haushalt 2022 (20/42, 4221 C) stood under the second; seam=vote_links.debated_items
+    def test_a_position_that_moved_leaves_the_papers_of_a_motion_that_stayed(self) -> None:
+        second = placed(1, "Tagesordnungspunkt I", None, heading="hier: Haushaltsgesetz 2022", printed=["20/1627"])
+        third = placed(2, "Tagesordnungspunkt V", "4197A-4220D", heading="Dritte Beratung des Entwurfs eines Gesetzes … (Haushaltsgesetz 2022)", printed=["20/1000"],
+                       dip=[("612469", "4196A-4222A", "2. Beratung (Gesetzentwurf)", "", "20/1627", "Annahme in Ausschussfassung", "4196C"),
+                            ("614686", "4196A-4222A", "Beratung", "", "20/2064", "Ablehnung der Vorlage", "4221D")])
+        law, motion = third["api"]["positions"]
+        law.update(vorgang_id="285457", mitberaten=[{"id": "288206", "vorgangstyp": "Entschließungsantrag BT"}, {"id": "300", "vorgangstyp": "Antrag"}])
+        motion.update(vorgang_id="288206", mitberaten=[{"id": "285457"}])
+        third["api"]["linked_drucksachen"] = [{"vorgang_id": of, "dokumentnummer": number}
+                                              for of, number in (("285457", "20/1627"), ("288206", "20/2064"), ("300", "20/2060"))]
+        found = vote_links.debated_items([second, third])
+        self.assertEqual([[p["id"] for p in item["api"]["positions"]] for item in found], [["612469"], ["614686"]])
+        self.assertEqual([d["dokumentnummer"] for d in found[0]["api"]["linked_drucksachen"]], ["20/1627", "20/2060"])
+        self.assertIn("20/2064", [d["dokumentnummer"] for d in found[1]["api"]["linked_drucksachen"]])
 
     def test_items_without_dip_records_come_back_as_they_are(self) -> None:
         items = [{"index": 1, "heading": "Fragestunde"}, {"index": 2, "api": None}, {"index": 3, "api": {"positions": []}}]
