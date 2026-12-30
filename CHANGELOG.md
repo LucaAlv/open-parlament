@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.6.0] - 2026-12-28
+
+Older versions of the Bundestag's member file (MdB-Stammdaten) are now kept. The file says who sat in the Bundestag when, and in which committees, but it gives the committee seats for the current Wahlperiode only. The Bundestag offers only the newest version for download. Until now a refresh that found a newer version wrote it over the one before, which nobody could download again. No figure moves, and no page or download uses the older versions yet.
+
+### Added
+
+- **Every version of the member file that a refresh downloads or finds on disk is kept.** The copies lie in `stammdaten-versions/` in the private directory beside the site and are never published. Each is named by the date of the file and a hash of its content. A version that the build's checks refuse is kept too.
+
+### Changed
+
+- **A refresh of the member file stops before the download when it cannot keep a copy of the version on disk.** It prints a warning and leaves that version in place, because it may be the only copy.
+
+A version that appears and is replaced between two refreshes is still lost.
+
 ## [0.50.5.0] - 2026-12-28
 
 Several descriptions in the download and on the site did not match what the build does, and they do now. The Quellen page said that the numbers of Drucksachen come only from links in the Protokoll. Most come from its printed heading lines. The codebook in `DATA.md` no longer gives "Bremen" as an example of a wrong group name, because the table `parties` holds only real names. No figure moves.
