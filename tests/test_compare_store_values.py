@@ -539,7 +539,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         _, out, _ = run(old, new)
         section = "Redeanteil"
         self.assertEqual(line_of(out, "Regierung (Reden)", section), "Regierung (Reden) 1 -> 0 -1")
-        self.assertEqual(line_of(out, "Sprechrolle bundesregierung (Reden)", section), "Sprechrolle bundesregierung (Reden) 0 -> 1 +1")
+        self.assertEqual(line_of(out, "Bundesregierung (Reden)", section), "Bundesregierung (Reden) 0 -> 1 +1")
 
     # Value: protects=the comparison lists each withheld Rede a new store adds, releases or re-words, and says "unavailable" for a store before schema 12;  # pregate-literal: SCHEMA_VERSION=12 the schema that added withheld_units, on purpose
     #   fails_when=measure() drops withheld_units or the per-reason and per-Rede sections stop printing old -> new; why_new=withheld tables are new in schema 12

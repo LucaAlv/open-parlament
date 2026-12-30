@@ -129,7 +129,6 @@ def _row_payload(row: dict[str, Any]) -> dict[str, Any]:
         "speech_count": int(row["speech_count"]),
         "share_percent": _share(row["share"]),
         "speeches_by_group": speeches_by_group(row["party_counts"]),
-        "attributed_speech_count": int(row["party_total"]),
         "trace": trace,
         "has_votes": bool(row["has_votes"]),
     }

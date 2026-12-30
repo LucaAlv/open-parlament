@@ -60,13 +60,14 @@ from xml.sax.saxutils import escape
 
 import acquisition
 import derive
+import reden
 import speech_kinds
 import sqlite_open
 import validate_dip_protocol
 from publication_state import AcquisitionState, Gap, GapReason
 from stable_ids import SYNTHETIC_REDE_ID_SEPARATOR, document_sort_key, parse_wahlperiode, protocol_key, stable_key
 from persist_store import require_current_schema, require_current_speech_rules
-from render_html import agenda_topic, format_int, speaker_party
+from render_html import agenda_topic, format_int
 from weekly import iso_week_key
 
 
@@ -372,7 +373,7 @@ REGISTRY: tuple[dict[str, Any], ...] = (
             "FROM item_parts ip\n"
             "JOIN agenda_items ai ON ai.id = ip.part_id\n"
             "JOIN agenda_items item ON item.id = ip.item_id\n"
-            "JOIN speeches s ON s.agenda_item_id = ai.id\n"
+            f"JOIN {reden.REDEN_SQL} ON s.agenda_item_id = ai.id\n"
             "JOIN protocols p ON p.id = ai.protocol_id\n"
             "LEFT JOIN lead_position lp ON lp.item_id = ip.item_id\n"
             "GROUP BY ip.item_id\n"
@@ -406,7 +407,7 @@ REGISTRY: tuple[dict[str, Any], ...] = (
             f"       {derive.ZUSAMMENSCHLUSS_SQL} AS fraktion, s.sprechrolle AS sprechrolle,\n"
             "       ai.heading, lp.title AS proceeding_title,\n"
             "       p.id AS protocol_id, p.document_number, p.pdf_url\n"
-            "FROM speeches s\n"
+            f"FROM {reden.REDEN_SQL}\n"
             "JOIN mps m ON m.id = s.mp_id\n"
             "LEFT JOIN parties pa ON pa.id = m.party_id\n"
             "JOIN protocols p ON p.id = s.protocol_id\n"
@@ -515,7 +516,7 @@ REGISTRY: tuple[dict[str, Any], ...] = (
             f"         {_MALFORMED_NUMBER} AS malformed_number,\n"
             "         ai.item_index AS item_index, s.sequence AS sequence,\n"
             "         'p#' || mc.canonical_id AS person_key\n"
-            "  FROM speeches s\n"
+            f"  FROM {reden.REDEN_SQL}\n"
             "  JOIN mps m ON m.id = s.mp_id\n"
             "  JOIN mp_canonical mc ON mc.mp_id = m.id\n"
             "  JOIN protocols p ON p.id = s.protocol_id\n"
@@ -586,7 +587,7 @@ REGISTRY: tuple[dict[str, Any], ...] = (
             f"       {derive.ZUSAMMENSCHLUSS_SQL} AS fraktion, s.sprechrolle AS sprechrolle,\n"
             "       p.id AS protocol_id, p.document_number, p.pdf_url\n"
             "FROM first_speech fs\n"
-            "JOIN speeches s ON s.id = fs.speech_id\n"
+            f"JOIN {reden.REDEN_SQL} ON s.id = fs.speech_id\n"
             "JOIN mps m ON m.id = s.mp_id\n"
             "LEFT JOIN parties pa ON pa.id = m.party_id\n"
             "JOIN protocols p ON p.id = s.protocol_id"
@@ -641,7 +642,7 @@ MONTHLY_REGISTRY: tuple[dict[str, Any], ...] = (
             "       NULL AS denominator, m.display_name,\n"
             f"       {derive.ZUSAMMENSCHLUSS_SQL} AS fraktion, s.sprechrolle AS sprechrolle,\n"
             "       p.id AS protocol_id, p.document_number, p.pdf_url\n"
-            "FROM speeches s\n"
+            f"FROM {reden.REDEN_SQL}\n"
             "JOIN mps m ON m.id = s.mp_id\n"
             "JOIN mp_canonical mc ON mc.mp_id = m.id\n"
             "LEFT JOIN parties pa ON pa.id = m.party_id\n"
@@ -691,7 +692,7 @@ MONTHLY_REGISTRY: tuple[dict[str, Any], ...] = (
             "FROM single_vorgang sv\n"
             "JOIN item_parts ip ON ip.item_id = sv.item_id\n"
             "JOIN agenda_items ai ON ai.id = ip.part_id\n"
-            "JOIN speeches s ON s.agenda_item_id = ai.id\n"
+            f"JOIN {reden.REDEN_SQL} ON s.agenda_item_id = ai.id\n"
             "JOIN protocols p ON p.id = ai.protocol_id\n"
             "WHERE sv.title IS NOT NULL\n"
             "GROUP BY sv.proceeding_id, p.id"
@@ -1741,7 +1742,7 @@ def _citation(metric: Mapping[str, Any], observation: Observation) -> dict[str, 
             {
                 "rede_id": row.get("rede_id"),
                 "display_name": row.get("display_name"),
-                "fraktion": speaker_party({"fraktion": row.get("fraktion"), "sprechrolle": row.get("sprechrolle")}),
+                "fraktion": reden.group({"fraktion": row.get("fraktion"), "sprechrolle": row.get("sprechrolle")}),
                 "topic": agenda_topic(row.get("proceeding_title"), row.get("heading")),
             }
         )

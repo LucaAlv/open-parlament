@@ -41,12 +41,6 @@
       },
       {
         "file": "scripts/build_site.py",
-        "function": "collect_abgeordnete",
-        "expression": "row['char_count'] or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
         "function": "collect_bill_pages",
         "expression": "item.get('xml_speech_count') or 0",
         "count": 1
@@ -241,12 +235,6 @@
         "file": "scripts/prefetch_dip_bulk.py",
         "function": "prefetch_drucksachen",
         "expression": "s.get('numFound') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/render_html.py",
-        "function": "item_stats",
-        "expression": "s.get('char_count') or 0",
         "count": 1
       },
       {

@@ -2133,28 +2133,6 @@ class SittingWeekComparisonTests(unittest.TestCase):
         self.assertIsNone(comparison["basis"])
         self.assertTrue(all(m["delta_percent"] is None for m in comparison["metrics"]))
 
-    def test_no_shared_weekday_keeps_complete_current_text_without_incomplete_previous_text(self) -> None:
-        current_entry = self._entry("2026-06-10", "21/82", [self._item(1, [("SPD", 200)])])
-        truncated = self._entry("2026-05-21", "21/80", [self._item(1, [("SPD", 100)])])
-        item = truncated["report"]["agenda_items"][0]
-        item["xml_speakers_first"] = item.pop("xml_speakers")
-        previous_entry = self._entry("2026-05-22", "21/81", [self._item(1, [("SPD", 100)])])
-        current = pulse_html.week_stats((2026, 24), [current_entry])
-        previous = pulse_html.week_stats((2026, 21), [truncated, previous_entry])
-
-        comparison = pulse_html.week_comparison(current, previous)
-        self.assertIsNone(comparison["basis"])
-        chars = next(m for m in comparison["metrics"] if m["key"] == "total_chars")
-        self.assertEqual(chars["current"], 200.0)
-        self.assertIsNone(chars["previous"])
-        self.assertIsNone(chars["delta_percent"])
-
-        band = re.search(r'<section class="week-compare".*?</section>', self._render([current_entry, truncated, previous_entry]), re.S).group()
-        text_metric = re.search(r'<div class="week-metric">\s*<span>Redetext \(Zeichen\)</span>(.*?)</div>', band, re.S).group(1)
-        self.assertIn("<strong>200</strong>", text_metric)
-        self.assertIn('<span class="week-delta flat">n/a</span>', text_metric)
-        self.assertNotIn("KW 21/2026:", text_metric)
-
     def test_zero_prior_metric_keeps_its_unavailable_delta(self) -> None:
         entries = [
             self._entry("2026-06-10", "21/82", [self._item(1, [("SPD", 100)])]),
@@ -2231,42 +2209,6 @@ class SittingWeekComparisonTests(unittest.TestCase):
         # Without deltas there is nothing to net: only this week's rows.
         current_only = pulse_html.render_share_shift(current, previous, show_deltas=False)
         self.assertEqual(re.findall(r'<span class="week-label">(.*?)</span>', current_only), ["SPD"])
-
-    def test_unmatched_truncated_sitting_does_not_hide_matched_text_metric(self) -> None:
-        truncated = self._entry("2026-05-21", "21/80", [self._item(1, [("SPD", 100)])])
-        item = truncated["report"]["agenda_items"][0]
-        item["xml_speakers_first"] = item.pop("xml_speakers")
-        current = pulse_html.week_stats(
-            (2026, 24), [self._entry("2026-06-10", "21/82", [self._item(1, [("SPD", 200)])])]
-        )
-        previous = pulse_html.week_stats(
-            (2026, 21), [
-                self._entry("2026-05-20", "21/79", [self._item(1, [("SPD", 100)])]),
-                truncated,
-            ]
-        )
-        self.assertFalse(previous["chars_complete"])
-        comparison = pulse_html.week_comparison(current, previous)
-        chars = next(m for m in comparison["metrics"] if m["key"] == "total_chars")
-        self.assertEqual((chars["current"], chars["previous"]), (200.0, 100.0))
-
-    def test_truncated_dossier_drops_the_text_metric(self) -> None:
-        # item_stats() falls back to xml_speakers_first, which carries no text, so
-        # a character total from such a sitting would be short. Better no metric
-        # than a wrong one.
-        truncated = self._entry("2026-06-10", "21/82", [self._item(1, [("SPD", 100)])])
-        item = truncated["report"]["agenda_items"][0]
-        item["xml_speakers_first"] = item.pop("xml_speakers")
-
-        stats = pulse_html.week_stats((2026, 24), [truncated])
-        self.assertFalse(stats["chars_complete"])
-        self.assertEqual(stats["speech_count"], 1)
-
-        whole = pulse_html.week_stats(
-            (2026, 21), [self._entry("2026-05-20", "21/79", [self._item(1, [("SPD", 100)])])]
-        )
-        comparison = pulse_html.week_comparison(stats, whole)
-        self.assertNotIn("total_chars", [m["key"] for m in comparison["metrics"]])
 
     def test_week_span_measures_whole_weeks(self) -> None:
         self.assertEqual(weekly.week_span((2026, 21), (2026, 24)), 3)
@@ -2573,27 +2515,6 @@ class WeekRadarDataTests(unittest.TestCase):
         self.assertEqual([r["vorgang_id"] for r in direct], ["B"])
         self.assertEqual(direct, via_index)
 
-    def test_week_stats_coverage_flags(self) -> None:
-        complete = self._entry("2026-06-10", "21/82", [self._item(1, [("SPD", 100), ("CDU/CSU", 100)])])
-        self.assertTrue(pulse_html.week_stats((2026, 24), [complete])["speakers_complete"])
-        self.assertTrue(pulse_html.week_stats((2026, 24), [complete])["chars_complete"])
-
-        truncated_item = self._item(1, [("SPD", 100)] * 5)
-        truncated_item["xml_speech_count"] = 40
-        truncated_item["xml_speakers_first"] = truncated_item.pop("xml_speakers")
-        truncated = self._entry("2026-06-11", "21/83", [truncated_item])
-        stats = pulse_html.week_stats((2026, 24), [truncated])
-        self.assertEqual(stats["speech_count"], 40)  # pregate-literal: EXPORT_FORMAT=40 a number of Reden, not the export format
-        self.assertFalse(stats["speakers_complete"])
-        self.assertFalse(stats["chars_complete"])
-
-        bare_item = {"index": 1, "top_id": "TOP 1", "heading": "x", "xml_speech_count": 12, "api": {"positions": []}}
-        stats = pulse_html.week_stats((2026, 24), [self._entry("2026-06-12", "21/84", [bare_item])])
-        self.assertEqual(stats["speech_count"], 12)
-        self.assertFalse(stats["speakers_complete"])
-        self.assertFalse(stats["chars_complete"])  # speeches without any speaker array are incomplete text
-
-
 class WeekTopicRowsTests(unittest.TestCase):
     """week_topic_rows / topic_row on a three-sitting week (build order §6)."""
 
@@ -2652,7 +2573,7 @@ class WeekTopicRowsTests(unittest.TestCase):
         ])
         radar, stats = self._radar([entry], rank_limit=2, hard_cap=2)
         first, second = radar["rows"]
-        self.assertEqual((first["speech_count"], first["party_counts"], first["speakers_complete"]), (5, {"SPD": 2, "AfD": 3}, True))
+        self.assertEqual((first["speech_count"], first["party_counts"]), (5, {"SPD": 2, "AfD": 3}))
         self.assertEqual((first["identity"]["lead_title"], first["identity"]["vorgang_ids"], first["heading"]), ("Rentengesetz", ["R1", "R2"], "Rente"))
         self.assertEqual((first["index"], first["has_votes"]), (3, True))  # the debate starts at the first part with a Rede
         self.assertAlmostEqual(first["share"], 5 / stats["speech_count"] * 100)
@@ -2780,22 +2701,17 @@ class WeekTopicRowsTests(unittest.TestCase):
         for row in radar["rows"]:
             self.assertEqual(row["trace"]["first"]["label"], "KW 21/2026")
 
-    def test_row_carries_coverage_summary_and_vote_flags(self) -> None:
+    def test_row_carries_summary_and_vote_flags(self) -> None:
         item = self._item(1, [("SPD", 100)] * 5, [self._pos("A", "Antrag A")])
-        item["xml_speech_count"] = 40  # pregate-literal: EXPORT_FORMAT=40 a number of Reden, not the export format
-        item["xml_speakers_first"] = item.pop("xml_speakers")
         item["llm_summary"] = {"text": "Text", "source_chunks": [{"id": "C1"}]}
         item["votes"] = [{"id": "v1"}]
         no_chunks = self._item(2, [("SPD", 100)] * 2, [self._pos("B", "Antrag B")])
         no_chunks["llm_summary"] = {"text": "Text ohne Belege"}
         radar, _ = self._radar([self._entry("2026-06-10", "21/82", [item, no_chunks])])
         row, other = radar["rows"]
-        self.assertFalse(row["speakers_complete"])
-        self.assertEqual(row["party_total"], 5)
-        self.assertEqual(row["speech_count"], 40)  # pregate-literal: EXPORT_FORMAT=40 a number of Reden, not the export format
+        self.assertEqual(row["speech_count"], 5)
         self.assertEqual(row["summary"]["text"], "Text")
         self.assertTrue(row["has_votes"])
-        self.assertTrue(other["speakers_complete"])
         self.assertIsNone(other["summary"])
         self.assertFalse(other["has_votes"])
 
@@ -5067,7 +4983,7 @@ class WeekRadarPageTests(unittest.TestCase):
         thu["report"]["agenda_items"][0]["xml_speakers"][0]["rede_id"] = "R1"
         fri = self._entry("2026-06-12", "21/84", [
             self._item(1, [("AfD", 100)] * 3, [self._pos("F1", "Freitag drei")]),
-            dict(self._item(2, [("Die Linke", 100)]), xml_speech_count=2),
+            self._item(2, [("Die Linke", 100)] * 2),
         ])
         older = self._entry("2026-05-21", "21/80", [
             self._item(1, [("SPD", 100)] * 2, [self._pos("A2", "Zukunftsinvestitionen statt Kürzungen", "Antrag", "1. Beratung")]),
@@ -5297,25 +5213,12 @@ class WeekRadarPageTests(unittest.TestCase):
         )
         self.assertEqual(sum("radar-trace" in row for row in rows), 1)
 
-    def test_who_stack_legend_short_names_and_truncation_suffix(self) -> None:
+    def test_who_stack_legend_short_names(self) -> None:
         rows = self._rows(self._section(self._render(), "radar"))
         self.assertIn('<p class="radar-legend">CDU/CSU 3 · Grüne 2 · AfD 2</p>', rows[0])
         stack = re.search(r'<div aria-hidden="true"><div class="who-stack">(.*?)</div></div>', rows[0]).group(1)
         self.assertEqual(re.findall(r'width:([\d.]+)%', stack), ["42.86", "28.57", "28.57"])
         self.assertIn('title="BÜNDNIS 90/DIE GRÜNEN: 2"', stack)
-        # Five speeches, two recorded speakers: the stack spans the two recorded
-        # ones and the legend says so (item_stats' xml_speakers_first fallback).
-        entries = [self._entry("2026-06-12", "21/84", [dict(self._item(1, [("Die Linke", 100), ("SPD", 100)]), xml_speech_count=5)])]
-        truncated = self._rows(self._section(self._render(entries), "radar"))[0]
-        self.assertIn("<strong>5 Reden</strong>", truncated)
-        self.assertIn('<p class="radar-legend">Linke 1 · SPD 1 · Fraktionen nur für die ersten 2 Reden bekannt</p>', truncated)
-        self.assertEqual(re.findall(r'width:([\d.]+)%', truncated.split("who-stack")[1]), ["50.00", "50.00"])
-
-    def test_who_stack_without_any_recorded_fraktion(self) -> None:
-        entries = [self._entry("2026-06-12", "21/84", [dict(self._item(1, []), xml_speech_count=4)])]
-        row = self._rows(self._section(self._render(entries), "radar"))[0]
-        self.assertIn('<div class="who-stack empty"></div>', row)
-        self.assertIn('<p class="radar-legend">Fraktionen nicht erfasst</p>', row)
 
     def test_summary_block_is_unconditional_and_receipts_point_at_the_dossier(self) -> None:
         with_summaries = self._rows(self._section(self._render(), "radar"))[0]
@@ -5443,12 +5346,12 @@ class WeekRadarPageTests(unittest.TestCase):
         self.assertIn('id="abstimmungen"', self._section(self._render(), "week-compare"))
 
     def test_no_comparison_state_renders_the_current_week_without_deltas(self) -> None:
-        entries = [self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100), ("AfD", 100)]), dict(self._item(2, []), xml_speech_count=3)])]
+        entries = [self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100), ("AfD", 100)]), self._item(2, [("SPD", 100), ("AfD", 100), ("CDU/CSU", 100)])])]
         band = self._section(self._render(entries), "week-compare")
         self.assertIn('<h2 id="wochenvergleich-h2">Noch keine Vergleichswoche</h2>', band)
         self.assertIn("<h3>Wochenpuls</h3>", band)
         self.assertIn("<h3>Redeanteil der Fraktionen und Gruppen</h3>", band)
-        self.assertEqual(re.findall(r"<span>(Reden|Tagesordnungspunkte|Redetext \(Zeichen\))</span>", band), ["Reden", "Tagesordnungspunkte"])
+        self.assertEqual(re.findall(r"<span>(Reden|Tagesordnungspunkte|Redetext \(Zeichen\))</span>", band), ["Reden", "Tagesordnungspunkte", "Redetext (Zeichen)"])
         metrics = re.search(r'<div class="week-metrics">(.*?)</div>\s*<p class="week-note">', band, re.S).group(1)
         self.assertNotIn('class="week-delta', band)
         self.assertNotIn('class="week-metric-foot"', band)
@@ -5457,9 +5360,9 @@ class WeekRadarPageTests(unittest.TestCase):
         self.assertNotIn("<em>", metrics)
         self.assertNotIn("week-spark", band)
         self.assertNotIn("Debattenprofil", band)
-        self.assertIn("Anteil an allen Reden der Woche. Zuordnung f&uuml;r 2 von 5 Reden erfasst.", band)
+        self.assertIn("Anteil an allen Reden der Woche.", band)
         self.assertIn('<li class="week-row">', band)
-        self.assertEqual(band.count("<strong>50,0%</strong>"), 2)
+        self.assertEqual((band.count("<strong>40,0%</strong>"), band.count("<strong>20,0%</strong>")), (2, 1))
 
     def test_weekday_comparison_shows_deltas_and_subset_note(self) -> None:
         entries = self._week()

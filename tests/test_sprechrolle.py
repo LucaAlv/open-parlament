@@ -17,6 +17,7 @@ import build_site as build
 import derive
 import facts
 import persist_store as pulse_store
+import reden
 import render_html as html
 import speech_kinds
 import protocol_cut
@@ -293,8 +294,8 @@ class PersistTests(unittest.TestCase):
         rows = {row["display_name"]: (row["fraktion"], row["sprechrolle"]) for row in conn.execute(sql)}
         self.assertEqual(rows["Friedrich Merz"], (None, "bundesregierung"))
         self.assertEqual(rows["Ada Lovelace"], ("SPD", None))
-        self.assertEqual(html.speaker_party({"fraktion": None, "sprechrolle": "bundesregierung"}), "Bundesregierung")
-        self.assertEqual(html.speaker_party({"fraktion": "SPD", "sprechrolle": None}), "SPD")
+        self.assertEqual(reden.group({"fraktion": None, "sprechrolle": "bundesregierung"}), "Bundesregierung")
+        self.assertEqual(reden.group({"fraktion": "SPD", "sprechrolle": None}), "SPD")
 
 
 class UnmappedRoleTests(unittest.TestCase):
@@ -365,13 +366,13 @@ class UnmappedRoleTests(unittest.TestCase):
 
 class RenderTests(unittest.TestCase):
     def test_a_stale_cached_speaker_shows_its_side_not_regierung(self) -> None:
-        self.assertEqual(html.speaker_party(MERZ), "Bundesregierung")
-        self.assertEqual(html.speaker_party(SOEDER), "Bundesrat")
-        self.assertEqual(html.speaker_party(EVA), "weitere Sprechrolle")
-        self.assertEqual(html.speaker_party(STAATSSEKRETAER_MDB), "Bundesregierung")
-        self.assertEqual(html.speaker_party(ADA), "SPD")
+        self.assertEqual(reden.group(MERZ), "Bundesregierung")
+        self.assertEqual(reden.group(SOEDER), "Bundesrat")
+        self.assertEqual(reden.group(EVA), "weitere Sprechrolle")
+        self.assertEqual(reden.group(STAATSSEKRETAER_MDB), "Bundesregierung")
+        self.assertEqual(reden.group(ADA), "SPD")
         # A page must render: an unmapped role claims nothing.
-        self.assertEqual(html.speaker_party({"role": "Präsident des Bundesrates"}), "Unbekannt")
+        self.assertEqual(reden.group({"role": "Präsident des Bundesrates"}), "Unbekannt")
 
     def test_the_week_figures_count_the_sides_as_their_own_rows_in_the_denominator(self) -> None:
         item = {
