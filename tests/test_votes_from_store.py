@@ -12,6 +12,7 @@ from pathlib import Path
 
 import _site_store_fixture as store_fixture
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
+import derive
 import facts
 import persist_store
 import politikfelder
@@ -116,6 +117,31 @@ class VotePanelFromStoreTests(unittest.TestCase):
         self.assertEqual(votes.report["agenda_items"][0]["votes"][0]["fractions"],
                          [{"name": "AfD", "counts": {"yes": 0, "no": 2, "abstain": 0, "absent": 0}, "total": 2}])
 
+    # Value: protects=a voter's name links to their page on the site, else to their bundestag.de profile; fails_when=a re-filed member is looked up under the group the Stimme counts for instead of the printed one, or the profile address is not loaded; why_new=both came with the report's member; seam=stored_sitting_votes after persist_report
+    def test_a_voters_name_is_linked(self) -> None:
+        moved = {**member("Kamann, Uwe", "fraktionslos", "no", 5), "refiled_to": "AfD"}
+        vote = roll_call("7", "21/1", members=[member("Dorn, Di", "AfD", "no", 4), moved])
+        report = store_fixture.persistable([{"report": sitting(top(1, vote, numbers=("21/1",)))}])[0]["report"]
+        with tempfile.TemporaryDirectory() as tmp, contextlib.closing(persist_store.connect(Path(tmp) / "store.sqlite")) as conn:
+            persist_store.persist_report(conn, report)
+            votes = votes_feature.stored_sitting_votes(conn)["p-21/82"]
+        text = dossier_page.page(report, mp_lookup={derive.vote_member_key("7", moved): "uwe-kamann"},
+                                 stored=dossier_page.Stored({"votes": "complete"}, votes))
+        self.assertIn('<a href="../abgeordnete/uwe-kamann.html">Kamann, Uwe</a>', text)
+        self.assertIn('<a href="https://www.bundestag.de/abgeordnete/biografien/X/person-4">Dorn, Di</a>', text)
+
+    # Value: protects=the note on a reviewed link names the TOP the entry judged; fails_when=an entry for the second TOP of that name points at the first; why_new=the position now comes from the stored top_occurrence; seam=stored_sitting_votes after persist_report
+    def test_a_link_review_finds_the_second_top_of_its_name(self) -> None:
+        items = (top(1, numbers=()), top(2, roll_call("7", "21/1"), numbers=("21/1",)), top(3, numbers=()))
+        items[2]["top_id"] = items[0]["top_id"]
+        report = store_fixture.persistable([{"report": sitting(*items)}])[0]["report"]
+        with tempfile.TemporaryDirectory() as tmp, contextlib.closing(persist_store.connect(Path(tmp) / "store.sqlite")) as conn:
+            persist_store.persist_report(conn, report)
+            conn.execute("INSERT INTO vote_link_reviews(vote_id, protocol, top_id, top_occurrence, action, note, reviewed_on) "
+                         "VALUES ('7', '21/82', ?, 2, 'drop', 'Grund', '2026-12-01')", (items[2]["top_id"],))
+            [review] = votes_feature.stored_sitting_votes(conn)["p-21/82"].link_reviews["7"]
+        self.assertEqual((review.position, review.entry.note), (2, "Grund"))
+
     # Value: protects=a vote under no TOP and a vote under two show where they did; fails_when=the sitting's own section or the second panel is lost, or both panels carry the anchor; why_new=the placement now comes from agenda_item_votes; seam=stored_sitting_votes over a rebuilt store
     def test_placement_and_anchor_come_from_the_links(self) -> None:
         shared = roll_call("7", "21/1")
@@ -210,8 +236,18 @@ class VotePanelFromStoreTests(unittest.TestCase):
     # Value: protects=a quoted Antrag names its type where only its own DIP record gives one; fails_when=the caption reads "Aus dem  „…“" because neither a sitting's DIP answer nor the bulk lists name the Drucksache; why_new=the caption took the type from the cache; seam=stored_sitting_votes over a rebuilt store
     def test_a_quoted_antrag_only_the_vote_names_keeps_its_type(self) -> None:
         text = self.page(sitting(top(1, roll_call("7", "21/3"))), vorgang_cache=self.quoted_cache())
-        self.assertIn("Aus dem Antrag „Antrag 21/3“ (Fraktion Die Linke, ", text)
+        self.assertIn(f'Aus dem Antrag „Antrag 21/3“ (Fraktion Die Linke, Drucksache <a href="{pdf("21/3")}"', text)
 
+
+class LawPageVoteTests(unittest.TestCase):
+    # Value: protects=the badge of a vote on a law page names the Beschlussempfehlung as the Dossier does where only the printed heading says so; fails_when=linked_votes leaves out vote_heading; why_new=the column is new; seam=linked_votes over a rebuilt store
+    def test_the_badge_reads_the_printed_heading(self) -> None:
+        vote = roll_call("7", "21/1", vote_heading="Beschlussempfehlung des Finanzausschusses")
+        with stored(sitting(top(1, vote, numbers=("21/1",)))) as conn:
+            linked = votes_feature.linked_votes(conn).votes["7"]
+            [archived] = votes_feature.stored_votes(conn)
+        self.assertIn("Beschlussempfehlung: ", votes_feature.render_result_badge(linked))
+        self.assertEqual(votes_feature.render_result_badge(linked), votes_feature.render_result_badge(archived.vote))
 
 
 class SingleFileTests(unittest.TestCase):

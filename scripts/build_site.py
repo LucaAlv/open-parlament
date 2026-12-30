@@ -2171,7 +2171,7 @@ def read_cached_stammdaten(database_path: Path) -> stammdaten.Stammdaten | None:
 
 
 def stammdaten_store_mismatch(database_path: Path, cached: stammdaten.Stammdaten | None) -> str | None:
-    """Why the offline render must not file the vote panels from ``cached`` (the
+    """Why the offline render must not file the reports' votes from ``cached`` (the
     file on disk) for the store at ``database_path``, or None when the store was
     built from that very file (same sha256 in ``mdb_stammdaten_stand``), or
     without one and none is cached, or there is no store yet. A refresh swaps
@@ -2196,16 +2196,16 @@ def stammdaten_store_mismatch(database_path: Path, cached: stammdaten.Stammdaten
         return None
     if row is None:
         return (f"a MdB-Stammdaten file is cached (Stand {cached.stand}, sha256 {cached.sha256[:12]}…), but the store was "
-                "built without one, so the vote panels would re-file Stimmen the store keeps under the page's groups. "
+                "built without one, so the votes in the cached reports would move Stimmen the store keeps under the page's groups. "
                 f"{rebuild} and that file.")
     if cached is None:
         return (f"no MdB-Stammdaten file is cached, but the store was built with one (Stand {row[0]}, sha256 {row[1][:12]}…), "
-                "so the vote panels would put back the Stimmen the store re-filed. "
+                "so the votes in the cached reports would put back the Stimmen the store re-filed. "
                 "Fix: run --offline --repersist --without-stammdaten to rebuild the store from the cached reports without "
                 f"it, or restore that file to {stammdaten.cache_path(database_path)} and re-run.")
     return (f"the cached MdB-Stammdaten file (Stand {cached.stand}, sha256 {cached.sha256[:12]}…) is not the file the store "
-            f"was built with (Stand {row[0]}, sha256 {row[1][:12]}…), so the vote panels would file Stimmen differently "
-            f"from the store. {rebuild} and the cached file.")
+            f"was built with (Stand {row[0]}, sha256 {row[1][:12]}…), so the votes in the cached reports would file Stimmen "
+            f"differently from the store. {rebuild} and the cached file.")
 
 
 def refile_entries_from(entries: list[dict[str, Any]], cached: stammdaten.Stammdaten | None) -> None:
