@@ -199,10 +199,10 @@ def events(root: Node) -> Iterator[tuple[str, Node | str]]:
 EMPTY_CELL = "(empty cell)"
 #: Words, numbers (sign kept; ``1.234``, ``12,5``, ``21/84``, ``14.12.2026`` whole) and single marks.
 WORD_OR_NUMBER = re.compile(r"(?:(?<!\w)[+\-\u2212\u00b1])?\d+(?:[.,/:\-]\d+)*|[^\W\d_]+|\S")
-#: A CSS number with its exponent (``1e2%`` is 100%). A number is read from its first character only (the
-#: lookbehind), so a long run without a ``%`` costs one pass.
 #: Inline CSS that hides an element, spaces and capitals dropped.
 HIDING = frozenset({"display:none", "visibility:hidden"})
+#: A CSS number with its exponent (``1e2%`` is 100%). A number is read from its first character only (the
+#: lookbehind), so a long run without a ``%`` costs one pass.
 PERCENT = re.compile(r"(?<![\w.])(-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)%")
 #: Where a refresh target begins; it runs to the end of the content, or to its closing quote.
 META_REFRESH_URL = re.compile(r"url\s*=\s*", re.I)
