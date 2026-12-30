@@ -174,7 +174,7 @@ class PapersOfTheReadingTests(OldReport):
     """19/201, the Jugendschutzgesetz: the DIP cache lacks its Vorgang, and no other item of the sitting holds one of its
     Drucksachen. The staged DIP lists name them."""
 
-    def replay(self, *staged, cached=None):
+    def replay(self, *staged, cached=None, beside=()):
         build_site.reviewed_units.use([*split_sections.speakers("18/30"), *split_sections.BORDERS_18_30])
         self.addCleanup(build_site.reviewed_units.use, _support.DEMO_ENTRIES)
         with tempfile.TemporaryDirectory() as tmp:
@@ -187,7 +187,7 @@ class PapersOfTheReadingTests(OldReport):
                 (lists / "drucksachen-2014.json").write_text(json.dumps({"positions": [{"compact": paper} for paper in staged]}), encoding="utf-8")
             if cached:
                 (Path(tmp) / "data" / "dip-vorgang-drucksachen-cache.json").write_text(json.dumps({"vorgaenge": cached}), encoding="utf-8")
-            build_site.reparse_cached_xml(Path(tmp), [{"report": self.report}])
+            build_site.reparse_cached_xml(Path(tmp), [{"report": report} for report in (self.report, *beside)])
         return self.held()[1]
 
     def test_the_staged_dip_lists_give_the_papers_the_cache_lacks(self):
@@ -213,6 +213,14 @@ class PapersOfTheReadingTests(OldReport):
         self.debate["api"]["linked_drucksachen"] = []
         staged = [{"vorgang_id": "LAW", "dokumentnummer": "18/700"}, {"vorgang_id": "Vmission", "dokumentnummer": "18/1081"}]
         self.assertEqual(self.replay(*staged), ["18/700", "18/1081"])
+
+    def test_an_item_whose_pages_move_keeps_its_papers_when_another_sitting_lacks_them(self):
+        """21/109 Tagesordnungspunkt 26: 21/101 holds no paper of the same Gesetz, so the staged lists are read for it. They
+        are older than the report of 21/109 and lack the motions of votes 1043 and 1044."""
+        self.debate["api"]["linked_drucksachen"] = [{"vorgang_id": "LAW", "dokumentnummer": n} for n in ("18/700", "18/701")]
+        self.debate["page_range"] = {"start": {"page": 2515, "quadrant": "A"}, "end": {"page": 2523, "quadrant": "D"}}
+        elsewhere = {"protocol": {"dokumentnummer": "18/22"}, "agenda_items": [], "api_records": {"vorgangspositionen": [self.records[1]]}}
+        self.assertEqual(self.replay({"vorgang_id": "LAW", "dokumentnummer": "18/700"}, beside=[elsewhere]), ["18/700", "18/701"])
 
     def test_a_reading_whose_papers_no_source_holds_is_linked_without_them(self):
         self.assertEqual(self.replay(), ["18/1081"])

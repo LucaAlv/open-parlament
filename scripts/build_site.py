@@ -1444,6 +1444,11 @@ def budget_drucksachen(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any
     return found
 
 
+def linked_vorgaenge(report: dict[str, Any]) -> set[str]:
+    """The Vorgänge an item of the report holds Drucksachen of."""
+    return {str(doc.get("vorgang_id")) for item in report.get("agenda_items") or [] for doc in (item.get("api") or {}).get("linked_drucksachen") or []}
+
+
 def staged_drucksachen(output_dir: Path, entries: list[dict[str, Any]], known: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     """The Drucksachen the staged DIP lists give the Gesetze of these reports, and what was beraten with them, where
     neither ``known`` nor an item of the sitting holds any; in the shape of ``dip_cache.stored_vorgaenge``."""
@@ -1451,8 +1456,7 @@ def staged_drucksachen(output_dir: Path, entries: list[dict[str, Any]], known: M
     for entry in entries:
         report = entry["report"]
         laws = [position for position in (report.get("api_records") or {}).get("vorgangspositionen") or [] if derive.is_gesetzgebung(position)]
-        wanted |= dip.position_vorgang_ids(laws) - {
-            str(doc.get("vorgang_id")) for item in report.get("agenda_items") or [] for doc in (item.get("api") or {}).get("linked_drucksachen") or []}
+        wanted |= dip.position_vorgang_ids(laws) - linked_vorgaenge(report)
     wanted -= set(known)
     if not wanted:
         return {}
@@ -2868,7 +2872,7 @@ def reparse_cached_xml(
     known = entries if profiles_from is None else profiles_from
     by_redner_id = redner_id_profiles(known)
     vorgaenge = {**budget_drucksachen(known), **dip_cache.stored_vorgaenge(output_dir)}
-    vorgaenge.update(staged_drucksachen(output_dir, entries, vorgaenge))
+    staged = staged_drucksachen(output_dir, entries, vorgaenge)
     reparsed = 0
     for entry in entries:
         report = entry["report"]
@@ -2886,7 +2890,9 @@ def reparse_cached_xml(
         profiles = {id(item): speaker_profiles(item) for item in [report, *(report.get("agenda_items") or [])]}
         try:
             parsed = dip.parse_protocol_xml(path.read_text(encoding="utf-8"))
-            dip.reparse_report_xml(report, parsed, vorgaenge)
+            # A staged list can be older than the report: it only names papers of a Vorgang no item of this sitting has any of.
+            filled = {key: staged[key] for key in staged.keys() - linked_vorgaenge(report)}
+            dip.reparse_report_xml(report, parsed, {**filled, **vorgaenge} if filled else vorgaenge)
         except protocol_cut.ProtocolCutError as exc:
             # The file or the cached DIP Aktivitäten say something the cut rule cannot place: a re-fetch cannot help.
             raise CachedReportError(f"{path} of {document_number}: {exc}", [document_number],
