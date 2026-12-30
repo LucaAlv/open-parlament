@@ -1,0 +1,55 @@
+# Politikfelder: the debates behind a value, and the missing Reden as a query
+
+Status: plan, 2026-12-30. Todo: "Politikfelder over time: which Zusammenschluss emphasises what", left items 1 and 5.
+
+## ELI5
+
+A page says that health took up more of the plenary's Reden in 2021 than before. It does not say which debates did that. This plan lists the five largest debates of each year on the page, and each one leads to its place in the Dossier, so a reader can check the value. The page also says how many Reden are missing from a year whose protocol files stop early. That number gets a published query too, so every figure on the page can be recomputed.
+
+## Before → after
+
+- Before: `analysen/politikfelder-gesundheit.html` shows shares and no debate. After: a section "Die größten Debatten" with up to five Tagesordnungspunkte per period, newest first, each with date, Sitzung, number of Reden, its part of the Politikfeld's text, and a link to `protocols/plenarprotokoll-<sitting>.html#top-<n>`.
+- Before: "Wie viele Reden … fehlen, steht nicht in der Abfrage". After: that note names the query instead, and the page reads the number from it.
+
+## Measured on the baseline (813 sittings)
+
+- 11,547 pairs of Tagesordnungspunkt and Politikfeld have a Rede; the five largest of each of the 17 × 14 cells are 1,069 rows (some cells have fewer than five).
+- The five hold 43 % of a cell's text on average, 9 % in the lowest cell. So the page calls them the largest, and gives the number of all others.
+- All 6,576 Tagesordnungspunkte with a Rede have their anchor in the Dossier.
+- 240 of the 1,069 have no heading in the source, nearly all budget debates ("Einzelplan 15"). They are shown by their label.
+- Missing Reden: 41 (19/2018), 31 (20/2023), 259 (20/2024), 99 (20/2025), 269 (21/2025), 517 (21/2026), 1,216 in all, none of them in a sitting whose file is whole.
+
+## Big decisions
+
+| | Choice | Runner-up, and why not |
+|---|---|---|
+| D1 Source | A recipe of its own, `r12-politikfelder-debatten`, read from the manifest | A query in the page: a second definition of the figure, and not recomputable |
+| D2 Measure | The split share of r7: characters under several Politikfelder divided equally | The full count. The list would not add up to the value it explains |
+| D3 How many | Five per Politikfeld and period, ties by Sitzung and position | Ten: twice the rows for a tail of small debates. All 11,547: a table nobody reads, and the store has them |
+| D4 Whose | The whole plenary's | Per Fraktion. All speak on the same agenda, so it would be nearly the same list eleven times |
+| D5 Missing Reden | A recipe of its own, `r13-fehlende-reden`, one row per period, with periods that lack nothing as 0 | A column in r7. Its rows are groups, and a missing Rede has no stored group to file it under |
+| D6 Open counts | A column says whether the number is a floor, by the rule of `protocols.xml_cut_unplaced_reden` | Only the number. It would read as exact where DIP has not indexed a sitting |
+
+## Steps
+
+1. r12 and r13 in the recipe list (after the move of the export by `daten`), with columns, caveat and method; export format raised.
+2. `analyses.py`: `debates(rows)` groups r12 by Politikfeld and period; `missing_reden` reads r13's rows and no longer the manifest's coverage.
+3. Topic page: the section, with a table per period inside one list; the note under "Zeiträume und Lücken" links r13.
+4. `docs/data-methods.md` and DATA.md where they name the recipes.
+
+## Failures
+
+- An export without r12 (an older release passed with `--data-manifest`): the section says that the list is missing, the rest of the page stands.
+- An export without r13: the page says that the number is not in this export. It never reads as 0.
+- A Tagesordnungspunkt without label and heading: "Tagesordnungspunkt ohne Bezeichnung".
+
+## Tests
+
+- r12: a Tagesordnungspunkt with two Politikfelder counts half in each; five and no sixth; the order at a tie; the shares of a cell with five or fewer add up to 100 %; Reden without a Politikfeld stand under untagged.
+- r13: a cut file, a whole file with 0, an open count, a floor; `zu_protokoll` rows are not counted.
+- Pages: every link leads to an existing anchor of the demo build; the figures equal the recipe's rows, on the fixture and once by hand on the baseline.
+- Browser: 375 and 1280 px, light and dark, long headings.
+
+## What can't be undone
+
+Nothing. The pages and the export are not public.
