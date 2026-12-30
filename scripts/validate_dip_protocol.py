@@ -420,9 +420,36 @@ def _fetch_page(url: str, accept: str, kind: str) -> str:
 VORGANG_BATCH = 100
 
 
-def vorgang_cache_record(document: dict[str, Any]) -> dict[str, Any]:
-    """What the Vorgang cache keeps of a DIP ``/vorgang`` record. ``abstract`` and
-    ``titel`` are not used by the Politikfelder; a vote's "Worum es geht" reads them.
+def _vorgang_stand(document: dict[str, Any], asked_on: date) -> dict[str, Any]:
+    """Where the Vorgang stands, who brought it in, and a Gesetz's Verkündung and
+    Inkrafttreten, with the day DIP gave them. One block, because a refetch replaces it
+    whole: merged field by field, a value DIP withdrew would stay. An empty answer
+    leaves only the day, so it is not asked for again at every build."""
+
+    def text(name: str) -> str | None:
+        value = document.get(name)
+        return (value.strip() or None) if isinstance(value, str) else None
+
+    def listed(name: str, kind: type) -> list[Any]:
+        value = document.get(name)
+        return [entry for entry in value if isinstance(entry, kind)] if isinstance(value, list) else []
+
+    wahlperiode = document.get("wahlperiode")
+    return {
+        "abgerufen": asked_on.isoformat(),
+        "beratungsstand": text("beratungsstand"),
+        "initiative": listed("initiative", str),
+        "datum": text("datum"),
+        "wahlperiode": wahlperiode if type(wahlperiode) is int else None,
+        "verkuendung": listed("verkuendung", dict),
+        "inkrafttreten": listed("inkrafttreten", dict),
+    }
+
+
+def vorgang_cache_record(document: dict[str, Any], *, asked_on: date | None = None) -> dict[str, Any]:
+    """What the Vorgang cache keeps of a DIP ``/vorgang`` record, asked for on
+    ``asked_on`` (default: today, UTC). ``abstract`` and ``titel`` are not used by the
+    Politikfelder; a vote's "Worum es geht" reads them, and the store the ``stand``.
     A Sachgebiet that is not a list of labels raises DipError."""
     sachgebiet = document.get("sachgebiet")
     if sachgebiet is None:
@@ -443,6 +470,7 @@ def vorgang_cache_record(document: dict[str, Any]) -> dict[str, Any]:
         "abstract": document.get("abstract"),
         "vorgangstyp": document.get("vorgangstyp"),
         "aktualisiert": document.get("aktualisiert"),
+        "stand": _vorgang_stand(document, asked_on or datetime.now(timezone.utc).date()),
     }
 
 
@@ -4648,10 +4676,17 @@ def compact_position(position: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def law_positions_without_item(report: dict[str, Any]) -> list[dict[str, Any]]:
-    """The raw Gesetzgebung positions DIP records for the sitting that ``report``
-    assigns to none of its Tagesordnungspunkte, in DIP's order. A position a later
-    run assigns leaves this list and stands on its item."""
+#: The Vorgangstypen whose positions are stored whether or not the Bundestag decided
+#: anything on them, so that a motion without a stored decision has none in DIP either.
+MOTION_TYPES = frozenset({"Antrag", derive.ENTSCHLIESSUNGSANTRAG})
+
+
+def positions_without_item(report: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The raw positions of the sitting that no Tagesordnungspunkt of ``report`` lists
+    and the store keeps all the same, in DIP's order: those of a Gesetzgebung or a
+    motion, and any other on which DIP records a decision or a referral. A motion is
+    often referred or decided without a debate, and then no item lists it. Left out
+    are questions, notices and Unterrichtungen on which nothing was decided."""
     assigned = {
         str(position.get("id"))
         for item in report.get("agenda_items") or []
@@ -4660,9 +4695,17 @@ def law_positions_without_item(report: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         position
         for position in (report.get("api_records") or {}).get("vorgangspositionen") or []
-        if isinstance(position, dict) and derive.is_gesetzgebung(position)
-        and position.get("id") and position.get("vorgang_id") and str(position["id"]) not in assigned
+        if isinstance(position, dict) and position.get("id") and position.get("vorgang_id") and str(position["id"]) not in assigned
+        and (derive.is_gesetzgebung(position) or position.get("vorgangstyp") in MOTION_TYPES
+             or position.get("beschlussfassung") or position.get("ueberweisung"))
     ]
+
+
+def law_positions_without_item(report: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The Gesetzgebung positions among ``positions_without_item``: the readings the
+    page of a Gesetz lists apart. A position a later run assigns leaves this list and
+    stands on its item."""
+    return [position for position in positions_without_item(report) if derive.is_gesetzgebung(position)]
 
 
 def compact_activity(activity: dict[str, Any]) -> dict[str, Any]:

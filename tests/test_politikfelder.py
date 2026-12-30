@@ -1095,6 +1095,8 @@ class FetchTests(unittest.TestCase):
                       "aktualisiert": "2026-02-02", "sachgebiet": ["Gesundheit"], "deskriptor_sachbegriffe": ["Neu"]}
         expected_b = {"titel": "Neuer Titel", "abstract": "Neue Beschreibung", "vorgangstyp": "Gesetzgebung",
                       "aktualisiert": "2025-01-01", "sachgebiet": ["Recht"], "deskriptor_sachbegriffe": []}
+        expected_a["stand"] = dip.vorgang_cache_record({"id": "a", **answer_a})["stand"]
+        expected_b["stand"] = dip.vorgang_cache_record({"id": "b", **answer_b})["stand"]
         for record in (cache["vorgaenge"], saved["vorgaenge"]):
             self.assertEqual(record["a"], expected_a)
             self.assertEqual(record["b"], expected_b)

@@ -40,13 +40,13 @@ A goal that can only be reached by breaking one of these is not reached.
 | 3 years | Positions for 95% of those where the chair states them |
 | 10 years | The same for every sitting goal 3 has reached |
 
-**First step:** "Gesetzesvorhaben: decisions and committees into the store" (TODOS.md, P2, effort M) brings the results. The positions need the parser for the chair's words, its point 2, which is rated apart: P3, effort L.
+**First step:** The results are in the store since schema 23 (2026-12-28). The positions need the parser for the chair's words, point 2 of "What became of a motion or bill: what the store still lacks" (TODOS.md, P3, effort L).
 
 ## Goal 2: every law, down to the paragraph
 
-**Today.** The store holds 2,420 Gesetzgebungsvorgänge, 1,501 of them with at least one linked Rede and 256 with a namentliche Abstimmung. It has no column for how a law ended, when it was promulgated or what it changed.
+**Today.** The store holds 2,420 Gesetzgebungsvorgänge, 1,501 of them with at least one linked Rede and 256 with a namentliche Abstimmung. Since schema 23 (2026-12-28) it also says how a law ended (`proceedings.status`), when it was promulgated and when it takes effect. It has no column for what a law changed.
 
-**Probe, first half: the outcome.** The cached decisions already tell it for 2,045 of the 2,420 (85%): 1,675 adopted by the Bundestag, 288 rejected, 82 declared settled. The other 375 have no final decision in the cached records. Promulgation needs DIP's fields `verkuendung` and `inkrafttreten`, which are not cached.
+**Probe, first half: the outcome.** The cached decisions already tell it for 2,045 of the 2,420 (85%): 1,675 adopted by the Bundestag, 288 rejected, 82 declared settled. The other 375 have no final decision in the cached records. Promulgation comes from DIP's fields `verkuendung` and `inkrafttreten`, stored since schema 23.
 
 **Probe, second half: the paragraphs.** The Bundesrat prints each adopted law as "Gesetzesbeschluss des Deutschen Bundestages", and the cached lists name that Drucksache for 1,410 of the 2,420. In a random sample of 20 laws, 15 were adopted and 11 of those have one. All 11 were read by a small throwaway parser.
 - **6 print the whole law.** Two were compared by hand in full. The parser named every numbered change: 13 of 13 in the Geldwäschegesetz (494/23) and 25 of 25 in the Energiewirtschaftsgesetz (168/24). In three larger ones (630/22, 629/22, 392/20) it named 204 paragraphs in the amending articles, in ascending order, as the laws print them. The sixth (389/17) has a PDF whose text comes out as wrong letters. Shifting each letter by two makes most of it readable.
