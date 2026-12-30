@@ -200,7 +200,7 @@ To iterate on one dossier without touching the rest of a site, build it into its
 `scripts/update_store.py` does a whole update in one command and only replaces the store when every check passes:
 
 1. It asks DIP which sittings the store lacks. If there are none, it stops after about 10 seconds.
-2. It clones `.context/site` and fetches the missing sittings into the clone (`--backfill-incomplete`), together with DIP's current lists of persons and MdBs, then replays every cached report. A clone an older schema wrote is replayed once before the fetch too, because the online build refuses it.
+2. It clones `.context/site` and fetches the missing sittings into the clone (`--backfill-incomplete`), then DIP's current lists of persons and MdBs, and replays every cached report. The sittings come first because DIP often stops answering after about a hundred requests. Only when the cached person records are older than 30 days does it fetch the lists before them. A clone an older schema wrote is replayed once before the fetch too, because the online build refuses it.
 3. It checks the clone: no figure of a sitting the store already held has moved (counts; the characters, speaker and Fraktion of each Rede and Beitrag; the reason, word count, `would_be`, speaker and Fraktion of each withheld unit and of each turn nested in one; the date, totals and each Stimme of a vote; the date and times of the sitting; not the wording of a text), the store gate passes (`scripts/validate_store_gate.py`), and a release dry run goes through. Once a data release exists, the dry run is left out, because the next one needs a changes file a person writes.
 4. If all of that holds, the clone becomes the store. The store before it stays in `.context/store-update/previous`.
 
@@ -226,7 +226,7 @@ A sitting the last fetch left incomplete, such as one whose vote list was late, 
 python3 scripts/update_store.py schedule
 ```
 
-`--at 05:30` picks another time, and `unschedule` removes the job. The job runs the code of `origin/main` from its own checkout in `.context/store-update/code`, so edits and branches in your working checkout never reach the store. It reads only `DIP_API_KEY` from `.env.local`. Its log is `.context/store-update/job.log`, and the log of each step is in `.context/store-update/logs/`. A failed update sends a notification and writes the reason to `.context/store-update/failure.md`. If DIP cannot be reached for the daily check, the notification comes only after three days without a successful check. If DIP fails later, during the fetch, it comes at once, and the next run goes on where that one stopped.
+`--at 05:30` picks another time, and `unschedule` removes the job. The job runs the code of `origin/main` from its own checkout in `.context/store-update/code`, so edits and branches in your working checkout never reach the store. It reads only `DIP_API_KEY` from `.env.local`. Its log is `.context/store-update/job.log`, and the log of each step is in `.context/store-update/logs/`. A failed update sends a notification and writes the reason to `.context/store-update/failure.md`. If DIP cannot be reached for the daily check, the notification comes only after three days without a successful check. If DIP fails later, during the fetch, it comes at once, and the next run goes on where that one stopped: it asks only for the sittings that are not finished yet, and not again for the person lists of the same day.
 
 ### Backfill incomplete sittings
 

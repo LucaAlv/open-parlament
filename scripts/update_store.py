@@ -49,6 +49,7 @@ from typing import Any, Iterator, Sequence
 import build_revision
 import build_site
 import compare_store_values
+import dip_cache
 import persist_store
 import person_registry
 import publish_release
@@ -74,6 +75,9 @@ RETRY_AFTER = timedelta(days=7)
 #: An update held by a sitting DIP has not indexed is tried again this long after
 #: it: once a day, with room for a run that starts earlier than the last one.
 REINDEX_AFTER = timedelta(hours=20)
+#: What the /person lists of the Wahlperioden 18 to 21 cost (2026-12-30). With more
+#: persons expired than this, the lists are fetched before the sittings.
+PERSON_LIST_REQUESTS = 39
 #: A DIP nobody could ask is worth an alert once no check got through for this long.
 ALERT_AFTER = timedelta(days=3)
 #: A sitting of the store the source has not delivered again for this long is worth
@@ -540,17 +544,30 @@ class Update:
         # A replaced file of a stored sitting that the last finished update could not fetch is not worth a run each night.
         return bool(set(missing.new) - set(self.state.get("tried") or [])) or bool(missing.new or missing.again) and (last is None or last >= RETRY_AFTER)
 
+    def refresh_expired_persons(self, missing: Missing) -> None:
+        """Fetch the person lists before the sittings, if the build would otherwise send
+        a request for each person of a sitting: it drops a record after
+        dip_cache.PERSON_MAX_AGE_DAYS. Usually it does not: DIP often goes silent after
+        about a hundred requests, so the new sittings come first, and the build fetches
+        and keeps the lists after them, for its roster."""
+        cache = dip_cache.DipCache.load(self.candidate, newest_wahlperiode=None, now=self.now)
+        if cache.persons and len(cache.expired_persons) <= PERSON_LIST_REQUESTS:
+            return
+        newest = max(int(number.partition("/")[0]) for number in {*sittings(self.candidate), *missing.new, *missing.waiting})
+        for wahlperiode in range(build_site.V1_FIRST_WAHLPERIODE, newest + 1):
+            if cache.person_list(wahlperiode) is None:
+                self.require(f"persons-{wahlperiode}", "prefetch_dip_bulk.py", "--output-dir", str(self.candidate), "--wahlperiode", str(wahlperiode), "--persons")
+
     def fetch(self, missing: Missing) -> Missing:
         """Fetch into the candidate. Returns ``missing`` without the sittings of the
         store that could not be fetched again: those are tried anew after RETRY_AFTER at the latest."""
-        # The build drops cached person records after dip_cache.PERSON_MAX_AGE_DAYS, and the
-        # gate rebuilds the list of persons from them. The lists also spare a request per person.
-        newest = max(int(number.partition("/")[0]) for number in {*sittings(self.candidate), *missing.new, *missing.waiting})
-        for wahlperiode in range(build_site.V1_FIRST_WAHLPERIODE, newest + 1):
-            self.require(f"persons-{wahlperiode}", "prefetch_dip_bulk.py", "--output-dir", str(self.candidate), "--wahlperiode", str(wahlperiode), "--persons")
+        self.refresh_expired_persons(missing)
         replay = ("build_site.py", "--output-dir", str(self.candidate), "--offline", "--repersist")
         if old_schema(self.candidate):  # the online build refuses one; only a replay upgrades it
             self.require("upgrade", *replay)
+        # The check has just fetched the list of sittings: with it, the build asks for the newest Wahlperiode only.
+        catalog = Path("data") / build_site.facts.CATALOG_FILENAME
+        shutil.copyfile(self.root / "check" / catalog, self.candidate / catalog)
         again = [flag for number in sorted(self.unindexed_in(self.candidate)) for flag in ("--dossier-document-number", number)]
         fetched = set(self.state.get("fetched") or [])  # by an earlier run, into this same copy
         code = self.step("update", "build_site.py", "--output-dir", str(self.candidate), "--backfill-incomplete", "--enrich", "mp-roster", *again)

@@ -278,6 +278,8 @@ class PersonsTests(PrefetchTestCase):
             result = prefetch.prefetch_persons(fake, self.output_dir, 19, now=NOW)
         self.assertEqual((result.persons, result.differing), (3, {"7": ["nachname"]}))
         self.assertEqual(self.cache().persons["7"]["nachname"], "Neu")
+        today = dip_cache.DipCache.load(self.output_dir, newest_wahlperiode=20, now=NOW)
+        self.assertEqual([person["id"] for person in today.person_list(19)], ["7", "8", "9"])  # the roster need not ask again
         def alive(days: int) -> list[str]:
             return sorted(dip_cache.DipCache.load(self.output_dir, newest_wahlperiode=20,
                                                   now=NOW + prefetch.timedelta(days=days)).persons)

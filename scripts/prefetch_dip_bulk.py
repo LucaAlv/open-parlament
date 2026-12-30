@@ -317,16 +317,14 @@ def prefetch_persons(client: Any, output_dir: Path, wahlperiode: int, *, now: da
     records, _ = counted_list(client, "/person", {"f.wahlperiode": wahlperiode})
     cache = dip_cache.DipCache.load(output_dir, newest_wahlperiode=newest_wahlperiode(output_dir), now=now)
     result = PersonsResult(wahlperiode)
-    stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     for record in records:
         person_id = str(record.get("id") or "")
         if not person_id:
             continue
         if person_id in cache.persons and (fields := person_differences(cache.persons[person_id], record)):
             result.differing[person_id] = fields
-        cache.persons[person_id] = record
-        cache.person_fetched_at[person_id] = stamp
         result.persons += 1
+    cache.keep_person_list(wahlperiode, records)
     cache.save()
     return result
 

@@ -436,6 +436,66 @@ def cut_output(root: Path, xml: bytes = b"<dbtplenarprotokoll/>", **record: str)
 
 
 
+class SilentDipTests(unittest.TestCase):
+    """DIP goes silent in the middle of an online build with the roster, and the build runs again."""
+
+    def setUp(self) -> None:
+        RetainedScopeTests.setUp(self)
+        self.catalog[:0] = [catalog_protocol("21/5", "pp-5", "2026-06-15"), catalog_protocol("21/4", "pp-4", "2026-06-14")]
+        self.asked: list[str] = []
+
+    def run_main(self, *, silent: tuple[str, ...]) -> int:
+        """The update's build; DIP does not answer for the sittings and the person lists ("WP 20") in ``silent``."""
+        def answer(what: str, value):
+            self.asked.append(what)
+            if what in silent:
+                raise build.dip.DipError(f"DIP API request failed for {what}: timed out")
+            return value
+
+        def build_report(args, protocol):
+            number = protocol["dokumentnummer"]
+            args.xml_sink["text"] = "<new/>"
+            return answer(number, report_for(int(number.partition("/")[2]), acquisition=COMPLETE_VOTES))
+
+        def list_all(_client, path, params):
+            self.assertEqual(path, "/person")
+            wahlperiode = params["f.wahlperiode"]
+            return answer(f"WP {wahlperiode}", [{
+                "id": str(900 + wahlperiode), "vorname": "Ada", "nachname": f"Test{wahlperiode}", "funktion": ["MdB"],
+                "fraktion": ["SPD"], "wahlperiode": [wahlperiode], "titel": f"Ada Test{wahlperiode}, MdB, SPD"}])
+
+        argv = ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(self.output_dir),
+                "--backfill-incomplete", "--enrich", "mp-roster"]
+        with (
+            mock.patch.object(sys, "argv", argv), dip_lists(self.catalog),
+            mock.patch.object(build.dip, "build_report", side_effect=build_report),
+            mock.patch.object(build.dip.ApiClient, "list_all", list_all),
+            mock.patch.object(build, "refresh_vorgang_cache", return_value={}),
+            mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
+            mock.patch.object(build, "render_site", return_value=self.output_dir / "index.html"),
+            mock.patch.object(sys, "stderr", new_callable=io.StringIO) as self.stderr,
+            mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+        ):
+            return build.main()
+
+    def stored(self) -> set[str]:
+        with contextlib.closing(sqlite3.connect(self.database)) as conn:
+            return {number for (number,) in conn.execute("SELECT document_number FROM protocols")}
+
+    # Value: protects=a build that DIP cut off keeps the finished sittings and person lists, and the next one asks only for the rest, sittings first; fails_when=a finished sitting or a list of today is fetched again, or the finished sitting never reaches the store; why_new=three updates ended so on 2026-12-28 and 2026-12-30; seam=build_site.main twice over one site, DIP answered here
+    def test_the_next_run_asks_only_for_what_is_missing(self) -> None:
+        before = self.stored()
+        self.assertNotEqual(self.run_main(silent=("21/4", "WP 20")), 0)
+        self.assertEqual(self.asked, ["21/5", "21/4", "WP 18", "WP 19", "WP 20"])
+        self.assertEqual(self.stored(), before)  # as a whole or not at all
+        self.asked.clear()
+        self.assertEqual(self.run_main(silent=()), 0, self.stderr.getvalue())
+        self.assertEqual(self.asked, ["21/4", "WP 20", "WP 21"])
+        self.assertEqual(self.stored(), before | {"21/4", "21/5"})
+        with contextlib.closing(sqlite3.connect(self.database)) as conn:
+            self.assertEqual(conn.execute("SELECT count(*) FROM mps WHERE is_mdb = 1 AND display_name LIKE 'Ada Test%'").fetchone()[0], 4)
+
+
 class RefusedSourceTests(unittest.TestCase):
     """A fetched file the build refuses: of a sitting the site holds, and of a new one."""
 

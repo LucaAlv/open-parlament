@@ -12956,7 +12956,7 @@ def _build() -> int:
             roster_wahlperioden = roster_periods(args, protocols)
 
             def ingest_roster(staged: sqlite3.Connection) -> None:
-                stats = ingest_mdb_roster(client, staged, wahlperioden=roster_wahlperioden, profile_resolver=profile_resolver)
+                stats = ingest_mdb_roster(dip_cache.PersonLists(client, dip_request_cache), staged, wahlperioden=roster_wahlperioden, profile_resolver=profile_resolver)
                 print(
                     f"roster: {stats['mdb']} MdBs of {stats['fetched']} persons "
                     f"(WP {', '.join(str(n) for n in roster_wahlperioden)}), {stats['enriched']} enriched",

@@ -4,6 +4,7 @@ known."""
 
 from __future__ import annotations
 
+import json
 import unittest
 from unittest import mock
 
@@ -355,6 +356,57 @@ class DipCacheFileTests(unittest.TestCase):
         self.assertIs(seen["person"], caches[0])
         self.assertIs(seen["vorgang"], caches[1])
 
+
+
+class PersonListsTests(unittest.TestCase):
+    """The /person lists of the roster, 39 requests for the Wahlperioden 18 to 21."""
+
+    NOW = DipCacheFileTests.NOW
+    setUp = DipCacheFileTests.setUp
+
+    def lists(self, answers: dict, *, hours: float = 0) -> dip_cache.PersonLists:
+        """The lists as a run ``hours`` after NOW sees them; DIP answers ``answers``."""
+        def list_all(path, params):
+            answer = answers[params["f.wahlperiode"]]
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        self.client = mock.Mock(list_all=mock.Mock(side_effect=list_all))
+        return dip_cache.PersonLists(self.client, dip_cache.DipCache.load(
+            self.output_dir, newest_wahlperiode=21, now=self.NOW + build.timedelta(hours=hours)))
+
+    def ask(self, lists: dip_cache.PersonLists, wahlperiode: int) -> list[str]:
+        return [person["id"] for person in lists.list_all("/person", {"f.wahlperiode": wahlperiode})]
+
+    # Value: protects=a run that DIP cut off in the middle of the lists leaves the finished ones to the next run of the day, each with exactly its own persons; fails_when=the lists are saved only at the end, or answered from all cached persons; why_new=three updates on 2026-12-28 and 2026-12-30 fetched them anew each time; seam=dip_cache.PersonLists over the file
+    def test_a_list_fetched_today_is_not_asked_for_again(self) -> None:
+        first = self.lists({20: [{"id": "1"}, {"id": "2"}], 21: dip.DipError("timed out")})
+        self.assertEqual(self.ask(first, 20), ["1", "2"])
+        with self.assertRaises(dip.DipError):
+            self.ask(first, 21)
+        again = self.lists({21: [{"id": "2"}, {"id": "3"}]}, hours=9)
+        self.assertEqual(self.ask(again, 20), ["1", "2"])
+        self.assertEqual(self.ask(again, 21), ["2", "3"])
+        self.assertEqual(self.client.list_all.call_count, 1)
+
+    # Value: protects=the daily run sees who left or joined since yesterday; fails_when=a list is served as long as a single person record (30 days); seam=dip_cache.PersonLists over the file
+    def test_the_list_of_yesterday_is_fetched_anew(self) -> None:
+        self.ask(self.lists({21: [{"id": "1", "fraktion": "SPD"}, {"id": "2"}]}), 21)
+        next_day = self.lists({21: [{"id": "1", "fraktion": "fraktionslos"}]}, hours=24)
+        self.assertEqual(self.ask(next_day, 21), ["1"])
+        later = dip_cache.DipCache.load(self.output_dir, newest_wahlperiode=21, now=self.NOW + build.timedelta(days=30, hours=12))
+        self.assertEqual(later.persons, {"1": {"id": "1", "fraktion": "fraktionslos"}})  # 2 expired, 1 is as of the second list
+
+    # Value: protects=a file whose lists cannot be read, or name a person it does not hold, costs requests and drops nobody from the roster; fails_when=such a list ends the build or is served short; seam=dip_cache.PersonLists over a file written here
+    def test_a_list_that_cannot_be_served_whole_is_fetched(self) -> None:
+        stamp = self.NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
+        for lists in ([], {"21": None}, {"21": {"ids": ["1"]}}, {"21": {"fetched_at": "gestern", "ids": ["1"]}},
+                      {"21": {"fetched_at": stamp}}, {"21": {"fetched_at": stamp, "ids": ["1", "2"]}}):
+            with self.subTest(lists=lists):
+                (self.output_dir / "data" / dip_cache.PERSON_FILENAME).write_text(json.dumps(
+                    {"version": 1, "persons": {"1": {"fetched_at": stamp, "record": {"id": "1"}}}, "lists": lists}))
+                self.assertEqual(self.ask(self.lists({21: [{"id": "1"}, {"id": "2"}]}), 21), ["1", "2"])
 
 
 class DipBreakerTests(unittest.TestCase):

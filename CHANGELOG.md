@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.5.0] - 2026-12-30
+
+An update of the data asks the Bundestag's DIP service for the new sittings almost at once. DIP often stops answering after about a hundred requests. The update sent 89 before it asked for the first new sitting, and twice on 30 December it got no further. Now it sends 6.
+
+### Changed
+
+- **The update fetches the new sittings before the lists of persons,** as long as the stored person records are not older than 30 days.
+- **The list of all sittings is no longer fetched twice in one update.** The build takes it from the check that runs before it and asks only for the current Wahlperiode again.
+- **An update that DIP cut off continues where it stopped.** Finished sittings were kept before; now the lists of persons are too, for the rest of the day.
+- **A build with `--enrich mp-roster` keeps the person records it fetches,** so the check of the store finds everyone the list of members names.
+
 ## [0.50.0.0] - 2026-12-27
 
 The pages for members and for sittings have the new design, and a sitting can be found by its number or date. An agenda item that was interrupted and taken up again now counts once. Until now each part the Protokoll prints counted as an item of its own, so the 813 sittings had 8,395 agenda items; they have 8,335. The download says which sittings the Bundestag's documentation system DIP lists, and which one the dataset leaves out. No speech, contribution or vote is added or lost.
