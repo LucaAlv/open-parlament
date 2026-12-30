@@ -228,6 +228,8 @@ A sitting the last fetch left incomplete, such as one whose vote list was late, 
 python3 scripts/update_store.py schedule
 ```
 
+Before it asks DIP, each run also asks the Bundestag for the MdB-Stammdaten, with a conditional GET, and keeps a version it has not seen in `stammdaten-versions/` in the store's private directory. The Bundestag serves only the newest file. The store keeps the file it was built with, so no figure moves; `--enrich mdb-stammdaten` is what takes a new version in. A failed try is a warning in the log, and a notification after a week without a success.
+
 `--at 05:30` picks another time, and `unschedule` removes the job. The job runs the code of `origin/main` from its own checkout in `.context/store-update/code`, so edits and branches in your working checkout never reach the store. It reads only `DIP_API_KEY` from `.env.local`. Its log is `.context/store-update/job.log`, and the log of each step is in `.context/store-update/logs/`. A failed update sends a notification and writes the reason to `.context/store-update/failure.md`. If DIP cannot be reached for the daily check, the notification comes only after three days without a successful check. If DIP fails later, during the fetch, it comes at once, and the next run goes on where that one stopped: it asks only for the sittings that are not finished yet, and only for the count of a person list it already fetched that day.
 
 ### Backfill incomplete sittings

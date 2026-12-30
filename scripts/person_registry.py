@@ -6,6 +6,7 @@ import json
 import fcntl
 import os
 import stat
+import sys
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
@@ -42,6 +43,18 @@ AW_CONFLICT = "conflicting"
 
 class RegistryError(ValueError):
     pass
+
+def sync(path: Path) -> None:
+    """Wait until a file, or the names in a directory, would outlast a power cut."""
+    handle = os.open(path, os.O_RDONLY)
+    try:
+        if sys.platform == "darwin":  # os.fsync there leaves the data in the drive's cache
+            fcntl.fcntl(handle, fcntl.F_FULLFSYNC)
+        else:
+            os.fsync(handle)
+    finally:
+        os.close(handle)
+
 
 def private_dir(database_path: Path) -> Path:
     """Where a store's writer lock and staged copies live: never in a published

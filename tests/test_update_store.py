@@ -47,6 +47,14 @@ class FakeTools(update_store.Tools):
         self.log_text: dict[str, str] = {}
         self.receipt = {"checks": {"replay_exit_0": True, "all_passed": True}}
         self.before = {}
+        self.stammdaten: list[Path] = []
+        self.stammdaten_fails = None
+
+    def keep_stammdaten(self, site, cache):
+        self.stammdaten.append(site)
+        if self.stammdaten_fails:
+            raise self.stammdaten_fails
+        return False
 
     def missing_sittings(self, site, cache):
         if isinstance(self.missing, Exception):
@@ -128,6 +136,29 @@ class UpdateStoreTestCase(unittest.TestCase):
 
 
 class RunTests(UpdateStoreTestCase):
+    # Value: protects=every daily run asks for the MdB-Stammdaten, also when DIP is silent or has nothing new, and a Bundestag
+    #   outage neither stops the update nor stays silent for good; fails_when=the archive waits for a new sitting, a failure
+    #   ends the run, or a week of failures says nothing; why_new=TODOS, "A version of the MdB-Stammdaten nobody fetches is
+    #   still lost"; seam=main with the download faked
+    def test_every_run_keeps_the_newest_stammdaten(self) -> None:
+        self.tools.missing = update_store.Missing(new=[], again=[], waiting=[])
+        self.assertEqual(self.main("run")[0], 0)
+        self.assertEqual(self.tools.stammdaten, [self.site])
+        self.tools.stammdaten_fails = update_store.build_site.stammdaten.StammdatenError("timed out")
+        for day, notices in ((1, 0), (7, 0), (8, 1), (9, 1)):
+            with self.subTest(day=day):
+                code, output = self.main("run", now=NOW + timedelta(days=day))
+                self.assertEqual((code, len(self.tools.notices)), (0, notices), output)
+                self.assertIn("timed out", output)
+        self.tools.stammdaten_fails = None
+        self.main("run", now=NOW + timedelta(days=10))
+        self.tools.stammdaten_fails = OSError("disk full")
+        self.assertEqual(self.main("run", now=NOW + timedelta(days=11))[0], 0)
+        self.assertEqual(len(self.tools.notices), 1)
+        self.tools.missing = update_store.DipUnreachable("DIP is silent")
+        self.main("run", now=NOW + timedelta(days=12))
+        self.assertEqual(len(self.tools.stammdaten), 8)
+
     # Value: protects=new sittings reach the store you use only after every check ran on a copy; fails_when=a step is skipped, runs on the store itself, or the checked copy is not the one swapped in; why_new=the steps were run by hand; seam=main with DIP, the build, the gate and the release script faked; no_claim=what those scripts do
     def test_a_clean_update_replaces_the_store_and_keeps_the_previous_one(self) -> None:
         for step in ("update", "replay", "gate", "export", "release"):

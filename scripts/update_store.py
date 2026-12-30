@@ -84,6 +84,8 @@ ALERT_AFTER = timedelta(days=3)
 #: an alert. One whose file the build refuses is after the first update that goes in:
 #: that needs a person.
 UNDELIVERED_ALERT_AFTER = timedelta(days=21)
+#: The MdB-Stammdaten could not be archived for this long: a version may be lost.
+STAMMDATEN_ALERT_AFTER = timedelta(days=7)
 
 
 class UpdateError(RuntimeError):
@@ -145,6 +147,12 @@ class Tools:
             publish_release.use_system_certificates(cache, self.system)
         except publish_release.ReleaseError as exc:
             raise UpdateError(str(exc)) from exc
+
+    def keep_stammdaten(self, site: Path, cache: Path) -> bool:
+        """Archive the MdB-Stammdaten the Bundestag serves now. True when they were downloaded."""
+        cache.mkdir(parents=True, exist_ok=True)
+        self.use_system_certificates(cache)
+        return build_site.stammdaten.keep_newest(store_path(site))
 
     def missing_sittings(self, site: Path, cache: Path) -> Missing:
         """What ``build_site.py --backfill-incomplete`` would fetch now. The catalog
@@ -279,18 +287,6 @@ def exchange(one: Path, other: Path) -> None:
     if failed:
         code = ctypes.get_errno()
         raise OSError(code, os.strerror(code), str(one), None, str(other))
-
-
-def sync(path: Path) -> None:
-    """Wait until a file, or the names in a directory, would outlast a power cut."""
-    handle = os.open(path, os.O_RDONLY)
-    try:
-        if sys.platform == "darwin":  # os.fsync there leaves the data in the drive's cache
-            fcntl.fcntl(handle, fcntl.F_FULLFSYNC)
-        else:
-            os.fsync(handle)
-    finally:
-        os.close(handle)
 
 
 def clone_site(source: Path, target: Path) -> None:
@@ -435,6 +431,7 @@ class Update:
 
     def run(self, *, fresh: bool = False) -> int:
         code = self.tools.code()
+        self.keep_stammdaten()
         missing = self.check_dip()
         if not self.due(missing):
             print(f"[update-store] nothing to fetch; DIP lists without XML yet: {', '.join(missing.waiting) or 'none'}")
@@ -469,6 +466,23 @@ class Update:
             self.tools.notify(f"Store updated: {fetched}." + (" Something is left to do before publishing; see the report." if self.notes else ""))
         self.announce_failing()
         return 0
+
+    def keep_stammdaten(self) -> None:
+        """The Bundestag serves only the newest file, and an older one's committee seats
+        are gone with it. The store keeps the file it was built with."""
+        try:
+            if self.tools.keep_stammdaten(self.site, self.root / "check"):
+                print("[update-store] the MdB-Stammdaten the Bundestag serves now are in the archive")
+        except (build_site.stammdaten.StammdatenError, UpdateError, OSError) as exc:
+            print(f"warning: [update-store] the MdB-Stammdaten were not archived: {exc}", file=sys.stderr)
+            failing = self.state.get("stammdaten_failing") or {"since": self.now.isoformat(), "announced": False}
+            if not failing["announced"] and (self.since(failing["since"]) or timedelta()) >= STAMMDATEN_ALERT_AFTER:
+                failing["announced"] = self.tools.notify(
+                    f"The MdB-Stammdaten could not be archived since {failing['since'][:10]}, so a version may be lost. See {self.root / 'job.log'}")
+            self.save_state(stammdaten_failing=failing)
+        else:
+            if self.state.get("stammdaten_failing"):
+                self.save_state(stammdaten_failing=None)
 
     def announce_failing(self) -> None:
         """Say once which sittings of the store keep failing to be fetched again."""
@@ -659,8 +673,8 @@ class Update:
             if stammdaten_files(self.candidate) != stammdaten_files(self.site):
                 raise UpdateError("the copy was built with other MdB-Stammdaten than the store has, so it was not put in place; start again with run --fresh")
             self.save_state(swap={"directory": inode(self.candidate), "report": report, "at": self.now.isoformat()})
-            sync(self.state_path)
-            sync(self.root)
+            person_registry.sync(self.state_path)
+            person_registry.sync(self.root)
             try:
                 exchange(self.candidate, self.site)
             except OSError as exc:
