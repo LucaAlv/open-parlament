@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.19.1] - 2026-12-30
+
+One sentence of the methods text was wrong. It said that the download lacks the decisions behind the share of roll-call votes. The download has had them since 0.50.2.0. No figure moves.
+
+### Fixed
+
+- **The methods text now says where the counted decisions stand:** in the table `position_decisions`, also those taken without a roll call. For these, the download does not say how each parliamentary group voted. DIP, the Bundestag's documentation system, only notes for some that the decision was unanimous.
+
 ## [0.50.19.0] - 2026-12-30
 
 397 speeches and other contributions in 16 sittings now carry the page the printed Protokoll gives. The official XML file lists wrong page numbers for them, and the dataset had copied those. In sitting 21/109 every speech stood 12 pages too early: the first is printed on page 13813, not 13801. Agenda items that stood on wrong pages also get more of their links to proceedings and documents in DIP, the Bundestag's documentation system. No speech, contribution or vote is added or lost.
