@@ -102,7 +102,7 @@ _POSITIONS = """
 SELECT pp.id, pp.proceeding_id AS vorgang_id, pp.proceeding_type AS vorgangstyp, pp.position_type AS vorgangsposition, pp.title AS titel,
        pp.document_kind, pp.document_number, pp.page_start, pp.page_start_quadrant, pp.page_end, pp.page_end_quadrant, pp.pdf_url,
        pp.mitberaten_json, pp.abstract, pp.is_supplement, pp.is_continuation, pp.protocol_id
-FROM proceeding_positions pp"""
+FROM proceeding_positions pp ORDER BY pp.id"""
 
 _SPEECHES = """
 SELECT s.agenda_item_id, s.id, s.rede_id, s.sequence, s.char_count, s.page, s.page_quadrant, s.fraktion, s.sprechrolle,
@@ -171,9 +171,10 @@ def collect_bill_pages(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     titles = dict(conn.execute("SELECT id, title FROM proceedings"))
     bills = []
     for vorgang_id, steps in laws.items():
-        # Newest sitting first, within one in the order of its items and of DIP's list for each.
+        # Newest sitting first; within one in the order of its items and of DIP's list for each,
+        # then the steps no item lists, in the order of the printed pages.
         steps.sort(key=lambda step: min(((items[link["agenda_item_id"]]["item_index"], link["rank"]) for link in items_of.get(step["id"], ())),
-                                        default=(sys.maxsize, step["id"])))
+                                        default=(sys.maxsize, (_page_span(step) or (sys.maxsize,))[0])))
         steps.sort(key=sitting_order, reverse=True)
         bill = _bill(vorgang_id, titles[vorgang_id] or "Unbenannter Vorgang")
         events: list[tuple[int, dict[str, Any]]] = []
@@ -207,9 +208,11 @@ def collect_bill_pages(conn: sqlite3.Connection) -> list[dict[str, Any]]:
                     unassigned.append((step, kind, details))
                     continue
                 printed_steps.append((step["vorgangsposition"] or "", _page_span(step)))
-                bill["documents"].append({"dokumentnummer": step["document_number"], "drucksachetyp": step["document_kind"], "datum": protocol["date"],
+                # The step's own document is the Protokoll it is printed in.
+                printed_in = step["document_kind"] or "Plenarprotokoll"
+                bill["documents"].append({"dokumentnummer": step["document_number"], "drucksachetyp": printed_in, "datum": protocol["date"],
                                           "url": step["pdf_url"], "urheber": []})
-                add_event("document", date=protocol["date"], kind=step["document_kind"], title="", source=_document_citation(bill["documents"][-1]), url=step["pdf_url"])
+                add_event("document", date=protocol["date"], kind=printed_in, title="", source=_document_citation(bill["documents"][-1]), url=step["pdf_url"])
                 for item_id in its_items:
                     item, first = items[item_id], items[first_part[item_id]]
                     if first["id"] not in debates:
@@ -278,15 +281,15 @@ def _step_rank(kind: str, origin: str) -> int:
 
 def _speakers(item_ids: Iterable[str], items: Mapping[str, Mapping[str, Any]], protocols: Mapping[str, Mapping[str, Any]],
               speeches: Mapping[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
-    """Who spoke on these items, most Reden first. One row per person and the side they
-    spoke for; a Rede without a person goes by its own id."""
-    tally: dict[tuple[str, str], dict[str, Any]] = {}
+    """Who spoke on these items, most Reden first, one row per person. A Rede the
+    store binds to nobody goes by its own id."""
+    tally: dict[str, dict[str, Any]] = {}
     for item_id in item_ids:
         item = items[item_id]
         protocol = protocols[item["protocol_id"]]
         for speech in speeches.get(item_id, ()):
             party = derive.SPRECHROLLE_LABELS.get(speech["sprechrolle"]) or speech["fraktion"] or "Unbekannt"
-            row = tally.setdefault((speech["person_id"] or speech["id"], ""), {
+            row = tally.setdefault(speech["person_id"] or speech["id"], {
                 "name": speech["display_name"] or "Unbekannt", "party": party, "person_id": speech["person_id"], "speech_count": 0, "char_count": 0, "speeches": []})
             row["speech_count"] += 1
             row["char_count"] += speech["char_count"]

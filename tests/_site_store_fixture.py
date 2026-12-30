@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import io
+import json
 import tempfile
 from datetime import date
 from pathlib import Path
@@ -36,6 +37,7 @@ def build_site_store(
     vorgang_cache: dict[str, Any] | None = None,
     catalog: facts.SittingCatalog | None = None,
     exclusions: Collection[dict[str, Any]] = (),
+    dip_bulk_dir: Path | None = None,
 ) -> Path:
     """Rebuild OUTPUT_DIR's store from ``entries`` (``{"report": ...}`` dicts) as
     a build does and return its path. The rebuild's console lines are swallowed;
@@ -51,7 +53,7 @@ def build_site_store(
     with contextlib.redirect_stderr(io.StringIO()):
         site.rebuild_database_from_entries(
             path, entries, preserve_roster=True, today=TODAY, vorgang_cache=vorgang_cache,
-            catalog=catalog, exclusions=exclusions,
+            catalog=catalog, exclusions=exclusions, dip_bulk_dir=dip_bulk_dir,
         )
     return path
 
@@ -100,6 +102,24 @@ def archive_rows(entries: list[dict[str, Any]], vorgang_cache: dict[str, Any] | 
     with tempfile.TemporaryDirectory() as tmp:
         output_dir = Path(tmp) / "site"
         return site.votes_archive_rows(build_site_store(output_dir, persistable(entries), vorgang_cache=vorgang_cache))
+
+
+def bills(*entries: dict[str, Any], vorgang_cache: dict[str, Any] | None = None, drucksachen: Collection[dict[str, Any]] = ()) -> list[dict[str, Any]]:
+    """The Gesetzesvorhaben a build shows for ``entries``: a store rebuilt from
+    them (``persistable``), read as a render reads it. ``drucksachen`` are the
+    rows of a staged DIP list; without any, no list is staged."""
+    with tempfile.TemporaryDirectory() as tmp:
+        output_dir = Path(tmp) / "site"
+        bulk_dir = bulk_folder(output_dir / "data" / "dip-bulk", *drucksachen) if drucksachen else None
+        return site.read_bills(build_site_store(output_dir, persistable(list(entries)), vorgang_cache=vorgang_cache, dip_bulk_dir=bulk_dir))
+
+
+def bulk_folder(root: Path, *drucksachen: dict[str, Any]) -> Path:
+    """A folder of staged DIP lists (``dip_cache.BULK_DIRNAME``) with these Drucksachen."""
+    (root / "wp19").mkdir(parents=True)
+    listed = {"positions": [{"compact": doc} for doc in drucksachen]}
+    (root / "wp19" / "drucksachen-2021.json").write_text(json.dumps(listed), encoding="utf-8")
+    return root
 
 
 def archive_page(rows: list[dict[str, Any]], newest: Any = None) -> str:

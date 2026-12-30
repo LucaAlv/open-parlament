@@ -17,7 +17,6 @@ from typing import Any
 
 import _site_store_fixture
 import _support
-import bill_rows
 import build_site as build
 import persist_store as pulse_store
 import reviewed_vote_links as reviewed
@@ -231,8 +230,7 @@ class PageTests(unittest.TestCase):
                 conn = pulse_store.connect(path)
                 pulse_store.persist_report(conn, vote_links.attribute_votes(report))
                 conn.close()
-                votes = build.read_law_votes(path)
-            [bill] = bill_rows.collect_bill_pages([{"report": copy.deepcopy(report), "page_path": Path("p.html")}], votes=votes)
+                [bill] = build.read_bills(path)
             # Without a Vorgang cache the store knows the vote's TOP, not its Vorgang.
             self.assertEqual([vote["id"] for vote in bill["other_votes"]], expected)
 
