@@ -157,7 +157,7 @@ def _dip_documents(item: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     api = item.get("api") or {}
     dealt = set()
     named = set()
-    for position in api.get("positions") or []:
+    for position in derive.matched_positions(item):
         own = {str(position["vorgang_id"])} if position.get("vorgang_id") else set()
         others = {str(other.get("id")) for other in position.get("mitberaten") or [] if other.get("id")}
         if position.get("budget_debate"):
@@ -178,7 +178,7 @@ def _dip_documents(item: Mapping[str, Any]) -> list[Mapping[str, Any]]:
 def _position_titles(item: Mapping[str, Any]) -> list[str]:
     """The titles of the DIP positions assigned to the TOP and of the Vorgänge
     beraten with them, as the online run read them; not those of a budget debate."""
-    positions = [position for position in (item.get("api") or {}).get("positions") or [] if not position.get("budget_debate")]
+    positions = [position for position in derive.matched_positions(item) if not position.get("budget_debate")]
     titles = [position.get("titel") for position in positions]
     titles += [linked.get("titel") for position in positions for linked in position.get("mitberaten") or []]
     return [str(title) for title in titles if title]
@@ -341,7 +341,7 @@ def _boundary_vorgaenge(items: list[Mapping[str, Any]]) -> list[set[str]]:
     for index, item in enumerate(items):
         seen: set[str] = set()
         strong: set[str] = set()
-        for position in (item.get("api") or {}).get("positions") or []:
+        for position in derive.matched_positions(item):
             vorgang = str(position.get("vorgang_id"))
             seen.add(vorgang)
             here = _overlap(item, position)
