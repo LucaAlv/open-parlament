@@ -1546,7 +1546,7 @@ Kept as they are (2026-12-28): `render_daten_recipes` defaults `data_base_url`, 
 
 ### Export cache key: too broad with git, too narrow without
 
-**What:** `EXPORTER_SHA256` hashes the whole 13k-line `build_site.py` and `commit` carries a hash of the whole tracked diff, so any edit forces a full ~290 MB re-export (D4); rewrite only DATA.md when only the revision or unrelated code moved. In the other direction, with no git (`resolve_commit()` is `None`) edits to `facts.py` (`wahlperiode`, `FACTS_TABLES`) do not change the key, so a reused generation can be stale. Done when the key covers exactly what DATA.md and the CSVs are built from, with a test per input.
+**What:** `EXPORTER_SHA256` hashes the five modules that write the export (`data_export.py`, `data_manifest.py`, `data_recipes.py`, `member_rows.py`, `start_guide.py`; until 2026-12-30 all of `build_site.py`) and `commit` carries a hash of the whole tracked diff, so any edit forces a full ~290 MB re-export (D4); rewrite only DATA.md when only the revision or unrelated code moved. In the other direction, with no git (`resolve_commit()` is `None`) edits to `facts.py` (`wahlperiode`, `FACTS_TABLES`) do not change the key, so a reused generation can be stale. Done when the key covers exactly what DATA.md and the CSVs are built from, with a test per input.
 
 **Why:** D4 deferred by the owner on 2026-10-30; the narrow direction was found by the run-5 adversarial review (2026-10-31).
 
