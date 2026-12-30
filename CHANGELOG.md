@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.20.0] - 2026-12-30
+
+Nothing changes yet for readers of the data or the site. A planned page for each of the 742 roll-call votes has seven cases without an agreed wording, and in each of them the page could say something false. A document now lists them for a decision. No figure moves.
+
+### Added
+
+- **The seven undecided cases of a vote's page, each with a count, the options and a recommendation** (`docs/plans/vote-page-states.md`). One example: on two votes the site does not know whether the committee recommended accepting or rejecting the motion. The page should then say so, because "angenommen" alone would read as the outcome of the motion.
+- **Two gaps in the vote data are recorded as open work:** votes 397 and 398 lack the committee recommendation they were taken on, and for vote 611 the Protokoll states the direction of the recommendation, but the site does not use it yet.
+
 ## [0.50.19.1] - 2026-12-30
 
 One sentence of the methods text was wrong. It said that the download lacks the decisions behind the share of roll-call votes. The download has had them since 0.50.2.0. No figure moves.
