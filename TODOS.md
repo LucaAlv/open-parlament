@@ -127,7 +127,7 @@ The cut of `api-sitzungen.html`, `settings.html` and the `fakt/` pages (branch `
 - ~~**Votes archive footer article.**~~ **Done (surface-cut-leftovers, 2026-12-06).**
 - ~~**Dead helper.**~~ **Done (surface-cut-leftovers, 2026-12-06).**
 - ~~**Stale comments and messages.**~~ **Done (surface-cut-leftovers, 2026-12-06).**
-- **Daten transformation note.** The Daten page shows the manifest's `transformation` text "die Tabellen zum Fakt der Woche entfernt" (`scripts/build_site.py`, around `.transformation-note`). It is still true for the build store but names a product the site no longer has. Reword it to "die Tabellen der Fakten-Berechnung entfernt" when the Fakt der Woche rebuild is decided. `tests/test_demo_site.py::test_the_cut_pages_are_gone_and_nothing_links_them` asserts no page says "Fakt der Woche" and passes only because the demo's Daten page does not render that note.
+- **Daten transformation note.** The Daten page shows the manifest's `transformation` text "die Tabellen zum Fakt der Woche entfernt" (written in `scripts/data_export.py`, printed by `scripts/render/pages/daten.py` in `.transformation-note`). It is still true for the build store but names a product the site no longer has. Reword it to "die Tabellen der Fakten-Berechnung entfernt" when the Fakt der Woche rebuild is decided. `tests/test_demo_site.py::test_the_cut_pages_are_gone_and_nothing_links_them` asserts no page says "Fakt der Woche" and passes only because the demo's Daten page does not render that note.
 - **`LICENSE-DATA.md` still speaks of Fakten** ("Topic-based facts retain an unknown topic"), which the export has not held since v0.46.60.0. Wording only (from "Owner decisions of 2026-11-23").
 - ~~**Unused imports.**~~ **Done (surface-cut-leftovers, 2026-12-06).**
 - ~~**Cut-pages test hygiene.**~~ **Done (surface-cut-leftovers, 2026-12-06).**
@@ -977,7 +977,7 @@ Left by the code review of the rename's PR A (`docs/plans/rename-open-parlament.
 
 Left by the code review of the rename's PR B (standards, spec and review-checklist passes). None moves a figure or a published line. One finding was fixed in the PR: README, `docs/stable-ids.md` and `docs/project-documentation.md` said format 32 renamed "the codebook's title line", but DATA.md's title (`build_site.py` `_codebook_header`) is unchanged; the line that changed is the „Diesen Export zitieren“ citation line. They now say "citation line". (The plan's own wording, `docs/plans/rename-open-parlament.md:142, :186`, is a historical record and stays.)
 
-(a) `scripts/build_site.py:3876`: the comment above `ATTRIBUTION_NAME` still says "PRODUCT.md has not settled the product name". The owner settled it on 2026-11-29. One-line comment edit.
+(a) `scripts/render/common.py`: the comment above `ATTRIBUTION_NAME` still says "PRODUCT.md has not settled the product name". The owner settled it on 2026-11-29. One-line comment edit.
 ~~(b) `docs/data-methods.md` (embedded in every DATA.md): „Eine DOI je Release entsteht mit dem Zenodo-Upload und existiert noch nicht.“~~ **Done 2026-12-18:** the first release is main only and gets no DOI, so the sentence now says that only stable releases get one and that none exists yet.
 (c) `LICENSE:3` ("Copyright (c) 2026 Luca Veh") and ADR 0003:82 still say "Luca Veh", while `CITATION.cff`, the data attribution and Zenodo say "Adrian Luca Veh". The plan leaves the MIT file alone on purpose; the owner decides whether the code licence gets the full name.
 (d) `tests/test_repo_hygiene.py`: TODOS.md and ADR 0003 are exempt as whole files, so an old name could return there unseen. Narrowing to the quoted-history paragraphs would need markers like `docs/pi.md`'s. PR A's (c) (the alternation written twice, inline literals, `StopIteration` on a renamed marker) still applies to the rewritten test; building the `git grep -E` argument from `old.pattern` fixes the duplication.
@@ -1643,6 +1643,10 @@ The earlier entry here, "compare_store_values cannot find a tagged export's SQLi
 
 For the list of tables created during export, add the name after `sitting_coverage` in both files.
 
+The same sentence names the wrong script since v0.50.20.0: the tables are made in `scripts/data_export.py`, no longer in `scripts/build_site.py`. The owner decides that together with the wording. After an edit to the English file, the SHA-256 at the top of the German one has to be renewed. `DATA.md` prints the English text, so it carries the old name too. The sentence:
+- English: "`mp_canonical`, `sitting_coverage`, `person_overview`, `speech_overview`, `vote_member_overview` and `datenstand` are created by `scripts/build_site.py` during export."
+- German: „`mp_canonical`, `sitting_coverage`, `person_overview`, `speech_overview`, `vote_member_overview` und `datenstand` erzeugt `scripts/build_site.py` beim Export.“
+
 **Why:** The dictionary gives every column of the table the layer `eigene-auswertung`, so its terms are in `DATA.md`; the licence file's own lists are incomplete until the owner adds it.
 
 **Effort:** XS
@@ -2203,9 +2207,9 @@ Found by the review of `claude/display-correctness` (2026-12-23). None prints a 
 12. ~~A Rede under an agenda item without a heading is titled only „Tagesordnungspunkt“ on the Personenseiten: 4,439 rows on 1,043 pages, e.g. the Reden under „Einzelplan 10“ on 21/93. the person page (`scripts/render/pages/abgeordnete.py`) falls back to that word instead of the label, as `listed_label_and_title` does elsewhere. The query in `collect_abgeordnete` does not select `ai.top_id`; adding it also adds a field to `data/abgeordnete.json`.~~ **Done 2026-12-27** (design pass on the moved pages): the label titles the row.
 13. The four vote counts beside the result pill (`.vote-pill`: ja, nein, enthalten, nicht abgegeben, `render/pages/dossier.py`) print pale grey, 2.3:1, where the browser prints no backgrounds, e.g. TOP 13 of 21/37. The print rule in `VOTE_RESULT_BADGE_CSS` covers only `.vote-result`; the counts could get the same outline.
 14. The badge „Aus Plenarprotokollen“ on puls.html is 1.55:1 in dark mode. The shared dark rule sets the text colour of `.feature-state` (`render_html.py`), but its light fill (`render/pages/puls.py`) has no dark rule.
-15. On `sources.html` the label column of `.method-list`, now 190px wide, narrows the licence table, so one more word breaks without a hyphen at 900px („Plenarprotokolle“) and one more at 780px („Auswertungen“); none at 1280px. `.licence-layers th` has `overflow-wrap:anywhere` but no `hyphens:auto` (`build_site.py`).
+15. On `sources.html` the label column of `.method-list`, now 190px wide, narrows the licence table, so one more word breaks without a hyphen at 900px („Plenarprotokolle“) and one more at 780px („Auswertungen“); none at 1280px. `.licence-layers th` has `overflow-wrap:anywhere` but no `hyphens:auto` (`render/pages/quellen.py`).
 16. No test reads the label beside a heading in „Meiste Reden“ (`<span class="row-top">`, `render/pages/dossier.py`). With it always empty, 7,877 of 8,296 rows would lose their label and 1,098 rendering tests still pass. One assertion on an item with a label and a heading would do, next to the row without a heading in `tests/test_render_html.py`.
-17. Daten's recipe tables are cut off on paper: the one-column rule of `.recipe` is `@media screen and (max-width: 1024px)` (`build_site.py`), so A4 keeps two columns and `.table-scroll` clips at about 392 px. r7 was cut before; r8, r9 and r10 (added 2026-12-23) lose their percentage columns. One column and `overflow:visible` in the print block would fix most of it.
+17. Daten's recipe tables are cut off on paper: the one-column rule of `.recipe` is `@media screen and (max-width: 1024px)` (`render/pages/daten.py`), so A4 keeps two columns and `.table-scroll` clips at about 392 px. r7 was cut before; r8, r9 and r10 (added 2026-12-23) lose their percentage columns. One column and `overflow:visible` in the print block would fix most of it.
 
 **Why:** Titles should name their item wherever it is listed, and paper should carry what the screen shows.
 
@@ -2508,7 +2512,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
    - `LICENSE-DATA.md` and `LICENSE-DATA.de.md` name seat counts and vote corrections as uses, but not the Mandate on the Personenseiten.
    - The plan in `docs/adr/0003-licences-and-impressum.md` for an objection by the Bundestag names the seat tables and the vote corrections. The Mandate section and `mandates` in `data/abgeordnete.json` would have to go too.
    - Since 2026-12-23 the file also joins roll-call names to a person (`mps.person_id`, last pass of `person_registry.match_rows`); neither text names that. A build without the file splits those persons again: 29 MdBs in the full store.
-   - The same use is missing where the uses are listed for readers and operators: the Quellen page and the table texts in `scripts/build_site.py`, `mdb_stammdaten_stand` in `scripts/data_dictionary.json`, the README rows for `--without-stammdaten` and `mdb-stammdaten`, and the `--without-stammdaten` help and refusal message. The scratch-copy and before/after recipes in the README (lines 284, 301 and 361 on 2026-12-24) leave it out as well.
+   - The same use is missing where the uses are listed for readers and operators: the Quellen page (`scripts/render/pages/quellen.py`) and the table texts in `scripts/render/pages/daten.py`, `mdb_stammdaten_stand` in `scripts/data_dictionary.json`, the README rows for `--without-stammdaten` and `mdb-stammdaten`, and the `--without-stammdaten` help and refusal message. The scratch-copy and before/after recipes in the README (lines 284, 301 and 361 on 2026-12-24) leave it out as well.
 14. ~~**The join rule is documented only in code.**~~ **Done 2026-12-23** (`docs/stable-ids.md`, "Who holds an MdB id").
 
 **Effort:** S each
@@ -3075,7 +3079,7 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 
 ### Muster: agreement matrix, coalition patterns and Geschlossenheit
 
-**Recipes done (2026-12-23, branch `claude/voting-patterns`):** `r8-gleiches-mehrheitsvotum`, `r9-einheitliche-stimmen` and `r10-mehrheitsvotum-und-ergebnis`, for WP 18 to 21, on the Daten page. No page of its own for now. The governing Fraktionen are a hand-kept list (`REGIERUNGSFRAKTIONEN` in `scripts/build_site.py`): **a change of government has to be entered there, with its source**, and `REGIERUNGSFRAKTIONEN_STAND` and the Stand in `docs/data-methods.md` move. Last checked 2026-12-23 against the cabinet page of bundesregierung.de and its 18 profile pages: only CDU, CSU and SPD lead ministries (for two ministers, in office since 2025-05-06, only the Bundestag's page on the swearing-in names the party).
+**Recipes done (2026-12-23, branch `claude/voting-patterns`):** `r8-gleiches-mehrheitsvotum`, `r9-einheitliche-stimmen` and `r10-mehrheitsvotum-und-ergebnis`, for WP 18 to 21, on the Daten page. No page of its own for now. The governing Fraktionen are a hand-kept list (`REGIERUNGSFRAKTIONEN` in `scripts/data_recipes.py`): **a change of government has to be entered there, with its source**, and `REGIERUNGSFRAKTIONEN_STAND` and the Stand in `docs/data-methods.md` move. Last checked 2026-12-23 against the cabinet page of bundesregierung.de and its 18 profile pages: only CDU, CSU and SPD lead ministries (for two ministers, in office since 2025-05-06, only the Bundestag's page on the swearing-in names the party).
 
 **Owner decisions of 2026-12-24** (both as built):
 1. *The word "Regierungsfraktion" stays.* A new term readers see on the Daten page, in DATA.md and in the CSV of r10, defined in CONTEXT.md. The alternative is "Koalition", which names an agreement the data does not hold and is disputed after 2024-11-07.
@@ -3785,7 +3789,7 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 
 **What:** Give the counting of Reden one module. It should own which XML records count as a Rede and which are Beiträge (ADR 0001, ADR 0002), with attribution to Zusammenschluss, Sprechrolle and Person. It returns counted rows or aggregates per period and grouping. Today `derive.py` owns attribution but nobody owns counting. Five places count on their own:
 - `render_html.item_stats` and `week_stats` use the parser's `xml_speech_count` (falling back to `len(speakers)`).
-- `build_site` counts in three spots: the bills tally in `collect_bill_pages`, `speech_count` in `collect_abgeordnete`, and Daten recipes r1, r2 and r5.
+- Three spots that stood in `build_site.py` until 2026-12-30: the bills tally in `collect_bill_pages` (still there), `speech_count` in `member_rows.collect_abgeordnete`, and Daten recipes r1, r2 and r5 in `data_recipes.py`.
 - `facts.py` has six speech queries.
 - `compare_store_values.py`.
 
@@ -3818,7 +3822,7 @@ The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied i
 ### The store owns its schema and its rebuild
 
 **What:** Make `persist_store.py` the one module that owns the SQLite store, with a small interface: open, rebuild from entries, persist a report. Today:
-- **Table definitions live in four modules:** `persist.initialize` and its migrations, `person_registry.initialize`, `facts.py`, and the export tables in `build_site._run_export`.
+- **Table definitions live in four modules:** `persist.initialize` and its migrations, `person_registry.initialize`, `facts.py`, and the export tables in `data_export._run_export`.
 - **The rebuild lifecycle lives in the build file:** `rebuild_database_from_entries` stages the store, copies the registry, restores the roster through about 25 keyword arguments to `upsert_mp`, reconciles, computes facts, validates and swaps. `repersist_cached_reports` and `ingest_mdb_roster` are there too.
 - **The facts engine runs from three call sites:** the rebuild, `run_facts_engine`, and the fallback in `run_data_pipeline`.
 - **Test fixtures are a third writer:** `tests/_facts_fixture.seed_weeks` and `tests/_daten_fixture.seed_store` write rows through `upsert_*` and have to follow every schema change.
@@ -3914,7 +3918,7 @@ The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied i
 
 ### One link scheme for pages and anchors
 
-**What:** One module knows where each page lives (Dossier, Abstimmung, Personenseite, Gesetzesvorhaben), which id each anchor carries (Tagesordnungspunkt, Rede, Beitrag, Abstimmung), and the href from any page depth. Pages emit ids and links through it. Whether a Person has a Personenseite stays with "One Persons module over the person registry". Today five partial helpers each own a piece: `report_paths` (`build_site.py` 1236), `resolve_entity_link` (5233, depth 0 only), `dossier_href` (6869), `speech_anchor` (`render_html.py` 1309) and `vote_anchor_id` (`features/votes.py` 429). Around them:
+**What:** One module knows where each page lives (Dossier, Abstimmung, Personenseite, Gesetzesvorhaben), which id each anchor carries (Tagesordnungspunkt, Rede, Beitrag, Abstimmung), and the href from any page depth. Pages emit ids and links through it. Whether a Person has a Personenseite stays with "One Persons module over the person registry". Today five partial helpers each own a piece: `report_paths` (`build_site.py` 1236), `resolve_entity_link` (`render/pages/daten.py`, depth 0 only), `dossier_href` (`render/common.py`), `speech_anchor` (`render_html.py` 1309) and `vote_anchor_id` (`features/votes.py` 429). Around them:
 - The Dossier path is written out by hand at 13 places in `build_site.py` (6159, 6262, 6562, 6648–6649, 7095, 7228, 8011, 9953, 10005, 11159, 11513, 12353), plus `week_radar_feed.py` 93 and `build_demo_site.py` 209.
 - `render_html.py` 3287 writes the anchor `id="top-N"`, and eleven places rebuild `#top-N` by hand: render 2286, 2993, 3171; build 6158, 6648, 6649, 7058, 7095, 8100; `week_radar_feed.py` 93, 102.
 - Page depth travels as strings: `mp_prefix`/`site_prefix` (`features/votes.py` 154–156) and `"../"` literals.
