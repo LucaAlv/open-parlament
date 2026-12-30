@@ -53,3 +53,12 @@ A page says that health took up more of the plenary's Reden in 2021 than before.
 ## What can't be undone
 
 Nothing. The pages and the export are not public.
+
+## Review record
+
+Read against the code on 2026-12-30 with the checks of `/plan-eng-review` (scope, architecture, tests, speed), by the session that wrote the plan. Nobody was there to answer its questions, so the choices are that session's, and no second model has read it. The branch gets the independent reviews of `docs/agents/review-checklist.md` before its PR.
+
+- F1, links: `--data-manifest` can name another release (`write_analysen_pages` reads `manifest["tag"]`), so a row can name a Sitzung or a position the local store does not hold. The writer gets the positions of the local store, and a debate outside them is printed without a link.
+- F2, order: `document_number` sorts as text ("21/80" before "21/9"). Ties run by date, then position, then id.
+- F3, the same Reden: r7 joins `mps` (inner). r12 uses the same join, and a test compares the sum of a cell with r7's `zeichen`.
+- F4, speed: r12 is one pass over 61,787 Reden without their text; measure it in the export.
