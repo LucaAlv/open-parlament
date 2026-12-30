@@ -150,7 +150,7 @@ class DebatedItemsReadersTests(unittest.TestCase):
                 self.assertEqual(conn.execute("SELECT ai.item_index, v.top_link_step FROM votes v JOIN agenda_item_votes aiv ON aiv.vote_id = v.id "
                                               "JOIN agenda_items ai ON ai.id = aiv.agenda_item_id").fetchall(), [(1, "narrowed")])
 
-    # Value: protects=the Dossier reads the reviewed drops against the list the rule linked by; fails_when=page() narrows the DIP records first, so a drop on the TOP a position left no longer fits: the build stops, or on a report that waits for its re-parse the panel loses the line; why_new=the order of the two calls had no test; seam=reviewed_vote_links.using
+    # Value: protects=the Dossier reads the reviewed drops against the list the rule linked by; fails_when=the store narrows the DIP records first, so a drop on the TOP a position left no longer fits: the build stops, or on a report that waits for its re-parse the panel loses the line; why_new=the order of the two calls had no test; seam=reviewed_vote_links.using
     def test_the_dossier_finds_a_reviewed_drop_on_the_wide_list(self) -> None:
         report = moved_reading()
         report["agenda_items"][1]["votes"] = [roll_call("20/1627")]
@@ -158,7 +158,7 @@ class DebatedItemsReadersTests(unittest.TestCase):
                               heading_starts=reviewed.heading_start(report["agenda_items"][1]["heading"]))
         with reviewed.using([drop]):
             vote_links.attribute_votes(report)
-            text = dossier_page.page(report)
+            text = _site_store_fixture.dossier(report)
         self.assertIn("verband diese Abstimmung mit Tagesordnungspunkt V", text)
 
     # Value: protects=an online build asks DIP for the printed Drucksache of a debate whose only DIP record was the neighbour's; fails_when=refresh_vorgang_cache reads the wide list, which gives that debate a Vorgang, and the store leaves it not_fetched on every build; why_new=the call had no test; seam=dip client faked
