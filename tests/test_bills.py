@@ -319,6 +319,38 @@ class CollectTests(unittest.TestCase):
         bill = build.collect_bill_pages([first, second])[0]
         self.assertEqual(len(bill["protocol_refs"]), 2)
 
+    # Value: protects=an interrupted debate is one Beratung im Plenum and one step of the Verlauf, with the Reden of both parts (21/21 Tagesordnungspunkt 7: 6 and 9 Reden, the label of the later part printed with a no-break space and no heading); fails_when=each part that holds the reading counts as a debate, or the raw label tells the two steps apart; why_new=only since every debated reading has its item do both parts hold it; seam=none; no_claim=a later part the XML labels otherwise (20/175 Zusatzpunkte 3 and 4)
+    def test_an_interrupted_debate_is_one_beratung_with_the_reden_of_its_parts(self) -> None:
+        def part(index: int, top_id: str, heading: str | None, reden: int) -> dict:
+            speeches = [{"rede_id": f"ID{index}{n}", "speaker": {"display_name": f"Person {index}{n}"}, "char_count": 10} for n in range(reden)]
+            return {"index": index, "top_id": top_id, "heading": heading, "xml_speech_count": reden, "xml_speakers": speeches,
+                    "api": {"positions": [GESETZ], "linked_drucksachen": DOCS[:1]}}
+
+        sitting = entry([], [])
+        vote_between = {"index": 2, "top_id": "Zusatzpunkt 1", "heading": "Wahl", "xml_speech_count": 0, "api": {"positions": [], "linked_drucksachen": []}}
+        sitting["report"]["agenda_items"] = [part(1, "Tagesordnungspunkt 7", "Erste Beratung", 6), vote_between, part(3, "Tagesordnungspunkt\xa07", None, 9)]
+        [bill] = build.collect_bill_pages([sitting])
+        self.assertEqual([(ref["href"][-6:], ref["speech_count"]) for ref in bill["protocol_refs"]], [("#top-1", 15)])
+        self.assertEqual([event["source"] for event in bill["events"] if event["kind"] == "1. Beratung"], ["BT-PlPr. 21/5 · Tagesordnungspunkt 7"])
+        self.assertEqual(sum(speaker["speech_count"] for speaker in bill["speakers"]), 15)
+        self.assertIn("1 Beratung im Plenum", Page(build.render_bills_index([bill])).text())
+        # The no-break space can stand in the label of the first part too.
+        sitting["report"]["agenda_items"][0]["top_id"] = "Tagesordnungspunkt\xa07"
+        [bill] = build.collect_bill_pages([sitting])
+        self.assertEqual([event["source"] for event in bill["events"] if event["kind"] == "1. Beratung"], ["BT-PlPr. 21/5 · Tagesordnungspunkt 7"])
+        # Two debates of one label, each with a heading of its own, as in a budget week, stay two.
+        sitting["report"]["agenda_items"][2]["heading"] = "Einzelplan 09"
+        self.assertEqual([ref["speech_count"] for ref in build.collect_bill_pages([sitting])[0]["protocol_refs"]], [6, 9])
+
+    # Value: protects=an item that holds two steps of one Gesetz (zweite und dritte Beratung) counts its Reden once; fails_when=every step adds the Reden of its item to the Beratung; why_new=the Reden of a Beratung are summed over the parts of an item since 2026-12-28; seam=none
+    def test_two_steps_of_a_gesetz_on_one_item_count_its_reden_once(self) -> None:
+        steps = [dict(GESETZ, id=f"pos-{step}", vorgangsposition=f"{step}. Beratung") for step in (2, 3)]
+        sitting = entry(steps, DOCS[:1])
+        sitting["report"]["agenda_items"][0]["xml_speech_count"] = 4
+        [bill] = build.collect_bill_pages([sitting])
+        self.assertEqual([ref["speech_count"] for ref in bill["protocol_refs"]], [4])
+        self.assertEqual({event["kind"] for event in bill["events"]} & {"2. Beratung", "3. Beratung"}, {"2. Beratung", "3. Beratung"})
+
     def test_search_metadata_folds_accents_and_sharp_s(self) -> None:
         bills = browser_fixture_bills()[:4]
         markup = build.render_bills_index(bills)

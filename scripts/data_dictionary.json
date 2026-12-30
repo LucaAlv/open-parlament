@@ -66,7 +66,7 @@
         "agenda_item_id": {
           "meaning": "Kennung eines Tagesordnungspunkts, unter dem diese Vorgangsposition behandelt wurde.",
           "unit": "Projektkennung des Tagesordnungspunkts als Text.",
-          "source": "Projektschlüssel des zugeordneten Tagesordnungspunkts (agenda_items.id): über die Protokollseiten und den Titel oder eine Drucksache, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt; keine DIP-Angabe.",
+          "source": "Projektschlüssel des zugeordneten Tagesordnungspunkts (agenda_items.id): über die Protokollseiten und den Titel oder eine Drucksache, bei der Beratung eines Gesetzes auch über die Reden, die DIP dazu nennt, und bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt; keine DIP-Angabe.",
           "license": "eigene-metadaten-zuordnung"
         },
         "proceeding_position_id": {
@@ -818,7 +818,7 @@
       }
     },
     "proceeding_positions": {
-      "meaning": "Dokument- und Aktivitätspositionen innerhalb eines Vorgangs, je Sitzung. Ohne Zeile in agenda_item_positions, also ohne zugeordneten Tagesordnungspunkt, stehen hier die Positionen von Gesetzgebungen, Anträgen und Entschließungsanträgen sowie jede, zu der DIP einen Beschluss oder eine Überweisung verzeichnet; welche Reden zu ihnen gehören, ist nicht bekannt. Andere Positionen ohne Tagesordnungspunkt, etwa mündliche Fragen, fehlen.",
+      "meaning": "Dokument- und Aktivitätspositionen innerhalb eines Vorgangs, je Sitzung. Ohne Zeile in agenda_item_positions, also ohne zugeordneten Tagesordnungspunkt, stehen hier die Positionen von Gesetzgebungen, Anträgen und Entschließungsanträgen sowie jede, zu der DIP einen Beschluss oder eine Überweisung verzeichnet; meist nennt DIP keine Rede dazu (docs/data-methods.md, „Vorgänge und Tagesordnungspunkte“). Andere Positionen ohne Tagesordnungspunkt, etwa mündliche Fragen, fehlen.",
       "columns": {
         "id": {
           "meaning": "Unveränderte DIP-API-Kennung der Vorgangsposition.",

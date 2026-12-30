@@ -178,7 +178,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API. Unter welchen Tagesordnungspunkten eine Position beraten wurde, steht in agenda_item_positions; zu Gesetzesvorhaben (proceeding_type Gesetzgebung) stehen hier auch Positionen ohne zugeordneten Tagesordnungspunkt, ebenso zu Anträgen und Entschließungsanträgen und überall, wo DIP einen Beschluss oder eine Überweisung verzeichnet.",
     "position_decisions": "Was der Bundestag laut DIP zu einer Vorgangsposition beschloss, im Wortlaut von DIP, mit Drucksachen und Seite; nicht nur namentliche Abstimmungen. Wer wie stimmte, nennt DIP nicht; wie ein Vorgang ausging, sagt proceedings.status.",
     "position_referrals": "Ausschüsse, an die eine Vorgangsposition laut DIP überwiesen wurde, mit Federführung.",
-    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
+    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei der Beratung eines Gesetzes auch über die Reden, die DIP dazu nennt, und bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
     "documents": "Drucksachen und andere Dokumente, die aus XML, DIP oder Abstimmungen referenziert werden; forderung ist bei Anträgen, die eine namentliche Abstimmung ohne DIP-Zusammenfassung betreffen, der wörtliche Forderungsteil aus dem DIP-Volltext der Drucksache (nur Layout bereinigt), forderung_state sagt, ob er gefunden wurde (extracted), ob er fehlt oder zurückgehalten ist, weil er vom amtlichen PDF abweicht (no_passage), oder ob der Text nicht abgerufen ist (not_fetched), forderung_version ist die Version der Extraktionsregel.",
     "agenda_item_documents": "Verknüpfung zwischen Tagesordnungspunkten und Dokumenten, inklusive Quelle xml/api.",
     "speeches": "Extrahierte Reden mit Redner, Seite, Textumfang (nur die Worte des Redners), Snippet, optionalem Volltext und der Sprechrolle (bundesregierung, bundesrat, weitere). Nur Reden: Kurzinterventionen, Erwiderungen, mündliche Erklärungen sowie Fragen und Antworten stehen in contributions.",
@@ -1414,6 +1414,22 @@ def budget_drucksachen(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any
         for vorgang_id, docs in held.items():
             found[vorgang_id] = {"drucksachen": dip.unique_by(docs, ("vorgang_id", "dokumentnummer", "url"))}
     return found
+
+
+def staged_drucksachen(output_dir: Path, entries: list[dict[str, Any]], known: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """The Drucksachen the staged DIP lists give the Gesetze of these reports, and what was beraten with them, where
+    neither ``known`` nor an item of the sitting holds any; in the shape of ``dip_cache.stored_vorgaenge``."""
+    wanted: set[str] = set()
+    for entry in entries:
+        report = entry["report"]
+        laws = [position for position in (report.get("api_records") or {}).get("vorgangspositionen") or [] if derive.is_gesetzgebung(position)]
+        wanted |= dip.position_vorgang_ids(laws) - {
+            str(doc.get("vorgang_id")) for item in report.get("agenda_items") or [] for doc in (item.get("api") or {}).get("linked_drucksachen") or []}
+    wanted -= set(known)
+    if not wanted:
+        return {}
+    listed = dip_cache.bulk_vorgang_drucksachen(output_dir / "data" / dip_cache.BULK_DIRNAME, wanted)
+    return {vorgang_id: {"drucksachen": docs} for vorgang_id, docs in listed.items()}
 
 
 def redner_id_profiles(entries: list[dict[str, Any]]) -> dict[str, Any]:
@@ -2680,7 +2696,8 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
     that marks a first edition cut short (``protocol_cut.CUT_RULE_VERSION``, E16),
     "heading" when its ``heading_paragraphs`` are missing or read another way
     (``dip.HEADING_PARAGRAPHS_VERSION``), "budget" when a budget debate lacks the position DIP notes its
-    Einzelplan on (``dip.lacks_budget_positions``).
+    Einzelplan on (``dip.lacks_budget_positions``), "readings" when an item lacks the reading of a Gesetz DIP
+    names for one of its Reden (``dip.lacks_spoken_readings``).
     Empty when current."""
     causes = []
     summary = report.get("validation_summary") or {}
@@ -2700,6 +2717,8 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
         causes.append("heading")
     if dip.lacks_budget_positions(report):
         causes.append("budget")
+    if dip.lacks_spoken_readings(report):
+        causes.append("readings")
     return tuple(causes)
 
 
@@ -2733,6 +2752,7 @@ def stale_clauses(stale: list[dict[str, Any]]) -> list[str]:
         ("cut", f"predate the current rule for cut Protokoll files ({protocol_cut.CUT_RULE_VERSION})"),
         ("heading", f"predate the current heading paragraphs ({dip.HEADING_PARAGRAPHS_VERSION})"),
         ("budget", "lack the DIP position of a budget debate (docs/plans/budget-debates.md)"),
+        ("readings", "lack the DIP position of a debated reading (docs/plans/spoken-readings.md)"),
     ):
         numbers = sorted(_report_number(entry) for entry in stale if cause in stale_causes(entry["report"]))
         if numbers:
@@ -2783,8 +2803,8 @@ def reparse_cached_xml(
     """Re-read Reden and Beiträge of every cached report from its cached XML,
     where the XML exists, keeping the abgeordnetenwatch profiles its speakers
     carry or that ``profiles_from`` (default: ``entries``) holds for them, give the
-    budget debates their DIP positions (``dip.match_budget_debates``) with the
-    Drucksachen the DIP cache or ``profiles_from`` holds of the bill, correct
+    budget debates and the readings of a Gesetz their DIP positions (``dip.match_debates``) with the
+    Drucksachen the DIP cache, ``profiles_from`` or the staged DIP lists hold of the bill, correct
     the numbers of votes cached misread (``dip.correct_listed_numbers``), place
     the report's votes under their TOPs again (``vote_links.attribute_votes``,
     after the re-parse, which can add or renumber TOPs), say again which of them
@@ -2797,6 +2817,7 @@ def reparse_cached_xml(
     known = entries if profiles_from is None else profiles_from
     by_redner_id = redner_id_profiles(known)
     vorgaenge = {**budget_drucksachen(known), **dip_cache.stored_vorgaenge(output_dir)}
+    vorgaenge.update(staged_drucksachen(output_dir, entries, vorgaenge))
     reparsed = 0
     for entry in entries:
         report = entry["report"]
@@ -8257,8 +8278,12 @@ def collect_bill_pages(
                 for law in derive.entschliessungsantrag_laws(position):
                     entschliessung_votes.setdefault(law, set()).update(votes.of_vorgang.get(str(position.get("vorgang_id")), []))
         items = report.get("agenda_items") or []
+        # An interrupted item is one Beratung im Plenum: its later parts add their Reden to the first.
+        first_part = {part: parts[0] for parts in derive.resumed_parts((item.get("top_id"), item.get("heading")) for item in items) for part in parts}
+        debates: dict[tuple[str, int], dict[str, Any]] = {}
+        counted: set[tuple[str, int]] = set()
         # The store's rule for which item a position was debated at (agenda_item_positions).
-        for item, positions in zip(items, vote_links.item_positions(items)):
+        for number, (item, positions) in enumerate(zip(items, vote_links.item_positions(items))):
             linked_docs = (item.get("api") or {}).get("linked_drucksachen") or []
             # What else is on this agenda item next to its Gesetzgebungen:
             # Entschließungsanträge, Anträge and the like. DIP has no field for the
@@ -8318,16 +8343,21 @@ def collect_bill_pages(
 
                 # A "Plenarstelle": where in which sitting this bill was debated.
                 # href points at the agenda-item anchor inside the dossier page.
-                ref = {
-                    "protocol_number": protocol.get("dokumentnummer"),
-                    "protocol_date": protocol.get("datum"),
-                    "protocol_title": protocol.get("titel"),
-                    "top_id": item.get("top_id"),
-                    "heading": item.get("heading"),
-                    "href": f"{protocol_href}#top-{source_index(item.get('index'))}",
-                    "speech_count": item.get("xml_speech_count") or 0,
-                }
-                bill["protocol_refs"].append(ref)
+                ref = debates.get((key, first_part[number]))
+                if ref is None:
+                    ref = debates[key, first_part[number]] = {
+                        "protocol_number": protocol.get("dokumentnummer"),
+                        "protocol_date": protocol.get("datum"),
+                        "protocol_title": protocol.get("titel"),
+                        "top_id": item.get("top_id"),
+                        "heading": item.get("heading"),
+                        "href": f"{protocol_href}#top-{source_index(item.get('index'))}",
+                        "speech_count": 0,
+                    }
+                    bill["protocol_refs"].append(ref)
+                if (key, number) not in counted:
+                    counted.add((key, number))
+                    ref["speech_count"] += item.get("xml_speech_count") or 0
                 # Timeline entries ("Verlauf" on the detail page): one per linked
                 # document, plus one for the plenary debate itself.
                 add_documents(bill, position_docs, protocol.get("datum"), position.get("titel"))
@@ -8338,7 +8368,7 @@ def collect_bill_pages(
                         "date": protocol.get("datum"),
                         "kind": first_value(position.get("vorgangsposition"), "Plenarberatung"),
                         "title": first_value(position.get("titel"), item.get("heading")),
-                        "source": f"BT-PlPr. {protocol.get('dokumentnummer')} · {item.get('top_id')}",
+                        "source": f"BT-PlPr. {protocol.get('dokumentnummer')} · {' '.join(str(ref['top_id']).split())}",
                         "url": ref["href"],
                         "details": position_details(raw_position),
                     }
@@ -8396,7 +8426,7 @@ def collect_bill_pages(
                         entry_count["xml_redner_id"] = speaker.get("xml_redner_id")
 
         # The readings DIP records in this sitting that no Tagesordnungspunkt lists.
-        # Which Reden belong to one is not known, so none is counted. A Nachtrag
+        # ``dip.spoken_readings`` finds no stored Rede for one, so none is counted. A Nachtrag
         # carries the name of the step it adds to and follows it.
         unassigned: dict[str, list[dict[str, Any]]] = {}
         for position in dip.law_positions_without_item(report):
@@ -8452,7 +8482,7 @@ def collect_bill_pages(
         bill["positions"] = unique_records(bill["positions"], ("id", "vorgang_id", "vorgangsposition"))
         bill["related"] = unique_records(bill["related"], ("vorgang_id",))
         bill["protocol_refs"] = unique_records(bill["protocol_refs"], ("protocol_number", "top_id", "heading"))
-        # No Tagesordnungspunkt of a stored sitting lists it: its Reden are unknown, not none.
+        # No Tagesordnungspunkt of a stored sitting lists it: that does not say that nobody spoke on it.
         bill["without_item"] = all(ref.get("without_item") for ref in bill["protocol_refs"])
         # A vote is on this bill when the store links it to its Vorgang, wherever
         # it was called; the votes on an Entschließungsantrag to it and the other
