@@ -14,7 +14,9 @@ from unittest import mock
 
 import _support
 import deploy_site
+import features
 import publication_state
+from render import shell
 
 NOW = datetime(2026, 12, 20, 9, 0, tzinfo=timezone.utc)
 PAGES = {
@@ -138,6 +140,11 @@ class WhatIsSentTests(DeployTestCase):
         self.assertNotIn("ZURÜCKGEHALTENER", "".join(self.files(self.work / "server").values()))
         for name in ("data/", "dev/", "notizen.html", "protocols/plenarprotokoll-21-1.json", "feeds/intern.json"):
             self.assertIn(f"  {name}\n", output)
+
+    # Value: protects=the site can be uploaded at all; fails_when=a page in a navigation lies in a folder the list of public files lacks, which refuses every page that links it; why_new=analysen/ joined the navigation and not the list (review of 2026-12-28); seam=PUBLIC over both navigations; no_claim=links outside the navigation
+    def test_every_page_of_the_navigation_is_public(self) -> None:
+        for item in (*features.NAV_ITEMS, *shell.NAV, *shell.FOOTER):
+            self.assertIsNotNone(deploy_site.PUBLIC.fullmatch(item.path), item.path)
 
     # Value: protects=a link in the site folder cannot pull a private file in; fails_when=a public name that points into data/ is followed; why_new=the walk decides by name; seam=main with a real rsync; no_claim=none
     def test_a_link_to_a_private_file_is_not_sent(self) -> None:

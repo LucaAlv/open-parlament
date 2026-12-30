@@ -149,3 +149,15 @@ def coverage_exclusions(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return sorted(
         (dict(zip(("document_number", "date", "reason", "reason_detail"), row)) for row in rows),
         key=lambda row: document_sort_key(row["document_number"]))
+
+
+def seat_order(conn: sqlite3.Connection) -> list[str]:
+    """The Zusammenschlüsse by their seats, most first, each by its newest row of
+    ``party_seats``: those of the newest Wahlperiode, then those that sat last in
+    an earlier one. Empty without the MdB-Stammdaten."""
+    newest: dict[str, tuple[int, str, int]] = {}
+    for name, wahlperiode, valid_from, seats in conn.execute(
+        "SELECT p.name, ps.wahlperiode, ps.valid_from, ps.seats FROM party_seats ps JOIN parties p ON p.id = ps.party_id"
+    ):
+        newest[name] = max(newest.get(name, (0, "", 0)), (wahlperiode, valid_from, seats))
+    return sorted(newest, key=lambda name: (-newest[name][0], -newest[name][2], name))

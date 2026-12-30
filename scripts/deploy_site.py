@@ -60,7 +60,7 @@ from visit_totals import SITE_FOLDERS
 _NAME = r"[A-Za-z0-9_-][A-Za-z0-9._-]*"
 PUBLIC = re.compile("|".join((
     r"(?:index|overview|puls|bundestag|sources|database|impressum|datenschutz)\.html",
-    rf"(?:abgeordnete|bills|protocols|votes)/(?:{_NAME}/)*{_NAME}\.html",
+    rf"(?:abgeordnete|analysen|bills|protocols|votes)/(?:{_NAME}/)*{_NAME}\.html",
     r"assets/site\.[0-9a-f]+\.(?:css|js)",
     rf"assets/fonts/{_NAME}\.(?:woff2|txt)",
     r"feeds/week-radar\.(?:json|xml)",

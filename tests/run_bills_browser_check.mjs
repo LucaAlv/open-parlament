@@ -19,6 +19,7 @@ const votesArchiveCheck = fs.readFileSync(path.join(__dirname, 'votes_archive_br
 const textPagesCheck = fs.readFileSync(path.join(__dirname, 'text_pages_browser_check.js'), 'utf8');
 const sittingsCheck = fs.readFileSync(path.join(__dirname, 'sittings_browser_check.js'), 'utf8');
 const nextSittingCheck = fs.readFileSync(path.join(__dirname, 'next_sitting_browser_check.js'), 'utf8');
+const analysenCheck = fs.readFileSync(path.join(__dirname, 'analysen_browser_check.js'), 'utf8');
 const componentCheck = fs.readFileSync(path.join(__dirname, 'komponenten_browser_check.js'), 'utf8');
 // Browsers refuse a stylesheet or script sent as text/html.
 const MIME_TYPES = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.woff2': 'font/woff2' };
@@ -367,6 +368,34 @@ async function checkTextPages(origin) {
   }
   await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
 }
+// The analyses: the index, the overview and a Politikfeld at every column count and in both themes, a table by
+// keyboard, and the charts without script.
+async function checkAnalysen(origin) {
+  const load = async (name) => { const loaded = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.navigate', { url: `${origin}/analysen-site/analysen/${name}.html` }); await loaded; };
+  for (const [name, charts] of [['index', 0], ['politikfelder', 2], ['politikfelder-energie-klima', 5]]) for (const width of [320, 375, 768, 1280]) for (const scheme of ['light', 'dark']) {
+    await ws.call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+    await ws.call('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await load(name);
+    console.log(`PASS analysen ${name} ${width}px ${scheme}: ${JSON.stringify(await ws.evaluate(`(${analysenCheck})(${JSON.stringify({ charts })})`))}`);
+  }
+  await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
+
+  await ws.call('Emulation.setDeviceMetricsOverride', { width: 375, height: 900, deviceScaleFactor: 1, mobile: true });
+  await load('politikfelder-energie-klima');
+  await ws.evaluate(`(() => { const region = document.querySelector('.tablewrap'), before = document.createElement('a'); before.href = '#'; region.before(before); before.focus(); })()`);
+  for (const [key, code] of [['Tab', 9], ['ArrowRight', 39]]) for (const type of ['keyDown', 'keyUp']) await ws.call('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: code });
+  await delay(300);
+  const focus = await ws.evaluate(`({ region: document.activeElement.matches('.tablewrap'), outline: getComputedStyle(document.activeElement).outlineStyle, scrolled: document.activeElement.scrollLeft })`);
+  if (!focus.region || focus.outline !== 'solid' || !(focus.scrolled > 0)) throw new Error(`analysen table by keyboard: ${JSON.stringify(focus)}`);
+  console.log(`PASS analysen table by keyboard: ${JSON.stringify(focus)}`);
+
+  await ws.call('Emulation.setScriptExecutionDisabled', { value: true }); await load('politikfelder-energie-klima');
+  const plain = await ws.evaluate(`({ charts: [...document.querySelectorAll('.plot svg')].filter(svg => svg.getBoundingClientRect().height > 100 && svg.querySelector('.mark')).length,
+    rows: document.querySelectorAll('#werte tbody tr').length, tips: document.querySelectorAll('.tip').length })`);
+  await ws.call('Emulation.setScriptExecutionDisabled', { value: false });
+  if (plain.charts !== 5 || !plain.rows || plain.tips) throw new Error(`analysen without script: ${JSON.stringify(plain)}`);
+  console.log(`PASS analysen without script: ${JSON.stringify(plain)}`);
+}
 async function main() {
   const py = process.argv[2] || process.env.PYTHON || process.env.PYTHON3 || 'python3';
   const publicDir = path.join(temp, 'public'); fs.mkdirSync(publicDir);
@@ -390,6 +419,8 @@ async function main() {
   if (nextSittingFixture.status !== 0) throw new Error(`next-sitting fixture generation failed (${py}): ${nextSittingFixture.error?.message || nextSittingFixture.stderr || nextSittingFixture.stdout}`);
   const componentFixture = spawnSync(py, [path.join(__dirname, 'test_render_components.py'), '--browser-fixture', path.join(publicDir, 'components')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (componentFixture.status !== 0) throw new Error(`component fixture generation failed (${py}): ${componentFixture.error?.message || componentFixture.stderr || componentFixture.stdout}`);
+  const analysenFixture = spawnSync(py, [path.join(__dirname, 'test_analysen.py'), '--browser-fixture', path.join(publicDir, 'analysen-site')], { cwd: root, encoding: 'utf8', timeout: 30000 });
+  if (analysenFixture.status !== 0) throw new Error(`analysen fixture generation failed (${py}): ${analysenFixture.error?.message || analysenFixture.stderr || analysenFixture.stdout}`);
   server = http.createServer((req, res) => {
     let file = path.resolve(publicDir, '.' + decodeURIComponent(new URL(req.url, 'http://local').pathname));
     if (!file.startsWith(publicDir + path.sep)) { res.writeHead(403).end(); return; }
@@ -545,6 +576,7 @@ async function main() {
   }
   await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
   await checkTextPages(origin);
+  await checkAnalysen(origin);
   await checkSittings(origin + '/sittings/index.html');
   await checkDisplay(origin);
   // The Abgeordnete list: its search (each case on a freshly loaded page) and its tables at phone, tablet and desktop widths. Collect the

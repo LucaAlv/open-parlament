@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.16.0] - 2026-12-28
+
+The site has its first pages about longer periods. A new entry in the navigation, "Analysen", leads to an overview of how much of the speeches in the Bundestag went to each policy field, year by year since 2013. A page for each field shows every parliamentary group beside the others. No figure moves: the shares and the speech counts were already in the download, as the result of the query `r7-politikfelder-jahre`.
+
+### Added
+
+- **An overview of 13 policy fields over the years,** such as health, migration or transport, with one small chart per field and a table of all values. Speeches without a policy field have a chart of their own. The share counts the length of the speeches, not the speaking time. If a debate belongs to several fields, its length is split evenly between them.
+- **A page for each policy field with the parliamentary groups side by side.** The federal government and the whole plenary have a chart there too. Two tables follow: the shares, and the number of speeches behind them.
+- **The overview says how little the groups differ.** They all speak on the same agenda, so the median distance between a group's share and the share of the whole plenary is 0.2 percentage points. The pages say that these shares do not show who put a topic on the agenda.
+- **Years with gaps look different from complete ones.** A year with something missing has a hollow dot and a dashed line. A period of under 20 sittings, as around an election, stands alone and is not joined to a line; if something is missing there as well, it has both marks. The overview lists what each year lacks.
+- **The charts work without JavaScript.** With it, pointing at one chart shows the value of the same year in every chart on the page.
+
+### Changed
+
+- **The navigation has one more entry on every page,** "Analysen".
+
 ## [0.50.15.0] - 2026-12-30
 
 Three old addresses of people's pages lead to the right page again. The Bundestag gives some speaker ids (Redner-IDs) to several people. When such an id was sorted out by hand, the page address that belonged to the mixed-up entry disappeared. The addresses once held by Dirk-Ulrich Mende, Thomas Heilmann and Gabriele Lösekrug-Möller now redirect to their pages. Three rules that could show two people as one on future data now keep them apart or stop the build. No figure moves.

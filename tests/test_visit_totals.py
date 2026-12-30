@@ -52,12 +52,12 @@ class VisitTotalsTests(unittest.TestCase):
     # Value: protects=the daily views per page; fails_when=one page counts under two names, or a script, a redirect or a failed request counts as a view; why_new=the raw log is gone after seven days, so a wrong total stays wrong; seam=main over a folder of made-up log files; no_claim=that the host's real log looks like these lines
     def test_views_are_counted_per_page(self) -> None:
         self.write(
-            line("/"), line("/index.html?utm=x"), line("/votes/"), line("/votes/index.html", status=304),
+            line("/"), line("/index.html?utm=x"), line("/votes/"), line("/votes/index.html", status=304), line("/analysen/politikfelder.html"),
             line("/protocols/plenarprotokoll-21-90.html"), line("/protocols/plenarprotokoll%2D21-90.html"),
             line("/assets/site.abc.css"), line("/votes", status=301), line("/puls.html", method="HEAD"), line("/puls.html", status=500),
         )
         self.run_job()
-        self.assertEqual(self.day()["views"], {"index.html": 2, "protocols/plenarprotokoll-21-90.html": 2, "votes/index.html": 2})
+        self.assertEqual(self.day()["views"], {"analysen/politikfelder.html": 1, "index.html": 2, "protocols/plenarprotokoll-21-90.html": 2, "votes/index.html": 2})
 
     # Value: protects=reader numbers free of the bots that say so; fails_when=a search engine, a script or a request without a browser name raises a page's views; why_new=most traffic on a small site is bots; seam=main over made-up logs; no_claim=that every bot is recognised, since many pose as a browser
     def test_recognisable_bots_are_counted_apart(self) -> None:
