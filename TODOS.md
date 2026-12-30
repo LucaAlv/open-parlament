@@ -1620,6 +1620,19 @@ The earlier entry here, "compare_store_values cannot find a tagged export's SQLi
 **Priority:** P3
 **Depends on:** None
 
+### Commands and a platform the README names that do not run
+
+**What:** Found on 2026-12-30 while checking Greptile's comment on [PR 367](https://github.com/LucaAlv/open-parlament/pull/367), which fixed the one command it named:
+1. The README gives `scripts/build_site.py --output-dir .context/scratch …` and `scripts/compare_store_values.py --help` without `python3`. Neither script is executable, so the shell answers "permission denied".
+2. Two warnings of `persist_store.py` and one of `build_site.py` say "run scripts/prefetch_dip_bulk.py --drucksachen", without `python3`, `--output-dir` and `--wahlperiode`.
+3. The README's table of requirements sends Windows users to `build_site.py` directly. The script does not start there: `person_registry.py` imports `fcntl`. Say that Windows needs WSL.
+
+**Why:** A reader who copies them gets an error.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Licence files do not name `regierungsfraktionen` (owner)
 
 **What:** Export format 49 adds the table `regierungsfraktionen`. `LICENSE-DATA.md` and `LICENSE-DATA.de.md` list the project's own tables twice (the `derived` row of the source table, and the list of tables `scripts/build_site.py` creates during export) and name it in neither. The wording is the owner's, so the branch leaves both files as they are. Prepared, for the `derived` row after `sitting_coverage (…)`:
