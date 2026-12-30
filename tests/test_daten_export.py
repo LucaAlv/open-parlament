@@ -867,7 +867,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         with sqlite3.connect(self.db_path) as conn:
             conn.execute("UPDATE protocols SET document_number = '21/101', date = '2025-05-22' WHERE id = '5802'")
             conn.execute("UPDATE votes SET protocol_id = CASE id WHEN 'v1' THEN '5801' ELSE '5802' END")
-        b.run_facts_engine(self.db_path, self.FACTS_ENTRIES, self.facts_catalog())
+        b.run_facts_engine(self.db_path, self.facts_catalog())
         manifest = self.export(tag="v-test", commit="abc123def456")
         codebook_path = self.exports_dir / manifest["generation"] / "DATA.md"
         codebook = codebook_path.read_text()
@@ -2014,7 +2014,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             finally:
                 conn.close()
 
-        b.run_facts_engine(self.db_path, self.FACTS_ENTRIES, self.facts_catalog())
+        b.run_facts_engine(self.db_path, self.facts_catalog())
         before = store_rows()
         # The seeded store yields no receipts, so fact_sources is empty here.
         self.assertGreater(before["fact_metrics"], 0)
@@ -2062,7 +2062,7 @@ class ExportDistributionDataTests(unittest.TestCase):
     def test_every_csv_named_and_headered(self) -> None:
         manifest = self.export()
         csv_files = [f["name"] for f in manifest["files"] if f["name"].endswith(".csv.gz")]
-        self.assertEqual(len(csv_files), 48)
+        self.assertEqual(len(csv_files), 49)
         for name in (
             "agenda_item_politikfelder-local.csv.gz", "vote_politikfelder-local.csv.gz",
             "vote_proceedings-local.csv.gz", "vote_passages-local.csv.gz",
@@ -2071,6 +2071,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             "vote_link_reviews-local.csv.gz", "sitting_coverage-local.csv.gz", "person_overview-local.csv.gz", "speech_overview-local.csv.gz",
             "vote_member_overview-local.csv.gz", "regierungsfraktionen-local.csv.gz",
             "sittings-local.csv.gz", "sitting_catalog_stand-local.csv.gz", "coverage_exclusions-local.csv.gz",
+            "protocol_acquisition-local.csv.gz",
         ):
             with self.subTest(name=name):
                 self.assertIn(name, csv_files)
@@ -2083,7 +2084,7 @@ class ExportDistributionDataTests(unittest.TestCase):
 
     # Value: protects=no shipped file or Daten caption names a table the release does not hold; fails_when=a DATA.md sentence, a licence line, a codebook meaning or a caption points at facts.withheld or a facts table again; why_new=the withheld_units texts and the licence named them and nothing scanned the output; seam=none; no_claim=prose about the site's Fakten, which names no table
     def test_no_shipped_text_names_a_facts_table(self) -> None:
-        b.run_facts_engine(self.db_path, self.FACTS_ENTRIES, self.facts_catalog())
+        b.run_facts_engine(self.db_path, self.facts_catalog())
         manifest = self.export()
         gen_dir = self.exports_dir / manifest["generation"]
         shipped = {name: (gen_dir / name).read_text(encoding="utf-8") for name in ("DATA.md", b.LICENSE_FILE_NAME)}
@@ -2114,7 +2115,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 50)
+        self.assertEqual(manifest["export_format"], 51)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
@@ -2181,17 +2182,6 @@ class ExportDistributionDataTests(unittest.TestCase):
     # export. Two builds on an unchanged store must leave the store's mtime
     # alone, or the export's (mtime, size) rehash guard trips and a 291 MB
     # store is re-hashed and re-exported for nothing.
-    FACTS_ENTRIES = [
-        {
-            "report": {
-                "protocol": {"dokumentnummer": number},
-                "validation_summary": {"xml_speech_count": 3},
-                "acquisition": {"votes": {"acquisition_state": "complete", "acquired_at": "2026-09-28T10:00:00Z"}},
-            }
-        }
-        for number in ("20/100", "20/101")
-    ]
-
     def facts_catalog(self) -> facts.SittingCatalog:
         """The catalog DIP would list for exactly the sittings this store holds."""
         conn = sqlite3.connect(self.db_path)
@@ -2202,11 +2192,11 @@ class ExportDistributionDataTests(unittest.TestCase):
             conn.close()
 
     def test_engine_twice_leaves_the_store_unchanged_and_the_export_reused(self) -> None:
-        first_run = b.run_facts_engine(self.db_path, self.FACTS_ENTRIES, self.facts_catalog())
+        first_run = b.run_facts_engine(self.db_path, self.facts_catalog())
         self.assertTrue(first_run["written"])
         first = self.export()
         before = self.db_path.stat().st_mtime_ns
-        second_run = b.run_facts_engine(self.db_path, self.FACTS_ENTRIES, self.facts_catalog())
+        second_run = b.run_facts_engine(self.db_path, self.facts_catalog())
         self.assertFalse(second_run["written"])
         self.assertEqual(self.db_path.stat().st_mtime_ns, before)
         second = self.export()
@@ -2220,7 +2210,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         _shutil.copyfile(self.db_path, reference)
         conn = pulse_store.connect(reference)
         try:
-            facts.compute_and_store(conn, facts.ALL_REGISTRY, facts.completeness_from_entries(self.FACTS_ENTRIES),
+            facts.compute_and_store(conn, facts.ALL_REGISTRY, facts.stored_completeness(conn),
                                     catalog=self.facts_catalog(), built=facts.built_sources(conn), out=io.StringIO())
             conn.commit()
         finally:
@@ -2243,7 +2233,7 @@ class ExportDistributionDataTests(unittest.TestCase):
                 conn.set_trace_callback(None)
 
         with mock.patch.object(facts, "write_snapshot", side_effect=watching_write) as write:
-            self.assertTrue(b.run_facts_engine(self.db_path, self.FACTS_ENTRIES, self.facts_catalog())["written"])
+            self.assertTrue(b.run_facts_engine(self.db_path, self.facts_catalog())["written"])
         write.assert_called_once()
         self.assertEqual(beside, [])
         self.assertNotEqual(self.db_path.stat().st_ino, inode)
@@ -2259,7 +2249,7 @@ class ExportDistributionDataTests(unittest.TestCase):
 
         self.assertEqual(facts_rows(self.db_path), facts_rows(reference))
         inode = self.db_path.stat().st_ino
-        self.assertFalse(b.run_facts_engine(self.db_path, self.FACTS_ENTRIES, self.facts_catalog())["written"])
+        self.assertFalse(b.run_facts_engine(self.db_path, self.facts_catalog())["written"])
         self.assertEqual(self.db_path.stat().st_ino, inode)
 
     # Value: protects=an exported distribution SQLite (user_version or datenstand table) given as --database-path is refused by the facts engine before anything is computed or staged, and the file stays byte for byte as it was; fails_when=run_facts_engine checks only the schema again and writes changed facts into a downloaded release; why_new=v0.19.0.0 ship review (1): the build-store guard lived only in pulse_store.connect; seam=run_facts_engine
@@ -2275,7 +2265,7 @@ class ExportDistributionDataTests(unittest.TestCase):
                 before = copy.read_bytes()
                 with mock.patch.object(facts, "compute_and_store") as compute:
                     with self.assertRaisesRegex(RuntimeError, "distribution copy"):
-                        b.run_facts_engine(copy, self.FACTS_ENTRIES, self.facts_catalog())
+                        b.run_facts_engine(copy, self.facts_catalog())
                 compute.assert_not_called()
                 self.assertEqual(copy.read_bytes(), before)
                 self.assertEqual([p.name for p in self.tmp.iterdir() if p.name.startswith(copy.name + "-")], [])
@@ -2320,7 +2310,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         before = self.db_path.read_bytes()
         with mock.patch.object(facts, "write_snapshot", side_effect=sqlite3.OperationalError("database or disk is full")):
             with self.assertRaisesRegex(sqlite3.OperationalError, "disk is full"):
-                b.run_facts_engine(self.db_path, self.FACTS_ENTRIES, self.facts_catalog())
+                b.run_facts_engine(self.db_path, self.facts_catalog())
         self.assertEqual(self.db_path.read_bytes(), before)
         self.assertEqual(list(person_registry.private_dir(self.db_path).glob("*.tmp*")), [])
         self.assertEqual([p.name for p in self.db_path.parent.iterdir() if p.name.startswith(self.db_path.name + "-")], [])
@@ -2330,14 +2320,14 @@ class ExportDistributionDataTests(unittest.TestCase):
         from datetime import date
 
         with mock.patch.object(facts, "compute_and_store", wraps=facts.compute_and_store) as engine:
-            b.run_facts_engine(self.db_path, self.FACTS_ENTRIES, self.facts_catalog(), today=date(2026, 7, 1))
+            b.run_facts_engine(self.db_path, self.facts_catalog(), today=date(2026, 7, 1))
         self.assertEqual(engine.call_args.kwargs["today"], date(2026, 7, 1))
         self.assertEqual(engine.call_args.kwargs["built"], {"votes"})
 
     # Value: protects=schema_hash describes the exported schema only, so a facts schema change is no data schema change in a release's changelog; fails_when=the tables are dropped after the hash is taken; why_new=no test related the hash to the exported tables; seam=none; no_claim=the hash of any other schema change
     def test_the_schema_hash_ignores_the_facts_engine(self) -> None:
         without = self.export()["schema_hash"]
-        b.run_facts_engine(self.db_path, self.FACTS_ENTRIES, self.facts_catalog())
+        b.run_facts_engine(self.db_path, self.facts_catalog())
         self.assertEqual(self.export()["schema_hash"], without)
 
     # Value: protects=the export reads a table whose name only looks like SQLite's reserved prefix (sqliteXguard: LIKE reads the underscore of 'sqlite_%' as a wildcard): iter_tables lists it (the export then refuses it as undescribed) and its CREATE text moves the schema_hash written into the copy; fails_when=iter_tables or the schema-hash query filters with NOT LIKE 'sqlite_%'; why_new=TODOS.md "The store digest's DDL entry" item 1; seam=iter_tables spy reading datenstand.schema_hash off the copy; no_claim=a table SQLite itself reserves (persist cannot create one)
@@ -2710,6 +2700,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             "proceeding_documents": ["proceeding_id", "document_id"], "proceeding_effective_dates": ["proceeding_id", "rank"], "proceeding_promulgations": ["proceeding_id", "rank"],
             "proceeding_positions": ["id"], "proceedings": ["id"], "protocols": ["id"],
             "regierungsfraktionen": ["wahlperiode", "zusammenschluss", "valid_from"],
+            "protocol_acquisition": ["protocol_id", "component"],
             "schema_migrations": ["version"], "sitting_catalog_stand": ["fetched_at"], "sitting_coverage": ["document_number"],
             "sittings": ["id"], "speech_overview": ["speech_id"], "speech_rule_inputs": ["protocol_id"], "speeches": ["id"],
             "unprinted_contributions": ["id"],

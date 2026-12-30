@@ -543,11 +543,11 @@ class CollectAbgeordneteTests(unittest.TestCase):
             mock.patch.object(build_site.dip, "build_report", return_value=report) as build_report,
             mock.patch.object(
                 build_site,
-                "write_report_files",
+                "write_report",
                 return_value=expected_entry,
             ),
         ):
-            entry = build_site.write_report_and_page(
+            entry = build_site.fetch_report(
                 protocol=protocol,
                 output_dir=Path(tmp),
                 api_key="test-key",
@@ -567,7 +567,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
         self.assertIs(build_report.call_args.kwargs["protocol"], protocol)
 
     # Value: protects=the cached XML is replaced only when its report is accepted: a vote scan that fails keeps the cached dossier and the XML it was parsed from together;
-    #   fails_when=build_report (or write_report_and_page) caches the downloaded XML before keep_cached_dossier_when_votes_failed accepts the report, so --offline --repersist pairs revised Reden with the old agenda and votes;
+    #   fails_when=build_report (or fetch_report) caches the downloaded XML before keep_cached_dossier_when_votes_failed accepts the report, so --offline --repersist pairs revised Reden with the old agenda and votes;
     #   why_new=the cache write sat inside build_report, before any acceptance check; seam=none
     def test_the_fetched_xml_is_cached_only_with_an_accepted_report(self) -> None:
         protocol = {"id": "5805", "dokumentnummer": "21/87", "fundstelle": {"xml_url": "https://example.test/p.xml"}}
@@ -586,10 +586,10 @@ class CollectAbgeordneteTests(unittest.TestCase):
             with (
                 mock.patch.object(build_site.dip, "build_report", side_effect=fake_build_report),
                 mock.patch.object(build_site, "keep_cached_dossier_when_votes_failed", **verdict),
-                mock.patch.object(build_site, "write_report_files", return_value={"report": report}),
+                mock.patch.object(build_site, "write_report", return_value={"report": report}),
             ):
                 try:
-                    build_site.write_report_and_page(
+                    build_site.fetch_report(
                         protocol=protocol,
                         output_dir=output_dir,
                         api_key="test-key",
@@ -677,11 +677,11 @@ class CollectAbgeordneteTests(unittest.TestCase):
             mock.patch.object(build_site.dip, "build_report", return_value=report),
             mock.patch.object(
                 build_site,
-                "write_report_files",
+                "write_report",
                 return_value={"report": report},
             ) as write_files,
         ):
-            build_site.write_report_and_page(
+            build_site.fetch_report(
                 protocol={"id": "5805"},
                 output_dir=Path(tmp),
                 api_key="test-key",
@@ -1459,6 +1459,8 @@ class CurrentPulseOrderTests(unittest.TestCase):
                 entries=[],
                 abg_mps=[{"is_mdb": True}],
                 bill_count=0,
+                acquired={},
+                vote_count=0,
                 enrichments=EnrichmentSelection(frozenset()),
                 summary_mode="reuse",
                 acquisition_attempted=False,
@@ -1474,6 +1476,8 @@ class CurrentPulseOrderTests(unittest.TestCase):
                 entries=[],
                 abg_mps=[],
                 bill_count=0,
+                acquired={},
+                vote_count=0,
                 enrichments=EnrichmentSelection(frozenset({"mp-roster"})),
                 summary_mode="reuse",
                 acquisition_attempted=True,
@@ -4438,7 +4442,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
             ):
                 code = build_site.main()
             self.assertEqual(code, 2)
-            self.assertIn("--week 2026-21 ist nicht im Archiv; vorhanden: 2026-24 (Dossiers wurden bereits geschrieben", stderr.getvalue())
+            self.assertIn("--week 2026-21 ist nicht im Archiv; vorhanden: 2026-24 (die Berichte unter data/ wurden bereits geschrieben", stderr.getvalue())
             render_site.assert_not_called()
 
     def test_online_main_fetches_the_whole_catalog_whatever_narrows_the_acquisition(self) -> None:

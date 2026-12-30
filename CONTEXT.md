@@ -327,7 +327,7 @@ One of the seven named areas of data a build publishes — catalog, dossiers, vo
 _Avoid_: domain (unqualified; conflicts with the bounded-context sense of "domain")
 
 **Acquisition state**:
-Whether one attempt to fetch a Publication domain's data got everything it went looking for: not_requested, complete, partial or failed. Recorded once per Publication domain per build, and additionally per Sitzung for its votes.
+Whether one attempt to fetch a Publication domain's data got everything it went looking for: not_requested, complete, partial or failed. Recorded once per Publication domain per build, and additionally per Sitzung for its votes, speeches, times and profile links (`protocol_acquisition.state`; what is still missing stands beside it in `gap`).
 _Avoid_: "complete" alone — the word also names unrelated things elsewhere in this codebase (see TODOS.md); fetch status, download state
 
 **Presentation state**:
@@ -407,4 +407,4 @@ _Avoid_: Quelle (names this site's data sources), receipt in public text
 
 ## Stable release identities (A.2)
 
-Build-store schema 23 / export format 50 persists source-derived text keys and a durable person registry. Facts, recipes and person pages consume stored person assignments. Merges resting on a shared Personenkennung and reviewed corrections are durable; name-based guesses are recomputed on every reconcile. Old stores upgrade only through explicit `--offline --repersist` using complete cached reports; registry history survives independently of roster preservation. The key/correction/backup contract is in `docs/stable-ids.md`; reference validation is in `docs/a2-validation.md`.
+Build-store schema 24 / export format 51 persists source-derived text keys and a durable person registry. Facts, recipes and person pages consume stored person assignments. Merges resting on a shared Personenkennung and reviewed corrections are durable; name-based guesses are recomputed on every reconcile. Old stores upgrade only through explicit `--offline --repersist` using complete cached reports; registry history survives independently of roster preservation. The key/correction/backup contract is in `docs/stable-ids.md`; reference validation is in `docs/a2-validation.md`.

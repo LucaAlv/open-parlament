@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.11.0] - 2026-12-30
+
+The download now says for each sitting how completely it was fetched. Until now nobody could tell from the files whether a sitting had no roll-call vote or whether its votes were never fetched. A new table answers that, and the pages of the sittings and the Daten page read it. No figure moves. Two labels on the Daten page change. The votes go from "teilweise erfasst" to "erfasst", and the profiles of abgeordnetenwatch go from "teilweise erfasst" to "nicht erfasst".
+
+### Added
+
+- **The table `protocol_acquisition` says how each sitting was fetched.** It has one row per sitting for the votes, the speeches, the start and end times, and the links to profiles: 3,252 rows for 813 sittings. `state` says how the fetch ended, `gap` names what is still missing. The download has 49 CSV tables (48 before), and its format goes from 50 to 51.
+
+### Changed
+
+- **The label of the votes on the Daten page goes by how the search for them ended.** It ran to its end for all 813 sittings, hence "erfasst". The old label compared the 742 votes with the number of agenda items, most of which never had a roll-call vote.
+- **The label of the profiles counts only links to abgeordnetenwatch.** The data has none, hence "nicht erfasst". The 2,149 links counted before lead to bundestag.de.
+- **A sitting's page no longer takes an unknown fetch for a complete one.** If nothing records that the votes were fetched, the page says "nicht abgerufen". Before, it said that there was no roll-call vote. No sitting in today's data is affected.
+- **An online update writes the page of a sitting once, after the database is rebuilt.** If the rebuild fails, newly fetched sittings that had no page yet stay without one until a later run succeeds. Their reports are kept, so they need not be fetched again. Before, such a sitting got a page without a database behind it.
+- **Building the site offline stops when a saved report is newer than the database.** The message names the sittings and the command that fixes it, `--offline --repersist`. A database from before this version needs the same command once.
+
+### Fixed
+
+- **A newly fetched report that the rebuild would refuse no longer replaces the saved one.** Before, every later rebuild stopped at that file.
+
 ## [0.50.10.0] - 2026-12-28
 
 Whether a sitting is downloaded again no longer hangs on the wording of a log line. When something is missing from a sitting, the build names the reason, for example that the search for its votes stopped too early. Until now `--backfill-incomplete` read that sentence back to decide which sittings to fetch, so better wording could have changed the choice. For the 813 saved reports the choice is the same as before. No figure moves.

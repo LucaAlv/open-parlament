@@ -35,5 +35,6 @@ def panel_for(item: dict[str, object], **overrides: object) -> VotePanelContext:
     return VotePanelContext(**fields)
 
 
-def vote_summary(item: dict[str, object], acquisition: dict[str, object] | None = None, **overrides: object) -> str:
+def vote_summary(item: dict[str, object], acquisition: str | None = "complete", **overrides: object) -> str:
+    """The panels of ``item``; ``acquisition`` is how the fetch of its votes ended."""
     return render_vote_summary(item, acquisition, panel_for(item, **overrides))

@@ -879,7 +879,7 @@ class BackfillSelectionTests(unittest.TestCase):
                 mock.patch.object(sys, "argv", argv),
                 mock.patch.object(build, "fetch_protocols", return_value=catalog),
                 mock.patch.object(build, "refresh_vorgang_cache", return_value={}),  # never reach DIP from a test
-                mock.patch.object(build, "write_report_and_page", side_effect=fake_write),
+                mock.patch.object(build, "fetch_report", side_effect=fake_write),
                 mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
                 mock.patch.object(build, "render_site", return_value=output_dir / "index.html") as render,
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
@@ -926,7 +926,7 @@ class BackfillSelectionTests(unittest.TestCase):
                 with (
                     mock.patch.object(sys, "argv", argv),
                     dip_lists(catalog),
-                    mock.patch.object(build, "write_report_and_page", side_effect=fake_write),
+                    mock.patch.object(build, "fetch_report", side_effect=fake_write),
                     mock.patch.object(build, "refresh_vorgang_cache"),
                     mock.patch.object(build, "rebuild_database_from_entries") as rebuild,
                     mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
@@ -1026,7 +1026,7 @@ class BackfillSelectionTests(unittest.TestCase):
         with (
             mock.patch.object(sys, "argv", argv),
             dip_lists(catalog),
-            mock.patch.object(build, "write_report_and_page", side_effect=lambda protocol, **_kw: {
+            mock.patch.object(build, "fetch_report", side_effect=lambda protocol, **_kw: {
                 "report": report_for(int(protocol["dokumentnummer"].split("/")[1]), acquisition=COMPLETE_VOTES)}),
             mock.patch.object(build, "refresh_vorgang_cache", side_effect=fetch),
             mock.patch.object(build, "rebuild_database_from_entries", side_effect=rebuild) as rebuild_mock,

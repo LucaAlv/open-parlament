@@ -78,7 +78,7 @@ Each slice renders its page type at the base commit and at the branch tip from t
 
 ### D2: What renders when there is no persistent store (replaced by R1)
 
-The site always renders from a store. `--no-persist` is removed with all its `not no_persist` branches; a preview runs in a scratch output dir (README "Try a fetch or a backfill in a scratch directory"). Tests and `build_demo_site.py` build a temporary store through the production rebuild path. The pre-rebuild dossier write at B:2860 goes away in slice 4 (T0.3 moved there).
+The site always renders from a store. `--no-persist` is removed with all its `not no_persist` branches; a preview runs in a scratch output dir (README "Try a fetch or a backfill in a scratch directory"). Tests and `build_demo_site.py` build a temporary store through the production rebuild path. The pre-rebuild dossier write at B:2860 went away in slice 3 (T0.3).
 
 Caveats kept: the temporary store costs a rebuild per test that renders (T0.2 measures it), and the temp store must go through `rebuild_database_from_entries` rather than bare `persist_report` if their person links differ (T0.2 checks).
 
@@ -140,8 +140,8 @@ Sibling TODOs that a slice needs are listed under **Needs**. A slice may not sta
 | 0 | Harness, PR 1, behaviour-neutral for pages: `--no-persist` removed (R1), temporary-store fixture for tests (the demo moved to slice 1, see "Slice 0 result"), coverage refusal (R2), missing-store refusal (F7) | none | none |
 | 1 | Votes archive (`votes/index.html`), PR 2 | 0; a demo fixture under the current speech rule (see "Slice 0 result"). The member-row loss is already fixed (#107, v0.21.0.0): 0 of 3,866 groups short on the repersisted A3 clone, 2026-11-01 | Politikfeld state, `agenda_item_documents.url`, `vote_documents.rank`, `vote_fractions.rank`, missing vote totals as NULL (T1.2) |
 | 2 | Built 2026-12-25 (schema 22, format 45; results under L2 of `render-layer-and-order.md`). Catalog table: catalog page, overview, landing, facts' `SittingCatalog`, export `catalog_count`/`dossier_count`, coverage exclusions; extract the shared store reader | 0 | `sittings` (the DIP catalog incl. sittings without a dossier), `coverage_exclusions` |
-| 3 | Acquisition state: dossier vote-panel status copy, profile notice, facts gap notes (drop `completeness_from_entries`), publication manifest and `readiness` | TODOS "Typed completeness gaps", then "Persist per-sitting acquisition state (`protocol_acquisition`)", which this slice implements | `protocol_acquisition`, validation counts and warnings |
-| 4 | Dossier vote panels and the puls votes card; the single online dossier write (T0.3) | 1, 3 | `vote_heading`, member faction as printed |
+| 3 | Built 2026-12-28 (schema 24, format 51; see "Slice 3 result"). Acquisition state: dossier vote-panel status copy, profile notice, completeness of the facts, publication manifest and `readiness`; the single online dossier write (T0.3) | TODOS "Typed completeness gaps", then "Persist per-sitting acquisition state (`protocol_acquisition`)", which this slice implements | `protocol_acquisition` (validation counts and warnings moved to slice 5, with their reader) |
+| 4 | Dossier vote panels and the puls votes card | 1, 3 | `vote_heading`, member faction as printed |
 | 5 | Dossiers (rest): speeches, Beiträge, Drucksachen, positions, AI summaries | TODOS "One module that counts Reden and Beiträge", D8 | paragraphs, role text, per-item document order, position-to-item links, `summaries` + receipts |
 | 6 | `puls.html` (radar, week comparison, topic rows) | 5 (Reden module, summaries) | none of its own: it adopts `weekly.py` from slice 2 and the position order and position-to-item links from slice 5 (`render-layer-and-order.md` L4) |
 | 7 | Bills pages and `data/bills.json` | 5, D10 | none expected |
@@ -180,7 +180,7 @@ PR 1 changes no page. Its own check: render the full site from one repersisted c
 - **Measure:** the full suite time before and after; record both here (budget kept as measure-only, outside voice O5).
 - Checklist class 10: if the process stops at any point, no temp store is left outside the private dir; the private-dir sweep removes it.
 
-**T0.3** moved to slice 4: the single online dossier write. Remove the pre-rebuild page write at B:2860 and keep the JSON write. A run whose rebuild fails would then leave no page for the sittings it fetched; say so in the CHANGELOG when it lands.
+**T0.3** built in slice 3: the single online dossier write. Remove the pre-rebuild page write at B:2860 and keep the JSON write. A run whose rebuild fails would then leave no page for the sittings it fetched; say so in the CHANGELOG when it lands.
 
 **T0.4 Remove `--no-persist` (R1)**
 - Delete the flag from `parse_args` (B:13056) and every `not no_persist` / `no_persist=` branch (facts pages B:10250, MP pages B:13658, export, `render_site`).
@@ -329,6 +329,17 @@ Needs PR 1 and a demo fixture under the current speech rule (Slice 0 result). Th
 **T1.7 Oracle run (R4, R8, R3)**
 - With the two D3 clones, `diff -ru A/votes B/votes` must show only (a) diffs, each recorded with old and new values; loop on (b).
 - Cross-page agreement (R3): for every vote, the archive row and the dossier panel show the same result badge, Drucksache links and Abweichler figure. A disagreement is fixed in persist or the JSON path, or slice 1 waits.
+
+## Slice 3 result (2026-12-28)
+
+`protocol_acquisition` has one row per sitting and component (`votes`, `speeches`, `times`, `profiles`). `state` says how the fetch ended, `gap` the one reason something is still missing (`publication_state.GapReason`), NULL for nothing. `scripts/acquisition.py` works both out from the cached report, for the store and for the backfill, which must judge reports the store may not hold yet.
+
+- **The facts engine and its replay** read `facts.stored_completeness`. `load_completeness` and `completeness_from_entries` are gone, and the facts CLI reads no report any more.
+- **The Dossier** takes the state of its vote panels and of its profile note as an argument. A state nobody recorded reads as "nicht abgerufen"; before, it read as complete.
+- **T0.3 came with this slice**, one earlier than planned: the page now needs the store, and the write before the rebuild had none. A run whose rebuild fails leaves the fetched reports under `data/` and the old pages.
+- **`readiness`** goes by how the fetches ended. It compared votes with agenda items, so 742 votes over 8,395 item rows read "teilweise erfasst" although every scan was complete, and it counted 2,149 links to bundestag.de as abgeordnetenwatch profiles. The Daten page now says "erfasst" for the votes and "nicht erfasst" for the profiles.
+- **An offline render refuses** a cached report that records another fetch than the store (`acquisition_gap`), which an update leaves when its rebuild fails.
+- **Left for slice 5:** the counts `reused` and `rejected` in `data/features.json`, which the table does not hold, the AI summaries' state (the manifest still reads it from the reports; 0 of 813 have any) and the report warnings with the validation counts.
 
 ## Slice 1 result (2026-11-03)
 

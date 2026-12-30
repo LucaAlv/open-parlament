@@ -18,8 +18,7 @@
 #   3. For a subset of those sittings, build a full "dossier" (agenda items,
 #      speeches, documents, roll-call votes, optional LLM summaries) by delegating
 #      the heavy extraction work to ``validate_dip_protocol.build_report``
-#      -> ``write_report_and_page``. Every dossier is written twice: as JSON under
-#      ``data/`` and as an HTML page under ``protocols/``.
+#      -> ``fetch_report``, which writes the report under ``data/``.
 #   4. Rebuild the SQLite graph store from those dossiers
 #      -> ``rebuild_database_from_entries``: staged under the writer lock, with the
 #      optional roster ingest, ``person_registry.reconcile``, the facts engine and
@@ -29,7 +28,8 @@
 #   6. Export a distribution copy of the store, its CSVs and the executed SQL
 #      recipes for the Daten page -> ``export_distribution_data``, writing
 #      ``data/exports/datenstand.json`` and ``data/exports/g-<hash>/``.
-#   7. Render every remaining page of the site -> ``render_site``.
+#   7. Render the site: the Dossiers under ``protocols/`` -> ``write_report_files``
+#      (before step 6, which links them), every other page -> ``render_site``.
 #
 # Which code writes which part of the website:
 #
@@ -91,7 +91,7 @@ import urllib.request
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -172,6 +172,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "party_seats": "Sitzzahl je Zusammenschluss (und fraktionslos), Wahlperiode und Zeitraum, gezählt aus mdb_zugehoerigkeiten.",
     "sittings": "Alle Plenarprotokolle, die DIP führt, mit und ohne Dossier, von der 1. Wahlperiode an: Nummer, Datum, Titel und PDF-Link. Leer, wenn der Build die Liste nicht ganz abgerufen hat.",
     "sitting_catalog_stand": "Zeitpunkt, zu dem die Liste in sittings bei DIP abgerufen wurde; ohne Zeile, wenn der Build die Liste nicht ganz abgerufen hat.",
+    "protocol_acquisition": "Je Sitzung mit Dossier und Bestandteil (Abstimmungen, Reden, Sitzungszeiten, Profile): wie der Abruf endete und was noch fehlt.",
     "coverage_exclusions": "Sitzungen, die ganz ausgeschlossen sind, mit Grund.",
     "protocols": "Plenarprotokolle mit Dokumentnummer, Datum und offiziellen XML/PDF-Links.",
     "agenda_items": "Tagesordnungspunkte je Protokoll; ein unterbrochener und wieder aufgerufener hat eine Zeile je Abschnitt. Sie bilden die Themen-Grenze der aktuellen Pulse-Ansicht.",
@@ -669,7 +670,8 @@ def incomplete_sitting_protocols(
             }
         )
     gaps = facts.sitting_gaps(
-        stored, facts.completeness_from_entries(entries), facts.sitting_catalog(catalog, authoritative=True),
+        stored, facts.completeness_from_reports(entry.get("report") or {} for entry in entries),
+        facts.sitting_catalog(catalog, authoritative=True),
         lower_bound=v1_coverage_floor(catalog),
     )
     acquirable: list[dict[str, Any]] = []
@@ -1030,6 +1032,27 @@ def exclusion_rows_gap(recorded: list[dict[str, Any]], stored: list[dict[str, An
                      key=document_sort_key)
     return (f"{COVERAGE_EXCLUSIONS_FILENAME} was changed since the store was built ({', '.join(changed)}). "
             "Fix: run --offline --repersist, which takes the record into the store.")
+
+
+def acquisition_gap(store: sqlite3.Connection, entries: Iterable[dict[str, Any]], *, limit: int = 5) -> str | None:
+    """None when the store holds what the cached reports say of their fetches;
+    otherwise the refusal. An update that fetched a sitting anew and then failed to
+    rebuild leaves such a pair, and a Dossier would show the new report's votes
+    with the state of the old fetch."""
+    stored: dict[str, set[tuple[Any, ...]]] = {}
+    for protocol_id, *row in store.execute(
+            "SELECT protocol_id, component, state, gap, scan_pages, acquired_at, attempted_at FROM protocol_acquisition"):
+        stored.setdefault(protocol_id, set()).add(tuple(row))
+    changed = []
+    for entry in entries:
+        report = entry["report"]
+        if stored.get(stored_protocol_id(report)) != set(pulse_store.acquisition_rows(report)):
+            changed.append(normalized_document_number(report["protocol"].get("dokumentnummer")))
+    if not changed:
+        return None
+    shown = ", ".join(sorted(changed, key=document_sort_key)[:limit]) + (f" and {len(changed) - limit} more" if len(changed) > limit else "")
+    return (f"{len(changed)} cached report(s) record another fetch than the store ({shown}). "
+            "Fix: run --offline --repersist to rebuild the store from the cached reports.")
 
 
 def planned_coverage_exclusions(
@@ -1568,6 +1591,19 @@ def report_paths(output_dir: Path, document_number: str) -> tuple[Path, Path, st
     )
 
 
+def stored_protocol_id(report: Mapping[str, Any]) -> str:
+    """The key of this report's sitting in the store."""
+    return pulse_store.clean((report.get("protocol") or {}).get("id")) or ""
+
+
+def write_report(report: dict[str, Any], output_dir: Path) -> dict[str, Any]:
+    """Cache the report of one sitting and return its entry."""
+    document_number = normalized_document_number((report.get("protocol") or {}).get("dokumentnummer"))
+    report_path, page_path, slug = report_paths(output_dir, document_number)
+    dip.write_text_atomic(report_path, json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+    return {"report": report, "report_path": report_path, "page_path": page_path, "slug": slug}
+
+
 # Persist one dossier: the JSON report plus its HTML page. The page itself is
 # rendered by render/pages/dossier.py; mp_lookup lets speaker
 # names in it link to the Abgeordnete profile pages.
@@ -1580,24 +1616,20 @@ def write_report_files(
     include_dev_view: bool = False,
     database_page_href: str | None = None,
     vorgang_cache: dict[str, Any] | None = None,
+    acquired: Mapping[str, site_store.Acquired] | None = None,
 ) -> dict[str, Any]:
+    """Cache the report and write its Dossier. ``acquired`` is the sitting's part
+    of ``site_store.acquisitions``."""
     features = publication_selection()
-    protocol = report.get("protocol") or {}
-    document_number = normalized_document_number(protocol.get("dokumentnummer"))
-    report_path, page_path, slug = report_paths(output_dir, document_number)
     rendered = dossier_page.page(
         report, features=features, mp_lookup=mp_lookup,
         include_dev_view=include_dev_view, database_page_href=database_page_href,
         vorgang_cache=vorgang_cache,
+        acquisition={component: row.shown_state for component, row in (acquired or {}).items()},
     )
-    dip.write_text_atomic(report_path, json.dumps(report, ensure_ascii=False, indent=2) + "\n")
-    dip.write_text_atomic(page_path, rendered)
-    return {
-        "report": report,
-        "report_path": report_path,
-        "page_path": page_path,
-        "slug": slug,
-    }
+    entry = write_report(report, output_dir)
+    dip.write_text_atomic(entry["page_path"], rendered)
+    return entry
 
 
 # Load a previously built report for this sitting, if one is on disk. Used both
@@ -1861,6 +1893,7 @@ def rebuild_cached_detail_pages(
     include_dev_view: bool = False,
     database_page_href: str | None = None,
     vorgang_cache: dict[str, Any] | None = None,
+    acquisitions: Mapping[str, Mapping[str, site_store.Acquired]] | None = None,
 ) -> list[dict[str, Any]]:
     """Regenerate dossier HTML from cached JSON reports without API calls.
 
@@ -1880,6 +1913,7 @@ def rebuild_cached_detail_pages(
                 include_dev_view=include_dev_view,
                 database_page_href=database_page_href,
                 vorgang_cache=vorgang_cache,
+                acquired=(acquisitions or {}).get(stored_protocol_id(entry["report"])),
             )
         )
     return entries
@@ -2521,7 +2555,7 @@ def _rebuild_database_from_entries(
         store.commit()
         if facts_snapshot is not None:
             facts.write_snapshot(store, facts_snapshot)
-        report = facts.compute_and_store(store, facts.ALL_REGISTRY, facts.completeness_from_entries(entries),
+        report = facts.compute_and_store(store, facts.ALL_REGISTRY, facts.stored_completeness(store),
                                          built=facts.built_sources(store), catalog=catalog, today=today)
         registry.validate(store)
         if store.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
@@ -3919,7 +3953,7 @@ def annotate_report_acquisition(
     # With a scan the result of that scan stands as it is (enrich_with_api wrote
     # its state): nothing is merged from the cache and no earlier verification
     # is restored. A scan that failed for a transient reason never gets here
-    # when the cache holds votes (write_report_and_page keeps the cached dossier).
+    # when the cache holds votes (fetch_report keeps the cached dossier).
 
     profile_records, _profile_targets = _report_profile_counts(report)
     if profile_resolver is None:
@@ -4035,13 +4069,13 @@ def keep_cached_dossier_when_votes_failed(
         )
 
 
-# Build one complete dossier for a single sitting and write both of its files.
+# Build the report of a single sitting and cache it. Its page waits for the store.
 #
 # The heavy lifting (XML download, agenda/speech extraction, DIP lookups,
 # roll-call scraping, LLM summaries) happens in validate_dip_protocol.build_report.
 # This function only assembles the argparse.Namespace that function expects, then
 # lets the enabled feature components enrich the resulting report.
-def write_report_and_page(
+def fetch_report(
     protocol: dict[str, Any],
     output_dir: Path,
     api_key: str,
@@ -4056,14 +4090,11 @@ def write_report_and_page(
     summary_model: str | None,
     existing_report: dict[str, Any] | None,
     profile_resolver: Any | None = None,
-    mp_lookup: dict[str, str] | None = None,
     features: Selection | None = None,
     include_dev_view: bool = False,
     summary_max_calls: int = 25,
     summary_timeout: float = 60,
-    database_page_href: str | None = None,
     roll_call_page_cache: dict[str, str] | None = None,
-    vorgang_cache: dict[str, Any] | None = None,
     person_cache: dict[str, dict[str, Any]] | None = None,
     xml_pacer: dip.XmlPacer | None = None,
     vorgang_drucksachen_cache: dict[str, dict[str, Any]] | None = None,
@@ -4173,25 +4204,21 @@ def write_report_and_page(
                 + ", ".join(missing)
                 + ". Fix: increase --summary-max-calls, provide provider credentials, or use --summary-mode auto."
             )
-    # Before anything is written: the rebuild refuses an unmapped role and a corrected
-    # end time that no longer fits too, but by then this report would have taken the
+    # Before anything is written: the rebuild refuses an unmapped role, a corrected
+    # end time or a reviewed vote link that no longer fits, a vote it cannot read and
+    # two Beiträge with one key too, but by then this report would have taken the
     # place of the one that is cached.
     derive.check_sprechrollen([report])
     pulse_store.corrected_end(report.get("protocol") or {})
+    derive.require_vote_shape(report)
+    dossier_page.refuse_repeated_card_keys(report, report.get("protocol") or {})
+    vote_links.reviewed_links(report)
     with stamp.locked() if stamp is not None else contextlib.nullcontext():
         if "text" in xml_sink:
             xml_path = xml_cache_path(output_dir, normalized_document_number(protocol.get("dokumentnummer")))
             xml_path.parent.mkdir(parents=True, exist_ok=True)
             dip.write_text_atomic(xml_path, xml_sink["text"])
-        return write_report_files(
-            report,
-            output_dir,
-            mp_lookup,
-            features,
-            include_dev_view=include_dev_view,
-            database_page_href=database_page_href,
-            vorgang_cache=vorgang_cache,
-        )
+        return write_report(report, output_dir)
 
 
 # ---------------------------------------------------------------------------
@@ -4307,7 +4334,7 @@ OVERVIEW_TABLES = frozenset({"person_overview", "speech_overview", "vote_member_
 _TABLE_SOURCE_DERIVED = (
     set(registry.REGISTRY_TABLES)
     | {
-        "mp_canonical", "sitting_coverage", "regierungsfraktionen", *OVERVIEW_TABLES, "datenstand", "coverage_exclusions", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
+        "mp_canonical", "sitting_coverage", "regierungsfraktionen", *OVERVIEW_TABLES, "datenstand", "coverage_exclusions", "protocol_acquisition", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
         "vote_proceedings", "vote_passages",
         # The project's own review of vote links (scripts/reviewed_vote_links.json).
         "vote_link_reviews",
@@ -4414,7 +4441,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 50
+EXPORT_FORMAT = 51
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes() + Path(start_guide.__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -6296,7 +6323,7 @@ def _codebook_coverage(coverage: dict[str, Any]) -> list[str]:
         if known else "Erwartete Sitzungszahlen und Erwerbsvollständigkeit je Wahlperiode: **unbekannt**."
     )
     lines = ["", "## Gespeicherte Abdeckung je Wahlperiode", "",
-             f"Beobachtungen aus genau dieser SQLite-Datei; keine Erwerbs- oder Vollständigkeitsbescheinigung. Wahlperiode aus der Protokollnummer, nicht aus dem Datum. Nicht zuordenbare Datensätze stehen unter unbekannt. {expected} Fehlende Stimmen beweisen keine abstimmungsfreie Sitzung.", ""]
+             f"Beobachtungen aus genau dieser SQLite-Datei; keine Erwerbs- oder Vollständigkeitsbescheinigung. Wahlperiode aus der Protokollnummer, nicht aus dem Datum. Nicht zuordenbare Datensätze stehen unter unbekannt. {expected} Wie der Abruf jeder gespeicherten Sitzung endete und was ihr fehlt, sagt `protocol_acquisition`: Ohne gespeicherte Stimmen gab es laut bundestag.de nur dann keine namentliche Abstimmung, wenn dort für `votes` kein `gap` steht.", ""]
     if coverage["wahlperioden"]:
         lines += ["| WP | Sitzungen | Von | Bis | TOPs | Reden | Weitere Beiträge | Abstimmungen | Stimmen |",
                   "| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |"]
@@ -10855,6 +10882,52 @@ def _publication_timestamp() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
+def summed_state(states: Sequence[str | None], records: int) -> publication.AcquisitionState:
+    """How the fetches of all sittings ended, taken together: a state only where
+    they all share it, else partial, or failed where one fell short and nothing
+    came of any. A state nobody recorded says no more than ``not_requested``, and
+    records without a fetch (profiles the roster brought) are a part."""
+    if not records and all(state in (None, "not_requested") for state in states):
+        return publication.AcquisitionState.NOT_REQUESTED
+    if states and all(state == "complete" for state in states):
+        return publication.AcquisitionState.COMPLETE
+    if not records and any(state in {"partial", "failed"} for state in states):
+        return publication.AcquisitionState.FAILED
+    return publication.AcquisitionState.PARTIAL
+
+
+#: The failure code of a vote gap (``publication.VOTE_FAILURES``) and of any other fetch that fell short.
+_FAILURE_OF_GAP = {reason.value: code for code, reason in publication.VOTE_FAILURES.items()} | {
+    GapReason.PARTIAL_FETCH.value: "partial_fetch"}
+
+
+def domain_acquisition(
+    domain: str, source: str, rows: Sequence[site_store.Acquired], records: int, *, reused: int = 0, rejected: int = 0
+) -> publication.DomainFacts:
+    """One component over every sitting. ``failure_reasons`` names what a fetch
+    fell short of, not what is missing from one that ended well."""
+    state = summed_state([row.state for row in rows], records)
+    if state is publication.AcquisitionState.COMPLETE and any(row.shown_state != "complete" for row in rows):
+        state = publication.AcquisitionState.PARTIAL
+    reasons = tuple(dict.fromkeys(
+        _FAILURE_OF_GAP[row.gap] for row in rows if row.state in {"partial", "failed"} and row.gap in _FAILURE_OF_GAP))
+    fetched = [row for row in rows if row.state not in (None, "not_requested")]
+    acquired_at = min((row.acquired_at for row in fetched if row.acquired_at), default=None)
+    attempted_at = max((row.attempted_at for row in fetched if row.attempted_at), default=None)
+    return publication.DomainFacts(
+        domain=domain,
+        acquisition_state=state,
+        source=source,
+        records=records,
+        reused=reused,
+        rejected=rejected,
+        failure_reasons=reasons or (("source_unavailable",) if state is publication.AcquisitionState.FAILED else ()),
+        acquired_at=acquired_at,
+        attempted_at=attempted_at,
+        attempted=attempted_at is not None,
+    )
+
+
 def build_publication_manifest(
     *,
     root: Path,
@@ -10862,6 +10935,8 @@ def build_publication_manifest(
     entries: list[dict[str, Any]],
     abg_mps: list[dict[str, Any]],
     bill_count: int,
+    acquired: Mapping[str, Sequence[site_store.Acquired]],
+    vote_count: int,
     enrichments: EnrichmentSelection | None,
     summary_mode: str,
     acquisition_attempted: bool,
@@ -10905,20 +10980,6 @@ def build_publication_manifest(
                 )
             )
 
-    vote_records = sum(len(list(derive.iter_report_votes(report))) for report in reports)
-    profile_targets = len(abg_mps) + sum(len(item.get("xml_speakers") or []) for item in agenda_items)
-    profile_records = sum(1 for mp in abg_mps if mp.get("profile_url")) + sum(
-        1
-        for item in agenda_items
-        for speech in (item.get("xml_speakers") or [])
-        if ((speech.get("speaker") or {}).get("abgeordnetenwatch") or {}).get("url")
-    )
-    for report in reports:
-        for _, vote in derive.iter_report_votes(report):
-            for member in vote.get("members") or []:
-                profile_targets += 1
-                if (member.get("abgeordnetenwatch") or {}).get("url"):
-                    profile_records += 1
     roster_records = sum(1 for mp in abg_mps if mp.get("is_mdb"))
     summary_records = sum(1 for item in agenda_items if usable_llm_summary(item.get("llm_summary")))
     summary_eligible = max(summary_records, sum(
@@ -10932,108 +10993,60 @@ def build_publication_manifest(
         >= 3
     ))
 
-    def optional_domain(domain: str, source: str, records: int, selected_id: str) -> publication.DomainFacts:
-        # Selected is a configuration; requested is something this run did. An
-        # offline render selects the default enrichments too but fetches nothing.
-        requested = selected_id in selected and acquisition_attempted
-        cached = records > 0 and not requested
-        state = publication.AcquisitionState.COMPLETE if requested or cached else publication.AcquisitionState.NOT_REQUESTED
-        return publication.DomainFacts(
-            domain=domain,
-            acquisition_state=state,
-            source=source,
-            records=records,
-            reused=records if cached else 0,
-            acquired_at=now if requested and acquisition_attempted and records else None,
-            attempted_at=now if requested and acquisition_attempted else None,
-            attempted=requested and acquisition_attempted,
-        )
+    def counted(domain: str) -> dict[str, int]:
+        """The records taken from the cache and those rejected; the store has no
+        count of them, so they come from the reports."""
+        facts_of = [(report.get("acquisition") or {}).get(domain) or {} for report in reports]
+        return {key: sum(int(one.get(key, 0)) for one in facts_of) for key in ("reused", "rejected")}
 
-    def aggregate_report_domain(
-        domain: str,
-        source: str,
-        records: int,
-        selected_id: str,
-    ) -> publication.DomainFacts:
-        raw_facts = [
-            ((report.get("acquisition") or {}).get(domain) or {})
-            for report in reports
-            if ((report.get("acquisition") or {}).get(domain) or {})
-        ]
+    def summaries_domain() -> publication.DomainFacts:
+        """Read from the reports until the Dossier's own port (A4 slice 5)."""
+        raw_facts = [fact for report in reports if (fact := (report.get("acquisition") or {}).get("summaries"))]
         if not raw_facts:
-            if domain == "summaries":
-                requested = summary_mode != "off"
-                generated = records if requested and acquisition_attempted else 0
-                reused_count = records - generated
-                return publication.DomainFacts(
-                    domain=domain,
-                    acquisition_state=(
-                        publication.AcquisitionState.COMPLETE
-                        if requested or records
-                        else publication.AcquisitionState.NOT_REQUESTED
-                    ),
-                    source=source,
-                    records=records,
-                    reused=reused_count,
-                    acquired_at=now if generated else None,
-                    attempted_at=now if requested and acquisition_attempted else None,
-                    attempted=requested and acquisition_attempted,
-                    counters={
-                        "eligible": summary_eligible,
-                        "generated": generated,
-                        "omitted": max(0, summary_eligible - records),
-                        "failed": 0,
-                        "fallbacks": 0,
-                    },
-                )
-            return optional_domain(domain, source, records, selected_id)
-
-        states = [str(fact.get("acquisition_state")) for fact in raw_facts]
-        aggregate_records = sum(int(fact.get("records") or 0) for fact in raw_facts)
-        reused = sum(int(fact.get("reused") or 0) for fact in raw_facts)
-        rejected = sum(int(fact.get("rejected") or 0) for fact in raw_facts)
-        reasons = tuple(
-            dict.fromkeys(
-                reason
-                for fact in raw_facts
-                for reason in (fact.get("failure_reasons") or [])
+            requested = summary_mode != "off"
+            generated = summary_records if requested and acquisition_attempted else 0
+            return publication.DomainFacts(
+                domain="summaries",
+                acquisition_state=(
+                    publication.AcquisitionState.COMPLETE
+                    if requested or summary_records
+                    else publication.AcquisitionState.NOT_REQUESTED
+                ),
+                source="llm-with-bundestag-citations",
+                records=summary_records,
+                reused=summary_records - generated,
+                acquired_at=now if generated else None,
+                attempted_at=now if requested and acquisition_attempted else None,
+                attempted=requested and acquisition_attempted,
+                counters={
+                    "eligible": summary_eligible,
+                    "generated": generated,
+                    "omitted": max(0, summary_eligible - summary_records),
+                    "failed": 0,
+                    "fallbacks": 0,
+                },
             )
-        )
-        if all(state == "not_requested" for state in states):
-            state = publication.AcquisitionState.NOT_REQUESTED
-        elif any(state in {"partial", "failed"} for state in states) or len(set(states)) > 1:
-            state = (
-                publication.AcquisitionState.PARTIAL
-                if aggregate_records
-                else publication.AcquisitionState.FAILED
-            )
-            if state is publication.AcquisitionState.FAILED and not reasons:
-                reasons = ("source_unavailable",)
-        else:
-            state = publication.AcquisitionState.COMPLETE
 
+        def total(key: str) -> int:
+            return sum(int(fact.get(key, 0)) for fact in raw_facts)
+
+        records = total("records")
+        reasons = tuple(dict.fromkeys(reason for fact in raw_facts for reason in fact.get("failure_reasons") or ()))
+        state = summed_state([fact.get("acquisition_state") for fact in raw_facts], records)
         acquired_times = sorted(str(fact["acquired_at"]) for fact in raw_facts if fact.get("acquired_at"))
         attempted_times = sorted(str(fact["attempted_at"]) for fact in raw_facts if fact.get("attempted_at"))
-        source_times = sorted(str(fact["source_updated_at"]) for fact in raw_facts if fact.get("source_updated_at"))
-        counters: dict[str, int] = {}
-        if domain == "summaries":
-            counters = {
-                key: sum(int(fact.get(key) or 0) for fact in raw_facts)
-                for key in ("eligible", "generated", "omitted", "failed", "fallbacks")
-            }
         return publication.DomainFacts(
-            domain=domain,
+            domain="summaries",
             acquisition_state=state,
-            source=source,
-            records=aggregate_records,
-            reused=reused,
-            rejected=rejected,
-            failure_reasons=reasons,
+            source="llm-with-bundestag-citations",
+            records=records,
+            reused=total("reused"),
+            rejected=total("rejected"),
+            failure_reasons=reasons or (("source_unavailable",) if state is publication.AcquisitionState.FAILED else ()),
             acquired_at=acquired_times[0] if acquired_times else None,
             attempted_at=attempted_times[-1] if attempted_times else None,
-            source_updated_at=source_times[0] if source_times else None,
             attempted=bool(attempted_times),
-            counters=counters,
+            counters={key: total(key) for key in ("eligible", "generated", "omitted", "failed", "fallbacks")},
         )
 
     catalog_state = publication.AcquisitionState.COMPLETE if protocols else publication.AcquisitionState.FAILED
@@ -11062,8 +11075,9 @@ def build_publication_manifest(
             attempted=acquisition_attempted and bool(entries),
             items=tuple(dossier_items),
         ),
-        aggregate_report_domain("votes", "bundestag-roll-call", vote_records, "votes"),
-        aggregate_report_domain("profiles", "abgeordnetenwatch", profile_records, "aw-profiles"),
+        domain_acquisition("votes", "bundestag-roll-call", acquired.get("votes", ()), vote_count, **counted("votes")),
+        domain_acquisition("profiles", "abgeordnetenwatch", acquired.get("profiles", ()),
+                           sum(1 for mp in abg_mps if mp.get("aw_politician_id")), **counted("profiles")),
         (
             publication.DomainFacts(
                 domain="roster",
@@ -11104,12 +11118,7 @@ def build_publication_manifest(
             source="derived-dip",
             records=bill_count,
         ),
-        aggregate_report_domain(
-            "summaries",
-            "llm-with-bundestag-citations",
-            summary_records,
-            "summaries",
-        ),
+        summaries_domain(),
     )
     return publication.manifest(
         generated_at=now,
@@ -11120,44 +11129,23 @@ def build_publication_manifest(
 
 
 def derive_feature_readiness(
-    entries: list[dict[str, Any]],
-    abg_mps: list[dict[str, Any]],
-    *,
-    bill_count: int,
+    acquired: Mapping[str, Sequence[site_store.Acquired]], abg_mps: list[dict[str, Any]]
 ) -> dict[str, str]:
-    """Summarize acquired coverage for export metadata, never for UI gating."""
-    reports = [entry.get("report") or {} for entry in entries]
-    agenda_items = [item for report in reports for item in (report.get("agenda_items") or [])]
-    vote_items = sum(len(list(derive.iter_report_votes(report))) for report in reports)
-    summary_items = sum(1 for item in agenda_items if usable_llm_summary(item.get("llm_summary")))
-    profile_targets = len(abg_mps)
-    profile_count = sum(1 for mp in abg_mps if mp.get("profile_url"))
-    for item in agenda_items:
-        for speech in item.get("xml_speakers") or []:
-            profile_targets += 1
-            if ((speech.get("speaker") or {}).get("abgeordnetenwatch") or {}).get("url"):
-                profile_count += 1
-    for report in reports:
-        for _, vote in derive.iter_report_votes(report):
-            for member in vote.get("members") or []:
-                profile_targets += 1
-                if (member.get("abgeordnetenwatch") or {}).get("url"):
-                    profile_count += 1
-
-    def coverage(present: int, total: int) -> str:
-        if present <= 0:
-            return "unavailable"
-        return "ready" if total > 0 and present >= total else "partial"
-
-    bills_state = "ready" if bill_count else "unavailable"
+    """How far the optional sources were fetched, for the export's metadata. Votes
+    go by how the scan of each sitting ended, never by what it brought, because
+    most agenda items have no roll-call vote; a scan without evidence of its end
+    is not a whole one. Profiles need one in the store: the roster can bring them
+    without a sitting's lookups, and lookups that all failed end like any others."""
+    votes = acquired.get("votes", ())
+    scanned = any(row.state in {"complete", "partial"} for row in votes)
+    proven = all(row.shown_state == "complete" for row in votes)
+    profiles = acquired.get("profiles", ())
+    linked = any(mp.get("aw_politician_id") for mp in abg_mps)
+    looked_up = bool(profiles) and all(row.state == "complete" for row in profiles)
     return {
-        "votes": coverage(vote_items, len(agenda_items)),
-        "summaries": coverage(summary_items, len(agenda_items)),
-        "aw-profiles": coverage(profile_count, profile_targets),
-        "mp-pages": "ready" if abg_mps else "unavailable",
+        "votes": "unavailable" if not scanned else "ready" if proven else "partial",
+        "aw-profiles": "unavailable" if not linked else "ready" if looked_up else "partial",
         "mp-roster": "ready" if any(mp.get("is_mdb") for mp in abg_mps) else "unavailable",
-        "bills": bills_state,
-        "dev-view": "ready",
     }
 
 
@@ -11199,6 +11187,9 @@ class SittingRows:
     listed: site_store.Listed | None = None
     exclusions: tuple[dict[str, Any], ...] = ()
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN
+    #: Component -> how completely each Sitzung is fetched.
+    acquired: Mapping[str, Sequence[site_store.Acquired]] = field(default_factory=dict)
+    vote_count: int = 0
 
     @property
     def newest(self) -> render_shell.Sitting | None:
@@ -11215,7 +11206,16 @@ def read_sitting_rows(database_path: Path, today: date) -> SittingRows:
         catalog = facts.stored_sitting_catalog(conn)
         return SittingRows(
             sittings, None if catalog is None else site_store.listed_sittings(conn), tuple(site_store.coverage_exclusions(conn)),
-            build_sitting_coverage(sittings, catalog, today))
+            build_sitting_coverage(sittings, catalog, today), site_store.by_component(site_store.acquisitions(conn)),
+            conn.execute("SELECT COUNT(*) FROM votes").fetchone()[0])
+
+
+def read_acquisitions(database_path: Path) -> dict[str, dict[str, site_store.Acquired]]:
+    """``site_store.acquisitions``, empty without a store."""
+    if not database_path.exists():
+        return {}
+    with contextlib.closing(facts.open_readonly(database_path)) as conn:
+        return site_store.acquisitions(conn)
 
 
 # Write every page of the site that is not a per-sitting dossier.
@@ -11329,6 +11329,8 @@ def render_site(
         entries=entries,
         abg_mps=abg_mps,
         bill_count=int(bill_output["count"]),
+        acquired=rows.acquired,
+        vote_count=rows.vote_count,
         enrichments=enrichments,
         summary_mode=summary_mode,
         acquisition_attempted=acquisition_attempted,
@@ -12585,7 +12587,6 @@ def resolve_commit() -> str | None:
 # build naming the metric (FactsError is a RuntimeError, which main() reports).
 def run_facts_engine(
     database_path: Path,
-    entries: list[dict[str, Any]],
     catalog: facts.SittingCatalog | None,
     today: date | None = None,
     *,
@@ -12594,8 +12595,8 @@ def run_facts_engine(
     """Compute the facts for a store no rebuild staged in this build. They are
     computed read-only; a changed snapshot is written into a staged copy that
     replaces the store, so the published store never has a write (or SQLite's
-    rollback journal) beside it. ``stamp`` is the store ``entries`` were read
-    beside: another one in its place raises StoreReplacedError."""
+    rollback journal) beside it. ``stamp`` is the store this build read its
+    reports beside: another one in its place raises StoreReplacedError."""
     database_path = Path(database_path).resolve()
     with registry.writer_lock(database_path):
         if stamp is not None:
@@ -12607,7 +12608,7 @@ def run_facts_engine(
             report = facts.compute_and_store(
                 store,
                 facts.ALL_REGISTRY,
-                facts.completeness_from_entries(entries),
+                facts.stored_completeness(store),
                 catalog=catalog,
                 built=facts.built_sources(store),
                 today=today,
@@ -12669,7 +12670,7 @@ def run_data_pipeline(
     refuse_release_with_unlisted_dip_typed_reden(tag, entries)
     bills = collect_bill_pages(entries, mp_lookup)
     bill_slugs = {bill["slug"] for bill in bills}
-    readiness = derive_feature_readiness(entries, abg_mps, bill_count=len(bills))
+    readiness = derive_feature_readiness(site_store.by_component(read_acquisitions(database_path)), abg_mps)
 
     # Before the export: the engine writes the store the export hashes and
     # copies (the export itself leaves the facts tables out). A rebuild in this
@@ -12679,7 +12680,6 @@ def run_data_pipeline(
         if facts_report is None:
             facts_report = run_facts_engine(
                 database_path,
-                entries,
                 catalog,
                 today=resolve_today(getattr(args, "today", None)),
                 stamp=stamp,
@@ -13041,10 +13041,11 @@ def _build() -> int:
         try:
             coverage_gap = store_coverage_gap(
                 store, cached_entries, excluded=recorded_exclusions(output_dir)
-            ) or exclusion_record_gap(store, load_coverage_exclusions(output_dir))
+            ) or exclusion_record_gap(store, load_coverage_exclusions(output_dir)) or acquisition_gap(store, cached_entries)
             if coverage_gap:
                 print(f"error: {coverage_gap} {CONCURRENT_UPDATE_NOTE}", file=sys.stderr)
                 return 1
+            acquisitions = site_store.acquisitions(store)
             if "mp-pages" in features:
                 component_context = {
                     "selection": features,
@@ -13074,6 +13075,7 @@ def _build() -> int:
                 include_dev_view=args.include_dev_view,
                 database_page_href=dossier_database_page_href(args, database_path),
                 vorgang_cache=vorgang_cache,
+                acquisitions=acquisitions,
             )
         log_politikfelder_summary(database_path, vorgang_cache)
         log_seat_crosscheck(database_path)
@@ -13286,12 +13288,11 @@ def _build() -> int:
         catalog = facts.sitting_catalog(protocols, authoritative=True, fetched_at=catalog_fetched_at)
         rebuilt_facts: dict[str, Any] | None = None
         try:
-            # Step 2: build the selected dossiers. Each one writes its own JSON
-            # report and HTML page as a side effect.
+            # Step 2: fetch the selected sittings. Each one caches its own report.
             generated_entries = build_dossiers_with_progress(
                 detail_protocols,
                 load_existing=lambda protocol: load_existing_report(output_dir, protocol),
-                build_dossier=lambda protocol, existing_report: write_report_and_page(
+                build_dossier=lambda protocol, existing_report: fetch_report(
                     protocol=protocol,
                     output_dir=output_dir,
                     api_key=api_key,
@@ -13310,11 +13311,9 @@ def _build() -> int:
                     profile_resolver=profile_resolver,
                     features=features,
                     include_dev_view=args.include_dev_view,
-                    database_page_href=dossier_database_page_href(args, database_path),
                     roll_call_page_cache=roll_call_page_cache,
                     person_cache=person_cache,
                     xml_pacer=xml_pacer,
-                    vorgang_cache=vorgang_cache,
                     vorgang_drucksachen_cache=vorgang_drucksachen_cache,
                     save_dip_caches=dip_request_cache.save,
                     dip_breaker=dip_breaker,
@@ -13323,8 +13322,8 @@ def _build() -> int:
             )
             # Step 3: persist everything into a freshly rebuilt SQLite store,
             # then read it back for the MP pages. The dossier pages are written
-            # a second time afterwards because mp_lookup only exists now, and it
-            # is what makes speaker names in them link to MP profiles.
+            # only now: they link speakers to their MP pages and say how
+            # completely the sitting is fetched, and both come from the store.
             entries = merge_detail_entries(protocols, existing_entries, generated_entries)
             # A sitting whose refresh failed keeps its cached report: re-read a kept pre-A1
             # one from its cached XML, and persist none that is still pre-A1.
@@ -13334,7 +13333,7 @@ def _build() -> int:
             except CachedReportError as exc:
                 print(
                     f"ERROR [persist]: {exc}. The previous store is untouched "
-                    "(Dossiers wurden bereits geschrieben, puls.html nicht). "
+                    "(die Berichte unter data/ wurden bereits geschrieben, die Seiten nicht). "
                     + fix_sentence(backfill_report_fix(exc) if getattr(args, "backfill_incomplete", False)
                                    else cached_report_fix(exc)),
                     file=sys.stderr,
@@ -13345,7 +13344,7 @@ def _build() -> int:
             if reject_unknown_week(
                 pulse_week,
                 [entry["report"].get("protocol") or {} for entry in entries],
-                note=" (Dossiers wurden bereits geschrieben, puls.html nicht)",
+                note=" (die Berichte unter data/ wurden bereits geschrieben, die Seiten nicht)",
             ):
                 return 2
             roster_wahlperioden = roster_periods(args, protocols)
@@ -13421,6 +13420,7 @@ def _build() -> int:
                     if coverage_gap:
                         print(f"error: {coverage_gap}", file=sys.stderr)
                         return 1
+                    acquisitions = site_store.acquisitions(store)
                     if "mp-pages" in features:
                         abg_mps, mp_lookup = collect_abgeordnete(store)
                 finally:
@@ -13435,6 +13435,7 @@ def _build() -> int:
                         include_dev_view=args.include_dev_view,
                         database_page_href=database_page_href,
                         vorgang_cache=vorgang_cache,
+                        acquired=acquisitions.get(stored_protocol_id(entry["report"])),
                     )
                     for entry in entries
                 ]

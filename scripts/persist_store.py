@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Collection, Iterable, Mapping
 from urllib.parse import urlsplit
 
+import acquisition
 import reviewed_units
 import speech_kinds
 import derive
@@ -32,6 +33,7 @@ import protocol_cut
 import protocol_text
 import reviewed_end_times
 import validate_dip_protocol
+from publication_state import AcquisitionState
 from stable_ids import (
     AgendaKey, agenda_keys, agenda_occurrence_id, canonical_dip_person_id, contribution_occurrence_id, key_text,
     document_id, document_issuer, document_number as document_number_canonical,
@@ -40,7 +42,7 @@ from stable_ids import (
 )
 
 
-SCHEMA_VERSION = 23
+SCHEMA_VERSION = 24
 UPGRADE_INSTRUCTION = "Run python3 scripts/build_site.py --offline --repersist --output-dir <site-dir> to upgrade the build store."
 
 def require_current_schema(conn):
@@ -132,6 +134,10 @@ def require_current_schema(conn):
     if protocols and not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='position_decisions'").fetchone():
         # Schema 22: initialize() would add the decisions and referrals empty, and
         # every motion would read as one on which nothing was decided.
+        raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
+    if protocols and not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='protocol_acquisition'").fetchone():
+        # Schema 23: initialize() would add the table empty, and no sitting would
+        # say how completely it was fetched; the cached reports are read again.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
     documents = {row[1] for row in conn.execute("PRAGMA table_info(documents)")}
     if documents and "herausgeber" not in documents:
@@ -817,6 +823,21 @@ def initialize(conn: sqlite3.Connection) -> None:
           stand TEXT NOT NULL
         );
 
+        -- How completely each part of a Sitzung was fetched (acquisition.report_acquisition,
+        -- A4 slice 3). state is how the fetch ended, NULL where the report does not
+        -- say; gap is what is still missing, NULL for nothing. The two differ: votes
+        -- fetched whole of which one hangs on no TOP are complete with a gap.
+        CREATE TABLE IF NOT EXISTS protocol_acquisition (
+          protocol_id TEXT NOT NULL REFERENCES protocols(id) ON DELETE CASCADE,
+          component TEXT NOT NULL CHECK (component IN (%(components)s)),
+          state TEXT CHECK (state IN (%(acquisition_states)s)),
+          gap TEXT CHECK (gap IN (%(gap_reasons)s)),
+          scan_pages INTEGER,
+          acquired_at TEXT,
+          attempted_at TEXT,
+          PRIMARY KEY (protocol_id, component)
+        );
+
         -- Every Plenarprotokoll DIP lists, with or without a Dossier (A4 slice 2).
         -- id is DIP's id, the key of protocols too. An entry whose number or date
         -- names no sitting stays as DIP gives it. Empty without a whole list.
@@ -866,6 +887,9 @@ def initialize(conn: sqlite3.Connection) -> None:
             "link_bases": _sql_list(vote_links.BASES),
             "link_steps": _sql_list(vote_links.STEPS),
             "would_be_values": _sql_list(validate_dip_protocol.WOULD_BE_VALUES),
+            "components": _sql_list(acquisition.STORED_COMPONENTS),
+            "acquisition_states": _sql_list(tuple(state.value for state in AcquisitionState)),
+            "gap_reasons": _sql_list(tuple(reason.value for reason in acquisition.STORED_GAPS)),
         }
     )
     _migrate_mps_columns(conn)
@@ -1388,7 +1412,7 @@ def corrected_end(protocol: dict[str, Any]) -> str | None:
     """The end time scripts/reviewed_end_times.json gives this sitting, or None.
     Refuses an entry whose ``xml_end`` the report's XML head no longer prints:
     the file may have been replaced, and the entry is read again or deleted.
-    ``build_site.write_report_and_page`` asks before it writes a fetched report."""
+    ``build_site.fetch_report`` asks before it writes a fetched report."""
     number = derive.clean_text(protocol.get("dokumentnummer"))
     entry = reviewed_end_times.for_sitting(number)
     if entry is None:
@@ -2520,6 +2544,22 @@ def persist_vote_passages(
         conn.execute("UPDATE votes SET passage_state = ? WHERE id = ?", (answer.state, vote_id))
 
 
+def acquisition_rows(report: Mapping[str, Any]) -> list[tuple[Any, ...]]:
+    """What ``protocol_acquisition`` holds of ``report``, without the protocol id."""
+    return [(component, row.state and row.state.value, row.gap and row.gap.reason.value,
+             row.gap and row.gap.scan_pages, clean(row.acquired_at), clean(row.attempted_at))
+            for component, row in acquisition.report_acquisition(report).items()]
+
+
+def persist_acquisition(conn: sqlite3.Connection, report: dict[str, Any], protocol_id: str) -> None:
+    """How completely this sitting is fetched, one row per component."""
+    conn.execute("DELETE FROM protocol_acquisition WHERE protocol_id = ?", (protocol_id,))
+    conn.executemany(
+        "INSERT INTO protocol_acquisition(protocol_id, component, state, gap, scan_pages, acquired_at, attempted_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [(protocol_id, *row) for row in acquisition_rows(report)])
+
+
 def persist_unprinted(conn: sqlite3.Connection, report: dict[str, Any], protocol_id: str, now: str) -> None:
     """The mark of a cut Protokoll file on ``protocols``, with the count of DIP
     Reden its cut cannot place (NULL where DIP has not indexed the sitting), and
@@ -2602,6 +2642,7 @@ def persist_report(
                       protocol["reviewed_digest"] if "reviewed_digest" in protocol
                       else reviewed_units.sitting_digest(str(protocol.get("dokumentnummer") or "")),
                       (report.get("validation_summary") or {}).get("cut_rule_version")))
+        persist_acquisition(conn, report, protocol_id)
         persist_unprinted(conn, report, protocol_id, now)
         persist_sampled_people(conn, report, now)
         # The names the sitting prints for each speaker, for DIP's activities below.

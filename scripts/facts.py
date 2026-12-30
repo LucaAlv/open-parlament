@@ -63,7 +63,7 @@ import derive
 import speech_kinds
 import sqlite_open
 import validate_dip_protocol
-from publication_state import Gap, GapReason
+from publication_state import AcquisitionState, Gap, GapReason
 from stable_ids import SYNTHETIC_REDE_ID_SEPARATOR, document_sort_key, parse_wahlperiode, protocol_key, stable_key
 from persist_store import require_current_schema, require_current_speech_rules
 from render_html import agenda_topic, format_int, speaker_party
@@ -1091,8 +1091,8 @@ def sitting_months(
 
 
 # ---------------------------------------------------------------------------
-# Completeness (D10). A0 derives it from the cached report JSON; A1 will pass
-# the same map built from the in-memory entries.
+# Completeness (D10): judged from the cached reports (acquisition.report_gaps),
+# or read back from the store that was built from them (stored_completeness).
 # ---------------------------------------------------------------------------
 
 
@@ -1122,15 +1122,20 @@ def built_sources(conn: sqlite3.Connection) -> set[str]:
     return {"votes"} if conn.execute("SELECT COUNT(*) FROM votes").fetchone()[0] else set()
 
 
-def completeness_from_entries(entries: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Gap | None]]:
-    """The build's completeness map, from the in-memory dossier entries (D10).
-
-    The build and the replay must agree on which weeks have a fact, so both
-    derive the map with ``completeness_from_reports``: the build hands it the
-    reports it is holding, the replay the same reports read back from
-    ``data/plenarprotokoll-*.json``.
-    """
-    return completeness_from_reports(entry.get("report") or {} for entry in entries)
+def stored_completeness(conn: sqlite3.Connection) -> dict[str, dict[str, Gap | None]]:
+    """``completeness_from_reports`` of the reports the store was built from, read
+    back from ``protocol_acquisition``: the build, the replay and a render from a
+    release judge a period by the same rows. Only a vote gap carries the state
+    its fetch recorded (``acquisition``)."""
+    result: dict[str, dict[str, Gap | None]] = {}
+    for number, component, state, gap, pages in conn.execute(
+        "SELECT p.document_number, a.component, a.state, a.gap, a.scan_pages FROM protocol_acquisition a "
+        "JOIN protocols p ON p.id = a.protocol_id WHERE a.component IN (%s)" % ", ".join("?" * len(acquisition.COMPONENTS)),
+        acquisition.COMPONENTS,
+    ):
+        recorded = AcquisitionState(state) if component == "votes" and state else None
+        result.setdefault(number, {})[component] = Gap(GapReason(gap), recorded, pages) if gap else None
+    return result
 
 
 class Repeat(NamedTuple):
@@ -1195,48 +1200,6 @@ def repeated_report_message(path: Path, number: str, repeats: Sequence[Repeat]) 
         else f"{path} and {repeat.earlier} both hold the report of {number}"
         for repeat in repeats
     )
-
-
-def load_completeness(data_dir: Path) -> dict[str, dict[str, Gap | None]]:
-    """Completeness from the reports in ``data_dir``. A second report of one
-    sitting, or of two sittings under one protocol id, is refused: this CLI has
-    no reader for the exclusion record, so no sitting's repeat is let through.
-    A file that cannot be read, a ``protocol`` that is no object and a report
-    with no Dokumentnummer raise a ``FactsError`` naming the file; the cached
-    catalog (``plenarprotokoll-catalog.json``) is no report, and a payload with
-    no ``protocol`` at all is skipped."""
-    reports = []
-    identities = CachedReportIdentities()
-    for path in sorted(data_dir.glob("plenarprotokoll-*.json")):
-        if path.name == "plenarprotokoll-catalog.json":
-            continue
-        try:
-            with path.open(encoding="utf-8") as handle:
-                payload = json.load(handle)
-        except (OSError, ValueError) as exc:  # JSONDecodeError and UnicodeDecodeError are ValueErrors
-            raise FactsError(f"facts: {path} cannot be read as a cached report: {exc}. "
-                             f"Fix: repair or move that file out of {data_dir}; then re-run.") from exc
-        if isinstance(payload, dict) and payload.get("protocol"):
-            protocol = payload["protocol"]
-            if not isinstance(protocol, dict):
-                raise FactsError(f"facts: {path}: the cached report's protocol is not a JSON object. "
-                                 f"Fix: repair or move that file out of {data_dir}; then re-run.")
-            number = str(protocol.get("dokumentnummer") or "").strip()
-            if not number:
-                raise FactsError(f"facts: {path}: the cached report has no Dokumentnummer, so no sitting can be told from it. "
-                                 f"Fix: restore its protocol.dokumentnummer, or move the file out of {data_dir}; then re-run.")
-            repeats = identities.repeats(path, number, protocol.get("id"))
-            if repeats:
-                message = repeated_report_message(path, number, repeats)
-                if repeats_a_protocol_id(number, repeats):
-                    flags = " ".join(f"--document-number {n}" for n in repeated_report_numbers(number, repeats))
-                    fix = f"move those reports out of {data_dir}, then re-fetch their sittings with an online update and {flags}"
-                else:
-                    fix = (f"keep the one report of that sitting in {data_dir}, under plenarprotokoll-<WP>-<Nr>.json, "
-                           "and move the other out")
-                raise FactsError(f"facts: {message}. Fix: {fix}; then re-run.")
-            reports.append(payload)
-    return completeness_from_reports(reports)
 
 
 def _dossier_gap(number: str, persisted: Collection[str], completeness: Mapping[str, SittingState],
@@ -2998,13 +2961,14 @@ def replay(
     ``catalog`` defaults to the authoritative catalog cached next to the
     dossiers; without one every week replays as incomplete.
     """
-    if completeness is None:
-        completeness = load_completeness(data_dir or store.parent)
     if catalog is None:
         catalog = load_sitting_catalog((data_dir or store.parent) / CATALOG_FILENAME)
     conn = open_readonly(store)
     try:
+        require_current_schema(conn)
         built = built_sources(conn)
+        if completeness is None:
+            completeness = stored_completeness(conn)
         rows = compute(conn, REGISTRY, completeness, catalog=catalog, built=built)
         rows_all = compute(conn, REGISTRY, completeness, catalog=catalog, built=built, force_all=True)
         unlinked = conn.execute(
@@ -3172,7 +3136,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--data-dir",
         type=Path,
         default=None,
-        help="directory with the cached plenarprotokoll-*.json (default: next to the store)",
+        help="directory with the cached DIP catalog, plenarprotokoll-catalog.json (default: next to the store)",
     )
     return parser.parse_args(argv)
 
@@ -3184,7 +3148,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         report = replay(args.store, weeks=args.replay, cards_dir=args.cards, data_dir=args.data_dir)
-    except FactsError as exc:
+    except RuntimeError as exc:  # a FactsError, or the refusal of a store of an older schema
         print(str(exc), file=sys.stderr)
         return 1
     print_report(report)

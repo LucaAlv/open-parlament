@@ -59,6 +59,8 @@ def demo_report(fixture: Path) -> dict[str, Any]:
         )
         >= dip.SUMMARY_CHUNK_MIN
     )
+    # The scan of this sitting passed its date, as the full site's report of 21/84 records.
+    report.setdefault("validation_summary", {})["roll_call_scan_end"] = "date_passed"
     report["acquisition"] = {
         "votes": publication.DomainFacts(
             domain="votes",
@@ -157,6 +159,7 @@ def build_demo(
         output_dir,
         mp_lookup,
         include_dev_view=include_dev_view,
+        acquired=site.read_acquisitions(database_path).get(site.stored_protocol_id(report)),
     )
     protocol = copy.deepcopy(report["protocol"])
     protocol["wahlperiode"] = str((protocol.get("xml_header") or {}).get("wahlperiode") or "20")
