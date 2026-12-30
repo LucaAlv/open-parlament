@@ -394,6 +394,13 @@ A list of places where an official source file says something wrong or files con
 - **Effect if uncorrected:** the label and what the chair says next count as the words of the speaker before: 54 to 276 characters in eight Reden, 43 in an answer of 18/123. In 19/13 the chair's words and question 10, by Ingrid Nestle, stood in the answer before, and the question was missing.
 - **Our side:** `validate_dip_protocol.mark_chair_paragraphs` reads such a paragraph as the chair's label when it holds the presidium role, the name of someone another label shows in the chair, and a colon, nothing else.
 
+### E33. 25 agenda items with Reden have a garbled name or no number
+
+- **Status:** verified 2026-12-30: each label is the one the chair calls, read in the XML; the Inhaltsverzeichnis agrees where it names the item.
+- **Source and what is wrong:** "Tagesordnungspunkt" without a number in 19/122, 19/161, 19/170, 19/172, 19/189, 20/54, 20/188, 20/189, 20/191, 20/194, 21/53, 21/57, 21/99 and 21/114; "Tagesordnu" in 18/88; "Tagesordnungspunkt 1NEU" and "Zusatzpunkt 2NEU" in 18/142; "Zusatzpunkt 5Tagesordnungspunkt" in 18/156; "Zusatzpunkt Aktuelle" in 19/67 and 19/76; "Zusatzpunkt ZP 13" in 19/166; "Zusatzpunktpunkt 34" in 19/218; "Tagesordnungspunkt TOP 3" and "TOP 5" in 20/36; "Einzelplan 1.7" for I.7 in 21/42.
+- **Effect if uncorrected:** the Dossier prints the name so, and 11 Reden zu Protokoll of 19/189 (3), 20/36 (4) and 20/54 (4) belong to no item, because the annex names their item by its right label.
+- **Our side:** a `section` entry with an empty `begins` for each. Where the chair calls several items at once, the item has the first number called (18/156, 20/189, 21/53). Garbled names of items without a Rede stay, because no entry reaches them (TODOS "Misfiled debates", item 5).
+
 ### E27. 19/26, 19/118, 19/125, 20/80 and 21/109: the Inhaltsverzeichnis of the XML prints wrong pages for whole runs of Reden
 
 - **Status:** verified 2026-12-28 on the XML and the PDF of the five sittings. The PDF's own Inhaltsverzeichnis prints the right pages; only the XML's is wrong.

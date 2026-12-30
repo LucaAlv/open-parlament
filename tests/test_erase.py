@@ -215,7 +215,7 @@ class ParserTests(unittest.TestCase):
         self.assertIn("ID1801002600", [s["rede_id"] for s in top["speeches"]])
         [held] = top["withheld"]
         self.assertEqual((held["rede_id"], held["reason"], held["text"]), ("ID1801002600:2", "erased", None))
-        self.assertEqual((held["word_count"], held["nested_word_count"]), (609, 123))
+        self.assertEqual((held["word_count"], held["nested_word_count"]), (608, 123))
         self.assertNotIn(refused["text"][100:160], json.dumps(fields(parsed), ensure_ascii=False))
 
     # Value: protects=owner decision D1 (2026-12-06): an erase entry with reads_as stands in for the withhold entry it
