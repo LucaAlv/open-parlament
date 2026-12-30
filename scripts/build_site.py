@@ -2065,10 +2065,11 @@ def _read_roster_rows(database_path: Path) -> list[dict[str, Any]]:
             )
             # Retain biographies after a known non-MdB role clears its old flag,
             # and a re-issued DIP record, which the roster lists beside its
-            # successor (upsert_mp stores it with is_mdb 0): only a roster row,
-            # whose DIP funktion is "MdB", not one a report merely sampled.
+            # successor (upsert_mp stores it with is_mdb 0), also once its
+            # dip_successors entry is withdrawn. Only the roster ingest writes
+            # person_roles_json, so a row a report merely sampled is none.
             if row["is_mdb"] or row["id"] in roster_records
-            or (registry.superseded_dip_person(dict(row)) and derive.is_mdb_funktion(_parse_listish(row["function"])))
+            or derive.is_mdb_funktion(_parse_listish(dict(row).get("person_roles_json")))
         ]
     finally:
         previous.close()
@@ -2549,6 +2550,7 @@ def _rebuild_database_from_entries(
         totals = registry.reconcile(store)
         log_unmatched_voters(totals)
         log_contradicted_dip_persons(totals)
+        log_unmatched_same_person(totals)
         # After every report and the roster: an entry's person never depends on sitting order (E16).
         pulse_store.resolve_unprinted_people(store)
         pulse_store.fill_missing_metadata(store, vorgang_cache, dip_bulk_dir, known_documents)
@@ -9783,10 +9785,12 @@ def ingest_mdb_roster(
     if store is None:
         return stats
     members: dict[str, dict[str, Any]] = {}
+    known: set[str | None] = set()  # every DIP person of these periods, MdB or not
     for wahlperiode, records in (fetch_roster(client, wahlperioden) if persons is None else persons).items():
         stats["fetched"] += len(records)
         for person in records:
             compact = dip.compact_person(person)
+            known.add(canonical_dip_person_id(compact.get("id")))
             funktion = compact.get("funktion") or []
             if not derive.is_mdb_funktion(funktion):
                 continue
@@ -9804,12 +9808,14 @@ def ingest_mdb_roster(
             member["compact"] = compact
     successors = registry.dip_successors()
     listed = {canonical_dip_person_id(key) for key in members}
-    for superseded in sorted(listed & successors.keys()):
-        if successors[superseded] not in listed:
-            # The reviewed entry names a record the roster no longer lists beside
-            # the old one: the entry needs a new review (scripts/person_corrections.json).
-            print(f"warning: [roster] DIP person {superseded} is listed but its successor "
-                  f"{successors[superseded]} (dip_successors) is not", file=sys.stderr)
+    alone = sorted(superseded for superseded in listed & successors.keys() if successors[superseded] not in known)
+    if alone:
+        # The old record is stored as no MdB of its own, so without its successor
+        # the person would lose the page's Mandat, Wahlperioden and biography. A
+        # successor DIP lists in another office is as reviewed: no reason to stop.
+        raise registry.RegistryError("; ".join(
+            f"DIP person {superseded} is on the roster but DIP does not list its successor {successors[superseded]} (dip_successors)"
+            for superseded in alone) + f". Review the entry in {registry.CORRECTIONS_PATH}, or fetch the Wahlperiode that lists the successor")
     now = pulse_store.utc_now()
     pulse_store.initialize(store)
     with store:
@@ -9955,6 +9961,14 @@ def log_contradicted_dip_persons(totals: Mapping[str, Any]) -> None:
     if names:
         print(f"DIP persons: {len(names)} speaker{'s' if len(names) > 1 else ''} not joined through DIP's activities, which contradict each other or the speaker's own DIP record "
               f"(review: dip_successors or same_person): {_named(names)}", file=sys.stderr)
+
+
+def log_unmatched_same_person(totals: Mapping[str, Any]) -> None:
+    """Name the ids in ``same_person`` entries that no record holds (``person_registry.unmatched_same_person``)."""
+    names = totals["same_person_unmatched"]
+    if names:
+        print(f"same_person: {len(names)} listed id{'s' if len(names) > 1 else ''} without a record, so without effect (mistyped?): {_named(names)}",
+              file=sys.stderr)
 
 
 def _collect_mandates(
@@ -10200,6 +10214,7 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
         page_eligible.update(row[0] for row in conn.execute(
             "SELECT DISTINCT person_id FROM person_bindings WHERE id >= ? AND id < ?", _prefix_range(key_prefix(namespace))))
     historical = []
+    emptied = registry.emptied_records(conn)
     for record in conn.execute("SELECT * FROM person_records ORDER BY id"):
         evidence = json.loads(record["evidence_json"])
         person_id = registry.resolve(conn, record["person_id"])
@@ -10210,9 +10225,9 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
         # stale roster partner pools into its live person; a stale record of a
         # person with current records stays off the page (the source no longer
         # supports its name, party or link key; docs/stable-ids.md). The emptied
-        # record of a shared Redner-ID keeps none: it was several people, and each
-        # has a person of their own.
-        if (record["id"] not in assignments and not registry.on_shared_id(record)
+        # record of a shared Redner-ID keeps none: each of its people has a person
+        # of their own, and its address redirects where it held one only.
+        if (record["id"] not in assignments and record["id"] not in emptied and not registry.on_shared_id(record)
                 and (person_id not in current_person_ids or registry.is_stale_roster_partner(evidence))):
             evidence.update(id=record["id"], identity_key=record["identity_key"], is_mdb=False, partition=record["partition"])
             historical.append(evidence)
@@ -10395,9 +10410,10 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
         lookup[person_id] = person_id
     # Every retired or moved key resolves to the person its records are on now:
     # first through the durable alias chain, then through the guess that may have
-    # moved that survivor's records.
-    current = {registry.resolve(conn, row["home_person_id"]): row["person_id"]
-               for row in conn.execute("SELECT DISTINCT home_person_id, person_id FROM person_records")}
+    # moved that survivor's records, or to the reviewed owner an emptied record's
+    # occurrences went to.
+    current = {registry.resolve(conn, row["home_person_id"]): emptied.get(row["id"], row["person_id"])
+               for row in conn.execute("SELECT id, home_person_id, person_id FROM person_records ORDER BY id")}
     aliases = {}
     for row in conn.execute("SELECT id FROM person_aliases"):
         survivor = registry.resolve(conn, row["id"])

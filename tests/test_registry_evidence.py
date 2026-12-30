@@ -308,6 +308,30 @@ class EvidenceDecisionTests(EvidenceHelpers, unittest.TestCase):
         # A speaker whose Wahlperioden the store does not know contradicts nothing.
         self.assertEqual(self._grouped(self._roster_and_speaker("Achim Post (Minden), MdB, SPD", "Achim Post", spoken=())), {(("r", "s"),)})
 
+    # Value: protects=two roll-call records with different Wahlkreiszusätze are two people, also where one bare speaker of both Wahlperioden is the only record they could join, through one party's bucket or two; fails_when=the guard asks the marks of the speaker and each voter only, so all three become one person; why_new=TODOS "Roster duplicates" item 1; seam=match_rows
+    def test_two_differently_marked_voters_never_join_one_bare_speaker(self):
+        def voter(rid, name, wp, party="SPD"):
+            return dict(id=rid, display_name=name, party=party, person_id=rid, live=True, vote_ids={rid}, vote_wahlperioden={wp})
+        speaker = dict(id="s", display_name="Ada Schmidt", party="SPD", person_id="s", live=True, xml_redner_id="1", spoken_wahlperioden={18, 19},
+                       pairs=[["Ada Schmidt", "SPD"], ["Ada Schmidt", "FDP"]])
+        koeln = voter("k", "Schmidt (Köln), Ada", 18)
+        for bonn in (voter("b", "Schmidt (Bonn), Ada", 19), voter("b", "Schmidt (Bonn), Ada", 19, "FDP")):
+            with self.subTest(bonn["party"]):
+                self.assertEqual(self._grouped([speaker, koeln, bonn]), {(("b",), ("k",), ("s",))})
+        # Control: one mark, or a mark beside a bare name, contradicts nothing, whatever the Wahlperiode.
+        for other in ("Schmidt (Köln), Ada", "Schmidt, Ada"):
+            with self.subTest(other):
+                self.assertEqual(self._grouped([speaker, koeln, voter("b", other, 19)]), {(("b", "k", "s"),)})
+
+    # Value: protects=records whose names fold to nothing share no bucket, and a Wahlperiode text that is no list of Wahlperioden names none; fails_when=two nameless records of one party join, or "2021-03" reads as Wahlperiode 3; why_new=TODOS "Roster duplicates" item 5; seam=name_party_keys and match_rows
+    def test_a_name_of_marks_only_and_a_date_as_wahlperiode_say_nothing(self):
+        self.assertEqual(registry.name_party_keys({"display_name": "\u0301", "party": "SPD"}), set())
+        # Printed differently with no Wahlperiode in common, the two would be namesakes; a date is no Wahlperiode.
+        for wahlperiode, joined in (("[3]", False), ("2021-03", True)):
+            with self.subTest(wahlperiode):
+                rows = self._roster_and_speaker("Achim Post (Minden), MdB, SPD", "Achim Post", roster_wp=wahlperiode, spoken=(20,))
+                self.assertEqual(self._grouped(rows), {(("r", "s"),)} if joined else {(("r",), ("s",))})
+
     # Value: protects=the Wahlperioden the namesake guard compares come from the sittings a record gave a Rede or Beitrag in, as reconcile loads them; fails_when=reconcile hands match_rows no spoken Wahlperioden, so the guard never fires in a build; why_new=the guard tests above pass the set in by hand; seam=none
     def test_reconcile_reads_the_spoken_wahlperioden_of_a_record(self):
         def build(roster_wp, table):
@@ -698,6 +722,18 @@ class StammdatenNameTests(unittest.TestCase):
         self.assertEqual(len(results), 1, "the grouping depends on the order of the rows")
         groups, self.unmatched = results.pop()
         return list(groups)
+
+    # Value: protects=two roll-call records with different Wahlkreiszusätze stay two people also where the MdB-Stammdaten list one
+    #   bare name whose Mandate cover both; fails_when=the pass asks for shared roll calls and official ids only; why_new=/land
+    #   review of 2026-12-28, pass 3 refused the join and this pass made it; seam=match_rows
+    def test_two_differently_marked_voters_never_join_through_the_mandates(self):
+        speaker = self.record("s", "Ada Schmidt", party="SPD", xml_redner_id="11000001")
+        mandates = self.mandates(("11000001", "Ada Schmidt", "2013-10-22", None))
+        def voter(rid, name, day):
+            return self.record(rid, name, party="SPD", votes={rid: day})
+        koeln = voter("k", "Schmidt (Köln), Ada", "2014-01-01")
+        self.assertEqual(self.groups([speaker, koeln, voter("b", "Schmidt (Bonn), Ada", "2018-01-01")], mandates), ["b", "k", "s"])
+        self.assertEqual(self.groups([speaker, koeln, voter("b", "Schmidt, Ada", "2018-01-01")], mandates), ["bks"])
 
     # Value: protects=the Stimmen of an MdB the roll call prints with a title, a second given name, a particle, a hyphen or
     #   another Zusammenschluss than their Reden stand on their person; fails_when=the pass is dropped or a spelling must

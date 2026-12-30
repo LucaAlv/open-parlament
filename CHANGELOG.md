@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.15.0] - 2026-12-30
+
+Three old addresses of people's pages lead to the right page again. The Bundestag gives some speaker ids (Redner-IDs) to several people. When such an id was sorted out by hand, the page address that belonged to the mixed-up entry disappeared. The addresses once held by Dirk-Ulrich Mende, Thomas Heilmann and Gabriele Lösekrug-Möller now redirect to their pages. Three rules that could show two people as one on future data now keep them apart or stop the build. No figure moves.
+
+### Fixed
+
+- **An old address of a person's page redirects when a corrected speaker id has emptied its entry.** `p-005036` leads to Dirk-Ulrich Mende (`p-003529`). It does so only where the entry held one person; an address that stood for two people leads nowhere. If a correction turns out to be wrong and is changed, the redirect follows it. The download does not list these three addresses yet.
+- **Two voters whose names carry different constituencies stay two people,** such as "Schmidt (Köln), Ada" and "Schmidt (Bonn), Ada". Before, both could join one speaker called "Ada Schmidt". No roll-call list so far prints a constituency.
+- **The build stops when a reviewed list joins two ids that the Protokolle print for different people.** It compared the names under each id alone before, so a wrong entry could join two people for good.
+- **An online build stops when DIP no longer lists the newer of a person's two records.** It only warned before, and the person's page would have lost its Mandat and biography. A person who moved into a government office does not stop it.
+- **Taking back a reviewed pair of DIP records no longer drops the older one** from every rebuild until the list of members is fetched again.
+
+### Changed
+
+- **The build log names ids in the reviewed list that no entry in the data has,** so a typing error shows. An id written with leading zeros is refused.
+- **The comparison of two builds no longer counts these redirects as pages of people.**
+
 ## [0.50.14.0] - 2026-12-28
 
 A data release can no longer go out with Drucksachen that lack their type and date because a preparation step was left out. A Drucksache that only a Protokoll names gets both from lists of the Bundestag's documentation system DIP, which are fetched beforehand. A new database built without these lists leaves about 6,200 Drucksachen without a type and a date, and until now the build only warned. No figure moves.

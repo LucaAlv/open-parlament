@@ -1191,9 +1191,10 @@ class GateVerdictTest(unittest.TestCase):
         self.assertIn("the input store's snapshot is unavailable", written["replay_vs_input"]["reason"])
         self.assertFalse(written["checks"]["all_passed"])
 
-    def run_passing_gate(self, *, revisions: tuple[str | None, str | None] = ("0123456789ab", "0123456789ab"), replay=None, last_step=None) -> dict:
+    def run_passing_gate(self, *, revisions: tuple[str | None, str | None] = ("0123456789ab", "0123456789ab"), replay=None, last_step=None, fresh=None) -> dict:
         """``run_gate`` with every step patched to pass, on a real store and a code directory of its own. ``replay`` and
-        ``last_step`` run inside the replays and the publication check, with the code directory and the store."""
+        ``last_step`` run inside the replays and the publication check, with the code directory and the store. With
+        ``fresh``, which gets the path of the fresh build's store to write, ``replay_vs_fresh`` runs for real."""
         commit = "0123456789ab" + "c" * 28
         root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, root, ignore_errors=True)
@@ -1214,10 +1215,17 @@ class GateVerdictTest(unittest.TestCase):
                 return dict(result)
             return run
 
+        def order_independence(_output_dir, scratch, _today) -> dict:
+            if fresh:
+                (scratch / "fresh" / gate.STORE_RELATIVE).parent.mkdir(parents=True)
+                fresh(scratch / "fresh" / gate.STORE_RELATIVE)
+            return {"equal": True, "fresh": {"grouping": {}}}
+
+        vs_fresh = {"wraps": gate.replay_vs_fresh} if fresh else {"return_value": {"equal": True, "roster": {"equal": True}}}
         with mock.patch.object(gate, "SCRIPTS", code), \
                 mock.patch.object(gate, "replay", side_effect=step(replay, {"exit_code": 0, "store_kept": True})), \
-                mock.patch.object(gate, "order_independence", return_value={"equal": True, "fresh": {"grouping": {}}}), \
-                mock.patch.object(gate, "replay_vs_fresh", return_value={"equal": True, "roster": {"equal": True}}), \
+                mock.patch.object(gate, "order_independence", side_effect=order_independence), \
+                mock.patch.object(gate, "replay_vs_fresh", **vs_fresh), \
                 mock.patch.object(gate, "dip_typed_check_passes", return_value=True), \
                 mock.patch.object(gate, "cut_protocol_check", return_value={"problems": []}), \
                 mock.patch.object(gate, "withheld_would_be_check", return_value={"problems": []}), \
@@ -1249,6 +1257,36 @@ class GateVerdictTest(unittest.TestCase):
                 receipt = self.run_passing_gate(revisions=revisions)
                 self.assertEqual(receipt["commit"], expected)
                 self.assertEqual([name for name, passed in receipt["checks"].items() if passed is not True], [])
+
+    # Value: protects=run_gate reads the input store before the replay changes it, and compares the replayed store with the
+    #   fresh build's; fails_when=the snapshot is taken after the replay, or replay_vs_fresh gets another store than
+    #   the fresh one, so a replay that takes an MdB's Stimmen off their page passes; why_new=TODOS "Registry fix review"
+    #   item (d): only the full-data receipt showed the checks working; seam=run_gate with its other steps patched
+    def test_a_replay_that_moves_stimmen_fails_against_the_input_and_the_fresh_build(self) -> None:
+        def move_stimmen(database: Path) -> None:
+            with contextlib.closing(sqlite3.connect(database)) as conn, conn:
+                voter = conn.execute("SELECT id FROM mps WHERE identity_key LIKE 'profile:%'").fetchone()[0]
+                alone = conn.execute("SELECT person_id FROM mps WHERE identity_key LIKE 'xml:%'").fetchone()[0]
+                if conn.execute("SELECT person_id FROM mps WHERE id = ?", (voter,)).fetchone()[0] == alone:
+                    return  # the gate's second replay finds the store as the first left it
+                for table, column in (("mps", "id"), ("person_records", "id"), ("person_bindings", "record_id")):
+                    conn.execute(f"UPDATE {table} SET person_id = ? WHERE {column} = ?", (alone, voter))
+
+        def failed(**steps) -> list[str]:
+            return [name for name, passed in self.run_passing_gate(**steps)["checks"].items() if passed is not True]
+
+        def fresh(database: Path) -> None:
+            shutil.copy(ReplayVsInputTest.build(self, database.parent / "build"), database)
+
+        def without_roster(database: Path) -> None:
+            fresh(database)
+            with contextlib.closing(sqlite3.connect(database)) as conn, conn:
+                conn.execute("UPDATE mps SET is_mdb = 0")
+
+        self.assertEqual(failed(fresh=fresh), [])
+        self.assertEqual(failed(fresh=fresh, replay=lambda _code, store: move_stimmen(store)),
+                         ["replay_keeps_input_grouping_and_pages", "replay_groups_like_fresh", "all_passed"])
+        self.assertIn("fresh_build_lists_the_input_roster", failed(fresh=without_roster))
 
     # Value: protects=a store a second program writes in the gate's last steps (link audit, export, publication check) is
     #   not named as checked; fails_when=the receipt takes the hash at the end and compares it with nothing, so a release

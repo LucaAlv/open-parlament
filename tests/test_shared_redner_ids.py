@@ -303,7 +303,7 @@ class SharedRednerIdTests(RegistryFixture, unittest.TestCase):
         row = conn.execute("SELECT identity_key, display_name FROM mps").fetchone()
         self.assertEqual(tuple(row), ("dip:7642", "Dr. Lena Kreck"))
 
-    # Value: protects=each of the 17 MdBs is one person, whose page gets the Mandat, and every record keeps its printed id; fails_when=a same_person entry is dropped, names a wrong id or puts an id other than the Stammdaten id first; why_new=8 had a placeholder id only or beside their own and 9 no Redner-ID, so their pages said "Nicht zugeordnet" (docs/source-errors.md E15); seam=none
+    # Value: protects=each of the 17 MdBs is one person, whose page gets the Mandat, and every record keeps its printed id; fails_when=a same_person entry is dropped, names a wrong id or, where no record holds the Stammdaten id itself, puts another id first (Träger's and Warken's hold it; test_each_shipped_same_person_entry_starts_with_the_stammdaten_id covers them); why_new=8 had a placeholder id only or beside their own and 9 no Redner-ID, so their pages said "Nicht zugeordnet" (docs/source-errors.md E15); seam=none
     def test_the_shipped_entries_give_each_split_mdb_one_person_with_their_mandat(self):
         roster = [(dip_id, f"{name}, MdB, {party}", party) for name, party, dip_id, *_ in SPLIT_MDBS if dip_id]
         speakers, expected = [], set()
