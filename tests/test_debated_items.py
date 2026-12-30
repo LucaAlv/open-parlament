@@ -16,9 +16,12 @@ from typing import Any
 import _support  # noqa: F401
 import _site_store_fixture
 import build_site as build
+import politikfelder
 import render.pages.dossier as dossier_page
+import vote_links
 from _page import Page
 from test_politikfelder import cache_of, fixture_report, vorgang
+from test_vote_links import placed
 
 UNAMID, UNMISS = "Fortsetzung UNAMID", "Fortsetzung UNMISS"
 
@@ -64,6 +67,23 @@ class DebatedItemsReadersTests(unittest.TestCase):
         self.assertEqual(rows, [(1, "20/11"), (2, "20/22")])
         self.assertEqual(tags, [(1, "Verkehr"), (2, "Gesundheit")])
         self.assertEqual([item["api"] for item in report["agenda_items"]], [item["api"] for item in before["agenda_items"]])
+
+    # Value: protects=an item gets no Politikfeld from a motion decided in another debate; fails_when=a position that moved counts every Vorgang DIP lists as beraten with it; why_new=an Entschließungsantrag on Bürgerräte, rejected after the third reading of the Haushalt 2022 (20/42), gave the second reading "Staat & Demokratie"; seam=vote_links.debated_items to politikfelder.tags_for_agenda_item
+    def test_a_position_that_moved_brings_no_politikfeld_of_a_motion_that_stayed(self) -> None:
+        second = placed(1, "Tagesordnungspunkt I", None, heading="hier: Haushaltsgesetz 2022", printed=["20/1627"])
+        third = placed(2, "Tagesordnungspunkt V", "4197A-4220D", heading="Dritte Beratung des Entwurfs eines Gesetzes … (Haushaltsgesetz 2022)", printed=["20/1000"],
+                       dip=[("612469", "4196A-4222A", "2. Beratung (Gesetzentwurf)", "", "20/1627", "Annahme in Ausschussfassung", "4196C"),
+                            ("614687", "4196A-4222A", "Beratung", "", "20/2065", "Ablehnung der Vorlage", "4221D")])
+        law, motion = third["api"]["positions"]
+        law.update(vorgang_id="law", vorgangstyp="Gesetzgebung", mitberaten=[{"id": "motion", "vorgangstyp": "Entschließungsantrag BT"}])
+        motion.update(vorgang_id="motion", vorgangstyp="Entschließungsantrag BT", mitberaten=[{"id": "law", "vorgangstyp": "Gesetzgebung"}])
+        cache = cache_of({"law": vorgang("Öffentliche Finanzen, Steuern und Abgaben"),
+                          "motion": vorgang("Politisches Leben, Parteien", typ="Entschließungsantrag BT")})
+        found = vote_links.debated_items([second, third])
+        self.assertEqual([politikfelder.tags_for_agenda_item(item, cache, wahlperiode="20")[0] for item in found],
+                         [["Wirtschaft & Finanzen"], ["Wirtschaft & Finanzen", "Staat & Demokratie"]])
+        # What DIP says of the position stays as it is.
+        self.assertEqual(found[0]["api"]["positions"], [law])
 
     # Value: protects=the Dossier shows a debate its own Drucksachen and Politikfelder, as the store holds them; fails_when=page() reads the report's unfiltered list; why_new=19/2 TOP 6 showed the paper of the debate before; seam=dossier.page
     def test_the_dossier_shows_no_paper_and_no_politikfeld_of_the_neighbour(self) -> None:

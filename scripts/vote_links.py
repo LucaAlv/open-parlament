@@ -376,10 +376,12 @@ def debated_items(items: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     ``item_positions`` gives each, and of the Drucksachen those of a Vorgang these
     positions name. A position that moved brings its papers from the item that
     listed it, except those of an Entschließungsantrag whose own position stayed
-    there. For whatever says what an item is about: the store, the Politikfelder
-    and the pages. The vote links read the report itself, whose wider lists they
-    weigh by page (``top_links``, step 5). An item nothing changes for comes back
-    itself; the others are copies, and the report stays as it was."""
+    there; ``api.motions_elsewhere`` names these, so ``derive.agenda_procedures``
+    leaves them out too, while the position keeps what DIP says of it. For whatever
+    says what an item is about: the store, the Politikfelder and the pages. The
+    vote links read the report itself, whose wider lists they weigh by page
+    (``top_links``, step 5). An item nothing changes for comes back itself; the
+    others are copies, and the report stays as it was."""
     sitting = [doc for item in items for doc in (item.get("api") or {}).get("linked_drucksachen") or []]
     records = {record["id"]: record for item in items
                for record in ((item.get("api") or {}).get("raw") or {}).get("positions") or [] if record.get("id")}
@@ -394,16 +396,18 @@ def debated_items(items: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
             continue
         had, has = _named_vorgaenge(listed), _named_vorgaenge(positions)
         documents = [doc for doc in api.get("linked_drucksachen") or [] if str(doc.get("vorgang_id")) not in had - has]
-        # An Entschließungsantrag is decided after the third reading: its papers stay with its own position (20/42).
+        # An Entschließungsantrag is decided after the third reading: it stays with its own position (20/42).
         here = {str(position.get("vorgang_id")) for position in positions}
         motions = {str(other.get("id")) for position in positions for other in position.get("mitberaten") or []
                    if str(other.get("vorgangstyp") or "").startswith("Entschließungsantrag")}
-        brought = has - had - (motions & own - here)
+        elsewhere = motions & own - here
+        brought = has - had - elsewhere
         for doc in sitting:
             if str(doc.get("vorgang_id")) in brought and doc not in documents:
                 documents.append(doc)
         raw = [records[position["id"]] for position in positions if position.get("id") in records]
         result.append({**item, "api": {**api, "positions": positions, "linked_drucksachen": documents,
+                                       "motions_elsewhere": sorted(elsewhere),
                                        "raw": {**(api.get("raw") or {}), "positions": raw}}})
     return result
 

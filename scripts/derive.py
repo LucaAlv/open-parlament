@@ -702,11 +702,14 @@ def agenda_procedures(item: Mapping[str, Any]) -> tuple[list[dict[str, str]], di
     Procedures come from ``api.positions`` in DIP order, then from each position's
     ``mitberaten`` twins (they carry id, titel, vorgangstyp and vorgangsposition;
     in 40 TOPs of the archive the only Gesetzgebung procedure is a twin). Dedup is
-    first-seen by id; titles are whitespace-normalised.
+    first-seen by id; titles are whitespace-normalised. A twin decided under
+    another item (``api.motions_elsewhere``, ``vote_links.debated_items``) is none.
 
     Lead = the first Gesetzgebung procedure, else the first procedure, else None.
     """
-    positions = (item.get("api") or {}).get("positions") or []
+    api = item.get("api") or {}
+    positions = api.get("positions") or []
+    elsewhere = api.get("motions_elsewhere") or []
     procedures: list[dict[str, str]] = []
     seen_ids: set[str] = set()
 
@@ -728,7 +731,8 @@ def agenda_procedures(item: Mapping[str, Any]) -> tuple[list[dict[str, str]], di
         add(position, position.get("vorgang_id"))
     for position in positions:
         for twin in position.get("mitberaten") or []:
-            add(twin, twin.get("id"))
+            if str(twin.get("id")) not in elsewhere:
+                add(twin, twin.get("id"))
 
     lead = next((p for p in procedures if p["vorgangstyp"] == "Gesetzgebung"), None)
     if lead is None and procedures:
