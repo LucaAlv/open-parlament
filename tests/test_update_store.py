@@ -20,6 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 import _support  # noqa: F401
+import dip_cache
 import person_registry
 import update_store
 from test_compare_store_values import make_output
@@ -36,6 +37,7 @@ class FakeTools(update_store.Tools):
     def __init__(self, work: Path) -> None:
         self.fetched = make_output(work / "fetched", protocols=NEW, sprechrolle=True)
         self.missing = update_store.Missing(new=["21/110", "21/111"], again=[], waiting=["21/112"])
+        self.catalog = '{"protocols": ["as the check fetched it"]}'
         self.revision = update_store.Code("a" * 12, "scripts-1")
         self.version = "2026.12.17"
         self.commands: list[tuple[str, ...]] = []
@@ -49,6 +51,8 @@ class FakeTools(update_store.Tools):
     def missing_sittings(self, site, cache):
         if isinstance(self.missing, Exception):
             raise self.missing
+        (cache / "data").mkdir(parents=True, exist_ok=True)
+        (cache / "data" / update_store.build_site.facts.CATALOG_FILENAME).write_text(self.catalog, encoding="utf-8")
         return self.missing
 
     def code(self):
@@ -150,14 +154,59 @@ class RunTests(UpdateStoreTestCase):
         self.assertEqual(release[release.index("--gate-receipt") + 1], gate[gate.index("--receipt") + 1])
         self.assertEqual(export[export.index("--today") + 1], gate[gate.index("--today") + 1])
 
-    # Value: protects=the person records of every Wahlperiode in the store are fresh before the fetch, and the list of MdBs with them; fails_when=the build drops the cached records older than 30 days and the gate cannot rebuild the list of persons, so every update is held; why_new=two checks failed so in the trial on 2026-12-17; seam=main with the commands recorded; no_claim=what the refresh fetches
-    def test_the_persons_are_refreshed_before_the_fetch(self) -> None:
+    def persons(self, **ages: int) -> None:
+        """Give the store a person cache: for each Wahlperiode (``wp18``) 60 persons fetched that many days before NOW."""
+        cache = dip_cache.DipCache(self.site, None, NOW)
+        for name, days in ages.items():
+            for number in range(60):
+                person_id = f"{name}-{number}"
+                cache.persons[person_id] = {"id": person_id}
+                cache.person_fetched_at[person_id] = (NOW - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        cache.save()
+
+    def lists_fetched_first(self) -> list[str]:
+        self.tools.commands.clear()
+        self.main("run", "--fresh")
+        first = list(itertools.takewhile(lambda command: command[0] != "update", self.tools.commands))
+        self.assertLess(len(first), len(self.tools.commands), "the build did not start")
+        self.assertTrue(all(command[1] == "prefetch_dip_bulk.py" and "--persons" in command for command in first), first)
+        return [command[command.index("--wahlperiode") + 1] for command in first]
+
+    # Value: protects=the new sittings are asked for before the 39 requests of the person lists, unless the sittings would cost more without them; fails_when=the lists always come first, or an expired cache costs a request per person; why_new=DIP went silent after 89 requests, 39 of them for lists the cache still held (2026-12-30); seam=main, the commands before the build; no_claim=that the build fetches and keeps the lists (test_backfill)
+    def test_the_person_lists_come_first_only_when_the_persons_expired(self) -> None:
+        self.tools.exit_codes["update"] = 1
+        every = ["18", "19", "20", "21"]
+        self.assertEqual(self.lists_fetched_first(), every)  # no cache at all
+        self.persons(wp18=13, wp21=13)
+        self.assertEqual(self.lists_fetched_first(), [])
+        self.persons(wp18=31, wp21=31)
+        self.assertEqual(self.lists_fetched_first(), every)
+
+    # Value: protects=a run that stopped between two lists asks only for the others; fails_when=it starts over with the first; seam=main over a copy whose cache holds two lists of today
+    def test_a_person_list_of_today_is_not_fetched_again(self) -> None:
+        self.tools.exit_codes["update"] = 1
+        self.persons(wp18=31, wp19=31, wp20=31, wp21=31)
+        cache = dip_cache.DipCache.load(self.site, newest_wahlperiode=None, now=NOW)
+        for wahlperiode in (18, 19):
+            cache.keep_person_list(wahlperiode, [{"id": f"wp{wahlperiode}-{number}"} for number in range(60)])
+        cache.save()
+        self.assertEqual(self.lists_fetched_first(), ["20", "21"])
+
+    def test_the_build_fetches_the_roster(self) -> None:
         self.main("run")
-        candidate = str(self.work / "context/store-update/candidate")
-        self.assertEqual(self.tools.commands[:4], [
-            ("persons", "prefetch_dip_bulk.py", "--output-dir", candidate, "--wahlperiode", number, "--persons") for number in ("18", "19", "20", "21")])
         (update,) = [command for command in self.tools.commands if command[0] == "update"]
         self.assertEqual(update[update.index("--enrich") + 1], "mp-roster")
+
+    # Value: protects=the build finds the list of sittings the check has just fetched, so it asks DIP for the newest Wahlperiode only; fails_when=the copy keeps the store's older list, which the build fetches anew in 47 requests before the first sitting; why_new=DIP went silent after 89 requests, at the first one for a new sitting (2026-12-30); seam=main, the catalog in the copy when the build starts; no_claim=how the build merges it (CatalogReuseTests)
+    def test_the_build_gets_the_catalog_of_the_check(self) -> None:
+        seen = []
+        catalog = self.work / "context/store-update/candidate/data" / update_store.build_site.facts.CATALOG_FILENAME
+        self.tools.before["update"] = lambda: seen.append(catalog.read_text(encoding="utf-8"))
+        self.tools.exit_codes["update"] = 1
+        self.main("run")
+        self.tools.catalog = '{"protocols": ["of the next check"]}'
+        self.main("run")
+        self.assertEqual(seen, ['{"protocols": ["as the check fetched it"]}', '{"protocols": ["of the next check"]}'])
 
     # Value: protects=the first update after a schema change goes through; fails_when=the online build meets the old schema, which it refuses, so every run fails until someone replays the store by hand; why_new=the build refused a copy of the reference store with an older schema (review of PR 301, 2026-12-17); seam=main over a store that lacks the newest column; no_claim=that the replay upgrades it (build_site.py --repersist)
     def test_a_store_of_an_older_schema_is_replayed_before_the_fetch(self) -> None:

@@ -40,7 +40,7 @@ DAY_ZONE = ZoneInfo("Europe/Berlin")
 
 #: The folders of the public site. Only an address in one of them, or of an HTML file
 #: beside them, is kept by name; anything else a visitor typed may say something about them.
-SITE_FOLDERS = ("abgeordnete", "assets", "bills", "feeds", "protocols", "votes")
+SITE_FOLDERS = ("abgeordnete", "analysen", "assets", "bills", "feeds", "protocols", "votes")
 _NAME = r"[A-Za-z0-9_-][A-Za-z0-9._-]*"
 SITE_FILE = re.compile(rf"(?:{'|'.join(SITE_FOLDERS)})/(?:{_NAME}/)*{_NAME}|{_NAME}\.html")
 IP_ADDRESS = re.compile(r"\d{1,3}(?:[._-]\d{1,3}){3}")

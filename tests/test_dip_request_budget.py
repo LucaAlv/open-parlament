@@ -4,6 +4,7 @@ known."""
 
 from __future__ import annotations
 
+import json
 import unittest
 from unittest import mock
 
@@ -331,7 +332,7 @@ class DipCacheFileTests(unittest.TestCase):
 
     # Value: protects=a sitting that fails part-way still leaves what it fetched in the cache
     # files (the 2026-10-23 run ended on SIGTERM after DIP stopped); fails_when=the caches are
-    # saved only at the end of the run, or not after a failed sitting; seam=write_report_and_page
+    # saved only at the end of the run, or not after a failed sitting; seam=fetch_report
     # with dip.build_report stubbed.
     def test_the_caches_are_saved_after_each_sitting_even_a_failed_one(self) -> None:
         saved = mock.Mock()
@@ -344,7 +345,7 @@ class DipCacheFileTests(unittest.TestCase):
         caches = ({"p": {}}, {"v": {}})
         with mock.patch.object(build.dip, "build_report", side_effect=build_report), \
                 self.assertRaises(dip.DipError):
-            build.write_report_and_page(
+            build.fetch_report(
                 protocol={"id": "1", "dokumentnummer": "19/238"}, output_dir=self.output_dir, api_key="k", sleep=0,
                 person_limit=0, vote_scan_pages=0, roll_call_list_id=None, summary_mode="off",
                 summary_provider="anthropic", anthropic_api_key=None, gemini_api_key=None, summary_model=None,
@@ -355,6 +356,69 @@ class DipCacheFileTests(unittest.TestCase):
         self.assertIs(seen["person"], caches[0])
         self.assertIs(seen["vorgang"], caches[1])
 
+
+
+class PersonListsTests(unittest.TestCase):
+    """The /person lists of the roster, 39 requests for the Wahlperioden 18 to 21."""
+
+    NOW = DipCacheFileTests.NOW
+    setUp = DipCacheFileTests.setUp
+
+    def lists(self, answers: dict, *, hours: float = 0, count: int | None = None) -> dip_cache.PersonLists:
+        """The lists as a run ``hours`` after NOW sees them; DIP answers ``answers``, one person a page,
+        and says that each list holds ``count`` persons, by default as many as it does."""
+        self.asked: list[tuple] = []
+
+        def get_json(path, params):
+            wahlperiode, cursor = params["f.wahlperiode"], params.get("cursor", 0)
+            self.asked.append((wahlperiode, cursor))
+            answer = answers[wahlperiode]
+            if isinstance(answer, Exception):
+                raise answer
+            return {"documents": answer[cursor:cursor + 1], "cursor": cursor + 1, "numFound": len(answer) if count is None else count}
+
+        return dip_cache.PersonLists(mock.Mock(get_json=get_json), dip_cache.DipCache.load(
+            self.output_dir, newest_wahlperiode=21, now=self.NOW + build.timedelta(hours=hours)))
+
+    def ask(self, lists: dip_cache.PersonLists, wahlperiode: int) -> list[str]:
+        return [person["id"] for person in lists.list_all("/person", {"f.wahlperiode": wahlperiode})]
+
+    # Value: protects=a run that DIP cut off in the middle of the lists leaves the finished ones to the next run of the day, each with exactly its own persons; fails_when=the lists are saved only at the end, or answered from all cached persons; why_new=three updates on 2026-12-28 and 2026-12-30 fetched them anew each time; seam=PersonLists over the file
+    def test_a_list_fetched_today_is_not_asked_for_again(self) -> None:
+        first = self.lists({20: [{"id": "1"}, {"id": "2"}], 21: dip.DipError("timed out")})
+        self.assertEqual(self.ask(first, 20), ["1", "2"])
+        with self.assertRaises(dip.DipError):
+            self.ask(first, 21)
+        again = self.lists({20: [{"id": "1"}, {"id": "2"}], 21: [{"id": "2"}, {"id": "3"}]}, hours=9)
+        self.assertEqual(self.ask(again, 20), ["1", "2"])
+        self.assertEqual(self.ask(again, 21), ["2", "3"])
+        self.assertEqual(self.asked, [(20, 0), (21, 0), (21, 1)])  # of 20 only the count
+        joined = self.lists({20: [{"id": "1"}, {"id": "2"}, {"id": "4"}]}, hours=9)
+        self.assertEqual(self.ask(joined, 20), ["1", "2", "4"])  # DIP counts one more by now
+
+    # Value: protects=the daily run sees who left or joined since yesterday; fails_when=a list is served as long as a single person record (30 days); seam=PersonLists over the file
+    def test_the_list_of_yesterday_is_fetched_anew(self) -> None:
+        self.ask(self.lists({21: [{"id": "1", "fraktion": "SPD"}, {"id": "2"}]}), 21)
+        next_day = self.lists({21: [{"id": "1", "fraktion": "fraktionslos"}]}, hours=24)
+        self.assertEqual(self.ask(next_day, 21), ["1"])
+        later = dip_cache.DipCache.load(self.output_dir, newest_wahlperiode=21, now=self.NOW + build.timedelta(days=30, hours=12))
+        self.assertEqual(later.persons, {"1": {"id": "1", "fraktion": "fraktionslos"}})  # 2 expired, 1 is as of the second list
+
+    # Value: protects=a list shorter than DIP says it is never becomes the roster; fails_when=it is kept as the whole list and served for the rest of the day; why_new=the lists the update fetched first were counted, those of the roster were not (review, 2026-12-30); seam=PersonLists over the file
+    def test_a_list_shorter_than_dips_count_is_refused(self) -> None:
+        with self.assertRaises(dip.DipError):
+            self.ask(self.lists({21: [{"id": "1"}]}, count=2), 21)
+        self.assertEqual(self.ask(self.lists({21: [{"id": "1"}, {"id": "2"}]}), 21), ["1", "2"])
+
+    # Value: protects=a file whose lists cannot be read, or name a person it does not hold, costs requests and drops nobody from the roster; fails_when=such a list ends the build or is served short; seam=PersonLists over a file written here
+    def test_a_list_that_cannot_be_served_whole_is_fetched(self) -> None:
+        stamp = self.NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
+        for lists in ([], {"21": None}, {"21": {"ids": ["1"]}}, {"21": {"fetched_at": "gestern", "ids": ["1"]}},
+                      {"21": {"fetched_at": stamp}}, {"21": {"fetched_at": stamp, "ids": ["1", "2"]}}):
+            with self.subTest(lists=lists):
+                (self.output_dir / "data" / dip_cache.PERSON_FILENAME).write_text(json.dumps(
+                    {"version": 1, "persons": {"1": {"fetched_at": stamp, "record": {"id": "1"}}}, "lists": lists}))
+                self.assertEqual(self.ask(self.lists({21: [{"id": "1"}, {"id": "2"}]}), 21), ["1", "2"])
 
 
 class DipBreakerTests(unittest.TestCase):
@@ -406,7 +470,7 @@ class DipBreakerTests(unittest.TestCase):
 
     # Value: protects=after the stop, a remaining sitting costs no request at all, not even its
     # dserver XML; fails_when=each sitting builds a fresh client without the run's breaker, or
-    # downloads its XML before the first DIP call fails; seam=write_report_and_page -> build_report.
+    # downloads its XML before the first DIP call fails; seam=fetch_report -> build_report.
     def test_a_sitting_after_the_stop_sends_nothing(self) -> None:
         import tempfile
         breaker = dip.DipBreaker()
@@ -415,7 +479,7 @@ class DipBreakerTests(unittest.TestCase):
         opener = mock.Mock()
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(dip.urllib.request, "urlopen", opener), \
                 mock.patch("sys.stderr"), self.assertRaises(dip.DipUnavailable):
-            build.write_report_and_page(
+            build.fetch_report(
                 protocol={"id": "1", "dokumentnummer": "19/237",
                           "fundstelle": {"xml_url": "https://dserver.bundestag.de/btp/19/19237.xml"}},
                 output_dir=build.Path(tmp), api_key="k", sleep=0, person_limit=0, vote_scan_pages=0,

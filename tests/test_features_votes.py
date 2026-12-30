@@ -7,7 +7,7 @@ import unittest
 import _support  # noqa: F401
 import politikfelder
 from _support import FIXTURES
-from _votes_fixture import fractions_of, vote_summary
+from _votes_fixture import fractions_of, from_store, vote_summary
 from features.votes import (
     CONTEXT_NO_VORGANG,
     CONTEXT_NONE,
@@ -582,12 +582,13 @@ class CommitteePanelTests(unittest.TestCase):
         self.assertIn("Beschlussempfehlung des Haushaltsausschusses", line)
 
     def test_dossier_sections_pass_the_report(self) -> None:
-        from features.votes import COMPONENT
+        from features.votes import COMPONENT, SittingVotes
 
         item, report = _committee_report(_vote(document_numbers=["20/101"]), under_vote_top=False)
         cache = politikfelder.empty_cache()
-        ctx = {"item": item, "vorgang_cache": cache, "vote_contexts": politikfelder.report_vote_vorgaenge(report, cache)}
-        markup = "".join(COMPONENT.dossier_sections(report, ctx))
+        votes = SittingVotes(report, politikfelder.report_vote_vorgaenge(report, cache), cache)
+        stored = {**item, "votes": [from_store(vote) for vote in item["votes"]]}
+        markup = "".join(COMPONENT.dossier_sections(report, {"item": stored, "votes": votes}))
         self.assertIn("Beschlussempfehlung des Haushaltsausschusses", markup)
 
 
@@ -920,7 +921,7 @@ class VoteLeadTests(unittest.TestCase):
             ("no class", {"description": "Einsetzung eines Ausschusses", "result_raw": "accepted", "result_source": "derived"}, "Angenommen (berechnet)"),
         ):
             with self.subTest(label):
-                badge = render_result_badge(_vote(**{"title": "Thema", **fields}))
+                badge = render_result_badge(from_store(_vote(**{"title": "Thema", **fields})))
                 self.assertEqual(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", badge)).strip(), expected)
 
     def test_direct_proposal_acceptance_and_rejection_use_the_recorded_outcome(self) -> None:

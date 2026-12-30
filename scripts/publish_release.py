@@ -140,6 +140,8 @@ def previous_manifest_problem(previous: Any) -> str | None:
     for key, fields in (("protocols", ("count",)), ("votes", ("count", "members"))):
         if not isinstance(previous.get(key), dict) or not all(field in previous[key] for field in fields):
             problems.append(f"{key} needs {'/'.join(fields)}")
+        elif not all(type(previous[key][field]) is int for field in fields):
+            problems.append(f"{key} needs {'/'.join(fields)} as {'an integer' if len(fields) == 1 else 'integers'}")
     if type(previous.get("total_rows")) is not int:
         problems.append("total_rows is not an integer")
     if "export_format" in previous and type(previous["export_format"]) is not int:
@@ -291,6 +293,25 @@ def v1_sittings(protocols: list[Any]) -> dict[str, bool]:
     return sittings
 
 
+def _system(*command: str) -> tuple[int, str]:
+    result = subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL, env=build_revision.clean_env())
+    return result.returncode, (result.stdout or result.stderr).strip()
+
+
+def use_system_certificates(directory: Path, system: Callable[..., tuple[int, str]] | None = None) -> None:
+    """uv's Python reads /etc/ssl/cert.pem, which lacks the root of
+    bundestag.de's chain (docs/plans/coverage-gate-w1-w2.md), so on macOS it
+    gets the system's own roots, in a file in ``directory``. Checks stay on."""
+    if sys.platform != "darwin" or os.environ.get("SSL_CERT_FILE"):
+        return
+    code, roots = (system or _system)("security", "find-certificate", "-a", "-p", "/System/Library/Keychains/SystemRootCertificates.keychain")
+    if code or "BEGIN CERTIFICATE" not in roots:
+        raise ReleaseError(f"could not read the system's root certificates: {roots[:200]}")
+    path = directory / "system-roots.pem"
+    path.write_text(roots + "\n", encoding="utf-8")
+    os.environ["SSL_CERT_FILE"] = str(path)
+
+
 def dip_v1_protocols(newest_wahlperiode: int) -> list[dict[str, Any]]:
     """Every v1 sitting as DIP lists it now (about nine requests). It asks for one
     Wahlperiode past the newest one known, so the first sitting of a new one
@@ -302,10 +323,18 @@ def dip_v1_protocols(newest_wahlperiode: int) -> list[dict[str, Any]]:
     if not api_key:
         raise ReleaseError("--publish asks DIP which sittings it lists now and needs DIP_API_KEY, exported or in .env.local")
     wahlperioden = list(range(site.V1_FIRST_WAHLPERIODE, newest_wahlperiode + 2))
+    given = os.environ.get("SSL_CERT_FILE")
     try:
-        return site._catalog_list(site.dip.ApiClient(api_key=api_key), {"f.zuordnung": "BT", "f.wahlperiode": wahlperioden})
+        with tempfile.TemporaryDirectory() as directory:
+            use_system_certificates(Path(directory))
+            return site._catalog_list(site.dip.ApiClient(api_key=api_key), {"f.zuordnung": "BT", "f.wahlperiode": wahlperioden})
     except (site.dip.DipError, site.CatalogCountMismatch) as exc:
         raise ReleaseError(f"cannot read from DIP which sittings it lists now ({exc}); run --publish again once DIP answers") from exc
+    finally:
+        if given is None:
+            os.environ.pop("SSL_CERT_FILE", None)
+        else:
+            os.environ["SSL_CERT_FILE"] = given
 
 
 def unreleased_sittings_problem(manifest: dict[str, Any], generation_dir: Path, catalog: dict[str, bool], *, source: str, advice: str) -> str | None:
@@ -396,10 +425,39 @@ def vote_link_review_text(refusals: list[str]) -> str:
             "every link of a contested vote has a right entry in scripts/reviewed_vote_links.json, and no entry stops holding)")
 
 
+# Every check scripts/validate_store_gate.py writes into a receipt, in its order, without the verdict all_passed.
+GATE_CHECKS = (
+    "replay_exit_0",
+    "sqlite_integrity_ok",
+    "no_foreign_key_violations",
+    "no_withheld_rede_counted",
+    "every_withheld_rede_has_a_redner_id",
+    "no_erased_text",
+    "no_erased_beitrag_counted",
+    "abweichler_count_matches_members",
+    "reviewed_vote_links_hold",
+    "no_unlisted_dip_typed_rede",
+    "cut_protocols_hold",
+    "corrected_end_times_hold",
+    "withheld_would_be_matches_reports",
+    "replay_keeps_input_grouping_and_pages",
+    "half_then_full_groups_like_fresh",
+    "fresh_build_lists_the_input_roster",
+    "replay_groups_like_fresh",
+    "unchanged_replay_exit_0",
+    "unchanged_replay_keeps_store",
+    "no_broken_local_links",
+    "export_matches_store",
+    "publication_valid",
+    "store_unchanged_since_last_replay",
+    "code_unchanged_during_run",
+)
+
+
 def gate_receipt_problem(path: Path | None, manifest: dict[str, Any], full_commit: str) -> str | None:
     """Why the store gate has not passed for this very export, or None. The
     receipt is the one ``validate_store_gate.py --receipt`` wrote: every check
-    true, for the store the export was made from (``source_sha256``), run by the
+    of ``GATE_CHECKS`` there and true, for the store the export was made from (``source_sha256``), run by the
     code of the commit the release cites. The export checks only the speech rule
     version and the reviewed lists, so a store from before another fix would
     otherwise go out citing a commit that holds the fix."""
@@ -414,9 +472,12 @@ def gate_receipt_problem(path: Path | None, manifest: dict[str, Any], full_commi
     if not isinstance(checks, dict) or "all_passed" not in checks:
         return f"{path} is not a store gate receipt (scripts/validate_store_gate.py --receipt writes one)"
     problems = []
+    absent = [name for name in GATE_CHECKS if name not in checks]
     failed = [name for name, passed in checks.items() if passed is not True]
     if failed:
         problems.append(f"the store gate failed: {', '.join([name for name in failed if name != 'all_passed'] or failed)}")
+    elif absent:  # a gate that failed early writes no later checks: the failure above says enough
+        problems.append(f"the receipt does not hold every check of the store gate (missing: {', '.join(absent)})")
     store, exported = (value if isinstance(value, str) and value else None for value in (receipt.get("store_sha256"), manifest.get("source_sha256")))
     if store is None or store != exported:
         problems.append(f"the store gate checked the store {store[:12] if store else 'none'}, the export was made from "
@@ -833,10 +894,10 @@ def staging_problem(staging: Path, manifest: dict[str, Any], manifest_sha256: st
 
 
 def _file_digests(directory: Path) -> dict[str, str]:
+    """Every entry below ``directory``, folders too: gh is handed all of them."""
     return {
         path.relative_to(directory).as_posix(): (_sha256(path) if path.is_file() and not path.is_symlink() else "not a regular file")
         for path in directory.rglob("*")
-        if not path.is_dir() or path.is_symlink()
     }
 
 
@@ -1204,9 +1265,10 @@ def main(
             print(release_version.next_version(today, local_versions(repo_root, run)))
             return 0
         run_release(args, typed=typed, repo_root=repo_root, run=run, out=print, today=today, ask_dip=ask_dip)
-    except (ReleaseError, release_changes.ChangesError, RuntimeError, OSError) as exc:
-        # OSError: git or gh not installed, a full disk; the release directory
-        # was already rolled back by build_release_directory.
+    except (ReleaseError, release_changes.ChangesError, RuntimeError, OSError, ValueError) as exc:
+        # OSError: git or gh not installed, a full disk. ValueError: text that
+        # is no UTF-8. A directory build_release_directory could not finish is
+        # gone; a finished one stays, and the next run compares against it.
         message = str(exc)
         print(message if message.startswith("error: ") else f"error: {message}", file=sys.stderr)
         return 1

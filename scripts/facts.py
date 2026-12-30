@@ -47,7 +47,6 @@ import argparse
 import hashlib
 import json
 import math
-import re
 import sqlite3
 import statistics
 import sys
@@ -56,14 +55,15 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping, MutableMapping, NamedTuple, Sequence
+from typing import Any, Callable, Collection, Iterable, Mapping, MutableMapping, NamedTuple, Sequence
 from xml.sax.saxutils import escape
 
+import acquisition
 import derive
-import protocol_cut
 import speech_kinds
 import sqlite_open
 import validate_dip_protocol
+from publication_state import AcquisitionState, Gap, GapReason
 from stable_ids import SYNTHETIC_REDE_ID_SEPARATOR, document_sort_key, parse_wahlperiode, protocol_key, stable_key
 from persist_store import require_current_schema, require_current_speech_rules
 from render_html import agenda_topic, format_int, speaker_party
@@ -168,7 +168,8 @@ ITEM_LEAD_POSITION_CTE = (
 # set (each position's Vorgang plus its ``mitberaten`` twins, by id), where an
 # Entschließungsantrag, an unselbständige Vorlage (§ 75 Abs. 2 GOBT), counts
 # only when nothing else is there: derive.debated_vorgang is the same rule over the
-# items vote_links.debated_items gives, which hold the positions stored here.
+# items vote_links.debated_items gives, which hold the positions stored here, and
+# passes over those of paper_links.
 # The parts of a resumed item are one item (item_id, its first part), with the
 # Vorgänge of all of them.
 SINGLE_VORGANG_CTE = (
@@ -221,7 +222,7 @@ def _minutes_of(expression: str) -> str:
 
 def _clock(expression: str) -> str:
     """A sitting time as "H:MM": 19 WP 19 heads print "13.00", "2.09" or
-    "13.00 Uhr" (sitting_clock is the same rule in Python)."""
+    "13.00 Uhr" (acquisition.sitting_clock is the same rule in Python)."""
     return f"REPLACE(REPLACE(TRIM({expression}), ' Uhr', ''), '.', ':')"
 
 
@@ -758,7 +759,7 @@ def validate_registry(registry: Iterable[Mapping[str, Any]] = REGISTRY) -> None:
             raise FactsError(f"facts: metric {metric_id} has no direction")
         if metric.get("aggregation") not in ("extreme", "count", "grouped_extreme"):
             raise FactsError(f"facts: metric {metric_id} has no aggregation")
-        if metric.get("coverage") not in COVERAGE_DOMAINS:
+        if metric.get("coverage") not in acquisition.COMPONENTS:
             raise FactsError(f"facts: metric {metric_id} has no coverage domain")
         if metric.get("min_value") is not None and metric["direction"] != "max":
             raise FactsError(
@@ -1090,145 +1091,29 @@ def sitting_months(
 
 
 # ---------------------------------------------------------------------------
-# Completeness (D10). A0 derives it from the cached report JSON; A1 will pass
-# the same map built from the in-memory entries.
+# Completeness (D10): judged from the cached reports (acquisition.report_gaps),
+# or read back from the store that was built from them (stored_completeness).
 # ---------------------------------------------------------------------------
 
 
-#: How a roll-call scan may end for its votes to count as verified.
-COMPLETE_SCAN_ENDS = ("date_passed", "list_end")
-
-#: The speeches reason code of a sitting that withheld Reden (ADR 0005). A
-#: code, not text: the gap note words it and the backfill recognizes it.
-WITHHELD_REDEN = "withheld_reden"
-
-#: The speeches reason code of a sitting whose Protokoll XML is a first edition
-#: that stops partway through (docs/source-errors.md E16, protocol_cut): its
-#: Reden after the cut are in no table. Like withheld Reden, no re-fetch of the
-#: same file releases it.
-CUT_PROTOCOL = "cut_protocol"
-
-#: The same for a cut sitting whose report holds no DIP Aktivitäten (DIP had not
-#: indexed it when it was fetched): a re-fetch reads them, so it is acquirable,
-#: and they may show the sitting whole (as 19/107).
-CUT_PROTOCOL_UNINDEXED = "cut_protocol_unindexed"
-
-#: The times reason code of a parsed XML that prints no start or no end time
-#: (18/23): ``laengste-sitzung`` cannot be judged for that sitting.
-NO_SITTING_TIMES = "no_sitting_times"
-
-#: A sitting time as ``sitting_clock`` reads it, "09:00" or "9:00".
-_SITTING_TIME = re.compile(r"[0-9]{1,2}:[0-5][0-9]")
+#: One Sitzung's gaps by component (``acquisition.COMPONENTS``), None for a complete one.
+SittingState = Mapping[str, Gap | None]
 
 
-def sitting_clock(value: Any) -> str | None:
-    """A sitting time of the XML head as "H:MM" or "HH:MM", the rule
-    ``laengste-sitzung``'s SQL applies (``_clock``): "13.00", "2.09" and
-    "13.00 Uhr" count, as 19 WP 19 heads print them. None for anything else."""
-    if not isinstance(value, str):
-        return None
-    text = value.strip(" ").replace(" Uhr", "").replace(".", ":")
-    return text if _SITTING_TIME.fullmatch(text) else None
-
-
-def completeness_from_reports(reports: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
-    """document_number -> {"votes": bool, "speeches": bool, "reasons": {...}}.
-
-    Speeches are complete when the XML was parsed (``xml_speech_count`` is
-    present) and the sitting withheld no unit (ADR 0005 "Facts"), whatever the
-    unit would be. A sitting that withheld some carries the reason code
-    ``WITHHELD_REDEN``, its units under ``"withheld_units"`` and, where the
-    report has a valid ``withheld_rede_count``, the withheld Reden among them
-    under ``"withheld_reden"`` (``validate_dip_protocol.WOULD_BE_REDE``), which
-    the gap note shows. One whose report has no valid ``withheld_unit_count``
-    is unknown, and unknown is incomplete, as for votes. Votes are complete only with evidence: the report's vote
-    acquisition state is ``complete`` *and* carries ``acquired_at``. A report
-    without an ``acquisition`` block (every report cached before the state was
-    recorded) and votes reused from cache without ``acquired_at`` are unknown,
-    and unknown is incomplete: nothing says the roll-call list was ever read
-    for that sitting. ``reasons`` names, per domain that is not complete, why,
-    for the build's list of what to re-acquire.
-    """
-    result: dict[str, dict[str, Any]] = {}
+def completeness_from_reports(reports: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Gap | None]]:
+    """document_number -> its gaps (``acquisition.report_gaps``). A report with no
+    Dokumentnummer is skipped."""
+    result = {}
     for report in reports:
-        protocol = report.get("protocol") or {}
-        number = protocol.get("dokumentnummer")
-        if not number:
-            continue
-        summary = report.get("validation_summary") or {}
-        speeches = summary.get("xml_speech_count") is not None
-        speeches_reason: str | None = None if speeches else "XML speeches not parsed"
-        withheld = summary.get("withheld_unit_count")
-        withheld_count: int | None = None
-        rede_count: int | None = None
-        if speeches:
-            if not _count(withheld):
-                speeches, speeches_reason = False, "no withheld count (report predates it)"
-            elif withheld > 0:
-                speeches, speeches_reason, withheld_count = False, WITHHELD_REDEN, withheld
-                reden = summary.get("withheld_rede_count")
-                # Not bounded by the units: a Rede nested in a withheld unit counts
-                # on top of it (18/2: one unit, three Reden; owner decision 2026-12-14).
-                rede_count = reden if _count(reden) else None
-        if summary.get("xml_speech_count") is not None:
-            if "protocol_cut" not in summary or summary.get("cut_rule_version") != protocol_cut.CUT_RULE_VERSION:
-                speeches, speeches_reason = False, "no cut check (report predates it)"
-            elif summary["protocol_cut"]:
-                # Outranks withheld Reden: what the file lacks is larger and unknown.
-                speeches, speeches_reason = False, (CUT_PROTOCOL if protocol_cut.dip_indexed(report) else CUT_PROTOCOL_UNINDEXED)
-        header = protocol.get("xml_header") or {}
-        parsed = summary.get("xml_speech_count") is not None
-        times = parsed and all(sitting_clock(header.get(key)) for key in ("sitzung_start", "sitzung_end"))
-        times_reason: str | None = None if times else ("XML not parsed" if not parsed else NO_SITTING_TIMES)
-        acquisition = (report.get("acquisition") or {}).get("votes")
-        votes_reason: str | None = None
-        if not acquisition:
-            votes = False
-            votes_reason = "no vote acquisition metadata (report predates it)"
-        else:
-            state = str(acquisition.get("acquisition_state"))
-            if state != "complete":
-                votes = False
-                reasons = ", ".join(str(r) for r in acquisition.get("failure_reasons") or ())
-                if "scan_budget_exhausted" in reasons and summary.get("roll_call_scan_pages"):
-                    # Names the budget that was not enough, so a backfill at the
-                    # same budget is known to reproduce the result.
-                    reasons = reasons.replace(
-                        "scan_budget_exhausted", f"scan_budget_exhausted after {summary['roll_call_scan_pages']} pages"
-                    )
-                votes_reason = f"votes {state}" + (f" ({reasons})" if reasons else "")
-            elif not acquisition.get("acquired_at"):
-                votes = False
-                votes_reason = "cached votes without acquired_at"
-            elif int(summary.get("unmatched_roll_call_vote_count") or 0) > 0:
-                # Stamped complete before an unmatched candidate made an
-                # acquisition partial: the report itself records the shortfall.
-                votes = False
-                votes_reason = "roll-call votes matched no TOP"
-            elif summary.get("roll_call_scan_end") not in COMPLETE_SCAN_ENDS:
-                # A stamp from before scans recorded how they ended proves
-                # nothing: it was also given to scans that ran out of pages.
-                votes = False
-                votes_reason = "no scan-end evidence (report predates it)"
-            else:
-                votes = True
-        result[str(number)] = {
-            "votes": votes,
-            "speeches": speeches,
-            "times": times,
-            "reasons": {"votes": votes_reason, "speeches": speeches_reason, "times": times_reason},
-        }
-        if withheld_count is not None:
-            result[str(number)]["withheld_units"] = withheld_count
-        if rede_count is not None:
-            result[str(number)]["withheld_reden"] = rede_count
+        number = (report.get("protocol") or {}).get("dokumentnummer")
+        if number:
+            result[str(number)] = acquisition.report_gaps(report)
     return result
 
 
-def _count(value: Any) -> bool:
-    """A report count the parser writes: a plain int of at least 0 (bool is an
-    int subclass, and a malformed count is unknown, never a crash)."""
-    return type(value) is int and value >= 0
+def _component_gap(state: SittingState, component: str) -> Gap | None:
+    """A component the map does not name was never judged, so it is a gap."""
+    return state[component] if component in state else Gap(GapReason.NOT_RECORDED)
 
 
 def built_sources(conn: sqlite3.Connection) -> set[str]:
@@ -1237,15 +1122,20 @@ def built_sources(conn: sqlite3.Connection) -> set[str]:
     return {"votes"} if conn.execute("SELECT COUNT(*) FROM votes").fetchone()[0] else set()
 
 
-def completeness_from_entries(entries: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
-    """The build's completeness map, from the in-memory dossier entries (D10).
-
-    The build and the replay must agree on which weeks have a fact, so both
-    derive the map with ``completeness_from_reports``: the build hands it the
-    reports it is holding, the replay the same reports read back from
-    ``data/plenarprotokoll-*.json``.
-    """
-    return completeness_from_reports(entry.get("report") or {} for entry in entries)
+def stored_completeness(conn: sqlite3.Connection) -> dict[str, dict[str, Gap | None]]:
+    """``completeness_from_reports`` of the reports the store was built from, read
+    back from ``protocol_acquisition``: the build, the replay and a render from a
+    release judge a period by the same rows. Only a vote gap carries the state
+    its fetch recorded (``acquisition``)."""
+    result: dict[str, dict[str, Gap | None]] = {}
+    for number, component, state, gap, pages in conn.execute(
+        "SELECT p.document_number, a.component, a.state, a.gap, a.scan_pages FROM protocol_acquisition a "
+        "JOIN protocols p ON p.id = a.protocol_id WHERE a.component IN (%s)" % ", ".join("?" * len(acquisition.COMPONENTS)),
+        acquisition.COMPONENTS,
+    ):
+        recorded = AcquisitionState(state) if component == "votes" and state else None
+        result.setdefault(number, {})[component] = Gap(GapReason(gap), recorded, pages) if gap else None
+    return result
 
 
 class Repeat(NamedTuple):
@@ -1312,106 +1202,57 @@ def repeated_report_message(path: Path, number: str, repeats: Sequence[Repeat]) 
     )
 
 
-def load_completeness(data_dir: Path) -> dict[str, dict[str, Any]]:
-    """Completeness from the reports in ``data_dir``. A second report of one
-    sitting, or of two sittings under one protocol id, is refused: this CLI has
-    no reader for the exclusion record, so no sitting's repeat is let through.
-    A file that cannot be read, a ``protocol`` that is no object and a report
-    with no Dokumentnummer raise a ``FactsError`` naming the file; the cached
-    catalog (``plenarprotokoll-catalog.json``) is no report, and a payload with
-    no ``protocol`` at all is skipped."""
-    reports = []
-    identities = CachedReportIdentities()
-    for path in sorted(data_dir.glob("plenarprotokoll-*.json")):
-        if path.name == "plenarprotokoll-catalog.json":
-            continue
-        try:
-            with path.open(encoding="utf-8") as handle:
-                payload = json.load(handle)
-        except (OSError, ValueError) as exc:  # JSONDecodeError and UnicodeDecodeError are ValueErrors
-            raise FactsError(f"facts: {path} cannot be read as a cached report: {exc}. "
-                             f"Fix: repair or move that file out of {data_dir}; then re-run.") from exc
-        if isinstance(payload, dict) and payload.get("protocol"):
-            protocol = payload["protocol"]
-            if not isinstance(protocol, dict):
-                raise FactsError(f"facts: {path}: the cached report's protocol is not a JSON object. "
-                                 f"Fix: repair or move that file out of {data_dir}; then re-run.")
-            number = str(protocol.get("dokumentnummer") or "").strip()
-            if not number:
-                raise FactsError(f"facts: {path}: the cached report has no Dokumentnummer, so no sitting can be told from it. "
-                                 f"Fix: restore its protocol.dokumentnummer, or move the file out of {data_dir}; then re-run.")
-            repeats = identities.repeats(path, number, protocol.get("id"))
-            if repeats:
-                message = repeated_report_message(path, number, repeats)
-                if repeats_a_protocol_id(number, repeats):
-                    flags = " ".join(f"--document-number {n}" for n in repeated_report_numbers(number, repeats))
-                    fix = f"move those reports out of {data_dir}, then re-fetch their sittings with an online update and {flags}"
-                else:
-                    fix = (f"keep the one report of that sitting in {data_dir}, under plenarprotokoll-<WP>-<Nr>.json, "
-                           "and move the other out")
-                raise FactsError(f"facts: {message}. Fix: {fix}; then re-run.")
-            reports.append(payload)
-    return completeness_from_reports(reports)
+def _dossier_gap(number: str, persisted: Collection[str], completeness: Mapping[str, SittingState],
+                 redated: bool) -> Gap | None:
+    """What is wrong with a Sitzung as a whole, before any component is judged."""
+    if redated and number in persisted:
+        return Gap(GapReason.DATE_CHANGED)
+    if number not in persisted:
+        return Gap(GapReason.NOT_PERSISTED)
+    return None if completeness.get(number) else Gap(GapReason.NO_REPORT)
 
 
-def period_gaps(
-    period: Week | Month, completeness: Mapping[str, Mapping[str, Any]], domain: str
-) -> list[dict[str, str]]:
-    """Every sitting that keeps ``period`` from being complete for ``domain``.
+def period_gaps(period: Week | Month, completeness: Mapping[str, SittingState], domain: str) -> list[dict[str, Any]]:
+    """Every sitting that keeps ``period`` from being complete for ``domain``, as
+    ``{"document_number", "date", "gaps"}``, oldest first.
 
-    A sitting is a gap when the catalog lists it but the store holds no
-    protocol for it (``not_persisted``), when it is in the store with no
-    report to judge (``no_report``), or when its report says the domain is not
-    complete (the report's own reason). A period with no gap and at least one
+    ``gaps`` holds one gap: under "dossier" for a sitting the catalog lists but
+    the store does not hold, one DIP dates differently now, or one with no report
+    to judge; else under ``domain``. A period with no gap and at least one
     sitting is complete.
     """
     persisted = {str(p["document_number"]): p for p in period.protocols}
     listed = {sitting["document_number"]: sitting for sitting in period.expected}
-    gaps: list[dict[str, str]] = []
+    gaps: list[dict[str, Any]] = []
     for number in sorted({*persisted, *listed}, key=lambda n: (str((persisted.get(n) or listed[n])["date"]), n)):
-        day = str((persisted.get(number) or listed[number])["date"])[:10]
-        if number in persisted and persisted[number].get("date_conflict"):
-            gaps.append({"document_number": number, "date": day, "reason": "date_changed"})
-            continue
-        if number not in persisted:
-            gaps.append({"document_number": number, "date": day, "reason": "not_persisted"})
-            continue
-        state = completeness.get(number)
-        if not state:
-            gaps.append({"document_number": number, "date": day, "reason": "no_report"})
-        elif not state.get(domain):
-            reason = (state.get("reasons") or {}).get(domain) or f"{domain} incomplete"
-            gap = {"document_number": number, "date": day, "reason": str(reason)}
-            if reason == WITHHELD_REDEN:
-                gap.update({key: str(state[key]) for key in ("withheld_units", "withheld_reden") if state.get(key) is not None})
-            gaps.append(gap)
+        row = persisted.get(number) or listed[number]
+        whole = _dossier_gap(number, persisted, completeness, bool(row.get("date_conflict")))
+        gap = whole or _component_gap(completeness[number], domain)
+        if gap:
+            gaps.append({"document_number": number, "date": str(row["date"])[:10], "gaps": {"dossier" if whole else domain: gap}})
     return gaps
 
 
-def week_is_complete(week: Week | Month, completeness: Mapping[str, Mapping[str, Any]], domain: str) -> bool:
+def week_is_complete(week: Week | Month, completeness: Mapping[str, SittingState], domain: str) -> bool:
     """Every sitting of the period is there and complete for ``domain``;
     unknown sittings are not."""
     return bool(week.protocols or week.expected) and not period_gaps(week, completeness, domain)
 
 
-COVERAGE_DOMAINS = ("votes", "speeches", "times")
-
-
 def sitting_gaps(
     protocols: Sequence[Mapping[str, Any]],
-    completeness: Mapping[str, Mapping[str, Any]],
+    completeness: Mapping[str, SittingState],
     catalog: SittingCatalog | None,
     *,
     lower_bound: str | None = None,
 ) -> dict[str, dict[str, Any]]:
-    """document_number -> {"date", "reasons": {domain: reason}} for every judged
+    """document_number -> {"date", "gaps": {domain: Gap}} for every judged
     sitting that is missing or not fully acquired.
 
-    ``domain`` is "dossier" for a sitting with no protocol in the store
-    (``not_persisted``) or none to judge (``no_report``), else "votes" or
-    "speeches" with the report's own reason. This is the list a backfill
-    works through. Empty without an authoritative catalog: nothing can be
-    judged then, and the caller says so. ``lower_bound``: see expected_sittings.
+    ``domain`` is "dossier" for a sitting missing as a whole (``_dossier_gap``),
+    else one of ``acquisition.COMPONENTS``. This is the list a backfill works
+    through. Empty without an authoritative catalog: nothing can be judged then,
+    and the caller says so. ``lower_bound``: see expected_sittings.
     """
     if catalog is None or not catalog.authoritative:
         return {}
@@ -1420,29 +1261,22 @@ def sitting_gaps(
     # Dates are compared against the whole catalog, not the judged range: DIP
     # may have moved a stored sitting to before the range starts.
     dated = {s["document_number"]: s["date"] for s in catalog.sittings}
-    gaps: dict[str, dict[str, Any]] = {}
+    result: dict[str, dict[str, Any]] = {}
     for number in {*persisted, *listed}:
-        reasons: dict[str, str] = {}
-        if number in persisted and number in dated and dated[number] != str(persisted[number]["date"])[:10]:
-            reasons["dossier"] = "date_changed"
-        elif number not in persisted:
-            reasons["dossier"] = "not_persisted"
-        elif not completeness.get(number):
-            reasons["dossier"] = "no_report"
-        else:
-            state = completeness[number]
-            for domain in COVERAGE_DOMAINS:
-                if not state.get(domain):
-                    reasons[domain] = str((state.get("reasons") or {}).get(domain) or f"{domain} incomplete")
-        if reasons:
+        redated = number in persisted and number in dated and dated[number] != str(persisted[number]["date"])[:10]
+        whole = _dossier_gap(number, persisted, completeness, redated)
+        judged = {"dossier": whole} if whole else {
+            component: _component_gap(completeness[number], component) for component in acquisition.COMPONENTS}
+        gaps = {domain: gap for domain, gap in judged.items() if gap}
+        if gaps:
             source = persisted.get(number) or listed[number]
-            gaps[number] = {"date": str(source["date"])[:10], "reasons": reasons}
-    return dict(sorted(gaps.items(), key=lambda item: (item[1]["date"], item[0])))
+            result[number] = {"date": str(source["date"])[:10], "gaps": gaps}
+    return dict(sorted(result.items(), key=lambda item: (item[1]["date"], item[0])))
 
 
 def incomplete_periods(
     protocols: Sequence[Mapping[str, Any]],
-    completeness: Mapping[str, Mapping[str, Any]],
+    completeness: Mapping[str, SittingState],
     catalog: SittingCatalog | None,
 ) -> list[dict[str, Any]]:
     """Every week and month with a gap in some coverage domain, oldest first,
@@ -1453,18 +1287,12 @@ def incomplete_periods(
     result: list[dict[str, Any]] = []
     for period in (*weeks, *months):
         sittings: dict[str, dict[str, Any]] = {}
-        for domain in COVERAGE_DOMAINS:
+        for domain in acquisition.COMPONENTS:
             for gap in period_gaps(period, completeness, domain):
-                entry = sittings.setdefault(
-                    gap["document_number"],
-                    {"document_number": gap["document_number"], "date": gap["date"], "reasons": {}},
-                )
-                # A sitting with no dossier is missing for every domain at
-                # once; say it once, under "dossier", as sitting_gaps does.
-                if gap["reason"] in ("not_persisted", "no_report", "date_changed"):
-                    entry["reasons"]["dossier"] = gap["reason"]
-                else:
-                    entry["reasons"][domain] = gap["reason"]
+                # A sitting missing as a whole is missing for every domain at
+                # once; the shared "dossier" key says it once.
+                entry = sittings.setdefault(gap["document_number"], {**gap, "gaps": {}})
+                entry["gaps"].update(gap["gaps"])
         if sittings:
             result.append(
                 {
@@ -1474,73 +1302,6 @@ def incomplete_periods(
                 }
             )
     return result
-
-
-_GAP_DOMAIN_TEXT = {
-    "votes": "Abstimmungen nicht vollständig erfasst",
-    "speeches": "Reden nicht erfasst",
-    "times": "Sitzungszeiten nicht erfasst",
-}
-
-
-def gap_note(gaps: Sequence[Mapping[str, str]], domain: str, *, shown: int = 2) -> str:
-    """The German clause a withheld cell shows: which sitting is missing."""
-    parts: list[str] = []
-    for gap in gaps[:shown]:
-        number, reason = gap["document_number"], gap["reason"]
-        if reason == "not_persisted":
-            parts.append(f"Sitzung {number} ({gap['date']}) fehlt")
-        elif reason == "no_report":
-            parts.append(f"Sitzung {number}: kein Bericht")
-        elif reason == "date_changed":
-            parts.append(f"Sitzung {number}: Datum laut DIP geändert")
-        elif reason == WITHHELD_REDEN:
-            # The withheld Reden where there are some (owner decision 2026-12-14);
-            # where every withheld unit would be something else, how many units.
-            # A count not recorded is not guessed at.
-            units, reden = gap.get("withheld_units") or None, gap.get("withheld_reden") or None
-            if reden is not None and reden != "0":
-                parts.append(f"Sitzung {number}: {reden} {'Rede' if reden == '1' else 'Reden'} zurückgehalten")
-            elif units is not None:
-                noun = "Einheit" if units == "1" else "Einheiten"
-                parts.append(f"Sitzung {number}: {units} {noun} zurückgehalten" + (", keine Rede" if reden == "0" else ""))
-            else:
-                parts.append(f"Sitzung {number}: Einheiten zurückgehalten")
-        elif reason in (CUT_PROTOCOL, CUT_PROTOCOL_UNINDEXED):
-            parts.append(f"Sitzung {number}: Protokolldatei abgebrochen")
-        elif reason == NO_SITTING_TIMES:
-            parts.append(f"Sitzung {number}: Beginn oder Ende nicht im Protokoll")
-        else:
-            parts.append(f"Sitzung {number}: {_GAP_DOMAIN_TEXT[domain]}")
-    if len(gaps) > shown:
-        parts.append(f"und {len(gaps) - shown} weitere")
-    return ", ".join(parts)
-
-
-def gap_notes(
-    protocols: Sequence[Mapping[str, Any]],
-    completeness: Mapping[str, Mapping[str, Any]],
-    catalog: SittingCatalog | None,
-) -> dict[tuple[str, str, str], str]:
-    """(period_kind, period_key, coverage domain) -> the note for that period.
-
-    Without an authoritative catalog every period is incomplete and the note
-    says why, so a cell never reads as merely "unvollständig".
-    """
-    weeks, months = build_periods(protocols, catalog)
-    notes: dict[tuple[str, str, str], str] = {}
-    authoritative = catalog is not None and catalog.authoritative
-    for period in (*weeks, *months):
-        for domain in COVERAGE_DOMAINS:
-            if not authoritative:
-                notes[(period.period_kind, period.period_key, domain)] = (
-                    "kein vollständiger DIP-Katalog zwischengespeichert (Online-Update nötig)"
-                )
-                continue
-            gaps = period_gaps(period, completeness, domain)
-            if gaps:
-                notes[(period.period_kind, period.period_key, domain)] = gap_note(gaps, domain)
-    return notes
 
 
 # ---------------------------------------------------------------------------
@@ -2028,7 +1789,7 @@ def _citation(metric: Mapping[str, Any], observation: Observation) -> dict[str, 
 def compute(
     conn: sqlite3.Connection,
     registry: Iterable[Mapping[str, Any]],
-    completeness: Mapping[str, Mapping[str, Any]],
+    completeness: Mapping[str, SittingState],
     *,
     catalog: SittingCatalog | None,
     built: Iterable[str] = ("votes",),
@@ -2613,7 +2374,7 @@ def _posted_text(entries: Sequence[tuple[Any, ...]]) -> str:
 def compute_and_store(
     conn: sqlite3.Connection,
     registry: Iterable[Mapping[str, Any]] = REGISTRY,
-    completeness: Mapping[str, Mapping[str, Any]] | None = None,
+    completeness: Mapping[str, SittingState] | None = None,
     *,
     catalog: SittingCatalog | None,
     built: Iterable[str] = ("votes",),
@@ -3190,7 +2951,7 @@ def replay(
     *,
     weeks: int,
     cards_dir: Path | None,
-    completeness: Mapping[str, Mapping[str, Any]] | None = None,
+    completeness: Mapping[str, SittingState] | None = None,
     data_dir: Path | None = None,
     catalog: SittingCatalog | None = None,
 ) -> dict[str, Any]:
@@ -3200,13 +2961,14 @@ def replay(
     ``catalog`` defaults to the authoritative catalog cached next to the
     dossiers; without one every week replays as incomplete.
     """
-    if completeness is None:
-        completeness = load_completeness(data_dir or store.parent)
     if catalog is None:
         catalog = load_sitting_catalog((data_dir or store.parent) / CATALOG_FILENAME)
     conn = open_readonly(store)
     try:
+        require_current_schema(conn)
         built = built_sources(conn)
+        if completeness is None:
+            completeness = stored_completeness(conn)
         rows = compute(conn, REGISTRY, completeness, catalog=catalog, built=built)
         rows_all = compute(conn, REGISTRY, completeness, catalog=catalog, built=built, force_all=True)
         unlinked = conn.execute(
@@ -3374,7 +3136,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--data-dir",
         type=Path,
         default=None,
-        help="directory with the cached plenarprotokoll-*.json (default: next to the store)",
+        help="directory with the cached DIP catalog, plenarprotokoll-catalog.json (default: next to the store)",
     )
     return parser.parse_args(argv)
 
@@ -3386,7 +3148,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     try:
         report = replay(args.store, weeks=args.replay, cards_dir=args.cards, data_dir=args.data_dir)
-    except FactsError as exc:
+    except RuntimeError as exc:  # a FactsError, or the refusal of a store of an older schema
         print(str(exc), file=sys.stderr)
         return 1
     print_report(report)

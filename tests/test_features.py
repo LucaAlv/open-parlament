@@ -9,7 +9,7 @@ from features import loader
 
 
 class FixedPresentationTests(unittest.TestCase):
-    def test_navigation_is_the_fixed_eight_destination_product(self) -> None:
+    def test_navigation_is_the_fixed_nine_destination_product(self) -> None:
         self.assertEqual(
             [(item.key, item.label, item.path) for item in NAV_ITEMS],
             [
@@ -18,6 +18,7 @@ class FixedPresentationTests(unittest.TestCase):
                 ("bills", "Gesetzesvorhaben", "bills/index.html"),
                 ("abgeordnete", "Abgeordnete", "abgeordnete/index.html"),
                 ("votes", "Abstimmungen", "votes/index.html"),
+                ("analysen", "Analysen", "analysen/index.html"),
                 ("database", "Daten", "database.html"),
                 ("sources", "Quellen", "sources.html"),
                 ("bundestag", "So arbeitet der Bundestag", "bundestag.html"),

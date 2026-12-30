@@ -48,11 +48,6 @@ SLEEP_SECONDS = 2.0
 VOLATILE_PERSON_FIELDS = frozenset({"aktualisiert"})
 
 
-class PrefetchError(dip.DipError):
-    """A bulk list that cannot be trusted: a count that does not add up, or a
-    Wahlperiode this command does not serve."""
-
-
 @dataclass
 class DrucksachenResult:
     wahlperiode: int
@@ -77,44 +72,13 @@ class PersonsResult:
     differing: dict[str, list[str]] = field(default_factory=dict)
 
 
-def counted_list(
-    client: Any, path: str, params: dict[str, Any], *, below: int | None = None
-) -> tuple[list[dict[str, Any]], int]:
-    """Every document of a cursor-paged list and DIP's count, raising unless the
-    distinct ids equal the count, and after the first page when the count is not
-    ``below`` the given bound."""
-    params = dict(params)
-    documents: list[dict[str, Any]] = []
-    num_found: int | None = None
-    previous_cursor = None
-    while True:
-        page = client.get_json(path, params)
-        batch = page.get("documents") or [] if isinstance(page, dict) else None
-        if not isinstance(batch, list) or not all(isinstance(d, dict) for d in batch):
-            raise dip.DipError(f"DIP API returned an unexpected body for {path}: {str(page)[:200]}")
-        documents.extend(batch)
-        num_found = dip.page_count(page) if dip.page_count(page) is not None else num_found
-        if below is not None and (num_found is None or num_found >= below):
-            raise PrefetchError(f"DIP counts {num_found} documents for {path} {params}, not fewer than {below}")
-        below = None
-        cursor = page.get("cursor")
-        if not batch or not cursor or cursor == previous_cursor or dip.holds_all(documents, num_found):
-            break
-        previous_cursor = cursor
-        params["cursor"] = cursor
-    distinct = len({str(d.get("id")) for d in documents})
-    if num_found is None or distinct != num_found:
-        raise PrefetchError(f"DIP listed {distinct} distinct documents for {path} {params}, not {num_found}")
-    return documents, num_found
-
-
 def _catalog_protocols(output_dir: Path) -> list[dict[str, Any]]:
     try:
         payload = json.loads((output_dir / "data" / facts.CATALOG_FILENAME).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise PrefetchError(f"no readable catalog in {output_dir / 'data'}: run a build first ({exc})") from exc
+        raise dip_cache.BulkListError(f"no readable catalog in {output_dir / 'data'}: run a build first ({exc})") from exc
     if not isinstance(payload, dict) or payload.get("authoritative") is not True:
-        raise PrefetchError("the cached catalog is not authoritative: run a build first")
+        raise dip_cache.BulkListError("the cached catalog is not authoritative: run a build first")
     return [p for p in payload.get("protocols") or [] if isinstance(p, dict)]
 
 
@@ -133,12 +97,12 @@ def sitting_span(output_dir: Path, wahlperiode: int, *, allow_current: bool = Fa
     protocols = _catalog_protocols(output_dir)
     newest = max(filter(None, map(_wahlperiode_of, protocols)), default=None)
     if newest is None or wahlperiode > newest or (wahlperiode == newest and not allow_current):
-        raise PrefetchError(f"Wahlperiode {wahlperiode} is not closed (newest in the catalog: {newest})")
+        raise dip_cache.BulkListError(f"Wahlperiode {wahlperiode} is not closed (newest in the catalog: {newest})")
     dates = sorted(
         date.fromisoformat(str(p["datum"])[:10]) for p in protocols if _wahlperiode_of(p) == wahlperiode and p.get("datum")
     )
     if not dates:
-        raise PrefetchError(f"the catalog lists no sitting of Wahlperiode {wahlperiode}")
+        raise dip_cache.BulkListError(f"the catalog lists no sitting of Wahlperiode {wahlperiode}")
     return dates[0], dates[-1]
 
 
@@ -232,7 +196,7 @@ def prefetch_drucksachen(
         except (OSError, ValueError, KeyError, TypeError):
             wahlperiode_total = dip.page_count(client.get_json("/vorgangsposition", base))
             if wahlperiode_total is None:
-                raise PrefetchError(f"DIP gives no count for Wahlperiode {wahlperiode}'s Drucksache positions")
+                raise dip_cache.BulkListError(f"DIP gives no count for Wahlperiode {wahlperiode}'s Drucksache positions")
             total_path.parent.mkdir(parents=True, exist_ok=True)
             dip.write_text_atomic(total_path, json.dumps({"numFound": wahlperiode_total, "fetched_at": now.strftime(
                 "%Y-%m-%dT%H:%M:%SZ")}) + "\n")
@@ -245,7 +209,7 @@ def prefetch_drucksachen(
             break
         start, end = chunk
         params = {**base, **({"f.datum.start": start} if start else {}), **({"f.datum.end": end} if end else {})}
-        documents, num_found = counted_list(
+        documents, num_found = dip_cache.counted_list(
             client, "/vorgangsposition", params, below=wahlperiode_total if len(chunks) > 1 else None
         )
         positions = [_staged_position(d) for d in documents if d.get("dokumentart") == "Drucksache"]
@@ -265,7 +229,7 @@ def prefetch_drucksachen(
     distinct = len({str(p.get("id")) for p in positions})
     result.positions = distinct
     if result.total is None or not counted == distinct == result.total:
-        raise PrefetchError(
+        raise dip_cache.BulkListError(
             f"Wahlperiode {wahlperiode}: the chunks count {counted} positions ({distinct} distinct), DIP lists "
             f"{result.total}; nothing is merged"
         )
@@ -314,19 +278,17 @@ def person_differences(cached: dict[str, Any], fresh: dict[str, Any]) -> list[st
 def prefetch_persons(client: Any, output_dir: Path, wahlperiode: int, *, now: datetime | None = None) -> PersonsResult:
     """Every person DIP lists for the Wahlperiode, into the person cache as fetched now."""
     now = now or datetime.now(timezone.utc)
-    records, _ = counted_list(client, "/person", {"f.wahlperiode": wahlperiode})
+    records, _ = dip_cache.counted_list(client, "/person", {"f.wahlperiode": wahlperiode})
     cache = dip_cache.DipCache.load(output_dir, newest_wahlperiode=newest_wahlperiode(output_dir), now=now)
     result = PersonsResult(wahlperiode)
-    stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     for record in records:
         person_id = str(record.get("id") or "")
         if not person_id:
             continue
         if person_id in cache.persons and (fields := person_differences(cache.persons[person_id], record)):
             result.differing[person_id] = fields
-        cache.persons[person_id] = record
-        cache.person_fetched_at[person_id] = stamp
         result.persons += 1
+    cache.keep_person_list(wahlperiode, records)
     cache.save()
     return result
 

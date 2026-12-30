@@ -61,6 +61,50 @@
     if (group.getBoundingClientRect().top < 0) group.addEventListener("toggle", () => group.scrollIntoView(), { once: true });
   });
 
+  /* Charts. A pointer over one panel shows the value of the same period in every
+     panel beside it. The tables hold all of them, so nothing here is only here. */
+  document.querySelectorAll("[data-periods]").forEach((group) => {
+    const periods = JSON.parse(group.dataset.periods);
+    const start = Number(group.dataset.start);
+    const step = (Number(group.dataset.end) - start) / periods.length;
+    const panels = [...group.querySelectorAll("[data-readings]")].map((panel) => {
+      const cross = document.createElement("div");
+      const tip = document.createElement("div");
+      cross.className = "cross";
+      tip.className = "tip";
+      cross.hidden = tip.hidden = true;
+      const plot = panel.querySelector(".plot");
+      plot.append(cross, tip);
+      return { plot, cross, tip, readings: JSON.parse(panel.dataset.readings) };
+    });
+    let shown = -1;
+    const show = (index) => {
+      if (index === shown) return;
+      shown = index;
+      panels.forEach(({ plot, cross, tip, readings }) => {
+        cross.hidden = tip.hidden = index < 0;
+        if (index < 0) return;
+        const x = start + (index + 0.5) * step;
+        cross.style.left = `${x * 100}%`;
+        tip.textContent = `${periods[index]}: ${readings[index]}`;
+        // Not offsetWidth and clientWidth: rounded to whole pixels, they let the value stick out of its chart.
+        const room = plot.getBoundingClientRect().width, width = tip.getBoundingClientRect().width;
+        tip.style.left = `${Math.max(0, Math.min(x * room - width / 2, room - width))}px`;
+      });
+    };
+    panels.forEach(({ plot }) => {
+      const at = (event) => {
+        const box = plot.getBoundingClientRect();
+        const index = Math.floor(((event.clientX - box.left) / box.width - start) / step);
+        show(Math.max(0, Math.min(index, periods.length - 1)));
+      };
+      plot.addEventListener("pointermove", at);
+      plot.addEventListener("pointerdown", at);
+      plot.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") show(-1); });
+    });
+    document.addEventListener("pointerdown", (event) => { if (!event.target.closest(".plot")) show(-1); });
+  });
+
   /* The controls stay off the paper, so a line that only print shows says what
      a list is narrowed by. */
   const chosenLine = (count) => {

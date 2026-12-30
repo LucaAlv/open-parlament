@@ -434,14 +434,31 @@ def measure(store: Store, *, recipes: bool = True) -> Measured:
     measured.bill_pages = _count_pages(store.directory, "bills")
     measured.person_pages = _count_pages(store.directory, "abgeordnete")
     if measured.person_pages is not None and store.has("person_aliases"):
-        # Redirect pages: retired keys, and keys a name-based guess moved elsewhere.
+        # Redirect pages: retired keys, keys a name-based guess moved elsewhere, and
+        # those of a shared Redner-ID's emptied records.
         redirects = {row[0] for row in store.conn.execute("SELECT id FROM person_aliases")}
         if store.has("person_records", "home_person_id"):
             redirects |= {row[0] for row in store.conn.execute("SELECT DISTINCT home_person_id FROM person_records WHERE home_person_id != person_id")}
+            redirects |= _emptied_homes(store)
         measured.person_pages -= sum((store.directory / "abgeordnete" / f"{key}.html").is_file() for key in redirects)
     if recipes:
         measured.r3_rows = _recipe_rows(store, "r3-abweichler")
     return measured
+
+
+def _emptied_homes(store: Store) -> set[str]:
+    """The person keys whose page is the redirect of a shared Redner-ID's emptied record."""
+    if not (store.has("mps", "id") and store.has("person_records", "id", "identity_key", "evidence_json", "partition")):
+        return set()
+    import person_registry as registry
+
+    conn = store.conn
+    conn.row_factory = sqlite3.Row
+    try:
+        emptied = registry.emptied_records(conn)
+        return {row["home_person_id"] for row in conn.execute("SELECT id, home_person_id FROM person_records") if row["id"] in emptied}
+    finally:
+        conn.row_factory = None
 
 
 def _zusammenfuehrung(store: Store) -> dict[str, int] | None:

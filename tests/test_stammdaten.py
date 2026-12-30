@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import tempfile
 import urllib.error
 import urllib.request
@@ -316,6 +317,122 @@ class RefreshTests(unittest.TestCase):
         self.assertIn("stammdaten: fetched, Stand 29.04.2026", err)
         self.assertEqual(self.leftovers(), [])
 
+    def versions(self) -> dict[str, bytes]:
+        folder = stammdaten.versions_dir(self.database)
+        return {path.name: path.read_bytes() for path in folder.iterdir()} if folder.exists() else {}
+
+    # Value: protects=no version of the file is lost when a newer one replaces it: its committee seats cover
+    #   the current Wahlperiode only, so an overwritten version cannot be fetched again; fails_when=refresh
+    #   replaces the cache without keeping the file it held, or keeps only one of the two;
+    #   why_new=the cache of 2026-11-10 was the only copy of its version; seam=stammdaten.refresh
+    def test_a_replaced_version_stays_in_the_archive_beside_the_new_one(self) -> None:
+        self.seed(self.good)
+        self.refresh((self.newer, '"new"'))
+        self.assertEqual(self.cache.read_bytes(), self.newer)
+        self.assertEqual(self.versions(), {
+            f"2026-04-29-{hashlib.sha256(self.good).hexdigest()[:16]}.zip": self.good,
+            f"2026-05-28-{hashlib.sha256(self.newer).hexdigest()[:16]}.zip": self.newer,
+        })
+        # update_store and the README's copy recipes take what matches this as the files a store is built with.
+        self.assertEqual(sorted(path.name for path in self.cache.parent.glob("mdb-stammdaten.*")),
+                         [stammdaten.ETAG_NAME, stammdaten.CACHE_NAME])
+
+    # Value: protects=a version the checks refuse (a renamed label, an older Stand) is kept although it never
+    #   becomes the cache, and a body that is no Stammdaten file is not taken for one; fails_when=the archive
+    #   is written only after the seat or Stand check, or with every download; why_new=see above;
+    #   seam=stammdaten.refresh
+    def test_a_refused_version_is_archived_and_an_error_page_is_not(self) -> None:
+        renamed = whole_bundestag_zip(self.tmp / "renamed.zip", art="Fraktion")
+        for label, cached, body in (("renamed label", self.good, renamed), ("older Stand", self.newer, self.good)):
+            with self.subTest(label):
+                shutil.rmtree(stammdaten.versions_dir(self.database), ignore_errors=True)
+                self.seed(cached)
+                self.refresh((body, '"new"'))
+                self.assertEqual(self.cache.read_bytes(), cached)
+                self.assertIn(body, self.versions().values())
+        before = self.versions()
+        self.refresh((b"<html>Wartungsarbeiten</html>", '"new"'))
+        self.assertEqual(self.versions(), before)
+
+    # Value: protects=the version in the cache is archived as soon as a refresh reads it, also when the server
+    #   has nothing newer or does not answer; fails_when=only a download triggers the archive, so the cache
+    #   stays the only copy; why_new=review of 2026-12-28; seam=stammdaten.refresh
+    def test_the_cached_version_is_archived_without_a_download(self) -> None:
+        for label, answer in (("304", urllib.error.HTTPError(stammdaten.URL, 304, "Not Modified", {}, None)),
+                              ("no answer", urllib.error.URLError("timed out"))):
+            with self.subTest(label):
+                shutil.rmtree(stammdaten.versions_dir(self.database), ignore_errors=True)
+                self.seed(self.good)
+                self.refresh(answer)
+                self.assertEqual(list(self.versions().values()), [self.good])
+
+    # Value: protects=a file of the Bundestag this reader cannot parse (a changed format) is kept too, under
+    #   its hash alone because its Stand is unknown, both as a download and as the cached file a good
+    #   download replaces; fails_when=only a file that read_zip_bytes accepts is archived;
+    #   why_new=review of 2026-12-28; seam=stammdaten.refresh
+    def test_a_version_the_reader_cannot_parse_is_archived_under_its_hash(self) -> None:
+        changed = whole_bundestag_zip(self.tmp / "changed.zip", version=1780000000123)
+        renamed = io.BytesIO()
+        with zipfile.ZipFile(renamed, "w") as archive:
+            archive.writestr("daten/MDB_STAMMDATEN.XML", XML)
+        for label, cached, body, left, unknown in (("download", self.good, changed, self.good, changed),
+                                                   ("cached file", changed, self.newer, self.newer, changed),
+                                                   ("moved XML", self.good, renamed.getvalue(), self.good, renamed.getvalue())):
+            with self.subTest(label):
+                name = f"unknown-stand-{hashlib.sha256(unknown).hexdigest()[:16]}.zip"
+                shutil.rmtree(stammdaten.versions_dir(self.database), ignore_errors=True)
+                self.seed(cached)
+                self.refresh((body, '"new"'))
+                self.assertEqual(self.cache.read_bytes(), left)
+                self.assertEqual(self.versions().get(name), unknown)
+                self.assertEqual(len(self.versions()), 2)
+
+    # Value: protects=the cached version is not replaced while it cannot be archived; fails_when=refresh warns
+    #   about the archive and overwrites the only copy all the same; why_new=see above; seam=stammdaten.refresh
+    def test_nothing_is_replaced_while_the_archive_cannot_be_written(self) -> None:
+        self.seed(self.good)
+        stammdaten.versions_dir(self.database).write_text("a file where the archive belongs")
+        err = self.refresh((self.newer, '"new"'))
+        self.assertEqual(self.requests, [])  # nothing is fetched, as the README says
+        self.assertEqual(self.cache.read_bytes(), self.good)
+        self.assertEqual(json.loads(stammdaten.etag_path(self.database).read_text())["etag"], '"old"')
+        self.assertIn("could not be archived", err)
+        self.assertIn("keeping the cached file (Stand 29.04.2026)", err)
+
+    # Value: protects=with no cached version to lose, an unusable archive does not cost the build its seat
+    #   tables: the good download is cached with a warning, and the next refresh archives it; fails_when=every
+    #   failed archive write discards the download; why_new=review of 2026-12-28; seam=stammdaten.refresh
+    def test_a_download_is_cached_although_the_archive_cannot_be_written_when_no_version_is_at_stake(self) -> None:
+        for label, cached in (("no cache", None), ("corrupt cache", b"<html>half a zip</html>")):
+            with self.subTest(label):
+                self.cache.unlink(missing_ok=True)
+                if cached:
+                    self.seed(cached)
+                self.cache.parent.mkdir(parents=True, exist_ok=True)
+                stammdaten.versions_dir(self.database).write_text("a file where the archive belongs")
+                err = self.refresh((self.newer, '"new"'))
+                self.assertEqual(self.cache.read_bytes(), self.newer)
+                self.assertIn("could not be archived", err)
+                self.assertIn("stammdaten: fetched", err)
+                stammdaten.versions_dir(self.database).unlink()
+                self.refresh(urllib.error.HTTPError(stammdaten.URL, 304, "Not Modified", {}, None))
+                self.assertEqual(list(self.versions().values()), [self.newer])
+                shutil.rmtree(stammdaten.versions_dir(self.database))
+
+    # Value: protects=a damaged file in the archive is not taken for the kept version while the cache still
+    #   holds the whole one, and a temp file of a killed refresh does not pile up there; fails_when=the archive
+    #   checks only that the name exists, or never sweeps; why_new=review of 2026-12-28; seam=stammdaten.refresh
+    def test_a_damaged_archive_file_is_written_again_from_the_cache(self) -> None:
+        self.seed(self.good)
+        unchanged = urllib.error.HTTPError(stammdaten.URL, 304, "Not Modified", {}, None)
+        self.refresh(unchanged)
+        [name] = self.versions()
+        folder = stammdaten.versions_dir(self.database)
+        (folder / name).write_bytes(b"")
+        (folder / ".mdb-stammdaten.killed.tmp").write_bytes(self.good[:100])
+        self.refresh(unchanged)
+        self.assertEqual(self.versions(), {name: self.good})
+
     # Value: protects=an unchanged file costs one 304 and touches nothing; fails_when=no If-None-Match is
     #   sent, or urllib's HTTPError(304) is treated as a failure; why_new=C1 step 4; seam=stammdaten.refresh
     def test_a_304_keeps_the_cache_and_says_unchanged(self) -> None:
@@ -471,6 +588,20 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(victim.read_text(encoding="utf-8"), "keep")
         self.assertEqual(sorted(path.name for path in elsewhere.iterdir()), [".mdb-stammdaten.old.tmp", stammdaten.ETAG_NAME])
 
+    # Value: protects=an archive directory that is a symlink is refused before anything behind it is swept or
+    #   written, and the cached version stays; fails_when=archive_version sweeps or writes before
+    #   registry.ensure_private_dir; why_new=the archive has a sweep of its own; seam=stammdaten.refresh
+    def test_a_symlinked_archive_is_refused_and_nothing_behind_it_is_touched(self) -> None:
+        self.seed(self.good)
+        elsewhere = self.tmp / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / ".mdb-stammdaten.old.tmp").write_bytes(b"not swept")
+        stammdaten.versions_dir(self.database).symlink_to(elsewhere)
+        err = self.refresh((self.newer, '"new"'))
+        self.assertIn("could not be archived", err)
+        self.assertEqual([path.name for path in elsewhere.iterdir()], [".mdb-stammdaten.old.tmp"])
+        self.assertEqual(self.cache.read_bytes(), self.good)
+
     def test_a_private_directory_that_cannot_be_created_is_a_warning_not_a_crash(self) -> None:
         with mock.patch.object(stammdaten.registry, "ensure_private_dir", side_effect=OSError(13, "Permission denied")):
             err = self.refresh((self.good, '"n"'))
@@ -483,9 +614,17 @@ class RefreshTests(unittest.TestCase):
     #   os.replace escapes refresh; why_new=checklist class 10 on step 4; seam=stammdaten.refresh with os.replace failing
     def test_a_failed_cache_write_keeps_the_previous_file_and_warns(self) -> None:
         self.seed(self.good)
-        with mock.patch.object(stammdaten.os, "replace", side_effect=OSError(28, "No space left on device")):
+        replace = os.replace
+
+        def full(source, target):
+            if Path(target) == self.cache:  # the archive beside it still takes the two versions
+                raise OSError(28, "No space left on device")
+            replace(source, target)
+
+        with mock.patch.object(stammdaten.os, "replace", side_effect=full):
             err = self.refresh((self.newer, '"n"'))
         self.assertIn("warning: [stammdaten]", err)
+        self.assertIn("could not be cached", err)
         self.assertIn("No space left on device", err)
         self.assertEqual(self.cache.read_bytes(), self.good)
         self.assertEqual(json.loads(stammdaten.etag_path(self.database).read_text())["etag"], '"old"')

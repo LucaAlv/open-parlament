@@ -165,7 +165,7 @@ def _dip_documents(item: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     api = item.get("api") or {}
     dealt = set()
     named = set()
-    for position in api.get("positions") or []:
+    for position in derive.matched_positions(item):
         own = {str(position["vorgang_id"])} if position.get("vorgang_id") else set()
         others = {str(other.get("id")) for other in position.get("mitberaten") or [] if other.get("id")}
         if position.get("budget_debate"):
@@ -186,7 +186,7 @@ def _dip_documents(item: Mapping[str, Any]) -> list[Mapping[str, Any]]:
 def _position_titles(item: Mapping[str, Any]) -> list[str]:
     """The titles of the DIP positions assigned to the TOP and of the Vorgänge
     beraten with them, as the online run read them; not those of a budget debate."""
-    positions = [position for position in (item.get("api") or {}).get("positions") or [] if not position.get("budget_debate")]
+    positions = [position for position in derive.matched_positions(item) if not position.get("budget_debate")]
     titles = [position.get("titel") for position in positions]
     titles += [linked.get("titel") for position in positions for linked in position.get("mitberaten") or []]
     return [str(title) for title in titles if title]
@@ -424,7 +424,7 @@ def _boundary_vorgaenge(items: list[Mapping[str, Any]]) -> list[set[str]]:
     for index, item in enumerate(items):
         seen: set[str] = set()
         strong: set[str] = set()
-        for position in (item.get("api") or {}).get("positions") or []:
+        for position in derive.matched_positions(item):
             vorgang = str(position.get("vorgang_id"))
             seen.add(vorgang)
             here = _overlap(item, position)
@@ -589,8 +589,8 @@ def links(report: Mapping[str, Any], entries: Iterable[Any] | None = None) -> di
     return reviewed_links(report, entries)[0]
 
 
-def _vote_order(report: Mapping[str, Any], votes: Mapping[str, Any]) -> list[str]:
-    """The vote ids in the order of the bundestag.de list (the order the online
+def vote_order(report: Mapping[str, Any], votes: Iterable[str]) -> list[str]:
+    """The vote ids ``votes`` in the order of the bundestag.de list (the order the online
     run attached them in), then the votes the list does not name, as the report
     first holds them (a report carried forward without a scan has no list)."""
     listed = [
@@ -606,7 +606,7 @@ def _vote_order(report: Mapping[str, Any], votes: Mapping[str, Any]) -> list[str
 def attribute_votes(report: dict[str, Any], placed: Mapping[str, TopLink] | None = None, *,
                     skip_unfit: bool = False) -> dict[str, Any]:
     """Place every vote of ``report`` under the TOPs ``links`` gives it and the
-    rest in ``report["sitting_votes"]``, each list in ``_vote_order``. A copy
+    rest in ``report["sitting_votes"]``, each list in ``vote_order``. A copy
     already in the right place stays as it is, so a replay that keeps a link
     changes nothing; a new place gets the vote's first copy itself (``report_votes``),
     as the online run puts one fetched vote under every TOP it links to.
@@ -618,7 +618,7 @@ def attribute_votes(report: dict[str, Any], placed: Mapping[str, TopLink] | None
     if placed is None:
         placed = reviewed_links(report, skip_unfit=skip_unfit)[0]
     placed = {vote_id: link.tops for vote_id, link in placed.items()}
-    order = _vote_order(report, votes)
+    order = vote_order(report, votes)
     # A list is written only where it holds a vote or the report has the key, so a
     # report already placed by the rule leaves this unchanged (persist runs it on
     # every report and must not rewrite the cached evidence).
