@@ -282,8 +282,8 @@ class PersistReportTests(unittest.TestCase):
     # Value: protects=a Gesetz DIP records in a stored sitting is in the store with its readings, protocol and pages, also when no Tagesordnungspunkt lists it, and a later assignment adds the link to the same rows; fails_when=the readings of the Lobbyregistergesetz (266665) are dropped with the unassigned positions, or the second persist doubles them; why_new=906 of 2,420 Gesetze of WP 18 to 21 had no row; seam=persist_report to SQL
     def test_a_law_without_an_agenda_item_keeps_its_readings(self):
         report = lobbyregister_entry()["report"]
-        antrag = {**report["api_records"]["vorgangspositionen"][0], "id": "1", "vorgang_id": "9", "vorgangstyp": "Antrag"}
-        report["api_records"]["vorgangspositionen"] += [antrag, None, "junk", {"vorgangstyp": "Gesetzgebung"}]
+        question = {**report["api_records"]["vorgangspositionen"][0], "id": "1", "vorgang_id": "9", "vorgangstyp": "Mündliche Frage", "beschlussfassung": None}
+        report["api_records"]["vorgangspositionen"] += [question, None, "junk", {"vorgangstyp": "Gesetzgebung"}]
         with tempfile.TemporaryDirectory() as tmp:
             conn = pulse_store.connect(Path(tmp) / "store.sqlite")
             self.addCleanup(conn.close)
