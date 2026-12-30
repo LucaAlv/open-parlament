@@ -515,7 +515,7 @@ def fixture_sitting(report: Mapping[str, Any]) -> dict[str, Any]:
             "xml_drucksachen": [{"dokumentnummer": doc.get("dokumentnummer"), "url": doc.get("url")}
                                 for doc in item.get("xml_drucksachen") or []],
             "called_drucksachen": list(item.get("called_drucksachen") or []),
-            "api": {"positions": [position(raw) for raw in api.get("positions") or []],
+            "api": {"positions": [position(raw) for raw in derive.matched_positions(item)],
                     "linked_drucksachen": [{key: doc.get(key) for key in ("dokumentnummer", "vorgang_id", "herausgeber", "url")}
                                            for doc in api.get("linked_drucksachen") or []]},
             "votes": [],
