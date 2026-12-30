@@ -396,6 +396,9 @@ class CommitteeRecipeParityTests(unittest.TestCase):
                 sql = recipe["sql"].rstrip().removesuffix("LIMIT 5;")
                 conn.row_factory = sqlite3.Row
                 rows = [dict(row) for row in conn.execute(sql)]
+                # Both sides read the type as DIP spells it.
+                conn.execute("UPDATE documents SET document_type = lower(document_type)")
+                self.assertEqual(conn.execute(sql).fetchall(), [])
             finally:
                 conn.close()
         self.assertEqual({row["beschlussempfehlung_urheber"]: row["abstimmungen"] for row in rows}, dict(panel))

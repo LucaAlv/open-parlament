@@ -115,6 +115,13 @@ class ExportHelpersTests(unittest.TestCase):
             ["### Teil", "```sh", "# Kommentar", "```", "~~~~", "# auch Code", "~~~", "# noch Code", "~~~~", "#### Unterteil"],
         )
 
+    # Value: protects=a fence closes only on a bare marker and may be indented by up to three spaces (CommonMark), so a code line
+    #   that looks like a heading stays code; fails_when="```text" inside an open fence ends it; seam=none; no_claim=setext headings
+    def test_heading_demotion_closes_a_fence_only_on_a_bare_marker(self) -> None:
+        text = "```\n```text\n# Code\n```\n## Teil\n  ~~~sh\n# Code\n   ~~~\n## Teil"
+        self.assertEqual(b._demote_headings(text).split("\n"),
+                         ["```", "```text", "# Code", "```", "### Teil", "  ~~~sh", "# Code", "   ~~~", "### Teil"])
+
     # Value: protects=documents.id is described as the project key docs/stable-ids.md defines, not a DIP id; fails_when=the dictionary source again calls it a DIP-API id; why_new=the adversarial review found the stale text on 2026-10-30; seam=none; no_claim=other id columns
     def test_documents_id_source_names_the_project_key(self) -> None:
         source = json.loads(authored("dictionary").read_text())["tables"]["documents"]["columns"]["id"]["source"]
@@ -414,12 +421,15 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertEqual(withheld["unit_rede_count"], 2)
         self.assertEqual(sum(row["reden_withheld"] for row in withheld["by_year"]), 3)
 
+    def sqlite_copy(self, manifest: dict) -> contextlib.closing:
+        """The unpacked SQLite file of the release, open for reading."""
+        path = self.tmp / f"{manifest['generation']}.sqlite"
+        path.write_bytes(gzip.decompress((self.exports_dir / manifest["generation"] / manifest["files"][0]["name"]).read_bytes()))
+        return contextlib.closing(sqlite3.connect(path))
+
     def sitting_coverage(self, manifest: dict) -> dict[str, tuple]:
         """document_number -> (protocol_id, date, words_stored, words_withheld, excluded), from the unpacked release file."""
-        packed = (self.exports_dir / manifest["generation"] / manifest["files"][0]["name"]).read_bytes()
-        path = self.tmp / "coverage.sqlite"
-        path.write_bytes(gzip.decompress(packed))
-        with contextlib.closing(sqlite3.connect(path)) as conn:
+        with self.sqlite_copy(manifest) as conn:
             return {row[0]: row[1:] for row in conn.execute(
                 "SELECT document_number, protocol_id, date, words_stored, words_withheld, excluded FROM sitting_coverage")}
 
@@ -658,7 +668,8 @@ class ExportDistributionDataTests(unittest.TestCase):
 
     def test_recipe_csv_keeps_quotes_newlines_unicode_formula_text_and_nulls(self) -> None:
         text = '=1,"Grüße"\nzweite Zeile'
-        changed = ({**b.RECIPES[0], "sql": "SELECT " + "'" + text + "' AS display_name, NULL AS fraktion, '' AS mp_id;"},)
+        columns = tuple(column for column in b.RECIPES[0]["columns"] if column["name"] in ("display_name", "fraktion", "mp_id"))
+        changed = ({**b.RECIPES[0], "columns": columns, "sql": "SELECT " + "'" + text + "' AS display_name, NULL AS fraktion, '' AS mp_id;"},)
         manifest = self.export(recipes=changed)
         recipe = manifest["recipes"][0]
         with (self.exports_dir / manifest["generation"] / recipe["file"]).open(encoding="utf-8", newline="") as handle:
@@ -675,13 +686,13 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("Mit einem SQL-`LIMIT` enden r1-meiste-reden, r2-textanteil-fraktion, r3-abweichler, "
                       "r4-knappste-abstimmungen, r5-vorgaenge-meiste-reden, r6-ausschuss:", intro)
         self.assertIn("Alle Zeilen ihrer Abfrage enthält die CSV von r7-politikfelder-jahre, r8-gleiches-mehrheitsvotum, "
-                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis.", intro)
+                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis, r11-ausgang.", intro)
         self.assertNotIn("Alle Abfragen", intro)
         self.assertNotIn("Link-IDs", intro)
 
     @staticmethod
     def citation_block(codebook: str) -> str:
-        return codebook.split("## Diesen Export zitieren")[1]
+        return codebook.split("\n## Diesen Export zitieren\n")[1].split("\n## ")[0]
 
     @staticmethod
     def repository_code() -> str:
@@ -997,7 +1008,8 @@ class ExportDistributionDataTests(unittest.TestCase):
         first = self.export(commit=None)
         # No operator licence text (the default): DATA.md says so instead of leaving the line blank.
         first_codebook = (self.exports_dir / first["generation"] / "DATA.md").read_text()
-        self.assertIn("sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): keiner; es gelten die geschichteten Quellenbedingungen unten.", first_codebook)
+        self.assertIn("sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): keiner; es gelten die geschichteten Quellenbedingungen unter „Quellen, Bedingungen und Transformationen“.", first_codebook)
+        self.assertIn("\n## Quellen, Bedingungen und Transformationen\n", first_codebook)
         self.assertIn("beim bloßen Öffnen per Doppelklick", first_codebook)
         self.assertIn("entschärfen solchen Quelltext nicht", first_codebook)
         with mock.patch.object(b, "EXPORTER_SHA256", "0" * 64):
@@ -1196,7 +1208,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             [[cells[0].split("](")[0].lstrip("["), *cells[1:]] for cells in listed],
             [[file["name"], file["kind"], str(file.get("rows", "\u2014")), str(file["bytes"]), file["sha256"]] for file in files],
         )
-        self.assertEqual({file["kind"] for file in files}, {"sqlite", "table_csv", "recipe_csv", "license"})
+        self.assertEqual({file["kind"] for file in files}, {"sqlite", "table_csv", "recipe_csv", "guide", "license"})
         for file in files:
             self.assertEqual(b._hash_file(self.exports_dir / manifest["generation"] / file["name"]), file["sha256"])
 
@@ -1207,7 +1219,12 @@ class ExportDistributionDataTests(unittest.TestCase):
         names = {file["name"] for file in manifest["files"]}
         targets = re.findall(r"\]\(([^)\s]+)\)", codebook)
         self.assertTrue(targets)
-        relative = [target for target in targets if not re.match(r"https?://|mailto:", target) and target not in names]
+        # A link within DATA.md needs the heading whose GitHub anchor it names: lower case, spaces as hyphens, punctuation dropped.
+        prose = re.sub(r"(?ms)^```.*?^```$", "", codebook)
+        anchors = {"#" + "".join(char for char in heading.lower().replace(" ", "-") if char.isalnum() or char in "-_")
+                   for heading in re.findall(r"(?m)^#+ (.+)$", prose)}
+        relative = [target for target in targets
+                    if not re.match(r"https?://|mailto:", target) and target not in names and target not in anchors]
         self.assertEqual(relative, [])
 
     # Value: protects=a datenstand.json that is valid JSON but not an object is treated like any other unusable manifest and re-exported; fails_when=_read_previous_manifest returns the list and _source_sha256 calls .get on it; why_new=only unparsable and missing manifests were covered; seam=none; no_claim=other damaged manifest shapes
@@ -1243,7 +1260,9 @@ class ExportDistributionDataTests(unittest.TestCase):
                             path.unlink()
                         else:
                             path.write_bytes(content)
-                        with self.assertRaisesRegex(RuntimeError, message):
+                        # Before the store is copied: that copy and the CSVs take many minutes on the full store.
+                        with mock.patch.object(b, "_run_export", side_effect=AssertionError("the store was copied first")), \
+                                self.assertRaisesRegex(RuntimeError, message):
                             self.export()
                     finally:
                         path.write_bytes(originals[path])
@@ -1275,6 +1294,12 @@ class ExportDistributionDataTests(unittest.TestCase):
             self.export(recipes=undocumented)
         self.assertEqual({path.relative_to(self.exports_dir): path.read_bytes() for path in self.exports_dir.rglob("*") if path.is_file()}, before)
         self.assertEqual(list(b.export_work_dir(self.exports_dir).iterdir()), [])
+
+    # Value: protects=DATA.md defines no recipe column the CSV lacks; fails_when=a column leaves the SQL and its definition stays; seam=none
+    def test_recipe_definition_without_a_column_fails(self) -> None:
+        stale = ({**b.RECIPES[0], "columns": (*b.RECIPES[0]["columns"], {"name": "alt", "meaning": "Eine Spalte, die es nicht mehr gibt."})},) + b.RECIPES[1:]
+        with self.assertRaisesRegex(RuntimeError, "recipe r1-meiste-reden defines columns its SQL does not select: alt"):
+            self.export(recipes=stale)
 
     def test_r1_pools_the_consolidated_mp_like_the_profile_page(self) -> None:
         manifest = self.export()
@@ -1569,8 +1594,9 @@ class ExportDistributionDataTests(unittest.TestCase):
                 self.assertIn("wahlperiode", recipe["columns"])
                 self.assertTrue(all(isinstance(row["wahlperiode"], int) for row in recipe["rows"]), recipe["rows"])
         r2 = next(r for r in manifest["recipes"] if r["id"] == "r2-textanteil-fraktion")
+        self.assertIn("Textanteil (`textanteil_prozent`", (b.REPO_ROOT / "docs/data-methods.md").read_text(encoding="utf-8"))
         spd = {row["wahlperiode"]: row for row in r2["rows"] if row["fraktion"] == "SPD"}
-        self.assertEqual((spd[18]["reden"], spd[18]["anteil_prozent"]), (1, 100.0))
+        self.assertEqual((spd[18]["reden"], spd[18]["textanteil_prozent"]), (1, 100.0))
         self.assertEqual(spd[20]["reden"], 3)
         # The fixture's Stammdaten cover WP 20 only: the WP 18 share is empty, WP 20's is its own.
         self.assertEqual((spd[18]["sitzanteil_prozent"], spd[20]["sitzanteil_prozent"]), (None, 50.0))
@@ -1625,6 +1651,84 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertNotIn("vorzeitig", b.render_daten_datenstand({**empty, "coverage": {**empty["coverage"], "cut_protocols": {
             "by_wahlperiode": [], "by_sitting": []}}}))
 
+    # Value (download for newcomers, PR 2): protects=a reader who compares Fraktionen sees how many of each one's Reden
+    #   the cut files leave out, in the manifest, DATA.md and the caveat of every recipe that counts Reden, the same
+    #   text on the Daten page; fails_when=counts across Fraktionen are published without the size of the gap, or a
+    #   Rede given in an office counts for a Fraktion; seam=export
+    def test_the_reden_missing_after_a_cut_are_counted_per_zusammenschluss(self) -> None:
+        import test_cut_protocols as tc
+        extra = [{**tc.CUT["entries"][0], "dip_activity_id": f"y{index}", "dip_person_id": None, "speaker": speaker}
+                 for index, speaker in enumerate(("Fritz Fern, MdB, SPD", "Gerda Groß, Bundesmin., Bundesministerium der Finanzen"))]
+        conn = pulse_store.connect(self.db_path)
+        try:
+            pulse_store.persist_report(conn, tc.cut_report({**tc.CUT, "entries": [*tc.CUT["entries"], *extra]}), None)
+        finally:
+            conn.close()
+        manifest = self.export()
+        rows = {(row["wp"], row["zusammenschluss"]): (row["reden_stored"], row["reden_missing"])
+                for row in manifest["coverage"]["cut_protocols"]["by_zusammenschluss"]}
+        self.assertEqual({key[1]: missing for key, (_stored, missing) in rows.items() if missing},
+                         {"Gruppe Die Linke": 1, "SPD": 1, None: 1})
+        # r2 counts the same Reden with its own SQL.
+        stored = {row["fraktion"]: row["reden"] for recipe in manifest["recipes"] if recipe["id"] == "r2-textanteil-fraktion"
+                  for row in recipe["rows"]}
+        self.assertEqual(rows["20", "SPD"], (stored["SPD"], 1))
+        self.assertEqual({row["missing_percent"] for row in manifest["coverage"]["cut_protocols"]["by_zusammenschluss"]
+                          if row["zusammenschluss"] == "SPD"}, {round(100 / (stored["SPD"] + 1), 1)})
+        # One Rede of the fixture has no speaker record, so r2 leaves it out; it is a Rede all the same.
+        self.assertEqual((sum(row[0] for row in rows.values()), sum(stored.values())), (10, 9))
+        total = 10 + 3
+        sentence = f"laut DIP 3 von {total} (" + f"{300 / total:.1f}".replace(".", ",") + " %) in der 20. Wahlperiode"
+        caveats = {recipe["id"]: recipe["caveat"] or "" for recipe in manifest["recipes"]}
+        self.assertEqual({key for key, caveat in caveats.items() if sentence in caveat},
+                         {"r1-meiste-reden", "r2-textanteil-fraktion", "r5-vorgaenge-meiste-reden"})
+        self.assertEqual(b.render_daten_recipes(manifest, mp_lookup={}, document_numbers=set(), bill_slugs=set()).count(sentence), 3)
+        codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text(encoding="utf-8")
+        self.assertIn(f"| 20 | SPD | {stored['SPD']} | 1 |", codebook)
+        self.assertIn(f"| 20 | alle Reden | 10 | 3 |", codebook)
+
+    # Value: protects=a missing Rede counts for the group its speaker belonged to on the day of the sitting, as a stored one does;
+    #   fails_when=DIP prints a later Fraktion beside the name and the Rede counts for that one; seam=export
+    def test_a_missing_rede_counts_for_the_group_of_its_day(self) -> None:
+        with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
+            # Ada Lovelace changes from the SPD to the CDU/CSU on the day of the second sitting; DIP prints the other group each time.
+            conn.execute("UPDATE mdb_zugehoerigkeiten SET valid_until = '2024-05-22' WHERE mdb_id = '11001'")
+            conn.execute("INSERT INTO mdb_zugehoerigkeiten(mdb_id, name, wahlperiode, party_id, valid_from, valid_until) "
+                         "SELECT '11001', 'Ada Lovelace', 20, id, '2024-05-22', NULL FROM parties WHERE name = 'CDU/CSU'")
+            conn.execute("UPDATE protocols SET xml_cut = 1, xml_cut_unplaced_reden = 0")
+            conn.executemany(
+                "INSERT INTO unprinted_contributions(id, protocol_id, dip_activity_id, kind, mp_id, speaker, created_at, updated_at) "
+                "VALUES (?, ?, ?, 'rede', ?, ?, '', '')",
+                [("u1", "5801", "a1", self.ids["speaker_mp"], "Ada Lovelace, MdB, CDU/CSU"),
+                 ("u2", "5801", "a2", self.ids["speaker_mp"], "Ada Lovelace, MdB, CDU/CSU"),
+                 ("u3", "5802", "a3", self.ids["speaker_mp"], "Ada Lovelace, MdB, SPD")])
+        groups = self.export()["coverage"]["cut_protocols"]["by_zusammenschluss"]
+        self.assertEqual({row["zusammenschluss"]: row["reden_missing"] for row in groups if row["reden_missing"]},
+                         {"SPD": 2, "CDU/CSU": 1})
+
+    # Value: protects=an unknown gap is not printed as a size; fails_when=a sitting DIP has not indexed yields "0 von N"
+    #   in a caveat, or a floor reads as the exact count; seam=recipe_caveat
+    def test_the_caveat_says_when_the_size_of_the_gap_is_a_floor_or_unknown(self) -> None:
+        recipe = {"caveat": None, "cut_caveat": True}
+        group = [{"wp": "21", "zusammenschluss": "SPD", "reden_stored": 90, "reden_missing": 10}]
+        cell = {"wp": "21", "sittings": 2, "unindexed": 0, "reden": 10, "zu_protokoll": 0, "unplaced_reden": 0}
+
+        def caveat(**changes):
+            missing = changes.get("reden", 10)
+            return b.recipe_caveat(recipe, None, {"by_wahlperiode": [{**cell, **changes}], "by_sitting": [],
+                                                  "by_zusammenschluss": [{**group[0], "reden_missing": missing}]})
+        self.assertIn("laut DIP 10 von 100 (10,0 %) in der 21. Wahlperiode", caveat())
+        self.assertIn("laut DIP mindestens 10 in der 21. Wahlperiode", caveat(unplaced_reden=1))
+        self.assertIn("laut DIP mindestens 10 in der 21. Wahlperiode", caveat(unindexed=1))
+        self.assertIn("wie viele in der 21. Wahlperiode, hat DIP noch nicht erfasst", caveat(unindexed=2, reden=0))
+        self.assertIsNone(b.recipe_caveat(recipe, None, {"by_wahlperiode": [], "by_sitting": [], "by_zusammenschluss": []}))
+        # DATA.md has the table per Fraktion for exact counts only, so no text promises it for the others.
+        for changes in ({}, {"unplaced_reden": 1}, {"unindexed": 2, "reden": 0}):
+            self.assertIn("steht für jede Wahlperiode, deren Zahl feststeht, in DATA.md", caveat(**changes))
+        self.assertEqual(b._codebook_cut_groups({"by_wahlperiode": [{**cell, "unplaced_reden": 1}], "by_zusammenschluss": group}), [])
+        for language, condition in (("de", "Wo die Zahl feststeht, zeigt `DATA.md`"), ("en", "Where the number is exact, `DATA.md` shows")):
+            self.assertIn(condition, (b.REPO_ROOT / f"docs/start-guide.{language}.md").read_text(encoding="utf-8"))
+
     # Value (code review of steps 7 to 10, findings 1 and 2): protects=a cut sitting DIP has not indexed exports as
     #   "offen", not as 0, and one whose count is a floor as "mindestens", in the manifest, DATA.md and the Daten line,
     #   as the dossier and the Puls week say it; fails_when=the release reviewer reads 0 for a count nobody knows;
@@ -1642,6 +1746,7 @@ class ExportDistributionDataTests(unittest.TestCase):
                                                   "unplaced_reden": 0}])
         self.assertEqual({key: cut["by_sitting"][0][key] for key in ("reden", "zu_protokoll", "unplaced_reden")},
                          {"reden": None, "zu_protokoll": None, "unplaced_reden": None})
+        self.assertEqual({(row["reden_missing"], row["missing_percent"]) for row in cut["by_zusammenschluss"]}, {(None, None)})
         codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text(encoding="utf-8")
         self.assertIn("| 20 | 1 (1 von DIP noch nicht erfasst) | offen | offen |", codebook)
         self.assertIn("| R3 | offen | offen | 2026-10-13 | – |", codebook)
@@ -1667,6 +1772,10 @@ class ExportDistributionDataTests(unittest.TestCase):
                                                   "unplaced_reden": 2}])
         codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text(encoding="utf-8")
         self.assertIn("| 20 | 1 | mindestens 1 | 1 |", codebook)
+        # A floor is a number without a share.
+        self.assertEqual({(row["zusammenschluss"], row["reden_missing"]) for row in cut["by_zusammenschluss"] if row["reden_missing"]},
+                         {("Gruppe Die Linke", 1)})
+        self.assertEqual({row["missing_percent"] for row in cut["by_zusammenschluss"]}, {None})
         self.assertIn("| R3 | mindestens 1 | 1 | 2026-10-13 | – |", codebook)
         self.assertIn("(laut DIP mindestens 1 Rede und 1 zu Protokoll gegebene Rede nicht gedruckt;",
                       b.render_daten_datenstand(manifest))
@@ -1856,17 +1965,36 @@ class ExportDistributionDataTests(unittest.TestCase):
                 self.assertNotIn(f"{name}-local.csv.gz", listed | on_disk)
         self.assertEqual(store_rows(), before)
 
+    # Value (download for newcomers, PR 3): protects=government or opposition on a day is a join, not a list to copy out of
+    #   r10's SQL: every period with its source, by the name the other tables use, in a store without a row for the FDP too;
+    #   fails_when=a period is left out, or the table needs a party the store does not have; seam=export
+    def test_the_government_periods_are_a_table(self) -> None:
+        manifest = self.export()
+        with self.sqlite_copy(manifest) as conn:
+            rows = [tuple(row) for row in conn.execute(
+                "SELECT wahlperiode, zusammenschluss, valid_from, valid_until FROM regierungsfraktionen ORDER BY valid_from, zusammenschluss")]
+            self.assertEqual(rows[:2], [(18, "CDU/CSU", "2013-12-17", None), (18, "SPD", "2013-12-17", None)])
+            self.assertIn((20, "FDP", "2021-12-08", "2024-11-07"), rows)
+            self.assertNotIn((20, "FDP", "2024-11-07", None), rows)
+            self.assertEqual(rows[-2:], [(21, "CDU/CSU", "2025-05-06", None), (21, "SPD", "2025-05-06", None)])
+            self.assertEqual(len(rows), 11)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM parties WHERE name = 'FDP'").fetchone()[0], 0)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM regierungsfraktionen WHERE source_url NOT LIKE 'https://www.bundestag.de/%'").fetchone()[0], 0)
+        r10 = next(recipe for recipe in manifest["recipes"] if recipe["id"] == "r10-mehrheitsvotum-und-ergebnis")
+        self.assertIn("regierungsfraktionen", r10["sql"])
+        self.assertNotIn("2013-12-17", r10["sql"])
+
     def test_every_csv_named_and_headered(self) -> None:
         manifest = self.export()
         csv_files = [f["name"] for f in manifest["files"] if f["name"].endswith(".csv.gz")]
-        self.assertEqual(len(csv_files), 42)
+        self.assertEqual(len(csv_files), 48)
         for name in (
             "agenda_item_politikfelder-local.csv.gz", "vote_politikfelder-local.csv.gz",
             "vote_proceedings-local.csv.gz", "vote_passages-local.csv.gz",
             "mdb_zugehoerigkeiten-local.csv.gz", "party_seats-local.csv.gz", "mdb_stammdaten_stand-local.csv.gz",
             "withheld_units-local.csv.gz", "withheld_turns-local.csv.gz", "withheld_contributions-local.csv.gz",
             "vote_link_reviews-local.csv.gz", "sitting_coverage-local.csv.gz", "person_overview-local.csv.gz", "speech_overview-local.csv.gz",
-            "vote_member_overview-local.csv.gz",
+            "vote_member_overview-local.csv.gz", "regierungsfraktionen-local.csv.gz",
             "sittings-local.csv.gz", "sitting_catalog_stand-local.csv.gz", "coverage_exclusions-local.csv.gz",
         ):
             with self.subTest(name=name):
@@ -1911,7 +2039,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 45)
+        self.assertEqual(manifest["export_format"], 49)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
@@ -2301,6 +2429,15 @@ class ExportDistributionDataTests(unittest.TestCase):
         second = self.export()
         self.assertTrue((gen_dir / second["files"][0]["name"]).exists())
 
+    # Value: protects=a start guide changed on disk is written anew, not shipped beside a checksum it no longer matches;
+    #   fails_when=guides leave _REUSE_HASHED_KINDS, because the size alone still fits; seam=none
+    def test_a_guide_changed_on_disk_triggers_a_reexport(self) -> None:
+        guide = self.exports_dir / self.export()["generation"] / "README.en.md"
+        written = guide.read_bytes()
+        guide.write_bytes(written.swapcase())
+        second = self.export()
+        self.assertEqual((self.exports_dir / second["generation"] / "README.en.md").read_bytes(), written)
+
     def test_stale_generation_directory_is_removed_after_a_reexport(self) -> None:
         first = self.export()
         first_gen_dir = self.exports_dir / first["generation"]
@@ -2494,7 +2631,10 @@ class ExportDistributionDataTests(unittest.TestCase):
             "mp_canonical": ["mp_id"], "mps": ["id"], "parties": ["id"],
             "party_seats": ["party_id", "wahlperiode", "valid_from"], "person_aliases": ["id"],
             "person_bindings": ["id"], "person_overview": ["person_id"], "person_records": ["id"], "persons": ["id"],
+            "position_decisions": ["proceeding_position_id", "rank"], "position_referrals": ["proceeding_position_id", "rank"],
+            "proceeding_documents": ["proceeding_id", "document_id"], "proceeding_effective_dates": ["proceeding_id", "rank"], "proceeding_promulgations": ["proceeding_id", "rank"],
             "proceeding_positions": ["id"], "proceedings": ["id"], "protocols": ["id"],
+            "regierungsfraktionen": ["wahlperiode", "zusammenschluss", "valid_from"],
             "schema_migrations": ["version"], "sitting_catalog_stand": ["fetched_at"], "sitting_coverage": ["document_number"],
             "sittings": ["id"], "speech_overview": ["speech_id"], "speech_rule_inputs": ["protocol_id"], "speeches": ["id"],
             "unprinted_contributions": ["id"],
