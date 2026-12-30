@@ -1002,16 +1002,17 @@ class OnlineAndReplayAgreeTests(unittest.TestCase):
             # The detail page of 996; every other page (details, member and Namenslisten) is empty.
             return self.page_996 if url == dip.roll_call_vote_url("996") else ""
 
-        fetch = dip.RollCallCandidateFetch(self.candidates, True, 3, False, scan_end="date_passed")
+        protocol = {"id": "157", "dokumentnummer": "20/157", "datum": "2024-03-14"}
+        listing = dip.RollCallCandidateFetch(self.candidates, True, 3, False, scan_end="date_passed")
         dip._namenslisten_entries = None
         self.addCleanup(setattr, dip, "_namenslisten_entries", None)
         with contextlib.redirect_stderr(io.StringIO()), \
-                mock.patch.object(dip, "fetch_roll_call_vote_candidates", return_value=fetch), \
+                mock.patch.object(dip, "fetch_roll_call_vote_candidates", return_value=listing), \
                 mock.patch.object(dip, "fetch_html", side_effect=fetch_html), \
                 mock.patch.object(dip, "overlaps", return_value=True):
             return dip.enrich_with_api(
-                self.client, {"id": "157", "dokumentnummer": "20/157", "datum": "2024-03-14"},  # type: ignore[arg-type]
-                parsed, person_limit=0, vote_scan_pages=1,
+                self.client, protocol, parsed, person_limit=0,  # type: ignore[arg-type]
+                votes=dip.fetch_sitting_votes(protocol, 1),
             )
 
     def test_a_replay_of_the_saved_report_interprets_every_vote_as_the_online_build_did(self) -> None:

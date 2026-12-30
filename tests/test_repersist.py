@@ -176,7 +176,7 @@ class ReparseCachedXmlTests(unittest.TestCase):
             fresh = dip.enrich_with_api(
                 FakeClient(),  # type: ignore[arg-type]
                 {"id": "5709", "dokumentnummer": "21/6", "datum": "2025-05-14"},
-                parsed, person_limit=0, vote_scan_pages=0,
+                parsed, person_limit=0,
             )
         dip_side = {"index", "api", "votes"}
         source_identity = {"top_id"}

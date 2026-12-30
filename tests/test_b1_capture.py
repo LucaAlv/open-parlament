@@ -38,6 +38,9 @@ def detail(candidate: dict) -> dict:
     return {**candidate, "fractions": [], "members": [], "result_raw": None, "result_source": None}
 
 
+PROTOCOL = {"id": "p1", "dokumentnummer": "21/90", "datum": "2026-07-01"}
+
+
 class SittingVoteCaptureTests(unittest.TestCase):
     def enrich(self, html: str, tops: dict) -> dict:
         def fetch(url: str) -> str:
@@ -47,8 +50,7 @@ class SittingVoteCaptureTests(unittest.TestCase):
             dip, "fetch_roll_call_vote_detail", side_effect=detail
         ), mock.patch("sys.stderr", io.StringIO()):
             return dip.enrich_with_api(
-                Client(), {"id": "p1", "dokumentnummer": "21/90", "datum": "2026-07-01"},
-                tops, person_limit=0, vote_scan_pages=3,
+                Client(), PROTOCOL, tops, person_limit=0, votes=dip.fetch_sitting_votes(PROTOCOL, 3),
             )
 
     def test_unique_title_match_attaches_candidate_even_without_drucksache(self) -> None:
@@ -78,8 +80,7 @@ class SittingVoteCaptureTests(unittest.TestCase):
             dip, "fetch_roll_call_vote_detail", side_effect=dip.DipError("timeout")
         ), mock.patch("sys.stderr", io.StringIO()):
             report = dip.enrich_with_api(
-                Client(), {"id": "p1", "dokumentnummer": "21/90", "datum": "2026-07-01"},
-                agenda("Haushalt"), person_limit=0, vote_scan_pages=3,
+                Client(), PROTOCOL, agenda("Haushalt"), person_limit=0, votes=dip.fetch_sitting_votes(PROTOCOL, 3),
             )
         self.assertEqual(report["sitting_votes"], [])
         self.assertEqual(report["acquisition"]["votes"]["acquisition_state"], "failed")

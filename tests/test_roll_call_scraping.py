@@ -129,12 +129,13 @@ class RollCallScrapingTests(unittest.TestCase):
         stderr = StringIO()
         with patch.object(dip, "fetch_html", return_value="<html><main>changed</main></html>"):
             with patch("sys.stderr", stderr):
+                protocol = {"id": "protocol-1", "datum": "2026-07-01"}
                 enrichment = dip.enrich_with_api(
                     FakeClient(),  # type: ignore[arg-type]
-                    {"id": "protocol-1", "datum": "2026-07-01"},
+                    protocol,
                     {"agenda_items": []},
                     person_limit=0,
-                    vote_scan_pages=1,
+                    votes=dip.fetch_sitting_votes(protocol, 1),
                 )
 
         self.assertIn(dip.ROLL_CALL_LIST_PARSE_WARNING, enrichment["warnings"])

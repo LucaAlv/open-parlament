@@ -596,7 +596,7 @@ class PrintedDrucksachenTests(unittest.TestCase):
             parsed["agenda_items"][-1]["page_range"] = {"start": {"page": 104}, "end": {"page": 104}}
             with mock.patch("sys.stderr"):
                 enriched = dip.enrich_with_api(FakeClient(), {"id": "x", "dokumentnummer": "18/999", "datum": "2016-01-14"},
-                                               parsed, person_limit=0, vote_scan_pages=0)
+                                               parsed, person_limit=0)
             return [position["vorgang_id"] for position in enriched["agenda_items"][-1]["api"]["positions"]]
 
         self.assertEqual(assigned(f'<a href="{self.LINK}">18/1234</a>'), ["v1"])
@@ -626,9 +626,9 @@ class PersonCacheTests(unittest.TestCase):
         cache: dict = {}
         with mock.patch("sys.stderr"):
             first = dip.enrich_with_api(FakeClient(), {"id": "x", "dokumentnummer": "21/43", "datum": "2025-12-10"},
-                                        parsed, person_limit=0, vote_scan_pages=0, person_cache=cache)
+                                        parsed, person_limit=0, person_cache=cache)
             second = dip.enrich_with_api(FakeClient(), {"id": "y", "dokumentnummer": "21/43", "datum": "2025-12-10"},
-                                         parsed, person_limit=0, vote_scan_pages=0, person_cache=cache)
+                                         parsed, person_limit=0, person_cache=cache)
         self.assertEqual(requests, ["/person/p1", "/person/p2", "/person/p2"])
         self.assertEqual([p["id"] for p in first["sampled_people"]], ["p1"])
         self.assertEqual(sorted(p["id"] for p in second["sampled_people"]), ["p1", "p2"])
@@ -655,7 +655,7 @@ class PersonCacheTests(unittest.TestCase):
         parsed = dip.parse_protocol_xml((FIXTURES / "protocol.xml").read_text(encoding="utf-8"))
         with mock.patch("sys.stderr"):
             result = dip.enrich_with_api(FakeClient(), {"id": "x", "dokumentnummer": "21/43", "datum": "2025-12-10"},
-                                         parsed, person_limit=0, vote_scan_pages=0, person_cache={})
+                                         parsed, person_limit=0, person_cache={})
         self.assertEqual(requests, ["/person/p0", "/person/p1", "/person/p2", "/person/p3"])
         self.assertEqual(result["api_totals"]["person_record_fetch_error_count"], 5)
 

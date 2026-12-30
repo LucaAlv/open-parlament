@@ -256,7 +256,7 @@ class OnlineFetchTests(unittest.TestCase):
 
         def enrich() -> dict[str, Any]:
             with contextlib.redirect_stderr(io.StringIO()):
-                return dip.enrich_with_api(NoRecords(), protocol, copy.deepcopy(parsed), person_limit=0, vote_scan_pages=0)
+                return dip.enrich_with_api(NoRecords(), protocol, copy.deepcopy(parsed), person_limit=0)
 
         first = enrich()["agenda_items"][0]
         drop = entry(protocol="21/43", vote_id="999", top_id=first["top_id"], heading_starts=reviewed.heading_start(first["heading"]),
@@ -270,7 +270,6 @@ class OnlineFetchTests(unittest.TestCase):
     def test_a_listed_vote_with_a_stale_entry_stops_the_online_fetch(self) -> None:
         import contextlib
         import io
-        from unittest import mock
 
         import validate_dip_protocol as dip
 
@@ -281,14 +280,13 @@ class OnlineFetchTests(unittest.TestCase):
         protocol = {"id": "fixture-21-43", "dokumentnummer": "21/43", "datum": "2025-12-10"}
         parsed = dip.parse_protocol_xml((FIXTURES / "offline-v5" / "plenarprotokoll-21-43.xml").read_text(encoding="utf-8"))
         first = parsed["agenda_items"][0]
-        listed = dip.RollCallCandidateFetch([{"id": "999", "title": first["heading"], "document_numbers": []}], True, 1, False,
-                                            scan_end="list_end")
+        listed = dip.SittingVotes(1, dip.RollCallCandidateFetch(
+            [{"id": "999", "title": first["heading"], "document_numbers": []}], True, 1, False, scan_end="date_passed"),
+            detail_errors=(("999", dip.DipError("offline in this test")),))
 
         def enrich() -> dict[str, Any]:
-            with contextlib.redirect_stderr(io.StringIO()), \
-                    mock.patch.object(dip, "fetch_roll_call_vote_candidates", return_value=listed), \
-                    mock.patch.object(dip, "fetch_roll_call_vote_detail", side_effect=dip.DipError("offline in this test")):
-                return dip.enrich_with_api(NoRecords(), protocol, copy.deepcopy(parsed), person_limit=0, vote_scan_pages=1)
+            with contextlib.redirect_stderr(io.StringIO()):
+                return dip.enrich_with_api(NoRecords(), protocol, copy.deepcopy(parsed), person_limit=0, votes=listed)
 
         page_start = reviewed.page_of(first["page_range"]["start"])
         stale = {

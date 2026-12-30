@@ -129,6 +129,9 @@ class FakeClient:
         return list(self.activities) if path == "/aktivitaet" else []
 
 
+PROTOCOL = {"id": "p1", "dokumentnummer": "21/90", "datum": "2026-07-01"}
+
+
 def agenda(*numbers: str) -> dict:
     return {
         "agenda_items": [
@@ -152,20 +155,53 @@ def fake_detail(candidate: dict) -> dict:
     return {**candidate, "fractions": [], "members": [], "result_raw": None, "result_source": None}
 
 
+def listed_vote(vote_id: str, number: str) -> dict:
+    return {"id": vote_id, "date": "2026-07-01", "title": f"Abstimmung {vote_id}", "document_numbers": [number], "total": {}}
+
+
+class VotesAsDataTests(unittest.TestCase):
+    """What follows the fetch takes the sitting's votes as plain data."""
+
+    def enrich(self, votes: "dip.SittingVotes") -> dict:
+        with mock.patch("sys.stderr", io.StringIO()):
+            return dip.enrich_with_api(
+                FakeClient(), PROTOCOL,  # type: ignore[arg-type]
+                agenda("21/1", "21/2"), person_limit=0, votes=votes)
+
+    # Value: protects=votes given as data are placed under their TOPs, and one whose details failed leaves the sitting partial with its reason; fails_when=enrich_with_api fetches from bundestag.de itself again, so a link test needs patched pages; why_new=every link test patched fetch_html and the detail fetch; seam=enrich_with_api(votes=...)
+    def test_votes_given_as_data_are_placed_and_judged(self) -> None:
+        listed = [listed_vote("1", "21/1"), listed_vote("2", "21/2"), listed_vote("3", "21/77")]
+        scan = dip.RollCallCandidateFetch(listed, True, 4, False, scan_end="date_passed")
+        votes = dip.SittingVotes(
+            scan_pages=30, scan=scan, details={"1": fake_detail(listed[0]), "3": fake_detail(listed[2])},
+            detail_errors=(("2", dip.DipError("timeout")),))
+        enrichment = self.enrich(votes)
+        self.assertEqual([[vote["id"] for vote in item["votes"]] for item in enrichment["agenda_items"]], [["1"], []])
+        self.assertEqual([vote["id"] for vote in enrichment["sitting_votes"]], ["3"])
+        self.assertEqual(enrichment["api_records"]["unmatched_roll_call_vote_ids"], ["3"])
+        state = enrichment["acquisition"]["votes"]
+        self.assertEqual((state["acquisition_state"], state["records"], state["failure_reasons"]), ("partial", 2, ["source_unavailable"]))
+
+    # Value: protects=a sitting nobody scanned for votes is not_requested, never a verified zero; fails_when=the default SittingVotes reads as a finished scan; why_new=the default replaces vote_scan_pages=0; seam=enrich_with_api(votes=...)
+    def test_votes_nobody_asked_for_are_not_requested(self) -> None:
+        self.assertEqual(self.enrich(dip.SittingVotes())["acquisition"]["votes"]["acquisition_state"], "not_requested")
+
+
 class EnrichWithApiVoteStateTests(unittest.TestCase):
     def enrich(self, pages: list[str], date: str, numbers: tuple[str, ...], scan_pages: int = 30, activities=()):
         stderr = io.StringIO()
         client = FakeClient()
         client.activities = list(activities)
+        protocol = {"id": "p1", "dokumentnummer": "21/90", "datum": date}
         with mock.patch.object(dip, "fetch_html", side_effect=paged(pages)), mock.patch.object(
             dip, "fetch_roll_call_vote_detail", side_effect=fake_detail
         ), mock.patch("sys.stderr", stderr):
             enrichment = dip.enrich_with_api(
                 client,  # type: ignore[arg-type]
-                {"id": "p1", "dokumentnummer": "21/90", "datum": date},
+                protocol,
                 agenda(*numbers),
                 person_limit=0,
-                vote_scan_pages=scan_pages,
+                votes=dip.fetch_sitting_votes(protocol, scan_pages),
             )
         return enrichment, stderr.getvalue()
 
@@ -244,10 +280,10 @@ class EnrichWithApiVoteStateTests(unittest.TestCase):
         with mock.patch.object(dip, "fetch_html", side_effect=dip.DipError("boom")), mock.patch("sys.stderr", stderr):
             enrichment = dip.enrich_with_api(
                 FakeClient(),  # type: ignore[arg-type]
-                {"id": "p1", "dokumentnummer": "21/90", "datum": "2026-07-01"},
+                PROTOCOL,
                 agenda("21/1"),
                 person_limit=0,
-                vote_scan_pages=3,
+                votes=dip.fetch_sitting_votes(PROTOCOL, 3),
             )
         votes = enrichment["acquisition"]["votes"]
         self.assertEqual((votes["acquisition_state"], votes["failure_reasons"]), ("failed", ["source_unavailable"]))
@@ -268,10 +304,10 @@ class EnrichWithApiVoteStateTests(unittest.TestCase):
         ), mock.patch("sys.stderr", stderr):
             enrichment = dip.enrich_with_api(
                 FakeClient(),  # type: ignore[arg-type]
-                {"id": "p1", "dokumentnummer": "21/90", "datum": "2026-07-01"},
+                PROTOCOL,
                 agenda("21/1", "21/2"),
                 person_limit=0,
-                vote_scan_pages=3,
+                votes=dip.fetch_sitting_votes(PROTOCOL, 3),
             )
         votes = enrichment["acquisition"]["votes"]
         self.assertEqual((votes["acquisition_state"], votes["records"]), ("partial", 1))
@@ -293,10 +329,10 @@ class EnrichWithApiVoteStateTests(unittest.TestCase):
         ), mock.patch("sys.stderr", stderr):
             enrichment = dip.enrich_with_api(
                 FakeClient(),  # type: ignore[arg-type]
-                {"id": "p1", "dokumentnummer": "21/90", "datum": "2026-07-01"},
+                PROTOCOL,
                 agenda("21/1", "21/2"),
                 person_limit=0,
-                vote_scan_pages=3,
+                votes=dip.fetch_sitting_votes(PROTOCOL, 3),
             )
         # Each candidate is attempted once even after the first detail failure,
         # and the later successful detail is retained.
@@ -318,14 +354,13 @@ class EnrichWithApiVoteStateTests(unittest.TestCase):
         ), mock.patch("sys.stderr", io.StringIO()):
             dip.enrich_with_api(
                 FakeClient(),  # type: ignore[arg-type]
-                {"id": "p1", "dokumentnummer": "21/90", "datum": "2026-07-01"},
+                PROTOCOL,
                 agenda("21/1"),
                 person_limit=0,
-                vote_scan_pages=30,
-                progress=lines.append,
+                votes=dip.fetch_sitting_votes(PROTOCOL, 30, progress=lines.append),
             )
         self.assertIn("Roll-call scan ended by date_passed: 1 list page(s) fetched, 0 reused from this build.", lines)
-        self.assertIn("Roll-call details: 2 vote(s) fetched (4 requests), 1 candidate(s) matched no TOP.", lines)
+        self.assertIn("Roll-call details: 2 vote(s) fetched (4 requests).", lines)
 
     def test_a_vote_without_an_xlsx_link_or_official_result_is_still_complete(self) -> None:
         # The Namenslisten endpoint only serves a rolling window, so an older

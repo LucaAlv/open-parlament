@@ -151,8 +151,9 @@ class StaleListIsNotAVerifiedZeroVoteSittingTests(unittest.TestCase):
             dip, "fetch_roll_call_vote_detail",
             side_effect=lambda candidate: {**candidate, "fractions": [], "members": [], "result_raw": None, "result_source": None},
         ), mock.patch("sys.stderr", io.StringIO()):
+            protocol = {"id": "p1", "dokumentnummer": "21/90", "datum": date}
             return dip.enrich_with_api(
-                FakeClient(), {"id": "p1", "dokumentnummer": "21/90", "datum": date}, agenda("21/9"), person_limit=0, vote_scan_pages=30
+                FakeClient(), protocol, agenda("21/9"), person_limit=0, votes=dip.fetch_sitting_votes(protocol, 30)
             )
 
     def test_a_recent_sitting_newer_than_the_lists_newest_entry_is_partial_source_stale(self) -> None:

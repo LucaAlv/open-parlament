@@ -585,7 +585,7 @@ class SharedRednerIdTests(RegistryFixture, unittest.TestCase):
                 return []
 
         with contextlib.redirect_stderr(io.StringIO()):
-            enrichment = dip.enrich_with_api(NoApi(), protocol, parsed, person_limit=0, vote_scan_pages=0)
+            enrichment = dip.enrich_with_api(NoApi(), protocol, parsed, person_limit=0)
         cached = {"protocol": protocol, "agenda_items": enrichment["agenda_items"], "api_records": enrichment["api_records"],
                   "warnings": enrichment["warnings"], "validation_summary": {}, "xml_contributions": parsed.get("sitting_contributions", [])}
         for item in cached["agenda_items"]:
