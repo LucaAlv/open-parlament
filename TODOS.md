@@ -3917,7 +3917,7 @@ The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied i
 - `render_html.py` 3287 writes the anchor `id="top-N"`, and eleven places rebuild `#top-N` by hand: render 2286, 2993, 3171; build 6158, 6648, 6649, 7058, 7095, 8100; `week_radar_feed.py` 93, 102.
 - Page depth travels as strings: `mp_prefix`/`site_prefix` (`features/votes.py` 154–156) and `"../"` literals.
 - `week_radar_feed.py` 12–13 says the dossier link function is passed in, yet line 93 writes the formula out itself.
-- `_bill_event_href` (`build_site.py` 8868) checks the site's own hrefs against a regex.
+- `_bill_event_href` (`render/pages/bills.py`) checks the site's own hrefs against a regex.
 
 **Why:** Renaming a page or an anchor means editing about 30 places in four modules. No test short of a full build proves that an href lands on an id the page emits: `validate_store_gate.audit_links` is the only check. About 77 test lines pin literal link strings.
 

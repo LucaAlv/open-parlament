@@ -832,7 +832,7 @@ def global_header_styles() -> str:
     """
 
 
-# Base sheet of the bill pages; build_site.bill_page_styles() extends it.
+# Base sheet of the bill pages; bill_page_styles() in render/pages/bills.py extends it.
 def bill_styles() -> str:
     return """
     :root {

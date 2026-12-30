@@ -3640,7 +3640,7 @@ class VotesArchiveTests(unittest.TestCase):
         self.assertEqual([row["vote"]["id"] for row in rows], ["10", "9"])
 
     def test_collect_sorts_same_date_non_numeric_ids_lexically_descending(self) -> None:
-        # _vote_id_sort_key's non-digit branch ((-1, text)) is only ever hit
+        # vote_id_sort_key's non-digit branch ((-1, text)) is only ever hit
         # by legacy records predating the roll-call id field; two of them
         # sharing a date is the only case that actually compares two "-1"
         # tuples against each other instead of against a numeric id.
