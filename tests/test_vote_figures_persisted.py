@@ -161,7 +161,10 @@ class PersistedColumnsEqualDeriveTests(unittest.TestCase):
             ({"inverted": True, "result_scope": "proposition"}, "rejected"),
             ({"inverted": True, "result_scope": "application"}, "accepted"),
             ({"inverted": None}, "accepted"),
-            ({"result_raw": "rejected", "inverted": True, "result_scope": "proposition"}, "accepted"),
+            # A recommendation to reject that failed: the Antrag is open, unless DIP records that it was accepted.
+            ({"result_raw": "rejected", "inverted": True, "result_scope": "proposition"}, None),
+            ({"result_raw": "rejected", "inverted": True, "result_scope": "proposition", "result_source": "dip"}, "accepted"),
+            ({"result_raw": "rejected", "inverted": False, "result_scope": "proposition"}, "rejected"),
             ({"result_raw": None, "result_source": None}, None),
         ]
         for fields, expected in cases:

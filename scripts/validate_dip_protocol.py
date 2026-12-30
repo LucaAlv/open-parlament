@@ -82,8 +82,9 @@ HEADING_PARAGRAPHS_VERSION = 4
 #: ``dip_decisions`` too). A change that can move one of them bumps this, so an online
 #: build judges the votes of the sittings it keeps again (``build_site.stale_causes``,
 #: cause "outcome"); a replay judges every vote anyway. 1: DIP's recorded decision
-#: comes before a count of Ja and Nein (v0.49.37.0).
-VOTE_OUTCOME_VERSION = 1
+#: comes before a count of Ja and Nein (v0.49.37.0). 2: a recommendation to accept is
+#: recorded too (``inverted`` False).
+VOTE_OUTCOME_VERSION = 2
 SUMMARY_PROMPT_VERSION = "fixed-public-v1"
 # Gemini's default models are reasoning models whose internal "thinking" tokens
 # count against maxOutputTokens. The short JSON answer needs ~150 tokens, but the
@@ -5059,6 +5060,22 @@ def dip_decision_evidence(decisions: list[DipDecision]) -> str | None:
     return f"Drucksache {', '.join(sorted(chosen.numbers))}: {chosen.note}" if chosen.numbers else chosen.note
 
 
+def dip_acceptance_evidence(vote: Mapping[str, Any], decisions: list[DipDecision]) -> str | None:
+    """The excerpt of the DIP decisions that show a ballot on a Beschlussempfehlung was on one to accept, else None: the
+    ballot passed and the Vorlage was accepted by it. Had the recommendation been to reject, the Vorlage had fallen.
+    A tie or a Nein majority proves nothing, and neither does a decision without a Beschlusstenor."""
+    if (not decisions or derive.abstimmungsgegenstand(vote) != "beschlussempfehlung"
+            or not all(decision.tally[0] > decision.tally[1] for decision in decisions)
+            or any(_DIP_REJECTING_RECOMMENDATION_RE.search(decision.note) for decision in decisions)):
+        return None
+    words = [match.group(1).lower() if (match := _DIP_TENOR_RE.match(decision.tenor)) else "" for decision in decisions]
+    if {_DIP_TENOR_OUTCOMES.get(word) for word in words} != {"accepted"}:
+        return None
+    chosen = min(decisions, key=lambda decision: (sorted(decision.numbers), decision.note))
+    said = f"{chosen.note} ({chosen.tenor})"
+    return f"Drucksache {', '.join(sorted(chosen.numbers))}: {said}" if chosen.numbers else said
+
+
 def dip_ballot_result(vote: dict[str, Any], decisions: list[DipDecision]) -> str | None:
     """How the ballot ended by the ``decisions`` DIP records on it, None where they do
     not settle it. DIP's Beschlusstenor speaks of the Vorlage, the result of what was
@@ -5148,8 +5165,12 @@ def recommendation_inversion(
     documents: list[dict[str, Any]] | None = None,
     protocol_evidence: tuple[ProtocolDirection, dict[str, Any] | None] | None = None,
     dip_decision: str | None = None,
+    dip_acceptance: str | None = None,
 ) -> tuple[bool | None, str | None, str | None]:
-    """Whether a Ja on this vote rejects an Antrag, with the evidence behind it.
+    """Whether a Ja on this vote rejects an Antrag, with the evidence behind it:
+    True for a Beschlussempfehlung to reject, False for one to accept, None where
+    neither is established or the vote is on the Vorlage itself. False needs the
+    chair's announcement or DIP's decision on the ballot, with nothing against it.
 
     The chair's announcement in the sitting's proceedings leads. Without one,
     vote-specific wording, an unambiguous matched DIP recommendation or a DIP
@@ -5166,12 +5187,19 @@ def recommendation_inversion(
         if text_state == "blocked":
             return None, None, None
         return True, "bundestag-protocol", record["excerpt"]
-    if direction in ("accept", "conflict"):
+    if direction == "conflict":
         return None, None, None
+    if direction == "accept":
+        # A title or a DIP decision that says otherwise leaves the direction open.
+        if record is None or text_state == "reject" or dip_decision is not None:
+            return None, None, None
+        return False, "bundestag-protocol", record["excerpt"]
     if text_state == "reject":
         return True, text_source, text_excerpt
     if dip_decision is not None and text_state != "blocked":
         return True, DIP_DECISION_SOURCE, dip_decision
+    if dip_acceptance is not None:
+        return False, DIP_DECISION_SOURCE, dip_acceptance
     return None, None, None
 
 
@@ -5189,8 +5217,9 @@ def interpret_vote(
     dip_decision: str | None = None,
     dip_decisions: list[DipDecision] | None = None,
     vorgang: str = "",
+    dip_acceptance: str | None = None,
 ) -> None:
-    inverted, source, excerpt = recommendation_inversion(vote, documents, protocol_evidence, dip_decision)
+    inverted, source, excerpt = recommendation_inversion(vote, documents, protocol_evidence, dip_decision, dip_acceptance)
     vote.update(inverted=inverted, inversion_source=source, inversion_excerpt=excerpt)
     decisions = dip_decisions or []
     vote["procedure_type"] = vote_procedure_type(vote, decisions, vorgang)
@@ -5259,7 +5288,7 @@ def interpret_sitting_votes(
     interpreted from it alike.
 
     With ``recommendations`` None (no protocol XML at hand) a protocol-sourced
-    inversion already on a vote is kept rather than cleared. A present XML is
+    direction already on a vote is kept rather than cleared. A present XML is
     the source and decides on its own, also when it announces nothing for a
     vote: the plan's "missing source evidence must not silently clear" means
     a missing XML (docs/plans/fix-vote-interpretation.md, step 4)."""
@@ -5295,9 +5324,9 @@ def interpret_sitting_votes(
             evidence = protocol_recommendation_evidence(representative, recommendations, representatives)
         else:
             # No XML at hand: the announcement it once gave still leads, also over a title.
-            kept = next((c.get("inversion_excerpt") for c in copies
-                         if c.get("inverted") is True and c.get("inversion_source") == "bundestag-protocol"), None)
-            evidence = ("reject", {"excerpt": kept}) if kept is not None else None
+            kept = next(((c["inverted"], c.get("inversion_excerpt")) for c in copies
+                         if c.get("inverted") is not None and c.get("inversion_source") == "bundestag-protocol"), None)
+            evidence = ("reject" if kept[0] else "accept", {"excerpt": kept[1]}) if kept is not None else None
         subjects = {derive.abstimmungsgegenstand(copy) for copy in copies} - {None}
         if len(subjects) > 1:
             evidence = ("conflict", None)
@@ -5307,10 +5336,12 @@ def interpret_sitting_votes(
         holding = [vorgang for vorgang, held in numbers_by_vorgang.items() if numbers and numbers <= held]
         own_decisions, name_the_subject = decisions_on_vote(representative, decisions, representatives)
         dip_decision = dip_decision_evidence(own_decisions) if name_the_subject else None
+        dip_acceptance = dip_acceptance_evidence(representative, own_decisions) if name_the_subject else None
         own_decisions = own_decisions or agreed_on_tie(representative, decisions, representatives)
         interpret_vote(representative, documents=vote_documents, protocol_evidence=evidence,
                        dip_decision=dip_decision, dip_decisions=own_decisions,
-                       vorgang=vorgang_texts.get(holding[0], "") if len(holding) == 1 else "")
+                       vorgang=vorgang_texts.get(holding[0], "") if len(holding) == 1 else "",
+                       dip_acceptance=dip_acceptance)
         _read_contradicted_official_result(representative, dip_decision)
         fields = ("inverted", "inversion_source", "inversion_excerpt", "procedure_type", "result_raw", "result_source", "result_scope")
         for vote in copies:

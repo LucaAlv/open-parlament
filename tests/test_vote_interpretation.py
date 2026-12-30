@@ -279,7 +279,6 @@ class ChairAnnouncementTests(unittest.TestCase):
     def test_conflicting_or_shared_announcements_leave_the_direction_unknown(self) -> None:
         numbers = ["20/10", "20/20"]
         for label, records in (
-            ("accepted instead", [record("accept", ["20/10"], ["20/20"])]),
             ("rejected and accepted", [record("reject", ["20/10"], ["20/20"]), record("accept", ["20/10"], ["20/20"])]),
             ("a conflict", [record("conflict", ["20/10"], ["20/20"])]),
         ):
@@ -459,6 +458,36 @@ class DipDecisionEvidenceTests(unittest.TestCase):
                 (item,) = interpret_with_decisions([self.ballot(**ballot)], [decision(self.REJECTING)], records)
                 self.assertEqual(item["inversion_source"], source)
                 self.assertIs(item["inverted"], True if source else None)
+
+    # Value: protects=a recommendation to accept is stored as established (0), with what shows it, and only where that is proven; fails_when=an accepting chair or DIP decision is stored as unknown, or an unproven one as accepting; why_new=153 of the 155 votes on a Beschlussempfehlung not inverted had the proof and read as unknown; seam=interpret_sitting_votes
+    def test_a_recommendation_to_accept_is_established_by_the_chair_or_by_the_accepted_vorlage(self) -> None:
+        chair = [record("accept", ["20/10"], ["20/20"])]
+        accepted = decision("574:71:1", beschlusstenor="Annahme der Vorlage")
+        for label, ballot, decisions, records, expected in (
+            ("the chair says so", {}, [], chair, (False, "bundestag-protocol")),
+            ("DIP records the Vorlage as accepted", {}, [accepted], [], (False, dip.DIP_DECISION_SOURCE)),
+            ("both", {}, [accepted], chair, (False, "bundestag-protocol")),
+            ("a consent", {}, [decision("574:71:1", beschlusstenor="Zustimmung")], [], (False, dip.DIP_DECISION_SOURCE)),
+            ("no evidence", {}, [], [], (None, None)),
+            ("no Beschlusstenor", {}, [decision("574:71:1", beschlusstenor=None)], [], (None, None)),
+            ("another vote's tally", {}, [decision("575:71:1", beschlusstenor="Annahme der Vorlage")], [], (None, None)),
+            ("two decisions that differ", {}, [accepted, decision("574:71:1", "20/20", beschlusstenor="Ablehnung der Vorlage")], [], (None, None)),
+            ("the chair accepts, DIP names a rejection", {}, [decision(self.REJECTING)], chair, (None, None)),
+            ("a vote on the Vorlage itself", {"description": "Antrag der Fraktion X"}, [accepted], [], (None, None)),
+            ("a listing that names no subject", {"description": "Klimaschutz"}, [accepted], [], (None, None)),
+            ("a ballot that failed", {"total": {"yes": 71, "no": 574, "abstain": 1}}, [decision("71:574:1", beschlusstenor="Annahme der Vorlage")], [], (None, None)),
+        ):
+            with self.subTest(label):
+                (item,) = interpret_with_decisions([self.ballot(**ballot)], decisions, records)
+                self.assertEqual((item["inverted"], item["inversion_source"]), expected)
+                self.assertEqual(item["inversion_excerpt"] is None, expected[0] is None)
+
+    # Value: protects=a direction the chair established survives a replay without the XML, whichever way it goes; fails_when=only a rejection is carried over, so a DIP decision or a title re-opens what the chair accepted; why_new=item 14 of "Vote direction"; seam=interpret_sitting_votes
+    def test_without_the_xml_an_accepting_announcement_is_kept(self) -> None:
+        (item,) = interpret_with_decisions([self.ballot()], [], [record("accept", ["20/10"], ["20/20"])])
+        excerpt = item["inversion_excerpt"]
+        dip.interpret_sitting_votes([{"votes": [item]}], [], None)
+        self.assertEqual((item["inverted"], item["inversion_source"], item["inversion_excerpt"]), (False, "bundestag-protocol", excerpt))
 
     def test_hostile_or_malformed_decisions_add_nothing_and_never_raise(self) -> None:
         for bad in (
@@ -940,8 +969,7 @@ class CopiesAndReplayTests(unittest.TestCase):
             with self.subTest(label):
                 again = copy.deepcopy(stored)
                 interpret([again], records)
-                self.assertIsNone(again["inverted"])
-                self.assertIsNone(again["inversion_source"])
+                self.assertEqual((again["inverted"], again["inversion_source"]), (False, "bundestag-protocol") if records else (None, None))
 
     def test_special_majority_votes_stay_unknown_without_an_official_result(self) -> None:
         amendment = {"id": "9", "title": "Beschlussempfehlung", "document_numbers": ["20/1"], "total": {"yes": 400, "no": 200}}
