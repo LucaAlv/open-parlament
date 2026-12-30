@@ -718,8 +718,8 @@ def vote_linked_vorgang_ids(report: Mapping[str, Any]) -> dict[str, list[str]]:
 
 def report_vote_vorgaenge(report: Mapping[str, Any], cache: Mapping[str, Any]) -> dict[str, VoteContext]:
     """``vote_vorgang_ids`` of every vote of one sitting report, keyed by ``vote_key``.
-    Persist and render both read it, with the same cache, so a vote's
-    ``vote_proceedings`` rows and its panels name the same Vorgänge."""
+    Persist stores the answer (``vote_proceedings``), and the panels read the
+    stored one."""
     wahlperiode = derive.report_wahlperiode(report)
     linked_ids = vote_linked_vorgang_ids(report)
     decided_ids = dip_decisions.decided_vorgang_ids(report)

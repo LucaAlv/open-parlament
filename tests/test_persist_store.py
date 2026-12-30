@@ -66,6 +66,17 @@ class SchemaGuardTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
                 pulse_store.require_current_schema(conn)
 
+    # Value: protects=a schema 24 store is refused with the repersist instruction instead of dying in a page's query; fails_when=require_current_schema does not ask for the columns of schema 25; why_new=the vote panels read them; seam=require_current_schema
+    def test_a_schema_24_store_without_the_vote_panel_columns_is_refused(self):
+        for column in ("vote_heading", "rank", "passage_metadata_missing"):
+            with self.subTest(column), tempfile.TemporaryDirectory() as tmp:
+                conn = pulse_store.connect(Path(tmp) / "store.sqlite")
+                self.addCleanup(conn.close)
+                pulse_store.initialize(conn)
+                conn.execute(f"ALTER TABLE votes DROP COLUMN {column}")
+                with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
+                    pulse_store.require_current_schema(conn)
+
 
 def _context_cache(numbers: dict, vorgaenge: dict) -> dict:
     return {"version": 1, "vorgaenge": vorgaenge, "dokumentnummern": numbers}

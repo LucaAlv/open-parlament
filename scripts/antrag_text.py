@@ -571,8 +571,8 @@ def report_vote_passages(
     contexts: Mapping[str, politikfelder.VoteContext] | None = None,
 ) -> dict[str, VotePassages]:
     """``vote_passages`` of every vote of one sitting report, keyed by
-    ``politikfelder.vote_key``. Persist and render both read it, with the same
-    cache, so the stored passages and the panels agree."""
+    ``politikfelder.vote_key``. Persist stores the answer, and the panels
+    read the stored one."""
     if contexts is None:
         contexts = politikfelder.report_vote_vorgaenge(report, vorgang_cache)
     wahlperiode = derive.report_wahlperiode(report)

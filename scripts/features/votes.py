@@ -825,7 +825,7 @@ class SittingVotes:
     ``sitting_votes``: the committee line looks a vote's Drucksachen up across all
     TOPs, and a vote's anchor goes where the walk first meets it. ``vote_contexts``:
     vote id -> the Vorgänge it is about, whose title and abstract
-    ``vorgang_cache`` holds. ``vote_passages``: vote id -> the Anträge quoted for
+    ``vorgang_cache`` holds if DIP's record was fetched. ``vote_passages``: vote id -> the Anträge quoted for
     it. ``link_reviews``: vote id -> the reviewed drops and flags of its TOP
     links, which the panel names."""
 
@@ -849,8 +849,9 @@ class _StoredReview:
     position: int
 
 
-def _stored_passages(conn: Any, states: Mapping[str, str]) -> dict[str, antrag_text.VotePassages]:
-    """``antrag_text.report_vote_passages`` of every vote, from the stored rows."""
+def _stored_passages(conn: Any, votes: Mapping[str, Any]) -> dict[str, antrag_text.VotePassages]:
+    """``antrag_text.report_vote_passages`` of every vote, from the stored rows.
+    ``votes``: vote id -> its row, with ``passage_state`` and ``passage_metadata_missing``."""
     by_vote: dict[str, dict[str, list[antrag_text.Passage]]] = {}
     for vote_id, rows in _by_vote(conn, (
         "SELECT vp.vote_id, vp.proceeding_id, d.id, d.document_number, d.document_type, COALESCE(d.own_title, d.title), d.origin_json, d.url, "
@@ -862,15 +863,15 @@ def _stored_passages(conn: Any, states: Mapping[str, str]) -> dict[str, antrag_t
                 number=number, drucksache_id=document_id, vorgang_id=vorgang_id, drucksachetyp=kind or "", titel=title or "",
                 urheber=tuple(json.loads(origin)), pdf_url=url, state=state,
                 forderung=antrag_text.Forderung(opening, tuple(demands)) if text else None))
-    return {vote_id: antrag_text.VotePassages(by_vote.get(vote_id, {}), state, state == "not_fetched")
-            for vote_id, state in states.items()}
+    return {vote_id: antrag_text.VotePassages(by_vote.get(vote_id, {}), row["passage_state"], bool(row["passage_metadata_missing"]))
+            for vote_id, row in votes.items()}
 
 
 def stored_sitting_votes(conn: Any) -> dict[str, SittingVotes]:
     """Protocol id -> its ``SittingVotes``, for every sitting with a vote."""
     votes, sittings = _vote_dicts(conn), _voting_sittings(conn)
     tops = _by_vote(conn, _VOTE_ITEMS)
-    states = {row["id"]: row for row in conn.execute("SELECT id, protocol_id, context_state, passage_state FROM votes")}
+    states = {row["id"]: row for row in conn.execute("SELECT id, protocol_id, context_state, passage_state, passage_metadata_missing FROM votes")}
     sitting_votes: dict[str, list[dict[str, Any]]] = {}
     # ``votes`` runs in the order of each sitting's list, so every TOP's votes do.
     for vote_id, vote in votes.items():
@@ -880,16 +881,13 @@ def stored_sitting_votes(conn: Any) -> dict[str, SittingVotes]:
         if vote_id not in tops:
             sitting_votes.setdefault(protocol_id, []).append(vote)
 
+    # Without a record a Vorgang reads as not fetched; its row alone does not say so.
     vorgaenge = {vorgang_id: {"titel": title, "abstract": abstract} for vorgang_id, title, abstract in conn.execute(
-        "SELECT id, title, abstract FROM proceedings WHERE id IN (SELECT proceeding_id FROM vote_proceedings)")}
+        "SELECT id, title, abstract FROM proceedings WHERE id IN (SELECT proceeding_id FROM vote_proceedings WHERE fetched)")}
     contexts = {vote_id: politikfelder.VoteContext([], row["context_state"]) for vote_id, row in states.items()}
     for vote_id, vorgang_id in conn.execute("SELECT vote_id, proceeding_id FROM vote_proceedings ORDER BY vote_id, rank"):
         contexts[vote_id].vorgang_ids.append(vorgang_id)
-        # A partial answer does not say which Vorgang was not fetched, so one without
-        # a text is not said to have none.
-        if contexts[vote_id].state == "not_fetched" and not vorgaenge.get(vorgang_id, {}).get("abstract"):
-            vorgaenge.pop(vorgang_id, None)
-    passages = _stored_passages(conn, {vote_id: row["passage_state"] for vote_id, row in states.items()})
+    passages = _stored_passages(conn, states)
 
     reviews: dict[str, list[_StoredReview]] = {}
     for row in conn.execute("SELECT * FROM vote_link_reviews ORDER BY vote_id, top_id, top_occurrence"):

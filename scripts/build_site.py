@@ -4312,6 +4312,7 @@ _COLUMN_SOURCE_DERIVED = {
     ("votes", "context_state"),
     # The Antrag passage and its state (antrag_text), extracted from the DIP text.
     ("votes", "passage_state"),
+    ("votes", "passage_metadata_missing"),
     ("documents", "forderung"),
     ("documents", "forderung_state"),
     ("documents", "forderung_version"),
@@ -12607,7 +12608,7 @@ def _build() -> int:
                 return 1
             warn_unparsed_reports(cached_entries)
             # The store may have been rebuilt without writing these reports back
-            # (validate_store_gate --persist-only): the panels must match it, so
+            # (validate_store_gate --persist-only): their votes must match it, so
             # they are filed from the file the store was built with, read once.
             try:
                 cached_stammdaten = read_cached_stammdaten(database_path)

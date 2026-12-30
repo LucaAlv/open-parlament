@@ -72,9 +72,9 @@ def require_current_schema(conn):
         # Schema 14: no deciding step, and the basis CHECK lacks einzelplan and
         # drucksache_call; vote_links works both out from the cached reports.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
-    if votes and not {"vote_heading", "rank"} <= votes:
-        # Schema 24: no printed heading, name or list order of a vote; they are
-        # only in the cached reports.
+    if votes and not {"vote_heading", "rank", "passage_metadata_missing"} <= votes:
+        # Schema 24: no printed heading, name or list order of a vote, and no word on
+        # what was not fetched; they are only in the cached reports and DIP answers.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
     item_votes = {row[1] for row in conn.execute("PRAGMA table_info(agenda_item_votes)")}
     if item_votes and "basis" not in item_votes:
@@ -627,6 +627,9 @@ def initialize(conn: sqlite3.Connection) -> None:
           debate_url TEXT,
           context_state TEXT CHECK (context_state IN (%(context_states)s)),
           passage_state TEXT CHECK (passage_state IN (%(passage_states)s)),
+          -- antrag_text.VotePassages.metadata_missing, which passage_state does not
+          -- say: one quoted Antrag makes that extracted.
+          passage_metadata_missing INTEGER CHECK (passage_metadata_missing IN (0, 1)),
           -- Which step of vote_links.top_links decided the vote's TOPs: none (no
           -- TOP), match (the plain Drucksache or title match), or a later step
           -- (call, einzelplan, narrowed), which the release gate checks.
@@ -683,6 +686,9 @@ def initialize(conn: sqlite3.Connection) -> None:
           vote_id TEXT NOT NULL REFERENCES votes(id) ON DELETE CASCADE,
           proceeding_id TEXT NOT NULL REFERENCES proceedings(id) ON DELETE CASCADE,
           rank INTEGER NOT NULL,
+          -- 1 where DIP's record of the Vorgang was in the cache, else 0: only then
+          -- does an empty proceedings.abstract mean that DIP has none.
+          fetched INTEGER NOT NULL CHECK (fetched IN (0, 1)),
           PRIMARY KEY (vote_id, proceeding_id)
         );
 
@@ -2235,9 +2241,9 @@ def settle_listed_names(conn: sqlite3.Connection) -> None:
 
 
 def settle_quoted_documents(conn: sqlite3.Connection, vorgang_cache: dict[str, Any] | None) -> None:
-    """Give each Antrag a vote quotes the title of its own DIP record and, where the
-    sittings' DIP answers name none, its Urheber and PDF address. ``documents.title`` stays the one
-    the Vorgangsposition gives, as for every other Drucksache. Runs once every
+    """Give each Antrag a vote quotes the title of its own DIP record and, where
+    neither the sittings' DIP answers nor the DIP lists name one, its type, Urheber
+    and PDF address. ``documents.title`` stays the one the Vorgangsposition gives, as for every other Drucksache. Runs once every
     report is persisted and ``fill_missing_metadata`` is done, for only then is
     ``title`` settled."""
     for key, number, title, origin, url in conn.execute(
@@ -2245,8 +2251,8 @@ def settle_quoted_documents(conn: sqlite3.Connection, vorgang_cache: dict[str, A
     ).fetchall():
         record = antrag_text.cached_drucksache(vorgang_cache or {}, number) or {}
         own = clean(record.get("titel"))
-        conn.execute("UPDATE documents SET own_title = ?, origin_json = ?, url = ? WHERE id = ?",
-                     (own if own != title else None, dumps(record.get("urheber") or []) if origin == "[]" else origin,
+        conn.execute("UPDATE documents SET own_title = ?, document_type = COALESCE(document_type, ?), origin_json = ?, url = ? WHERE id = ?",
+                     (own if own != title else None, clean(record.get("drucksachetyp")), dumps(record.get("urheber") or []) if origin == "[]" else origin,
                       url or clean(record.get("pdf_url")) or "", key))
 
 
@@ -2311,7 +2317,7 @@ def persist_vote_context(
 ) -> None:
     """Write the Vorgänge each vote of ``report`` is about (``vote_proceedings``) and
     the state of that answer (``votes.context_state``), from the same
-    ``report_vote_vorgaenge`` the vote panel reads. A Vorgang only a vote names gets
+    ``report_vote_vorgaenge`` the Antrag passages read. A Vorgang only a vote names gets
     a proceedings row with the cached titel (D12); on a row a TOP already wrote, the
     titel fills only an empty title, so a position's title stays. The Vorgangstyp is
     left to ``fill_missing_metadata``, once every position has had its say (D10)."""
@@ -2336,8 +2342,8 @@ def persist_vote_context(
                 (proceeding_id, clean(record.get("titel")), _abstract(record), now, now),
             )
             conn.execute(
-                "INSERT INTO vote_proceedings(vote_id, proceeding_id, rank) VALUES (?, ?, ?)",
-                (vote_id, proceeding_id, rank),
+                "INSERT INTO vote_proceedings(vote_id, proceeding_id, rank, fetched) VALUES (?, ?, ?, ?)",
+                (vote_id, proceeding_id, rank, int(proceeding_id in records)),
             )
         conn.execute("UPDATE votes SET context_state = ? WHERE id = ?", (context.state, vote_id))
 
@@ -2398,7 +2404,7 @@ def persist_vote_passages(
     """Write the Anträge each vote's "Worum es geht" quotes (``vote_passages``),
     their passage on the document row (``documents.forderung``) and the state of
     the answer (``votes.passage_state``), from the same ``report_vote_passages``
-    the vote panel reads. A document's passage depends on the cache alone, so
+    ``fetch_targets`` reads. A document's passage depends on the cache alone, so
     every vote that quotes it writes the same value."""
     cache = vorgang_cache or politikfelder.empty_cache()
     passages = antrag_text.report_vote_passages(report, cache)
@@ -2422,7 +2428,8 @@ def persist_vote_passages(
                     "INSERT OR IGNORE INTO vote_passages(vote_id, document_id, proceeding_id, rank) VALUES (?, ?, ?, ?)",
                     (vote_id, document_id, passage.vorgang_id, rank),
                 )
-        conn.execute("UPDATE votes SET passage_state = ? WHERE id = ?", (answer.state, vote_id))
+        conn.execute("UPDATE votes SET passage_state = ?, passage_metadata_missing = ? WHERE id = ?",
+                     (answer.state, int(answer.metadata_missing), vote_id))
 
 
 def acquisition_rows(report: Mapping[str, Any]) -> list[tuple[Any, ...]]:

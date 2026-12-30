@@ -1890,6 +1890,23 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 **Priority:** P3
 **Depends on:** none
 
+### A4 slice 4 review: deferred findings (2026-12-30)
+
+**What:** Findings from the three reviews of `claude/votes-from-store`. None changes a page of the 813 sittings today: all 742 vote panels are byte-identical to the ones read from the reports.
+- (a) **Two DIP records of one Drucksache.** `derive.vote_subject` names a vote by the title of its Drucksache only where all records of it in the sitting agree on type and title. `documents` keeps one title, so a panel read from the store can no longer see a disagreement and would name one of the two. Records of one Drucksache differ 1,360 times, counted per sitting, but no vote cites one that is a Gesetzentwurf, Antrag, Änderungsantrag or Entschließungsantrag. Fix: store the title and type per `agenda_item_documents` row, or a flag that they differ.
+- (b) **The title over "Worum es geht"** is now `proceedings.title`, which a Vorgangsposition of any sitting can write, and was the title in the DIP record of the Vorgang. They agree for all 9,992 stored Vorgänge that the cache holds. Fix if they ever differ: keep the record's own title, as `documents.own_title` does.
+- (c) **Two sittings on one day.** A vote list is matched by date, `votes` has one `protocol_id`, and the sitting persisted last takes it, so the vote could leave the Dossier of the sitting it belongs to. The one such day, 22 March 2017 (18/223 and 18/224), has no roll call.
+- (d) **An interrupted repersist.** The store is swapped in before the reports are written back. If a new parse moved the index of a Tagesordnungspunkt and the run stops in between, the next plain `--offline` joins stored votes to the old report by index, and a vote can stand under another TOP. Compare `top_id` and index of each TOP with the store, as `acquisition_gap` compares the states, and refuse.
+- (e) **Memory.** `features.votes.stored_votes` loads all 506,477 member rows for the archive, which reads only the stored Abweichler count: 376 to 632 MiB peak in an isolated read. Skip the members there.
+- (f) **`render_dossier.py` on one more cut report.** `validate_dip_protocol.py --limit-tops` below 8 of sitting 19/154 cuts off vote 666, and `persist_report` then refuses the reviewed entry that drops one of its links. `persist_report` has no `skip_unfit`. A report parsed before the current link inputs can meet the same refusal.
+- (g) **One key.** `render/pages/puls.py` looks a sitting up by `str(protocol.id)`, persist by `stable_ids.key_text`. They differ only for an id with spaces around it, which DIP does not send.
+- (h) **`refile_entries_from` in a plain `--offline` render** and its refusal over the MdB-Stammdaten file: the vote panels no longer need it. Check what else reads the re-filed reports, then drop both.
+- (i) **Tests.** These changes break no test in the modules run: ignoring `top_occurrence` of a stored link review, keying a re-filed member by the group the vote counts for instead of the printed one, not loading `profile_url`, dropping the PDF address in `settle_quoted_documents`, dropping `vote_heading` from `linked_votes`.
+
+**Effort:** S each, (a) and (d) M
+**Priority:** P3
+**Depends on:** none
+
 ### A4 slice 0 review: deferred findings
 
 **What:** Non-blocking findings from the `/gstack-review` of A4 slice 0 (e184ccc, 2026-11-01; specialists, Claude adversarial, red team). None moves a figure or breaks a page.

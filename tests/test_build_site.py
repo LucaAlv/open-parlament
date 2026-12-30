@@ -954,6 +954,13 @@ class CurrentPulseOrderTests(unittest.TestCase):
             build_site.render_site(**kwargs, today=date(2026, 9, 15))
             return (output_dir / "puls.html").read_text(encoding="utf-8")
 
+    # Value: protects=the votes card of a built puls.html counts the week's votes; fails_when=render_site hands the page no stored counts, so every week says it has none; why_new=the card counted the reports; seam=render_site
+    def test_render_site_counts_the_votes_of_the_week(self) -> None:
+        item = self._agenda_item(1, 1, ("SPD",))
+        item["votes"] = [{"id": "7", "date": "2026-06-12", "title": "Abstimmung", "document_numbers": []}]
+        markup = self._render_pulse([(self._protocol("21/84", "5799", "2026-06-12"), [item])])
+        self.assertIn("1 namentliche Abstimmung in ", markup)
+
     def test_render_site_puts_newest_sitting_first(self) -> None:
         # Cached dossiers reach render_site in glob order, where the slug "20-100"
         # sorts before "21-84" even though its sitting is three years older.

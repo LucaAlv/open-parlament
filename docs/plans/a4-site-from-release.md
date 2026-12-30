@@ -334,11 +334,11 @@ Needs PR 1 and a demo fixture under the current speech rule (Slice 0 result). Th
 
 The vote panels of a Dossier and the votes card of Puls read `features.votes.stored_sitting_votes` and `sitting_vote_counts`. Compared on the baseline store with the new columns filled in: all 556 vote sections of the 314 sittings with a vote are byte-identical to the ones `main` renders from the reports.
 
-- **Four columns** hold what only the reports had. `votes.vote_heading`; `votes.rank`, the place in the sitting's list on bundestag.de, because 18 of the 105 lists with several votes are not in the order of the ids; `vote_members.listed_name`, only where the person's record shows another name (1,646 of 506,477 rows); `documents.own_title`, the title in the DIP record of a quoted Antrag, only where the Vorgangsposition words it differently (25 of the 105 quoted). `documents.title` would read "Aus dem Entschließungsantrag „Entschließungsantrag zum …“".
+- **Six columns** hold what only the reports and the DIP caches had. `votes.vote_heading`; `votes.rank`, the place in the sitting's list on bundestag.de, because 18 of the 105 lists with several votes are not in the order of the ids; `vote_members.listed_name`, only where the person's record shows another name (1,646 of 506,477 rows); `documents.own_title`, the title in the DIP record of a quoted Antrag, only where the Vorgangsposition words it differently (25 of the 105 quoted). `documents.title` would read "Aus dem Entschließungsantrag „Entschließungsantrag zum …“".
 - **The faction as printed needed no column:** it differs from the stored one only for re-filed members, and `listed_party_id` holds theirs.
 - **Drucksache 19/16151 gets its Urheber and its PDF address** from its own DIP record; the sittings' DIP answers name neither.
-- **A Vorgang with no text under a partly fetched context** reads "Vorgang nicht abgerufen": the store does not say which of the Vorgänge the cache lacked. No vote of the baseline is affected.
-- **`render_dossier.py`** persists its report into a temporary store first, so a single file still shows its votes.
+- **What was not fetched is stored, not guessed** (added in review, 2026-12-30): `vote_proceedings.fetched` says whether the cache held the Vorgang, `votes.passage_metadata_missing` whether a Drucksache of the vote had no metadata. The states `context_state` and `passage_state` name only the vote as a whole, so a panel read from them could say "Vorgang nicht abgerufen" about a Vorgang DIP had delivered. No vote of the baseline is affected.
+- **`render_dossier.py`** persists its report into a temporary store first, so a single file still shows its votes, also one cut by `--limit-tops`.
 
 ## Slice 3 result (2026-12-28)
 

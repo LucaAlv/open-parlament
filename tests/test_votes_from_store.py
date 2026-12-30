@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -158,11 +159,77 @@ class VotePanelFromStoreTests(unittest.TestCase):
         self.assertIn("Erhöhung des Wohngelds</p><p>Änderung § 12 &lt;neu&gt;", text)
         self.assertIn("„zu der dritten Beratung“ (Fraktion Die Linke, ", text)
 
+    @staticmethod
+    def quoted_cache(**numbers) -> dict:
+        """A Vorgang 901 without an abstract whose Antrag 21/3 is quoted; ``numbers``: more Drucksachen metadata."""
+        cache = politikfelder.empty_cache()
+        cache["vorgaenge"] = {key: {"id": key, "titel": title, "abstract": "", "sachgebiet": []} for key, title in (("901", "Klima"), ("902", "Wald"))}
+        cache["dokumentnummern"] = {"21/3": ["901"], "21/4": ["902"]}
+        cache["drucksachen"] = {"version": 1, "nummern": {
+            number: [{"id": f"D{number}", "dokumentnummer": number, "herausgeber": "BT", "drucksachetyp": "Antrag", "titel": f"Antrag {number}",
+                      "datum": "2026-06-09", "urheber": ["Fraktion Die Linke"], "vorgang_ids": [vorgang], "pdf_url": pdf(number)}]
+            for number, vorgang in (("21/3", "901"), ("21/4", "902"))}, "texte": {"D21/3": {"text": (
+                "Der Bundestag wolle beschließen:\nDer Deutsche Bundestag fordert die Bundesregierung auf,\n1. zu handeln;\n2. zu berichten.\nBerlin, den 9. Juni 2026")}}}
+        return cache
+
+    def blocks(self, text: str, vote: str) -> dict[str, str]:
+        """Label of each Vorgang block of the panel of ``vote`` -> its markup."""
+        panel = text[text.index(f'id="vote-{vote}"'):].split('id="vote-', 2)[1]
+        return {re.sub("<[^>]+>", "", part.split("</p>", 1)[0]): part for part in panel.split('<p class="vote-context-label">')[1:]}
+
+    # Value: protects=a fetched Vorgang keeps its title and quote when another number of a vote was not fetched, in that vote's panel and in every other; fails_when=what was fetched is guessed from the state of one vote; why_new=one dict of Vorgänge serves every Dossier; seam=stored_sitting_votes over a rebuilt store
+    def test_a_missing_number_hides_no_fetched_vorgang(self) -> None:
+        numbers = ("21/3", "21/9")
+        report = sitting(top(1, roll_call("7", *numbers), numbers=numbers), top(2, roll_call("8", "21/3"), numbers=("21/3",)))
+        text = self.page(report, vorgang_cache=self.quoted_cache())
+        for vote in ("7", "8"):
+            block = self.blocks(text, vote)["Klima · DIP"]
+            self.assertIn("zu handeln", block)
+        self.assertNotIn("Vorgang nicht abgerufen", self.blocks(text, "8")["Klima · DIP"])
+
+    # Value: protects=a Vorgang DIP did not deliver is not said to have no description; fails_when=the stored row of a Vorgang without a cached record reads as fetched; why_new=the store kept a row for both; seam=stored_sitting_votes over a rebuilt store
+    def test_an_unfetched_vorgang_says_so(self) -> None:
+        cache = self.quoted_cache()
+        del cache["vorgaenge"]["901"]
+        block = self.blocks(self.page(sitting(top(1, roll_call("7", "21/3"), numbers=("21/3",))), vorgang_cache=cache), "7")["DIP-Vorgang 901"]
+        self.assertIn("Vorgang nicht abgerufen", block)
+        self.assertNotIn("Keine Beschreibung in DIP", block)
+
+    # Value: protects="Antragstext nicht abgerufen" stands under the Vorgänge whose Antrag may be missing and no other; fails_when=the note is guessed from passage_state, which one quoted Antrag turns to extracted and one missing text to not_fetched; why_new=the panel reads the stored state; seam=stored_sitting_votes over a rebuilt store
+    def test_the_note_on_a_missing_antrag_stands_where_it_is_due(self) -> None:
+        numbers = ("21/3", "21/4")
+        report = sitting(top(1, roll_call("7", *numbers), numbers=numbers))
+        note = "Antragstext nicht abgerufen"
+        unnamed = self.quoted_cache()
+        del unnamed["drucksachen"]["nummern"]["21/4"]  # its metadata could name an Antrag for either Vorgang
+        shown = self.blocks(self.page(report, vorgang_cache=unnamed), "7")
+        self.assertEqual({label: note in block for label, block in shown.items()}, {"Klima · DIP": True, "Wald · DIP": True})
+        shown = self.blocks(self.page(report, vorgang_cache=self.quoted_cache()), "7")  # only the text of 21/4 is missing
+        self.assertEqual({label: note in block for label, block in shown.items()}, {"Klima · DIP": False, "Wald · DIP": True})
+
+    # Value: protects=a quoted Antrag names its type where only its own DIP record gives one; fails_when=the caption reads "Aus dem  „…“" because neither a sitting's DIP answer nor the bulk lists name the Drucksache; why_new=the caption took the type from the cache; seam=stored_sitting_votes over a rebuilt store
+    def test_a_quoted_antrag_only_the_vote_names_keeps_its_type(self) -> None:
+        text = self.page(sitting(top(1, roll_call("7", "21/3"))), vorgang_cache=self.quoted_cache())
+        self.assertIn("Aus dem Antrag „Antrag 21/3“ (Fraktion Die Linke, ", text)
+
+
 
 class SingleFileTests(unittest.TestCase):
     # Value: protects=one validation JSON rendered outside a build still shows its votes; fails_when=render_dossier hands the page no stored votes; why_new=the page took the votes from the report; seam=render_dossier.render
     def test_a_single_report_shows_its_votes(self) -> None:
         self.assertIn('id="vote-7"', render_dossier.render(store_fixture.persistable([{"report": sitting(top(1, roll_call("7", "21/1"), numbers=("21/1",)))}])[0]["report"]))
+
+
+    # Value: protects=a report of validate_dip_protocol.py --limit-tops still renders; fails_when=the votes of the Tagesordnungspunkte cut off stop the renderer, or stand on the page as votes of no TOP; why_new=the renderer persists the report, and persist refuses an unplaced vote; seam=render_dossier.render
+    def test_a_report_cut_to_its_first_items_renders(self) -> None:
+        votes = [roll_call("7", "21/1"), roll_call("8", "21/2")]
+        report = sitting(top(1, votes[0], numbers=("21/1",)), top(2, votes[1], numbers=("21/2",)))
+        report = store_fixture.persistable([{"report": report}])[0]["report"]
+        report["api_records"]["matched_roll_call_votes"] = votes
+        report["agenda_items"] = report["agenda_items"][:1]
+        text = render_dossier.render(report)
+        self.assertIn('id="vote-7"', text)
+        self.assertNotIn('id="vote-8"', text)
 
 
 class WeekVotesTests(unittest.TestCase):

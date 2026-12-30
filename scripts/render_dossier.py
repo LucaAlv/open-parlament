@@ -14,13 +14,16 @@ if __name__ == "__main__":
 
 import argparse
 import contextlib
+import copy
 import json
 import tempfile
 from pathlib import Path
 from typing import Any
 
 import build_site
+import derive
 import persist_store
+import vote_links
 from render.pages import dossier
 
 
@@ -31,8 +34,22 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def placed(report: dict[str, Any]) -> dict[str, Any]:
+    """A copy of ``report`` whose votes stand where the vote-link rule puts them now,
+    as persist requires. A fetched vote the report holds under no TOP and not among
+    its ``sitting_votes`` is left out: ``--limit-tops`` cut its TOP off."""
+    report = copy.deepcopy(report)
+    held = {derive.vote_identity(vote) for _, vote in derive.iter_report_votes(report)}
+    records = report.get("api_records") or {}
+    for key in {"sitting_votes", "matched_roll_call_votes"} & records.keys():
+        records[key] = [vote for vote in records[key] or [] if derive.vote_identity(vote) in held]
+    return vote_links.attribute_votes(report, skip_unfit=True)
+
+
 def render(report: dict[str, Any]) -> str:
     """The Dossier of ``report``. ValueError where its votes cannot be read."""
+    derive.require_vote_shape(report)
+    report = placed(report)
     with tempfile.TemporaryDirectory() as tmp, contextlib.closing(persist_store.connect(Path(tmp) / "store.sqlite")) as conn:
         persist_store.persist_report(conn, report)
         persist_store.settle_listed_names(conn)
