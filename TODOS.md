@@ -753,7 +753,7 @@ From the N8 review of the 82 restored sittings ([n8-review.md](docs/plans/t4-acq
 8. **`on_shared_id` knows only `xml:` keys.** An old record keyed `aw:` (a trusted lookup under the shared id) or `profile:` that holds a shared id keeps a dip-only rebind, so a replay differs from a fresh build. None exists in the A3 store. Decide on the record's evidence instead of its key prefix.
 9. ~~Done 2026-11-17~~ (see Completed, "Shared Redner-IDs: loader checks, role words, one record load").
 10. ~~Done 2026-11-17~~ (see Completed, "Shared Redner-IDs: loader checks, role words, one record load").
-11. **The Dossier (`dossier.page`) corrects only `xml_speakers`;** the `xml_speakers_first` fallback of a legacy truncated item still links the raw shared-id speaker. No cached item hits it today.
+11. ~~**The Dossier (`dossier.page`) corrects only `xml_speakers`;** the `xml_speakers_first` fallback of a legacy truncated item still links the raw shared-id speaker.~~ **Settled 2026-12-30:** no page reads that fallback any more (`scripts/reden.py`).
 12. ~~Done in part, v0.46.10.0~~: office words are dropped from the name check (see Completed, "Shared Redner-IDs: loader checks, role words, one record load"). The rest of the printed office phrase still counts: "Redner-ID name check: what the v0.46.10.0 ship review left open", item 1.
 13. **Profile coverage metadata counts raw profiles** (`build_site.py`, the ready/partial counts), including the trusted ones `corrected_speaker` drops for shared ids: off by a few speakers.
 14. ~~Done 2026-11-17~~ (see Completed, "Shared Redner-IDs: loader checks, role words, one record load").
@@ -3781,21 +3781,18 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 
 ### One module that counts Reden and Beiträge
 
-**What:** Give the counting of Reden one module. It should own which XML records count as a Rede and which are Beiträge (ADR 0001, ADR 0002), with attribution to Zusammenschluss, Sprechrolle and Person. It returns counted rows or aggregates per period and grouping. Today `derive.py` owns attribution but nobody owns counting. Five places count on their own:
-- `render_html.item_stats` and `week_stats` use the parser's `xml_speech_count` (falling back to `len(speakers)`).
-- `build_site` counts in three spots: the bills tally in `collect_bill_pages`, `speech_count` in `collect_abgeordnete`, and Daten recipes r1, r2 and r5.
-- `facts.py` has six speech queries.
-- `compare_store_values.py`.
+**What is left:** `scripts/reden.py` counts for the store writer, Puls, the Dossier, the week radar feed, the Abgeordnete pages, the facts and `compare_store_values.py` (branch `claude/reden-module-dde794`, 2026-12-30). Three readers still have their own copy:
+- **The recipes r1, r2, r5 and r7 and `speech_overview`** in the export: read `reden.REDEN_SQL` and `reden.GROUP_SQL` in place of `_SPEECH_GROUP_SQL`. It waits for the move of the export out of `build_site.py`.
+- **The bills tally in `collect_bill_pages`:** read `reden.in_report`, or `reden.stored` with A4 slice 7. Then `render_html.speaker_party`, the old name of `reden.group`, goes too.
+- **`vote_links._called_numbers` and `paper_links._follows`** ask `xml_speech_count` whether an item holds a Rede at all. They run in the parse layer, below the module, and the parser writes the count from the same list, so no figure depends on it.
 
-The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied in render, build and `persist_report`. Done when every page, Kennzahl and recipe reads Reden through this module, and no other module decides what a Rede is.
+When the first two are done, add a rule to `tests/test_code_rules.py`: only the store writer and the checks may name `speeches` or `contributions` in SQL.
 
-**Why:** Puls counts from the report JSON (`xml_speech_count`) and Fakten count the rows `persist_report` inserted from `xml_speakers`, so a published Puls figure and a Fakt can disagree. The next change to what counts as a Rede (Zwischenfrage credit, Zu Protokoll gegebene Reden, roadmap A1) has to be made in five places.
+**Why:** Until the module, a Puls figure came from a cached count and a Kennzahl from the stored rows. Measured on the store of 2026-12-30, both agree for all 61,787 Reden in 813 sittings, so the copies are a risk for the next change to what counts as a Rede, not a wrong figure today.
 
-**Context:** Found by the architecture review of 2026-10-03 (origin/main 2801f1c). This is the read path that "Split the dataset from the site: the site builds from a release alone" needs: once renderers read the store, they should read Reden through this module rather than writing new SQL. Recipe r2 hard-codes the Sprechrolle labels and the Zusammenschluss COALESCE instead of using `derive.SPRECHROLLE_LABELS` and `ZUSAMMENSCHLUSS_SQL`, and `compare_store_values._redeanteil_group_sql` is a third copy. Tests can then seed store rows and assert counts through one interface, instead of building a report, a store and a page.
-
-**Effort:** L
+**Effort:** S
 **Priority:** P2
-**Depends on:** None
+**Depends on:** the move of the export functions (recipes); A4 slice 7 (bills)
 
 ### One Persons module over the person registry
 
