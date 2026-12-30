@@ -6696,11 +6696,8 @@ def api_fields(top: dict[str, Any], positions: list[dict[str, Any]], activities:
         noted = noted_budget_debates(position)
         if noted and page_span(top.get("page_range")) is None and not noted & named_budget_debates(top):
             return False  # 18/51: Einzelplan 05, split off from the budget bill nobody spoke to
-        # Linked numbers only (every link in the XML has a URL): a replay assigns
-        # positions again only where a section was split, a heading restored or a page range moved, so a number the TOP prints
-        # as plain text would give an online build positions that a replayed report
-        # lacks. The rule may count them once every assignment is replayed (TODOS.md,
-        # "Vote links: the Vorgang-level side of patterns B and C").
+        # Linked numbers only (every link in the XML has a URL). Whether the numbers a TOP prints as plain
+        # text may count too is open (TODOS.md, "Vote links: the Vorgang-level side of patterns B and C").
         xml_numbers = {
             str(doc.get("dokumentnummer"))
             for doc in derive.printed_drucksachen(top.get("drucksachen"))
@@ -6748,37 +6745,26 @@ def dip_match_counts(items: list[dict[str, Any]]) -> dict[str, int]:
 
 
 def rematch_dip_records(report: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[str, Any]]],
-                        vorgang_drucksachen: Mapping[str, dict[str, Any]],
-                        only: Collection[int] | None = None) -> None:
-    """Give the items of a cached report (``pairs``: item, parsed TOP), or those whose TOP has its ``index`` in ``only``,
-    their DIP records again, from the records the report stores: a split leaves the items it made without any
-    and the others with those of the debates they lost, an item without its heading matched none by title,
-    and one whose pages moved holds those of its old pages.
-    The Drucksachen of a Vorgang come from ``vorgang_drucksachen`` (the DIP cache) or from what the report already held of it; nothing is requested. The Vorgänge
-    asked for that the cache does not hold are noted in ``protocol.uncached_vorgaenge``, so that a
-    replay matches again once it holds one of them."""
+                        vorgang_drucksachen: Mapping[str, dict[str, Any]]) -> None:
+    """Give the items of a cached report (``pairs``: item, parsed TOP) their DIP records again, from the records the
+    report stores, by the rule an online build applies (``api_fields``). Every replay does this in every sitting, so a
+    changed rule, a corrected page or a restored heading reaches a report fetched before it. The Drucksachen of a Vorgang
+    come from ``vorgang_drucksachen`` (the DIP cache) or from what the report already held of it; nothing is requested.
+    A report that stores no Vorgangspositionen keeps what its items hold."""
     records = report.get("api_records") or {}
+    if records.get("vorgangspositionen") is None:
+        return
     held: dict[str, list[dict[str, Any]]] = {}
     for item, _top in pairs:
         for doc in (item.get("api") or {}).get("linked_drucksachen") or []:
             held.setdefault(str(doc.get("vorgang_id")), []).append(doc)
-    uncached: set[str] = set()
 
     def drucksachen_of(vorgang_id: str) -> list[dict[str, Any]]:
         cached = vorgang_drucksachen.get(vorgang_id)
-        if cached:
-            return cached["drucksachen"]
-        uncached.add(vorgang_id)
-        return held.get(vorgang_id, [])
+        return cached["drucksachen"] if cached else held.get(vorgang_id, [])
 
     for item, top in pairs:
-        if only is None or top["index"] in only:
-            item["api"] = api_fields(top, records.get("vorgangspositionen") or [], records.get("aktivitaeten") or [], drucksachen_of)
-    earlier = report["protocol"].pop("uncached_vorgaenge", None) or []
-    if only is not None:  # what the items left alone still lack
-        uncached |= {vorgang_id for vorgang_id in earlier if vorgang_id not in vorgang_drucksachen}
-    if uncached:
-        report["protocol"]["uncached_vorgaenge"] = sorted(uncached)
+        item["api"] = api_fields(top, records["vorgangspositionen"], records.get("aktivitaeten") or [], drucksachen_of)
     restate_dip_matches(report, [item for item, _top in pairs])
 
 
@@ -6810,45 +6796,6 @@ def lacks_spoken_readings(report: dict[str, Any]) -> bool:
         {str(position.get("id")) for position in spoken_readings(item, positions, named)}
         - {str(position.get("id")) for position in derive.matched_positions(item)}
         for item in report.get("agenda_items") or [])
-
-
-def match_debates(report: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[str, Any]]],
-                  vorgang_drucksachen: Mapping[str, dict[str, Any]]) -> None:
-    """Give the items of a cached report (``pairs``: item, parsed TOP) the positions ``budget_debate_positions`` and
-    ``spoken_readings`` find for them among those the report stores, beside the ones they hold, and the Drucksachen
-    another item of the sitting or ``vorgang_drucksachen`` holds of their Vorgänge. Every replay does this in every
-    sitting, so the rules reach a report from before them. It only adds, and only to these items: matching a sitting
-    anew (``rematch_dip_records``) would also move links that have nothing to do with these debates."""
-    records = report.get("api_records") or {}
-    positions, named = records.get("vorgangspositionen") or [], named_steps(records.get("aktivitaeten") or [])
-    sitting: dict[str, list[dict[str, Any]]] = {}
-    for item, _top in pairs:
-        for doc in (item.get("api") or {}).get("linked_drucksachen") or []:
-            sitting.setdefault(str(doc.get("vorgang_id")), []).append(doc)
-    changed = False
-    for item, top in pairs:
-        budget = {str(position.get("id")): position for position in budget_debate_positions(top, positions)}
-        found = {**budget, **{str(position.get("id")): position for position in spoken_readings(top, positions, named)}}
-        if not found:
-            continue
-        api = item["api"]
-        held = {str(position.get("id")): position for position in derive.matched_positions(item)}
-        matching = {str(position.get("id")): position for position in positions if str(position.get("id")) in {*held, *found}}
-        drucksachen: dict[str, list[dict[str, Any]]] = {}
-        for doc in api["linked_drucksachen"]:
-            drucksachen.setdefault(str(doc.get("vorgang_id")), []).append(doc)
-        for vorgang_id in position_vorgang_ids(list(found.values())) - set(drucksachen):
-            drucksachen[vorgang_id] = sitting.get(vorgang_id) or (vorgang_drucksachen.get(vorgang_id) or {}).get("drucksachen") or []
-        compact = {number: held.get(number) or compact_position(position) for number, position in matching.items()}
-        matched = {**api,
-                   "positions": [as_budget_debate(position) if number in budget else position for number, position in compact.items()],
-                   "linked_drucksachen": unique_by([doc for vorgang_id in sorted(drucksachen) for doc in drucksachen[vorgang_id]],
-                                                   ("vorgang_id", "dokumentnummer", "url")),
-                   "raw": {**(api.get("raw") or {}), "positions": list(matching.values())}}
-        if matched != api:
-            item["api"], changed = matched, True
-    if changed:
-        restate_dip_matches(report, [item for item, _top in pairs])
 
 
 #: How the warnings of ``restate_unmatched_votes`` read, so a replay finds the old ones.
@@ -6894,12 +6841,9 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
                        vorgang_drucksachen: Mapping[str, dict[str, Any]] | None = None) -> None:
     """Replace what a cached report holds of the XML-derived fields (heading,
     Reden, Beiträge; see ``xml_top_fields``) with what the current parser reads
-    from the sitting's XML, leaving every DIP-derived field
-    alone, but for an item that gets back a heading printed outside its section (``restore_cut_headings``)
-    or whose page range a replay moved (19/118; ``pages_moved`` in its ``api`` marks it from then on), and for a sitting whose sections
-    the reviewed list splits, renames or joins: when that heading, that range or the entries change, or the DIP cache now
-    holds a Vorgang it lacked at the last match, these items get their DIP records again (``rematch_dip_records``, with ``vorgang_drucksachen``, the Vorgänge the
-    DIP cache holds). Agenda items pair by validated source TOP identity, including repeated
+    from the sitting's XML, and match the sitting's DIP records with its items
+    again (``rematch_dip_records``, with ``vorgang_drucksachen``, the Vorgänge the
+    DIP cache holds); every other DIP-derived field stays. Agenda items pair by validated source TOP identity, including repeated
     TOP context; the existing report index remains its stable enrichment key.
 
     An AI summary cites Reden of the old parse. One whose source no longer matches
@@ -6910,24 +6854,13 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
     by_index = replay_top_map(report, parsed_xml)
     protocol = report.setdefault("protocol", {})
     protocol["xml_sha256"] = parsed_xml.get("xml_sha256")
-    unmatched = (protocol.get("reviewed_digest") != parsed_xml.get("reviewed_digest")
-                 or any(vorgang_id in (vorgang_drucksachen or {}) for vorgang_id in protocol.get("uncached_vorgaenge") or []))
+    protocol.pop("uncached_vorgaenge", None)  # noted by replays before 2026-12-30, which matched only some items again
     protocol["reviewed_digest"] = parsed_xml.get("reviewed_digest")
     protocol["xml_header"] = parsed_xml["xml_protocol"]
     dropped = 0
-    changed: set[int] = set()
-    pages_moved: list[dict[str, Any]] = []
     for item in report.get("agenda_items") or []:
         top = by_index.get(item.get("index"))
         if top is not None:
-            moved = "page_range" in item and item["page_range"] != top["page_range"]
-            restored = top.get("heading_restored")
-            moved_before = (item.get("api") or {}).get("pages_moved")
-            if moved or moved_before:
-                pages_moved.append(item)
-            if (moved or unmatched and (moved_before or restored)
-                    or restored and item.get("heading") != top["heading"]):
-                changed.add(top["index"])
             for mark in TOP_MARKS:
                 item.pop(mark, None)
             item.update(xml_top_fields(top))
@@ -6954,15 +6887,7 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
             item["index"] = top["index"]
         report.setdefault("validation_summary", {})["xml_top_count"] = len(parsed_xml["agenda_items"])
         pairs = list(zip(report["agenda_items"], parsed_xml["agenda_items"]))
-    if unmatched and any(top.get("section_rede_id") or top.get("source_top_id") for _item, top in pairs):
-        rematch_dip_records(report, pairs, vorgang_drucksachen or {})
-    elif changed:
-        rematch_dip_records(report, pairs, vorgang_drucksachen or {}, changed)
-    elif unmatched:
-        protocol.pop("uncached_vorgaenge", None)
-    for item in pages_moved:  # a later replay finds the range as it is, and perhaps the Vorgang this one lacked
-        item["api"]["pages_moved"] = True
-    match_debates(report, pairs, vorgang_drucksachen or {})
+    rematch_dip_records(report, pairs, vorgang_drucksachen or {})
     generation = report.get("summary_generation")
     if dropped and isinstance(generation, dict) and "available_top_count" in generation:
         generation["available_top_count"] = sum(1 for item in report.get("agenda_items") or [] if item.get("llm_summary"))

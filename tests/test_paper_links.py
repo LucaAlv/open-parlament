@@ -123,10 +123,10 @@ class PlaceTests(unittest.TestCase):
             top["api"].update(activities_count=1)
         states = []
         for _replay in range(2):
-            dip.match_debates(entry, [(top, top) for top in entry["agenda_items"]], {})
+            dip.rematch_dip_records(entry, [(top, top) for top in entry["agenda_items"]], {})
             self.assertEqual(placed(entry, {"v1": {"20/1"}, "v2": {"20/2"}}), {1: ["p1", "p1-3"], 2: ["p2"]})
             states.append((entry["warnings"], dict(entry["validation_summary"])))
-        self.assertEqual(states[0][0], [dip.NO_POSITION_WARNING])
+        self.assertEqual(states[0][0], [dip.NO_POSITION_WARNING, dip.NO_ACTIVITY_WARNING])
         self.assertEqual(states[1], states[0])
 
     # Value: protects=a reading whose Reden DIP names is a debated one also where its paper placed it first, so votes and Politikfelder read it; fails_when=the report counts as up to date, or the replay keeps the mark of the paper link; why_new=the pages of 10 readings' Reden still await correction, and a corrected one turns a paper link into a debated reading; seam=match_debates, which each replay runs before the pass
@@ -139,7 +139,7 @@ class PlaceTests(unittest.TestCase):
         self.assertFalse(dip.lacks_spoken_readings(entry))
         top["speeches"] = [rede("Strässer", 105)]
         self.assertTrue(dip.lacks_spoken_readings(entry))
-        dip.match_debates(entry, [(top, top)], {})
+        dip.rematch_dip_records(entry, [(top, top)], {})
         self.assertEqual(placed(entry, {"v1": {"20/1"}}), {1: ["p1"]})
         self.assertEqual([p["id"] for p in derive.matched_positions(top)], ["p1"])
         self.assertFalse(dip.lacks_spoken_readings(entry))
