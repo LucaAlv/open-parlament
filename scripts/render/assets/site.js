@@ -87,7 +87,9 @@
         const x = start + (index + 0.5) * step;
         cross.style.left = `${x * 100}%`;
         tip.textContent = `${periods[index]}: ${readings[index]}`;
-        tip.style.left = `${Math.max(0, Math.min(x * plot.clientWidth - tip.offsetWidth / 2, plot.clientWidth - tip.offsetWidth))}px`;
+        // Not offsetWidth and clientWidth: rounded to whole pixels, they let the value stick out of its chart.
+        const room = plot.getBoundingClientRect().width, width = tip.getBoundingClientRect().width;
+        tip.style.left = `${Math.max(0, Math.min(x * room - width / 2, room - width))}px`;
       });
     };
     panels.forEach(({ plot }) => {

@@ -52,15 +52,23 @@ async ({ charts }) => {
   const newest = `${head.querySelectorAll('th')[1].textContent.trim().replace(/ (WP \d+)$/, ' ($1)')}: ${row.querySelector('td').textContent} %`;
   if (tips[0].textContent !== newest) fail(`the chart says "${tips[0].textContent}", the table "${newest}"`);
   // Against its chart, not innerWidth: a phone's viewport grows with what leaves it.
-  const axis = panels[0].closest('.panels').dataset, start = Number(axis.start), periods = JSON.parse(axis.periods);
-  for (const index of periods.keys()) {
-    send('pointermove', { clientX: box.left + (start + (index + 0.5) * (Number(axis.end) - start) / periods.length) * box.width, clientY: box.top + box.height / 2 });
-    if (!tips[0].textContent.startsWith(`${periods[index]}: `)) fail(`the pointer at ${periods[index]} shows ${tips[0].textContent}`);
-    for (const tip of tips) {
-      const place = tip.getBoundingClientRect(), plot = tip.parentElement.getBoundingClientRect();
-      if (place.left < plot.left - 0.5 || place.right > plot.right + 0.5) fail(`a value leaves its chart by ${place.right - plot.right}px: ${tip.textContent}`);
+  const group = panels[0].closest('.panels'), axis = group.dataset, start = Number(axis.start), periods = JSON.parse(axis.periods);
+  // Also with other letters and with charts a fraction of a pixel wide, as another font and a visible scrollbar give them.
+  for (const wider of ['', '0.01em', '0.02em', '0.03em', '0.05em', '0.1em']) for (const less of ['0px', '7.5px', '15px']) {
+    group.style.marginRight = less;
+    const box = first.getBoundingClientRect();
+    for (const tip of tips) tip.style.letterSpacing = wider;
+    for (const index of periods.keys()) {
+      send('pointermove', { clientX: box.left + (start + (index + 0.5) * (Number(axis.end) - start) / periods.length) * box.width, clientY: box.top + box.height / 2 });
+      if (!tips[0].textContent.startsWith(`${periods[index]}: `)) fail(`the pointer at ${periods[index]} shows ${tips[0].textContent}`);
+      for (const tip of tips) {
+        const place = tip.getBoundingClientRect(), plot = tip.parentElement.getBoundingClientRect();
+        if (place.left < plot.left - 0.5 || place.right > plot.right + 0.5) fail(`a value leaves its chart by ${place.right - plot.right}px: ${tip.textContent}`);
+      }
     }
   }
+  group.style.marginRight = '';
+  for (const tip of tips) tip.style.letterSpacing = '';
   send('pointermove', point(marks[0]));
   const oldest = tips[0].textContent;
   if (oldest === newest) fail('the value does not follow the pointer');
