@@ -38,6 +38,7 @@ The codebase is intentionally small. There is no package manager or web framewor
     |-- paper_links.py               # places a reading still on no Tagesordnungspunkt on the only one that prints its Drucksache
     |-- dip_text.py                  # DIP abstracts and committee names as display text
     |-- person_corrections.json
+    |-- acquisition.py               # what a cached report proves about votes, speeches and times of its Sitzung: complete, or one typed gap each
     |-- facts.py
     |-- site_store.py                # the Sitzungen, DIP's list of them and the exclusion record as the store holds them, for the pages and the export
     |-- weekly.py                    # which week a page shows and which earlier week it is compared with
@@ -225,7 +226,7 @@ python3 scripts/extract_demo_fixture.py \
 
 ### `scripts/publication_state.py`
 
-Shared schema-v2 trust boundary for acquisition facts, presentation-state derivation, allowed source URLs, confined generated paths, and public-artifact validation. Producers and renderers use this module instead of independently guessing whether absent data means “not requested,” “failed,” or a genuine empty result.
+Shared schema-v2 trust boundary for acquisition facts, the reasons a Sitzung is not complete (`Gap`, `GapReason`; judged in `scripts/acquisition.py`), presentation-state derivation, allowed source URLs, confined generated paths, and public-artifact validation. Producers and renderers use this module instead of independently guessing whether absent data means “not requested,” “failed,” or a genuine empty result.
 
 ## Fixed public presentation and enrichments
 
@@ -462,7 +463,7 @@ Common options:
 | `--today YYYY-MM-DD` | `SOURCE_DATE_EPOCH` (UTC) or the current date | Build date: `puls.html` decides running vs. past week from it, states the age of an older week, and prints it as "Auswertung vom"; the homepage uses the same date to label its selected week |
 | `--week YYYY-WW` | newest dated week | ISO sitting week, validated against the archive; refused before any file is written when it is not among the cached dossiers (offline) or the dossiers this run builds or preserves (online); online, a week whose dossiers all fail to build stops the run after the dossiers, before `puls.html`. Both `puls.html` and the homepage use that week |
 | `--database-path PATH` | `OUTPUT_DIR/data/open-parlament.sqlite` | SQLite output path. A downloaded distribution copy (an exported release SQLite, marked by a nonzero `user_version` or a `datenstand` table) is refused as the store before anything is computed, staged or replaced, and the file is left as it was |
-| `--backfill-incomplete` | off | Acquire exactly the sittings the build reports as incomplete (missing, or votes/speeches not fully acquired), except a sitting whose only gap is withheld units (ADR 0005: a parser rule or the reviewed list releases them, not a backfill); ignores `--limit` and `--detail-limit` but keeps `--protocol-wahlperiode`; not combinable with `--document-number`. Judged from the first sitting of Wahlperiode 18 (v1 coverage), prints the judged range and the selected sittings per Wahlperiode before acquiring, and by default waits 2 s between DIP requests and scans up to 200 roll-call pages. Every cached dossier is kept whatever an update acquires |
+| `--backfill-incomplete` | off | Acquire exactly the sittings the build reports as incomplete (missing, or votes/speeches not fully acquired), except a sitting whose gaps a backfill cannot close, such as withheld units (ADR 0005: a parser rule or the reviewed list releases them) or a cut Protokoll file; README 4b names every reason; ignores `--limit` and `--detail-limit` but keeps `--protocol-wahlperiode`; not combinable with `--document-number`. Judged from the first sitting of Wahlperiode 18 (v1 coverage), prints the judged range and the selected sittings per Wahlperiode before acquiring, and by default waits 2 s between DIP requests and scans up to 200 roll-call pages. Every cached dossier is kept whatever an update acquires |
 | `--exclude-document-number NUM` | none | Keep this sitting out of the build whatever the parser says (repeatable, online runs only; a number DIP does not list is refused) and record it in `data/coverage-exclusions.json` with `--exclusion-reason` and `--exclusion-detail` (both required); add a number only after reading its rejection diagnostic. Any other rejected source of a sitting without a cached report still stops the build before the store is replaced; one with a cached report keeps it (`source_refused`, exit 1) |
 | `--exclusion-reason CODE`, `--exclusion-detail TEXT` | none | Why the sittings of `--exclude-document-number` stay out: `source_defect`, `not_narrowable`, `awaiting_rule` or `awaiting_acquisition`, and one sentence (ADR 0005) |
 | `--include-document-number NUM` | none | Take this sitting off the exclusion record (repeatable; needs an online run) |

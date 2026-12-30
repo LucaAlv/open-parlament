@@ -375,7 +375,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
     "parse": (
         frozenset({
             "validate_dip_protocol", "vote_links", "reviewed_vote_links", "dip_cache", "dip_vorgaenge", "paper_links", "sitzungskalender", "protocol_cut",
-            "zwischenrufe",
+            "zwischenrufe", "acquisition",
         }),
         "reads the protocol XML and DIP records into reports; no store, pages or facts",
     ),

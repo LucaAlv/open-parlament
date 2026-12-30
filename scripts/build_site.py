@@ -135,6 +135,7 @@ import sitzungskalender
 import week_radar_feed
 import weekly
 from derive import V1_FIRST_WAHLPERIODE
+from publication_state import Gap, GapReason
 from stable_ids import (
     KEY_VERSION, agenda_keys, agenda_occurrence_id, canonical_dip_person_id, document_sort_key, key_prefix,
     parse_wahlperiode, roster_occurrence_id, source_index, speech_occurrence_id, speech_rede_id,
@@ -600,44 +601,34 @@ def v1_coverage_floor(catalog: list[dict[str, Any]]) -> str | None:
 # (missing), or when its report says votes or speeches are not fully acquired.
 # Sittings DIP has published no XML for cannot be acquired yet and are
 # returned separately so the caller can say so instead of failing on them.
-_BUDGET_PAGES_RE = re.compile(r"scan_budget_exhausted after (\d+) pages")
-
-
 #: Gaps that a re-fetch of the same files reproduces (ADR 0005, E16): withheld
-#: Reden (a parser rule or the reviewed list releases them), a cut Protokoll
+#: units (a parser rule or the reviewed list releases them), a cut Protokoll
 #: file (only a replaced file does, see ``replaced_cut_files``) and an XML head
-#: without a sitting time. A cut file whose report holds no DIP Aktivitäten
-#: (``facts.CUT_PROTOCOL_UNINDEXED``) is not among them: a re-fetch reads them.
-_UNACQUIRABLE = {("speeches", facts.WITHHELD_REDEN), ("speeches", facts.CUT_PROTOCOL), ("times", facts.NO_SITTING_TIMES)}
+#: without a sitting time. ``CUT_PROTOCOL_UNINDEXED`` is not among them: a
+#: re-fetch reads the DIP Aktivitäten it lacks.
+_UNACQUIRABLE = {GapReason.WITHHELD_UNITS, GapReason.CUT_PROTOCOL, GapReason.NO_SITTING_TIMES}
 
 
-def _acquirable_reasons(gap: dict[str, Any]) -> dict[str, str]:
-    """The gap's reasons without those a re-fetch never closes
-    (``_UNACQUIRABLE``)."""
-    return {domain: reason for domain, reason in gap["reasons"].items() if (domain, reason) not in _UNACQUIRABLE}
+def _acquirable_gaps(gap: dict[str, Any]) -> dict[str, Gap]:
+    """A sitting's gaps without those a re-fetch never closes (``_UNACQUIRABLE``)."""
+    return {domain: held for domain, held in gap["gaps"].items() if held.reason not in _UNACQUIRABLE}
 
 
 def _structural_gap(gap: dict[str, Any], scan_pages: int | None = None) -> bool:
     """A gap a re-acquisition at the current settings reproduces exactly:
-    withheld Reden and nothing else, votes the list shows that no agenda item
+    withheld units and nothing else, votes the list shows that no agenda item
     claims (only a better match rule closes it), or a scan that ran out of pages
     at a budget no larger than the one asked for now. ``scan_pages`` is the
     budget the next acquisition would use."""
-    reasons = _acquirable_reasons(gap)
-    if not reasons:
+    held = _acquirable_gaps(gap)
+    if not held:
         return True
-    if set(reasons) != {"votes"}:
+    if set(held) != {"votes"}:
         return False
-    text = reasons["votes"]
-    if text == "roll-call votes matched no TOP":
+    votes = held["votes"]
+    if votes.reason is GapReason.VOTES_WITHOUT_ITEM:
         return True
-    listed = text[text.index("(") + 1 : text.rindex(")")].split(", ") if "(" in text and text.endswith(")") else []
-    tokens = {token.split(" after ")[0] for token in listed}
-    # Reproduced by a rescan whatever else is going on: the list shows votes no
-    # TOP claims.
-    if "unmatched_candidate" in tokens:
-        return True
-    if text == "votes partial (source_stale)":
+    if votes.reason is GapReason.SOURCE_STALE:
         # Only while the list may still be catching up; after that a rescan can
         # settle it, so the backfill takes it again.
         day = str(gap.get("date") or "")[:10]
@@ -646,8 +637,8 @@ def _structural_gap(gap: dict[str, Any], scan_pages: int | None = None) -> bool:
         except ValueError:
             return False
         return age <= dip.ROLL_CALL_LIST_LAG_DAYS
-    used = _BUDGET_PAGES_RE.search(text)
-    return bool(used) and bool(scan_pages) and scan_pages <= int(used.group(1))
+    return (votes.reason is GapReason.SCAN_BUDGET_EXHAUSTED and votes.scan_pages is not None
+            and bool(scan_pages) and scan_pages <= votes.scan_pages)
 
 
 def incomplete_sitting_protocols(
@@ -692,11 +683,11 @@ def incomplete_sitting_protocols(
             continue
         if normalized_document_number(protocol.get("dokumentnummer")) in replaced:
             (acquirable if protocol_xml_url(protocol) else waiting).append(protocol)
-        elif not _acquirable_reasons(gap):
+        elif not _acquirable_gaps(gap):
             withheld.append(protocol)
         elif _structural_gap(gap, scan_pages):
             structural.append(protocol)
-        elif not votes and set(_acquirable_reasons(gap)) == {"votes"}:
+        elif not votes and set(_acquirable_gaps(gap)) == {"votes"}:
             # Votes are off, so re-acquiring this sitting would download it
             # again and leave it exactly as incomplete as it is.
             vote_only.append(protocol)
@@ -1138,6 +1129,11 @@ def _first_numbers(numbers: list[str], limit: int = 3) -> str:
     return f"{shown}, …" if len(numbers) > limit else shown
 
 
+def _gap_reason(gap: dict[str, Any], domain: str) -> GapReason | None:
+    held = gap["gaps"].get(domain)
+    return held.reason if held else None
+
+
 # What keeps facts periods from being complete, printed on every build that
 # ran the engine: the periods, the sittings behind them, and the exact command
 # that acquires them.
@@ -1159,20 +1155,20 @@ def format_incomplete_report(
     }
     weeks = [period for period in periods if period["period_kind"] == "week"]
     months = [period for period in periods if period["period_kind"] == "month"]
-    missing = [number for number, gap in gaps.items() if gap["reasons"].get("dossier") == "not_persisted"]
+    missing = [number for number, gap in gaps.items() if _gap_reason(gap, "dossier") is GapReason.NOT_PERSISTED]
     waiting = [number for number in missing if not has_xml.get(number, True)]
-    partial = {number: gap for number, gap in gaps.items() if "dossier" not in gap["reasons"]}
-    redated = [number for number, gap in gaps.items() if gap["reasons"].get("dossier") == "date_changed"]
+    partial = {number: gap for number, gap in gaps.items() if "dossier" not in gap["gaps"]}
+    redated = [number for number, gap in gaps.items() if _gap_reason(gap, "dossier") is GapReason.DATE_CHANGED]
     # A scan that ran out of pages is only fixed by a wider scan, so the fix
     # below raises the budget and judges what it would reach at that budget.
-    exhausted = any("scan_budget_exhausted" in reason for gap in partial.values() for reason in gap["reasons"].values())
+    exhausted = any(_gap_reason(gap, "votes") is GapReason.SCAN_BUDGET_EXHAUSTED for gap in partial.values())
     raised_pages = max(2 * vote_scan_pages, vote_scan_pages + 30) if exhausted and vote_scan_pages else vote_scan_pages
     structural = [number for number, gap in gaps.items() if _structural_gap(gap, raised_pages)]
-    withheld = [number for number, gap in gaps.items() if gap["reasons"].get("speeches") == facts.WITHHELD_REDEN]
-    cut = [number for number, gap in gaps.items() if gap["reasons"].get("speeches") == facts.CUT_PROTOCOL]
+    withheld = [number for number, gap in gaps.items() if _gap_reason(gap, "speeches") is GapReason.WITHHELD_UNITS]
+    cut = [number for number, gap in gaps.items() if _gap_reason(gap, "speeches") is GapReason.CUT_PROTOCOL]
     # The votes reasons of the structural line; a sitting that is structural
     # only for its withheld Reden gets the withheld line instead.
-    vote_structural = [number for number in structural if _acquirable_reasons(gaps[number])]
+    vote_structural = [number for number in structural if _acquirable_gaps(gaps[number])]
     no_xml = [number for number in gaps if not has_xml.get(number, True)]
     acquirable = [number for number in gaps if number not in no_xml and number not in structural]
     lines = [
@@ -1203,7 +1199,7 @@ def format_incomplete_report(
         lines.append(f"  DIP dates {len(redated)} stored sittings differently now: {_first_numbers(redated, 12)}")
     if partial:
         counts = Counter(
-            f"{domain}: {reason}" for gap in partial.values() for domain, reason in sorted(gap["reasons"].items())
+            f"{domain}: {held.text}" for gap in partial.values() for domain, held in sorted(gap["gaps"].items())
         )
         lines.append(f"  {len(partial)} sittings are in the store but not fully acquired:")
         lines.extend(f"    {label} ({count}×)" for label, count in counts.most_common())
@@ -1213,8 +1209,8 @@ def format_incomplete_report(
         newest = sorted(group, key=lambda period: period["period_key"], reverse=True)[:shown_periods]
         rendered = []
         for period in newest:
-            lost = [s["document_number"] for s in period["sittings"] if "dossier" in s["reasons"]]
-            weak = [s["document_number"] for s in period["sittings"] if "dossier" not in s["reasons"]]
+            lost = [s["document_number"] for s in period["sittings"] if "dossier" in s["gaps"]]
+            weak = [s["document_number"] for s in period["sittings"] if "dossier" not in s["gaps"]]
             detail = "; ".join(
                 part
                 for part in (
@@ -1228,7 +1224,7 @@ def format_incomplete_report(
         lines.append(f"  incomplete {label}{more}: {'; '.join(rendered)}")
     if acquirable:
         command = f"python3 scripts/build_site.py --output-dir {shlex.quote(str(output_dir))} --backfill-incomplete"
-        vote_gaps = any("votes" in gap["reasons"] for gap in gaps.values())
+        vote_gaps = any("votes" in gap["gaps"] for gap in gaps.values())
         if vote_scan_pages == 0 and vote_gaps:
             # Votes are switched off in this build's configuration; an
             # explicit --enrich lifts a config veto (not --no-votes).
@@ -11617,7 +11613,7 @@ def apply_to_args(args: argparse.Namespace, selection: EnrichmentSelection) -> N
     args.no_roster = "mp-roster" not in selection
     args.no_abgeordnetenwatch = "aw-profiles" not in selection
     if "votes" in selection:
-        default_pages = BACKFILL_VOTE_SCAN_PAGES if getattr(args, "backfill_incomplete", False) else 30
+        default_pages = BACKFILL_VOTE_SCAN_PAGES if getattr(args, "backfill_incomplete", False) else dip.DEFAULT_VOTE_SCAN_PAGES
         args.vote_scan_pages = default_pages if getattr(args, "vote_scan_pages", None) is None else args.vote_scan_pages
     else:
         args.vote_scan_pages = 0
@@ -12198,7 +12194,8 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=None,
         help=(
-            "Roll-call list pages scanned per sitting (default 30, with --backfill-incomplete 200: votes are "
+            f"Roll-call list pages scanned per sitting (default {dip.DEFAULT_VOTE_SCAN_PAGES}, with "
+            f"--backfill-incomplete {BACKFILL_VOTE_SCAN_PAGES}: votes are "
             "acquired by default; each scan stops at the sitting's date). "
             "0 turns vote acquisition off, like --no-votes. A sitting whose date lies beyond the "
             "window is recorded as partial (scan_budget_exhausted); raise this to reach older sittings."
@@ -12691,7 +12688,7 @@ def run_data_pipeline(
             facts_report,
             output_dir=output_dir,
             catalog_protocols=protocols,
-            vote_scan_pages=30 if getattr(args, "vote_scan_pages", None) is None else int(args.vote_scan_pages),
+            vote_scan_pages=dip.DEFAULT_VOTE_SCAN_PAGES if getattr(args, "vote_scan_pages", None) is None else int(args.vote_scan_pages),
         ):
             print(line, file=sys.stderr)
 

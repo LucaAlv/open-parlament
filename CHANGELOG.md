@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.10.0] - 2026-12-28
+
+Whether a sitting is downloaded again no longer hangs on the wording of a log line. When something is missing from a sitting, the build names the reason, for example that the search for its votes stopped too early. Until now `--backfill-incomplete` read that sentence back to decide which sittings to fetch, so better wording could have changed the choice. For the 813 saved reports the choice is the same as before. No figure moves.
+
+### Changed
+
+- **Each reason has a fixed code, and the backfill decides by the code.** The sentence in the build log is only for people.
+- **The build log words some reasons in a new way.** A search for votes that ran out of pages reads "partial (scan_budget_exhausted after 30 pages)", without "votes" in front, which the line already says. A sitting with withheld speeches or contributions reads `withheld_units` (`withheld_reden` before), because a withheld unit need not be a speech. If a search for votes failed in more than one way, the log names only the reason that decides.
+- **The default number of list pages searched for the votes of a sitting is set in one place.** It stays at 30.
+
+### Fixed
+
+- **The README lists every reason the build log prints for an incomplete sitting,** and says which of them a new download cannot remove. Five were missing, among them a protocol file that stops before the end of the sitting.
+
 ## [0.50.9.0] - 2026-12-28
 
 The first data release now has a written guide, and the script that publishes it refuses more mistakes, because a published release cannot be taken back. A website build that stopped halfway can no longer go online with old and new pages mixed. No figure in the data moves. Two of the project's data-protection papers now give the current figures: 813 sittings (806 before), 61,786 speeches (61,103), 46,742 contributions (46,510), 742 roll-call votes (736) with 506,477 single votes (502,697), and 1,596 persons (1,876) in 6,434 entries (6,429). There are fewer persons because records of the same person were joined since.

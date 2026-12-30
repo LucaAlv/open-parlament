@@ -256,12 +256,6 @@
         "count": 1
       },
       {
-        "file": "scripts/facts.py",
-        "function": "completeness_from_reports",
-        "expression": "summary.get('unmatched_roll_call_vote_count') or 0",
-        "count": 1
-      },
-      {
         "file": "scripts/measure_aw_match_share.py",
         "function": "measure",
         "expression": "answer.get('candidates') or 0",
