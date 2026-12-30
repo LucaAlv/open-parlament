@@ -81,6 +81,12 @@ class RefetchTests(unittest.TestCase):
         sitting["agenda_items"][0]["api"]["linked_drucksachen"] = [{"vorgang_id": "6", "dokumentnummer": "21/9"}]
         self.assertEqual(self.targets([sitting], {"5": stand("Abgelehnt"), "1": {"sachgebiet": ["Recht"]}}), ["6", "4", "3", "1"])
 
+    # Value: protects=a Vorgang the store holds only because a namentliche Abstimmung is about it gets a state too; fails_when=state_targets reads positions and linked Drucksachen alone, so proceedings.status stays empty for good for such a Vorgang; why_new=a vote's Drucksache can name a Vorgang no position of the sitting names; seam=none
+    def test_a_vorgang_known_only_through_a_vote_is_asked_for(self) -> None:
+        sitting = {**report("21/5", "2026-12-01"), "sitting_votes": [{"id": "v", "title": "Abstimmung", "document_numbers": ["21/9"]}]}
+        cache = {"vorgaenge": {"8": {"sachgebiet": ["Recht"]}}, "dokumentnummern": {"21/9": ["8"]}}
+        self.assertEqual(dip_vorgaenge.state_targets([sitting], cache, today=TODAY), ["8"])
+
     # Value: protects=an open state is asked for again after a week, any state once a later sitting deals with the Vorgang, the newest Vorgang first, so a daily build does not ask for every Vorgang; fails_when=final states are refetched, or an open one stays as it was first read; why_new=beratungsstand changes after the sitting; seam=none
     def test_only_an_open_state_that_may_have_moved_is_asked_for_again(self) -> None:
         dealt = report("21/90", "2026-12-20", *(position(str(number)) for number in (*range(1, 9), 11, 12)))
@@ -119,6 +125,15 @@ class RefetchTests(unittest.TestCase):
         self.assertEqual([call.args[1]["f.id"] for call in client.list_all.call_args_list], [["302814"]])
         self.assertEqual((cache["vorgaenge"]["302814"]["stand"]["beratungsstand"], cache["vorgaenge"]["302814"]["stand"]["verkuendung"]), ("Verkündet", []))
 
+    # Value: protects=an id DIP gave no usable answer for is asked for once in a build, not again for its state, so a failing id costs one request and not two; fails_when=the state pass asks for every id without a stand, those just asked for included; why_new=two passes ask by id; seam=a client that fails on /vorgang
+    def test_an_id_that_failed_is_not_asked_for_twice_in_a_build(self) -> None:
+        self.enterContext(mock.patch.object(build, "NUMBER_LOOKUP_PAUSE", 0))
+        client = mock.Mock(list_all=mock.Mock(side_effect=dip.DipError("DIP 503")))
+        entries = [{"report": report("20/174", "2024-06-05", on_item=(position("7"),))}]
+        self.assertEqual(pf.fetch_targets([entries[0]["report"]], pf.empty_cache())[0], ["7"])
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
+            build.refresh_vorgang_cache(client, entries, pf.empty_cache(), Path(tmp) / "site")
+        self.assertEqual([call.args[1]["f.id"] for call in client.list_all.call_args_list], [["7"]])
 
     # Value: protects=an empty answer leaves the labels and the title of a cached Vorgang in place, so its Politikfelder and a vote's context do not move, and asks again no sooner than a week later; fails_when=the empty record's lists overwrite the Sachgebiet; why_new=every open Vorgang is asked for again weekly; seam=a client that answers /vorgang with nothing
     def test_an_empty_answer_keeps_the_cached_labels(self) -> None:

@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.2.0] - 2026-12-30
+
+The download now says what became of a motion or bill. Until now only motions with a roll-call vote had an outcome; motion 21/2716 (AfD), which the Bundestag rejected in sitting 21/90, had none. Each motion and bill now has the state that the Bundestag's documentation system DIP gives it, in DIP's words, with the day DIP was asked. An unknown state stays empty and never means "rejected". The tables also hold more rows, because motions that were referred or decided without a debate now count: 15,054 procedures (10,068 before) with 23,938 steps (16,547) and 31,142 papers (27,323). No speech, contribution or vote changes.
+
+### Added
+
+- **Where each motion or bill stands, and who brought it in.** `proceedings` gains the state, the day it was asked for, the Wahlperiode, the initiators, and the date of the last document. In the check with all states loaded, none of the 5,864 motions, 1,151 motions for a resolution and 2,420 bills lacked one.
+- **Every decision of the plenary that DIP records,** 23,292 in `position_decisions`, with the wording, the papers and the page. DIP names the kind of vote for only 939 of them, and it does not say who voted how without a roll call.
+- **Every referral to a committee,** 32,072 in `position_referrals`, with the lead committee marked.
+- **When a law was promulgated and takes effect:** 2,063 rows in `proceeding_promulgations` and 2,327 in `proceeding_effective_dates`.
+- **The way from a paper's number to its motion or bill,** 33,190 links in `proceeding_documents`. For recent sittings a paper can still be missing.
+- **A query on the Daten page counts what became of motions and bills,** by Wahlperiode, initiator and state. Its CSV holds every row.
+
+### Changed
+
+- **The download has 47 CSV tables (42 before), and its format goes from 45 to 46.** Each step of a procedure now names its sitting, DIP's note on it, and whether it adds to or continues another step. A database built before this version needs a rebuild with `--offline --repersist`.
+- **An online build also asks DIP for the states.** The first time it needs about 300 requests for about 15,000 procedures, which takes several builds, because DIP stops answering for a while in between. Until then the missing states are empty. Later builds ask again only where a state may have changed.
+- **A rebuild from saved files stops when it would lose states the database already has.** The message names the fix.
+- **An online build that refreshes the list of members asks for it before the procedures.** If DIP does not answer, the build stops and the database stays as it was.
+- **Seven agenda items of the 21st Wahlperiode have other policy fields,** because DIP changed the subjects of 13 procedures since they were last fetched. The table of policy fields per agenda item has 14,510 rows (14,507 before). Item 31 of sitting 21/106, for example, now also counts under Energie & Klima.
+
 ## [0.50.1.0] - 2026-12-28
 
 The pages of 352 bills list speeches that were missing from them: 231 had none before, and 121 have more. 448 debates on a bill were linked to no agenda item, although the data held their speeches. The first debate on the Heizungsgesetz, in sitting 20/109, was one of them. No speech, contribution or vote is added or lost.
