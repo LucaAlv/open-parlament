@@ -80,7 +80,7 @@ def _debated_vorgaenge(item: dict[str, Any], activities: Iterable[Mapping[str, A
     for activity in activities:
         if dip.rede_place(activity) in reden:
             steps = activity.get("vorgangsbezug") or []
-            if (activity.get("vorgangsbezug_anzahl") or 0) > len(steps):
+            if activity.get("vorgangsbezug_anzahl") not in (None, len(steps)):
                 return None
             vorgaenge |= {str(step.get("id")) for step in steps}
     return vorgaenge or None
