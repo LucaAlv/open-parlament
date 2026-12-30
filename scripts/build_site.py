@@ -2468,8 +2468,8 @@ def _rebuild_database_from_entries(
                     raise DatabaseRebuildError(f"Missing cached evidence for protocols {sorted(missing)}; restore their reports before --offline --repersist")
                 registry.copy_previous(previous, store)
                 # An early store has no such table, so nothing to keep.
-                if {"document_type", "date", "title"} <= {row[1] for row in previous.execute("PRAGMA table_info(documents)")}:
-                    known_documents = [tuple(row) for row in previous.execute("SELECT id, document_type, date, title FROM documents")]
+                if set(pulse_store.DOCUMENT_FILLS) <= {row[1] for row in previous.execute("PRAGMA table_info(documents)")}:
+                    known_documents = [tuple(row) for row in previous.execute(f"SELECT id, {', '.join(pulse_store.DOCUMENT_FILLS)} FROM documents")]
             finally:
                 previous.close()
         roster_rows = _read_roster_rows(database_path) if preserve_roster else []
@@ -4473,7 +4473,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 52
+EXPORT_FORMAT = 54
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes() + Path(start_guide.__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.

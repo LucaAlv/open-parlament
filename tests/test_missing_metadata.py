@@ -17,10 +17,15 @@ import build_site as build
 from _support import FIXTURES
 
 
-def listed(number: str, titel: str, typ: str = "Antrag", datum: str = "2024-05-02", herausgeber: str = "BT") -> dict:
+def listed(number: str, titel: str, typ: str = "Antrag", datum: str = "2024-05-02", herausgeber: str = "BT", **more: object) -> dict:
     """A Drucksache as one Vorgangsposition of the staged DIP list names it."""
     return {"id": f"{number}-{titel}", "datum": datum, "compact": {
-        "dokumentnummer": number, "herausgeber": herausgeber, "drucksachetyp": typ, "datum": datum, "titel": titel}}
+        "dokumentnummer": number, "herausgeber": herausgeber, "drucksachetyp": typ, "datum": datum, "titel": titel, **more}}
+
+
+def pdf(number: str) -> str:
+    wahlperiode, _, rest = number.partition("/")
+    return f"https://dserver.bundestag.de/btd/{wahlperiode}/{int(rest) // 100:03}/{wahlperiode}{int(rest):05}.pdf"
 
 
 class MissingMetadataTests(unittest.TestCase):
@@ -67,6 +72,34 @@ class MissingMetadataTests(unittest.TestCase):
         self.assertEqual(documents["20/9"], (None, None, None))
         self.assertEqual(documents["20/456"], ("Beschlussempfehlung", "2024-05-14", "Beschlussempfehlung zum Testgesetz"))
         self.assertNotIn("dip-bulk", stderr)
+
+    def sources(self, conn: sqlite3.Connection) -> dict[str, tuple]:
+        return {row[0]: (row[1], json.loads(row[2])) for row in conn.execute("SELECT document_number, url, origin_json FROM documents")}
+
+    # Value: protects=a Drucksache a Protokoll names without a link has the link and the Urheber DIP's lists give it, one whose lists disagree or say nothing stays empty, and a link or Urheber the sitting's own answer gave stays; fails_when=the lists fill only a Drucksache no sitting names, as they did for 4,372 links and 5,549 Urheber; why_new=type, date and title were filled and the other two not; seam=rebuild_database_from_entries to SQL
+    def test_link_and_urheber_are_filled_from_the_staged_lists(self) -> None:
+        self.report["agenda_items"][0]["xml_drucksachen"][1]["url"] = pdf("20/8")
+        own = self.sources(self.rebuilt()[0])["20/456"]
+        self.stage(20, listed("20/7", "Antrag A", url=pdf("20/7"), urheber=["Fraktion der SPD", "Fraktion der FDP"]),
+                   listed("20/8", "Antrag B", url="https://dserver.bundestag.de/other.pdf", urheber=["Bundesregierung"]),
+                   listed("20/9", "Antrag C", url=pdf("20/9"), urheber=[]),
+                   listed("20/456", "Antrag D", url="https://dserver.bundestag.de/other.pdf", urheber=["Bundesrat"]))
+        self.stage(20, listed("20/9", "Antrag C", url="https://dserver.bundestag.de/other.pdf"))
+        sources = self.sources(self.rebuilt()[0])
+        self.assertEqual(sources["20/7"], (pdf("20/7"), ["Fraktion der SPD", "Fraktion der FDP"]))
+        self.assertEqual(sources["20/8"], (pdf("20/8"), ["Bundesregierung"]))
+        self.assertEqual(sources["20/9"], ("", []))
+        self.assertTrue(own[0] and own[1], own)
+        self.assertEqual(sources["20/456"], own)
+
+    # Value: protects=a rebuild without the lists keeps link and Urheber as it keeps the type; fails_when=the carry-over reads three columns and the rebuild empties the other two in silence; why_new=the carry-over named its columns; seam=rebuild_database_from_entries, its stderr
+    def test_a_rebuild_without_the_lists_keeps_link_and_urheber(self) -> None:
+        self.stage(20, listed("20/7", "Antrag A", url=pdf("20/7"), urheber=["Bundesregierung"]))
+        self.rebuilt()
+        shutil.rmtree(self.output / "data" / "dip-bulk")
+        conn, stderr = self.rebuilt()
+        self.assertEqual(self.sources(conn)["20/7"], (pdf("20/7"), ["Bundesregierung"]))
+        self.assertRegex(stderr, r"warning: .*\b1 Drucksachen keep .*previous store")
 
     # Value: protects=a store built where nobody ran the bulk prefetch still builds, and the run says why the types stay empty; fails_when=the missing folder raises, or the cells stay empty without a word; why_new=the folder is optional and gitignored; seam=rebuild_database_from_entries, its stderr
     def test_a_missing_folder_warns_and_leaves_the_cells_empty(self) -> None:
