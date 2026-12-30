@@ -20,6 +20,7 @@ from _page import Page
 from _site_store_fixture import build_site_store, persistable
 import build_site as build
 import derive
+import paper_links
 import persist_store as pulse_store
 import render_html as html
 from render.pages import dossier as dossier_page
@@ -786,6 +787,20 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
         self.assertIn("Bruno Beispiel", speakers)
         self.assertIn("Bei 1 Beratung im Plenum ist kein Tagesordnungspunkt zugeordnet. Reden von dort können hier fehlen.", speakers)
 
+    # Value: protects=a Gesetz whose readings stand on a Tagesordnungspunkt by their printed paper alone keeps the Drucksachen and the Urheber of the staged DIP lists, and its own number is not that of the Protokoll; fails_when=the Protokoll page of a reading counts as a Drucksache, so the lists are not asked; why_new=587 of 2,420 pages lost their Drucksachen that way, and it raised no warning; seam=none
+    def test_a_law_placed_by_its_paper_keeps_its_drucksachen(self) -> None:
+        sitting = lobbyregister_entry()
+        [item] = sitting["report"]["agenda_items"]
+        item["page_range"] = {"start": {"page": 27594}, "end": {"page": 27602}}
+        item["xml_drucksachen"] = [{"dokumentnummer": "19/22179", "url": None}]
+        self.assertGreater(paper_links.place(sitting["report"], {LOBBYREGISTER: {"19/22179"}}), 0)
+        bill = self.lobbyregister(sitting)
+        self.assertIn("19/22179", [doc["dokumentnummer"] for doc in bill["documents"]])
+        self.assertEqual((bill["primary_document"], bill["introduced_by"]), ("19/22179", ["Fraktion der CDU/CSU", "Fraktion der SPD"]))
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()) as stderr:
+            build.collect_bill_pages([sitting], dip_bulk_dir=bulk_folder(Path(tmp), {"vorgang_id": "1", "dokumentnummer": "19/1"}))
+        self.assertRegex(stderr.getvalue(), r"warning: \[bills\] 1 ")
+
     # Value: protects=a build whose staged DIP lists are missing or do not name a law still writes the pages and says what they lack, and the overview counts no 0 documents for a law that has some; fails_when=the missing folder raises, a half-staged one empties the Drucksachen without a word, or the row says "0 Dokumente"; why_new=the folder is optional, gitignored and staged one month at a time; seam=stderr
     def test_without_the_staged_lists_the_page_stands_and_the_build_warns(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -997,8 +1012,9 @@ class PageTests(unittest.TestCase):
                 for ref in refs[:count]:
                     self.assertIn(f'<a href="{ref["href"]}">BT-PlPr. {ref["protocol_number"]}</a>', section)
                 text = Page(section).text()
-                self.assertIn("einer Sitzung, an dem dieses Vorhaben behandelt wurde – auch ohne erfasste Rede.", text)
-                self.assertIn("Ein gemeinsamer Tagesordnungspunkt kann mehrere Vorhaben betreffen.", text)
+                explained = self.assertIn if count else self.assertNotIn
+                explained("einer Sitzung, an dem dieses Vorhaben behandelt wurde – auch ohne erfasste Rede.", text)
+                explained("Ein gemeinsamer Tagesordnungspunkt kann mehrere Vorhaben betreffen.", text)
                 self.assertNotIn('id="debatten"', detail)
                 self.assertNotIn('href="#debatten"', detail)
 

@@ -42,7 +42,7 @@ import protocol_cut
 import protocol_text
 import speech_kinds
 import vote_links
-from dip_decisions import DipDecision, decisions_on_vote, listed_votes, vote_copies, vote_decisions
+from dip_decisions import DipDecision, agreed_on_tie, decisions_on_vote, listed_votes, vote_copies, vote_decisions
 from stable_ids import source_index
 
 
@@ -4613,21 +4613,31 @@ def named_steps(activities: list[dict[str, Any]]) -> dict[tuple[int, str, str], 
 
 def spoken_readings(top: dict[str, Any], positions: list[dict[str, Any]],
                     named: dict[tuple[int, str, str], set[tuple[str, Any]]]) -> list[dict[str, Any]]:
-    """The readings of a Gesetz debated under an item, parsed or of a cached report: the Gesetzgebung positions that
-    list one of its Reden, or that DIP names (``named_steps``) for one that begins on their pages. Both, because DIP
-    cuts either list after four: a debate on more Vorgänge, and the later part of an interrupted one, need the other.
-    DIP lists a vote taken later in the sitting as a second position with the same label. The debates of a budget share
-    one label and often a page: ``budget_debate_positions`` tells them apart."""
-    reden = {(place["page"], place.get("quadrant") or "", speech_kinds._last_word(speech["speaker"]["display_name"]))
-             for speech in top.get("speeches") or top.get("xml_speakers") or [] if (place := speech.get("source_page"))}
+    """The readings of a Gesetz debated under an item (``spoken_positions``). The debates of a budget share one label
+    and often a page: ``budget_debate_positions`` tells them apart."""
+    readings = [position for position in positions if derive.is_gesetzgebung(position) and not noted_budget_debates(position)]
+    return spoken_positions(top, readings, named)
+
+
+def stored_reden(top: dict[str, Any]) -> set[tuple[int, str, str]]:
+    """The Reden of an item, parsed or of a cached report, as ``rede_place`` gives those of DIP."""
+    return {(place["page"], place.get("quadrant") or "", speech_kinds._last_word(speech["speaker"]["display_name"]))
+            for speech in top.get("speeches") or top.get("xml_speakers") or [] if (place := speech.get("source_page"))}
+
+
+def spoken_positions(top: dict[str, Any], positions: list[dict[str, Any]],
+                     named: dict[tuple[int, str, str], set[tuple[str, Any]]]) -> list[dict[str, Any]]:
+    """The ``positions`` debated under an item, parsed or of a cached report: those that list one of its Reden, or that
+    DIP names (``named_steps``) for one that begins on their pages. Both, because DIP cuts either list after four: a
+    debate on more Vorgänge, and the later part of an interrupted one, need the other. DIP lists a vote taken later in
+    the sitting as a second position with the same label."""
+    reden = stored_reden(top)
     begun: dict[tuple[str, Any], set[int]] = {}
     for place in reden:
         for step in named.get(place, ()):
             begun.setdefault(step, set()).add(place[0])
 
     def debated(position: dict[str, Any]) -> bool:
-        if not derive.is_gesetzgebung(position) or noted_budget_debates(position):
-            return False
         if any(rede_place({**entry, "fundstelle": entry}) in reden for entry in position.get("aktivitaet_anzeige") or []):
             return True
         pages = position_pages(position)
@@ -5283,6 +5293,7 @@ def interpret_sitting_votes(
         holding = [vorgang for vorgang, held in numbers_by_vorgang.items() if numbers and numbers <= held]
         own_decisions, name_the_subject = decisions_on_vote(representative, decisions, representatives)
         dip_decision = dip_decision_evidence(own_decisions) if name_the_subject else None
+        own_decisions = own_decisions or agreed_on_tie(representative, decisions, representatives)
         interpret_vote(representative, documents=vote_documents, protocol_evidence=evidence,
                        dip_decision=dip_decision, dip_decisions=own_decisions,
                        vorgang=vorgang_texts.get(holding[0], "") if len(holding) == 1 else "")
@@ -6705,7 +6716,7 @@ def api_fields(top: dict[str, Any], positions: list[dict[str, Any]], activities:
 def dip_match_warnings(items: list[dict[str, Any]]) -> list[str]:
     """What a report says about items the page matching (``api_fields``) left without records."""
     return [text for text, holds in (
-        (NO_POSITION_WARNING, any(not item["api"]["positions"] for item in items)),
+        (NO_POSITION_WARNING, any(not derive.matched_positions(item) for item in items)),
         (NO_ACTIVITY_WARNING, any(item["xml_speech_count"] and item["api"]["activities_count"] == 0 for item in items)),
     ) if holds]
 
@@ -6715,7 +6726,7 @@ NO_ACTIVITY_WARNING = "Mindestens ein XML-TOP mit Reden hatte keine passenden DI
 
 
 def dip_match_counts(items: list[dict[str, Any]]) -> dict[str, int]:
-    return {"tops_with_api_positions": sum(1 for item in items if item["api"]["positions"]),
+    return {"tops_with_api_positions": sum(1 for item in items if derive.matched_positions(item)),
             "tops_with_api_linked_drucksachen": sum(1 for item in items if item["api"]["linked_drucksachen"])}
 
 
@@ -6779,7 +6790,7 @@ def lacks_spoken_readings(report: dict[str, Any]) -> bool:
     positions, named = records.get("vorgangspositionen") or [], named_steps(records.get("aktivitaeten") or [])
     return any(
         {str(position.get("id")) for position in spoken_readings(item, positions, named)}
-        - {str(position.get("id")) for position in (item.get("api") or {}).get("positions") or []}
+        - {str(position.get("id")) for position in derive.matched_positions(item)}
         for item in report.get("agenda_items") or [])
 
 
@@ -6803,7 +6814,7 @@ def match_debates(report: dict[str, Any], pairs: list[tuple[dict[str, Any], dict
         if not found:
             continue
         api = item["api"]
-        held = {str(position.get("id")): position for position in api["positions"]}
+        held = {str(position.get("id")): position for position in derive.matched_positions(item)}
         matching = {str(position.get("id")): position for position in positions if str(position.get("id")) in {*held, *found}}
         drucksachen: dict[str, list[dict[str, Any]]] = {}
         for doc in api["linked_drucksachen"]:

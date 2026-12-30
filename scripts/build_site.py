@@ -102,6 +102,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 #   aw          - abgeordnetenwatch.de profile lookup and caching
 #   facts       - the Fakt der Woche metric registry, rule and storage engine
 import render_html as pulse_html
+import paper_links
 import persist_store as pulse_store
 import validate_dip_protocol as dip
 import vote_links
@@ -178,7 +179,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API. Unter welchen Tagesordnungspunkten eine Position beraten wurde, steht in agenda_item_positions; zu Gesetzesvorhaben (proceeding_type Gesetzgebung) stehen hier auch Positionen ohne zugeordneten Tagesordnungspunkt, ebenso zu Anträgen und Entschließungsanträgen und überall, wo DIP einen Beschluss oder eine Überweisung verzeichnet.",
     "position_decisions": "Was der Bundestag laut DIP zu einer Vorgangsposition beschloss, im Wortlaut von DIP, mit Drucksachen und Seite; nicht nur namentliche Abstimmungen. Wer wie stimmte, nennt DIP nicht; wie ein Vorgang ausging, sagt proceedings.status.",
     "position_referrals": "Ausschüsse, an die eine Vorgangsposition laut DIP überwiesen wurde, mit Federführung.",
-    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei der Beratung eines Gesetzes auch über die Reden, die DIP dazu nennt, und bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
+    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei der Beratung eines Gesetzes auch über die Reden, die DIP dazu nennt, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt, und bei einer Beratung, die so keinen Punkt erhält, über die eigene Drucksache des Vorgangs, wenn nur ein Punkt sie druckt. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
     "documents": "Drucksachen und andere Dokumente, die aus XML, DIP oder Abstimmungen referenziert werden; forderung ist bei Anträgen, die eine namentliche Abstimmung ohne DIP-Zusammenfassung betreffen, der wörtliche Forderungsteil aus dem DIP-Volltext der Drucksache (nur Layout bereinigt), forderung_state sagt, ob er gefunden wurde (extracted), ob er fehlt oder zurückgehalten ist, weil er vom amtlichen PDF abweicht (no_passage), oder ob der Text nicht abgerufen ist (not_fetched), forderung_version ist die Version der Extraktionsregel.",
     "agenda_item_documents": "Verknüpfung zwischen Tagesordnungspunkten und Dokumenten, inklusive Quelle xml/api.",
     "speeches": "Extrahierte Reden mit Redner, Seite, Textumfang (nur die Worte des Redners), Snippet, optionalem Volltext und der Sprechrolle (bundesregierung, bundesrat, weitere). Nur Reden: Kurzinterventionen, Erwiderungen, mündliche Erklärungen sowie Fragen und Antworten stehen in contributions.",
@@ -2428,6 +2429,10 @@ def _rebuild_database_from_entries(
             finally:
                 previous.close()
         roster_rows = _read_roster_rows(database_path) if preserve_roster else []
+        reports = [entry["report"] for entry in entries]
+        papers = paper_links.own_papers(reports, dip_bulk_dir, vorgang_cache)
+        placed = sum(paper_links.place(report, papers) for report in reports)
+        print(f"[positions] {placed} readings placed by the Drucksache their Tagesordnungspunkt prints", file=sys.stderr)
         for entry in sorted(entries, key=entry_sort_key, reverse=True):
             try:
                 # Every report passes here: online, offline, backfill and kept
@@ -8243,11 +8248,15 @@ def collect_bill_pages(
             },
         )
 
+    def is_drucksache(doc: Mapping[str, Any]) -> bool:
+        """Whether a document of a Gesetz is a paper, not the page of the Protokoll a reading stands on."""
+        return doc.get("drucksachetyp") != "Plenarprotokoll"
+
     def add_documents(bill: dict[str, Any], docs: list[dict[str, Any]], fallback_date: str | None, fallback_title: str | None) -> None:
         bill["documents"].extend(docs)
         bill["introduced_by"].extend(origin for doc in docs for origin in (doc.get("urheber") or []))
         if not bill.get("primary_document"):
-            bill["primary_document"] = first_value(*(doc.get("dokumentnummer") for doc in docs))
+            bill["primary_document"] = first_value(*(doc.get("dokumentnummer") for doc in docs if is_drucksache(doc)))
         for doc in docs:
             add_event(
                 bill,
@@ -8464,13 +8473,13 @@ def collect_bill_pages(
                     "pages": _printed_pages(readings),
                 })
 
-    # A law on no Tagesordnungspunkt has no linked Drucksachen; the staged DIP
-    # lists hold them by Vorgang.
-    undocumented = {bill["vorgang_id"]: bill for bill in bills.values() if bill["vorgang_id"] and not bill["documents"]}
+    # A law on no Tagesordnungspunkt, or on one only by its paper (``paper_links``), has
+    # no linked Drucksachen; the staged DIP lists hold them by Vorgang.
+    undocumented = {bill["vorgang_id"]: bill for bill in bills.values() if bill["vorgang_id"] and not any(map(is_drucksache, bill["documents"]))}
     if undocumented and dip_bulk_dir is not None:
         for vorgang_id, docs in dip_cache.bulk_vorgang_drucksachen(dip_bulk_dir, undocumented).items():
             add_documents(undocumented[vorgang_id], docs, None, undocumented[vorgang_id]["title"])
-        unnamed = sum(not bill["documents"] for bill in undocumented.values())
+        unnamed = sum(not any(map(is_drucksache, bill["documents"])) for bill in undocumented.values())
         if unnamed:
             print(f"warning: [bills] {unnamed} Gesetzesvorhaben have no Drucksachen, because the lists in {dip_bulk_dir} do not name them. "
                   "Fix: run scripts/prefetch_dip_bulk.py --drucksachen for their Wahlperiode, or accept the empty lists", file=sys.stderr)
@@ -9294,7 +9303,7 @@ def render_bill_detail(
       </section></div>
       <aside class="bill-support" aria-label="Beratungen im Plenum und Beteiligte">
         <section class="panel" id="plenarstellen"><h2>Beratungen im Plenum</h2>
-          <p>{debates_intro}</p>
+          {f'<p>{debates_intro}</p>' if debates else ''}
           {'<ul class="bill-debates">' + ''.join(debates) + '</ul>' if debates else '<p>Keine Beratungen im Plenum in den erfassten Daten verknüpft.</p>'}
         </section>
         <section class="panel" id="redner"><h2>Rednerinnen und Redner</h2>

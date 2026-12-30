@@ -367,6 +367,18 @@ class RuleStepTests(unittest.TestCase):
         self.assertEqual(self.link(self.neighbours(printed=["18/9"]), full_vote("1", "MINUSMA", "18/9")),
                          ({0: "drucksache_vorgang", 1: "drucksache_xml"}, "match"))
 
+    # Value: protects=a vote keeps its Tagesordnungspunkt when a reading placed by its paper joins an item that names or touches its Vorgang; fails_when=step B or step 5 counts such a reading as proof that the item deals with the Vorgang; why_new=both read api.positions, where paper_links puts its readings; seam=top_links
+    def test_a_reading_placed_by_its_paper_moves_no_vote(self) -> None:
+        motion = top(1, "Zusatzpunkt 12", docs=[("18/9", "minusma")], positions=[position("own", "Geschäftsordnungsantrag", mitberaten=["minusma"])])
+        debate = top(2, "MINUSMA", docs=[("18/9", "minusma")], positions=[position("minusma")])
+        for name, items, index in (("step B", [motion, debate], 0), ("step 5", self.neighbours(), 1)):
+            with self.subTest(name):
+                before = self.link(items, full_vote("1", "MINUSMA", "18/9"))
+                self.assertEqual(len(before[0]), 1)
+                items = copy.deepcopy(items)
+                items[index]["api"]["positions"].append({**position("minusma", "3. Beratung", pages=(3734, 3734)), "by_paper": True})
+                self.assertEqual(self.link(items, full_vote("1", "MINUSMA", "18/9")), before)
+
     # Step 6 (A3). The third reading.
     def test_the_heading_that_begins_with_dritte_beratung_is_kept(self) -> None:
         items = [top(1, "Zweite Beratung des Haushaltsgesetzes", docs=[("21/1", "h")]),

@@ -66,7 +66,7 @@
         "agenda_item_id": {
           "meaning": "Kennung eines Tagesordnungspunkts, unter dem diese Vorgangsposition behandelt wurde.",
           "unit": "Projektkennung des Tagesordnungspunkts als Text.",
-          "source": "Projektschlüssel des zugeordneten Tagesordnungspunkts (agenda_items.id): über die Protokollseiten und den Titel oder eine Drucksache, bei der Beratung eines Gesetzes auch über die Reden, die DIP dazu nennt, und bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt; keine DIP-Angabe.",
+          "source": "Projektschlüssel des zugeordneten Tagesordnungspunkts (agenda_items.id): über die Protokollseiten und den Titel oder eine Drucksache, bei der Beratung eines Gesetzes auch über die Reden, die DIP dazu nennt, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt, und bei einer Beratung, die so keinen Punkt erhält, über die eigene Drucksache des Vorgangs, wenn nur ein Punkt sie druckt; keine DIP-Angabe.",
           "license": "eigene-metadaten-zuordnung"
         },
         "proceeding_position_id": {
@@ -76,8 +76,8 @@
           "license": "dip"
         },
         "rank": {
-          "meaning": "Stelle der Vorgangsposition unter denen dieses Tagesordnungspunkts, in der Reihenfolge der DIP-Antwort.",
-          "unit": "Ganzzahliger Rang ab 1, aufsteigend in Quellreihenfolge.",
+          "meaning": "Stelle der Vorgangsposition unter denen dieses Tagesordnungspunkts, in der Reihenfolge der DIP-Antwort; Beratungen, die erst über die eigene Drucksache des Vorgangs zugeordnet sind, folgen auf die übrigen.",
+          "unit": "Ganzzahliger Rang ab 1, aufsteigend.",
           "source": "Projektseitig zusammengestellte Verknüpfung: DIP-Vorgangsposition mit dem aus Protokoll-XML gelesenen Tagesordnungspunkt.",
           "license": "eigene-metadaten-zuordnung"
         }
@@ -818,7 +818,7 @@
       }
     },
     "proceeding_positions": {
-      "meaning": "Dokument- und Aktivitätspositionen innerhalb eines Vorgangs, je Sitzung. Ohne Zeile in agenda_item_positions, also ohne zugeordneten Tagesordnungspunkt, stehen hier die Positionen von Gesetzgebungen, Anträgen und Entschließungsanträgen sowie jede, zu der DIP einen Beschluss oder eine Überweisung verzeichnet; meist nennt DIP keine Rede dazu (docs/data-methods.md, „Vorgänge und Tagesordnungspunkte“). Andere Positionen ohne Tagesordnungspunkt, etwa mündliche Fragen, fehlen.",
+      "meaning": "Dokument- und Aktivitätspositionen innerhalb eines Vorgangs, je Sitzung. Ohne Zeile in agenda_item_positions, also ohne zugeordneten Tagesordnungspunkt, stehen hier die Positionen von Gesetzgebungen, Anträgen und Entschließungsanträgen sowie jede, zu der DIP einen Beschluss oder eine Überweisung verzeichnet; welche Reden zu ihnen gehören, sagt der Bestand nicht. Andere Positionen ohne Tagesordnungspunkt, etwa mündliche Fragen, fehlen.",
       "columns": {
         "id": {
           "meaning": "Unveränderte DIP-API-Kennung der Vorgangsposition.",
@@ -1763,7 +1763,7 @@
           "license": "eigene-auswertung"
         },
         "rank": {
-          "meaning": "Reihenfolge der Vorgänge einer Abstimmung: aus DIPs Beschluss nach Kennung, aus den Drucksachennummern nach Trefferzahl; 1 steht zuerst.",
+          "meaning": "Reihenfolge der Vorgänge einer Abstimmung: zuerst der, den die Abstimmung selbst nennt (mit seinem Titel oder als Entschließungsantrag); die übrigen aus DIPs Beschluss nach Kennung, aus den Drucksachennummern nach Trefferzahl; 1 steht zuerst.",
           "unit": "Ganzzahliger Rang, aufsteigend; Rang 1 kommt zuerst.",
           "source": "scripts/politikfelder.py: der Vorgang, unter dem DIP zu einer Drucksache den Beschluss mit diesem Abstimmungsergebnis führt (scripts/dip_decisions.py); sonst werden die Drucksachennummern der Bundestagsabstimmung regelbasiert DIP-Vorgängen zugeordnet.",
           "license": "eigene-auswertung"
