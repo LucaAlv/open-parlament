@@ -80,6 +80,16 @@ class ReferenceStoreTests(unittest.TestCase):
     #   fails_when=importing a test module raises there; why_new=as above; seam=none
     def test_outside_a_repository_there_is_no_store(self) -> None:
         self.assertIsNone(_support.reference_store(self.tmp, {}))
+        with unittest.mock.patch.object(subprocess, "run", side_effect=FileNotFoundError("git")):
+            self.assertIsNone(_support.reference_store(self.tmp, {}))
+
+    # Value: protects=an empty variable, as a CI file or shell sets it, means the main checkout's store; fails_when=the empty
+    #   string is taken for a path and stops the run, or reads the current directory; why_new=as above; seam=none
+    def test_an_empty_variable_names_no_store(self) -> None:
+        linked = _repository(self.tmp)
+        store = self.tmp / "main" / ".context" / "site"
+        _fill(store, 813)
+        self.assertEqual(_support.reference_store(linked, {"OPEN_PARLAMENT_REFERENCE_STORE": ""}), store)
 
 
 if __name__ == "__main__":
