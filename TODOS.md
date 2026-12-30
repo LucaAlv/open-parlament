@@ -28,7 +28,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
    - Not holding up the release: has the Bundestag answered the e-mail of 2026-11-21 ("Settle the roll-call source for redistribution")? Nothing is on record.
 4. **The day of the release:**
    - "Coverage gate before the first data release": the gate and the CPP-BT comparison on the final store.
-   - Measure the figures of "Covered range (v1)" in README.md again on the store that is released. They describe the store of 2026-12-25, and no test checks them.
+   - Write the figures of "Covered range (v1)" in README.md from the refreshed reference store: `python3 scripts/readme_coverage.py --exports-dir .context/site/data/exports --write`, and commit it before the gate, because a commit after the gate asks for a new run. After the gate, run it with `--check` on the release's own export (`.context/release-<version>/data/exports`). A test holds the text to the facts in its marker; only `--check` holds the facts to an export.
    - "Write the release script": the first `--publish`. By condition 1 of the amendment it is a main release without a DOI.
    - "Main and stable releases": the first review record and the swap of the `CLAUDE.md` section.
    - "Public repository: follow-ups": the `data-quality` issues, the roadmap milestones and a few contributor issues.
@@ -599,6 +599,22 @@ The parser rounds that shrink the withheld list have an entry of their own ("WP 
 **Effort:** S
 **Priority:** P1 (1 and 2), P3 (3)
 **Depends on:** The other data work of stage 1, since every rebuild owes 1 and 2 again
+
+### The covered range written into README.md: what the landing review of 2026-12-28 leaves open
+
+`scripts/readme_coverage.py` writes the block "Covered range (v1)". No current export reaches any of these; items 1 and 2 can come with a new store, so read the block after each `--write`.
+
+1. **Kinds of withheld units the text does not know.** `render` says every withheld unit is one the parser cannot read or a review found wrong, and that those that are no Rede would be Beiträge or the rest of another Rede. A unit with reason `erased` (ADR 0007), or with `would_be` `zu_protokoll`, `procedural` or `unreviewed`, would be described falsely, and an erased Beitrag (`withheld_beitraege`) is not mentioned. On the export of 2026-12-28 there is none: 68 `speech`, 29 `beitrag`, 2 `own_words`; reasons 76 `refused_nested_contribution`, 23 `reviewed`. Fix: count both fields of `withheld_reden` as facts and name the kinds that occur, as `_codebook_withheld` does.
+2. **A stored sitting whose XML link DIP drops** stays in the export but leaves the count of sittings with XML, so the text could say "240 of 239". Fix: count the stored sittings among the listed ones and name the others.
+3. **A second start marker above the block** makes `--write` replace everything from it to the end marker. Fix: `read_block` counts start and end markers, one each.
+4. **Some damaged inputs end in a traceback or in the text** instead of exit 2: a marker that holds `null`, `[]` or a number; `sittings` null in the manifest; a `fetched_at` that is no timestamp (it is written as it stands); a catalog and an export with no sitting.
+5. **The message for a missing catalog** comes from `publish_release.saved_catalog` and names `--catalog`, an option this script does not have.
+6. **Wording:** one withheld unit reads "1 single units, in 1 Sitzungen", and with nothing missing the paragraph still ends in "What is missing:".
+7. **The README is not written atomically:** `--write` uses `write_text`, not `write_text_atomic`.
+
+**Effort:** S
+**Priority:** P3 (1 and 2), P4 (the rest)
+**Depends on:** None
 
 ### Withheld-Reden PRs A and B: deferred review findings (2026-11-15)
 
@@ -4126,6 +4142,7 @@ One line per finished item, giving the version and PR that shipped it, or the da
 - The list "Could not verify" of the codebook audit of 2026-10-31, and `person_records.home_person_id` after a merge (from "Codebook follow-ups"), v0.50.5.0, 2026-12-28: `parties.name` no longer claims parser errors (the build does not accept a protocol that prints a Fraktion it cannot resolve), `vote_members.vote` says that `unknown` does not occur, `contributions.fraktion` names the missing Redner-ID as a reason for NULL, `home_person_id` says how to resolve a retired id. The other points held on the store of that day (0 of 8,395 `top_id` empty, quadrants only A to D, longest abstract 4,937 characters, no vote without a result or a scope).
 - A download a newcomer can use (`docs/plans/download-for-newcomers.md`): start guides in German and English, the size of the two gaps, and the table `regierungsfraktionen`: v0.50.4.0, 2026-12-28. What stays open is under "The roll-call share is a measurement of one day", "Licence files do not name `regierungsfraktionen` (owner)" and "Codebook follow-ups: licence layers and test hygiene", items 9 to 11.
 - Archive every version of the MdB-Stammdaten instead of overwriting it: v0.50.6.0, 2026-12-28. What stays open is under "A version of the MdB-Stammdaten nobody fetches is still lost".
+- Roadmap step 4, the figures of "Covered range (v1)", which were typed by hand and checked by no test: `scripts/readme_coverage.py` writes and checks them, v0.50.7.0, 2026-12-28. Running it on the release's store stays in step 4; what the review left open is under "The covered range written into README.md".
 - A republished file whose corrected end time (`scripts/reviewed_end_times.json`) no longer fits stopped the whole online build after overwriting the cached report: v0.49.54.0, 2026-12-27. The sitting now keeps its report and is named `source_refused`; what stays open is under "from the review of the refused sittings and the store check (2026-12-23)".
 - "Government-office DIP records: a second person without a page": 200 of the 214 DIP records join the person DIP's activities name, by a rule and six reviewed entries; 14 have no speaker record to join, v0.49.53.0, 2026-12-27 (`docs/plans/person-matching/report.md`, part (b)).
 - "Read headings printed in another section", the three wrong pages of 18/121, and the positions under an item they do not overlap (item 6 of "Stable agenda ids, position links, filled metadata"): v0.49.52.0, 2026-12-26, [PR 352](https://github.com/LucaAlv/open-parlament/pull/352). Thirteen items got a heading or their opening line, 18/89 among them; items without a heading 435 → 430. 23 positions moved and three double links went; item–position links 13,049 → 13,050, item–Drucksache links 74,846 → 74,877, laws without an item 898 → 895. What is left stands in the entries.

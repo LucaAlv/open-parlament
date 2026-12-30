@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.7.0] - 2026-12-28
+
+The README's paragraph on what the dataset covers is now written by a script from the exported data. Until now its figures were typed by hand and nothing checked them. No figure moves: it still says 813 of 814 sittings, 99 withheld units and 34 sittings whose file stops early. It no longer gives a date for the store, but the dates of the last sitting and of DIP's list are still there.
+
+### Added
+
+- **A script measures the covered range and writes it into the README.** `scripts/readme_coverage.py --write` replaces the paragraph with one measured on an export. `--check` says whether the paragraph still fits an export and names each figure that differs. Both refuse an export that lacks a sitting DIP lists with XML, and name the sitting.
+- **A test fails when someone edits the paragraph by hand.** It cannot notice that the data has moved on. Only `--check` can, and the release day's list in `TODOS.md` now names both commands.
+
 ## [0.50.6.0] - 2026-12-28
 
 Older versions of the Bundestag's member file (MdB-Stammdaten) are now kept. The file says who sat in the Bundestag when, and in which committees, but it gives the committee seats for the current Wahlperiode only. The Bundestag offers only the newest version for download. Until now a refresh that found a newer version wrote it over the one before, which nobody could download again. No figure moves, and no page or download uses the older versions yet.
