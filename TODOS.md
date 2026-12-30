@@ -1622,6 +1622,19 @@ The earlier entry here, "compare_store_values cannot find a tagged export's SQLi
 **Priority:** P3
 **Depends on:** the pull request that adds `position_decisions`
 
+### Cut Protokoll files: three cases no stored sitting reaches
+
+**What:** Greptile's comments on [PR 364](https://github.com/LucaAlv/open-parlament/pull/364), checked on 2026-12-30 against the store of 2026-12-28. Each is right about the code, and none changes a figure or sentence today:
+1. `_cut_by_zusammenschluss` splits DIP's speaker title at ", MdB, ". A title that ends in ", MdB" would count for no group, although the query already has the group of the day. None of the 1,648 stored missing contributions and none of the cached reports has such a title; only `tests/test_cut_protocols.py` writes it. Fix: treat the ending as "MdB" with no printed Fraktion.
+2. `_cut_size_sentence` and `_guide_cut_missing` speak of missing Reden also where only written submissions are missing (`reden` 0, `unplaced_reden` 0): "Es fehlen Reden … 0 von N", and the guides say that counts are too low. Each of the 34 cut sittings misses at least one Rede. Fix: leave such a Wahlperiode out of the sentence, and give the guides a wording for it.
+3. `_run_export` writes the guides and `DATA.md` with the line ends of the system, so an export on Windows would have other checksums. No export runs there: `build_site.py` imports `person_registry.py`, which needs `fcntl`. Fix with the first Windows port: `newline="\n"`.
+
+**Why:** A new cut sitting can bring case 2, and a changed DIP title case 1; both would then print a wrong figure or sentence.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Licence files do not name `regierungsfraktionen` (owner)
 
 **What:** Export format 49 adds the table `regierungsfraktionen`. `LICENSE-DATA.md` and `LICENSE-DATA.de.md` list the project's own tables twice (the `derived` row of the source table, and the list of tables `scripts/build_site.py` creates during export) and name it in neither. The wording is the owner's, so the branch leaves both files as they are. Prepared, for the `derived` row after `sitting_coverage (…)`:
