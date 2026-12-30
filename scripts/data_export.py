@@ -33,6 +33,7 @@ import facts
 import member_rows
 import persist_store as pulse_store
 import person_registry as registry
+import reden
 import release_version
 import reviewed_vote_links
 import site_store
@@ -261,7 +262,8 @@ LICENSE_LAYER_SOURCES = {
 }
 EXPORTER_SHA256 = hashlib.sha256(
     b"".join(Path(path).read_bytes() for path in (
-        __file__, data_manifest.__file__, data_recipes.__file__, member_rows.__file__, start_guide.__file__))
+        __file__, data_manifest.__file__, data_recipes.__file__, member_rows.__file__, reden.__file__,
+        start_guide.__file__))
 ).hexdigest()
 
 # speech_overview.heading stops here; agenda_items.heading runs to 48,000 characters,
@@ -811,7 +813,7 @@ def _write_speech_overview(conn: sqlite3.Connection) -> None:
                CASE WHEN length(ai.heading) > {OVERVIEW_HEADING_CHARS}
                     THEN substr(ai.heading, 1, {OVERVIEW_HEADING_CHARS - 1}) || '…' ELSE NULLIF(ai.heading, '') END,
                o.name, {derive.ZUSAMMENSCHLUSS_SQL}, zp.name, s.sprechrolle, s.char_count, m.person_id, s.agenda_item_id, s.id
-        FROM speeches s
+        FROM {reden.REDEN_SQL}
         JOIN protocols p ON p.id = s.protocol_id
         LEFT JOIN agenda_items ai ON ai.id = s.agenda_item_id
         LEFT JOIN mps m ON m.id = s.mp_id
@@ -879,7 +881,7 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
     stored: dict[tuple[str, str], list[int]] = {}
     stored_by_protocol: dict[str, int] = {}
     for year, fraktion, number, text in conn.execute(
-        "SELECT substr(p.date, 1, 4), s.fraktion, p.document_number, s.text FROM speeches s JOIN protocols p ON p.id = s.protocol_id"
+        f"SELECT substr(p.date, 1, 4), s.fraktion, p.document_number, s.text FROM {reden.REDEN_SQL} JOIN protocols p ON p.id = s.protocol_id"
     ):
         words = len(dip.WORD_RE.findall(text or ""))
         cell = stored.setdefault((str(year or "unbekannt"), fraktion or "(keine)"), [0, 0])
@@ -921,11 +923,11 @@ def _withheld_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
         row["words_withheld"] += int(words)
     by_year = []
     for year in sorted(sittings_by_year):
-        reden = sum(v[0] for (y, _f), v in stored.items() if y == year)
+        stored_reden = sum(v[0] for (y, _f), v in stored.items() if y == year)
         words = sum(v[1] for (y, _f), v in stored.items() if y == year)
         held = sum(v[0] for (y, _f), v in withheld.items() if y == year)
         held_words = sum(v[1] for (y, _f), v in withheld.items() if y == year)
-        by_year.append({"year": year, "sittings": sittings_by_year[year], "reden_stored": reden, "reden_withheld": held,
+        by_year.append({"year": year, "sittings": sittings_by_year[year], "reden_stored": stored_reden, "reden_withheld": held,
                         "words_stored": words, "words_withheld": held_words, "share": data_manifest.share_percent(held_words, words)})
     by_fraktion = [
         {"year": year, "fraktion": label, "reden_withheld": cell[0], "words_withheld": cell[1],
@@ -1929,13 +1931,13 @@ def _run_export(
         )
         synthetic_rede_ids = int(
             snapshot_conn.execute(
-                "SELECT COUNT(*) FROM speeches WHERE rede_id REGEXP '^[0-9]+:[0-9]+:[0-9]+$'"
+                f"SELECT COUNT(*) FROM {reden.REDEN_SQL} WHERE s.rede_id REGEXP '^[0-9]+:[0-9]+:[0-9]+$'"
             ).fetchone()[0]
         )
         # A Rede that rule 5 (6c) split out of the <rede> it was printed in.
         split_rede_ids = int(
             snapshot_conn.execute(
-                "SELECT COUNT(*) FROM speeches WHERE rede_id REGEXP '^[^:]+:[0-9]+$'"
+                f"SELECT COUNT(*) FROM {reden.REDEN_SQL} WHERE s.rede_id REGEXP '^[^:]+:[0-9]+$'"
             ).fetchone()[0]
         )
         conflicting_votes = int(

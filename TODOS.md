@@ -1546,7 +1546,7 @@ Kept as they are (2026-12-28): `render_daten_recipes` defaults `data_base_url`, 
 
 ### Export cache key: too broad with git, too narrow without
 
-**What:** `EXPORTER_SHA256` hashes the five modules that write the export (`data_export.py`, `data_manifest.py`, `data_recipes.py`, `member_rows.py`, `start_guide.py`; until 2026-12-30 all of `build_site.py`) and `commit` carries a hash of the whole tracked diff, so any edit forces a full ~290 MB re-export (D4); rewrite only DATA.md when only the revision or unrelated code moved. In the other direction, with no git (`resolve_commit()` is `None`) edits to `facts.py` (`wahlperiode`, `FACTS_TABLES`) do not change the key, so a reused generation can be stale. Done when the key covers exactly what DATA.md and the CSVs are built from, with a test per input.
+**What:** `EXPORTER_SHA256` hashes the six modules that write the export (`data_export.py`, `data_manifest.py`, `data_recipes.py`, `member_rows.py`, `reden.py`, `start_guide.py`; until 2026-12-30 all of `build_site.py`) and `commit` carries a hash of the whole tracked diff, so any edit forces a full ~290 MB re-export (D4); rewrite only DATA.md when only the revision or unrelated code moved. In the other direction, with no git (`resolve_commit()` is `None`) edits to `facts.py` (`wahlperiode`, `FACTS_TABLES`) do not change the key, so a reused generation can be stale. Done when the key covers exactly what DATA.md and the CSVs are built from, with a test per input.
 
 **Why:** D4 deferred by the owner on 2026-10-30; the narrow direction was found by the run-5 adversarial review (2026-10-31).
 
@@ -3781,20 +3781,17 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 **Priority:** P4
 **Depends on:** None
 
-### One module that counts Reden and Beiträge
+### One module that counts Reden and Beiträge: the last two readers
 
-**What is left:** `scripts/reden.py` counts for the store writer, Puls, the Dossier, the week radar feed, the Abgeordnete pages, the facts and `compare_store_values.py` (branch `claude/reden-module-dde794`, 2026-12-30). Three readers still have their own copy:
-- **The recipes r1, r2, r5 and r7 and `speech_overview`** in the export: read `reden.REDEN_SQL` and `reden.GROUP_SQL` in place of `_SPEECH_GROUP_SQL`. It waits for the move of the export out of `build_site.py`.
+**What is left:** `scripts/reden.py` counts for the store writer, the pages, the week radar feed, the facts, the recipes and the export (branch `claude/reden-module-dde794`, 2026-12-30), and `SPEECH_TABLE_READERS` in `tests/test_code_rules.py` refuses a new query of its own over `speeches` or `contributions`. Two readers of the report still have their own copy:
 - **The bills tally in `collect_bill_pages`:** read `reden.in_report`, or `reden.stored` with A4 slice 7. Then `render_html.speaker_party`, the old name of `reden.group`, goes too.
-- **`vote_links._called_numbers` and `paper_links._follows`** ask `xml_speech_count` whether an item holds a Rede at all. They run in the parse layer, below the module, and the parser writes the count from the same list, so no figure depends on it.
-
-When the first two are done, add a rule to `tests/test_code_rules.py`: only the store writer and the checks may name `speeches` or `contributions` in SQL.
+- **`vote_links._called_numbers` and `paper_links._follows`** ask `xml_speech_count` whether an item holds a Rede at all. They run in the parse layer, and the parser writes the count from the same list, so no figure depends on it.
 
 **Why:** Until the module, a Puls figure came from a cached count and a Kennzahl from the stored rows. Measured on the store of 2026-12-30, both agree for all 61,787 Reden in 813 sittings, so the copies are a risk for the next change to what counts as a Rede, not a wrong figure today.
 
 **Effort:** S
 **Priority:** P2
-**Depends on:** the move of the export functions (recipes); A4 slice 7 (bills)
+**Depends on:** A4 slice 7 (bills)
 
 ### One Persons module over the person registry
 

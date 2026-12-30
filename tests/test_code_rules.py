@@ -7,6 +7,9 @@ and how to fix the cause.
 - Class 5, absent vs zero: no new ``or 0``, and no ``= ?`` / ``!= ?`` on a store
   column that can be NULL unless tests/code_rules_baseline.json lists it with a
   reason.
+- One count of the Reden: only the modules in SPEECH_TABLE_READERS name the tables
+  ``speeches`` and ``contributions`` in SQL; every other query starts from
+  ``reden.REDEN_SQL`` or reads the rows of ``reden``.
 - Import layers: a module imports only groups below its own (LAYERS), and the
   import graph has no cycle beyond KNOWN_CYCLES.
 
@@ -339,6 +342,48 @@ def nullable_comparison_message(finding: Finding) -> str:
     )
 
 
+# ---------------------------------------------------------------------------
+# One count of the Reden
+# ---------------------------------------------------------------------------
+
+#: Module -> why it may name ``speeches`` or ``contributions`` in SQL itself.
+SPEECH_TABLE_READERS = {
+    "reden": "the one reader of both tables",
+    "persist_store": "writes both tables, and refuses a Rede that is stored and withheld",
+    "validate_store_gate": "a check of the store must not count with the code it checks",
+    "compare_store_values": "compares two stores, of which one can have an older schema",
+    "compare_cpp_bt": "reads a published export with the standard library only",
+    "measure_aw_match_share": "reads the ids of an older store",
+    "render.pages.daten": "example code for a reader of the export",
+}
+
+_SPEECH_TABLES = re.compile(r"\b(?:FROM|JOIN)\s+[\"'`\[]?(?:speeches|contributions)\b", re.IGNORECASE)
+
+
+def speech_table_findings(path: Path, tree: ast.Module) -> list[Finding]:
+    return [
+        Finding(relative(path), node.lineno, function, " ".join(match.group().split()))
+        for node, text, function in literals(tree)
+        for match in _SPEECH_TABLES.finditer(text)
+    ]
+
+
+def speech_table_problems(findings: Mapping[str, list[Finding]], readers: Mapping[str, str]) -> list[str]:
+    """``findings`` per module: those of a module that may not read the tables
+    itself, and listed modules that no longer do."""
+    return [
+        f"{finding.file}:{finding.line} `{finding.text}` in {finding.function}: a page, a Kennzahl or a recipe with its own "
+        "query over the Reden can count them by its own rule. Read them through scripts/reden.py: `reden.stored`, "
+        "`reden.beitraege`, or `reden.REDEN_SQL` with `reden.GROUP_SQL` in SQL."
+        for module, found in sorted(findings.items())
+        if module not in readers
+        for finding in found
+    ] + [
+        f"SPEECH_TABLE_READERS lists {module}, which no longer names the tables: remove it."
+        for module in sorted(set(readers) - {module for module, found in findings.items() if found})
+    ]
+
+
 def counted_or_zero(findings: Iterable[Finding]) -> Counter[tuple[str, str, str]]:
     return Counter((finding.file, finding.function, finding.text) for finding in findings)
 
@@ -370,8 +415,8 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
         "renders HTML from the rows it is given; it never opens the store writer",
     ),
     "reader": (
-        frozenset({"site_store", "reden", "member_rows"}),
-        "reads the store's tables into plain rows for the pages and the export, and counts the Reden; it never writes and renders nothing",
+        frozenset({"site_store", "member_rows"}),
+        "reads the store's tables into plain rows for the pages and the export; it never writes and renders nothing",
     ),
     "parse": (
         frozenset({
@@ -382,9 +427,9 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
     ),
     "domain": (
         frozenset({"analyses", "derive", "dip_decisions", "person_registry", "speech_kinds", "politikfelder", "stammdaten", "antrag_text",
-                   "weekly", "data_recipes", "data_manifest"}),
-        "rules over parsed data (votes, DIP's decisions on them, persons, speech kinds, Politikfelder, sitting weeks, analyses over time) and of the data "
-        "release (its recipes and manifest); no parser, store or pages",
+                   "weekly", "reden", "data_recipes", "data_manifest"}),
+        "rules over parsed data (votes, DIP's decisions on them, persons, speech kinds, Politikfelder, sitting weeks, analyses over time), which Reden "
+        "count and for whom, and the data release's recipes and manifest; no parser, store writer or pages",
     ),
     "base": (
         frozenset({
@@ -669,6 +714,13 @@ class AbsentVersusZeroRuleTests(RuleTestCase):
         self.assertNoProblems(nullable_problems(findings, listed))
 
 
+class SpeechTableRuleTests(RuleTestCase):
+    # Value: protects=every page, Kennzahl and recipe counts Reden and Beiträge through reden.py; fails_when=a new query names speeches or contributions outside the listed modules; why_new=eleven places counted by their own query and only a comparison by hand showed that they agreed; seam=none
+    def test_only_the_listed_modules_name_the_speech_tables(self):
+        found = {name: speech_table_findings(path, parsed(path)) for name, path in script_modules().items()}
+        self.assertNoProblems(speech_table_problems(found, SPEECH_TABLE_READERS))
+
+
 class ImportLayerRuleTests(RuleTestCase):
     # Value: protects=pages never import the store writer, the parser never imports store or pages, and only tools import the build CLI; fails_when=an import goes up a layer or sideways, or a new module is in no group; why_new=module boundaries were convention only; seam=none
     def test_imports_follow_the_layers(self):
@@ -735,6 +787,18 @@ class DetectorTests(unittest.TestCase):
                 with mock.patch(f"{__name__}.relative", lambda path: path.name):
                     found = sqlite_open_violations({"probe": probe})
                 self.assertEqual([Finding("probe.py", 2, "f", "ATTACH")] if flagged else [], found)
+
+    # Value: protects=the detector sees both tables behind FROM and JOIN in any case and quoting, and not a column, another table or an interpolated REDEN_SQL; fails_when=the pattern drifts; why_new=a detector that finds nothing passes silently; seam=parsed source
+    def test_speech_table_detector(self):
+        source = (
+            "a = 'SELECT 1 FROM speeches s'\n"
+            "b = 'select 1 from protocols p join\\n contributions c'\n"
+            "c = 'SELECT 1 FROM \"speeches\"'\n"
+            "d = f'SELECT 1 FROM {reden.REDEN_SQL} JOIN protocols p'\n"
+            "e = 'SELECT speeches FROM unprinted_contributions'\n"
+        )
+        found = speech_table_findings(ROOT / "probe.py", ast.parse(source))
+        self.assertEqual([(1, "FROM speeches"), (2, "join contributions"), (3, 'FROM "speeches')], [(f.line, f.text) for f in found])
 
     # Value: protects=the or-0 detector flags int and float zero and leaves booleans and other defaults alone; fails_when=the zero test drifts; why_new=see above; seam=parsed source
     def test_or_zero_detector(self):
