@@ -42,7 +42,7 @@ from stable_ids import (
 )
 
 
-SCHEMA_VERSION = 25
+SCHEMA_VERSION = 26
 UPGRADE_INSTRUCTION = "Run python3 scripts/build_site.py --offline --repersist --output-dir <site-dir> to upgrade the build store."
 
 def require_current_schema(conn):
@@ -75,6 +75,10 @@ def require_current_schema(conn):
     if votes and not {"vote_heading", "rank", "passage_metadata_missing"} <= votes:
         # Schema 24: no printed heading, name or list order of a vote, and no word on
         # what was not fetched; they are only in the cached reports and DIP answers.
+        raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
+    positions = {row[1] for row in conn.execute("PRAGMA table_info(proceeding_positions)")}
+    if positions and "page_start_quadrant" not in positions:
+        # Schema 25: a position without the quarters of its pages; only the cached reports hold them.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
     item_votes = {row[1] for row in conn.execute("PRAGMA table_info(agenda_item_votes)")}
     if item_votes and "basis" not in item_votes:
@@ -427,7 +431,9 @@ def initialize(conn: sqlite3.Connection) -> None:
           document_number TEXT,
           page TEXT,
           page_start TEXT,
+          page_start_quadrant TEXT,
           page_end TEXT,
+          page_end_quadrant TEXT,
           pdf_url TEXT,
           xml_url TEXT,
           mitberaten_json TEXT NOT NULL DEFAULT '[]',
@@ -1722,7 +1728,7 @@ def persist_positions(
 
 def persist_position_records(conn: sqlite3.Connection, report: Mapping[str, Any], protocol_id: str, position_ids: Collection[str]) -> None:
     """Write what DIP records on the positions ``position_ids`` of the sitting: the
-    decisions, the referrals, the note and whether one adds to another step. Read from the raw records, because the copy
+    decisions, the referrals, the note, the quarters of its pages and whether one adds to another step. Read from the raw records, because the copy
     of a position under a Tagesordnungspunkt (``compact_position``) holds none of them."""
     raw_lists = [((item.get("api") or {}).get("raw") or {}).get("positions") for item in report.get("agenda_items") or []]
     raw = {clean(position.get("id")): position
@@ -1739,8 +1745,11 @@ def persist_position_records(conn: sqlite3.Connection, report: Mapping[str, Any]
 
     for position_id in position_ids:
         position = raw.get(position_id) or {}
-        conn.execute("UPDATE proceeding_positions SET abstract = ?, protocol_id = ?, is_supplement = ?, is_continuation = ? WHERE id = ?",
-                     (clean(position.get("abstract")), protocol_id, flag(position, "nachtrag"), flag(position, "fortsetzung"), position_id))
+        printed = position.get("fundstelle") or {}
+        conn.execute("UPDATE proceeding_positions SET abstract = ?, protocol_id = ?, is_supplement = ?, is_continuation = ?, "
+                     "page_start_quadrant = ?, page_end_quadrant = ? WHERE id = ?",
+                     (clean(position.get("abstract")), protocol_id, flag(position, "nachtrag"), flag(position, "fortsetzung"),
+                      clean(printed.get("anfangsquadrant")), clean(printed.get("endquadrant")), position_id))
         conn.execute("DELETE FROM position_decisions WHERE proceeding_position_id = ?", (position_id,))
         conn.executemany(
             "INSERT INTO position_decisions(proceeding_position_id, rank, tenor, vote_method, majority, note, document_numbers, page) "
@@ -2511,8 +2520,13 @@ def persist_proceeding_documents(conn: sqlite3.Connection, bulk_dir: Path | None
             conn.execute("INSERT OR IGNORE INTO proceeding_documents(proceeding_id, document_id) VALUES (?, ?)", (proceeding_id, key))
 
 
+#: The columns of ``documents`` the staged DIP lists fill, with the lists' name for each.
+#: Empty is NULL, "" for ``url`` and "[]" for ``origin_json``.
+DOCUMENT_FILLS = {"document_type": "drucksachetyp", "date": "datum", "title": "titel", "url": "url", "origin_json": "urheber"}
+
+
 def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any] | None, bulk_dir: Path | None,
-                          previous: Iterable[tuple[str, str | None, str | None, str | None]] = ()) -> None:
+                          previous: Iterable[tuple[str | None, ...]] = ()) -> None:
     """Fill what the sittings' own DIP answers left NULL, once every report is
     persisted, so the result does not depend on their order; a filled cell stays.
 
@@ -2521,12 +2535,12 @@ def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any
       (``persist_proceeding_documents``): the lists in ``bulk_dir``.
     - Title and Vorgangstyp of a Vorgang no position names, only a linked
       Drucksache or a roll call: the Vorgang cache.
-    - Type, date and title of a Drucksache only the XML or a roll call names: the
-      DIP lists staged in ``bulk_dir`` (``dip_cache.bulk_drucksache_values``), each
-      only where they agree on one value. ``bulk_dir`` None asks for no fill; a
+    - Type, date, title, link and Urheber (``DOCUMENT_FILLS``) of a Drucksache only
+      the XML or a roll call names: the DIP lists staged in ``bulk_dir``
+      (``dip_cache.bulk_drucksache_values``), each only where they agree on one value. ``bulk_dir`` None asks for no fill; a
       folder that is not there is a warning.
-    - What the lists say nothing about: the Drucksache's (id, type, date, title) in
-      the ``previous`` store, with a warning, so a rebuild whose lists are missing
+    - What the lists say nothing about: the Drucksache's row (id and the columns of
+      ``DOCUMENT_FILLS``) in the ``previous`` store, with a warning, so a rebuild whose lists are missing
       or staged half-way empties no cell an earlier one filled. A value the lists
       no longer agree on goes.
 
@@ -2540,29 +2554,38 @@ def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any
                      (clean(record.get("titel")), clean(record.get("vorgangstyp")), proceeding_id))
     if bulk_dir is None:
         return
-    wanted = {row[0] for row in conn.execute("SELECT id FROM documents WHERE document_type IS NULL OR date IS NULL OR title IS NULL")}
-    if not wanted:
+    lacking = {key: held for key, *held in conn.execute(f"SELECT id, {', '.join(DOCUMENT_FILLS)} FROM documents")
+               if any(value in (None, "", "[]") for value in held)}
+    if not lacking:
         return
-    if not bulk_dir.is_dir():
-        print(f"warning: [documents] {len(wanted)} Drucksachen lack a type, date or title and {bulk_dir} is not there to fill them "
+    # Not those without Urheber alone: DIP names none for a Beschluss of the Bundesrat.
+    bare = sum(any(value in (None, "") for value in held) for held in lacking.values())
+    if bare and not bulk_dir.is_dir():
+        print(f"warning: [documents] {bare} Drucksachen lack a type, date, title or link and {bulk_dir} is not there to fill them "
               "from. Fix: run scripts/prefetch_dip_bulk.py --drucksachen per Wahlperiode, or accept the empty cells", file=sys.stderr)
-    listed = dip_cache.bulk_drucksache_values(bulk_dir, wanted)
-    for key, values in listed.items():
-        only = {field: next(iter(seen)) if len(seen) == 1 else None for field, seen in values.items()}
-        conn.execute("UPDATE documents SET document_type = COALESCE(document_type, ?), date = COALESCE(date, ?), title = COALESCE(title, ?) WHERE id = ?",
-                     (only["drucksachetyp"], only["datum"], only["titel"], key))
+    listed = dip_cache.bulk_drucksache_values(bulk_dir, lacking)
+    known = {key: values for key, *values in previous if key in lacking}
     kept = 0
-    for key, *known in previous:
-        if key in wanted:
-            said = listed.get(key, {})
-            unsaid = [None if said.get(field) else value for field, value in zip(("drucksachetyp", "datum", "titel"), known)]
-            kept += conn.execute(
-                "UPDATE documents SET document_type = COALESCE(document_type, ?1), date = COALESCE(date, ?2), title = COALESCE(title, ?3) WHERE id = ?4 "
-                "AND (document_type IS NULL AND ?1 IS NOT NULL OR date IS NULL AND ?2 IS NOT NULL OR title IS NULL AND ?3 IS NOT NULL)",
-                (*unsaid, key)).rowcount
+    for key, held in lacking.items():
+        said = listed.get(key, {})
+        filled, carried = list(held), False
+        for index, name in enumerate(DOCUMENT_FILLS.values()):
+            if held[index] not in (None, "", "[]"):
+                continue
+            seen = said.get(name)
+            if seen:
+                if len(seen) == 1:
+                    [value] = seen
+                    filled[index] = dumps(list(value)) if name == "urheber" else value
+            elif key in known and known[key][index] not in (None, "", "[]"):
+                filled[index], carried = known[key][index], True
+        if filled != held:
+            conn.execute(f"UPDATE documents SET {', '.join(f'{column} = ?' for column in DOCUMENT_FILLS)} WHERE id = ?", (*filled, key))
+        kept += carried
     if kept:
-        print(f"warning: [documents] {kept} Drucksachen keep the type, date or title of the previous store, because the lists in {bulk_dir} do not "
-              "name them. Fix: run scripts/prefetch_dip_bulk.py --drucksachen for their Wahlperiode until it stages every month", file=sys.stderr)
+        print(f"warning: [documents] {kept} Drucksachen keep the type, date, title, link or Urheber of the previous store, because the lists in "
+              f"{bulk_dir} do not name them. Fix: run scripts/prefetch_dip_bulk.py --drucksachen for their Wahlperiode until it stages every month",
+              file=sys.stderr)
     untyped = untyped_documents(conn)
     if untyped:
         unlisted = sorted(set(untyped) - dip_cache.listed_wahlperioden(bulk_dir))
