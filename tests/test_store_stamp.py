@@ -28,6 +28,7 @@ from unittest import mock
 import _support
 import antrag_text
 import build_site as build
+import dip_vorgaenge
 import person_registry
 import politikfelder
 import update_store
@@ -135,6 +136,7 @@ class StoreStampTests(unittest.TestCase):
             mock.patch.object(build.dip, "build_report", fetch),
             mock.patch.object(politikfelder, "fetch_targets", return_value=([], [])),
             mock.patch.object(antrag_text, "fetch_targets", return_value=([], [])),
+            mock.patch.object(dip_vorgaenge, "state_targets", return_value=[]),  # never reach DIP from a test
             mock.patch.object(build, "NUMBER_LOOKUP_PAUSE", 0),
             mock.patch.object(build.sitzungskalender, "refresh_if_due"),
             mock.patch.object(build, "export_distribution_data", side_effect=lambda *a, **k: None) as self.export,
@@ -216,7 +218,7 @@ class StoreStampTests(unittest.TestCase):
             with self.assertRaisesRegex(person_registry.RegistryError, "Another writer"):
                 self.replace()
 
-        steps = {"online": ("write_report_files", "_rebuild_database_from_entries", "write_coverage_exclusions", "write_classification_diagnostics"),
+        steps = {"online": ("write_report", "write_report_files", "_rebuild_database_from_entries", "write_coverage_exclusions", "write_classification_diagnostics"),
                  "--offline --repersist": ("_rebuild_database_from_entries", "write_classification_diagnostics", "write_report_files"),
                  "--offline": ("write_classification_diagnostics", "write_report_files", "compute_and_store")}
         for mode, at in [(mode, at) for mode in MODES for at in steps[mode]]:
@@ -225,6 +227,42 @@ class StoreStampTests(unittest.TestCase):
                 code, stderr = self.run_main(mode, at=at, action=refused, when="before")
                 self.assertEqual(code, 0, stderr)
                 self.assertEqual(self.texts(), {"first", "fetched"} if mode == "online" else {"first"})
+
+    # Value: protects=no Dossier stands on the site that the store does not back; fails_when=an online run writes the page of a fetched sitting before the rebuild, so a failed rebuild leaves a page without links and states;
+    #   why_new=the page was written twice, the first time without a store; seam=main online, the rebuild failing
+    def test_an_online_run_writes_a_dossier_only_after_the_rebuild(self) -> None:
+        page, report = self.site / "protocols" / "plenarprotokoll-21-3.html", self.site / "data" / "plenarprotokoll-21-3.json"
+        page.unlink(missing_ok=True)
+        failing = mock.patch.object(build, "rebuild_database_from_entries", side_effect=build.DatabaseRebuildError("boom"))
+        code, stderr = self.run_main("online", patches=(failing,))
+        self.assertEqual((code, page.exists()), (1, False), stderr)
+        self.assertIn("fetched", report.read_text(encoding="utf-8"))
+        code, stderr = self.run_main("online")
+        self.assertEqual((code, page.exists()), (0, True), stderr)
+
+    # Value: protects=a written Dossier says "keine namentliche Abstimmung" of votes that were fetched; fails_when=a build does not hand the stored states to its pages, so every sitting reads as not fetched; why_new=the page has no states of its own any more; seam=main in its three modes
+    def test_every_mode_writes_the_stored_state_into_the_dossier(self) -> None:
+        for mode in MODES:
+            with self.subTest(mode):
+                self.setUp()
+                code, stderr = self.run_main(mode)
+                self.assertEqual(code, 0, stderr)
+                page = (self.site / "protocols" / "plenarprotokoll-21-3.html").read_text(encoding="utf-8")
+                self.assertIn("keine namentliche Abstimmung verzeichnet", page)
+                self.assertNotIn("Abstimmungsdaten wurden", page)
+
+    # Value: protects=no page is written from a fetched report beside the store of the older one; fails_when=--offline takes the report because its sitting and date are stored; why_new=the Dossier shows the report's votes and the store's state; seam=main --offline after an online run whose rebuild failed
+    def test_an_offline_render_refuses_a_report_the_store_was_not_built_from(self) -> None:
+        path = self.site / "data" / "plenarprotokoll-21-3.json"
+        report = json.loads(path.read_text(encoding="utf-8"))
+        report["acquisition"]["votes"].update(acquisition_state="partial", failure_reasons=["scan_budget_exhausted"])
+        path.write_text(json.dumps(report), encoding="utf-8")
+        before = self.snapshot()
+        code, stderr = self.run_main("--offline")
+        self.assertEqual((code, self.snapshot()), (1, before), stderr)
+        self.assertIn("(21/3)", stderr)
+        code, stderr = self.run_main("--offline --repersist")
+        self.assertEqual(code, 0, stderr)
 
     # Value: protects=the newer site's reports survive a build that already wrote once; fails_when=its next step trusts the first check, or the stamp it renewed is one of the newer store; why_new=each build writes in several holds of the lock; seam=main in its three modes, the store replaced between two of them
     def test_a_store_replaced_between_two_writes_stays(self) -> None:

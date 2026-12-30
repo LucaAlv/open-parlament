@@ -1,0 +1,225 @@
+"""The site's analyses over time: which figures of a recipe a page may draw, and how.
+
+The figures themselves are the recipe's: ``politikfelder`` takes the rows of
+r7-politikfelder-jahre as the export's manifest holds them and computes no share
+of its own. What it adds are the rules a chart needs (docs/plans/analysen-politikfelder.md):
+which periods a line may join, which values stand in the table only, and how far
+the Fraktionen lie from the whole plenary.
+"""
+from __future__ import annotations
+
+import math
+import statistics
+from collections import Counter
+from dataclasses import dataclass
+from typing import Any, Iterable, Mapping, Sequence
+
+from politikfelder import UNTAGGED
+
+#: A period with fewer Sitzungen shows single debates, not a year: around an
+#: election a Wahlperiode has 5 to 9 in its first or last calendar year, and no
+#: other year has fewer than 35 (reference store, 2026-12-28).
+SHORT_PERIOD_SITTINGS = 20
+#: Below this many Reden of a group in a period, one debate moves its share by points.
+FEW_REDEN = 100
+
+BUNDESREGIERUNG = "Bundesregierung"
+#: Groups of a Rede that stand in the table only: they speak rarely, or are no group.
+TABLE_ONLY = ("fraktionslos", "Bundesrat", "weitere Sprechrolle", None)
+
+
+@dataclass(frozen=True)
+class MissingReden:
+    """The Reden DIP names that cut protocol files lack. ``floor`` marks a count
+    that may be higher: DIP has not indexed one of the Sitzungen yet, or names
+    Reden that can be placed neither before nor after the cut."""
+
+    count: int
+    floor: bool
+
+
+@dataclass(frozen=True)
+class Period:
+    """A calendar year within a Wahlperiode, as r7 counts it. ``year`` is None
+    for Sitzungen without a date."""
+
+    wahlperiode: int
+    year: int | None
+    sittings: int
+    #: Something of the period is missing (r7's ``duenn``), and what.
+    thin: bool
+    withheld_percent: float
+    cut_sittings: int
+    excluded_sittings: int
+    missing: MissingReden | None = None
+
+    @property
+    def short(self) -> bool:
+        return self.year is None or self.sittings < SHORT_PERIOD_SITTINGS
+
+    def follows(self, other: Period) -> bool:
+        """The next calendar year of the same Wahlperiode."""
+        return (
+            self.year is not None and other.year is not None
+            and self.wahlperiode == other.wahlperiode and self.year == other.year + 1
+        )
+
+
+@dataclass(frozen=True)
+class Value:
+    """One share in percent. ``reden`` lie under the Politikfeld, of all
+    ``group_reden`` of the group in the period."""
+
+    share: float
+    reden: int
+    group_reden: int
+    drawn: bool
+
+
+@dataclass(frozen=True)
+class Series:
+    """One value per period, None where the group gave no Rede in it. The
+    plenary's ``name`` is None."""
+
+    name: str | None
+    values: tuple[Value | None, ...]
+
+
+@dataclass(frozen=True)
+class Topic:
+    name: str
+    plenary: Series
+    groups: tuple[Series, ...]
+
+    @property
+    def panels(self) -> tuple[Series, ...]:
+        """The groups with a panel: Fraktionen, Gruppen and the Bundesregierung
+        with a value to draw. The others stand in the table."""
+        return tuple(
+            series for series in self.groups
+            if series.name not in TABLE_ONLY and any(value is not None and value.drawn for value in series.values)
+        )
+
+
+@dataclass(frozen=True)
+class Distance:
+    """How far a Fraktion's or Gruppe's share lies from the whole plenary's, in
+    percentage points, over ``count`` pairs: the median, and the smallest
+    distance that at least nine in ten do not exceed."""
+
+    count: int
+    median: float
+    nine_in_ten: float
+
+
+@dataclass(frozen=True)
+class Analysis:
+    #: Oldest first.
+    periods: tuple[Period, ...]
+    topics: tuple[Topic, ...]
+    #: None when no Fraktion or Gruppe has a value to compare.
+    distance: Distance | None
+
+    def topic(self, name: str) -> Topic | None:
+        return next((topic for topic in self.topics if topic.name == name), None)
+
+    def _joinable(self, series: Series, index: int) -> bool:
+        value = series.values[index]
+        return value is not None and value.drawn and not self.periods[index].short
+
+    def joins(self, series: Series) -> tuple[tuple[int, int], ...]:
+        """The neighbouring periods a line may join: two consecutive years of one
+        Wahlperiode, neither of them short, both with a value to draw."""
+        return tuple(
+            (index - 1, index) for index in range(1, len(self.periods))
+            if self.periods[index].follows(self.periods[index - 1])
+            and self._joinable(series, index - 1) and self._joinable(series, index)
+        )
+
+    def latest(self, series: Series) -> int | None:
+        """The newest period a panel may name as the group's latest value."""
+        return next((index for index in reversed(range(len(self.periods))) if self._joinable(series, index)), None)
+
+
+def missing_reden(cut_sittings: Iterable[Mapping[str, Any]]) -> dict[tuple[int, int | None], MissingReden]:
+    """(Wahlperiode, year) -> what the cut protocol files of the period lack, from
+    ``coverage.cut_protocols.by_sitting`` of the export's manifest. A Sitzung DIP
+    has not indexed has ``reden`` None."""
+    counts: Counter[tuple[int, int | None]] = Counter()
+    floors: set[tuple[int, int | None]] = set()
+    for sitting in cut_sittings:
+        date = sitting["date"]
+        key = int(sitting["document_number"].partition("/")[0]), int(date[:4]) if date else None
+        if sitting["reden"] is None or sitting["unplaced_reden"]:
+            floors.add(key)
+        if sitting["reden"] is not None:
+            counts[key] += sitting["reden"]
+    return {key: MissingReden(counts[key], key in floors) for key in {*counts, *floors}}
+
+
+def politikfelder(
+    rows: Iterable[Mapping[str, Any]], seat_order: Sequence[str], missing: Mapping[tuple[int, int | None], MissingReden] | None = None,
+) -> Analysis | None:
+    """The analysis of r7's ``rows``, None without any. ``seat_order`` names the
+    Zusammenschlüsse from the most seats to the fewest (``site_store.seat_order``),
+    ``missing`` the Reden each period lacks (``missing_reden``)."""
+    cells: dict[tuple[str, str | None], dict[tuple[int, int | None], Mapping[str, Any]]] = {}
+    found: dict[tuple[int, int | None], Period] = {}
+    for row in rows:
+        key = (row["wahlperiode"], row["jahr"])
+        cells.setdefault((row["politikfeld"], row["fraktion"]), {})[key] = row
+        found.setdefault(key, Period(
+            wahlperiode=row["wahlperiode"], year=row["jahr"], sittings=row["sitzungen"], thin=bool(row["duenn"]),
+            withheld_percent=row["zurueckgehalten_prozent"], cut_sittings=row["sitzungen_abgebrochen"],
+            excluded_sittings=row["sitzungen_ausgeschlossen"], missing=(missing or {}).get(key),
+        ))
+    if not found:
+        return None
+    periods = sorted(found, key=lambda key: (key[0], key[1] is not None, 0 if key[1] is None else key[1]))
+    groups = sorted({group for _, group in cells}, key=lambda group: _group_order(group, seat_order))
+    topics = tuple(
+        Topic(name, _plenary(name, groups, periods, cells), tuple(
+            Series(group, tuple(_value(cells.get((name, group), {}).get(key)) for key in periods)) for group in groups))
+        for name in sorted({name for name, _ in cells}, key=lambda name: (name == UNTAGGED, name))
+    )
+    kept = tuple(found[key] for key in periods)
+    return Analysis(kept, topics, _distance(kept, topics))
+
+
+def _group_order(group: str | None, seat_order: Sequence[str]) -> tuple[int, int, str]:
+    if group in TABLE_ONLY:
+        return 2, TABLE_ONLY.index(group), ""
+    if group == BUNDESREGIERUNG:
+        return 1, 0, ""
+    # A Zusammenschluss the seat table does not name follows by name.
+    return 0, seat_order.index(group) if group in seat_order else len(seat_order), group or ""
+
+
+def _value(row: Mapping[str, Any] | None) -> Value | None:
+    if row is None:
+        return None
+    return Value(row["anteil_zeichen_geteilt_prozent"], row["reden"], row["reden_gruppe"], row["reden_gruppe"] >= FEW_REDEN)
+
+
+def _plenary(name: str, groups: Sequence[str | None], periods: Sequence[Any], cells: Mapping[Any, Any]) -> Series:
+    values = []
+    for key in periods:
+        rows = [row for group in groups if (row := cells.get((name, group), {}).get(key)) is not None]
+        values.append(Value(
+            rows[0]["plenum_zeichen_geteilt_prozent"], sum(row["reden"] for row in rows), sum(row["reden_gruppe"] for row in rows), True,
+        ) if rows else None)
+    return Series(None, tuple(values))
+
+
+def _distance(periods: Sequence[Period], topics: Sequence[Topic]) -> Distance | None:
+    # In whole tenths of a point, as r7 rounds: the difference of two floats is not exact.
+    tenths = sorted(
+        abs(round(value.share * 10) - round(whole.share * 10))
+        for topic in topics if topic.name != UNTAGGED
+        for series in topic.groups if series.name not in TABLE_ONLY and series.name != BUNDESREGIERUNG
+        for period, value, whole in zip(periods, series.values, topic.plenary.values)
+        if value is not None and value.drawn and whole is not None and not period.short
+    )
+    if not tenths:
+        return None
+    return Distance(len(tenths), statistics.median(tenths) / 10, tenths[math.ceil(0.9 * len(tenths)) - 1] / 10)

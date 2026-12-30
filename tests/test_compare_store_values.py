@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import io
+import json
 import os
 import re
 import shutil
@@ -479,6 +480,25 @@ class CompareStoreValuesTests(unittest.TestCase):
             conn.commit()
         finally:
             conn.close()
+        _, out, _ = run(old, new)
+        self.assertEqual(line_of(out, "abgeordnete/ pages", "generated pages"), "abgeordnete/ pages (Personenseiten) 1 -> 1 =")
+
+    # Value: protects=the Personenseiten count leaves out the redirect of a shared Redner-ID's emptied record; fails_when=the count asks for aliases and guess-moved keys only, so the redirect reads as a new person; why_new=person_registry.emptied_records stores nothing the other two queries see; seam=none
+    def test_person_pages_exclude_the_redirect_of_an_emptied_record(self) -> None:
+        old, new = self.stores()
+        for root, pages in ((old, ["p-1"]), (new, ["p-1", "p-left"])):
+            (root / "abgeordnete").mkdir()
+            for page in pages:
+                (root / "abgeordnete" / f"{page}.html").write_text("page")
+        with contextlib.closing(pulse_store.connect(new / "data" / "open-parlament.sqlite")) as conn, conn:
+            conn.executemany("INSERT INTO persons(id, ordinal) VALUES (?, ?)", [("p-1", 901), ("p-left", 902)])
+            conn.execute("PRAGMA foreign_keys = OFF")
+            live = conn.execute("SELECT id FROM mps ORDER BY id").fetchone()[0]
+            # Reviewed in scripts/person_corrections.json: 999990109 was printed for the MdB 11003482.
+            conn.executemany(
+                "INSERT OR REPLACE INTO person_records(id, identity_key, person_id, evidence_json, partition, home_person_id) VALUES (?, ?, ?, ?, NULL, ?)",
+                [(record, f"xml:{xml_id}", person, json.dumps({"xml_redner_id": xml_id, "display_name": "Gabriele Lösekrug-Möller"}), person)
+                 for record, xml_id, person in ((live, "11003482", "p-1"), ("left", "999990109", "p-left"))])
         _, out, _ = run(old, new)
         self.assertEqual(line_of(out, "abgeordnete/ pages", "generated pages"), "abgeordnete/ pages (Personenseiten) 1 -> 1 =")
 

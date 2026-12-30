@@ -337,7 +337,7 @@ class PanelTests(unittest.TestCase):
         the_vote = vote(member("Kamann, Uwe", "fraktionslos", "yes"), member("Müller, Max", "fraktionslos", "no"),
                         fractions=[fraction("AfD", no=1), fraction("fraktionslos", yes=1, no=1)])
         filed(the_vote, KAMANN)
-        rendered = vote_summary({"index": 1, "votes": [the_vote]}, {"acquisition_state": "complete"})
+        rendered = vote_summary({"index": 1, "votes": [the_vote]}, "complete")
         self.assertIn("Kamann, Uwe</strong>", rendered.split("<h4>AfD</h4>")[1].split("</section>")[0])
         self.assertNotIn("Kamann, Uwe", rendered.split("<h4>fraktionslos</h4>")[1])
         self.assertIn("Kamann, Uwe bei AfD (dort fraktionslos)", rendered)
@@ -346,7 +346,7 @@ class PanelTests(unittest.TestCase):
         sole = vote(member("Kamann, Uwe", "fraktionslos", "yes"), member("Müller, Max", "AfD", "no"),
                     fractions=[fraction("AfD", no=1), fraction("fraktionslos", yes=1)])
         filed(sole, KAMANN)
-        rows = vote_summary({"index": 1, "votes": [sole]}, {"acquisition_state": "complete"}).split('<div class="vote-fractions">')[1].split('<p class="vote-state-note">')[0]
+        rows = vote_summary({"index": 1, "votes": [sole]}, "complete").split('<div class="vote-fractions">')[1].split('<p class="vote-state-note">')[0]
         self.assertIn("<strong>AfD</strong>", rows)
         self.assertIn('title="ja: 1"', rows)
         self.assertNotIn("<strong>fraktionslos</strong>", rows)
@@ -355,7 +355,7 @@ class PanelTests(unittest.TestCase):
     #   why_new=the note is new; seam=vote_summary
     def test_no_note_without_a_move(self) -> None:
         the_vote = vote(member("Müller, Max", "fraktionslos", "no"), fractions=[fraction("fraktionslos", no=1)])
-        rendered = vote_summary({"index": 1, "votes": [the_vote]}, {"acquisition_state": "complete"})
+        rendered = vote_summary({"index": 1, "votes": [the_vote]}, "complete")
         self.assertNotIn("MdB-Stammdaten", rendered)
 
 

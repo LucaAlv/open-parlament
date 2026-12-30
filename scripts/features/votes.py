@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Mapping
 
 import antrag_text
@@ -46,11 +47,9 @@ def _badge_subject(vote: Mapping[str, Any]) -> str | None:
 
 def render_result_badge(vote: dict[str, Any]) -> str:
     """The Angenommen/Abgelehnt pill for the dossier panel and the votes
-    archive; a vote with no recorded result renders no badge. A stored vote
-    (``stored_votes``) carries the persisted ``application_result``; a report's
-    vote is derived by the same function persist wrote it with.
-    """
-    result_raw = vote["application_result"] if "application_result" in vote else derive.vote_outcome(vote)
+    archive, from the persisted ``application_result``; a vote with no recorded
+    result renders no badge."""
+    result_raw = vote["application_result"]
     result_source = vote.get("result_source")
     label = result_badge_label(result_raw)
     if not label:
@@ -74,15 +73,19 @@ def render_result_badge(vote: dict[str, Any]) -> str:
     )
 
 
-def document_source_links(item: dict[str, Any]) -> dict[str, tuple[str, str]]:
-    """Map a Drucksache number to (url, source) using the same XML/DIP objects
-    ``vote_links.top_links`` already matched this vote
-    against, so a vote's ``document_numbers`` never need a second URL builder.
-    The XML protocol is authoritative (footer: "Das XML-Protokoll ist
-    maßgeblich") and wins over the DIP API when both name a URL for the number.
+def document_source_links(
+    item: Mapping[str, Any], sitting: Mapping[str, Mapping[str, Any]] | None = None,
+) -> dict[str, tuple[str, str]]:
+    """Map a Drucksache number to (url, source), so a vote's ``document_numbers``
+    never need a second URL builder. The XML protocol is authoritative (footer:
+    "Das XML-Protokoll ist maßgeblich") and wins over the DIP API when both name a
+    URL for the number. ``sitting`` (``derive.report_drucksachen``) serves a number
+    DIP lists only under another TOP: the TOP holds the papers of its own debate,
+    and a vote can name others (20/3101 at the vote on the Haushalt 2023, 20/71).
     """
     links: dict[str, tuple[str, str]] = {}
-    for doc in (item.get("api") or {}).get("linked_drucksachen") or []:
+    listed = (item.get("api") or {}).get("linked_drucksachen") or []
+    for doc in listed:
         number = doc.get("dokumentnummer")
         url = doc.get("url")
         if number and url:
@@ -92,12 +95,19 @@ def document_source_links(item: dict[str, Any]) -> dict[str, tuple[str, str]]:
         url = doc.get("url")
         if number and url:
             links[str(number)] = (url, "bundestag-xml")
+    own = {str(doc.get("dokumentnummer")) for doc in listed}
+    for number, doc in (sitting or {}).items():
+        if number not in own and doc.get("url"):
+            links.setdefault(number, (doc["url"], "bundestag-dip"))
     return links
 
 
-def document_source_chambers(item: dict[str, Any]) -> dict[str, str]:
-    links = document_source_links(item)
-    documents = [*derive.xml_drucksachen(item), *((item.get("api") or {}).get("linked_drucksachen") or [])]
+def document_source_chambers(
+    item: Mapping[str, Any], sitting: Mapping[str, Mapping[str, Any]] | None = None,
+) -> dict[str, str]:
+    links = document_source_links(item, sitting)
+    # The TOP's own records come last, so they win over the sitting's.
+    documents = [*(sitting or {}).values(), *derive.xml_drucksachen(item), *((item.get("api") or {}).get("linked_drucksachen") or [])]
     chambers = {}
     for doc in documents:
         number = str(doc.get("dokumentnummer") or "")
@@ -141,16 +151,8 @@ def render_document_links(
 
 @dataclass(frozen=True)
 class VotePanelContext:
-    """What every vote panel of one dossier page reads besides the TOP itself.
-
-    ``report`` is the sitting the TOP belongs to: the committee line looks a
-    vote's Drucksachen up across all its TOPs (``derive.vote_committees``), and
-    a vote's anchor goes where ``derive.iter_report_votes`` first meets it.
-    ``vote_contexts`` is ``politikfelder.report_vote_vorgaenge`` of the report,
-    read with ``vorgang_cache``, the same answer persist stores; ``vote_passages``
-    is ``antrag_text.report_vote_passages`` of it, likewise. ``link_reviews``
-    holds, per vote id, the reviewed drops and flags of its TOP links applied to
-    the report (``vote_links.reviewed_links``), which the panel names."""
+    """What every vote panel of one dossier page reads besides the TOP itself:
+    the first five fields are those of the sitting's ``SittingVotes``."""
 
     report: Mapping[str, Any]
     vote_contexts: Mapping[str, politikfelder.VoteContext]
@@ -168,7 +170,8 @@ def member_name_html(vote: dict[str, Any], member: dict[str, Any], panel: VotePa
     occurrence resolves to one, else to their public profile when that URL is
     allowed, else plain."""
     name = html.esc(member.get("name"))
-    occurrence_id = derive.vote_member_key(vote.get("id"), member)
+    # The occurrence is keyed by what the roll-call page prints.
+    occurrence_id = derive.vote_member_key(vote.get("id"), {**member, "faction": member.get("listed_faction") or member.get("faction")})
     href = html.mp_page_href({**member, "occurrence_id": occurrence_id}, panel.mp_lookup, panel.mp_prefix)
     profile_url = derive.member_profile_url(member)
     if not href and profile_url:
@@ -263,7 +266,7 @@ def render_vote_lead(vote: Mapping[str, Any], report: Mapping[str, Any], site_pr
     term = f'<a href="{html.esc(site_prefix)}bundestag.html#abstimmen">namentliche Abstimmung</a>'
     opening = f"{html.esc(when)} die {term} {html.esc(f'„{subject}“ statt ({tally}).')}"
     inverted_note = ""
-    outcome = derive.vote_outcome(vote)
+    outcome = vote["application_result"]
     if outcome:
         label = RESULT_BADGE_LABELS[outcome].lower()
         if vote.get("inverted"):
@@ -384,7 +387,7 @@ def render_vote_context(
             label = f'<a href="{html.esc(html.source_url(dip_vorgang_url(vorgang_id), "bundestag-dip"))}">{label}</a>'
         except (html.publication.PublicationStateError, ValueError):
             pass
-        text = dip_text.abstract_text((record or {}).get("abstract"))
+        text = (record or {}).get("abstract")
         if record is None:
             body = f'<p class="vote-context-gap">{html.esc(CONTEXT_NOT_FETCHED)}</p>'
         elif not text:
@@ -515,9 +518,9 @@ def _abweichler_summary_html(abweichler: Mapping[str, Any], no_members: bool, co
 def _refiled_note_html(vote: dict[str, Any]) -> str:
     """Says where the groups differ from the linked Bundestag page, and why."""
     moved = [
-        f'{member.get("name")} bei {member["refiled_to"]} (dort {member.get("faction") or "Unbekannt"})'
+        f'{member.get("name")} bei {member["faction"]} (dort {member["listed_faction"]})'
         for member in sorted(vote.get("members") or [], key=lambda value: str(value.get("name") or ""))
-        if member.get("refiled_to")
+        if member.get("listed_faction")
     ]
     if not moved:
         return ""
@@ -566,7 +569,7 @@ def _member_sections_html(vote: dict[str, Any], panel: VotePanelContext) -> str:
     """The Einzelstimmen grid, one section per group, fraktionslos last."""
     member_groups: dict[str, list[dict[str, Any]]] = {}
     for member in vote.get("members") or []:
-        member_groups.setdefault(str(member.get("refiled_to") or member.get("faction") or "Unbekannt"), []).append(member)
+        member_groups.setdefault(str(member.get("faction") or "Unbekannt"), []).append(member)
     member_sections = []
     for faction in sorted(member_groups, key=lambda value: (value == "fraktionslos", value)):
         rows = []
@@ -588,10 +591,12 @@ def _member_sections_html(vote: dict[str, Any], panel: VotePanelContext) -> str:
     return "".join(member_sections)
 
 
-def render_vote_summary(item: dict[str, Any], acquisition: dict[str, Any] | None, panel: VotePanelContext) -> str:
-    """The vote panels of one TOP (or of a sitting's votes under no TOP)."""
+def render_vote_summary(item: dict[str, Any], acquisition_state: str | None, panel: VotePanelContext) -> str:
+    """The vote panels of one TOP (or of a sitting's votes under no TOP).
+    ``acquisition_state`` is how the sitting's vote scan ended; one nobody
+    recorded says no more than one that never ran."""
     votes = derive.item_votes(item)
-    acquisition_state = str((acquisition or {}).get("acquisition_state") or "complete")
+    acquisition_state = acquisition_state or "not_requested"
     if not votes:
         message = _STATUS_COPY.get(
             acquisition_state,
@@ -616,8 +621,9 @@ def render_vote_summary(item: dict[str, Any], acquisition: dict[str, Any] | None
         )
     first_item = {derive.vote_identity(vote): first for first, vote in derive.iter_report_votes(panel.report)}
     anchored: set[str] = set()
-    document_links = document_source_links(item)
-    document_chambers = document_source_chambers(item)
+    sitting = derive.report_drucksachen(panel.report)
+    document_links = document_source_links(item, sitting)
+    document_chambers = document_source_chambers(item, sitting)
     for vote in votes:
         context = panel.vote_contexts[derive.vote_identity(vote)]
         vote_context_html = render_vote_context(
@@ -629,7 +635,7 @@ def render_vote_summary(item: dict[str, Any], acquisition: dict[str, Any] | None
         no_members = bool(abweichler) and all(group["state"] == "no_members" for group in abweichler.values())
         fraction_rows = "".join(
             _fraction_group_html(fraction, abweichler, no_members, panel, vote)
-            for fraction in derive.filed_fractions(vote)
+            for fraction in derive.merge_fractions(vote.get("fractions"))
         )
         committee_line = render_committee_line(derive.vote_committees(vote, panel.report), document_links, document_chambers)
         total = vote.get("total") or {}
@@ -679,14 +685,14 @@ def render_vote_summary(item: dict[str, Any], acquisition: dict[str, Any] | None
 
 
 # ---------------------------------------------------------------------------
-# Store-to-vote adapter for the votes archive (A4 slice 1, plan R5)
+# Store-to-vote adapter (A4 slices 1 and 4, plan R5)
 #
-# The archive renders from the store. It does not re-express the vote rules in
-# SQL: the rows are loaded back into the report shapes the rules read (a vote
-# with its fractions, members and Drucksache numbers; the agenda item whose
-# links it shows; the sitting's DIP Drucksachen), and the archive then runs the
-# same derive, politikfelder and votes functions the dossier panel runs. A
-# difference between the two pages can then only come from what persist stored.
+# The votes archive and the vote panels of a Dossier render from the store. The
+# vote rules are not expressed again in SQL: the rows are loaded back into the
+# shapes the rules read (a vote with its fractions, members and Drucksache
+# numbers; an agenda item with the links it shows), and both pages run the same
+# derive, politikfelder and votes functions. A difference between the two can
+# then only come from what persist stored.
 # ---------------------------------------------------------------------------
 
 
@@ -717,118 +723,233 @@ _NO_TAGGING: politikfelder.Tagging = ([politikfelder.UNTAGGED], "not_fetched")
 _TOTAL_COLUMNS = (("yes", "yes_count"), ("no", "no_count"), ("abstain", "abstain_count"), ("absent", "absent_count"))
 
 
-def stored_votes(conn: Any) -> list[StoredVote]:
-    """Every vote in the store as a ``StoredVote``, in no particular order.
+def _by_vote(conn: Any, query: str) -> dict[str, list[Any]]:
+    """The rows of ``query`` under their first column, a vote id."""
+    grouped: dict[str, list[Any]] = {}
+    for row in conn.execute(query):
+        grouped.setdefault(row[0], []).append(row)
+    return grouped
+
+
+def _vote_dicts(conn: Any) -> dict[str, dict[str, Any]]:
+    """Vote id -> the vote as the rules read it, in the order of each sitting's list.
 
     One query per table, grouped by vote id in Python, never a query per vote:
-    vote_members alone runs into the hundreds of thousands of rows."""
-    fractions: dict[str, list[dict[str, Any]]] = {}
-    for row in conn.execute(
+    vote_members alone runs into the hundreds of thousands of rows. ``fractions``
+    are the counts after ``derive.refile_vote_members``, so a member's ``faction``
+    is the group the Stimme counts for; ``listed_faction`` is the one the page
+    prints, only where it is another."""
+    fractions = _by_vote(conn, (
         "SELECT vf.vote_id, pa.name, vf.yes_count, vf.no_count, vf.abstain_count, vf.absent_count, vf.total_count "
-        "FROM vote_fractions vf JOIN parties pa ON pa.id = vf.party_id ORDER BY vf.vote_id, vf.rank, pa.name"
-    ):
-        fractions.setdefault(row[0], []).append({
-            "name": row[1],
-            "counts": {"yes": row[2], "no": row[3], "abstain": row[4], "absent": row[5]},
-            "total": row[6],
-        })
-
-    # A member's name is its mps id: vote_members holds one row per vote and MP,
-    # so the identity derive.vote_abweichler dedupes on is the store's own.
-    members: dict[str, list[dict[str, Any]]] = {}
-    for vote_id, mp_id, party, choice in conn.execute(
-        "SELECT vm.vote_id, vm.mp_id, pa.name, vm.vote FROM vote_members vm LEFT JOIN parties pa ON pa.id = vm.party_id"
-    ):
-        members.setdefault(vote_id, []).append({"name": mp_id, "faction": party, "vote": choice})
-
-    numbers: dict[str, list[str]] = {}
-    for vote_id, number in conn.execute(
+        "FROM vote_fractions vf JOIN parties pa ON pa.id = vf.party_id ORDER BY vf.vote_id, vf.rank, pa.name"))
+    members = _by_vote(conn, (
+        "SELECT vm.vote_id, COALESCE(vm.listed_name, mps.display_name), pa.name, listed.name, vm.vote, mps.profile_url "
+        "FROM vote_members vm JOIN mps ON mps.id = vm.mp_id LEFT JOIN parties pa ON pa.id = vm.party_id "
+        "LEFT JOIN parties listed ON listed.id = vm.listed_party_id"))
+    numbers = _by_vote(conn, (
         "SELECT vd.vote_id, d.document_number FROM vote_documents vd JOIN documents d ON d.id = vd.document_id "
-        "ORDER BY vd.vote_id, vd.rank"
-    ):
-        numbers.setdefault(vote_id, []).append(number)
+        "ORDER BY vd.vote_id, vd.rank"))
+    return {
+        row["id"]: {
+            **{key: row[key] for key in (
+                "id", "date", "topic", "title", "description", "vote_heading", "detail_url", "xlsx_url", "debate_url",
+                "result_raw", "result_source", "result_scope", "procedure_type",
+                # Persisted by derive.vote_outcome and derive.vote_abweichler_count.
+                "application_result", "abweichler_count")},
+            "total": {key: row[column] for key, column in _TOTAL_COLUMNS},
+            "inverted": None if row["inverted"] is None else bool(row["inverted"]),
+            "document_numbers": [number for _, number in numbers.get(row["id"], ())],
+            "fractions": [{"name": name, "counts": {"yes": yes, "no": no, "abstain": abstain, "absent": absent}, "total": total}
+                          for _, name, yes, no, abstain, absent, total in fractions.get(row["id"], ())],
+            "members": [{"name": name, "faction": faction, "listed_faction": listed, "vote": choice, "profile_url": url}
+                        for _, name, faction, listed, choice, url in members.get(row["id"], ())],
+        }
+        for row in conn.execute("SELECT * FROM votes ORDER BY protocol_id, rank, id")
+    }
 
-    taggings: dict[str, tuple[list[str], str]] = {}
-    for vote_id, field_name, source in conn.execute(
-        "SELECT vote_id, politikfeld, source FROM vote_politikfelder ORDER BY vote_id, rank"
-    ):
-        tags, _ = taggings.setdefault(vote_id, ([], source))
-        tags.append(field_name)
 
-    # The supplying item: the lowest item_index among the vote's TOPs in its own
-    # sitting, where derive.iter_report_votes first meets the vote.
-    supplying: dict[str, tuple[int, str]] = {}
-    for vote_id, item_id, item_index in conn.execute(
-        "SELECT aiv.vote_id, ai.id, ai.item_index FROM agenda_item_votes aiv "
-        "JOIN agenda_items ai ON ai.id = aiv.agenda_item_id "
-        "JOIN votes v ON v.id = aiv.vote_id AND v.protocol_id = ai.protocol_id"
+def _voting_sittings(conn: Any) -> dict[str, dict[str, dict[str, Any]]]:
+    """Protocol id -> agenda item id -> the TOP with its Drucksachen, for every
+    sitting with a vote, in item order and in each source's own order."""
+    sittings: dict[str, dict[str, dict[str, Any]]] = {}
+    for protocol_id, item_id, item_index, top_id, heading in conn.execute(
+        "SELECT protocol_id, id, item_index, top_id, heading FROM agenda_items "
+        "WHERE protocol_id IN (SELECT protocol_id FROM votes) ORDER BY protocol_id, item_index"
     ):
-        if vote_id not in supplying or item_index < supplying[vote_id][0]:
-            supplying[vote_id] = (item_index, item_id)
-
-    # Every Drucksache link of every TOP in a sitting with a vote, in item order
-    # and in each source's own order, as the report listed them.
-    items: dict[str, dict[str, Any]] = {}
-    items_by_protocol: dict[str, list[dict[str, Any]]] = {}
-    for protocol_id, item_id, source, url, number, document_type, issuer in conn.execute(
-        "SELECT ai.protocol_id, ai.id, aid.source, aid.url, d.document_number, d.document_type, d.herausgeber "
+        sittings.setdefault(protocol_id, {})[item_id] = {
+            "index": item_index, "top_id": top_id, "heading": heading,
+            "api": {"linked_drucksachen": []}, "xml_drucksachen": [], "votes": [],
+        }
+    for protocol_id, item_id, source, url, number, document_type, issuer, title, origin in conn.execute(
+        "SELECT ai.protocol_id, ai.id, aid.source, aid.url, d.document_number, d.document_type, d.herausgeber, d.title, d.origin_json "
         "FROM agenda_item_documents aid JOIN agenda_items ai ON ai.id = aid.agenda_item_id "
         "JOIN documents d ON d.id = aid.document_id "
         "WHERE ai.protocol_id IN (SELECT protocol_id FROM votes) "
         "ORDER BY ai.protocol_id, ai.item_index, aid.source, aid.rank"
     ):
-        item = items.get(item_id)
-        if item is None:
-            item = items[item_id] = {"api": {"linked_drucksachen": []}, "xml_drucksachen": []}
-            items_by_protocol.setdefault(protocol_id, []).append(item)
+        item = sittings[protocol_id][item_id]
         if source == "api":
-            item["api"]["linked_drucksachen"].append(
-                {"dokumentnummer": number, "url": url, "drucksachetyp": document_type, "herausgeber": issuer}
-            )
+            item["api"]["linked_drucksachen"].append({
+                "dokumentnummer": number, "url": url, "drucksachetyp": document_type, "herausgeber": issuer,
+                "titel": title, "urheber": json.loads(origin),
+            })
         elif source == "xml":
             item["xml_drucksachen"].append({"dokumentnummer": number, "url": url})
-    sitting_documents = {
-        protocol_id: derive.report_drucksachen({"agenda_items": protocol_items})
-        for protocol_id, protocol_items in items_by_protocol.items()
-    }
+    return sittings
 
-    result = []
-    for row in conn.execute(
-        "SELECT v.id, v.protocol_id, p.document_number, v.date, v.topic, v.title, v.description, v.yes_count, v.no_count, "
-        "v.abstain_count, v.absent_count, v.result_raw, v.result_source, v.result_scope, v.procedure_type, v.inverted, "
-        "v.application_result, v.abweichler_count "
-        "FROM votes v LEFT JOIN protocols p ON p.id = v.protocol_id"
-    ):
-        vote_id = row["id"]
-        vote = {
-            "id": vote_id,
-            "date": row["date"],
-            "topic": row["topic"],
-            "title": row["title"],
-            "description": row["description"],
-            "total": {key: row[column] for key, column in _TOTAL_COLUMNS},
-            "result_raw": row["result_raw"],
-            "result_source": row["result_source"],
-            "result_scope": row["result_scope"],
-            "procedure_type": row["procedure_type"],
-            "inverted": None if row["inverted"] is None else bool(row["inverted"]),
-            # Persisted by derive.vote_outcome and derive.vote_abweichler_count.
-            "application_result": row["application_result"],
-            "abweichler_count": row["abweichler_count"],
-            "document_numbers": numbers.get(vote_id, []),
-            "fractions": fractions.get(vote_id, []),
-            "members": members.get(vote_id, []),
-        }
-        item_id = supplying.get(vote_id, (None, None))[1]
-        result.append(StoredVote(
-            vote=vote,
-            # A supplying TOP without a Drucksache link has no row above.
-            item=(items.get(item_id) or {"api": {"linked_drucksachen": []}, "xml_drucksachen": []}) if item_id else None,
-            sitting_documents=sitting_documents.get(row["protocol_id"], {}),
+
+#: vote id -> its TOPs in its own sitting, the lowest ``item_index`` first, where
+#: ``derive.iter_report_votes`` meets the vote.
+_VOTE_ITEMS = (
+    "SELECT aiv.vote_id, ai.id FROM agenda_item_votes aiv JOIN agenda_items ai ON ai.id = aiv.agenda_item_id "
+    "JOIN votes v ON v.id = aiv.vote_id AND v.protocol_id = ai.protocol_id ORDER BY aiv.vote_id, ai.item_index"
+)
+
+
+def stored_votes(conn: Any) -> list[StoredVote]:
+    """Every vote in the store as a ``StoredVote``."""
+    taggings = {vote_id: ([field_name for _, field_name, _ in rows], rows[0][2]) for vote_id, rows in _by_vote(
+        conn, "SELECT vote_id, politikfeld, source FROM vote_politikfelder ORDER BY vote_id, rank").items()}
+    sittings = _voting_sittings(conn)
+    sitting_documents = {protocol_id: derive.report_drucksachen({"agenda_items": list(items.values())})
+                         for protocol_id, items in sittings.items()}
+    supplying = {vote_id: rows[0][1] for vote_id, rows in _by_vote(conn, _VOTE_ITEMS).items()}
+    votes = _vote_dicts(conn)
+    return [
+        StoredVote(
+            vote=votes[vote_id],
+            item=sittings[protocol_id][supplying[vote_id]] if vote_id in supplying else None,
+            sitting_documents=sitting_documents.get(protocol_id, {}),
             tagging=taggings.get(vote_id, _NO_TAGGING),
-            document_number=row["document_number"],
-        ))
+            document_number=document_number,
+        )
+        for vote_id, protocol_id, document_number in conn.execute(
+            "SELECT v.id, v.protocol_id, p.document_number FROM votes v LEFT JOIN protocols p ON p.id = v.protocol_id")
+    ]
+
+
+@dataclass(frozen=True)
+class SittingVotes:
+    """What the vote panels of one Dossier read from the store.
+
+    ``report``: the sitting in the shape ``derive.iter_report_votes`` walks, its
+    ``agenda_items`` with their ``votes`` and Drucksachen and its
+    ``sitting_votes``: the committee line looks a vote's Drucksachen up across all
+    TOPs, and a vote's anchor goes where the walk first meets it. ``vote_contexts``:
+    vote id -> the Vorgänge it is about, whose title and abstract
+    ``vorgang_cache`` holds if DIP's record was fetched. ``vote_passages``: vote id -> the Anträge quoted for
+    it. ``link_reviews``: vote id -> the reviewed drops and flags of its TOP
+    links, which the panel names."""
+
+    report: Mapping[str, Any] = field(default_factory=dict)
+    vote_contexts: Mapping[str, politikfelder.VoteContext] = field(default_factory=dict)
+    vorgang_cache: Mapping[str, Any] = field(default_factory=dict)
+    vote_passages: Mapping[str, antrag_text.VotePassages] = field(default_factory=dict)
+    link_reviews: Mapping[str, list[Any]] = field(default_factory=dict)
+
+    def item(self, index: int) -> Mapping[str, Any]:
+        """The TOP at ``item_index`` ``index``; one without votes where the sitting has none."""
+        return next((item for item in self.report.get("agenda_items") or () if item["index"] == index), {"votes": []})
+
+
+@dataclass(frozen=True)
+class _StoredReview:
+    """A ``vote_link_reviews`` row as ``reviewed_vote_links.Review``: the entry and
+    the position of its TOP in the sitting."""
+
+    entry: Any
+    position: int
+
+
+def _stored_passages(conn: Any, votes: Mapping[str, Any]) -> dict[str, antrag_text.VotePassages]:
+    """``antrag_text.report_vote_passages`` of every vote, from the stored rows.
+    ``votes``: vote id -> its row, with ``passage_state`` and ``passage_metadata_missing``."""
+    by_vote: dict[str, dict[str, list[antrag_text.Passage]]] = {}
+    for vote_id, rows in _by_vote(conn, (
+        "SELECT vp.vote_id, vp.proceeding_id, d.id, d.document_number, d.document_type, COALESCE(d.own_title, d.title), d.origin_json, d.url, "
+        "d.forderung_state, d.forderung FROM vote_passages vp JOIN documents d ON d.id = vp.document_id ORDER BY vp.vote_id, vp.rank"
+    )).items():
+        for _, vorgang_id, document_id, number, kind, title, origin, url, state, text in rows:
+            opening, *demands = (text or "").split("\n\n")
+            by_vote.setdefault(vote_id, {}).setdefault(vorgang_id, []).append(antrag_text.Passage(
+                number=number, drucksache_id=document_id, vorgang_id=vorgang_id, drucksachetyp=kind or "", titel=title or "",
+                urheber=tuple(json.loads(origin)), pdf_url=url, state=state,
+                forderung=antrag_text.Forderung(opening, tuple(demands)) if text else None))
+    return {vote_id: antrag_text.VotePassages(by_vote.get(vote_id, {}), row["passage_state"], bool(row["passage_metadata_missing"]))
+            for vote_id, row in votes.items()}
+
+
+def stored_sitting_votes(conn: Any) -> dict[str, SittingVotes]:
+    """Protocol id -> its ``SittingVotes``, for every sitting with a vote."""
+    votes, sittings = _vote_dicts(conn), _voting_sittings(conn)
+    tops = _by_vote(conn, _VOTE_ITEMS)
+    states = {row["id"]: row for row in conn.execute("SELECT id, protocol_id, context_state, passage_state, passage_metadata_missing FROM votes")}
+    sitting_votes: dict[str, list[dict[str, Any]]] = {}
+    # ``votes`` runs in the order of each sitting's list, so every TOP's votes do.
+    for vote_id, vote in votes.items():
+        protocol_id = states[vote_id]["protocol_id"]
+        for _, item_id in tops.get(vote_id, ()):
+            sittings[protocol_id][item_id]["votes"].append(vote)
+        if vote_id not in tops:
+            sitting_votes.setdefault(protocol_id, []).append(vote)
+
+    # Without a record a Vorgang reads as not fetched; its row alone does not say so.
+    vorgaenge = {vorgang_id: {"titel": title, "abstract": abstract} for vorgang_id, title, abstract in conn.execute(
+        "SELECT id, title, abstract FROM proceedings WHERE id IN (SELECT proceeding_id FROM vote_proceedings WHERE fetched)")}
+    contexts = {vote_id: politikfelder.VoteContext([], row["context_state"]) for vote_id, row in states.items()}
+    for vote_id, vorgang_id in conn.execute("SELECT vote_id, proceeding_id FROM vote_proceedings ORDER BY vote_id, rank"):
+        contexts[vote_id].vorgang_ids.append(vorgang_id)
+    passages = _stored_passages(conn, states)
+
+    reviews: dict[str, list[_StoredReview]] = {}
+    for row in conn.execute("SELECT * FROM vote_link_reviews ORDER BY vote_id, top_id, top_occurrence"):
+        items = list(sittings.get(states[row["vote_id"]]["protocol_id"], {}).values())
+        same = [position for position, item in enumerate(items) if item["top_id"] == row["top_id"]]
+        reviews.setdefault(row["vote_id"], []).append(_StoredReview(SimpleNamespace(**dict(row)), same[row["top_occurrence"] - 1]))
+
+    result = {}
+    for protocol_id in dict.fromkeys(row["protocol_id"] for row in states.values()):
+        report = {"agenda_items": list(sittings.get(protocol_id, {}).values()), "sitting_votes": sitting_votes.get(protocol_id, [])}
+        own = [vote_id for vote_id, row in states.items() if row["protocol_id"] == protocol_id]
+        result[protocol_id] = SittingVotes(
+            report, {vote_id: contexts[vote_id] for vote_id in own}, {"vorgaenge": vorgaenge},
+            {vote_id: passages[vote_id] for vote_id in own}, {vote_id: reviews[vote_id] for vote_id in own if vote_id in reviews})
     return result
+
+
+@dataclass(frozen=True)
+class SittingVoteCount:
+    """The roll-call votes of one sitting, counted: by vote, since one can lie
+    under several TOPs, and by TOP, an interrupted and resumed one once.
+    ``first_index``: the first TOP with a vote, None where no TOP has one."""
+
+    vote_ids: frozenset[str]
+    top_count: int
+    first_index: int | None
+
+
+def sitting_vote_counts(conn: Any) -> dict[str, SittingVoteCount]:
+    """Protocol id -> its ``SittingVoteCount``, for every sitting with a vote."""
+    vote_ids: dict[str, set[str]] = {}
+    for vote_id, protocol_id in conn.execute("SELECT id, protocol_id FROM votes"):
+        vote_ids.setdefault(protocol_id, set()).add(vote_id)
+    with_vote = {item_id for _, item_id in conn.execute(_VOTE_ITEMS)}
+    items: dict[str, list[tuple[str, int, str | None, str | None]]] = {}
+    for protocol_id, *item in conn.execute(
+        "SELECT protocol_id, id, item_index, top_id, heading FROM agenda_items "
+        "WHERE protocol_id IN (SELECT protocol_id FROM votes) ORDER BY protocol_id, item_index"
+    ):
+        items.setdefault(protocol_id, []).append(tuple(item))
+    counts = {}
+    for protocol_id, ids in vote_ids.items():
+        blocks = items.get(protocol_id, [])
+        parts = derive.resumed_parts((top_id, heading) for _, _, top_id, heading in blocks)
+        counts[protocol_id] = SittingVoteCount(
+            frozenset(ids),
+            sum(any(blocks[part][0] in with_vote for part in block) for block in parts),
+            next((index for item_id, index, _, _ in blocks if item_id in with_vote), None),
+        )
+    return counts
 
 
 @dataclass(frozen=True)
@@ -847,11 +968,11 @@ class LinkedVotes:
 def linked_votes(conn: Any) -> LinkedVotes:
     votes = {}
     for row in conn.execute(
-        "SELECT v.id, v.date, v.title, v.description, v.result_source, v.result_scope, v.procedure_type, v.inverted, "
+        "SELECT v.id, v.date, v.title, v.description, v.vote_heading, v.result_source, v.result_scope, v.procedure_type, v.inverted, "
         "v.application_result, p.document_number FROM votes v LEFT JOIN protocols p ON p.id = v.protocol_id"
     ):
         votes[row["id"]] = {
-            **{key: row[key] for key in ("id", "date", "title", "description", "result_source", "result_scope",
+            **{key: row[key] for key in ("id", "date", "title", "description", "vote_heading", "result_source", "result_scope",
                                          "procedure_type", "application_result")},
             "inverted": None if row["inverted"] is None else bool(row["inverted"]),
             "protocol_number": row["document_number"],
@@ -869,18 +990,18 @@ def linked_votes(conn: Any) -> LinkedVotes:
 
 class VotesComponent(BaseComponent):
     def dossier_sections(self, report: dict[str, Any], ctx: dict[str, Any]) -> list[str]:
-        acquisition = (report.get("acquisition") or {}).get("votes") or {}
+        votes = ctx["votes"]
         panel = VotePanelContext(
-            report=report,
-            vote_contexts=ctx["vote_contexts"],
-            vorgang_cache=ctx["vorgang_cache"],
-            vote_passages=ctx.get("vote_passages") or {},
+            report=votes.report,
+            vote_contexts=votes.vote_contexts,
+            vorgang_cache=votes.vorgang_cache,
+            vote_passages=votes.vote_passages,
+            link_reviews=votes.link_reviews,
             mp_lookup=ctx.get("mp_lookup"),
             mp_prefix=ctx.get("mp_prefix", "../abgeordnete/"),
             site_prefix=ctx.get("site_prefix", "../"),
-            link_reviews=ctx.get("link_reviews") or {},
         )
-        return [render_vote_summary(ctx["item"], acquisition, panel)]
+        return [render_vote_summary(ctx["item"], ctx.get("acquisition_state"), panel)]
 
 
 COMPONENT = VotesComponent(REGISTRY["votes"])

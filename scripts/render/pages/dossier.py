@@ -1,13 +1,14 @@
-"""protocols/<Sitzung>.html: the Dossier of one Sitzung, rendered from its report JSON.
+"""protocols/<Sitzung>.html: the Dossier of one Sitzung, its votes and acquisition states
+read from the store (``Stored``), the rest from its report JSON.
 
 It still counts Reden and Beiträge itself (A4 slice 5 moves that into the store).
 """
 from __future__ import annotations
 
 import re
-from typing import Any
+from dataclasses import dataclass, field
+from typing import Any, Mapping
 
-import antrag_text
 import derive
 import person_registry as registry
 import politikfelder
@@ -16,6 +17,7 @@ import speech_kinds
 import validate_dip_protocol
 import vote_links
 from features import Selection, publication_selection
+from features.votes import SittingVotes
 from render_html import (
     PARTY_COLORS, POLITIKFELD_CHIP_CSS, contribution_counts, distinct_document_count, distributed_phrase, esc,
     format_count, format_date, format_int, format_percent, global_header_styles, item_stats,
@@ -887,6 +889,16 @@ def render_speech_details(item: dict[str, Any], stats: dict[str, Any], profiles_
     return f'<div class="speech-cards">{"".join(cards)}</div>'
 
 
+@dataclass(frozen=True)
+class Stored:
+    """What the store holds for one Dossier. ``acquisition``: component -> how its
+    fetch ended (``protocol_acquisition.state``); one it does not name was never
+    recorded."""
+
+    acquisition: Mapping[str, str | None] = field(default_factory=dict)
+    votes: SittingVotes = field(default_factory=SittingVotes)
+
+
 def page(
     report: dict[str, Any],
     features: Selection | None = None,
@@ -895,8 +907,10 @@ def page(
     include_dev_view: bool = False,
     database_page_href: str | None = None,
     vorgang_cache: dict[str, Any] | None = None,
+    stored: Stored = Stored(),
 ) -> str:
-    derive.require_vote_shape(report)
+    """The Dossier of one Sitzung."""
+    acquisition, votes = stored.acquisition, stored.votes
     features = publication_selection()
     from features.loader import load as load_components
 
@@ -909,9 +923,10 @@ def page(
     summary = report.get("validation_summary") or {}
     summary_generation = report.get("summary_generation") or {}
     # The page shows the reviewed speaker; the caller's report is the cached source
-    # evidence and is written back to disk, so the correction goes on copies.
+    # evidence and is written back to disk, so the correction goes on copies. Each item
+    # has the DIP records of its own debate.
     items = []
-    for item in report.get("agenda_items") or []:
+    for item in vote_links.debated_items(report.get("agenda_items") or []):
         speeches = []
         for position, speech in enumerate(item.get("xml_speakers") or [], start=1):
             # The carried source position (rule 8); a hand-built report may lack it.
@@ -925,30 +940,20 @@ def page(
     # Tags are derived here, never read from or written into the report.
     cache = vorgang_cache or politikfelder.empty_cache()
     item_politikfelder, _ = politikfelder.report_politikfelder(report, cache)
-    # The Vorgänge each vote is about, once per page, as persist stores them.
     votes_component_ctx = {
         "mp_lookup": mp_lookup,
         "mp_prefix": "../abgeordnete/",
         "site_prefix": "../",
-        "vorgang_cache": cache,
-        "vote_contexts": politikfelder.report_vote_vorgaenge(report, cache),
+        "acquisition_state": acquisition.get("votes"),
+        "votes": votes,
     }
-    votes_component_ctx["vote_passages"] = antrag_text.report_vote_passages(
-        report, cache, votes_component_ctx["vote_contexts"]
-    )
-    # The reviewed drops and flags of the sitting's vote links, which each vote's panel names.
-    # A plain --offline build also renders a report that waits for its re-parse, placed the same way (place_cached_votes).
-    link_reviews: dict[str, list[Any]] = {}
-    for review in vote_links.reviewed_links(report, skip_unfit=vote_links.predates_inputs(report))[1]:
-        link_reviews.setdefault(review.entry.vote_id, []).append(review)
-    votes_component_ctx["link_reviews"] = link_reviews
     item_keys = agenda_keys(items)
     stats_by_index = {item["index"]: item_stats(item, protocol) for item in items}
     # Each TOP's Drucksachen once: its section lists them, the header counts them.
     documents_by_index = {item["index"]: top_documents(item) for item in items}
     total_speeches = sum(stats["speech_count"] for stats in stats_by_index.values())
     total_chars = sum(stats["total_chars"] for stats in stats_by_index.values())
-    report_votes = list(derive.iter_report_votes(report))
+    report_votes = list(derive.iter_report_votes(votes.report))
     total_votes = len({vote_key(vote) for _, vote in report_votes})
     sitting_votes = [vote for item, vote in report_votes if item is None]
 
@@ -1033,7 +1038,7 @@ def page(
             for party, count in stats["party_counts"].most_common()
         ]
         vote_sections = (
-            "".join(components["votes"].dossier_sections(report, {**votes_component_ctx, "item": item}))
+            "".join(components["votes"].dossier_sections(report, {**votes_component_ctx, "item": votes.item(source_index(item["index"]))}))
             if "votes" in components
             else ""
         )
@@ -1153,15 +1158,11 @@ def page(
     warning_html = ""
     if warnings:
         warning_html = '<div class="notice">' + " ".join(esc(w) for w in warnings) + "</div>"
-    profile_state = str(
-        (((report.get("acquisition") or {}).get("profiles") or {}).get("acquisition_state"))
-        or "complete"
-    )
     profile_copy = {
         "not_requested": "Hinweis: Profilverknüpfungen wurden nicht abgerufen.",
         "partial": "Teilweise verfügbar: Einige Profilverknüpfungen fehlen.",
         "failed": "Nicht verfügbar: Profilverknüpfungen konnten nicht abgerufen werden.",
-    }.get(profile_state)
+    }.get(acquisition.get("profiles") or "not_requested")
     profile_notice = f'<div class="notice profile-state">{esc(profile_copy)}</div>' if profile_copy else ""
     footer_links = [
         '<a href="../overview.html">Sitzungen</a>',

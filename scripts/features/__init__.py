@@ -40,6 +40,7 @@ NAV_ITEMS = (
     NavItem("bills", "Gesetzesvorhaben", "bills/index.html"),
     NavItem("abgeordnete", "Abgeordnete", "abgeordnete/index.html"),
     NavItem("votes", "Abstimmungen", "votes/index.html"),
+    NavItem("analysen", "Analysen", "analysen/index.html"),
     NavItem("database", "Daten", "database.html"),
     NavItem("sources", "Quellen", "sources.html"),
     NavItem("bundestag", "So arbeitet der Bundestag", "bundestag.html"),

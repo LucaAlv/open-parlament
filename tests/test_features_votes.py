@@ -7,7 +7,7 @@ import unittest
 import _support  # noqa: F401
 import politikfelder
 from _support import FIXTURES
-from _votes_fixture import fractions_of, vote_summary
+from _votes_fixture import fractions_of, from_store, vote_summary
 from features.votes import (
     CONTEXT_NO_VORGANG,
     CONTEXT_NONE,
@@ -217,6 +217,17 @@ class RenderVoteSummaryBadgeTests(unittest.TestCase):
         # XML chose a different (Bundestag) document for 21/2; DIP's Bundesrat metadata does not apply to it.
         self.assertIn('href="https://dserver.bundestag.de/btd/21/000/2100002.pdf">21/2</a>', markup)
         self.assertNotIn("BR-Drs. 21/2", markup)
+
+    # Value: protects=a vote's Drucksache keeps its link where only another TOP of the sitting has its address, and the vote's own TOP wins where both do; fails_when=the panel reads the links of its own TOP alone: 20/71 TOP II votes on 20/3101, whose DIP record stands at the Einzelpläne; why_new=lost when the items got the DIP records of their own debate; seam=render_vote_summary
+    def test_a_vote_links_a_drucksache_another_top_of_the_sitting_lists(self) -> None:
+        def paper(number: str, name: str) -> dict[str, str]:
+            return {"dokumentnummer": number, "herausgeber": "BT", "url": f"https://dserver.bundestag.de/btd/20/031/{name}.pdf"}
+        item = {"votes": [_vote(document_numbers=["20/3100", "20/3101"])], "api": {"linked_drucksachen": [paper("20/3100", "own")]}}
+        other = {"votes": [], "api": {"linked_drucksachen": [paper("20/3100", "other"), paper("20/3101", "2003101")]}}
+        markup = vote_summary(item, report={"agenda_items": [other, item]})
+        self.assertIn('/own.pdf">20/3100</a>', markup)
+        self.assertIn('/2003101.pdf">20/3101</a>', markup)
+        self.assertNotIn("/other.pdf", markup)
 
     def test_xlsx_link_present_when_url_is_known(self) -> None:
         item = {"votes": [_vote(xlsx_url="https://www.bundestag.de/resource/blob/1/x.xlsx")]}
@@ -571,12 +582,13 @@ class CommitteePanelTests(unittest.TestCase):
         self.assertIn("Beschlussempfehlung des Haushaltsausschusses", line)
 
     def test_dossier_sections_pass_the_report(self) -> None:
-        from features.votes import COMPONENT
+        from features.votes import COMPONENT, SittingVotes
 
         item, report = _committee_report(_vote(document_numbers=["20/101"]), under_vote_top=False)
         cache = politikfelder.empty_cache()
-        ctx = {"item": item, "vorgang_cache": cache, "vote_contexts": politikfelder.report_vote_vorgaenge(report, cache)}
-        markup = "".join(COMPONENT.dossier_sections(report, ctx))
+        votes = SittingVotes(report, politikfelder.report_vote_vorgaenge(report, cache), cache)
+        stored = {**item, "votes": [from_store(vote) for vote in item["votes"]]}
+        markup = "".join(COMPONENT.dossier_sections(report, {"item": stored, "votes": votes}))
         self.assertIn("Beschlussempfehlung des Haushaltsausschusses", markup)
 
 
@@ -909,7 +921,7 @@ class VoteLeadTests(unittest.TestCase):
             ("no class", {"description": "Einsetzung eines Ausschusses", "result_raw": "accepted", "result_source": "derived"}, "Angenommen (berechnet)"),
         ):
             with self.subTest(label):
-                badge = render_result_badge(_vote(**{"title": "Thema", **fields}))
+                badge = render_result_badge(from_store(_vote(**{"title": "Thema", **fields})))
                 self.assertEqual(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", badge)).strip(), expected)
 
     def test_direct_proposal_acceptance_and_rejection_use_the_recorded_outcome(self) -> None:

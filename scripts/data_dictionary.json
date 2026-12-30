@@ -66,7 +66,7 @@
         "agenda_item_id": {
           "meaning": "Kennung eines Tagesordnungspunkts, unter dem diese Vorgangsposition behandelt wurde.",
           "unit": "Projektkennung des Tagesordnungspunkts als Text.",
-          "source": "Projektschlüssel des zugeordneten Tagesordnungspunkts (agenda_items.id): über die Protokollseiten und den Titel oder eine Drucksache, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt; keine DIP-Angabe.",
+          "source": "Projektschlüssel des zugeordneten Tagesordnungspunkts (agenda_items.id): über die Protokollseiten und den Titel oder eine Drucksache, bei der Beratung eines Gesetzes auch über die Reden, die DIP dazu nennt, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt, und bei einer Beratung, die so keinen Punkt erhält, über die eigene Drucksache des Vorgangs, wenn nur ein Punkt sie druckt; keine DIP-Angabe.",
           "license": "eigene-metadaten-zuordnung"
         },
         "proceeding_position_id": {
@@ -76,8 +76,8 @@
           "license": "dip"
         },
         "rank": {
-          "meaning": "Stelle der Vorgangsposition unter denen dieses Tagesordnungspunkts, in der Reihenfolge der DIP-Antwort.",
-          "unit": "Ganzzahliger Rang ab 1, aufsteigend in Quellreihenfolge.",
+          "meaning": "Stelle der Vorgangsposition unter denen dieses Tagesordnungspunkts, in der Reihenfolge der DIP-Antwort; Beratungen, die erst über die eigene Drucksache des Vorgangs zugeordnet sind, folgen auf die übrigen.",
+          "unit": "Ganzzahliger Rang ab 1, aufsteigend.",
           "source": "Projektseitig zusammengestellte Verknüpfung: DIP-Vorgangsposition mit dem aus Protokoll-XML gelesenen Tagesordnungspunkt.",
           "license": "eigene-metadaten-zuordnung"
         }
@@ -119,7 +119,7 @@
           "meaning": "Kennung eines Tagesordnungspunkts derselben Sitzung, den die Regel der Abstimmung zuordnet (basis). Sagt nicht, dass diese Abstimmung allein über den Tagesordnungspunkt entschied.",
           "unit": "Projektkennung des Tagesordnungspunkts als Text.",
           "source": "Projektregel (scripts/vote_links.py, top_links): gemeinsame Drucksachennummer der Abstimmung (Abstimmungsliste auf bundestag.de) und des Tagesordnungspunkts (im Plenarprotokoll gedruckt oder über DIP-Vorgänge des Punkts), sonst ein eindeutiger Titelabgleich in derselben Sitzung; danach der Abschnitt, in dem die Sitzungsleitung die Abstimmung aufruft, der Einzelplan der Abstimmung, und das Ausscheiden umfassender, nur angrenzender oder nicht dritter Beratungen.",
-          "license": "bundestag-abstimmungen"
+          "license": "eigene-metadaten-zuordnung"
         },
         "vote_id": {
           "meaning": "Kennung der namentlichen Abstimmung, die mit diesem Tagesordnungspunkt verknüpft ist.",
@@ -270,7 +270,7 @@
           "license": "dip"
         },
         "fraktion": {
-          "meaning": "Im Protokoll genannter Zusammenschluss für diese Rede/diesen Beitrag, in der Schreibweise von parties.name vereinheitlicht (WP 20 ab 2023-12-06 „Gruppe Die Linke“ statt „Die Linke“); NULL, wenn das Protokoll keinen nennt (Rolle ohne Zusammenschluss) oder der Datensatz zwei Namen verschmilzt.",
+          "meaning": "Im Protokoll genannter Zusammenschluss für diese Rede/diesen Beitrag, in der Schreibweise von parties.name vereinheitlicht (WP 20 ab 2023-12-06 „Gruppe Die Linke“ statt „Die Linke“); NULL, wenn das Protokoll keinen nennt (Rolle ohne Zusammenschluss), der Datensatz zwei Namen verschmilzt oder die Person keine Redner-ID hat, etwa bei einer von der Sitzungsleitung vorgelesenen Frage.",
           "unit": "Protokollierter Zusammenschlussname als Text oder NULL.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder.",
           "license": "dip"
@@ -335,7 +335,7 @@
           "license": "eigene-auswertung"
         },
         "schema_hash": {
-          "meaning": "SHA-256 über die sortierten CREATE-TABLE-Anweisungen der Distributionskopie nach Hinzufügen von mp_canonical und sitting_coverage, vor Hinzufügen von datenstand; keine Dateninhaltsprüfsumme.",
+          "meaning": "SHA-256 über die sortierten CREATE-TABLE-Anweisungen der Distributionskopie nach Hinzufügen der Tabellen, die nur die Verteilkopie enthält, außer datenstand; keine Dateninhaltsprüfsumme.",
           "unit": "SHA-256 als 64-stelliger Hexadezimaltext.",
           "source": "Vom Exporter aus Distribution-SQL-Schemata gebildete Prüfsumme.",
           "license": "eigene-auswertung"
@@ -376,19 +376,19 @@
           "license": "dip"
         },
         "document_type": {
-          "meaning": "Drucksachentyp laut DIP, etwa Antrag, Gesetzentwurf oder Beschlussempfehlung; NULL bei Nummern, die nur aus Protokoll-XML oder Abstimmungsliste bekannt sind und zu denen auch die DIP-Liste der Drucksachen keinen eindeutigen Typ nennt.",
+          "meaning": "Drucksachentyp laut DIP, etwa Antrag, Gesetzentwurf oder Beschlussempfehlung; NULL, wo weder die DIP-Angaben zu einer Sitzung noch die DIP-Liste der Drucksachen einen eindeutigen Typ nennen. Sagt die DIP-Liste, die ein Neubau liest, dazu nichts, bleibt der Wert des vorigen Stores.",
           "unit": "DIP-Drucksachentyp als Text.",
           "source": "DIP-API: document_type aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
         "date": {
-          "meaning": "Datum der Drucksache laut DIP-API; NULL, wo weder die DIP-Angaben zu einer Sitzung noch die DIP-Liste der Drucksachen eines nennen.",
+          "meaning": "Datum der Drucksache laut DIP-API; NULL, wo weder die DIP-Angaben zu einer Sitzung noch die DIP-Liste der Drucksachen ein eindeutiges nennen. Sagt die DIP-Liste, die ein Neubau liest, dazu nichts, bleibt der Wert des vorigen Stores.",
           "unit": "Kalenderdatum YYYY-MM-DD.",
           "source": "DIP-API: date aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
         "title": {
-          "meaning": "Titel, unter dem DIP die Bundestags-/Bundesratsdrucksache führt; NULL, wo DIP keinen nennt oder die DIP-Liste einer nur aus Protokoll-XML oder Abstimmungsliste bekannten Drucksache mehrere Titel gibt.",
+          "meaning": "Titel, unter dem DIP die Bundestags-/Bundesratsdrucksache führt; NULL, wo DIP keinen nennt oder die DIP-Liste der Drucksachen ihr mehrere Titel gibt und keine Sitzung sie mit Titel aufführt. Sagt die DIP-Liste, die ein Neubau liest, dazu nichts, bleibt der Wert des vorigen Stores.",
           "unit": "Drucksachentitel als Text.",
           "source": "DIP-API: title aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
@@ -410,6 +410,12 @@
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
           "source": "Lokale Projektbuchhaltung: documents.updated_at wird beim Anlegen/Aktualisieren im Store gesetzt und stammt nicht aus einer externen Quelle.",
           "license": "eigene-metadaten"
+        },
+        "own_title": {
+          "meaning": "Titel aus dem DIP-Datensatz der Drucksache selbst, nur bei Anträgen und Entschließungsanträgen, die eine Abstimmung zitiert, und nur wo title, der Titel der Vorgangsposition, anders lautet; sonst leer, dann gilt title.",
+          "unit": "Freitext oder leer.",
+          "source": "DIP-API: titel aus dem Drucksachendatensatz (/drucksache).",
+          "license": "dip"
         },
         "forderung": {
           "meaning": "Zitierter Forderungsteil eines Antrags oder Entschließungsantrags („Der Bundestag fordert die Bundesregierung … auf“): Einleitungssatz und Forderungen im Wortlaut, Layoutreste entfernt.",
@@ -666,7 +672,7 @@
         },
         "name": {
           "meaning": "Anzeigename des parlamentarischen Zusammenschlusses. Die Zeile „Unbekannt“ ist kein Zusammenschluss der Quellen, sondern der Platzhalter des Projekts für ein abstimmendes Mitglied, dessen Abstimmungsliste keinen erkennbaren Zusammenschluss nennt.",
-          "unit": "Zusammenschlussname als Text; enthält vereinzelt Parserfehler aus dem Protokoll, etwa 'Bremen' oder einen Zwischenrufsatz.",
+          "unit": "Zusammenschlussname als Text. Druckt ein Protokoll bei einem Redner als Fraktion etwas, das das Projekt nicht zuordnen kann, nimmt der Build das Protokoll nicht an; der Name eines Landes bei einem Mitglied des Bundesrates, das für dieses Land spricht, gilt als keine Angabe. Andere unbekannte Namen, etwa aus einer Abstimmungsliste, stünden hier unverändert.",
           "source": "Projektseitig normalisierter Zusammenschlussname aus DIP-Roster-/Protokollschreibweisen.",
           "license": "dip"
         },
@@ -793,7 +799,7 @@
           "license": "eigene-auswertung"
         },
         "home_person_id": {
-          "meaning": "Dauerhafte ausgegebene Eigentümer-Personenkennung des Registerdatensatzes; bleibt über Alias-/Namensabgleiche nachvollziehbar.",
+          "meaning": "Personenkennung, für die der Registerdatensatz ausgegeben wurde; ein Namensabgleich ändert sie nicht. Wurde diese Person mit einer anderen zusammengeführt, steht hier weiter die zurückgezogene Kennung: dann über person_aliases auflösen. Die heutige Person nennt person_id.",
           "unit": "Dauerhafte Personenkennung als Text.",
           "source": "scripts/person_registry.py: dauerhaftes Personenregister aus Quellkennungen, Vorkommensbelegen und versionierten Korrekturen; Details in docs/stable-ids.md.",
           "license": "eigene-auswertung"
@@ -818,7 +824,7 @@
       }
     },
     "proceeding_positions": {
-      "meaning": "Dokument- und Aktivitätspositionen innerhalb eines Vorgangs. Positionen einer Gesetzgebung stehen hier auch ohne Zeile in agenda_item_positions: Ihnen ist kein Tagesordnungspunkt zugeordnet, die zugehörigen Reden sind also nicht bekannt.",
+      "meaning": "Dokument- und Aktivitätspositionen innerhalb eines Vorgangs, je Sitzung. Ohne Zeile in agenda_item_positions, also ohne zugeordneten Tagesordnungspunkt, stehen hier die Positionen von Gesetzgebungen, Anträgen und Entschließungsanträgen sowie jede, zu der DIP einen Beschluss oder eine Überweisung verzeichnet; welche Reden zu ihnen gehören, sagt der Bestand nicht. Andere Positionen ohne Tagesordnungspunkt, etwa mündliche Fragen, fehlen.",
       "columns": {
         "id": {
           "meaning": "Unveränderte DIP-API-Kennung der Vorgangsposition.",
@@ -904,6 +910,12 @@
           "source": "DIP-API: mitberaten_json aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
+        "abstract": {
+          "meaning": "Vermerk von DIP zu diesem Schritt, etwa der Einzelplan einer Haushaltsberatung oder ein Verweis auf eine andere Seite; nicht die Zusammenfassung des Vorgangs (proceedings.abstract).",
+          "unit": "DIP-Vermerk als Text oder NULL, wenn DIP keinen führt.",
+          "source": "DIP-API-Feld abstract der Vorgangsposition; Leerraum bereinigt, sonst unverändert.",
+          "license": "dip"
+        },
         "created_at": {
           "meaning": "Zeitpunkt, zu dem der Datensatz in diesen Store geschrieben wurde: jeder speichernde Online-Build baut den Store aus dem Cache neu auf und legt jeden Datensatz mit neuem Zeitpunkt an; --repersist ebenso, behält aber den bisherigen Store samt Zeitpunkten, wenn sich der Inhalt nicht ändert. Vom Projekt erzeugter UTC-Zeitstempel, kein Quellzeitpunkt und kein Zeitpunkt der ersten Erfassung.",
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
@@ -915,11 +927,123 @@
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
           "source": "Lokale Projektbuchhaltung: proceeding_positions.updated_at wird beim Anlegen/Aktualisieren im Store gesetzt und stammt nicht aus einer externen Quelle.",
           "license": "eigene-metadaten"
+        },
+        "protocol_id": {
+          "meaning": "Sitzung, in der die Position steht; über diese Spalte hat auch eine Position ohne Tagesordnungspunkt eine Sitzung und ein Datum (protocols.date).",
+          "unit": "Kennung aus protocols als Text oder NULL.",
+          "source": "Projektseitig: die Sitzung, unter deren Plenarprotokoll DIP die Vorgangsposition führt.",
+          "license": "eigene-metadaten-zuordnung"
+        },
+        "is_supplement": {
+          "meaning": "Ob die Position ein Nachtrag zu einem anderen Schritt ist, etwa eine nachträgliche Überweisung oder Ergänzung. Wer Beratungen zählt, lässt Nachträge weg.",
+          "unit": "1 Nachtrag, 0 kein Nachtrag; NULL, wenn DIP es nicht sagt.",
+          "source": "DIP-API-Feld nachtrag der Vorgangsposition, als 0 oder 1.",
+          "license": "dip"
+        },
+        "is_continuation": {
+          "meaning": "Ob die Position einen Schritt fortsetzt, der schon an anderer Stelle begann.",
+          "unit": "1 Fortsetzung, 0 keine; NULL, wenn DIP es nicht sagt.",
+          "source": "DIP-API-Feld fortsetzung der Vorgangsposition, als 0 oder 1.",
+          "license": "dip"
+        }
+      }
+    },
+    "position_decisions": {
+      "meaning": "Beschlüsse des Plenums laut DIP, eine Zeile je Beschluss einer Vorgangsposition, im Wortlaut von DIP. Umfasst alle Arten von Beschlüssen, auch Überweisungen, nicht nur namentliche Abstimmungen; wie die Fraktionen stimmten, nennt DIP nicht. Wie ein Vorgang ausging, sagt proceedings.status, nicht ein einzelner Beschluss: Auch ein verkündetes Gesetz kann Zeilen haben, die mit „Ablehnung“ beginnen, etwa zu Änderungsanträgen. Derselbe Beschluss kann unter zwei Positionen stehen, meist unter der 2. und der 3. Beratung eines Gesetzes; wer Beschlüsse zählt, zählt solche Paare sonst doppelt. Fehlt zu einer Position ein Beschluss, so führte DIP keinen, als die Sitzung zuletzt abgerufen wurde; bei jungen Sitzungen trägt DIP Beschlüsse noch nach.",
+      "columns": {
+        "proceeding_position_id": {
+          "meaning": "Vorgangsposition, zu der DIP den Beschluss führt.",
+          "unit": "DIP-Vorgangspositionskennung als Text.",
+          "source": "DIP-API-Feld id der Vorgangsposition.",
+          "license": "dip-quellenangabe"
+        },
+        "rank": {
+          "meaning": "Rang des Beschlusses unter denen der Position in der Reihenfolge von DIP, lückenlos ab 1.",
+          "unit": "Ganzzahliger Rang ab 1.",
+          "source": "Projektseitig aus der Reihenfolge der Liste in DIP vergeben.",
+          "license": "eigene-metadaten"
+        },
+        "tenor": {
+          "meaning": "Was beschlossen wurde, etwa „Annahme der Vorlage“, „Ablehnung der Vorlage“, „Annahme in Ausschussfassung“ oder „Überweisung“. DIPs Schreibweise schwankt; der Datensatz ordnet sie nicht. NULL heißt unbekannt.",
+          "unit": "Beschlusstenor als Text oder NULL.",
+          "source": "DIP-API-Feld beschlusstenor eines Eintrags in beschlussfassung der Vorgangsposition; Leerraum bereinigt, sonst unverändert.",
+          "license": "dip"
+        },
+        "vote_method": {
+          "meaning": "Art der Abstimmung, wenn DIP eine nennt: „Namentliche Abstimmung“, „Geheime Wahl“, „Verhältniswahl“ oder „Hammelsprung“. NULL, wenn DIP keine nennt; das ist die Regel und belegt keine Abstimmung durch Handzeichen.",
+          "unit": "Abstimmungsart als Text oder NULL.",
+          "source": "DIP-API-Feld abstimmungsart eines Eintrags in beschlussfassung der Vorgangsposition; Leerraum bereinigt, sonst unverändert.",
+          "license": "dip"
+        },
+        "majority": {
+          "meaning": "Besondere Mehrheit, wenn DIP eine nennt: „Absolute Mehrheit“ oder „Zweidrittelmehrheit“. NULL, wenn DIP keine nennt.",
+          "unit": "Mehrheit als Text oder NULL.",
+          "source": "DIP-API-Feld mehrheit eines Eintrags in beschlussfassung der Vorgangsposition; Leerraum bereinigt, sonst unverändert.",
+          "license": "dip"
+        },
+        "note": {
+          "meaning": "Bemerkung von DIP zum Ergebnis: „einstimmig“, die Stimmenzahl als Ja:Nein:Enthaltung oder worauf sich der Beschluss bezieht.",
+          "unit": "Bemerkung als Text oder NULL.",
+          "source": "DIP-API-Feld abstimm_ergebnis_bemerkung eines Eintrags in beschlussfassung der Vorgangsposition; Leerraum bereinigt, sonst unverändert.",
+          "license": "dip"
+        },
+        "document_numbers": {
+          "meaning": "Drucksachen, über die beschlossen wurde, wie DIP sie schreibt: meist Nummern, durch Komma getrennt, vereinzelt mit Zusatz oder Tippfehler.",
+          "unit": "Text oder NULL, wenn DIP keine nennt.",
+          "source": "DIP-API-Feld dokumentnummer eines Eintrags in beschlussfassung der Vorgangsposition; Leerraum bereinigt, sonst unverändert.",
+          "license": "dip"
+        },
+        "page": {
+          "meaning": "Seite des Plenarprotokolls, auf der der Beschluss steht, mit Seitenviertel A bis D, etwa „27602B“.",
+          "unit": "Seitenangabe als Text oder NULL.",
+          "source": "DIP-API-Feld seite eines Eintrags in beschlussfassung der Vorgangsposition; Leerraum bereinigt, sonst unverändert.",
+          "license": "dip"
+        }
+      }
+    },
+    "position_referrals": {
+      "meaning": "Überweisungen an Ausschüsse laut DIP, eine Zeile je Ausschuss einer Vorgangsposition.",
+      "columns": {
+        "proceeding_position_id": {
+          "meaning": "Vorgangsposition, unter der DIP die Überweisung führt.",
+          "unit": "DIP-Vorgangspositionskennung als Text.",
+          "source": "DIP-API-Feld id der Vorgangsposition.",
+          "license": "dip-quellenangabe"
+        },
+        "rank": {
+          "meaning": "Rang des Ausschusses unter denen der Position in der Reihenfolge von DIP, lückenlos ab 1.",
+          "unit": "Ganzzahliger Rang ab 1.",
+          "source": "Projektseitig aus der Reihenfolge der Liste in DIP vergeben.",
+          "license": "eigene-metadaten"
+        },
+        "committee": {
+          "meaning": "Name des Ausschusses, wie er in der jeweiligen Wahlperiode heißt.",
+          "unit": "Ausschussname als Text oder NULL.",
+          "source": "DIP-API-Feld ausschuss eines Eintrags in ueberweisung der Vorgangsposition; Leerraum bereinigt, sonst unverändert.",
+          "license": "dip"
+        },
+        "committee_short": {
+          "meaning": "Kürzel des Ausschusses in DIP.",
+          "unit": "Kürzel als Text oder NULL.",
+          "source": "DIP-API-Feld ausschuss_kuerzel eines Eintrags in ueberweisung der Vorgangsposition; Leerraum bereinigt, sonst unverändert.",
+          "license": "dip"
+        },
+        "is_lead": {
+          "meaning": "Ob der Ausschuss federführend ist.",
+          "unit": "1 federführend, 0 mitberatend; NULL, wenn DIP es nicht sagt.",
+          "source": "DIP-API-Feld federfuehrung eines Eintrags in ueberweisung der Vorgangsposition, als 0 oder 1.",
+          "license": "dip"
+        },
+        "referral_type": {
+          "meaning": "Besondere Art der Überweisung, wenn DIP eine nennt, etwa „gemäß § 96 Geschäftsordnung BT“, „nachträgliche Überweisung“ oder „Aufhebung der Überweisung“: Diese nimmt eine Überweisung zurück.",
+          "unit": "Überweisungsart als Text oder NULL, wenn DIP keine nennt.",
+          "source": "DIP-API-Feld ueberweisungsart eines Eintrags in ueberweisung der Vorgangsposition; Leerraum bereinigt, sonst unverändert.",
+          "license": "dip"
         }
       }
     },
     "proceedings": {
-      "meaning": "DIP-Vorgänge, die mit parlamentarischen Dokumenten verbunden sind.",
+      "meaning": "DIP-Vorgänge, die mit parlamentarischen Dokumenten verbunden sind, mit ihrem Beratungsstand laut DIP. Nicht enthalten ist ein Vorgang, der in keiner erfassten Sitzung vorkam.",
       "columns": {
         "id": {
           "meaning": "DIP-Kennung des parlamentarischen Vorgangs.",
@@ -951,6 +1075,36 @@
           "source": "DIP-API: abstract aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
+        "wahlperiode": {
+          "meaning": "Wahlperiode, der DIP den Vorgang zuordnet; NULL, wenn der Vorgang nicht abgefragt ist (status_as_of NULL) oder DIP keine nennt.",
+          "unit": "Wahlperiode als Ganzzahl oder NULL.",
+          "source": "DIP-API-Feld wahlperiode des Vorgangs, unverändert.",
+          "license": "dip"
+        },
+        "status": {
+          "meaning": "Wo der Vorgang am Tag status_as_of stand oder wie er endete, in DIPs Worten, etwa „Angenommen“, „Abgelehnt“, „Überwiesen“, „Verkündet“ oder „Erledigt durch Ablauf der Wahlperiode“. NULL heißt unbekannt, nie abgelehnt: Entweder ist der Vorgang nicht abgefragt (status_as_of NULL), oder DIP nennt keinen Stand (status_as_of gesetzt), wie bei einer Aktuellen Stunde.",
+          "unit": "Beratungsstand als Text oder NULL.",
+          "source": "DIP-API-Feld beratungsstand des Vorgangs; Leerraum bereinigt, sonst unverändert.",
+          "license": "dip"
+        },
+        "status_as_of": {
+          "meaning": "Tag, an dem dieses Projekt den Vorgang zuletzt bei DIP abgefragt hat; für ihn gelten status, initiators_json, last_document_date und die Zeilen in proceeding_promulgations und proceeding_effective_dates. DIP kann den Stand seither geändert haben. NULL, wenn der Vorgang nicht abgefragt ist.",
+          "unit": "ISO-Kalendertag JJJJ-MM-TT (UTC) oder NULL.",
+          "source": "Vom Projekt beim Abruf vermerkt, kein DIP-Feld.",
+          "license": "eigene-metadaten"
+        },
+        "last_document_date": {
+          "meaning": "Datum des letzten Dokuments, das DIP zum Vorgang führt; nicht der Tag der Einbringung und nicht der Tag des Beschlusses.",
+          "unit": "ISO-Kalendertag JJJJ-MM-TT oder NULL.",
+          "source": "DIP-API-Feld datum des Vorgangs; Leerraum bereinigt, sonst unverändert.",
+          "license": "dip"
+        },
+        "initiators_json": {
+          "meaning": "Wer den Vorgang eingebracht hat, laut DIP: Fraktionen und Gruppen, Ausschüsse, die Bundesregierung oder ein Ministerium, einzelne Länder oder andere Stellen wie die Europäische Kommission. Den Bundesrat selbst nennt DIP hier nicht, nur Länder. Leere Liste, wenn DIP niemanden nennt; NULL, wenn der Vorgang nicht abgefragt ist.",
+          "unit": "JSON-Text einer Liste von Namen in DIPs Schreibweise und Reihenfolge oder NULL.",
+          "source": "DIP-API-Feld initiative des Vorgangs, unverändert.",
+          "license": "dip"
+        },
         "created_at": {
           "meaning": "Zeitpunkt, zu dem der Datensatz in diesen Store geschrieben wurde: jeder speichernde Online-Build baut den Store aus dem Cache neu auf und legt jeden Datensatz mit neuem Zeitpunkt an; --repersist ebenso, behält aber den bisherigen Store samt Zeitpunkten, wenn sich der Inhalt nicht ändert. Vom Projekt erzeugter UTC-Zeitstempel, kein Quellzeitpunkt und kein Zeitpunkt der ersten Erfassung.",
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
@@ -962,6 +1116,99 @@
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
           "source": "Lokale Projektbuchhaltung: proceedings.updated_at wird beim Anlegen/Aktualisieren im Store gesetzt und stammt nicht aus einer externen Quelle.",
           "license": "eigene-metadaten"
+        }
+      }
+    },
+    "proceeding_documents": {
+      "meaning": "Drucksachen eines Vorgangs, eine Zeile je Vorgang und Drucksache: die eigene Vorlage und weitere, etwa Beschlussempfehlungen, Änderungsanträge und bei Gesetzen Drucksachen des Bundesrates. Der Weg von einer Drucksachennummer zum Vorgang: Die eigene Vorlage eines Antrags ist die Drucksache mit documents.document_type „Antrag“, die eines Gesetzes „Gesetzentwurf“; ein Gesetzentwurf steht oft zweimal da, als Drucksache des Bundestages und des Bundesrates (documents.herausgeber). Drucksachen, die unter keinem Tagesordnungspunkt stehen, kommen aus Listen, die das Projekt nicht bei jedem Build neu abruft: Bei Vorgängen junger Sitzungen können sie ganz fehlen.",
+      "columns": {
+        "proceeding_id": {
+          "meaning": "Vorgang, zu dem die Drucksache gehört.",
+          "unit": "DIP-Vorgangskennung als Text.",
+          "source": "DIP-API-Feld vorgang_id der Vorgangsposition, die die Drucksache nennt.",
+          "license": "dip-quellenangabe"
+        },
+        "document_id": {
+          "meaning": "Drucksache des Vorgangs.",
+          "unit": "Projektkennung des Dokuments als Text.",
+          "source": "Projektseitig aus Herausgeber und Nummer der Drucksache gebildet, die DIP zum Vorgang führt.",
+          "license": "eigene-metadaten-zuordnung"
+        }
+      }
+    },
+    "proceeding_promulgations": {
+      "meaning": "Verkündungen zu einem Vorgang laut DIP, eine Zeile je Eintrag: das Gesetz selbst und spätere Bekanntmachungen oder Berichtigungen dazu. Einige Zeilen gehören nicht zu einem Gesetz, sondern meist zu einer Rechtsverordnung oder einer Geschäftsordnung (proceedings.proceeding_type).",
+      "columns": {
+        "proceeding_id": {
+          "meaning": "Vorgang, zu dem die Verkündung gehört.",
+          "unit": "DIP-Vorgangskennung als Text.",
+          "source": "DIP-API-Feld id des Vorgangs.",
+          "license": "dip-quellenangabe"
+        },
+        "rank": {
+          "meaning": "Rang der Verkündung unter denen des Vorgangs in der Reihenfolge von DIP, lückenlos ab 1.",
+          "unit": "Ganzzahliger Rang ab 1.",
+          "source": "Projektseitig aus der Reihenfolge der Liste in DIP vergeben.",
+          "license": "eigene-metadaten"
+        },
+        "kind": {
+          "meaning": "Was verkündet wurde, in DIPs Worten, etwa „Gesetz“, „Bekanntmachung“ oder „Berichtigung“.",
+          "unit": "Text oder NULL.",
+          "source": "DIP-API-Feld einleitungstext eines Eintrags in verkuendung des Vorgangs; Leerraum bereinigt, sonst unverändert.",
+          "license": "dip"
+        },
+        "signed_on": {
+          "meaning": "Tag der Ausfertigung.",
+          "unit": "ISO-Kalendertag JJJJ-MM-TT oder NULL.",
+          "source": "DIP-API-Feld ausfertigungsdatum eines Eintrags in verkuendung des Vorgangs; Leerraum bereinigt, sonst unverändert.",
+          "license": "dip"
+        },
+        "promulgated_on": {
+          "meaning": "Tag der Verkündung.",
+          "unit": "ISO-Kalendertag JJJJ-MM-TT oder NULL.",
+          "source": "DIP-API-Feld verkuendungsdatum eines Eintrags in verkuendung des Vorgangs; Leerraum bereinigt, sonst unverändert.",
+          "license": "dip"
+        },
+        "citation": {
+          "meaning": "Fundstelle im Verkündungsblatt, etwa „BGBl I 2017, 866“.",
+          "unit": "Fundstelle als Text oder NULL.",
+          "source": "DIP-API-Feld fundstelle eines Eintrags in verkuendung des Vorgangs; Leerraum bereinigt, sonst unverändert.",
+          "license": "dip"
+        },
+        "pdf_url": {
+          "meaning": "Adresse der Fundstelle, wenn DIP eine nennt.",
+          "unit": "Webadresse als Text oder NULL.",
+          "source": "DIP-API-Feld pdf_url eines Eintrags in verkuendung des Vorgangs; Leerraum bereinigt, sonst unverändert.",
+          "license": "dip"
+        }
+      }
+    },
+    "proceeding_effective_dates": {
+      "meaning": "Tage des Inkrafttretens laut DIP, eine Zeile je Eintrag. Mehrere Zeilen heißen in der Regel, dass Teile des Gesetzes an verschiedenen Tagen in Kraft treten; vereinzelt nennt DIP denselben Tag zweimal.",
+      "columns": {
+        "proceeding_id": {
+          "meaning": "Vorgang, zu dem das Inkrafttreten gehört.",
+          "unit": "DIP-Vorgangskennung als Text.",
+          "source": "DIP-API-Feld id des Vorgangs.",
+          "license": "dip-quellenangabe"
+        },
+        "rank": {
+          "meaning": "Rang des Tages unter denen des Vorgangs in der Reihenfolge von DIP, lückenlos ab 1.",
+          "unit": "Ganzzahliger Rang ab 1.",
+          "source": "Projektseitig aus der Reihenfolge der Liste in DIP vergeben.",
+          "license": "eigene-metadaten"
+        },
+        "date": {
+          "meaning": "Tag, an dem das Gesetz oder der in note genannte Teil in Kraft tritt; er kann in der Zukunft liegen.",
+          "unit": "ISO-Kalendertag JJJJ-MM-TT oder NULL.",
+          "source": "DIP-API-Feld datum eines Eintrags in inkrafttreten des Vorgangs; Leerraum bereinigt, sonst unverändert.",
+          "license": "dip"
+        },
+        "note": {
+          "meaning": "Erläuterung von DIP, welcher Teil gemeint ist oder wonach sich der Tag richtet.",
+          "unit": "Text oder NULL, wenn DIP nichts anmerkt.",
+          "source": "DIP-API-Feld erlaeuterung eines Eintrags in inkrafttreten des Vorgangs; Leerraum bereinigt, sonst unverändert.",
+          "license": "dip"
         }
       }
     },
@@ -1074,6 +1321,41 @@
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
           "source": "Lokale Projektbuchhaltung: schema_migrations.applied_at wird beim Anlegen/Aktualisieren im Store gesetzt und stammt nicht aus einer externen Quelle.",
           "license": "eigene-metadaten-zuordnung"
+        }
+      }
+    },
+    "regierungsfraktionen": {
+      "meaning": "Welche Fraktionen an einem Tag Regierungsfraktionen waren: Fraktionen, deren Partei oder eine ihrer Parteien Ministerien einer in dieser Wahlperiode gebildeten Bundesregierung führte. Eine Zeile je Fraktion und Zeitraum. Ein Tag, für den die Wahlperiode keine Zeile hat, liegt vor der ersten Ernennung: Im Amt war noch die Regierung aus der vorigen Wahlperiode, und keine Fraktion gilt als Regierungsfraktion. Beim Verbinden auch die Wahlperiode gleichsetzen, weil ein offenes Ende nur bis zum Ende der Wahlperiode reicht.",
+      "columns": {
+        "wahlperiode": {
+          "meaning": "Wahlperiode, in der die Bundesregierung gebildet wurde und für die die Zeile gilt.",
+          "unit": "Nummer der Wahlperiode als Ganzzahl (ab 18).",
+          "source": "Von Hand gepflegte Liste (scripts/build_site.py, REGIERUNGSFRAKTIONEN).",
+          "license": "eigene-auswertung"
+        },
+        "zusammenschluss": {
+          "meaning": "Name der Regierungsfraktion, geschrieben wie parties.name und die Spalte zusammenschluss der Übersichtstabellen.",
+          "unit": "Name der Fraktion als Text.",
+          "source": "Von Hand gepflegte Liste (scripts/build_site.py, REGIERUNGSFRAKTIONEN).",
+          "license": "eigene-auswertung"
+        },
+        "valid_from": {
+          "meaning": "Erster Tag des Zeitraums (einschließlich): der Tag, an dem die Ministerinnen und Minister ernannt wurden oder die einer anderen Fraktion entlassen.",
+          "unit": "Datum als ISO-Text JJJJ-MM-TT.",
+          "source": "Bericht des Bundestages, den source_url nennt.",
+          "license": "eigene-auswertung"
+        },
+        "valid_until": {
+          "meaning": "Erster Tag mit anderen Regierungsfraktionen in derselben Wahlperiode (ausschließlich); leer, wenn der Zeitraum bis zum Ende der Wahlperiode reicht oder noch läuft.",
+          "unit": "Datum als ISO-Text JJJJ-MM-TT oder leer.",
+          "source": "valid_from des nächsten Zeitraums derselben Wahlperiode.",
+          "license": "eigene-auswertung"
+        },
+        "source_url": {
+          "meaning": "Seite des Bundestages, die den Beginn des Zeitraums belegt: die Vereidigung der Bundesregierung oder die Entlassung der Ministerinnen und Minister einer Fraktion.",
+          "unit": "URL als Text.",
+          "source": "Von Hand gepflegte Liste (scripts/build_site.py, REGIERUNGSFRAKTIONEN).",
+          "license": "eigene-auswertung"
         }
       }
     },
@@ -1200,7 +1482,7 @@
         },
         "page_quadrant": {
           "meaning": "Viertel der Druckseite (A bis D), das DIP angibt.",
-          "unit": "Buchstabe A bis D oder NULL.",
+          "unit": "Textcode A, B, C, D oder NULL.",
           "source": "DIP-API: Aktivitäten (aktivitaetsart „Rede“ oder „Rede (zu Protokoll gegeben)“) der Sitzung; die Auswahl nach dem Abbruch trifft scripts/protocol_cut.py, geschrieben von scripts/persist_store.py.",
           "license": "dip"
         },
@@ -1434,8 +1716,14 @@
           "source": "bundestag.de, Namensliste der namentlichen Abstimmung (HTML-Liste, nicht die XLSX-Datei): veröffentlichte Mitgliederangabe.",
           "license": "bundestag-abstimmungen"
         },
+        "listed_name": {
+          "meaning": "Name, unter dem die Abstimmungsquelle das Mitglied führt, nur wo die Personenaufzeichnung (mps.display_name) einen anderen zeigt, zum Beispiel einen später erworbenen Titel oder eine Schreibweise ohne Sonderzeichen; sonst leer, dann gilt display_name auch für die Quelle.",
+          "unit": "Freitext oder leer.",
+          "source": "bundestag.de, Namensliste der namentlichen Abstimmung (HTML-Liste, nicht die XLSX-Datei): veröffentlichte Mitgliederangabe.",
+          "license": "bundestag-abstimmungen"
+        },
         "vote": {
-          "meaning": "Einzelvotum des Mitglieds: yes, no, abstain, absent; unknown als Fallback, wenn das Quellvotum fehlt.",
+          "meaning": "Einzelvotum des Mitglieds: yes, no, abstain, absent; unknown wäre ein fehlendes Votum; der Datenbestand vom 28.12.2026 enthält keines.",
           "unit": "Textcode yes, no, abstain, absent oder unknown.",
           "source": "bundestag.de, Namensliste der namentlichen Abstimmung (HTML-Liste, nicht die XLSX-Datei): veröffentlichtes Einzelvotum und Mitgliederangabe.",
           "license": "bundestag-abstimmungen"
@@ -1522,9 +1810,15 @@
           "license": "eigene-auswertung"
         },
         "rank": {
-          "meaning": "Reihenfolge der Vorgänge einer Abstimmung: aus DIPs Beschluss nach Kennung, aus den Drucksachennummern nach Trefferzahl; 1 steht zuerst.",
+          "meaning": "Reihenfolge der Vorgänge einer Abstimmung: zuerst der, den die Abstimmung selbst nennt (mit seinem Titel oder als Entschließungsantrag); die übrigen aus DIPs Beschluss nach Kennung, aus den Drucksachennummern nach Trefferzahl; 1 steht zuerst.",
           "unit": "Ganzzahliger Rang, aufsteigend; Rang 1 kommt zuerst.",
           "source": "scripts/politikfelder.py: der Vorgang, unter dem DIP zu einer Drucksache den Beschluss mit diesem Abstimmungsergebnis führt (scripts/dip_decisions.py); sonst werden die Drucksachennummern der Bundestagsabstimmung regelbasiert DIP-Vorgängen zugeordnet.",
+          "license": "eigene-auswertung"
+        },
+        "fetched": {
+          "meaning": "1, wenn der DIP-Datensatz des Vorgangs beim Bau im Cache lag; 0, wenn nicht. Nur bei 1 heißt ein leeres proceedings.abstract, dass DIP keine Zusammenfassung führt.",
+          "unit": "1 oder 0.",
+          "source": "scripts/persist_store.py (persist_vote_context) aus dem Vorgangs-Cache.",
           "license": "eigene-auswertung"
         }
       }
@@ -1568,10 +1862,22 @@
           "source": "Bundestagsquelle zur namentlichen Abstimmung (Abstimmungsliste und Detailseite auf bundestag.de); abgeleitete Werte werden gesondert als Projektregel bezeichnet.",
           "license": "bundestag-abstimmungen"
         },
+        "vote_heading": {
+          "meaning": "Überschrift der Abstimmung auf ihrer Seite bei bundestag.de; sie nennt oft genauer als title, worüber abgestimmt wurde, zum Beispiel einen Artikel eines Gesetzentwurfs.",
+          "unit": "Freitext oder leer.",
+          "source": "bundestag.de, Seite der namentlichen Abstimmung.",
+          "license": "bundestag-abstimmungen"
+        },
         "detail_url": {
           "meaning": "URL zur Detailseite der Abstimmung.",
           "unit": "URL als Text.",
           "source": "Bundestagsquelle zur namentlichen Abstimmung (Abstimmungsliste und Detailseite auf bundestag.de); abgeleitete Werte werden gesondert als Projektregel bezeichnet.",
+          "license": "bundestag-abstimmungen"
+        },
+        "rank": {
+          "meaning": "Platz der Abstimmung unter denen ihrer Sitzung, in der Reihenfolge der Liste auf bundestag.de; eine Abstimmung, die die Liste nicht nennt, steht danach.",
+          "unit": "Ganze Zahl ab 1.",
+          "source": "bundestag.de, Liste der namentlichen Abstimmungen; beim Speichern gezählt (scripts/vote_links.py, vote_order).",
           "license": "bundestag-abstimmungen"
         },
         "yes_count": {
@@ -1686,6 +1992,12 @@
           "meaning": "Ob die Abstimmung einen Forderungsteil zitiert: extracted (mindestens einer gezeigt), no_passage (alle Kandidaten gelesen, keiner hat einen, der gezeigt werden kann), not_fetched (Metadaten oder Text eines Kandidaten fehlen), not_applicable (jeder Vorgang hat eine DIP-Zusammenfassung, keine Drucksache ist ein Antrag eines solchen Vorgangs, oder kein Vorgang der Abstimmung ist bekannt bzw. im Cache; dann steht votes.context_state auf none oder not_fetched).",
           "unit": "Textcode extracted, no_passage, not_fetched oder not_applicable; not_applicable heißt nicht geprüft, nicht ohne Antrag.",
           "source": "scripts/antrag_text.py: Forderungsteil aus dem DIP-Volltext (drucksache-text) von Antrag- und Entschließungsantrag-Drucksachen, gelesen für Abstimmungen, deren Vorgang keine DIP-Zusammenfassung hat; geschrieben von scripts/persist_store.py.",
+          "license": "eigene-auswertung"
+        },
+        "passage_metadata_missing": {
+          "meaning": "1, wenn zu mindestens einer Drucksache der Abstimmung die DIP-Metadaten im Cache fehlen, sodass ein Antrag unerkannt sein kann; sonst 0. 0 auch, wo nichts zu zitieren war (passage_state not_applicable).",
+          "unit": "1 oder 0.",
+          "source": "scripts/antrag_text.py (vote_passages); geschrieben von scripts/persist_store.py.",
           "license": "eigene-auswertung"
         },
         "top_link_step": {
@@ -1862,7 +2174,7 @@
         },
         "page_quadrant": {
           "meaning": "Seitenviertel (A–D) des Beginns der Einheit.",
-          "unit": "Buchstabe oder NULL.",
+          "unit": "Textcode A, B, C, D oder NULL.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; zurückgehalten nach ADR 0005 (docs/adr/0005-withhold-refused-reden.md). Bei fünf Einheiten die amtliche PDF (scripts/reviewed_units.json, Art page).",
           "license": "dip"
         },
@@ -2133,7 +2445,7 @@
         },
         "reason": {
           "meaning": "Grund als Kürzel: source_defect (Fehler der Quelle, der die ganze Sitzung betrifft), not_narrowable (Fehler, der sich nicht auf einzelne Reden eingrenzen lässt), awaiting_rule (wartet auf eine bestätigte Parserregel) oder awaiting_acquisition (wartet auf den Abruf der DIP-Daten).",
-          "unit": "Kürzel als Text.",
+          "unit": "Textcode source_defect, not_narrowable, awaiting_rule oder awaiting_acquisition.",
           "source": "Geprüfte Ausschlussliste, Feld reason.",
           "license": "eigene-auswertung"
         },
@@ -2384,6 +2696,53 @@
           "meaning": "Konsolidierte Personenkennung, der Schlüssel zu person_overview und speech_overview.",
           "unit": "Dauerhafte projektinterne Personenkennung als Text.",
           "source": "mps.person_id.",
+          "license": "eigene-auswertung"
+        }
+      }
+    },
+    "protocol_acquisition": {
+      "meaning": "Wie vollständig jede Sitzung mit Dossier abgerufen ist, eine Zeile je Sitzung und Bestandteil. Damit lässt sich „keine namentliche Abstimmung“ von „nicht abgerufen“ unterscheiden. Vollständig ist ein Bestandteil, wenn gap NULL ist.",
+      "columns": {
+        "protocol_id": {
+          "meaning": "Kennung des Plenarprotokolls der Sitzung, deren Abruf die Zeile beschreibt.",
+          "unit": "DIP-Protokollkennung als Text.",
+          "source": "DIP-API-Protokollkennung des übergeordneten Sitzungsdatensatzes (protocols.id).",
+          "license": "eigene-auswertung"
+        },
+        "component": {
+          "meaning": "Bestandteil: votes (namentliche Abstimmungen von bundestag.de), speeches (Reden und Beiträge aus dem Protokoll-XML), times (Beginn und Ende der Sitzung im Kopf des XML) oder profiles (Verknüpfungen zu abgeordnetenwatch.de).",
+          "unit": "Kürzel als Text.",
+          "source": "Festlegung dieses Projekts.",
+          "license": "eigene-auswertung"
+        },
+        "state": {
+          "meaning": "Wie der Abruf endete: complete (ganz gelesen), partial (nicht alles erreicht), failed (nichts erreicht) oder not_requested (nicht abgerufen). NULL, wenn der Bericht es nicht festhält. complete heißt nicht, dass nichts fehlt; was fehlt, steht in gap.",
+          "unit": "Kürzel als Text oder NULL.",
+          "source": "Bericht des Abrufs der Sitzung in der Build-Eingabe.",
+          "license": "eigene-auswertung"
+        },
+        "gap": {
+          "meaning": "Der eine Grund, aus dem der Bestandteil nicht vollständig ist; NULL, wenn nichts fehlt. Bei votes: votes_without_item (eine Abstimmung ließ sich keinem Tagesordnungspunkt zuordnen), scan_budget_exhausted (die Suche in der Abstimmungsliste endete vor der Sitzung), source_changed, source_unavailable, source_stale oder partial_fetch (die Quelle war verändert, nicht erreichbar, noch nicht nachgeführt oder nur teilweise lesbar), not_recorded, no_acquired_at oder no_scan_end (der Abruf ist nicht belegt). Bei speeches: withheld_units (Einheiten der Sitzung sind zurückgehalten, siehe withheld_units), cut_protocol (die Protokolldatei bricht ab) oder cut_protocol_unindexed (ebenso, und DIP hatte die Sitzung beim Abruf noch nicht erfasst), no_withheld_count oder no_cut_check (nicht geprüft). Bei times: no_sitting_times (der Kopf des XML nennt Beginn oder Ende nicht). Bei profiles: not_recorded (der Abruf ist nicht festgehalten) oder partial_fetch (nicht alle Verknüpfungen ließen sich abrufen). not_parsed: Das XML ist nicht gelesen. not_requested: nicht abgerufen.",
+          "unit": "Kürzel als Text oder NULL.",
+          "source": "Bericht des Abrufs der Sitzung in der Build-Eingabe.",
+          "license": "eigene-auswertung"
+        },
+        "scan_pages": {
+          "meaning": "Nur bei scan_budget_exhausted: wie viele Seiten der Abstimmungsliste die Suche gelesen hat.",
+          "unit": "Ganze Zahl oder NULL.",
+          "source": "Bericht des Abrufs der Sitzung in der Build-Eingabe.",
+          "license": "eigene-auswertung"
+        },
+        "acquired_at": {
+          "meaning": "Zeitpunkt des Abrufs, der die Daten brachte; NULL ohne belegten Abruf, bei speeches und times immer.",
+          "unit": "Zeitpunkt als ISO-Text in UTC oder NULL.",
+          "source": "Bericht des Abrufs der Sitzung in der Build-Eingabe.",
+          "license": "eigene-auswertung"
+        },
+        "attempted_at": {
+          "meaning": "Zeitpunkt des letzten Abrufversuchs; NULL ohne Versuch, bei speeches und times immer.",
+          "unit": "Zeitpunkt als ISO-Text in UTC oder NULL.",
+          "source": "Bericht des Abrufs der Sitzung in der Build-Eingabe.",
           "license": "eigene-auswertung"
         }
       }

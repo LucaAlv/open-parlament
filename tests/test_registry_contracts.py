@@ -318,6 +318,52 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
                 self.assertEqual({lookup[key] for key in ("xml:11", "xml:99", "dip:5")}, {adas[0]["id"]})
                 self.assertEqual({m["xml_redner_id"] for m in self.rows("mps")} - {None}, {"11", "99"})
 
+    # Value: protects=a listed id the sources print for somebody else stops the rebuild instead of joining two people for good; fails_when=the name check compares the names within one record only; why_new=TODOS "Roster duplicates" item 2; seam=rebuild_database_from_entries; no_claim=two people who share a name word
+    def test_a_same_person_entry_whose_ids_are_printed_for_two_people_is_refused(self):
+        sitting = report()
+        speakers = sitting["agenda_items"][0]["xml_speakers"]
+        speakers[0]["speaker"].update(xml_redner_id="11", display_name="Ada Example")
+        speakers.append(copy.deepcopy(speakers[0]))
+        speakers[1]["rede_id"] = "s1-later"
+        speakers[1]["speaker"].update(xml_redner_id="99", display_name="Bea Fremd")
+        self.rebuild([sitting])
+        before = self.db.read_bytes()
+        with self.correction_file({"same_person": [same_person("xml:11", "xml:99")]}):
+            with self.assertRaisesRegex(build.DatabaseRebuildError, r"11, 99 \(Ada Example, Bea Fremd\)"):
+                self.rebuild([sitting])
+            self.assertEqual(before, self.db.read_bytes())
+            speakers[1]["speaker"]["display_name"] = "Ada Carla Example"
+            self.rebuild([sitting])
+
+    # Value: protects=a DIP record without a name, which the store shows under its number, does not stop a build as a second person's
+    #   name, and one with another person's name does; fails_when=the name check compares the number, or skips records without a
+    #   Redner-ID; why_new=Codex review of 2026-12-28; seam=rebuild_database_from_entries
+    def test_a_dip_record_without_a_name_contradicts_no_same_person_entry(self):
+        sitting = report()
+        sitting["agenda_items"][0]["xml_speakers"][0]["speaker"].update(xml_redner_id="11", display_name="Ada Example")
+        sitting["sampled_people"] = [{"id": "7", "funktion": ["MdB"], "wahlperiode": 21}]
+        with self.correction_file({"same_person": [same_person("xml:11", "dip:7")]}):
+            self.rebuild([sitting])
+            self.assertEqual(len({m["person_id"] for m in self.rows("mps")}), 1)
+            sitting["sampled_people"][0]["titel"] = "Bea Fremd, MdB, SPD"
+            with self.assertRaisesRegex(build.DatabaseRebuildError, "Bea Fremd"):
+                self.rebuild([sitting])
+
+    # Value: protects=a same_person id no record holds is named in the build log, so a mistyped one shows; fails_when=it stays
+    #   silent, or an entry's first id is named, which leads to the MdB-Stammdaten without a record (15 shipped entries); why_new=TODOS
+    #   "Roster duplicates" item 7; seam=rebuild_database_from_entries, its stderr
+    def test_a_same_person_id_without_a_record_is_named(self):
+        sitting = report(names=("Ada Example", "Ada Carla Example"))
+        sitting["sampled_people"] = [{"id": "7", "titel": "Ada Example, MdB, SPD", "funktion": ["MdB"], "wahlperiode": 21}]
+        entries = [{"report": sitting, "report_path": self.root / "s1.json"}]
+        message = "same_person: 1 listed id without a record, so without effect (mistyped?): "
+        for second, named in (("xml:2", None), ("xml:98", f"{message}xml:98\n"), ("dip:7", None), ("dip:8", f"{message}dip:8\n")):
+            with self.subTest(second), self.correction_file({"same_person": [same_person("xml:77", "xml:1", second)]}):
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    build.rebuild_database_from_entries(self.db, entries)
+                self.assertIn(named, stderr.getvalue()) if named else self.assertNotIn("same_person:", stderr.getvalue())
+
     # Value: protects=bind, mp_keys and roster_member read the successor map without rebuilding it
     #   on every call (about 524k binds on the reference store), and no caller can change the
     #   cached map; fails_when=dip_successors() builds a fresh dict per call again, or hands out the
@@ -369,19 +415,34 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
     # Value: protects=a replay preserves a superseded DIP id's row only when the roster wrote it, so
     #   a row a report merely sampled under the old id is not re-upserted with roster fields it never
     #   had; fails_when=_read_roster_rows keeps every mps row with a superseded DIP id; why_new=the
-    #   /ship adversarial review of 2026-11-13 (item f); seam=none; no_claim=a sampled row whose DIP
-    #   funktion is itself "MdB", which reads as a roster row
+    #   /ship adversarial review of 2026-11-13 (item f); seam=none
     def test_a_replay_preserves_a_superseded_row_only_when_the_roster_wrote_it(self):
         sampled = report(names=("Ada Current",))
         sampled["sampled_people"] = [{"id": "7", "titel": "Ada Earlier, Parl. Staatssekretärin", "fraktion": ["SPD"],
                                       "funktion": ["Parl. Staatssekretärin"], "wahlperiode": 21}]
         with self.correction_file({"dip_successors": [successor("7", "9")]}):
-            self.rebuild([sampled], preserve_roster=False)
-            self.assertEqual([m["dip_person_id"] for m in self.rows("mps") if m["dip_person_id"]], ["7"])
-            self.assertEqual(build._read_roster_rows(self.db), [])
+            for funktion in ("Parl. Staatssekretärin", "MdB"):
+                with self.subTest(funktion):
+                    sampled["sampled_people"][0]["funktion"] = [funktion]
+                    self.rebuild([sampled], preserve_roster=False)
+                    self.assertEqual([m["dip_person_id"] for m in self.rows("mps") if m["dip_person_id"]], ["7"])
+                    self.assertEqual(build._read_roster_rows(self.db), [])
             roster = self.roster_of(dip_person("7", "Ada Earlier"), dip_person("9", "Ada Current"))
             self.rebuild([report(names=("Ada Current",))], preserve_roster=False, roster_ingest=roster)
             self.assertEqual(sorted(row["dip_person_id"] for row in build._read_roster_rows(self.db)), ["7", "9"])
+
+    # Value: protects=a withdrawn dip_successors entry gives the old roster record back in the next replay, as the MdB record
+    #   the roster listed; fails_when=_read_roster_rows keeps a superseded row only while its entry stands, so every replay
+    #   drops the MdB until the roster is fetched again; why_new=TODOS "Registry fix review" item (a); seam=rebuild_database_from_entries;
+    #   no_claim=undoing the merge of the two persons, which is durable
+    def test_a_withdrawn_successor_entry_keeps_the_old_roster_record(self):
+        roster = self.roster_of(dip_person("7", "Ada Earlier"), dip_person("9", "Ada Current"))
+        with self.correction_file({"dip_successors": [successor("7", "9")]}):
+            self.rebuild([report()], preserve_roster=False, roster_ingest=roster)
+        with self.correction_file({}):
+            for _replay in range(2):
+                self.rebuild([report()])
+                self.assertEqual({m["dip_person_id"]: m["is_mdb"] for m in self.rows("mps") if m["dip_person_id"]}, {"7": 1, "9": 1})
 
     # Value: protects=a speaker link that carries a superseded DIP id reaches the successor's page
     #   under every key mp_keys gives the successor, a partitioned dip:<id>:<partition> key included;
@@ -436,24 +497,31 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
             evidence = json.loads(conn.execute("SELECT evidence_json FROM person_records WHERE id=?", (record,)).fetchone()[0])
             self.assertFalse(registry.roster_member({**evidence, "ever_mdb": True}))
 
-    # Value: protects=the roster ingest counts a re-issued record apart from the MdBs and warns when
-    #   the roster lists it without its successor; fails_when=superseded records count as mdb or the
-    #   stale-entry warning is dropped; why_new=ingest_mdb_roster stats and warning are new; seam=none
-    def test_roster_ingest_counts_superseded_records_and_warns_when_the_successor_is_unlisted(self):
-        import contextlib
-        import io
-
+    # Value: protects=the roster ingest counts a re-issued record apart from the MdBs, and a roster that lists it without its
+    #   successor stops the build with the store untouched; fails_when=superseded records count as mdb, or the build goes on and
+    #   the person has no roster record left (page without Mandat, Wahlperioden and biography); why_new=TODOS "Registry fix
+    #   review" item (b), before that a warning; seam=ingest_mdb_roster and rebuild_database_from_entries
+    def test_a_roster_that_lists_a_superseded_record_without_its_successor_stops_the_build(self):
         both = [dip_person("7", "Ada Earlier"), dip_person("9", "Ada Current")]
         with self.correction_file({"dip_successors": [successor("7", "9")]}):
-            for persons, warned in ((both, False), (both[:1], True)):
-                conn = self.open_store(f"s{len(persons)}.sqlite")
-                registry.begin_build(conn)
-                stderr = io.StringIO()
-                with contextlib.redirect_stderr(stderr):
-                    stats = build.ingest_mdb_roster(roster_client(*persons), conn, wahlperioden=[21])
-                self.assertEqual((stats["superseded"], stats["mdb"]), (1, len(persons) - 1))
-                self.assertEqual("successor 9 (dip_successors) is not" in stderr.getvalue(), warned)
-                conn.close()
+            conn = self.open_store("s.sqlite")
+            registry.begin_build(conn)
+            stats = build.ingest_mdb_roster(roster_client(*both), conn, wahlperioden=[21])
+            conn.close()
+            self.assertEqual((stats["superseded"], stats["mdb"]), (1, 1))
+            self.rebuild([report()], preserve_roster=False, roster_ingest=self.roster_of(*both))
+            before = self.db.read_bytes()
+            with self.assertRaisesRegex(build.DatabaseRebuildError, r"DIP person 7 is on the roster but DIP does not list its successor 9 \(dip_successors\)"):
+                self.rebuild([report()], preserve_roster=False, roster_ingest=self.roster_of(both[0]))
+            self.assertEqual(self.db.read_bytes(), before)
+            # A successor in a government office is still listed, only not as "MdB": nothing to review, so the build goes on.
+            minister = {**both[1], "funktion": ["Bundesministerin"]}
+            self.rebuild([report()], preserve_roster=False, roster_ingest=self.roster_of(both[0], minister))
+            # So is one that DIP lists in another of the fetched Wahlperioden only.
+            client = mock.Mock()
+            client.list_all.side_effect = lambda _path, params: [both[1] if params["f.wahlperiode"] == 20 else both[0]]
+            self.rebuild([report()], preserve_roster=False,
+                         roster_ingest=lambda staged: build.ingest_mdb_roster(client, staged, wahlperioden=[20, 21]))
 
     # Value: protects=a vacated roster record grants no page and joins no one as a stale partner,
     #   whatever its ever_mdb says; fails_when=page eligibility reads ever_mdb without
@@ -608,6 +676,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
             ("same_person id in two entries", {"same_person": [same_person("xml:1", "xml:2"), same_person("xml:2", "xml:3")]}, "xml:2 is listed twice in same_person"),
             ("same_person id form", {"same_person": [same_person("xml:1", "aw:2")]}, "must read xml:<Redner-ID> or dip:<DIP id>"),
             ("same_person id without a kind", {"same_person": [same_person("xml:1", "2")]}, "must read xml:<Redner-ID> or dip:<DIP id>"),
+            ("same_person Redner-ID with a leading zero", {"same_person": [same_person("xml:1", "xml:007")]}, "xml:007 is not a canonical Redner-ID"),
             ("same_person DIP id not canonical", {"same_person": [same_person("xml:1", "dip:07")]}, "dip:07 is not a canonical DIP id"),
             ("same_person with two DIP records", {"same_person": [same_person("xml:1", "dip:7", "dip:8")]}, "two DIP ids"),
             ("same_person with a shared Redner-ID", {"same_person": [same_person("xml:1", "xml:9")], "partitions": [{"xml_redner_id": "9", "labels": {"a": "b"}}]}, "Redner-ID 9 is partitioned"),
@@ -657,7 +726,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         path.write_text(json.dumps(r))
         with self.held_lock():
             with self.assertRaisesRegex(registry.RegistryError, "Another writer"):
-                build.run_facts_engine(self.db, [{"report": r, "report_path": path}], None)
+                build.run_facts_engine(self.db, None)
         stderr = io.StringIO()
         with mock.patch.object(sys, "argv", ["persist_store.py", str(path)]), contextlib.redirect_stderr(stderr):
             self.assertEqual(store.main(), 2)
@@ -918,6 +987,119 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         registry.reconcile(fresh)
         self.assertEqual(self.grouping(second), self.grouping(fresh))
         self.assertEqual(len(self.grouping(second)), 3)
+
+    def printed(self, *speakers):
+        """A sitting with one speech per ``(printed name, Redner-ID)``."""
+        sitting = report(names=tuple(name for name, _ in speakers))
+        for speech, (_, redner_id) in zip(sitting["agenda_items"][0]["xml_speakers"], speakers):
+            speech["speaker"]["xml_redner_id"] = redner_id
+        return sitting
+
+    def leads_to(self):
+        """Every other address that leads to a Personenseite -> the names of the records on that page."""
+        with contextlib.closing(sqlite3.connect(self.db)) as conn:
+            conn.row_factory = sqlite3.Row
+            mps, _lookup = build.collect_abgeordnete(conn)
+        names = {}
+        for row in self.rows("mps"):
+            names.setdefault(row["person_id"], set()).add(row["display_name"])
+        return {alias: names[mp["id"]] for mp in mps if build.has_abgeordnete_page(mp) for alias in mp["aliases"]}
+
+    def person_named(self, name):
+        [person] = {m["person_id"] for m in self.rows("mps") if m["display_name"] == name}
+        return person
+
+    # Value: protects=a page address stays reachable when a reviewed entry moves everything its record held to one person's record:
+    #   from the shared Redner-ID's plain record, a record keyed by a trusted profile, one with an occurrence no report prints any
+    #   more, through two corrections in a row, and in every later replay; a record of two people leads nowhere; fails_when=the
+    #   record left behind keeps its person key with no page and no redirect, or the key leads to one of two people; why_new=p-005036
+    #   (Mende) and Lösekrug-Möller's second page were gone after the own_ids of 2026-12-26; seam=rebuild_database_from_entries to
+    #   collect_abgeordnete
+    def test_an_own_id_that_takes_over_a_whole_record_leaves_a_redirect(self):
+        labels = {"Ada Example": "ada", "Bea Example": "bea"}
+        def entry(**fields):
+            return {"partitions": [{"xml_redner_id": "9", "labels": labels, **fields}]}
+        plain, shared = {"partitions": []}, entry()
+        ada_owns, both_own = entry(own_ids={"ada": "xml:5"}), entry(own_ids={"ada": "xml:5", "bea": "xml:6"})
+        ada, bea = ("Ada Example", "9"), ("Bea Example", "9")
+        by_profile, of_two_ids = self.printed(ada), self.printed(ada, ("Ada Example", "8"))
+        for sitting in (by_profile, of_two_ids):
+            for speech in sitting["agenda_items"][0]["xml_speakers"]:
+                speech["speaker"]["abgeordnetenwatch"] = {"id": 50, "match": "ext_id"}
+        for label, first, later, files, redirected in (
+                ("plain record", self.printed(ada), self.printed(ada), (plain, both_own), True),
+                ("plain record without an own id", self.printed(ada), self.printed(ada), (plain, shared), True),
+                ("DIP id", self.printed(ada), self.printed(ada), (plain, entry(own_ids={"ada": "dip:7"})), True),
+                ("partition record", self.printed(ada, bea), self.printed(ada, bea), (shared, ada_owns), True),
+                ("two corrections", self.printed(ada), self.printed(ada), (plain, shared, ada_owns), True),
+                ("profile key", by_profile, by_profile, (plain, both_own), True),
+                ("a speech gone since", self.printed(ada, ada), self.printed(ada), (plain, both_own), True),
+                ("a partition's speech gone since", self.printed(ada, bea, ada), self.printed(ada, bea), (shared, ada_owns), True),
+                ("a record of an unreviewed Redner-ID too", of_two_ids, by_profile, (plain, both_own), False),
+                ("a second person no label names", self.printed(ada, ("Cy Example", "9")), self.printed(ada), (plain, both_own), False),
+                ("two people", self.printed(ada, bea), self.printed(ada, bea), (plain, both_own), False)):
+            with self.subTest(label):
+                self.db.unlink(missing_ok=True)
+                left_behind = set()
+                for index, corrected in enumerate((*files, files[-1])):
+                    with self.correction_file(corrected):
+                        self.rebuild([later if index else first])
+                        current = {m["person_id"] for m in self.rows("mps") if m["display_name"] == "Ada Example"}
+                        leads = self.leads_to()
+                    for key in left_behind - current:
+                        self.assertEqual(leads.get(key), {"Ada Example"} if redirected else None)
+                    left_behind |= current
+                self.assertEqual(len(left_behind), len(files))
+                self.assertEqual(self.rows("person_aliases"), [])
+
+    # Value: protects=a person who still holds another record keeps their page and the keys retired into it when a reviewed entry
+    #   empties one of their records; fails_when=the emptied record's redirect stands for the whole person, so a retired key leads
+    #   to the entry's owner; why_new=/open-pr mutation of emptied_records, 2026-12-30; seam=rebuild_database_from_entries to collect_abgeordnete
+    def test_an_emptied_record_does_not_move_the_retired_keys_of_a_person_with_another_record(self):
+        for other_id in ("6", "7", "8"):  # which of the two records is read last depends on their ids
+            with self.subTest(other_id):
+                self.db.unlink(missing_ok=True)
+                sitting = self.printed(("Ada Example", "9"), ("Bea Other", other_id))
+                with self.correction_file({}):
+                    self.rebuild([sitting])
+                shared, other = self.person_named("Ada Example"), self.person_named("Bea Other")
+                merges = [{"persons": [shared, other], "survivor": shared}]
+                with self.correction_file({"merges": merges}):
+                    self.rebuild([sitting])
+                partition = {"xml_redner_id": "9", "labels": {"Ada Example": "ada"}, "own_ids": {"ada": "xml:5"}}
+                with self.correction_file({"merges": merges, "partitions": [partition]}):
+                    self.rebuild([sitting])
+                    self.assertEqual(self.person_named("Bea Other"), shared)
+                    self.assertNotEqual(self.person_named("Ada Example"), shared)
+                    self.assertEqual(self.leads_to(), {other: {"Bea Other"}})
+
+    # Value: protects=correcting a reviewed entry never leaves two people as one: a wrong own id withdrawn or changed, a label moved to
+    #   its real owner, an owner found to be the id's holder; the replay groups them as a fresh build does and the address follows the
+    #   correction; fails_when=the redirect of an emptied record is stored as an alias, so the record binds under the other person when
+    #   the entry is corrected; why_new=/land review of 2026-12-28; seam=rebuild_database_from_entries
+    def test_a_corrected_entry_parts_the_people_it_had_joined(self):
+        labels = {"Ada Example": "ada", "Bea Example": "bea"}
+        def entry(labels=labels, **own_ids):
+            return {"partitions": [{"xml_redner_id": "9", "labels": labels, "own_ids": own_ids}]}
+        ada, bea, other = ("Ada Example", "9"), ("Bea Example", "9"), ("Ada Fuenf", "5")
+        misfiled = {"Ada Example": "ada", "Bea Example": "ada", "Bea B. Example": "bea"}
+        for label, steps in (
+                ("own id withdrawn", ((entry(), (ada, other)), (entry(ada="xml:5"), (ada, other)), (entry(), (ada, other)))),
+                ("own id changed", ((entry(), (ada, other)), (entry(ada="xml:5"), (ada, other)), (entry(ada="xml:6"), (ada, other)))),
+                ("label corrected", ((entry(misfiled), (bea,)), (entry(), (bea,)), (entry(), (bea, ada)))),
+                ("holder found", (({"partitions": []}, (ada, other)), (entry(ada="xml:5"), (ada, other)),
+                                  (entry(ada="xml:9", bea="xml:6"), (ada, other))))):
+            with self.subTest(label):
+                self.db.unlink(missing_ok=True)
+                old = None
+                for corrected, speakers in steps:
+                    with self.correction_file(corrected):
+                        self.rebuild([self.printed(*speakers)])
+                        old = old or self.person_named(speakers[0][0])
+                        leads = self.leads_to()
+                first, second = (self.person_named(name) for name, _ in steps[-1][1])
+                self.assertNotEqual(first, second)
+                self.assertEqual(leads.get(old, {steps[0][1][0][0]}), {steps[0][1][0][0]})
 
     # Value: protects=a partition correction added after a store exists moves the occurrences to new persons, keeps the old record and person, and a further replay changes nothing; fails_when=bind keeps the pre-partition binding or replay mints new keys each time; why_new=the shipped Foehr/Mende test only built from an empty store; seam=none
     def test_a_partition_added_to_an_existing_store_splits_it_and_replays_stably(self):
@@ -1656,7 +1838,7 @@ class WriterRobustnessTests(RegistryFixture, unittest.TestCase):
                         with registry.writer_lock(spelling):
                             pass
                     with self.assertRaisesRegex(registry.RegistryError, "Another writer"):
-                        build.run_facts_engine(spelling, [{"report": r, "report_path": path}], None)
+                        build.run_facts_engine(spelling, None)
         # Value: protects=a rebuild through a symlink to the store replaces the store and keeps the link; fails_when=the swap renames the staged copy over the unresolved path, turning the link into a file and leaving the store stale; why_new=the lock was resolved, the swap target was not; seam=none
         entries = [{"report": x, "report_path": self.root / f'{x["protocol"]["id"]}.json'} for x in (r, report(pid="s2"))]
         with contextlib.redirect_stderr(io.StringIO()):

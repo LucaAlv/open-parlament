@@ -500,6 +500,11 @@ def _number_record(records: Any) -> Mapping[str, Any] | None:
     return max(usable, key=lambda r: (str(r.get("datum") or ""), str(r.get("id"))))
 
 
+def cached_drucksache(vorgang_cache: Mapping[str, Any], number: str) -> Mapping[str, Any] | None:
+    """What DIP's own record of the Bundestag Drucksache ``number`` says, if cached."""
+    return _number_record((_drucksachen(vorgang_cache).get("nummern") or {}).get(number))
+
+
 def vote_passages(
     vote: Mapping[str, Any],
     context: politikfelder.VoteContext,
@@ -566,8 +571,8 @@ def report_vote_passages(
     contexts: Mapping[str, politikfelder.VoteContext] | None = None,
 ) -> dict[str, VotePassages]:
     """``vote_passages`` of every vote of one sitting report, keyed by
-    ``politikfelder.vote_key``. Persist and render both read it, with the same
-    cache, so the stored passages and the panels agree."""
+    ``politikfelder.vote_key``. Persist stores the answer, and the panels
+    read the stored one."""
     if contexts is None:
         contexts = politikfelder.report_vote_vorgaenge(report, vorgang_cache)
     wahlperiode = derive.report_wahlperiode(report)

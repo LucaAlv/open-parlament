@@ -1417,7 +1417,8 @@ class OutputTests(unittest.TestCase):
                 self.assertIn("neu zurückgehalten: 18/7 R3", release_changes.render_markdown(changes))
         initial = release_changes.assemble(version="2026.11.02", released=date(2026, 11, 2),
                                            manifest={"tag": "2026.11.02", "withheld_reden": units, "withheld_beitraege": [],
-                                                     "withheld_nested_reden": []},
+                                                     "withheld_nested_reden": [],
+                                                     "tables": [{"name": "votes", "columns": [{"name": "result_source", "codes": ["dip"]}]}]},
                                            previous_manifest=None, authored=None)
         self.assertIsNone(publish.withheld_cap_problem(initial, []))
 

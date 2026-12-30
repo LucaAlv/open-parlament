@@ -108,3 +108,22 @@ def archive_page(rows: list[dict[str, Any]], newest: Any = None) -> str:
     with tempfile.TemporaryDirectory() as tmp:
         written = site.write_votes_archive_page(Path(tmp), rows, newest)
         return Path(written["index_path"]).read_text(encoding="utf-8")
+
+
+def dossier(report: dict[str, Any], *, vorgang_cache: dict[str, Any] | None = None, **page: Any) -> str:
+    """The Dossier of ``report`` as a build writes it: persisted, then rendered from the store."""
+    with tempfile.TemporaryDirectory() as tmp:
+        [entry] = persistable([{"report": report}])
+        path = build_site_store(Path(tmp) / "site", [entry], vorgang_cache=vorgang_cache)
+        with contextlib.closing(facts.open_readonly(path)) as conn:
+            [stored] = site.stored_dossiers(conn).values()
+    return site.dossier_page.page(entry["report"], vorgang_cache=vorgang_cache, stored=stored, **page)
+
+
+def vote_counts(entries: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """The entries with their protocol ids, and the stored count of each one's votes."""
+    entries = persistable(entries)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = build_site_store(Path(tmp) / "site", entries)
+        with contextlib.closing(facts.open_readonly(path)) as conn:
+            return entries, site.votes_feature.sitting_vote_counts(conn)
