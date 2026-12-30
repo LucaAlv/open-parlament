@@ -343,18 +343,21 @@ class DipDecisionEvidenceTests(unittest.TestCase):
 
     # Value: protects=two votes with one tally on papers that both decisions name still get their outcome from DIP when the decisions agree; fails_when=a tie leaves both without a result, or decisions that differ, or fewer decisions than votes, give one; why_new=decisions_on_vote leaves every tie open; seam=interpret_sitting_votes
     def test_tied_decisions_give_the_outcome_only_where_they_agree(self) -> None:
-        def outcomes(*tenors: str) -> set[tuple[object, object]]:
-            votes = [{"id": str(n), "title": f"Vorlage {n}", "description": "", "document_numbers": ["20/10"],
+        def outcomes(*tenors: str, papers: tuple[tuple[str, ...], ...] = (("20/10",), ("20/10",)), decided: str = "20/10") -> set[tuple[object, object]]:
+            votes = [{"id": str(n), "title": f"Vorlage {n}", "description": "", "document_numbers": list(papers[n - 1]),
                       "total": {"yes": 350, "no": 300, "abstain": 5, "absent": 9}} for n in (1, 2)]
             positions = [{"id": str(n), "titel": f"Gesetz {n}", "vorgang_id": str(n), "vorgangstyp": "Gesetzgebung",
-                          "beschlussfassung": [decision("350:300:5", "20/10", beschlusstenor=tenor, mehrheit="Absolute Mehrheit")]}
+                          "beschlussfassung": [decision("350:300:5", decided, beschlusstenor=tenor, mehrheit="Absolute Mehrheit")]}
                          for n, tenor in enumerate(tenors)]
             dip.interpret_sitting_votes([{"votes": votes, "api": {"raw": {"positions": positions}}}], [], [])
             return {(item["result_raw"], item["result_source"]) for item in votes}
 
         self.assertEqual({raw for raw, _ in outcomes("Ablehnung der Vorlage", "Ablehnung der Vorlage")}, {"rejected"})
-        for tenors in (("Ablehnung der Vorlage", "Annahme der Vorlage"), ("Ablehnung der Vorlage",) * 3):
+        for tenors in (("Ablehnung der Vorlage", "Annahme der Vorlage"), ("Ablehnung der Vorlage",) * 3, ("Ablehnung der Vorlage",)):
             self.assertEqual({raw for raw, _ in outcomes(*tenors)}, {"accepted"}, tenors)
+        # Both decisions name the second vote's two papers: they are on that vote, and say nothing of the first.
+        self.assertEqual(outcomes("Ablehnung der Vorlage", "Ablehnung der Vorlage", papers=(("20/10",), ("20/10", "20/11")), decided="20/10, 20/11"),
+                         {("accepted", "derived"), ("rejected", "dip")})
 
     REJECTING = "574:71:1 (Annahme der Beschlussempfehlung auf Ablehnung)"
     TOTAL = {"yes": 574, "no": 71, "abstain": 1, "absent": 90}

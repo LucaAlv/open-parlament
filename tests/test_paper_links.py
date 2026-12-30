@@ -12,6 +12,7 @@ import _support  # noqa: F401
 import derive
 import paper_links
 import politikfelder as pf
+import validate_dip_protocol as dip
 import vote_links
 
 
@@ -92,6 +93,22 @@ class PlaceTests(unittest.TestCase):
         before = copy.deepcopy(entry)
         self.assertEqual((placed(entry, papers), entry), ({1: ["p1"], 2: ["p2"]}, before))
         self.assertEqual(placed(entry, {}), {1: ["p1"]})
+
+    # Value: protects=a sitting says on every replay that an item got no position by its pages, also when the last build placed one there by its paper; fails_when=the count of the page matching reads the placed positions; why_new=48 of 813 sittings lost the warning on their second replay; seam=match_debates, which each replay runs before the pass
+    def test_a_second_replay_states_the_same_warnings(self) -> None:
+        spoken = {**item(1, "20/1"), "speeches": [rede("Strässer", 105)]}
+        entry = report([spoken, item(2, "20/2", reden=0, pages=None)], position("2", step="Beratung", typ="Antrag"),
+                       {**position("1", step="2. Beratung", pages=(100, 110)), "aktivitaet_anzeige": [named("Strässer", 105)]},
+                       {**position("1"), "id": "p1-3"})
+        for top in entry["agenda_items"]:
+            top["api"].update(activities_count=1)
+        states = []
+        for _replay in range(2):
+            dip.match_debates(entry, [(top, top) for top in entry["agenda_items"]], {})
+            self.assertEqual(placed(entry, {"v1": {"20/1"}, "v2": {"20/2"}}), {1: ["p1", "p1-3"], 2: ["p2"]})
+            states.append((entry["warnings"], dict(entry["validation_summary"])))
+        self.assertEqual(states[0][0], [dip.NO_POSITION_WARNING])
+        self.assertEqual(states[1], states[0])
 
     # Value: protects=the links move no vote and no Politikfeld, which read the printed numbers themselves; fails_when=agenda_procedures or the vote rule reads a placed position; why_new=both read api.positions; seam=none
     def test_votes_and_politikfelder_do_not_read_the_link(self) -> None:

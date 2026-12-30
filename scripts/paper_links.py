@@ -2,7 +2,7 @@
 
 DIP names no Tagesordnungspunkt for a Vorgangsposition. ``validate_dip_protocol`` finds it
 by shared pages and by the Reden DIP links to a Gesetz (``spoken_readings``), which leaves
-two kinds of reading on none: the third reading, which DIP books on the page after the last
+mostly two kinds of reading on none: the third reading, which DIP books on the page after the last
 Rede, and a reading nobody spoke to, whose item has no pages. Both items print the paper the
 reading is about. Where the pages do decide, the only item that prints a motion's own paper
 is that item for 6,133 of 6,138 positions, and the other five are budget debates (813
@@ -75,8 +75,9 @@ def _follows(item: Mapping[str, Any], position: dict[str, Any]) -> bool:
 
 def place(report: Mapping[str, Any], papers: Mapping[str, set[str]]) -> int:
     """Put every reading of ``report`` that is on no item under the only one that prints its
-    own paper (``papers``, from ``own_papers``), where ``_follows`` allows it and the speakers
-    DIP names for it did not speak at another item. Drops what an earlier run placed first, so the result depends on the records alone. Returns the count."""
+    own paper (``papers``, from ``own_papers``), where ``_follows`` allows it, unless the
+    speakers DIP names for it spoke at another item and none of them here. Drops what an earlier
+    run placed first, so the result depends on the records alone. Returns the count."""
     items = report.get("agenda_items") or []
     for item in items:
         api = item.get("api") or {}

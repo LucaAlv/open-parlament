@@ -370,6 +370,14 @@ class EntriesTests(SiteCase):
         self.assertEqual(out.read_bytes(), first)
 
 
+class FixtureSittingTests(unittest.TestCase):
+    # Value: protects=the oracle fixture holds no position the vote rule passes over, because it drops the mark the rule tells one by; fails_when=a reading placed by its paper enters the fixture as one the pages matched; why_new=paper_links marks positions the fixture knew nothing of; seam=none
+    def test_a_position_placed_by_its_paper_stays_out(self) -> None:
+        positions = [{"vorgang_id": "1", "titel": "Gesetz 1"}, {"vorgang_id": "2", "titel": "Gesetz 2", "by_paper": True}]
+        sitting = review.fixture_sitting({"agenda_items": [{"index": 1, "api": {"positions": positions}}]})
+        self.assertEqual([position["vorgang_id"] for position in sitting["agenda_items"][0]["api"]["positions"]], ["1"])
+
+
 class BatchDrawTests(unittest.TestCase):
     def links(self, protocols: list[str]) -> list[dict[str, Any]]:
         return [{"vote_id": f"{protocol}-{n}", "agenda_item_id": f"{protocol}-{n}", "document_number": protocol,

@@ -6711,7 +6711,7 @@ def api_fields(top: dict[str, Any], positions: list[dict[str, Any]], activities:
 def dip_match_warnings(items: list[dict[str, Any]]) -> list[str]:
     """What a report says about items the page matching (``api_fields``) left without records."""
     return [text for text, holds in (
-        (NO_POSITION_WARNING, any(not item["api"]["positions"] for item in items)),
+        (NO_POSITION_WARNING, any(not derive.matched_positions(item) for item in items)),
         (NO_ACTIVITY_WARNING, any(item["xml_speech_count"] and item["api"]["activities_count"] == 0 for item in items)),
     ) if holds]
 
@@ -6721,7 +6721,7 @@ NO_ACTIVITY_WARNING = "Mindestens ein XML-TOP mit Reden hatte keine passenden DI
 
 
 def dip_match_counts(items: list[dict[str, Any]]) -> dict[str, int]:
-    return {"tops_with_api_positions": sum(1 for item in items if item["api"]["positions"]),
+    return {"tops_with_api_positions": sum(1 for item in items if derive.matched_positions(item)),
             "tops_with_api_linked_drucksachen": sum(1 for item in items if item["api"]["linked_drucksachen"])}
 
 
@@ -6785,7 +6785,7 @@ def lacks_spoken_readings(report: dict[str, Any]) -> bool:
     positions, named = records.get("vorgangspositionen") or [], named_steps(records.get("aktivitaeten") or [])
     return any(
         {str(position.get("id")) for position in spoken_readings(item, positions, named)}
-        - {str(position.get("id")) for position in (item.get("api") or {}).get("positions") or [] if not position.get("by_paper")}
+        - {str(position.get("id")) for position in derive.matched_positions(item)}
         for item in report.get("agenda_items") or [])
 
 
@@ -6809,7 +6809,7 @@ def match_debates(report: dict[str, Any], pairs: list[tuple[dict[str, Any], dict
         if not found:
             continue
         api = item["api"]
-        held = {str(position.get("id")): position for position in api["positions"] if not position.get("by_paper")}
+        held = {str(position.get("id")): position for position in derive.matched_positions(item)}
         matching = {str(position.get("id")): position for position in positions if str(position.get("id")) in {*held, *found}}
         drucksachen: dict[str, list[dict[str, Any]]] = {}
         for doc in api["linked_drucksachen"]:

@@ -76,8 +76,8 @@
           "license": "dip"
         },
         "rank": {
-          "meaning": "Stelle der Vorgangsposition unter denen dieses Tagesordnungspunkts, in der Reihenfolge der DIP-Antwort.",
-          "unit": "Ganzzahliger Rang ab 1, aufsteigend in Quellreihenfolge.",
+          "meaning": "Stelle der Vorgangsposition unter denen dieses Tagesordnungspunkts, in der Reihenfolge der DIP-Antwort; Beratungen, die erst über die eigene Drucksache des Vorgangs zugeordnet sind, folgen auf die übrigen.",
+          "unit": "Ganzzahliger Rang ab 1, aufsteigend.",
           "source": "Projektseitig zusammengestellte Verknüpfung: DIP-Vorgangsposition mit dem aus Protokoll-XML gelesenen Tagesordnungspunkt.",
           "license": "eigene-metadaten-zuordnung"
         }
@@ -818,7 +818,7 @@
       }
     },
     "proceeding_positions": {
-      "meaning": "Dokument- und Aktivitätspositionen innerhalb eines Vorgangs, je Sitzung. Ohne Zeile in agenda_item_positions, also ohne zugeordneten Tagesordnungspunkt, stehen hier die Positionen von Gesetzgebungen, Anträgen und Entschließungsanträgen sowie jede, zu der DIP einen Beschluss oder eine Überweisung verzeichnet; welche Reden zu ihnen gehören, ist nicht bekannt. Andere Positionen ohne Tagesordnungspunkt, etwa mündliche Fragen, fehlen.",
+      "meaning": "Dokument- und Aktivitätspositionen innerhalb eines Vorgangs, je Sitzung. Ohne Zeile in agenda_item_positions, also ohne zugeordneten Tagesordnungspunkt, stehen hier die Positionen von Gesetzgebungen, Anträgen und Entschließungsanträgen sowie jede, zu der DIP einen Beschluss oder eine Überweisung verzeichnet; welche Reden zu ihnen gehören, sagt der Bestand nicht. Andere Positionen ohne Tagesordnungspunkt, etwa mündliche Fragen, fehlen.",
       "columns": {
         "id": {
           "meaning": "Unveränderte DIP-API-Kennung der Vorgangsposition.",

@@ -114,14 +114,15 @@ def agreed_on_tie(
 ) -> list[DipDecision]:
     """The decisions ``decisions_on_vote`` leaves open because votes of one tally share as
     many Drucksachen with them, where the outcome is the same whichever is whose: there are
-    as many as votes, and they agree on tenor, note and majority. They say how the vote
+    as many as votes, no vote shares more with one of them than another does, and they agree on tenor, note and majority. They say how the vote
     ended, not what it was on, so they come without their Vorgang."""
     numbers = set(vote.get("document_numbers") or [])
     tally = _tally_of(vote)
     tied = [decision for decision in decisions if decision.tally == tally and any(tally) and decision.numbers & numbers]
     votes = [other for other in sitting_votes if _tally_of(other) == tally]
     agree = len({(decision.tenor, decision.note, decision.majority) for decision in tied}) == 1
-    return [decision._replace(vorgang="", vorgang_id="") for decision in tied] if agree and len(tied) == len(votes) > 1 else []
+    even = all(len({len(decision.numbers & set(other.get("document_numbers") or [])) for other in votes}) == 1 for decision in tied)
+    return [decision._replace(vorgang="", vorgang_id="") for decision in tied] if agree and even and len(tied) == len(votes) > 1 else []
 
 
 def vote_copies(

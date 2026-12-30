@@ -8248,11 +8248,15 @@ def collect_bill_pages(
             },
         )
 
+    def is_drucksache(doc: Mapping[str, Any]) -> bool:
+        """Whether a document of a Gesetz is a paper, not the page of the Protokoll a reading stands on."""
+        return doc.get("drucksachetyp") != "Plenarprotokoll"
+
     def add_documents(bill: dict[str, Any], docs: list[dict[str, Any]], fallback_date: str | None, fallback_title: str | None) -> None:
         bill["documents"].extend(docs)
         bill["introduced_by"].extend(origin for doc in docs for origin in (doc.get("urheber") or []))
         if not bill.get("primary_document"):
-            bill["primary_document"] = first_value(*(doc.get("dokumentnummer") for doc in docs))
+            bill["primary_document"] = first_value(*(doc.get("dokumentnummer") for doc in docs if is_drucksache(doc)))
         for doc in docs:
             add_event(
                 bill,
@@ -8469,13 +8473,13 @@ def collect_bill_pages(
                     "pages": _printed_pages(readings),
                 })
 
-    # A law on no Tagesordnungspunkt has no linked Drucksachen; the staged DIP
-    # lists hold them by Vorgang.
-    undocumented = {bill["vorgang_id"]: bill for bill in bills.values() if bill["vorgang_id"] and not bill["documents"]}
+    # A law on no Tagesordnungspunkt, or on one only by its paper (``paper_links``), has
+    # no linked Drucksachen; the staged DIP lists hold them by Vorgang.
+    undocumented = {bill["vorgang_id"]: bill for bill in bills.values() if bill["vorgang_id"] and not any(map(is_drucksache, bill["documents"]))}
     if undocumented and dip_bulk_dir is not None:
         for vorgang_id, docs in dip_cache.bulk_vorgang_drucksachen(dip_bulk_dir, undocumented).items():
             add_documents(undocumented[vorgang_id], docs, None, undocumented[vorgang_id]["title"])
-        unnamed = sum(not bill["documents"] for bill in undocumented.values())
+        unnamed = sum(not any(map(is_drucksache, bill["documents"])) for bill in undocumented.values())
         if unnamed:
             print(f"warning: [bills] {unnamed} Gesetzesvorhaben have no Drucksachen, because the lists in {dip_bulk_dir} do not name them. "
                   "Fix: run scripts/prefetch_dip_bulk.py --drucksachen for their Wahlperiode, or accept the empty lists", file=sys.stderr)

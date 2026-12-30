@@ -696,18 +696,23 @@ def _normalised_title(title: Any) -> str:
     return " ".join(str(title or "").split())
 
 
+def matched_positions(item: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The DIP positions of an agenda item but those placed by their paper (``paper_links``).
+    Votes, Politikfelder and the counts of the page matching pass over these."""
+    return [position for position in (item.get("api") or {}).get("positions") or [] if not position.get("by_paper")]
+
+
 def agenda_procedures(item: Mapping[str, Any]) -> tuple[list[dict[str, str]], dict[str, str] | None]:
     """The DIP procedures of one agenda item, and the lead among them.
 
-    Procedures come from ``api.positions`` in DIP order, then from each position's
+    Procedures come from ``matched_positions`` in DIP order, then from each position's
     ``mitberaten`` twins (they carry id, titel, vorgangstyp and vorgangsposition;
     in 40 TOPs of the archive the only Gesetzgebung procedure is a twin). Dedup is
     first-seen by id; titles are whitespace-normalised.
 
     Lead = the first Gesetzgebung procedure, else the first procedure, else None.
     """
-    # Not a reading placed by its paper (``paper_links``): the Politikfelder read the printed numbers.
-    positions = [position for position in (item.get("api") or {}).get("positions") or [] if not position.get("by_paper")]
+    positions = matched_positions(item)
     procedures: list[dict[str, str]] = []
     seen_ids: set[str] = set()
 
@@ -781,7 +786,8 @@ def debated_vorgang(item: Mapping[str, Any]) -> str | None:
     Beratung of several (or an item without a Vorgang). Of
     ``agenda_procedures``' set, Entschließungsanträge do not count beside
     another Vorgang; an item about nothing but one Entschließungsantrag debates
-    that. ``facts.SINGLE_VORGANG_CTE`` is this rule in SQL."""
+    that. ``facts.SINGLE_VORGANG_CTE`` is this rule in SQL, over the positions of
+    ``paper_links`` too."""
     procedures, _ = agenda_procedures(item)
     main = [p["vorgang_id"] for p in procedures if p["vorgangstyp"] != ENTSCHLIESSUNGSANTRAG]
     candidates = main or [p["vorgang_id"] for p in procedures]
