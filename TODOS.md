@@ -24,7 +24,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
    - The processing record and the DPIA assessment ("ADR 0003 legal questions: what the research leaves to do"; ADR 0003, amendment 2026-12-14, condition 3), with the figures in the drafts brought up to date ("Review of the 21/110 to 21/116 update: deferred findings", item 9).
    - The confidential form and the test e-mail, seen from a second GitHub account ("Contribution governance: the half that needs the domain").
    - The licence wording for the pages taken from the PDF ("Reden whose Inhaltsverzeichnis entry prints no page", item 11).
-   - Two rules the first release fixes: "The export format stays the same when a column gets a new code" and "A nested reading changed to or from `own_words` moves the withheld word share without a changelog line".
+   - One rule the first release fixes: "The export format stays the same when a column gets a new code". "A nested reading changed to or from `own_words` moves the withheld word share without a changelog line" can wait for the second release, unless its option (b) is wanted.
    - Not holding up the release: has the Bundestag answered the e-mail of 2026-11-21 ("Settle the roll-call source for redistribution")? Nothing is on record.
 4. **The day of the release:**
    - "Coverage gate before the first data release": the gate and the CPP-BT comparison on the final store.
@@ -42,7 +42,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
    - ~~step 3, the move and restyle of the Abgeordnete pages~~, ~~step 5, the Sitzungen page moved, read from the store and restyled, and the landing page moved and read from the store~~, and the moves of step 6 (Dossier) and step 7 (`puls.html`): v0.50.0.0, 2026-12-27, results in the plan under L2;
    - then each page group as move and port (the A4 slice, strict oracle), then restyle (content oracle), never both in one PR.
 
-   Slice 11 dissolves into the per-page moves and a closing PR. All of it comes before going public. Slice details are in `docs/plans/a4-site-from-release.md`. Slice 2 took schema 22 and export format 45, and schema 23 and format 46 went to DIP's decisions (`docs/plans/dip-decisions-in-store.md`), so the next slice takes the numbers after those. Decided: D8 no summaries, D9 no new third-party data, D10 both dumps dropped.
+   Slice 11 dissolves into the per-page moves and a closing PR. All of it comes before going public. Slice details are in `docs/plans/a4-site-from-release.md`. Slice 2 took schema 22 and export format 45; the code lists in the manifest took format 50, and schema 23 and format 46 went to DIP's decisions (`docs/plans/dip-decisions-in-store.md`), so the next slice takes the numbers after 22 and 50. Decided: D8 no summaries, D9 no new third-party data, D10 both dumps dropped.
 2. ~~"Persist or prove the vote outcome and Abweichler count", before slice 2.~~ **Done in #160 (v0.44.0.0):** schema 13, export format 19.
 3. "Politikfelder over time: which Zusammenschluss emphasises what", the first analysis. It takes C1's seat table where it needs a denominator. Agenda-item tag coverage in WP 18 is 60.7% (1,445 of 2,381 items, the tagging replayed over the reports of the 801-sitting store on 2026-11-18; its stored tables read 1,443 until the next repersist; 59.7% was measured before T4): check it before calling the analysis good enough. The Reden-character coverage in `docs/plans/v1-scope-review.md` E9 (92.7% for WP 18) is still the 2026-11-06 measure: in the stored tables of the 801-sitting store, 91.6% of WP 18 Reden characters sit under a TOP with a Politikfeld (71,915,490 of 78,488,817, read 2026-11-19), and 91.9% once the two Einzelplan 21 TOPs (25 Reden, 192,790 characters) are repersisted. Re-measure all four Wahlperioden with the analysis.
 4. Abstimmungen: "B4 extractive fallback: finish validation locally" and the rest of "Abstimmungen for the daily view".
@@ -163,12 +163,30 @@ Found by `code-review high main` and the `/ship` review (Codex, red team, native
 
 ### The export format stays the same when a column gets a new code
 
-**What:** `docs/project-documentation.md` says `export_format` is bumped whenever the transformation, provenance or authored metadata changes. v0.49.37.0 added the code `dip` to `votes.result_source`, and v0.49.28.0 and v0.49.31.0 changed the data dictionary, all under `EXPORT_FORMAT = 41`. Formats 18 and 22 were bumped for a new code. Decide on one rule before the first release: bump for these changes too, or say in the document which changes need no bump.
+**What:** Decide when `export_format` goes up. `docs/project-documentation.md` says it is bumped whenever the transformation, provenance or authored metadata changes. v0.49.37.0 added the code `dip` to `votes.result_source`, and v0.49.28.0 and v0.49.31.0 changed the data dictionary, all without a bump. Formats 18 and 22 were bumped for a new code. The options:
+- **(a) A program could trip over it (recommended):** bump for a new, renamed or dropped table, column, code, file or manifest key and for a changed unit or key. Do not bump for a reworded description or for corrected values, which `CHANGES.md` names. `docs/project-documentation.md` gets that sentence.
+- **(b) Every change, as the document says today:** every reworded codebook sentence takes a number, and since the release script refuses a new number without a `schema_changes` entry, one has to be written each time.
+- **(c) The shape alone:** a new code takes no number. `CHANGES.md` names it either way (below).
+
+**Built, and right under every option (v0.50.8.0, 2026-12-28, export format 50):** the manifest lists the codes each coded column holds, and `CHANGES.md` and `changes.json` name each code that newly or no longer occurs (`release_changes.code_changes`). The first release records them, so the second can name them.
 
 **Why:** Someone who reads only the number cannot tell that a column holds a value it did not have before. Nothing is published yet, so no reader is affected. Found by the documentation audit of v0.49.37.0.
 
 **Effort:** S
 **Priority:** P1 (one decision, before the first release fixes what the number means)
+**Depends on:** None
+
+### Code lists in the manifest: what the review of 2026-12-28 leaves open
+
+Found by the `/land` review of export format 50 (`code-review high`, Codex, a fresh-eyes subagent). None is a wrong figure or output today.
+
+1. **A column that only one of two manifests lists is passed over in silence.** `release_changes.code_changes` compares the columns both list, on the ground that a new or dropped column is a schema change. A column that stays but gains or loses its list (its `unit` in `scripts/data_dictionary.json` is reworded, which moves no `schema_hash`) is skipped too: `codes_added` is `[]` and `CHANGES.md` says nothing. A manifest that lost some of its lists, but not all, passes the same way. Fix: where both manifests have the column and one lists no codes, say in `CHANGES.md` that its changes are not known, or refuse. Both manifests name every column, so this needs nothing from the first release; do it before the second. **P2.**
+2. **Vocabularies DIP and abgeordnetenwatch assign are listed unevenly.** `proceeding_positions.position_type` has a list, because its unit says Textcode. `proceeding_positions.proceeding_type` and `document_kind`, `proceedings.proceeding_type`, `documents.document_type` and `mps.gender` have none, so `CHANGES.md` does not name a new Vorgangstyp. Decide with item 1 whether they are codes. If they are to be compared from the first release on, their units must say so before it.
+3. **Comments:** the comment "Each column's DATA.md licence layer must fit …" now stands above `build_site.coded_columns` and belongs to `_check_license_layers`; the docstring of `coded_columns` does not say that `CHECK (x IS NULL OR x IN ('…'))` is not recognised (the one such column, `withheld_turns.would_be`, is caught by its unit).
+4. **Export time:** `_held_codes` reads `speeches` once for each of its two coded columns, 40 to 52 s for all lists on the loaded machine of 2026-12-28, under 1 s of CPU per scan. One scan for both would halve that part.
+
+**Effort:** S
+**Priority:** P3 (item 1: P2, before the second release)
 **Depends on:** None
 
 ### An online build does not notice a changed rule for vote outcomes
@@ -217,14 +235,17 @@ Found by `code-review high main` and the `/ship` review (Codex, red team, native
 
 ### A nested reading changed to or from `own_words` moves the withheld word share without a changelog line
 
-**What:** `build_site._withheld_coverage` counts a turn's words where its `would_be` is in `N9_WORDS_WOULD_BE` (a whole Rede or `own_words`), but the manifest's `withheld_nested_reden` lists only the turns that count as whole Reden. So an edit in `scripts/reviewed_units.json` between `own_words` and a Beitrag reading or no reading changes `words_withheld` and the share per year, Fraktion and sitting, while the run summary, `CHANGES.md` and `changes.json` say nothing. A change between a Beitrag reading and no reading moves no figure, and the count of withheld Reden stays right either way. Decide whether such a change gets a line; if so, the manifest must also list the `own_words` turns.
+**What:** `build_site._withheld_coverage` counts a turn's words where its `would_be` is in `N9_WORDS_WOULD_BE` (a whole Rede or `own_words`), but the manifest's `withheld_nested_reden` lists only the turns that count as whole Reden. So an edit in `scripts/reviewed_units.json` between `own_words` and a Beitrag reading or no reading changes `words_withheld` and the share per year, Fraktion and sitting, while the run summary, `CHANGES.md` and `changes.json` say nothing. A change between a Beitrag reading and no reading moves no figure, and the count of withheld Reden stays right either way. Decide whether such a change gets a line:
+- **(a) A line per sitting whose withheld words moved (recommended):** for example `19/18: 2.755 → 2.711 zurückgehaltene Wörter` if the three turns below were read as Beiträge, derived from the two manifests. It covers every cause, a corrected word count too, not only this reading.
+- **(b) A line per turn,** as `withheld_nested_reden` has. The manifest must then list the `own_words` turns, and has to do so in the first release.
+- **(c) No line.** The store of 2026-12-28 holds 3 such turns with 44 words together.
 
-**Why:** The second release is compared with the first one's manifest, so what the first manifest leaves out cannot be named later.
+**It does not hold up the first release (checked 2026-12-28), unless (b) is chosen:** the manifest holds `words_withheld` per sitting (`coverage.withheld.by_sitting`), and a test keeps it there, so the second release can derive (a) from the first one's manifest.
 
 **Context:** Found while building item 14 of "Withheld Reden and nested readings: what the build of 2026-12-14 leaves open" (2026-12-19). It was item 26 there.
 
 **Effort:** S
-**Priority:** P1 (a decision before the first release)
+**Priority:** P2 (a decision; before the second release)
 **Depends on:** None
 
 ### `reads_as`: what the review of 2026-11-30 leaves open

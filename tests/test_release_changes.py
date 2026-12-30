@@ -24,6 +24,7 @@ def manifest(**overrides):
         "withheld_reden": [],
         "withheld_beitraege": [],
         "withheld_nested_reden": [],
+        "tables": [{"name": "votes", "columns": [{"name": "result_source", "codes": ["official"]}]}],
     }
     base.update(overrides)
     return base
@@ -385,6 +386,95 @@ class LoadAuthoredTests(unittest.TestCase):
                 rc.load_authored(path)
             path.write_text(json.dumps(AUTHORED), encoding="utf-8")
             self.assertEqual(rc.load_authored(path), AUTHORED)
+
+
+class CodeTests(unittest.TestCase):
+    """The codes a coded column holds, compared release by release (``tables[].columns[].codes``)."""
+
+    @staticmethod
+    def with_codes(codes, *, fmt=EXPORT_FORMAT, **overrides):
+        """A manifest whose votes.result_source holds ``codes`` (None: a column without the key), beside a plain column."""
+        column = {"name": "result_source"} if codes is None else {"name": "result_source", "codes": codes}
+        return manifest(export_format=fmt, tables=[{"name": "votes", "columns": [{"name": "title"}, column]}], **overrides)
+
+    def assemble(self, current, previous):
+        return rc.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest=current, previous_manifest=previous,
+                           authored={"summary": "Test."} if previous else None)
+
+    # Value: protects=a reader learns that a column holds a code it did not hold before, or lost one, although no format
+    #   number, column or hash moved; fails_when=the release says "Keine Schemaänderungen." and nothing else, as after
+    #   v0.49.37.0 added `dip` to votes.result_source; why_new=the manifest held no codes; seam=assemble + render_markdown
+    def test_a_new_and_a_dropped_code_are_named(self) -> None:
+        changes = self.assemble(self.with_codes(["dip", "official"]), self.with_codes(["derived", "official"], tag="2026.11.01"))
+        self.assertEqual(changes["codes_added"], [{"table": "votes", "column": "result_source", "code": "dip"}])
+        self.assertEqual(changes["codes_removed"], [{"table": "votes", "column": "result_source", "code": "derived"}])
+        self.assertFalse(changes["schema_changed"])
+        text = rc.render_markdown(changes)
+        self.assertIn("- `votes.result_source`: `dip` kommt neu vor\n", text)
+        self.assertIn("- `votes.result_source`: `derived` kommt nicht mehr vor\n", text)
+
+    # Value: protects=a release that only lost a code, or only gained one, says so; fails_when=render_markdown shows the
+    #   section for one of the two lists alone; why_new=the test above moves both at once; seam=assemble + render_markdown
+    def test_a_code_that_moved_alone_is_named(self) -> None:
+        both, one = ["derived", "official"], ["official"]
+        for label, codes, previous in (("kommt neu vor", both, one), ("kommt nicht mehr vor", one, both)):
+            with self.subTest(label):
+                text = rc.render_markdown(self.assemble(self.with_codes(codes), self.with_codes(previous, tag="2026.11.01")))
+                self.assertIn(f"Codes in den Daten:\n\n- `votes.result_source`: `derived` {label}\n", text)
+
+    # Value: protects=the section stands only where a code moved, and a first release compares with nothing;
+    #   fails_when=an unchanged list, a new column (named under schema_changes) or the first release prints every code;
+    #   why_new=as above; seam=assemble + render_markdown
+    def test_nothing_is_named_where_no_code_moved(self) -> None:
+        same = self.with_codes(["dip", "official"])
+        new_column = self.with_codes(["dip", "official"])
+        new_column["tables"][0]["columns"].append({"name": "result_scope", "codes": ["application"]})
+        new_column["tables"].append({"name": "sittings", "columns": [{"name": "state", "codes": ["held"]}]})
+        before = self.with_codes(["dip", "official"], tag="2026.11.01")
+        for label, current, previous in (("unchanged", same, before), ("a new column and table", new_column, before),
+                                         ("the first release", same, None)):
+            with self.subTest(label):
+                changes = self.assemble(current, previous)
+                self.assertEqual((changes["codes_added"], changes["codes_removed"]), ([], []))
+                self.assertNotIn("Codes", rc.render_markdown(changes))
+
+    # Value: protects=a previous manifest from before the lists (format 49) said nothing about codes, so the changes are
+    #   null; fails_when=the missing lists read as "no code moved"; why_new=as above; seam=assemble + render_markdown
+    def test_a_previous_manifest_without_code_lists_gives_not_known(self) -> None:
+        authored = {"summary": "Test.", "schema_changes": [{"table": "votes", "column": None, "change": "other", "description": "x"}]}
+        changes = rc.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest=self.with_codes(["dip"]),
+                              previous_manifest=self.with_codes(None, fmt=49, tag="2026.11.01"),  # pregate-literal: EXPORT_FORMAT=49 the last format before the list, the input under test
+                              authored=authored)
+        self.assertIsNone(changes["codes_added"])
+        self.assertIsNone(changes["codes_removed"])
+        self.assertIn("- Änderungen nicht bekannt: Das Manifest der vorherigen Version führt keine Codes.\n", rc.render_markdown(changes))
+
+    # Value: protects=a manifest from format 50 on lists codes, and lists them well formed; fails_when=a damaged one ships
+    #   as "no code moved"; why_new=as above; seam=assemble
+    def test_a_damaged_code_list_is_refused_in_either_manifest(self) -> None:
+        good, before = self.with_codes(["dip"]), {"tag": "2026.11.01"}
+        for label, codes in (("no list at all", None), ("text", "dip"), ("a blank code", ["dip", " "]), ("a number", [1]),
+                             ("a duplicate", ["dip", "dip"])):
+            with self.subTest(f"current, {label}"), self.assertRaisesRegex(rc.ChangesError, "the manifest .*codes"):
+                self.assemble(self.with_codes(codes), {**good, **before})
+            with self.subTest(f"previous, {label}"), self.assertRaisesRegex(rc.ChangesError, "the previous manifest .*codes"):
+                self.assemble(good, self.with_codes(codes, **before))
+
+    # Value: protects=a `--previous-manifest` file whose tables or columns have another shape ends in a refusal, not a
+    #   traceback (class 9); fails_when=code_lists reads an entry before it checks that it is an object with a name;
+    #   why_new=as above; seam=assemble
+    def test_tables_of_another_shape_are_refused_in_either_manifest(self) -> None:
+        good = self.with_codes(["dip"])
+        named = {"name": "result_source", "codes": ["dip"]}
+        for label, tables in (("a number", 5), ("an object", {"votes": {}}), ("a text as table", ["votes"]), ("null as table", [None]),
+                              ("a table without columns", [{"name": "votes"}]), ("null as columns", [{"name": "votes", "columns": None}]),
+                              ("a table without name", [{"columns": [named]}]), ("null as column", [{"name": "votes", "columns": [None, named]}]),
+                              ("a column without name", [{"name": "votes", "columns": [{"codes": ["dip"]}]}]),
+                              ("a list as name", [{"name": "votes", "columns": [{"name": [], "codes": ["dip"]}]}])):
+            with self.subTest(f"current, {label}"), self.assertRaisesRegex(rc.ChangesError, "^the manifest .*tables"):
+                self.assemble({**good, "tables": tables}, manifest(tag="2026.11.01"))
+            with self.subTest(f"previous, {label}"), self.assertRaisesRegex(rc.ChangesError, "^the previous manifest .*tables"):
+                self.assemble(good, manifest(tag="2026.11.01", tables=tables))
 
 
 if __name__ == "__main__":

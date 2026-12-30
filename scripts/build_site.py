@@ -4414,7 +4414,7 @@ LICENSE_LAYER_SOURCES = {
 }
 
 
-EXPORT_FORMAT = 49
+EXPORT_FORMAT = 50
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXPORTER_SHA256 = hashlib.sha256(Path(__file__).read_bytes() + Path(start_guide.__file__).read_bytes()).hexdigest()
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -6170,6 +6170,23 @@ def _cut_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
 
 # Each column's DATA.md licence layer must fit the source tag datenstand.json
 # ships for it, so the two files never give one column different terms.
+def coded_columns(dictionary: dict[str, Any], tables: list[dict[str, Any]]) -> set[tuple[str, str]]:
+    """The (table, column) pairs that hold codes: the dictionary's ``unit`` calls
+    the values codes, or the table's schema holds the column to a list of texts
+    (``CHECK (action IN ('drop', 'flag'))``). The manifest lists the codes each
+    holds, so a release can name a code the one before did not have
+    (``release_changes.code_changes``)."""
+    named = {(table, column) for table, entry in dictionary.items() for column, definition in entry["columns"].items()
+             if "code" in definition["unit"].lower()}
+    return named | {(table["name"], column) for table in tables for column in re.findall(r"\(\s*(\w+) IN \(\s*'", table["sql"] or "")}
+
+
+def _held_codes(conn: sqlite3.Connection, table: str, column: str) -> list[str]:
+    """The codes a coded column holds, in order; NULL and '' are no code."""
+    return sorted(str(code) for (code,) in conn.execute(
+        f"SELECT DISTINCT {sqlite_identifier(column)} FROM {sqlite_identifier(table)}") if code not in (None, ""))
+
+
 def _check_license_layers(manifest_tables: list[dict[str, Any]], dictionary: dict[str, Any]) -> None:
     for table in manifest_tables:
         for column in table["columns"]:
@@ -7120,6 +7137,7 @@ def _run_export(
             )
             print(f"export: {csv_name} {row_count} rows {format_size_de(csv_path.stat().st_size)}", file=sys.stderr)
 
+        coded = coded_columns(dictionary, tables_info)
         manifest_tables = [
             {
                 "name": table["name"],
@@ -7140,6 +7158,8 @@ def _run_export(
                             None,
                         ),
                         "source": column_source(table["name"], column["name"]),
+                        **({"codes": _held_codes(snapshot_conn, table["name"], column["name"])}
+                           if (table["name"], column["name"]) in coded else {}),
                     }
                     for column in table["columns"]
                 ],

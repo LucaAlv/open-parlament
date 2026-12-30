@@ -427,6 +427,81 @@ class ExportDistributionDataTests(unittest.TestCase):
         path.write_bytes(gzip.decompress((self.exports_dir / manifest["generation"] / manifest["files"][0]["name"]).read_bytes()))
         return contextlib.closing(sqlite3.connect(path))
 
+    # Value: protects=the release records which codes each coded column holds, so the next one can name a new code
+    #   (release_changes.code_changes); fails_when=a code the rows hold is missing, NULL or an uncoded column is listed, or
+    #   the list depends on row order; why_new=v0.49.37.0 gave votes.result_source the code `dip` and no file of the export
+    #   said so in a form the next release can read; seam=export
+    def test_the_manifest_lists_the_codes_each_coded_column_holds(self) -> None:
+        conn = pulse_store.connect(self.db_path)
+        try:
+            votes = [row[0] for row in conn.execute("SELECT id FROM votes ORDER BY id")]
+            self.assertGreaterEqual(len(votes), 2)
+            conn.execute("UPDATE votes SET result_source = NULL")
+            conn.execute("UPDATE votes SET result_source = 'official' WHERE id = ?", (votes[0],))
+            conn.execute("UPDATE votes SET result_source = 'dip' WHERE id = ?", (votes[1],))
+            conn.commit()
+        finally:
+            conn.close()
+        columns = {(table["name"], column["name"]): column for table in self.export()["tables"] for column in table["columns"]}
+        self.assertEqual(columns["votes", "result_source"]["codes"], ["dip", "official"])
+        self.assertEqual(columns["vote_link_reviews", "action"]["codes"], [])
+        for column in ("id", "title", "yes_count"):
+            self.assertNotIn("codes", columns["votes", column])
+
+    # Value: protects=a code stands once in the list, and a row without one (NULL or '') adds none, so the next release names
+    #   no "None" or blank code; fails_when=_held_codes loses its DISTINCT or its NULL and '' filter; why_new=the test above
+    #   gives every vote its own code; seam=export
+    def test_a_code_is_listed_once_and_a_row_without_one_adds_none(self) -> None:
+        conn = pulse_store.connect(self.db_path)
+        try:
+            speeches = [row[0] for row in conn.execute("SELECT id FROM speeches ORDER BY id")]
+            self.assertGreaterEqual(len(speeches), 4)
+            for speech, quadrant in zip(speeches, ("B", "B", "", None)):
+                conn.execute("UPDATE speeches SET page_quadrant = ? WHERE id = ?", (quadrant, speech))
+            conn.commit()
+        finally:
+            conn.close()
+        [speeches] = [table for table in self.export()["tables"] if table["name"] == "speeches"]
+        self.assertEqual([column["codes"] for column in speeches["columns"] if column["name"] == "page_quadrant"], [["B"]])
+
+    # Value: protects=a column is coded if its unit says so or its schema holds it to a list of texts, so a new Politikfeld,
+    #   whose unit says Label, is named too; fails_when=one of the two signs is dropped, or a number list (inverted IN (0, 1))
+    #   counts; why_new=as above; seam=coded_columns over the real dictionary and schema
+    def test_a_coded_column_is_named_by_its_unit_or_held_to_a_list_of_texts(self) -> None:
+        dictionary = json.loads(authored("dictionary").read_text())["tables"]
+        conn = sqlite3.connect(self.db_path)
+        self.addCleanup(conn.close)
+        tables = [{"name": name, "sql": sql} for name, sql in conn.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table'")]
+        coded = b.coded_columns(dictionary, tables)
+        self.assertLessEqual({("votes", "result_source"), ("vote_politikfelder", "politikfeld"), ("withheld_units", "would_be"),
+                              ("mps", "aw_match"), ("coverage_exclusions", "reason"), ("speeches", "page_quadrant"),
+                              ("unprinted_contributions", "page_quadrant"), ("withheld_units", "page_quadrant")}, coded)
+        self.assertFalse({("votes", "inverted"), ("votes", "title"), ("vote_members", "abweichung")} & coded)
+
+    # Value: protects=the second release can name every sitting whose withheld words moved, because the first one's manifest
+    #   holds them per sitting: a turn read as own_words adds its words, although no list names the turn; fails_when=
+    #   by_sitting leaves the sitting out or counts by another rule; why_new="A nested reading changed to or from own_words"
+    #   (TODOS) held that the first manifest leaves this out; seam=export
+    def test_the_manifest_holds_the_withheld_words_a_nested_own_words_reading_moves(self) -> None:
+        import reviewed_units
+        import test_withholding as tw
+        turns = tw.by("R2", "11000002", "Zwei", tw.ASKER + "<p>Eine ganze Rede von Gast.</p>" + tw.THIRD + "<p>Kurz dazu.</p>"
+                      + tw.ASKER + "<p>Und noch etwas.</p>")
+        self.addCleanup(reviewed_units.use, _support.DEMO_ENTRIES)
+        words = {}
+        for reading in ("zwischenfrage", "own_words"):
+            reviewed_units.use([{**tw.entry("R2", "11000002"), "reads_as": "rede", "turns": {"2": "rede", "3": "zwischenfrage", "4": reading}}])
+            conn = pulse_store.connect(self.db_path)
+            try:
+                pulse_store.persist_report(conn, tw.report(dip.parse_protocol_xml(tw.sitting(tw.rede("R1"), turns))))
+            finally:
+                conn.close()
+            manifest = self.export(force=True)
+            self.assertEqual(manifest["withheld_nested_reden"], [{"document_number": "18/7", "rede_id": "R2", "marker": 2}])
+            [row] = [row for row in manifest["coverage"]["withheld"]["by_sitting"] if row["document_number"] == "18/7"]
+            words[reading] = row["words_withheld"]
+        self.assertEqual(words["own_words"] - words["zwischenfrage"], 3)
+
     def sitting_coverage(self, manifest: dict) -> dict[str, tuple]:
         """document_number -> (protocol_id, date, words_stored, words_withheld, excluded), from the unpacked release file."""
         with self.sqlite_copy(manifest) as conn:
@@ -2039,7 +2114,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 49)
+        self.assertEqual(manifest["export_format"], 50)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):

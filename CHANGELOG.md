@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.8.0] - 2026-12-28
+
+From the second data release on, the list of changes names each code that is new in a column or no longer occurs in it. Until now a column could gain a value and the list would have said "Keine Schemaänderungen". That is what the code `dip` in `votes.result_source` would have met, had a release stood before it. The first release records the codes, so the second can be compared with it. No figure moves, and no table, column or id changes.
+
+### Added
+
+- **`datenstand.json` lists the codes that occur in each of the 39 columns with codes,** under `tables[].columns[].codes`. The download's format goes from 49 to 50.
+- **`CHANGES.md` and `changes.json` name new and dropped codes,** for example "`votes.result_source`: `dip` kommt neu vor". Where the earlier release lists no codes, they say that the changes are not known.
+
+### Changed
+
+- **Three columns with codes now name them in the codebook.** The quarter of the printed page, in `unprinted_contributions` and `withheld_units`, reads "Textcode A, B, C, D oder NULL". The second entry said only "Buchstabe oder NULL" before. In `coverage_exclusions`, the reason a sitting is left out names its four codes, where it said "Kürzel als Text".
+
 ## [0.50.7.0] - 2026-12-28
 
 The README's paragraph on what the dataset covers is now written by a script from the exported data. Until now its figures were typed by hand and nothing checked them. No figure moves: it still says 813 of 814 sittings, 99 withheld units and 34 sittings whose file stops early. It no longer gives a date for the store, but the dates of the last sitting and of DIP's list are still there.
