@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.3.0] - 2026-12-30
+
+The votes on a sitting's page and on the week page now come from the same database as the votes archive and the download. Until now they were worked out from saved files, so a page and the download could have disagreed. The download gains six columns that hold what only those files knew, such as the heading the Bundestag prints over a vote. No figure moves, and the pages of all 813 sittings are the same as before. One row is completed: Drucksache 19/16151 now names its author, the Fraktion DIE LINKE, and links to its PDF. Both were empty before.
+
+### Added
+
+- **The download holds the printed heading and the order of the votes.** `votes.vote_heading` is the heading on the Bundestag's page of a vote. It often says more exactly than the title what was voted on, for example one article of a bill. `votes.rank` is the place of the vote in the Bundestag's list for that sitting. The law pages' data file `data/bills.json` has the heading too.
+- **The download holds the name a vote's page prints for a member.** `vote_members.listed_name` is filled only where the person's own record shows another name, for example a title earned later: 1,646 of 506,477 rows.
+- **The download holds the title an Antrag carries itself.** `documents.own_title` is filled only for an Antrag quoted under a vote, and only where DIP words the title differently elsewhere: 25 of 105.
+- **The download says what was not fetched for a vote.** `vote_proceedings.fetched` tells an item DIP has no summary for from one whose record is missing. `votes.passage_metadata_missing` marks a vote with a Drucksache whose DIP record is missing. The download format goes from 51 to 52.
+
+### Changed
+
+- **A database from before this version has to be rebuilt once.** Building the site offline stops and names the command, `--offline --repersist`.
+- **`render_dossier.py` stores its one report in a temporary database first.** A sitting rendered on its own thus shows its votes by the same rules as the site, also when the report was cut short with `--limit-tops`.
+
+### Fixed
+
+- **The message about a changed MdB-Stammdaten file no longer blames the vote panels.** It now says that the votes in the saved reports would no longer match the database.
+
 ## [0.50.2.0] - 2026-12-30
 
 The download now says for each sitting how completely it was fetched. Until now nobody could tell from the files whether a sitting had no roll-call vote or whether its votes were never fetched. A new table answers that, and the pages of the sittings and the Daten page read it. No figure moves. Two labels on the Daten page change. The votes go from "teilweise erfasst" to "erfasst", and the profiles of abgeordnetenwatch go from "teilweise erfasst" to "nicht erfasst".

@@ -1901,7 +1901,6 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 - (f) **`render_dossier.py` on one more cut report.** `validate_dip_protocol.py --limit-tops` below 8 of sitting 19/154 cuts off vote 666, and `persist_report` then refuses the reviewed entry that drops one of its links. `persist_report` has no `skip_unfit`. A report parsed before the current link inputs can meet the same refusal.
 - (g) **One key.** `render/pages/puls.py` looks a sitting up by `str(protocol.id)`, persist by `stable_ids.key_text`. They differ only for an id with spaces around it, which DIP does not send.
 - (h) **`refile_entries_from` in a plain `--offline` render** and its refusal over the MdB-Stammdaten file: the vote panels no longer need it. Check what else reads the re-filed reports, then drop both.
-- (i) **Tests.** These changes break no test in the modules run: ignoring `top_occurrence` of a stored link review, keying a re-filed member by the group the vote counts for instead of the printed one, not loading `profile_url`, dropping the PDF address in `settle_quoted_documents`, dropping `vote_heading` from `linked_votes`.
 
 **Effort:** S each, (a) and (d) M
 **Priority:** P3
@@ -4035,7 +4034,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
-- A4 slice 4, the vote panels of the Dossier and the votes card of Puls read the store: v0.50.3.0, 2026-12-28 (`docs/plans/a4-site-from-release.md`, "Slice 4 result"). With it went item 3 of "Persisted vote figures: what the review of PR A leaves open" and half of item 16 above it.
+- A4 slice 4, the vote panels of the Dossier and the votes card of Puls read the store: v0.50.3.0, 2026-12-30 (`docs/plans/a4-site-from-release.md`, "Slice 4 result"). With it went item 3 of "Persisted vote figures: what the review of PR A leaves open" and half of item 16 above it.
 - "Persist per-sitting acquisition state in the store (`protocol_acquisition`)": the table is in the store and the download, and the facts, the Dossier, the manifest and the Daten page read it, v0.50.2.0, 2026-12-28 (`docs/plans/a4-site-from-release.md`, "Slice 3 result"). With it went the two points about `facts.load_completeness` under "Store digest and gate/loader edges".
 - "Typed completeness gaps instead of reason strings": a gap is a `Gap` with a `GapReason`, judged in `scripts/acquisition.py`; the backfill, the completeness of a period and the build log read it, and the page budget of a vote scan has one default, v0.50.1.0, 2026-12-28.
 - A republished file whose corrected end time (`scripts/reviewed_end_times.json`) no longer fits stopped the whole online build after overwriting the cached report: v0.49.54.0, 2026-12-27. The sitting now keeps its report and is named `source_refused`; what stays open is under "from the review of the refused sittings and the store check (2026-12-23)".
