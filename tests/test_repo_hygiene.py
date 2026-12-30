@@ -114,11 +114,11 @@ class RepoHygieneTests(unittest.TestCase):
         german = (ROOT / "LICENSE-DATA.de.md").read_text(encoding="utf-8")
         self.assertIn(f"\n> {b.default_license_text()}\n", german)
 
-    # Value: protects=no live tracked file names the project, a module, test, doc, env var, output directory, build store, export asset, sessionStorage key or User-Agent by a pre-rename name, so a reader meets one name (open-parlament) and an agent who follows a path lands on a file that exists; fails_when=a doc, script or test reintroduces poliwatch, Bundestag-Puls/Pulse or a bundestag-pulse key, or the rename missed a file; why_new=nothing scanned names (docs/plans/rename-open-parlament.md, PR A narrow, PR B widened per review D2 with the D10 allowlist); seam=git grep over tracked files; no_claim=the machine names the plan keeps: the laptop folder and gstack slug as literal path prefixes, the Raspberry Pi's hostname and paths in docs/pi.md (D8)
+    # Value: protects=no live tracked file names the project, a module, test, doc, env var, output directory, build store, export asset, sessionStorage key or User-Agent by a pre-rename name, so a reader meets one name (open-parlament) and an agent who follows a path lands on a file that exists; fails_when=a doc, script or test reintroduces poliwatch, Bundestag-Puls/Pulse or a bundestag-pulse key, or the rename missed a file; why_new=nothing scanned names (docs/plans/rename-open-parlament.md, PR A narrow, PR B widened per review D2 with the D10 allowlist); seam=git grep over tracked files; no_claim=the machine names the plan keeps: the gstack slug as a literal path prefix, the Raspberry Pi's hostname and paths in docs/pi.md (D8)
     def test_no_live_file_carries_a_pre_rename_name(self) -> None:
         old = re.compile(r"(?i)poliwatch|bundestag[-_ ]?puls|dip[-_]pulse")
-        # Folders on this laptop and in gstack that keep their names (owner question 4, the gstack slug; D10).
-        machine_paths = re.compile(r"/Users/luca/Projects/poliwatch/|~/\.gstack/projects/LucaAlv-poliwatch/")
+        # The gstack folder that keeps its name (the gstack slug; D10).
+        machine_paths = re.compile(r"~/\.gstack/projects/LucaAlv-poliwatch/")
         historical = (
             "CHANGELOG.md", "docs/plans/", "docs/designs/", "docs/research/", "docs/release-reviews/",
             "docs/audit-remediation-plan.md", "docs/legal/clinic-2026-11/",
