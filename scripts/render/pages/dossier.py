@@ -15,6 +15,7 @@ import politikfelder
 import render_html
 import speech_kinds
 import validate_dip_protocol
+import vote_links
 from features import Selection, publication_selection
 from features.votes import SittingVotes
 from render_html import (
@@ -922,9 +923,10 @@ def page(
     summary = report.get("validation_summary") or {}
     summary_generation = report.get("summary_generation") or {}
     # The page shows the reviewed speaker; the caller's report is the cached source
-    # evidence and is written back to disk, so the correction goes on copies.
+    # evidence and is written back to disk, so the correction goes on copies. Each item
+    # has the DIP records of its own debate.
     items = []
-    for item in report.get("agenda_items") or []:
+    for item in vote_links.debated_items(report.get("agenda_items") or []):
         speeches = []
         for position, speech in enumerate(item.get("xml_speakers") or [], start=1):
             # The carried source position (rule 8); a hand-built report may lack it.

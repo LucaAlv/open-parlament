@@ -3092,7 +3092,7 @@ def refresh_vorgang_cache(
     its next replay refuse. Returns the fetch counts; ``missing`` counts the ids and
     numbers of the sittings the cache still lacks because DIP did not answer for them.
     """
-    reports = [entry["report"] for entry in entries]
+    reports = [vote_links.debated_report(entry["report"]) for entry in entries]
     stats = {"vorgaenge": 0, "vorgaenge_failed": 0, "nummern": 0, "nummern_failed": 0, "shape_errors": 0,
              "drucksachen": 0, "drucksachen_failed": 0, "texte": 0, "texte_failed": 0, "missing": 0}
     unanswered: set[str] = set()
@@ -3506,7 +3506,7 @@ def require_vorgang_cache_for_tags(
     context_states: dict[str, str] = {}
     passage_answers: dict[str, antrag_text.VotePassages] = {}
     for entry in sorted(entries, key=entry_sort_key, reverse=True):
-        report = entry["report"]
+        report = vote_links.debated_report(entry["report"])
         item_tags, vote_tags = politikfelder.report_politikfelder(report, cache)
         contexts = politikfelder.report_vote_vorgaenge(report, cache)
         passages = antrag_text.report_vote_passages(report, cache, contexts)
@@ -4393,6 +4393,10 @@ _COLUMN_SOURCE_DERIVED = {
     ("votes", "application_result"),
     ("votes", "abweichler_count"),
     ("vote_members", "abweichung"),
+    # Which TOP a DIP position or a vote belongs to: assigned here, stated by neither source.
+    ("agenda_item_positions", "agenda_item_id"),
+    ("agenda_item_positions", "rank"),
+    ("agenda_item_votes", "agenda_item_id"),
     # What a vote's TOP link rests on (vote_links.top_links).
     ("agenda_item_votes", "basis"),
     ("agenda_item_votes", "review_note"),
@@ -8306,7 +8310,7 @@ def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
     The store is read once (``votes_feature.stored_votes``) and each vote runs
     through the rules the dossier panel runs (plan R5): ``derive.merge_fractions``
     and ``_fraction_position``, ``_vote_procedure_type``, ``politikfelder.shown``
-    on the stored tags, and the item's links through
+    on the stored tags, and the links of the item, else of the sitting, through
     ``votes_feature.document_source_links``. The Abweichler count and the outcome
     are the persisted ``votes.abweichler_count`` and ``votes.application_result``,
     written with the derive functions the panel calls. With no store
@@ -8330,8 +8334,8 @@ def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
         rows.append({
             "vote": vote,
             "politikfelder": politikfelder.shown(entry.tagging),
-            "document_links": votes_feature.document_source_links(item) if item else {},
-            "document_chambers": votes_feature.document_source_chambers(item) if item else {},
+            "document_links": votes_feature.document_source_links(item or {}, entry.sitting_documents),
+            "document_chambers": votes_feature.document_source_chambers(item or {}, entry.sitting_documents),
             "fraction_positions": fraction_positions,
             "procedure_type": _vote_procedure_type(vote, item, entry.sitting_documents),
             "abweichler": vote["abweichler_count"],
@@ -8647,7 +8651,7 @@ def collect_bill_pages(
 
     # Walk every dossier, every agenda item, every DIP position within it.
     for entry in detail_entries:
-        report = entry["report"]
+        report = vote_links.debated_report(entry["report"])
         protocol = report.get("protocol") or {}
         protocol_href = f"../protocols/{entry['page_path'].name}"
         # key -> name and pages of its positions on this sitting's Tagesordnungspunkte.
@@ -11352,6 +11356,8 @@ def render_site(
     # a guard rather than a fix, because every caller happens to sort already and
     # the DIP catalog arrives newest-first, but that ordering is undocumented.
     entries = sorted(entries, key=entry_sort_key, reverse=True)
+    # The pages say what an item is about as the store does; the caller's entries stay the evidence.
+    entries = [{**entry, "report": vote_links.debated_report(entry["report"])} if entry.get("report") else entry for entry in entries]
     protocols = sorted(protocols, key=protocol_sort_key, reverse=True)
     today = resolve_today(today)
 

@@ -3540,6 +3540,16 @@ class VotesArchiveTests(unittest.TestCase):
         rows = _site_store_fixture.archive_rows([self._entry("2026-06-10", "21/82", [first, second])])
         self.assertEqual(rows[0]["document_links"], {"21/1": ("https://dserver.bundestag.de/btd/21/000/2100001.pdf", "bundestag-dip")})
 
+    # Value: protects=the archive links a vote's Drucksache that only another TOP of the sitting lists, as the Dossier panel does; fails_when=votes_archive_rows reads the links of the supplying TOP alone (vote 823 in 20/71 and Drucksache 20/3101); why_new=lost when the items got the DIP records of their own debate; seam=votes_archive_rows
+    def test_the_archive_links_a_drucksache_another_top_of_the_sitting_lists(self) -> None:
+        url = "https://dserver.bundestag.de/btd/20/031/2003101.pdf"
+        vote = {"id": "v1", "date": "2022-11-25", "title": "T", "document_numbers": ["20/3101"]}
+        # The vote's TOP prints the number without an address, as 20/71 does.
+        own = {**self._item(1, [vote]), "xml_drucksachen": [{"dokumentnummer": "20/3101"}]}
+        other = {"index": 2, "votes": [], "api": {"linked_drucksachen": [{"dokumentnummer": "20/3101", "url": url, "drucksachetyp": "Unterrichtung"}]}}
+        rows = _site_store_fixture.archive_rows([self._entry("2022-11-25", "20/71", [own, other])])
+        self.assertEqual([row["document_links"] for row in rows], [{"20/3101": (url, "bundestag-dip")}])
+
     # Value: protects=a vote without Drucksachen renders without a link list and with the dash type; fails_when=a vote with no vote_documents rows drops out of the archive or crashes the adapter; why_new=4 votes on the A3 store have none (outside voice O9); seam=none
     def test_a_vote_without_drucksachen_stays_in_the_archive(self) -> None:
         vote = {"id": "v1", "date": "2026-06-10", "title": "Ohne Drucksache"}
@@ -3858,6 +3868,18 @@ class VotesArchiveTests(unittest.TestCase):
             self.assertEqual(build_site.column_source("vote_proceedings", column), "derived", column)
         self.assertEqual(build_site.column_source("votes", "context_state"), "derived")
         self.assertEqual(build_site.column_source("proceedings", "abstract"), "dip")
+
+    # Value: protects=the link between a Tagesordnungspunkt and a DIP position or a vote is labelled as this project's assignment, which neither DIP nor bundestag.de states; fails_when=the columns fall to their table's tag, so datenstand.json names DIP as the source of an assignment the table's own description says DIP does not make; why_new=TODOS.md "Stable agenda ids", item 12; seam=none
+    def test_assigned_agenda_items_are_labelled_derived(self) -> None:
+        dictionary = json.loads((_support.SCRIPTS / "data_dictionary.json").read_text(encoding="utf-8"))["tables"]
+        for table, column, source in (
+            ("agenda_item_positions", "agenda_item_id", "derived"), ("agenda_item_positions", "rank", "derived"),
+            ("agenda_item_positions", "proceeding_position_id", "dip"),
+            ("agenda_item_votes", "agenda_item_id", "derived"), ("agenda_item_votes", "vote_id", "bundestag.de"),
+        ):
+            with self.subTest(table=table, column=column):
+                self.assertEqual(build_site.column_source(table, column), source)
+                self.assertIn(source, build_site.LICENSE_LAYER_SOURCES[dictionary[table]["columns"][column]["license"]])
 
     # Value: protects=the Daten dictionary labels C1's seat tables by origin: the Stammdaten fields as bundestag.de, the interval bounds cut by the rules and the counted seats as derived; fails_when=a seat table drops out of _TABLE_SOURCE_BUNDESTAG/_TABLE_SOURCE_DERIVED (falling back to dip) or valid_from/valid_until lose their override, so a cut stretch is captioned as copied source data; why_new=schema 9 adds them; seam=none
     def test_seat_count_columns_are_labelled_by_origin(self) -> None:
