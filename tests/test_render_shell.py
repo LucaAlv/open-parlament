@@ -46,13 +46,10 @@ class ShellTests(unittest.TestCase):
         self.assertEqual(first["href"], "#" + root.one("main")["id"])
 
     def test_nav_order_and_current_page(self) -> None:
-        for analysen, labels in (
-            (False, ["Aktuell", "Sitzungen", "Abstimmungen", "Gesetzesvorhaben", "Abgeordnete", "Daten"]),
-            (True, ["Aktuell", "Sitzungen", "Abstimmungen", "Gesetzesvorhaben", "Abgeordnete", "Analysen", "Daten"]),
-        ):
-            nav = parse(page(active="votes", analysen=analysen)).one("header").one("nav")
-            self.assertEqual([link.text() for link in nav.all("a")], labels)
-            self.assertEqual([link.text() for link in nav.all("a", aria_current="page")], ["Abstimmungen"])
+        nav = parse(page(active="votes")).one("header").one("nav")
+        self.assertEqual([link.text() for link in nav.all("a")],
+                         ["Aktuell", "Sitzungen", "Abstimmungen", "Gesetzesvorhaben", "Abgeordnete", "Analysen", "Daten"])
+        self.assertEqual([link.text() for link in nav.all("a", aria_current="page")], ["Abstimmungen"])
         self.assertEqual(parse(page()).all(aria_current="page"), [])
 
     def test_a_footer_page_is_marked_in_the_footer(self) -> None:
@@ -60,9 +57,8 @@ class ShellTests(unittest.TestCase):
         self.assertEqual([link.text() for link in root.all("a", aria_current="page")], ["Quellen und Methode"])
 
     def test_an_unknown_page_key_is_refused(self) -> None:
-        for active in ("abstimmungen", "analysen"):
-            with self.subTest(active), self.assertRaises(ValueError):
-                page(active=active)
+        with self.assertRaises(ValueError):
+            page(active="abstimmungen")
 
     def test_footer_carries_the_key_the_note_and_four_links(self) -> None:
         footer = parse(page(data_note="Quelle: DIP.")).one("footer")
@@ -120,7 +116,7 @@ class ShellTests(unittest.TestCase):
                 root = parse(page(depth=depth, back=("Start", "index.html")))
                 targets = [element.get("href") or element.get("src") for element in root.walk()]
                 targets = [target for target in targets if target and not target.startswith("#")]
-                self.assertEqual(len(targets), 14)
+                self.assertEqual(len(targets), 15)
                 for target in targets:
                     with self.subTest(depth=depth, target=target):
                         self.assertTrue((out / posixpath.normpath(posixpath.join(directory, target))).is_file())

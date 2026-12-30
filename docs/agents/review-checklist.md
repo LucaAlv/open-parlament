@@ -68,6 +68,5 @@ Run these before the PR opens whenever the diff can reach them:
 ## Settled, do not re-file
 
 - DIP plenarprotokoll API order is datum-desc (measured).
-- The D10 `protocol_acquisition` completeness gap is known and tracked as an open item (TODOS.md "Persist per-sitting acquisition state in the store"); it is not a new finding.
 - OUTPUT spellings that differ only in case share one writer lock on macOS: `person_registry.private_dir` names the lock directory from the spelling, and the case-insensitive file system resolves both spellings to one directory.
 - Pregate flags in this repo are mostly false positives: `key` identifiers, bare numbers, `u:p@` test URLs, and the gstack-redact phone rule on large numeric literals. Check the matched text before acting on one.

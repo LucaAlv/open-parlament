@@ -28,6 +28,7 @@ import validate_dip_protocol as dip
 from render.pages import abgeordnete
 from render.pages import dossier as dossier_page
 from render.pages import puls as puls_page
+from publication_state import Gap, GapReason
 
 NOTICE = ('Der gesamte und damit end­gültige Stenografische Bericht der 99. Sitzung wird am '
           '13. Oktober 2026 veröffentlicht.')
@@ -664,9 +665,8 @@ class CompletenessTests(unittest.TestCase):
     #   fails_when=the 31 weeks and 20 months of the plan stay complete; why_new=new rule; seam=facts
     def test_a_cut_sitting_is_incomplete_for_speeches_only(self):
         state = facts.completeness_from_reports([judged(protocol_cut=CUT)])["21/99"]
-        self.assertEqual((state["speeches"], state["reasons"]["speeches"]), (False, facts.CUT_PROTOCOL))
-        self.assertTrue(state["votes"])
-        self.assertTrue(state["times"])
+        self.assertEqual(state["speeches"], Gap(GapReason.CUT_PROTOCOL))
+        self.assertEqual((state["votes"], state["times"]), (None, None))
 
     # Value: protects=a cut sitting DIP has not indexed yet carries a reason of its own, so a re-fetch can read its
     #   Aktivitäten (which may show it whole, as 19/107); fails_when=it stays marked with an empty list for good;
@@ -675,14 +675,14 @@ class CompletenessTests(unittest.TestCase):
         report = judged(protocol_cut=CUT)
         report["api_records"]["aktivitaeten"] = []
         state = facts.completeness_from_reports([report])["21/99"]
-        self.assertEqual((state["speeches"], state["reasons"]["speeches"]), (False, facts.CUT_PROTOCOL_UNINDEXED))
+        self.assertEqual(state["speeches"], Gap(GapReason.CUT_PROTOCOL_UNINDEXED))
         del report["api_records"]
         state = facts.completeness_from_reports([report])["21/99"]
-        self.assertEqual(state["reasons"]["speeches"], facts.CUT_PROTOCOL_UNINDEXED)
+        self.assertEqual(state["speeches"], Gap(GapReason.CUT_PROTOCOL_UNINDEXED))
 
     def test_a_cut_outranks_withheld_reden(self):
         state = facts.completeness_from_reports([judged(protocol_cut=CUT, withheld_unit_count=2, withheld_rede_count=2)])["21/99"]
-        self.assertEqual(state["reasons"]["speeches"], facts.CUT_PROTOCOL)
+        self.assertEqual(state["speeches"], Gap(GapReason.CUT_PROTOCOL))
 
     # Value: protects=a report cached before the rule never reads as whole; fails_when=an old report with no
     #   protocol_cut key counts its week complete; why_new=new rule; seam=facts
@@ -690,23 +690,23 @@ class CompletenessTests(unittest.TestCase):
         report = judged()
         del report["validation_summary"]["protocol_cut"]
         state = facts.completeness_from_reports([report])["21/99"]
-        self.assertEqual((state["speeches"], state["reasons"]["speeches"]), (False, "no cut check (report predates it)"))
+        self.assertEqual(state["speeches"], Gap(GapReason.NO_CUT_CHECK))
 
     def test_a_whole_sitting_is_complete(self):
         state = facts.completeness_from_reports([judged()])["21/99"]
-        self.assertEqual((state["speeches"], state["votes"], state["times"]), (True, True, True))
+        self.assertEqual(state, {"speeches": None, "votes": None, "times": None})
 
     # Value: protects=basis times: a cut file still prints both times, and 18/23, which prints no end, is incomplete
     #   for laengste-sitzung whatever its Reden; fails_when=laengste-sitzung loses the cut weeks or keeps 18/23;
     #   why_new=D2; seam=facts
     def test_times_need_both_times_of_a_parsed_xml(self):
         no_end = facts.completeness_from_reports([judged("18/23", header={"sitzung_start": "09:00", "sitzung_end": ""})])
-        self.assertEqual((no_end["18/23"]["times"], no_end["18/23"]["reasons"]["times"]), (False, facts.NO_SITTING_TIMES))
-        self.assertTrue(no_end["18/23"]["speeches"])
+        self.assertEqual(no_end["18/23"]["times"], Gap(GapReason.NO_SITTING_TIMES))
+        self.assertIsNone(no_end["18/23"]["speeches"])
         unparsed = judged("18/24")
         del unparsed["validation_summary"]["xml_speech_count"]
         state = facts.completeness_from_reports([unparsed])["18/24"]
-        self.assertEqual((state["times"], state["reasons"]["times"]), (False, "XML not parsed"))
+        self.assertEqual(state["times"], Gap(GapReason.NOT_PARSED))
 
     # Value: protects=19 WP 19 heads print "13.00", "2.09" or "13.00 Uhr": both times are there, so the sitting
     #   counts for times and the SQL reads its length; fails_when=2019-W07 and 2019-W39 are withheld, or a longer
@@ -715,7 +715,7 @@ class CompletenessTests(unittest.TestCase):
         state = facts.completeness_from_reports([judged("19/124", header={"sitzung_start": "9.00", "sitzung_end": "2.09"}),
                                                  judged("19/117", header={"sitzung_start": "13.00 Uhr", "sitzung_end": "17:05"}),
                                                  judged("19/1", header={"sitzung_start": "ab:cd", "sitzung_end": "17:05"})])
-        self.assertEqual((state["19/124"]["times"], state["19/117"]["times"], state["19/1"]["times"]), (True, True, False))
+        self.assertEqual([state[number]["times"] is None for number in ("19/124", "19/117", "19/1")], [True, True, False])
         conn = sqlite3.connect(":memory:")
         conn.execute("CREATE TABLE protocols (id, document_number, date, pdf_url, xml_header_json, sitting_end_corrected)")
         for number, start, end in (("19/124", "9.00", "2.09"), ("19/117", "13.00 Uhr", "17:05"), ("19/1", "ab:cd", "17:05")):
@@ -730,17 +730,6 @@ class CompletenessTests(unittest.TestCase):
         self.assertEqual((metric["coverage"], metric["version"]), ("times", 2))
         facts.validate_registry(facts.ALL_REGISTRY)
 
-    # Value: protects=the note a withheld Fakt shows names the cut file, and the times domain has words;
-    #   fails_when=gap_note raises a KeyError on times or words a cut as "Reden nicht erfasst"; why_new=new reason; seam=facts
-    def test_the_gap_notes_name_the_cut_file_and_missing_times(self):
-        self.assertEqual(facts.gap_note([{"document_number": "21/99", "date": "2026-10-08", "reason": facts.CUT_PROTOCOL}],
-                                        "speeches"), "Sitzung 21/99: Protokolldatei abgebrochen")
-        self.assertEqual(facts.gap_note([{"document_number": "21/99", "date": "2026-10-08",
-                                          "reason": facts.CUT_PROTOCOL_UNINDEXED}], "speeches"),
-                         "Sitzung 21/99: Protokolldatei abgebrochen")
-        self.assertEqual(facts.gap_note([{"document_number": "18/23", "date": "2014-03-20",
-                                          "reason": facts.NO_SITTING_TIMES}], "times"),
-                         "Sitzung 18/23: Beginn oder Ende nicht im Protokoll")
 
 
 def end_entry(**overrides):
@@ -977,8 +966,8 @@ class BackfillTests(unittest.TestCase):
     #   as sittings a backfill would fix; why_new=step 5; seam=format_incomplete_report
     def test_the_run_names_the_cut_files_on_a_line_of_their_own(self):
         from test_backfill import catalog_protocol
-        gaps = {"21/99": {"date": "2026-10-08", "reasons": {"speeches": facts.CUT_PROTOCOL}},
-                "18/3": {"date": "2013-11-18", "reasons": {"speeches": facts.WITHHELD_REDEN}}}
+        gaps = {"21/99": {"date": "2026-10-08", "gaps": {"speeches": Gap(GapReason.CUT_PROTOCOL)}},
+                "18/3": {"date": "2013-11-18", "gaps": {"speeches": Gap(GapReason.WITHHELD_UNITS)}}}
         catalog = [catalog_protocol(n, f"pp-{n}", gap["date"]) for n, gap in gaps.items()]
         text = "\n".join(site.format_incomplete_report({"incomplete_periods": [], "sitting_gaps": gaps},
                                                        output_dir=Path("site"), catalog_protocols=catalog,
@@ -1089,6 +1078,16 @@ class GateTests(unittest.TestCase):
         result = gate.cut_protocol_check(output, database)
         self.assertEqual((result["problems"], result["sittings"], result["rede"], result["zu_protokoll"], result["marked"]),
                          ([], 1, 1, 1, ["20/999"]))
+
+    # Value: protects=the gate reads a cached XML as the parser does, so a notice the file divides at a soft hyphen is
+    #   one for both; fails_when=check 8 reads the raw text and says the marked sitting prints no notice;
+    #   why_new=TODOS "Lost spaces in WP 20 and 21" named the call as pinned by no test; seam=gate
+    def test_a_notice_divided_at_a_soft_hyphen_is_read(self):
+        xml = cut_fixture_xml()
+        self.assertEqual(xml.count("veröffentlicht"), 1)
+        output, database = self.output(xml.replace("veröffentlicht", "veröffent\u00ad licht"), self.gate_report(CUT))
+        result = gate.cut_protocol_check(output, database)
+        self.assertEqual((result["problems"], result["marked"]), ([], ["20/999"]))
 
     # Value: protects=check 8 judges every marked sitting, not only those whose report it happens to read, and a run
     #   that reads no report fails instead of passing with nothing checked; fails_when=a marked sitting without its

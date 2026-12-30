@@ -113,6 +113,7 @@ import build_revision  # noqa: E402  diff-guard-ok: scripts/ is put on sys.path 
 from dip_cache import PERSON_FILENAME  # noqa: E402
 import persist_store  # noqa: E402
 import protocol_cut  # noqa: E402
+import protocol_text  # noqa: E402
 import reviewed_end_times  # noqa: E402
 import reviewed_units  # noqa: E402
 import reviewed_vote_links  # noqa: E402
@@ -343,6 +344,10 @@ def store_counts(database_path: Path) -> dict[str, Any]:
         # What the DIP lists on disk fill (persist_store.fill_missing_metadata).
         counts["documents_without_type"] = conn.execute("SELECT COUNT(*) FROM documents WHERE document_type IS NULL").fetchone()[0]
         counts["proceedings_without_type"] = conn.execute("SELECT COUNT(*) FROM proceedings WHERE proceeding_type IS NULL").fetchone()[0]
+        # Vorgänge DIP was never asked about (schema 23); None in a store from before them.
+        has_state = "status_as_of" in {row[1] for row in conn.execute("PRAGMA table_info(proceedings)")}
+        counts["proceedings_without_state"] = (conn.execute("SELECT COUNT(*) FROM proceedings WHERE status_as_of IS NULL").fetchone()[0]
+                                               if has_state else None)
         counts["persons"] = conn.execute("SELECT COUNT(DISTINCT person_id) FROM person_records").fetchone()[0]
         # Schema 10 stores a total the source did not give as NULL, not 0.
         counts["votes_without_total"] = conn.execute(
@@ -660,7 +665,7 @@ def cut_protocol_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
             continue
         try:
             text = xml_path.read_text(encoding="utf-8")
-            root = ET.fromstring(text)
+            root = protocol_text.read_protocol(text)
         except (OSError, UnicodeDecodeError, ET.ParseError) as exc:
             # ET.ParseError is a SyntaxError, no ValueError. The replay refuses such
             # a file first (build_site.reparse_cached_xml).

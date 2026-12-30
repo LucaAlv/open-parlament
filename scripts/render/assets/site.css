@@ -557,6 +557,7 @@ main > section > .origin + .fold, main > section > .note + .fold { margin-top: v
    part of a domain, an address or an abbreviation such as DSGVO. */
 .lead { max-width: var(--measure); }
 .lead + .contents { margin-top: var(--s4); }
+.lead + .prose { margin-top: var(--s3); }
 .contents a { display: inline-flex; align-items: center; min-height: var(--target); }
 .text > .prose { margin-top: var(--s3); hyphens: manual; }
 .text > h2 { break-after: avoid; break-inside: avoid; }
@@ -590,6 +591,54 @@ main > section > .origin + .fold, main > section > .note + .fold { margin-top: v
 .tablewrap { overflow-x: auto; }
 .tablewrap .data { width: max-content; min-width: 100%; }
 .tablewrap .official { width: min(44ch, 70vw); }
+
+/* Charts: one panel per Fraktion or topic on a shared axis, drawn as SVG
+   (render/components/charts.py). Marks take the panel's --c. */
+.panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s6) var(--s5); }
+@media (max-width: 1000px) { .panels { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .panels { grid-template-columns: minmax(0, 1fr); } }
+.panel { break-inside: avoid; }
+.panel figcaption { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--s1) var(--s3); min-height: var(--target); }
+.panel h3 { overflow-wrap: anywhere; }
+.panel h3 > a { display: flex; align-items: center; min-height: var(--target); }
+.panel-latest { font: var(--t-note); letter-spacing: var(--ls-note); white-space: nowrap; }
+.panel-latest b { margin-right: var(--s1); font: var(--t-figure); letter-spacing: var(--ls-figure); }
+.panel-beside { display: block; text-align: right; }
+.plot { position: relative; touch-action: pan-y; }
+.plot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.plot text { font: var(--t-figure-small); letter-spacing: var(--ls-figure-small); fill: var(--ink-2); }
+.plot .step { text-anchor: end; }
+.plot .grid, .plot .part, .ghost { stroke: var(--ghost); stroke-width: 1; }
+.ghost { stroke-linecap: round; }
+.plot .part { stroke: var(--edge); }
+.plot .line { stroke: var(--c); stroke-width: 2; stroke-linecap: round; }
+.plot .line.thin { stroke-dasharray: 3 5; }
+.mark { --m: var(--c, var(--ink)); }
+.mark.full { fill: var(--m); }
+.mark.thin { fill: var(--surface, var(--ground)); stroke: var(--m); stroke-width: 2; }
+.mark.short { stroke: var(--m); stroke-width: 2; }
+/* The value under the pointer, in every panel at once. */
+.cross { position: absolute; top: 0; bottom: 14%; width: 1px; background: var(--ink); pointer-events: none; }
+.tip { position: absolute; top: 0; padding: 0 var(--s2); border: 1px solid var(--edge); border-radius: var(--r-control); background: var(--ground); font: var(--t-note); letter-spacing: var(--ls-note); width: max-content; max-width: 100%; pointer-events: none; }
+.chart-key { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s5); font: var(--t-note); letter-spacing: var(--ls-note); }
+.chart-key + .panels { margin-top: var(--s3); }
+.chart-key li { display: flex; align-items: center; gap: var(--s2); }
+.key-mark { flex: none; --c: var(--ink); }
+.key-mark .ghost { stroke: var(--edge); }
+.period-head { display: grid; justify-items: end; }
+.period-head .key-mark { width: 20px; height: 10px; }
+.period-wp { font-weight: 400; }
+/* The scroll container is the star's containing block, so the star moves and is clipped with its figure. */
+.tablewrap { position: relative; }
+.few { position: absolute; }
+/* Inline, so the target is 44px high and the row is not. */
+#werte .data tbody th > a { padding-block: 12px; }
+.topic-links a { display: inline-flex; align-items: center; min-height: var(--target); }
+.entry { padding-block: var(--s4) var(--s5); border-top: 1px solid var(--hair); }
+main > * + .entry { margin-top: var(--s5); }
+.entry > * + * { margin-top: var(--s2); max-width: var(--measure); }
+.entry h2 a { display: inline-flex; align-items: center; min-height: var(--target); }
+@media (forced-colors: active) { .panel, .key-mark { --c: CanvasText; --ghost: GrayText; --edge: GrayText; --ground: Canvas; } }
 
 /* Controls */
 .ctl {

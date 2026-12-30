@@ -182,7 +182,7 @@ def check_sitting(xml_text: str, entries: list[dict[str, str]] | None = None) ->
     """All pick sets for one sitting: {pick set: {"withheld": n, "problems": [...]}}.
     ``entries``: the reviewed entries both parses apply; by default every entry
     ``scripts/reviewed_units.json`` holds for the sitting, as the build reads it."""
-    root = dip.ET.fromstring(xml_text)
+    root = dip.protocol_text.read_protocol(xml_text)
     sitting = f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}"
     names = reviewed_units.for_sitting(sitting) if entries is None else entries
     base = dip.parse_protocol_xml(xml_text, reviewed=list(names))
@@ -360,7 +360,7 @@ def check_erase_picks(xml_text: str, sitting: str, names: list[dict[str, str]], 
                       chosen: dict[int | None, str]) -> dict[str, Any]:
     """Erase ``chosen`` in one parse; on a refusal, re-run each pick alone so a
     named refusal is listed and the other TOPs are still checked."""
-    root = dip.ET.fromstring(xml_text)
+    root = dip.protocol_text.read_protocol(xml_text)
     # An erase entry stands in for the withhold entry of its unit, whose readings it carries.
     replaced = {entry["rede_id"]: entry for entry in names
                 if entry["kind"] == reviewed_units.WITHHOLD and entry["rede_id"] in chosen.values()}
@@ -387,7 +387,7 @@ def check_erase_picks(xml_text: str, sitting: str, names: list[dict[str, str]], 
 
 def check_sitting_erase(xml_text: str, entries: list[dict[str, str]] | None = None) -> dict[str, Any]:
     """The three erase pick sets for one sitting: {pick set: {"erased": n, "problems": [...], "refusals": [...]}}."""
-    root = dip.ET.fromstring(xml_text)
+    root = dip.protocol_text.read_protocol(xml_text)
     sitting = f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}"
     names = reviewed_units.for_sitting(sitting) if entries is None else entries
     base = dip.parse_protocol_xml(xml_text, reviewed=list(names))

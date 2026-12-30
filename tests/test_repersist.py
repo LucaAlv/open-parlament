@@ -1049,6 +1049,18 @@ class RepersistTests(unittest.TestCase):
         self.assertIn("not_fetched", err)  # no cache in this fixture: every tag is a cache miss, and the build says so
         self.assertIn("Fix: run an online update.", err)
 
+    # Value: protects=an --offline --repersist build fills the type of a Drucksache only the XML names from the lists staged in data/dip-bulk; fails_when=repersist_cached_reports drops dip_bulk_dir, which means "no fill asked for", so nothing warns; why_new=every test of the fill called the rebuild itself; seam=main to SQL
+    def test_an_offline_repersist_fills_drucksachen_from_the_staged_lists(self) -> None:
+        path = self.output_dir / "data" / "plenarprotokoll-20-999.json"
+        report = json.loads(path.read_text(encoding="utf-8"))
+        report["agenda_items"][0]["xml_drucksachen"] = [{"dokumentnummer": "20/7", "url": None}]
+        path.write_text(json.dumps(report), encoding="utf-8")
+        _support.stage_drucksache(self.output_dir, "20/7", "Antrag")
+        code, err = self.run_main("--repersist")
+        self.assertEqual(code, 0, err)
+        with contextlib.closing(sqlite3.connect(self.database)) as conn:
+            self.assertEqual(conn.execute("SELECT document_type FROM documents WHERE document_number = '20/7'").fetchall(), [("Antrag",)])
+
     # Value: protects=an --offline --repersist build runs the C1 seat cross-check on the store it
     #   just rebuilt and writes its report into the private directory; fails_when=main stops calling
     #   log_seat_crosscheck, or calls it before the rebuild, so the report describes the old store;
@@ -1413,7 +1425,7 @@ class RepersistTests(unittest.TestCase):
         self.assertTrue(rebuilt.replaced)
         conn = sqlite3.connect(self.database)
         try:
-            self.assertEqual(conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 22)
+            self.assertEqual(conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 25)
             self.assertGreater(conn.execute("SELECT COUNT(*) FROM vote_fractions").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM vote_fractions WHERE rank < 1").fetchone()[0], 0)
         finally:

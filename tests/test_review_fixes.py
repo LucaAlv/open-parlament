@@ -24,6 +24,8 @@ import facts
 import validate_dip_protocol as dip
 from test_facts import StoreCase, week_specs
 from test_vote_acquisition import list_page, paged, report_with, votes_facts
+import protocol_cut
+from publication_state import AcquisitionState, Gap, GapReason
 
 STAMP = "2026-09-01T10:00:00Z"
 
@@ -53,7 +55,7 @@ class ScanEndEvidenceTests(unittest.TestCase):
         fresh["validation_summary"] = {"roll_call_scan_end": "not_scanned"}  # this build did not scan
         self.annotate(fresh, existing, scan_pages=0)
         self.assertEqual(fresh["validation_summary"]["roll_call_scan_end"], "date_passed")
-        self.assertTrue(facts.completeness_from_reports([fresh])["21/90"]["votes"])
+        self.assertIsNone(facts.completeness_from_reports([fresh])["21/90"]["votes"])
 
     def test_a_no_scan_rebuild_does_not_unhold_a_sitting_with_unmatched_votes(self) -> None:
         prior = votes_facts("complete", records=1, acquired_at=STAMP, attempted_at=STAMP)
@@ -63,7 +65,7 @@ class ScanEndEvidenceTests(unittest.TestCase):
         fresh["validation_summary"] = {"roll_call_scan_end": "not_scanned", "unmatched_roll_call_vote_count": 0}
         self.annotate(fresh, existing, scan_pages=0)
         self.assertEqual(fresh["validation_summary"]["unmatched_roll_call_vote_count"], 2)
-        self.assertFalse(facts.completeness_from_reports([fresh])["21/90"]["votes"])
+        self.assertIsNotNone(facts.completeness_from_reports([fresh])["21/90"]["votes"])
 
     def test_a_blank_first_page_is_not_a_verified_empty_list(self) -> None:
         for html in ("", "   ", "<html><body>Wartungsarbeiten</body></html>"):
@@ -78,8 +80,7 @@ class ScanEndEvidenceTests(unittest.TestCase):
         fresh["validation_summary"] = {"roll_call_scan_end": "not_scanned"}
         self.annotate(fresh, existing, scan_pages=0)
         state = facts.completeness_from_reports([fresh])["21/90"]
-        self.assertFalse(state["votes"])
-        self.assertEqual(state["reasons"]["votes"], "no scan-end evidence (report predates it)")
+        self.assertEqual(state["votes"], Gap(GapReason.NO_SCAN_END, AcquisitionState.COMPLETE))
 
 
 
@@ -90,7 +91,7 @@ class DateCorrectionBeforeTheJudgedRangeStillCountsTests(StoreCase):
         moved = {**first, "date": "2024-06-03"}  # long before the store's earliest sitting
         listed = [moved] + seeded["catalog_sittings"][1:]
         gaps = facts.sitting_gaps(facts.load_protocols(self.conn), seeded["completeness"], _facts_fixture.catalog_for(listed))
-        self.assertEqual(gaps[first["document_number"]]["reasons"], {"dossier": "date_changed"})
+        self.assertEqual(gaps[first["document_number"]]["gaps"], {"dossier": Gap(GapReason.DATE_CHANGED)})
 
 
 class OutageCooldownTests(unittest.TestCase):
@@ -105,24 +106,24 @@ class OutageCooldownTests(unittest.TestCase):
 
 
 class BudgetStuckSittingsAreNotRedownloadedTests(unittest.TestCase):
-    GAP = {"reasons": {"votes": "votes partial (scan_budget_exhausted after 30 pages)"}}
+    GAP = {"gaps": {"votes": Gap(GapReason.SCAN_BUDGET_EXHAUSTED, AcquisitionState.PARTIAL, scan_pages=30)}}
 
     def test_a_scan_that_used_its_pages_is_structural_until_the_budget_grows(self) -> None:
         self.assertTrue(build._structural_gap(self.GAP, 30))
         self.assertTrue(build._structural_gap(self.GAP, 20))
         self.assertFalse(build._structural_gap(self.GAP, 60))
         self.assertFalse(build._structural_gap(self.GAP, None))
-        self.assertFalse(build._structural_gap({"reasons": {"votes": "votes partial (scan_budget_exhausted)"}}, 30))
+        self.assertFalse(build._structural_gap({"gaps": {"votes": Gap(GapReason.SCAN_BUDGET_EXHAUSTED, AcquisitionState.PARTIAL)}}, 30))
 
     def test_completeness_names_the_budget_that_was_not_enough(self) -> None:
         report = report_with(1, votes_facts("partial", records=1, reasons=("scan_budget_exhausted",), acquired_at=STAMP, attempted_at=STAMP))
-        report["validation_summary"] = {"xml_speech_count": 3, "withheld_unit_count": 0, "withheld_rede_count": 0, "protocol_cut": None, "cut_rule_version": facts.protocol_cut.CUT_RULE_VERSION, "roll_call_scan_pages": 30}  # pregate-literal: CUT_RULE_VERSION=3 the 3 is a speech count; the version comes from the constant
+        report["validation_summary"] = {"xml_speech_count": 3, "withheld_unit_count": 0, "withheld_rede_count": 0, "protocol_cut": None, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "roll_call_scan_pages": 30}  # pregate-literal: CUT_RULE_VERSION=3 the 3 is a speech count; the version comes from the constant
         state = facts.completeness_from_reports([report])["21/90"]
-        self.assertEqual(state["reasons"]["votes"], "votes partial (scan_budget_exhausted after 30 pages)")
+        self.assertEqual(state["votes"].text, "partial (scan_budget_exhausted after 30 pages)")
 
     def test_the_printed_fix_raises_the_budget_and_counts_what_it_would_reach(self) -> None:
         report = {
-            "sitting_gaps": {"21/1": {"date": "2026-06-11", "reasons": {"votes": "votes partial (scan_budget_exhausted after 30 pages)"}}},
+            "sitting_gaps": {"21/1": {"date": "2026-06-11", "gaps": {"votes": Gap(GapReason.SCAN_BUDGET_EXHAUSTED, AcquisitionState.PARTIAL, scan_pages=30)}}},
             "incomplete_periods": [],
         }
         catalog = [{"id": "pp-1", "dokumentnummer": "21/1", "datum": "2026-06-11", "fundstelle": {"xml_url": "https://example.test/1.xml"}}]
@@ -133,7 +134,7 @@ class BudgetStuckSittingsAreNotRedownloadedTests(unittest.TestCase):
 
     def test_backfill_at_the_same_budget_leaves_it_alone_and_a_larger_one_takes_it(self) -> None:
         stuck = report_with(1, votes_facts("partial", records=1, reasons=("scan_budget_exhausted",), acquired_at=STAMP, attempted_at=STAMP))
-        stuck["validation_summary"] = {"xml_speech_count": 3, "withheld_unit_count": 0, "withheld_rede_count": 0, "protocol_cut": None, "cut_rule_version": facts.protocol_cut.CUT_RULE_VERSION, "roll_call_scan_pages": 30, "roll_call_scan_end": "budget_exhausted"}  # pregate-literal: CUT_RULE_VERSION=3 the 3 is a speech count; the version comes from the constant
+        stuck["validation_summary"] = {"xml_speech_count": 3, "withheld_unit_count": 0, "withheld_rede_count": 0, "protocol_cut": None, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "roll_call_scan_pages": 30, "roll_call_scan_end": "budget_exhausted"}  # pregate-literal: CUT_RULE_VERSION=3 the 3 is a speech count; the version comes from the constant
         stuck["protocol"] = {"dokumentnummer": "21/1", "datum": "2026-06-11"}
         catalog = [{"id": "pp-1", "dokumentnummer": "21/1", "datum": "2026-06-11", "fundstelle": {"xml_url": "https://example.test/1.xml"}}]
         same = build.incomplete_sitting_protocols([{"report": stuck}], catalog, scan_pages=30)
@@ -183,12 +184,12 @@ class StaleListIsNotAVerifiedZeroVoteSittingTests(unittest.TestCase):
 
 class NonConvergingGapsAreKnownTests(unittest.TestCase):
     def test_a_budget_gap_is_not_structural_when_votes_are_off(self) -> None:
-        gap = {"reasons": {"votes": "votes partial (scan_budget_exhausted after 30 pages)"}}
+        gap = {"gaps": {"votes": Gap(GapReason.SCAN_BUDGET_EXHAUSTED, AcquisitionState.PARTIAL, scan_pages=30)}}
         self.assertFalse(build._structural_gap(gap, 0))
         # So it is a vote-only gap, and the votes-off hint applies.
         catalog = [{"id": "pp-1", "dokumentnummer": "21/1", "datum": "2026-06-11", "fundstelle": {"xml_url": "https://example.test/1.xml"}}]
         stuck = report_with(1, votes_facts("partial", records=1, reasons=("scan_budget_exhausted",), acquired_at=STAMP, attempted_at=STAMP))
-        stuck["validation_summary"] = {"xml_speech_count": 3, "withheld_unit_count": 0, "withheld_rede_count": 0, "protocol_cut": None, "cut_rule_version": facts.protocol_cut.CUT_RULE_VERSION, "roll_call_scan_pages": 30, "roll_call_scan_end": "budget_exhausted"}  # pregate-literal: CUT_RULE_VERSION=3 the 3 is a speech count; the version comes from the constant
+        stuck["validation_summary"] = {"xml_speech_count": 3, "withheld_unit_count": 0, "withheld_rede_count": 0, "protocol_cut": None, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "roll_call_scan_pages": 30, "roll_call_scan_end": "budget_exhausted"}  # pregate-literal: CUT_RULE_VERSION=3 the 3 is a speech count; the version comes from the constant
         stuck["protocol"] = {"dokumentnummer": "21/1", "datum": "2026-06-11"}
         _acq, _wait, vote_only, structural, _withheld = build.incomplete_sitting_protocols([{"report": stuck}], catalog, votes=False, scan_pages=0)
         self.assertEqual(([p["dokumentnummer"] for p in vote_only], structural), (["21/1"], []))
@@ -197,20 +198,15 @@ class NonConvergingGapsAreKnownTests(unittest.TestCase):
         import datetime as _dt
 
         today = dip.datetime.now(dip.timezone.utc).date()
-        recent = {"date": (today - _dt.timedelta(days=3)).isoformat(), "reasons": {"votes": "votes partial (source_stale)"}}
-        old = {"date": (today - _dt.timedelta(days=30)).isoformat(), "reasons": {"votes": "votes partial (source_stale)"}}
+        recent = {"date": (today - _dt.timedelta(days=3)).isoformat(), "gaps": {"votes": Gap(GapReason.SOURCE_STALE, AcquisitionState.PARTIAL)}}
+        old = {"date": (today - _dt.timedelta(days=30)).isoformat(), "gaps": {"votes": Gap(GapReason.SOURCE_STALE, AcquisitionState.PARTIAL)}}
         self.assertTrue(build._structural_gap(recent, 30))
         self.assertFalse(build._structural_gap(old, 30))  # now a rescan can settle it
 
 
 
 
-class CombinedReasonsAreParsedNotMatchedAsTextTests(unittest.TestCase):
-    def test_a_budget_reason_combined_with_unmatched_is_structural_at_any_budget(self) -> None:
-        gap = {"reasons": {"votes": "votes partial (scan_budget_exhausted after 30 pages, unmatched_candidate)"}}
-        self.assertTrue(build._structural_gap(gap, 30))
-        self.assertTrue(build._structural_gap(gap, 90))
-
+class ScanBudgetSurvivesANoScanRebuildTests(unittest.TestCase):
     def test_the_scan_budget_travels_through_a_no_scan_rebuild(self) -> None:
         prior = votes_facts("partial", records=1, reasons=("scan_budget_exhausted",), acquired_at=STAMP, attempted_at=STAMP)
         existing = report_with(1, prior)
@@ -270,7 +266,7 @@ class ScanResultStandsAsItIsTests(unittest.TestCase):
         fresh["protocol"] = {"dokumentnummer": "21/90"}
         # Neither vote shares a number or a title with the TOP: both are sitting votes.
         self.assertEqual([v["id"] for v in fresh["sitting_votes"]], ["1", "2"])
-        self.assertTrue(facts.completeness_from_reports([fresh])["21/90"]["votes"])
+        self.assertIsNone(facts.completeness_from_reports([fresh])["21/90"]["votes"])
 
     def test_the_cached_dossier_survives_a_skipped_refresh_through_the_merge(self) -> None:
         cached = {"report": {"protocol": {"id": "pp-1", "dokumentnummer": "21/1", "datum": "2026-06-11"}}, "slug": "21-1"}
@@ -363,19 +359,13 @@ class OutageFlagOnlyForTransientFailuresTests(unittest.TestCase):
 
 
 class BackfillLeavesStructuralUnmatchedSittingsAloneTests(unittest.TestCase):
-    def test_a_budget_exhausted_sitting_that_also_has_unmatched_votes_is_structural(self) -> None:
-        # A wider scan settles the budget part, but the unmatched part survives it.
-        gap = {"reasons": {"votes": "votes partial (scan_budget_exhausted, unmatched_candidate)"}}
-        self.assertTrue(build._structural_gap(gap))
-        self.assertTrue(build._structural_gap({"reasons": {"votes": "votes partial (unmatched_candidate)"}}))
-
     def test_a_sitting_held_back_only_by_unmatched_votes_is_not_reacquired(self) -> None:
         stuck = report_with(1, votes_facts("partial", records=1, reasons=("unmatched_candidate",), acquired_at=STAMP, attempted_at=STAMP))
-        stuck["validation_summary"] = {"xml_speech_count": 3, "withheld_unit_count": 0, "withheld_rede_count": 0, "protocol_cut": None, "cut_rule_version": facts.protocol_cut.CUT_RULE_VERSION, "roll_call_scan_end": "date_passed"}  # pregate-literal: CUT_RULE_VERSION=3 the 3 is a speech count; the version comes from the constant
+        stuck["validation_summary"] = {"xml_speech_count": 3, "withheld_unit_count": 0, "withheld_rede_count": 0, "protocol_cut": None, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "roll_call_scan_end": "date_passed"}  # pregate-literal: CUT_RULE_VERSION=3 the 3 is a speech count; the version comes from the constant
         stuck["protocol"] = {"dokumentnummer": "21/1", "datum": "2026-06-11"}
         legacy = report_with(1, None)
         legacy["protocol"] = {"dokumentnummer": "21/2", "datum": "2026-06-12"}
-        legacy["validation_summary"] = {"xml_speech_count": 3, "withheld_unit_count": 0, "withheld_rede_count": 0, "protocol_cut": None, "cut_rule_version": facts.protocol_cut.CUT_RULE_VERSION}  # pregate-literal: CUT_RULE_VERSION=3 the 3 is a speech count; the version comes from the constant
+        legacy["validation_summary"] = {"xml_speech_count": 3, "withheld_unit_count": 0, "withheld_rede_count": 0, "protocol_cut": None, "cut_rule_version": protocol_cut.CUT_RULE_VERSION}  # pregate-literal: CUT_RULE_VERSION=3 the 3 is a speech count; the version comes from the constant
         catalog = [
             {"id": "pp-2", "dokumentnummer": "21/2", "datum": "2026-06-12", "fundstelle": {"xml_url": "https://example.test/2.xml"}},
             {"id": "pp-1", "dokumentnummer": "21/1", "datum": "2026-06-11", "fundstelle": {"xml_url": "https://example.test/1.xml"}},
@@ -387,8 +377,8 @@ class BackfillLeavesStructuralUnmatchedSittingsAloneTests(unittest.TestCase):
         self.assertEqual([p["dokumentnummer"] for p in structural], ["21/1"])
         report = {
             "sitting_gaps": {
-                "21/1": {"date": "2026-06-11", "reasons": {"votes": "votes partial (unmatched_candidate)"}},
-                "21/2": {"date": "2026-06-12", "reasons": {"votes": "no vote acquisition metadata (report predates it)"}},
+                "21/1": {"date": "2026-06-11", "gaps": {"votes": Gap(GapReason.VOTES_WITHOUT_ITEM, AcquisitionState.PARTIAL)}},
+                "21/2": {"date": "2026-06-12", "gaps": {"votes": Gap(GapReason.NOT_RECORDED)}},
             },
             "incomplete_periods": [],
         }
@@ -399,7 +389,7 @@ class BackfillLeavesStructuralUnmatchedSittingsAloneTests(unittest.TestCase):
 
     def test_a_gap_without_an_xml_url_is_not_counted_as_acquirable(self) -> None:
         report = {
-            "sitting_gaps": {"21/1": {"date": "2026-06-11", "reasons": {"dossier": "date_changed"}}},
+            "sitting_gaps": {"21/1": {"date": "2026-06-11", "gaps": {"dossier": Gap(GapReason.DATE_CHANGED)}}},
             "incomplete_periods": [],
         }
         catalog = [{"id": "pp-1", "dokumentnummer": "21/1", "datum": "2026-06-11"}]
@@ -410,13 +400,12 @@ class BackfillLeavesStructuralUnmatchedSittingsAloneTests(unittest.TestCase):
 class UnmatchedVotesHoldACachedReportBackTests(unittest.TestCase):
     def test_a_report_stamped_complete_that_records_unmatched_votes_is_not_complete(self) -> None:
         report = report_with(1, votes_facts("complete", records=1, acquired_at=STAMP, attempted_at=STAMP))
-        report["validation_summary"] = {"xml_speech_count": 3, "withheld_unit_count": 0, "withheld_rede_count": 0, "protocol_cut": None, "cut_rule_version": facts.protocol_cut.CUT_RULE_VERSION, "roll_call_scan_end": "date_passed",  # pregate-literal: CUT_RULE_VERSION=3 the 3 is a speech count; the version comes from the constant
+        report["validation_summary"] = {"xml_speech_count": 3, "withheld_unit_count": 0, "withheld_rede_count": 0, "protocol_cut": None, "cut_rule_version": protocol_cut.CUT_RULE_VERSION, "roll_call_scan_end": "date_passed",  # pregate-literal: CUT_RULE_VERSION=3 the 3 is a speech count; the version comes from the constant
                                         "unmatched_roll_call_vote_count": 2}
         state = facts.completeness_from_reports([report])["21/90"]
-        self.assertFalse(state["votes"])
-        self.assertEqual(state["reasons"]["votes"], "roll-call votes matched no TOP")
+        self.assertEqual(state["votes"], Gap(GapReason.VOTES_WITHOUT_ITEM, AcquisitionState.COMPLETE))
         report["validation_summary"]["unmatched_roll_call_vote_count"] = 0
-        self.assertTrue(facts.completeness_from_reports([report])["21/90"]["votes"])
+        self.assertIsNone(facts.completeness_from_reports([report])["21/90"]["votes"])
 
 
 class RollCallPageCacheTests(unittest.TestCase):
@@ -505,7 +494,7 @@ class PeriodBoundaryTests(StoreCase):
         self.assertEqual(weekly[0]["complete"], 0)
         gaps = facts.sitting_gaps(facts.load_protocols(self.conn), seeded["completeness"],
                                   _facts_fixture.catalog_for(seeded["catalog_sittings"] + [earlier]))
-        self.assertEqual(gaps["21/50"]["reasons"], {"dossier": "not_persisted"})
+        self.assertEqual(gaps["21/50"]["gaps"], {"dossier": Gap(GapReason.NOT_PERSISTED)})
 
     def test_a_sitting_dated_differently_by_dip_holds_both_periods_back(self) -> None:
         seeded = self.seed(week_specs(6))
@@ -520,13 +509,10 @@ class PeriodBoundaryTests(StoreCase):
         self.assertEqual(by_key[facts.week_label(old_week)]["complete"], 0)
         self.assertEqual(by_key[facts.week_label(new_week)]["complete"], 0)
         gaps = facts.sitting_gaps(facts.load_protocols(self.conn), seeded["completeness"], catalog)
-        self.assertEqual(gaps[moved["document_number"]]["reasons"], {"dossier": "date_changed"})
+        self.assertEqual(gaps[moved["document_number"]]["gaps"], {"dossier": Gap(GapReason.DATE_CHANGED)})
         weeks, _months = facts.build_periods(facts.load_protocols(self.conn), catalog)
-        note = facts.gap_note(
-            facts.period_gaps({w.period_key: w for w in weeks}[facts.week_label(old_week)], seeded["completeness"], "votes"),
-            "votes",
-        )
-        self.assertIn("Datum laut DIP geändert", note)
+        held = facts.period_gaps({w.period_key: w for w in weeks}[facts.week_label(old_week)], seeded["completeness"], "votes")
+        self.assertEqual([gap["gaps"] for gap in held], [{"dossier": Gap(GapReason.DATE_CHANGED)}])
 
     def test_the_facts_engine_uses_the_build_date_not_the_wall_clock(self) -> None:
         args = SimpleNamespace(vote_scan_pages=30, data_base_url=None, data_manifest=None,
@@ -557,9 +543,9 @@ class CliGuardTests(unittest.TestCase):
 
     def test_the_printed_fix_quotes_an_output_directory_with_spaces(self) -> None:
         report = {
-            "sitting_gaps": {"21/1": {"date": "2026-07-01", "reasons": {"dossier": "not_persisted"}}},
+            "sitting_gaps": {"21/1": {"date": "2026-07-01", "gaps": {"dossier": Gap(GapReason.NOT_PERSISTED)}}},
             "incomplete_periods": [{"period_kind": "week", "period_key": "2026-W27",
-                                    "sittings": [{"document_number": "21/1", "date": "2026-07-01", "reasons": {"dossier": "not_persisted"}}]}],
+                                    "sittings": [{"document_number": "21/1", "date": "2026-07-01", "gaps": {"dossier": Gap(GapReason.NOT_PERSISTED)}}]}],
         }
         text = "\n".join(build.format_incomplete_report(
             report, output_dir=Path("my site/out"), catalog_protocols=[], vote_scan_pages=30))
@@ -567,9 +553,9 @@ class CliGuardTests(unittest.TestCase):
 
     def test_the_printed_report_names_a_sitting_dip_dates_differently(self) -> None:
         report = {
-            "sitting_gaps": {"21/4": {"date": "2026-07-01", "reasons": {"dossier": "date_changed"}}},
+            "sitting_gaps": {"21/4": {"date": "2026-07-01", "gaps": {"dossier": Gap(GapReason.DATE_CHANGED)}}},
             "incomplete_periods": [{"period_kind": "week", "period_key": "2026-W27",
-                                    "sittings": [{"document_number": "21/4", "date": "2026-07-01", "reasons": {"dossier": "date_changed"}}]}],
+                                    "sittings": [{"document_number": "21/4", "date": "2026-07-01", "gaps": {"dossier": Gap(GapReason.DATE_CHANGED)}}]}],
         }
         text = "\n".join(build.format_incomplete_report(
             report, output_dir=Path("out"), catalog_protocols=[], vote_scan_pages=30))

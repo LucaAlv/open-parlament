@@ -6,6 +6,9 @@ __pycache__/
 .env.local
 .context/
 
+# Where the release recipe of docs/release-policy.md puts data-<version>/ (over a gigabyte; GitHub Releases carry it)
+/release/
+
 # macOS
 .DS_Store
 features.local.json

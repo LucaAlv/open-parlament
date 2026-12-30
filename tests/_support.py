@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -48,6 +49,15 @@ def shipped_reviewed_units():
         reviewed_units.use(DEMO_ENTRIES)
 
 
+def stage_drucksache(output_dir: Path, number: str, typ: str) -> None:
+    """Stage one DIP list in ``data/dip-bulk`` that names this Drucksache and its type."""
+    folder = output_dir / "data" / "dip-bulk" / f"wp{number.partition('/')[0]}"
+    folder.mkdir(parents=True, exist_ok=True)
+    position = {"id": number, "datum": "2024-05-02", "compact": {
+        "dokumentnummer": number, "herausgeber": "BT", "drucksachetyp": typ, "datum": "2024-05-02", "titel": "Antrag A"}}
+    (folder / "drucksachen-2024-05-01_open.json").write_text(json.dumps({"positions": [position]}), encoding="utf-8")
+
+
 def stamp_reviewed(report: dict) -> dict:
     """Give a hand-built report the reviewed digest a parse under the active list
     would record for its sitting, the vote-link inputs version, the heading paragraphs version and the cut rule
@@ -63,6 +73,7 @@ def stamp_reviewed(report: dict) -> dict:
     summary = report.setdefault("validation_summary", {})
     summary.setdefault("vote_inputs_version", vote_links.INPUTS_VERSION)
     summary.setdefault("heading_paragraphs_version", dip.HEADING_PARAGRAPHS_VERSION)
+    summary.setdefault("vote_outcome_version", dip.VOTE_OUTCOME_VERSION)
     # Read under the current rule for cut Protokoll files, and whole (E16).
     summary.setdefault("cut_rule_version", protocol_cut.CUT_RULE_VERSION)
     summary.setdefault("protocol_cut", None)

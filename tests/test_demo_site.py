@@ -114,6 +114,15 @@ class LegalPagesTests(unittest.TestCase):
         self.assertNotIn("Katalog durchsuchen", self.pages["overview.html"])
         self.assertNotIn("Alle API-Sitzungen", self.pages["overview.html"])
 
+    # Value: protects=no page's navigation leads nowhere; fails_when=render_site no longer writes a page the navigation names; why_new=dropping write_analysen_pages from render_site left the demo, build and upload tests green (2026-12-28); seam=build_demo; no_claim=links outside the navigation
+    def test_every_page_of_the_navigation_is_written(self) -> None:
+        for relative, markup in self.pages.items():
+            for nav in Page(markup).select("nav"):
+                for link in nav.links():
+                    target = link.partition("#")[0]
+                    with self.subTest(page=relative, link=link):
+                        self.assertTrue(not target or (self.output / relative).parent.joinpath(target).resolve().is_file())
+
     # Value: protects=the overview of a build without DIP's whole list says that only Sitzungen mit Dossier are counted and the votes archive footer treats DIP as neuter; fails_when=the sentence or the article is wrong; seam=build_demo; no_claim=wording beyond these two phrases
     def test_the_overview_names_what_its_counts_cover_and_the_footer_says_des_dip(self) -> None:
         self.assertIn("Gezählt sind nur Sitzungen mit Dossier.", self.pages["overview.html"])
@@ -430,6 +439,33 @@ class DemoSiteTests(unittest.TestCase):
             with self.assertRaisesRegex(demo.DemoFixtureError, r"vote's Drucksache number misread"):
                 demo.build_demo(root / "site", fixture)
 
+    # Value: protects=a fixture whose item lacks the reading of a Gesetz DIP names for one of its Reden is refused with a message naming the cause; fails_when=build_demo_store has no reason for the "readings" cause and ends in a KeyError; why_new=stale_causes gained a cause and the demo keeps its own list of them; seam=build_demo
+    def test_a_fixture_without_the_reading_of_a_debate_is_refused_by_cause(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = json.loads(demo.DEFAULT_FIXTURE.read_text(encoding="utf-8"))
+            speech = report["agenda_items"][0]["xml_speakers"][0]
+            place = speech["source_page"]
+            report["api_records"] = {"aktivitaeten": [], "vorgangspositionen": [{
+                "id": "1", "vorgang_id": "2", "vorgangstyp": "Gesetzgebung", "vorgangsposition": "1. Beratung",
+                "aktivitaet_anzeige": [{"aktivitaetsart": "Rede", "titel": speech["speaker"]["display_name"], "seite": f"{place['page']}{place['quadrant']}"}]}]}
+            fixture = root / "old.json"
+            fixture.write_text(json.dumps(report), encoding="utf-8")
+            with self.assertRaisesRegex(demo.DemoFixtureError, r"lacks the DIP position of a debated reading"):
+                demo.build_demo(root / "site", fixture)
+
+    # Value: protects=a fixture whose votes were judged by an older outcome rule is refused with a message naming the cause; fails_when=build_demo_store has no reason for the "outcome" cause and ends in a KeyError; why_new=stale_causes gained a cause and the demo keeps its own list of them; seam=build_demo
+    def test_a_fixture_judged_by_an_older_outcome_rule_is_refused_by_cause(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = json.loads(demo.DEFAULT_FIXTURE.read_text(encoding="utf-8"))
+            report["validation_summary"].pop("vote_outcome_version", None)
+            report["sitting_votes"] = [{"id": "1", "description": "Antrag", "document_numbers": []}]
+            fixture = root / "old.json"
+            fixture.write_text(json.dumps(report), encoding="utf-8")
+            with self.assertRaisesRegex(demo.DemoFixtureError, r"votes judged by an older rule"):
+                demo.build_demo(root / "site", fixture)
+
     # Value: protects=a missing scripts/reviewed_units.json stops the demo build with a message and exit 1
     #   before the store is touched, not a traceback from the stale-report check; fails_when=main does not
     #   call reviewed_units.load() first; why_new=TODOS "Withheld-Reden PRs A and B" B robustness; seam=reviewed_units.load patched
@@ -566,8 +602,8 @@ class DemoSiteTests(unittest.TestCase):
             }
             protocols.append(protocol)
         # The pages render from a store, built from the copies as the demo builds its own.
-        database_path, abg_mps, mp_lookup = demo.build_demo_store(output, reports)
-        entries = [site.write_report_files(report, output, mp_lookup) for report in reports]
+        database_path, abg_mps, mp_lookup, stored = demo.build_demo_store(output, reports)
+        entries = [site.write_report_files(report, output, mp_lookup, stored=stored[str(report["protocol"]["id"])]) for report in reports]
         site.render_site(
             output_dir=output,
             database_path=database_path,

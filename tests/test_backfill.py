@@ -17,6 +17,9 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+import urllib.error
+import urllib.parse
+from collections import defaultdict
 from datetime import date, datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -31,6 +34,7 @@ import persist_store as pulse_store
 import reviewed_end_times
 import speech_kinds
 from test_facts import StoreCase, week_specs
+from publication_state import AcquisitionState, Gap, GapReason
 
 STAMP = "2026-09-28T10:00:00Z"
 
@@ -116,6 +120,10 @@ class RetainedScopeTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def fetch_roster(self, _client, wahlperioden) -> dict[int, list[dict]]:
+        self.order.append("roster")
+        return {wahlperiode: [] for wahlperiode in wahlperioden}
+
     def run_main(self, *extra: str, generated: list[dict]):
         self.order: list[str] = []
         self.rebuild_cache: list[object] = []
@@ -135,7 +143,8 @@ class RetainedScopeTests(unittest.TestCase):
             mock.patch.object(build, "fetch_protocols", return_value=copy.deepcopy(self.catalog)) as fetch,
             mock.patch.object(build, "build_dossiers_with_progress", return_value=generated) as build_dossiers,
             mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)) as pipeline,
-            mock.patch.object(build, "refresh_vorgang_cache", side_effect=lambda *a, **k: self.order.append("refresh") or {}) as refresh,  # never reach DIP from a test
+            mock.patch.object(build, "refresh_vorgang_cache", side_effect=lambda *a, **k: self.order.append("refresh") or {"missing": 0}) as refresh,  # never reach DIP from a test
+            mock.patch.object(build, "fetch_roster", side_effect=self.fetch_roster),
             mock.patch.object(build, "rebuild_database_from_entries", side_effect=rebuild),
             mock.patch.object(build, "render_site", return_value=self.output_dir / "index.html") as render_site,
             mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
@@ -190,6 +199,30 @@ class RetainedScopeTests(unittest.TestCase):
         finally:
             conn.close()
         self.assertEqual(stored, [("20/123",)])
+
+    # Value: protects=a sitting fetched again without its votes keeps the cached ones, and their misread number is corrected before the store takes them; fails_when=the update corrects only the sittings it keeps, so the rebuild refuses the refreshed report and stores nothing, or the cached vote is not carried over; why_new=the test above covers the kept sitting; seam=reuse_existing_dossier_enrichments, then main with build_dossiers_with_progress faked
+    def test_an_update_corrects_a_misread_vote_number_of_a_refreshed_sitting(self) -> None:
+        cached, report = (report_for(2, acquisition=COMPLETE_VOTES) for _ in range(2))
+        [vote] = cached["agenda_items"][0]["votes"]
+        vote.update(document_numbers=["20/20"], description="Antrag (Drucksache 20/20/123)")
+        report["agenda_items"][0]["votes"] = []
+        build.reuse_existing_dossier_enrichments(report, cached, votes=True, profiles=False)
+        code, *_rest, stderr = self.run_main("--document-number", "21/2", "--vote-scan-pages", "0", generated=[write_cached(self.output_dir, report)])
+        self.assertEqual(code, 0, stderr)
+        with contextlib.closing(sqlite3.connect(self.database)) as conn:
+            stored = conn.execute(
+                "SELECT d.document_number FROM vote_documents v JOIN documents d ON d.id = v.document_id WHERE v.vote_id = ?", (vote["id"],)).fetchall()
+        self.assertEqual(stored, [("20/123",)])
+
+    # Value: protects=the online build fills the type of a Drucksache only the XML names from the lists staged in data/dip-bulk; fails_when=main's online call drops dip_bulk_dir, which means "no fill asked for", so nothing warns; why_new=every test of the fill called the rebuild itself; seam=main to SQL
+    def test_an_online_build_fills_drucksachen_from_the_staged_lists(self) -> None:
+        report = report_for(2, acquisition=COMPLETE_VOTES)
+        report["agenda_items"][0]["xml_drucksachen"] = [{"dokumentnummer": "20/7", "url": None}]
+        _support.stage_drucksache(self.output_dir, "20/7", "Antrag")
+        code, *_rest, stderr = self.run_main("--document-number", "21/2", generated=[write_cached(self.output_dir, report)])
+        self.assertEqual(code, 0, stderr)
+        with contextlib.closing(sqlite3.connect(self.database)) as conn:
+            self.assertEqual(conn.execute("SELECT document_type FROM documents WHERE document_number = '20/7'").fetchall(), [("Antrag",)])
 
     # Value: protects=the online build hands --without-stammdaten to its rebuild, as --offline --repersist does,
     #   and leaves it off by default (TODOS E4 deferred item 1, sibling path); fails_when=main's online call drops
@@ -285,7 +318,7 @@ class RetainedScopeTests(unittest.TestCase):
     def test_an_online_build_aborts_cleanly_when_the_roster_fetch_fails(self) -> None:
         before = self.database.read_bytes()
         refreshed = write_cached(self.output_dir, report_for(2, acquisition=COMPLETE_VOTES))
-        with mock.patch.object(build, "ingest_mdb_roster", side_effect=build.dip.DipError("DIP 503")):
+        with mock.patch.object(self, "fetch_roster", side_effect=build.dip.DipError("DIP 503")):
             code, _fetch, _build_dossiers, _render_site, stderr = self.run_main(
                 "--document-number", "21/2", "--enrich", "mp-roster", generated=[refreshed]
             )
@@ -293,6 +326,16 @@ class RetainedScopeTests(unittest.TestCase):
         self.assertIn("Abgeordnetenkader could not be fetched: DIP 503", stderr)
         self.assertIn("previous store is untouched", stderr)
         self.assertEqual(before, self.database.read_bytes())
+
+    # Value: protects=the roster, without which the rebuild is refused, is fetched before the states of about 15,000 Vorgänge, which can end DIP's quota, and the staged store is filled from that answer; fails_when=the first fill makes DIP silent, the roster fetch after it fails, and the day's sittings never reach the store; why_new=schema 23 asks for every stored Vorgang; seam=main with both fetches recorded
+    def test_the_roster_is_fetched_before_the_vorgaenge(self) -> None:
+        refreshed = write_cached(self.output_dir, report_for(2, acquisition=COMPLETE_VOTES))
+        with mock.patch.object(build, "ingest_mdb_roster", return_value={"fetched": 0, "mdb": 0, "enriched": 0}) as ingest:
+            code, *_rest, stderr = self.run_main("--document-number", "21/2", "--enrich", "mp-roster", generated=[refreshed])
+            self.assertEqual((code, self.order), (0, ["roster", "refresh", "rebuild"]), stderr)
+            self.assertEqual(ingest.call_args.kwargs["persons"], {18: [], 19: [], 20: [], 21: []})
+            code, *_rest, stderr = self.run_main("--document-number", "21/2", generated=[refreshed])
+        self.assertEqual((code, self.order), (0, ["refresh", "rebuild"]), stderr)
 
     def seed_roster_row(self) -> None:
         conn = pulse_store.connect(self.database)
@@ -434,6 +477,103 @@ def cut_output(root: Path, xml: bytes = b"<dbtplenarprotokoll/>", **record: str)
     build.xml_cache_path(output_dir, "21/1").write_bytes(xml)
     return output_dir
 
+
+
+class SilentDipTests(unittest.TestCase):
+    """DIP goes silent in the middle of an online build with the roster, and the build runs again."""
+
+    def setUp(self) -> None:
+        RetainedScopeTests.setUp(self)
+        self.catalog[:0] = [catalog_protocol("21/5", "pp-5", "2026-06-15"), catalog_protocol("21/4", "pp-4", "2026-06-14")]
+        self.asked: list[str] = []
+
+    def run_main(self, *, silent: tuple[str, ...] = (), failure=TimeoutError("timed out"), vorgaenge: bool = False) -> int:
+        """The update's build; DIP does not answer for the sittings and the person lists ("WP 20") in
+        ``silent``: each request ends in ``failure``. ``vorgaenge`` asks for those of the sittings too."""
+        def answer(what: str, value):
+            self.asked.append(what)
+            if what in silent:
+                raise build.dip.DipError(f"DIP API request failed for {what}: timed out")
+            return value
+
+        def build_report(args, protocol):
+            number = protocol["dokumentnummer"]
+            args.xml_sink["text"] = "<new/>"
+            return answer(number, report_for(int(number.partition("/")[2]), acquisition=COMPLETE_VOTES))
+
+        def read(request, *_args):
+            path, _, query = request.full_url.partition("?")
+            wahlperiode = urllib.parse.parse_qs(query).get("f.wahlperiode", [None])[0]
+            what = f"WP {wahlperiode}" if path.endswith("/person") else path.rpartition("/")[2]
+            self.asked.append(what)
+            if what in silent:
+                raise failure
+            return json.dumps({"numFound": 1, "documents": [{
+                "id": f"9{wahlperiode}", "vorname": "Ada", "nachname": f"Test{wahlperiode}", "funktion": ["MdB"],
+                "fraktion": ["SPD"], "wahlperiode": [int(wahlperiode)], "titel": f"Ada Test{wahlperiode}, MdB, SPD"}]}).encode()
+
+        argv = ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(self.output_dir),
+                "--backfill-incomplete", "--enrich", "mp-roster"]
+        with (
+            mock.patch.object(sys, "argv", argv), dip_lists(self.catalog),
+            mock.patch.object(build.dip, "build_report", side_effect=build_report),
+            mock.patch.object(build.dip, "_read_logged", side_effect=read), mock.patch.object(build.dip.time, "sleep"),
+            mock.patch.object(build, "refresh_vorgang_cache", **({"wraps": build.refresh_vorgang_cache} if vorgaenge else {"return_value": {"missing": 0}})),
+            mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
+            mock.patch.object(build, "render_site", return_value=self.output_dir / "index.html"),
+            mock.patch.object(sys, "stderr", new_callable=io.StringIO) as self.stderr,
+            mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+        ):
+            return build.main()
+
+    def stored(self) -> set[str]:
+        with contextlib.closing(sqlite3.connect(self.database)) as conn:
+            return {number for (number,) in conn.execute("SELECT document_number FROM protocols")}
+
+    # Value: protects=a build that DIP cut off keeps the finished sittings and person lists, and the next one asks only for the rest, sittings first; fails_when=a finished sitting or a list of today is fetched again, or the finished sitting never reaches the store; why_new=three updates ended so on 2026-12-28 and 2026-12-30; seam=build_site.main twice over one site, DIP answered here
+    def test_the_next_run_asks_only_for_what_is_missing(self) -> None:
+        before = self.stored()
+        self.assertNotEqual(self.run_main(silent=("21/4", "WP 20")), 0)
+        self.assertEqual(list(dict.fromkeys(self.asked)), ["21/5", "21/4", "WP 18", "WP 19", "WP 20"])
+        self.assertEqual(self.stored(), before)  # as a whole or not at all
+        self.asked.clear()
+        self.assertEqual(self.run_main(), 0, self.stderr.getvalue())
+        self.assertEqual(self.asked, ["21/4", "WP 18", "WP 19", "WP 20", "WP 21"])  # of 18 and 19 only the count
+        self.assertEqual(self.stored(), before | {"21/4", "21/5"})
+        with contextlib.closing(sqlite3.connect(self.database)) as conn:
+            self.assertEqual(conn.execute("SELECT count(*) FROM mps WHERE is_mdb = 1 AND display_name LIKE 'Ada Test%'").fetchone()[0], 4)
+
+    # Value: protects=an update that DIP cut off after the person lists does not swap its sittings in without their Vorgänge; fails_when=
+    #   only the roster, which is fetched before them (or comes from today's lists), stops a build that DIP no longer answers;
+    #   why_new=PRs 371 and 377 each rested on another order of the two; seam=main, DIP's answers are faked at the socket
+    def test_a_build_without_the_vorgaenge_of_its_sittings_leaves_the_store_as_it_was(self) -> None:
+        before = self.stored()
+        cache = build.dip_cache.DipCache.load(self.output_dir, newest_wahlperiode=21)
+        for wahlperiode in range(18, 22):
+            cache.keep_person_list(wahlperiode, [{"id": f"9{wahlperiode}", "wahlperiode": [wahlperiode]}])
+        cache.save()
+        refused = urllib.error.HTTPError("https://dip.example", 400, "Bad Request", None, io.BytesIO(b"challenge"))
+        for failure in (TimeoutError("timed out"), refused):
+            with self.subTest(failure=failure):
+                self.asked.clear()
+                code = self.run_main(silent=("vorgang", "vorgangsposition"), failure=failure, vorgaenge=True)
+                self.assertNotEqual(code, 0)
+                self.assertLess(self.asked.index("WP 21"), self.asked.index("vorgang"))
+                self.assertIn("previous store is untouched", self.stderr.getvalue())
+                self.assertEqual(self.stored(), before)
+
+    # Value: protects=an update stores its sittings when DIP goes silent while it gives the states of about 15,000 Vorgänge; fails_when=
+    #   a state DIP did not give counts as a missing Vorgang, so the first fill of the states blocks every new sitting;
+    #   why_new=the other half of the rule above; seam=main, DIP's answers are faked at the socket
+    def test_missing_states_alone_do_not_stop_the_update(self) -> None:
+        before = self.stored()
+        cache = build.politikfelder.empty_cache()
+        cache["vorgaenge"]["vorgang-1"] = {"sachgebiet": ["Recht"], "abstract": "Ein Antrag."}
+        cache["dokumentnummern"]["20/123"] = ["vorgang-1"]
+        build.politikfelder.save_cache(self.output_dir, cache)
+        self.assertEqual(self.run_main(silent=("vorgang",), vorgaenge=True), 0, self.stderr.getvalue())
+        self.assertIn("vorgang", self.asked)
+        self.assertEqual(self.stored(), before | {"21/4", "21/5"})
 
 
 class RefusedSourceTests(unittest.TestCase):
@@ -641,7 +781,7 @@ class BackfillSelectionTests(unittest.TestCase):
         self.assertIn("skipping 1 sitting(s) held back only by votes", stderr.getvalue())
         self.assertIn("add --enrich votes", stderr.getvalue())
 
-    # Value: protects=a backfill never re-acquires a sitting for its withheld Reden (ADR 0005 "Facts"); fails_when=_structural_vote_gap judges only votes-only gaps, so every sitting with a withheld Rede is selected on every run; why_new=P1 makes these sittings incomplete; seam=incomplete_sitting_protocols
+    # Value: protects=a backfill never re-acquires a sitting for its withheld Reden (ADR 0005 "Facts"); fails_when=_structural_gap judges only votes-only gaps, so every sitting with a withheld Rede is selected on every run; why_new=P1 makes these sittings incomplete; seam=incomplete_sitting_protocols
     def test_a_sitting_held_back_only_by_withheld_reden_is_not_reacquired(self) -> None:
         def withheld(report: dict, count: int) -> dict:
             report["validation_summary"].update({"withheld_unit_count": count, "withheld_rede_count": count})
@@ -863,7 +1003,7 @@ class BackfillSelectionTests(unittest.TestCase):
                 mock.patch.object(sys, "argv", argv),
                 mock.patch.object(build, "fetch_protocols", return_value=catalog),
                 mock.patch.object(build, "refresh_vorgang_cache", return_value={}),  # never reach DIP from a test
-                mock.patch.object(build, "write_report_and_page", side_effect=fake_write),
+                mock.patch.object(build, "fetch_report", side_effect=fake_write),
                 mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
                 mock.patch.object(build, "render_site", return_value=output_dir / "index.html") as render,
                 mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
@@ -910,12 +1050,13 @@ class BackfillSelectionTests(unittest.TestCase):
                 with (
                     mock.patch.object(sys, "argv", argv),
                     dip_lists(catalog),
-                    mock.patch.object(build, "write_report_and_page", side_effect=fake_write),
+                    mock.patch.object(build, "fetch_report", side_effect=fake_write),
                     mock.patch.object(build, "refresh_vorgang_cache"),
                     mock.patch.object(build, "rebuild_database_from_entries") as rebuild,
                     mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
                     mock.patch.object(build, "render_site", return_value=output_dir / "index.html"),
                     mock.patch.object(build, "collect_abgeordnete", return_value=([], {})),
+                    mock.patch.object(build, "stored_dossiers", return_value=defaultdict(build.dossier_page.Stored)),
                     mock.patch.object(build.facts, "open_readonly"),
                     mock.patch.object(build.pulse_store, "require_current_schema"),
                     mock.patch.object(build.pulse_store, "require_build_store"),
@@ -1010,13 +1151,14 @@ class BackfillSelectionTests(unittest.TestCase):
         with (
             mock.patch.object(sys, "argv", argv),
             dip_lists(catalog),
-            mock.patch.object(build, "write_report_and_page", side_effect=lambda protocol, **_kw: {
+            mock.patch.object(build, "fetch_report", side_effect=lambda protocol, **_kw: {
                 "report": report_for(int(protocol["dokumentnummer"].split("/")[1]), acquisition=COMPLETE_VOTES)}),
             mock.patch.object(build, "refresh_vorgang_cache", side_effect=fetch),
             mock.patch.object(build, "rebuild_database_from_entries", side_effect=rebuild) as rebuild_mock,
             mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None), side_effect=pipeline_effect),
             mock.patch.object(build, "render_site", side_effect=render),
             mock.patch.object(build, "collect_abgeordnete", return_value=([], {})),
+            mock.patch.object(build, "stored_dossiers", return_value=defaultdict(build.dossier_page.Stored)),  # the store is mocked out
             mock.patch.object(build.facts, "open_readonly"),
             mock.patch.object(build.pulse_store, "require_current_schema"),
             mock.patch.object(build.pulse_store, "require_build_store"),
@@ -1333,10 +1475,10 @@ class IncompleteReportTests(StoreCase):
     # Value: protects=the build's incomplete report names withheld Reden as a parser or reviewed-list matter, once, and offers no backfill for them; fails_when=they are counted per count or sent to the backfill command; why_new=A3; seam=format_incomplete_report
     def test_withheld_reden_are_named_once_and_left_out_of_the_fix(self) -> None:
         gaps = {
-            "18/3": {"date": "2013-11-18", "reasons": {"speeches": facts.WITHHELD_REDEN}},
-            "18/6": {"date": "2013-12-17", "reasons": {"speeches": facts.WITHHELD_REDEN}},
-            "18/7": {"date": "2013-12-18", "reasons": {"speeches": facts.WITHHELD_REDEN,
-                                                        "votes": "votes partial (request_failed)"}},
+            "18/3": {"date": "2013-11-18", "gaps": {"speeches": Gap(GapReason.WITHHELD_UNITS)}},
+            "18/6": {"date": "2013-12-17", "gaps": {"speeches": Gap(GapReason.WITHHELD_UNITS)}},
+            "18/7": {"date": "2013-12-18", "gaps": {"speeches": Gap(GapReason.WITHHELD_UNITS),
+                                                     "votes": Gap(GapReason.PARTIAL_FETCH, AcquisitionState.PARTIAL)}},
         }
         catalog = [catalog_protocol(n, f"pp-{n}", gap["date"]) for n, gap in gaps.items()]
         text = "\n".join(self.lines({"incomplete_periods": [], "sitting_gaps": gaps}, catalog))
@@ -1346,8 +1488,8 @@ class IncompleteReportTests(StoreCase):
             "not a backfill (18/3, 18/6, 18/7)",
             text,
         )
-        self.assertIn("speeches: withheld_reden (3×)", text)
-        self.assertIn("votes: votes partial (request_failed) (1×)", text)
+        self.assertIn("speeches: withheld_units (3×)", text)
+        self.assertIn("votes: partial (partial_fetch) (1×)", text)
         self.assertNotIn("sittings a backfill cannot fix now", text)
         self.assertIn("(acquires 1 sittings;", text)
 
@@ -1355,24 +1497,22 @@ class IncompleteReportTests(StoreCase):
         seeded = self.seed(week_specs(10))
         completeness = {n: dict(state) for n, state in seeded["completeness"].items()}
         for number in ("21/3", "21/4"):
-            completeness[number]["votes"] = False
-            completeness[number]["reasons"] = {"votes": "votes partial (scan_budget_exhausted)"}
-        completeness["21/6"]["votes"] = False
-        completeness["21/6"]["reasons"] = {"votes": "no vote acquisition metadata (report predates it)"}
+            completeness[number]["votes"] = Gap(GapReason.SCAN_BUDGET_EXHAUSTED, AcquisitionState.PARTIAL)
+        completeness["21/6"]["votes"] = Gap(GapReason.NOT_RECORDED)
         conn = self.writable()
         report = facts.compute_and_store(
             conn, facts.ALL_REGISTRY, completeness, catalog=seeded["catalog"], built={"votes"}, out=io.StringIO()
         )
         text = "\n".join(self.lines(report, []))
         self.assertIn("3 sittings are in the store but not fully acquired:", text)
-        self.assertIn("votes: votes partial (scan_budget_exhausted) (2×)", text)
-        self.assertIn("votes: no vote acquisition metadata (report predates it) (1×)", text)
+        self.assertIn("votes: partial (scan_budget_exhausted) (2×)", text)
+        self.assertIn("votes: no acquisition record (report predates it) (1×)", text)
         # A budget-exhausted scan is only fixed by a wider scan.
         self.assertIn("--backfill-incomplete --vote-scan-pages 60", text)
 
     def test_the_printed_fix_lifts_a_vote_veto_instead_of_repeating_it(self) -> None:
         seeded = self.seed(week_specs(10))
-        completeness = {n: {**st, "votes": False, "reasons": {"votes": "votes not_requested"}} for n, st in seeded["completeness"].items()}
+        completeness = {n: {**st, "votes": Gap(GapReason.NOT_REQUESTED, AcquisitionState.NOT_REQUESTED)} for n, st in seeded["completeness"].items()}
         conn = self.writable()
         report = facts.compute_and_store(
             conn, facts.ALL_REGISTRY, completeness, catalog=seeded["catalog"], built={"votes"}, out=io.StringIO()
@@ -1401,6 +1541,35 @@ class IncompleteReportTests(StoreCase):
                 abg_mps=[], mp_lookup={}, catalog=seeded["catalog"],
             )
         self.assertEqual(fmt.call_args.kwargs["vote_scan_pages"], 0)
+
+    # Value: protects=a release export cites the commit whose code made it: a checkout that moved to another commit after the
+    #   build started is refused before the export, and a local build is not; fails_when=git is asked for the commit only
+    #   just before the export, so one commit's code writes an export that cites another; why_new=TODOS, release pipeline
+    #   item 15 (d); seam=run_data_pipeline with the start commit main records
+    def test_a_release_export_refuses_a_checkout_that_moved_during_the_build(self) -> None:
+        seeded = self.seed(week_specs(3))
+        for tag, start, refused in (("2026.12.28", "a" * 12, True), ("2026.12.28", "b" * 12, False), ("local", "a" * 12, False)):
+            args = SimpleNamespace(vote_scan_pages=0, data_base_url=None, data_manifest=None, data_license=None, data_issues_url=None,
+                                   force_export=False, data_tag=tag, start_commit=start)
+            with (
+                self.subTest(tag=tag, start=start),
+                mock.patch.object(build, "resolve_commit", return_value="b" * 12),
+                mock.patch.object(build, "export_distribution_data", return_value={}) as export,
+                mock.patch.object(build, "collect_bill_pages", return_value=[]),
+                mock.patch.object(build, "derive_feature_readiness", return_value={}),
+                mock.patch.object(build, "run_facts_engine", return_value={}),
+                mock.patch.object(build, "format_incomplete_report", return_value=[]),
+            ):
+                run = lambda: build.run_data_pipeline(  # noqa: E731
+                    args=args, output_dir=Path(self.tmp.name), database_path=self.path, entries=[], protocols=[],
+                    abg_mps=[], mp_lookup={}, catalog=seeded["catalog"], facts_report={})
+                if refused:
+                    with self.assertRaisesRegex(RuntimeError, "started at commit aaaaaaaaaaaa and the checkout is now at bbbbbbbbbbbb"):
+                        run()
+                    export.assert_not_called()
+                else:
+                    run()
+                    self.assertEqual(export.call_args.kwargs["commit"], "b" * 12)
 
     # Value: protects=a data pipeline handed the staged rebuild's facts report prints that report and does not run the facts engine again, even when the computed report is empty; only no report (None) computes it; fails_when=the hand-over check is dropped so every rebuild computes the facts twice (about 7 s on the reference store), or an empty result reads as "not computed"; why_new=the main()-level test mocks the whole pipeline; handoff 08 made None the only "not computed"; seam=none
     def test_run_data_pipeline_reuses_a_handed_over_facts_report(self) -> None:
@@ -1438,7 +1607,7 @@ class IncompleteReportTests(StoreCase):
 
     def test_long_lists_are_cut_to_the_newest_periods(self) -> None:
         seeded = self.seed(week_specs(10))
-        completeness = {n: {**state, "votes": False, "reasons": {"votes": "votes not_requested"}} for n, state in seeded["completeness"].items()}
+        completeness = {n: {**state, "votes": Gap(GapReason.NOT_REQUESTED, AcquisitionState.NOT_REQUESTED)} for n, state in seeded["completeness"].items()}
         conn = self.writable()
         report = facts.compute_and_store(
             conn, facts.ALL_REGISTRY, completeness, catalog=seeded["catalog"], built={"votes"}, out=io.StringIO()
@@ -1478,28 +1647,12 @@ class IncompleteReportTests(StoreCase):
         self.assertIn("--backfill-incomplete", output)
 
 
-class WithheldCellNamesTheMissingSittingTests(StoreCase):
-    def test_gap_note_names_two_sittings_and_counts_the_rest(self) -> None:
-        gaps = [
-            {"document_number": "21/1", "date": "2025-01-01", "reason": "not_persisted"},
-            {"document_number": "21/2", "date": "2025-01-02", "reason": "no_report"},
-            {"document_number": "21/3", "date": "2025-01-03", "reason": "votes partial"},
-            {"document_number": "21/4", "date": "2025-01-04", "reason": "not_persisted"},
-        ]
-        self.assertEqual(
-            facts.gap_note(gaps, "votes"),
-            "Sitzung 21/1 (2025-01-01) fehlt, Sitzung 21/2: kein Bericht, und 2 weitere",
-        )
-        self.assertEqual(facts.gap_note(gaps[2:3], "votes"), "Sitzung 21/3: Abstimmungen nicht vollständig erfasst")
-        self.assertEqual(facts.gap_note(gaps[2:3], "speeches"), "Sitzung 21/3: Reden nicht erfasst")
-
-
 if __name__ == "__main__":
     unittest.main()
 
 
 class GapPrimitiveTests(unittest.TestCase):
-    """The pure functions behind the incomplete report and the withheld-cell notes."""
+    """The pure functions behind the incomplete report."""
 
     PERSISTED = [
         {"document_number": "21/1", "date": "2025-01-02"},
@@ -1508,20 +1661,18 @@ class GapPrimitiveTests(unittest.TestCase):
     # pregate-literal: VERSION=16 a sitting date, not the speech rule
     LISTED = PERSISTED + [{"document_number": "21/3", "date": "2025-01-16"}]  # pregate-literal: EXPORT_FORMAT=16 a sitting date (2025-01-16), not the export format
 
-    @staticmethod
-    def state(votes: bool, speeches: bool = True, reason: str | None = None) -> dict:
-        return {"votes": votes, "speeches": speeches, "times": True, "reasons": {"votes": reason, "speeches": None, "times": None}}
+    BUDGET = Gap(GapReason.SCAN_BUDGET_EXHAUSTED, AcquisitionState.PARTIAL)
 
     def completeness(self) -> dict:
-        return {"21/1": self.state(False, reason="votes partial (scan_budget_exhausted)")}
+        return {"21/1": _facts_fixture.sitting_state(votes=self.BUDGET)}
 
     def test_sitting_gaps_name_missing_unreported_and_partial_sittings_oldest_first(self) -> None:
         catalog = facts.sitting_catalog(self.LISTED, authoritative=True)
         gaps = facts.sitting_gaps(self.PERSISTED, self.completeness(), catalog)
         self.assertEqual(list(gaps), ["21/1", "21/2", "21/3"])
-        self.assertEqual(gaps["21/1"]["reasons"], {"votes": "votes partial (scan_budget_exhausted)"})
-        self.assertEqual(gaps["21/2"]["reasons"], {"dossier": "no_report"})
-        self.assertEqual(gaps["21/3"], {"date": "2025-01-16", "reasons": {"dossier": "not_persisted"}})  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
+        self.assertEqual(gaps["21/1"]["gaps"], {"votes": self.BUDGET})
+        self.assertEqual(gaps["21/2"]["gaps"], {"dossier": Gap(GapReason.NO_REPORT)})
+        self.assertEqual(gaps["21/3"], {"date": "2025-01-16", "gaps": {"dossier": Gap(GapReason.NOT_PERSISTED)}})  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
 
     # Value (CRITICAL, D3): protects=Fakt completeness keeps one meaning whatever the backfill
     # floor; fails_when=the floor leaks into expected_sittings/build_periods; seam=facts.
@@ -1530,13 +1681,13 @@ class GapPrimitiveTests(unittest.TestCase):
         catalog = facts.sitting_catalog(listed, authoritative=True)
         self.assertNotIn("18/1", facts.sitting_gaps(self.PERSISTED, self.completeness(), catalog))
         floored = facts.sitting_gaps(self.PERSISTED, self.completeness(), catalog, lower_bound="2013-10-22")
-        self.assertEqual(floored["18/1"], {"date": "2013-10-22", "reasons": {"dossier": "not_persisted"}})
-        self.assertEqual(floored["21/3"], {"date": "2025-01-16", "reasons": {"dossier": "not_persisted"}})  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
+        self.assertEqual(floored["18/1"], {"date": "2013-10-22", "gaps": {"dossier": Gap(GapReason.NOT_PERSISTED)}})
+        self.assertEqual(floored["21/3"], {"date": "2025-01-16", "gaps": {"dossier": Gap(GapReason.NOT_PERSISTED)}})  # pregate-literal: EXPORT_FORMAT=16 an unrelated number (date, count or id), not the constant
         weeks, months = facts.build_periods(self.PERSISTED, catalog)
         self.assertEqual(min(week.key for week in weeks), (2025, 1))
         self.assertEqual(min(month.key for month in months), (2025, 1))
-        self.assertEqual(facts.sitting_gaps([], {}, catalog, lower_bound="2013-10-22")["18/1"]["reasons"],
-                         {"dossier": "not_persisted"})
+        self.assertEqual(facts.sitting_gaps([], {}, catalog, lower_bound="2013-10-22")["18/1"]["gaps"],
+                         {"dossier": Gap(GapReason.NOT_PERSISTED)})
 
     def test_without_an_authoritative_catalog_nothing_can_be_listed(self) -> None:
         for catalog in (None, facts.sitting_catalog(self.LISTED, authoritative=False)):
@@ -1551,20 +1702,32 @@ class GapPrimitiveTests(unittest.TestCase):
         for period in periods:
             missing = [s for s in period["sittings"] if s["document_number"] == "21/3"]
             if missing:
-                self.assertEqual(missing[0]["reasons"], {"dossier": "not_persisted"}, period["period_key"])
+                self.assertEqual(missing[0]["gaps"], {"dossier": Gap(GapReason.NOT_PERSISTED)}, period["period_key"])
         month = next(p for p in periods if p["period_kind"] == "month")
         self.assertEqual([s["document_number"] for s in month["sittings"]], ["21/1", "21/2", "21/3"])
 
-    def test_gap_notes_cover_every_domain_and_period_or_say_why_none_can_be_judged(self) -> None:
-        catalog = facts.sitting_catalog(self.LISTED, authoritative=True)
-        notes = facts.gap_notes(self.PERSISTED, self.completeness(), catalog)
-        week_key = facts.build_periods(self.PERSISTED, catalog)[0][0].period_key
-        self.assertIn("Sitzung 21/1: Abstimmungen nicht vollständig erfasst", notes[("week", week_key, "votes")])
-        self.assertNotIn(("week", week_key, "speeches"), notes)
-        blind = facts.gap_notes(self.PERSISTED, self.completeness(), None)
-        self.assertTrue(blind)
-        self.assertTrue(all("DIP-Katalog" in note for note in blind.values()))
-        self.assertEqual({domain for _kind, _key, domain in blind}, {"votes", "speeches", "times"})
+    # Value: protects=a period names every component a sitting lacks; fails_when=incomplete_periods keeps only the
+    #   first or the last component's gap, so the build log hides the others
+    def test_a_period_keeps_the_gap_of_every_component_of_a_sitting(self) -> None:
+        cut = Gap(GapReason.CUT_PROTOCOL)
+        completeness = {"21/1": _facts_fixture.sitting_state(votes=self.BUDGET, speeches=cut), "21/2": _facts_fixture.sitting_state()}
+        catalog = facts.sitting_catalog(self.PERSISTED, authoritative=True)
+        periods = facts.incomplete_periods(self.PERSISTED, completeness, catalog)
+        self.assertEqual({p["period_kind"] for p in periods}, {"week", "month"})
+        for period in periods:
+            self.assertEqual([s["gaps"] for s in period["sittings"]], [{"votes": self.BUDGET, "speeches": cut}])
+
+    # Value: protects=a component nobody judged is unknown, and unknown is a gap; fails_when=a completeness map without
+    #   "times" crashes the build or counts the sitting as complete for times
+    def test_a_component_the_map_does_not_name_is_a_gap(self) -> None:
+        completeness = {n: {"votes": None, "speeches": None} for n in ("21/1", "21/2")}
+        catalog = facts.sitting_catalog(self.PERSISTED, authoritative=True)
+        unknown = {"times": Gap(GapReason.NOT_RECORDED)}
+        gaps = facts.sitting_gaps(self.PERSISTED, completeness, catalog)
+        self.assertEqual([gap["gaps"] for gap in gaps.values()], [unknown, unknown])
+        week = facts.build_periods(self.PERSISTED, catalog)[0][0]
+        self.assertEqual([gap["gaps"] for gap in facts.period_gaps(week, completeness, "times")], [unknown])
+        self.assertTrue(facts.week_is_complete(week, completeness, "votes"))
 
     def test_a_period_only_the_catalog_knows_takes_its_date_and_newest_wahlperiode_from_the_catalog(self) -> None:
         catalog = facts.sitting_catalog(

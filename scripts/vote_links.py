@@ -127,6 +127,14 @@ _JOINT_THIRD_READING_RE = re.compile(r"\s[IVX]{1,5} (?:[–-] ?)?Dritte Beratung
 _EINZELPLAN_NOTE_RE = re.compile(r"Epl (\d\d)\b")
 #: The heading of the item that votes on the budget bill itself ("hier: Haushaltsgesetz 2026").
 _BUDGET_LAW_RE = re.compile(r"\bHaushaltsgesetz \d{4}\b")
+_DECIDED_ON_RE = re.compile(r"(\d{1,6})\s*([A-D]?)")
+#: Positions read against the Protokoll that no rule can place: DIP's position id -> the heading of the item it was
+#: debated under, or None for one that stands before the first item is called. A sitting without that item keeps the
+#: position where it is.
+REVIEWED_PLACES: dict[str, str | None] = {
+    "146006": "Befragung der Bundesregierung",  # 18/142: its topic is the Bundeswehr mandate debated in the item after it
+    "507144": None,  # 19/5: the chair on the Befragung in general, "bevor ich die Befragung der Bundesregierung aufrufe"
+}
 _LEADING_MARKS_RE = re.compile(r"\W+")
 _CHAIR_CALL_RE = re.compile(r"\bDrucksachen? ((?:\d{2}/\d+\b(?: ?(?:,|und|sowie) ?)?)+)")
 _CHAIR_NUMBER_RE = re.compile(r"\d{2}/\d+")
@@ -157,7 +165,7 @@ def _dip_documents(item: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     api = item.get("api") or {}
     dealt = set()
     named = set()
-    for position in api.get("positions") or []:
+    for position in derive.matched_positions(item):
         own = {str(position["vorgang_id"])} if position.get("vorgang_id") else set()
         others = {str(other.get("id")) for other in position.get("mitberaten") or [] if other.get("id")}
         if position.get("budget_debate"):
@@ -178,7 +186,7 @@ def _dip_documents(item: Mapping[str, Any]) -> list[Mapping[str, Any]]:
 def _position_titles(item: Mapping[str, Any]) -> list[str]:
     """The titles of the DIP positions assigned to the TOP and of the Vorgänge
     beraten with them, as the online run read them; not those of a budget debate."""
-    positions = [position for position in (item.get("api") or {}).get("positions") or [] if not position.get("budget_debate")]
+    positions = [position for position in derive.matched_positions(item) if not position.get("budget_debate")]
     titles = [position.get("titel") for position in positions]
     titles += [linked.get("titel") for position in positions for linked in position.get("mitberaten") or []]
     return [str(title) for title in titles if title]
@@ -266,18 +274,31 @@ def _side(item: Mapping[str, Any], position: Mapping[str, Any]) -> str:
     return "before" if end < begins else "after" if start > ended else ""
 
 
+def _decided_ahead(item: Mapping[str, Any], raw: Mapping[str, Any]) -> bool:
+    """Whether the Bundestag took every decision DIP records on a position before the
+    TOP begins, by page and quarter page. DIP's page span can reach into the next
+    debate all the same (20/42: the second reading of the Haushalt 2022, decided on
+    4196 C, spans 4196 A to 4222 A). False where a page is unknown."""
+    start = (item.get("page_range") or {}).get("start") or {}
+    begins = _quarter(start.get("page"), start.get("quadrant"), "A")
+    decided = [_DECIDED_ON_RE.fullmatch(derive.clean_text(decision.get("seite"))) for decision in raw.get("beschlussfassung") or []]
+    if begins is None or not decided or None in decided:
+        return False
+    return all((int(place[1]), place[2] or "D") < begins for place in decided if place)
+
+
 def _einzelplaene(item: Mapping[str, Any]) -> set[int]:
     return einzelplan_numbers(f"{item.get('top_id') or ''} {item.get('heading') or ''}")
 
 
 def _decided_before(items: list[Mapping[str, Any]], index: int, position: Mapping[str, Any]) -> int | None:
-    """The TOP without Reden, so without pages, that a position ending before TOP
-    ``index`` belongs to: the nearest one before it that names the position's
+    """The TOP without Reden, so without pages, that a position ending or decided
+    before TOP ``index`` belongs to: the nearest one before it that names the position's
     Einzelplan (DIP's note "Epl 03 - Bundesrat"), that is the "Haushaltsgesetz 2017"
     for the second reading of the bill under its third, or that prints a paper the
     Bundestag decided on there. None where TOP ``index`` has the same mark itself."""
     item, raw = items[index], _raw_position(items[index], position)
-    if _side(item, position) != "before":
+    if _side(item, position) != "before" and not _decided_ahead(item, raw):
         return None
     noted = _EINZELPLAN_NOTE_RE.match(derive.clean_text(raw.get("abstract")))
     decided = _canonical(
@@ -286,7 +307,8 @@ def _decided_before(items: list[Mapping[str, Any]], index: int, position: Mappin
         for number in _CHAIR_NUMBER_RE.findall(str(decision.get("dokumentnummer") or "")))
 
     heading_here = derive.clean_text(item.get("heading"))
-    second_reading = (raw.get("vorgangsposition") == "2. Beratung (Gesetzentwurf)"
+    # DIP names the second reading of a whole budget either way; 20/152 has both.
+    second_reading = (raw.get("vorgangsposition") in {"2. Beratung (Gesetzentwurf)", "2. Beratung"}
                       and "Dritte Beratung" in heading_here and bool(_BUDGET_LAW_RE.search(heading_here)))
 
     def marked(top: Mapping[str, Any]) -> bool:
@@ -311,7 +333,8 @@ def item_positions(items: list[Mapping[str, Any]]) -> list[list[Mapping[str, Any
     the position while another TOP that lists it does not merely adjoin it, and so
     does one whose quarter pages the position does not reach (18/4: the Vereidigung
     from 230D and the TOP "Wahl" on 230C). A position left under one TOP that begins
-    after it goes to the TOP without Reden it belongs to (``_decided_before``)."""
+    after it goes to the TOP without Reden it belongs to (``_decided_before``). What
+    ``REVIEWED_PLACES`` says of a position comes before all of this."""
     listed = [list((item.get("api") or {}).get("positions") or []) for item in items]
 
     def beside(item: Mapping[str, Any], position: Mapping[str, Any]) -> bool:
@@ -329,9 +352,69 @@ def item_positions(items: list[Mapping[str, Any]]) -> list[list[Mapping[str, Any
     result: list[list[Mapping[str, Any]]] = [[] for _ in items]
     for index, positions in enumerate(kept):
         for position in positions:
+            if position.get("id") in REVIEWED_PLACES:
+                place = REVIEWED_PLACES[position["id"]]
+                if place is None:
+                    continue
+                read = [other for other, item in enumerate(items) if derive.clean_text(item.get("heading")).startswith(place)]
+                if len(read) == 1:
+                    result[read[0]].append(position)
+                    continue
             target = _decided_before(items, index, position) if places[position.get("id")] == 1 else None
             result[index if target is None else target].append(position)
     return result
+
+
+def _named_vorgaenge(positions: Iterable[Mapping[str, Any]]) -> set[str]:
+    """The Vorgänge DIP positions name, those beraten with them included."""
+    return {str(vorgang) for position in positions
+            for vorgang in (position.get("vorgang_id"), *(other.get("id") for other in position.get("mitberaten") or [])) if vorgang}
+
+
+def debated_items(items: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """A report's items with the DIP records of their own debate: the positions
+    ``item_positions`` gives each, and of the Drucksachen those of a Vorgang these
+    positions name. A position that moved brings its papers from the item that
+    listed it, except those of an Entschließungsantrag whose own position stayed
+    there; ``api.motions_elsewhere`` names these, so ``derive.agenda_procedures``
+    leaves them out too, while the position keeps what DIP says of it. For whatever
+    says what an item is about: the store, the Politikfelder and the pages. The
+    vote links read the report itself, whose wider lists they weigh by page
+    (``top_links``, step 5). An item nothing changes for comes back itself; the
+    others are copies, and the report stays as it was."""
+    sitting = [doc for item in items for doc in (item.get("api") or {}).get("linked_drucksachen") or []]
+    records = {record["id"]: record for item in items
+               for record in ((item.get("api") or {}).get("raw") or {}).get("positions") or [] if record.get("id")}
+    result: list[Mapping[str, Any]] = []
+    placed = item_positions(items)
+    own = {str(position.get("vorgang_id")) for positions in placed for position in positions}
+    for item, positions in zip(items, placed):
+        api = item.get("api") or {}
+        listed = api.get("positions") or []
+        if positions == listed:
+            result.append(item)
+            continue
+        had, has = _named_vorgaenge(listed), _named_vorgaenge(positions)
+        documents = [doc for doc in api.get("linked_drucksachen") or [] if str(doc.get("vorgang_id")) not in had - has]
+        # An Entschließungsantrag is decided after the third reading: it stays with its own position (20/42).
+        here = {str(position.get("vorgang_id")) for position in positions}
+        motions = {str(other.get("id")) for position in positions for other in position.get("mitberaten") or []
+                   if str(other.get("vorgangstyp") or "").startswith("Entschließungsantrag")}
+        elsewhere = motions & own - here
+        brought = has - had - elsewhere
+        for doc in sitting:
+            if str(doc.get("vorgang_id")) in brought and doc not in documents:
+                documents.append(doc)
+        raw = [records[position["id"]] for position in positions if position.get("id") in records]
+        result.append({**item, "api": {**api, "positions": positions, "linked_drucksachen": documents,
+                                       "motions_elsewhere": sorted(elsewhere),
+                                       "raw": {**(api.get("raw") or {}), "positions": raw}}})
+    return result
+
+
+def debated_report(report: Mapping[str, Any]) -> Mapping[str, Any]:
+    """``report`` with its ``debated_items``, for reading only: a copy that must not be cached."""
+    return {**report, "agenda_items": debated_items(report["agenda_items"])} if report.get("agenda_items") else report
 
 
 def _boundary_vorgaenge(items: list[Mapping[str, Any]]) -> list[set[str]]:
@@ -341,7 +424,7 @@ def _boundary_vorgaenge(items: list[Mapping[str, Any]]) -> list[set[str]]:
     for index, item in enumerate(items):
         seen: set[str] = set()
         strong: set[str] = set()
-        for position in (item.get("api") or {}).get("positions") or []:
+        for position in derive.matched_positions(item):
             vorgang = str(position.get("vorgang_id"))
             seen.add(vorgang)
             here = _overlap(item, position)
@@ -506,8 +589,8 @@ def links(report: Mapping[str, Any], entries: Iterable[Any] | None = None) -> di
     return reviewed_links(report, entries)[0]
 
 
-def _vote_order(report: Mapping[str, Any], votes: Mapping[str, Any]) -> list[str]:
-    """The vote ids in the order of the bundestag.de list (the order the online
+def vote_order(report: Mapping[str, Any], votes: Iterable[str]) -> list[str]:
+    """The vote ids ``votes`` in the order of the bundestag.de list (the order the online
     run attached them in), then the votes the list does not name, as the report
     first holds them (a report carried forward without a scan has no list)."""
     listed = [
@@ -523,7 +606,7 @@ def _vote_order(report: Mapping[str, Any], votes: Mapping[str, Any]) -> list[str
 def attribute_votes(report: dict[str, Any], placed: Mapping[str, TopLink] | None = None, *,
                     skip_unfit: bool = False) -> dict[str, Any]:
     """Place every vote of ``report`` under the TOPs ``links`` gives it and the
-    rest in ``report["sitting_votes"]``, each list in ``_vote_order``. A copy
+    rest in ``report["sitting_votes"]``, each list in ``vote_order``. A copy
     already in the right place stays as it is, so a replay that keeps a link
     changes nothing; a new place gets the vote's first copy itself (``report_votes``),
     as the online run puts one fetched vote under every TOP it links to.
@@ -535,7 +618,7 @@ def attribute_votes(report: dict[str, Any], placed: Mapping[str, TopLink] | None
     if placed is None:
         placed = reviewed_links(report, skip_unfit=skip_unfit)[0]
     placed = {vote_id: link.tops for vote_id, link in placed.items()}
-    order = _vote_order(report, votes)
+    order = vote_order(report, votes)
     # A list is written only where it holds a vote or the report has the key, so a
     # report already placed by the rule leaves this unchanged (persist runs it on
     # every report and must not rewrite the cached evidence).

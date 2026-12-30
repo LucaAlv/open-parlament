@@ -65,7 +65,7 @@ Rejected alternatives:
 
 ### D2 `speeches.text` ships in full
 
-The text is an extraction from the Plenarprotokoll, an amtliches Werk, not a verbatim copy: non-breaking spaces become plain spaces, whitespace runs collapse, and the printed paragraphs are separated by one line feed (`protocol_text.ParagraphFlow`, `protocol_text.join_paragraphs`, `persist_store.clean_wording`; until 2026-11-23 they were joined with spaces). The whitespace rule is `protocol_text.collapse_whitespace`. Wording and punctuation are untouched. Whether that meets § 62 (no changes) is open question 7. § 63 (name the source) is met by the source line.
+The text is an extraction from the Plenarprotokoll, an amtliches Werk, not a verbatim copy: non-breaking spaces become plain spaces, whitespace runs collapse, and the printed paragraphs are separated by one line feed (`protocol_text.ParagraphFlow`, `protocol_text.join_paragraphs`, `persist_store.clean_wording`; until 2026-11-23 they were joined with spaces). The whitespace rule is `protocol_text.collapse_whitespace`. Since 2026-12-28 two typesetting errors of the WP 18 and 19 files are corrected too, soft hyphens and lost spaces (`protocol_text.read_protocol`, `docs/source-errors.md` E29 and E30). Wording and punctuation are otherwise untouched. Whether that meets § 62 (no changes) is open question 7. § 63 (name the source) is met by the source line.
 
 The full-corpus file is not a collection that consists „überwiegend" of one speaker's speeches ([§ 48 Abs. 2 UrhG](https://www.gesetze-im-internet.de/urhg/__48.html)).
 

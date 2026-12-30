@@ -438,7 +438,7 @@ def count_sitting(xml_text: str, *, withheld: Iterable[str]) -> SittingCounts:
     """Counts every note in one Plenarprotokoll XML. ``withheld`` are the ``rede_id``s of
     the Sitzung's withheld units (``withheld_units``); the notes of a source ``<rede>``
     that holds one are set apart whole, also where only a part of it is withheld."""
-    root = ET.fromstring(xml_text)
+    root = protocol_text.read_protocol(xml_text)
     number = f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}"
     protocol = {"dokumentnummer": number, "datum": dip.iso_date(root.get("sitzung-datum"))}
     withheld_ids = {dip.raw_rede_id(unit) for unit in withheld}

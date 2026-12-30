@@ -42,7 +42,7 @@ import protocol_cut
 import protocol_text
 import speech_kinds
 import vote_links
-from dip_decisions import DipDecision, decisions_on_vote, listed_votes, vote_copies, vote_decisions
+from dip_decisions import DipDecision, agreed_on_tie, decisions_on_vote, listed_votes, vote_copies, vote_decisions
 from stable_ids import source_index
 
 
@@ -77,6 +77,13 @@ SUMMARY_SCHEMA_VERSION = 1
 #: <sitzungsbeginn> of an item named "Zusatztagesordnungspunkt" (18/89). 4: the lines the
 #: chair's call assigns to an item from outside its section (``restore_cut_headings``).
 HEADING_PARAGRAPHS_VERSION = 4
+#: The rule that judges a vote from what its report holds: outcome and its source,
+#: inversion, scope and ``procedure_type`` (``interpret_sitting_votes`` and all it calls,
+#: ``dip_decisions`` too). A change that can move one of them bumps this, so an online
+#: build judges the votes of the sittings it keeps again (``build_site.stale_causes``,
+#: cause "outcome"); a replay judges every vote anyway. 1: DIP's recorded decision
+#: comes before a count of Ja and Nein (v0.49.37.0).
+VOTE_OUTCOME_VERSION = 1
 SUMMARY_PROMPT_VERSION = "fixed-public-v1"
 # Gemini's default models are reasoning models whose internal "thinking" tokens
 # count against maxOutputTokens. The short JSON answer needs ~150 tokens, but the
@@ -370,6 +377,8 @@ ROLL_CALL_OUTAGE_COOLDOWN_SECONDS = 300
 #: A sitting this recent with no candidate, on a list whose newest entry is
 #: older than the sitting, may just be ahead of the list.
 ROLL_CALL_LIST_LAG_DAYS = 14
+#: The roll-call list pages one sitting's scan may read unless told otherwise.
+DEFAULT_VOTE_SCAN_PAGES = 30
 PAGE_FETCH_RETRIES = 2
 PAGE_FETCH_RETRY_DELAY_SECONDS = 1.5
 
@@ -420,9 +429,36 @@ def _fetch_page(url: str, accept: str, kind: str) -> str:
 VORGANG_BATCH = 100
 
 
-def vorgang_cache_record(document: dict[str, Any]) -> dict[str, Any]:
-    """What the Vorgang cache keeps of a DIP ``/vorgang`` record. ``abstract`` and
-    ``titel`` are not used by the Politikfelder; a vote's "Worum es geht" reads them.
+def _vorgang_stand(document: dict[str, Any], asked_on: date) -> dict[str, Any]:
+    """Where the Vorgang stands, who brought it in, and a Gesetz's Verkündung and
+    Inkrafttreten, with the day DIP gave them. One block, because a refetch replaces it
+    whole: merged field by field, a value DIP withdrew would stay. An empty answer
+    leaves only the day, so it is not asked for again at every build."""
+
+    def text(name: str) -> str | None:
+        value = document.get(name)
+        return (value.strip() or None) if isinstance(value, str) else None
+
+    def listed(name: str, kind: type) -> list[Any]:
+        value = document.get(name)
+        return [entry for entry in value if isinstance(entry, kind)] if isinstance(value, list) else []
+
+    wahlperiode = document.get("wahlperiode")
+    return {
+        "abgerufen": asked_on.isoformat(),
+        "beratungsstand": text("beratungsstand"),
+        "initiative": listed("initiative", str),
+        "datum": text("datum"),
+        "wahlperiode": wahlperiode if type(wahlperiode) is int else None,
+        "verkuendung": listed("verkuendung", dict),
+        "inkrafttreten": listed("inkrafttreten", dict),
+    }
+
+
+def vorgang_cache_record(document: dict[str, Any], *, asked_on: date | None = None) -> dict[str, Any]:
+    """What the Vorgang cache keeps of a DIP ``/vorgang`` record, asked for on
+    ``asked_on`` (default: today, UTC). ``abstract`` and ``titel`` are not used by the
+    Politikfelder; a vote's "Worum es geht" reads them, and the store the ``stand``.
     A Sachgebiet that is not a list of labels raises DipError."""
     sachgebiet = document.get("sachgebiet")
     if sachgebiet is None:
@@ -443,6 +479,7 @@ def vorgang_cache_record(document: dict[str, Any]) -> dict[str, Any]:
         "abstract": document.get("abstract"),
         "vorgangstyp": document.get("vorgangstyp"),
         "aktualisiert": document.get("aktualisiert"),
+        "stand": _vorgang_stand(document, asked_on or datetime.now(timezone.utc).date()),
     }
 
 
@@ -513,7 +550,8 @@ def resolve_dokumentnummer(client: ApiClient, number: str, *, page_pause: float 
     not for one with this number (18/180: 71 Vorgänge with it, 72 without, 2 right;
     2026-12-24). A position has one document, so there both filters mean the same one."""
     tail = number.rpartition("/")[2]
-    if tail.isdecimal() and int(tail) > SHARED_NUMBER_MAX:
+    # By length first: int() refuses more than 4,300 digits.
+    if tail.isdecimal() and (len(tail) > 9 or int(tail) > SHARED_NUMBER_MAX):
         return client.list_all("/vorgang", {"f.dokumentnummer": number}, page_pause=page_pause)
     try:
         positions = client.list_all(
@@ -522,6 +560,10 @@ def resolve_dokumentnummer(client: ApiClient, number: str, *, page_pause: float 
     except DipShapeError as exc:
         # Its documents are positions, which the caller would cache as Vorgänge.
         raise DipShapeError(str(exc)) from exc
+    for position in positions:
+        if not isinstance(position.get("fundstelle") or {}, dict):
+            raise DipShapeError(f"DIP position {position.get('id')} of Drucksache {number} has an unexpected fundstelle: "
+                                f"{str(position['fundstelle'])[:100]}")
     ids = list(dict.fromkeys(
         vorgang_id({"id": position.get("vorgang_id")}) for position in positions
         if (position.get("fundstelle") or {}).get("herausgeber") in (None, "BT")
@@ -3932,7 +3974,7 @@ def reconcile_reden(sitting: str, inventory: dict[str, str], statuses: dict[str,
 def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = None) -> dict[str, Any]:
     """Parse one Plenarprotokoll XML. ``reviewed``: the reviewed-list entries
     of this sitting; by default those of ``scripts/reviewed_units.json``."""
-    root = ET.fromstring(xml_text)
+    root = protocol_text.read_protocol(xml_text)
     unwrap_quotes(root)
     loose_keys = loose_marker_keys(root)
     mark_stage_direction_names(root)
@@ -4565,6 +4607,60 @@ def budget_debate_positions(top: dict[str, Any], positions: list[dict[str, Any]]
     return own + [position for position in positions if any(for_the_day_of(position, debate) for debate in own)]
 
 
+def rede_place(activity: dict[str, Any]) -> tuple[int, str, str] | None:
+    """Page, quarter page and surname of a Rede in DIP's records; None for another kind, such as a speaker on the
+    agenda, and without a page."""
+    place = protocol_cut._place(activity)
+    return (*place, speech_kinds._last_word(activity.get("titel"))) if place and activity.get("aktivitaetsart") == protocol_cut.DIP_REDE else None
+
+
+def named_steps(activities: list[dict[str, Any]]) -> dict[tuple[int, str, str], set[tuple[str, Any]]]:
+    """The steps DIP names for each Rede of a sitting (``rede_place``), as Vorgang id and Vorgangsposition."""
+    named: dict[tuple[int, str, str], set[tuple[str, Any]]] = {}
+    for activity in activities:
+        place = rede_place(activity)
+        if place:
+            named.setdefault(place, set()).update(
+                (str(step.get("id")), step.get("vorgangsposition")) for step in activity.get("vorgangsbezug") or [])
+    return named
+
+
+def spoken_readings(top: dict[str, Any], positions: list[dict[str, Any]],
+                    named: dict[tuple[int, str, str], set[tuple[str, Any]]]) -> list[dict[str, Any]]:
+    """The readings of a Gesetz debated under an item (``spoken_positions``). The debates of a budget share one label
+    and often a page: ``budget_debate_positions`` tells them apart."""
+    readings = [position for position in positions if derive.is_gesetzgebung(position) and not noted_budget_debates(position)]
+    return spoken_positions(top, readings, named)
+
+
+def stored_reden(top: dict[str, Any]) -> set[tuple[int, str, str]]:
+    """The Reden of an item, parsed or of a cached report, as ``rede_place`` gives those of DIP."""
+    return {(place["page"], place.get("quadrant") or "", speech_kinds._last_word(speech["speaker"]["display_name"]))
+            for speech in top.get("speeches") or top.get("xml_speakers") or [] if (place := speech.get("source_page"))}
+
+
+def spoken_positions(top: dict[str, Any], positions: list[dict[str, Any]],
+                     named: dict[tuple[int, str, str], set[tuple[str, Any]]]) -> list[dict[str, Any]]:
+    """The ``positions`` debated under an item, parsed or of a cached report: those that list one of its Reden, or that
+    DIP names (``named_steps``) for one that begins on their pages. Both, because DIP cuts either list after four: a
+    debate on more Vorgänge, and the later part of an interrupted one, need the other. DIP lists a vote taken later in
+    the sitting as a second position with the same label."""
+    reden = stored_reden(top)
+    begun: dict[tuple[str, Any], set[int]] = {}
+    for place in reden:
+        for step in named.get(place, ()):
+            begun.setdefault(step, set()).add(place[0])
+
+    def debated(position: dict[str, Any]) -> bool:
+        if any(rede_place({**entry, "fundstelle": entry}) in reden for entry in position.get("aktivitaet_anzeige") or []):
+            return True
+        pages = position_pages(position)
+        step = (str(position.get("vorgang_id")), position.get("vorgangsposition"))
+        return pages is not None and any(pages[0] <= page <= pages[1] for page in begun.get(step, ()))
+
+    return [position for position in positions if debated(position)] if reden else []
+
+
 def activity_page(activity: dict[str, Any]) -> int | None:
     fundstelle = activity.get("fundstelle") or {}
     return page_number(fundstelle.get("seite") or fundstelle.get("anfangsseite"))
@@ -4604,10 +4700,17 @@ def compact_position(position: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def law_positions_without_item(report: dict[str, Any]) -> list[dict[str, Any]]:
-    """The raw Gesetzgebung positions DIP records for the sitting that ``report``
-    assigns to none of its Tagesordnungspunkte, in DIP's order. A position a later
-    run assigns leaves this list and stands on its item."""
+#: The Vorgangstypen whose positions are stored whether or not the Bundestag decided
+#: anything on them, so that a motion without a stored decision has none in DIP either.
+MOTION_TYPES = frozenset({"Antrag", derive.ENTSCHLIESSUNGSANTRAG})
+
+
+def positions_without_item(report: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The raw positions of the sitting that no Tagesordnungspunkt of ``report`` lists
+    and the store keeps all the same, in DIP's order: those of a Gesetzgebung or a
+    motion, and any other on which DIP records a decision or a referral. A motion is
+    often referred or decided without a debate, and then no item lists it. Left out
+    are questions, notices and Unterrichtungen on which nothing was decided."""
     assigned = {
         str(position.get("id"))
         for item in report.get("agenda_items") or []
@@ -4616,9 +4719,17 @@ def law_positions_without_item(report: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         position
         for position in (report.get("api_records") or {}).get("vorgangspositionen") or []
-        if isinstance(position, dict) and derive.is_gesetzgebung(position)
-        and position.get("id") and position.get("vorgang_id") and str(position["id"]) not in assigned
+        if isinstance(position, dict) and position.get("id") and position.get("vorgang_id") and str(position["id"]) not in assigned
+        and (derive.is_gesetzgebung(position) or position.get("vorgangstyp") in MOTION_TYPES
+             or position.get("beschlussfassung") or position.get("ueberweisung"))
     ]
+
+
+def law_positions_without_item(report: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The Gesetzgebung positions among ``positions_without_item``: the readings the
+    page of a Gesetz lists apart. A position a later run assigns leaves this list and
+    stands on its item."""
+    return [position for position in positions_without_item(report) if derive.is_gesetzgebung(position)]
 
 
 def compact_activity(activity: dict[str, Any]) -> dict[str, Any]:
@@ -5196,6 +5307,7 @@ def interpret_sitting_votes(
         holding = [vorgang for vorgang, held in numbers_by_vorgang.items() if numbers and numbers <= held]
         own_decisions, name_the_subject = decisions_on_vote(representative, decisions, representatives)
         dip_decision = dip_decision_evidence(own_decisions) if name_the_subject else None
+        own_decisions = own_decisions or agreed_on_tie(representative, decisions, representatives)
         interpret_vote(representative, documents=vote_documents, protocol_evidence=evidence,
                        dip_decision=dip_decision, dip_decisions=own_decisions,
                        vorgang=vorgang_texts.get(holding[0], "") if len(holding) == 1 else "")
@@ -5214,6 +5326,7 @@ def interpret_report_votes(report: dict[str, Any], recommendations: list[dict[st
     report.setdefault("sitting_votes", records.get("sitting_votes") or [])
     interpret_sitting_votes(report.get("agenda_items") or [], listed_votes(report), recommendations,
                             records.get("vorgangspositionen"))
+    report.setdefault("validation_summary", {})["vote_outcome_version"] = VOTE_OUTCOME_VERSION
 
 
 _BESCHLUSS_SECTION_RE = re.compile(
@@ -6395,6 +6508,8 @@ def contribution_summary(agenda_items: list[dict[str, Any]], sitting_contributio
         # What the vote-link rule reads from this parse (build_site.stale_causes, "votes").
         "vote_inputs_version": vote_links.INPUTS_VERSION,
         "heading_paragraphs_version": HEADING_PARAGRAPHS_VERSION,
+        # Whoever reads a parse interprets the report's votes after it (interpret_report_votes).
+        "vote_outcome_version": VOTE_OUTCOME_VERSION,
         "xml_drucksache_count": sum(len(top["drucksachen"]) for top in agenda_items),
         "tops_with_xml_drucksachen": sum(1 for top in agenda_items if top["drucksachen"]),
         "xml_speech_count": sum(len(top["speeches"]) for top in agenda_items),
@@ -6570,8 +6685,8 @@ def no_api_fields() -> dict[str, Any]:
 def api_fields(top: dict[str, Any], positions: list[dict[str, Any]], activities: list[dict[str, Any]],
                drucksachen_of: Callable[[str], list[dict[str, Any]]]) -> dict[str, Any]:
     """The ``api`` of a parsed TOP: the sitting's DIP Vorgangspositionen and Aktivitäten that belong to
-    it by page, and for a position by Drucksache number, title or ``budget_debate_positions`` too, with
-    the Drucksachen ``drucksachen_of`` knows of their Vorgänge."""
+    it by page, and for a position by Drucksache number, title, ``budget_debate_positions`` or
+    ``spoken_readings`` too, with the Drucksachen ``drucksachen_of`` knows of their Vorgänge."""
     def numbers_of(vorgang_id: str) -> set[str]:
         return {str(doc.get("dokumentnummer")) for doc in drucksachen_of(vorgang_id) if doc.get("dokumentnummer")}
 
@@ -6600,7 +6715,8 @@ def api_fields(top: dict[str, Any], positions: list[dict[str, Any]], activities:
         return not elsewhere or position_drucksache_numbers(position, numbers_of).isdisjoint(elsewhere)
 
     budget = budget_debate_positions(top, positions)
-    matching_positions = [position for position in positions if position in budget or matches(position)]
+    spoken = spoken_readings(top, positions, named_steps(activities))
+    matching_positions = [position for position in positions if position in budget or position in spoken or matches(position)]
     matching_activities = [activity for activity in activities if activity_in_top(activity, top)]
     linked_drucksachen = [doc for vorgang_id in sorted(position_vorgang_ids(matching_positions)) for doc in drucksachen_of(vorgang_id)]
     return {
@@ -6617,7 +6733,7 @@ def api_fields(top: dict[str, Any], positions: list[dict[str, Any]], activities:
 def dip_match_warnings(items: list[dict[str, Any]]) -> list[str]:
     """What a report says about items the page matching (``api_fields``) left without records."""
     return [text for text, holds in (
-        (NO_POSITION_WARNING, any(not item["api"]["positions"] for item in items)),
+        (NO_POSITION_WARNING, any(not derive.matched_positions(item) for item in items)),
         (NO_ACTIVITY_WARNING, any(item["xml_speech_count"] and item["api"]["activities_count"] == 0 for item in items)),
     ) if holds]
 
@@ -6627,7 +6743,7 @@ NO_ACTIVITY_WARNING = "Mindestens ein XML-TOP mit Reden hatte keine passenden DI
 
 
 def dip_match_counts(items: list[dict[str, Any]]) -> dict[str, int]:
-    return {"tops_with_api_positions": sum(1 for item in items if item["api"]["positions"]),
+    return {"tops_with_api_positions": sum(1 for item in items if derive.matched_positions(item)),
             "tops_with_api_linked_drucksachen": sum(1 for item in items if item["api"]["linked_drucksachen"])}
 
 
@@ -6685,30 +6801,47 @@ def lacks_budget_positions(report: dict[str, Any]) -> bool:
         for item in report.get("agenda_items") or [])
 
 
-def match_budget_debates(report: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[str, Any]]],
-                         vorgang_drucksachen: Mapping[str, dict[str, Any]]) -> None:
-    """Give the budget debates of a cached report (``pairs``: item, parsed TOP) the positions
-    ``budget_debate_positions`` finds for them among those the report stores, beside the ones they hold, and the
-    Drucksachen ``vorgang_drucksachen`` knows of their Vorgänge. Every replay does this in every sitting, so the rule
-    reaches a report from before it. It only adds, and only to these items: matching a sitting anew
-    (``rematch_dip_records``) would also move links that have nothing to do with a budget."""
-    records = (report.get("api_records") or {}).get("vorgangspositionen") or []
+def lacks_spoken_readings(report: dict[str, Any]) -> bool:
+    """Whether an item of a cached report lacks a position ``spoken_readings`` finds for it in the report's own DIP
+    records: the report was matched before the rule and has to be replayed."""
+    records = report.get("api_records") or {}
+    positions, named = records.get("vorgangspositionen") or [], named_steps(records.get("aktivitaeten") or [])
+    return any(
+        {str(position.get("id")) for position in spoken_readings(item, positions, named)}
+        - {str(position.get("id")) for position in derive.matched_positions(item)}
+        for item in report.get("agenda_items") or [])
+
+
+def match_debates(report: dict[str, Any], pairs: list[tuple[dict[str, Any], dict[str, Any]]],
+                  vorgang_drucksachen: Mapping[str, dict[str, Any]]) -> None:
+    """Give the items of a cached report (``pairs``: item, parsed TOP) the positions ``budget_debate_positions`` and
+    ``spoken_readings`` find for them among those the report stores, beside the ones they hold, and the Drucksachen
+    another item of the sitting or ``vorgang_drucksachen`` holds of their Vorgänge. Every replay does this in every
+    sitting, so the rules reach a report from before them. It only adds, and only to these items: matching a sitting
+    anew (``rematch_dip_records``) would also move links that have nothing to do with these debates."""
+    records = report.get("api_records") or {}
+    positions, named = records.get("vorgangspositionen") or [], named_steps(records.get("aktivitaeten") or [])
+    sitting: dict[str, list[dict[str, Any]]] = {}
+    for item, _top in pairs:
+        for doc in (item.get("api") or {}).get("linked_drucksachen") or []:
+            sitting.setdefault(str(doc.get("vorgang_id")), []).append(doc)
     changed = False
     for item, top in pairs:
-        budget = {str(position.get("id")): position for position in budget_debate_positions(top, records)}
-        if not budget:
+        budget = {str(position.get("id")): position for position in budget_debate_positions(top, positions)}
+        found = {**budget, **{str(position.get("id")): position for position in spoken_readings(top, positions, named)}}
+        if not found:
             continue
         api = item["api"]
-        held = {str(position.get("id")): position for position in api["positions"]}
-        matching = {str(position.get("id")): position for position in records if str(position.get("id")) in {*held, *budget}}
+        held = {str(position.get("id")): position for position in derive.matched_positions(item)}
+        matching = {str(position.get("id")): position for position in positions if str(position.get("id")) in {*held, *found}}
         drucksachen: dict[str, list[dict[str, Any]]] = {}
         for doc in api["linked_drucksachen"]:
             drucksachen.setdefault(str(doc.get("vorgang_id")), []).append(doc)
-        for vorgang_id in position_vorgang_ids(list(budget.values())) - set(drucksachen):
-            drucksachen[vorgang_id] = (vorgang_drucksachen.get(vorgang_id) or {}).get("drucksachen") or []
+        for vorgang_id in position_vorgang_ids(list(found.values())) - set(drucksachen):
+            drucksachen[vorgang_id] = sitting.get(vorgang_id) or (vorgang_drucksachen.get(vorgang_id) or {}).get("drucksachen") or []
+        compact = {number: held.get(number) or compact_position(position) for number, position in matching.items()}
         matched = {**api,
-                   "positions": [as_budget_debate(held.get(number) or compact_position(position)) if number in budget else held[number]
-                                 for number, position in matching.items()],
+                   "positions": [as_budget_debate(position) if number in budget else position for number, position in compact.items()],
                    "linked_drucksachen": unique_by([doc for vorgang_id in sorted(drucksachen) for doc in drucksachen[vorgang_id]],
                                                    ("vorgang_id", "dokumentnummer", "url")),
                    "raw": {**(api.get("raw") or {}), "positions": list(matching.values())}}
@@ -6829,7 +6962,7 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
         protocol.pop("uncached_vorgaenge", None)
     for item in pages_moved:  # a later replay finds the range as it is, and perhaps the Vorgang this one lacked
         item["api"]["pages_moved"] = True
-    match_budget_debates(report, pairs, vorgang_drucksachen or {})
+    match_debates(report, pairs, vorgang_drucksachen or {})
     generation = report.get("summary_generation")
     if dropped and isinstance(generation, dict) and "available_top_count" in generation:
         generation["available_top_count"] = sum(1 for item in report.get("agenda_items") or [] if item.get("llm_summary"))
@@ -6864,7 +6997,7 @@ def enrich_with_api(
     protocol: dict[str, Any],
     parsed_xml: dict[str, Any],
     person_limit: int,
-    vote_scan_pages: int = 30,
+    vote_scan_pages: int = DEFAULT_VOTE_SCAN_PAGES,
     roll_call_list_id: str | None = None,
     progress: Callable[[str], None] | None = None,
     roll_call_page_cache: dict[str, str] | None = None,
@@ -7261,7 +7394,7 @@ def build_report(
         protocol,
         parsed_xml,
         args.person_limit,
-        getattr(args, "vote_scan_pages", 30),
+        getattr(args, "vote_scan_pages", DEFAULT_VOTE_SCAN_PAGES),
         getattr(args, "roll_call_list_id", None),
         progress=progress,
         roll_call_page_cache=getattr(args, "roll_call_page_cache", None),
@@ -7278,7 +7411,7 @@ def build_report(
         # enrich_with_api always reports its own vote acquisition. Without one,
         # only "not requested" is a statement the caller can make; claiming a
         # requested scan complete would be unsupported.
-        if int(getattr(args, "vote_scan_pages", 30)) > 0:
+        if int(getattr(args, "vote_scan_pages", DEFAULT_VOTE_SCAN_PAGES)) > 0:
             raise DipError("Vote acquisition was requested but the enrichment reported no vote acquisition state.")
         acquisition = {
             "votes": publication.DomainFacts(
@@ -7379,7 +7512,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--vote-scan-pages",
         type=int,
-        default=30,
+        default=DEFAULT_VOTE_SCAN_PAGES,
         help="Number of Bundestag roll-call vote list pages to scan for same-day matches.",
     )
     parser.add_argument(

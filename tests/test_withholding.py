@@ -163,7 +163,7 @@ class ParserTests(unittest.TestCase):
         self.assertEqual([s["rede_id"] for s in top["speeches"]], ["M1", "N4", "M6", "ID1801002600"])
         [held] = top["withheld"]
         self.assertEqual((held["rede_id"], held["sequence"], held["reason"]), ("ID1801002600:2", 5, "refused_nested_contribution"))
-        self.assertEqual((held["word_count"], held["nested_word_count"]), (608, 123))
+        self.assertEqual((held["word_count"], held["nested_word_count"]), (609, 123))
         # The part is the main speaker's text after the split; the Kurzintervention inside it stays apart.
         self.assertEqual(held["speaker"]["last_name"], "Bartz")
         self.assertEqual([(t["marker"], t["speaker"]["last_name"]) for t in held["nested_turns"]], [(4, "Liebich")])
@@ -1417,7 +1417,8 @@ class OutputTests(unittest.TestCase):
                 self.assertIn("neu zurückgehalten: 18/7 R3", release_changes.render_markdown(changes))
         initial = release_changes.assemble(version="2026.11.02", released=date(2026, 11, 2),
                                            manifest={"tag": "2026.11.02", "withheld_reden": units, "withheld_beitraege": [],
-                                                     "withheld_nested_reden": []},
+                                                     "withheld_nested_reden": [],
+                                                     "tables": [{"name": "votes", "columns": [{"name": "result_source", "codes": ["dip"]}]}]},
                                            previous_manifest=None, authored=None)
         self.assertIsNone(publish.withheld_cap_problem(initial, []))
 

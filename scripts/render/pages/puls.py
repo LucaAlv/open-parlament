@@ -2,8 +2,8 @@
 a receipt on every row, then the comparison with the sitting week before. Design
 record: docs/designs/puls-wochenradar.md. The rows come from render_html (week_stats,
 week_topic_rows, topic_identity). Every clause that depends on the build clock
-takes ``today``, so the page is reproducible. It still counts from the reports (A4
-slice 6 moves that into the store)."""
+takes ``today``, so the page is reproducible. The votes card reads
+the store; the rest still counts from the reports (A4 slice 6 moves that)."""
 from __future__ import annotations
 
 import json
@@ -11,7 +11,7 @@ import re
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 import derive
 import politikfelder
@@ -21,6 +21,7 @@ import sitting_coverage
 import sitzungskalender
 import weekly
 from features import Selection, publication_selection
+from features.votes import SittingVoteCount
 
 from ..common import dossier_href, entry_protocol, resolve_today
 
@@ -33,26 +34,26 @@ def week_figure(value: float) -> str:
     return pulse_html.format_int(int(round(value)))
 
 
-def render_votes_card(stats: dict[str, Any], newest_href: str) -> str:
+def render_votes_card(sittings: list[tuple[str, str, SittingVoteCount]], newest_href: str) -> str:
     """The week's roll-call votes, counted by vote id across every sitting.
+    ``sittings``: number, Dossier address and count of each one with a vote.
 
     Rendered in both band states and gated client-side through
     id="abstimmungen" stays an external deep-link target.
     """
-    count = int(stats.get("vote_count") or 0)
+    count = len(frozenset().union(*(votes.vote_ids for _, _, votes in sittings)))
     if count:
         sentence = (
             f"{pulse_html.format_count(count, 'namentliche Abstimmung', 'namentliche Abstimmungen')} in "
-            f"{pulse_html.format_count(int(stats.get('vote_top_count') or 0), 'Tagesordnungspunkt', 'Tagesordnungspunkten')}"
+            f"{pulse_html.format_count(sum(votes.top_count for _, _, votes in sittings), 'Tagesordnungspunkt', 'Tagesordnungspunkten')}"
             " dieser Woche"
         )
         rows = []
-        for label, page_path, first_index, n in stats.get("vote_sittings") or []:
-            anchor = f"top-{pulse_html.esc(first_index)}" if first_index is not None else "sitting-votes"
-            href = f"protocols/{pulse_html.esc(Path(page_path).name)}#{anchor}"
+        for label, dossier, votes in sittings:
+            anchor = f"top-{votes.first_index}" if votes.first_index is not None else "sitting-votes"
             rows.append(
-                f'<li class="vote-row"><a href="{href}">{pulse_html.esc(label)} · '
-                f"{pulse_html.format_count(n, 'Abstimmung', 'Abstimmungen')}</a></li>"
+                f'<li class="vote-row"><a href="{pulse_html.esc(dossier)}#{anchor}">{pulse_html.esc(label)} · '
+                f"{pulse_html.format_count(len(votes.vote_ids), 'Abstimmung', 'Abstimmungen')}</a></li>"
             )
         body = f'<p class="week-text">{pulse_html.esc(sentence)}</p><ul class="week-list">{"".join(rows)}</ul>'
     else:
@@ -123,11 +124,15 @@ def render_week_comparison_section(
     features: Selection | None = None,
     returning: list[dict[str, Any]] | None = None,
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
+    vote_counts: Mapping[str, SittingVoteCount] | None = None,
 ) -> str:
     votes_card = ""
     if current_stats is not None and current_week is not None and features is not None and "votes" in features:
-        newest = weeks[current_week][-1]
-        votes_card = render_votes_card(current_stats, f"protocols/{pulse_html.esc(Path(newest['page_path']).name)}")
+        counted = [(entry, (vote_counts or {}).get(str(entry_protocol(entry).get("id")))) for entry in weeks[current_week]]
+        votes_card = render_votes_card(
+            [(sitting_label(entry), dossier_href(entry), votes) for entry, votes in counted if votes],
+            pulse_html.esc(dossier_href(weeks[current_week][-1])),
+        )
 
     if not comparison:
         note = (
@@ -966,7 +971,9 @@ def page(
     vorgang_cache: dict[str, Any] | None = None,
     sitzungskalender_cache: dict[str, Any] | None = None,
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
+    vote_counts: Mapping[str, SittingVoteCount] | None = None,
 ) -> str:
+    """``vote_counts``: ``features.votes.sitting_vote_counts`` of the store."""
     features = features or publication_selection()
     today = resolve_today(today)
     selected_week, weeks = select_pulse_week(entries, week)
@@ -1057,7 +1064,7 @@ def page(
     radar_html = render_radar_section(radar, stats, features, pdf_urls, radar_cut_note(weeks, selected_week))
     week_compare_html = render_week_comparison_section(
         comparison, weeks, selected_week, current_stats=stats, features=features, returning=returning,
-        coverage=coverage,
+        coverage=coverage, vote_counts=vote_counts,
     )
     store_note = (
         " Die SQLite-Datei enthält MPs, Parteien, Vorgänge, Reden und Abstimmungen als verknüpfte Datensätze."
