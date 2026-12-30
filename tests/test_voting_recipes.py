@@ -11,7 +11,9 @@ from datetime import date
 from pathlib import Path
 
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
-import build_site as build
+import data_export
+import data_manifest
+import data_recipes
 import derive
 import persist_store as pulse_store
 
@@ -25,7 +27,7 @@ class VotingRecipeTests(unittest.TestCase):
         self.conn = pulse_store.connect(Path(tmp.name) / "store.sqlite")
         self.addCleanup(self.conn.close)
         pulse_store.initialize(self.conn)
-        build._write_regierungsfraktionen(self.conn)
+        data_export._write_regierungsfraktionen(self.conn)
         self.count = 0
 
     def vote(self, sitting: str, day: str | None, groups: dict[str, tuple[int, ...]], *, result: str | None = "accepted",
@@ -53,7 +55,7 @@ class VotingRecipeTests(unittest.TestCase):
     def rows(self, recipe_id: str) -> list[dict]:
         cursor = self.conn.cursor()
         cursor.row_factory = sqlite3.Row
-        return [dict(row) for row in cursor.execute(build.RECIPES_BY_ID[recipe_id]["sql"])]
+        return [dict(row) for row in cursor.execute(data_recipes.RECIPES_BY_ID[recipe_id]["sql"])]
 
     def r8(self) -> dict[tuple, dict]:
         return {(row["wahlperiode"], row["fraktion_a"], row["fraktion_b"]): row for row in self.rows("r8-gleiches-mehrheitsvotum")}
@@ -163,7 +165,7 @@ class VotingRecipeTests(unittest.TestCase):
     #   entry spells a Fraktion otherwise and silently matches nothing, or two rows cover a day; why_new=the list is new; seam=none
     def test_the_regierungsfraktionen_are_canonical_and_do_not_overlap(self) -> None:
         by_wahlperiode: dict[int, list[tuple]] = {}
-        for wahlperiode, start, end, fraktionen, _url in build.REGIERUNGSFRAKTIONEN:
+        for wahlperiode, start, end, fraktionen, _url in data_recipes.REGIERUNGSFRAKTIONEN:
             with self.subTest(wahlperiode=wahlperiode, start=start):
                 self.assertEqual(date.fromisoformat(start).isoformat(), start)
                 self.assertTrue(end is None or date.fromisoformat(end) > date.fromisoformat(start))
@@ -176,14 +178,14 @@ class VotingRecipeTests(unittest.TestCase):
     # Value: protects=the Stand the methods give is the one r10's caveat gives; fails_when=a change of government moves one of the
     #   two only; seam=none
     def test_the_methods_give_the_same_stand(self) -> None:
-        text = (build.REPO_ROOT / "docs/data-methods.md").read_text(encoding="utf-8")
-        self.assertIn(f"Stand {build.REGIERUNGSFRAKTIONEN_STAND},", text.split("**Regierungsfraktionen.**", 1)[1].split("\n", 1)[0])
-        self.assertIn(f"(Stand {build.REGIERUNGSFRAKTIONEN_STAND})", build.RECIPES_BY_ID["r10-mehrheitsvotum-und-ergebnis"]["caveat"])
+        text = (data_manifest.REPO_ROOT / "docs/data-methods.md").read_text(encoding="utf-8")
+        self.assertIn(f"Stand {data_recipes.REGIERUNGSFRAKTIONEN_STAND},", text.split("**Regierungsfraktionen.**", 1)[1].split("\n", 1)[0])
+        self.assertIn(f"(Stand {data_recipes.REGIERUNGSFRAKTIONEN_STAND})", data_recipes.RECIPES_BY_ID["r10-mehrheitsvotum-und-ergebnis"]["caveat"])
 
     # Value: protects=the mark for a share over few votes sits at the threshold; fails_when=it is off by one or reads the rows of
     #   a pattern instead of the period's votes; why_new=r8 to r10; seam=recipe SQL
     def test_few_votes_are_marked_below_the_threshold(self) -> None:
-        for expected, votes in ((1, build.FEW_VOTES - 1), (0, 1)):
+        for expected, votes in ((1, data_recipes.FEW_VOTES - 1), (0, 1)):
             for index in range(votes):
                 self.vote("21/50", "2026-01-15", {CDU: (9, 0, 0), SPD: (5, 0, 0) if index % 2 else (0, 5, 0)})
             for recipe_id in ("r8-gleiches-mehrheitsvotum", "r9-einheitliche-stimmen", "r10-mehrheitsvotum-und-ergebnis"):
@@ -194,7 +196,7 @@ class VotingRecipeTests(unittest.TestCase):
     #   abgegeben, Regierungsfraktion), and no absolute majority: a Mehrheitsvotum is the most frequent Stimme, in vote 636 with 30
     #   of 65; fails_when=a text says Fraktionslinie, Koalition, abwesend, mehrheitlich or the like; why_new=r8 to r10; seam=none
     def test_the_texts_use_the_neutral_terms(self) -> None:
-        recipes = [recipe for recipe in build.RECIPES if recipe["id"].split("-")[0] in {"r8", "r9", "r10"}]
+        recipes = [recipe for recipe in data_recipes.RECIPES if recipe["id"].split("-")[0] in {"r8", "r9", "r10"}]
         self.assertEqual(len(recipes), 3)
         for recipe in recipes:
             text = " ".join([recipe["title"], recipe["caveat"], recipe["method"], *(column["meaning"] for column in recipe["columns"])])
@@ -205,7 +207,7 @@ class VotingRecipeTests(unittest.TestCase):
     #   Zusammenschluss the MdB-Stammdaten prove, so in WP 19 not what the Bundestag's list says (AfD 87 to 92, listed 84 to 91);
     #   fails_when=the text sends a reader to the list to check it; why_new=r9; seam=none
     def test_r9_does_not_call_the_corrected_number_of_members_that_of_the_list(self) -> None:
-        columns = {column["name"]: column["meaning"] for column in build.RECIPES_BY_ID["r9-einheitliche-stimmen"]["columns"]}
+        columns = {column["name"]: column["meaning"] for column in data_recipes.RECIPES_BY_ID["r9-einheitliche-stimmen"]["columns"]}
         for name in ("mitglieder_min", "mitglieder_max"):
             with self.subTest(column=name):
                 self.assertIn("nach der Berichtigung aus den MdB-Stammdaten", columns[name])
@@ -214,7 +216,7 @@ class VotingRecipeTests(unittest.TestCase):
     # Value: protects=the caveat speaks of r9's counts, not of the dataset, which does hold reasons: Marieluise Beck explains her Ja
     #   in vote 380 in a stored Erklärung zur Abstimmung; fails_when=a text says the reasons are not in the data; why_new=r9; seam=none
     def test_r9_does_not_say_the_dataset_holds_no_reasons(self) -> None:
-        caveat = build.RECIPES_BY_ID["r9-einheitliche-stimmen"]["caveat"]
+        caveat = data_recipes.RECIPES_BY_ID["r9-einheitliche-stimmen"]["caveat"]
         self.assertIn("Warum ein Mitglied anders als die übrigen stimmte oder keine Stimme abgab, zeigen diese Zahlen nicht.", caveat)
         self.assertNotIn("nicht in den Daten", caveat)
 
@@ -222,33 +224,33 @@ class VotingRecipeTests(unittest.TestCase):
     #   of the same Wahlperiode (2024-11-07) it was not, and r10 names Regierungsfraktionen there; fails_when=a text says it of every
     #   listed day, or that every period begins with an appointment; why_new=the list is new; seam=none
     def test_only_the_first_day_of_a_wahlperiode_follows_a_government_of_the_one_before(self) -> None:
-        self.assertGreater(len(build.REGIERUNGSFRAKTIONEN), len({row[0] for row in build.REGIERUNGSFRAKTIONEN}))
-        text = (build.REPO_ROOT / "docs/data-methods.md").read_text(encoding="utf-8")
+        self.assertGreater(len(data_recipes.REGIERUNGSFRAKTIONEN), len({row[0] for row in data_recipes.REGIERUNGSFRAKTIONEN}))
+        text = (data_manifest.REPO_ROOT / "docs/data-methods.md").read_text(encoding="utf-8")
         self.assertIn("Vor dem ersten Tag, den die Tabelle für eine Wahlperiode nennt, war eine Bundesregierung aus der vorigen Wahlperiode im Amt", text)
         self.assertNotIn("Vor diesen Tagen", text)
-        method = build.RECIPES_BY_ID["r10-mehrheitsvotum-und-ergebnis"]["method"]
+        method = data_recipes.RECIPES_BY_ID["r10-mehrheitsvotum-und-ergebnis"]["method"]
         self.assertIn("ernannt oder die einer Fraktion entlassen wurden", method)
         self.assertIn("Für Abstimmungen vor der ersten Ernennung in einer Wahlperiode gibt es keine Regierungsfraktionen", method)
 
     # Value (download for newcomers, PR 2): protects=the size of the selection in the caveats is the one the methods define;
     #   fails_when=one of the two is measured again and the other keeps the old figure; seam=none
     def test_the_caveats_and_the_methods_give_the_same_roll_call_share(self) -> None:
-        text = (build.REPO_ROOT / "docs/data-methods.md").read_text(encoding="utf-8")
+        text = (data_manifest.REPO_ROOT / "docs/data-methods.md").read_text(encoding="utf-8")
         self.assertIn("Gemessen am 28.12.2026", text)
         self.assertIn("DIP nennt dort 9.315 Beschlüsse", text)
         self.assertIn("733 davon (7,9 %)", text)
         for recipe_id in ("r8-gleiches-mehrheitsvotum", "r9-einheitliche-stimmen", "r10-mehrheitsvotum-und-ergebnis"):
-            caveat = build.RECIPES_BY_ID[recipe_id]["caveat"]
+            caveat = data_recipes.RECIPES_BY_ID[recipe_id]["caveat"]
             self.assertIn("Von den 9.315 Beschlüssen", caveat)
             self.assertIn("im Bestand vom 28.12.2026 nennt, fielen 733 namentlich (7,9 %)", caveat)
         for language, sample in (("de", "Sitzungen im Bestand vom {{roll_call_day}}"), ("en", "sittings stored on {{roll_call_day}}")):
-            self.assertIn(sample, (build.REPO_ROOT / f"docs/start-guide.{language}.md").read_text(encoding="utf-8"))
+            self.assertIn(sample, (data_manifest.REPO_ROOT / f"docs/start-guide.{language}.md").read_text(encoding="utf-8"))
 
     # Value: protects=the caveat names the one Wahlperiode whose Fraktionen and Gruppen existed for different spans; the page shows WP
     #   21 only, where every pair has the same votes; fails_when=it says so of any Wahlperiode, so a reader takes a Fraktion of WP 21
     #   for a shorter-lived one; why_new=r8; seam=none
     def test_r8_names_the_wahlperiode_whose_groups_did_not_all_exist_equally_long(self) -> None:
-        caveat = build.RECIPES_BY_ID["r8-gleiches-mehrheitsvotum"]["caveat"]
+        caveat = data_recipes.RECIPES_BY_ID["r8-gleiches-mehrheitsvotum"]["caveat"]
         self.assertIn("In der 20. Wahlperiode bestanden nicht alle Fraktionen und Gruppen gleich lang", caveat)
         self.assertNotIn("einer Wahlperiode bestanden", caveat)
 

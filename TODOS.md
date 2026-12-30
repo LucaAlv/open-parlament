@@ -1546,7 +1546,7 @@ Kept as they are (2026-12-28): `render_daten_recipes` defaults `data_base_url`, 
 
 ### Export cache key: too broad with git, too narrow without
 
-**What:** `EXPORTER_SHA256` hashes the whole 13k-line `build_site.py` and `commit` carries a hash of the whole tracked diff, so any edit forces a full ~290 MB re-export (D4); rewrite only DATA.md when only the revision or unrelated code moved. In the other direction, with no git (`resolve_commit()` is `None`) edits to `facts.py` (`wahlperiode`, `FACTS_TABLES`) do not change the key, so a reused generation can be stale. Done when the key covers exactly what DATA.md and the CSVs are built from, with a test per input.
+**What:** `EXPORTER_SHA256` hashes the five modules that write the export (`data_export.py`, `data_manifest.py`, `data_recipes.py`, `member_rows.py`, `start_guide.py`; until 2026-12-30 all of `build_site.py`) and `commit` carries a hash of the whole tracked diff, so any edit forces a full ~290 MB re-export (D4); rewrite only DATA.md when only the revision or unrelated code moved. In the other direction, with no git (`resolve_commit()` is `None`) edits to `facts.py` (`wahlperiode`, `FACTS_TABLES`) do not change the key, so a reused generation can be stale. Done when the key covers exactly what DATA.md and the CSVs are built from, with a test per input.
 
 **Why:** D4 deferred by the owner on 2026-10-30; the narrow direction was found by the run-5 adversarial review (2026-10-31).
 
@@ -3726,6 +3726,8 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 **Context:** Do it in slices, one page type at a time, behind a comparison test (old output vs. new output). The votes archive is the easiest first slice, because the `votes`, `vote_fractions` and `vote_members` tables already exist. Overlaps with `protocol_acquisition` (Daten), which moves acquisition states into the store.
 
 **Update 2026-10-03 (architecture review):** the Daten export is one slice of this split. It is about 1,600 lines inside `build_site.py`: export machinery, recipe SQL, and the Daten page HTML and styles. `_run_export` takes 16 keyword arguments, and `export_distribution_data` takes `mp_lookup` and `readiness` from page building. Move it into its own module, `export(store, out_dir) -> manifest`, after "One module that counts Reden and Beiträge" and "One Persons module over the person registry" land. Recipes should call those modules, and nothing in the export should read a render artifact. Moving it earlier would only relocate the code.
+
+**Update 2026-12-30:** the export is its own module now (`data_export.py`, with `data_recipes.py`, `data_manifest.py` and the page in `render/pages/daten.py`), moved as it was. The interface is still the old one: `_run_export` takes its keyword arguments, and `export_distribution_data` takes `mp_lookup` and `readiness` from page building. That part of the paragraph above stays open.
 
 **Effort:** L
 **Priority:** P2

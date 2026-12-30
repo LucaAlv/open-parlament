@@ -11,6 +11,7 @@ from pathlib import Path
 
 import _support
 import build_site as build
+import data_export
 import validate_dip_protocol as dip
 
 
@@ -46,7 +47,7 @@ class Wp18And19PipelineTests(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 build.rebuild_database_from_entries(database, entries)
                 pages = [build.write_report_files(r, output_dir, {}, None)["page_path"] for r in reports]
-                manifest = build.export_distribution_data(database, output_dir / "data" / "exports", commit="test")
+                manifest = data_export.export_distribution_data(database, output_dir / "data" / "exports", commit="test")
             with sqlite3.connect(database) as conn:
                 roles = dict(conn.execute(
                     "SELECT m.display_name, s.sprechrolle FROM speeches s JOIN mps m ON m.id = s.mp_id "

@@ -17,6 +17,7 @@ from unittest import mock
 import _support  # noqa: F401
 from _law_positions_fixture import LOBBYREGISTER, lobbyregister_entry
 import build_site as build
+import data_recipes
 import dip_vorgaenge
 import persist_store as pulse_store
 import politikfelder as pf
@@ -332,7 +333,7 @@ class StoreTests(unittest.TestCase):
         ], 1)}
         conn = self.store(self.sitting(*(position(str(number)) for number in range(1, 5)), position("6"),
                                        position("5", "Petition", beschlussfassung=[{"beschlusstenor": "Annahme"}])), cache=cache)
-        rows = [tuple(row) for row in conn.execute(build.RECIPES_BY_ID["r11-ausgang"]["sql"])]
+        rows = [tuple(row) for row in conn.execute(data_recipes.RECIPES_BY_ID["r11-ausgang"]["sql"])]
         self.assertEqual(rows, [
             (19, "Antrag", "Fraktion der FDP", "Abgelehnt", 2, 66.7, 3),
             (19, "Antrag", "Fraktion der FDP", None, 1, 33.3, 3),

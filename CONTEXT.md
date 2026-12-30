@@ -27,7 +27,7 @@ The state of an MdB who belongs to no Fraktion and no Gruppe at a given date. It
 _Avoid_: treating "fraktionslos" as a Fraktion
 
 **Regierungsfraktion**:
-A Fraktion whose party, or one of whose parties, leads ministries in a Bundesregierung formed in the current Wahlperiode, from the day its ministers were appointed until the day the last of them was dismissed. While only a government from the Wahlperiode before is in office, no Fraktion is one. The dates are kept by hand with their source (`REGIERUNGSFRAKTIONEN` in `scripts/build_site.py`); the export writes them to the table `regierungsfraktionen`, the build store does not hold them, and the MdB-Stammdaten list ministries for WP 21 only and only for ministers who are MdBs.
+A Fraktion whose party, or one of whose parties, leads ministries in a Bundesregierung formed in the current Wahlperiode, from the day its ministers were appointed until the day the last of them was dismissed. While only a government from the Wahlperiode before is in office, no Fraktion is one. The dates are kept by hand with their source (`REGIERUNGSFRAKTIONEN` in `scripts/data_recipes.py`); the export writes them to the table `regierungsfraktionen`, the build store does not hold them, and the MdB-Stammdaten list ministries for WP 21 only and only for ministers who are MdBs.
 _Avoid_: Koalition (an agreement we do not record), nicknames such as Ampel, Regierungslager
 
 **Partei**:

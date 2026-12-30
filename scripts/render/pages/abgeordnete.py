@@ -1,6 +1,6 @@
 """abgeordnete/index.html and abgeordnete/<id>.html: the list of members of the
 Bundestag and of everyone else who spoke, and one Personenseite each.
-``build_site.collect_abgeordnete`` reads the rows and
+``member_rows.collect_abgeordnete`` reads the rows and
 ``build_site.write_abgeordnete_pages`` writes the files."""
 from __future__ import annotations
 
@@ -15,9 +15,10 @@ import sitting_coverage
 import speech_kinds
 from derive import V1_FIRST_WAHLPERIODE
 from render_html import cut_gap_sentence, format_count, format_date, format_int, listed_label_and_title, source_url, speech_anchor, split_heading
+from stable_ids import protocol_wahlperiode
 
 from .. import shell
-from ..common import protocol_wahlperiode, slugify_document_number
+from ..common import slugify_document_number
 from ..components.controls import button, button_row, search_field
 from ..components.lists import GroupCount, Row, day, fact_list, figures, folded_group, fraktion_name, group_counts, prose, rows
 from ..components.provenance import Part, Reference, gap, origin_line, slip
@@ -82,7 +83,7 @@ def index_page(
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
     newest: shell.Sitting | None = None,
 ) -> Html:
-    """``mps`` are the rows of ``build_site.collect_abgeordnete``. Three groups:
+    """``mps`` are the rows of ``member_rows.collect_abgeordnete``. Three groups:
     who sits today, former MdBs since WP 18, and everyone else who spoke
     (``membership``). ``newest`` is the store's newest Sitzung."""
     basis = next((mp["membership_basis"] for mp in mps if mp.get("membership_basis")), None)
@@ -373,7 +374,7 @@ def person_page(
 def person_facts(mp: Person) -> list[tuple[str, list[tuple[str, str]]]]:
     """(source, its fields) for each source that supplied one. DIP gives the
     Funktionen and Wahlperioden, the abgeordnetenwatch.de profile the rest
-    (``build_site.collect_abgeordnete``)."""
+    (``member_rows.collect_abgeordnete``)."""
     # Functions only when DIP carries roles beyond plain "MdB".
     roles = [str(role) for role in mp.get("person_roles") or [] if str(role).strip().lower() != "mdb"]
     sources = (

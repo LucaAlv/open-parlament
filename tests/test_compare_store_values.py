@@ -243,7 +243,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         import gzip
         import json
 
-        import build_site as build
+        import data_recipes
 
         old, new = self.stores()
         generation = new / "data" / "exports" / "g-0123456789ab"
@@ -255,7 +255,7 @@ class CompareStoreValuesTests(unittest.TestCase):
             json.dumps({"generation": generation.name, "files": [{"name": name}]}), encoding="utf-8"
         )
         out = io.StringIO()
-        with mock.patch.dict(build.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM votes LIMIT 1;"}}):
+        with mock.patch.dict(data_recipes.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM votes LIMIT 1;"}}):
             compare.compare(old, new, out=out)
         # old has no export: unavailable; new's tagged copy holds three votes (the LIMIT is dropped).
         self.assertEqual(
@@ -974,7 +974,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         import gzip
         import json
 
-        import build_site as build
+        import data_recipes
 
         old, _ = self.stores()
         generation = old / "data" / "exports" / "g-0123456789ab"
@@ -985,7 +985,7 @@ class CompareStoreValuesTests(unittest.TestCase):
             (old / "data" / "exports" / "datenstand.json").write_text(json.dumps({"generation": generation.name, "files": [{"name": name}]}), encoding="utf-8")
             store = compare.open_store(old)
             try:
-                with mock.patch.dict(build.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM votes"}}):
+                with mock.patch.dict(data_recipes.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM votes"}}):
                     self.assertIsNone(compare._recipe_rows(store, "r3-abweichler"), name)
             finally:
                 store.close()
@@ -1030,7 +1030,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         import gzip
         import json
 
-        import build_site as build
+        import data_recipes
 
         old, _ = self.stores()
         generation = old / "data" / "exports" / "g-0123456789ab"
@@ -1039,7 +1039,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         (old / "data" / "exports" / "datenstand.json").write_text(json.dumps({"generation": generation.name, "files": [{"name": "copy.sqlite.gz"}]}), encoding="utf-8")
         store = compare.open_store(old)
         try:
-            with mock.patch.dict(build.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM votes"}}), \
+            with mock.patch.dict(data_recipes.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM votes"}}), \
                     mock.patch.object(compare.shutil, "copyfileobj", side_effect=OSError(28, "No space left on device")):
                 with self.assertRaises(OSError):
                     compare._recipe_rows(store, "r3-abweichler")

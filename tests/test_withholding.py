@@ -14,6 +14,8 @@ from pathlib import Path
 
 import _support
 import build_site as build
+import sitting_coverage
+import data_export
 import check_withhold_one
 import persist_store as store
 import publish_release as publish
@@ -608,7 +610,7 @@ class ReviewedListTests(unittest.TestCase):
         record = _support.ROOT / "docs/plans/coverage-gate-pr2/coverage-exclusions.json"
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "data").mkdir()
-            (Path(tmp) / "data" / build.COVERAGE_EXCLUSIONS_FILENAME).write_bytes(record.read_bytes())
+            (Path(tmp) / "data" / sitting_coverage.COVERAGE_EXCLUSIONS_FILENAME).write_bytes(record.read_bytes())
             entries = build.load_coverage_exclusions(Path(tmp))
         self.assertEqual(len(entries), 86)
         by_reason = {}
@@ -1029,7 +1031,7 @@ class StoreTests(unittest.TestCase):
         filed["protocol"]["datum"] = "2024-11-01"
         store.persist_report(conn, filed)
         self.assertEqual(conn.execute("SELECT fraktion FROM speeches").fetchone()[0], "Gruppe Die Linke")
-        [row] = build._withheld_coverage(conn)["by_fraktion"]
+        [row] = data_export._withheld_coverage(conn)["by_fraktion"]
         self.assertEqual((row["fraktion"], row["words_withheld"], row["words_stored"], row["share"]), ("Gruppe Die Linke", 3, 3, 0.5))
 
     # Value: protects=N9 counts a withheld unit as a withheld Rede only where it would be stored as one (speech,
@@ -1048,7 +1050,7 @@ class StoreTests(unittest.TestCase):
         self.addCleanup(conn.close)
         store.persist_report(conn, report(dip.parse_protocol_xml(xml, reviewed=[entry(rid) for rid in units])))
         conn.executemany("UPDATE withheld_units SET would_be = ? WHERE rede_id = ?", [(v, k) for k, v in units.items()])
-        coverage = build._withheld_coverage(conn)
+        coverage = data_export._withheld_coverage(conn)
         [year] = coverage["by_year"]
         # Each unit holds three words ("Rede von NameR2."); R1 is the stored Rede.
         self.assertEqual((year["reden_stored"], year["words_stored"], year["reden_withheld"], year["words_withheld"]),
@@ -1073,7 +1075,7 @@ class StoreTests(unittest.TestCase):
         self.addCleanup(conn.close)
         reviewed = [read_turns({"2": "rede", "3": "kurzintervention", "4": "own_words"})]
         store.persist_report(conn, report(dip.parse_protocol_xml(sitting(rede("R1"), unit), reviewed=reviewed)))
-        coverage = build._withheld_coverage(conn)
+        coverage = data_export._withheld_coverage(conn)
         [year] = coverage["by_year"]
         # R2's own words (3) and Gast's two turns (5 + 3); Dritt's Kurzintervention (2) is no Rede.
         self.assertEqual((year["reden_withheld"], year["words_withheld"]), (2, 11))
