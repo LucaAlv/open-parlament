@@ -240,7 +240,7 @@ python3 scripts/release_job.py run              # prepares the release and publi
 
 `.context/release-job/report.md` then holds the one command that publishes it. With `--publish` the job runs that command itself, and a published release cannot be taken back.
 
-**It holds the release and sends a notification** when a value of a sitting that is already published has moved, when the dry run prints a line `--publish would refuse`, or when a step fails. A moved value needs a correction entry in a person's words: write the changes file (`docs/data-changelog.md`) and run it again with `--changes <file>`. The notification comes once for each state of the store and the code.
+**It holds the release and sends a notification** when a value of a sitting that is already published has moved (it compares every column of the two exports), when the dry run prints a line `--publish would refuse`, or when a step fails. A moved value needs a correction entry in a person's words: write the changes file (`docs/data-changelog.md`) and run it again with `--changes <file>`. The notification comes once for each state of the store and the code. What goes on after a sitting, such as the state of a Vorgang, holds nothing; the drafted changes file counts those rows in a note.
 
 **The weekly job (macOS)** is off until you set it up. It runs every Monday at 07:00, after the daily update, with the code of `origin/main`. Without `--publish` it only prepares:
 

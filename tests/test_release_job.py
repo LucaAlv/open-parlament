@@ -16,6 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 import _support  # noqa: F401
+import persist_store
 import release_job
 import update_store
 from test_compare_store_values import make_output
@@ -105,8 +106,10 @@ class ReleaseJobTests(unittest.TestCase):
         self.root = self.work / "context/release-job"
         self.publish_a_release(PUBLISHED)
 
-    def publish_a_release(self, protocols) -> None:
+    def publish_a_release(self, protocols, published_otherwise: str = "") -> None:
         old = make_output(Path(tempfile.mkdtemp(dir=self.work)) / "old", protocols=protocols, sprechrolle=True)
+        with contextlib.closing(persist_store.connect(update_store.store_path(old))) as conn, conn:
+            conn.executescript(published_otherwise)
         published = Path(tempfile.mkdtemp(dir=self.work))
         write_export(published, update_store.store_path(old), "2027.01.02")
         for path in (published / "g-1").iterdir():
@@ -168,6 +171,25 @@ class ReleaseJobTests(unittest.TestCase):
             code, output = self.main("run", "--changes", str(changes))
             self.assertEqual(code, 0, output)
             self.assertEqual(self.tools.option("release", "--changes"), str(changes))
+
+    # Value: protects=the drafted changelog says that no published value changed only when none did; fails_when=a Rede keeps
+    #   its length and gets another text or page, and the job publishes "Kein Wert … hat sich geändert"; why_new=the job
+    #   compared counts and totals only; seam=as above, with the published SQLite holding another page
+    def test_a_moved_value_no_figure_shows_holds_the_release_too(self) -> None:
+        self.publish_a_release(PUBLISHED, "UPDATE speeches SET page = '12A'")
+        code, output = self.main("run", "--publish")
+        self.assertEqual(code, release_job.HELD, output)
+        self.assertNotIn("publish", self.tools.steps())
+        self.assertIn("speeches speech-p-21/110-R1, page: '12A' -> None", (self.root / "report.md").read_text(encoding="utf-8"))
+
+    # Value: protects=what goes on after a sitting is told to the reader and holds nothing; fails_when=a Vorgang that moved on
+    #   stops every weekly release, or changes without a word in CHANGES.md; why_new=as above; seam=as above
+    def test_what_goes_on_after_a_sitting_is_a_note_of_the_draft(self) -> None:
+        self.publish_a_release(PUBLISHED, "UPDATE mps SET title = 'Dr.'")
+        code, output = self.main("run")
+        self.assertEqual(code, 0, output)
+        drafted = json.loads(Path(self.tools.option("release", "--changes")).read_text(encoding="utf-8"))
+        self.assertEqual(drafted["notes"], ["Fortgeschrieben, weil diese Tabellen den Stand der Veröffentlichung zeigen: `mps` (1 Zeile)."])
 
     # Value: protects=what the release script says --publish would refuse holds the release; fails_when=the job reads exit
     #   0 of the dry run as a pass; why_new=a dry run exits 0 on those lines by design; seam=as above

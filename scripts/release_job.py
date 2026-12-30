@@ -12,7 +12,7 @@ runs the store gate (or takes the receipt of the update that made this store at
 this commit), exports the clone, compares the export with the published one,
 drafts the changes file and makes the dry run of ``publish_release.py``.
 
-A moved figure of a published sitting, a line ``--publish would refuse`` or a
+A moved value of a published sitting, a line ``--publish would refuse`` or a
 refused dry run holds the release: a person decides, and a correction needs
 their words (``--changes``, docs/data-changelog.md). The first release is made
 by hand (docs/release-policy.md). Everything written lies in ``release-job/``
@@ -47,6 +47,7 @@ from typing import Any, Sequence
 
 import build_site
 import compare_store_values
+import export_moves
 import person_registry
 import publish_release
 import release_version
@@ -191,13 +192,13 @@ class Release:
         exports = self.candidate / "data/exports"
         manifest = json.loads((exports / "datenstand.json").read_text(encoding="utf-8"))
         if changes is None:
-            moved, added = self.compared(published / sqlite_file(previous), exports / manifest["generation"] / sqlite_file(manifest))
+            moved, added, changes_of = self.compared(published / sqlite_file(previous), exports / manifest["generation"] / sqlite_file(manifest))
             if moved:
                 shown = "\n".join(f"- {move}" for move in moved[:SHOWN_MOVES]) + (f"\n- and {len(moved) - SHOWN_MOVES} more" if len(moved) > SHOWN_MOVES else "")
                 return self.hold(version, key, "Values of sittings that release " + key["previous"] + f" published have moved. Name each as a correction in a "
                                  f"changes file (docs/data-changelog.md) and run `release_job.py run --changes <file>`.\n\n{shown}")
             changes = self.root / f"changes-{version}.json"
-            changes.write_text(json.dumps(drafted_changes(added), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            changes.write_text(json.dumps(drafted_changes(added, changes_of), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         output = self.root / "release"
         shutil.rmtree(output, ignore_errors=True)
         command = ("publish_release.py", "--exports-dir", str(exports), "--output-dir", str(output), "--previous-manifest",
@@ -235,25 +236,34 @@ class Release:
             shutil.rmtree(scratch, ignore_errors=True)
         return receipt
 
-    def compared(self, published: Path, exported: Path) -> tuple[list[compare_store_values.Move], list[str]]:
-        """What moved in the sittings both exports hold, and the sittings only the new one holds."""
+    def compared(self, published: Path, exported: Path) -> tuple[list[str], list[str], export_moves.Changes]:
+        """What moved in what the published export holds, the sittings only the new one holds, and what went on or was added.
+        The figures come first: they name the sitting, and also one that gained a Rede. The values below name each cell."""
         work = self.root / "compare"
         shutil.rmtree(work, ignore_errors=True)
         try:
             old, new = unpack(published, work / "old"), unpack(exported, work / "new")
-            return compare_store_values.shared_moves(old, new), sorted(update_store.sittings(new) - update_store.sittings(old), key=build_site._document_number_order)
+            changes = export_moves.compare(update_store.store_path(old), update_store.store_path(new))
+            moved = [str(move) for move in (*compare_store_values.shared_moves(old, new), *changes.moved)]
+            return moved, sorted(update_store.sittings(new) - update_store.sittings(old), key=build_site._document_number_order), changes
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
 
-def drafted_changes(added: list[str]) -> dict[str, Any]:
-    """The changes file of a release that only adds sittings. German, as every text a reader of the data sees."""
+def drafted_changes(added: list[str], changes: export_moves.Changes) -> dict[str, Any]:
+    """The changes file of a release that only adds. German, as every text a reader of the data sees."""
+    def rows(tables: dict[str, int]) -> str:
+        return ", ".join(f"`{table}` ({count} Zeile{'' if count == 1 else 'n'})" for table, count in tables.items())
+
     unmoved = "Kein Wert der zuvor veröffentlichten Sitzungen hat sich geändert."
-    if not added:
-        return {"summary": f"Keine neue Sitzung. {unmoved}"}
     count = f"{len(added)} Sitzung{'' if len(added) == 1 else 'en'}"
-    return {"summary": f"{count} ergänzt: {', '.join(added)}. {unmoved}",
-            "coverage_added": [{"description": f"Plenarprotokoll {number}"} for number in added]}
+    draft: dict[str, Any] = {"summary": f"{count} ergänzt: {', '.join(added)}. {unmoved}" if added else f"Keine neue Sitzung. {unmoved}"}
+    if added:
+        draft["coverage_added"] = [{"description": f"Plenarprotokoll {number}"} for number in added]
+    notes = [f"{said}: {rows(tables)}." for said, tables in (
+        ("Fortgeschrieben, weil diese Tabellen den Stand der Veröffentlichung zeigen", changes.continued),
+        ("Zu bereits veröffentlichten Sitzungen und Abstimmungen ergänzt", changes.added)) if tables]
+    return {**draft, "notes": notes} if notes else draft
 
 
 def schedule(site: Path, env_file: Path, tools: Tools, *, publish: bool) -> int:

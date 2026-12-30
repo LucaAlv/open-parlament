@@ -352,7 +352,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
     "tools": (
         frozenset({
             "build_demo_site", "check_withhold_one", "compare_cpp_bt", "compare_page_content", "compare_store_values",
-            "deploy_site", "extract_demo_fixture", "measure_aw_match_share", "prefetch_dip_bulk", "render_dossier",
+            "deploy_site", "export_moves", "extract_demo_fixture", "measure_aw_match_share", "prefetch_dip_bulk", "render_dossier",
              "publish_release", "readme_coverage", "release_job", "update_store", "validate_store_gate", "visit_totals",
              "vote_link_review",
         }),
