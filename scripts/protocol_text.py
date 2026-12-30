@@ -119,8 +119,8 @@ _DIVIDED_BUENDNIS = re.compile(r"(?<=BÜND)-\s+(?=NIS)")
 #: "(Beifall bei der SPD- Ulli Nissen [SPD]: Super!)". What follows opens a note.
 _NOTE_DASH = re.compile(
     r"\b(SPD|FDP|AfD|BSW|CDU/CSU|GRÜNEN?|LINKEN?|Linken?)-\s+(?=(?:Weiterer? |Weitere )?(?:Zuruf|Gegenruf|Beifall|Heiterkeit|Lachen|Widerspruch)"
-    r"|(?!Fraktion|Bundestagsfraktion|Abgeordnet)[A-ZÄÖÜ][^\[\]:–]{3,60}(?: \[[^\]]+\])? "
-    r"\[(?:SPD|FDP|AfD|BSW|CDU/CSU|BÜNDNIS|DIE LINKE|Die Linke|fraktionslos)\])")
+    r"|(?!Fraktion|Bundestagsfraktion|Abgeordnet)[A-ZÄÖÜ][^\[\]:–]{3,60}(?:\s\[[^\]]+\])?\s"
+    r"\[(?:SPD|FDP|AfD|BSW|CDU/CSU|BÜNDNIS\s90/DIE\sGRÜNEN|DIE\sLINKE|Die\sLinke|fraktionslos)\])")
 
 
 def _with_whole_compounds(text: str, note: bool) -> str:

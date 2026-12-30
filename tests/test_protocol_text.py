@@ -299,6 +299,8 @@ class ReadProtocolTests(unittest.TestCase):
              "(Beifall beim BÜNDNIS 90/DIE GRÜNEN – Kay-Uwe Ziegler [AfD]: Unwahrheiten!)"),  # 20/31
             ("(Beifall bei der FDP- Carsten Schneider [Erfurt] [SPD]: Wie viel?)",
              "(Beifall bei der FDP – Carsten Schneider [Erfurt] [SPD]: Wie viel?)"),  # 19/200
+            ("(Beifall bei Abgeordneten der AfD- Stefan Schmidt [BÜNDNIS\u00a090/DIE GRÜNEN]: Fracking, ja?)",
+             "(Beifall bei Abgeordneten der AfD – Stefan Schmidt [BÜNDNIS 90/DIE GRÜNEN]: Fracking, ja?)"),  # 21/67
             ("(Zuruf von der SPD: Und die CDU/CSU- Fraktion?)", "(Zuruf von der SPD: Und die CDU/CSU-Fraktion?)"),
             ("(Max Straubinger [CDU/CSU]: Das ist SPD- Politik [so geht es])", "(Max Straubinger [CDU/CSU]: Das ist SPD-Politik [so geht es])"),
         ):

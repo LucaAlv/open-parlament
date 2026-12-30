@@ -699,7 +699,6 @@ Found by the review of `todo/facts-citations`. None moves a figure or a page; fi
 From the N8 review of the 82 restored sittings ([n8-review.md](docs/plans/t4-acquire/n8-review.md); rows in `n8-review.tsv` by `class`). The 10 wrong units N8 found are withheld by the entries of #165 (v0.46.1.0). The two sitting-level defects, 18/158's 37 § 31 declarations printed in the Sitzungsverlauf and 19/13's Befragung under the broken heading "Befr agung", are read by the parser rules of #166 (v0.46.2.0). What follows applies to all 801 sittings:
 
 - ~~**Beiträge stored as Reden**, and **Reden zu Protokoll printed inside a TOP**.~~ Done in v0.46.49.0 for all sittings (speech rule 13, Kind `erklaerung`). What is left of the class is in "Turns DIP types otherwise".
-- **P2: a presidium member's Zwischenfrage read as the chair** (`presidium_member_as_mdb`): 18/113 `ID1811302500`. Pau, printed with her Vizepräsidentin role, asks Castellucci a question, and the turn is ruled `procedural`. Widen D4's rule for 18/62 and 18/90 (`docs/plans/t4-acquire.md`, step 5) to cover it. The rule as built (2026-11-20, ADR 0004 amendment) reads markers outside a `<rede>` only and does not cover this one: inside a `<rede>` WP 18/19 prints the chair as a presidium marker too, so the last chair `<name>` does not say who presides there.
 - **Latent edges of the Fragestunde presidium rule** (`mark_presidium_markers_outside_reden`, found by the ship review of v0.46.33.0 on 2026-11-20; no cached XML of the 803 files reaches any of them, so nothing was fixed):
   1. `fragestunde_turns` trusts a `sitzungsleitung="1"` attribute that is already in the source XML. A source marker carrying it would lose its turn, and the role check would pass. `presidium_marker` trusts the attribute the same way inside a `<rede>`. Fix: clear the attribute on every `<redner>` before the marking passes.
   2. A marker without a `<vorname>` is matched against the chair by surname alone. Fix: require both name parts before a marker is read as the chair.
@@ -710,7 +709,7 @@ From the N8 review of the 82 restored sittings ([n8-review.md](docs/plans/t4-acq
 - **Withheld Reden whose refused turn is admissible** (`withheld_admissible`; 43 of the 45 are still withheld on 2026-12-25): ordinary granted Zwischenfragen ("Gerne", "Ja, bitte") and announced Kurzinterventionen whose grant wording the rules do not read. They cost coverage, not correctness. The rule rounds of "WP 18/19: nested Erwiderung, Erklärung and Geschäftsordnung turns" can take them as test cases.
 - **A floor form `split_nested_reden` misses:** "Als Nächstes für <Fraktion> die Kollegin <Name>" (19/18, Dröge). N8 withholds that Rede by entry. A `NESTED_REDE_FLOOR` form for "Als Nächste(s)" would keep Ernst's and Dröge's Reden instead, but it applies to every sitting, so it needs a replay.
 
-**Priority:** P2 (18/113, a Zwischenfrage the store lacks), P3 (the rest)
+**Priority:** P3
 **Depends on:** None
 
 ### Keep the raw vote pages and DIP sitting records (check thoroughly first)
@@ -1077,19 +1076,19 @@ From the fresh-eyes review and the ship reviews of 2026-12-17. None moves a figu
 
 **Priority:** P3
 
-### Lost spaces in WP 20 and 21, and names the file divides after their hyphen
+### Soft hyphens, lost spaces and divided compounds: what the rules of December 2026 leave open
 
 From the /land review of `claude/soft-hyphens` (2026-12-28), which reads the text of WP 18 and 19 without soft hyphens and puts lost spaces back there (`protocol_text.read_protocol`, `docs/source-errors.md` E29 and E30). All of this predates the branch, and no count of Reden, votes or links moves.
 
-1. **Lost spaces in WP 20 and 21.** `_LOST_SPACES` names WP 18 and 19 only. Run over the files of WP 20 and 21, the same rule finds 95 places: some 55 numbers of a list ("1.Der Bundesrat", 20/120), about as many names as lost spaces among the rest. Lost spaces: "Regelung?“Starker" (21/112), "–,mit" (20/131), "„taz,die" (20/121), "–:„Eigentümer" (20/172). Names: "Table.Media", "Smarte.Land.Regionen", "Sensor.Community", "Research.Table", "Blickpunkt:Film". Read the places, add the names to `_NO_LOST_SPACE`, add "20" and "21" to `_LOST_SPACES`, bump `speech_kinds.VERSION` and replay.
-2. **Hyphenated words with a space after the hyphen and no soft hyphen:** "SPD- Fraktion", "Winkelmeier- Becker", "Sachsen- Anhalt". In the stored Reden of WP 18 and 19 a hyphen, a space and a capital follow each other 1,419 times, in 1,167 Reden (2026-12-30). A search for the name misses them. "Frau Strack- Zimmermann" (19/98, `ID199812000`) is right as it is: a Zwischenruf cuts the name in the print. The rule must keep "Bundes- und" and lists apart, and "Staat- Schiedsverfahren" needs a look at the print.
-3. **`vote_link_review.protocol_text` reads the raw XML,** not `protocol_text.read_protocol`. `find_tally` gives the same answer on both for all 455 votes of WP 18 and 19. Move it when the file is next changed.
-4. **Six `proceedings.abstract` hold soft hyphens.** They come from DIP, not from the protocol.
-5. **One lost space after "CDU/CSU":** "[CDU/CSU]:Wie geht es denn besser?" (19/15). `_ADDRESS` takes the slash between two words for an address and leaves the run alone. It stands in a `<kommentar>`, whose words no table stores, and is the only such place in WP 18 and 19. Let the slash of "CDU/CSU" pass, add the case to `test_a_space_lost_after_a_mark_comes_back`, and raise the count of places in E30, `docs/data-methods.md` and both licence files.
-6. **Two odd repairs.** "Hans-.Peter" in a table of 18/8 becomes "Hans-. Peter"; meant is "Hans-Peter". In 19/91 the address "President-Magufuli|Merkel-hold-talks" gets a hyphen at the mark; what the real address has there is not checked.
-7. **One-off scripts read the raw XML:** `docs/plans/name-tag-speakers/make_entries.py`, `loose-speaker-markers/make_entries.py` and `opening-debates/entries.py`. An entry one of them copies from a sitting of WP 18 or 19 could hold a mark the parser no longer sees. No entry of today does. Read through `protocol_text.read_protocol` before using one again.
+1. **`vote_link_review.protocol_text` reads the raw XML,** not `protocol_text.read_protocol`. `find_tally` gives the same answer on both for all 455 votes of WP 18 and 19. Move it when the file is next changed.
+2. **Six `proceedings.abstract` hold soft hyphens.** They come from DIP, not from the protocol.
+3. **Two odd repairs.** "Hans-.Peter" in a table of 18/8 becomes "Hans-. Peter"; meant is "Hans-Peter". In 19/91 the address "President-Magufuli|Merkel-hold-talks" gets a hyphen at the mark; what the real address has there is not checked.
+4. **One-off scripts read the raw XML:** `docs/plans/name-tag-speakers/make_entries.py`, `loose-speaker-markers/make_entries.py` and `opening-debates/entries.py`. An entry one of them copies from a sitting of WP 18 or 19 could hold a mark the parser no longer sees. No entry of today does. Read through `protocol_text.read_protocol` before using one again.
 
-**Priority:** P2 (1, 2), P3 (the rest)
+5. **A name or compound divided by a page anchor or another element** ("Strack-", `<a …/>`, " Zimmermann") is not joined: `read_protocol` reads each text by itself. Not measured.
+6. **A space lost after a capitalised word from WP 20 on** ("in Deutschland.Das") stays lost, because `_DOTTED_NAME` takes the run for a name. No file held on 2026-12-30 has one.
+
+**Priority:** P3
 
 ### Give the agenda items of 18/44 and 18/89 adopted from the Inhaltsverzeichnis their DIP links
 
@@ -1331,16 +1330,6 @@ Not checked for misprints: seven numbers of WP 17, which the bulk files do not h
 
 **Effort:** S
 **Priority:** P3
-**Depends on:** None
-
-### A chair's label printed as an ordinary paragraph leaves the chair's words in the Rede
-
-**What:** The XML can print the chair's label as `<p klasse="O">Vizepräsidentin [Name]:</p>` (also `J` or no class) where it should stand as `<name>`. The parser knows `<name>` and `<p klasse="N">` only, so the label and the chair's handover after it ("Nächster Redner ist …") are stored as the end of the Rede before. Measured on a store replayed 2026-12-23: 8 Reden (19/87 `ID198703700`, 19/135 `ID1913500300`, 19/173 `ID1917303600`, 19/193 `ID1919308300`, 20/25 `ID202500900`, 20/188 `ID2018810500` and `ID2018813600`, 21/14 `ID211402300`) with 54 to 276 characters after the label, and 2 Beiträge (18/123 under `ID1812301400`, 19/13). Found in the review of the Zwischenrufe reader, whose `zwischenrufe._chair_paragraph` holds a rule that finds them without a false hit in 813 files: presidium role, the name of someone who chairs this sitting, a colon, nothing else. A label ending in a colon alone is no proof: 20/161 holds a quotation that is introduced with an office and a colon. Fix it in `validate_dip_protocol.py` (rename the paragraph to `<name>` before the labels are read, with its effect on the `N<ordinal>` keys checked) and let the reader use that rule.
-
-**Why:** `speeches.text` is said to hold only the Redner's own words, and the word counts of these units are too high. Older than the reader.
-
-**Effort:** S
-**Priority:** P2
 **Depends on:** None
 
 ### `elem_text` leaving out page anchors has no replay of the moved texts
@@ -4103,7 +4092,8 @@ One line per finished item, giving the version and PR that shipped it, or the da
 - The reference store's Vorgang cache is repaired and ten sittings are fetched again: 2026-12-28, no code change. 37 low Drucksache numbers lost 2,230 foreign Vorgänge, so 18/6 Tagesordnungspunkt 11, 19/5 Zusatzpunkt 5a and 21/1 Tagesordnungspunkt 5 have a Politikfeld. 18/1, 18/2, 18/10, 18/63, 18/106, 18/112, 18/115, 19/9, 19/19 and 19/234 were fetched anew: 13,050 → 13,108 Vorgangspositionen on agenda items, a Politikfeld for six more items, and vote 746 takes its result from the Bundestag's page (`official`, `application`) instead of from DIP. The Fakt winners of April 2015, April 2016 and January 2018 changed, all through "meistdiskutierter Vorgang". No Rede, vote count or person moved.
 - "Politikfelder over time: which Zusammenschluss emphasises what": the overview `analysen/politikfelder.html`, a page per Politikfeld and the navigation entry, v0.50.16.0, 2026-12-28 (`docs/plans/analysen-politikfelder.md`). What is left stands in the entry.
 - Items 5, 6 and 17 of "Stable agenda ids, position links, filled metadata", the code part of item 12, and item 4 of "Budget debates: what the DIP positions of 2026-12-25 leave open": v0.50.17.0, 2026-12-30, branch `claude/rows-8f1439`. The store, the Politikfelder and the pages read the DIP records of an item's own debate (`vote_links.debated_items`). Item–Drucksache links 76,521 → 76,946, item–position links 18,799 → 18,798, rows of `agenda_item_politikfelder` 14,516 → 14,514 (measured 2026-12-30 with everything before it in main, on the store in which ten sittings were fetched again). Seven positions moved by rule and two by a reviewed list. What is left: items 12 (licence wording), 15, 16, 18 and 19.
-- Soft hyphens and lost spaces in the texts of WP 18 and 19 (no entry of its own): v0.50.18.0, 2026-12-30 (`docs/source-errors.md` E29 and E30). One Rede of 19/61 is no longer withheld. What stays open is under "Lost spaces in WP 20 and 21, and names the file divides after their hyphen".
+- "A chair's label printed as an ordinary paragraph leaves the chair's words in the Rede", items 1, 2 and 5 of "Lost spaces in WP 20 and 21, and names the file divides after their hyphen", and the P2 point (18/113) of "N8 findings that are not N8 entries (2026-11-15)": 2026-12-30, branch `claude/rows-small-corrections` (`docs/source-errors.md` E30 to E32, ADR 0004 amendment 2026-12-30).
+- Soft hyphens and lost spaces in the texts of WP 18 and 19 (no entry of its own): v0.50.18.0, 2026-12-30 (`docs/source-errors.md` E29 and E30). One Rede of 19/61 is no longer withheld. What stays open is under "Soft hyphens, lost spaces and divided compounds: what the rules of December 2026 leave open".
 - "Single Reden that stand under another Tagesordnungspunkt than the Inhaltsverzeichnis names": all eleven are read, the last (20/31) in the PDF; the store has each under the item it was given in (`docs/source-errors.md`, E26 and E28), v0.50.19.0, 2026-12-28.
 - A republished file whose corrected end time (`scripts/reviewed_end_times.json`) no longer fits stopped the whole online build after overwriting the cached report: v0.49.54.0, 2026-12-27. The sitting now keeps its report and is named `source_refused`; what stays open is under "from the review of the refused sittings and the store check (2026-12-23)".
 - "Government-office DIP records: a second person without a page": 200 of the 214 DIP records join the person DIP's activities name, by a rule and six reviewed entries; 14 have no speaker record to join, v0.49.53.0, 2026-12-27 (`docs/plans/person-matching/report.md`, part (b)).

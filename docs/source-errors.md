@@ -370,13 +370,29 @@ A list of places where an official source file says something wrong or files con
 - **Effect if uncorrected:** 2,867 Reden and 951 Beiträge hold such a mark. In 19/61 the chair's "Müller-|Rosentritt" matched no speaker, so the Rede of Jürgen Braun (`ID196110900`) was withheld. In 19/107 "Beschlussemp|fehlung" was not read, so five decisions did not name Drucksache 19/11076.
 - **Our side:** `protocol_text.read_protocol` drops the mark, joins the divided words and names, and writes a hyphen at the 21 places.
 
-### E30. WP 18 and 19: the space after a punctuation mark is missing
+### E30. The space after a punctuation mark is missing, most often in WP 18
 
-- **Status:** verified 2026-12-28. Every corrected place was read in the XML; some were checked in the PDF (18/17, 18/36, 18/89, 18/112, 19/178), which prints the space each time.
-- **Source:** 180 files, 983 corrected places in WP 18 (all but 14 in 18/1 to 18/117) and 87 in WP 19, such as "gering ausgeprägt ist.Dort ist nur ein Funke notwendig" (`https://dserver.bundestag.de/btp/18/18017.xml`).
+- **Status:** verified 2026-12-28 for WP 18 and 19 and 2026-12-30 for WP 20 and 21. Every corrected place was read in the XML; some of WP 18 and 19 were checked in the PDF (18/17, 18/36, 18/89, 18/112, 19/178), which prints the space each time.
+- **Source:** 211 files, 983 corrected places in WP 18 (all but 14 in 18/1 to 18/117), 88 in WP 19, 74 in WP 20 (58 of them numbers of a list, "1.Der Bundesrat", 20/120) and 3 in WP 21, such as "gering ausgeprägt ist.Dort ist nur ein Funke notwendig" (`https://dserver.bundestag.de/btp/18/18017.xml`).
 - **What it should be:** "ist. Dort".
 - **Effect if uncorrected:** two words read as one, and a search by whole words finds neither.
-- **Our side:** `protocol_text.read_protocol` puts the space back in WP 18 and 19, except in addresses, a reviewed list of names, and the label "Überweisungsvorschlag:", which the print sets on a line of its own. A few odd places stay as the file has them ("im April des Jahres 2016.nicht beanstandet", 18/157). The files of WP 20 and 21 are read as they stand: many such places there are names ("Table.Media"), others lack a space ("Regelung?“Starker", 21/112), and nobody has read them one by one (TODOS "Lost spaces in WP 20 and 21").
+- **Our side:** `protocol_text.read_protocol` puts the space back, except in addresses, a reviewed list of names, and the label "Überweisungsvorschlag:", which the print sets on a line of its own. A few odd places stay as the file has them ("im April des Jahres 2016.nicht beanstandet", 18/157). From WP 20 on, a dot between two words with a capital counts as part of a name ("Table.Media", "Smarte.Land.Regionen"), as at each such place in the files held on 2026-12-30 but "Abg.Sebastian" (20/149), "Abg.Christina-Johanne" (20/183) and "II.Zu" (20/146), which get their space. A space lost there in a later file would stay lost.
+
+### E31. A compound or name is divided after its hyphen, nearly always in WP 18
+
+- **Status:** verified on all 813 XML files 2026-12-30. The 1,494 different forms were read; 1,097 of them are printed whole elsewhere in the files.
+- **Source:** 259 files, 3,211 places: 3,074 in WP 18, 44 in WP 19, 62 in WP 20 and 31 in WP 21, such as "seitens der CDU/CSU- Fraktion" (`https://dserver.bundestag.de/btp/18/18010.xml`). Ten more divide "BÜND- NIS".
+- **What it should be:** "CDU/CSU-Fraktion", "Winkelmeier-Becker", "BÜNDNIS".
+- **Effect if uncorrected:** a search for the name or the compound misses the Rede. Six Fragen of 18/19, 18/22, 18/105, 18/108 and 18/114 had no person, because the chair calls "Kotting- Uhl", and in 18/11 the Rede of Jens Spahn (`ID1801105900`) was withheld, because the chair asks for a Zwischenfrage by "Klein- Schmeink".
+- **Our side:** `protocol_text.read_protocol` drops the space. It stays where the hyphen ends a word: "Bundes- und Landesebene", "Lese- Und Schreibfähigkeiten" (18/33), a word the speaker breaks off (20/48, 20/122), "§ 356 -neu- KAGB" (18/143), "Abg- Gereon" for "Abg." (21/39), and two lines of a table head (19/208). In 12 stage directions from 19/120 to 21/67 the hyphen is the dash between two notes ("(Beifall bei der SPD- Ulli Nissen [SPD]: Super!)"), and is read as one.
+
+### E32. Eleven labels of the chair are printed as an ordinary paragraph
+
+- **Status:** verified on all 813 XML files 2026-12-30.
+- **Source:** 18/123, 19/13, 19/87, 19/135, 19/173, 19/193, 20/25, 20/188 (two), 21/14 and 21/115, such as `<p klasse="O">Vizepräsidentin Petra Pau:</p>` in 19/87.
+- **What it should be:** `<name>Vizepräsidentin Petra Pau:</name>`, as everywhere else.
+- **Effect if uncorrected:** the label and what the chair says next count as the words of the speaker before: 54 to 276 characters in eight Reden, 43 in an answer of 18/123. In 19/13 the chair's words and question 10, by Ingrid Nestle, stood in the answer before, and the question was missing.
+- **Our side:** `validate_dip_protocol.mark_chair_paragraphs` reads such a paragraph as the chair's label when it holds the presidium role, the name of someone another label shows in the chair, and a colon, nothing else.
 
 ### E27. 19/26, 19/118, 19/125, 20/80 and 21/109: the Inhaltsverzeichnis of the XML prints wrong pages for whole runs of Reden
 
