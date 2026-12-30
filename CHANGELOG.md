@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.18.0] - 2026-12-30
+
+The texts of the 18th and 19th Wahlperiode lose two typesetting errors of the Bundestag's files. Invisible marks for a possible line break stood inside words, so a search for "Generalinspekteur" missed places that look the same on screen. And 1,070 times the space after a punctuation mark was missing ("ist.Dort"). One speech that such a mark had kept out is in the data now: Jürgen Braun (AfD) in sitting 19/61, with the question Frank Müller-Rosentritt (FDP) put to him. So there are 61,787 speeches (61,786 before), 46,743 contributions that are no speeches (46,742), and 98 withheld units in 70 sittings (99 in 71). All speeches together have 292,113,751 characters (292,111,768). No vote moves.
+
+### Fixed
+
+- **Words are whole again.** 2,867 speeches and 951 contributions held an invisible mark. It is gone, and so is the space the file sometimes set beside it: "Be schäftigte" is "Beschäftigte", "Strack- Zimmermann" is "Strack-Zimmermann". In 21 places the mark stood for a hyphen and is written as one, as in "DB-Konzern".
+- **The space after a punctuation mark is back** in 1,070 places, 983 of them in the 18th Wahlperiode. Names like "Frei.Wild" and web addresses stay as they are. The files of the 20th and 21st Wahlperiode are not corrected yet: many such places there are names.
+- **Jürgen Braun's speech in sitting 19/61 is no longer withheld.** The AfD has 7,377 speeches (7,376 before), and there are 3,669 Zwischenfragen (3,668). Of the withheld units, 67 would be a speech (68), and they hold 165 turns of other speakers (166).
+- **Two contributions now name their speaker:** Beate Müller-Gemmeke in 19/88 and Frank Müller-Rosentritt in 19/67. 99 contributions are left without a person (101).
+- **Peter Altmaier's speech in 19/2, which the file gives no speaker id, counts 6,179 characters** (6,180 before). They are the only characters without a speaker.
+
+### Changed
+
+- **286 of the 1,964 rows of weekly facts move,** 100 of them in their value, by at most 15 characters. The others move in their rank or in the number of weeks compared. The week of 5 November 2018 now shows its longest debate and its first speeches, because its missing speech is back. Five facts are no longer shown, because their rank falls below the floor of 0.50: the longest debate and the longest speech of the week of 10 December 2018 (0.44 each), the longest speech of the week of 28 January 2019 (0.45), the longest debate of the week of 18 February 2019 (0.46) and the longest speech of the week of 24 June 2019 (0.47). Each stood at 0.50 before.
+- **The licence files, `DATA.md` and the codebook name the two corrections.** They said before that the wording is not edited at all. No licence term changes.
+
+An offline rebuild with `--offline --repersist` brings these changes to an existing store.
+
 ## [0.50.17.0] - 2026-12-30
 
 Some agenda items carried papers and topics of the debate next to them. In sitting 20/42, the second reading of the 2022 budget stood under the third. The pages of the sittings and the bills, and the download, now give each item only the DIP records of its own debate. 44 wrong links between an agenda item and a Drucksache are gone, at 15 items. 469 new ones came with the records that moved, so there are 76,946 (76,521 before). The links between items and DIP records number 18,798 (18,799), and the policy fields of all items fill 14,514 rows (14,516). No speech, contribution or vote moves. These figures count a store in which ten sittings were fetched again on 28 December 2026, so the figures before differ from those under 0.50.3.0.

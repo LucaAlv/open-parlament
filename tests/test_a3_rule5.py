@@ -24,6 +24,19 @@ def parse(body):
     return top, [(c['kind'], c['text']) for c in top['contributions']]
 
 
+class SoftHyphenTests(unittest.TestCase):
+    """19/61 ID196110900: the chair's words hold a soft hyphen in the asker's name."""
+
+    def test_a_question_granted_to_a_name_with_a_soft_hyphen_is_read(self):
+        top, contributions = parse(
+            '<rede id="R">' + redner('A', 'Braun', 'AfD') + '<p>Rede.</p><name>Vizepräsidentin Petra Pau:</name>'
+            + '<p>Gestatten Sie eine Frage oder Bemerkung des Kollegen Müller-\u00adRosentritt?</p>'
+            + redner('A', 'Braun', 'AfD') + '<p>Bitte schön, gerne.</p>'
+            + redner('B', 'Müller-Rosentritt', 'FDP') + '<p>Meine Fra\u00adge.</p></rede>')
+        self.assertEqual(contributions, [(sk.ZWISCHENFRAGE, 'Meine Frage.')])
+        self.assertEqual([speech['text'] for speech in top['speeches']], ['Rede.\nBitte schön, gerne.'])
+
+
 class SitzungsleitungMarkerTests(unittest.TestCase):
     """6d: a nested marker whose role is the presidium is Sitzungsleitung (ADR 0004)."""
 

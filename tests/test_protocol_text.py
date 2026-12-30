@@ -92,7 +92,7 @@ class RuleEquivalenceTests(unittest.TestCase):
     #   both, then replay as README "Validate a data correction" says); why_new=TODOS "protocol_text" item 1: the rule was
     #   tied to the stamps only by a docstring; seam=none; no_claim=which stamp a given rule change needs
     def test_the_rule_is_pinned_next_to_the_stamps(self):
-        self.assertEqual((stable_ids.KEY_VERSION, speech_kinds.VERSION), (1, 24))
+        self.assertEqual((stable_ids.KEY_VERSION, speech_kinds.VERSION), (1, 25))
         hostile = [
             ("a\xa0b", "a b"),  # NBSP
             ("a\u2028b", "a b"),  # line separator
@@ -107,6 +107,142 @@ class RuleEquivalenceTests(unittest.TestCase):
         for value, expected in hostile:
             with self.subTest(value[:12]):
                 self.assertEqual(protocol_text.collapse_whitespace(value), expected)
+
+
+class ReadProtocolTests(unittest.TestCase):
+    """The text of a Plenarprotokoll XML as the Bundestag prints it: no invisible soft
+    hyphen, no space lost after a mark. The words stand in the cached files; what the
+    PDF prints was read for the ones named with a page."""
+
+    SHY = "\u00ad"
+
+    def _text(self, text: str, wahlperiode: str = "18") -> str:
+        text = text.replace("¬", self.SHY)
+        root = protocol_text.read_protocol(
+            f'<dbtplenarprotokoll wahlperiode="{wahlperiode}" sitzung-nr="1"><p>{text}</p></dbtplenarprotokoll>')
+        return protocol_text.printed_text(root.find("p"))
+
+    def test_a_soft_hyphen_goes_and_the_word_stays_whole(self):
+        for source, printed in (
+            ("wenn der Generalin¬spekteur", "wenn der Generalinspekteur"),
+            ("Frau Kramp-¬Karrenbauer", "Frau Kramp-Karrenbauer"),
+            ("durch die ¬NATO-Truppen", "durch die NATO-Truppen"),
+            ("https://bit.ly/¬2Ha03Ep", "https://bit.ly/2Ha03Ep"),
+            ("(SSZ/PESCO)¬¬ einzurichten", "(SSZ/PESCO) einzurichten"),
+            ("auf John Maynard ¬ Keynes", "auf John Maynard Keynes"),
+        ):
+            with self.subTest(source):
+                self.assertEqual(self._text(source), printed)
+
+    def test_the_halves_of_a_divided_word_are_joined(self):
+        for source, printed in (
+            ("280 000 Be¬ schäftigte", "280 000 Beschäftigte"),  # 18/140, p. 13714
+            ("an Grenz ¬ übergängen", "an Grenzübergängen"),
+            ("In¬stru ¬ menten", "Instrumenten"),
+            ("das Gem einde¬ verkehrsfinanzierungsgesetz", "das Gemeindeverkehrsfinanzierungsgesetz"),  # 18/228
+            ("nur der Adres ¬sat ist falsch", "nur der Adressat ist falsch"),
+            ("Als Blood &amp; Hon ¬our im Jahr", "Als Blood & Honour im Jahr"),  # 19/107
+            ("des Verkehrs ¬infrastrukturfinanzierungsgesetzes", "des Verkehrsinfrastrukturfinanzierungsgesetzes"),
+            # Divided after a hyphen of its own.
+            ("Frau Schielke-¬ Ziesing hat es", "Frau Schielke-Ziesing hat es"),  # 19/80
+            ("Dr. Marie-Agnes Strack-¬ Zimmermann [FDP]", "Dr. Marie-Agnes Strack-Zimmermann [FDP]"),  # 19/83, PDF
+            ("noch einmal Norbert Walter- ¬Borjans", "noch einmal Norbert Walter-Borjans"),  # 18/156
+            ("Nazanin Zaghari- ¬ Ratcliffe", "Nazanin Zaghari-Ratcliffe"),  # 18/189
+        ):
+            with self.subTest(source):
+                self.assertEqual(self._text(source), printed)
+
+    def test_two_words_stay_two(self):
+        for source, printed in (
+            ("denn das Mantra¬ der schwarzen Null", "denn das Mantra der schwarzen Null"),  # 19/4
+            ("das ¬iPhone auf den Markt", "das iPhone auf den Markt"),
+            ("Des ¬miass m’r stoppe", "Des miass m’r stoppe"),
+        ):
+            with self.subTest(source):
+                self.assertEqual(self._text(source), printed)
+
+    def test_the_hyphen_of_a_compound_stays_one(self):
+        for source, printed in (
+            ("innerhalb der NATO¬Kräfte", "innerhalb der NATO-Kräfte"),
+            ("Annegret Kramp¬Karrenbauer", "Annegret Kramp-Karrenbauer"),
+            ("am NATO¬geführten Einsatz", "am NATO-geführten Einsatz"),  # 19/4, PDF
+            ("der EU-Mobilitäts¬Richtlinie", "der EU-Mobilitäts-Richtlinie"),
+            ("Schnittstellen zum Steuer¬ und Sozialrecht", "Schnittstellen zum Steuer- und Sozialrecht"),
+            ("Ausschuss für Außenhandels¬‑ und Wirtschaftsfragen", "Ausschuss für Außenhandels‑ und Wirtschaftsfragen"),
+        ):
+            with self.subTest(source):
+                self.assertEqual(self._text(source), printed)
+
+    def test_a_name_written_as_one_word_gets_no_hyphen(self):
+        for source in ("von Power¬Point-Präsentationen", "mit Prog¬Ress II", "im ARD-Deutschland¬Trend",
+                       "Deutsches GeoForschungs¬Zentrum", "Lux¬Leaks", "Street¬Scooter GmbH",
+                       "des 26. BAföG¬ÄndG", "www.ohchr.org/en/News¬Events/Pages", "Per¬Page", "Stellungnahme¬Asyl",
+                       "Visa¬Einreise"):
+            with self.subTest(source):
+                self.assertEqual(self._text(source), source.replace("¬", ""))
+
+    def test_a_space_lost_after_a_mark_comes_back(self):
+        for source, printed in (
+            ("gering ausgeprägt ist.Dort ist nur", "gering ausgeprägt ist. Dort ist nur"),  # 18/17
+            ("eine Chance geben?Nein, es muss", "eine Chance geben? Nein, es muss"),  # 18/36
+            ("Fachbehandlungen beenden“.Ich gehe", "Fachbehandlungen beenden“. Ich gehe"),  # 18/112
+            ("Da kann ich sagen:Sie müssen", "Da kann ich sagen: Sie müssen"),
+            ("sicherzustellen,dass", "sicherzustellen, dass"),
+            ("unterfüttern;denn", "unterfüttern; denn"),
+            ("– so ist es –,dass", "– so ist es –, dass"),
+            # After an abbreviation, a number, a bracket or a hyphen.
+            ("schon erwähnten Morbi-RSA.Mit diesem", "schon erwähnten Morbi-RSA. Mit diesem"),  # 18/34
+            ("Defence and Space GmbH.Diese GmbH", "Defence and Space GmbH. Diese GmbH"),  # 18/73
+            ("bei der CDU/CSU, der FDP,der LINKEN", "bei der CDU/CSU, der FDP, der LINKEN"),
+            ("der Fraktion DIE LINKE:Die Verhandlungen", "der Fraktion DIE LINKE: Die Verhandlungen"),  # 18/36, PDF
+            ("(Ulli Nissen [SPD]:Starbucks!)", "(Ulli Nissen [SPD]: Starbucks!)"),
+            ("mit Nein haben gestimmt 70,Enthaltungen 51", "mit Nein haben gestimmt 70, Enthaltungen 51"),  # 18/36, PDF
+            ("Rente mit 60,also auch", "Rente mit 60, also auch"),
+            ("Drucksache 18/3183.Es gilt", "Drucksache 18/3183. Es gilt"),  # 18/66
+            ("2.Mit der Wiederaufblähung", "2. Mit der Wiederaufblähung"),  # 18/89, PDF
+            ("auch im Kunst-,Kultur- und", "auch im Kunst-, Kultur- und"),
+            # Before a quotation mark, a dash or a word all in capitals.
+            ("Antrag nur fordern,„die Ausstattung", "Antrag nur fordern, „die Ausstattung"),
+            ("„Profiling“,„ganzheitliche", "„Profiling“, „ganzheitliche"),
+            ("müsst ihr doch gar nicht.– Jetzt", "müsst ihr doch gar nicht. – Jetzt"),
+            ("Tierdichte stimmt?– Und das", "Tierdichte stimmt? – Und das"),
+            ("in der Mandatsbegründung steht:UNMISS ist", "in der Mandatsbegründung steht: UNMISS ist"),
+            ("Und das läuft so:erste Lesung", "Und das läuft so: erste Lesung"),
+            ("den Ausbau des ÖPNV:mindestens stündliche", "den Ausbau des ÖPNV: mindestens stündliche"),
+            ("„Bail-in“ –.Das läppische", "„Bail-in“ –. Das läppische"),
+        ):
+            with self.subTest(source):
+                self.assertEqual(self._text(source), printed)
+                self.assertEqual(self._text(source, "19"), printed)
+
+    def test_names_and_addresses_keep_their_dots(self):
+        for source in ("Stadt.Land.Digital", "die Band Frei.Wild", "Belltower.News", "zum,Supergrundrecht’“", "„Covid.Ex“", "der Verein „Deutscher.Soldat.“",
+                       "Kontext:Wochenzeitung", "die Bürger:innen", "www.Make-it.de", "e.V.", "g.U.", "Art.5", "2,5",
+                       "www.faz.net/aktuell/waermedaemmung,waermedaemmung100.html",
+                       # The rest of an address the file divides with spaces (18/65, 19/91).
+                       "Meistver bauter-Daemmstoff-ist-brandgefaehrlich,waermedaemmung 224.html",
+                       "Drohnen-Opfer-nicht-mehr-nennen;art1459,561396",
+                       "re:publica", "„pro:connect“", "UR:BAN", "MARE:N", "NRW.BANK", "Straßen.NRW", "Weltnetz.TV", "DTEC.Bw",
+                       "von A.Öcalan", "K.I.T.T.“", "LL.M.", "2 L 364/18.A", "Mue 15.2.Be 15/2", "1.a) Der", "D,L-Methadon", "0,x Prozent",
+                       "H-1,STAREX,GRAND", "01.–15.06.2018", "Hannover Hbf.–Braunschweig", "Furth i. W.–Prag", "Schachtar“(rpl.kiev.ua",
+                       "Überweisungsvorschlag:Ausschuss", "name@Bund.De", "z.B.", "Beta.Bund", "Content.Outlook", "Ext.Orga",
+                       "Fam.Asyl", "PharmNet.Bund", "Pro!Afrika", "VorOrt.Vernetzt.Verbunden", "Wein.Schöner.Land"):
+            with self.subTest(source):
+                self.assertEqual(self._text(source), source)
+
+    def test_later_wahlperioden_keep_the_dots_of_their_names(self):
+        """In WP 20 and 21 many such places are names ("Table.Media"), and nobody has read them one by one."""
+        self.assertEqual(self._text("das Briefing Table.Media", "21"), "das Briefing Table.Media")
+        self.assertEqual(self._text("das Kon¬text", "21"), "das Kontext")
+
+    def test_attributes_stay_as_the_file_has_them(self):
+        """Ids, page numbers and links are keys, no wording."""
+        root = protocol_text.read_protocol(
+            '<dbtplenarprotokoll wahlperiode="18"><a href="x\u00ady ist.Dort">Kon\u00adtext</a></dbtplenarprotokoll>')
+        self.assertEqual((root[0].get("href"), root[0].text), ("x\u00ady ist.Dort", "Kontext"))
+
+    def test_the_tail_of_an_element_is_read_too(self):
+        self.assertEqual(self._text("ein<a>wort</a>Kon¬text ist.Das gilt"), "einwortKontext ist. Das gilt")
 
 
 class LeafModuleTests(unittest.TestCase):

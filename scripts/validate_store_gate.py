@@ -113,6 +113,7 @@ import build_revision  # noqa: E402  diff-guard-ok: scripts/ is put on sys.path 
 from dip_cache import PERSON_FILENAME  # noqa: E402
 import persist_store  # noqa: E402
 import protocol_cut  # noqa: E402
+import protocol_text  # noqa: E402
 import reviewed_end_times  # noqa: E402
 import reviewed_units  # noqa: E402
 import reviewed_vote_links  # noqa: E402
@@ -664,7 +665,7 @@ def cut_protocol_check(output_dir: Path, database_path: Path) -> dict[str, Any]:
             continue
         try:
             text = xml_path.read_text(encoding="utf-8")
-            root = ET.fromstring(text)
+            root = protocol_text.read_protocol(text)
         except (OSError, UnicodeDecodeError, ET.ParseError) as exc:
             # ET.ParseError is a SyntaxError, no ValueError. The replay refuses such
             # a file first (build_site.reparse_cached_xml).

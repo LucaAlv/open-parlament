@@ -42,7 +42,7 @@ A list of places where an official source file says something wrong or files con
 - **Status:** verified 2026-10-29.
 - **Source:** `https://dserver.bundestag.de/btp/19/19002.xml`, `<rede id="ID19205800">`: `<redner id=""><name><vorname>Peter</vorname><nachname>Altmaier</nachname><rolle><rolle_lang>Bundesminister der Finanzen</rolle_lang>…`.
 - **What is wrong:** the `id` attribute is empty, here and in the table-of-contents entry for the same speech. Altmaier was an MdB with an id of his own. Across the 716 WP 18–21 files this is the only speech with an empty id. 19/6 has 18 empty ids for Dr. Ole Schröder (Parl. Staatssekretär), but only in its table of contents.
-- **Effect on open-parlament:** the speech is stored with Sprechrolle `bundesregierung` but without its text: its 6,180 characters count as unattributed. It is the only unattributed speech in WP 18–21 (a3-phase4.md, step 3). The speech itself stands on Altmaier's page since 2026-12-26, before that on a second person of the same name: DIP's activity record names him (816), and no other speaker of the sitting has the name (`docs/stable-ids.md`, "DIP records and DIP's activities").
+- **Effect on open-parlament:** the speech is stored with Sprechrolle `bundesregierung` but without its text: its 6,179 characters count as unattributed (6,180 before the soft hyphen in them was dropped, E29). It is the only unattributed speech in WP 18–21 (a3-phase4.md, step 3). The speech itself stands on Altmaier's page since 2026-12-26, before that on a second person of the same name: DIP's activity record names him (816), and no other speaker of the sitting has the name (`docs/stable-ids.md`, "DIP records and DIP's activities").
 
 ### E3. 18/104: a speech with no `<redner>` element
 
@@ -360,6 +360,23 @@ A list of places where an official source file says something wrong or files con
 - **What is wrong:** the chair interrupts the debate on Tagesordnungspunkt 16, a tax law, to read out the results of the elections under the Tagesordnungspunkte 11 b, 12 and 13. He then gives both the floor, closes "dieser Vorgang" and goes on with "Wir kommen zurück zu Tagesordnungspunkt 16". The section never ends in between, so both Reden count for the tax law.
 - **What it should be:** the item of the elections. The Inhaltsverzeichnis, in the XML and in the PDF, lists both under Tagesordnungspunkt 13. They speak on the election under 11 b (the Gremium of the Bundeswehrfinanzierungs- und sondervermögensgesetz), and DIP links both to that Vorgang (291487).
 - **Our side:** each has a `page` entry with `item` "Tagesordnungspunkt 11" in `scripts/reviewed_units.json`. The chair calls the items 11 to 13 together, and the XML has one section for them under that label. A pair of `section` entries would have cut the debate on 16 in two and left its last five Reden without heading, papers and Politikfeld.
+
+### E29. WP 18 and 19: invisible soft hyphens inside words
+
+- **Status:** verified on all 813 XML files 2026-12-28, and in the PDF for the words named below; corrected by a rule since that day.
+- **Source:** 234 files from `https://dserver.bundestag.de/btp/18/18119.xml` to `.../19/19109.xml` hold 7,778 characters U+00AD in their text. 13 more stand in link attributes (19/145, 20/13, 20/16, 20/90), which no text shows.
+- **What is wrong:** the typesetting marks for a possible line break stayed in the text ("Generalin|spekteur", "Kramp-|Karrenbauer", "die |NATO-Truppen"). A search for "Generalinspekteur" misses the word. In 31 places the file also divides the word with a space ("Be| schäftigte", 18/140), and in 34 it divides a name, a compound or an address after its own hyphen ("Schielke-| Ziesing", 19/80). In 21 places the mark stands where a hyphen belongs ("DB|Konzern" 19/107, "Steuer| und Sozialrecht" 18/130).
+- **What the PDF prints:** as a rule nothing within a line and a hyphen at a line's end. So 19/107 prints "DBKonzern", and 19/4 prints "NATO-" and "Kräfte" on two lines. In the Inhaltsverzeichnis of 19/4 it prints "NATO-geführten" within a line.
+- **Effect if uncorrected:** 2,867 Reden and 951 Beiträge hold such a mark. In 19/61 the chair's "Müller-|Rosentritt" matched no speaker, so the Rede of Jürgen Braun (`ID196110900`) was withheld. In 19/107 "Beschlussemp|fehlung" was not read, so five decisions did not name Drucksache 19/11076.
+- **Our side:** `protocol_text.read_protocol` drops the mark, joins the divided words and names, and writes a hyphen at the 21 places.
+
+### E30. WP 18 and 19: the space after a punctuation mark is missing
+
+- **Status:** verified 2026-12-28. Every corrected place was read in the XML; some were checked in the PDF (18/17, 18/36, 18/89, 18/112, 19/178), which prints the space each time.
+- **Source:** 180 files, 983 corrected places in WP 18 (all but 14 in 18/1 to 18/117) and 87 in WP 19, such as "gering ausgeprägt ist.Dort ist nur ein Funke notwendig" (`https://dserver.bundestag.de/btp/18/18017.xml`).
+- **What it should be:** "ist. Dort".
+- **Effect if uncorrected:** two words read as one, and a search by whole words finds neither.
+- **Our side:** `protocol_text.read_protocol` puts the space back in WP 18 and 19, except in addresses, a reviewed list of names, and the label "Überweisungsvorschlag:", which the print sets on a line of its own. A few odd places stay as the file has them ("im April des Jahres 2016.nicht beanstandet", 18/157). The files of WP 20 and 21 are read as they stand: many such places there are names ("Table.Media"), others lack a space ("Regelung?“Starker", 21/112), and nobody has read them one by one (TODOS "Lost spaces in WP 20 and 21").
 
 ## Candidates
 

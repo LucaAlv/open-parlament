@@ -254,6 +254,14 @@ def sitting(*parts: str, before: str = "", after: str = "", number: str = "21/7"
 CHAIR = "<name>Präsidentin Kim Probe:</name><p klasse='J'>Danke.</p>"
 
 
+class DividedWordTests(unittest.TestCase):
+    """The notes of a Sitzung are counted on the text ``protocol_text.read_protocol`` gives."""
+
+    def test_a_word_divided_at_a_soft_hyphen_is_read_whole(self):
+        counts = count_sitting(sitting(rede("ID1", marker(fraktion="AfD"), note("Bei\u00ad fall bei der SPD"))), withheld=())
+        self.assertEqual(dict(counts.reactions), {("AfD", "SPD", "beifall"): 1})
+
+
 class FloorTests(unittest.TestCase):
     """Whose words a note stands beside: the last speaker the protocol printed."""
 
