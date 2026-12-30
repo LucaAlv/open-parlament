@@ -521,7 +521,7 @@ class PeriodBoundaryTests(StoreCase):
         self.seed(week_specs(3))
         with (
             mock.patch.object(build, "export_distribution_data", return_value={}),
-            mock.patch.object(build, "collect_bill_pages", return_value=[]),
+            mock.patch.object(build.bill_rows, "collect_bill_pages", return_value=[]),
             mock.patch.object(build, "derive_feature_readiness", return_value={}),
             mock.patch.object(build, "run_facts_engine", return_value={}) as engine,
             mock.patch.object(build, "format_incomplete_report", return_value=[]),

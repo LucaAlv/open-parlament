@@ -5717,7 +5717,7 @@ class SittingCoveragePagesTests(unittest.TestCase):
         gap = CurrentPulseOrderTests._protocol("21/114", "21/114", "2026-12-09")
         bill = {**browser_fixture_bills()[0], "protocol_refs": [{"protocol_number": "21/115"}]}
         person = {"id": "p1", "name": "Ada Example", "speech_count": 1, "speeches": [{"document_number": "21/115"}]}
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(build_site, "collect_bill_pages", return_value=[bill]):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(build_site.bill_rows, "collect_bill_pages", return_value=[bill]):
             output_dir = CurrentPulseOrderTests._output_dir(tmp)
             entries = [CurrentPulseOrderTests._entry(output_dir, p) for p in protocols]
             _site_store_fixture.build_site_store(

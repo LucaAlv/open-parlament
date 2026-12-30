@@ -46,25 +46,25 @@
         "count": 1
       },
       {
-        "file": "scripts/build_site.py",
+        "file": "scripts/bill_rows.py",
         "function": "collect_bill_pages",
         "expression": "item.get('xml_speech_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_site.py",
+        "file": "scripts/bill_rows.py",
         "function": "collect_bill_pages",
         "expression": "speaker.get('char_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_site.py",
+        "file": "scripts/bill_rows.py",
         "function": "collect_bill_pages",
         "expression": "speaker.get('speech_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_site.py",
+        "file": "scripts/bill_rows.py",
         "function": "collect_bill_pages",
         "expression": "speech.get('char_count') or 0",
         "count": 1
@@ -106,13 +106,13 @@
         "count": 1
       },
       {
-        "file": "scripts/build_site.py",
+        "file": "scripts/render/pages/bills.py",
         "function": "render_bill_detail",
         "expression": "speaker.get('char_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_site.py",
+        "file": "scripts/render/pages/bills.py",
         "function": "render_bill_detail",
         "expression": "speaker.get('speech_count') or 0",
         "count": 1
