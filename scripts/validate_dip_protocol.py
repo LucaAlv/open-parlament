@@ -4989,7 +4989,7 @@ _ROLL_CALL_WORDS_RE = re.compile(r"\bnamentlich\w* (?:\w+ )?\w*abstimm", re.IGNO
 
 def names_roll_call_vote(root: ET.Element) -> bool:
     """Whether the Protokoll speaks of a namentliche Abstimmung anywhere. One that
-    never does had none: on 2026-12-30 all 314 sittings with votes said it, and 442
+    never does had none: on 2026-12-30 all 314 sittings with votes said it, and 440
     of the 499 without did not. The words alone prove no vote: a speaker can
     mention an earlier one."""
     return _ROLL_CALL_WORDS_RE.search(" ".join(" ".join(root.itertext()).split())) is not None
