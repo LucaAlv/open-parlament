@@ -11,17 +11,17 @@ All notable changes to this project will be documented in this file.
 - **377 speeches have the right page,** and 96 of them also the right quarter of the page. 369 are in five sittings whose official table of contents is wrong for long runs of speeches: 19/26, 19/118, 19/125, 20/80 and 21/109. The other eight are single places. The pages come from the official PDF, read by a program and an AI agent. 859 speeches have their page from the PDF now (482 before).
 - **34 other contributions have the right page.** For 20 of them the page was read in the PDF: 17 in the sittings 19/26, 20/80 and 21/109, and one each in 18/173, 19/72 and 21/108. The other 14 are interposed questions, which take the page of the speech they stand in.
 - **48 agenda items have the right range of pages:** 13 in 19/118, 10 in 19/125, 8 in 19/26, 7 each in 20/80 and 21/109, and one each in 18/61, 18/173 and 19/115.
-- **31 links from agenda items to the proceedings in DIP are new, and none is lost:** 13,081 links (13,050 before). 20 of them are in 19/118, 6 in 20/80, 4 in 21/109 and 1 in 19/26. The data holds 16,570 stages of proceedings (16,547) and 10,074 proceedings (10,068).
-- **Agenda items have 74,968 links to documents (74,877 before).** The data holds 27,332 documents (27,323), and ten more of them have a web address.
-- **One agenda item of 20/80, Zusatzpunkt 15, now has policy fields.** It gets three, so there are 14,509 rows of policy fields (14,507 before). For 36 rows of other items only the stated source changes, for five of these also the rank among the fields.
+- **38 links from agenda items to the proceedings in DIP are new, and none is lost:** 18,836 links (18,798 before). 25 of them are in 19/118, 8 in 20/80 and 5 in 21/109. 15 are readings of bills, so 1,145 stages of bills are left without an agenda item (1,160 before). The data holds 23,942 stages of proceedings (23,941) and 15,058 proceedings (15,057).
+- **Agenda items have 77,058 links to documents (76,946 before).** Eight more documents have a web address.
+- **One agenda item of 20/80, Zusatzpunkt 15, now has policy fields.** It gets three, so there are 14,516 rows of policy fields (14,514 before). For 41 rows of other items only the stated source changes, for five of these also the rank among the fields.
 - **The ranking of the bills discussed most counts more bills in October 2019 and January 2023.** No value and no place in the ranking changes.
 
 ### Changed
 
-- **Rebuilding the data offline looks up the DIP records of an agenda item again when its pages change.** Before, the item kept the records that fitted its old pages. The rebuild needs proceeding 295629 (sitting 20/80) in `data/dip-vorgang-cache.json`. Without it, `--offline --repersist` refuses that sitting, and an online update fetches the proceeding.
+- **Rebuilding the data offline looks up the DIP records of an agenda item again when its pages change.** Before, the item kept the records that fitted its old pages. The documents a sitting already holds for a proceeding stay: the stored DIP lists, which can be older, only fill in a proceeding without any. The rebuild needs proceeding 295629 (sitting 20/80) in `data/dip-vorgang-cache.json`. Without it, `--offline --repersist` refuses that sitting, and an online update fetches the proceeding.
 - **The list of errors in the official sources has three new entries:** the wrong pages (E27), four speeches listed under the item before their own (E28), and places where DIP names another page than the Protokoll prints (C12).
 
-Four agenda items of 21/109 still lack documents from DIP. For 1,150 speeches DIP names the same page as the dataset but another quarter of it. Which one is right has not been checked.
+Three agenda items of 21/109 still lack documents from DIP. For 1,150 speeches DIP names the same page as the dataset but another quarter of it. Which one is right has not been checked.
 
 ## [0.50.18.0] - 2026-12-30
 
