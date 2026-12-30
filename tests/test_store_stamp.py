@@ -28,6 +28,7 @@ from unittest import mock
 import _support
 import antrag_text
 import build_site as build
+import dip_vorgaenge
 import person_registry
 import politikfelder
 import update_store
@@ -135,6 +136,7 @@ class StoreStampTests(unittest.TestCase):
             mock.patch.object(build.dip, "build_report", fetch),
             mock.patch.object(politikfelder, "fetch_targets", return_value=([], [])),
             mock.patch.object(antrag_text, "fetch_targets", return_value=([], [])),
+            mock.patch.object(dip_vorgaenge, "state_targets", return_value=[]),  # never reach DIP from a test
             mock.patch.object(build, "NUMBER_LOOKUP_PAUSE", 0),
             mock.patch.object(build.sitzungskalender, "refresh_if_due"),
             mock.patch.object(build, "export_distribution_data", side_effect=lambda *a, **k: None) as self.export,
