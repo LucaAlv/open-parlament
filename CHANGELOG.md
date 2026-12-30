@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [0.50.5.0] - 2026-12-30
 
-An update of the data asks the Bundestag's DIP service for the new sittings almost at once. DIP often stops answering after about a hundred requests. The update sent 89 before it asked for the first new sitting, and twice on 30 December it got no further. Now it usually sends 6. On the one day a week when the whole list of sittings is fetched again, it sends about 50.
+An update of the data asks the Bundestag's DIP service for the new sittings almost at once. DIP often stops answering after about a hundred requests. The update sent 89 before it asked for the first new sitting, and twice on 30 December it got no further. Now it usually sends 6. On the one day a week when the whole list of sittings is fetched again, it sends about 50. No figure moves.
 
 ### Changed
 
