@@ -540,6 +540,7 @@ ORDER BY differenz ASC, v.date DESC, v.id
 LIMIT 5;
 
 -- r5-vorgaenge-meiste-reden · link_key: proceeding_id
+-- (The original plan. Schema 21 moved pp.agenda_item_id to agenda_item_positions; the shipped SQL is RECIPES in scripts/build_site.py.)
 SELECT pr.id AS proceeding_id, pr.title, pr.proceeding_type AS typ,
        COUNT(DISTINCT s.id) AS reden, COUNT(DISTINCT ai.protocol_id) AS sitzungen
 FROM proceedings pr
