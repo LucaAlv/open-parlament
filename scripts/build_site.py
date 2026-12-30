@@ -6472,10 +6472,14 @@ def export_distribution_data(
                   if (period := protocol_wahlperiode(number)).isdigit()}
         unlisted = sorted((stored & set(pulse_store.untyped_documents(source))) - listed)
         if tag != "local" and unlisted:
+            output_dir = exports_dir.parent.parent
+            site = f"--output-dir {shlex.quote(str(output_dir))}"
+            store = "" if database_path == output_dir / sqlite_open.STORE_RELATIVE else f" --database-path {shlex.quote(str(database_path))}"
+            prefetches = ", ".join(f"`python3 scripts/prefetch_dip_bulk.py {site} --wahlperiode {period} --drucksachen --overlap-only`" for period in unlisted)
             raise RuntimeError(
                 f"export: release {tag} needs the DIP lists of WP {', '.join(map(str, unlisted))}, and this store has Drucksachen of them without "
-                "a type. Fix: run scripts/prefetch_dip_bulk.py --drucksachen --overlap-only for each until it is complete (if its counts "
-                "no longer add up, delete the Wahlperiode's folder in data/dip-bulk first), then --offline --repersist"
+                f"a type. Fix: run {prefetches} until each is complete (if its counts no longer add up, delete the Wahlperiode's folder in "
+                f"{exports_dir.parent / dip_cache.BULK_DIRNAME} first), then `python3 scripts/build_site.py {site}{store} --offline --repersist`"
             )
     finally:
         source.close()

@@ -1242,6 +1242,7 @@ Checked against DIP on 2026-12-28: `/vorgang?f.id=` returns 7 of the 11 numbers 
 5. **A Drucksache with a position in both months** of two open lists still has both values, so a corrected type or title empties the cell until the older month has its dated list. `prefetch_dip_bulk.staged_positions`, which only tests call, does not have the cutoff at all.
 6. **The count of untyped Drucksachen names WP 76 and 96 as Wahlperioden without a list.** 76/787 and 96/71 are misread EU references. Leave out what is no Wahlperiode of the catalog (`persist_store.fill_missing_metadata`). Wording of a build message only.
 7. **Messages and docs:** the `[bills]` warning names no Wahlperiode; the README's troubleshooting table has no row for "[documents] without a type after the fill" or for the release refusal (see item 14 of "Stable agenda ids, …"); the two older `[documents]` warnings recommend `--drucksachen` without `--overlap-only`, which caches a Vorgang shared with a Wahlperiode that is not staged (WP 17) without its positions there.
+8. **Three warnings name `prefetch_dip_bulk.py` without its options.** `persist_store.fill_missing_metadata` (two) and `build_site.collect_bill_pages` say to run it "per Wahlperiode", but not that it needs `--output-dir` and `--wahlperiode`. The refused release export prints whole commands since 2026-12-30; these three could print the same.
 
 **Effort:** S
 **Priority:** P3
