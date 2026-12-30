@@ -180,7 +180,7 @@ _BT_NUMBER = re.compile(r"([0-9]{1,2})/([0-9]{1,6})")
 def parse_wahlperiode(protocol_number: Any) -> int | None:
     """The Wahlperiode a protocol number names: "21/94" -> 21, None for anything else."""
     head, sep, tail = str(protocol_number or "").strip().partition("/")
-    return int(head) if sep and head.isdigit() and tail.strip().isdigit() else None
+    return int(head) if sep and (head + tail.strip()).isascii() and head.isdigit() and tail.strip().isdigit() else None
 
 
 def document_issuer(herausgeber: Any = None, url: Any = None) -> str:

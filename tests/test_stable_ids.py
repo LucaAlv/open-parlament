@@ -347,6 +347,15 @@ class StableIDsTests(unittest.TestCase):
             self.assertGreater(conn.execute('SELECT COUNT(*) FROM fact_metrics').fetchone()[0],0)
         self.assertTrue((site/'abgeordnete'/f'{person}.html').exists());self.assertTrue((data/'exports/datenstand.json').exists())
 
+
+class WahlperiodeTests(unittest.TestCase):
+    # Value: protects=a protocol number is read from ASCII digits only; fails_when="²¹/9" raises in int() or "٢١/9" passes as 21; seam=none
+    def test_only_ascii_digits_name_a_wahlperiode(self) -> None:
+        import stable_ids as ids
+        self.assertEqual([ids.parse_wahlperiode(value) for value in ("21/94", " 18/1 ", "²¹/9", "٢١/9", "21/٩", "21", None)],
+                         [21, 18, None, None, None, None, None])
+
+
 if __name__=='__main__':unittest.main()
 
 

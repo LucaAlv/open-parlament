@@ -309,7 +309,7 @@ class DatenPageTests(unittest.TestCase):
             with self.subTest(base=base):
                 page = b.render_database_page(self.manifest, data_base_url=base)
                 artifacts = [file for file in self.manifest["files"] if file["kind"] in ("codebook", "license", "recipe_csv")]
-                self.assertEqual(len(artifacts), 12)
+                self.assertEqual(len(artifacts), 13)
                 for file in artifacts:
                     self.assertIn(f'href="{base}{file["name"]}"', page)
                     self.assertTrue((self.tmp / "exports" / self.manifest["generation"] / file["name"]).is_file())
