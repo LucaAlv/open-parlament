@@ -374,7 +374,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
     ),
     "parse": (
         frozenset({
-            "validate_dip_protocol", "vote_links", "reviewed_vote_links", "dip_cache", "sitzungskalender", "protocol_cut",
+            "validate_dip_protocol", "vote_links", "reviewed_vote_links", "dip_cache", "dip_vorgaenge", "paper_links", "sitzungskalender", "protocol_cut",
             "zwischenrufe",
         }),
         "reads the protocol XML and DIP records into reports; no store, pages or facts",
@@ -388,7 +388,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
         frozenset({
             "stable_ids", "publication_state", "python_version_guard", "reviewed_units", "dip_text",
             "release_version", "confidential_requests", "release_changes", "build_revision", "sqlite_open", "abgeordnetenwatch",
-            "reviewed_end_times", "protocol_text",
+            "reviewed_end_times", "protocol_text", "start_guide",
         }),
         "helpers that import only each other",
     ),
