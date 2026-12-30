@@ -6636,7 +6636,8 @@ def rematch_dip_records(report: dict[str, Any], pairs: list[tuple[dict[str, Any]
                         only: Collection[int] | None = None) -> None:
     """Give the items of a cached report (``pairs``: item, parsed TOP), or those whose TOP has its ``index`` in ``only``,
     their DIP records again, from the records the report stores: a split leaves the items it made without any
-    and the others with those of the debates they lost, and an item without its heading matched none by title.
+    and the others with those of the debates they lost, an item without its heading matched none by title,
+    and one whose pages moved holds those of its old pages.
     The Drucksachen of a Vorgang come from ``vorgang_drucksachen`` (the DIP cache) or from what the report already held of it; nothing is requested. The Vorgänge
     asked for that the cache does not hold are noted in ``protocol.uncached_vorgaenge``, so that a
     replay matches again once it holds one of them."""
