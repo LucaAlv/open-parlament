@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.21.0] - 2026-12-30
+
+Nothing changes for readers of the data or the site. Six tests compare the program that reads the Protokolle with the official files of real sittings. They had been skipped without anyone noticing, and now they run again. All six pass on the data of 30 December. No figure moves.
+
+### Fixed
+
+- **The checks against real sittings run again.** Five of them looked for the files under the project's old folder name, and the sixth was skipped in every additional working copy of the repository. They now find the files in the main copy. `OPEN_PARLAMENT_REFERENCE_STORE` can name another place, and a wrong name there fails the run. On a machine without the full data they are skipped, as before.
+
 ## [0.50.19.1] - 2026-12-30
 
 One sentence of the methods text was wrong. It said that the download lacks the decisions behind the share of roll-call votes. The download has had them since 0.50.2.0. No figure moves.
