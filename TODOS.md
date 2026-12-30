@@ -1935,15 +1935,15 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 
 ### DIP stops accepting connections in the middle of an update
 
-**What:** Two runs of `scripts/update_store.py run` ended because both DIP hosts (`search.dip.bundestag.de`, `dip.bundestag.de`) accepted no connection while www.bundestag.de answered. The live store stayed as it was both times. Whether this is an outage or a block of our address is not known.
+**What:** Two runs of `scripts/update_store.py run` ended because DIP accepted no connection while www.bundestag.de answered (tested on `search.dip.bundestag.de`, on 30 December on `dip.bundestag.de` too). The live store stayed as it was both times. Whether this is an outage or a block of our address is not known.
 
 | When (CET) | Before it | Silent | Answered again |
 |---|---|---|---|
-| 2026-12-28, about 11:27 | 242 requests by one build from 11:19 to 11:21; other agents asked DIP that morning too | until some time before 12:35 | 12:35, about 15,000 Vorgänge fetched after that |
-| 2026-12-28, 14:36 or earlier | that large fetch | still silent at 15:04 | not tested until 2026-12-30, about 12:35 |
-| 2026-12-30, 12:39 | 119 requests of the update in 3.5 minutes, 2 s apart, all answered | still silent at 12:43 | see the store report of that day |
+| 2026-12-28, about 11:27 | 242 requests by one build from 11:19 to 11:21; another branch had fetched the states of 9,100 Vorgänge by then | until some time before 12:35 | 12:35; that branch then fetched the other 5,954 of its 15,054 Vorgänge |
+| 2026-12-28, 14:36 or earlier | that second fetch | still silent at 15:04 | not tested until 2026-12-30, about 12:35 |
+| 2026-12-30, 12:39 | 119 requests of the update in 3.5 minutes, 2 s apart, all answered | still silent at 12:43 | not known when this was written (2026-12-30, 13:20) |
 
-`docs/plans/a3-pilot.md` ("DIP `/person` probe, 2026-10-22") saw the same after 63 requests with 2 s between them and concluded that a rate limit does not explain it.
+`docs/plans/a3-pilot.md` ("DIP `/person` probe, 2026-10-22") saw the same after 63 requests with 2 s between them and concluded that a rate limit does not explain it; the probe of that evening left the question of a request limit open.
 
 **Why:** The daily job would stop in the same way. A run that stops goes on with its copy, but asks for the whole catalog again.
 
@@ -2320,7 +2320,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 
 ### Roster duplicates: edges and smells left after the fixes of 2026-12-28
 
-**What:** From `docs/plans/roster-duplicates/report.md` (v0.46.53.0) and the code review of 2026-11-24, and the /land review of 2026-12-28 (items 4 to 7). No current input reaches items 1 and 5 to 7.
+**What:** From `docs/plans/roster-duplicates/report.md` (v0.46.53.0) and the code review of 2026-11-24, and the /land reviews of 2026-12-28 and 2026-12-30 (items 4 to 8). No current input reaches items 1 and 5 to 7.
 1. **Input edges of the matching rules.** The guard against namesakes skips its check when the two sides print one (name, party) pair alike in another bucket, as any exact pair always joined. A voter of other Wahlperioden printed with another accent or mark vetoes the whole folded bucket, so a valid voter beside it stays unjoined. Two `same_person` ids with two different trusted abgeordnetenwatch ids would pull the record of the second in (no record holds a trusted id on an offline store).
 2. **Smells:** `same_person()` returns a map but reads like a predicate; `_load_rows` and `compare_store_values._zusammenfuehrung` repeat the pairing of vote and spoken evidence.
 3. **A withdrawn `same_person` or `dip_successors` entry leaves the two persons merged** until a store is built from nothing (`docs/stable-ids.md`). A split needs the placed-record redesign.
@@ -2328,6 +2328,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 5. **A withdrawn `dip_successors` entry whose old record a report also samples in another office:** the replay reads `is_mdb` from the stored `function`, which can be that office, so the returned roster row is no MdB until the roster is fetched again (`_rebuild_database_from_entries`; `person_roles_json` still says "MdB"). No cached report samples a superseded id. Reading `person_roles_json` for every row would undo the rule that a known office clears the flag, so limit it to such rows. (Codex, 2026-12-28)
 6. **Leading zeros in a partition:** `same_person` refuses `xml:007`; `own_ids` and `xml_redner_id` accept it, and it would file the owner under an id no source prints. No shipped entry has one.
 7. **A redirect that forgets a person:** `emptied_records` reads the names a shared id's record printed in the last build that filled it. If a second person's sitting had left the store before that build, the old address leads to the first person only. Needs a sitting excluded, a new `own_ids` entry and the old page address, in that order.
+8. **The data export does not name the redirects of emptied records.** `emptied_records` is read when pages are collected, so the site redirects the old address and `data/abgeordnete.json` lists it under `aliases`, but the exported `person_aliases` does not hold it (three keys on the store of 2026-12-28: `p-005036`, `person-v1-ca79a5c5…`, `person-v1-9e3597b0…`). `docs/release-policy.md` promises that a retired person key stays as an alias. Before the first `own_ids` entry after the first data release, export these keys too, or say in the policy where they stand. Related, and older than this change: the codebook (`_codebook_alias_line`) calls every `persons` row outside `person_aliases` a current person, but 4,780 such rows of that store have no `mps` row, because a name-based guess moved their records or nothing prints them any more.
 
 **Effort:** S
 **Priority:** P4
@@ -3999,7 +4000,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
-- The reference store's Vorgang cache is repaired and ten sittings are fetched again: 2026-12-28, no code change. 37 low Drucksache numbers lost 2,230 foreign Vorgänge, so 18/6 Tagesordnungspunkt 11, 19/5 Zusatzpunkt 5a and 21/1 Tagesordnungspunkt 5 have a Politikfeld. 18/1, 18/2, 18/10, 18/63, 18/106, 18/112, 18/115, 19/9, 19/19 and 19/234 were fetched anew: 13,050 → 13,108 Vorgangspositionen on agenda items, a Politikfeld for six more items, and vote 746 takes its result from the Bundestag's page (`official`, `application`) instead of from DIP. No Rede, vote count or person moved.
+- The reference store's Vorgang cache is repaired and ten sittings are fetched again: 2026-12-28, no code change. 37 low Drucksache numbers lost 2,230 foreign Vorgänge, so 18/6 Tagesordnungspunkt 11, 19/5 Zusatzpunkt 5a and 21/1 Tagesordnungspunkt 5 have a Politikfeld. 18/1, 18/2, 18/10, 18/63, 18/106, 18/112, 18/115, 19/9, 19/19 and 19/234 were fetched anew: 13,050 → 13,108 Vorgangspositionen on agenda items, a Politikfeld for six more items, and vote 746 takes its result from the Bundestag's page (`official`, `application`) instead of from DIP. The Fakt winners of April 2015, April 2016 and January 2018 changed, all through "meistdiskutierter Vorgang". No Rede, vote count or person moved.
 - A republished file whose corrected end time (`scripts/reviewed_end_times.json`) no longer fits stopped the whole online build after overwriting the cached report: v0.49.54.0, 2026-12-27. The sitting now keeps its report and is named `source_refused`; what stays open is under "from the review of the refused sittings and the store check (2026-12-23)".
 - "Government-office DIP records: a second person without a page": 200 of the 214 DIP records join the person DIP's activities name, by a rule and six reviewed entries; 14 have no speaker record to join, v0.49.53.0, 2026-12-27 (`docs/plans/person-matching/report.md`, part (b)).
 - "Read headings printed in another section", the three wrong pages of 18/121, and the positions under an item they do not overlap (item 6 of "Stable agenda ids, position links, filled metadata"): v0.49.52.0, 2026-12-26, [PR 352](https://github.com/LucaAlv/open-parlament/pull/352). Thirteen items got a heading or their opening line, 18/89 among them; items without a heading 435 → 430. 23 positions moved and three double links went; item–position links 13,049 → 13,050, item–Drucksache links 74,846 → 74,877, laws without an item 898 → 895. What is left stands in the entries.
