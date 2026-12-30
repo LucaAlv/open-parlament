@@ -18,9 +18,10 @@ from ..markup import Html, Template, attrs, join
 WIDTH, HEIGHT = 340, 176
 LEFT, RIGHT, TOP, BOTTOM = 52, 14, 12, 26
 
-#: How a value is marked: complete, with something missing, or a period too short
-#: to join. A shape each, since the colour already names the Fraktion.
-FULL, THIN, SHORT = "full", "thin", "short"
+#: How a value is marked: complete, with something missing, a period too short to
+#: join, or both of these. A shape each, since the colour already names the
+#: Fraktion; ``SHORT_THIN`` is the hollow dot on the dash.
+FULL, THIN, SHORT, SHORT_THIN = "full", "thin", "short", "short-thin"
 
 
 class Point(NamedTuple):
@@ -127,12 +128,18 @@ def _segments(axis: Axis, line: Line, *, ghost: bool) -> Html:
     return join(drawn)
 
 
+def _dot(mark: str, x: float, y: float, **data: object) -> Html:
+    return _CIRCLE.render(kind=f"mark {mark}", x=_n(x), y=_n(y), radius="3.5" if mark == FULL else "4", state=attrs(data))
+
+
 def _shape(mark: str, x: float, y: float, **data: object) -> Html:
     if mark == SHORT:
         return _line("mark short", x - 5, y, x + 5, y, **data)
+    if mark == SHORT_THIN:
+        return join((_line("mark short", x - 9, y, x + 9, y), _dot(THIN, x, y, **data)))
     if mark not in (FULL, THIN):
         raise ValueError(f"no mark for {mark!r}")
-    return _CIRCLE.render(kind=f"mark {mark}", x=_n(x), y=_n(y), radius="3.5" if mark == FULL else "4", state=attrs(data))
+    return _dot(mark, x, y, **data)
 
 
 def _panel(axis: Axis, panel: Panel) -> Html:

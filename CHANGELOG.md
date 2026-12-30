@@ -11,7 +11,7 @@ The site has its first pages about longer periods. A new entry in the navigation
 - **An overview of 13 policy fields over the years,** such as health, migration or transport, with one small chart per field and a table of all values. Speeches without a policy field have a chart of their own. The share counts the length of the speeches, not the speaking time. If a debate belongs to several fields, its length is split evenly between them.
 - **A page for each policy field with the parliamentary groups side by side.** The federal government and the whole plenary have a chart there too. Two tables follow: the shares, and the number of speeches behind them.
 - **The overview says how little the groups differ.** They all speak on the same agenda, so the median distance between a group's share and the share of the whole plenary is 0.2 percentage points. The pages say that these shares do not show who put a topic on the agenda.
-- **Years with gaps look different from complete ones.** A year with something missing has a hollow dot and a dashed line. A period of under 20 sittings, as around an election, stands alone and is not joined to a line. The overview lists what each year lacks.
+- **Years with gaps look different from complete ones.** A year with something missing has a hollow dot and a dashed line. A period of under 20 sittings, as around an election, stands alone and is not joined to a line; if something is missing there as well, it has both marks. The overview lists what each year lacks.
 - **The charts work without JavaScript.** With it, pointing at one chart shows the value of the same year in every chart on the page.
 
 ### Changed

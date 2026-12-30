@@ -13,7 +13,7 @@ from render_html import format_count, format_date, format_int
 
 from .. import shell
 from ..common import fraktion_slug
-from ..components.charts import FULL, SHORT, THIN, Axis, Line, Panel, Point, chart_key, mark_icon, panels, steps
+from ..components.charts import FULL, SHORT, SHORT_THIN, THIN, Axis, Line, Panel, Point, chart_key, mark_icon, panels, steps
 from ..components.lists import Bullets, lead, prose
 from ..components.provenance import Reference, gap, reference_slip, source_line
 from ..components.tables import Column, data_table
@@ -82,7 +82,9 @@ def _period_name(period: Period) -> str:
 
 
 def _mark(period: Period) -> str:
-    return SHORT if period.short else THIN if period.thin else FULL
+    if period.short:
+        return SHORT_THIN if period.thin else SHORT
+    return THIN if period.thin else FULL
 
 
 def missing(period: Period) -> str:
@@ -115,7 +117,7 @@ def _reading(period: Period, value: Value | None) -> str:
     limits = []
     if period.short:
         limits.append(f"nur {format_count(period.sittings, 'Sitzung', 'Sitzungen')}")
-    elif period.thin:
+    if period.thin:
         limits.append("unvollständig")
     return f"{_share(value.share)} %" + (f" ({', '.join(limits)})" if limits else "")
 
@@ -178,7 +180,8 @@ def _panel(analysis: Analysis, series: Series, *, title: str | Html, what: str, 
 def _key(analysis: Analysis, *, ghosts: bool) -> Html:
     marks = {_mark(period) for period in analysis.periods}
     items = [(FULL, "Jahr"), (THIN, "Jahr, von dem Teile fehlen"),
-             (SHORT, f"unter {SHORT_PERIOD_SITTINGS} Sitzungen: nicht verbunden, weil einzelne Debatten den Anteil bestimmen")]
+             (SHORT, f"unter {SHORT_PERIOD_SITTINGS} Sitzungen: nicht verbunden, weil einzelne Debatten den Anteil bestimmen"),
+             (SHORT_THIN, f"unter {SHORT_PERIOD_SITTINGS} Sitzungen, von denen Teile fehlen: nicht verbunden")]
     shown = [(mark, text) for mark, text in items if mark in marks]
     return chart_key([*shown, ("ghost", "die übrigen Linien dieser Seite zum Vergleich")] if ghosts else shown)
 

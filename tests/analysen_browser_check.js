@@ -51,9 +51,15 @@ async ({ charts }) => {
   const head = document.querySelector('#werte thead'), row = document.querySelector('#werte tbody tr');
   const newest = `${head.querySelectorAll('th')[1].textContent.trim().replace(/ (WP \d+)$/, ' ($1)')}: ${row.querySelector('td').textContent} %`;
   if (tips[0].textContent !== newest) fail(`the chart says "${tips[0].textContent}", the table "${newest}"`);
-  for (const tip of tips) {
-    const place = tip.getBoundingClientRect();
-    if (place.left < -0.5 || place.right > innerWidth + 0.5) fail(`a value leaves the page: ${tip.textContent}`);
+  // Against its chart, not innerWidth: a phone's viewport grows with what leaves it.
+  const axis = panels[0].closest('.panels').dataset, start = Number(axis.start), periods = JSON.parse(axis.periods);
+  for (const index of periods.keys()) {
+    send('pointermove', { clientX: box.left + (start + (index + 0.5) * (Number(axis.end) - start) / periods.length) * box.width, clientY: box.top + box.height / 2 });
+    if (!tips[0].textContent.startsWith(`${periods[index]}: `)) fail(`the pointer at ${periods[index]} shows ${tips[0].textContent}`);
+    for (const tip of tips) {
+      const place = tip.getBoundingClientRect(), plot = tip.parentElement.getBoundingClientRect();
+      if (place.left < plot.left - 0.5 || place.right > plot.right + 0.5) fail(`a value leaves its chart by ${place.right - plot.right}px: ${tip.textContent}`);
+    }
   }
   send('pointermove', point(marks[0]));
   const oldest = tips[0].textContent;

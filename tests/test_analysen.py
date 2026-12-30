@@ -244,9 +244,21 @@ class PageTests(unittest.TestCase):
     def test_the_marks_of_the_plenary(self) -> None:
         page = self.page(self.write(manifest(fixture.rows())), "politikfelder.html")
         panel = page.select('[data-component="panel"]')[0]
-        self.assertEqual(panel.data("data-mark"), ["full", "thin", "short", "short", "full", "full"])
+        self.assertEqual(panel.data("data-mark"), ["full", "thin", "short", "short-thin", "full", "full"])
         # 2023 to 2024 is dashed, since 2024 lacks parts of three sittings.
         self.assertEqual(panel.data("data-join"), ["thin", "full"])
+
+    # Value: protects=a period that is short and lacks parts says both; fails_when=one mark hides the other, as in 2013 and in 2025 of WP 20, whose missing parts no chart and no tooltip showed; why_new=review comment on PR 368; seam=the written pages; no_claim=what the marks look like, which a look at the page covers
+    def test_a_short_period_with_missing_parts_carries_both_marks_in_chart_table_and_key(self) -> None:
+        root = self.write(manifest(fixture.rows()))
+        for name in ("politikfelder.html", "politikfelder-energie-klima.html"):
+            page = self.page(root, name)
+            plenary = page.select('[data-component="panel"]')[0]
+            # One dash for each of the two short periods, one hollow dot for each of the two with missing parts.
+            self.assertEqual((len(plenary.select(".mark.short")), len(plenary.select(".mark.thin"))), (2, 2), name)
+            header = next(cell for cell in page.select('[id="werte"]')[0].select("th") if cell.text() == "2025 WP 21")
+            self.assertEqual((len(header.select(".mark.short")), len(header.select(".mark.thin"))), (1, 1), name)
+            self.assertIn("unter 20 Sitzungen, von denen Teile fehlen: nicht verbunden", page.select('[data-component="chart-key"]')[0].text())
 
     def test_the_time_axis_names_the_first_year_of_each_wahlperiode_at_its_start(self) -> None:
         panel = self.page(self.write(manifest(fixture.rows())), "politikfelder-energie-klima.html").select('[data-component="panel"]')[0]
@@ -280,7 +292,7 @@ class PageTests(unittest.TestCase):
     def test_the_tooltip_says_what_limits_a_value(self) -> None:
         panels = self.page(self.write(manifest(fixture.rows())), "politikfelder-energie-klima.html").select('[data-component="panel"]')
         self.assertEqual(json.loads(panels[0].attrs["data-readings"]),
-                         ["11,0 %", "12,5 % (unvollständig)", "0,8 % (nur 6 Sitzungen)", "7,7 % (nur 7 Sitzungen)", "10,4 %", "9,9 %"])
+                         ["11,0 %", "12,5 % (unvollständig)", "0,8 % (nur 6 Sitzungen)", "7,7 % (nur 7 Sitzungen, unvollständig)", "10,4 %", "9,9 %"])
         self.assertEqual(json.loads(panels[2].attrs["data-readings"])[3:], ["keine Rede"] * 3)
 
     def test_the_pages_say_what_the_shares_do_not_show(self) -> None:
