@@ -2241,20 +2241,21 @@ def settle_listed_names(conn: sqlite3.Connection) -> None:
 
 
 def settle_quoted_documents(conn: sqlite3.Connection, vorgang_cache: dict[str, Any] | None) -> None:
-    """Give each Antrag a vote quotes the title of its own DIP record and, where
-    neither the sittings' DIP answers nor the DIP lists name one, its type, Urheber
-    and PDF address. ``documents.title`` stays the one the Vorgangsposition gives,
-    as for every other Drucksache. Runs once every
+    """Give each Antrag a vote quotes the title, type, Urheber and PDF address of
+    its own DIP record, for the quote is taken from that Drucksache. What the record
+    does not name stays as stored. ``documents.title`` stays the one the
+    Vorgangsposition gives, as for every other Drucksache. Runs once every
     report is persisted and ``fill_missing_metadata`` is done, for only then is
     ``title`` settled."""
-    for key, number, title, origin, url in conn.execute(
-        "SELECT id, document_number, title, origin_json, url FROM documents WHERE forderung_state IS NOT NULL"
+    for key, number, title in conn.execute(
+        "SELECT id, document_number, title FROM documents WHERE forderung_state IS NOT NULL"
     ).fetchall():
         record = antrag_text.cached_drucksache(vorgang_cache or {}, number) or {}
-        own = clean(record.get("titel"))
-        conn.execute("UPDATE documents SET own_title = ?, document_type = COALESCE(document_type, ?), origin_json = ?, url = ? WHERE id = ?",
-                     (own if own != title else None, clean(record.get("drucksachetyp")), dumps(record.get("urheber") or []) if origin == "[]" else origin,
-                      url or clean(record.get("pdf_url")) or "", key))
+        own, urheber = clean(record.get("titel")), record.get("urheber")
+        conn.execute("UPDATE documents SET own_title = ?, document_type = COALESCE(?, document_type), "
+                     "origin_json = COALESCE(?, origin_json), url = COALESCE(?, url) WHERE id = ?",
+                     (own if own != title else None, clean(record.get("drucksachetyp")), dumps(urheber) if urheber else None,
+                      clean(record.get("pdf_url")), key))
 
 
 def _warn_merged_redner_ids(report: dict[str, Any]) -> None:

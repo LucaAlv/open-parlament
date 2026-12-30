@@ -213,6 +213,17 @@ class VotePanelFromStoreTests(unittest.TestCase):
             self.assertIn("zu handeln", block)
         self.assertNotIn("Vorgang nicht abgerufen", self.blocks(text, "8")["Klima · DIP"])
 
+    # Value: protects=a quote names the type, the Urheber and the PDF of the Antrag it is taken from; fails_when=the sitting's DIP answer names another Fraktion and wins over the Drucksache's own record; why_new=the caption reads the shared documents row; seam=stored_sitting_votes over a rebuilt store
+    def test_a_quote_is_credited_as_its_own_dip_record_says(self) -> None:
+        cache = self.quoted_cache()
+        [record] = cache["drucksachen"]["nummern"]["21/3"]
+        record.update(drucksachetyp="Entschließungsantrag", pdf_url="https://dserver.bundestag.de/own.pdf")
+        report = sitting(top(1, roll_call("7", "21/3"), numbers=("21/3",)))
+        [linked] = report["agenda_items"][0]["api"]["linked_drucksachen"]
+        self.assertNotEqual(linked["urheber"], record["urheber"])
+        self.assertIn('Aus dem Entschließungsantrag „Antrag 21/3“ (Fraktion Die Linke, Drucksache <a href="https://dserver.bundestag.de/own.pdf"',
+                      self.page(report, vorgang_cache=cache))
+
     # Value: protects=a Vorgang DIP did not deliver is not said to have no description; fails_when=the stored row of a Vorgang without a cached record reads as fetched; why_new=the store kept a row for both; seam=stored_sitting_votes over a rebuilt store
     def test_an_unfetched_vorgang_says_so(self) -> None:
         cache = self.quoted_cache()
