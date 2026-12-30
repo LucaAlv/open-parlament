@@ -16,9 +16,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
    - "Single Reden that stand under another Tagesordnungspunkt than the Inhaltsverzeichnis names".
    - "Stable agenda ids, position links, filled metadata: what the build of 2026-12-23 leaves open", items 5, 6 and 12.
 2. **Refresh the reference store.** Needs the DIP key. No go from the owner is needed each time (user, 2026-12-27: "it doesn't need my go everytime"); make a copy of the store first:
-   - "Repair the 37 low Drucksache numbers in the reference store's Vorgang cache".
-   - "Fetch nine sittings again, whose new headings match DIP positions".
-   - An online update. DIP's list was last fetched on 2026-12-17, when 21/117 to 21/119 had no XML yet; `--publish` refuses while DIP lists a sitting with XML that the export lacks.
+   - An online update. DIP's list was last fetched on 2026-12-28, when 21/117 to 21/119 had no XML yet; `--publish` refuses while DIP lists a sitting with XML that the export lacks.
    - Last, "Stable agenda ids, position links, filled metadata: what the build of 2026-12-23 leaves open", item 11 (mint the person registry anew), together with item 7 of "E4 /gstack-review: deferred findings (2026-11-05)". Both need an online build with the roster.
 3. **Decisions and checks by the owner:**
    - The processing record and the DPIA assessment ("ADR 0003 legal questions: what the research leaves to do"; ADR 0003, amendment 2026-12-14, condition 3), with the figures in the drafts brought up to date ("Review of the 21/110 to 21/116 update: deferred findings", item 9).
@@ -1206,28 +1204,6 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **Priority:** P3
 **Depends on:** None
 
-### Repair the 37 low Drucksache numbers in the reference store's Vorgang cache
-
-**What:** `data/dip-vorgang-cache.json` of the reference store still holds the answers of the old number lookup. A number whose cached answer is not empty is never asked again (`politikfelder.fetch_targets`), so an online update and a replay keep the 2,230 extra Vorgänge without a warning. Until then 18/6 Tagesordnungspunkt 11, 19/5 Zusatzpunkt 5a and 21/1 Tagesordnungspunkt 5 stay `untagged`, and 21/108 Tagesordnungspunkt 32 has its three Politikfelder in another order. None of the four has a Rede. No vote is affected: 20 of the 21 votes that name one of these numbers take their Vorgang from DIP's decision (`scripts/dip_decisions.py`), and vote 297 takes it from its other Drucksache, 18/879. Measured 2026-12-25 with one replay on a repaired and one on an unrepaired copy; these rows are the only difference.
-
-**The numbers:** 18/7, 18/71, 18/72, 18/180, 19/12, 19/19, 19/20, 19/21, 19/22, 19/24, 19/25, 19/41, 19/93, 19/103, 19/174, 19/175, 19/176, 19/178, 19/182, 19/193, 19/206, 19/236, 20/15, 20/32, 20/78, 20/84, 20/89, 20/93, 20/127, 20/128, 20/188, 20/197, 20/199, 21/2, 21/6, 21/16, 21/100.
-
-**Fix:** The owner runs the two commands at the end of the landing note in [PR 334](https://github.com/LucaAlv/open-parlament/pull/334). The first drops every Vorgang the staged bulk positions (`data/dip-bulk`, `herausgeber = BT`) do not name for the number and adds 19/30398, the second replays. Without the script: delete the 37 entries from `dokumentnummern` and run an online update.
-
-**Effort:** S
-**Priority:** P1
-**Depends on:** None. The PR is merged (v0.49.47.0); the reference store of 2026-12-25 still has the old answers (18/7 with 49 Vorgänge, 18/180 with 72, 19/30398 missing). It changes that store, so make a copy first; no go from the owner is needed (user, 2026-12-27)
-
-### The result of vote 746 is not judged again after its Drucksache number is corrected
-
-**What:** `validate_dip_protocol.correct_listed_numbers` replaces only `document_numbers`. `official_result` of a cached report was judged when the vote was fetched, against the misread 19/19, and `official_vote_result` leaves out a Beschluss block that names another Drucksache. So vote 746 (19/234) has none, and every replay gives it `result_source` = `dip` and `result_scope` = `proposition` again. A fresh fetch gives `official` and `application`: `official_vote_result` on the live page of 2026-12-25 finds "Antrag 19/30398 angenommen" with the right number and nothing with 19/19. The shown result (accepted, 375 to 218, "laut DIP") is right either way.
-
-**Fix:** Fetch 19/234 again with an online update (`--document-number 19/234`), which judges the result against the corrected number.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** None
-
 ### The lookup of low Drucksache numbers: unexpected DIP answers and missing tests
 
 **What:** Left by the independent review of 2026-12-25. No held answer reaches any of these.
@@ -1947,25 +1923,35 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 **Priority:** P3
 **Depends on:** None
 
-### Fetch nine sittings again, whose new headings match DIP positions
+### An oath takes the election's DIP position by its title (19/19)
 
-**What:** Fetch 18/1, 18/2, 18/10, 18/63, 18/106, 18/112, 18/115, 19/9 and 19/19 once more online (`--document-number`, first into a copy of the store) and report the figures that move.
+**What:** 19/19 Tagesordnungspunkt 2 ("Eidesleistung der Bundeskanzlerin") carries two positions of the Vorgang "Wahl der Bundeskanzlerin" (233329): "Vereidigung" (511031), which is right, and "Wahl" (511030), which belongs to Tagesordnungspunkt 1. `validate_dip_protocol.api_fields` matches a position by page and title, both positions have the title of their Vorgang, and both items stand on page 1596. The reference store holds the extra row since 19/19 was fetched again on 2026-12-28. Tagesordnungspunkt 1 lost "Vereidigung" in the same step, which is right.
 
-**Why:** `api_fields` gives a Tagesordnungspunkt without a linked Drucksache its DIP Vorgangspositionen by page and title, and it runs only online and where a section was split. The 30 Tagesordnungspunkte whose heading changed on 2026-12-23 have no position after a replay, but 16 of them would have some after a fetch. Until then a replayed store and a freshly fetched one differ there. Do it before the first data release.
-
-**Context:** Measured 2026-12-23 with the DIP answers cached in the reports, not with a new request:
-
-| Figure | After the replay | After a fetch |
-|---|---|---|
-| `proceeding_positions` | 11,590 | 36 more |
-| 18/1 TOP 2, 5 and 6; 18/2 TOP 1 and 2; 19/9 TOP 1 | untagged | not known: their Vorgänge are not in the cache |
-| Gesetze (`bills`) | 1,514 | 1,516 (Vorgänge 66245 and 63690), and 3 more gain a sitting; the four Gesetze of 18/63 are not counted here |
-
-One match is loose: 19/19 TOP 2 ("Eidesleistung der Bundeskanzlerin") would also take the position "Wahl" of the Vorgang "Wahl der Bundeskanzlerin", which belongs to TOP 1. The Politikfelder of 18/10 TOP 2, 18/63 TOP 5, 18/106 TOP 16, 18/112 TOP 9 and 17 and 18/115 TOP 13 and their votes (250, 346 to 349) come from the printed numbers since v0.49.31.0, so a fetch adds only their DIP positions. The counts of positions and Gesetze were measured before that.
+**Fix:** Let the position's own type ("Wahl", "Vereidigung") decide between two items whose headings both match the title, and look for other sittings with two items on one page before changing the rule.
 
 **Effort:** S
-**Priority:** P1
-**Depends on:** The DIP key. It changes the reference store, so make a copy first; no go from the owner is needed (user, 2026-12-27). Do it with the cache repair in "Repair the 37 low Drucksache numbers in the reference store's Vorgang cache"
+**Priority:** P3
+**Depends on:** None
+
+### DIP stops accepting connections in the middle of an update
+
+**What:** Two runs of `scripts/update_store.py run` ended because both DIP hosts (`search.dip.bundestag.de`, `dip.bundestag.de`) accepted no connection while www.bundestag.de answered. The live store stayed as it was both times. Whether this is an outage or a block of our address is not known.
+
+| When (CET) | Before it | Silent | Answered again |
+|---|---|---|---|
+| 2026-12-28, about 11:27 | 242 requests by one build from 11:19 to 11:21; other agents asked DIP that morning too | until some time before 12:35 | 12:35, about 15,000 Vorgänge fetched after that |
+| 2026-12-28, 14:36 or earlier | that large fetch | still silent at 15:04 | not tested until 2026-12-30, about 12:35 |
+| 2026-12-30, 12:39 | 119 requests of the update in 3.5 minutes, 2 s apart, all answered | still silent at 12:43 | see the store report of that day |
+
+`docs/plans/a3-pilot.md` ("DIP `/person` probe, 2026-10-22") saw the same after 63 requests with 2 s between them and concluded that a rate limit does not explain it.
+
+**Why:** The daily job would stop in the same way. A run that stops goes on with its copy, but asks for the whole catalog again.
+
+**Fix:** Give `update_store.py` an option for a longer pause, passed on to `prefetch_dip_bulk.py --sleep` and `build_site.py --sleep` (both use 2 s today, `SLEEP_SECONDS` and `BACKFILL_SLEEP_SECONDS`), and measure whether it helps. Then keep the catalog pages already fetched, so a second try asks for less.
+
+**Effort:** S
+**Priority:** P2
+**Depends on:** DIP answering, for the measurement
 
 ### Join the openers that filled TOP headings leave out
 
@@ -4013,6 +3999,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- The reference store's Vorgang cache is repaired and ten sittings are fetched again: 2026-12-28, no code change. 37 low Drucksache numbers lost 2,230 foreign Vorgänge, so 18/6 Tagesordnungspunkt 11, 19/5 Zusatzpunkt 5a and 21/1 Tagesordnungspunkt 5 have a Politikfeld. 18/1, 18/2, 18/10, 18/63, 18/106, 18/112, 18/115, 19/9, 19/19 and 19/234 were fetched anew: 13,050 → 13,108 Vorgangspositionen on agenda items, a Politikfeld for six more items, and vote 746 takes its result from the Bundestag's page (`official`, `application`) instead of from DIP. No Rede, vote count or person moved.
 - A republished file whose corrected end time (`scripts/reviewed_end_times.json`) no longer fits stopped the whole online build after overwriting the cached report: v0.49.54.0, 2026-12-27. The sitting now keeps its report and is named `source_refused`; what stays open is under "from the review of the refused sittings and the store check (2026-12-23)".
 - "Government-office DIP records: a second person without a page": 200 of the 214 DIP records join the person DIP's activities name, by a rule and six reviewed entries; 14 have no speaker record to join, v0.49.53.0, 2026-12-27 (`docs/plans/person-matching/report.md`, part (b)).
 - "Read headings printed in another section", the three wrong pages of 18/121, and the positions under an item they do not overlap (item 6 of "Stable agenda ids, position links, filled metadata"): v0.49.52.0, 2026-12-26, [PR 352](https://github.com/LucaAlv/open-parlament/pull/352). Thirteen items got a heading or their opening line, 18/89 among them; items without a heading 435 → 430. 23 positions moved and three double links went; item–position links 13,049 → 13,050, item–Drucksache links 74,846 → 74,877, laws without an item 898 → 895. What is left stands in the entries.
