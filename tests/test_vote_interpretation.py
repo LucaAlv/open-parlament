@@ -341,6 +341,24 @@ class DipDecisionEvidenceTests(unittest.TestCase):
     """DIP's Beschlussfassung of a Vorgangsposition names a rejecting recommendation
     outright; its tally and Drucksache prove which vote it speaks of. Notes verbatim."""
 
+    # Value: protects=two votes with one tally on papers that both decisions name still get their outcome from DIP when the decisions agree; fails_when=a tie leaves both without a result, or decisions that differ, or fewer decisions than votes, give one; why_new=decisions_on_vote leaves every tie open; seam=interpret_sitting_votes
+    def test_tied_decisions_give_the_outcome_only_where_they_agree(self) -> None:
+        def outcomes(*tenors: str, papers: tuple[tuple[str, ...], ...] = (("20/10",), ("20/10",)), decided: str = "20/10") -> set[tuple[object, object]]:
+            votes = [{"id": str(n), "title": f"Vorlage {n}", "description": "", "document_numbers": list(papers[n - 1]),
+                      "total": {"yes": 350, "no": 300, "abstain": 5, "absent": 9}} for n in (1, 2)]
+            positions = [{"id": str(n), "titel": f"Gesetz {n}", "vorgang_id": str(n), "vorgangstyp": "Gesetzgebung",
+                          "beschlussfassung": [decision("350:300:5", decided, beschlusstenor=tenor, mehrheit="Absolute Mehrheit")]}
+                         for n, tenor in enumerate(tenors)]
+            dip.interpret_sitting_votes([{"votes": votes, "api": {"raw": {"positions": positions}}}], [], [])
+            return {(item["result_raw"], item["result_source"]) for item in votes}
+
+        self.assertEqual({raw for raw, _ in outcomes("Ablehnung der Vorlage", "Ablehnung der Vorlage")}, {"rejected"})
+        for tenors in (("Ablehnung der Vorlage", "Annahme der Vorlage"), ("Ablehnung der Vorlage",) * 3, ("Ablehnung der Vorlage",)):
+            self.assertEqual({raw for raw, _ in outcomes(*tenors)}, {"accepted"}, tenors)
+        # Both decisions name the second vote's two papers: they are on that vote, and say nothing of the first.
+        self.assertEqual(outcomes("Ablehnung der Vorlage", "Ablehnung der Vorlage", papers=(("20/10",), ("20/10", "20/11")), decided="20/10, 20/11"),
+                         {("accepted", "derived"), ("rejected", "dip")})
+
     REJECTING = "574:71:1 (Annahme der Beschlussempfehlung auf Ablehnung)"
     TOTAL = {"yes": 574, "no": 71, "abstain": 1, "absent": 90}
 
@@ -1093,7 +1111,7 @@ class OnlineAndReplayAgreeTests(unittest.TestCase):
             self.assertEqual({key: item.get(key) for key in INTERPRETATION_KEYS}, values)
         self.assertEqual([self.vorgaenge(report)["883"] for report in (online, saved)], [["306000"]] * 2)
 
-    # Value: protects=an online build without a vote scan (--no-votes) reads the votes it carries from this run's DIP records and XML, as the next replay does; fails_when=the cached votes are copied as they stand, so a decision DIP recorded since, or a rule changed since, is in the report but not on its vote until the next --repersist, and stale_causes names nothing; why_new=DIP's decision now gives the outcome and the Vorgang the procedure_type; seam=write_report_and_page
+    # Value: protects=an online build without a vote scan (--no-votes) reads the votes it carries from this run's DIP records and XML, as the next replay does; fails_when=the cached votes are copied as they stand, so a decision DIP recorded since, or a rule changed since, is in the report but not on its vote until the next --repersist, and stale_causes names nothing; why_new=DIP's decision now gives the outcome and the Vorgang the procedure_type; seam=fetch_report
     def test_a_build_without_a_scan_interprets_the_votes_it_carries_again(self) -> None:
         parsed = dip.parse_protocol_xml(PROTOCOL_XML)
         ballot = {"id": "9002", "date": "2024-03-14", "title": "Grundgesetz", "document_numbers": ["20/7777"],
@@ -1117,8 +1135,8 @@ class OnlineAndReplayAgreeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()), \
                 mock.patch.object(dip, "load_local_env"), mock.patch.object(dip, "ApiClient", return_value=self.client), \
                 mock.patch.object(dip, "fetch_text", return_value=PROTOCOL_XML), mock.patch.object(dip, "overlaps", return_value=True), \
-                mock.patch.object(build, "write_report_files", side_effect=lambda report, *_args, **_kwargs: {"report": report}):
-            fresh = build.write_report_and_page(
+                mock.patch.object(build, "write_report", side_effect=lambda report, *_args, **_kwargs: {"report": report}):
+            fresh = build.fetch_report(
                 protocol=protocol, output_dir=Path(tmp), api_key="k", sleep=0, person_limit=0, vote_scan_pages=0,
                 roll_call_list_id=None, summary_mode="off", summary_provider="auto", anthropic_api_key=None,
                 gemini_api_key=None, summary_model=None, existing_report=cached,
@@ -1190,7 +1208,9 @@ class RepairedReportsTests(unittest.TestCase):
         protocols = build.load_cached_protocols(self.output_dir)
         with contextlib.redirect_stderr(io.StringIO()):
             entries, rebuilt = build.repersist_cached_reports(self.output_dir, self.database, protocols)
-            build.rebuild_cached_detail_pages(self.output_dir, protocols, cached_entries=entries)
+            with contextlib.closing(build.facts.open_readonly(self.database)) as conn:
+                stored = build.stored_dossiers(conn)
+            build.rebuild_cached_detail_pages(self.output_dir, protocols, cached_entries=entries, stored=stored)
         return entries, rebuilt
 
     def stored_votes(self) -> dict[str, dict]:

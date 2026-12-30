@@ -6,7 +6,8 @@
 
 Only files on a list of public ones are sent (``PUBLIC``). ``data/`` never is: it
 holds text that is withheld from publication. Nothing is sent at all while a
-page lacks the operator's details or links to a file that would not be there, or
+page lacks the operator's details or links to a file that would not be there,
+the last build of the site did not finish, or
 the publication check of ``build_site.py`` refuses the site (a developer build,
 say). Over the whole site that check takes about two minutes.
 
@@ -50,7 +51,7 @@ from pathlib import Path
 from typing import Iterable, Iterator, Sequence
 
 import visit_totals
-from publication_state import PublicationStateError, validate_publication_directory
+from publication_state import PublicationStateError, unfinished_build, validate_publication_directory
 from update_store import main_checkout
 from visit_totals import SITE_FOLDERS
 
@@ -142,6 +143,8 @@ def problems_of(site: Site) -> list[str]:
         if missing:
             dead[name] = missing
     refusals = []
+    if unfinished_reason := unfinished_build(site.folder, site.files):
+        refusals.append(f"{unfinished_reason}. Build the site again (README.md, section 4)")
     try:  # a developer build is never checked by the builder, and one that failed the check leaves its pages
         validate_publication_directory(site.folder)
     except PublicationStateError as exc:

@@ -15,10 +15,10 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+import _site_store_fixture
 import _support
 import build_site as build
 import persist_store as pulse_store
-from render.pages import dossier as dossier_page
 import reviewed_vote_links as reviewed
 import vote_links
 from _support import FIXTURES
@@ -119,7 +119,7 @@ class PageTests(unittest.TestCase):
         report = fixture_report()
         with reviewed.using(entries):
             vote_links.attribute_votes(report)
-            return dossier_page.page(report)
+            return _site_store_fixture.dossier(report)
 
     # Value: protects=the vote panel says a review flagged its TOP as unsure, with the note and the review date (decision 2); fails_when=a flagged link renders like any other; why_new=vote PR C2; seam=reviewed_vote_links.using
     def test_a_flag_shows_its_note_on_the_vote_panel(self) -> None:
@@ -186,21 +186,19 @@ class PageTests(unittest.TestCase):
         report["agenda_items"][1]["top_id"] = "T1"
         with reviewed.using([entry(**FLAG)]):
             vote_links.attribute_votes(report)
-            text = dossier_page.page(report)
+            text = _site_store_fixture.dossier(report)
         self.assertIn("Die Zuordnung zu T1 (Abschnitt 1 von 2: „TOP 1 Beratung Testgesetz“) ist nicht sicher geprüft", text)
 
-    # Value: protects=a plain --offline build renders a report that still waits for its re-parse, though a reviewed drop fits only what the current parse reads; fails_when=the page looks the entries up strictly, so the first build after an update stops on 18/42 and 19/154 and tells the operator to delete a right entry; why_new=Greptile found the stop in the ship review of the printed Drucksachen; seam=reviewed_vote_links.using
-    def test_a_report_that_waits_for_its_re_parse_renders_without_the_drop_that_does_not_fit_yet(self) -> None:
+    # Value: protects=a plain --offline build places the votes of a report that still waits for its re-parse, though a reviewed drop fits only what the current parse reads; fails_when=the entries are looked up strictly, so the first build after an update stops on 18/42 and 19/154 and tells the operator to delete a right entry; why_new=Greptile found the stop in the ship review of the printed Drucksachen; seam=reviewed_vote_links.using; no_claim=the page (it shows what the store holds, and the store refuses such a report)
+    def test_a_report_that_waits_for_its_re_parse_is_placed_without_the_drop_that_does_not_fit_yet(self) -> None:
         early = entry(top_id="T2", heading_starts="TOP 2 Fragestunde", page_start=103)
         report = fixture_report()
         with reviewed.using([early, entry(**FLAG)]):
             with self.assertRaisesRegex(reviewed.ReviewedVoteLinksError, "no longer fits"):
-                dossier_page.page(copy.deepcopy(report))
+                vote_links.attribute_votes(copy.deepcopy(report))
             report["validation_summary"]["vote_inputs_version"] = vote_links.INPUTS_VERSION - 1  # pregate-literal: INPUTS_VERSION=1 one before the current version, whatever that is
             build.place_cached_votes(report)
-            text = dossier_page.page(report)
-        self.assertEqual(text.count("vote-state-note vote-link-review"), 1)
-        self.assertIn("Die Zuordnung zu T1 ist nicht sicher geprüft", text)
+        self.assertEqual([vote["id"] for vote in report["agenda_items"][0]["votes"]], ["12345"])
 
     # Value: protects=a sitting fetched without all its votes (--no-votes, an old sitting beyond the scanned list pages, a failed detail page) is built, though a reviewed entry names a vote it lacks; fails_when=such an entry reads as stale, so fetching 18/42 or 19/154 ends the whole run and tells the operator to delete a right entry, or an incomplete fetch hides an entry that does not fit a vote the report holds; why_new=the ship review found the stop: votes 282 and 666 are the first entries that act; seam=reviewed_vote_links.using; no_claim=a live roll-call list
     def test_an_entry_waits_for_its_vote_only_while_the_votes_are_incomplete(self) -> None:
@@ -211,7 +209,7 @@ class PageTests(unittest.TestCase):
             with reviewed.using(entries):
                 vote_links.attribute_votes(report)
                 self.assertEqual(vote_links.placement_errors(report), [])
-                return dossier_page.page(report)
+                return _site_store_fixture.dossier(report)
 
         missing, misfit = entry(vote_id="999"), entry(heading_starts="Ein ganz anderer Titel")
         for state in ("not_requested", "partial", "failed"):

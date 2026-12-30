@@ -726,7 +726,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         path.write_text(json.dumps(r))
         with self.held_lock():
             with self.assertRaisesRegex(registry.RegistryError, "Another writer"):
-                build.run_facts_engine(self.db, [{"report": r, "report_path": path}], None)
+                build.run_facts_engine(self.db, None)
         stderr = io.StringIO()
         with mock.patch.object(sys, "argv", ["persist_store.py", str(path)]), contextlib.redirect_stderr(stderr):
             self.assertEqual(store.main(), 2)
@@ -1838,7 +1838,7 @@ class WriterRobustnessTests(RegistryFixture, unittest.TestCase):
                         with registry.writer_lock(spelling):
                             pass
                     with self.assertRaisesRegex(registry.RegistryError, "Another writer"):
-                        build.run_facts_engine(spelling, [{"report": r, "report_path": path}], None)
+                        build.run_facts_engine(spelling, None)
         # Value: protects=a rebuild through a symlink to the store replaces the store and keeps the link; fails_when=the swap renames the staged copy over the unresolved path, turning the link into a file and leaving the store stale; why_new=the lock was resolved, the swap target was not; seam=none
         entries = [{"report": x, "report_path": self.root / f'{x["protocol"]["id"]}.json'} for x in (r, report(pid="s2"))]
         with contextlib.redirect_stderr(io.StringIO()):

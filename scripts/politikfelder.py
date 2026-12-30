@@ -666,6 +666,16 @@ class VoteContext(NamedTuple):
     state: ContextState
 
 
+def _names_vorgang(vote: Mapping[str, Any], record: Mapping[str, Any]) -> bool:
+    """Whether the vote's own words name the Vorgang: a vote on an Entschließungsantrag, which
+    also lists the papers of the debate, or the title of the bill two were merged into (767)."""
+    text = derive.clean_text(vote.get("description") or vote.get("title")).casefold()
+    if text.startswith("Entschließungsantrag".casefold()):
+        return record.get("vorgangstyp") == derive.ENTSCHLIESSUNGSANTRAG
+    title = derive.clean_text(record.get("titel")).casefold()
+    return bool(title) and title.removeprefix("gesetz ") in text
+
+
 def vote_vorgang_ids(
     vote: Mapping[str, Any],
     cache: Mapping[str, Any],
@@ -688,7 +698,8 @@ def vote_vorgang_ids(
     tags come from the narrow tier, both pick the same Vorgänge. A Vorgang id can be
     resolved while its own record is not in the cache yet, or while another of the
     vote's numbers is not; the ids are kept and the state is ``not_fetched`` (D7), so
-    a cache that lost one number fails the replay guard."""
+    a cache that lost one number fails the replay guard. Of several Vorgänge the one the
+    vote names (``_names_vorgang``) comes first."""
     ids, missing = list(decided_vorgang_ids), False
     if not ids:
         (narrow, _wide), missing = _vorgaenge_of_numbers(
@@ -698,6 +709,8 @@ def vote_vorgang_ids(
         ids = [i for i in narrow if i in linked] if linked & set(narrow) else narrow
     if ids:
         records = cache.get("vorgaenge") or {}
+        if len(ids) > 1:
+            ids.sort(key=lambda vorgang_id: not _names_vorgang(vote, records.get(vorgang_id) or {}))
         complete = not missing and all(i in records for i in ids)
         return VoteContext(ids, "resolved" if complete else "not_fetched")
     return VoteContext([], "not_fetched" if missing else "none")
@@ -718,8 +731,8 @@ def vote_linked_vorgang_ids(report: Mapping[str, Any]) -> dict[str, list[str]]:
 
 def report_vote_vorgaenge(report: Mapping[str, Any], cache: Mapping[str, Any]) -> dict[str, VoteContext]:
     """``vote_vorgang_ids`` of every vote of one sitting report, keyed by ``vote_key``.
-    Persist and render both read it, with the same cache, so a vote's
-    ``vote_proceedings`` rows and its panels name the same Vorgänge."""
+    Persist stores the answer (``vote_proceedings``), and the panels read the
+    stored one."""
     wahlperiode = derive.report_wahlperiode(report)
     linked_ids = vote_linked_vorgang_ids(report)
     decided_ids = dip_decisions.decided_vorgang_ids(report)

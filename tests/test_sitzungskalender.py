@@ -567,6 +567,7 @@ class MainWiringTests(unittest.TestCase):
                     mock.patch.object(build_site.pulse_store, "require_build_store"),
                     mock.patch.object(build_site, "store_coverage_gap", return_value=None),
                     mock.patch.object(build_site, "collect_abgeordnete", return_value=([], {})),
+                    mock.patch.object(build_site, "stored_dossiers", return_value={str(protocol["id"]): build_site.dossier_page.Stored()}),
                     mock.patch.object(build_site, "write_report_files", return_value=entry),
                 ]
             refresher = mock.patch.object(cal, "refresh_if_due")
