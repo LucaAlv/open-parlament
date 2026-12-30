@@ -1417,6 +1417,35 @@ class IncompleteReportTests(StoreCase):
             )
         self.assertEqual(fmt.call_args.kwargs["vote_scan_pages"], 0)
 
+    # Value: protects=a release export cites the commit whose code made it: a checkout that moved to another commit after the
+    #   build started is refused before the export, and a local build is not; fails_when=git is asked for the commit only
+    #   just before the export, so one commit's code writes an export that cites another; why_new=TODOS, release pipeline
+    #   item 15 (d); seam=run_data_pipeline with the start commit main records
+    def test_a_release_export_refuses_a_checkout_that_moved_during_the_build(self) -> None:
+        seeded = self.seed(week_specs(3))
+        for tag, start, refused in (("2026.12.28", "a" * 12, True), ("2026.12.28", "b" * 12, False), ("local", "a" * 12, False)):
+            args = SimpleNamespace(vote_scan_pages=0, data_base_url=None, data_manifest=None, data_license=None, data_issues_url=None,
+                                   force_export=False, data_tag=tag, start_commit=start)
+            with (
+                self.subTest(tag=tag, start=start),
+                mock.patch.object(build, "resolve_commit", return_value="b" * 12),
+                mock.patch.object(build, "export_distribution_data", return_value={}) as export,
+                mock.patch.object(build, "collect_bill_pages", return_value=[]),
+                mock.patch.object(build, "derive_feature_readiness", return_value={}),
+                mock.patch.object(build, "run_facts_engine", return_value={}),
+                mock.patch.object(build, "format_incomplete_report", return_value=[]),
+            ):
+                run = lambda: build.run_data_pipeline(  # noqa: E731
+                    args=args, output_dir=Path(self.tmp.name), database_path=self.path, entries=[], protocols=[],
+                    abg_mps=[], mp_lookup={}, catalog=seeded["catalog"], facts_report={})
+                if refused:
+                    with self.assertRaisesRegex(RuntimeError, "started at commit aaaaaaaaaaaa and the checkout is now at bbbbbbbbbbbb"):
+                        run()
+                    export.assert_not_called()
+                else:
+                    run()
+                    self.assertEqual(export.call_args.kwargs["commit"], "b" * 12)
+
     # Value: protects=a data pipeline handed the staged rebuild's facts report prints that report and does not run the facts engine again, even when the computed report is empty; only no report (None) computes it; fails_when=the hand-over check is dropped so every rebuild computes the facts twice (about 7 s on the reference store), or an empty result reads as "not computed"; why_new=the main()-level test mocks the whole pipeline; handoff 08 made None the only "not computed"; seam=none
     def test_run_data_pipeline_reuses_a_handed_over_facts_report(self) -> None:
         args = SimpleNamespace(vote_scan_pages=None, data_base_url=None, data_manifest=None,

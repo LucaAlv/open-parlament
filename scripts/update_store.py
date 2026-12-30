@@ -137,17 +137,10 @@ class Tools:
             raise UpdateError(f"DIP_API_KEY is not set, neither in the environment nor in {self.env_file or 'an env file (--env-file)'}")
 
     def use_system_certificates(self, cache: Path) -> None:
-        """uv's Python reads /etc/ssl/cert.pem, which lacks the root of
-        bundestag.de's chain (docs/plans/coverage-gate-w1-w2.md), so on macOS it
-        gets the system's own roots. Checks stay on."""
-        if sys.platform != "darwin" or os.environ.get("SSL_CERT_FILE"):
-            return
-        code, roots = self.system("security", "find-certificate", "-a", "-p", "/System/Library/Keychains/SystemRootCertificates.keychain")
-        if code or "BEGIN CERTIFICATE" not in roots:
-            raise UpdateError(f"could not read the system's root certificates: {roots[:200]}")
-        path = cache / "system-roots.pem"
-        path.write_text(roots + "\n", encoding="utf-8")
-        os.environ["SSL_CERT_FILE"] = str(path)
+        try:
+            publish_release.use_system_certificates(cache, self.system)
+        except publish_release.ReleaseError as exc:
+            raise UpdateError(str(exc)) from exc
 
     def missing_sittings(self, site: Path, cache: Path) -> Missing:
         """What ``build_site.py --backfill-incomplete`` would fetch now. The catalog

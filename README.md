@@ -279,6 +279,8 @@ Before an online run rewrites the site you serve, run it into a copy and look at
 
 ```bash
 # 1. A copy of the cache (a clone copy, so it is cheap on macOS and APFS; use --reflink=auto elsewhere)
+#    (the first line removes what an earlier run left: cp would copy into that directory and leave its old store in place)
+rm -rf .context/scratch .context/.scratch.private
 cp -cR .context/site .context/scratch
 #    and the cached MdB-Stammdaten from the private directory beside it, without which the
 #    copy's rebuild leaves the seat tables empty and every Stimme under the group its page lists
@@ -352,7 +354,8 @@ The replay also interprets every cached vote again, once per vote id for every c
 A change that moves a stored value (a parsing rule, a derivation, an identity rule) is checked against the store before it is trusted: keep a copy of the store from before the change, apply the change to another copy, and let `scripts/compare_store_values.py` print what moved.
 
 ```bash
-# 1. The baseline: a copy of the whole output directory, made before the change
+# 1. The baseline: a copy of the whole output directory, made before the change (the first line removes what an earlier run left)
+rm -rf .context/baseline .context/after .context/.after.private
 cp -cR .context/site .context/baseline          # clone copy; use cp -R elsewhere
 
 # 2. Apply the change to a second copy, by the route it needs (4c)
@@ -497,7 +500,7 @@ Without `--publish` it is a dry run. It checks the site, asks the server what is
 1. It collects the files on a list of public ones (`PUBLIC` in the script): the pages, `assets/` and the week radar in `feeds/`. Everything else stays on this computer and is named in the output. **`data/` is never uploaded:** the cached reports (`data/plenarprotokoll-*.json`) and the build store hold text that is withheld from publication. Never copy the output directory to a server by hand.
 2. It refuses while a page lacks the operator's details (`data-operator-missing`) and names the missing fields. Build the site with `--operator-file` ([docs/project-documentation.md](docs/project-documentation.md), "Operator file").
 3. It refuses while a page links to a file that would not be there. A build without a data release has no link into `data/`; its Daten page says that the files come with the first release. The check covers links within the site, not links to GitHub.
-4. It refuses what `build_site.py --validate-publication` refuses, for example a build made with `--include-dev-view`, or a page that shows a path of this computer. This check takes about two minutes over all sittings.
+4. It refuses what `build_site.py --validate-publication` refuses, for example a build made with `--include-dev-view`, or a page that shows a path of this computer. This check takes about two minutes over all sittings. It also refuses when the last build stopped halfway, because old and new pages then lie side by side: a finished build writes `data/build-finished` last, and no page may be newer than that file.
 5. It uploads into a new folder beside the web folder (`<web folder>-versions/`). Only files whose content changed are sent; the others are shared with the version online, so a second version takes little space.
 6. When the new version is complete, the web folder, a symlink, is pointed at it in one step. Visitors see the old version until then (on the very first upload, the site is missing for a moment). If the connection drops before the switch, run it again, and it goes on where it stopped. If it drops after the switch, the new version is online, and a version that should have been deleted stays until the next upload that changes something.
 7. It keeps the version before and deletes older ones, then copies the daily totals here (below). If the site is the same as the one online, nothing is uploaded and both versions stay; the totals are copied all the same. If the web folder was not a link to a version, for example after a typing mistake in the command below, it deletes no version in that run.
