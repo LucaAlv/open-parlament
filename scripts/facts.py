@@ -168,7 +168,8 @@ ITEM_LEAD_POSITION_CTE = (
 # set (each position's Vorgang plus its ``mitberaten`` twins, by id), where an
 # Entschließungsantrag, an unselbständige Vorlage (§ 75 Abs. 2 GOBT), counts
 # only when nothing else is there: derive.debated_vorgang is the same rule over a
-# report's own list, which still holds the positions vote_links.item_positions drops.
+# report's own list, which still holds the positions vote_links.item_positions drops
+# and passes over those of paper_links.
 # The parts of a resumed item are one item (item_id, its first part), with the
 # Vorgänge of all of them.
 SINGLE_VORGANG_CTE = (

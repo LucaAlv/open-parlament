@@ -1195,6 +1195,24 @@ class CurrentPulseOrderTests(unittest.TestCase):
         self.assertEqual(catalog["fetched_at"], "2026-09-15T06:00:00Z")
         self.assertEqual([item["dokumentnummer"] for item in catalog["protocols"]], ["21/84", "21/9", "20/100"])
 
+    # Value: protects=the deploy can tell a finished build: its mark is the last thing written, and a build the publication
+    #   check stops leaves none; fails_when=the mark is written before the pages, or by a build that failed; why_new=TODOS,
+    #   "Add atomic/versioned publication promotion"; seam=render_site and the files it leaves
+    def test_render_site_marks_a_finished_build_last(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = self._output_dir(tmp)
+            mark = output_dir / build_site.publication.BUILD_FINISHED
+            render = lambda: build_site.render_site(  # noqa: E731
+                output_dir=output_dir, database_path=output_dir / "data" / "open-parlament.sqlite",
+                protocols=[self._protocol("21/84", "5799", "2026-06-12")], entries=[], abg_mps=[], mp_lookup={}, today=date(2026, 9, 15))
+            with (mock.patch.object(build_site.publication, "validate_publication_directory", side_effect=build_site.publication.PublicationStateError("no")),
+                  self.assertRaises(build_site.publication.PublicationStateError)):
+                render()
+            self.assertFalse(mark.exists())
+            render()
+            newest = max(path.stat().st_mtime_ns for path in output_dir.rglob("*") if path.is_file() and path != mark)
+            self.assertGreaterEqual(mark.stat().st_mtime_ns, newest)
+
     def test_render_site_never_writes_the_catalog(self) -> None:
         # An offline render holds the cached catalog plus dossier-derived
         # protocols. Rewriting the file from that would make a partial list
@@ -4316,13 +4334,16 @@ class BuildClockAndWeekTests(unittest.TestCase):
                     mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
                     mock.patch.object(build_site, "rebuild_cached_detail_pages", return_value=[entry]),
                     mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[entry]),
-                    mock.patch.object(build_site, "run_data_pipeline", return_value=({"tag": "2026.11.01"}, None, frozenset(), base)),
+                    mock.patch.object(build_site, "run_data_pipeline", return_value=({"tag": "2026.11.01"}, None, frozenset(), base)) as pipeline,
+                    mock.patch.object(build_site, "resolve_commit", return_value="c" * 12),
                     mock.patch.object(build_site, "render_site", return_value=root / mode / "index.html") as render,
                     mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
                     mock.patch.object(sys, "stdout", new_callable=io.StringIO),
                 ):
                     self.assertEqual(build_site.main(), 0, stderr.getvalue())
                     self.assertEqual(render.call_args.kwargs["data_base_url"], base)
+                    # The pipeline compares the commit main read first with the one at the export (release item 15 (d)).
+                    self.assertEqual(pipeline.call_args.kwargs["args"].start_commit, "c" * 12)
 
     def _online_argv(self, output_dir: Path, *extra: str) -> list[str]:
         return ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(output_dir), *extra]
