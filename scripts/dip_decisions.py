@@ -68,6 +68,11 @@ def vote_decisions(
     return list(decisions)
 
 
+def _tally_of(vote: Mapping[str, Any]) -> tuple[int | None, ...]:
+    counts = vote.get("total") or {}
+    return tuple(None if counts.get(key) in (None, "") else int(counts[key]) for key in ("yes", "no", "abstain"))
+
+
 def decisions_on_vote(
     vote: dict[str, Any],
     decisions: list[DipDecision],
@@ -85,27 +90,39 @@ def decisions_on_vote(
     not the subject, and nothing where the decision's Drucksache is another vote's (300).
     A count the vote does not give is unknown: it equals no decision's count, and a
     rival vote missing a count may still be the one the decision speaks of."""
-    def tally_of(candidate: dict[str, Any]) -> tuple[int | None, ...]:
-        counts = candidate.get("total") or {}
-        return tuple(None if counts.get(key) in (None, "") else int(counts[key]) for key in ("yes", "no", "abstain"))
-
     def could_be(other: tuple[int | None, ...]) -> bool:
         return all(count is None or count == mine for count, mine in zip(other, tally))
 
-    tally = tally_of(vote)
+    tally = _tally_of(vote)
     numbers = set(vote.get("document_numbers") or [])
     fitting = [decision for decision in decisions if decision.tally == tally and any(tally)]
     shared = [decision for decision in fitting if decision.numbers & numbers]
     if shared:
-        twins = [set(other.get("document_numbers") or []) for other in sitting_votes if other is not vote and tally_of(other) == tally]
+        twins = [set(other.get("document_numbers") or []) for other in sitting_votes if other is not vote and _tally_of(other) == tally]
         own = [decision for decision in shared
                if all(len(decision.numbers & twin) < len(decision.numbers & numbers) for twin in twins)]
         return own, bool(own)
-    if len(fitting) != 1 or sum(could_be(tally_of(other)) for other in sitting_votes) > 1:
+    if len(fitting) != 1 or sum(could_be(_tally_of(other)) for other in sitting_votes) > 1:
         return [], False
     if numbers and any(fitting[0].numbers & set(other.get("document_numbers") or []) for other in sitting_votes):
         return [], False
     return fitting, not numbers
+
+
+def agreed_on_tie(
+    vote: dict[str, Any], decisions: list[DipDecision], sitting_votes: list[dict[str, Any]]
+) -> list[DipDecision]:
+    """The decisions ``decisions_on_vote`` leaves open because votes of one tally share as
+    many Drucksachen with them, where the outcome is the same whichever is whose: there are
+    as many as votes, no vote shares more with one of them than another does, and they agree on tenor, note and majority. They say how the vote
+    ended, not what it was on, so they come without their Vorgang."""
+    numbers = set(vote.get("document_numbers") or [])
+    tally = _tally_of(vote)
+    tied = [decision for decision in decisions if decision.tally == tally and any(tally) and decision.numbers & numbers]
+    votes = [other for other in sitting_votes if _tally_of(other) == tally]
+    agree = len({(decision.tenor, decision.note, decision.majority) for decision in tied}) == 1
+    even = all(len({len(decision.numbers & set(other.get("document_numbers") or [])) for other in votes}) == 1 for decision in tied)
+    return [decision._replace(vorgang="", vorgang_id="") for decision in tied] if agree and even and len(tied) == len(votes) > 1 else []
 
 
 def vote_copies(

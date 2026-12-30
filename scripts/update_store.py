@@ -62,7 +62,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 #: Python gives for a crash the job's shell has to report.
 HELD = 3
 #: What an update is checked with. A commit to one of these runs a held update again.
-CHECKED_INPUTS = ("scripts", "docs/data-methods.md", "LICENSE-DATA.md", "CITATION.cff")
+CHECKED_INPUTS = ("scripts", "docs/data-methods.md", "docs/start-guide.de.md", "docs/start-guide.en.md", "LICENSE-DATA.md", "CITATION.cff")
 HELD_LINE = "**Held: the store is unchanged.**"
 ACCEPTED_LINE = "**Accepted: the store was replaced.**"
 LAUNCH_AGENTS = Path.home() / "Library" / "LaunchAgents"
