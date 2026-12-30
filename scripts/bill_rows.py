@@ -98,6 +98,13 @@ def bill_slug(vorgang_id: str) -> str:
     return f"bill-{slugify_document_number(vorgang_id)}"
 
 
+def bill_slugs(conn: sqlite3.Connection) -> set[str]:
+    """The slugs of ``collect_bill_pages``, without its records."""
+    return {bill_slug(row["vorgang_id"])
+            for row in _rows(conn, "SELECT DISTINCT proceeding_id AS vorgang_id, proceeding_type AS vorgangstyp FROM proceeding_positions")
+            if derive.is_gesetzgebung(row)}
+
+
 _POSITIONS = """
 SELECT pp.id, pp.proceeding_id AS vorgang_id, pp.proceeding_type AS vorgangstyp, pp.position_type AS vorgangsposition, pp.title AS titel,
        pp.document_kind, pp.document_number, pp.page_start, pp.page_start_quadrant, pp.page_end, pp.page_end_quadrant, pp.pdf_url,

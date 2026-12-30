@@ -806,6 +806,16 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
         self.assertEqual([doc["dokumentnummer"] for doc in bill["documents"]], ["19/22179"])
 
 
+class SlugTests(unittest.TestCase):
+    # Value: protects=the names the data pages link to are those of the pages the build writes, a law on no Tagesordnungspunkt among them; fails_when=read_bill_slugs and collect_bill_pages differ on which Vorgang is a Gesetz with a page, so a link is dead or missing; why_new=the export asks for the names alone; seam=none
+    def test_the_slugs_are_those_of_the_pages(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = build_site_store(Path(tmp) / "site", persistable([entry([GESETZ, ENTSCHLIESSUNG, WAHL], DOCS), lobbyregister_entry()]))
+            self.assertEqual(build.read_bill_slugs(path), {"bill-100", f"bill-{LOBBYREGISTER}"})
+            self.assertEqual({bill["slug"] for bill in build.read_bills(path)}, build.read_bill_slugs(path))
+            self.assertEqual(build.read_bill_slugs(Path(tmp) / "none.sqlite"), set())
+
+
 class PageTests(unittest.TestCase):
     # Value: protects=the bill detail page and the empty-archive Puls page each end in the Impressum/Datenschutz links with the prefix of their depth; fails_when=one of these footers loses the legal span (the demo build never renders them, so test_demo_site cannot see it); why_new=test_demo_site checks only the pages the demo builds, and these two footers were asserted nowhere; seam=render_bill_detail, render_pulse_shell; no_claim=other footer text; the Fakt-Woche page (test_facts) and the Daten page (test_daten_page)
     def test_pages_the_demo_does_not_build_still_link_the_legal_pages(self) -> None:

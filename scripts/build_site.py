@@ -8292,6 +8292,14 @@ def read_bills(database_path: Path) -> list[dict[str, Any]]:
         return bill_rows.collect_bill_pages(conn)
 
 
+def read_bill_slugs(database_path: Path) -> set[str]:
+    """The names of the pages ``read_bills`` gives, for the links to them."""
+    if not database_path.exists():
+        return set()
+    with contextlib.closing(facts.open_readonly(database_path)) as conn:
+        return bill_rows.bill_slugs(conn)
+
+
 def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
     """Every roll-call vote in the store, one row per vote id (A4 slice 1).
 
@@ -11466,8 +11474,7 @@ def run_data_pipeline(
     # Before the facts engine writes its tables: a refusal here wastes nothing.
     refuse_release_beside_manifest_override(tag, manifest_raw)
     refuse_release_with_unlisted_dip_typed_reden(tag, entries)
-    bills = read_bills(database_path)
-    bill_slugs = {bill["slug"] for bill in bills}
+    bill_slugs = read_bill_slugs(database_path)
     readiness = derive_feature_readiness(site_store.by_component(read_acquisitions(database_path)), abg_mps)
 
     # Before the export: the engine writes the store the export hashes and
