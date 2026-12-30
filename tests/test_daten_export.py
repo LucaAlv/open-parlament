@@ -2103,7 +2103,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             conn.execute("UPDATE proceedings SET abstract = ? WHERE id = 'vg-1'", ("Erster Absatz\n\nZweiter",))
             conn.execute("UPDATE votes SET context_state = CASE id WHEN 'v1' THEN 'resolved' ELSE 'not_fetched' END")
             conn.execute("UPDATE votes SET debate_url = ? WHERE id = 'v1'", ("https://www.bundestag.de/dokumente/textarchiv/2024/kw11-debatte-123456",))
-            conn.execute("INSERT INTO vote_proceedings(vote_id, proceeding_id, rank) VALUES ('v1', 'vg-1', 1)")
+            conn.execute("INSERT INTO vote_proceedings(vote_id, proceeding_id, rank, fetched) VALUES ('v1', 'vg-1', 1, 1)")
             document_id = pulse_store.upsert_document(conn, now="2024-01-01T00:00:00Z", document_number="20/1234", herausgeber="BT")
             conn.execute(
                 "UPDATE documents SET forderung = ?, forderung_state = 'extracted', forderung_version = ? WHERE id = ?",
@@ -2115,7 +2115,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 51)
+        self.assertEqual(manifest["export_format"], 52)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):

@@ -581,8 +581,8 @@ class DemoSiteTests(unittest.TestCase):
             }
             protocols.append(protocol)
         # The pages render from a store, built from the copies as the demo builds its own.
-        database_path, abg_mps, mp_lookup = demo.build_demo_store(output, reports)
-        entries = [site.write_report_files(report, output, mp_lookup) for report in reports]
+        database_path, abg_mps, mp_lookup, stored = demo.build_demo_store(output, reports)
+        entries = [site.write_report_files(report, output, mp_lookup, stored=stored[str(report["protocol"]["id"])]) for report in reports]
         site.render_site(
             output_dir=output,
             database_path=database_path,

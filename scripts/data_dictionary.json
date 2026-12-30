@@ -411,6 +411,12 @@
           "source": "Lokale Projektbuchhaltung: documents.updated_at wird beim Anlegen/Aktualisieren im Store gesetzt und stammt nicht aus einer externen Quelle.",
           "license": "eigene-metadaten"
         },
+        "own_title": {
+          "meaning": "Titel aus dem DIP-Datensatz der Drucksache selbst, nur bei Anträgen und Entschließungsanträgen, die eine Abstimmung zitiert, und nur wo title, der Titel der Vorgangsposition, anders lautet; sonst leer, dann gilt title.",
+          "unit": "Freitext oder leer.",
+          "source": "DIP-API: titel aus dem Drucksachendatensatz (/drucksache).",
+          "license": "dip"
+        },
         "forderung": {
           "meaning": "Zitierter Forderungsteil eines Antrags oder Entschließungsantrags („Der Bundestag fordert die Bundesregierung … auf“): Einleitungssatz und Forderungen im Wortlaut, Layoutreste entfernt.",
           "unit": "Text, Absätze durch eine Leerzeile getrennt; NULL, wenn kein Forderungsteil gefunden, das Zitat zurückgehalten, der Text nicht abgerufen oder das Dokument nicht geprüft wurde.",
@@ -1710,6 +1716,12 @@
           "source": "bundestag.de, Namensliste der namentlichen Abstimmung (HTML-Liste, nicht die XLSX-Datei): veröffentlichte Mitgliederangabe.",
           "license": "bundestag-abstimmungen"
         },
+        "listed_name": {
+          "meaning": "Name, unter dem die Abstimmungsquelle das Mitglied führt, nur wo die Personenaufzeichnung (mps.display_name) einen anderen zeigt, zum Beispiel einen später erworbenen Titel oder eine Schreibweise ohne Sonderzeichen; sonst leer, dann gilt display_name auch für die Quelle.",
+          "unit": "Freitext oder leer.",
+          "source": "bundestag.de, Namensliste der namentlichen Abstimmung (HTML-Liste, nicht die XLSX-Datei): veröffentlichte Mitgliederangabe.",
+          "license": "bundestag-abstimmungen"
+        },
         "vote": {
           "meaning": "Einzelvotum des Mitglieds: yes, no, abstain, absent; unknown wäre ein fehlendes Votum; der Datenbestand vom 28.12.2026 enthält keines.",
           "unit": "Textcode yes, no, abstain, absent oder unknown.",
@@ -1802,6 +1814,12 @@
           "unit": "Ganzzahliger Rang, aufsteigend; Rang 1 kommt zuerst.",
           "source": "scripts/politikfelder.py: der Vorgang, unter dem DIP zu einer Drucksache den Beschluss mit diesem Abstimmungsergebnis führt (scripts/dip_decisions.py); sonst werden die Drucksachennummern der Bundestagsabstimmung regelbasiert DIP-Vorgängen zugeordnet.",
           "license": "eigene-auswertung"
+        },
+        "fetched": {
+          "meaning": "1, wenn der DIP-Datensatz des Vorgangs beim Bau im Cache lag; 0, wenn nicht. Nur bei 1 heißt ein leeres proceedings.abstract, dass DIP keine Zusammenfassung führt.",
+          "unit": "1 oder 0.",
+          "source": "scripts/persist_store.py (persist_vote_context) aus dem Vorgangs-Cache.",
+          "license": "eigene-auswertung"
         }
       }
     },
@@ -1844,10 +1862,22 @@
           "source": "Bundestagsquelle zur namentlichen Abstimmung (Abstimmungsliste und Detailseite auf bundestag.de); abgeleitete Werte werden gesondert als Projektregel bezeichnet.",
           "license": "bundestag-abstimmungen"
         },
+        "vote_heading": {
+          "meaning": "Überschrift der Abstimmung auf ihrer Seite bei bundestag.de; sie nennt oft genauer als title, worüber abgestimmt wurde, zum Beispiel einen Artikel eines Gesetzentwurfs.",
+          "unit": "Freitext oder leer.",
+          "source": "bundestag.de, Seite der namentlichen Abstimmung.",
+          "license": "bundestag-abstimmungen"
+        },
         "detail_url": {
           "meaning": "URL zur Detailseite der Abstimmung.",
           "unit": "URL als Text.",
           "source": "Bundestagsquelle zur namentlichen Abstimmung (Abstimmungsliste und Detailseite auf bundestag.de); abgeleitete Werte werden gesondert als Projektregel bezeichnet.",
+          "license": "bundestag-abstimmungen"
+        },
+        "rank": {
+          "meaning": "Platz der Abstimmung unter denen ihrer Sitzung, in der Reihenfolge der Liste auf bundestag.de; eine Abstimmung, die die Liste nicht nennt, steht danach.",
+          "unit": "Ganze Zahl ab 1.",
+          "source": "bundestag.de, Liste der namentlichen Abstimmungen; beim Speichern gezählt (scripts/vote_links.py, vote_order).",
           "license": "bundestag-abstimmungen"
         },
         "yes_count": {
@@ -1962,6 +1992,12 @@
           "meaning": "Ob die Abstimmung einen Forderungsteil zitiert: extracted (mindestens einer gezeigt), no_passage (alle Kandidaten gelesen, keiner hat einen, der gezeigt werden kann), not_fetched (Metadaten oder Text eines Kandidaten fehlen), not_applicable (jeder Vorgang hat eine DIP-Zusammenfassung, keine Drucksache ist ein Antrag eines solchen Vorgangs, oder kein Vorgang der Abstimmung ist bekannt bzw. im Cache; dann steht votes.context_state auf none oder not_fetched).",
           "unit": "Textcode extracted, no_passage, not_fetched oder not_applicable; not_applicable heißt nicht geprüft, nicht ohne Antrag.",
           "source": "scripts/antrag_text.py: Forderungsteil aus dem DIP-Volltext (drucksache-text) von Antrag- und Entschließungsantrag-Drucksachen, gelesen für Abstimmungen, deren Vorgang keine DIP-Zusammenfassung hat; geschrieben von scripts/persist_store.py.",
+          "license": "eigene-auswertung"
+        },
+        "passage_metadata_missing": {
+          "meaning": "1, wenn zu mindestens einer Drucksache der Abstimmung die DIP-Metadaten im Cache fehlen, sodass ein Antrag unerkannt sein kann; sonst 0. 0 auch, wo nichts zu zitieren war (passage_state not_applicable).",
+          "unit": "1 oder 0.",
+          "source": "scripts/antrag_text.py (vote_passages); geschrieben von scripts/persist_store.py.",
           "license": "eigene-auswertung"
         },
         "top_link_step": {

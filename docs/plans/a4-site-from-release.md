@@ -141,7 +141,7 @@ Sibling TODOs that a slice needs are listed under **Needs**. A slice may not sta
 | 1 | Votes archive (`votes/index.html`), PR 2 | 0; a demo fixture under the current speech rule (see "Slice 0 result"). The member-row loss is already fixed (#107, v0.21.0.0): 0 of 3,866 groups short on the repersisted A3 clone, 2026-11-01 | Politikfeld state, `agenda_item_documents.url`, `vote_documents.rank`, `vote_fractions.rank`, missing vote totals as NULL (T1.2) |
 | 2 | Built 2026-12-25 (schema 22, format 45; results under L2 of `render-layer-and-order.md`). Catalog table: catalog page, overview, landing, facts' `SittingCatalog`, export `catalog_count`/`dossier_count`, coverage exclusions; extract the shared store reader | 0 | `sittings` (the DIP catalog incl. sittings without a dossier), `coverage_exclusions` |
 | 3 | Built 2026-12-28 (schema 24, format 51; see "Slice 3 result"). Acquisition state: dossier vote-panel status copy, profile notice, completeness of the facts, publication manifest and `readiness`; the single online dossier write (T0.3) | TODOS "Typed completeness gaps", then "Persist per-sitting acquisition state (`protocol_acquisition`)", which this slice implements | `protocol_acquisition` (validation counts and warnings moved to slice 5, with their reader) |
-| 4 | Dossier vote panels and the puls votes card | 1, 3 | `vote_heading`, member faction as printed |
+| 4 | Built 2026-12-28 (schema 25, format 52; see "Slice 4 result"). Dossier vote panels and the puls votes card | 1, 3 | `votes.vote_heading`, `votes.rank`, `vote_members.listed_name`, `documents.own_title`; the member's faction as printed was already `vote_members.listed_party_id` |
 | 5 | Dossiers (rest): speeches, Beiträge, Drucksachen, positions, AI summaries | TODOS "One module that counts Reden and Beiträge", D8 | paragraphs, role text, per-item document order, position-to-item links, `summaries` + receipts |
 | 6 | `puls.html` (radar, week comparison, topic rows) | 5 (Reden module, summaries) | none of its own: it adopts `weekly.py` from slice 2 and the position order and position-to-item links from slice 5 (`render-layer-and-order.md` L4) |
 | 7 | Bills pages and `data/bills.json` | 5, D10 | none expected |
@@ -329,6 +329,16 @@ Needs PR 1 and a demo fixture under the current speech rule (Slice 0 result). Th
 **T1.7 Oracle run (R4, R8, R3)**
 - With the two D3 clones, `diff -ru A/votes B/votes` must show only (a) diffs, each recorded with old and new values; loop on (b).
 - Cross-page agreement (R3): for every vote, the archive row and the dossier panel show the same result badge, Drucksache links and Abweichler figure. A disagreement is fixed in persist or the JSON path, or slice 1 waits.
+
+## Slice 4 result (2026-12-28)
+
+The vote panels of a Dossier and the votes card of Puls read `features.votes.stored_sitting_votes` and `sitting_vote_counts`. Compared on the baseline store with the new columns filled in: all 556 vote sections of the 314 sittings with a vote are byte-identical to the ones `main` renders from the reports.
+
+- **Six columns** hold what only the reports and the DIP caches had. `votes.vote_heading`; `votes.rank`, the place in the sitting's list on bundestag.de, because 18 of the 105 lists with several votes are not in the order of the ids; `vote_members.listed_name`, only where the person's record shows another name (1,646 of 506,477 rows); `documents.own_title`, the title in the DIP record of a quoted Antrag, only where the Vorgangsposition words it differently (25 of the 105 quoted). `documents.title` would read "Aus dem Entschließungsantrag „Entschließungsantrag zum …“".
+- **The faction as printed needed no column:** it differs from the stored one only for re-filed members, and `listed_party_id` holds theirs.
+- **Drucksache 19/16151 gets its Urheber and its PDF address** from its own DIP record; the sittings' DIP answers name neither.
+- **What was not fetched is stored, not guessed** (added in review, 2026-12-30): `vote_proceedings.fetched` says whether the cache held the Vorgang, `votes.passage_metadata_missing` whether a Drucksache of the vote had no metadata. The states `context_state` and `passage_state` name only the vote as a whole, so a panel read from them could say "Vorgang nicht abgerufen" about a Vorgang DIP had delivered. No vote of the baseline is affected.
+- **`render_dossier.py`** persists its report into a temporary store first, so a single file still shows its votes, also one cut by `--limit-tops`.
 
 ## Slice 3 result (2026-12-28)
 

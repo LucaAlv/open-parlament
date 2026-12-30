@@ -134,9 +134,10 @@ def build_demo_store(
         if gap:
             raise site.DatabaseRebuildError(gap)
         abg_mps, mp_lookup = site.collect_abgeordnete(store)
+        stored = site.stored_dossiers(store)
     finally:
         store.close()
-    return database_path, abg_mps, mp_lookup
+    return database_path, abg_mps, mp_lookup, stored
 
 
 def build_demo(
@@ -153,13 +154,13 @@ def build_demo(
     (output_dir / "abgeordnete").mkdir(parents=True, exist_ok=True)
 
     report = demo_report(fixture)
-    database_path, abg_mps, mp_lookup = build_demo_store(output_dir, [report])
+    database_path, abg_mps, mp_lookup, stored = build_demo_store(output_dir, [report])
     entry = site.write_report_files(
         copy.deepcopy(report),
         output_dir,
         mp_lookup,
         include_dev_view=include_dev_view,
-        acquired=site.read_acquisitions(database_path).get(site.stored_protocol_id(report)),
+        stored=stored[site.stored_protocol_id(report)],
     )
     protocol = copy.deepcopy(report["protocol"])
     protocol["wahlperiode"] = str((protocol.get("xml_header") or {}).get("wahlperiode") or "20")
