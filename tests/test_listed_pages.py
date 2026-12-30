@@ -339,6 +339,27 @@ class ReviewedPageTests(unittest.TestCase):
         dip.reparse_report_xml(report, after)
         self.assertEqual([p['id'] for p in report['agenda_items'][0]['api']['positions']], ['2'])
 
+    # Value: protects=such an item gets the Drucksachen of a Vorgang the DIP cache holds only at a later replay, as one replay with
+    #   the full cache gives them (20/80 Zusatzpunkt 15), also after the reviewed list changed in between; fails_when=the later replay
+    #   sees the range unmoved and drops the note of the missing Vorgang; why_new=the test above replays once; seam=reviewed
+    def test_a_vorgang_cached_later_reaches_an_item_whose_pages_moved(self):
+        item = top(T5, rede('ID1', HEIN, SPEECH))
+        listed_wrong = [block(T5, listed('Rosemarie Hein (DIE LINKE)', '2043 B', rid='ID1'))]
+        before, after = (parse(listed_wrong, [item], entries) for entries in ([], [reviewed_page('ID1', HEIN_ID, '2051B', '2043B')]))
+        record = {'id': '2', 'vorgang_id': 'V2', 'titel': 'Beratung des Antrags', 'fundstelle': {'seite': '2051B', 'anfangsseite': 2051, 'endseite': 2051}}
+        report = {'protocol': {'dokumentnummer': '18/26', 'reviewed_digest': before['reviewed_digest']},
+                  'agenda_items': [{'index': before['agenda_items'][0]['index'], **dip.xml_top_fields(before['agenda_items'][0]),
+                                    'api': dip.api_fields(before['agenda_items'][0], [record], [], lambda _: []), 'votes': []}],
+                  'api_records': {'vorgangspositionen': [record], 'aktivitaeten': []}}
+        dip.reparse_report_xml(report, after)
+        self.assertEqual(report['protocol']['uncached_vorgaenge'], ['V2'])
+        dip.reparse_report_xml(report, {**after, 'reviewed_digest': 'another list'})
+        self.assertEqual(report['protocol']['uncached_vorgaenge'], ['V2'])
+        paper = {'dokumentnummer': '18/477', 'vorgang_id': 'V2'}
+        dip.reparse_report_xml(report, {**after, 'reviewed_digest': 'another list'}, {'V2': {'drucksachen': [paper]}})
+        self.assertEqual(report['agenda_items'][0]['api']['linked_drucksachen'], [paper])
+        self.assertNotIn('uncached_vorgaenge', report['protocol'])
+
     # Value: protects=an entry that no longer fits stops the run: another speaker, no such Rede, or the Inhaltsverzeichnis now
     #   prints a place the entry does not know of; fails_when=it is passed over or applied; why_new=new kind; seam=reviewed
     def test_an_entry_that_no_longer_fits_stops_the_run(self):

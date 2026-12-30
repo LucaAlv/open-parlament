@@ -470,6 +470,6 @@ A list of places where an official source file says something wrong or files con
 ### C12. DIP files Reden under a page the Plenarprotokoll does not print them on
 
 - **Status:** candidate. The PDF was read at each place on 2026-12-28. The DIP records are those of the last online build, and DIP was not asked again.
-- **Source:** the Aktivitäten of Plenarprotokoll 19/112. DIP lists 20 Reden that begin at the top of a page on quadrant D of the page before, for example Manuel Höferlin (`ID1911201000`) on 13733 D, where the PDF prints his name on 13734 A.
+- **Source:** the Aktivitäten of Plenarprotokoll 19/112. DIP lists 20 Reden on the page before the one they begin on. 18 of them begin at the top of a page, and DIP gives quadrant D of the page before, for example Manuel Höferlin (`ID1911201000`) on 13733 D, where the PDF prints his name on 13734 A. The other two are Gesine Lötzsch (`ID1911205600`, 13787 C for 13788 A) and Silvia Breher (`ID1911206700`, 13800 D for 13801 B).
 - **Also single places in other sittings:** 27 are one page off, and some are plain misprints: 19/198 Jens Zimmermann 34965 C (24965 C), 19/222 Paul Lehrieder 29170 C (28170 C), 19/33 Peter Altmaier 1325 D (3125 D), 21/79 Lars Klingbeil 3399 B (9399 B) and Verena Hubertz 4000 A (9400 A), 21/115 Sonja Lemke 14665 A (14564 C).
 - **Effect on open-parlament:** none on the pages. An Aktivität can be missing under its Tagesordnungspunkt where DIP's page lies outside it.
