@@ -486,6 +486,21 @@ class VoteContextTests(unittest.TestCase):
         self.assertEqual(pf.vote_vorgang_ids(vote, cache, linked_vorgang_ids=["z"]), (["a", "b"], "resolved"))
         self.assertEqual(pf.vote_vorgang_ids({"document_numbers": ["21/2"]}, cache), ([], "none"))
 
+    # Value: protects=the Vorgang a vote is on stands first under "Worum es geht": the Entschließungsantrag before the Große Anfrage it answers (299, 300), the merged bill before the two it came from (767); fails_when=several Vorgänge stay in the order of their ids; why_new=three votes led with another Vorgang; seam=none
+    def test_the_vorgang_the_vote_names_comes_first(self) -> None:
+        cache = pf.empty_cache()
+        cache["vorgaenge"] = {
+            "1": {"vorgangstyp": "Große Anfrage", "titel": "Effekte des Freihandelsabkommens"},
+            "2": {"vorgangstyp": "Entschließungsantrag BT", "titel": "Entschließungsantrag zur Antwort"},
+            "3": {"vorgangstyp": "Gesetzgebung", "titel": "Gesetz zur Impfung aller Volljährigen"},
+            "4": {"vorgangstyp": "Gesetzgebung", "titel": "Gesetz zur Pandemievorsorge durch  Aufklärung"},
+        }
+        motion = {"description": "Entschließungsantrag der Fraktion X (18/2611) zu der Großen Anfrage: Effekte des Freihandelsabkommens"}
+        merged = {"description": "zusammengeführten Entwurf eines Gesetzes zur Pandemievorsorge durch Aufklärung (20/899)"}
+        self.assertEqual(pf.vote_vorgang_ids(motion, cache, decided_vorgang_ids=["1", "2"]).vorgang_ids, ["2", "1"])
+        self.assertEqual(pf.vote_vorgang_ids(merged, cache, decided_vorgang_ids=["3", "4"]).vorgang_ids, ["4", "3"])
+        self.assertEqual(pf.vote_vorgang_ids({"title": "anderes"}, cache, decided_vorgang_ids=["3", "4"]).vorgang_ids, ["3", "4"])
+
     # Value: protects=a vote on one Gesetzentwurf is not booked on the rival bill its Beschlussempfehlung also covers: a number that names one Vorgang alone decides, for context and tags, and two such numbers may name two; fails_when=the Beschlussempfehlung's second Vorgang joins the first (the AfD bill to abolish the EEG, rejected, showed the vote that passed the government's bill); why_new=98 of 839 vote_proceedings rows named a Vorgang DIP gives another decision; seam=none
     def test_a_number_naming_one_vorgang_decides_before_one_naming_two(self) -> None:
         # Vote 1009 (21/84): 21/4081 is the bill, 21/6393 the Beschlussempfehlung on it and on a rival bill of the same TOP.
@@ -1125,6 +1140,8 @@ class FetchTests(unittest.TestCase):
                       "aktualisiert": "2026-02-02", "sachgebiet": ["Gesundheit"], "deskriptor_sachbegriffe": ["Neu"]}
         expected_b = {"titel": "Neuer Titel", "abstract": "Neue Beschreibung", "vorgangstyp": "Gesetzgebung",
                       "aktualisiert": "2025-01-01", "sachgebiet": ["Recht"], "deskriptor_sachbegriffe": []}
+        expected_a["stand"] = dip.vorgang_cache_record({"id": "a", **answer_a})["stand"]
+        expected_b["stand"] = dip.vorgang_cache_record({"id": "b", **answer_b})["stand"]
         for record in (cache["vorgaenge"], saved["vorgaenge"]):
             self.assertEqual(record["a"], expected_a)
             self.assertEqual(record["b"], expected_b)

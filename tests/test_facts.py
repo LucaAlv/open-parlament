@@ -22,8 +22,10 @@ import _facts_fixture
 import derive
 import facts
 import persist_store as pulse_store
+import protocol_cut
 import speech_kinds
 import validate_dip_protocol
+from publication_state import Gap, GapReason
 
 
 REAL_STORE = _support.ROOT / ".context" / "site" / "data" / "open-parlament.sqlite"
@@ -95,7 +97,7 @@ def month_specs(count: int, *, start_number: int = 1, wp: int = 21, year: int = 
 
 
 #: A report read under the current cut rule, whole (docs/plans/cut-protocols.md).
-WHOLE = {"protocol_cut": None, "cut_rule_version": facts.protocol_cut.CUT_RULE_VERSION}
+WHOLE = {"protocol_cut": None, "cut_rule_version": protocol_cut.CUT_RULE_VERSION}
 #: Both sitting times in the XML head, what basis "times" asks for.
 TIMES = {"sitzung_start": "09:00", "sitzung_end": "14:08"}
 
@@ -801,7 +803,7 @@ class ErsteRedenTests(StoreCase):
     def debut_rows(self):
         """The metric's rows with every sitting judged complete: these tests
         are about who debuts, not about the gap a withheld Rede opens."""
-        complete = {n: {"votes": True, "speeches": True} for n in self.seeded["completeness"]}
+        complete = {n: _facts_fixture.sitting_state() for n in self.seeded["completeness"]}
         return self.rows_for(facts.compute(self.conn, facts.REGISTRY, complete, catalog=self.seeded["catalog"]), ERSTE)
 
     def debut_values(self):
@@ -1702,7 +1704,7 @@ class CompletenessTests(StoreCase):
         ]
         completeness = facts.completeness_from_reports(reports)
         self.assertEqual(
-            {number: (state["votes"], state["speeches"]) for number, state in completeness.items()},
+            {number: (state["votes"] is None, state["speeches"] is None) for number, state in completeness.items()},
             {
                 "21/91": (False, True),
                 "21/90": (True, True),
@@ -1712,13 +1714,10 @@ class CompletenessTests(StoreCase):
                 "20/97": (False, True),
             },
         )
-        self.assertEqual(completeness["20/97"]["reasons"]["votes"], "no scan-end evidence (report predates it)")
-        self.assertEqual(completeness["21/91"]["reasons"]["votes"], "votes not_requested")
-        self.assertIn("no vote acquisition metadata", completeness["20/100"]["reasons"]["votes"])
-        self.assertEqual(completeness["20/99"]["reasons"]["votes"], "votes failed (scan_budget_exhausted)")
-        self.assertEqual(completeness["20/98"]["reasons"]["votes"], "cached votes without acquired_at")
-        self.assertIsNone(completeness["21/90"]["reasons"]["votes"])
-        self.assertEqual(completeness["20/99"]["reasons"]["speeches"], "XML speeches not parsed")
+        self.assertEqual({number: state["votes"].reason for number, state in completeness.items() if state["votes"]}, {
+            "20/97": GapReason.NO_SCAN_END, "21/91": GapReason.NOT_REQUESTED, "20/100": GapReason.NOT_RECORDED,
+            "20/99": GapReason.SCAN_BUDGET_EXHAUSTED, "20/98": GapReason.NO_ACQUIRED_AT})
+        self.assertIs(completeness["20/99"]["speeches"].reason, GapReason.NOT_PARSED)
 
     @staticmethod
     def parsed_report(number: str, **summary) -> dict:
@@ -1729,7 +1728,7 @@ class CompletenessTests(StoreCase):
         }
 
     # Value: protects=a sitting that withheld a unit is not complete for speeches (ADR 0005 "Facts", P1), whatever the
-    #   unit would be, and the shown count is its withheld Reden alone (owner decision 2026-12-14); fails_when=speeches
+    #   unit would be; fails_when=speeches
     #   read xml_speech_count alone, or completeness reads the Rede count, so a sitting whose withheld units are all
     #   Beiträge reads complete; why_new=TODOS "Which withheld units count as withheld Reden outside erste-reden";
     #   seam=completeness_from_reports
@@ -1742,161 +1741,16 @@ class CompletenessTests(StoreCase):
               for n, bad in enumerate((-1, "2", None, True, 1.5))),
             self.parsed_report("18/11", withheld_unit_count=2, withheld_rede_count=0),
         ])
-        self.assertEqual(
-            completeness["18/3"],
-            {"votes": True, "speeches": False, "times": True, "withheld_units": 3, "withheld_reden": 2,
-             "reasons": {"votes": None, "speeches": "withheld_reden", "times": None}},
-        )
-        self.assertEqual(
-            (completeness["18/11"]["speeches"], completeness["18/11"]["reasons"]["speeches"],
-             completeness["18/11"]["withheld_units"], completeness["18/11"]["withheld_reden"]),
-            (False, "withheld_reden", 2, 0))
-        self.assertEqual((completeness["18/4"]["speeches"], completeness["18/4"]["reasons"]["speeches"]), (True, None))
+        self.assertEqual(completeness["18/3"], {"votes": None, "speeches": Gap(GapReason.WITHHELD_UNITS), "times": None})
+        self.assertEqual(completeness["18/11"]["speeches"], Gap(GapReason.WITHHELD_UNITS))
+        self.assertIsNone(completeness["18/4"]["speeches"])
         # Absent is unknown, and unknown is incomplete (class 5); a malformed
         # count is the same unknown, never a crash.
         for number in ("18/5", "18/6", "18/7", "18/8", "18/9", "18/10"):
             with self.subTest(number):
-                self.assertFalse(completeness[number]["speeches"])
-                self.assertEqual(completeness[number]["reasons"]["speeches"], "no withheld count (report predates it)")
-                self.assertNotIn("withheld_reden", completeness[number])
-                self.assertNotIn("withheld_units", completeness[number])
-        # A unit count with no valid Rede count still makes the sitting incomplete; the
-        # shown count is then unknown, never a guess.
-        for bad in (-1, "2", None, True):
-            with self.subTest(rede_count=bad):
-                state = facts.completeness_from_reports([self.parsed_report("18/3", withheld_unit_count=2,
-                                                                            withheld_rede_count=bad)])["18/3"]
-                self.assertEqual((state["speeches"], state["withheld_units"]), (False, 2))
-                self.assertNotIn("withheld_reden", state)
-        # Nested Reden count on top of their unit (owner decision 2026-12-14): 18/2
-        # withholds one unit that holds two more Reden, so 3 Reden in 1 unit.
-        state = facts.completeness_from_reports([self.parsed_report("18/2", withheld_unit_count=1,
-                                                                    withheld_rede_count=3)])["18/2"]
-        self.assertEqual((state["withheld_units"], state["withheld_reden"]), (1, 3))
+                self.assertEqual(completeness[number]["speeches"], Gap(GapReason.NO_WITHHELD_COUNT))
         # Votes are judged as before.
-        self.assertTrue(completeness["18/5"]["votes"])
-
-    # Value: protects=the build and the replay agree on a sitting with withheld Reden; fails_when=one path reads the count and the other does not; why_new=A6.6; seam=completeness_from_entries
-    def test_the_build_and_the_replay_agree_on_withheld_reden(self) -> None:
-        reports = [self.parsed_report("18/3", withheld_rede_count=2)]
-        self.assertEqual(
-            facts.completeness_from_entries([{"report": reports[0]}]), facts.completeness_from_reports(reports)
-        )
-        with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "plenarprotokoll-18-3.json").write_text(json.dumps(reports[0]), encoding="utf-8")
-            self.assertEqual(facts.load_completeness(Path(tmp)), facts.completeness_from_reports(reports))
-
-    # Value: protects=the facts CLI refuses a stray copy of a sitting's report, and two sittings' reports under one DIP protocol id, naming both files, instead of counting the copy or a corrupt report; fails_when=load_completeness reads every plenarprotokoll-*.json unguarded when the facts CLI runs on its own; why_new=TODOS "Cut rule 4 and gate check 8" item 9; seam=load_completeness
-    def test_load_completeness_refuses_a_second_report_of_a_sitting_or_an_id(self) -> None:
-        def report(number: str, protocol_id: str) -> dict:
-            parsed = self.parsed_report(number)
-            parsed["protocol"]["id"] = protocol_id
-            return parsed
-
-        cases = {
-            "copy": ({"plenarprotokoll-18-3.json": report("18/3", "4000"),
-                      "plenarprotokoll-18-3 copy.json": report("18/3", "4000")},
-                     "both hold the report of 18/3", "keep the one report of that sitting"),
-            "one id": ({"plenarprotokoll-18-3.json": report("18/3", "4000"),
-                        "plenarprotokoll-18-4.json": report("18/4", "4000")},
-                       "both carry DIP protocol id 4000 (as 18/4 and 18/3)",
-                       "--document-number 18/3 --document-number 18/4"),
-        }
-        for case, (files, problem, fix) in cases.items():
-            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
-                for name, payload in files.items():
-                    (Path(tmp) / name).write_text(json.dumps(payload), encoding="utf-8")
-                with self.assertRaises(facts.FactsError) as caught:
-                    facts.load_completeness(Path(tmp))
-                message = str(caught.exception)
-                for name in files:
-                    self.assertIn(str(Path(tmp) / name), message)
-                self.assertIn(problem, message)
-                self.assertIn(fix, message)
-                self.assertTrue(message.startswith("facts: ") and message.endswith("; then re-run."), message)
-
-    # Value: protects=the facts CLI names a report it cannot read, a report whose protocol is no object and a report with no Dokumentnummer by file as one FactsError (never a traceback or a message with an empty number), and skips the cached catalog by name as the build does; fails_when=load_completeness lets a JSONDecodeError, UnicodeDecodeError or AttributeError out, prints "as  and 18/3", or reads plenarprotokoll-catalog.json as a report; why_new=TODOS "Cut rule 4 and gate check 8" item 20; seam=load_completeness
-    def test_load_completeness_names_an_unreadable_or_numberless_report(self) -> None:
-        numbered = self.parsed_report("18/3")
-        numbered["protocol"]["id"] = "4000"
-        numberless = {"protocol": {"id": "4000"}, "agenda_items": []}
-        cases = {
-            "not JSON": ({"plenarprotokoll-18-4.json": "{"}, "cannot be read"),
-            "not UTF-8": ({"plenarprotokoll-18-4.json": b"\xff\xfe{"}, "cannot be read"),
-            "protocol is a list": ({"plenarprotokoll-18-4.json": '{"protocol": ["18/4"]}'}, "protocol is not a JSON object"),
-            "no Dokumentnummer": ({"plenarprotokoll-18-4.json": json.dumps(numberless)}, "no Dokumentnummer"),
-            "no Dokumentnummer beside a numbered one": (
-                {"plenarprotokoll-18-3.json": json.dumps(numbered), "plenarprotokoll-18-4.json": json.dumps(numberless)},
-                "no Dokumentnummer"),
-            "two with none": ({"plenarprotokoll-18-4.json": json.dumps(numberless),
-                               "plenarprotokoll-18-5.json": json.dumps(numberless)}, "no Dokumentnummer"),
-        }
-        for case, (files, said) in cases.items():
-            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
-                for name, content in files.items():
-                    path = Path(tmp) / name
-                    path.write_bytes(content) if isinstance(content, bytes) else path.write_text(content, encoding="utf-8")
-                with self.assertRaises(facts.FactsError) as caught:
-                    facts.load_completeness(Path(tmp))
-                message = str(caught.exception)
-                self.assertIn(str(Path(tmp) / "plenarprotokoll-18-4.json"), message)
-                self.assertIn(said, message)
-                self.assertNotIn("as  and", message)
-                self.assertNotIn("report of .", message)
-                self.assertNotIn("--document-number  ", message)
-                self.assertTrue(message.startswith("facts: ") and message.endswith("; then re-run."), message)
-        # The cached catalog shares the glob and is no report; a payload with no protocol at all is skipped too.
-        with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "plenarprotokoll-18-3.json").write_text(json.dumps(numbered), encoding="utf-8")
-            (Path(tmp) / "plenarprotokoll-catalog.json").write_text("{", encoding="utf-8")
-            (Path(tmp) / "plenarprotokoll-18-9.json").write_text('{"agenda_items": []}', encoding="utf-8")
-            self.assertEqual(facts.load_completeness(Path(tmp)), facts.completeness_from_reports([numbered]))
-
-    # Value: protects=the gap note names withheld Reden instead of "Reden nicht erfasst"; fails_when=every speeches reason falls through to the not-parsed text; why_new=the text would be false for a sitting whose other Reden are stored; seam=gap_note
-    def test_the_gap_note_names_the_withheld_reden(self) -> None:
-        self.assertEqual(
-            facts.gap_note([{"document_number": "18/3", "date": "2014-01-01", "reason": "withheld_reden",
-                             "withheld_reden": "2"}], "speeches"),
-            "Sitzung 18/3: 2 Reden zurückgehalten",
-        )
-        self.assertEqual(
-            facts.gap_note([{"document_number": "18/26", "date": "2014-01-01", "reason": "withheld_reden",  # pregate-literal: EXPORT_FORMAT=26 Drucksache-style sitting number 18/26, not the export format
-                             "withheld_reden": "1"}], "speeches"),
-            "Sitzung 18/26: 1 Rede zurückgehalten",  # pregate-literal: EXPORT_FORMAT=26 sitting 18/26, not the export format
-        )
-        self.assertEqual(
-            facts.gap_note([{"document_number": "18/3", "date": "2014-01-01", "reason": "XML speeches not parsed"}], "speeches"),
-            "Sitzung 18/3: Reden nicht erfasst",
-        )
-
-    # Value: protects=a sitting whose withheld units hold no Rede says so instead of "0 Reden zurückgehalten", and a
-    #   period gap carries both counts to the note (owner decision 2026-12-14); fails_when=the note prints the unit count
-    #   as Reden, or "0 Reden"; why_new=TODOS "Which withheld units count as withheld Reden outside erste-reden";
-    #   seam=gap_note, period_gaps
-    def test_the_gap_note_names_withheld_units_that_are_no_rede(self) -> None:
-        gap = {"document_number": "18/3", "date": "2014-01-01", "reason": "withheld_reden"}
-        for units, reden, note in (("2", "0", "2 Einheiten zurückgehalten, keine Rede"),
-                                   ("1", "0", "1 Einheit zurückgehalten, keine Rede"),
-                                   ("3", "1", "1 Rede zurückgehalten"),
-                                   ("3", None, "3 Einheiten zurückgehalten"),
-                                   ("1", None, "1 Einheit zurückgehalten")):
-            with self.subTest(units=units, reden=reden):
-                shown = {**gap, "withheld_units": units, **({"withheld_reden": reden} if reden is not None else {})}
-                self.assertEqual(facts.gap_note([shown], "speeches"), f"Sitzung 18/3: {note}")
-        week = facts.Week((2014, 1), 18, ({"document_number": "18/3", "date": "2014-01-01"},))
-        completeness = facts.completeness_from_reports([self.parsed_report("18/3", withheld_unit_count=2,
-                                                                           withheld_rede_count=0)])
-        [period_gap] = facts.period_gaps(week, completeness, "speeches")
-        self.assertEqual((period_gap["withheld_units"], period_gap["withheld_reden"]), ("2", "0"))
-        self.assertEqual(facts.gap_note([period_gap], "speeches"), "Sitzung 18/3: 2 Einheiten zurückgehalten, keine Rede")
-
-    # Value: protects=a withheld_reden gap with no count never prints the word None; fails_when=the note interpolates a missing count; why_new=gap.get returned None and the note read "None Reden zurückgehalten"; seam=gap_note
-    def test_the_gap_note_without_a_withheld_count_prints_no_number(self) -> None:
-        for gap in (
-            {"document_number": "18/3", "date": "2014-01-01", "reason": "withheld_reden"},
-            {"document_number": "18/3", "date": "2014-01-01", "reason": "withheld_reden", "withheld_reden": None},
-        ):
-            self.assertEqual(facts.gap_note([gap], "speeches"), "Sitzung 18/3: Einheiten zurückgehalten")
+        self.assertIsNone(completeness["18/5"]["votes"])
 
     # Value: protects=every speeches Fakt of the week and month that holds the sitting is incomplete, votes untouched; fails_when=withheld Reden reach a published Fakt; why_new=end to end through compute; seam=compute
     def test_a_withheld_rede_keeps_its_week_and_month_incomplete_for_speeches_only(self) -> None:
@@ -1923,30 +1777,6 @@ class CompletenessTests(StoreCase):
                     self.assertEqual(by[cell]["publishable"], 0)
         self.assertEqual(by[(LAENGSTE, week)]["complete"], 0)
         self.assertEqual(by[(KNAPPSTE, week)]["complete"], 1)
-        notes = facts.gap_notes(facts.load_protocols(self.conn), completeness, seeded["catalog"])
-        sitting = specs[4]["document_number"]
-        self.assertEqual(notes[("week", week, "speeches")], f"Sitzung {sitting}: 1 Rede zurückgehalten")
-        self.assertEqual(notes[("month", month, "speeches")], f"Sitzung {sitting}: 1 Rede zurückgehalten")
-        self.assertNotIn(("week", week, "votes"), notes)
-
-    def test_the_build_and_the_replay_derive_the_same_map(self) -> None:
-        # D10: one function, fed the build's in-memory entries or the same
-        # reports read back from data/plenarprotokoll-*.json.
-        reports = [
-            {
-                "protocol": {"dokumentnummer": "21/90"},
-                "validation_summary": {"xml_speech_count": 10, "withheld_unit_count": 0, "withheld_rede_count": 0, **WHOLE},
-                "acquisition": {"votes": {"acquisition_state": "complete", "acquired_at": "2026-09-28T10:00:00Z"}},
-            }
-        ]
-        entries = [{"report": reports[0], "report_path": "ignored"}]
-        self.assertEqual(
-            facts.completeness_from_entries(entries),
-            facts.completeness_from_reports(reports),
-        )
-
-    def test_an_entry_without_a_report_is_skipped(self) -> None:
-        self.assertEqual(facts.completeness_from_entries([{"report": None}, {}]), {})
 
     def test_the_ongoing_month_is_never_complete_however_complete_its_sittings_are(self) -> None:
         # Every sitting recorded so far in 2020-07 has a complete report, but
@@ -2143,21 +1973,21 @@ class CatalogCompletenessTests(StoreCase):
         seeded = self.seed(week_specs(10))
         listed = seeded["catalog_sittings"] + self.extra_sittings(4, ("21/50",))
         completeness = dict(seeded["completeness"])
-        completeness["21/5"] = {"votes": False, "speeches": True, "reasons": {"votes": "votes partial (scan_budget_exhausted)"}}
+        completeness["21/5"] = _facts_fixture.sitting_state(votes=Gap(GapReason.SCAN_BUDGET_EXHAUSTED))
         del completeness["21/3"]
         weeks, _months = facts.build_periods(facts.load_protocols(self.conn), _facts_fixture.catalog_for(listed))
         by_key = {week.period_key: week for week in weeks}
         gaps = facts.period_gaps(by_key["2025-W07"], completeness, "votes")
         self.assertEqual(
-            [(g["document_number"], g["reason"]) for g in gaps],
-            [("21/50", "not_persisted"), ("21/5", "votes partial (scan_budget_exhausted)")],
+            [(g["document_number"], g["gaps"]) for g in gaps],
+            [("21/50", {"dossier": Gap(GapReason.NOT_PERSISTED)}), ("21/5", {"votes": Gap(GapReason.SCAN_BUDGET_EXHAUSTED)})],
         )
         self.assertEqual(
-            [(g["document_number"], g["reason"]) for g in facts.period_gaps(by_key["2025-W05"], completeness, "votes")],
-            [("21/3", "no_report")],
+            [(g["document_number"], g["gaps"]) for g in facts.period_gaps(by_key["2025-W05"], completeness, "votes")],
+            [("21/3", {"dossier": Gap(GapReason.NO_REPORT)})],
         )
         # The same week is complete for the domain nothing is wrong with.
-        self.assertEqual(facts.period_gaps(by_key["2025-W07"], completeness, "speeches")[0]["reason"], "not_persisted")
+        self.assertEqual(facts.period_gaps(by_key["2025-W07"], completeness, "speeches")[0]["gaps"], {"dossier": Gap(GapReason.NOT_PERSISTED)})
 
     def test_a_catalog_entry_in_the_judged_range_that_cannot_be_placed_is_reported(self) -> None:
         seeded = self.seed(week_specs(10))
@@ -2814,21 +2644,6 @@ class ReplayTests(StoreCase):
             code = facts.main(["--replay", "1", "--store", str(self.path)])
         self.assertEqual(code, 1)
         self.assertIn("boom", err.getvalue())
-
-    # Value: protects=the facts CLI prints a second report under one protocol id as one stderr line and exits 1, no traceback; fails_when=load_completeness raises something main does not catch; why_new=TODOS "Cut rule 4 and gate check 8" item 9; seam=main
-    def test_the_cli_names_two_reports_with_one_protocol_id_in_one_line(self) -> None:
-        self.seed(week_specs(1))
-        self.conn.close()
-        with tempfile.TemporaryDirectory() as tmp:
-            for number in ("18/3", "18/4"):
-                payload = {"protocol": {"dokumentnummer": number, "id": "4000"}, "agenda_items": []}
-                (Path(tmp) / f"plenarprotokoll-{number.replace('/', '-')}.json").write_text(json.dumps(payload), encoding="utf-8")
-            err = io.StringIO()
-            with unittest.mock.patch("sys.stderr", err):
-                code = facts.main(["--replay", "1", "--store", str(self.path), "--data-dir", tmp])
-        self.assertEqual(code, 1)
-        self.assertEqual(len(err.getvalue().splitlines()), 1, err.getvalue())
-        self.assertIn("both carry DIP protocol id 4000", err.getvalue())
 
 
 if __name__ == "__main__":

@@ -85,6 +85,82 @@ class PresentationState(str, Enum):
     OMITTED = "omitted"
 
 
+class GapReason(str, Enum):
+    """Why a component of a Sitzung is not complete. The build, the backfill and
+    the store decide by these codes; ``Gap.text`` is for people."""
+
+    # The Sitzung as a whole ("dossier").
+    NOT_PERSISTED = "not_persisted"
+    NO_REPORT = "no_report"
+    DATE_CHANGED = "date_changed"
+    # Any component.
+    NOT_REQUESTED = "not_requested"
+    NOT_PARSED = "not_parsed"
+    # Votes. The five from VOTES_WITHOUT_ITEM on are what a scan can report; of
+    # several the first in this order stands (``VOTE_FAILURES``).
+    NOT_RECORDED = "not_recorded"
+    NO_ACQUIRED_AT = "no_acquired_at"
+    NO_SCAN_END = "no_scan_end"
+    VOTES_WITHOUT_ITEM = "votes_without_item"
+    SCAN_BUDGET_EXHAUSTED = "scan_budget_exhausted"
+    SOURCE_CHANGED = "source_changed"
+    SOURCE_UNAVAILABLE = "source_unavailable"
+    SOURCE_STALE = "source_stale"
+    PARTIAL_FETCH = "partial_fetch"
+    # Reden. WITHHELD_UNITS: units ADR 0005 withheld, whatever they would be.
+    # CUT_PROTOCOL: the XML is a first edition that stops partway (E16).
+    # CUT_PROTOCOL_UNINDEXED: the same, but DIP had no Aktivitäten when it was
+    # fetched; a re-fetch reads them, and they may show the sitting whole (19/107).
+    NO_WITHHELD_COUNT = "no_withheld_count"
+    WITHHELD_UNITS = "withheld_units"
+    NO_CUT_CHECK = "no_cut_check"
+    CUT_PROTOCOL = "cut_protocol"
+    CUT_PROTOCOL_UNINDEXED = "cut_protocol_unindexed"
+    # Times: the XML head prints no start or no end (18/23).
+    NO_SITTING_TIMES = "no_sitting_times"
+
+
+#: Failure code of a vote acquisition -> its reason, the deciding one first: votes
+#: no TOP claims and a used-up page budget come back on a rescan whatever else failed.
+VOTE_FAILURES = {
+    "unmatched_candidate": GapReason.VOTES_WITHOUT_ITEM,
+    "scan_budget_exhausted": GapReason.SCAN_BUDGET_EXHAUSTED,
+    "source_changed": GapReason.SOURCE_CHANGED,
+    "source_unavailable": GapReason.SOURCE_UNAVAILABLE,
+    "source_stale": GapReason.SOURCE_STALE,
+}
+
+_GAP_TEXT = {
+    GapReason.NOT_PARSED: "XML not parsed",
+    GapReason.NOT_RECORDED: "no acquisition record (report predates it)",
+    GapReason.NO_ACQUIRED_AT: "cached without acquired_at",
+    GapReason.NO_SCAN_END: "no scan-end evidence (report predates it)",
+    GapReason.VOTES_WITHOUT_ITEM: "roll-call votes matched no TOP",
+    GapReason.NO_WITHHELD_COUNT: "no withheld count (report predates it)",
+    GapReason.NO_CUT_CHECK: "no cut check (report predates it)",
+}
+
+
+@dataclass(frozen=True)
+class Gap:
+    """What keeps one component of a Sitzung from being complete. ``state`` is the
+    one its acquisition recorded, where it recorded one; ``scan_pages`` the page
+    budget that was not enough."""
+
+    reason: GapReason
+    state: AcquisitionState | None = None
+    scan_pages: int | None = None
+
+    @property
+    def text(self) -> str:
+        """For the build log. Nothing may decide by it."""
+        if self.reason in _GAP_TEXT:
+            return _GAP_TEXT[self.reason]
+        pages = f" after {self.scan_pages} pages" if self.scan_pages is not None else ""
+        reason = f"{self.reason.value}{pages}"
+        return reason if self.state in (None, AcquisitionState.NOT_REQUESTED) else f"{self.state.value} ({reason})"
+
+
 def _utc_timestamp(value: str | None, field_name: str) -> str | None:
     if value is None:
         return None
@@ -405,7 +481,7 @@ def _missing_assets(root: Path, relative: str, line: str) -> list[str]:
 
 def validate_public_output(root: Path) -> list[str]:
     """Return presentation-surface findings for a completed ordinary build: the
-    HTML (and the ``assets/`` files its pages link), the stylesheets and scripts, the presentation JSON files and week-radar feeds, and the export's DATA.md and datenstand.json."""
+    HTML (and the ``assets/`` files its pages link), the stylesheets and scripts, the presentation JSON files and week-radar feeds, and the export's DATA.md, start guides and datenstand.json."""
     findings: list[str] = []
     for path in sorted(root.rglob("*")):
         if not path.is_file():
@@ -421,7 +497,7 @@ def validate_public_output(root: Path) -> list[str]:
         # The export's authored codebook and manifest are public text too; the
         # CSV and SQLite files are data, not authored prose.
         is_export_document = relative == "data/exports/datenstand.json" or (
-            relative.startswith("data/exports/") and path.name == "DATA.md"
+            relative.startswith("data/exports/") and path.name in ("DATA.md", "README.de.md", "README.en.md")
         )
         if path.suffix.lower() not in {".html", ".css", ".js"} and not is_presentation_json and not is_export_document:
             continue
@@ -438,6 +514,27 @@ def validate_public_output(root: Path) -> list[str]:
             if is_page and "assets/" in line:
                 findings += [f"{relative}:{line_number}: missing-asset ({value})" for value in _missing_assets(root, relative, line)]
     return findings
+
+
+#: The last file a build writes. A public file newer than it comes from a build that did not finish.
+BUILD_FINISHED = "data/build-finished"
+
+
+def mark_build_finished(root: Path) -> None:
+    (root / BUILD_FINISHED).write_text("The build that wrote these pages finished. scripts/deploy_site.py reads the time of this file.\n", encoding="utf-8")
+
+
+def unfinished_build(root: Path, names: Iterable[str]) -> str | None:
+    """Why the pages ``names`` of ``root`` may come from two builds, or None."""
+    try:
+        finished = (root / BUILD_FINISHED).stat().st_mtime_ns
+    except OSError:
+        return f"nothing says that a build of the site finished ({BUILD_FINISHED} is missing)"
+    newer = sorted(name for name in names if (root / name).stat().st_mtime_ns > finished)
+    if newer:
+        return (f"the last build of the site did not finish, so old and new pages lie side by side: {len(newer)} "
+                f"{'file is' if len(newer) == 1 else 'files are'} newer than its end, such as {newer[0]}")
+    return None
 
 
 def validate_publication_directory(root: Path) -> None:

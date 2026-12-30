@@ -131,6 +131,12 @@ def seed_store(path: Path) -> dict[str, Any]:
                 """,
                 (now, now),
             )
+            conn.executemany(
+                "INSERT INTO protocol_acquisition(protocol_id, component, state, acquired_at, attempted_at) VALUES (?, ?, 'complete', ?, ?)",
+                [(protocol, component, stamp, stamp)
+                 for protocol in ("5801", "5802")
+                 for component, stamp in (("votes", "2026-09-28T10:00:00Z"), ("speeches", None), ("times", None), ("profiles", None))],
+            )
             conn.execute(
                 """
                 INSERT INTO agenda_items(id, protocol_id, item_index, top_id, heading, created_at, updated_at)
@@ -294,6 +300,10 @@ def seed_store(path: Path) -> dict[str, Any]:
             conn.executemany(
                 "INSERT INTO agenda_item_positions(agenda_item_id, proceeding_position_id, rank) VALUES (?, ?, 1)",
                 [(agenda_item_1, "pos-1"), (agenda_item_2, "pos-2")],
+            )
+            conn.execute(
+                "UPDATE proceeding_positions SET protocol_id = (SELECT ai.protocol_id FROM agenda_item_positions link "
+                "JOIN agenda_items ai ON ai.id = link.agenda_item_id WHERE link.proceeding_position_id = proceeding_positions.id)"
             )
             # v1 cites a committee's Beschlussempfehlung, the row R6 counts.
             beschlussempfehlung = pulse_store.upsert_document(
