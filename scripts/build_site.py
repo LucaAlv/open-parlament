@@ -4364,27 +4364,30 @@ def write_votes_archive_page(output_dir: Path, rows: list[dict[str, Any]], newes
     return {"count": len(rows), "index_path": index_path}
 
 
-def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, seat_order: Sequence[str]) -> Path:
+def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, seat_order: Sequence[str], positions: Mapping[str, int]) -> Path:
     """Write ``analysen/``: the index, the Politikfelder overview and a page per
-    Politikfeld. The figures are recipe r7's rows in ``manifest``, the export the
-    Daten page shows, so both say the same. Without them every page is still
-    written and says what is missing. Returns the index."""
-    source = rows = None
-    cut: list[dict[str, Any]] = []
+    Politikfeld. The figures are rows of the recipes in ``manifest``, the export
+    the Daten page shows, so both say the same. Without them every page is still
+    written and says what is missing. ``positions`` counts the Tagesordnungspunkte
+    of each Sitzung with a Dossier here. Returns the index."""
+    source = None
+    recipes: dict[str, Any] = {}
     if manifest is not None:
         protocols = manifest["protocols"]
-        cut = manifest["coverage"]["cut_protocols"]["by_sitting"]
-        rows = next((recipe["rows"] for recipe in manifest["recipes"] if recipe["id"] == politikfelder_page.RECIPE), None)
+        recipes = {recipe["id"]: recipe["rows"] for recipe in manifest["recipes"]}
         if protocols["last"] and protocols["to"]:
             source = politikfelder_page.Source(
                 data_manifest.export_label(manifest), protocols["first"], protocols["last"], protocols["to"], local=manifest["tag"] == "local")
-    analysis = analyses.politikfelder(rows or (), seat_order, analyses.missing_reden(cut))
+    missing, debates = recipes.get(politikfelder_page.MISSING_RECIPE), recipes.get(politikfelder_page.DEBATES_RECIPE)
+    analysis = analyses.politikfelder(recipes.get(politikfelder_page.RECIPE) or (), seat_order, analyses.missing_reden(missing or ()))
     directory = output_dir / "analysen"
     directory.mkdir(parents=True, exist_ok=True)
     pages = {
         "index.html": analysen.page(source),
-        politikfelder_page.OVERVIEW: politikfelder_page.overview(analysis, source),
-        **{politikfelder_page.topic_file(name): politikfelder_page.topic_page(name, analysis, source) for name in politikfelder_page.TOPICS},
+        politikfelder_page.OVERVIEW: politikfelder_page.overview(analysis, source, missing_known=missing is not None),
+        **{politikfelder_page.topic_file(name): politikfelder_page.topic_page(
+            name, analysis, source, debates=None if debates is None else analyses.debates(debates, name), positions=positions)
+            for name in politikfelder_page.TOPICS},
     }
     for name, markup in pages.items():
         (directory / name).write_text(markup, encoding="utf-8")
@@ -6497,7 +6500,7 @@ def render_site(
     # The archive reads the store, not the reports (A4 slice 1).
     votes_output = write_votes_archive_page(output_dir, votes_archive_rows(database_path), rows.newest)
     print(f"abstimmungen: {votes_output['count']} im Archiv", file=sys.stderr)
-    write_analysen_pages(output_dir, manifest, rows.seat_order)
+    write_analysen_pages(output_dir, manifest, rows.seat_order, {sitting.number: len(sitting.items) for sitting in rows.sittings})
     # Pages the site no longer builds: an output directory rendered before the
     # cut still holds them, and a rebuild must leave the same tree a fresh one does.
     shutil.rmtree(output_dir / "fakt", ignore_errors=True)
