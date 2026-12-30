@@ -118,6 +118,10 @@ class RetainedScopeTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def fetch_roster(self, _client, wahlperioden) -> dict[int, list[dict]]:
+        self.order.append("roster")
+        return {wahlperiode: [] for wahlperiode in wahlperioden}
+
     def run_main(self, *extra: str, generated: list[dict]):
         self.order: list[str] = []
         self.rebuild_cache: list[object] = []
@@ -138,6 +142,7 @@ class RetainedScopeTests(unittest.TestCase):
             mock.patch.object(build, "build_dossiers_with_progress", return_value=generated) as build_dossiers,
             mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)) as pipeline,
             mock.patch.object(build, "refresh_vorgang_cache", side_effect=lambda *a, **k: self.order.append("refresh") or {}) as refresh,  # never reach DIP from a test
+            mock.patch.object(build, "fetch_roster", side_effect=self.fetch_roster),
             mock.patch.object(build, "rebuild_database_from_entries", side_effect=rebuild),
             mock.patch.object(build, "render_site", return_value=self.output_dir / "index.html") as render_site,
             mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
@@ -287,7 +292,7 @@ class RetainedScopeTests(unittest.TestCase):
     def test_an_online_build_aborts_cleanly_when_the_roster_fetch_fails(self) -> None:
         before = self.database.read_bytes()
         refreshed = write_cached(self.output_dir, report_for(2, acquisition=COMPLETE_VOTES))
-        with mock.patch.object(build, "ingest_mdb_roster", side_effect=build.dip.DipError("DIP 503")):
+        with mock.patch.object(self, "fetch_roster", side_effect=build.dip.DipError("DIP 503")):
             code, _fetch, _build_dossiers, _render_site, stderr = self.run_main(
                 "--document-number", "21/2", "--enrich", "mp-roster", generated=[refreshed]
             )
@@ -295,6 +300,16 @@ class RetainedScopeTests(unittest.TestCase):
         self.assertIn("Abgeordnetenkader could not be fetched: DIP 503", stderr)
         self.assertIn("previous store is untouched", stderr)
         self.assertEqual(before, self.database.read_bytes())
+
+    # Value: protects=the roster, without which the rebuild is refused, is fetched before the states of about 15,000 Vorgänge, which can end DIP's quota, and the staged store is filled from that answer; fails_when=the first fill makes DIP silent, the roster fetch after it fails, and the day's sittings never reach the store; why_new=schema 23 asks for every stored Vorgang; seam=main with both fetches recorded
+    def test_the_roster_is_fetched_before_the_vorgaenge(self) -> None:
+        refreshed = write_cached(self.output_dir, report_for(2, acquisition=COMPLETE_VOTES))
+        with mock.patch.object(build, "ingest_mdb_roster", return_value={"fetched": 0, "mdb": 0, "enriched": 0}) as ingest:
+            code, *_rest, stderr = self.run_main("--document-number", "21/2", "--enrich", "mp-roster", generated=[refreshed])
+            self.assertEqual((code, self.order), (0, ["roster", "refresh", "rebuild"]), stderr)
+            self.assertEqual(ingest.call_args.kwargs["persons"], {18: [], 19: [], 20: [], 21: []})
+            code, *_rest, stderr = self.run_main("--document-number", "21/2", generated=[refreshed])
+        self.assertEqual((code, self.order), (0, ["refresh", "rebuild"]), stderr)
 
     def seed_roster_row(self) -> None:
         conn = pulse_store.connect(self.database)
@@ -1403,6 +1418,35 @@ class IncompleteReportTests(StoreCase):
                 abg_mps=[], mp_lookup={}, catalog=seeded["catalog"],
             )
         self.assertEqual(fmt.call_args.kwargs["vote_scan_pages"], 0)
+
+    # Value: protects=a release export cites the commit whose code made it: a checkout that moved to another commit after the
+    #   build started is refused before the export, and a local build is not; fails_when=git is asked for the commit only
+    #   just before the export, so one commit's code writes an export that cites another; why_new=TODOS, release pipeline
+    #   item 15 (d); seam=run_data_pipeline with the start commit main records
+    def test_a_release_export_refuses_a_checkout_that_moved_during_the_build(self) -> None:
+        seeded = self.seed(week_specs(3))
+        for tag, start, refused in (("2026.12.28", "a" * 12, True), ("2026.12.28", "b" * 12, False), ("local", "a" * 12, False)):
+            args = SimpleNamespace(vote_scan_pages=0, data_base_url=None, data_manifest=None, data_license=None, data_issues_url=None,
+                                   force_export=False, data_tag=tag, start_commit=start)
+            with (
+                self.subTest(tag=tag, start=start),
+                mock.patch.object(build, "resolve_commit", return_value="b" * 12),
+                mock.patch.object(build, "export_distribution_data", return_value={}) as export,
+                mock.patch.object(build, "collect_bill_pages", return_value=[]),
+                mock.patch.object(build, "derive_feature_readiness", return_value={}),
+                mock.patch.object(build, "run_facts_engine", return_value={}),
+                mock.patch.object(build, "format_incomplete_report", return_value=[]),
+            ):
+                run = lambda: build.run_data_pipeline(  # noqa: E731
+                    args=args, output_dir=Path(self.tmp.name), database_path=self.path, entries=[], protocols=[],
+                    abg_mps=[], mp_lookup={}, catalog=seeded["catalog"], facts_report={})
+                if refused:
+                    with self.assertRaisesRegex(RuntimeError, "started at commit aaaaaaaaaaaa and the checkout is now at bbbbbbbbbbbb"):
+                        run()
+                    export.assert_not_called()
+                else:
+                    run()
+                    self.assertEqual(export.call_args.kwargs["commit"], "b" * 12)
 
     # Value: protects=a data pipeline handed the staged rebuild's facts report prints that report and does not run the facts engine again, even when the computed report is empty; only no report (None) computes it; fails_when=the hand-over check is dropped so every rebuild computes the facts twice (about 7 s on the reference store), or an empty result reads as "not computed"; why_new=the main()-level test mocks the whole pipeline; handoff 08 made None the only "not computed"; seam=none
     def test_run_data_pipeline_reuses_a_handed_over_facts_report(self) -> None:

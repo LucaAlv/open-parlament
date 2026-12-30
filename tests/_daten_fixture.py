@@ -301,6 +301,10 @@ def seed_store(path: Path) -> dict[str, Any]:
                 "INSERT INTO agenda_item_positions(agenda_item_id, proceeding_position_id, rank) VALUES (?, ?, 1)",
                 [(agenda_item_1, "pos-1"), (agenda_item_2, "pos-2")],
             )
+            conn.execute(
+                "UPDATE proceeding_positions SET protocol_id = (SELECT ai.protocol_id FROM agenda_item_positions link "
+                "JOIN agenda_items ai ON ai.id = link.agenda_item_id WHERE link.proceeding_position_id = proceeding_positions.id)"
+            )
             # v1 cites a committee's Beschlussempfehlung, the row R6 counts.
             beschlussempfehlung = pulse_store.upsert_document(
                 conn, now=now, document_number="20/102", document_type="Beschlussempfehlung und Bericht",
