@@ -4,7 +4,7 @@
 
 Use Python 3.11 or newer. Run `python3 -m unittest discover -s tests` from the repository root. Tests live in `tests/` and use Python's standard-library unittest framework with local fixtures. The suite does not require network access.
 
-Some tests also read the XML and reports of the reference store in the main checkout's `.context/site`, which every worktree finds, and skip on a machine without one. `OPEN_PARLAMENT_REFERENCE_STORE=<output directory>` points them at another store; a directory without a store fails the run.
+Some tests also read the XML and reports of the reference store in the main checkout's `.context/site`, which every worktree finds, and skip on a machine without one or with a store of only a few sittings. `OPEN_PARLAMENT_REFERENCE_STORE=<output directory>` points them at another store; a directory without a store fails the run.
 
 See CONTRIBUTING.md and `.github/workflows/ci.yml` for the development and CI checks.
 

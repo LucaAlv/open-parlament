@@ -18,6 +18,7 @@ if str(SCRIPTS) not in sys.path:
 
 import contextlib  # noqa: E402
 
+import build_revision  # noqa: E402
 import reviewed_units  # noqa: E402
 
 # Synthetic test XML reuses real sitting numbers (18/1, 20/1, 21/1, ...), which
@@ -159,12 +160,17 @@ NOT_RESTYLED: frozenset[str] = frozenset({"pages/home.py", "pages/dossier.py", "
 
 REFERENCE_STORE_VARIABLE = "OPEN_PARLAMENT_REFERENCE_STORE"
 
+#: The main checkout's store counts as the reference store from this many sittings. The reference store holds 813; the
+#: first update of the README fetches a handful into the same directory, without the sittings these checks open.
+REFERENCE_STORE_SITTINGS = 700
+
 
 def reference_store(root: Path, environ: Mapping[str, str]) -> Path | None:
     """The output directory of the reference store, or None on a machine without one.
 
     It is the main checkout's ``.context/site``, which every linked worktree of ``root`` finds, unless the variable
-    names another. A named directory without protocol XML raises: a skip would leave the run green."""
+    names another. The main checkout's store counts only when it is full (REFERENCE_STORE_SITTINGS). A named directory
+    without protocol XML raises: a skip would leave the run green."""
     named = environ.get(REFERENCE_STORE_VARIABLE)
     if named:
         store = Path(named).expanduser()
@@ -173,18 +179,19 @@ def reference_store(root: Path, environ: Mapping[str, str]) -> Path | None:
         return store
     try:
         found = subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                               capture_output=True, text=True, check=False)
+                               capture_output=True, text=True, check=False, env=build_revision.clean_env())
     except OSError:
         return None
     if found.returncode:
         return None
     store = Path(found.stdout.strip()).parent / ".context" / "site"
-    return store if (store / "data" / "xml").is_dir() else None
+    sittings = sum(1 for _ in (store / "data" / "xml").glob("plenarprotokoll-*.xml"))
+    return store if sittings >= REFERENCE_STORE_SITTINGS else None
 
 
 REFERENCE_STORE = reference_store(ROOT, os.environ)
 needs_reference_store = unittest.skipUnless(
-    REFERENCE_STORE, f"no reference store in the main checkout's .context/site, and {REFERENCE_STORE_VARIABLE} names none")
+    REFERENCE_STORE, f"no full reference store in the main checkout's .context/site, and {REFERENCE_STORE_VARIABLE} names none")
 
 
 def store_xml(number: str) -> str:
