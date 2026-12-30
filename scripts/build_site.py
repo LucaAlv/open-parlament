@@ -102,6 +102,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 #   aw          - abgeordnetenwatch.de profile lookup and caching
 #   facts       - the Fakt der Woche metric registry, rule and storage engine
 import render_html as pulse_html
+import paper_links
 import persist_store as pulse_store
 import validate_dip_protocol as dip
 import vote_links
@@ -109,6 +110,7 @@ import protocol_cut
 import reviewed_end_times
 import reviewed_vote_links
 import dip_cache
+import dip_vorgaenge
 import abgeordnetenwatch as aw
 import derive
 import reviewed_units
@@ -171,9 +173,14 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "coverage_exclusions": "Sitzungen, die ganz ausgeschlossen sind, mit Grund.",
     "protocols": "Plenarprotokolle mit Dokumentnummer, Datum und offiziellen XML/PDF-Links.",
     "agenda_items": "Tagesordnungspunkte je Protokoll; ein unterbrochener und wieder aufgerufener hat eine Zeile je Abschnitt. Sie bilden die Themen-Grenze der aktuellen Pulse-Ansicht.",
-    "proceedings": "DIP-Vorgänge, die mit Tagesordnungspunkten oder namentlichen Abstimmungen verbunden werden, und jede Gesetzgebung, zu der DIP in einer erfassten Sitzung eine Position führt; abstract ist die DIP-Zusammenfassung als Klartext (HTML entfernt, Leerraum normalisiert).",
-    "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API. Unter welchen Tagesordnungspunkten eine Position beraten wurde, steht in agenda_item_positions; zu Gesetzesvorhaben (proceeding_type Gesetzgebung) stehen hier auch Positionen ohne zugeordneten Tagesordnungspunkt.",
-    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
+    "proceedings": "DIP-Vorgänge, die mit Tagesordnungspunkten oder namentlichen Abstimmungen verbunden werden, auch ohne Tagesordnungspunkt jede Gesetzgebung, jeder Antrag und jeder Entschließungsantrag, zu denen DIP in einer erfassten Sitzung eine Position führt, und jeder andere Vorgang, zu dem DIP dort einen Beschluss oder eine Überweisung verzeichnet; abstract ist die DIP-Zusammenfassung als Klartext (HTML entfernt, Leerraum normalisiert); status ist der Beratungsstand laut DIP am Tag status_as_of, leer heißt unbekannt.",
+    "proceeding_promulgations": "Verkündungen eines Gesetzes, einer Rechtsverordnung oder einer Geschäftsordnung laut DIP, mit Ausfertigung, Verkündung und Fundstelle; auch spätere Bekanntmachungen und Berichtigungen.",
+    "proceeding_documents": "Drucksachen eines Vorgangs, die eigene Vorlage und weitere: der Weg von einer Drucksachennummer zum Vorgang. Bei jungen Sitzungen können sie fehlen.",
+    "proceeding_effective_dates": "Tage, an denen ein Gesetz oder Teile davon laut DIP in Kraft treten.",
+    "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API. Unter welchen Tagesordnungspunkten eine Position beraten wurde, steht in agenda_item_positions; zu Gesetzesvorhaben (proceeding_type Gesetzgebung) stehen hier auch Positionen ohne zugeordneten Tagesordnungspunkt, ebenso zu Anträgen und Entschließungsanträgen und überall, wo DIP einen Beschluss oder eine Überweisung verzeichnet.",
+    "position_decisions": "Was der Bundestag laut DIP zu einer Vorgangsposition beschloss, im Wortlaut von DIP, mit Drucksachen und Seite; nicht nur namentliche Abstimmungen. Wer wie stimmte, nennt DIP nicht; wie ein Vorgang ausging, sagt proceedings.status.",
+    "position_referrals": "Ausschüsse, an die eine Vorgangsposition laut DIP überwiesen wurde, mit Federführung.",
+    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei der Beratung eines Gesetzes auch über die Reden, die DIP dazu nennt, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt, und bei einer Beratung, die so keinen Punkt erhält, über die eigene Drucksache des Vorgangs, wenn nur ein Punkt sie druckt. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
     "documents": "Drucksachen und andere Dokumente, die aus XML, DIP oder Abstimmungen referenziert werden; forderung ist bei Anträgen, die eine namentliche Abstimmung ohne DIP-Zusammenfassung betreffen, der wörtliche Forderungsteil aus dem DIP-Volltext der Drucksache (nur Layout bereinigt), forderung_state sagt, ob er gefunden wurde (extracted), ob er fehlt oder zurückgehalten ist, weil er vom amtlichen PDF abweicht (no_passage), oder ob der Text nicht abgerufen ist (not_fetched), forderung_version ist die Version der Extraktionsregel.",
     "agenda_item_documents": "Verknüpfung zwischen Tagesordnungspunkten und Dokumenten, inklusive Quelle xml/api.",
     "speeches": "Extrahierte Reden mit Redner, Seite, Textumfang (nur die Worte des Redners), Snippet, optionalem Volltext und der Sprechrolle (bundesregierung, bundesrat, weitere). Nur Reden: Kurzinterventionen, Erwiderungen, mündliche Erklärungen sowie Fragen und Antworten stehen in contributions.",
@@ -1412,6 +1419,22 @@ def budget_drucksachen(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any
     return found
 
 
+def staged_drucksachen(output_dir: Path, entries: list[dict[str, Any]], known: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """The Drucksachen the staged DIP lists give the Gesetze of these reports, and what was beraten with them, where
+    neither ``known`` nor an item of the sitting holds any; in the shape of ``dip_cache.stored_vorgaenge``."""
+    wanted: set[str] = set()
+    for entry in entries:
+        report = entry["report"]
+        laws = [position for position in (report.get("api_records") or {}).get("vorgangspositionen") or [] if derive.is_gesetzgebung(position)]
+        wanted |= dip.position_vorgang_ids(laws) - {
+            str(doc.get("vorgang_id")) for item in report.get("agenda_items") or [] for doc in (item.get("api") or {}).get("linked_drucksachen") or []}
+    wanted -= set(known)
+    if not wanted:
+        return {}
+    listed = dip_cache.bulk_vorgang_drucksachen(output_dir / "data" / dip_cache.BULK_DIRNAME, wanted)
+    return {vorgang_id: {"drucksachen": docs} for vorgang_id, docs in listed.items()}
+
+
 def redner_id_profiles(entries: list[dict[str, Any]]) -> dict[str, Any]:
     """Redner-ID -> the abgeordnetenwatch profile the cached reports resolved for
     it, taken only from an occurrence whose profile may follow its Redner-ID
@@ -2408,6 +2431,10 @@ def _rebuild_database_from_entries(
             finally:
                 previous.close()
         roster_rows = _read_roster_rows(database_path) if preserve_roster else []
+        reports = [entry["report"] for entry in entries]
+        papers = paper_links.own_papers(reports, dip_bulk_dir, vorgang_cache)
+        placed = sum(paper_links.place(report, papers) for report in reports)
+        print(f"[positions] {placed} readings placed by the Drucksache their Tagesordnungspunkt prints", file=sys.stderr)
         for entry in sorted(entries, key=entry_sort_key, reverse=True):
             try:
                 # Every report passes here: online, offline, backfill and kept
@@ -2676,7 +2703,8 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
     that marks a first edition cut short (``protocol_cut.CUT_RULE_VERSION``, E16),
     "heading" when its ``heading_paragraphs`` are missing or read another way
     (``dip.HEADING_PARAGRAPHS_VERSION``), "budget" when a budget debate lacks the position DIP notes its
-    Einzelplan on (``dip.lacks_budget_positions``).
+    Einzelplan on (``dip.lacks_budget_positions``), "readings" when an item lacks the reading of a Gesetz DIP
+    names for one of its Reden (``dip.lacks_spoken_readings``).
     Empty when current."""
     causes = []
     summary = report.get("validation_summary") or {}
@@ -2696,6 +2724,8 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
         causes.append("heading")
     if dip.lacks_budget_positions(report):
         causes.append("budget")
+    if dip.lacks_spoken_readings(report):
+        causes.append("readings")
     return tuple(causes)
 
 
@@ -2729,6 +2759,7 @@ def stale_clauses(stale: list[dict[str, Any]]) -> list[str]:
         ("cut", f"predate the current rule for cut Protokoll files ({protocol_cut.CUT_RULE_VERSION})"),
         ("heading", f"predate the current heading paragraphs ({dip.HEADING_PARAGRAPHS_VERSION})"),
         ("budget", "lack the DIP position of a budget debate (docs/plans/budget-debates.md)"),
+        ("readings", "lack the DIP position of a debated reading (docs/plans/spoken-readings.md)"),
     ):
         numbers = sorted(_report_number(entry) for entry in stale if cause in stale_causes(entry["report"]))
         if numbers:
@@ -2779,8 +2810,8 @@ def reparse_cached_xml(
     """Re-read Reden and Beiträge of every cached report from its cached XML,
     where the XML exists, keeping the abgeordnetenwatch profiles its speakers
     carry or that ``profiles_from`` (default: ``entries``) holds for them, give the
-    budget debates their DIP positions (``dip.match_budget_debates``) with the
-    Drucksachen the DIP cache or ``profiles_from`` holds of the bill, correct
+    budget debates and the readings of a Gesetz their DIP positions (``dip.match_debates``) with the
+    Drucksachen the DIP cache, ``profiles_from`` or the staged DIP lists hold of the bill, correct
     the numbers of votes cached misread (``dip.correct_listed_numbers``), place
     the report's votes under their TOPs again (``vote_links.attribute_votes``,
     after the re-parse, which can add or renumber TOPs), say again which of them
@@ -2793,6 +2824,7 @@ def reparse_cached_xml(
     known = entries if profiles_from is None else profiles_from
     by_redner_id = redner_id_profiles(known)
     vorgaenge = {**budget_drucksachen(known), **dip_cache.stored_vorgaenge(output_dir)}
+    vorgaenge.update(staged_drucksachen(output_dir, entries, vorgaenge))
     reparsed = 0
     for entry in entries:
         report = entry["report"]
@@ -3008,7 +3040,8 @@ def refresh_vorgang_cache(
     ``cache`` (updated in place) and ``data/dip-vorgang-cache.json``.
 
     Fetches only what is missing, plus cached Vorgänge that still have no
-    Sachgebiet (DIP may have filled it since). Ids go first: when they show the
+    Sachgebiet (DIP may have filled it since), and last where the stored Vorgänge
+    stand (``dip_vorgaenge.state_targets``). Ids go first: when they show the
     API is down, the number lookups are not tried. A failed
     call leaves a cache miss, which the Politikfelder store as ``not_fetched``; the
     build warns and goes on. Each save checks ``stamp``: an older cache in a newer
@@ -3044,12 +3077,7 @@ def refresh_vorgang_cache(
                     client, batch, page_pause=NUMBER_LOOKUP_PAUSE, on_shape_error=shape_error
                 )
                 for record_id, record in records.items():
-                    # A refetch (a cached Vorgang still without Sachgebiet) merges into
-                    # the cached record: a field the answer lacks (None) keeps the
-                    # cached value, so a vote's "Worum es geht" keeps its titel and abstract.
-                    merged = dict(cache["vorgaenge"].get(record_id) or {})
-                    merged.update({key: value for key, value in record.items() if value is not None or key not in merged})
-                    cache["vorgaenge"][record_id] = merged
+                    cache["vorgaenge"][record_id] = dip_vorgaenge.merged(cache["vorgaenge"].get(record_id), record)
                 stats["vorgaenge"] += len(records)
                 stats["vorgaenge_failed"] += len(set(batch) - records.keys())
                 failures = 0
@@ -3122,6 +3150,13 @@ def refresh_vorgang_cache(
     # Either pass showing the API down skips the later ones.
     if not down and not resolve_numbers(numbers):
         refresh_drucksache_texts(client, reports, cache, output_dir, stats, stamp=stamp)
+        # Last, because a first fill (about 15,000 Vorgänge, 300 requests) can end
+        # DIP's quota. An id asked for above is not asked for twice, answered or not.
+        asked = set(ids)
+        try:
+            fetch_ids([vorgang_id for vorgang_id in dip_vorgaenge.state_targets(reports, cache) if vorgang_id not in asked])
+        finally:
+            save()
     print(
         f"politikfelder: fetched {stats['vorgaenge']} Vorgänge and {stats['nummern']} Drucksache numbers "
         f"({stats['vorgaenge_failed']} Vorgänge and {stats['nummern_failed']} numbers failed, left retryable; "
@@ -3383,6 +3418,11 @@ def require_vorgang_cache_for_tags(
                 dict(conn.execute("SELECT id, context_state FROM votes WHERE context_state IN ('resolved', 'none')"))
                 if "context_state" in vote_columns else {}
             )
+            # None before schema 23, whose store has no state to lose.
+            known_states = (
+                {row[0] for row in conn.execute("SELECT id FROM proceedings WHERE status_as_of IS NOT NULL")}
+                if "status_as_of" in {row[1] for row in conn.execute("PRAGMA table_info(proceedings)")} else set()
+            )
             # Per vote and Drucksache: a vote quoting two Anträge can lose one text
             # while the other keeps the vote's state at extracted.
             known_passages = (
@@ -3400,6 +3440,13 @@ def require_vorgang_cache_for_tags(
             "Fix: restore read access, release any database lock, or restore a healthy store before replay"
         ) from exc
     cache = vorgang_cache or politikfelder.empty_cache()
+    stateless = {key for key in known_states if not (cache["vorgaenge"].get(key) or {}).get("stand")}
+    if stateless:
+        raise DatabaseRebuildError(
+            f"with the Vorgang cache {politikfelder.cache_path(output_dir)} as it is, {len(stateless)} Vorgänge would lose their state "
+            f"(proceedings.status; examples: {sorted(stateless)[:3]}). "
+            "Fix: run an online update (it refills the cache) or restore the cache file, then re-run"
+        )
     missing_tops: set[str] = set()
     vote_sources: dict[str, str] = {}
     context_states: dict[str, str] = {}
@@ -4557,7 +4604,7 @@ def _percent_en(share: str) -> str:
 
 _FRAKTION_MEANING = "Fraktion oder Gruppe laut Stimmensummen (vote_fractions.party_id)"
 # How many of the decisions DIP lists were taken by roll-call: a measurement of
-# one day, because the export does not hold the decisions. docs/data-methods.md,
+# one day, from before the store held `position_decisions`. docs/data-methods.md,
 # "Abstimmungsmuster", says what is counted and gives the same figures.
 ROLL_CALL_SHARE = {"day": "28.12.2026", "roll_calls": 733, "decisions": 9315}
 _SELECTION_CAVEAT = (
@@ -5236,6 +5283,48 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "beschreiben einzelne Abstimmungen, keine Regelmäßigkeit. Mehrheitsvotum, Fraktionslose und "
             "die Trennung von Fraktion und Gruppe wie in r8-gleiches-mehrheitsvotum. Reihenfolge: Wahlperiode absteigend, dann "
             "Abschnitt absteigend, dann Abstimmungen absteigend, dann die Namen."
+        ),
+    },
+    {
+        "id": "r11-ausgang",
+        "title": "Was wurde aus den Anträgen und Gesetzen, je Urheber?",
+        "excerpt": 10,
+        "sql": (
+            "WITH vorgang AS (\n"
+            "  SELECT COALESCE(pr.wahlperiode, (SELECT CAST(MIN(substr(p.document_number, 1, 2)) AS INTEGER) FROM proceeding_positions pos\n"
+            "                                   JOIN protocols p ON p.id = pos.protocol_id WHERE pos.proceeding_id = pr.id)) AS wahlperiode,\n"
+            "         pr.proceeding_type AS typ, pr.status,\n"
+            "         (SELECT group_concat(name, ', ') FROM (SELECT value AS name FROM json_each(pr.initiators_json) ORDER BY value)) AS urheber\n"
+            "  FROM proceedings pr\n"
+            "  WHERE pr.proceeding_type IN ('Antrag', 'Entschließungsantrag BT', 'Gesetzgebung')\n"
+            ")\n"
+            "SELECT wahlperiode, typ, urheber, status AS stand, COUNT(*) AS vorgaenge,\n"
+            "       ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER je, 1) AS anteil_prozent,\n"
+            "       SUM(COUNT(*)) OVER je AS vorgaenge_urheber\n"
+            "FROM vorgang\n"
+            "GROUP BY wahlperiode, typ, urheber, status\n"
+            "WINDOW je AS (PARTITION BY wahlperiode, typ, urheber)\n"
+            "ORDER BY wahlperiode DESC, typ, vorgaenge_urheber DESC, urheber, vorgaenge DESC, stand;"
+        ),
+        "columns": (
+            {"name": "wahlperiode", "meaning": "Wahlperiode des Vorgangs laut DIP (proceedings.wahlperiode); ist der Vorgang nicht abgefragt, die der ersten Sitzung, in der er vorkam.", "align": "num"},
+            {"name": "typ", "meaning": "Vorgangstyp gemäß DIP: Antrag, Entschließungsantrag BT oder Gesetzgebung.", "align": "text"},
+            {"name": "urheber", "meaning": "Alle Urheber des Vorgangs laut DIP (proceedings.initiators_json), nach Name geordnet, durch Komma und Leerzeichen getrennt; ein gemeinsamer Vorgang steht unter allen zusammen, nicht unter jedem einzeln. Leer, wenn DIP keinen nennt oder der Vorgang nicht abgefragt ist.", "align": "text"},
+            {"name": "stand", "meaning": "Beratungsstand laut DIP im Wortlaut (proceedings.status). Leer heißt unbekannt, nicht abgelehnt.", "align": "text"},
+            {"name": "vorgaenge", "meaning": "Anzahl der Vorgänge dieser Wahlperiode, dieses Typs und dieser Urheber mit diesem Stand.", "align": "num"},
+            {"name": "anteil_prozent", "meaning": "Anteil an vorgaenge_urheber, Prozent mit einer Nachkommastelle.", "align": "num"},
+            {"name": "vorgaenge_urheber", "meaning": "Nenner: Anzahl der Vorgänge dieser Wahlperiode, dieses Typs und dieser Urheber, auch derer mit unbekanntem Stand.", "align": "num", "hidden": True},
+        ),
+        "depends_on": None,
+        "caveat": (
+            "Gezählt werden nur Vorgänge, die in einer erfassten Sitzung im Plenum vorkamen: Ein Antrag, zu dem DIP dort nichts verzeichnet, "
+            "fehlt, und wie viele das sind, sagt dieser Datensatz nicht. In der laufenden Wahlperiode ist vieles noch offen. "
+            "Wer einem Antrag zustimmte, steht nur bei namentlichen Abstimmungen fest (vote_proceedings, vote_fractions)."
+        ),
+        "method": (
+            "Der Stand ist DIPs eigenes Wort und wird nicht zusammengefasst: Angenommen und Verkündet, Abgelehnt, Erledigt durch Ablauf der "
+            "Wahlperiode und die Zwischenstände haben je eine Zeile. Er gilt am Tag proceedings.status_as_of. Reihenfolge: Wahlperiode "
+            "absteigend, dann Typ, dann Vorgänge der Urheber absteigend, dann Urheber, dann Vorgänge absteigend, dann Stand."
         ),
     },
 )
@@ -8423,11 +8512,15 @@ def collect_bill_pages(
             },
         )
 
+    def is_drucksache(doc: Mapping[str, Any]) -> bool:
+        """Whether a document of a Gesetz is a paper, not the page of the Protokoll a reading stands on."""
+        return doc.get("drucksachetyp") != "Plenarprotokoll"
+
     def add_documents(bill: dict[str, Any], docs: list[dict[str, Any]], fallback_date: str | None, fallback_title: str | None) -> None:
         bill["documents"].extend(docs)
         bill["introduced_by"].extend(origin for doc in docs for origin in (doc.get("urheber") or []))
         if not bill.get("primary_document"):
-            bill["primary_document"] = first_value(*(doc.get("dokumentnummer") for doc in docs))
+            bill["primary_document"] = first_value(*(doc.get("dokumentnummer") for doc in docs if is_drucksache(doc)))
         for doc in docs:
             add_event(
                 bill,
@@ -8458,8 +8551,12 @@ def collect_bill_pages(
                 for law in derive.entschliessungsantrag_laws(position):
                     entschliessung_votes.setdefault(law, set()).update(votes.of_vorgang.get(str(position.get("vorgang_id")), []))
         items = report.get("agenda_items") or []
+        # An interrupted item is one Beratung im Plenum: its later parts add their Reden to the first.
+        first_part = {part: parts[0] for parts in derive.resumed_parts((item.get("top_id"), item.get("heading")) for item in items) for part in parts}
+        debates: dict[tuple[str, int], dict[str, Any]] = {}
+        counted: set[tuple[str, int]] = set()
         # The store's rule for which item a position was debated at (agenda_item_positions).
-        for item, positions in zip(items, vote_links.item_positions(items)):
+        for number, (item, positions) in enumerate(zip(items, vote_links.item_positions(items))):
             linked_docs = (item.get("api") or {}).get("linked_drucksachen") or []
             # What else is on this agenda item next to its Gesetzgebungen:
             # Entschließungsanträge, Anträge and the like. DIP has no field for the
@@ -8519,16 +8616,21 @@ def collect_bill_pages(
 
                 # A "Plenarstelle": where in which sitting this bill was debated.
                 # href points at the agenda-item anchor inside the dossier page.
-                ref = {
-                    "protocol_number": protocol.get("dokumentnummer"),
-                    "protocol_date": protocol.get("datum"),
-                    "protocol_title": protocol.get("titel"),
-                    "top_id": item.get("top_id"),
-                    "heading": item.get("heading"),
-                    "href": f"{protocol_href}#top-{source_index(item.get('index'))}",
-                    "speech_count": item.get("xml_speech_count") or 0,
-                }
-                bill["protocol_refs"].append(ref)
+                ref = debates.get((key, first_part[number]))
+                if ref is None:
+                    ref = debates[key, first_part[number]] = {
+                        "protocol_number": protocol.get("dokumentnummer"),
+                        "protocol_date": protocol.get("datum"),
+                        "protocol_title": protocol.get("titel"),
+                        "top_id": item.get("top_id"),
+                        "heading": item.get("heading"),
+                        "href": f"{protocol_href}#top-{source_index(item.get('index'))}",
+                        "speech_count": 0,
+                    }
+                    bill["protocol_refs"].append(ref)
+                if (key, number) not in counted:
+                    counted.add((key, number))
+                    ref["speech_count"] += item.get("xml_speech_count") or 0
                 # Timeline entries ("Verlauf" on the detail page): one per linked
                 # document, plus one for the plenary debate itself.
                 add_documents(bill, position_docs, protocol.get("datum"), position.get("titel"))
@@ -8539,7 +8641,7 @@ def collect_bill_pages(
                         "date": protocol.get("datum"),
                         "kind": first_value(position.get("vorgangsposition"), "Plenarberatung"),
                         "title": first_value(position.get("titel"), item.get("heading")),
-                        "source": f"BT-PlPr. {protocol.get('dokumentnummer')} · {item.get('top_id')}",
+                        "source": f"BT-PlPr. {protocol.get('dokumentnummer')} · {' '.join(str(ref['top_id']).split())}",
                         "url": ref["href"],
                         "details": position_details(raw_position),
                     }
@@ -8597,7 +8699,7 @@ def collect_bill_pages(
                         entry_count["xml_redner_id"] = speaker.get("xml_redner_id")
 
         # The readings DIP records in this sitting that no Tagesordnungspunkt lists.
-        # Which Reden belong to one is not known, so none is counted. A Nachtrag
+        # ``dip.spoken_readings`` finds no stored Rede for one, so none is counted. A Nachtrag
         # carries the name of the step it adds to and follows it.
         unassigned: dict[str, list[dict[str, Any]]] = {}
         for position in dip.law_positions_without_item(report):
@@ -8635,13 +8737,13 @@ def collect_bill_pages(
                     "pages": _printed_pages(readings),
                 })
 
-    # A law on no Tagesordnungspunkt has no linked Drucksachen; the staged DIP
-    # lists hold them by Vorgang.
-    undocumented = {bill["vorgang_id"]: bill for bill in bills.values() if bill["vorgang_id"] and not bill["documents"]}
+    # A law on no Tagesordnungspunkt, or on one only by its paper (``paper_links``), has
+    # no linked Drucksachen; the staged DIP lists hold them by Vorgang.
+    undocumented = {bill["vorgang_id"]: bill for bill in bills.values() if bill["vorgang_id"] and not any(map(is_drucksache, bill["documents"]))}
     if undocumented and dip_bulk_dir is not None:
         for vorgang_id, docs in dip_cache.bulk_vorgang_drucksachen(dip_bulk_dir, undocumented).items():
             add_documents(undocumented[vorgang_id], docs, None, undocumented[vorgang_id]["title"])
-        unnamed = sum(not bill["documents"] for bill in undocumented.values())
+        unnamed = sum(not any(map(is_drucksache, bill["documents"])) for bill in undocumented.values())
         if unnamed:
             print(f"warning: [bills] {unnamed} Gesetzesvorhaben have no Drucksachen, because the lists in {dip_bulk_dir} do not name them. "
                   "Fix: run scripts/prefetch_dip_bulk.py --drucksachen for their Wahlperiode, or accept the empty lists", file=sys.stderr)
@@ -8653,7 +8755,7 @@ def collect_bill_pages(
         bill["positions"] = unique_records(bill["positions"], ("id", "vorgang_id", "vorgangsposition"))
         bill["related"] = unique_records(bill["related"], ("vorgang_id",))
         bill["protocol_refs"] = unique_records(bill["protocol_refs"], ("protocol_number", "top_id", "heading"))
-        # No Tagesordnungspunkt of a stored sitting lists it: its Reden are unknown, not none.
+        # No Tagesordnungspunkt of a stored sitting lists it: that does not say that nobody spoke on it.
         bill["without_item"] = all(ref.get("without_item") for ref in bill["protocol_refs"])
         # A vote is on this bill when the store links it to its Vorgang, wherever
         # it was called; the votes on an Entschließungsantrag to it and the other
@@ -9465,7 +9567,7 @@ def render_bill_detail(
       </section></div>
       <aside class="bill-support" aria-label="Beratungen im Plenum und Beteiligte">
         <section class="panel" id="plenarstellen"><h2>Beratungen im Plenum</h2>
-          <p>{debates_intro}</p>
+          {f'<p>{debates_intro}</p>' if debates else ''}
           {'<ul class="bill-debates">' + ''.join(debates) + '</ul>' if debates else '<p>Keine Beratungen im Plenum in den erfassten Daten verknüpft.</p>'}
         </section>
         <section class="panel" id="redner"><h2>Rednerinnen und Redner</h2>
@@ -9575,16 +9677,22 @@ def land_office_wahlperioden(person: Mapping[str, Any]) -> set[int]:
     return land - fraktion
 
 
+def fetch_roster(client: dip.ApiClient, wahlperioden: Iterable[int]) -> dict[int, list[dict[str, Any]]]:
+    """DIP's /person records of each legislative period, for ``ingest_mdb_roster``."""
+    return {wahlperiode: client.list_all("/person", {"f.wahlperiode": wahlperiode}) for wahlperiode in sorted(set(wahlperioden))}
+
+
 def ingest_mdb_roster(
     client: dip.ApiClient,
     store: Any,
     *,
     wahlperioden: Sequence[int],
     profile_resolver: Any | None = None,
+    persons: Mapping[int, list[dict[str, Any]]] | None = None,
 ) -> dict[str, int]:
-    """Fetch the MdBs of each legislative period in ``wahlperioden`` from DIP
-    /person and upsert one is_mdb=1 row per person, optionally enriched with
-    abgeordnetenwatch biographical data. It gives each MdB a biography and a
+    """Take the MdBs of each legislative period in ``wahlperioden`` from ``persons``
+    (``fetch_roster``; None fetches them here) and upsert one is_mdb=1 row per person,
+    optionally enriched with abgeordnetenwatch biographical data. It gives each MdB a biography and a
     page; who sits today is read from the roll calls (_current_members).
 
     A person listed in several periods is one row whose ``wahlperiode`` is the
@@ -9595,10 +9703,9 @@ def ingest_mdb_roster(
     if store is None:
         return stats
     members: dict[str, dict[str, Any]] = {}
-    for wahlperiode in sorted(set(wahlperioden)):
-        persons = client.list_all("/person", {"f.wahlperiode": wahlperiode})
-        stats["fetched"] += len(persons)
-        for person in persons:
+    for wahlperiode, records in (fetch_roster(client, wahlperioden) if persons is None else persons).items():
+        stats["fetched"] += len(records)
+        for person in records:
             compact = dip.compact_person(person)
             funktion = compact.get("funktion") or []
             if not derive.is_mdb_funktion(funktion):
@@ -13214,15 +13321,27 @@ def _build() -> int:
                 note=" (Dossiers wurden bereits geschrieben, puls.html nicht)",
             ):
                 return 2
+            roster_wahlperioden = roster_periods(args, protocols)
+            roster_persons: dict[int, list[dict[str, Any]]] = {}
+            if "mp-roster" in enrichments:
+                # Before the Vorgänge, whose first fill can end DIP's quota: without the
+                # roster nothing may be persisted, without a state the build goes on.
+                try:
+                    roster_persons = fetch_roster(client, roster_wahlperioden)
+                except dip.DipError as exc:
+                    print(
+                        f"ERROR [rebuild]: The Abgeordnetenkader could not be fetched: {exc}. The previous store is untouched and "
+                        "nothing was persisted. Fix: re-run once the API answers.",
+                        file=sys.stderr,
+                    )
+                    return 1
             refresh_vorgang_cache(client, entries, vorgang_cache, output_dir, stamp=stamp)
             if "mdb-stammdaten" in enrichments:
                 # Before the staged rebuild, which reads the cached file.
                 stammdaten.refresh(database_path, since_wahlperiode=V1_FIRST_WAHLPERIODE)
 
-            roster_wahlperioden = roster_periods(args, protocols)
-
             def ingest_roster(staged: sqlite3.Connection) -> None:
-                stats = ingest_mdb_roster(client, staged, wahlperioden=roster_wahlperioden, profile_resolver=profile_resolver)
+                stats = ingest_mdb_roster(client, staged, wahlperioden=roster_wahlperioden, profile_resolver=profile_resolver, persons=roster_persons)
                 print(
                     f"roster: {stats['mdb']} MdBs of {stats['fetched']} persons "
                     f"(WP {', '.join(str(n) for n in roster_wahlperioden)}), {stats['enriched']} enriched",
