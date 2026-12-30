@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.5.0] - 2026-12-28
+
+Several descriptions in the download and on the site did not match what the build does, and they do now. The Quellen page said that the numbers of Drucksachen come only from links in the Protokoll. Most come from its printed heading lines. The codebook in `DATA.md` no longer gives "Bremen" as an example of a wrong group name, because the table `parties` holds only real names. No figure moves.
+
+### Changed
+
+- **The codebook describes seven columns more exactly.** It says when a contribution has no parliamentary group because its speaker has no ID. It says when type, date and title of a Drucksache come from the previous build. For roll-call votes it says that no vote is `unknown` in the data of 28 December 2026. For merged person records it says how to find today's person.
+- **The query for committee recommendations (recipe r6) matches the document type by exact case,** as the site does. Its description says that authors stand as DIP, the Bundestag's documentation system, writes them. The result is the same.
+- **The README explains three warnings about missing Drucksache data** and gives the command that fetches the data. The backup list names two more sets of files to keep.
+
+### Fixed
+
+- **A codebook source file with broken JSON or missing parts, or a licence file without its text, stops an export at once.** Until now the export copied the whole database first. A column of the database that the codebook does not describe is still found only after the copy. A recipe that describes a column its query does not return is now refused.
+- **A line in a code example can no longer turn into a heading in `DATA.md`** when the example holds a second code marker or is indented. No current text was affected.
+- **A Protokoll number with digits from another script is no longer read as a Wahlperiode.** No current number has such digits.
+
 ## [0.50.4.0] - 2026-12-28
 
 Someone who downloads the data now meets a short guide first, in German and in English. `DATA.md` was in German only and opened with checksums. The guides and `DATA.md` also say how large two known gaps are. The official files of some sittings stop early, so 7.3 % of the speeches of the 21st Wahlperiode are missing. Only 7.9 % of the decisions counted were taken by roll-call vote, and only for these does the dataset say who voted how. Which groups governed on a day is now a table. No figure moves.

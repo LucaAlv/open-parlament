@@ -270,7 +270,7 @@
           "license": "dip"
         },
         "fraktion": {
-          "meaning": "Im Protokoll genannter Zusammenschluss für diese Rede/diesen Beitrag, in der Schreibweise von parties.name vereinheitlicht (WP 20 ab 2023-12-06 „Gruppe Die Linke“ statt „Die Linke“); NULL, wenn das Protokoll keinen nennt (Rolle ohne Zusammenschluss) oder der Datensatz zwei Namen verschmilzt.",
+          "meaning": "Im Protokoll genannter Zusammenschluss für diese Rede/diesen Beitrag, in der Schreibweise von parties.name vereinheitlicht (WP 20 ab 2023-12-06 „Gruppe Die Linke“ statt „Die Linke“); NULL, wenn das Protokoll keinen nennt (Rolle ohne Zusammenschluss), der Datensatz zwei Namen verschmilzt oder die Person keine Redner-ID hat, etwa bei einer von der Sitzungsleitung vorgelesenen Frage.",
           "unit": "Protokollierter Zusammenschlussname als Text oder NULL.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder.",
           "license": "dip"
@@ -376,19 +376,19 @@
           "license": "dip"
         },
         "document_type": {
-          "meaning": "Drucksachentyp laut DIP, etwa Antrag, Gesetzentwurf oder Beschlussempfehlung; NULL, wo weder die DIP-Angaben zu einer Sitzung noch die DIP-Liste der Drucksachen einen eindeutigen Typ nennen.",
+          "meaning": "Drucksachentyp laut DIP, etwa Antrag, Gesetzentwurf oder Beschlussempfehlung; NULL, wo weder die DIP-Angaben zu einer Sitzung noch die DIP-Liste der Drucksachen einen eindeutigen Typ nennen. Sagt die DIP-Liste, die ein Neubau liest, dazu nichts, bleibt der Wert des vorigen Stores.",
           "unit": "DIP-Drucksachentyp als Text.",
           "source": "DIP-API: document_type aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
         "date": {
-          "meaning": "Datum der Drucksache laut DIP-API; NULL, wo weder die DIP-Angaben zu einer Sitzung noch die DIP-Liste der Drucksachen eines nennen.",
+          "meaning": "Datum der Drucksache laut DIP-API; NULL, wo weder die DIP-Angaben zu einer Sitzung noch die DIP-Liste der Drucksachen ein eindeutiges nennen. Sagt die DIP-Liste, die ein Neubau liest, dazu nichts, bleibt der Wert des vorigen Stores.",
           "unit": "Kalenderdatum YYYY-MM-DD.",
           "source": "DIP-API: date aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
         "title": {
-          "meaning": "Titel, unter dem DIP die Bundestags-/Bundesratsdrucksache führt; NULL, wo DIP keinen nennt oder die DIP-Liste der Drucksachen ihr mehrere Titel gibt und keine Sitzung sie mit Titel aufführt.",
+          "meaning": "Titel, unter dem DIP die Bundestags-/Bundesratsdrucksache führt; NULL, wo DIP keinen nennt oder die DIP-Liste der Drucksachen ihr mehrere Titel gibt und keine Sitzung sie mit Titel aufführt. Sagt die DIP-Liste, die ein Neubau liest, dazu nichts, bleibt der Wert des vorigen Stores.",
           "unit": "Drucksachentitel als Text.",
           "source": "DIP-API: title aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
@@ -666,7 +666,7 @@
         },
         "name": {
           "meaning": "Anzeigename des parlamentarischen Zusammenschlusses. Die Zeile „Unbekannt“ ist kein Zusammenschluss der Quellen, sondern der Platzhalter des Projekts für ein abstimmendes Mitglied, dessen Abstimmungsliste keinen erkennbaren Zusammenschluss nennt.",
-          "unit": "Zusammenschlussname als Text; enthält vereinzelt Parserfehler aus dem Protokoll, etwa 'Bremen' oder einen Zwischenrufsatz.",
+          "unit": "Zusammenschlussname als Text. Druckt ein Protokoll bei einem Redner als Fraktion etwas, das das Projekt nicht zuordnen kann, nimmt der Build das Protokoll nicht an; der Name eines Landes bei einem Mitglied des Bundesrates, das für dieses Land spricht, gilt als keine Angabe. Andere unbekannte Namen, etwa aus einer Abstimmungsliste, stünden hier unverändert.",
           "source": "Projektseitig normalisierter Zusammenschlussname aus DIP-Roster-/Protokollschreibweisen.",
           "license": "dip"
         },
@@ -793,7 +793,7 @@
           "license": "eigene-auswertung"
         },
         "home_person_id": {
-          "meaning": "Dauerhafte ausgegebene Eigentümer-Personenkennung des Registerdatensatzes; bleibt über Alias-/Namensabgleiche nachvollziehbar.",
+          "meaning": "Personenkennung, für die der Registerdatensatz ausgegeben wurde; ein Namensabgleich ändert sie nicht. Wurde diese Person mit einer anderen zusammengeführt, steht hier weiter die zurückgezogene Kennung: dann über person_aliases auflösen. Die heutige Person nennt person_id.",
           "unit": "Dauerhafte Personenkennung als Text.",
           "source": "scripts/person_registry.py: dauerhaftes Personenregister aus Quellkennungen, Vorkommensbelegen und versionierten Korrekturen; Details in docs/stable-ids.md.",
           "license": "eigene-auswertung"
@@ -1711,7 +1711,7 @@
           "license": "bundestag-abstimmungen"
         },
         "vote": {
-          "meaning": "Einzelvotum des Mitglieds: yes, no, abstain, absent; unknown als Fallback, wenn das Quellvotum fehlt.",
+          "meaning": "Einzelvotum des Mitglieds: yes, no, abstain, absent; unknown wäre ein fehlendes Votum; der Datenbestand vom 28.12.2026 enthält keines.",
           "unit": "Textcode yes, no, abstain, absent oder unknown.",
           "source": "bundestag.de, Namensliste der namentlichen Abstimmung (HTML-Liste, nicht die XLSX-Datei): veröffentlichtes Einzelvotum und Mitgliederangabe.",
           "license": "bundestag-abstimmungen"
