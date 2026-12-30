@@ -3727,6 +3727,8 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 
 **Update 2026-10-03 (architecture review):** the Daten export is one slice of this split. It is about 1,600 lines inside `build_site.py`: export machinery, recipe SQL, and the Daten page HTML and styles. `_run_export` takes 16 keyword arguments, and `export_distribution_data` takes `mp_lookup` and `readiness` from page building. Move it into its own module, `export(store, out_dir) -> manifest`, after "One module that counts Reden and Beiträge" and "One Persons module over the person registry" land. Recipes should call those modules, and nothing in the export should read a render artifact. Moving it earlier would only relocate the code.
 
+**Update 2026-12-30:** the export is its own module now (`data_export.py`, with `data_recipes.py`, `data_manifest.py` and the page in `render/pages/daten.py`), moved as it was. The interface is still the old one: `_run_export` takes its keyword arguments, and `export_distribution_data` takes `mp_lookup` and `readiness` from page building. That part of the paragraph above stays open.
+
 **Effort:** L
 **Priority:** P2
 **Depends on:** None; the first Analysen pages read the export's manifest and the store, not the JSON (2026-12-28)

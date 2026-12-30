@@ -228,6 +228,10 @@ If the kit proves awkward on a real page, L3 is reopened before page two, not af
 
 **Answer (owner, 2026-11-10):** the delegation quoted under L1. The review agreed with changes, all applied above: the package name, the Stand line source, legacy helper markup, the pilot's scope, and the fixture, asset and font points.
 
+**Steps 9 and 10, moves, 2026-12-30.** `sources.html` is `scripts/render/pages/quellen.py`, `database.html` is `scripts/render/pages/daten.py`, and the export is `scripts/data_export.py`. An AST comparison finds every body unchanged, but for the module a name is read from and the helpers that lost their underscore because another module calls them.
+- **Below the pages.** The recipes (`data_recipes.py`) and the manifest rules (`data_manifest.py`) open no store, so the Daten page and `publish_release.py` read them without the build. `collect_abgeordnete` and its helpers are `member_rows.py` beside `site_store.py`, because the export counts the same persons.
+- **`EXPORTER_SHA256`** covers the modules that write the release instead of all of `build_site.py`, so an edit to a page no longer writes a new generation.
+
 ## L3. Templating: stdlib helpers or Jinja2
 
 Measured on one real page. `render_votes_archive_index` (B:5992-6080) was ported twice in a scratch directory, both versions fed by the fixture rows of `tests/votes_archive_browser_fixture.py`:
