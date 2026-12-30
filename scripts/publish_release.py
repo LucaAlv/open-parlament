@@ -102,7 +102,7 @@ class ReleaseError(RuntimeError):
 
 
 def _site():
-    # build_site is large; only a release build needs its manifest validator.
+    # build_site is large; only a release build needs it.
     import build_site
 
     return build_site

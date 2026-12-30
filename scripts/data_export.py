@@ -40,7 +40,6 @@ import sitting_coverage
 import sqlite_open
 import start_guide
 import validate_dip_protocol as dip
-import vote_links
 from render.common import ATTRIBUTION_NAME
 from sitting_coverage import EXCLUSION_REASONS
 from stable_ids import KEY_VERSION, protocol_wahlperiode
