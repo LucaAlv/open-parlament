@@ -63,7 +63,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 #: Python gives for a crash the job's shell has to report.
 HELD = 3
 #: What an update is checked with. A commit to one of these runs a held update again.
-CHECKED_INPUTS = ("scripts", "docs/data-methods.md", "LICENSE-DATA.md", "CITATION.cff")
+CHECKED_INPUTS = ("scripts", "docs/data-methods.md", "docs/start-guide.de.md", "docs/start-guide.en.md", "LICENSE-DATA.md", "CITATION.cff")
 HELD_LINE = "**Held: the store is unchanged.**"
 ACCEPTED_LINE = "**Accepted: the store was replaced.**"
 LAUNCH_AGENTS = Path.home() / "Library" / "LaunchAgents"
@@ -141,17 +141,10 @@ class Tools:
             raise UpdateError(f"DIP_API_KEY is not set, neither in the environment nor in {self.env_file or 'an env file (--env-file)'}")
 
     def use_system_certificates(self, cache: Path) -> None:
-        """uv's Python reads /etc/ssl/cert.pem, which lacks the root of
-        bundestag.de's chain (docs/plans/coverage-gate-w1-w2.md), so on macOS it
-        gets the system's own roots. Checks stay on."""
-        if sys.platform != "darwin" or os.environ.get("SSL_CERT_FILE"):
-            return
-        code, roots = self.system("security", "find-certificate", "-a", "-p", "/System/Library/Keychains/SystemRootCertificates.keychain")
-        if code or "BEGIN CERTIFICATE" not in roots:
-            raise UpdateError(f"could not read the system's root certificates: {roots[:200]}")
-        path = cache / "system-roots.pem"
-        path.write_text(roots + "\n", encoding="utf-8")
-        os.environ["SSL_CERT_FILE"] = str(path)
+        try:
+            publish_release.use_system_certificates(cache, self.system)
+        except publish_release.ReleaseError as exc:
+            raise UpdateError(str(exc)) from exc
 
     def missing_sittings(self, site: Path, cache: Path) -> Missing:
         """What ``build_site.py --backfill-incomplete`` would fetch now. The catalog
@@ -231,7 +224,8 @@ def private_dir(site: Path) -> Path:
 def stammdaten_files(site: Path) -> dict[str, str]:
     """Name and hash of the cached MdB-Stammdaten a store is built with. Nothing
     else in the private directory belongs to the store: it holds the lock, work
-    files and a report that can be made again."""
+    files, a report that can be made again and the older Stammdaten, which no
+    build reads."""
     return {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(private_dir(site).glob("mdb-stammdaten.*"))}
 
 

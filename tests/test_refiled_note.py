@@ -5,6 +5,7 @@ from __future__ import annotations
 import unittest
 
 import _support  # noqa: F401
+from _votes_fixture import from_store
 from features import votes
 
 
@@ -13,14 +14,14 @@ class RefiledNoteTests(unittest.TestCase):
     def test_a_moved_member_without_a_faction_is_not_printed_as_none(self) -> None:
         for faction in (None, ""):
             note = votes._refiled_note_html(
-                {"members": [{"name": "Kamann, Uwe", "faction": faction, "refiled_to": "AfD"}]}
+                from_store({"members": [{"name": "Kamann, Uwe", "faction": faction, "vote": "no", "refiled_to": "AfD"}]})
             )
             self.assertIn("Kamann, Uwe bei AfD (dort Unbekannt)", note)
             self.assertNotIn("None", note)
 
     def test_a_moved_member_with_a_faction_keeps_it(self) -> None:
         note = votes._refiled_note_html(
-            {"members": [{"name": "Kamann, Uwe", "faction": "fraktionslos", "refiled_to": "AfD"}]}
+            from_store({"members": [{"name": "Kamann, Uwe", "faction": "fraktionslos", "vote": "no", "refiled_to": "AfD"}]})
         )
         self.assertIn("Kamann, Uwe bei AfD (dort fraktionslos)", note)
 

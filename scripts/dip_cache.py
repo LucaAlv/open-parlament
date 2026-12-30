@@ -250,10 +250,7 @@ def counted_list(
 class PersonLists:
     """The /person lists an online build makes its roster of (``build_site.ingest_mdb_roster``),
     each saved as soon as it is there: from the cache when fetched today and DIP still counts as
-    many persons, else from DIP.
-
-    The request for the count also stops a build that DIP no longer answers: the fetch of the
-    Vorgänge before the roster only warns about that."""
+    many persons, else from DIP."""
     client: dip.ApiClient
     cache: DipCache
 

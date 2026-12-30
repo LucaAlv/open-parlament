@@ -853,7 +853,7 @@ class WithheldGateTest(unittest.TestCase):
             self.assertEqual(gate.withheld_would_be_check(output, path)["problems"], [])
 
     # Value: protects=the gate receipt says before and after a replay how many item-position links the store holds and how many
-    #   Drucksachen and Vorgänge have no type, so a replay without data/dip-bulk shows in the numbers; a store from before
+    #   Drucksachen and Vorgänge have no type and how many Vorgänge no state, so a replay without data/dip-bulk shows in the numbers; a store from before
     #   schema 21 has no link table and reads as None, not 0; fails_when=the counts are left out, or the old store raises;
     #   why_new=schema 21; seam=store_counts
     def test_store_counts_read_the_position_links_and_the_empty_types(self) -> None:
@@ -870,9 +870,15 @@ class WithheldGateTest(unittest.TestCase):
             conn.commit()
             counts = gate.store_counts(path)
             self.assertEqual((counts["agenda_item_positions"], counts["documents_without_type"], counts["proceedings_without_type"]), (0, 1, 1))
-            conn.execute("DROP TABLE agenda_item_positions")
+            self.assertEqual(counts["proceedings_without_state"], 1)
+            conn.execute("UPDATE proceedings SET status_as_of = '2026-12-28'")  # asked for, though DIP names no state
             conn.commit()
-            self.assertIsNone(gate.store_counts(path)["agenda_item_positions"])
+            self.assertEqual(gate.store_counts(path)["proceedings_without_state"], 0)
+            conn.execute("DROP TABLE agenda_item_positions")
+            conn.execute("ALTER TABLE proceedings DROP COLUMN status_as_of")  # a store from before schema 23
+            conn.commit()
+            older = gate.store_counts(path)
+            self.assertEqual((older["agenda_item_positions"], older["proceedings_without_state"]), (None, None))
 
     # Value: protects=run_gate counts the owner's store before the replay that upgrades it, so store_counts reads a store
     #   without the schema 12 withheld tables as None instead of crashing, and counts them once present;  # pregate-literal: SCHEMA_VERSION=12 the schema that added the withheld tables, on purpose
