@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.3.0] - 2026-12-30
+
+Nearly every bill and motion now names the agenda item it was dealt with under. 73 of the 2,420 bills name none (666 before), and 154 of the 5,864 motions (1,352). Most of the new links lead to items that were called without a debate, so few pages gain speeches: 78 motions have speeches for the first time, and 95 more have additional ones. The motion to have the Federal Constitutional Court rule on the AfD, debated in sitting 20/210, is one of the 78, with 22 speeches. No speech, contribution or vote result changes.
+
+### Added
+
+- **5,265 readings and referrals are linked to an agenda item by the paper they are about.** The Bundestag's documentation system DIP does not say which agenda item a reading belongs to. Where the pages and the speakers do not settle it, the reading now goes to the only item of the sitting that prints the bill or motion. The download has 18,770 links between an agenda item and an entry of DIP (13,505 before).
+
+### Changed
+
+- **1,160 of the 7,366 steps of a bill are left without an agenda item (3,846 before).** Most are later referrals, corrections and motions on procedure. A reading also stays without one when no item or several items print its paper, or when DIP shows that the speeches there were about something else.
+- **383 agenda items with speeches have no entry of DIP (413 before).** 59,896 of the 61,786 speeches stand under an item with one (59,640), and 26,061 under an item with a bill (26,050).
+- **Five bills list more speeches.** The bill on the introductory act to the code of civil procedure, debated in sittings 19/26 and 19/36, has 14 (7 before).
+- **Three votes name the matter they were on first:** votes 299 and 300 the motion for a resolution, and vote 767 the merged bill on vaccination against Covid-19. Before, another matter of the same debate came first.
+
+### Fixed
+
+- **The page of a bill without a debate no longer explains how to read a list that is empty.**
+
+An offline rebuild with `--offline --repersist` brings these changes to an existing store.
+
 ## [0.50.2.0] - 2026-12-30
 
 The download now says what became of a motion or bill. Until now only motions with a roll-call vote had an outcome; motion 21/2716 (AfD), which the Bundestag rejected in sitting 21/90, had none. Each motion and bill now has the state that the Bundestag's documentation system DIP gives it, in DIP's words, with the day DIP was asked. An unknown state stays empty and never means "rejected". The tables also hold more rows, because motions that were referred or decided without a debate now count: 15,054 procedures (10,068 before) with 23,938 steps (16,547) and 31,142 papers (27,323). No speech, contribution or vote changes.
