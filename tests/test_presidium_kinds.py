@@ -216,6 +216,8 @@ class PresidiumAskerTests(unittest.TestCase):
             ('no chair stands before the turn (18/60)', ''),
             ('the chair spoke before another turn', '<name>Präsident Dr. Norbert Lammert:</name><p>Frau Pau.</p>' + self.OWNER + '<p>Danke.</p>'),
             ('she chairs herself (18/82)', '<name>Vizepräsidentin Petra Pau:</name><p>Frau Meier, bitte. Pau heiße ich.</p>'),
+            ('she is announced as the next chair', '<name>Präsident Dr. Norbert Lammert:</name><p>Frau Pau übernimmt jetzt die Sitzungsleitung.</p>'),
+            ('she is announced for the Vorsitz', '<name>Präsident Dr. Norbert Lammert:</name><p>Den Vorsitz hat nun Frau Pau.</p>'),
             ('the chair names somebody else', '<name>Präsident Dr. Norbert Lammert:</name><p>Frau Meier, bitte zum Ende.</p>'),
         ):
             with self.subTest(name):

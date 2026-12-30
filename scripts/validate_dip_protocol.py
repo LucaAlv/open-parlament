@@ -1829,15 +1829,17 @@ def mark_chair_paragraphs(root: ET.Element) -> None:
     Each is renamed ``<name>``, so what follows is the chair's and not the Redner's.
     Such a label is the presidium role, the name of someone whom another label of
     this sitting shows in the chair, and a colon, nothing else: 20/161 introduces a
-    quotation with "Vizepräsident hier im Hohen Haus, wörtlich:". Runs before anything
-    counts the labels (``name_tags``)."""
+    quotation with "Vizepräsident hier im Hohen Haus, wörtlich:". A label in a paragraph
+    of a quotation (klasse ``Z``) is quoted. Runs before anything counts the labels
+    (``name_tags``)."""
     verlauf = root.find("sitzungsverlauf")
     if verlauf is None:
         return
     chairs = sitting_chairs([element for element in verlauf.iter()
                              if (element.tag == "name" and len(element) == 0) or label_paragraph(element)])
     for paragraph in verlauf.iter("p"):
-        if len(paragraph) or label_paragraph(paragraph) or not elem_text(paragraph).endswith(":"):
+        if (len(paragraph) or label_paragraph(paragraph) or paragraph.get("klasse") == protocol_text.KLASSE_ZITAT
+                or not elem_text(paragraph).endswith(":")):
             continue
         if (named := sitting_chairs([paragraph])) and named <= chairs:
             paragraph.tag = "name"
@@ -2331,11 +2333,15 @@ def mark_presidium_fraktionsreden(root: ET.Element) -> None:
                 name.remove(name.find("rolle"))
 
 
+_CHANGE_OF_CHAIR = re.compile(r"Sitzungsleitung|Sitzungsvorsitz|\bVorsitz\b|\bPräsidium\b")
+
+
 def mark_presidium_askers(root: ET.Element) -> None:
     """ADR 0004 (18/113, 18/96): a Vizepräsident(in) printed with a ``<fraktion>`` at a
     marker inside another person's ``<rede>`` asks as an MdB when the person in the chair
     has just given them the floor ("Frau Pau."): the ``<name>`` of somebody else stands
-    between the turn before and theirs, and the words under it hold their surname. The
+    between the turn before and theirs, and the words under it hold their surname and
+    announce no change of chair ("Frau Pau übernimmt jetzt die Sitzungsleitung"). The
     presidium ``<rolle>`` is removed, as from a Fraktionsrede. Any other such marker is
     the chair's: they preside (18/82 Pau), or take over the chair, which the XML can leave
     unprinted (18/60 Singhammer), so that the last chair names somebody else proves nothing."""
@@ -2355,7 +2361,8 @@ def mark_presidium_askers(root: ET.Element) -> None:
                 if (chair and last and role is not None and redner_key(redner) not in (own, None) and child_text(name, "fraktion")
                         and VIZEPRAESIDIUM_ROLE.fullmatch(re.sub(r"\s+", "", child_text(role, "rolle_lang")))
                         and NAME_TAG_CHAIR_ROLE.match(chair) and not same_chair(chair, last)
-                        and re.search(rf"(?<![\w-]){re.escape(last)}(?![\w-])", words)):
+                        and re.search(rf"(?<![\w-]){re.escape(last)}(?![\w-])", words)
+                        and not _CHANGE_OF_CHAIR.search(words)):
                     name.remove(role)
                 chair, words = "", ""
 
@@ -6674,6 +6681,12 @@ def replay_identity(item: dict[str, Any]) -> str:
     return f"section {item['section_rede_id']}" if item.get("top_source") == "section" else source_label(item)
 
 
+def heading_words(item: dict[str, Any]) -> str:
+    """An item's heading as its letters and digits alone. A cached report holds the heading as the rules
+    of its day read it, and a rule for lost spaces or divided compounds changes nothing else in it."""
+    return re.sub(r"[\W_]+", "", clean_text(item.get("heading") or ""))
+
+
 def replay_top_map(report: dict[str, Any], parsed_xml: dict[str, Any]) -> dict[int, dict[str, Any]]:
     """Prove one-to-one source association before changing enrichment fields."""
     old = report.get("agenda_items") or []
@@ -6689,7 +6702,7 @@ def replay_top_map(report: dict[str, Any], parsed_xml: dict[str, Any]) -> dict[i
         top_id = replay_identity(item)
         candidates = [t for t in remaining if replay_identity(t) == top_id]
         if len(candidates) > 1 or not top_id:
-            same_heading = [t for t in candidates if clean_text(t.get("heading") or "") == clean_text(item.get("heading") or "")]
+            same_heading = [t for t in candidates if heading_words(t) == heading_words(item)]
             if len(same_heading) == 1:
                 candidates = same_heading
             else:

@@ -74,6 +74,9 @@ class ChairParagraphTests(unittest.TestCase):
             with self.subTest(words):
                 self.assertEqual(self._own_words(words), f'Vielen Dank.\n{words}\nNächster Redner ist der Kollege Gast.')
 
+    def test_a_label_inside_a_quotation_stays_with_the_speaker(self):
+        self.assertIn('Vizepräsidentin Edelgard Bulmahn:', self._own_words('Vizepräsidentin Edelgard Bulmahn:', ' klasse="Z"'))
+
 
 class RedeTests(unittest.TestCase):
     def test_a_listed_rede_inside_another_splits_off_as_the_named_speakers_rede(self):
