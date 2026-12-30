@@ -3336,6 +3336,7 @@ Done when the chart and the recipe give the same numbers on the same release, an
    - "Anteil von Ohne Politikfeld an den Reden" and "Reden zu Ohne Politikfeld" read awkwardly as table titles.
    - A store of few sittings has no panel for a Politikfeld without a Tagesordnungspunkt, and the overview does not say so; its topic page does.
    - A renamed Politikfeld would leave its old page in `analysen/`, since the build deletes none there.
+   - The mark of a short year with missing parts (`SHORT_THIN`, `scripts/render/components/charts.py`) is drawn from x - 9 to x + 9, and with 17 periods a slot is 274 / 17 ≈ 16.1 units wide. The dash of 2025 (WP 20) therefore reaches about one unit past the divider before WP 21. No figure is affected (Greptile on PR 368, 2026-12-30). Fix: end the dash inside the slot, such as x ± 7, and have `tests/analysen_browser_check.js` compare the marks with the dividers.
 
 **Effort:** M
 **Priority:** P2
