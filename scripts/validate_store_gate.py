@@ -343,6 +343,10 @@ def store_counts(database_path: Path) -> dict[str, Any]:
         # What the DIP lists on disk fill (persist_store.fill_missing_metadata).
         counts["documents_without_type"] = conn.execute("SELECT COUNT(*) FROM documents WHERE document_type IS NULL").fetchone()[0]
         counts["proceedings_without_type"] = conn.execute("SELECT COUNT(*) FROM proceedings WHERE proceeding_type IS NULL").fetchone()[0]
+        # Vorgänge DIP was never asked about (schema 23); None in a store from before them.
+        has_state = "status_as_of" in {row[1] for row in conn.execute("PRAGMA table_info(proceedings)")}
+        counts["proceedings_without_state"] = (conn.execute("SELECT COUNT(*) FROM proceedings WHERE status_as_of IS NULL").fetchone()[0]
+                                               if has_state else None)
         counts["persons"] = conn.execute("SELECT COUNT(DISTINCT person_id) FROM person_records").fetchone()[0]
         # Schema 10 stores a total the source did not give as NULL, not 0.
         counts["votes_without_total"] = conn.execute(

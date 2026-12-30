@@ -527,9 +527,10 @@ def file_guide(files: list[dict[str, Any]], citation: str) -> list[str]:
     (speeches,) = [entry["name"] for entry in files if entry["kind"] == "table_csv" and entry["name"].partition("-")[0] == "speeches"]
     return [
         "## Dateien dieser Version", "",
-        f"Zum Einstieg genügen zwei Dateien: `{sqlite}` ist die Datenbank mit allen Tabellen, `DATA.md` erklärt sie. "
+        f"Zum Einstieg genügen zwei Dateien: `README.de.md` (auf Englisch `README.en.md`) führt kurz in die Daten ein, `{sqlite}` ist die Datenbank mit allen Tabellen. "
         "Maßgeblich ist die Datenbank, denn CSV unterscheidet einen leeren nicht von einem fehlenden Wert.", "",
         "| Datei | Inhalt |", "|---|---|",
+        "| `README.de.md`, `README.en.md` | Erste Schritte: welche Tabelle welche Frage beantwortet, drei Abfragen, was man nicht schließen darf |",
         f"| `{sqlite}` | SQLite-Datenbank mit allen Tabellen; vor dem Öffnen mit gzip entpacken |",
         "| `DATA.md` | Bedeutung jeder Tabelle und Spalte, Methoden, Abdeckung und bekannte Grenzen |",
         f"| `{speeches}` und die anderen `*.csv.gz` | je eine Tabelle der Datenbank als CSV, mit gzip gepackt; diese enthält die gespeicherten Reden |",
