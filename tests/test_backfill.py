@@ -17,6 +17,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+import urllib.error
 import urllib.parse
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -445,9 +446,9 @@ class SilentDipTests(unittest.TestCase):
         self.catalog[:0] = [catalog_protocol("21/5", "pp-5", "2026-06-15"), catalog_protocol("21/4", "pp-4", "2026-06-14")]
         self.asked: list[str] = []
 
-    def run_main(self, *, silent: tuple[str, ...] = (), vorgang_fetch=lambda _client: None) -> int:
+    def run_main(self, *, silent: tuple[str, ...] = (), failure=TimeoutError("timed out"), vorgang_fetch=lambda _client: None) -> int:
         """The update's build; DIP does not answer for the sittings and the person lists ("WP 20") in
-        ``silent``. ``vorgang_fetch`` stands for the requests between the sittings and the roster."""
+        ``silent``: each request ends in ``failure``. ``vorgang_fetch`` stands for the requests between the sittings and the roster."""
         def answer(what: str, value):
             self.asked.append(what)
             if what in silent:
@@ -465,7 +466,7 @@ class SilentDipTests(unittest.TestCase):
             what = f"WP {wahlperiode}" if path.endswith("/person") else path.rpartition("/")[2]
             self.asked.append(what)
             if what in silent:
-                raise TimeoutError("timed out")
+                raise failure
             return json.dumps({"numFound": 1, "documents": [{
                 "id": f"9{wahlperiode}", "vorname": "Ada", "nachname": f"Test{wahlperiode}", "funktion": ["MdB"],
                 "fraktion": ["SPD"], "wahlperiode": [int(wahlperiode)], "titel": f"Ada Test{wahlperiode}, MdB, SPD"}]}).encode()
@@ -496,30 +497,30 @@ class SilentDipTests(unittest.TestCase):
         self.assertEqual(self.stored(), before)  # as a whole or not at all
         self.asked.clear()
         self.assertEqual(self.run_main(), 0, self.stderr.getvalue())
-        self.assertEqual(self.asked, ["21/4", "WP 20", "WP 21"])
+        self.assertEqual(self.asked, ["21/4", "WP 18", "WP 19", "WP 20", "WP 21"])  # of 18 and 19 only the count
         self.assertEqual(self.stored(), before | {"21/4", "21/5"})
         with contextlib.closing(sqlite3.connect(self.database)) as conn:
             self.assertEqual(conn.execute("SELECT count(*) FROM mps WHERE is_mdb = 1 AND display_name LIKE 'Ada Test%'").fetchone()[0], 4)
 
-    # Value: protects=a build does not put sittings in the store whose Vorgänge DIP no longer answered for; fails_when=the roster comes from today's lists without a request, so nothing notices that DIP is silent and the sittings go in as not_fetched; why_new=the roster's own requests stopped such a build before the lists were kept (review of this change, 2026-12-30); seam=build_site.main, one failed request before the roster
+    # Value: protects=a build that DIP cut off after the sittings does not swap them in without their Vorgänge; fails_when=the roster comes from today's lists without a request, so nothing notices that DIP is silent or refuses; why_new=the roster's own requests stopped such a build before the lists were kept (review of this change, 2026-12-30; DIP answered everything with 400 on 2026-10-04); seam=build_site.main with all lists of today, a failed request before the roster
     def test_lists_of_today_do_not_hide_that_dip_went_silent(self) -> None:
         def cut_off(client) -> None:
             with contextlib.suppress(build.dip.DipError):  # refresh_vorgang_cache warns and goes on
                 client.get_json("/vorgang")
 
         before = self.stored()
-        self.assertNotEqual(self.run_main(silent=("21/4", "WP 21")), 0)
         cache = build.dip_cache.DipCache.load(self.output_dir, newest_wahlperiode=21)
-        cache.keep_person_list(21, [{"id": "921", "wahlperiode": [21]}])
+        for wahlperiode in range(18, 22):
+            cache.keep_person_list(wahlperiode, [{"id": f"9{wahlperiode}", "wahlperiode": [wahlperiode]}])
         cache.save()
-        self.asked.clear()
-        self.assertNotEqual(self.run_main(silent=("vorgang", "WP 18"), vorgang_fetch=cut_off), 0)
-        self.assertEqual(list(dict.fromkeys(self.asked)), ["21/4", "vorgang", "WP 18"])
-        self.assertEqual(self.stored(), before)
-        self.asked.clear()
-        self.assertEqual(self.run_main(), 0, self.stderr.getvalue())
-        self.assertEqual(self.asked, [])  # DIP is not known to be silent, and all is there
-        self.assertEqual(self.stored(), before | {"21/4", "21/5"})
+        refused = urllib.error.HTTPError("https://dip.example", 400, "Bad Request", None, io.BytesIO(b"challenge"))
+        for failure in (TimeoutError("timed out"), refused):
+            with self.subTest(failure=failure):
+                self.asked.clear()
+                code = self.run_main(silent=("vorgang", "WP 18"), failure=failure, vorgang_fetch=cut_off)
+                self.assertNotEqual(code, 0)
+                self.assertEqual(self.asked[-1], "WP 18")
+                self.assertEqual(self.stored(), before)
 
 
 class RefusedSourceTests(unittest.TestCase):

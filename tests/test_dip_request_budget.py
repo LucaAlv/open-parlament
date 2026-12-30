@@ -365,16 +365,19 @@ class PersonListsTests(unittest.TestCase):
     setUp = DipCacheFileTests.setUp
 
     def lists(self, answers: dict, *, hours: float = 0, count: int | None = None) -> dip_cache.PersonLists:
-        """The lists as a run ``hours`` after NOW sees them; DIP answers ``answers`` and
-        says that each list holds ``count`` persons, by default as many as it does."""
+        """The lists as a run ``hours`` after NOW sees them; DIP answers ``answers``, one person a page,
+        and says that each list holds ``count`` persons, by default as many as it does."""
+        self.asked: list[tuple] = []
+
         def get_json(path, params):
-            answer = answers[params["f.wahlperiode"]]
+            wahlperiode, cursor = params["f.wahlperiode"], params.get("cursor", 0)
+            self.asked.append((wahlperiode, cursor))
+            answer = answers[wahlperiode]
             if isinstance(answer, Exception):
                 raise answer
-            return {"documents": answer, "numFound": len(answer) if count is None else count}
+            return {"documents": answer[cursor:cursor + 1], "cursor": cursor + 1, "numFound": len(answer) if count is None else count}
 
-        self.client = mock.Mock(get_json=mock.Mock(side_effect=get_json), breaker=None)
-        return dip_cache.PersonLists(self.client, dip_cache.DipCache.load(
+        return dip_cache.PersonLists(mock.Mock(get_json=get_json), dip_cache.DipCache.load(
             self.output_dir, newest_wahlperiode=21, now=self.NOW + build.timedelta(hours=hours)))
 
     def ask(self, lists: dip_cache.PersonLists, wahlperiode: int) -> list[str]:
@@ -386,10 +389,12 @@ class PersonListsTests(unittest.TestCase):
         self.assertEqual(self.ask(first, 20), ["1", "2"])
         with self.assertRaises(dip.DipError):
             self.ask(first, 21)
-        again = self.lists({21: [{"id": "2"}, {"id": "3"}]}, hours=9)
+        again = self.lists({20: [{"id": "1"}, {"id": "2"}], 21: [{"id": "2"}, {"id": "3"}]}, hours=9)
         self.assertEqual(self.ask(again, 20), ["1", "2"])
         self.assertEqual(self.ask(again, 21), ["2", "3"])
-        self.assertEqual(self.client.get_json.call_count, 1)
+        self.assertEqual(self.asked, [(20, 0), (21, 0), (21, 1)])  # of 20 only the count
+        joined = self.lists({20: [{"id": "1"}, {"id": "2"}, {"id": "4"}]}, hours=9)
+        self.assertEqual(self.ask(joined, 20), ["1", "2", "4"])  # DIP counts one more by now
 
     # Value: protects=the daily run sees who left or joined since yesterday; fails_when=a list is served as long as a single person record (30 days); seam=PersonLists over the file
     def test_the_list_of_yesterday_is_fetched_anew(self) -> None:

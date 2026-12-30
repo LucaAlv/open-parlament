@@ -249,18 +249,21 @@ def counted_list(
 @dataclass
 class PersonLists:
     """The /person lists an online build makes its roster of (``build_site.ingest_mdb_roster``),
-    each saved as soon as it is there: from the cache when fetched today, else from DIP.
+    each saved as soon as it is there: from the cache when fetched today and DIP still counts as
+    many persons, else from DIP.
 
-    When DIP left the last request of the run unanswered, the list is asked for although it is
-    cached. The fetch of the Vorgänge before it only warns about a silent DIP; this request then
-    fails and stops the build, so no sitting enters the store without its Vorgänge."""
+    The request for the count also stops a build that DIP no longer answers: the fetch of the
+    Vorgänge before the roster only warns about that."""
     client: dip.ApiClient
     cache: DipCache
 
     def list_all(self, path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
         wahlperiode = params["f.wahlperiode"]
-        silent = self.client.breaker is not None and self.client.breaker.consecutive > 0
-        persons = None if silent else self.cache.person_list(wahlperiode)
+        persons = self.cache.person_list(wahlperiode)
+        if persons is not None:
+            page = self.client.get_json(path, dict(params))
+            if not isinstance(page, dict) or dip.page_count(page) != len(persons):
+                persons = None
         if persons is None:
             persons, _ = counted_list(self.client, path, params)
             self.cache.keep_person_list(wahlperiode, persons)
