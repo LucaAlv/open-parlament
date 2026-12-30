@@ -235,7 +235,7 @@ class ReleaseJobTests(unittest.TestCase):
     # Value: protects=no empty release; fails_when=the gate rewrote the published copy, so its hash is never the store's, and
     #   each Monday publishes "Keine neue Sitzung"; why_new=the hash was the only test; seam=as above, the gate writing
     def test_a_store_that_only_the_gate_rewrote_is_not_released_again(self) -> None:
-        self.publish_a_release(GROWN)
+        self.publish_a_release(GROWN, "UPDATE protocols SET updated_at = 'spaeter'")
         self.tools.gate_writes = "UPDATE protocols SET updated_at = 'spaeter'"
         code, output = self.main("run", "--publish")
         self.assertEqual((code, self.tools.steps(), self.tools.notices), (0, ["gate", "export"], []), output)
