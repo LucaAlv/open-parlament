@@ -1948,10 +1948,9 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 
 **Why:** The daily job would stop in the same way, and no new sitting enters the store. The third run sent 3 requests for the check, 39 for the persons of four Wahlperioden and 47 for the catalog, and only then the first for a new sitting. DIP went silent at that one.
 
-**Fix:** Ask for less before the sittings.
-1. `update_store.check_dip` fetches the catalog into `store-update/check` and keeps it; the build that follows fetches all of it again, because the copy holds the store's older catalog (`CATALOG_FULL_FETCH_DAYS`, 7 days). Give the copy the catalog of the check. That saves most of the 47 requests.
-2. The persons are fetched anew on every try, also into a copy that got them an hour before. Skip a Wahlperiode whose list this copy fetched today.
-3. Give `update_store.py` an option for a longer pause, passed on to `prefetch_dip_bulk.py --sleep` and `build_site.py --sleep` (both use 2 s today, `SLEEP_SECONDS` and `BACKFILL_SLEEP_SECONDS`), and measure whether it helps.
+**Fix:** PR 377 (`claude/update-asks-less`) asks for the new sittings after 6 requests instead of 89, and a second run on the same day does not fetch the person lists or the whole catalog again. Open after it:
+1. Run the update once and see whether DIP answers to the end. If it does, close this entry.
+2. If it does not, give `update_store.py` an option for a longer pause, passed on to `prefetch_dip_bulk.py --sleep` and `build_site.py --sleep` (both use 2 s today, `SLEEP_SECONDS` and `BACKFILL_SLEEP_SECONDS`), and measure whether it helps.
 
 **Effort:** S
 **Priority:** P1
