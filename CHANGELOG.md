@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.1.0] - 2026-12-28
+
+The pages of 352 bills list speeches that were missing from them: 231 had none before, and 121 have more. 448 debates on a bill were linked to no agenda item, although the data held their speeches. The first debate on the Heizungsgesetz, in sitting 20/109, was one of them. No speech, contribution or vote is added or lost.
+
+### Added
+
+- **An assessment says what the data is good for in research and journalism,** where a user gets a wrong or empty answer today, and what to do about it first. It is in `docs/research/research-data-assessment-2026-12.md`.
+
+### Changed
+
+- **A debate that was interrupted counts once on the page of a bill,** with the speeches of all its parts, as on the pages of the sittings. The two bills on nursing care debated in sitting 21/21 have 15 speeches from there (6 before).
+
+### Fixed
+
+- **448 debates on a bill stand under the agenda item they were held under:** 139 of the 18th Wahlperiode, 194 of the 19th and 115 of the 20th. The build now also uses which speeches DIP, the Bundestag's documentation system, names for a debate. 26,050 of the 61,786 speeches stand under an agenda item with a bill (23,591 before), and 59,640 under one with any entry of DIP (58,432).
+- **The page of the Heizungsgesetz names 26 speakers with 36 speeches** (20 with 20 before). The bill of 2022 on vaccinating all adults against Covid-19 has 52 speeches (23), and the bill of 2019 amending the renewable energy act has 35 (none).
+- **666 bills have no agenda item (895 before).** For most of the debates still without one, DIP names no speech, for example for a third reading right after the second.
+- **40.0 % of the speeches in the 20th Wahlperiode were held on a bill (35.8 % before),** and 48.3 % in the 21st (48.0 %). The gap hardly reached the 21st, so the rise between the two looked larger than it was.
+- **The download has more links.** There are 13,505 between an agenda item and an entry of DIP (13,050 before) and 76,497 between an agenda item and a Drucksache (74,877). It holds 27,806 Drucksachen (27,323), 10,130 procedures (10,068) and 14,511 rows on policy fields (14,507).
+- **11 agenda items with 74 speeches have other policy fields,** because the bill debated there counts now. Six of them had none.
+- **The later part of an interrupted agenda item is linked in four more cases.** Six items with 112 speeches in their later parts are left (ten with 138 before).
+- **25 votes in the list of votes say what kind of paper they were on,** and 24 votes on the pages of the sittings name the committee. Both were missing before.
+
+Twelve debates in five sittings still stand on no agenda item, because the page stored for their speeches differs from the one DIP gives. One interrupted debate, in sitting 20/175, still counts twice on the page of its bill. In the stored weekly facts, which no page shows, 31 comparisons cover more candidates, and no value changes. An offline rebuild with `--offline --repersist` brings these changes to an existing store.
+
 ## [0.50.0.0] - 2026-12-27
 
 The pages for members and for sittings have the new design, and a sitting can be found by its number or date. An agenda item that was interrupted and taken up again now counts once. Until now each part the Protokoll prints counted as an item of its own, so the 813 sittings had 8,395 agenda items; they have 8,335. The download says which sittings the Bundestag's documentation system DIP lists, and which one the dataset leaves out. No speech, contribution or vote is added or lost.

@@ -1,6 +1,6 @@
 # Long-term goals
 
-Written 2026-12-27, measured on the reference store of 2026-12-25, built with v0.49.50.0. v0.49.52.0 links three more laws to a debate, so the 1,501 laws with a Rede in goal 2 can rise by up to three at the next rebuild. The roadmap in `TODOS.md` says what comes next. This file says where it leads, over ten years. It changes nothing in stage 1 of the roadmap: the first data release keeps its order and waits for none of this.
+Written 2026-12-27, measured on the reference store of 2026-12-25, built with v0.49.50.0. v0.49.52.0 and the rule in `docs/plans/spoken-readings.md` link more laws to a debate, so the 1,501 laws with a Rede in goal 2 are 1,734 after the next rebuild (counted on a rebuilt copy, 2026-12-28). The roadmap in `TODOS.md` says what comes next. This file says where it leads, over ten years. It changes nothing in stage 1 of the roadmap: the first data release keeps its order and waits for none of this.
 
 **The vision:** anyone can follow any Bundestag decision since 1949, from the first sentence spoken about it to the paragraph of law it changed, and check every step.
 
