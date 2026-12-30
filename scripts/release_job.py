@@ -6,17 +6,20 @@
     python3 scripts/release_job.py schedule --publish  # do that every Monday (macOS); off until this is run
     python3 scripts/release_job.py unschedule
 
-``run`` does nothing while the store holds nothing new since the newest release
-or the week of its newest sitting is not over. Otherwise it clones the store,
-runs the store gate (or takes the receipt of the update that made this store at
-this commit), exports the clone, compares the export with the published one,
-drafts the changes file and makes the dry run of ``publish_release.py``.
+``run`` does nothing while the week of the store's newest sitting is not over or
+lacks a sitting, or the store holds nothing the newest release does not.
+Otherwise it clones the store, runs the store gate (or takes the receipt of the
+update that made this store at this commit), exports the clone, compares the
+export with the published one, drafts the changes file and makes the dry run of
+``publish_release.py``. While an update is at work on the store, it waits.
 
-A moved value of a published sitting, a line ``--publish would refuse`` or a
-refused dry run holds the release: a person decides, and a correction needs
-their words (``--changes``, docs/data-changelog.md). The first release is made
-by hand (docs/release-policy.md). Everything written lies in ``release-job/``
-beside the site directory; ``report.md`` says what the last run did.
+A changed value of a published sitting or a line ``--publish would refuse`` holds
+the release: a person decides, and each changed value needs an entry in their
+changes file (``--changes``, docs/data-changelog.md), which the job checks too.
+The first release is made by hand (docs/release-policy.md). Everything written
+lies in ``release-job/`` beside the site directory: ``report.md`` says what is
+ready, published or held, ``failure.md`` why the last run failed, and
+``releases/<version>/`` keeps the store and the gate receipt of each release.
 
 Exit codes: 0 published, ready or not due; 2 the run could not finish; 3 held.
 """
@@ -34,22 +37,25 @@ import hashlib
 import json
 import os
 import plistlib
+import re
 import shlex
 import shutil
 import sqlite3
 import subprocess
 import sys
+import time
 import traceback
-from contextlib import closing, suppress
-from datetime import date, datetime, timezone
+from contextlib import ExitStack, closing, suppress
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Iterable, Sequence
 
-import build_site
 import compare_store_values
 import export_moves
 import person_registry
 import publish_release
+import release_changes
 import release_version
 import sqlite_open
 import update_store
@@ -61,6 +67,8 @@ WHEN = {"Weekday": 1, "Hour": 7, "Minute": 0}
 REFUSAL = "--publish would refuse"
 DOWNLOAD_TIMEOUT = 1800
 SHOWN_MOVES = 40
+#: How long a run waits for an update that is at work on the store: both start together when the Mac wakes late.
+WAIT_SECONDS, WAITS = 60, 360
 
 
 class Tools(update_store.Tools):
@@ -90,15 +98,31 @@ class Tools(update_store.Tools):
         if failure:
             raise UpdateError(f"cannot fetch release {tag}, which the new one is compared with ({failure})")
 
+    def wait(self) -> None:
+        time.sleep(WAIT_SECONDS)
+
 
 def sha256(path: Path) -> str:
     with path.open("rb") as handle:
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
-def newest_sitting(site: Path) -> date:
+def newest_sitting(site: Path) -> tuple[date, list[str]]:
+    """The date of the store's newest sitting, and the sittings of its week that DIP lists and the store neither
+    holds nor excludes."""
     with closing(sqlite_open.open_readonly(update_store.store_path(site))) as conn:
-        return date.fromisoformat(conn.execute("SELECT max(date) FROM protocols").fetchone()[0])
+        last = date.fromisoformat(conn.execute("SELECT max(date) FROM protocols").fetchone()[0])
+        monday = last - timedelta(days=last.weekday())
+        lacking = conn.execute(
+            "SELECT document_number FROM sittings WHERE date BETWEEN ? AND ? AND document_number NOT IN (SELECT document_number FROM protocols) "
+            "AND document_number NOT IN (SELECT document_number FROM coverage_exclusions)",
+            (monday.isoformat(), (monday + timedelta(days=6)).isoformat())).fetchall()
+    return last, in_order(number for (number,) in lacking)
+
+
+def in_order(numbers: Iterable[str]) -> list[str]:
+    """Sittings as "<Wahlperiode>/<number>", oldest first."""
+    return sorted(numbers, key=lambda number: [int(part) for part in number.split("/")])
 
 
 def unpack(archive: Path, directory: Path) -> Path:
@@ -110,9 +134,50 @@ def unpack(archive: Path, directory: Path) -> Path:
     return directory
 
 
-def sqlite_file(manifest: dict[str, Any]) -> str:
-    (name,) = [entry["name"] for entry in manifest["files"] if entry["kind"] == "sqlite"]
-    return name
+def sqlite_entry(manifest: dict[str, Any]) -> dict[str, Any]:
+    (entry,) = [entry for entry in manifest["files"] if entry["kind"] == "sqlite"]
+    return entry
+
+
+def is_whole(published: Path) -> bool:
+    """Whether a downloaded release holds its manifest and the SQLite the manifest names."""
+    try:
+        entry = sqlite_entry(json.loads((published / "datenstand.json").read_text(encoding="utf-8")))
+        return sha256(published / entry["name"]) == entry["sha256"]
+    except FileNotFoundError:
+        return False
+
+
+@dataclass(frozen=True)
+class Comparison:
+    """What the new export says otherwise than the published one."""
+
+    #: The sittings and votes whose figures moved. They also name a sitting that gained a Rede, which no cell shows.
+    figures: list[compare_store_values.Move]
+    changes: export_moves.Changes
+    #: The sittings only the new export holds.
+    sittings: list[str]
+
+    @property
+    def nothing_new(self) -> bool:
+        return not (self.figures or self.sittings or self.changes.moved or self.changes.continued or self.changes.added)
+
+    def unnamed(self, authored: dict[str, Any] | None) -> tuple[list[compare_store_values.Move], list[export_moves.Move]]:
+        """What a person has to put into words, less what their changes file names: a value by its correction entry, a
+        sitting or vote whose figures moved by its number anywhere in the text."""
+        if authored is None:
+            return self.figures, self.changes.moved
+        entries: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+        for entry in authored["corrections"]:
+            entries.setdefault((entry["table"], entry["key"]), []).append(entry)
+        text = "\n".join([authored["summary"], *authored["notes"], *(entry["description"] for entry in authored["coverage_added"]),
+                          *(entry["reason"] for entry in authored["corrections"])])
+        return ([figure for figure in self.figures if not re.search(rf"(?<![\w/]){re.escape(in_german(figure))}(?![\w/])", text)],
+                [move for move in self.changes.moved if not any(map(move.named_by, entries.get((move.table, move.key), ())))])
+
+
+def in_german(figure: compare_store_values.Move) -> str:
+    return figure.where.replace("vote ", "Abstimmung ", 1)
 
 
 class Release:
@@ -122,8 +187,9 @@ class Release:
         self.site, self.tools, self.today = site, tools, now.astimezone().date()
         self.update = update_store.Update(site, tools, now)
         self.root = site.parent / "release-job"
-        self.candidate, self.logs = self.root / "candidate", self.root / "logs"
-        self.held_path = self.root / "held.json"
+        self.logs, self.releases = self.root / "logs", self.root / "releases"
+        #: What the last finished run found, and for which store, commit and release.
+        self.state_path = self.root / "state.json"
         self.publishing = False
 
     def step(self, name: str, *command: str) -> int:
@@ -138,132 +204,207 @@ class Release:
             tail = "\n".join([line for line in self.log(name) if line.strip()][-3:])
             raise UpdateError(f"the step {name} stopped (exit {code}):\n{tail}\nLog: {self.logs / f'{name}.log'}")
 
+    def alone(self) -> ExitStack:
+        """The lock of the daily update, once a run that holds it has ended."""
+        for waited in range(WAITS + 1):
+            with ExitStack() as entered:
+                try:
+                    entered.enter_context(self.update.alone())
+                except UpdateError as exc:
+                    if not exc.quiet:
+                        raise
+                    if waited == WAITS:
+                        raise UpdateError(str(exc)) from exc
+                    if not waited:
+                        print(f"[release-job] {exc}", flush=True)
+                    self.tools.wait()
+                else:
+                    return entered.pop_all()
+        raise AssertionError("unreachable")
+
     def report(self, text: str) -> None:
         (self.root / "report.md").write_text(f"# Data release, {self.today}\n\n{text}\n", encoding="utf-8")
+        (self.root / "failure.md").unlink(missing_ok=True)
         print(f"[release-job] {text}")
 
-    def hold(self, version: str, key: dict[str, str], problem: str) -> int:
+    def report_failure(self, text: str) -> None:
+        """In a file of its own: report.md may hold what a person has to decide."""
+        (self.root / "failure.md").write_text(f"# Data release, {self.today}\n\n{text}\n", encoding="utf-8")
+
+    def hold(self, version: str, key: dict[str, str], problem: str, *, retry: bool) -> int:
+        """``retry``: the next run tries again, because the reason may have passed. A person hears of each reason once."""
         self.report(f"**Release {version} is held: nothing was published.**\n\n{problem}")
-        announced = self.tools.notify(f"The data release {version} needs a decision. Nothing was published. See {self.root / 'report.md'}")
-        self.held_path.write_text(json.dumps({**key, "announced": announced}), encoding="utf-8")
+        before = self.state()
+        announced = {**before, **key, "problem": problem, "announced": True} == before or self.tools.notify(
+            f"The data release {version} needs a decision. Nothing was published. See {self.root / 'report.md'}")
+        self.save_state(key, "retry" if retry else "held", problem=problem, announced=announced)
         return HELD
 
-    def held(self) -> dict[str, Any]:
+    def state(self) -> dict[str, Any]:
         try:
-            return json.loads(self.held_path.read_text(encoding="utf-8"))
+            state = json.loads(self.state_path.read_text(encoding="utf-8"))
         except (FileNotFoundError, ValueError):
             return {}
+        return state if isinstance(state, dict) else {}
+
+    def save_state(self, key: dict[str, str], outcome: str, **more: Any) -> None:
+        self.state_path.write_text(json.dumps({**key, "outcome": outcome, **more}, ensure_ascii=False), encoding="utf-8")
 
     def run(self, *, publish: bool, changes: Path | None) -> int:
         self.logs.mkdir(parents=True, exist_ok=True)
+        # Read before the hour of work: a file --publish would refuse is refused now.
+        authored = None if changes is None else release_changes._check_authored(release_changes.load_authored(changes))
         versions = self.tools.released()
         if not versions:
             print("[release-job] no data release exists, and the first release is made by hand (docs/release-policy.md)")
             return 0
         newest = max(versions, key=release_version.version_key)
-        store = sha256(update_store.store_path(self.site))
-        key = {"store": store, "commit": self.tools.full_commit(), "previous": newest}
-        if changes is None and self.held() == {**key, "announced": True}:
-            print(f"[release-job] the release waits for a decision; see {self.root / 'report.md'}")
-            return 0
-        last = newest_sitting(self.site)
+        key = {"store": sha256(update_store.store_path(self.site)), "commit": self.tools.full_commit(), "previous": newest}
+        state = self.state()
+        if changes is None and {**state, **key} == state:
+            if state.get("outcome") == "held" and state.get("announced"):
+                print(f"[release-job] the release waits for a decision; see {self.root / 'report.md'}")
+                return 0
+            if state.get("outcome") == "nothing new":
+                print(f"[release-job] the store holds nothing new since release {newest}")
+                return 0
+        last, lacking = newest_sitting(self.site)
         if last.isocalendar()[:2] >= self.today.isocalendar()[:2]:
             print(f"[release-job] the week of the newest sitting ({last}) is not over")
             return 0
+        if lacking:
+            print(f"[release-job] the store lacks {', '.join(lacking)} of the week of its newest sitting ({last})")
+            return 0
         published = self.root / "published" / newest
-        if not (published / "datenstand.json").is_file():
+        if not is_whole(published):
             shutil.rmtree(self.root / "published", ignore_errors=True)
             partial = self.root / "published" / "partial"
             partial.mkdir(parents=True)
             self.tools.download(newest, partial)
+            if not is_whole(partial):
+                raise UpdateError(f"the SQLite of release {newest} is not the one its manifest names; see {partial}")
             partial.rename(published)
         previous = json.loads((published / "datenstand.json").read_text(encoding="utf-8"))
-        if previous["source_sha256"] == store:
+        if previous["source_sha256"] == key["store"]:
             print(f"[release-job] the store holds nothing new since release {newest}")
             return 0
-        return self.cut(self.tools.next_version(self.today), key, published, previous, publish=publish, changes=changes)
+        for attempt in self.releases.glob("*"):  # a published one stays until it is reviewed (docs/release-policy.md)
+            if attempt.name not in versions:
+                shutil.rmtree(attempt)
+        return self.cut(self.tools.next_version(self.today), key, published, previous, publish=publish, changes=changes, authored=authored)
 
-    def cut(self, version: str, key: dict[str, str], published: Path, previous: dict[str, Any], *, publish: bool, changes: Path | None) -> int:
-        update_store.remove_site(self.candidate)
-        update_store.clone_site(self.site, self.candidate)
-        receipt = self.gate(key)
+    def cut(self, version: str, key: dict[str, str], published: Path, previous: dict[str, Any], *, publish: bool,
+            changes: Path | None, authored: dict[str, Any] | None) -> int:
+        work = self.releases / version
+        candidate = work / "site"
+        work.mkdir(parents=True)
+        with person_registry.writer_lock(update_store.store_path(self.site)):
+            update_store.clone_site(self.site, candidate)
+        if sha256(update_store.store_path(candidate)) != key["store"]:
+            raise UpdateError("the store changed while this run began; run it again")
+        receipt = self.gate(key, work)
         gated_on = json.loads(receipt.read_text(encoding="utf-8"))["today"]
-        self.require("export", "build_site.py", "--offline", "--output-dir", str(self.candidate), "--data-tag", version, "--today", gated_on)
-        exports = self.candidate / "data/exports"
+        self.require("export", "build_site.py", "--offline", "--output-dir", str(candidate), "--data-tag", version, "--today", gated_on)
+        exports = candidate / "data/exports"
         manifest = json.loads((exports / "datenstand.json").read_text(encoding="utf-8"))
+        found = self.compared(published / sqlite_entry(previous)["name"], exports / manifest["generation"] / sqlite_entry(manifest)["name"])
+        if changes is None and found.nothing_new:  # the gate may have rewritten the store the release was made from
+            self.save_state(key, "nothing new")
+            print(f"[release-job] the store holds nothing new since release {key['previous']}")
+            return 0
+        figures, moved = found.unnamed(authored)
+        if figures or moved:
+            return self.hold(version, key, self.ask(version, key["previous"], found, figures, moved, first=authored is None), retry=False)
         if changes is None:
-            moved, added, changes_of = self.compared(published / sqlite_file(previous), exports / manifest["generation"] / sqlite_file(manifest))
-            if moved:
-                shown = "\n".join(f"- {move}" for move in moved[:SHOWN_MOVES]) + (f"\n- and {len(moved) - SHOWN_MOVES} more" if len(moved) > SHOWN_MOVES else "")
-                return self.hold(version, key, "Values of sittings that release " + key["previous"] + f" published have moved. Name each as a correction in a "
-                                 f"changes file (docs/data-changelog.md) and run `release_job.py run --changes <file>`.\n\n{shown}")
             changes = self.root / f"changes-{version}.json"
-            changes.write_text(json.dumps(drafted_changes(added, changes_of), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        output = self.root / "release"
-        shutil.rmtree(output, ignore_errors=True)
-        command = ("publish_release.py", "--exports-dir", str(exports), "--output-dir", str(output), "--previous-manifest",
+            write_json(changes, drafted_changes(found))
+        command = ("publish_release.py", "--exports-dir", str(exports), "--output-dir", str(work / "release"), "--previous-manifest",
                    str(published / "datenstand.json"), "--changes", str(changes), "--gate-receipt", str(receipt))
         self.require("release", *command)
-        log = self.log("release")
-        refusals = [line for line in log if line.startswith(REFUSAL)]
+        refusals = [line for line in self.log("release") if line.startswith(REFUSAL)]
         if refusals:
-            return self.hold(version, key, "\n".join(f"- {line}" for line in refusals) + f"\n\nThe whole dry run: {self.logs / 'release.log'}")
-        self.held_path.unlink(missing_ok=True)
+            return self.hold(version, key, "\n".join(f"- {line}" for line in refusals) + f"\n\nThe whole dry run: {self.logs / 'release.log'}", retry=True)
+        self.state_path.unlink(missing_ok=True)
         if publish:
             self.publishing = True
             self.require("publish", *command, "--publish")
-            self.report(f"**Release {version} is published.**\n\nNext: build the site with the command in {self.logs / 'publish.log'} and deploy it (README, section 7).")
+            self.report(f"**Release {version} is published.**\n\nNext: build the site with the command in {self.logs / 'publish.log'} and deploy it (README, section 7). "
+                        f"Keep {work} until the release is reviewed (docs/release-policy.md).")
             self.tools.notify(f"The data release {version} is published.")
             return 0
         by_hand = shlex.join([sys.executable, f"scripts/{command[0]}", *command[1:], "--publish"])
-        self.report(f"**Release {version} is ready; nothing was published.**\n\nRead {output / f'data-{version}' / 'CHANGES.md'}, then publish it today, "
+        self.report(f"**Release {version} is ready; nothing was published.**\n\nRead {work / 'release' / f'data-{version}' / 'CHANGES.md'}, then publish it today, "
                     f"at the same commit:\n\n```bash\n{by_hand}\n```")
         self.tools.notify(f"The data release {version} is ready. Nothing was published. See {self.root / 'report.md'}")
         return 0
 
-    def gate(self, key: dict[str, str]) -> Path:
+    def ask(self, version: str, previous: str, found: Comparison, figures: list[compare_store_values.Move], moved: list[export_moves.Move], *, first: bool) -> str:
+        """Write every changed value nobody has named into a file to fill in, and say what to do with it."""
+        path = self.root / (f"corrections-{version}.json" if first else f"unnamed-{version}.json")
+        if path.exists():  # it may hold a person's words
+            path.replace(path.with_suffix(".old.json"))
+        write_json(path, corrections_to_fill_in(found, figures, moved))
+        names = [str(move) for move in (*figures, *moved)]
+        shown = "\n".join(f"- {name}" for name in names[:SHOWN_MOVES]) + (f"\n- and {len(names) - SHOWN_MOVES} more" if len(names) > SHOWN_MOVES else "")
+        todo = (f"{path} names each of them. Fill in the summary and every reason (docs/data-changelog.md)" if first else
+                f"The changes file does not name them. {path} does: take its entries over, with a reason each,")
+        return (f"Values that release {previous} published have changed. {todo} and run `release_job.py run --changes <file>`. The file becomes public "
+                f"with the release: leave out words that were withheld or erased since.\n\n{shown}")
+
+    def gate(self, key: dict[str, str], work: Path) -> Path:
         """The receipt for this store at this commit: the update's own, or one of a new run on the clone."""
+        receipt, scratch = work / "gate.json", work / "gate-scratch"
         updates = self.update.root / "gate.json"
-        with suppress(OSError, ValueError):
+        with suppress(OSError, ValueError, KeyError, TypeError):
             made = json.loads(updates.read_text(encoding="utf-8"))
             if (made["checks"]["all_passed"], made["store_sha256"], made["commit"]) == (True, key["store"], key["commit"]) and made["today"]:
-                return updates
-        receipt, scratch = self.root / "gate.json", self.root / "gate-scratch"
-        receipt.unlink(missing_ok=True)
+                shutil.copyfile(updates, receipt)  # the next update writes its own
+                return receipt
         try:
-            self.require("gate", "validate_store_gate.py", str(self.candidate), "--receipt", str(receipt), "--scratch", str(scratch), "--today", self.today.isoformat())
+            self.require("gate", "validate_store_gate.py", str(work / "site"), "--receipt", str(receipt), "--scratch", str(scratch), "--today", self.today.isoformat())
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
         return receipt
 
-    def compared(self, published: Path, exported: Path) -> tuple[list[str], list[str], export_moves.Changes]:
-        """What moved in what the published export holds, the sittings only the new one holds, and what went on or was added.
-        The figures come first: they name the sitting, and also one that gained a Rede. The values below name each cell."""
+    def compared(self, published: Path, exported: Path) -> Comparison:
         work = self.root / "compare"
         shutil.rmtree(work, ignore_errors=True)
         try:
             old, new = unpack(published, work / "old"), unpack(exported, work / "new")
-            changes = export_moves.compare(update_store.store_path(old), update_store.store_path(new))
-            moved = [str(move) for move in (*compare_store_values.shared_moves(old, new), *changes.moved)]
-            return moved, sorted(update_store.sittings(new) - update_store.sittings(old), key=build_site._document_number_order), changes
+            return Comparison(compare_store_values.shared_moves(old, new), export_moves.compare(update_store.store_path(old), update_store.store_path(new)),
+                              in_order(update_store.sittings(new) - update_store.sittings(old)))
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
 
-def drafted_changes(added: list[str], changes: export_moves.Changes) -> dict[str, Any]:
+def write_json(path: Path, value: Any) -> None:
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def drafted_changes(found: Comparison) -> dict[str, Any]:
     """The changes file of a release that only adds. German, as every text a reader of the data sees."""
     def rows(tables: dict[str, int]) -> str:
         return ", ".join(f"`{table}` ({count} Zeile{'' if count == 1 else 'n'})" for table, count in tables.items())
 
+    added = found.sittings
     unmoved = "Kein Wert der zuvor veröffentlichten Sitzungen hat sich geändert."
     count = f"{len(added)} Sitzung{'' if len(added) == 1 else 'en'}"
     draft: dict[str, Any] = {"summary": f"{count} ergänzt: {', '.join(added)}. {unmoved}" if added else f"Keine neue Sitzung. {unmoved}"}
     if added:
         draft["coverage_added"] = [{"description": f"Plenarprotokoll {number}"} for number in added]
     notes = [f"{said}: {rows(tables)}." for said, tables in (
-        ("Fortgeschrieben, weil diese Tabellen den Stand der Veröffentlichung zeigen", changes.continued),
-        ("Zu bereits veröffentlichten Sitzungen und Abstimmungen ergänzt", changes.added)) if tables]
+        ("Fortgeschrieben, weil diese Angaben den Stand der Veröffentlichung zeigen", found.changes.continued),
+        ("Zu bereits veröffentlichten Sitzungen, Abstimmungen und Vorgängen ergänzt", found.changes.added)) if tables]
     return {**draft, "notes": notes} if notes else draft
+
+
+def corrections_to_fill_in(found: Comparison, figures: list[compare_store_values.Move], moved: list[export_moves.Move]) -> dict[str, Any]:
+    """The same file for a release that changes published values. The release script refuses it until a person has written
+    the summary and every reason."""
+    draft = drafted_changes(found)
+    if figures:
+        draft["notes"] = [*draft.get("notes", []), f"Geänderte Kennzahlen: {', '.join(map(in_german, figures))}."]
+    return {**draft, "summary": "", "corrections": [move.correction() for move in moved]}
 
 
 def schedule(site: Path, env_file: Path, tools: Tools, *, publish: bool) -> int:
@@ -278,12 +419,14 @@ def schedule(site: Path, env_file: Path, tools: Tools, *, publish: bool) -> int:
     root.mkdir(parents=True, exist_ok=True)
     command = ["/usr/bin/caffeinate", "-i", sys.executable, str(script), "run", "--output-dir", str(site), "--env-file", str(env_file),
                *(["--publish"] if publish else [])]
+    # Python's exit code for a missing script is 2, which the job reads as a failure the script has reported.
+    start = f"[ -f {shlex.quote(str(script))} ] && {shlex.join(command)}"
     could_not_start = shlex.join([*NOTIFY, f"The data release could not start. See {root / 'job.log'}"])
     plist = LAUNCH_AGENTS / f"{JOB_LABEL}.plist"
     plist.parent.mkdir(parents=True, exist_ok=True)
     plist.write_bytes(plistlib.dumps({
         "Label": JOB_LABEL,
-        "ProgramArguments": ["/bin/sh", "-c", f"{shlex.join(command)}\ncase $? in 0|2|{HELD}) ;; *) {could_not_start} ;; esac"],
+        "ProgramArguments": ["/bin/sh", "-c", f"{start}\ncase $? in 0|2|{HELD}) ;; *) {could_not_start} ;; esac"],
         # launchd's own PATH holds neither Homebrew's gh nor a git beside it.
         "EnvironmentVariables": {"PATH": f"{Path(gh).parent}:/usr/bin:/bin:/usr/sbin:/sbin"},
         "StartCalendarInterval": WHEN,
@@ -322,24 +465,25 @@ def main(argv: Sequence[str] | None = None, *, tools: Tools | None = None, now: 
     release = Release(site, tools, now or datetime.now(timezone.utc))
     try:
         if args.command == "schedule":
-            return schedule(site, env_file, tools, publish=args.publish)
+            with release.update.locked():  # setting the job up again would stop a run
+                return schedule(site, env_file, tools, publish=args.publish)
         if args.command == "unschedule":
             return unschedule(tools)
-        with release.update.alone():
+        with release.alone():
             if args.publish:
                 tools.load_key()  # the release script asks DIP which sittings it lists now
                 release.root.mkdir(parents=True, exist_ok=True)
                 tools.use_system_certificates(release.root)
             return release.run(publish=args.publish, changes=args.changes and args.changes.resolve())
     except Exception as exc:  # unattended: whatever stopped the run must reach a person
-        if not isinstance(exc, (UpdateError, publish_release.ReleaseError, person_registry.RegistryError, compare_store_values.CompareError, OSError, sqlite3.Error)):
+        if not isinstance(exc, (UpdateError, publish_release.ReleaseError, release_changes.ChangesError, person_registry.RegistryError, compare_store_values.CompareError, OSError, sqlite3.Error)):
             traceback.print_exc()
         said = ("Publishing failed and may have left a tag or a draft; the log says how to check." if release.publishing else "Nothing was published.")
         print(f"error: {exc}\n{said}", file=sys.stderr)
         if args.command == "run" and not getattr(exc, "quiet", False):
             tools.notify(f"The data release failed. {said} {exc}")
             with suppress(OSError):
-                release.report(f"**Failed. {said}**\n\n{exc}")
+                release.report_failure(f"**Failed. {said}**\n\n{exc}")
         return 2
 
 

@@ -232,7 +232,7 @@ python3 scripts/update_store.py schedule
 
 ### Cut the next data release automatically
 
-From the second data release on, `scripts/release_job.py` cuts a main release when the week of the store's newest sitting is over and the store holds something the newest release does not. It clones the store, takes the store gate receipt of the update that made it (or runs the gate again when the code has changed since), exports the clone, compares the export with the published one, drafts the changes file and makes the dry run of `publish_release.py`.
+From the second data release on, `scripts/release_job.py` cuts a main release when the week of the store's newest sitting is over and complete, and the store holds something the newest release does not. It clones the store, takes the store gate receipt of the update that made it (or runs the gate again when the store or the code has changed since), exports the clone, compares the export with the published one, drafts the changes file and makes the dry run of `publish_release.py`.
 
 ```bash
 python3 scripts/release_job.py run              # prepares the release and publishes nothing
@@ -240,7 +240,9 @@ python3 scripts/release_job.py run              # prepares the release and publi
 
 `.context/release-job/report.md` then holds the one command that publishes it. With `--publish` the job runs that command itself, and a published release cannot be taken back.
 
-**It holds the release and sends a notification** when a value of a sitting that is already published has moved (it compares every column of the two exports), when the dry run prints a line `--publish would refuse`, or when a step fails. A moved value needs a correction entry in a person's words: write the changes file (`docs/data-changelog.md`) and run it again with `--changes <file>`. The notification comes once for each state of the store and the code. What goes on after a sitting, such as the state of a Vorgang, holds nothing; the drafted changes file counts those rows in a note.
+**It holds the release and sends a notification** when a published value has changed or the dry run prints a line `--publish would refuse`. It compares every row of the two exports except the tables that only say how a build came about (`UNREAD_TABLES` in `scripts/export_moves.py`). A changed value needs a correction entry in a person's words: `.context/release-job/corrections-<version>.json` lists each one, with the summary and the reasons left to fill in. Run the job again with `--changes <file>`; it still holds a value the file does not name. What goes on after a sitting holds nothing, such as the state of a Vorgang, a member's office or a person's totals (`GOES_ON` and `FILLED_LATER` in the same script); the drafted changes file counts those rows and the rows added to published sittings, votes and Vorgänge in a note. The notification of a hold comes once for each state of the store and the code.
+
+A step that fails sends a notification too and writes the reason to `.context/release-job/failure.md`; the next run tries again. While the daily update is at work, the job waits for it, up to six hours. `.context/release-job/releases/<version>` keeps the store and the gate receipt of each published release; delete it when the release has been reviewed.
 
 **The weekly job (macOS)** is off until you set it up. It runs every Monday at 07:00, after the daily update, with the code of `origin/main`. Without `--publish` it only prepares:
 

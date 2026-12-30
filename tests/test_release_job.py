@@ -17,6 +17,7 @@ from unittest import mock
 
 import _support  # noqa: F401
 import persist_store
+import person_registry
 import release_job
 import update_store
 from test_compare_store_values import make_output
@@ -41,6 +42,10 @@ class FakeTools(release_job.Tools):
         self.exit_codes: dict[str, int] = {}
         self.refusals = ""
         self.commit = "a" * 40
+        self.downloads = 0
+        #: What a replay with newer code does to the clone.
+        self.gate_writes = ""
+        self.on_wait = lambda: None
 
     def released(self):
         return self.versions
@@ -52,7 +57,11 @@ class FakeTools(release_job.Tools):
         return self.commit
 
     def download(self, version, directory):
+        self.downloads += 1
         shutil.copytree(self.published, directory, dirs_exist_ok=True)
+
+    def wait(self):
+        self.on_wait()
 
     def load_key(self):
         pass
@@ -70,6 +79,8 @@ class FakeTools(release_job.Tools):
         log.write_text(self.refusals if step == "release" else "", encoding="utf-8")
         if step == "gate":
             site = Path(command[1])
+            with contextlib.closing(persist_store.connect(update_store.store_path(site))) as conn, conn:
+                conn.executescript(self.gate_writes)
             Path(command[command.index("--receipt") + 1]).write_text(json.dumps(
                 {"checks": {"all_passed": True}, "store_sha256": digest(update_store.store_path(site)), "commit": self.commit, "today": "2027-01-18"}), encoding="utf-8")
         if step == "export" and not self.exit_codes.get(step):
@@ -92,7 +103,7 @@ def write_export(directory: Path, store: Path, version: str) -> None:
     (generation / name).write_bytes(gzip.compress(store.read_bytes()))
     (directory / "datenstand.json").write_text(json.dumps(
         {"tag": version, "generation": "g-1", "source_sha256": digest(store),
-         "files": [{"name": name, "kind": "sqlite"}]}), encoding="utf-8")
+         "files": [{"name": name, "kind": "sqlite", "sha256": digest(generation / name)}]}), encoding="utf-8")
 
 
 class ReleaseJobTests(unittest.TestCase):
@@ -165,12 +176,108 @@ class ReleaseJobTests(unittest.TestCase):
         with self.subTest("the same store asks once"):
             self.assertEqual(self.main("run", "--publish")[0], 0)
             self.assertEqual((len(self.tools.notices), len(self.tools.commands)), (1, 2))
-        with self.subTest("a person's changes file goes on"):
-            changes = self.work / "changes.json"
-            changes.write_text(json.dumps({"summary": "Korrigiert."}), encoding="utf-8")
-            code, output = self.main("run", "--changes", str(changes))
+
+    # Value: protects=a release goes out only with an entry for every value it moves; fails_when=a changes file with a summary
+    #   alone, or one written before a further value moved, switches the comparison off; why_new=--changes skipped it;
+    #   seam=as above, the person filling in the draft the job wrote
+    def test_a_changes_file_has_to_name_every_moved_value(self) -> None:
+        self.publish_a_release({"21/110": [("R1", "SPD", 90, None)]}, "UPDATE speeches SET page = '12A'")
+        self.assertEqual(self.main("run")[0], release_job.HELD)
+        draft = json.loads((self.root / "corrections-2027.01.18.json").read_text(encoding="utf-8"))
+        self.assertEqual({(entry["column"], entry["old"], entry["new"]) for entry in draft["corrections"] if entry["table"] == "speeches"},
+                         {("char_count", 90, 100), ("page", "12A", None)})
+        self.assertEqual((draft["summary"], {entry["reason"] for entry in draft["corrections"]}), ("", {""}))
+        changes = self.work / "changes.json"
+        filled = {**draft, "summary": "Korrigiert.", "corrections": [{**entry, "reason": "Neu gezählt."} for entry in draft["corrections"]]}
+        for label, authored in (("a summary alone", {"summary": "Korrigiert."}),
+                                ("one value left out", {**filled, "corrections": filled["corrections"][1:]}),
+                                ("another new value", {**filled, "corrections": [{**entry, "new": 7} for entry in filled["corrections"]]})):
+            with self.subTest(label):
+                changes.write_text(json.dumps(authored), encoding="utf-8")
+                code, output = self.main("run", "--publish", "--changes", str(changes))
+                self.assertEqual(code, release_job.HELD, output)
+                self.assertNotIn("release", self.tools.steps())
+        with self.subTest("the draft as it is"):
+            steps = len(self.tools.steps())
+            code, output = self.main("run", "--changes", str(self.root / "corrections-2027.01.18.json"))
+            self.assertEqual((code, len(self.tools.steps())), (2, steps), output)
+        with self.subTest("all of them"):
+            changes.write_text(json.dumps(filled), encoding="utf-8")
+            code, output = self.main("run", "--publish", "--changes", str(changes))
             self.assertEqual(code, 0, output)
             self.assertEqual(self.tools.option("release", "--changes"), str(changes))
+
+    # Value: protects=a sitting that gained a Rede goes out only when the changes file speaks of it; fails_when=an added Rede,
+    #   which no correction entry can name, passes unseen; why_new=as above; seam=as above
+    def test_a_changes_file_has_to_name_a_sitting_that_gained_a_rede(self) -> None:
+        self.publish_a_release(PUBLISHED, "DELETE FROM speeches")
+        changes = self.work / "changes.json"
+        for summary, expected in (("Ergänzt: 21/1101.", release_job.HELD), ("Ergänzt: 21/110.", 0)):
+            changes.write_text(json.dumps({"summary": summary}), encoding="utf-8")
+            code, output = self.main("run", "--changes", str(changes))
+            self.assertEqual(code, expected, output)
+
+    # Value: protects=a person finds every moved value, also after a later run failed; fails_when=the report shows 40 of 60 and
+    #   the rest is nowhere, or a failure takes the report's place; why_new=both happened; seam=as above
+    def test_the_whole_list_of_moved_values_stays(self) -> None:
+        self.publish_a_release({"21/110": [(f"R{number}", "SPD", 100, None) for number in range(60)]})
+        self.site.rename(self.work / "old-site")
+        make_output(self.site, protocols={"21/110": [(f"R{number}", "SPD", 101, None) for number in range(60)]}, sprechrolle=True)
+        self.assertEqual(self.main("run")[0], release_job.HELD)
+        draft = json.loads((self.root / "corrections-2027.01.18.json").read_text(encoding="utf-8"))
+        self.assertEqual(sum(entry["table"] == "speeches" for entry in draft["corrections"]), 60)
+        held = (self.root / "report.md").read_text(encoding="utf-8")
+        with mock.patch.object(self.tools, "released", side_effect=release_job.UpdateError("no network")):
+            self.assertEqual(self.main("run")[0], 2)
+        self.assertEqual((self.root / "report.md").read_text(encoding="utf-8"), held)
+        self.assertIn("no network", (self.root / "failure.md").read_text(encoding="utf-8"))
+
+    # Value: protects=no empty release; fails_when=the gate rewrote the published copy, so its hash is never the store's, and
+    #   each Monday publishes "Keine neue Sitzung"; why_new=the hash was the only test; seam=as above, the gate writing
+    def test_a_store_that_only_the_gate_rewrote_is_not_released_again(self) -> None:
+        self.publish_a_release(GROWN)
+        self.tools.gate_writes = "UPDATE protocols SET updated_at = 'spaeter'"
+        code, output = self.main("run", "--publish")
+        self.assertEqual((code, self.tools.steps(), self.tools.notices), (0, ["gate", "export"], []), output)
+        self.assertIn("holds nothing new", output)
+        with self.subTest("and is not checked again"):
+            self.assertEqual(self.main("run", "--publish")[0], 0)
+            self.assertEqual(self.tools.steps(), ["gate", "export"])
+
+    # Value: protects=one release for each completed Sitzungswoche; fails_when=a sitting of that week has no XML yet and the
+    #   release goes out without it; why_new=docs/release-policy.md; seam=as above, the store's calendar naming the sitting
+    def test_a_week_with_a_sitting_the_store_lacks_is_not_over(self) -> None:
+        with contextlib.closing(persist_store.connect(update_store.store_path(self.site))) as conn, conn:
+            conn.execute("INSERT INTO sittings(id, document_number, date) VALUES ('9', '21/113', '2026-03-06')")
+        code, output = self.main("run", "--publish")
+        self.assertEqual((code, self.tools.commands), (0, []), output)
+        self.assertIn("21/113", output)
+        with self.subTest("a sitting on the exclusion record holds nothing"):
+            with contextlib.closing(persist_store.connect(update_store.store_path(self.site))) as conn, conn:
+                conn.execute("INSERT INTO coverage_exclusions VALUES ('21/113', '2026-03-06', 'no_xml', '')")
+            self.assertEqual(self.main("run")[0], 0)
+            self.assertIn("release", self.tools.steps())
+
+    # Value: protects=the store a published release was made from, and its receipt, stay for the review; fails_when=the next
+    #   release takes their place; why_new=docs/release-policy.md, "Keep the folder and the receipt"; seam=as above
+    def test_a_published_release_keeps_its_store_and_receipt(self) -> None:
+        self.assertEqual(self.main("run", "--publish")[0], 0)
+        kept = self.root / "releases/2027.01.18"
+        self.tools.versions = {"2027.01.02", "2027.01.18"}
+        with contextlib.closing(persist_store.connect(update_store.store_path(self.site))) as conn, conn:
+            conn.execute("UPDATE mps SET title = 'Dr.'")
+        for day in (25, 26):  # the first try is not published, so the second takes its place
+            self.assertEqual(self.main("run", now=MONDAY.replace(day=day))[0], 0)
+        self.assertTrue((kept / "gate.json").is_file() and update_store.store_path(kept / "site").is_file())
+        self.assertEqual({path.name for path in (self.root / "releases").iterdir()}, {"2027.01.18", "2027.01.26"})
+
+    # Value: protects=the comparison reads the release GitHub holds; fails_when=a cached file that was cut short stops every
+    #   later run, or is compared; why_new=only the manifest's presence was looked at; seam=as above
+    def test_a_damaged_download_is_fetched_again(self) -> None:
+        self.assertEqual(self.main("run")[0], 0)
+        next((self.root / "published").rglob("*.sqlite.gz")).write_bytes(b"")
+        code, output = self.main("run")
+        self.assertEqual((code, self.tools.downloads), (0, 2), output)
 
     # Value: protects=the drafted changelog says that no published value changed only when none did; fails_when=a Rede keeps
     #   its length and gets another text or page, and the job publishes "Kein Wert … hat sich geändert"; why_new=the job
@@ -189,7 +296,7 @@ class ReleaseJobTests(unittest.TestCase):
         code, output = self.main("run")
         self.assertEqual(code, 0, output)
         drafted = json.loads(Path(self.tools.option("release", "--changes")).read_text(encoding="utf-8"))
-        self.assertEqual(drafted["notes"], ["Fortgeschrieben, weil diese Tabellen den Stand der Veröffentlichung zeigen: `mps` (1 Zeile)."])
+        self.assertEqual(drafted["notes"], ["Fortgeschrieben, weil diese Angaben den Stand der Veröffentlichung zeigen: `mps` (1 Zeile)."])
 
     # Value: protects=what the release script says --publish would refuse holds the release; fails_when=the job reads exit
     #   0 of the dry run as a pass; why_new=a dry run exits 0 on those lines by design; seam=as above
@@ -199,6 +306,12 @@ class ReleaseJobTests(unittest.TestCase):
         self.assertEqual(code, release_job.HELD, output)
         self.assertNotIn("publish", self.tools.steps())
         self.assertIn("1 vote link is unreviewed", (self.root / "report.md").read_text(encoding="utf-8"))
+        with self.subTest("the same refusal is announced once"):
+            self.assertEqual((self.main("run", "--publish")[0], len(self.tools.notices)), (release_job.HELD, 1))
+        with self.subTest("a refusal that has passed, such as GitHub being away, holds nothing"):
+            self.tools.refusals = ""
+            self.assertEqual(self.main("run", "--publish")[0], 0)
+            self.assertIn("publish", self.tools.steps())
 
     # Value: protects=no release without a reason, and never the first one; fails_when=the job cuts a release of an
     #   unchanged store every week, one in the middle of a Sitzungswoche, or the first release; why_new=release policy, one
@@ -239,14 +352,27 @@ class ReleaseJobTests(unittest.TestCase):
             self.assertEqual(self.main("run", "--publish")[0], 2)
             self.assertIn("may have left", self.tools.notices[0])
 
-    # Value: protects=the daily update and the release never work on one store at a time; fails_when=the release clones a
-    #   store that is being replaced; why_new=two jobs, one site directory; seam=the update's own run lock
+    # Value: protects=the daily update and the release never work on one store at a time, and no week is lost when both start as
+    #   the Mac wakes; fails_when=the release clones a store that is being replaced, or gives up without a word; why_new=two
+    #   jobs, one site directory; seam=the update's own run lock
     def test_it_waits_for_a_running_update(self) -> None:
-        update = update_store.Update(self.site, self.tools, MONDAY)
-        with update.locked():
+        with update_store.Update(self.site, self.tools, MONDAY).locked():
             code, output = self.main("run")
-        self.assertEqual((code, self.tools.commands, self.tools.notices), (2, [], []), output)
-        self.assertIn("another run is at work", output)
+            self.assertEqual((code, self.tools.commands, len(self.tools.notices)), (2, [], 1), output)
+            self.assertIn("another run is at work", output)
+        update = contextlib.ExitStack()
+        update.enter_context(update_store.Update(self.site, self.tools, MONDAY).locked())
+        self.tools.on_wait = update.close
+        code, output = self.main("run")
+        self.assertEqual((code, self.tools.steps()), (0, ["gate", "export", "release"]), output)
+
+    # Value: protects=a clone is one state of the store; fails_when=a build by hand writes while the release copies; why_new=
+    #   only the update's lock was taken; seam=the store's writer lock
+    def test_a_build_at_work_on_the_store_stops_the_release(self) -> None:
+        with person_registry.writer_lock(update_store.store_path(self.site)):
+            code, output = self.main("run")
+        self.assertEqual((code, self.tools.commands), (2, []), output)
+        self.assertIn("Another writer", self.tools.notices[0])
 
     # Value: protects=the job exists only after `schedule`, publishes only when that call said --publish, runs origin/main's
     #   code and finds gh under launchd's bare PATH; fails_when=a default turns publishing on, or the first unattended run
@@ -266,6 +392,7 @@ class ReleaseJobTests(unittest.TestCase):
                 plist = plistlib.loads((self.work / "agents" / f"{release_job.JOB_LABEL}.plist").read_bytes())
                 self.assertEqual("--publish" in plist["ProgramArguments"][-1], publishes)
                 self.assertIn(str(code_dir / "scripts/release_job.py"), plist["ProgramArguments"][-1])
+                self.assertIn(f"[ -f {code_dir / 'scripts/release_job.py'} ] &&", plist["ProgramArguments"][-1])  # Python's exit code for a missing script reads as handled
                 self.assertIn("/opt/x/bin", plist["EnvironmentVariables"]["PATH"].split(":"))
                 self.assertEqual(plist["StartCalendarInterval"], {"Weekday": 1, "Hour": 7, "Minute": 0})
             self.assertEqual(self.main("unschedule")[0], 0)
