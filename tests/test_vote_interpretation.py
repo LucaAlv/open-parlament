@@ -88,6 +88,8 @@ class ChairAnnouncementTests(unittest.TestCase):
             ("split sentence", '<p klasse="J">Der Ausschuss empfiehlt in seiner Beschlussempfehlung auf Drucksache 20/20,</p>'
              '<p klasse="J">den Antrag auf Drucksache 20/10 abzulehnen.</p>', True),
             ("speech boundary", announcement + '<rede><p klasse="redner">Abgeordneter X</p><p>Ein Redebeitrag.</p></rede>' + direction, None),
+            ("page anchor before the chair's label", announcement + '<rede><a id="S2" name="S2" typ="druckseitennummer"/><name>Präsident X:</name>'
+             + direction + '</rede>', True),
             ("TOP boundary", announcement + '</tagesordnungspunkt><tagesordnungspunkt top-id="T2">' + direction, None),
             ("negated continuation", announcement + direction.replace("abzulehnen", "nicht abzulehnen"), None),
         ):

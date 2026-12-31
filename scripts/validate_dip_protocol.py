@@ -4926,7 +4926,8 @@ def chair_paragraph_texts(root: ET.Element) -> list[tuple[str, str]]:
             elif child.tag == "rede":
                 for turn in rede_turns.read(child):
                     if turn.speaker != rede_turns.CHAIR:
-                        continued = False
+                        # A page anchor before the first label is no speech.
+                        continued = continued and turn.label is None and not turn.paragraphs()
                         continue
                     for paragraph in turn.paragraphs():
                         append_chair(paragraph, top_id)

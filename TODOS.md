@@ -3860,7 +3860,7 @@ The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied i
 ### Rules that edit the protocol tree instead of the turns
 
 **What:** `rede_turns.read` gives a `<rede>` once as turns with their speaker, and every walk over a `<rede>` reads them (2026-12-31; "Read a Tagesordnungspunkt's turns once"). Three things of that entry are left:
-1. **The passes still talk through the tree:** `sitzungsleitung="1"` (`mark_roleless_chairs`, `mark_presidium_markers_outside_reden`), `reviewed_kind`, a removed `<rolle>` (`mark_presidium_fraktionsreden`, `mark_presidium_askers`) and the `<rede>`s that `split_nested_reden` inserts. So the order of the passes in `parse_protocol_xml` stays an unwritten rule. Make each a fact given to `read`, one per change, with the parse of all files compared before and after.
+1. **The passes still talk through the tree:** `sitzungsleitung="1"` (`mark_roleless_chairs`, `mark_presidium_markers_outside_reden`), `reviewed_kind`, a removed `<rolle>` (`mark_presidium_fraktionsreden`, `mark_presidium_askers`) and the `<rede>`s that `split_nested_reden` inserts. So the order of the passes in `parse_protocol_xml` stays an unwritten rule, and each consumer calls `read` again on a tree that may have changed (nine times for `ID1810000100` in 18/100). Make each a fact given to `read`, one per change, with the parse of all files compared before and after.
 2. **A turn does not say MdB or Bundesregierung.** `speech_kinds.speaker_class` answers it from the marker.
 3. **Six test files write their own XML builders:** `test_a3_rule5.py`, `test_a3_round2.py`, `test_presidium_kinds.py`, `test_rede_reconciliation.py`, `test_withholding.py` and `test_rede_text.py`.
 
