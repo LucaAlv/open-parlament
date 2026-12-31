@@ -13,8 +13,10 @@ import json
 import logging
 import sqlite3
 import sys
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Collection, Iterable, Mapping
 from urllib.parse import urlsplit
 
@@ -2474,40 +2476,99 @@ def persist_vote_context(
         conn.execute("UPDATE votes SET context_state = ? WHERE id = ?", (context.state, vote_id))
 
 
-def persist_vorgang_state(conn: sqlite3.Connection, vorgang_cache: dict[str, Any] | None) -> None:
+@dataclass(frozen=True)
+class Known:
+    """What the store before a rebuild knows from DIP and the rebuild could lose with a
+    cache or list on disk. One rule for all of it: it counts where today's sources say
+    nothing, or for a state something older, and the run says how much it kept."""
+
+    #: The Drucksachen: id and the columns of ``DOCUMENT_FILLS``.
+    documents: tuple[tuple[Any, ...], ...] = ()
+    #: Vorgang id -> its state, in the shape of the Vorgang cache's ``stand``.
+    states: Mapping[str, dict[str, Any]] = field(default_factory=dict)
+    #: (Vorgang id, Drucksache id, issuer, number) of the links the DIP lists gave: one
+    #: a Tagesordnungspunkt gives comes back with its report.
+    papers: tuple[tuple[str, str, str, str], ...] = ()
+
+
+def read_known(conn: sqlite3.Connection) -> Known:
+    """``Known`` of a store; an early one lacks a table or column and knows nothing of it."""
+    columns = {table: {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+               for table in ("documents", "proceedings", "proceeding_documents", "agenda_item_documents")}
+    documents = tuple(conn.execute(f"SELECT id, {', '.join(DOCUMENT_FILLS)} FROM documents")) if set(DOCUMENT_FILLS) <= columns["documents"] else ()
+    papers = tuple(conn.execute(
+        "SELECT link.proceeding_id, d.id, d.herausgeber, d.document_number FROM "
+        "(SELECT proceeding_id, document_id FROM proceeding_documents "
+        "EXCEPT SELECT proceeding_id, document_id FROM agenda_item_documents WHERE source = 'api') link "
+        "JOIN documents d ON d.id = link.document_id ORDER BY 1, 2")) if columns["proceeding_documents"] and "source" in columns["agenda_item_documents"] else ()
+    states: dict[str, dict[str, Any]] = {}
+    if "status_as_of" in columns["proceedings"]:
+        for key, wahlperiode, status, as_of, last_date, initiators in conn.execute(
+                "SELECT id, wahlperiode, status, status_as_of, last_document_date, initiators_json FROM proceedings WHERE status_as_of IS NOT NULL"):
+            states[key] = {"abgerufen": as_of, "beratungsstand": status, "initiative": json.loads(initiators or "[]"), "datum": last_date,
+                           "wahlperiode": wahlperiode, "verkuendung": [], "inkrafttreten": []}
+        for table, name, names in (("proceeding_promulgations", "verkuendung", PROMULGATION_FIELDS), ("proceeding_effective_dates", "inkrafttreten", EFFECTIVE_FIELDS)):
+            for key, *values in conn.execute(f"SELECT proceeding_id, {', '.join(names)} FROM {table} ORDER BY proceeding_id, rank"):
+                if key in states:
+                    states[key][name].append(dict(zip(names.values(), values)))
+    return Known(documents, states, papers)
+
+
+#: The columns of ``proceeding_promulgations`` and ``proceeding_effective_dates`` with
+#: DIP's name for each.
+PROMULGATION_FIELDS = {"kind": "einleitungstext", "signed_on": "ausfertigungsdatum", "promulgated_on": "verkuendungsdatum",
+                       "citation": "fundstelle", "pdf_url": "pdf_url"}
+EFFECTIVE_FIELDS = {"date": "datum", "note": "erlaeuterung"}
+
+
+def _newest_state(cached: Mapping[str, Any], known: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The cached answer of DIP, or the ``known`` one where the cache has none, an older
+    one, or one that only says the Vorgang was left out."""
+    left_out = not any(value for name, value in cached.items() if name != "abgerufen")
+    return known if known and (left_out or str(cached.get("abgerufen") or "") < known["abgerufen"]) else cached
+
+
+def persist_vorgang_state(conn: sqlite3.Connection, vorgang_cache: dict[str, Any] | None, known: Mapping[str, dict[str, Any]] = MappingProxyType({})) -> None:
     """Write where every stored Vorgang stands, who brought it in, and a Gesetz's
-    Verkündung and Inkrafttreten, from the cached answer (its ``stand``). A Vorgang
-    without one keeps NULL in every field, the day included: its state is unknown."""
+    Verkündung and Inkrafttreten, from the cached answer (its ``stand``) or, where that
+    is no newer, from the previous store's (``known``), with a warning. A Vorgang
+    without either keeps NULL in every field, the day included: its state is unknown."""
     records = (vorgang_cache or {}).get("vorgaenge") or {}
     conn.execute("DELETE FROM proceeding_promulgations")
     conn.execute("DELETE FROM proceeding_effective_dates")
+    kept = 0
     for (proceeding_id,) in conn.execute("SELECT id FROM proceedings ORDER BY id").fetchall():
-        stand = (records.get(proceeding_id) or {}).get("stand") or {}
+        cached = (records.get(proceeding_id) or {}).get("stand") or {}
+        stand = _newest_state(cached, known.get(proceeding_id) or {})
+        # An answer without any field, known as such, is nothing to keep.
+        kept += stand is not cached and any(value for name, value in stand.items() if name != "abgerufen")
         conn.execute(
             "UPDATE proceedings SET wahlperiode = ?, status = ?, status_as_of = ?, last_document_date = ?, initiators_json = ? WHERE id = ?",
             (stand.get("wahlperiode"), clean(stand.get("beratungsstand")), clean(stand.get("abgerufen")), clean(stand.get("datum")),
              dumps(stand.get("initiative") or []) if stand else None, proceeding_id))
-        conn.executemany(
-            "INSERT INTO proceeding_promulgations(proceeding_id, rank, kind, signed_on, promulgated_on, citation, pdf_url) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            [(proceeding_id, rank, *(clean(entry.get(name)) for name in (
-                "einleitungstext", "ausfertigungsdatum", "verkuendungsdatum", "fundstelle", "pdf_url")))
-             for rank, entry in enumerate(stand.get("verkuendung") or [], 1)])
-        conn.executemany(
-            "INSERT INTO proceeding_effective_dates(proceeding_id, rank, date, note) VALUES (?, ?, ?, ?)",
-            [(proceeding_id, rank, clean(entry.get("datum")), clean(entry.get("erlaeuterung")))
-             for rank, entry in enumerate(stand.get("inkrafttreten") or [], 1)])
+        for table, name, names in (("proceeding_promulgations", "verkuendung", PROMULGATION_FIELDS), ("proceeding_effective_dates", "inkrafttreten", EFFECTIVE_FIELDS)):
+            conn.executemany(
+                f"INSERT INTO {table}(proceeding_id, rank, {', '.join(names)}) VALUES (?, ?, {', '.join('?' * len(names))})",
+                [(proceeding_id, rank, *(clean(entry.get(field_name)) for field_name in names.values()))
+                 for rank, entry in enumerate(stand.get(name) or [], 1)])
+    if kept:
+        print(f"warning: [proceedings] {kept} Vorgänge keep the state of the previous store, because the Vorgang cache has no answer of DIP, "
+              "an older one, or one that leaves them out. Fix: run an online update, which asks DIP for them again", file=sys.stderr)
 
 
-def persist_proceeding_documents(conn: sqlite3.Connection, bulk_dir: Path | None) -> None:
+def persist_proceeding_documents(conn: sqlite3.Connection, bulk_dir: Path | None, known: Iterable[tuple[str, str, str, str]] = ()) -> None:
     """Link every stored Vorgang to the Drucksachen the DIP lists staged in ``bulk_dir``
     give it, beside those of its Tagesordnungspunkte (``persist_agenda_documents``). A
     Drucksache only the lists name is added with its url and Urheber;
-    ``fill_missing_metadata`` gives it the rest."""
+    ``fill_missing_metadata`` gives it the rest. A link the previous store had from the
+    lists (``known``) stays, with a warning, unless a list names that Drucksache: then
+    the list says which Vorgänge it belongs to."""
     if bulk_dir is None:
         return
+    proceedings = {row[0] for row in conn.execute("SELECT id FROM proceedings")}
     stored = {row[0] for row in conn.execute("SELECT id FROM documents")}
     now = utc_now()
-    for proceeding_id, listed in dip_cache.bulk_vorgang_drucksachen(bulk_dir, {row[0] for row in conn.execute("SELECT id FROM proceedings")}).items():
+    for proceeding_id, listed in dip_cache.bulk_vorgang_drucksachen(bulk_dir, proceedings).items():
         for drucksache in listed:
             issuer = document_issuer(drucksache.get("herausgeber"), drucksache.get("url"))
             number = document_number_canonical(drucksache.get("dokumentnummer"), issuer)
@@ -2518,6 +2579,19 @@ def persist_proceeding_documents(conn: sqlite3.Connection, bulk_dir: Path | None
                 upsert_document(conn, now=now, document_number=number, herausgeber=issuer, url=drucksache.get("url"), origin=drucksache.get("urheber"))
                 stored.add(key)
             conn.execute("INSERT OR IGNORE INTO proceeding_documents(proceeding_id, document_id) VALUES (?, ?)", (proceeding_id, key))
+    linked = {tuple(row) for row in conn.execute("SELECT proceeding_id, document_id FROM proceeding_documents")}
+    lost = [paper for paper in known if paper[0] in proceedings and paper[:2] not in linked]
+    named = dip_cache.bulk_drucksache_values(bulk_dir, {paper[1] for paper in lost}) if lost else {}
+    kept = [paper for paper in lost if paper[1] not in named]
+    for proceeding_id, key, issuer, number in kept:
+        if key not in stored:
+            upsert_document(conn, now=now, document_number=number, herausgeber=issuer)
+            stored.add(key)
+        conn.execute("INSERT INTO proceeding_documents(proceeding_id, document_id) VALUES (?, ?)", (proceeding_id, key))
+    if kept:
+        print(f"warning: [documents] {len(kept)} links between a Vorgang and a Drucksache stay as in the previous store, because the lists in "
+              f"{bulk_dir} do not name the Drucksache. Fix: run scripts/prefetch_dip_bulk.py --drucksachen for their Wahlperiode until it stages every month",
+              file=sys.stderr)
 
 
 #: The columns of ``documents`` the staged DIP lists fill, with the lists' name for each.
@@ -2526,7 +2600,7 @@ DOCUMENT_FILLS = {"document_type": "drucksachetyp", "date": "datum", "title": "t
 
 
 def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any] | None, bulk_dir: Path | None,
-                          previous: Iterable[tuple[str | None, ...]] = ()) -> None:
+                          known: Known = Known()) -> None:
     """Fill what the sittings' own DIP answers left NULL, once every report is
     persisted, so the result does not depend on their order; a filled cell stays.
 
@@ -2539,14 +2613,13 @@ def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any
       the XML or a roll call names: the DIP lists staged in ``bulk_dir``
       (``dip_cache.bulk_drucksache_values``), each only where they agree on one value. ``bulk_dir`` None asks for no fill; a
       folder that is not there is a warning.
-    - What the lists say nothing about: the Drucksache's row (id and the columns of
-      ``DOCUMENT_FILLS``) in the ``previous`` store, with a warning, so a rebuild whose lists are missing
-      or staged half-way empties no cell an earlier one filled. A value the lists
-      no longer agree on goes.
+    - What these sources say nothing about: what the previous store knew (``known``), with a
+      warning, so a rebuild whose cache or lists are missing or staged half-way empties no
+      cell an earlier one filled. A value the lists no longer agree on goes.
 
     What is left without a type is counted per Wahlperiode."""
-    persist_vorgang_state(conn, vorgang_cache)
-    persist_proceeding_documents(conn, bulk_dir)
+    persist_vorgang_state(conn, vorgang_cache, known.states)
+    persist_proceeding_documents(conn, bulk_dir, known.papers)
     records = (vorgang_cache or {}).get("vorgaenge") or {}
     for (proceeding_id,) in conn.execute("SELECT id FROM proceedings WHERE title IS NULL OR proceeding_type IS NULL").fetchall():
         record = records.get(proceeding_id) or {}
@@ -2564,7 +2637,7 @@ def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any
         print(f"warning: [documents] {bare} Drucksachen lack a type, date, title or link and {bulk_dir} is not there to fill them "
               "from. Fix: run scripts/prefetch_dip_bulk.py --drucksachen per Wahlperiode, or accept the empty cells", file=sys.stderr)
     listed = dip_cache.bulk_drucksache_values(bulk_dir, lacking)
-    known = {key: values for key, *values in previous if key in lacking}
+    before = {key: values for key, *values in known.documents if key in lacking}
     kept = 0
     for key, held in lacking.items():
         said = listed.get(key, {})
@@ -2577,8 +2650,8 @@ def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any
                 if len(seen) == 1:
                     [value] = seen
                     filled[index] = dumps(list(value)) if name == "urheber" else value
-            elif key in known and known[key][index] not in (None, "", "[]"):
-                filled[index], carried = known[key][index], True
+            elif key in before and before[key][index] not in (None, "", "[]"):
+                filled[index], carried = before[key][index], True
         if filled != held:
             conn.execute(f"UPDATE documents SET {', '.join(f'{column} = ?' for column in DOCUMENT_FILLS)} WHERE id = ?", (*filled, key))
         kept += carried
