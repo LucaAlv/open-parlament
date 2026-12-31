@@ -385,7 +385,7 @@ def _read_previous_manifest(exports_dir: Path) -> dict[str, Any] | None:
         return None
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+    except (OSError, ValueError, RecursionError):  # as in data_manifest.open_export
         return None
     # Valid JSON that is not an object cannot be reused either: re-export.
     return manifest if isinstance(manifest, dict) else None

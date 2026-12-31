@@ -2525,10 +2525,12 @@ class ExportDistributionDataTests(unittest.TestCase):
 
     def test_corrupt_manifest_triggers_a_reexport(self) -> None:
         self.export()
-        (self.exports_dir / "datenstand.json").write_text("{not json", encoding="utf-8")
-        manifest = self.export()
-        self.assertTrue((self.exports_dir / "datenstand.json").exists())
-        self.assertEqual(json.loads((self.exports_dir / "datenstand.json").read_text())["generation"], manifest["generation"])
+        # The last two are read as JSON until the parser gives up with another error than JSONDecodeError.
+        for damage in ("{not json", "[" * 200_000, '{"n": ' + "9" * 5000 + "}"):
+            with self.subTest(damage[:9]):
+                (self.exports_dir / "datenstand.json").write_text(damage, encoding="utf-8")
+                manifest = self.export()
+                self.assertEqual(json.loads((self.exports_dir / "datenstand.json").read_text())["generation"], manifest["generation"])
 
     def test_missing_named_file_triggers_a_reexport(self) -> None:
         first = self.export()
