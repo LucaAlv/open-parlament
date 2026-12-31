@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import math
 import statistics
-from collections import Counter
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -141,20 +140,58 @@ class Analysis:
         return next((index for index in reversed(range(len(self.periods))) if self._joinable(series, index)), None)
 
 
-def missing_reden(cut_sittings: Iterable[Mapping[str, Any]]) -> dict[tuple[int, int | None], MissingReden]:
+def missing_reden(rows: Iterable[Mapping[str, Any]]) -> dict[tuple[int, int | None], MissingReden]:
     """(Wahlperiode, year) -> what the cut protocol files of the period lack, from
-    ``coverage.cut_protocols.by_sitting`` of the export's manifest. A Sitzung DIP
-    has not indexed has ``reden`` None."""
-    counts: Counter[tuple[int, int | None]] = Counter()
-    floors: set[tuple[int, int | None]] = set()
-    for sitting in cut_sittings:
-        date = sitting["date"]
-        key = int(sitting["document_number"].partition("/")[0]), int(date[:4]) if date else None
-        if sitting["reden"] is None or sitting["unplaced_reden"]:
-            floors.add(key)
-        if sitting["reden"] is not None:
-            counts[key] += sitting["reden"]
-    return {key: MissingReden(counts[key], key in floors) for key in {*counts, *floors}}
+    the rows of r13-fehlende-reden. Where DIP has indexed none of the cut
+    Sitzungen, ``reden_fehlend`` is None and the period has no number."""
+    return {
+        (row["wahlperiode"], row["jahr"]): MissingReden(row["reden_fehlend"], bool(row["mindestens"]))
+        for row in rows if row["reden_fehlend"] is not None
+    }
+
+
+@dataclass(frozen=True)
+class Debate:
+    """A Tagesordnungspunkt among the largest of a Politikfeld and period, as
+    r12 counts it. ``key`` is its ``agenda_items.id``, ``date`` YYYY-MM-DD."""
+
+    key: str
+    sitting: str
+    date: str | None
+    label: str | None
+    heading: str | None
+    reden: int
+    #: Its part of what the plenary's Reden say under the Politikfeld in the period.
+    percent: float
+
+
+@dataclass(frozen=True)
+class PeriodDebates:
+    """The largest debates of a period, largest first, of ``total`` in all."""
+
+    wahlperiode: int
+    year: int | None
+    total: int
+    debates: tuple[Debate, ...]
+
+
+def debates(rows: Iterable[Mapping[str, Any]], politikfeld: str) -> tuple[PeriodDebates, ...]:
+    """The periods of a Politikfeld from the rows of r12-politikfelder-debatten,
+    newest first."""
+    periods: dict[tuple[int, int | None], list[Mapping[str, Any]]] = {}
+    for row in rows:
+        if row["politikfeld"] == politikfeld:
+            periods.setdefault((row["wahlperiode"], row["jahr"]), []).append(row)
+    return tuple(
+        PeriodDebates(key[0], key[1], found[0]["tops_im_zeitraum"], tuple(
+            Debate(row["agenda_item_id"], row["sitzung"], (row["datum"] or "")[:10] or None, row["bezeichnung"], row["ueberschrift"], row["reden"], row["anteil_am_politikfeld_prozent"])
+            for row in sorted(found, key=lambda row: row["rang"])))
+        for key, found in sorted(periods.items(), key=lambda item: _period_order(item[0]), reverse=True)
+    )
+
+
+def _period_order(key: tuple[int, int | None]) -> tuple[int, bool, int]:
+    return key[0], key[1] is not None, 0 if key[1] is None else key[1]
 
 
 def politikfelder(
@@ -175,7 +212,7 @@ def politikfelder(
         ))
     if not found:
         return None
-    periods = sorted(found, key=lambda key: (key[0], key[1] is not None, 0 if key[1] is None else key[1]))
+    periods = sorted(found, key=_period_order)
     groups = sorted({group for _, group in cells}, key=lambda group: _group_order(group, seat_order))
     topics = tuple(
         Topic(name, _plenary(name, groups, periods, cells), tuple(

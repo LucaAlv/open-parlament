@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 import _support  # noqa: F401  diff-guard-ok: puts scripts/ on sys.path
 import _analysen_fixture as fixture
@@ -100,16 +100,20 @@ class ScaleTests(unittest.TestCase):
                 self.assertEqual(charts.steps(highest), expected)
 
 
-#: The three cut files of the fixture's 2024.
-CUT = [{"document_number": f"20/{number}", "date": f"2024-0{month}-10", "reden": reden, "unplaced_reden": 0} for number, month, reden in ((150, 2, 30), (160, 3, 0), (170, 4, 12))]
+#: What the three cut files of the fixture's 2024 lack.
+MISSING = [fixture.r13_row(20, 2024, 42)]
+#: The local store's Tagesordnungspunkte: id -> Sitzung and place in it.
+PLACES = {f"{sitting}#{index}": (sitting, index) for sitting, index in (("20/150", 9), ("21/84", 3), ("21/93", 40))}
 
 
 def manifest(rows: list[dict[str, Any]], *, tag: str = "local", first: tuple[str, str] = ("20/80", "2023-01-18"),
-             last: tuple[str, str] = ("21/140", "2027-06-30"), cut: list[dict[str, Any]] = CUT) -> dict[str, Any]:
+             last: tuple[str, str] = ("21/140", "2027-06-30"), missing: list[dict[str, Any]] = MISSING,
+             debates: Sequence[dict[str, Any]] = ()) -> dict[str, Any]:
     """The parts of an export's manifest the analysis reads."""
     return {"tag": tag, "protocols": {"count": 9, "first": first[0], "from": first[1], "last": last[0], "to": last[1]},
-            "coverage": {"cut_protocols": {"by_sitting": cut}},
-            "recipes": [{"id": "r6-ausschuss", "rows": []}, {"id": "r7-politikfelder-jahre", "rows": rows}]}
+            "recipes": [{"id": name, "rows": list(found)} for name, found in (
+                ("r6-ausschuss", ()), ("r7-politikfelder-jahre", rows), ("r12-politikfelder-debatten", debates),
+                ("r13-fehlende-reden", missing))]}
 
 
 class PageTests(unittest.TestCase):
@@ -119,7 +123,7 @@ class PageTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         output = Path(directory.name)
-        build_site.write_analysen_pages(output, source, seat_order)
+        build_site.write_analysen_pages(output, source, seat_order, PLACES)
         return output / "analysen"
 
     def page(self, root: Path, name: str) -> Page:
@@ -174,26 +178,24 @@ class PageTests(unittest.TestCase):
         self.assertIn("nichts bekannt", missing(0.0))
 
     def test_the_newest_year_says_how_many_reden_it_lacks_and_holds(self) -> None:
-        cut = [{"document_number": "21/140", "date": "2027-06-30", "reden": 1, "unplaced_reden": 0}]
         rows = fixture.r7_rows([fixture.period(21, 2027, abgebrochen=1)], {"Soziales": {"SPD": [(10.0, 900)], "AfD": [(9.0, 1100)]}}, {"Soziales": [9.5]})
-        text = self.page(self.write(manifest(rows, cut=cut)), "politikfelder.html").select('[id="anteile"]')[0].text()
+        text = self.page(self.write(manifest(rows, missing=[fixture.r13_row(21, 2027, 1)])), "politikfelder.html").select('[id="anteile"]')[0].text()
         self.assertIn("reicht bis zur Sitzung 21/140 vom 30.06.2027. "
                       "1 Protokolldatei bricht vorzeitig ab, dort fehlt 1 Rede vom Ende des Tages. Gezählt sind 2.000 Reden.", text)
 
     def test_a_count_dip_cannot_give_yet_is_a_floor_or_no_number(self) -> None:
-        def sitting(number: str, reden: int | None, unplaced: int | None, date: str | None = "2027-06-30") -> dict[str, Any]:
-            return {"document_number": number, "date": date, "reden": reden, "unplaced_reden": unplaced}
-
-        def note(*cut: dict[str, Any]) -> str:
+        def note(missing: list[dict[str, Any]]) -> str:
             rows = fixture.r7_rows([fixture.period(21, 2027, abgebrochen=2)], {"Soziales": {"SPD": [(10.0, 900)]}}, {"Soziales": [10.0]})
-            return self.page(self.write(manifest(rows, cut=list(cut))), "politikfelder.html").select('[id="zeitraeume"]')[0].text()
+            return self.page(self.write(manifest(rows, missing=missing)), "politikfelder.html").select('[id="zeitraeume"]')[0].text()
 
-        exact, unindexed = sitting("21/139", 38, 0), sitting("21/140", None, None)
-        self.assertIn("dort fehlen 38 Reden vom Ende des Tages", note(exact))
-        self.assertIn("dort fehlen mindestens 38 Reden vom Ende des Tages", note(exact, unindexed))
-        self.assertIn("dort fehlen mindestens 65 Reden vom Ende des Tages", note(exact, sitting("21/140", 27, 2)))
-        self.assertIn("dort fehlt das Ende des Tages", note(unindexed))
-        self.assertIn("dort fehlt das Ende des Tages", note(sitting("21/140", 5, 0, date=None)))
+        self.assertIn("dort fehlen 38 Reden vom Ende des Tages", note([fixture.r13_row(21, 2027, 38)]))
+        self.assertIn("dort fehlen mindestens 38 Reden vom Ende des Tages", note([fixture.r13_row(21, 2027, 38, mindestens=1)]))
+        # No number at all: DIP has indexed no cut sitting.
+        self.assertIn("dort fehlt das Ende des Tages", note([fixture.r13_row(21, 2027, None, mindestens=1)]))
+
+    def test_the_page_names_the_query_behind_the_missing_reden(self) -> None:
+        section = self.page(self.write(manifest(fixture.rows())), "politikfelder.html").select('[id="zeitraeume"]')[0]
+        self.assertIn("../database.html#recipe-r13-fehlende-reden-title", section.links())
 
     def test_the_newest_year_ends_with_the_export_only_if_the_newest_sitting_lies_in_it(self) -> None:
         rows = fixture.r7_rows([fixture.period(20, 2024)], {"Soziales": {"SPD": [(10.0, 900)]}}, {"Soziales": [10.0]})
@@ -215,6 +217,44 @@ class PageTests(unittest.TestCase):
     def test_the_tooltip_leaves_a_share_of_few_reden_to_the_table(self) -> None:
         panel = self.page(self.write(manifest(fixture.rows())), "politikfelder-energie-klima.html").select('[data-component="panel"]')[3]
         self.assertEqual(json.loads(panel.attrs["data-readings"])[4:], ["nur 99 Reden, Wert in der Tabelle", "0,0 %"])
+
+    def debates(self, *rows: dict[str, Any], name: str = "politikfelder-energie-klima.html") -> Any:
+        return self.page(self.write(manifest(fixture.rows(), debates=list(rows))), name).select('[id="debatten"]')[0]
+
+    # Value: protects=the way from a value to the debates behind it: each names what the recipe's row says and leads to its place
+    #   in the Dossier; fails_when=the list loses a row, its order, or points at another agenda item; why_new=recipe r12; seam=page
+    def test_a_topic_page_lists_the_largest_debates_of_each_period_with_their_dossiers(self) -> None:
+        section = self.debates(
+            fixture.r12_row("Energie & Klima", 21, 2026, 2, "21/93", 40, reden=1, anteil_am_politikfeld_prozent=4.8),
+            fixture.r12_row("Energie & Klima", 21, 2026, 1, "21/84", 3, reden=17, anteil_am_politikfeld_prozent=5.3, bezeichnung="Zusatzpunkt 7",
+                            ueberschrift="Beratung des Antrags der Fraktion der AfD Kernkraft jetzt"),
+            fixture.r12_row("Energie & Klima", 20, 2024, 1, "20/150", 9, tops_im_zeitraum=1, anteil_am_politikfeld_prozent=100.0),
+            fixture.r12_row("Verkehr", 21, 2026, 1, "21/84", 12))
+        self.assertEqual([element.text() for element in section.select("summary")],
+                         ["2026 (WP 21): die 2 größten von 38 Tagesordnungspunkten", "2024 (WP 20): 1 Tagesordnungspunkt"])
+        self.assertEqual([link for link in section.links() if "protocols" in link], [
+            "../protocols/plenarprotokoll-21-84.html#top-3", "../protocols/plenarprotokoll-21-93.html#top-40", "../protocols/plenarprotokoll-20-150.html#top-9"])
+        first, second = section.select("details")[0].select(".vrow")
+        for words in ("08.05.2026", "Kernkraft jetzt", "Beratung des Antrags der Fraktion der AfD", "Zusatzpunkt 7", "Sitzung 21/84", "17 Reden", "5,3 %"):
+            self.assertIn(words, first.text())
+        # An item without a heading goes by its label, once.
+        self.assertEqual(second.text().count("Tagesordnungspunkt 40"), 1)
+        self.assertIn("1 Rede ", second.text())
+
+    # Value: protects=a link leads to the debate it names: --data-manifest can name a release in which the item stands at another
+    #   place, or that this build does not have; fails_when=the place comes from the export, or such a debate is dropped;
+    #   why_new=recipe r12; seam=page
+    def test_a_debate_is_linked_by_its_key_and_only_if_this_build_has_it(self) -> None:
+        section = self.debates(fixture.r12_row("Energie & Klima", 21, 2026, 1, "21/199", 1),
+                               fixture.r12_row("Energie & Klima", 21, 2026, 2, "21/93", 39, agenda_item_id="21/93#40"))
+        self.assertEqual([link for link in section.links() if "protocols" in link], ["../protocols/plenarprotokoll-21-93.html#top-40"])
+        self.assertIn("Sitzung 21/199", section.text())
+
+    def test_a_debate_with_a_time_in_its_date_or_none_is_listed(self) -> None:
+        section = self.debates(fixture.r12_row("Energie & Klima", 21, 2026, 1, "21/84", 3, datum="2026-06-11T00:00:00"),
+                               fixture.r12_row("Energie & Klima", 21, None, 1, "21/93", 40))
+        self.assertIn("11.06.2026", section.text())
+        self.assertIn("ohne Datum", section.text())
 
     def test_a_topic_page_names_the_sachgebiete_behind_its_politikfeld(self) -> None:
         root = self.write(manifest(fixture.rows()))
@@ -423,7 +463,9 @@ class AgreesWithTheRecipeTests(unittest.TestCase):
 
 def write_browser_fixture(directory: Path) -> None:
     static.write(directory)
-    build_site.write_analysen_pages(directory, manifest(fixture.rows()), ["SPD", "FDP", "Gruppe BSW"])
+    title = "Beratung des Antrags der Fraktion der AfD Donaudampfschifffahrtsgesellschaftskapitänsmützenverordnung und weitere Vorhaben ohne Aufschub"
+    debates = [fixture.r12_row("Energie & Klima", 21, 2026, rang, "21/84", rang, ueberschrift=title) for rang in range(1, 6)]
+    build_site.write_analysen_pages(directory, manifest(fixture.rows(), debates=debates), ["SPD", "FDP", "Gruppe BSW"], PLACES)
 
 
 if __name__ == "__main__":

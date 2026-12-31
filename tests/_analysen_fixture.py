@@ -66,3 +66,15 @@ def rows() -> list[dict[str, Any]]:
     rest = {name: [None if value is None else (round(100 - value[0], 1), value[1]) for value in values] for name, values in groups.items()}
     return r7_rows(PERIODS, {"Energie & Klima": groups, "untagged": rest},
                    {"Energie & Klima": PLENARY, "untagged": [round(100 - share, 1) for share in PLENARY]})
+
+
+def r12_row(politikfeld: str, wahlperiode: int, jahr: int | None, rang: int, sitzung: str, position: int, **values: Any) -> dict[str, Any]:
+    """One row of recipe r12: a Tagesordnungspunkt among the largest of its Politikfeld and period."""
+    return {"politikfeld": politikfeld, "wahlperiode": wahlperiode, "jahr": jahr, "rang": rang, "sitzung": sitzung,
+            "datum": f"{jahr}-05-08" if jahr else None, "position": position, "bezeichnung": f"Tagesordnungspunkt {position}",
+            "ueberschrift": None, "reden": 12, "anteil_am_politikfeld_prozent": 5.0, "tops_im_zeitraum": 38, "agenda_item_id": f"{sitzung}#{position}", **values}
+
+
+def r13_row(wahlperiode: int, jahr: int | None, fehlend: int | None, *, mindestens: int = 0) -> dict[str, Any]:
+    """One row of recipe r13: what the protocol files of a period lack."""
+    return {"wahlperiode": wahlperiode, "jahr": jahr, "reden_fehlend": fehlend, "mindestens": mindestens}
