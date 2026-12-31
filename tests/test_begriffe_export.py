@@ -133,6 +133,13 @@ class TermSeriesExport(unittest.TestCase):
         self.assertEqual([(row["thema"], row["agenda_item_id"], row["treffer"]) for row in rows if row["fraktion"] == "AfD"],
                          [("Klima", "p-20-110-6", 9), ("Rente", "p-20-110-2", 1)])
 
+    # Value: protects=the subject of a heading, which stands behind the names of whoever tabled the Antrag; fails_when=the
+    #   heading is cut to save room; why_new=a cut at 120 characters lost two subjects of three; seam=export
+    def test_r15_keeps_the_whole_heading(self) -> None:
+        heading = "Beratung des Antrags der Abgeordneten " + ", ".join(["Dr. Erika Mustermann"] * 6) + " und der Fraktion der SPD Klimaschutz in den Städten"
+        self.add("20/110", "2023-02-01", ("1", "SPD", "Klimaschutz"), tops=(("T1", heading),))
+        self.assertEqual([row["ueberschrift"] for row in self.recipe(R15)], [heading])
+
     # Value: protects=which words carry a group's value, over all its Reden, with the ten most frequent; fails_when=words of
     #   other groups or topics enter, or a tie hangs on the store's order; why_new=recipe r16, the split the neutrality review
     #   promises; seam=export
