@@ -272,8 +272,8 @@ class AttentionRankingTests(unittest.TestCase):
             "heading": f"Beratung des Antrags {index}",
             "xml_speech_count": speech_count,
             "xml_speakers": [
-                {"speaker": {"fraktion": fraction}, "char_count": 1000}
-                for fraction in fractions
+                {"speaker": {"fraktion": fractions[number % len(fractions)]}, "char_count": 1000}
+                for number in range(speech_count)
             ],
         }
 
@@ -350,7 +350,7 @@ class AttentionRankingTests(unittest.TestCase):
         def part(index: int, label: str, heading: str | None, count: int) -> dict[str, Any]:
             return {**self._item(index, count), "top_id": label, "heading": heading}
 
-        markup = self._render([{**part(1, "TOP 7", "Rente", 0), "xml_speakers": []}, part(2, "TOP 8", "Wald", 5), part(3, "TOP 7", None, 2), part(4, "TOP 7", None, 4)])
+        markup = self._render([part(1, "TOP 7", "Rente", 0), part(2, "TOP 8", "Wald", 5), part(3, "TOP 7", None, 2), part(4, "TOP 7", None, 4)])
         aside = self._aside(markup)
         self.assertEqual(re.findall(r'<a class="attention-row" href="#top-(\d+)"[^>]*>', aside), ["3", "2"])
         self.assertIn('<a class="attention-row" href="#top-3" data-cards="top-1 top-3 top-4" title="Rente">', aside)
@@ -1147,7 +1147,7 @@ class CurrentTopHighlightTests(unittest.TestCase):
             "top_id": f"TOP {index}",
             "heading": f"Beratung des Antrags {index}",
             "xml_speech_count": speech_count,
-            "xml_speakers": [{"speaker": {"fraktion": "SPD"}, "char_count": 1000}],
+            "xml_speakers": [{"speaker": {"fraktion": "SPD"}, "char_count": 1000}] * speech_count,
         }
 
     @classmethod

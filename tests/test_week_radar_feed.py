@@ -43,7 +43,7 @@ SCHEMA_KEYS = {
     "row": {
         "href", "dokumentnummer", "datum", "top_index", "top_id", "heading", "type_label", "lead_title",
         "equal_weight", "titles", "procedures", "speech_count", "share_percent", "speeches_by_group",
-        "attributed_speech_count", "trace", "has_votes",
+        "trace", "has_votes",
     },
     "procedure": {"vorgang_id", "titel", "vorgangstyp", "vorgangsposition"},
     "group": {"fraktion", "sprechrolle", "speech_count"},
@@ -150,13 +150,11 @@ class PayloadTests(unittest.TestCase):
         minister = make_speaker(None, 100, role="Bundesminister für Finanzen")
         item = make_item(1, [("SPD", 100)] * 2, [pos("V1", "Haushalt", "Gesetzgebung", "1. Beratung")])
         item["xml_speakers"].append(minister)
-        item["xml_speech_count"] = 3
         payload = build([make_entry("2026-06-10", "21/82", [item])])
         (row,) = payload["weeks"][0]["rows"]
         sides = {(g["fraktion"], g["sprechrolle"]): g["speech_count"] for g in row["speeches_by_group"]}
         self.assertEqual(sides, {("SPD", None): 2, (None, "bundesregierung"): 1})
-        self.assertEqual(sum(sides.values()), row["attributed_speech_count"])
-        self.assertEqual(row["attributed_speech_count"], row["speech_count"])
+        self.assertEqual(sum(sides.values()), row["speech_count"])
         self.assertEqual(row["share_percent"], 100.0)
 
     # Value: protects=the twelve-week window, newest first, and a --week build staying frozen on its week; fails_when=more than 12 weeks are written, the order flips, or a later week appears in a --week build; why_new=the feed keeps a rolling window of the archive; seam=build_payload; no_claim=none

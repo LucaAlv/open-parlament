@@ -10,8 +10,8 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping
 
 import derive
-import person_registry as registry
 import politikfelder
+import reden
 import render_html
 import speech_kinds
 import validate_dip_protocol
@@ -26,8 +26,8 @@ from render_html import (
     speech_anchor, strip_heading_boilerplate, top_documents, vote_key,
 )
 from stable_ids import (
-    AgendaKey, agenda_keys, contribution_occurrence_id, key_text, source_index, speech_occurrence_id,
-    speech_rede_id, withheld_contribution_id, withheld_occurrence_id,
+    AgendaKey, agenda_keys, contribution_occurrence_id, key_text, source_index,
+    withheld_contribution_id, withheld_occurrence_id,
 )
 
 # Meiste Reden sidebar on the dossier page. On desktop the aside is
@@ -649,18 +649,8 @@ def render_withheld_contributions(item: dict[str, Any], protocol: dict[str, Any]
     )
 
 
-#: The parser's evidence on a reviewed procedural or Sitzungsleitung <rede> (ADR 0004).
-REVIEWED_PROCEDURAL_EVIDENCE = ("procedural (reviewed)", "Sitzungsleitung (reviewed)")
-
 NO_REDEN_PROCEDURAL = ("Keine Reden: Was das Protokoll hier als Rede druckt, sind Verfahrensschritte "
                        "(Wahlvorschlag, Annahme einer Wahl, Eid, Sitzungsleitung), die nicht als Rede zählen.")
-
-
-def reviewed_procedural(item: dict[str, Any]) -> bool:
-    """Whether the agenda item held a <rede> the reviewed list reads as a
-    procedural step or Sitzungsleitung (not stored, not counted)."""
-    return any(str(d.get("evidence") or "").startswith(REVIEWED_PROCEDURAL_EVIDENCE)
-               for d in item.get("xml_turn_diagnostics") or [])
 
 
 #: What a heading paragraph opens with. The marker is a sub-item's letter ("a)", "4 a)",
@@ -883,7 +873,7 @@ def render_speech_details(item: dict[str, Any], stats: dict[str, Any], profiles_
             return f'<span class="muted">Keine gezählten Reden; zurückgehaltene {noun} siehe oben</span>'
         if item.get("xml_contributions") or item.get("xml_withheld_contributions"):
             return '<span class="muted">Keine Reden; weitere Beiträge siehe oben</span>'
-        if reviewed_procedural(item):
+        if speech_kinds.has_procedural_rede(item):
             return f'<span class="muted">{esc(NO_REDEN_PROCEDURAL)}</span>'
         return '<span class="muted">Keine Reden im XML</span>'
     return f'<div class="speech-cards">{"".join(cards)}</div>'
@@ -920,20 +910,13 @@ def page(
     }
     protocol = report.get("protocol") or {}
     refuse_repeated_card_keys(report, protocol)
-    summary = report.get("validation_summary") or {}
     summary_generation = report.get("summary_generation") or {}
     # The page shows the reviewed speaker; the caller's report is the cached source
     # evidence and is written back to disk, so the correction goes on copies. Each item
     # has the DIP records of its own debate.
     items = []
     for item in vote_links.debated_items(report.get("agenda_items") or []):
-        speeches = []
-        for position, speech in enumerate(item.get("xml_speakers") or [], start=1):
-            # The carried source position (rule 8); a hand-built report may lack it.
-            rede_id = speech_rede_id(protocol.get("id"), source_index(item.get("index")), speech.get("sequence") or position, speech.get("rede_id"))
-            speaker = registry.corrected_speaker(speech.get("speaker") or {}, protocol.get("id"), rede_id)
-            speaker["occurrence_id"] = speech_occurrence_id(protocol.get("id"), rede_id)
-            speeches.append({**speech, "speaker": speaker})
+        speeches = [{**rede.record, "speaker": {**rede.speaker, "occurrence_id": rede.id}} for rede in reden.in_report(item, protocol)]
         items.append({**item, "xml_speakers": speeches} if "xml_speakers" in item else item)
     if "agenda_items" in report:
         report = {**report, "agenda_items": items}
@@ -996,7 +979,7 @@ def page(
     has_ranking = bool(items) and total_speeches > 0
     if not items:
         ranking_body = '<p class="ranking-empty">Keine Tagesordnungspunkte im XML-Protokoll gefunden.</p>'
-    elif not has_ranking and any(reviewed_procedural(item) for item in items):
+    elif not has_ranking and any(speech_kinds.has_procedural_rede(item) for item in items):
         ranking_body = ('<p class="ranking-empty">Keine Reden in dieser Sitzung: Was das Protokoll als Rede druckt, '
                         'sind Verfahrensschritte (Wahlvorschlag, Annahme einer Wahl, Eid, Sitzungsleitung) – kein Ranking möglich.</p>')
     elif not has_ranking:
@@ -2186,7 +2169,7 @@ def page(
       </div>
       <div class="meta-grid">
         <div class="metric"><span>Tagesordnungspunkte</span><strong>{esc(len(ranked))}</strong></div>
-        <div class="metric"><span>Reden</span><strong>{esc(summary.get('xml_speech_count'))}</strong></div>
+        <div class="metric"><span>Reden</span><strong>{esc(total_speeches)}</strong></div>
         <div class="metric"><span>Drucksachen</span><strong>{esc(distinct_document_count(documents_by_index.values()))}</strong></div>
         <div class="metric"><span>Abstimmungen</span><strong>{esc(total_votes)}</strong></div>
       </div>

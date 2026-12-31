@@ -77,6 +77,17 @@ class SchemaGuardTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
                     pulse_store.require_current_schema(conn)
 
+    # Value: protects=a store from before schema 27 is refused with the repersist instruction instead of dying in a page's query; fails_when=require_current_schema does not ask for the printed name and office of a Rede; why_new=the Dossier reads them; seam=require_current_schema
+    def test_a_store_without_the_printed_names_of_the_reden_is_refused(self):
+        for table, column in (("speeches", "speaker_name"), ("speeches", "speaker_role"), ("contributions", "speaker_role")):
+            with self.subTest(f"{table}.{column}"), tempfile.TemporaryDirectory() as tmp:
+                conn = pulse_store.connect(Path(tmp) / "store.sqlite")
+                self.addCleanup(conn.close)
+                pulse_store.initialize(conn)
+                conn.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
+                with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
+                    pulse_store.require_current_schema(conn)
+
     # Value: protects=a schema 25 store, whose positions have no page quarters, is refused with the repersist instruction; fails_when=require_current_schema does not ask for the column; why_new=schema 26; seam=require_current_schema
     def test_a_schema_25_store_without_page_quarters_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:

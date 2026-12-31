@@ -14,6 +14,7 @@ from collections import defaultdict
 from typing import Any, Iterable, Iterator, Mapping
 
 import derive
+import reden
 import render_html as pulse_html
 from features import votes as votes_feature
 from render.common import bill_slug, dossier_path, first_value
@@ -98,11 +99,6 @@ SELECT pp.id, pp.proceeding_id AS vorgang_id, pp.proceeding_type AS vorgangstyp,
        pp.mitberaten_json, pp.abstract, pp.is_supplement, pp.is_continuation, pp.protocol_id
 FROM proceeding_positions pp ORDER BY pp.id"""
 
-_SPEECHES = """
-SELECT s.agenda_item_id, s.id, s.rede_id, s.sequence, s.char_count, s.page, s.page_quadrant, s.fraktion, s.sprechrolle,
-       m.display_name, m.person_id
-FROM speeches s LEFT JOIN mps m ON m.id = s.mp_id"""
-
 
 def _rows(conn: sqlite3.Connection, query: str) -> list[dict[str, Any]]:
     cursor = conn.execute(query)
@@ -134,8 +130,9 @@ def collect_bill_pages(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     links = _rows(conn, "SELECT agenda_item_id, proceeding_position_id, rank FROM agenda_item_positions ORDER BY agenda_item_id, rank")
     on_item = _grouped(links, "agenda_item_id")
     items_of = _grouped(links, "proceeding_position_id")
-    # Sorted here: an ORDER BY reads the table through its index, one jump over the text of each Rede.
-    speeches = _grouped(sorted(_rows(conn, _SPEECHES), key=lambda speech: speech["sequence"]), "agenda_item_id")
+    speeches: dict[str, list[reden.Rede]] = defaultdict(list)
+    for speech in reden.stored(conn):
+        speeches[speech.agenda_item_id].append(speech)
     documents = {row["id"]: row for row in _rows(conn, "SELECT id, herausgeber, document_number, document_type, date, url, origin_json FROM documents")}
     papers = _grouped(_rows(conn, "SELECT proceeding_id, document_id FROM proceeding_documents"), "proceeding_id")
     printed: dict[str, set[str]] = defaultdict(set)
@@ -274,23 +271,23 @@ def _step_rank(kind: str, origin: str) -> int:
 
 
 def _speakers(item_ids: Iterable[str], items: Mapping[str, Mapping[str, Any]], protocols: Mapping[str, Mapping[str, Any]],
-              speeches: Mapping[str, list[dict[str, Any]]]) -> list[dict[str, Any]]:
-    """Who spoke on these items, most Reden first, one row per person. A Rede the
-    store binds to nobody goes by its own id."""
+              speeches: Mapping[str, list[reden.Rede]]) -> list[dict[str, Any]]:
+    """Who spoke on these items, most Reden first, one row per person, under the name
+    the Protokoll prints at the first Rede. A Rede the store binds to nobody goes by
+    its own id."""
     tally: dict[str, dict[str, Any]] = {}
     for item_id in item_ids:
         item = items[item_id]
         protocol = protocols[item["protocol_id"]]
         for speech in speeches.get(item_id, ()):
-            party = derive.SPRECHROLLE_LABELS.get(speech["sprechrolle"]) or speech["fraktion"] or "Unbekannt"
-            row = tally.setdefault(speech["person_id"] or speech["id"], {
-                "name": speech["display_name"] or "Unbekannt", "party": party, "person_id": speech["person_id"], "speech_count": 0, "char_count": 0, "speeches": []})
+            row = tally.setdefault(speech.person_id or speech.id, {
+                "name": speech.speaker_name or "Unbekannt", "party": speech.group, "person_id": speech.person_id, "speech_count": 0, "char_count": 0, "speeches": []})
             row["speech_count"] += 1
-            row["char_count"] += speech["char_count"]
-            anchor = pulse_html.speech_anchor({"index": item["item_index"]}, speech, speech["sequence"] - 1)
+            row["char_count"] += speech.char_count
+            anchor = pulse_html.speech_anchor({"index": item["item_index"]}, {"rede_id": speech.rede_id}, speech.sequence - 1)
             row["speeches"].append({
                 "href": f"../{dossier_path(protocol['document_number'])}#{anchor}", "protocol_number": protocol["document_number"], "protocol_date": protocol["date"],
-                "source_page": None if speech["page"] is None else {"page": speech["page"], "quadrant": speech["page_quadrant"]}})
+                "source_page": None if speech.page is None else {"page": speech.page, "quadrant": speech.page_quadrant}})
     for row in tally.values():
         row["speeches"].sort(key=lambda ref: ref["protocol_date"] or "", reverse=True)
     return sorted(tally.values(), key=lambda row: (row["speech_count"], row["char_count"]), reverse=True)

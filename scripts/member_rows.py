@@ -11,6 +11,7 @@ from typing import Any, Mapping
 
 import derive
 import person_registry as registry
+import reden
 from stable_ids import key_prefix, protocol_wahlperiode
 
 
@@ -198,43 +199,39 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
     # All speeches with their protocol and agenda-item context, newest sitting
     # first. Feeds the "Reden im Bundestag" list on a profile page.
     speeches_by_mp: dict[str, list[dict[str, Any]]] = {}
-    for row in conn.execute(
-        """
-        SELECT s.mp_id, s.rede_id, s.page, s.char_count, s.snippet, s.sequence,
-               s.fraktion, s.sprechrolle,
-               p.document_number, p.date AS protocol_date,
-               ai.heading, ai.item_index, ai.top_id
-        FROM speeches s
-        JOIN protocols p ON s.protocol_id = p.id
-        LEFT JOIN agenda_items ai ON s.agenda_item_id = ai.id
-        WHERE s.mp_id IS NOT NULL
-        ORDER BY p.date DESC, s.sequence ASC
-        """
-    ).fetchall():
-        speeches_by_mp.setdefault(row["mp_id"], []).append(
+    for rede in sorted(reden.stored(conn), key=lambda rede: rede.sequence):
+        if rede.mp_id is None:
+            continue
+        speeches_by_mp.setdefault(rede.mp_id, []).append(
             {
-                "rede_id": row["rede_id"],
-                "page": row["page"],
-                "char_count": row["char_count"] or 0,
-                "snippet": row["snippet"],
-                "document_number": row["document_number"],
-                "date": row["protocol_date"],
-                "heading": row["heading"],
-                "item_index": row["item_index"],
-                "fraktion": row["fraktion"],
-                "sprechrolle": row["sprechrolle"],
+                "rede_id": rede.rede_id,
+                "page": rede.page,
+                "char_count": rede.char_count,
+                "snippet": rede.snippet,
+                "document_number": rede.document_number,
+                "date": rede.date,
+                "heading": rede.heading,
+                "item_index": rede.item_index,
+                "fraktion": rede.fraktion,
+                "sprechrolle": rede.sprechrolle,
                 # Only where nothing else titles the item: 60,000 labels would go unread.
-                **({} if (row["heading"] or "").strip() else {"top_id": row["top_id"]}),
+                **({} if (rede.heading or "").strip() else {"top_id": rede.top_id}),
             }
         )
 
     # Beiträge that are no Rede (Kurzintervention, Frage, Antwort ...) per MP and
     # kind: shown beside the Reden on a profile page, never added to them.
-    contributions_by_mp: dict[str, dict[str, int]] = {}
-    for row in conn.execute(
-        "SELECT mp_id, kind, COUNT(*) AS n FROM contributions WHERE mp_id IS NOT NULL GROUP BY mp_id, kind"
-    ).fetchall():
-        contributions_by_mp.setdefault(row["mp_id"], {})[row["kind"]] = row["n"]
+    contributions_by_mp: dict[str, Counter[str]] = {}
+    contribution_links_by_mp: dict[str, list[dict[str, Any]]] = {}
+    beitraege = sorted(reden.beitraege(conn), key=lambda beitrag: (beitrag.sequence, beitrag.id))
+    for beitrag in sorted(beitraege, key=lambda beitrag: beitrag.date or "", reverse=True):
+        if beitrag.mp_id is None:
+            continue
+        contributions_by_mp.setdefault(beitrag.mp_id, Counter())[beitrag.kind] += 1
+        contribution_links_by_mp.setdefault(beitrag.mp_id, []).append({
+            "id": beitrag.id, "mp_id": beitrag.mp_id, "kind": beitrag.kind, "fraktion": beitrag.fraktion,
+            "sprechrolle": beitrag.sprechrolle, "document_number": beitrag.document_number, "date": beitrag.date,
+        })
 
     # What DIP lists in the part a cut Protokoll file does not print (E16), per
     # MP and kind: named on a profile page, never added to its counts.
@@ -253,14 +250,6 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
             "WHERE xml_cut = 1 AND (xml_cut_unplaced_reden IS NULL OR xml_cut_unplaced_reden > 0)"
         )
     ]
-
-    contribution_links_by_mp: dict[str, list[dict[str, Any]]] = {}
-    for row in conn.execute(
-        "SELECT c.id, c.mp_id, c.kind, c.fraktion, c.sprechrolle, p.document_number, p.date "
-        "FROM contributions c JOIN protocols p ON p.id=c.protocol_id "
-        "WHERE c.mp_id IS NOT NULL ORDER BY p.date DESC, c.sequence, c.id"
-    ):
-        contribution_links_by_mp.setdefault(row["mp_id"], []).append(dict(row))
 
     # All roll-call votes cast by an MP, newest first. Feeds the "Namentliche
     # Abstimmungen" list and the participation tally.

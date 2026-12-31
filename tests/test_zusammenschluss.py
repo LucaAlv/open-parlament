@@ -15,6 +15,7 @@ from pathlib import Path
 import _support  # noqa: F401
 import derive
 import persist_store as pulse_store
+import reden
 import render_html as html
 from render.pages import dossier as dossier_page
 import validate_dip_protocol as dip
@@ -320,16 +321,16 @@ class PersistTests(unittest.TestCase):
 
 class RenderTests(unittest.TestCase):
     def test_a_stale_cached_speaker_shows_the_same_zusammenschluss_as_the_store(self) -> None:
-        self.assertEqual(html.speaker_party({"fraktion": "SPDSPD"}), "SPD")
-        self.assertEqual(html.speaker_party({"fraktion": "BSW (Gruppe)"}), "Gruppe BSW")
-        self.assertEqual(html.speaker_party({"fraktion": "Fraktionslos"}), "fraktionslos")
+        self.assertEqual(reden.group({"fraktion": "SPDSPD"}), "SPD")
+        self.assertEqual(reden.group({"fraktion": "BSW (Gruppe)"}), "Gruppe BSW")
+        self.assertEqual(reden.group({"fraktion": "Fraktionslos"}), "fraktionslos")
         # A merged record that names two: no Fraktion, so the role or Unbekannt.
-        self.assertEqual(html.speaker_party({"fraktion": "SPDCDU/CSU"}), "Unbekannt")
+        self.assertEqual(reden.group({"fraktion": "SPDCDU/CSU"}), "Unbekannt")
 
     def test_the_sitzung_decides_between_fraktion_and_gruppe_die_linke(self) -> None:
         speaker = {"fraktion": "Die Linke"}
-        self.assertEqual(html.speaker_party(speaker, {"dokumentnummer": "20/98", "datum": "2024-02-21"}), "Gruppe Die Linke")
-        self.assertEqual(html.speaker_party(speaker, {"dokumentnummer": "21/18", "datum": "2025-10-01"}), "Die Linke")
+        self.assertEqual(reden.group(speaker, {"dokumentnummer": "20/98", "datum": "2024-02-21"}), "Gruppe Die Linke")
+        self.assertEqual(reden.group(speaker, {"dokumentnummer": "21/18", "datum": "2025-10-01"}), "Die Linke")
 
     def test_item_stats_and_the_speaker_list_agree_on_the_gruppe(self) -> None:
         item = {

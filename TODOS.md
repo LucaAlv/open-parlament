@@ -755,7 +755,7 @@ From the N8 review of the 82 restored sittings ([n8-review.md](docs/plans/t4-acq
 8. **`on_shared_id` knows only `xml:` keys.** An old record keyed `aw:` (a trusted lookup under the shared id) or `profile:` that holds a shared id keeps a dip-only rebind, so a replay differs from a fresh build. None exists in the A3 store. Decide on the record's evidence instead of its key prefix.
 9. ~~Done 2026-11-17~~ (see Completed, "Shared Redner-IDs: loader checks, role words, one record load").
 10. ~~Done 2026-11-17~~ (see Completed, "Shared Redner-IDs: loader checks, role words, one record load").
-11. **The Dossier (`dossier.page`) corrects only `xml_speakers`;** the `xml_speakers_first` fallback of a legacy truncated item still links the raw shared-id speaker. No cached item hits it today.
+11. ~~**The Dossier (`dossier.page`) corrects only `xml_speakers`;** the `xml_speakers_first` fallback of a legacy truncated item still links the raw shared-id speaker.~~ **Settled 2026-12-30:** no page reads that fallback any more (`scripts/reden.py`).
 12. ~~Done in part, v0.46.10.0~~: office words are dropped from the name check (see Completed, "Shared Redner-IDs: loader checks, role words, one record load"). The rest of the printed office phrase still counts: "Redner-ID name check: what the v0.46.10.0 ship review left open", item 1.
 13. **Profile coverage metadata counts raw profiles** (`build_site.py`, the ready/partial counts), including the trusted ones `corrected_speaker` drops for shared ids: off by a few speakers.
 14. ~~Done 2026-11-17~~ (see Completed, "Shared Redner-IDs: loader checks, role words, one record load").
@@ -1548,7 +1548,7 @@ Kept as they are (2026-12-28): `render_daten_recipes` defaults `data_base_url`, 
 
 ### Export cache key: too broad with git, too narrow without
 
-**What:** `EXPORTER_SHA256` hashes the five modules that write the export (`data_export.py`, `data_manifest.py`, `data_recipes.py`, `member_rows.py`, `start_guide.py`; until 2026-12-30 all of `build_site.py`) and `commit` carries a hash of the whole tracked diff, so any edit forces a full ~290 MB re-export (D4); rewrite only DATA.md when only the revision or unrelated code moved. In the other direction, with no git (`resolve_commit()` is `None`) edits to `facts.py` (`wahlperiode`, `FACTS_TABLES`) do not change the key, so a reused generation can be stale. The move of 2026-12-30 added two inputs to that gap: `ATTRIBUTION_NAME` in `render/common.py`, which the citation lines print, and `build_site.py`, which passes in the `mp_lookup` that sets `mp_canonical.has_page`. Done when the key covers exactly what DATA.md and the CSVs are built from, with a test per input.
+**What:** `EXPORTER_SHA256` hashes the six modules that write the export (`data_export.py`, `data_manifest.py`, `data_recipes.py`, `member_rows.py`, `reden.py`, `start_guide.py`; until 2026-12-30 all of `build_site.py`) and `commit` carries a hash of the whole tracked diff, so any edit forces a full ~290 MB re-export (D4); rewrite only DATA.md when only the revision or unrelated code moved. In the other direction, with no git (`resolve_commit()` is `None`) edits to `facts.py` (`wahlperiode`, `FACTS_TABLES`) do not change the key, so a reused generation can be stale. The move of 2026-12-30 added two inputs to that gap: `ATTRIBUTION_NAME` in `render/common.py`, which the citation lines print, and `build_site.py`, which passes in the `mp_lookup` that sets `mp_canonical.has_page`. Done when the key covers exactly what DATA.md and the CSVs are built from, with a test per input.
 
 **Why:** D4 deferred by the owner on 2026-10-30; the narrow direction was found by the run-5 adversarial review (2026-10-31).
 
@@ -3678,6 +3678,16 @@ Found by the five-more-todos-3 `/ship` review (2026-10-31: red team, Codex adver
 **Priority:** P4
 **Depends on:** None
 
+### A replay can leave a report's DIP warnings one replay behind
+
+**What:** `dip.restate_dip_matches` runs only when a replay matched some item's DIP records again, so a warning can lag behind the items it describes. In 19/223 the item "Zur Geschäftsordnung" was adopted with 6 Reden and no DIP-Aktivitäten, and only the next replay added "Mindestens ein XML-TOP mit Reden hatte keine passenden DIP-Aktivitäten im Seitenbereich." (`match_debates`); the sitting list then went from "2 Warnungen bei der Auswertung" to 3. Found 2026-12-31 by comparing two replays of one store; the other 812 sittings agreed. Done when `reparse_report_xml` restates the matches on every replay, or a second replay is shown to change nothing.
+
+**Why:** A replay should give the same pages twice, and until the next one the Dossier lacks a true warning.
+
+**Effort:** S
+**Priority:** P4
+**Depends on:** None
+
 ## Architektur
 
 ### Audit the or-0 baseline
@@ -3800,23 +3810,16 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 **Priority:** P4
 **Depends on:** None
 
-### One module that counts Reden and Beiträge
+### One module that counts Reden and Beiträge: the last two readers
 
-**What:** Give the counting of Reden one module. It should own which XML records count as a Rede and which are Beiträge (ADR 0001, ADR 0002), with attribution to Zusammenschluss, Sprechrolle and Person. It returns counted rows or aggregates per period and grouping. Today `derive.py` owns attribution but nobody owns counting. Five places count on their own:
-- `render_html.item_stats` and `week_stats` use the parser's `xml_speech_count` (falling back to `len(speakers)`).
-- Three spots that stood in `build_site.py` until 2026-12-30: the bills tally in `bill_rows.collect_bill_pages`, `speech_count` in `member_rows.collect_abgeordnete`, and Daten recipes r1, r2 and r5 in `data_recipes.py`.
-- `facts.py` has six speech queries.
-- `compare_store_values.py`.
+**What is left:** `scripts/reden.py` counts for the store writer, the pages, the week radar feed, the facts, the recipes and the export (branch `claude/reden-module-dde794`, 2026-12-30), and `SPEECH_TABLE_READERS` in `tests/test_code_rules.py` refuses a new query of its own over `speeches` or `contributions`. Two readers of the report still have their own copy:
+- **`vote_links._called_numbers` and `paper_links._follows`** ask `xml_speech_count` whether an item holds a Rede at all. They run in the parse layer, and the parser writes the count from the same list, so no figure depends on it.
 
-The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied in render, build and `persist_report`. Done when every page, Kennzahl and recipe reads Reden through this module, and no other module decides what a Rede is.
+**Why:** Until the module, a Puls figure came from a cached count and a Kennzahl from the stored rows. Measured on the store of 2026-12-30, both agree for all 61,787 Reden in 813 sittings, so the copies are a risk for the next change to what counts as a Rede, not a wrong figure today.
 
-**Why:** Puls counts from the report JSON (`xml_speech_count`) and Fakten count the rows `persist_report` inserted from `xml_speakers`, so a published Puls figure and a Fakt can disagree. The next change to what counts as a Rede (Zwischenfrage credit, Zu Protokoll gegebene Reden, roadmap A1) has to be made in five places.
-
-**Context:** Found by the architecture review of 2026-10-03 (origin/main 2801f1c). This is the read path that "Split the dataset from the site: the site builds from a release alone" needs: once renderers read the store, they should read Reden through this module rather than writing new SQL. Recipe r2 hard-codes the Sprechrolle labels and the Zusammenschluss COALESCE instead of using `derive.SPRECHROLLE_LABELS` and `ZUSAMMENSCHLUSS_SQL`, and `compare_store_values._redeanteil_group_sql` is a third copy. Tests can then seed store rows and assert counts through one interface, instead of building a report, a store and a page.
-
-**Effort:** L
+**Effort:** S
 **Priority:** P2
-**Depends on:** None
+**Depends on:** A4 slice 7 (bills)
 
 ### One Persons module over the person registry
 

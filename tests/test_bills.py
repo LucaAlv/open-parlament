@@ -395,6 +395,18 @@ class CollectTests(unittest.TestCase):
                          build.agenda_item_reuse_keys({"top_id": "TOP 1", "index": 3}))
         self.assertEqual(build.agenda_item_reuse_keys({"index": "03"}), ["index:3"])
 
+    # Value: protects=the page of a Gesetz names a speaker as the Protokoll of its own debate does, and "Unbekannt" where that names nobody; fails_when=it reads the name of the person's record, which the last stored sitting words (556 Reden show another spelling); why_new=the pages read the report until the port; seam=store to record
+    def test_a_speaker_has_the_name_the_protokoll_of_the_debate_prints(self) -> None:
+        def sitting(number: str, vorgang_id: str, name: str) -> dict:
+            made = entry([position(vorgang_id, "Gesetzgebung", f"Gesetz {vorgang_id}", number)], [], number, "2024-05-02")
+            made["report"]["agenda_items"][0]["xml_speakers"] = [
+                {"rede_id": f"ID{vorgang_id}", "speaker": {"display_name": name, "fraktion": "SPD", "xml_redner_id": "11001234"}, "char_count": 10}]
+            return made
+
+        bills = {bill["vorgang_id"]: bill for bill in stored_bills(sitting("20/10", "100", "Ada Example"), sitting("20/11", "101", "Dr. Ada Example-Muster"))}
+        self.assertEqual([[speaker["name"] for speaker in bills[key]["speakers"]] for key in ("100", "101")], [["Ada Example"], ["Dr. Ada Example-Muster"]])
+        self.assertEqual(bills["100"]["speakers"][0]["person_id"], bills["101"]["speakers"][0]["person_id"])
+
     # Value: protects=a bill page tallies a reviewed occurrence of the shared Redner-ID 11005304 under its reviewed name, as the protocol page does; fails_when=the bill collector reads the raw printed speaker, so the garbled double name gets its own row and links to whichever occurrence came last; why_new=bill tests used clean names only; seam=none
     def test_a_reviewed_occurrence_is_tallied_under_its_reviewed_name(self) -> None:
         bill_entry = entry([GESETZ], DOCS)

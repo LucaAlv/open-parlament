@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 import derive
 import politikfelder
 import protocol_cut
+import reden
 from stable_ids import document_issuer, document_number as stable_document_number, source_index
 import publication_state as publication
 import speech_kinds
@@ -1167,32 +1168,15 @@ def speech_anchor(item: dict[str, Any], speech: dict[str, Any], sequence: int) -
     return f"speech-{source_index(item.get('index'))}-{suffix or sequence + 1}"
 
 
-def speaker_party(speaker: dict[str, Any] | None, protocol: dict[str, Any] | None = None) -> str:
-    if not speaker:
-        return "Unbekannt"
-    # Derived like speeches.sprechrolle, parties.name and speeches.fraktion,
-    # from the raw fields and the Sitzung, so a stale cached report shows what
-    # the store holds. A Rede in a Sprechrolle counts for its side, never for a
-    # Fraktion; a string that names no Zusammenschluss (a merged record) is
-    # Unbekannt.
-    side = derive.sprechrolle(speaker, strict=False)
-    if side:
-        return derive.SPRECHROLLE_LABELS[side]
-    return derive.speech_zusammenschluss(speaker, protocol) or "Unbekannt"
-
-
 def item_stats(item: dict[str, Any], protocol: dict[str, Any] | None = None) -> dict[str, Any]:
-    speakers = item.get("xml_speakers") or []
-    if not speakers:
-        speakers = item.get("xml_speakers_first") or []
-    parties = [speaker_party(s.get("speaker"), protocol) for s in speakers]
-    total_chars = sum(int(s.get("char_count") or 0) for s in speakers)
+    spoken = reden.in_report(item, protocol)
+    tally = reden.tally(spoken)
     return {
-        "parties": parties,
-        "party_counts": Counter(parties),
-        "total_chars": total_chars,
-        "speakers": speakers,
-        "speech_count": int(item.get("xml_speech_count") or len(speakers)),
+        "parties": [rede.group for rede in spoken],
+        "party_counts": tally.groups,
+        "total_chars": tally.chars,
+        "speakers": item.get("xml_speakers") or [],
+        "speech_count": tally.count,
     }
 
 
@@ -1278,8 +1262,6 @@ def week_stats(week: tuple[int, int], entries: list[dict[str, Any]]) -> dict[str
     top_count = 0
     speech_count = 0
     total_chars = 0
-    truncated_items = 0
-    speakers_incomplete = 0
     sittings: list[dict[str, Any]] = []
 
     for entry in entries:
@@ -1293,28 +1275,14 @@ def week_stats(week: tuple[int, int], entries: list[dict[str, Any]]) -> dict[str
         sitting_parties: Counter[str] = Counter()
         sitting_speeches = 0
         sitting_chars = 0
-        sitting_chars_complete = True
-        sitting_speakers_complete = True
         for item in items:
             stats = item_stats(item, protocol)
             speech_count += stats["speech_count"]
             party_counts.update(stats["party_counts"])
             sitting_speeches += stats["speech_count"]
             sitting_parties.update(stats["party_counts"])
-            # item_stats() falls back to xml_speakers_first - five speakers with
-            # no text - when xml_speakers is empty. Speech counts stay right in
-            # that case but character totals would silently under-report, so a
-            # truncated item is excluded from the text aggregate and flagged.
-            # An item with speeches but no speaker array at all is incomplete too.
-            if item.get("xml_speakers"):
-                total_chars += stats["total_chars"]
-                sitting_chars += stats["total_chars"]
-            elif stats["speech_count"]:
-                truncated_items += 1
-                sitting_chars_complete = False
-            if stats["speech_count"] and sum(stats["party_counts"].values()) < stats["speech_count"]:
-                speakers_incomplete += 1
-                sitting_speakers_complete = False
+            total_chars += stats["total_chars"]
+            sitting_chars += stats["total_chars"]
         for item in joined_items:
             item_types: set[str] = set()
             for position in ((item.get("api") or {}).get("positions") or []):
@@ -1330,8 +1298,6 @@ def week_stats(week: tuple[int, int], entries: list[dict[str, Any]]) -> dict[str
             "speech_count": sitting_speeches,
             "top_count": len(joined_items),
             "total_chars": sitting_chars,
-            "chars_complete": sitting_chars_complete,
-            "speakers_complete": sitting_speakers_complete,
             "party_counts": sitting_parties,
         })
 
@@ -1343,8 +1309,6 @@ def week_stats(week: tuple[int, int], entries: list[dict[str, Any]]) -> dict[str
         "top_count": top_count,
         "speech_count": speech_count,
         "total_chars": total_chars,
-        "chars_complete": truncated_items == 0,
-        "speakers_complete": speakers_incomplete == 0,
         "party_counts": party_counts,
         "vorgangstyp_counts": vorgangstyp_counts,
         "vorgang_ids": vorgang_ids,
@@ -1391,8 +1355,6 @@ def _sum_sittings(sittings: list[dict[str, Any]]) -> dict[str, Any]:
         "speech_count": sum(s["speech_count"] for s in sittings),
         "top_count": sum(s["top_count"] for s in sittings),
         "total_chars": sum(s["total_chars"] for s in sittings),
-        "chars_complete": all(s["chars_complete"] for s in sittings),
-        "speakers_complete": all(s["speakers_complete"] for s in sittings),
         "party_counts": parties,
     }
 
@@ -1418,21 +1380,15 @@ def week_comparison(current: dict[str, Any], previous: dict[str, Any] | None) ->
 
     metrics = []
     for key, label, _kind in WEEK_METRICS:
-        # A comparison needs complete text on both sides. Without a comparison,
-        # the current week's complete text can still be shown on its own.
-        if key == "total_chars" and (
-            not now_stats["chars_complete"] or (basis and not before_stats["chars_complete"])
-        ):
-            continue
         now = float(now_stats[key])
-        before = float(before_stats[key]) if key != "total_chars" or before_stats["chars_complete"] else None
+        before = float(before_stats[key])
         metrics.append(
             {
                 "key": key,
                 "label": label,
                 "current": now,
                 "previous": before,
-                "delta": now - before if basis and before is not None else None,
+                "delta": now - before if basis else None,
                 "delta_percent": ((now - before) / before * 100) if basis and before else None,
             }
         )
@@ -2148,7 +2104,6 @@ def topic_row(
     identity = topic_identity(item)
     current_week = weekly.iso_week_key(protocol.get("datum"))
     speech_count = int(stats["speech_count"])
-    party_total = sum(stats["party_counts"].values())
 
     # Earliest earlier-week appearance over the row's procedures, lead id first.
     # A sitting without a date cannot be placed in time, so it gets no trace.
@@ -2190,9 +2145,6 @@ def topic_row(
         "speech_count": speech_count,
         "share": percent(speech_count, total),
         "party_counts": stats["party_counts"],
-        "party_total": party_total,
-        "speakers": stats["speakers"],
-        "speakers_complete": party_total >= speech_count,
         "identity": identity,
         "trace": trace,
         "summary": summary,
@@ -2216,8 +2168,7 @@ def _joined_item(parts: list[dict[str, Any]]) -> dict[str, Any]:
     first part with a Rede (else a Beitrag), where its debate starts in the
     Dossier. A KI-Zusammenfassung covers one part, so it stays only where no other
     part has a Rede."""
-    stats = [item_stats(part) for part in parts]
-    speaking = [part for part, part_stats in zip(parts, stats) if part_stats["speech_count"]]
+    speaking = [part for part in parts if part.get("xml_speakers")]
     start = (speaking or [part for part in parts if part.get("xml_contributions")] or parts)[0]
 
     def all_of(key: str, records: Iterable[dict[str, Any]] = parts) -> list[Any]:
@@ -2227,9 +2178,7 @@ def _joined_item(parts: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         **parts[0],
         "index": start.get("index"),
-        "xml_speakers": [speaker for part_stats in stats for speaker in part_stats["speakers"]],
-        "xml_speech_count": sum(part_stats["speech_count"] for part_stats in stats),
-        **{key: all_of(key) for key in ("xml_contributions", "xml_drucksachen", "votes")},
+        **{key: all_of(key) for key in ("xml_speakers", "xml_contributions", "xml_drucksachen", "votes")},
         "api": {**apis[0], **{key: all_of(key, apis) for key in ("positions", "linked_drucksachen")}},
         "llm_summary": speaking[0].get("llm_summary") if len(speaking) == 1 else None,
     }

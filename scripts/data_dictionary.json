@@ -80,6 +80,12 @@
           "unit": "Ganzzahliger Rang ab 1, aufsteigend.",
           "source": "Projektseitig zusammengestellte Verknüpfung: DIP-Vorgangsposition mit dem aus Protokoll-XML gelesenen Tagesordnungspunkt.",
           "license": "eigene-metadaten-zuordnung"
+        },
+        "placed_by_paper": {
+          "meaning": "1, wenn die Position nicht über die Seiten zugeordnet ist, sondern weil allein dieser Tagesordnungspunkt die Drucksache ihres Vorgangs druckt; 0 sonst. Das betrifft vor allem dritte Beratungen und Beratungen ohne Aussprache. Die Zuordnung der Abstimmungen und die Politikfelder lassen diese Zeilen aus.",
+          "unit": "0 oder 1.",
+          "source": "scripts/paper_links.py: gedruckte Drucksachennummern des Tagesordnungspunkts, verglichen mit der eigenen Vorlage des Vorgangs.",
+          "license": "eigene-metadaten-zuordnung"
         }
       }
     },
@@ -198,6 +204,12 @@
           "source": "Quadrant der Stelle, die page_end liefert, aus derselben Quelle (Plenarprotokoll-XML oder amtliche PDF).",
           "license": "dip"
         },
+        "has_procedural_rede": {
+          "meaning": "1, wenn das Protokoll unter diesem Tagesordnungspunkt etwas als Rede druckt, das ein Verfahrensschritt oder Sitzungsleitung ist (Wahlvorschlag, Annahme einer Wahl, Eid) und deshalb weder gespeichert noch gezählt ist (docs/adr/0004). Damit lässt sich „keine Rede gehalten“ von „nichts davon zählt als Rede“ unterscheiden.",
+          "unit": "0 oder 1.",
+          "source": "Von Hand geprüfte Liste (scripts/reviewed_units.json), angewandt in scripts/validate_dip_protocol.py.",
+          "license": "eigene-auswertung"
+        },
         "created_at": {
           "meaning": "Zeitpunkt, zu dem die Datensätze der zugehörigen Sitzung zuletzt neu geschrieben wurden: jede erneute Speicherung der Sitzung (Abruf, Regelversion, Neuaufbau) löscht sie und legt sie neu an, daher gleich updated_at; ein --repersist ohne Inhaltsänderung behält den bisherigen Store samt Zeitpunkten; vom Projekt erzeugter UTC-Zeitstempel, kein Quellzeitpunkt und kein Zeitpunkt der ersten Erfassung.",
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
@@ -209,6 +221,35 @@
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
           "source": "Lokale Projektbuchhaltung: agenda_items.updated_at wird beim Anlegen/Aktualisieren im Store gesetzt und stammt nicht aus einer externen Quelle.",
           "license": "eigene-metadaten"
+        }
+      }
+    },
+    "agenda_item_heading_paragraphs": {
+      "meaning": "Die Überschrift eines Tagesordnungspunkts, wie das Protokoll sie druckt: ein Absatz je Zeile. agenda_items.heading fasst die Titelabsätze zu einer Zeile zusammen; hier bleiben Unterpunkte, Drucksachenzeilen und Spalten erkennbar. Ohne Zeile, wo das Protokoll keine Überschrift druckt.",
+      "columns": {
+        "agenda_item_id": {
+          "meaning": "Kennung des Tagesordnungspunkts.",
+          "unit": "Projektkennung des Tagesordnungspunkts als Text.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py.",
+          "license": "dip"
+        },
+        "rank": {
+          "meaning": "Stelle des Absatzes in der Überschrift, ab 1.",
+          "unit": "Ordnungszahl als Ganzzahl.",
+          "source": "Reihenfolge im Plenarprotokoll-XML.",
+          "license": "eigene-metadaten-zuordnung"
+        },
+        "print_class": {
+          "meaning": "Auszeichnung des Absatzes im XML (Attribut klasse), etwa T_fett für einen fett gedruckten Gegenstand, T_NaS für den Anfang eines Punkts und T_Drs für eine Drucksachenzeile.",
+          "unit": "Kürzel als Text.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py.",
+          "license": "dip"
+        },
+        "text": {
+          "meaning": "Wortlaut des Absatzes. Tabulatoren am Anfang sind erhalten: Ihre Zahl ist die Spalte im Druck, an der Unterpunkte und ihre Einträge zu erkennen sind.",
+          "unit": "Text wie gedruckt, mit Tabulatoren.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py.",
+          "license": "dip"
         }
       }
     },
@@ -267,6 +308,12 @@
           "meaning": "Sprechername des Beitrags aus der aufgelösten Redner-/Sprecherangabe; wird auch bei gesetztem mp_id mitgespeichert und kann fehlen, wenn die Quelle keinen Namen nennt.",
           "unit": "Protokollierter Anzeigename als Text oder NULL.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder.",
+          "license": "dip"
+        },
+        "speaker_role": {
+          "meaning": "Amt oder Funktion, in der die Person hier spricht, wie im Protokoll gedruckt (rolle_lang, ersatzweise rolle_kurz), etwa „Bundesministerin der Justiz“; Leerraum normalisiert. NULL, wenn das Protokoll keine nennt, wie bei den meisten Abgeordneten. Für welche Seite das Amt zählt, steht in sprechrolle.",
+          "unit": "Text wie gedruckt oder NULL.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py.",
           "license": "dip"
         },
         "fraktion": {
@@ -1293,6 +1340,24 @@
           "source": "scripts/protocol_cut.py: Hinweis „Der gesamte und damit endgültige Stenografische Bericht … wird am … veröffentlicht“ im Plenarprotokoll-XML, geprüft gegen die DIP-Aktivitäten der Sitzung; geschrieben von scripts/persist_store.py.",
           "license": "eigene-auswertung-uebernommene-quelldaten"
         },
+        "xml_cut_page": {
+          "meaning": "Seite, auf der eine abgebrochene Protokolldatei endet: die ihrer letzten Rede (xml_last_rede_id). NULL ohne Abbruch und wo sich keine Seite feststellen lässt.",
+          "unit": "Seitenzahl des Plenarprotokolls als Ganzzahl oder NULL.",
+          "source": "scripts/protocol_cut.py: Seite der letzten Rede im Inhaltsverzeichnis des Plenarprotokoll-XML oder, wo es keine nennt, der einzigen DIP-Aktivität „Rede“ derselben Person; geschrieben von scripts/persist_store.py.",
+          "license": "eigene-auswertung"
+        },
+        "xml_cut_page_quadrant": {
+          "meaning": "Seitenviertel zu xml_cut_page, sofern die Quelle es angibt.",
+          "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL.",
+          "source": "scripts/protocol_cut.py: Seite der letzten Rede im Inhaltsverzeichnis des Plenarprotokoll-XML oder, wo es keine nennt, der einzigen DIP-Aktivität „Rede“ derselben Person; geschrieben von scripts/persist_store.py.",
+          "license": "eigene-auswertung"
+        },
+        "xml_cut_place_from": {
+          "meaning": "Woher xml_cut_page stammt: inhaltsverzeichnis (aus der Protokolldatei selbst) oder dip (aus der DIP-Aktivität, weil das Inhaltsverzeichnis der Datei keine Seiten nennt).",
+          "unit": "inhaltsverzeichnis, dip oder NULL.",
+          "source": "Festlegung in scripts/protocol_cut.py; geschrieben von scripts/persist_store.py.",
+          "license": "eigene-auswertung"
+        },
         "xml_cut_unplaced_reden": {
           "meaning": "Bei einer abgebrochenen Protokolldatei die Zahl der DIP-Reden, die sich weder vor noch hinter die letzte gedruckte Rede legen lassen: die an ihrer Stelle (in ihrem Seitenviertel oder, wo ein Viertel fehlt, auf ihrer Seite) ohne die eine des letzten Redners, die diese Rede selbst ist, und die ohne Seite. 0: die Zahl der Reden nach dem Abbruch in unprinted_contributions ist genau; mehr: sie ist eine Untergrenze. NULL, wenn DIP die Sitzung noch nicht erfasst hat (die Zahl ist offen), und ohne Abbruch.",
           "unit": "Ganzzahl ab 0 oder NULL.",
@@ -1549,6 +1614,18 @@
           "meaning": "Kennung der zugeordneten Personenaufzeichnung; nie NULL: nennt das Protokoll keinen erkennbaren Redner, verweist sie auf eine gemeinsame Aufzeichnung mit dem Anzeigenamen „Unbekannt“.",
           "unit": "Kennung der Personenaufzeichnung als Text.",
           "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen.",
+          "license": "dip"
+        },
+        "speaker_name": {
+          "meaning": "Name des Redners, wie im Protokoll zu dieser Rede gedruckt; doppelt gedruckte Namensteile sind einmal geschrieben. Er kann von mps.display_name abweichen, dem Namen der Personenaufzeichnung („Uli Grötsch“ und „Ulrich Grötsch“). NULL, wenn das Protokoll keinen Redner nennt.",
+          "unit": "Text wie gedruckt oder NULL.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py.",
+          "license": "dip"
+        },
+        "speaker_role": {
+          "meaning": "Amt oder Funktion, in der die Person hier spricht, wie im Protokoll gedruckt (rolle_lang, ersatzweise rolle_kurz), etwa „Bundesministerin der Justiz“; Leerraum normalisiert. NULL, wenn das Protokoll keine nennt, wie bei den meisten Abgeordneten. Für welche Seite das Amt zählt, steht in sprechrolle.",
+          "unit": "Text wie gedruckt oder NULL.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py.",
           "license": "dip"
         },
         "page": {
@@ -2755,6 +2832,29 @@
           "meaning": "Zeitpunkt des letzten Abrufversuchs; NULL ohne Versuch, bei speeches und times immer.",
           "unit": "Zeitpunkt als ISO-Text in UTC oder NULL.",
           "source": "Bericht des Abrufs der Sitzung in der Build-Eingabe.",
+          "license": "eigene-auswertung"
+        }
+      }
+    },
+    "protocol_warnings": {
+      "meaning": "Hinweise der Auswertung zu einer Sitzung, wie das Dossier sie zeigt: was sich nicht zuordnen ließ oder von DIP abweicht. Ohne Zeile, wenn es keinen gibt.",
+      "columns": {
+        "protocol_id": {
+          "meaning": "Kennung des Plenarprotokolls der Sitzung, für die der Hinweis gilt.",
+          "unit": "DIP-Protokollkennung als Text.",
+          "source": "DIP-API-Protokollkennung des übergeordneten Sitzungsdatensatzes (protocols.id).",
+          "license": "eigene-auswertung"
+        },
+        "rank": {
+          "meaning": "Stelle des Hinweises im Dossier, ab 1.",
+          "unit": "Ordnungszahl als Ganzzahl.",
+          "source": "Festlegung dieses Projekts.",
+          "license": "eigene-auswertung"
+        },
+        "text": {
+          "meaning": "Wortlaut des Hinweises.",
+          "unit": "Deutscher Satz als Text.",
+          "source": "Auswertung in scripts/validate_dip_protocol.py.",
           "license": "eigene-auswertung"
         }
       }

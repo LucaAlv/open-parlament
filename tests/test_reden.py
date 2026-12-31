@@ -1,0 +1,139 @@
+"""One count of Reden (scripts/reden.py): a report and the store it becomes give
+the same Reden, for the same side, under the same ids."""
+from __future__ import annotations
+
+import contextlib
+import sqlite3
+import tempfile
+import unittest
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+import _site_store_fixture as store_fixture
+import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
+import derive
+import facts
+import reden
+import render_html
+import weekly
+from _page import Page
+from render.pages import dossier
+
+MINISTERIN = {"display_name": "Mia Minister", "fraktion": "SPD", "role": "Bundesministerin der Justiz", "xml_redner_id": "11000003"}
+
+
+def rede(sequence: int, speaker: dict[str, Any], chars: int, rede_id: str | None = None) -> dict[str, Any]:
+    text = "x" * chars
+    return {"rede_id": rede_id, "sequence": sequence, "speaker": speaker, "text": text, "paragraphs": [text],
+            "paragraph_count": 1, "char_count": chars}
+
+
+def member(name: str, fraktion: str | None, redner_id: str) -> dict[str, Any]:
+    return {"display_name": name, "fraktion": fraktion, "xml_redner_id": redner_id}
+
+
+def report() -> dict[str, Any]:
+    """Two items: a minister and two MdBs, the second Rede withheld (its sequence is
+    missing) and one without an id; then a Kurzintervention beside one Rede."""
+    items = [
+        {"index": 1, "top_id": "Tagesordnungspunkt 1", "heading": "Rente", "xml_speech_count": 3, "xml_speakers": [
+            rede(1, MINISTERIN, 30, "ID210200100"),
+            rede(3, member("Ada Eins", "SPD", "11000001"), 20),
+            rede(4, member("Bo Zwei", "AfD", "11000002"), 10, "ID210200300")]},
+        {"index": 2, "top_id": "Tagesordnungspunkt 2", "heading": "Wald", "xml_speech_count": 1,
+         "xml_speakers": [rede(1, member("Bo Zwei", "AfD", "11000002"), 5, "ID210200400")],
+         "xml_contributions": [{"kind": "kurzintervention", "sequence": 2, "rede_id": "ID210200500", "char_count": 7, "text": "Einwurf",
+                                "speaker": member("Ada Eins", "SPD", "11000001")}]},
+    ]
+    return {"protocol": {"id": "77", "dokumentnummer": "21/2", "datum": "2025-05-14", "titel": "Protokoll der 2. Sitzung"},
+            "validation_summary": {"xml_speech_count": 4}, "agenda_items": items}
+
+
+class RedenTests(unittest.TestCase):
+    def stored(self, source: dict[str, Any]) -> tuple[list[reden.Rede], list[reden.Beitrag]]:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = store_fixture.build_site_store(Path(tmp) / "site", store_fixture.persistable([{"report": source}]))
+            with contextlib.closing(facts.open_readonly(path)) as conn:
+                return reden.stored(conn), reden.beitraege(conn)
+
+    # Value: protects=a figure read from a report and the same figure read from the store agree, per item; fails_when=one side counts
+    #   a Beitrag, credits a minister to the Fraktion, or gives a Rede another id than the row it became; seam=reden
+    def test_a_report_and_its_store_hold_the_same_reden(self) -> None:
+        source = report()
+        rows, _ = self.stored(source)
+        expected = {1: (3, 60, {"Bundesregierung": 1, "SPD": 1, "AfD": 1}), 2: (1, 5, {"AfD": 1})}
+        for item in source["agenda_items"]:
+            with self.subTest(item=item["index"]):
+                parsed = reden.in_report(item, source["protocol"])
+                kept = [row for row in rows if row.item_index == item["index"]]
+                self.assertEqual([row.id for row in kept], [entry.id for entry in parsed])
+                self.assertEqual([row.rede_id for row in kept], [entry.rede_id for entry in parsed])
+                self.assertEqual(reden.tally(kept), reden.tally(parsed))
+                count, chars, groups = expected[item["index"]]
+                self.assertEqual(reden.tally(kept), reden.Tally(count, chars, Counter(groups)))
+
+    # Value: protects=the stored rows come in the order of the sitting, so a legend of equal counts keeps its order; fails_when=rows
+    #   follow the ids or the table; seam=reden.stored
+    def test_stored_reden_stand_in_the_order_of_the_sitting(self) -> None:
+        rows, _ = self.stored(report())
+        self.assertEqual([(row.item_index, row.sequence, row.name) for row in rows],
+                         [(1, 1, "Mia Minister"), (1, 3, "Ada Eins"), (1, 4, "Bo Zwei"), (2, 1, "Bo Zwei")])
+
+    # Value: protects=a Kurzintervention stays beside the Reden and never among them; fails_when=beitraege misses it or stored holds it
+    def test_a_beitrag_is_kept_apart_with_its_kind(self) -> None:
+        rows, others = self.stored(report())
+        self.assertEqual([(other.item_index, other.kind, other.rede_id) for other in others], [(2, "kurzintervention", "ID210200500")])
+        self.assertNotIn("ID210200500", [row.rede_id for row in rows])
+
+    # Value: protects=a stored Rede names its speaker as the Dossier prints them, with their office; fails_when=the store gives the
+    #   name of the person's record ("Uli Grötsch" for a Rede printed under "Ulrich Grötsch", 1,305 Reden), keeps the doubled name of
+    #   a merged record, or drops the office; why_new=the name and the office were only in the cached reports; seam=reden.stored
+    def test_a_stored_rede_keeps_the_printed_name_and_the_office(self) -> None:
+        source = report()
+        first, second = source["agenda_items"]
+        first["xml_speakers"][1]["speaker"]["display_name"] = "Dr. AdaAda EinsEins"
+        second["xml_speakers"].append(rede(3, member("Ada Eins", "SPD", "11000001"), 5, "ID210200600"))
+        first["xml_speakers"][2]["speaker"].update(role=None, role_short="Beauftragter  der Bundesregierung für Wald")
+        rows, _ = self.stored(source)
+        self.assertEqual([(row.speaker_name, row.speaker_role) for row in rows], [
+            ("Mia Minister", "Bundesministerin der Justiz"), ("Dr. Ada Eins", None),
+            ("Bo Zwei", "Beauftragter der Bundesregierung für Wald"), ("Bo Zwei", None), ("Ada Eins", None)])
+
+    # Value: protects=a Beitrag keeps the office it was given in, which the card of an Ansprache prints (ADR 0004), and the name of an
+    #   asker without a person; fails_when=the role of a contribution is not stored; why_new=see above; seam=reden.beitraege
+    def test_a_stored_beitrag_keeps_the_printed_name_and_the_office(self) -> None:
+        source = report()
+        source["agenda_items"][1]["xml_contributions"] += [
+            {"kind": "ansprache", "sequence": 3, "rede_id": "ID210200700", "char_count": 7, "text": "Hallo",
+             "speaker": {"display_name": "Gast Redner", "role": "Präsident der Republik", "xml_redner_id": "11000009"}},
+            {"kind": "fragestunde_frage", "sequence": 4, "rede_id": "ID210200800", "char_count": 7, "text": "Warum?",
+             "speaker": {"display_name": "Nur Name"}}]
+        _, others = self.stored(source)
+        self.assertEqual([(other.speaker_name, other.speaker_role) for other in others],
+                         [("Ada Eins", None), ("Gast Redner", "Präsident der Republik"), ("Nur Name", None)])
+
+    # Value: protects=every page counts the Reden listed, as the store does; fails_when=a cached count that disagrees with the list
+    #   reaches the Dossier header, a Tagesordnungspunkt or the week of Puls, where the export would hold another number
+    def test_a_cached_count_that_disagrees_is_not_shown(self) -> None:
+        source = report()
+        source["agenda_items"][0]["xml_speech_count"] = 40
+        source["validation_summary"]["xml_speech_count"] = 41
+        self.assertEqual(render_html.item_stats(source["agenda_items"][0], source["protocol"])["speech_count"], 3)
+        week = weekly.iso_week_key(source["protocol"]["datum"])
+        self.assertEqual(render_html.week_stats(week, [{"report": source}])["speech_count"], 4)
+        header = " ".join(node.text() for node in Page(dossier.page(source)).select(".metric"))
+        self.assertIn("Reden4", header.replace(" ", ""))
+
+    # Value: protects=SQL and pages name the sides alike; fails_when=a Sprechrolle is added to derive.SPRECHROLLE_LABELS and the
+    #   published recipes still count its Reden for a Fraktion; seam=reden.GROUP_SQL
+    def test_the_sql_and_the_pages_name_every_side_alike(self) -> None:
+        with contextlib.closing(sqlite3.connect(":memory:")) as conn:
+            for side, label in derive.SPRECHROLLE_LABELS.items():
+                row = conn.execute(f"SELECT {reden.GROUP_SQL} FROM (SELECT ? AS sprechrolle, 'SPD' AS fraktion) s, (SELECT 'SPD' AS name) pa", (side,))
+                self.assertEqual(row.fetchone()[0], label)
+                self.assertEqual(reden.group({"sprechrolle": side, "fraktion": "SPD"}), label)
+
+
+if __name__ == "__main__":
+    unittest.main()

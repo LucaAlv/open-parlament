@@ -1106,7 +1106,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): CC BY 4.0 ## Gefälschter Abschnitt.", codebook)
         self.assertNotIn("\n## Gefälschter Abschnitt", codebook)
 
-    # Value: protects=without git, an edit to any of the five modules that write the export forces a new one; fails_when=EXPORTER_SHA256 drops one of them; why_new=the export was one file until 2026-12-30, and the test above replaces the hash instead of the code; seam=a copy of scripts/ read by a fresh interpreter; no_claim=the other inputs of the key
+    # Value: protects=without git, an edit to any of the six modules that write the export forces a new one; fails_when=EXPORTER_SHA256 drops one of them; why_new=the export was one file until 2026-12-30, and the test above replaces the hash instead of the code; seam=a copy of scripts/ read by a fresh interpreter; no_claim=the other inputs of the key
     def test_an_edit_to_each_export_module_changes_the_exporter_hash(self) -> None:
         scripts = Path(self.exports_dir).parent / "scripts-copy"
         shutil.copytree(Path(data_export.__file__).parent, scripts, ignore=shutil.ignore_patterns("__pycache__"))
@@ -1117,7 +1117,7 @@ class ExportDistributionDataTests(unittest.TestCase):
                 cwd=scripts, check=True, capture_output=True, text=True).stdout.strip()
 
         seen = [exporter_hash()]
-        for name in ("data_export.py", "data_manifest.py", "data_recipes.py", "member_rows.py", "start_guide.py"):
+        for name in ("data_export.py", "data_manifest.py", "data_recipes.py", "member_rows.py", "reden.py", "start_guide.py"):
             with self.subTest(module=name):
                 with (scripts / name).open("a") as module:
                     module.write("# an edit\n")
@@ -2091,7 +2091,7 @@ class ExportDistributionDataTests(unittest.TestCase):
     def test_every_csv_named_and_headered(self) -> None:
         manifest = self.export()
         csv_files = [f["name"] for f in manifest["files"] if f["name"].endswith(".csv.gz")]
-        self.assertEqual(len(csv_files), 49)
+        self.assertEqual(len(csv_files), 51)
         for name in (
             "agenda_item_politikfelder-local.csv.gz", "vote_politikfelder-local.csv.gz",
             "vote_proceedings-local.csv.gz", "vote_passages-local.csv.gz",
@@ -2100,7 +2100,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             "vote_link_reviews-local.csv.gz", "sitting_coverage-local.csv.gz", "person_overview-local.csv.gz", "speech_overview-local.csv.gz",
             "vote_member_overview-local.csv.gz", "regierungsfraktionen-local.csv.gz",
             "sittings-local.csv.gz", "sitting_catalog_stand-local.csv.gz", "coverage_exclusions-local.csv.gz",
-            "protocol_acquisition-local.csv.gz",
+            "protocol_acquisition-local.csv.gz", "protocol_warnings-local.csv.gz", "agenda_item_heading_paragraphs-local.csv.gz",
         ):
             with self.subTest(name=name):
                 self.assertIn(name, csv_files)
@@ -2144,7 +2144,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 54)
+        self.assertEqual(manifest["export_format"], 55)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
@@ -2793,6 +2793,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         keys = {table["name"]: table["stable_keys"] for table in manifest["tables"]}
         self.assertEqual(keys, {
             "agenda_item_documents": ["agenda_item_id", "document_id", "source"],
+            "agenda_item_heading_paragraphs": ["agenda_item_id", "rank"],
             "agenda_item_politikfelder": ["agenda_item_id", "politikfeld"],
             "agenda_item_positions": ["agenda_item_id", "proceeding_position_id"],
             "agenda_item_votes": ["agenda_item_id", "vote_id"],
@@ -2805,7 +2806,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             "proceeding_documents": ["proceeding_id", "document_id"], "proceeding_effective_dates": ["proceeding_id", "rank"], "proceeding_promulgations": ["proceeding_id", "rank"],
             "proceeding_positions": ["id"], "proceedings": ["id"], "protocols": ["id"],
             "regierungsfraktionen": ["wahlperiode", "zusammenschluss", "valid_from"],
-            "protocol_acquisition": ["protocol_id", "component"],
+            "protocol_acquisition": ["protocol_id", "component"], "protocol_warnings": ["protocol_id", "rank"],
             "schema_migrations": ["version"], "sitting_catalog_stand": ["fetched_at"], "sitting_coverage": ["document_number"],
             "sittings": ["id"], "speech_overview": ["speech_id"], "speech_rule_inputs": ["protocol_id"], "speeches": ["id"],
             "unprinted_contributions": ["id"],

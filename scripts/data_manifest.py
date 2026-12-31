@@ -27,7 +27,7 @@ def format_size_de(num_bytes: int) -> str:
     return f"{num_bytes} B"
 
 
-EXPORT_FORMAT = 54
+EXPORT_FORMAT = 55
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
