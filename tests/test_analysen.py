@@ -256,6 +256,20 @@ class PageTests(unittest.TestCase):
         self.assertIn("11.06.2026", section.text())
         self.assertIn("ohne Datum", section.text())
 
+    # Value: protects=a row never says that a correction note was a year's largest debate (21/28, Einzelplan 30);
+    #   fails_when=the note "Berichtigung" the XML prints after a sitting is the row's title; why_new=recipe r12; seam=page
+    def test_a_debate_is_not_titled_by_a_correction_note(self) -> None:
+        section = self.debates(fixture.r12_row("Energie & Klima", 21, 2026, 1, "21/84", 3, bezeichnung="Einzelplan 30", ueberschrift="Berichtigung"))
+        self.assertIn("Einzelplan 30", section.text())
+        self.assertNotIn("Berichtigung", section.text())
+
+    # Value: protects=the untagged list says that a debate in it can have a Politikfeld in its other sections (20/169 TOP 7, "75 Jahre
+    #   Europarat"); fails_when=the page calls every item in it one without a Politikfeld; why_new=recipe r12; seam=page
+    def test_the_untagged_page_says_that_a_section_of_a_debate_can_have_a_politikfeld(self) -> None:
+        text = self.debates(fixture.r12_row("untagged", 21, 2026, 1, "21/84", 3), name="politikfelder-ohne-politikfeld.html").text()
+        self.assertIn("Tagesordnungspunkte, die ganz oder in einem Abschnitt kein Politikfeld haben", text)
+        self.assertNotIn("Die Tagesordnungspunkte ohne Politikfeld", text)
+
     def test_a_topic_page_names_the_sachgebiete_behind_its_politikfeld(self) -> None:
         root = self.write(manifest(fixture.rows()))
         self.assertIn("Dazu zählen die DIP-Sachgebiete „Energie“ und „Umwelt“.", self.page(root, "politikfelder-energie-klima.html").text())

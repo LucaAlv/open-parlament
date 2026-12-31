@@ -1996,6 +1996,12 @@ def listed_label_and_title(item: dict[str, Any]) -> tuple[str, str]:
     return (label, heading) if heading else ("", label or "Tagesordnungspunkt ohne Bezeichnung")
 
 
+def subject_heading(heading: str | None) -> str | None:
+    """The heading of an agenda item where it names a subject, else None:
+    "Berichtigung" is a note the XML prints after the sitting."""
+    return None if (heading or "").strip() == "Berichtigung" else heading
+
+
 def agenda_topic(proceeding_title: Any = None, heading: Any = None) -> str | None:
     """What an agenda item is about, in reader's words, or None.
 
