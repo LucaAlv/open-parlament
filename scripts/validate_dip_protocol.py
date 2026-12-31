@@ -6854,7 +6854,8 @@ def match_debates(report: dict[str, Any], pairs: list[tuple[dict[str, Any], dict
                                                    ("vorgang_id", "dokumentnummer", "url")),
                    "raw": {**(api.get("raw") or {}), "positions": list(matching.values())}}
         item["api"] = matched
-    restate_dip_matches(report, [item for item, _top in pairs])
+    if "vorgangspositionen" in records:  # Else nothing was matched that could be counted.
+        restate_dip_matches(report, [item for item, _top in pairs])
 
 
 #: How the warnings of ``restate_unmatched_votes`` read, so a replay finds the old ones.
