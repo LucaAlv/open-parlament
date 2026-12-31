@@ -2,7 +2,8 @@
 
 The figures themselves are the recipe's: ``politikfelder`` takes the rows of
 r7-politikfelder-jahre as the export's manifest holds them and computes no share
-of its own. What it adds are the rules a chart needs (docs/plans/analysen-politikfelder.md):
+of its own, ``debates`` those of r12-politikfelder-debatten and ``missing_reden``
+those of r13-fehlende-reden. What it adds are the rules a chart needs (docs/plans/analysen-politikfelder.md):
 which periods a line may join, which values stand in the table only, and how far
 the Fraktionen lie from the whole plenary.
 """
