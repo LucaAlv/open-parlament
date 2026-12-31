@@ -1058,17 +1058,38 @@ def _md_cell(value: Any) -> str:
     return str(value).replace("|", "\\|").replace("\r\n", "<br>").replace("\r", "<br>").replace("\n", "<br>")
 
 
+# A line that opens another block than a paragraph: a quote, list item, table
+# row, HTML or a rule. An indented line may belong to a list item or be code.
+_NO_PARAGRAPH_RE = re.compile(r"\s|[>|<]|[-+*](?:\s|$)|\d{1,9}[.)](?:\s|$)|([-*_])(?:\s*\1){2,}\s*$")
+
+
 # An embedded document's headings move down one level so they nest under the
-# codebook's sections and DATA.md keeps a single H1. Lines inside a fenced
-# code block are code, not headings, and stay as written.
+# codebook's sections and DATA.md keeps a single H1. A heading written with an
+# underline (setext) becomes one with "#". Lines inside a fenced code block are
+# code, not headings, and stay as written.
 def _demote_headings(text: str) -> str:
     lines, fence = [], None
+    start = None  # where the paragraph begins that an underline would turn into a heading
+    fresh = True  # whether a paragraph can begin here: after a blank line, a heading or a fence
     for line in text.rstrip().split("\n"):
         marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)", line)
         # A closing marker is bare; an opening one may name a language.
         if marker and (fence is None or marker[1][0] == fence[0] and len(marker[1]) >= len(fence) and not marker[2].strip()):
-            fence = None if fence else marker.group(1)
+            fence, start, fresh = None if fence else marker.group(1), None, True
         elif fence is None:
+            underline = re.fullmatch(r" {0,3}(=+|-+)\s*", line)
+            if underline and start is not None:
+                title = " ".join(part.strip() for part in lines[start:])
+                lines[start:] = [f"{'##' if underline[1][0] == '=' else '###'} {title}"]
+                start, fresh = None, True
+                continue
+            heading = re.match(r"#{1,6}(?:\s|$)", line)
+            if not line.strip() or heading:
+                start, fresh = None, True
+            elif _NO_PARAGRAPH_RE.match(line) and (start is None or line[0] != " "):
+                start, fresh = None, False
+            elif start is None and fresh:
+                start = len(lines)
             line = re.sub(r"^(#{1,5}) ", r"#\1 ", line)
         lines.append(line)
     return "\n".join(lines)

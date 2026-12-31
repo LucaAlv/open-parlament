@@ -131,6 +131,23 @@ class ExportHelpersTests(unittest.TestCase):
         self.assertEqual(data_export._demote_headings(text).split("\n"),
                          ["```", "```text", "# Code", "```", "### Teil", "  ~~~sh", "# Code", "   ~~~", "### Teil"])
 
+    # Value: protects=a heading written with an underline moves down a level like any other, so DATA.md keeps one H1 and
+    #   lists the section; fails_when="Titel\n===" stays a level-1 heading; seam=_demote_headings; no_claim=underlined
+    #   headings inside lists and quotes, which CommonMark reads as parts of those
+    def test_heading_demotion_knows_underlined_headings(self) -> None:
+        cases = {
+            "Titel\n===": "## Titel",
+            "Teil\n---\nText": "### Teil\nText",
+            "Text\n\nZwei\n  Zeilen  \n ---  \n": "Text\n\n### Zwei Zeilen",
+            # None of these is a heading: a rule, a list, a quote, a table, code, a rule after a heading.
+            **{same: same for same in ("Text\n\n---\nText", "- Punkt\n---", "1. Punkt\n---", "> Zitat\n---", "| a |\n| --- |\n| b |",
+                                       "```\nTitel\n===\n```", "    Code\n---", "***\n---", "- Punkt\n\n  Absatz\n---", "<!-- x -->\n---", "Text\n--- x", "===")},
+            "## Teil\n---": "### Teil\n---",
+        }
+        for text, expected in cases.items():
+            with self.subTest(text):
+                self.assertEqual(data_export._demote_headings(text), expected)
+
     # Value: protects=documents.id is described as the project key docs/stable-ids.md defines, not a DIP id; fails_when=the dictionary source again calls it a DIP-API id; why_new=the adversarial review found the stale text on 2026-10-30; seam=none; no_claim=other id columns
     def test_documents_id_source_names_the_project_key(self) -> None:
         source = json.loads(authored("dictionary").read_text())["tables"]["documents"]["columns"]["id"]["source"]
