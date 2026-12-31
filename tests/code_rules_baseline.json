@@ -370,7 +370,7 @@
       "file": "scripts/stammdaten.py",
       "function": "crosscheck",
       "comparison": "mdb_zugehoerigkeiten.valid_until = ?",
-      "reason": "Binds the vote's date, already compared with stand_day above, so never None; an open membership (NULL valid_until) has no change on that day, so leaving it out is intended."
+      "reason": "Binds the vote's date, never None here: a vote without a date has no seat count and leaves the loop before (without_seat_count); an open membership (NULL valid_until) has no change on that day, so leaving it out is intended."
     }
   ]
 }

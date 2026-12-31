@@ -2653,6 +2653,25 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertFalse(self.exports_dir.exists())
         self.assertIsNone(self.export(tag="local", commit=None)["stammdaten"])
 
+    # Value: protects=a release never goes out with a roll-call the seat cross-check calls misfiled, whose Stimmen the
+    #   re-filing left under the page's group while DATA.md says they are corrected; a local export still runs;
+    #   fails_when=a tagged export ignores the cross-check; why_new=TODOS E4 /gstack-review item 8, the refused vote
+    #   was a warning of the build only; seam=export_distribution_data, the cross-check's result is given
+    def test_a_release_refuses_a_roll_call_misfiled_between_groups(self) -> None:
+        conn = pulse_store.connect(self.db_path)
+        try:
+            real = b.stammdaten.crosscheck(conn)
+        finally:
+            conn.close()
+        self.assertEqual([row for row in real.disagreements if row["cause"] == "shift_between_groups"], [])
+        row = {"vote_id": "v1", "cause": "shift_between_groups"}
+        misfiled = dataclasses.replace(real, disagreements=[row, dict(row), {"vote_id": "v2", "cause": "near_stand"}])
+        with mock.patch.object(b.stammdaten, "crosscheck", return_value=misfiled):
+            with self.assertRaisesRegex(RuntimeError, r"release v-test holds 1 roll-call\(s\) with Stimmen shifted between groups.*\(v1\)"):
+                self.export(tag="v-test", commit="abc123def456")
+            self.assertFalse(self.exports_dir.exists())
+            self.export(tag="local", commit=None)
+
     # Value: protects=a release never goes out with the empty Drucksachen types of a build that had no complete DIP
     #   list of a stored Wahlperiode, and the refusal names it; a Wahlperiode no sitting is stored of
     #   and a local export never ask; fails_when=a tagged export of a store with untyped Drucksachen and no

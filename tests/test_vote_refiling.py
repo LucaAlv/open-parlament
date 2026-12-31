@@ -13,6 +13,7 @@ import tempfile
 import time
 import unittest
 import zipfile
+from collections import Counter
 from pathlib import Path
 from unittest import mock
 
@@ -46,6 +47,17 @@ def vote(*members: dict, fractions: list[dict] | None = None, day: str = "2018-0
     return {"id": vote_id, "date": day, "title": "Test", "members": list(members), "fractions": fractions or [],
             "detail_url": f"https://www.bundestag.de/parlament/plenum/abstimmung/abstimmung?id={vote_id}",
             "total": {"yes": 0, "no": 0, "abstain": 0, "absent": 0}}
+
+
+def whole(the_vote: dict) -> dict:
+    """``the_vote`` with a member for every Stimme its chart counts and its list does not name, so list and chart agree
+    as they do on the Bundestag's pages (742 of 742 votes, 2026-12-31)."""
+    named = Counter((m["faction"], m["vote"]) for m in the_vote["members"])
+    for group in the_vote["fractions"]:
+        for stimme, count in group["counts"].items():
+            the_vote["members"] += [member(f"Füllig, {group['name']} {stimme} {number}", group["name"], stimme)
+                                    for number in range(count - named[(group["name"], stimme)])]
+    return the_vote
 
 
 KAMANN = [row("Uwe Kamann", "AfD", "2017-10-24", "2019-01-03"), row("Uwe Kamann", "fraktionslos", "2019-01-03", "2021-10-26")]
@@ -103,8 +115,8 @@ class RefileRuleTests(unittest.TestCase):
     #   under the AfD, keeps what the page printed, and moves his Stimme between the two groups' counts;
     #   fails_when=the page's faction or fractions are overwritten, or the counts stay; why_new=E4; seam=none
     def test_a_member_the_stammdaten_place_elsewhere_moves_with_his_stimme(self) -> None:
-        the_vote = vote(member("Kamann, Uwe", "fraktionslos", "yes"), member("Müller, Max", "AfD"),
-                        fractions=[fraction("AfD", no=90), fraction("fraktionslos", yes=2, no=1)])
+        the_vote = whole(vote(member("Kamann, Uwe", "fraktionslos", "yes"), member("Müller, Max", "AfD"),
+                        fractions=[fraction("AfD", no=90), fraction("fraktionslos", yes=2, no=1)]))
         before = copy.deepcopy(the_vote["fractions"])
         moved = filed(the_vote, KAMANN)
         self.assertEqual([(m["name"], m["faction"], m["refiled_to"]) for m in moved], [("Kamann, Uwe", "fraktionslos", "AfD")])
@@ -119,7 +131,7 @@ class RefileRuleTests(unittest.TestCase):
     #   person binding (checklist class 3); fails_when=the rule writes into faction; why_new=vote_member_key
     #   hashes the faction; seam=none
     def test_the_occurrence_key_does_not_move(self) -> None:
-        the_vote = vote(member("Kamann, Uwe", "fraktionslos"), fractions=[fraction("AfD", no=1), fraction("fraktionslos", no=1)])
+        the_vote = whole(vote(member("Kamann, Uwe", "fraktionslos"), fractions=[fraction("AfD", no=1), fraction("fraktionslos", no=1)]))
         key, identity = derive.vote_member_key("500", the_vote["members"][0]), derive.vote_member_identity(the_vote["members"][0])
         self.assertEqual(len(filed(the_vote, KAMANN)), 1)
         self.assertEqual(derive.vote_member_key("500", the_vote["members"][0]), key)
@@ -139,8 +151,8 @@ class RefileRuleTests(unittest.TestCase):
     def test_a_change_on_the_day_of_the_vote_keeps_the_page(self) -> None:
         rows = [row("Heidi Reichinnek", "fraktionslos", "2023-12-06", "2024-02-02", wp=20),
                 row("Heidi Reichinnek", "Gruppe Die Linke", "2024-02-02", "2025-03-25", wp=20)]
-        the_vote = vote(member("Reichinnek, Heidi", "fraktionslos"),
-                        fractions=[fraction("fraktionslos", no=1), fraction("Gruppe Die Linke", no=1)], day="2024-02-02")
+        the_vote = whole(vote(member("Reichinnek, Heidi", "fraktionslos"),
+                        fractions=[fraction("fraktionslos", no=1), fraction("Gruppe Die Linke", no=1)], day="2024-02-02"))
         self.assertEqual(filed(the_vote, rows, wahlperiode=20), [])
         # A membership that ended on the vote's day is the same case.
         the_vote["date"] = "2023-12-06"
@@ -154,7 +166,7 @@ class RefileRuleTests(unittest.TestCase):
         rows = [row("Ada Muster", "AfD", "2025-03-25", None, wp=21)]
         for day, moves in (("2026-01-28", True), ("2026-01-29", True), ("2026-01-30", False),
                            ("2026-04-29", False), ("2026-06-25", False)):
-            the_vote = vote(member("Muster, Ada", "fraktionslos"), fractions=[fraction("AfD", no=1), fraction("fraktionslos", no=1)], day=day)
+            the_vote = whole(vote(member("Muster, Ada", "fraktionslos"), fractions=[fraction("AfD", no=1), fraction("fraktionslos", no=1)], day=day))
             self.assertEqual(len(filed(the_vote, rows, wahlperiode=21)), int(moves), day)
 
     # Value: protects=no proof, no move: namesakes in one Wahlperiode, a name the Stammdaten lack, another
@@ -164,14 +176,14 @@ class RefileRuleTests(unittest.TestCase):
         fractions = [fraction("AfD", no=2), fraction("fraktionslos", no=2)]
         namesakes = [row("Max Muster", "AfD", "2017-10-24", None, mdb_id="a"), row("Max Muster", "SPD", "2017-10-24", None, mdb_id="b")]
         one = member("Muster, Max", "fraktionslos")
-        self.assertEqual(filed(vote(one, fractions=fractions), namesakes), [])
-        self.assertEqual(filed(vote(member("Unbekannt, Niemand", "fraktionslos"), fractions=fractions), KAMANN), [])
-        self.assertEqual(filed(vote(member("Kamann, Uwe", "fraktionslos"), fractions=fractions), KAMANN, wahlperiode=20), [])
-        self.assertEqual(filed(vote(member("Kamann, Uwe", "fraktionslos"), fractions=fractions, day="2017-01-01"), KAMANN), [])
-        self.assertEqual(filed(vote(member("Kamann, Uwe", "fraktionslos"), fractions=fractions, day=""), KAMANN), [])
-        self.assertEqual(filed(vote(member("Kamann, Uwe", "fraktionslos"), fractions=fractions, day="1.6.2018"), KAMANN), [])
-        self.assertEqual(filed(vote(member("Kamann, Uwe", "fraktionslos"), member("Kamann, Uwe", "fraktionslos"), fractions=fractions), KAMANN), [])
-        self.assertEqual(filed(vote(member("Kamann, Uwe", "fraktionslos"), fractions=fractions), KAMANN, wahlperiode=None), [])
+        self.assertEqual(filed(whole(vote(one, fractions=fractions)), namesakes), [])
+        self.assertEqual(filed(whole(vote(member("Unbekannt, Niemand", "fraktionslos"), fractions=fractions)), KAMANN), [])
+        self.assertEqual(filed(whole(vote(member("Kamann, Uwe", "fraktionslos"), fractions=fractions)), KAMANN, wahlperiode=20), [])
+        self.assertEqual(filed(whole(vote(member("Kamann, Uwe", "fraktionslos"), fractions=fractions, day="2017-01-01")), KAMANN), [])
+        self.assertEqual(filed(whole(vote(member("Kamann, Uwe", "fraktionslos"), fractions=fractions, day="")), KAMANN), [])
+        self.assertEqual(filed(whole(vote(member("Kamann, Uwe", "fraktionslos"), fractions=fractions, day="1.6.2018")), KAMANN), [])
+        self.assertEqual(filed(whole(vote(member("Kamann, Uwe", "fraktionslos"), member("Kamann, Uwe", "fraktionslos"), fractions=fractions)), KAMANN), [])
+        self.assertEqual(filed(whole(vote(member("Kamann, Uwe", "fraktionslos"), fractions=fractions)), KAMANN, wahlperiode=None), [])
 
     # Value: protects=a vote whose counts cannot absorb the moves is left as the page has it, whole, and says so;
     #   fails_when=negative counts, or half a vote re-filed; why_new=the page's rows and member list can disagree;
@@ -195,12 +207,26 @@ class RefileRuleTests(unittest.TestCase):
         self.assertEqual([m.get("refiled_to") for m in the_vote["members"]], [None, None])
         self.assertEqual(derive.filed_fractions(the_vote), derive.merge_fractions(the_vote["fractions"]))
 
+    # Value: protects=a page whose chart already counts the member in the proved group, where only the list misfiles, does
+    #   not count that Stimme twice there (AfD 2 Nein for one member); fails_when=the move checks only that the listed
+    #   group has a Stimme to give; why_new=TODOS E4 /gstack-review item 8; seam=refile_vote_members
+    def test_a_chart_that_disagrees_with_the_list_takes_no_move(self) -> None:
+        chart_is_right = vote(member("Kamann, Uwe", "fraktionslos"), member("Bülow, Marco", "fraktionslos"),
+                              fractions=[fraction("AfD", no=1), fraction("fraktionslos", no=1)])
+        self.assertFalse(derive.refile_vote_members(chart_is_right, 19, source(KAMANN)))
+        self.assertEqual(derive.filed_fractions(chart_is_right), derive.merge_fractions(chart_is_right["fractions"]))
+        # Another group's disagreement says nothing about these two.
+        elsewhere = vote(member("Kamann, Uwe", "fraktionslos"), member("Müller, Max", "AfD"),
+                         fractions=[fraction("AfD", no=1), fraction("fraktionslos", no=1), fraction("SPD", yes=3)])
+        self.assertTrue(derive.refile_vote_members(elsewhere, 19, source(KAMANN)))
+        self.assertEqual([m.get("refiled_to") for m in elsewhere["members"]], ["AfD", None])
+
     # Value: protects=the correction is worked out from what the page printed on every run: applying it twice
     #   moves nothing twice, and without the Stammdaten or with a file that no longer says so the page returns;
     #   fails_when=a stale refiled_to survives (checklist classes 2 and 3); why_new=write_report_files writes the mark
     #   into the cached report; seam=none
     def test_the_mark_is_recomputed_from_the_page_every_time(self) -> None:
-        the_vote = vote(member("Kamann, Uwe", "fraktionslos"), fractions=[fraction("AfD", no=1), fraction("fraktionslos", no=1)])
+        the_vote = whole(vote(member("Kamann, Uwe", "fraktionslos"), fractions=[fraction("AfD", no=1), fraction("fraktionslos", no=1)]))
         filed(the_vote, KAMANN)
         once = derive.filed_fractions(the_vote)
         self.assertEqual(len(filed(the_vote, KAMANN)), 1)
@@ -247,9 +273,9 @@ class ReportTests(unittest.TestCase):
         report = {
             # pregate-literal: VERSION=19 the Dokumentnummer 19/30, not the speech rule
             "protocol": {"dokumentnummer": "19/30"},
-            "agenda_items": [{"votes": [vote(member("Kamann, Uwe", "fraktionslos"), fractions=fractions)]},
-                             {"votes": [vote(member("Kamann, Uwe", "fraktionslos"), fractions=fractions)]}],
-            "sitting_votes": [vote(member("Kamann, Uwe", "fraktionslos"), fractions=fractions, vote_id="501")],
+            "agenda_items": [{"votes": [whole(vote(member("Kamann, Uwe", "fraktionslos"), fractions=fractions))]},
+                             {"votes": [whole(vote(member("Kamann, Uwe", "fraktionslos"), fractions=fractions))]}],
+            "sitting_votes": [whole(vote(member("Kamann, Uwe", "fraktionslos"), fractions=fractions, vote_id="501"))],
         }
         derive.refile_report_votes(report, source(KAMANN))
         copies = [*report["agenda_items"][0]["votes"], *report["agenda_items"][1]["votes"], *report["sitting_votes"]]
@@ -275,14 +301,14 @@ class PersistTests(unittest.TestCase):
     #   the page's group beside the Stimme; a member the page has right has no second group; fails_when=vote_fractions
     #   keeps the page's counts or leading_vote stays stale (checklist class 6); why_new=E4 and its second column; seam=none
     def test_the_store_holds_the_corrected_figures_and_the_pages_group(self) -> None:
-        the_vote = vote(member("Kamann, Uwe", "fraktionslos", "yes"), member("Müller, Max", "fraktionslos", "no"),
-                        fractions=[fraction("AfD", no=1), fraction("fraktionslos", yes=1, no=1)])
+        the_vote = whole(vote(member("Kamann, Uwe", "fraktionslos", "yes"), member("Müller, Max", "fraktionslos", "no"),
+                        fractions=[fraction("AfD", no=1), fraction("fraktionslos", yes=1, no=1)]))
         filed(the_vote, KAMANN)
         self.persisted(the_vote)
         self.assertEqual(self.rows(
             """SELECT m.display_name, p.name, l.name, vm.vote FROM vote_members vm
                JOIN mps m ON m.id = vm.mp_id JOIN parties p ON p.id = vm.party_id LEFT JOIN parties l ON l.id = vm.listed_party_id
-               ORDER BY m.display_name"""),
+               WHERE m.display_name NOT LIKE 'Füllig%' ORDER BY m.display_name"""),
             [("Kamann, Uwe", "AfD", "fraktionslos", "yes"), ("Müller, Max", "fraktionslos", None, "no")])
         self.assertEqual(self.rows(
             """SELECT p.name, yes_count, no_count, total_count, leading_vote FROM vote_fractions vf
@@ -293,16 +319,17 @@ class PersistTests(unittest.TestCase):
     #   evidence, so a correction of one vote must not move or split a person; fails_when=upsert_mp gets the corrected
     #   group; why_new=the first replay moved Heßenkemper's page and split Pasemann's Reden from his Stimmen; seam=persist_vote
     def test_the_person_record_keeps_the_pages_group(self) -> None:
-        the_vote = vote(member("Kamann, Uwe", "fraktionslos", "yes"), fractions=[fraction("AfD", no=1), fraction("fraktionslos", yes=1)])
+        the_vote = whole(vote(member("Kamann, Uwe", "fraktionslos", "yes"), fractions=[fraction("AfD", no=1), fraction("fraktionslos", yes=1)]))
         filed(the_vote, KAMANN)
         self.persisted(the_vote)
-        self.assertEqual(self.rows("SELECT p.name FROM mps m JOIN parties p ON p.id = m.party_id"), [("fraktionslos",)])
+        self.assertEqual(self.rows("SELECT p.name FROM mps m JOIN parties p ON p.id = m.party_id WHERE m.display_name = 'Kamann, Uwe'"), [("fraktionslos",)])
+        self.assertEqual(self.rows("SELECT p.name FROM vote_members vm JOIN parties p ON p.id = vm.party_id WHERE vm.listed_party_id IS NOT NULL"), [("AfD",)])
 
     # Value: protects=the page's own totals stay available from the store: the documented formula gives back each
     #   group's printed count; fails_when=listed_party_id is not kept or the moved Stimme is lost; why_new=E4 "done
     #   when the page's totals stay available as the source's own figures"; seam=none
     def test_the_pages_totals_can_be_read_back(self) -> None:
-        the_vote = vote(member("Kamann, Uwe", "fraktionslos", "yes"), fractions=[fraction("AfD", no=1), fraction("fraktionslos", yes=1, no=1)])
+        the_vote = whole(vote(member("Kamann, Uwe", "fraktionslos", "yes"), fractions=[fraction("AfD", no=1), fraction("fraktionslos", yes=1, no=1)]))
         filed(the_vote, KAMANN)
         self.persisted(the_vote)
         self.assertEqual(self.rows(
@@ -317,13 +344,13 @@ class PersistTests(unittest.TestCase):
     # Value: protects=folding a duplicate parties row moves the page's group too, so no row is lost to ON DELETE SET
     #   NULL; fails_when=_repoint_party forgets the new column (checklist class 6); why_new=second reference to parties; seam=none
     def test_folding_a_party_keeps_the_pages_group(self) -> None:
-        the_vote = vote(member("Kamann, Uwe", "fraktionslos"), fractions=[fraction("AfD", no=1), fraction("fraktionslos", no=1)])
+        the_vote = whole(vote(member("Kamann, Uwe", "fraktionslos"), fractions=[fraction("AfD", no=1), fraction("fraktionslos", no=1)]))
         filed(the_vote, KAMANN)
         self.persisted(the_vote)
         old = self.conn.execute("SELECT id FROM parties WHERE name = 'fraktionslos'").fetchone()[0]
         new = pulse_store.upsert_party(self.conn, "SPD", NOW)
         pulse_store._repoint_party(self.conn, old, new)
-        self.assertEqual(self.rows("SELECT listed_party_id FROM vote_members"), [(new,)])
+        self.assertEqual(self.rows("SELECT listed_party_id FROM vote_members WHERE listed_party_id IS NOT NULL"), [(new,)])
 
 
 class PanelTests(unittest.TestCase):
@@ -334,8 +361,8 @@ class PanelTests(unittest.TestCase):
     #   has no row; fails_when=render_vote_summary builds rows with merge_fractions; why_new=the member grid was
     #   asserted, the tally rows never; seam=vote_summary
     def test_the_panel_shows_the_filed_groups_and_names_the_difference(self) -> None:
-        the_vote = vote(member("Kamann, Uwe", "fraktionslos", "yes"), member("Müller, Max", "fraktionslos", "no"),
-                        fractions=[fraction("AfD", no=1), fraction("fraktionslos", yes=1, no=1)])
+        the_vote = whole(vote(member("Kamann, Uwe", "fraktionslos", "yes"), member("Müller, Max", "fraktionslos", "no"),
+                        fractions=[fraction("AfD", no=1), fraction("fraktionslos", yes=1, no=1)]))
         filed(the_vote, KAMANN)
         rendered = vote_summary({"index": 1, "votes": [the_vote]}, "complete")
         self.assertIn("Kamann, Uwe</strong>", rendered.split("<h4>AfD</h4>")[1].split("</section>")[0])

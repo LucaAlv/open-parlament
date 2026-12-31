@@ -1682,7 +1682,7 @@
           "license": "eigene-auswertung"
         },
         "rank": {
-          "meaning": "Reihenfolge, in der die Abstimmungsquelle die Zusammenschlüsse nennt (erste Nennung nach Zusammenführung gleichnamiger Schreibweisen).",
+          "meaning": "Reihenfolge, in der die Abstimmungsquelle die Zusammenschlüsse nennt (erste Nennung nach Zusammenführung gleichnamiger Schreibweisen); ein Zusammenschluss, den erst eine nach den MdB-Stammdaten umgeordnete Stimme hinzufügt, steht am Ende.",
           "unit": "Ganzzahliger Rang ab 1, aufsteigend.",
           "source": "bundestag.de, Detailseite der namentlichen Abstimmung: Ja, Nein, Enthaltung und nicht abgegeben je Fraktion oder Gruppe aus den Diagrammwerten der Seite; die Stimme eines Mitglieds, das die MdB-Stammdaten am Abstimmungstag einem anderen Zusammenschluss zuweisen, zählt dort (scripts/derive.py, filed_fractions).",
           "license": "bundestag-abstimmungen"

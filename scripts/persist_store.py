@@ -789,7 +789,8 @@ def initialize(conn: sqlite3.Connection) -> None:
           absent_count INTEGER NOT NULL DEFAULT 0,
           total_count INTEGER NOT NULL DEFAULT 0,
           leading_vote TEXT,
-          -- First-seen order of derive.merge_fractions, the order the source lists them.
+          -- First-seen order of derive.merge_fractions, the order the source lists them;
+          -- a group only a re-filed Stimme adds comes last (derive.filed_fractions).
           rank INTEGER NOT NULL,
           PRIMARY KEY (vote_id, party_id)
         );
