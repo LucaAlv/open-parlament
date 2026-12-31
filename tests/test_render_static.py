@@ -2,7 +2,9 @@
 which pages link them."""
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import re
 import tempfile
 import unittest
@@ -13,6 +15,7 @@ import _support
 import build_demo_site as demo
 import build_site as site
 import publication_state as publication
+import reviewed_units
 from render import static
 
 ASSETS = _support.SCRIPTS / "render" / "assets"
@@ -126,6 +129,58 @@ class BuildTests(unittest.TestCase):
             demo.build_demo(self.out)
         self.assertIn(STALE_CSS, self.assets())
         (self.out / STALE_CSS).unlink()
+
+    # Value: protects=a page never stands on disk without its stylesheet; fails_when=the demo writes its Dossier before the assets, so a build that stops there leaves an unstyled page; why_new=the Dossier was written before render_site, which wrote the assets; seam=build_demo with a writer that fails; no_claim=the two paths of build_site.main (test_build_site)
+    def test_the_assets_stand_before_the_first_dossier(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "site"
+            with mock.patch.object(site, "write_report_files", side_effect=RuntimeError("stop")), self.assertRaisesRegex(RuntimeError, "stop"):
+                demo.build_demo(out)
+            self.assertEqual({name for name in files(out) if name.startswith("assets/")}, set(self.fresh_assets))
+
+
+class LeftoverDossierTests(unittest.TestCase):
+    """A Dossier no build writes any more would link a pruned stylesheet and stop every later build."""
+
+    LEFTOVER = "protocols/plenarprotokoll-18-20.html"
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.out = Path(tmp.name) / "site"
+        seed(self.out, self.LEFTOVER)
+        (self.out / self.LEFTOVER).write_text(f'<link rel="stylesheet" href="../{STALE_CSS}">\n', encoding="utf-8")
+
+    # Value: protects=a build that wrote every Sitzung of its store deletes the Dossiers it did not write, names them and passes the asset check; fails_when=the leftover stays, or anything but a protocols/plenarprotokoll-*.html goes; why_new=the overview, bill and person pages were pruned, Dossiers were not; seam=build_demo into a seeded directory; no_claim=the two paths of build_site.main (test_build_site)
+    def test_a_build_of_the_whole_store_deletes_only_the_leftover_dossier(self) -> None:
+        kept = ("data/plenarprotokoll-18-20.json", "data/xml/plenarprotokoll-18-20.xml", "protocols/notes.html", "protocols/old/plenarprotokoll-18-20.html", "plenarprotokoll-18-20.html")
+        seed(self.out, *kept)
+        with contextlib.redirect_stderr(io.StringIO()) as printed:
+            demo.build_demo(self.out)
+        self.assertFalse((self.out / self.LEFTOVER).exists())
+        self.assertIn("plenarprotokoll-18-20.html", printed.getvalue())
+        self.assertLessEqual({*kept, "protocols/plenarprotokoll-21-84.html"}, set(files(self.out)))
+
+    # Value: protects=a build that stops early, or that did not write every Sitzung of the store, deletes no Dossier; fails_when=the deletion runs before the last page, or does not compare what was written with the store, so the Dossiers of Sitzungen the store holds are lost; why_new=the deletion is new; seam=build_demo and render_site; no_claim=a store another process replaces meanwhile
+    def test_a_stopped_or_partial_build_deletes_no_dossier(self) -> None:
+        with mock.patch.object(site.datenschutz, "page", side_effect=RuntimeError("stop")), self.assertRaisesRegex(RuntimeError, "stop"):
+            demo.build_demo(self.out)
+        self.assertTrue((self.out / self.LEFTOVER).exists())
+
+        first, second = demo.demo_report(demo.DEFAULT_FIXTURE), demo.demo_report(demo.DEFAULT_FIXTURE)
+        second["protocol"].update(id="second", dokumentnummer="21/85", reviewed_digest=reviewed_units.sitting_digest("21/85"))
+        out = self.out.parent / "partial"
+        seed(out, "protocols/plenarprotokoll-21-85.html", self.LEFTOVER)
+        (out / "bills").mkdir()
+        (out / "abgeordnete").mkdir()
+        database_path, _, _, stored = demo.build_demo_store(out, [first, second])
+        written = [site.write_report_files(first, out, stored=stored[first["protocol"]["id"]])]
+        for store, entries in ((database_path, written), (out / "data" / "missing.sqlite", written), (database_path, [])):
+            with self.subTest(store=store.name, entries=len(entries)):
+                site.render_site(output_dir=out, database_path=store, protocols=[first["protocol"]], entries=entries,
+                                 abg_mps=[], mp_lookup={}, delete_leftovers=True)
+                self.assertTrue((out / "protocols/plenarprotokoll-21-85.html").exists())
+                self.assertTrue((out / self.LEFTOVER).exists())
 
 
 class PageStyleTests(unittest.TestCase):

@@ -160,7 +160,7 @@ It creates these directories under the output directory:
 |-- overview.html
 |-- sources.html
 |-- database.html
-|-- assets/                 # site.<hash>.css, site.<hash>.js and fonts/ of the shared render layer, written by every build; older hashed copies pruned; the .css and .js are scanned by the publication check
+|-- assets/                 # site.<hash>.css, site.<hash>.js and fonts/ of the shared render layer, written by every build before the first Dossier; older hashed copies pruned after the last page; the .css and .js are scanned by the publication check
 |-- dev/                    # komponenten.html, only with --include-dev-view; every other build deletes it
 |-- data/
 |   `-- exports/            # distribution SQLite + table/recipe CSVs + README.de.md + README.en.md + DATA.md + LICENSE-DATA.md + datenstand.json

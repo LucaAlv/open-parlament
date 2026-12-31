@@ -4252,6 +4252,59 @@ class BuildClockAndWeekTests(unittest.TestCase):
                     # The pipeline compares the commit main read first with the one at the export (release item 15 (d)).
                     self.assertEqual(pipeline.call_args.kwargs["args"].start_commit, "c" * 12)
 
+    # Value: protects=a Dossier never stands on disk without its stylesheet; fails_when=main() writes the first Dossier before the assets on the offline or the online path, so a build that stops there leaves unstyled pages; why_new=render_site wrote the assets after every Dossier; seam=main with a Dossier writer that fails; no_claim=what the pages link
+    def test_main_writes_the_assets_before_the_first_dossier_offline_and_online(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            entry = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])
+            entry["report"]["protocol"]["id"] = "5799"
+            _site_store_fixture.build_site_store(root / "offline", [entry])
+            for mode in ("offline", "online"):
+                with (
+                    self.subTest(mode=mode),
+                    mock.patch.object(sys, "argv", self._online_argv(root / mode, *(["--offline"] if mode == "offline" else []))),
+                    mock.patch.object(build_site, "fetch_protocols", return_value=[self._catalog_protocol("21/84", "5799", "2026-06-12")]),
+                    mock.patch.object(build_site, "load_cached_protocols", return_value=[{"id": "cached", "datum": "2026-06-12"}]),
+                    mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
+                    mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[entry]),
+                    mock.patch.object(build_site, "write_report_files", side_effect=ZeroDivisionError),
+                    mock.patch.object(sys, "stderr", new_callable=io.StringIO),
+                ):
+                    self.assertRaises(ZeroDivisionError, build_site.main)
+                    names = build_site.render_static.names()
+                    self.assertLessEqual({names.css, names.js, "fonts"}, {path.name for path in (root / mode).glob("assets/*")})
+
+    # Value: protects=an offline render and an online update that lost no Sitzung delete a leftover Dossier, an update that ends with exit 1 deletes none; fails_when=either path drops the argument, or an update whose Sitzung failed deletes pages; why_new=the deletion is new and build_demo has no acquisition; seam=main with the fetch mocked, the pages written for real; no_claim=which pages count as leftover (test_render_static)
+    def test_main_deletes_a_leftover_dossier_unless_a_sitting_failed(self) -> None:
+        catalog = lambda: [self._catalog_protocol("21/84", "5799", "2026-06-12")]  # noqa: E731
+        with tempfile.TemporaryDirectory() as tmp:
+            entry = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])
+            entry["report"]["protocol"]["id"] = "5799"
+
+            def acquire(protocols: list[dict[str, Any]], **_: Any) -> list[dict[str, Any]]:
+                protocols[0]["dossier_failure_reasons"] = reasons
+                return [] if reasons else [entry]
+
+            for mode, reasons, code in (("offline", [], 0), ("online", [], 0), ("online", ["source_refused"], 1)):
+                output_dir = Path(tmp) / f"{mode}-{code}"
+                leftover, page = (output_dir / "protocols" / f"plenarprotokoll-{slug}.html" for slug in ("18-20", "21-84"))
+                leftover.parent.mkdir(parents=True)
+                leftover.write_text("alt", encoding="utf-8")
+                if mode == "offline":
+                    _site_store_fixture.build_site_store(output_dir, [entry])
+                with (
+                    self.subTest(mode=mode, reasons=reasons),
+                    mock.patch.object(sys, "argv", self._online_argv(output_dir, *(["--offline"] if mode == "offline" else []))),
+                    mock.patch.object(build_site, "fetch_protocols", return_value=catalog()),
+                    mock.patch.object(build_site, "load_cached_protocols", return_value=catalog()),
+                    mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
+                    mock.patch.object(build_site, "build_dossiers_with_progress", side_effect=acquire),
+                    mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
+                    mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+                ):
+                    self.assertEqual(build_site.main(), code, stderr.getvalue())
+                    self.assertEqual((page.exists(), leftover.exists()), (True, bool(code)))
+
     def _online_argv(self, output_dir: Path, *extra: str) -> list[str]:
         return ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(output_dir), *extra]
 

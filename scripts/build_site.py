@@ -29,7 +29,8 @@
 #      recipes for the Daten page -> ``export_distribution_data``, writing
 #      ``data/exports/datenstand.json`` and ``data/exports/g-<hash>/``.
 #   7. Render the site: the Dossiers under ``protocols/`` -> ``write_report_files``
-#      (before step 6, which links them), every other page -> ``render_site``.
+#      (before step 6, which links them; the shared assets just before), every other
+#      page -> ``render_site``, which then deletes the Dossiers no build writes any more.
 #
 # Which code writes which part of the website:
 #
@@ -1848,6 +1849,7 @@ def rebuild_cached_detail_pages(
     """
     if cached_entries is None:
         cached_entries = load_existing_detail_entries(output_dir, protocols)
+    render_static.write(output_dir)
     entries = []
     for entry in cached_entries:
         entries.append(
@@ -6393,6 +6395,26 @@ def read_acquisitions(database_path: Path) -> dict[str, dict[str, site_store.Acq
         return site_store.acquisitions(conn)
 
 
+def delete_leftover_dossiers(output_dir: Path, database_path: Path, entries: Iterable[Mapping[str, Any]]) -> None:
+    """Delete the Dossiers this build did not write, which would link a pruned stylesheet,
+    and print their names. ``entries`` are the ones it wrote. It deletes nothing where
+    they miss a Sitzung of the store, or where the store is missing or empty. The files of
+    those Sitzungen under ``data/`` stay: an excluded one can be taken back."""
+    written = {entry["page_path"].name for entry in entries}
+    # The folder before the store: another build replaces the store before it writes a
+    # Dossier, so a new Dossier listed here has its Sitzung in the store read below.
+    leftover = sorted(path for path in (output_dir / "protocols").glob("plenarprotokoll-*.html") if path.name not in written)
+    if not leftover or not database_path.exists():
+        return
+    with contextlib.closing(facts.open_readonly(database_path)) as conn:
+        held = {report_paths(output_dir, normalized_document_number(number))[1].name for (number,) in conn.execute("SELECT document_number FROM protocols")}
+    if not held or not held <= written:
+        return
+    for path in leftover:
+        path.unlink()
+    print(f"dossiers: {len(leftover)} deleted, their Sitzungen are not in the store: {', '.join(path.name for path in leftover)}", file=sys.stderr)
+
+
 # Write every page of the site that is not a per-sitting dossier.
 #
 # By the time this runs, all data work is done: `entries` are the built dossiers,
@@ -6419,7 +6441,9 @@ def render_site(
     bill_slugs: set[str] | None = None,
     vorgang_cache: dict[str, Any] | None = None,
     operator: dict[str, str] | None = None,
+    delete_leftovers: bool = False,
 ) -> Path:
+    # ``delete_leftovers``: this run wrote the Dossiers of ``entries`` and has not failed.
     # Publication is intentionally independent from update-time enrichments.
     # Keep the argument for one release so external callers do not break, but
     # never let a reduced enrichment selection remove visitor-facing pages.
@@ -6436,7 +6460,8 @@ def render_site(
     protocols = sorted(protocols, key=protocol_sort_key, reverse=True)
     today = resolve_today(today)
 
-    # Before the first page that links them; older copies go after the last page.
+    # The Dossiers link them too, so main() has written them before the first one. Again
+    # here, so that these pages have them whoever calls; older copies go after the last page.
     render_static.write(output_dir)
 
     # Every protocol document number this build actually produced a dossier
@@ -6620,6 +6645,8 @@ def render_site(
     )
     if include_dev_view:
         render_specimen.write(output_dir)
+    if delete_leftovers:  # before the stylesheet they link goes
+        delete_leftover_dossiers(output_dir, database_path, entries)
     render_static.prune(output_dir)
     if not include_dev_view:
         publication.validate_publication_directory(output_dir)
@@ -8079,6 +8106,7 @@ def _build() -> int:
             bill_slugs=bill_slugs,
             vorgang_cache=vorgang_cache,
             operator=operator,
+            delete_leftovers=True,
         )
         print(f"offline: rendered {len(entries)} cached dossiers", file=sys.stderr)
         print(index_path)
@@ -8394,6 +8422,8 @@ def _build() -> int:
                 finally:
                     store.close()
                 database_page_href = dossier_database_page_href(args, database_path)
+                # Here and not where the folders are created: a refused run writes no file.
+                render_static.write(output_dir)
                 entries = [
                     write_report_files(
                         entry["report"],
@@ -8459,6 +8489,10 @@ def _build() -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     stamp.require_unchanged()
+    summary, failing = acquisition_summary_lines(
+        [*detail_protocols, *excluded_protocols],
+        dip_stopped=dip_breaker.last_error if dip_breaker.consecutive >= dip_breaker.limit else None,
+    )
     index_path = render_site(
         output_dir=output_dir,
         database_path=database_path,
@@ -8479,12 +8513,9 @@ def _build() -> int:
         bill_slugs=bill_slugs,
         vorgang_cache=vorgang_cache,
         operator=operator,
+        delete_leftovers=not failing,
     )
     print(index_path)
-    summary, failing = acquisition_summary_lines(
-        [*detail_protocols, *excluded_protocols],
-        dip_stopped=dip_breaker.last_error if dip_breaker.consecutive >= dip_breaker.limit else None,
-    )
     for line in summary:
         print(line, file=sys.stderr)
     return 1 if failing else 0

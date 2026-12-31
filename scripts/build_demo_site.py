@@ -35,6 +35,7 @@ import sqlite_open
 import vote_links
 import validate_dip_protocol as dip
 from features import EnrichmentSelection
+from render import static
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -157,6 +158,7 @@ def build_demo(
 
     report = demo_report(fixture)
     database_path, abg_mps, mp_lookup, stored = build_demo_store(output_dir, [report])
+    static.write(output_dir)
     entry = site.write_report_files(
         copy.deepcopy(report),
         output_dir,
@@ -183,6 +185,7 @@ def build_demo(
         acquisition_attempted=False,
         include_dev_view=include_dev_view,
         operator=operator,
+        delete_leftovers=True,
     )
     if not include_dev_view:
         publication.validate_publication_directory(output_dir)
