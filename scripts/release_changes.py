@@ -9,7 +9,10 @@ or mistyped. What only a person knows is
 authored in a small JSON file (summary, which schema changes were made and why,
 which coverage was added, every correction with old value, new value and reason)
 and is type-checked. A schema change the manifests detect but the authored file
-does not describe refuses the release. The first release needs no authored file.
+does not describe refuses the release: each table and column that came, went or
+changed its type needs an entry that names it, and no entry or correction may
+name a table or column the two releases do not have. A count that fell needs its
+reason. The first release needs no authored file.
 Format: docs/data-changelog.md.
 """
 
@@ -17,6 +20,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from datetime import date
 from pathlib import Path
 from typing import Any, Sequence
@@ -29,7 +33,9 @@ INITIAL_SUMMARY = "Erste Veröffentlichung."
 SCHEMA_CHANGE_KINDS = ("added", "removed", "renamed", "retyped", "meaning", "table-added", "table-removed", "other")
 # Manifest fields whose change is a schema change a reader must be told about.
 SCHEMA_FIELDS = ("export_format", "store_schema", "key_version", "schema_hash")
-_AUTHORED_KEYS = {"summary", "schema_changes", "coverage_added", "corrections", "notes"}
+_AUTHORED_KEYS = {"summary", "schema_changes", "coverage_added", "count_drops", "corrections", "notes"}
+#: The counts of ``coverage`` whose fall a release has to explain.
+DROP_COUNTS = ("protocols", "votes", "vote_members", "total_rows")
 _CORRECTION_KEYS = {"table", "key", "column", "old", "new", "reason"}
 _SCALAR = (str, int, float, bool, type(None))
 
@@ -109,6 +115,16 @@ def _check_authored(authored: Any) -> dict[str, Any]:
         entry = _object(entry, f"coverage_added[{index}]", {"description"})
         coverage_added.append({"description": _text(entry.get("description"), f"coverage_added[{index}].description")})
     checked["coverage_added"] = coverage_added
+    count_drops: list[dict[str, str]] = []
+    for index, entry in enumerate(_list(authored.get("count_drops", []), "count_drops")):
+        where = f"count_drops[{index}]"
+        entry = _object(entry, where, {"count", "reason"})
+        if entry.get("count") not in DROP_COUNTS:
+            raise ChangesError(f"changes file: {where}.count must be one of {', '.join(DROP_COUNTS)}")
+        if any(entry["count"] == other["count"] for other in count_drops):
+            raise ChangesError(f"changes file: {where} names {entry['count']} a second time")
+        count_drops.append({"count": entry["count"], "reason": _text(entry.get("reason"), f"{where}.reason")})
+    checked["count_drops"] = count_drops
     corrections = []
     for index, entry in enumerate(_list(authored.get("corrections", []), "corrections")):
         where = f"corrections[{index}]"
@@ -127,6 +143,86 @@ def _check_authored(authored: Any) -> dict[str, Any]:
     checked["corrections"] = corrections
     checked["notes"] = [_text(note, f"notes[{index}]") for index, note in enumerate(_list(authored.get("notes", []), "notes"))]
     return checked
+
+
+def _columns(source: dict[str, Any]) -> dict[str, dict[str, tuple[Any, ...]]]:
+    """The tables of a manifest ``code_lists`` has checked: name -> column -> what the schema says of it."""
+    return {table["name"]: {column["name"]: tuple(column.get(field) for field in ("type", "pk", "notnull", "fk")) for column in table["columns"]}
+            for table in source.get("tables") or []}
+
+
+def _check_against_manifests(checked: dict[str, Any], manifest: dict[str, Any], previous_manifest: dict[str, Any]) -> None:
+    """Refuse an entry of the changes file that does not fit the tables of the
+    two releases, and a table or column that came, went or changed its type
+    without an entry that names it. An entry names a column in ``column`` or, for
+    its own table, in ``description``: so one entry can tell a rename or several
+    columns. Nothing is checked where a manifest lists no tables, which only one
+    before CODES_FORMAT may."""
+    now, before = _columns(manifest), _columns(previous_manifest)
+    if not now or not before:
+        return
+
+    def has(tables: dict[str, dict[str, Any]], table: str, column: str | None) -> bool:
+        return table in tables and (column is None or column in tables[table])
+
+    files = {"datenstand.json", *(entry["name"] for entry in manifest.get("files") or [])}
+    for index, entry in enumerate(checked["schema_changes"]):
+        table, column, change = entry["table"], entry["column"], entry["change"]
+        name = table if column is None else f"{table}.{column}"
+        where = f"changes file: schema_changes[{index}] ({name}, {change})"
+        if change == "other" and column is None and table in files:
+            continue
+        here, there = has(now, table, column), has(before, table, column)
+        if not here and not there:
+            raise ChangesError(f"{where} names no table or column of this release or the previous one")
+        if change.startswith("table-") and column is not None:
+            raise ChangesError(f"{where} is about a whole table: column must be null")
+        if change in ("added", "removed", "retyped") and column is None:
+            raise ChangesError(f"{where} needs a column; for a whole table use table-added or table-removed")
+        problem = None
+        if change in ("added", "table-added") and there:
+            problem = "the previous release has it too"
+        elif change in ("removed", "table-removed") and here:
+            problem = "this release still has it"
+        elif change == "renamed" and here and there:
+            problem = "both releases have it under this name"
+        elif change in ("meaning", "retyped") and not (here and there):
+            problem = "only one of the two releases has it"
+        elif change == "retyped" and now[table][column] == before[table][column]:
+            problem = "its type is the same in both releases"
+        if problem:
+            raise ChangesError(f"{where} does not fit the manifests: {problem}")
+    for index, entry in enumerate(checked["corrections"]):
+        if not any(has(tables, entry["table"], entry["column"]) for tables in (now, before)):
+            raise ChangesError(f"changes file: corrections[{index}] names {entry['table']}.{entry['column']}, "
+                               "which neither this release nor the previous one has")
+
+    def told(table: str, column: str | None) -> bool:
+        name = re.compile(rf"(?<!\w){re.escape(column or table)}(?!\w)")
+        if column is None:
+            return any(entry["table"] == table or entry["change"] == "renamed" and entry["column"] is None and name.search(entry["description"])
+                       for entry in checked["schema_changes"])
+        return any(entry["table"] == table and (entry["column"] == column or name.search(entry["description"]))
+                   for entry in checked["schema_changes"])
+
+    moved: list[tuple[str, str | None]] = [(table, None) for table in sorted(now.keys() ^ before.keys())]
+    moved += [(table, column) for table in sorted(now.keys() & before.keys()) for column in sorted(now[table].keys() | before[table].keys())
+              if now[table].get(column) != before[table].get(column)]
+    untold = [table if column is None else f"{table}.{column}" for table, column in moved if not told(table, column)]
+    if untold:
+        raise ChangesError(f"the changes file has no entry under schema_changes for what came, went or changed its type: {', '.join(untold)}")
+
+
+def _check_count_drops(checked: dict[str, Any], coverage: dict[str, dict[str, Any]]) -> None:
+    """Every count that fell has its reason, and no other has one."""
+    fallen = {name for name in DROP_COUNTS if type(coverage[name]["old"]) is int and type(coverage[name]["new"]) is int
+              and coverage[name]["new"] < coverage[name]["old"]}
+    named = {entry["count"] for entry in checked["count_drops"]}
+    if missing := [name for name in DROP_COUNTS if name in fallen - named]:
+        raise ChangesError("this release holds less than the previous one; give the reason under count_drops in the changes file for "
+                           + ", ".join(f"{name} ({coverage[name]['old']} to {coverage[name]['new']})" for name in missing))
+    if extra := [name for name in DROP_COUNTS if name in named - fallen]:
+        raise ChangesError(f"changes file: count_drops explains {', '.join(extra)}, which did not fall")
 
 
 def _delta(previous: dict[str, Any] | None, current: dict[str, Any], *path: str) -> dict[str, Any]:
@@ -447,11 +543,11 @@ def assemble(
     if authored is None:
         if not initial:
             raise ChangesError(f"release {version} follows {previous_version} and needs a changes file (--changes)")
-        checked: dict[str, Any] = {"summary": INITIAL_SUMMARY, "schema_changes": [], "coverage_added": [], "corrections": [], "notes": []}
+        checked: dict[str, Any] = {"summary": INITIAL_SUMMARY, "schema_changes": [], "coverage_added": [], "count_drops": [], "corrections": [], "notes": []}
     else:
         checked = _check_authored(authored)
-        if initial and (checked["corrections"] or checked["schema_changes"]):
-            raise ChangesError("an initial release has nothing to correct or migrate: drop corrections and schema_changes from the changes file")
+        if initial and (checked["corrections"] or checked["schema_changes"] or checked["count_drops"]):
+            raise ChangesError("an initial release has nothing to correct, migrate or lose: drop corrections, schema_changes and count_drops from the changes file")
     # Before anything compares the two manifests: a list the cap cannot trust
     # is the first thing to refuse.
     withheld = withheld_fields(manifest, previous_manifest)
@@ -465,6 +561,8 @@ def assemble(
         raise ChangesError(
             f"the schema changed since {previous_version} ({', '.join(detected)}) but the changes file lists no schema_changes: describe them"
         )
+    if not initial:
+        _check_against_manifests(checked, manifest, previous_manifest)
     coverage = {
         "protocols": _delta(previous_manifest, manifest, "protocols", "count"),
         "first_protocol": _delta(previous_manifest, manifest, "protocols", "first"),
@@ -474,6 +572,7 @@ def assemble(
         "vote_members": _delta(previous_manifest, manifest, "votes", "members"),
         "total_rows": _delta(previous_manifest, manifest, "total_rows"),
     }
+    _check_count_drops(checked, coverage)
     return {
         "changes_format": CHANGES_FORMAT,
         "version": version,
@@ -492,6 +591,7 @@ def assemble(
         **codes,
         "coverage": coverage,
         "coverage_added": checked["coverage_added"],
+        "count_drops": checked["count_drops"],
         **withheld,
         "corrections": checked["corrections"],
         "notes": checked["notes"],
@@ -501,6 +601,18 @@ def assemble(
 def _cell(value: Any) -> str:
     text = "leer" if value is None else str(value)
     return " ".join(text.replace("|", "\\|").split())
+
+
+def _correction_cells(old: Any, new: Any) -> tuple[str, str]:
+    """The two values of a correction as CHANGES.md prints them. Where they would
+    read the same ("1" and 1), each says what it is."""
+    cells = _cell(old), _cell(new)
+    if cells[0] != cells[1]:
+        return cells
+    if type(old) is type(new):  # ``_cell`` folds whitespace, and only that
+        return cells[0], f"{cells[1]} (nur Leerraum geändert)"
+    kinds = {str: "Text", bool: "Wahrheitswert", int: "Zahl", float: "Zahl", type(None): "kein Wert"}
+    return f"{cells[0]} ({kinds[type(old)]})", f"{cells[1]} ({kinds[type(new)]})"
 
 
 def _change(delta: dict[str, Any]) -> str:
@@ -596,6 +708,7 @@ def render_markdown(changes: dict[str, Any], guide: Sequence[str] = ()) -> str:
                   for entry in codes_unknown or []]
     lines += ["", "## Abdeckung", ""]
     coverage = changes["coverage"]
+    reasons = {entry["count"]: entry["reason"] for entry in changes["count_drops"]}
     for label, key in (
         ("Plenarprotokolle", "protocols"),
         ("Letztes Protokoll", "last_protocol"),
@@ -604,7 +717,7 @@ def render_markdown(changes: dict[str, Any], guide: Sequence[str] = ()) -> str:
         ("Einzelstimmen", "vote_members"),
         ("Zeilen insgesamt", "total_rows"),
     ):
-        lines.append(f"- {label}: {_change(coverage[key])}")
+        lines.append(f"- {label}: {_change(coverage[key])}" + (f". Grund: {_cell(reasons[key])}" if key in reasons else ""))
     if changes["coverage_added"]:
         lines += ["", "Neu erfasst:", ""] + [f"- {_cell(entry['description'])}" for entry in changes["coverage_added"]]
     added, released = changes.get("withheld_reden_added") or [], changes.get("withheld_reden_released") or []
@@ -638,7 +751,8 @@ def render_markdown(changes: dict[str, Any], guide: Sequence[str] = ()) -> str:
     if changes["corrections"]:
         lines += ["| Tabelle | Schlüssel | Spalte | Alter Wert | Neuer Wert | Grund |", "|---|---|---|---|---|---|"]
         for entry in changes["corrections"]:
-            lines.append("| " + " | ".join(_cell(entry[name]) for name in ("table", "key", "column", "old", "new", "reason")) + " |")
+            cells = [*(_cell(entry[name]) for name in ("table", "key", "column")), *_correction_cells(entry["old"], entry["new"]), _cell(entry["reason"])]
+            lines.append("| " + " | ".join(cells) + " |")
     else:
         # A correction nobody wrote down cannot be found here, so a later release claims no more than that none was named.
         lines.append("Keine Korrekturen veröffentlichter Werte." if changes["initial_release"]

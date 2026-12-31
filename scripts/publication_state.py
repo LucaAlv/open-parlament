@@ -479,9 +479,14 @@ def _missing_assets(root: Path, relative: str, line: str) -> list[str]:
     return missing
 
 
+def denied_lines(text: str) -> list[tuple[int, str]]:
+    """Each line of a public text that breaks a rule of ``DENYLIST``, as (line number, rule)."""
+    return [(number, rule) for number, line in enumerate(text.splitlines(), 1) for rule, pattern in DENYLIST.items() if pattern.search(line)]
+
+
 def validate_public_output(root: Path) -> list[str]:
     """Return presentation-surface findings for a completed ordinary build: the
-    HTML (and the ``assets/`` files its pages link), the stylesheets and scripts, the presentation JSON files and week-radar feeds, and the export's DATA.md, start guides and datenstand.json."""
+    HTML (and the ``assets/`` files its pages link), the stylesheets and scripts, the presentation JSON files and week-radar feeds, and the export's DATA.md, start guides, LICENSE-DATA.md and datenstand.json."""
     findings: list[str] = []
     for path in sorted(root.rglob("*")):
         if not path.is_file():
@@ -497,7 +502,7 @@ def validate_public_output(root: Path) -> list[str]:
         # The export's authored codebook and manifest are public text too; the
         # CSV and SQLite files are data, not authored prose.
         is_export_document = relative == "data/exports/datenstand.json" or (
-            relative.startswith("data/exports/") and path.name in ("DATA.md", "README.de.md", "README.en.md")
+            relative.startswith("data/exports/") and path.name in ("DATA.md", "README.de.md", "README.en.md", "LICENSE-DATA.md")
         )
         if path.suffix.lower() not in {".html", ".css", ".js"} and not is_presentation_json and not is_export_document:
             continue
@@ -506,12 +511,9 @@ def validate_public_output(root: Path) -> list[str]:
         except UnicodeDecodeError:
             findings.append(f"{relative}: undecodable-text")
             continue
-        is_page = path.suffix.lower() == ".html"
-        for line_number, line in enumerate(text.splitlines(), 1):
-            for rule, pattern in DENYLIST.items():
-                if pattern.search(line):
-                    findings.append(f"{relative}:{line_number}: {rule}")
-            if is_page and "assets/" in line:
+        findings += [f"{relative}:{line_number}: {rule}" for line_number, rule in denied_lines(text)]
+        for line_number, line in enumerate(text.splitlines(), 1) if path.suffix.lower() == ".html" else ():
+            if "assets/" in line:
                 findings += [f"{relative}:{line_number}: missing-asset ({value})" for value in _missing_assets(root, relative, line)]
     return findings
 

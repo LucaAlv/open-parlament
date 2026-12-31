@@ -26,7 +26,7 @@ def manifest(**overrides):
         "withheld_reden": [],
         "withheld_beitraege": [],
         "withheld_nested_reden": [],
-        "tables": [{"name": "votes", "columns": [{"name": "result_source", "codes": ["official"]}]}],
+        "tables": [{"name": "votes", "columns": [{"name": "result_source", "codes": ["official"]}, {"name": "yes_count"}]}],
     }
     base.update(overrides)
     return base
@@ -97,7 +97,7 @@ class LaterReleaseTests(unittest.TestCase):
                 new = manifest(**{key: value}, protocols={"count": 291, "first": "18/1", "last": "21/90", "from": "2013-10-22", "to": "2025-11-20"})
                 with self.assertRaisesRegex(rc.ChangesError, f"schema.*{key}"):
                     self.assemble(new=new)
-                called_out = {**AUTHORED, "schema_changes": [{"table": "votes", "column": "inverted", "change": "added", "description": "neue Spalte"}]}
+                called_out = {**AUTHORED, "schema_changes": [{"table": "votes", "column": "yes_count", "change": "meaning", "description": "zählt anders"}]}
                 changes = self.assemble(new=new, authored=called_out)
                 self.assertTrue(changes["schema_changed"])
                 self.assertEqual(changes["detected"][key], {"old": manifest()[key], "new": value})
@@ -168,7 +168,8 @@ class RenderTests(unittest.TestCase):
         return rc.assemble(
             version="2026.11.08",
             released=date(2026, 11, 8),
-            manifest=manifest(export_format=11, protocols={"count": 291, "first": "18/1", "last": "21/90", "from": "2013-10-22", "to": "2025-11-20"}),
+            manifest=manifest(export_format=11, tables=[{"name": "votes", "columns": [{"name": "result_source", "codes": ["official"]}, {"name": "yes_count"}, {"name": "inverted"}]}],
+                              protocols={"count": 291, "first": "18/1", "last": "21/90", "from": "2013-10-22", "to": "2025-11-20"}),
             previous_manifest={**manifest(), "tag": "2026.11.01"},
             authored={
                 **AUTHORED,
@@ -293,7 +294,7 @@ class NestedListTests(unittest.TestCase):
     TURN = {"document_number": "18/7", "rede_id": "R1", "marker": 2}
     NOT_KNOWN = "- Änderungen nicht bekannt: Das Manifest der vorherigen Version führt diese Liste nicht."
     SCHEMA = {"summary": "Test.", "schema_changes": [
-        {"table": "withheld_turns", "column": None, "change": "meaning", "description": "x"}]}
+        {"table": "votes", "column": None, "change": "meaning", "description": "x"}]}
 
     def assemble(self, current, previous):
         return rc.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest=current,
@@ -441,11 +442,14 @@ class CodeTests(unittest.TestCase):
         new_column["tables"][0]["columns"].append({"name": "result_scope", "codes": ["application"]})
         new_column["tables"].append({"name": "sittings", "columns": [{"name": "state", "codes": ["held"]}]})
         before = self.with_codes(["dip", "official"], tag="2026.11.01")
-        for label, current, previous in (("unchanged", same, before), ("a new column and table", new_column, before),
-                                         ("a dropped column and table", same, {**new_column, "tag": "2026.11.01"}),
-                                         ("the first release", same, None)):
+        moved = [("sittings", None, "table-added", "table-removed"), ("votes", "result_scope", "added", "removed")]
+        came, went = ([{"table": table, "column": column, "change": change[index], "description": "x"} for table, column, *change in moved] for index in (0, 1))
+        for label, current, previous, named in (("unchanged", same, before, []), ("a new column and table", new_column, before, came),
+                                                ("a dropped column and table", same, {**new_column, "tag": "2026.11.01"}, went),
+                                                ("the first release", same, None, [])):
             with self.subTest(label):
-                changes = self.assemble(current, previous)
+                changes = rc.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest=current, previous_manifest=previous,
+                                      authored={"summary": "Test.", "schema_changes": named} if previous else None)
                 self.assertEqual((changes["codes_added"], changes["codes_removed"], changes["codes_unknown"]), ([], [], []))
                 self.assertNotIn("Codes", rc.render_markdown(changes))
 
@@ -507,6 +511,131 @@ class CodeTests(unittest.TestCase):
                 self.assemble({**good, "tables": tables}, manifest(tag="2026.11.01"))
             with self.subTest(f"previous, {label}"), self.assertRaisesRegex(rc.ChangesError, "^the previous manifest .*tables"):
                 self.assemble(good, manifest(tag="2026.11.01", tables=tables))
+
+
+class StructureTests(unittest.TestCase):
+    """What the changes file says about tables and columns, held against the two manifests (TODOS, release pipeline item 11)."""
+
+    @staticmethod
+    def with_tables(tables, **overrides):
+        """A manifest with ``tables`` as {table: {column: type}}; votes.result_source carries the codes a manifest needs."""
+        listed = [{"name": name, "columns": [
+            {"name": column, "type": kind, "pk": 0, "notnull": 0, "fk": None, **({"codes": ["official"]} if column == "result_source" else {})}
+            for column, kind in columns.items()]} for name, columns in tables.items()]
+        return manifest(export_format=EXPORT_FORMAT, tables=listed, **overrides)
+
+    VOTES = {"result_source": "TEXT", "yes_count": "INTEGER"}
+
+    def assemble(self, before, now, schema_changes=(), **authored):
+        return rc.assemble(version="2026.11.02", released=date(2026, 11, 2),
+                           manifest=self.with_tables(now, schema_hash="b" * 64), previous_manifest=self.with_tables(before, tag="2026.11.01"),
+                           authored={"summary": "Test.", "schema_changes": list(schema_changes), **authored})
+
+    @staticmethod
+    def entry(table, column, change, description="Beschreibung"):
+        return {"table": table, "column": column, "change": change, "description": description}
+
+    # Value: protects=each table and column that came, went or changed its type has an entry in the changes file, so
+    #   CHANGES.md leaves none out; fails_when=one entry about anything satisfies the guard; why_new=TODOS, release pipeline
+    #   item 11: "the schema-change guard accepts any entry"; seam=assemble
+    def test_every_table_and_column_that_moved_needs_an_entry_that_names_it(self) -> None:
+        before = {"votes": {**self.VOTES, "old_name": "TEXT", "rank": "TEXT"}, "gone": {"id": "TEXT"}}
+        now = {"votes": {**self.VOTES, "new_name": "TEXT", "rank": "INTEGER"}, "fresh": {"id": "TEXT"}}
+        named = [self.entry("fresh", None, "table-added"), self.entry("gone", None, "table-removed"),
+                 self.entry("votes", "new_name", "added"), self.entry("votes", "old_name", "removed"), self.entry("votes", "rank", "retyped")]
+        self.assertEqual(self.assemble(before, now, named)["schema_changes"], named)
+        for index, missing in enumerate(("fresh", "gone", "votes.new_name", "votes.old_name", "votes.rank")):
+            with self.subTest(missing), self.assertRaisesRegex(rc.ChangesError, f"no entry .*{missing}$"):
+                self.assemble(before, now, [*named[:index], *named[index + 1:]])
+
+    # Value: protects=one entry may tell a rename, or several new columns of a table, when its description names them;
+    #   fails_when=an author has to write a rename as a removal and an addition; why_new=as above; seam=assemble
+    def test_an_entry_may_name_a_column_in_its_description(self) -> None:
+        before, now = {"votes": {**self.VOTES, "old_name": "TEXT"}}, {"votes": {**self.VOTES, "new_name": "TEXT"}}
+        self.assemble(before, now, [self.entry("votes", "old_name", "renamed", "heißt jetzt `new_name`")])
+        self.assemble(before, now, [self.entry("votes", None, "other", "old_name heißt jetzt new_name")])
+        with self.assertRaisesRegex(rc.ChangesError, "votes.new_name"):  # part of another word is no name
+            self.assemble(before, now, [self.entry("votes", "old_name", "renamed", "heißt jetzt new_name_2")])
+
+    # Value: protects=CHANGES.md claims no change to a table or column that neither release has, no addition of one the
+    #   previous release had, and no removal of one this release has; fails_when=a typing error in the changes file goes out
+    #   as a statement about the data; why_new=TODOS, release pipeline item 11; seam=assemble
+    def test_an_entry_must_fit_the_two_manifests(self) -> None:
+        before = {"votes": {**self.VOTES, "old_name": "TEXT"}, "gone": {"id": "TEXT"}}
+        now = {"votes": {**self.VOTES, "new_name": "TEXT"}, "fresh": {"id": "TEXT"}}
+        named = [self.entry("fresh", None, "table-added"), self.entry("gone", None, "table-removed"),
+                 self.entry("votes", "new_name", "added"), self.entry("votes", "old_name", "removed")]
+        for label, wrong in (("unknown table", self.entry("vote", None, "meaning")), ("unknown column", self.entry("votes", "yes_counts", "meaning")),
+                             ("added, but there before", self.entry("votes", "yes_count", "added")),
+                             ("removed, but still there", self.entry("votes", "yes_count", "removed")),
+                             ("table added, but there before", self.entry("votes", None, "table-added")),
+                             ("table removed, but still there", self.entry("votes", None, "table-removed")),
+                             ("added without a column", self.entry("votes", None, "added")),
+                             ("table added with a column", self.entry("fresh", "id", "table-added")),
+                             ("a meaning only one release has", self.entry("votes", "old_name", "meaning")),
+                             ("retyped, but the same type", self.entry("votes", "yes_count", "retyped"))):
+            with self.subTest(label), self.assertRaisesRegex(rc.ChangesError, r"schema_changes\[4\]"):
+                self.assemble(before, now, [*named, wrong])
+        # A change outside the tables names the file it is in.
+        self.assemble(before, now, [*named, self.entry("datenstand.json", None, "other")])
+
+    # Value: protects=a correction names a table and column a reader can look up, in this release or the one before;
+    #   fails_when=`votes.yes_counts` goes out as a correction; why_new=TODOS, release pipeline item 11; seam=assemble
+    def test_a_correction_must_name_a_column_of_one_of_the_two_releases(self) -> None:
+        before, now = {"votes": {**self.VOTES, "old_name": "TEXT"}}, {"votes": {**self.VOTES, "new_name": "TEXT"}}
+        schema = [self.entry("votes", "old_name", "renamed", "heißt jetzt new_name")]
+        fix = {"table": "votes", "key": "v-1", "column": "yes_count", "old": 1, "new": 2, "reason": "Endergebnis"}
+        for column in ("yes_count", "old_name", "new_name"):
+            self.assemble(before, now, schema, corrections=[{**fix, "column": column}])
+        for wrong in ({"column": "yes_counts"}, {"table": "vote"}):
+            with self.subTest(wrong), self.assertRaisesRegex(rc.ChangesError, r"corrections\[1\] names vote"):
+                self.assemble(before, now, schema, corrections=[fix, {**fix, **wrong}])
+
+
+class CountDropTests(unittest.TestCase):
+    def assemble(self, authored, **now):
+        return rc.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest=manifest(**now),
+                           previous_manifest=manifest(tag="2026.11.01"), authored={"summary": "Test.", **authored})
+
+    # Value: protects=a reader of CHANGES.md learns why a release holds fewer sittings, votes or rows than the one before;
+    #   fails_when=rows vanish and the release only prints "400 → 395"; why_new=TODOS, release pipeline item 11: "count
+    #   drops need no note"; seam=assemble + render_markdown
+    def test_a_count_that_fell_needs_its_reason(self) -> None:
+        fewer = {"votes": {"count": 395, "members": 250000}}
+        with self.assertRaisesRegex(rc.ChangesError, r"count_drops.*votes \(400 to 395\)"):
+            self.assemble({}, **fewer)
+        changes = self.assemble({"count_drops": [{"count": "votes", "reason": "Fünf Abstimmungen waren doppelt | erfasst"}]}, **fewer)
+        self.assertEqual(changes["count_drops"], [{"count": "votes", "reason": "Fünf Abstimmungen waren doppelt | erfasst"}])
+        self.assertIn("- Namentliche Abstimmungen: 400 → 395. Grund: Fünf Abstimmungen waren doppelt \\| erfasst\n", rc.render_markdown(changes))
+        self.assertEqual(self.assemble({})["count_drops"], [])
+
+    # Value: protects=no reason is printed for a drop that did not happen, and no count has two; fails_when=a stale entry of
+    #   an earlier changes file goes out; why_new=as above; seam=assemble
+    def test_a_reason_without_a_drop_is_refused(self) -> None:
+        entry = {"count": "votes", "reason": "x"}
+        for label, entries, now in (("the count did not fall", [entry], {}), ("an unknown count", [{**entry, "count": "speeches"}], {}),
+                                    ("named twice", [entry, entry], {"votes": {"count": 395, "members": 250000}}),
+                                    ("no reason", [{"count": "votes"}], {"votes": {"count": 395, "members": 250000}})):
+            with self.subTest(label), self.assertRaisesRegex(rc.ChangesError, "count_drops"):
+                self.assemble({"count_drops": entries}, **now)
+        with self.assertRaisesRegex(rc.ChangesError, "initial release"):
+            rc.assemble(version="2026.11.01", released=date(2026, 11, 1), manifest=manifest(), previous_manifest=None,
+                        authored={"summary": "x", "count_drops": [entry]})
+
+
+class CorrectionCellTests(unittest.TestCase):
+    # Value: protects=the old and the new value of a correction never read the same; fails_when=the text "1" corrected to the
+    #   number 1, or a value that lost a space, is printed as "1 | 1"; why_new=TODOS, release pipeline item 11: "a type
+    #   change renders as no change"; seam=assemble + render_markdown
+    def test_a_correction_shows_what_changed(self) -> None:
+        for old, new, shown in (("1", 1, "| 1 (Text) | 1 (Zahl) |"), (None, "leer", "| leer (kein Wert) | leer (Text) |"),
+                                (True, "True", "| True (Wahrheitswert) | True (Text) |"),
+                                ("a  b", "a b", "| a b | a b (nur Leerraum geändert) |"), (301, 310, "| 301 | 310 |")):
+            with self.subTest(shown):
+                fix = {"table": "votes", "key": "v-1", "column": "result_source", "old": old, "new": new, "reason": "r"}
+                changes = rc.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest=manifest(),
+                                      previous_manifest=manifest(tag="2026.11.01"), authored={"summary": "Test.", "corrections": [fix]})
+                self.assertIn(shown, rc.render_markdown(changes))
 
 
 class HonestClaimTests(unittest.TestCase):
