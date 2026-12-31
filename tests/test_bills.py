@@ -1168,7 +1168,7 @@ class PageTests(unittest.TestCase):
         self.assertIn("Datum nicht erfasst", undated)
         self.assertNotIn("<time", undated)
         self.assertIn('data-date=""', undated)
-        dated = markup.split('data-id="500"')[1].split("</article>")[0]
+        dated = markup.split('data-id="browser-00"')[1].split("</article>")[0]
         self.assertIn('<time datetime="2022-06-01">', dated)
 
     # Value: protects=the related-Vorgaenge list renders each row's title, type and Drucksache numbers, falls back to "Ohne Titel", escapes markup and is absent when there are none; fails_when=a row field is dropped or unescaped, the fallback goes, or the heading is emitted for an empty list; why_new=only the heading string was asserted through write_bill_pages; seam=none; no_claim=which Vorgaenge collect_bill_pages selects as related (CollectTests)
