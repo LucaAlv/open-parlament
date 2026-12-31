@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.21.0] - 2026-12-31
+
+The page of each policy field now names the debates behind its share. For every year it lists up to five agenda items with the most text, and each one links to its place in the Dossier of the sitting. A reader who sees that a field rose can check which debates did it. The number of speeches missing from a year has a published query too. No figure moves: 1,216 speeches are missing in all, 517 of them in 2026, as before.
+
+### Added
+
+- **The largest debates of each year,** on every page under "Politikfelder im Plenum". Each debate shows its date, its sitting, its number of speeches and its part of the year's text on the policy field. The five hold 43 % of that text on average, so the page also says how many agenda items there were in all. A debate that was interrupted and resumed counts once.
+- **Two published queries** on the Daten page and in the download. `r12-politikfelder-debatten` gives the listed debates, 1,069 rows on the data of 30 December. `r13-fehlende-reden` counts, per year, the speeches that are missing because a protocol file stops early. It also marks the years in which more could be missing.
+
+### Changed
+
+- **The analysis pages read the missing speeches from `r13-fehlende-reden`** and link to it. Before, they said that no query held the number.
+- **The format of the download is 53 (52 before).** No table, column or id changes.
+
+On the page "Ohne Politikfeld", a listed debate can have a policy field in another of its parts, because each part of an interrupted debate keeps its own. The page says so.
+
 ## [0.50.20.0] - 2026-12-30
 
 For a reader of the site or the data almost nothing changes. The code that writes the download now stands in files of its own, apart from the code that builds the site. Six descriptions of columns and one sentence of the methods in `DATA.md` name the new files. No figure moves, and the format of the download stays the same.
