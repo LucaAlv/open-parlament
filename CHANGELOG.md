@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.20.0] - 2026-12-31
+
+A sitting's roll-call votes count as completely read only when that is proven. Until now, an empty page of the Bundestag's vote list, such as a maintenance page, passed for the end of the list. Later updates could have missed votes without anyone being told. No vote in the data is missing for this reason, and no figure moves.
+
+### Changed
+
+- **A sitting without a listed vote is checked against two other sources.** If DIP, the Bundestag's documentation system, records a roll-call vote that the list lacks, the sitting stays marked as incomplete, however old it is. If a complete Protokoll never mentions one and DIP records none, the sitting counts as complete at once. Before, such a sitting could wait up to 14 days.
+- **A week that is still running yields no weekly record,** such as the closest vote of the week, because a later sitting can still change it. Months already worked this way. No page and no download shows these records at present.
+- **The build stops when two members of one vote are taken for the same person,** and names both. Before, the second would have replaced the first, and one vote cast would have been lost. None of the 742 stored votes has such a pair.
+
+### Fixed
+
+- **Only a list page that reaches a vote older than the sitting proves that all its votes were seen.** A page without entries now marks the sitting's votes as incomplete.
+- **An update that reads past a sitting's date and finds no vote keeps the votes already stored,** also when the list may not be up to date yet or DIP says that it lacks a vote.
+- **A vote that appears on two pages of the list counts once.** This happens when the Bundestag adds a vote while an update is reading the list.
+- **An outage of the page with the Excel files of the votes costs one wait of about three minutes,** not one for every vote.
+
+No update has run against the Bundestag's website with this version yet.
+
 ## [0.50.19.1] - 2026-12-30
 
 One sentence of the methods text was wrong. It said that the download lacks the decisions behind the share of roll-call votes. The download has had them since 0.50.2.0. No figure moves.
