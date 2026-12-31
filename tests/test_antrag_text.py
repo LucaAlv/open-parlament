@@ -255,6 +255,36 @@ class DipTextTests(unittest.TestCase):
         self.assertIsNotNone(forderung)
         self.assertEqual(forderung.demands, ("1. das Gesetz zu ändern; die Mittel zu erhöhen;", "2. zu berichten."))
 
+    # Value: protects=a page foot of numbered web addresses inside the operative part is left out and the demands around it stay whole, the word it splits included; fails_when=an address, its wrapped rest or its number stays in a demand, or a demand line goes with it; why_new=extractor 11 refused the three texts; seam=extract_forderung
+    def test_a_page_foot_of_web_addresses_is_left_out(self) -> None:
+        for name, demands, around in (
+            ("dip-2100354.txt", 4, "Abhängigkeiten auf diesem Gebiet bis zu dieser Frist zu überwinden;"),
+            ("dip-2102553.txt", None, "jeweils aktuellen Inflationsrate angepasst werden;"),
+            ("dip-2104750.txt", None, "die vollständige Abschaffung dieser Doppelbelastung, um die Mobilitäts- und Heizkosten nachhaltig zu senken"),
+        ):
+            with self.subTest(name):
+                forderung = antrag_text.extract_forderung(real_text(name))
+                self.assertIsNotNone(forderung)
+                quote = forderung.text()
+                self.assertIn(around, quote)
+                self.assertNotRegex(quote, r"www\.|https?:|\.html")
+                self.assertEqual([demand.split(".", 1)[0] for demand in forderung.demands if demand[:1].isdigit()],
+                                 [str(number + 1) for number in range(sum(demand[:1].isdigit() for demand in forderung.demands))])
+                if demands:
+                    self.assertEqual(len(forderung.demands), demands)
+
+    # Value: protects=a footnote whose reference digit sticks to a word of a demand gives no quote ("Einzelperson,6" in 20/9155), nor does a block that is not only web addresses; fails_when=the block goes and the digit stays in the quote; why_new=the block alone is now removable; seam=extract_forderung
+    def test_a_page_foot_that_leaves_a_trace_gives_no_quote(self) -> None:
+        self.assertIn("Einzelperson,6", real_text("dip-2009155.txt"))
+        self.assertIsNone(antrag_text.extract_forderung(real_text("dip-2009155.txt")))
+        text = real_text("dip-2100354.txt")
+        address = "3 www.spiegel.de/"
+        self.assertEqual(text.count(address), 1)
+        for changed in (text.replace(address, "3 Bericht des Spiegel, www.spiegel.de/"), text.replace(address, "5 www.spiegel.de/"),
+                        text.replace("Frist zu\nüberwinden;", "Frist zu\nüberwinden;2")):
+            self.assertNotEqual(changed, text)
+            self.assertIsNone(antrag_text.extract_forderung(changed))
+
     # Value: protects=a footnote that a page break put inside the operative part gives no quote; fails_when=the footnote text is quoted inside a demand; why_new=found in DIP text of 21/8385; seam=none
     def test_a_footnote_inside_the_passage_gives_no_quote(self) -> None:
         self.assertIn("3 Vgl. Bundestagsdrucksache 21/4996", real_text("dip-2108385.txt"))
@@ -367,9 +397,9 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(answer(cache(texte={})).state, "not_fetched")
         self.assertEqual(answer(cache(texte={"D1": {"text": "Nur Feststellungen."}})).state, "no_passage")
 
-    # Value: protects=the two quotes the check against the PDF of 2026-12-25 found wrong are not shown as verbatim, though the rule finds a passage in their DIP text; fails_when=vote_passages ignores WITHHELD_QUOTES or an entry goes; why_new=reviewed withholding; seam=none
-    def test_a_quote_the_pdf_disproves_is_withheld(self) -> None:
-        for number in ("21/7020", "21/9156"):
+    # Value: protects=the two quotes the check against the PDF of 2026-12-25 found wrong, and the three no PDF has confirmed yet, are not shown as verbatim, though the rule finds a passage in their DIP text; fails_when=vote_passages ignores WITHHELD_QUOTES or an entry goes; why_new=reviewed withholding; seam=none
+    def test_a_quote_the_pdf_disproves_or_has_not_confirmed_is_withheld(self) -> None:
+        for number in ("21/7020", "21/9156", "21/354", "21/2553", "21/4750"):
             with self.subTest(number):
                 known = cache(nummern={number: [drucksache(number=number, typ="Entschließungsantrag")]})
                 context = politikfelder.report_vote_vorgaenge(report(), known)["12345"]

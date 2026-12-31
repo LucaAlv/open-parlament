@@ -36,7 +36,7 @@ import politikfelder
 #: Bump when a change to ``extract_forderung`` or ``WITHHELD_QUOTES`` can change a
 #: stored passage; a store persisted by another version is refused until it is
 #: re-persisted.
-EXTRACTOR_VERSION = 11
+EXTRACTOR_VERSION = 12
 #: Where the Drucksache cache sits in the in-memory Vorgang cache.
 CACHE_NAMESPACE = "drucksachen"
 CACHE_FILENAME = "dip-drucksache-text-cache.json.gz"
@@ -48,12 +48,15 @@ MAX_TEXT_CHARS = 400_000
 #: A passage outside these bounds is a misread, not a quote.
 MIN_PASSAGE_CHARS = 40
 MAX_PASSAGE_CHARS = 20_000
-#: Quotes a check against the official PDF found not to be verbatim, by Drucksache
-#: number, with the reason. The rule finds a passage in their DIP text; it is stored
+#: Quotes a check against the official PDF found not to be verbatim, or that still
+#: wait for that check, by Drucksache number, with the reason. The rule finds a passage in their DIP text; it is stored
 #: and shown as ``no_passage``. Remove an entry only after comparing the quote again.
 WITHHELD_QUOTES: Mapping[str, str] = {
     "21/7020": "2026-12-25: the footnote at the foot of the page, a URL marked with an asterisk, stands inside demand 2",
     "21/9156": "2026-12-25: DIP's text is the advance copy; the edited PDF words and punctuates the demands differently",
+    "21/354": "2026-12-31: quoted since extractor 12 (page foot of web addresses left out), not yet compared with the PDF",
+    "21/2553": "2026-12-31: quoted since extractor 12 (page foot of web addresses left out), not yet compared with the PDF",
+    "21/4750": "2026-12-31: quoted since extractor 12 (page foot of web addresses left out), not yet compared with the PDF",
 }
 
 #: The state of one document's passage (``documents.forderung_state``).
@@ -381,11 +384,55 @@ _WATERMARK = re.compile(_spaced("Vorabfassung") + r"\s*[–-]\s*" + _spaced("wir
 # A footnote at a page foot: its number, then its text, which cites ("3 Vgl.
 # Bundestagsdrucksache 21/4996, S. 52 …", 21/8385). Inside the operative part it
 # splits a demand, often a word, and its reference digits stick to the words they
-# follow; neither can be undone with confidence, so such a passage is not quoted.
+# follow; but for web addresses (``_without_address_notes``) neither can be undone
+# with confidence, so such a passage is not quoted.
 _FOOTNOTE = re.compile(
     r"^[ \t]*\d{1,3}[ \t]+(?:Vgl\.|vgl\.|Siehe|siehe|Ebd|ebd|Quelle|https?://|www\.|BT-Drs|Bundestagsdrucksache|Drucksache|Dazu|dazu)",
     re.MULTILINE,
 )
+
+
+# One kind of page foot can be undone: numbered notes that are nothing but web addresses
+# ("2 www.verfassungsschutz.de/…", 21/354). An address has no space, so each line shows
+# whether it belongs to the block: it opens the next note, or it is the wrapped rest of
+# an address (one word, after a line-end hyphen or itself ending in a slash).
+_ADDRESS = r"(?:www\.|https?://)\S+"
+_ADDRESS_NOTE = re.compile(rf"^[ \t]*(\d{{1,3}})[ \t]+{_ADDRESS}(?:[ \t]+{_ADDRESS})*[ \t]*$")
+# The digit of a note's reference, stuck to the word or the punctuation before it.
+_REFERENCE = re.compile(r"[^\W\d_][.,;:!?)“”\"»]*\d{1,3}(?![\w-])")
+
+
+def _without_address_notes(body: str) -> str:
+    """``body`` without the page feet that hold only numbered web addresses.
+
+    Such a block opens after an empty line and its numbers follow each other; where
+    a line fits neither, it stays, and ``_FOOTNOTE`` refuses the passage. The passage
+    is refused as well when the block goes on with a note in prose, or when a digit
+    is left stuck to a word: nobody can say whether "Dosis,6" is a reference or the
+    text."""
+    kept: list[str] = []
+    note: int | None = None
+    previous = ""
+    removed = False
+    for line in body.split("\n"):
+        match = _ADDRESS_NOTE.match(line)
+        if match and (int(match.group(1)) == note + 1 if note is not None else not previous.strip()):
+            note, removed = int(match.group(1)), True
+        elif note is not None and len(line.split()) == 1 and not _ends_clause(line.strip()) and (
+                previous.rstrip().endswith("-") or line.rstrip().endswith("/")):
+            pass  # the rest of the address above
+        elif note is not None and previous.rstrip().endswith("-") and re.fullmatch(rf"\s*\S+;[ \t]+{_ADDRESS}[ \t]*", line):
+            pass  # the same, with a second address after it (21/354)
+        else:
+            if note is not None and re.match(rf"\s*{note + 1}\s+\S", line):
+                raise _Uncertain("the next note is more than an address")
+            note = None
+            kept.append(line)
+        previous = line
+    text = "\n".join(kept)
+    if removed and _REFERENCE.search(text):
+        raise _Uncertain("a reference digit without its note")
+    return text
 
 
 # DIP's text can drop the hyphen of a truncated compound at a line end and glue the
@@ -407,9 +454,10 @@ def _extract(text: str) -> Forderung | None:
     if anchor is None:
         return None
     body = text[anchor.start(1): _end_of(text, anchor.end())]
-    if _FOOTNOTE.search(body) or _GLUED_ODER.search(body):
-        return None
     try:
+        body = _without_address_notes(body)
+        if _FOOTNOTE.search(body) or _GLUED_ODER.search(body):
+            return None
         paragraphs = _paragraphs(body, _lexicon(text))
     except _Uncertain:
         return None
