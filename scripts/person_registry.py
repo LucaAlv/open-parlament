@@ -1,6 +1,7 @@
 """Durable issued person keys, source records, occurrence bindings and corrections."""
 from __future__ import annotations
 
+import hashlib
 import itertools
 import json
 import fcntl
@@ -163,7 +164,8 @@ def _load_corrections(path: Path) -> dict[str, Any]:
     """Read once per process: a build is one process, and bind() asks for the
     corrections on every occurrence. An unreadable file is not cached."""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        content = path.read_bytes()
+        data = json.loads(content.decode("utf-8"))
         if not isinstance(data, dict) or data.get("version") != 1:
             raise ValueError("expected a version 1 object")
         for name in ("partitions", "assignments", "merges", "splits", "dip_successors", "same_person"):
@@ -272,6 +274,8 @@ def _load_corrections(path: Path) -> dict[str, Any]:
                     raise ValueError(f"own id {own_id} of partition owner {owner!r} is itself partitioned")
         data["same_person_of"] = MappingProxyType(
             _validate_same_person(data["same_person"], text, texts, partitioned_ids, data["successor_of"]))
+        # What this process applies, for a cache of anything made with it (data_export).
+        data["sha256"] = hashlib.sha256(content).hexdigest()
         return data
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise RegistryError(f"Unreadable person corrections {path}: {exc}") from exc

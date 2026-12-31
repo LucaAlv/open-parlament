@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import csv
+import functools
 import gzip
 import hashlib
 import io
@@ -17,6 +18,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+import zlib
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -30,6 +32,7 @@ import data_recipes
 import derive
 import dip_cache
 import facts
+import import_closure
 import member_rows
 import persist_store as pulse_store
 import person_registry as registry
@@ -258,10 +261,17 @@ LICENSE_LAYER_SOURCES = {
     "eigene-metadaten": {"dip", "bundestag.de"},
     "eigene-metadaten-zuordnung": {"derived", "dip"},
 }
-EXPORTER_SHA256 = hashlib.sha256(
-    b"".join(Path(path).read_bytes() for path in (
-        __file__, data_manifest.__file__, data_recipes.__file__, member_rows.__file__, start_guide.__file__))
-).hexdigest()
+#: The code as this process loaded it: read later, an edit during a long build
+#: would be credited to the code that ran.
+_SOURCES = import_closure.read_sources(Path(__file__).parent)
+
+
+@functools.cache
+def exporter_sha256() -> str:
+    """A hash of this module and every module of scripts/ it imports, directly
+    or not: the code that writes DATA.md, the guides, the CSVs and the copy."""
+    return import_closure.digest("data_export", _SOURCES)
+
 
 # speech_overview.heading stops here; agenda_items.heading runs to 48,000 characters,
 # and a spreadsheet cell holds 32,767.
@@ -288,9 +298,9 @@ class DataExportUnavailable(RuntimeError):
     """The store exists but cannot be exported (e.g. SQLite below 3.35)."""
 
 
-# Only what the export writes (manifest, CSVs, DATA.md) is hashed: the HTML-only
-# keys (excerpt, and a column's align, hidden, link, truncate) are rendered from RECIPES at site
-# build time, so changing them must not discard a reusable generation.
+# The recipes as the caller passes them. Only what the export writes (manifest,
+# CSVs, DATA.md) is hashed: the HTML-only keys (excerpt, and a column's align,
+# hidden, link, truncate) are rendered from RECIPES at site build time.
 def _recipes_hash(recipes: tuple[dict[str, Any], ...]) -> str:
     payload = [
         {
@@ -309,9 +319,11 @@ def _recipes_hash(recipes: tuple[dict[str, Any], ...]) -> str:
     return hashlib.sha256(data_manifest.canonical_json(payload).encode("utf-8")).hexdigest()
 
 
-# Everything the page renders from the manifest is part of the skip rule, so a
-# changed flag or a grown catalog re-exports instead of serving stale values
-# until --force-export. Coverage is a dict of the three Baustein states.
+# Everything a file of the export is made from (docs/plans/export-gaps.md): the
+# store, the authored inputs, the person corrections, the code, the arguments by
+# value and the libraries whose version the bytes depend on, so a generation's
+# name stands for its bytes. tests/test_export_cache_key.py finds an input that
+# is missing here.
 def _inputs_hash(
     *,
     source_sha256: str,
@@ -321,6 +333,7 @@ def _inputs_hash(
     license_text: str,
     issues_url: str | None = None,
     readiness: dict[str, str] | None = None,
+    has_page_ids: set[str],
     commit: str | None = None,
     codebook_sha256: dict[str, str] | None = None,
 ) -> str:
@@ -334,10 +347,11 @@ def _inputs_hash(
         "tag": tag,
         "license": license_text,
         "commit": commit,
-        # The code that writes DATA.md and the CSVs, so an edit re-exports even
-        # where no git revision is available.
-        "exporter_sha256": EXPORTER_SHA256,
+        "exporter_sha256": exporter_sha256(),
+        "libraries": {"python": sys.version, "sqlite": sqlite3.sqlite_version, "zlib": zlib.ZLIB_RUNTIME_VERSION},
         "codebook_sha256": codebook_sha256,
+        "person_corrections": registry.corrections()["sha256"],
+        "has_page_ids": sorted(has_page_ids),
         "issues_url": issues_url,
         "readiness": {
             feature_id: (readiness or {}).get(feature_id, "unavailable") for feature_id in ("votes", "aw-profiles", "mp-roster")
@@ -1690,6 +1704,7 @@ def export_distribution_data(
             license_text=license_text,
             issues_url=issues_url,
             readiness=readiness,
+            has_page_ids=has_page_ids,
             commit=commit,
             codebook_sha256=codebook.sha256,
         )

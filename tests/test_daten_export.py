@@ -13,8 +13,6 @@ import re
 import shlex
 import shutil
 import sqlite3
-import subprocess
-import sys
 import tempfile
 import traceback
 import unittest
@@ -1099,7 +1097,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertEqual(data_manifest.open_export(self.exports_dir).file_problems(), [])
         self.assertEqual(self.export(), rebuilt)  # the clean export is reused
 
-    # Value: protects=an edit to the exporter code re-exports even without a git revision, and the operator licence text cannot add lines to DATA.md; fails_when=EXPORTER_SHA256 leaves the cache key, the licence text is written raw, or an empty one leaves a blank licence line; why_new=commit was the only code identity and None without git, and no test read the empty-licence default; seam=none; no_claim=which edits matter
+    # Value: protects=an edit to the exporter code re-exports even without a git revision, and the operator licence text cannot add lines to DATA.md; fails_when=exporter_sha256 leaves the cache key, the licence text is written raw, or an empty one leaves a blank licence line; why_new=commit was the only code identity and None without git, and no test read the empty-licence default; seam=none; no_claim=which edits matter
     def test_exporter_code_and_licence_text_reach_the_codebook_safely(self) -> None:
         first = self.export(commit=None)
         # No operator licence text (the default): DATA.md says so instead of leaving the line blank.
@@ -1108,31 +1106,13 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("\n## Quellen, Bedingungen und Transformationen\n", first_codebook)
         self.assertIn("beim bloßen Öffnen per Doppelklick", first_codebook)
         self.assertIn("entschärfen solchen Quelltext nicht", first_codebook)
-        with mock.patch.object(data_export, "EXPORTER_SHA256", "0" * 64):
+        with mock.patch.object(data_export, "exporter_sha256", return_value="0" * 64):
             second = self.export(commit=None)
         self.assertNotEqual(first["generation"], second["generation"])
         manifest = self.export(commit=None, license_text="CC BY 4.0\n## Gefälschter Abschnitt\n")
         codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text()
         self.assertIn("Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): CC BY 4.0 ## Gefälschter Abschnitt.", codebook)
         self.assertNotIn("\n## Gefälschter Abschnitt", codebook)
-
-    # Value: protects=without git, an edit to any of the five modules that write the export forces a new one; fails_when=EXPORTER_SHA256 drops one of them; why_new=the export was one file until 2026-12-30, and the test above replaces the hash instead of the code; seam=a copy of scripts/ read by a fresh interpreter; no_claim=the other inputs of the key
-    def test_an_edit_to_each_export_module_changes_the_exporter_hash(self) -> None:
-        scripts = Path(self.exports_dir).parent / "scripts-copy"
-        shutil.copytree(Path(data_export.__file__).parent, scripts, ignore=shutil.ignore_patterns("__pycache__"))
-
-        def exporter_hash() -> str:
-            return subprocess.run(
-                [sys.executable, "-B", "-c", "import data_export; print(data_export.EXPORTER_SHA256)"],
-                cwd=scripts, check=True, capture_output=True, text=True).stdout.strip()
-
-        seen = [exporter_hash()]
-        for name in ("data_export.py", "data_manifest.py", "data_recipes.py", "member_rows.py", "start_guide.py"):
-            with self.subTest(module=name):
-                with (scripts / name).open("a") as module:
-                    module.write("# an edit\n")
-                seen.append(exporter_hash())
-                self.assertNotEqual(seen[-1], seen[-2])
 
     # Value: protects=DATA.md names both Bundestag sources for which explicit redistribution permission is missing; fails_when=_codebook_sources_and_citation drops either source from the notice; why_new=only the roll-call data was named although the seat tables and Stammdaten-derived rows ship; seam=none; no_claim=the wording of the rest of the paragraph
     def test_codebook_names_both_bundestag_sources_without_explicit_permission(self) -> None:

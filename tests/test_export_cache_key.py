@@ -1,0 +1,178 @@
+"""When an export is reused (docs/plans/export-gaps.md): what its key covers, and what happens when the revision alone moved."""
+from __future__ import annotations
+
+import inspect
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import _daten_fixture
+import _support  # noqa: F401
+import data_export
+import data_manifest
+import data_recipes
+import import_closure
+import member_rows
+import persist_store
+import person_registry
+
+SCRIPTS = Path(data_export.__file__).parent
+
+#: Read before every export, a reused one included, only to refuse a store that was built with another version of them
+#: (``persist_store.require_current_speech_rules``): they shape no file, so the key leaves them out.
+STORE_CHECKS = {"scripts/reviewed_units.json", "scripts/reviewed_end_times.json"}
+
+# Runs a whole export in an interpreter of its own and reports what that read of the repository.
+PROBE = """
+import json, sys
+from pathlib import Path
+root, store, exports = Path(sys.argv[1]).resolve(), Path(sys.argv[2]), Path(sys.argv[3])
+opened = set()
+def watch(event, arguments):
+    if event == "open" and isinstance(arguments[0], (str, bytes)):
+        opened.add(arguments[0] if isinstance(arguments[0], str) else arguments[0].decode())
+sys.addaudithook(watch)
+import data_export
+data_export.export_distribution_data(store, exports)
+def below(path):
+    path = Path(path).resolve()
+    return path.relative_to(root).as_posix() if path.is_relative_to(root) else None
+modules = {below(module.__file__) for module in list(sys.modules.values()) if getattr(module, "__file__", None)}
+files = {below(path) for path in opened if not path.endswith((".py", ".pyc")) and "__pycache__" not in path}
+print(json.dumps({"modules": sorted(modules - {None}), "files": sorted(files - {None})}))
+"""
+
+
+class ExportCase(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.store, self.exports = self.tmp / "store.sqlite", self.tmp / "site" / "exports"
+        _daten_fixture.seed_store(self.store)
+        conn = persist_store.connect(self.store)
+        try:
+            self.lookup = member_rows.collect_abgeordnete(conn)[1]
+        finally:
+            conn.close()
+
+    def export(self, **changes):
+        return data_export.export_distribution_data(self.store, self.exports, **{"mp_lookup": self.lookup, "commit": None, **changes})
+
+    def folder(self, manifest) -> Path:
+        return self.exports / manifest["generation"]
+
+
+class CacheKeyTests(ExportCase):
+    #: Every argument that shapes a file, with a value that differs from ``export``'s.
+    SHAPING = {
+        "recipes": data_recipes.RECIPES[:-1],
+        "mp_lookup": {},
+        "readiness": {"votes": "ready"},
+        "tag": "2026.11.01",
+        "license_text": "CC BY 4.0",
+        "issues_url": "https://example.org/issues",
+        "commit": "0123456789ab",
+    }
+    #: ``database_path`` is keyed by the store's hash; the others say where to write and whether to look.
+    OTHER = {"database_path", "exports_dir", "force"}
+
+    # Value: protects=without git, every argument that shapes a file writes a new export when it changes; fails_when=one is
+    #   missing from the key (mp_lookup, which sets mp_canonical.has_page, was) or a new argument is in neither list;
+    #   seam=export_distribution_data
+    def test_every_argument_that_shapes_a_file_is_in_the_key(self) -> None:
+        self.assertEqual(set(inspect.signature(data_export.export_distribution_data).parameters), set(self.SHAPING) | self.OTHER)
+        for name, value in self.SHAPING.items():
+            with self.subTest(argument=name):
+                first = self.export()
+                changed = {name: value, **({"commit": "0123456789ab"} if name == "tag" else {})}
+                with mock.patch.object(data_export.build_revision, "authored_inputs_problem", return_value=None), \
+                        mock.patch.object(persist_store, "untyped_documents", return_value=[]):
+                    self.assertNotEqual(self.export(**changed)["generation"], first["generation"])
+
+    # Value: protects=the order in which the caller lists the persons, and ids it lists twice, write no new export;
+    #   fails_when=the lookup itself is hashed; seam=export_distribution_data
+    def test_the_same_persons_in_another_order_reuse_the_export(self) -> None:
+        first = self.export()
+        turned = {**dict(reversed(self.lookup.items())), "another name": next(iter(self.lookup.values()))}
+        self.assertEqual(self.export(mp_lookup=turned), first)
+
+    # Value: protects=without git, an edit to any module the exporter runs forces a new export, and one to the pages or the
+    #   build CLI does not; fails_when=the code is a list kept by hand again, or all of scripts/ is hashed;
+    #   seam=a copy of scripts/ read by a fresh interpreter
+    def test_an_edit_moves_the_code_hash_only_where_the_exporter_runs(self) -> None:
+        scripts = self.tmp / "scripts"
+        shutil.copytree(SCRIPTS, scripts, ignore=shutil.ignore_patterns("__pycache__"))
+
+        def code_hash() -> str:
+            return subprocess.run([sys.executable, "-B", "-c", "import data_export; print(data_export.exporter_sha256())"],
+                                  cwd=scripts, check=True, capture_output=True, text=True).stdout.strip()
+
+        def after_edit(name: str) -> str:
+            with (scripts / name).open("a") as module:
+                module.write("# an edit\n")
+            return code_hash()
+
+        seen = code_hash()
+        for name in ("build_site.py", "render/pages/daten.py", "validate_store_gate.py"):
+            with self.subTest(outside=name):
+                self.assertEqual(after_edit(name), seen)
+        for name in ("data_export.py", "data_manifest.py", "data_recipes.py", "member_rows.py", "start_guide.py", "facts.py",
+                     "stable_ids.py", "render/common.py"):
+            with self.subTest(inside=name):
+                before, seen = seen, after_edit(name)
+                self.assertNotEqual(seen, before)
+
+    # Value: protects=an input the exporter gains later is noticed: a module it loads that the import statements do not
+    #   show, or a file of the repository it reads that no authored input names; fails_when=either appears and the key does
+    #   not hold it; seam=a whole export in a fresh interpreter; no_claim=inputs outside the repository
+    def test_an_export_reads_nothing_of_the_repository_that_the_key_leaves_out(self) -> None:
+        run = subprocess.run([sys.executable, "-B", "-c", PROBE, str(data_manifest.REPO_ROOT), str(self.store), str(self.exports)],
+                             cwd=SCRIPTS, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        read = json.loads(run.stdout)
+        hashed = {f"scripts/{file}" for file in import_closure.closure("data_export", import_closure.read_sources(SCRIPTS))}
+        self.assertIn("scripts/data_export.py", read["modules"])
+        self.assertEqual(set(read["modules"]) - hashed, set())
+        self.assertEqual(set(read["files"]) - STORE_CHECKS,
+                         {*data_manifest.CODEBOOK_INPUT_FILES.values(), "scripts/person_corrections.json"})
+
+    # Value: protects=person_overview follows the reviewed person corrections, so an edit there writes a new export;
+    #   fails_when=the file leaves the key again; why_new=neither the revision-free key nor TODOS.md knew that the export
+    #   reads it; seam=export_distribution_data
+    def test_an_edit_to_the_person_corrections_writes_a_new_export(self) -> None:
+        first = self.export()
+        edited = self.tmp / "person_corrections.json"
+        edited.write_bytes(person_registry.CORRECTIONS_PATH.read_bytes() + b"\n")
+        with mock.patch.object(person_registry, "CORRECTIONS_PATH", edited):
+            self.assertNotEqual(self.export()["generation"], first["generation"])
+
+    # Value: protects=an edit to any authored input writes a new export without git; fails_when=one of the seven leaves the
+    #   key; seam=export_distribution_data
+    def test_an_edit_to_each_authored_input_writes_a_new_export(self) -> None:
+        for relative in data_manifest.CODEBOOK_INPUT_FILES.values():
+            (self.tmp / relative).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(data_manifest.REPO_ROOT / relative, self.tmp / relative)
+        with mock.patch.object(data_manifest, "REPO_ROOT", self.tmp):
+            for relative in data_manifest.CODEBOOK_INPUT_FILES.values():
+                with self.subTest(file=relative):
+                    first = self.export()
+                    with (self.tmp / relative).open("a") as file:
+                        file.write("\n")
+                    self.assertNotEqual(self.export()["generation"], first["generation"])
+
+    # Value: protects=a generation's name stands for its bytes: another SQLite, zlib or Python writes other files;
+    #   fails_when=the versions leave the key; seam=export_distribution_data
+    def test_another_sqlite_writes_a_new_export(self) -> None:
+        first = self.export()
+        with mock.patch.object(data_export.sqlite3, "sqlite_version", "3.99.0"):
+            self.assertNotEqual(self.export()["generation"], first["generation"])
+
+
+if __name__ == "__main__":
+    unittest.main()
