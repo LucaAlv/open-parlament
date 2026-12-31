@@ -1794,6 +1794,17 @@ class CompletenessTests(StoreCase):
         self.assertEqual(rows[-2]["period_key"], "2020-06")
         self.assertEqual(rows[-2]["complete"], 1)
 
+    # Value: protects=a week still running publishes no figure, because a later sitting of it could still take the first place; fails_when=only months are held back, so a build on Thursday publishes the week from Wednesday's sitting alone; why_new=the rule covered months; seam=compute_facts(today=...)
+    def test_the_ongoing_week_is_never_complete_however_complete_its_sittings_are(self) -> None:
+        specs = week_specs(7)
+        self.seed(specs)
+        last = facts.date.fromisoformat(specs[-1]["date"])
+        sunday = last + timedelta(days=7 - last.isoweekday())
+        for today, complete in ((last, 0), (sunday, 0), (sunday + timedelta(days=1), 1)):
+            with self.subTest(today=today.isoformat()):
+                rows = self.rows_for(self.compute(today=today), LAENGSTE)
+                self.assertEqual((rows[-1]["complete"], rows[-2]["complete"]), (complete, 1))
+
 
 # ---------------------------------------------------------------------------
 # T5: the engine in the build.

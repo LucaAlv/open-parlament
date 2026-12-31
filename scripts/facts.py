@@ -1841,7 +1841,8 @@ def compute(
         history: list[tuple[Any, float]] = []
         for period in periods:
             complete = catalog_known and week_is_complete(period, completeness, metric["coverage"])
-            if period.period_kind == "month" and period.key >= (today.year, today.month):
+            # A later sitting of a running period could still take the first place.
+            if period.key >= ((today.year, today.month) if period.period_kind == "month" else tuple(today.isocalendar()[:2])):
                 complete = False
             row: dict[str, Any] = {
                 "metric_id": metric["id"],
