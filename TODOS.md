@@ -3495,6 +3495,11 @@ Done when a vote on the archive can be found by topic and its panel answers "wha
 
 **Built 2026-12-31 (extractor 12): page feet that hold only numbered web addresses are left out** ([Run 6](docs/research/b4-antrag-extraction.md#run-6-page-feet-of-web-addresses-2026-12-31-extractor-11-to-12)). It finds the passage of 21/354, 21/2553 and 21/4750 (votes 988, 1004, 997); no other quote changes. Their PDFs were not on disk, so the three are withheld (`antrag_text.WITHHELD_QUOTES`) until someone compares them; 20/9155 stays refused, because a reference digit stands inside a demand.
 
+**Deferred from the review of extractor 12 (2026-12-31, P3; no cached text reaches them):**
+- A page foot of web addresses in the middle of a sentence gives no quote. The page's next line then cannot be told from the rest of an address or an access date. A rule would need evidence that the line is the demand's own; take it up when a real text has one.
+- `_lexicon` takes quadratic time on one very long word without a space (a web address of 60,000 characters: about four seconds, Codex). It reads the whole text, so an address in the reasons did the same before extractor 12. Give its regex a bound, or drop addresses first.
+- No test fails when `EXTRACTOR_VERSION` goes back to 11, or when the table descriptions in `build_site.py` lose the words about quotes not yet compared.
+
 **Review findings deferred (lane/correctness /ship, 2026-10-31; none reached by the saved corpus, all under the CLAUDE.md fix-now-or-defer rule):**
 1. The imprint drops in `_LAYOUT_LINE` remove any whole line that starts with `Druck:` (with GmbH or www.) or `Vertrieb:` (with Verlag), wherever it stands; a wrapped content line of that shape inside the operative part would vanish from a quote that still ends in a full stop (red team, synthetic repro). Bound the drop to page-foot matter, or refuse the passage when such a label line sits inside a clause.
 2. The imprint patterns are single-line: a `Gesamtherstellung:` line wrapped before the address, or `Druck: Bonner Universitäts-Buchdruckerei, 53113 Bonn` (no GmbH or www.), stays inside the demand (not a regression: extractor 7 kept all of it). The Run 4 note's "dropped like running heads" holds for the 19/16794 single-line shape only.
@@ -3512,7 +3517,7 @@ Done when a vote on the archive can be found by topic and its panel answers "wha
 
 **Why:** The local audit found actual errors in quoted older-period texts. The reference population has now been read; fidelity beyond that population remains unproven until the failing sample documents are fixed or safely refused.
 
-**Context:** PR #113, branch `claude/charming-lovelace-4a229o`; `EXTRACTOR_VERSION` 11 (7 at PR #113). The Drucksache cache rides in the in-memory Vorgang cache under `antrag_text.CACHE_NAMESPACE`; A3 coordination was on the former A3 entry (`git show c932255:TODOS.md`).
+**Context:** PR #113, branch `claude/charming-lovelace-4a229o`; `EXTRACTOR_VERSION` 12 (7 at PR #113). The Drucksache cache rides in the in-memory Vorgang cache under `antrag_text.CACHE_NAMESPACE`; A3 coordination was on the former A3 entry (`git show c932255:TODOS.md`).
 
 **Effort:** M (remaining source fidelity and measured anchor follow-ups)
 **Priority:** P2

@@ -243,7 +243,11 @@ On the reference store this makes 86 quoted documents in 87 votes, and 19 votes 
 
 ## Run 6: page feet of web addresses (2026-12-31, extractor 11 to 12)
 
-Extractor 11 refused four texts of the reference store because a page foot stands inside the operative part. In three of them the foot holds nothing but numbered web addresses, so what belongs to it can be read off the text: an address has no space, the numbers follow each other, and the block opens after an empty line (`antrag_text._without_address_notes`). The rule leaves such a block out and joins the demand around it, also where the page break split a word ("Doppelbelas-" / "tung", 21/4750). It refuses the passage when a line does not fit, when the notes go on in prose, or when a digit is left stuck to a word.
+Extractor 11 refused four texts of the reference store because a page foot stands inside the operative part. In three of them the foot holds nothing but numbered web addresses, so what belongs to it can be read off the text: an address has no space, the numbers follow each other, and the block opens after an empty line (`antrag_text._without_address_notes`). The rule leaves such a block out and joins the demand around it, also where the page break split a word ("Doppelbelas-" / "tung", 21/4750). It refuses the passage unless
+
+- the demands certainly go on behind the block: the next numbered or lettered item after a finished clause, or the rest of the word the page break split. Anything else could be the rest of an address, an access date or the date line, so a page foot in the middle of a sentence is refused too;
+- every note left out is referred to in the text before the operative part, so that its digit cannot stand unnoticed in a demand;
+- no digit is left stuck to a word, a percent sign or a year with punctuation, and no line after an empty line opens with a bare number, as a note in prose does.
 
 | Document | Vote | Notes left out | Result |
 |---|---|---|---|

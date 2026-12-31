@@ -257,33 +257,93 @@ class DipTextTests(unittest.TestCase):
 
     # Value: protects=a page foot of numbered web addresses inside the operative part is left out and the demands around it stay whole, the word it splits included; fails_when=an address, its wrapped rest or its number stays in a demand, or a demand line goes with it; why_new=extractor 11 refused the three texts; seam=extract_forderung
     def test_a_page_foot_of_web_addresses_is_left_out(self) -> None:
-        for name, demands, around in (
-            ("dip-2100354.txt", 4, "Abhängigkeiten auf diesem Gebiet bis zu dieser Frist zu überwinden;"),
-            ("dip-2102553.txt", None, "jeweils aktuellen Inflationsrate angepasst werden;"),
-            ("dip-2104750.txt", None, "die vollständige Abschaffung dieser Doppelbelastung, um die Mobilitäts- und Heizkosten nachhaltig zu senken"),
+        for name, count, index, demand in (
+            ("dip-2100354.txt", 4, 2,
+             "3. sich innerhalb der Europäischen Union dafür einzusetzen, dass der Import von Kernbrennstoffen aus Russland "
+             "schnellstmöglich verboten wird, und gemeinsam mit den EU-Partnern beschleunigt daran zu arbeiten, die in einigen "
+             "Mitgliedstaaten bestehenden Abhängigkeiten auf diesem Gebiet bis zu dieser Frist zu überwinden;"),
+            ("dip-2102553.txt", 14, 0,
+             "1. sämtliche Apothekenvergütungen um den Faktor 1,25 erhöht werden und anschließend laufend entsprechend der "
+             "jeweils aktuellen Inflationsrate angepasst werden;"),
+            ("dip-2104750.txt", 8, 4,
+             "d) die sofortige Aussetzung der nationalen CO2-Bepreisung im Rahmen des Brennstoffemissionshandelsgesetzes (BEHG) "
+             "für Benzin, Diesel und alle Heizstoffe und mittelbar die vollständige Abschaffung dieser Doppelbelastung, um die "
+             "Mobilitäts- und Heizkosten nachhaltig zu senken und zu einer gesamtwirtschaftlichen Erholung beizutragen;"),
         ):
             with self.subTest(name):
                 forderung = antrag_text.extract_forderung(real_text(name))
                 self.assertIsNotNone(forderung)
-                quote = forderung.text()
-                self.assertIn(around, quote)
-                self.assertNotRegex(quote, r"www\.|https?:|\.html")
-                self.assertEqual([demand.split(".", 1)[0] for demand in forderung.demands if demand[:1].isdigit()],
-                                 [str(number + 1) for number in range(sum(demand[:1].isdigit() for demand in forderung.demands))])
-                if demands:
-                    self.assertEqual(len(forderung.demands), demands)
+                self.assertEqual(len(forderung.demands), count)
+                self.assertEqual(forderung.demands[index], demand)
+                self.assertNotRegex(forderung.text(), r"www\.|https?:|\.html")
 
-    # Value: protects=a footnote whose reference digit sticks to a word of a demand gives no quote ("Einzelperson,6" in 20/9155), nor does a block that is not only web addresses; fails_when=the block goes and the digit stays in the quote; why_new=the block alone is now removable; seam=extract_forderung
-    def test_a_page_foot_that_leaves_a_trace_gives_no_quote(self) -> None:
+    # Value: protects=a footnote whose reference digit sticks to a word of a demand gives no quote ("Einzelperson,6" in 20/9155); fails_when=the page foot goes and the digit stays in the quote; why_new=the page foot alone is now removable; seam=extract_forderung
+    def test_a_page_foot_that_leaves_a_reference_digit_gives_no_quote(self) -> None:
         self.assertIn("Einzelperson,6", real_text("dip-2009155.txt"))
         self.assertIsNone(antrag_text.extract_forderung(real_text("dip-2009155.txt")))
         text = real_text("dip-2100354.txt")
-        address = "3 www.spiegel.de/"
-        self.assertEqual(text.count(address), 1)
-        for changed in (text.replace(address, "3 Bericht des Spiegel, www.spiegel.de/"), text.replace(address, "5 www.spiegel.de/"),
-                        text.replace("Frist zu\nüberwinden;", "Frist zu\nüberwinden;2")):
-            self.assertNotEqual(changed, text)
-            self.assertIsNone(antrag_text.extract_forderung(changed))
+        # The digit of note 2 moves from the reasons into a demand, or a digit whose note stands elsewhere is added.
+        moved = text.replace("Ukraine.2", "Ukraine.")
+        for name, changed in (
+            ("after a word", text.replace("zu\nüberwinden;", "zu\nüberwinden;2")),
+            ("after a year", moved.replace("bis zu dieser Frist zu", "bis 20302 zu")),
+            ("after a year and a comma", text.replace("bis zu dieser Frist zu", "bis 2030,6 zu")),
+            ("after a percent sign", text.replace("bis zu dieser Frist zu", "um 50 %6 zu")),
+            ("after a bracketed number", moved.replace("bis zu dieser Frist zu", "bis zu dieser Frist (Artikel 5)2 zu")),
+            ("set apart", moved.replace("bis zu dieser Frist zu", "bis zu dieser Frist 2 zu")),
+        ):
+            with self.subTest(name):
+                self.assertNotIn(changed, (text, moved))
+                self.assertIsNone(antrag_text.extract_forderung(changed))
+
+    # Value: protects=a page foot that is not only numbered web addresses, or whose end cannot be told from the demand, gives no quote; fails_when=the rest of an address, an access date or a note in prose is quoted as part of a demand; why_new=review of extractor 12: each row was quoted; seam=extract_forderung
+    def test_a_page_foot_that_is_more_than_addresses_gives_no_quote(self) -> None:
+        text = real_text("dip-2100354.txt")
+        end = "Lingen-importiert-tonnenweise-Uran-aus-Russland-article25466287.html"
+        self.assertEqual(text.count(end), 1)
+        rows = [("no empty line before it", text.replace("überwinden;  \n \n2 www", "überwinden;  \n2 www")),
+                ("a note that names its source", text.replace("3 www.spiegel.de/", "3 Bericht des Spiegel, www.spiegel.de/")),
+                ("a number out of order", text.replace("3 www.spiegel.de/", "5 www.spiegel.de/"))]
+        rows += [(rest, text.replace(end, rest)) for rest in (
+            "Lingen/\narticle25466287.html", "Lingen_\narticle25466287", "Lingen-article25466287.html.",
+            "Lingen.html, www.n-tv.de/\nindex.html", "Lingen.html Zugriff am 25.04.2025", "Lingen.html\nZugriff am 25.04.2025",
+            "Lingen.html\nabgerufen am 3. Juni 2025.", "Lingen.html\n4 Bericht der Kommission", "Lingen.html\n6 Bericht der Kommission")]
+        rows.append(("a note in prose at the next page foot",
+                     text.replace("um den Ausstieg Deutschlands aus der\n", "um den Ausstieg Deutschlands aus der\n \n4 Bericht der Kommission\n")))
+        split = real_text("dip-2104750.txt")
+        self.assertEqual(split.count("\naushaltskunden/\n"), 1)
+        rows += [(rest, split.replace("\naushaltskunden/\n", f"\n{rest}\n")) for rest in (
+            "aushaltskunden", "aushaltskunden.html", "aushaltskunden (abgerufen am 3. Juni 2025)")]
+        for name, changed in rows:
+            with self.subTest(name):
+                self.assertNotIn(changed, (text, split))
+                self.assertIsNone(antrag_text.extract_forderung(changed))
+
+    # Value: protects=no word of a demand goes with a page foot ("nicht", "Schülerinnen/"); fails_when=a one-word line after an address counts as its rest while the demand above is unfinished; why_new=review of extractor 12: the word vanished from the quote; seam=extract_forderung
+    def test_a_word_after_a_page_foot_is_not_dropped(self) -> None:
+        text = real_text("dip-2100354.txt")
+        block = text[text.index("2 www.verfassungsschutz"): text.index("4. ein Gesetz")]
+        for name, foot, word in (("after a hyphen", "2 www.a.de/foo-\n", "nicht"), ("with a slash", "2 www.a.de/foo.html\n", "Schülerinnen/"),
+                                 ("in the middle of a sentence", "2 www.a.de/foo.html\n", "ohne weitere Verzögerung")):
+            with self.subTest(name):
+                changed = text.replace(block, "").replace("bis zu dieser Frist zu\n", f"bis zu dieser Frist\n \n{foot}{word}\nzu\n")
+                self.assertIn(word, changed)
+                self.assertIsNone(antrag_text.extract_forderung(changed))
+
+    # Value: protects=a page foot between the last demand and the end of the operative part never lets the quote run on into the date line, the reasons or the next section; fails_when=the end is looked for while the foot still stands before it and the foot is then removed; why_new=review of extractor 12: the signatures and the reasons were quoted; seam=extract_forderung
+    def test_a_page_foot_before_the_end_does_not_extend_the_quote(self) -> None:
+        text = real_text("dip-2100354.txt")
+        block = text[text.index("2 www.verfassungsschutz"): text.index("4. ein Gesetz")]
+        for following in ("Berlin, den 3. Juni 2025\nKatharina Dröge und Fraktion\nBegründung\nUran finanziert den Krieg.",
+                          "Begründung\nUran finanziert den Krieg.",
+                          "III. Der Deutsche Bundestag stellt fest, dass Uran den Krieg finanziert."):
+            with self.subTest(following[:10]):
+                changed = text.replace(block, "")
+                changed = changed[: changed.index("Berlin, den 3. Juni 2025")] + " \n" + block + following
+                forderung = antrag_text.extract_forderung(changed)
+                self.assertNotIn("Uran finanziert", forderung.text() if forderung else "")
+                self.assertNotIn("Uran den Krieg", forderung.text() if forderung else "")
+                self.assertNotIn("Berlin", forderung.text() if forderung else "")
 
     # Value: protects=a footnote that a page break put inside the operative part gives no quote; fails_when=the footnote text is quoted inside a demand; why_new=found in DIP text of 21/8385; seam=none
     def test_a_footnote_inside_the_passage_gives_no_quote(self) -> None:
