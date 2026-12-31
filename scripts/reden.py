@@ -79,8 +79,9 @@ def tally(reden: Iterable[Counted]) -> Tally:
 
 @dataclass(frozen=True)
 class Rede:
-    """One Rede of the store. ``name`` is that of the speaker's record, which can
-    differ from the printed one."""
+    """One Rede of the store. ``speaker_name`` and ``speaker_role`` (the office) are
+    as the Protokoll prints them; ``name`` is that of the speaker's record, which
+    can differ."""
 
     id: str
     protocol_id: str
@@ -96,6 +97,8 @@ class Rede:
     mp_id: str | None
     person_id: str | None
     name: str | None
+    speaker_name: str | None
+    speaker_role: str | None
     group: str
     fraktion: str | None
     sprechrolle: str | None
@@ -121,6 +124,8 @@ class Beitrag:
     rede_id: str | None
     sequence: int
     mp_id: str | None
+    speaker_name: str | None
+    speaker_role: str | None
     fraktion: str | None
     sprechrolle: str | None
     char_count: int
@@ -130,7 +135,7 @@ def stored(conn: sqlite3.Connection) -> list[Rede]:
     """Every Rede of the store, sitting by sitting in the order of the sitting."""
     return [Rede(*row) for row in conn.execute(
         "SELECT s.id, s.protocol_id, p.document_number, p.date, s.agenda_item_id, ai.item_index, ai.top_id, ai.heading, s.rede_id, s.sequence, "
-        f"s.mp_id, m.person_id, m.display_name, COALESCE({GROUP_SQL}, '{NO_GROUP}'), s.fraktion, s.sprechrolle, "
+        f"s.mp_id, m.person_id, m.display_name, s.speaker_name, s.speaker_role, COALESCE({GROUP_SQL}, '{NO_GROUP}'), s.fraktion, s.sprechrolle, "
         f"s.page, s.page_quadrant, s.char_count, s.snippet FROM {REDEN_SQL} "
         "JOIN protocols p ON p.id = s.protocol_id JOIN agenda_items ai ON ai.id = s.agenda_item_id "
         "LEFT JOIN mps m ON m.id = s.mp_id LEFT JOIN parties pa ON pa.id = m.party_id "
@@ -142,7 +147,7 @@ def beitraege(conn: sqlite3.Connection) -> list[Beitrag]:
     those outside every Tagesordnungspunkt first."""
     return [Beitrag(*row) for row in conn.execute(
         "SELECT c.id, c.protocol_id, p.document_number, p.date, c.agenda_item_id, ai.item_index, c.kind, c.rede_id, c.sequence, "
-        "c.mp_id, c.fraktion, c.sprechrolle, c.char_count FROM contributions c "
+        "c.mp_id, c.speaker_name, c.speaker_role, c.fraktion, c.sprechrolle, c.char_count FROM contributions c "
         "JOIN protocols p ON p.id = c.protocol_id LEFT JOIN agenda_items ai ON ai.id = c.agenda_item_id "
         "ORDER BY c.protocol_id, ai.item_index, c.sequence, c.id")]
 

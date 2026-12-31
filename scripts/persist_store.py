@@ -43,7 +43,7 @@ from stable_ids import (
 )
 
 
-SCHEMA_VERSION = 25
+SCHEMA_VERSION = 27
 UPGRADE_INSTRUCTION = "Run python3 scripts/build_site.py --offline --repersist --output-dir <site-dir> to upgrade the build store."
 
 def require_current_schema(conn):
@@ -77,6 +77,11 @@ def require_current_schema(conn):
         # Schema 24: no printed heading, name or list order of a vote, and no word on
         # what was not fetched; they are only in the cached reports and DIP answers.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
+    for table, columns_read in (("speeches", {"speaker_name", "speaker_role"}), ("contributions", {"speaker_role"})):
+        held = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if held and not columns_read <= held:
+            # Schema 26: the name and office the Protokoll prints were only in the cached reports.
+            raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
     item_votes = {row[1] for row in conn.execute("PRAGMA table_info(agenda_item_votes)")}
     if item_votes and "basis" not in item_votes:
         # Schema 13: the links carried no basis; vote_links works it out from the cached reports.
@@ -529,6 +534,10 @@ def initialize(conn: sqlite3.Connection) -> None:
           rede_id TEXT,
           sequence INTEGER NOT NULL,
           mp_id TEXT REFERENCES mps(id) ON DELETE SET NULL,
+          -- As the Protokoll prints them for this Rede; mps.display_name is the
+          -- name of the person's record. The office is <rolle_lang>, else <rolle_kurz>.
+          speaker_name TEXT,
+          speaker_role TEXT,
           page INTEGER,
           page_quadrant TEXT,
           paragraph_count INTEGER NOT NULL DEFAULT 0,
@@ -654,6 +663,7 @@ def initialize(conn: sqlite3.Connection) -> None:
           sequence INTEGER NOT NULL,
           mp_id TEXT REFERENCES mps(id) ON DELETE SET NULL,
           speaker_name TEXT,
+          speaker_role TEXT,
           fraktion TEXT,
           sprechrolle TEXT,
           page INTEGER,
@@ -1827,11 +1837,11 @@ def persist_speeches(
         conn.execute(
             """
             INSERT INTO speeches(
-              id, protocol_id, agenda_item_id, rede_id, sequence, mp_id, page, page_quadrant,
-              paragraph_count, char_count, text, snippet, fraktion,
+              id, protocol_id, agenda_item_id, rede_id, sequence, mp_id, speaker_name, speaker_role,
+              page, page_quadrant, paragraph_count, char_count, text, snippet, fraktion,
               unattributed_char_count, sprechrolle, created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 speech_id, protocol_id,
@@ -1839,6 +1849,8 @@ def persist_speeches(
                 rede_id,
                 rede.sequence,
                 mp_id,
+                clean(derive.undouble(rede.speaker.get("display_name"))),
+                derive.role_text(rede.speaker) or None,
                 page,
                 quadrant,
                 int(speech["paragraph_count"]),
@@ -1890,10 +1902,10 @@ def persist_contributions(
             """
             INSERT INTO contributions(
               id, protocol_id, agenda_item_id, kind, rede_id, parent_rede_id, sequence, mp_id,
-              speaker_name, fraktion, sprechrolle, page, char_count, text,
+              speaker_name, speaker_role, fraktion, sprechrolle, page, char_count, text,
               created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 contribution_id,
@@ -1905,6 +1917,7 @@ def persist_contributions(
                 int(contribution["sequence"]),
                 mp_id,
                 clean(derive.undouble(speaker.get("display_name"))),
+                derive.role_text(speaker) or None,
                 fraktion,
                 sprechrolle,
                 page,

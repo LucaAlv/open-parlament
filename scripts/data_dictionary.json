@@ -269,6 +269,12 @@
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder.",
           "license": "dip"
         },
+        "speaker_role": {
+          "meaning": "Amt oder Funktion, in der die Person hier spricht, wie im Protokoll gedruckt (rolle_lang, ersatzweise rolle_kurz), etwa „Bundesministerin der Justiz“; Leerraum normalisiert. NULL, wenn das Protokoll keine nennt, wie bei den meisten Abgeordneten. Für welche Seite das Amt zählt, steht in sprechrolle.",
+          "unit": "Text wie gedruckt oder NULL.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py.",
+          "license": "dip"
+        },
         "fraktion": {
           "meaning": "Im Protokoll genannter Zusammenschluss für diese Rede/diesen Beitrag, in der Schreibweise von parties.name vereinheitlicht (WP 20 ab 2023-12-06 „Gruppe Die Linke“ statt „Die Linke“); NULL, wenn das Protokoll keinen nennt (Rolle ohne Zusammenschluss), der Datensatz zwei Namen verschmilzt oder die Person keine Redner-ID hat, etwa bei einer von der Sitzungsleitung vorgelesenen Frage.",
           "unit": "Protokollierter Zusammenschlussname als Text oder NULL.",
@@ -1537,6 +1543,18 @@
           "meaning": "Kennung der zugeordneten Personenaufzeichnung; nie NULL: nennt das Protokoll keinen erkennbaren Redner, verweist sie auf eine gemeinsame Aufzeichnung mit dem Anzeigenamen „Unbekannt“.",
           "unit": "Kennung der Personenaufzeichnung als Text.",
           "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen.",
+          "license": "dip"
+        },
+        "speaker_name": {
+          "meaning": "Name des Redners, wie im Protokoll zu dieser Rede gedruckt; doppelt gedruckte Namensteile sind einmal geschrieben. Er kann von mps.display_name abweichen, dem Namen der Personenaufzeichnung („Uli Grötsch“ und „Ulrich Grötsch“). NULL, wenn das Protokoll keinen Redner nennt.",
+          "unit": "Text wie gedruckt oder NULL.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py.",
+          "license": "dip"
+        },
+        "speaker_role": {
+          "meaning": "Amt oder Funktion, in der die Person hier spricht, wie im Protokoll gedruckt (rolle_lang, ersatzweise rolle_kurz), etwa „Bundesministerin der Justiz“; Leerraum normalisiert. NULL, wenn das Protokoll keine nennt, wie bei den meisten Abgeordneten. Für welche Seite das Amt zählt, steht in sprechrolle.",
+          "unit": "Text wie gedruckt oder NULL.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py.",
           "license": "dip"
         },
         "page": {
