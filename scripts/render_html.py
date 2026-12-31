@@ -2101,7 +2101,6 @@ def topic_row(
     total: int,
     occurrences: dict[str, list[dict[str, Any]]],
     dossier_href: str,
-    vorgang_cache: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """One radar row: what the TOP is, how much of the week it took, who spoke."""
     protocol = _entry_protocol(entry)
@@ -2133,11 +2132,6 @@ def topic_row(
     if not (summary.get("text") and summary.get("source_chunks")):
         summary = None
     votes = derive.item_votes(item)
-    tagging = politikfelder.tags_for_agenda_item(
-        item,
-        vorgang_cache or politikfelder.empty_cache(),
-        wahlperiode=derive.report_wahlperiode(entry.get("report") or {}),
-    )
 
     return {
         "page_path": entry.get("page_path"),
@@ -2154,7 +2148,7 @@ def topic_row(
         "trace": trace,
         "summary": summary,
         "has_votes": bool(votes),
-        "politikfelder": politikfelder.shown(tagging),
+        "politikfelder": item.get("politikfelder") or [],
         "item": item,
         "stats": stats,
     }
@@ -2197,7 +2191,6 @@ def week_topic_rows(
     dossier_href_for: Callable[[dict[str, Any]], str],
     rank_limit: int = RADAR_ROWS,
     hard_cap: int = RADAR_ROWS_MAX,
-    vorgang_cache: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The week's radar: ranked debate rows, the question formats, the rest.
 
@@ -2244,7 +2237,6 @@ def week_topic_rows(
             candidates.append(
                 topic_row(
                     item, entry, total=total, occurrences=occurrences, dossier_href=dossier_href,
-                    vorgang_cache=vorgang_cache,
                 )
             )
 

@@ -143,7 +143,7 @@ Sibling TODOs that a slice needs are listed under **Needs**. A slice may not sta
 | 3 | Built 2026-12-28 (schema 24, format 51; see "Slice 3 result"). Acquisition state: dossier vote-panel status copy, profile notice, completeness of the facts, publication manifest and `readiness`; the single online dossier write (T0.3) | TODOS "Typed completeness gaps", then "Persist per-sitting acquisition state (`protocol_acquisition`)", which this slice implements | `protocol_acquisition` (validation counts and warnings moved to slice 5, with their reader) |
 | 4 | Built 2026-12-28 (schema 25, format 52; see "Slice 4 result"). Dossier vote panels and the puls votes card | 1, 3 | `votes.vote_heading`, `votes.rank`, `vote_members.listed_name`, `documents.own_title`; the member's faction as printed was already `vote_members.listed_party_id` |
 | 5 | Built 2026-12-31 (schema 27, format 55; see "Slice 5 result"). Dossiers (rest): speeches, Beiträge, Drucksachen, headings, warnings | TODOS "One module that counts Reden and Beiträge", D8 | `speeches.speaker_name`, `speeches.speaker_role`, `contributions.speaker_role`, `agenda_items.has_procedural_rede`, `agenda_item_positions.placed_by_paper`, `protocols.xml_cut_page` with quadrant and source, `agenda_item_heading_paragraphs`, `protocol_warnings` |
-| 6 | `puls.html` (radar, week comparison, topic rows) | 5 (Reden module, summaries) | none of its own: it adopts `weekly.py` from slice 2 and the position order and position-to-item links from slice 5 (`render-layer-and-order.md` L4) |
+| 6 | Built 2026-12-31 (see "Slice 6 result"). `puls.html` (radar, week comparison, topic rows) and the week radar feed | 5 (Reden module, summaries) | none of its own: it reads the position order and position-to-item links of slice 5; one index, on `proceeding_positions(protocol_id)` |
 | 7 | Bills pages and `data/bills.json` | 5, D10 | none expected |
 | 8 | `sources.html`, the remaining manifest inputs | 2, 3 | none expected |
 | 9 | Export as its own module `export(store, out_dir) -> manifest`; `has_page` from the store | TODOS "One Persons module", plus the Reden module | `has_page` computed from the registry |
@@ -329,6 +329,14 @@ Needs PR 1 and a demo fixture under the current speech rule (Slice 0 result). Th
 **T1.7 Oracle run (R4, R8, R3)**
 - With the two D3 clones, `diff -ru A/votes B/votes` must show only (a) diffs, each recorded with old and new values; loop on (b).
 - Cross-page agreement (R3): for every vote, the archive row and the dossier panel show the same result badge, Drucksache links and Abweichler figure. A disagreement is fixed in persist or the JSON path, or slice 1 waits.
+
+## Slice 6 result (2026-12-31)
+
+- **Reader.** `stored_report.sittings` gives every Sitzung of the store without the wording of its Reden, now with the DIP positions of each item, all positions of the sitting with their place and decisions, the votes and the question formats. `puls.page` and `week_radar_feed.write` take these in place of the cached reports, and neither gets the Vorgang cache any more: the Politikfelder of the radar are the stored ones.
+- **Pages against the baseline of 2026-12-30, all 278 weeks.** 257 are byte-identical. 21 change, because Puls read the DIP positions as the report lists them, while the store, the Dossier and the export give each debate its own (`vote_links.debated_items`). With that rule applied to the reports first, all 278 are byte-identical. The feed also loses the no-break space of some item labels.
+- **Figures that move:** only how many Tagesordnungspunkte of a week have a Vorgang of a type. Gesetzgebung 22 to 23 (KW 26/2014), 19 to 20 (47/2016), 18 to 20 (47/2018), 21 to 22 (22/2022), 23 to 24 (47/2022), 20 to 22 (5/2024), 18 to 20 (38/2025 and 48/2025), 20 to 23 (48/2026); Petition 1 to 3 (12/2015), 1 to 2 (27/2015); Bericht, Gutachten, Programm 18 to 17 (38/2025, 48/2025, 48/2026); Ansprache/Erklärung/Mitteilung 1 to 0 (50/2017). Reden, Tagesordnungspunkte and characters move in no week.
+- **Not stored, without effect today:** 149 of the 604 Vorgangspositionen after a cut (117 of them Mündliche Fragen). None starts a "Fortgesetzt" line. The question format of the one item without a heading (20/209) follows from the kinds of its Beiträge.
+- **Recipe.** `r19-sitzungswochen` gives the week figures. It equals Puls in all 278 weeks.
 
 ## Slice 5 result (2026-12-31)
 

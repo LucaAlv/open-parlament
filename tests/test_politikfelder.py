@@ -1482,7 +1482,8 @@ def write_radar_browser_fixture(output: Path) -> None:
     entry = {"report": report, "page_path": Path("plenarprotokoll-20-999.html"), "report_path": Path("x.json"), "slug": "x"}
     output.mkdir(parents=True, exist_ok=True)
     with contextlib.redirect_stderr(io.StringIO()):
-        markup = puls_page.page([entry], today=date(2024, 5, 20), vorgang_cache=cache)
+        entry["report"] = _site_store_fixture.stored_dossier(report, vorgang_cache=cache).sitting
+        markup = puls_page.page([entry], today=date(2024, 5, 20))
     (output / "radar.html").write_text(markup, encoding="utf-8")
 
 
@@ -1857,8 +1858,9 @@ class RenderTests(unittest.TestCase):
         # With no tag anywhere there is nothing to filter by, so no filter row.
         self.assertNotIn('data-politikfeld-chip="', _site_store_fixture.archive_page([untagged]))
 
-    # Value: protects=the front page radar takes its chips from the cache render_site is handed, and votes/index.html from the tags persisted with the store (A4 slice 1, plan R4); fails_when=render_site stops handing vorgang_cache to puls.page, or the archive reads the render-time cache again instead of vote_politikfelder (then a refreshed cache without a repersist would move the archive and not the store); why_new=the other render tests call render_html, write_report_files, the archive rows and week_topic_rows directly; seam=none
-    def test_the_archive_shows_the_persisted_tags_and_the_front_page_the_render_time_cache(self) -> None:
+    # Value: protects=puls.html, its feed and votes/index.html show the Politikfelder the release holds, never those of a cache refreshed
+    #   after the store was written; fails_when=one of them reads the render-time cache; why_new=until slice 6 the radar read that cache; seam=render_site
+    def test_the_archive_and_puls_show_the_persisted_tags(self) -> None:
         report = self.report()
         report["agenda_items"][0]["xml_speakers"] = [
             {"speaker": {"name": "A", "faction": "SPD"}, "text": "x", "paragraph_count": 1, "char_count": 1, "rede_id": "r1"}
@@ -1890,13 +1892,11 @@ class RenderTests(unittest.TestCase):
         self.assertIn('data-politikfeld-chip="Verkehr"', archive)
         self.assertIn("Politikfelder: Verkehr", Page(archive).text())
         self.assertRegex(front, r"@media \(pointer:coarse\)\s*\{[^}]+\}[^}]*\.radar-filter \.chip\s*\{ min-height:44px; \}")
-        # An offline render without the cache keeps the persisted tags on the archive.
-        front, archive = pages[True, False]
-        self.assertNotIn('data-radar-chip="', front)
-        self.assertIn('data-politikfeld-chip="Verkehr"', archive)
-        # A cache that arrives after the persist reaches the archive only with a repersist.
+        # An offline render without the cache keeps the persisted tags.
+        self.assertEqual(pages[True, False], pages[True, True])
+        # A cache that arrives after the persist reaches the pages only with a repersist.
         front, archive = pages[False, True]
-        self.assertIn('data-radar-chip="Verkehr"', front)
+        self.assertNotIn('data-radar-chip="', front)
         self.assertNotIn('data-politikfeld-chip="', archive)
 
     def test_the_radar_has_no_filter_when_nothing_is_tagged(self) -> None:
@@ -1905,13 +1905,11 @@ class RenderTests(unittest.TestCase):
     def test_the_week_radar_rows_carry_chips_and_a_filter(self) -> None:
         report = self.report()
         report["agenda_items"][0]["xml_speakers"] = [
-            {"speaker": {"name": "A", "faction": "SPD"}, "text": "x", "text_length": 1, "rede_id": "r1"}
+            {"speaker": {"name": "A", "faction": "SPD"}, "text": "x", "paragraph_count": 1, "char_count": 1, "rede_id": "r1"}
         ]
-        entry = {"report": report, "page_path": Path("plenarprotokoll-20-999.html")}
-        radar = pulse_html.week_topic_rows(
-            [entry], {}, total=1, dossier_href_for=lambda e: "protocols/x.html",
-            vorgang_cache=cache_of({"v1": vorgang("Verkehr")}),
-        )
+        sitting = _site_store_fixture.stored_dossier(report, vorgang_cache=cache_of({"v1": vorgang("Verkehr")})).sitting
+        entry = {"report": sitting, "page_path": Path("plenarprotokoll-20-999.html")}
+        radar = pulse_html.week_topic_rows([entry], {}, total=1, dossier_href_for=lambda e: "protocols/x.html")
         self.assertTrue(radar["rows"], "the fixture has a ranked speech")
         row = radar["rows"][0]
         self.assertEqual(row["politikfelder"], ["Verkehr"])

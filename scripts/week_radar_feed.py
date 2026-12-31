@@ -140,13 +140,11 @@ def _week_payload(
     occurrences: dict[str, list[dict[str, Any]]],
     *,
     today: date,
-    vorgang_cache: dict[str, Any] | None,
     dossier_href_for: Callable[[dict[str, Any]], str],
 ) -> dict[str, Any]:
     stats = pulse_html.week_stats(week, week_entries)
     radar = pulse_html.week_topic_rows(
         week_entries, occurrences, total=stats["speech_count"], dossier_href_for=dossier_href_for,
-        vorgang_cache=vorgang_cache,
     )
     monday = date.fromisocalendar(week[0], week[1], 1)
     sunday = monday + timedelta(days=6)
@@ -192,7 +190,6 @@ def build_payload(
     *,
     today: date,
     week: tuple[int, int] | None,
-    vorgang_cache: dict[str, Any] | None,
     dossier_href_for: Callable[[dict[str, Any]], str],
     weeks_back: int = WEEKS_BACK,
     site_url: str | None = None,
@@ -223,7 +220,7 @@ def build_payload(
     shown = [key for key in sorted(weeks) if key <= selected][-weeks_back:]
     payload["weeks"] = [
         _week_payload(
-            key, weeks[key], occurrences, today=today, vorgang_cache=vorgang_cache, dossier_href_for=dossier_href_for
+            key, weeks[key], occurrences, today=today, dossier_href_for=dossier_href_for
         )
         for key in reversed(shown)
     ]
@@ -382,7 +379,6 @@ def write(
     *,
     today: date,
     week: tuple[int, int] | None,
-    vorgang_cache: dict[str, Any] | None,
     dossier_href_for: Callable[[dict[str, Any]], str],
 ) -> None:
     """Write feeds/week-radar.json always; feeds/week-radar.xml only with a valid site URL.
@@ -393,7 +389,7 @@ def write(
     configured = os.environ.get(SITE_URL_ENV)
     site_url = configured if valid_site_url(configured) else None
     payload = build_payload(
-        entries, today=today, week=week, vorgang_cache=vorgang_cache, dossier_href_for=dossier_href_for,
+        entries, today=today, week=week, dossier_href_for=dossier_href_for,
         site_url=site_url,
     )
     feeds = output_dir / FEEDS_DIR

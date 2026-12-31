@@ -56,7 +56,7 @@ SCHEMA_KEYS = {
 def build(entries, *, today=date(2026, 9, 15), week=None, **kwargs):
     with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
         return feed.build_payload(
-            entries, today=today, week=week, vorgang_cache=None, dossier_href_for=site.dossier_href, **kwargs
+            entries, today=today, week=week, dossier_href_for=site.dossier_href, **kwargs
         )
 
 
@@ -396,7 +396,7 @@ class WriteTests(unittest.TestCase):
         with mock.patch.dict("os.environ", environ, clear=True), mock.patch.object(sys, "stderr", new_callable=io.StringIO) as err:
             feed.write(
                 self.out, self.entries, today=kwargs.get("today", date(2026, 9, 15)), week=kwargs.get("week"),
-                vorgang_cache=None, dossier_href_for=site.dossier_href,
+                dossier_href_for=site.dossier_href,
             )
         return err.getvalue()
 

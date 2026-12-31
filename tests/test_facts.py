@@ -1283,7 +1283,7 @@ class MeistdiskutierterVorgangTests(StoreCase):
         self.assertEqual((row["value"], row["citation"]["title"]), (2, "Waldgesetz"))
 
     # Value: protects=the parts rule of the published SQL is derive.resumed_parts, block by block; fails_when=one of the two changes alone;
-    #   why_new=a fact's SQL must run on its own, so the rule is written twice; seam=facts.ITEM_PARTS_CTE
+    #   why_new=a fact's SQL must run on its own, so the rule is written twice; seam=derive.ITEM_PARTS_CTE
     def test_item_parts_in_sql_match_derive(self) -> None:
         end = "(Fortsetzung der Aussprache)"
         blocks = [("TOP 1", "A"), ("TOP 1", ""), ("TOP 1", "B"), ("TOP 1", None), ("TOP 1", "A"), ("TOP 1", f"B {end}"), ("TOP 1", "C"),
@@ -1293,7 +1293,7 @@ class MeistdiskutierterVorgangTests(StoreCase):
                           "speeches": []} for number, day, rows in (("21/1", "2025-06-03", blocks), ("21/2", "2025-06-04", blocks[1:5]))])
         want = {part_id: item_ids[parts[0]] for number, rows in (("21/1", blocks), ("21/2", blocks[1:5]))
                 for item_ids in (ids["agenda_item_ids"][number],) for parts in derive.resumed_parts(rows) for part_id in (item_ids[p] for p in parts)}
-        got = dict(self.conn.execute("WITH RECURSIVE " + facts.ITEM_PARTS_CTE + " SELECT part_id, item_id FROM item_parts").fetchall())
+        got = dict(self.conn.execute("WITH RECURSIVE " + derive.ITEM_PARTS_CTE + " SELECT part_id, item_id FROM item_parts").fetchall())
         self.assertEqual(got, want)
 
     # Value: protects=a mitberaten twin makes an item bundled, as derive.agenda_procedures counts it; fails_when=the Vorgang set is read from proceeding_positions alone; why_new=40 archive TOPs carry their only Gesetzgebung as a twin; seam=none

@@ -930,6 +930,7 @@ def initialize(conn: sqlite3.Connection) -> None:
         );
 
         CREATE INDEX IF NOT EXISTS idx_agenda_items_protocol ON agenda_items(protocol_id);
+        CREATE INDEX IF NOT EXISTS idx_proceeding_positions_protocol ON proceeding_positions(protocol_id);
         CREATE INDEX IF NOT EXISTS idx_mps_person ON mps(person_id);
         CREATE INDEX IF NOT EXISTS idx_speeches_mp ON speeches(mp_id);
         CREATE INDEX IF NOT EXISTS idx_speeches_agenda_item ON speeches(agenda_item_id);

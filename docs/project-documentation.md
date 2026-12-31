@@ -42,7 +42,7 @@ The codebase is intentionally small. There is no package manager or web framewor
     |-- acquisition.py               # what a cached report proves about votes, speeches, times and profile links of its Sitzung: how the fetch ended, and complete or one typed gap each
     |-- facts.py
     |-- site_store.py                # the Sitzungen, DIP's list of them and the exclusion record as the store holds them, for the pages and the export
-    |-- stored_report.py             # one Sitzung of the store in the shape of a parsed report, for the Dossier
+    |-- stored_report.py             # the Sitzungen of the store in the shape of a parsed report, for the Dossier, Puls and the week radar feed
     |-- weekly.py                    # which week a page shows and which earlier week it is compared with
     |-- sitting_coverage.py          # which Sitzungen of a range have a Dossier, and how the pages word a gap
     |-- dip_cache.py                 # cross-run DIP caches (Vorgang Drucksachen, /person records)
@@ -281,6 +281,8 @@ python3 scripts/validate_dip_protocol.py --document-number 21/87 > .context/repo
 This is the lowest-level command to use when debugging extraction quality for a single protocol.
 
 ### `scripts/render/pages/dossier.py` and `scripts/render_html.py`
+
+`puls.page()` and `week_radar_feed.write()` take the Sitzungen of the store as `build_site.stored_entries` gives them, without the wording of the Reden. Their Politikfelder are the stored ones, so a refreshed Vorgang cache reaches them only with a repersist.
 
 `dossier.page()` renders the Dossier of one sitting from the build store (`dossier.Stored`: the sitting in the shape of a report as `scripts/stored_report.py` reads it, how each fetch ended, and the votes). Of the cached report it takes only what no store holds: the KI-Zusammenfassungen, of which no report has any, and the records of the development view. `build_site.py` calls it for every sitting, one at a time through `StoredDossiers`; `scripts/render_dossier.py` calls it for a single report JSON, which it first persists into a temporary store. That Dossier has no Vorgang texts from the DIP cache and no links to person pages:
 

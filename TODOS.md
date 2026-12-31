@@ -2131,19 +2131,17 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 **Priority:** P3
 **Depends on:** None
 
-### Two items of the render plan that steps 3 to 7 left out (2026-12-27)
+### The landing page has one wording for every state of a week (2026-12-27)
 
-**What:**
-1. **A release recipe states the week figures.** L4 (bucket 3) wants a recipe on the Daten page that gives Reden, Tagesordnungspunkte and characters per week as `puls.html` shows them. `RECIPES` has ten, none about a week.
-2. **The landing page has one wording for every state of a week.** L4 (bucket 4) deletes "bisher erfasst" and "Woche läuft". Both are still in `scripts/render/pages/home.py`.
+**What:** L4 (bucket 4) deletes "bisher erfasst" and "Woche läuft". Both are still in `scripts/render/pages/home.py`.
 
-**Why:** Without (1) a reader cannot recompute the week's figures with a given query. (2) depends on the day of the build, so the text goes stale when an update is late.
+**Why:** The text depends on the day of the build, so it goes stale when an update is late.
 
-**Context:** Deferred from plan: `docs/plans/render-layer-and-order.md`, found by the plan audit of v0.50.0.0; the owner chose to ship without them on 2026-12-27. (1) fits step 7's port, when `puls.html` reads the store (slice 6). The query has to count a resumed item once, as `facts.ITEM_PARTS_CTE` does. (2) fits step 12, the restyle of the landing page.
+**Context:** Deferred from plan: `docs/plans/render-layer-and-order.md`, found by the plan audit of v0.50.0.0; the owner chose to ship without it on 2026-12-27. It fits step 12, the restyle of the landing page. The other item of this entry, a recipe with the week figures, is `r19-sitzungswochen`.
 
-**Effort:** S each
+**Effort:** S
 **Priority:** P1 (before the site goes online)
-**Depends on:** (1) step 7's port, (2) step 12
+**Depends on:** step 12
 
 ### What the six reviews of the render branches leave open (2026-12-26)
 
@@ -2159,7 +2157,7 @@ Sitzungen:
 - **A link with `?wahlperiode=` may show all rows for a moment.** The filter was an inline script before the list; it now runs from `site.js` after the page is parsed. The browser check covers the end state only.
 
 Resumed items:
-- **The later parts of a resumed item carry neither its Vorgang nor its Politikfeld.** DIP's positions stand at one part only, and each part is a row of its own (`agenda_items`). Measured 2026-12-27: six items in five Sitzungen (18/45, 20/10, 20/12, 20/169 twice, 20/178), 112 Reden, 30 of them under four items whose first part has a Politikfeld. It was ten items with 138 Reden until every debated reading of a Gesetz got its item (`docs/plans/spoken-readings.md`); the six left are Vereinbarte Debatten and reports, which "Debated motions without a Tagesordnungspunkt" would reach. So the recipes that go through `agenda_item_positions` or `agenda_item_politikfelder` (`r7-politikfelder-jahre`) miss them too. The fact `laengste-rede` also names a Rede's topic from its own part, so one in a later part can have none (Krings in 20/10; that week shows no fact, because its protocols are incomplete). The counts, the rankings and the facts `laengste-debatte` and `meistdiskutierter-vorgang` take whole items (`derive.resumed_parts`, `facts.ITEM_PARTS_CTE`). A fix gives each part the item's Vorgänge at persist and moves stored rows; it predates the branches.
+- **The later parts of a resumed item carry neither its Vorgang nor its Politikfeld.** DIP's positions stand at one part only, and each part is a row of its own (`agenda_items`). Measured 2026-12-27: six items in five Sitzungen (18/45, 20/10, 20/12, 20/169 twice, 20/178), 112 Reden, 30 of them under four items whose first part has a Politikfeld. It was ten items with 138 Reden until every debated reading of a Gesetz got its item (`docs/plans/spoken-readings.md`); the six left are Vereinbarte Debatten and reports, which "Debated motions without a Tagesordnungspunkt" would reach. So the recipes that go through `agenda_item_positions` or `agenda_item_politikfelder` (`r7-politikfelder-jahre`) miss them too. The fact `laengste-rede` also names a Rede's topic from its own part, so one in a later part can have none (Krings in 20/10; that week shows no fact, because its protocols are incomplete). The counts, the rankings and the facts `laengste-debatte` and `meistdiskutierter-vorgang` take whole items (`derive.resumed_parts`, `derive.ITEM_PARTS_CTE`). A fix gives each part the item's Vorgänge at persist and moves stored rows; it predates the branches.
 
 Store and build:
 - **A plain `--offline` run judges facts by `plenarprotokoll-catalog.json` and pages by the store's copy of the list,** and nothing compares the two, as `exclusion_record_gap` does for the exclusions. An online build writes the file right after the swap (2026-12-27), so only a run killed between the two or an edit by hand leaves them apart.

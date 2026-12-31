@@ -1165,7 +1165,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
 
             build_site.render_site(
                 output_dir=output_dir,
-                database_path=output_dir / "data" / "open-parlament.sqlite",
+                database_path=_site_store_fixture.build_site_store(output_dir, _site_store_fixture.persistable([entry])),
                 protocols=[protocol],
                 entries=[entry],
                 abg_mps=[],

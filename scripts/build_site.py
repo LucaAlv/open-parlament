@@ -6369,6 +6369,22 @@ class StoredDossiers(Mapping[str, dossier_page.Stored]):
             self._votes.get(protocol_id, votes_feature.SittingVotes()))
 
 
+def stored_entries(output_dir: Path, database_path: Path, cached: Iterable[Mapping[str, Any]] = ()) -> list[dict[str, Any]]:
+    """The Sitzungen of the store as entries of the week pages, each with the path of its
+    Dossier. ``cached`` gives the KI-Zusammenfassungen, which the store does not hold (D8).
+    Empty without a store."""
+    if not database_path.exists():
+        return []
+    summaries = {(stored_protocol_id(entry["report"]), item.get("index")): item["llm_summary"]
+                 for entry in cached for item in entry["report"].get("agenda_items") or [] if item.get("llm_summary")}
+    with contextlib.closing(facts.open_readonly(database_path)) as conn:
+        sittings = stored_report.sittings(conn)
+    for sitting in sittings:
+        for item in sitting["agenda_items"]:
+            item["llm_summary"] = summaries.get((sitting["protocol"]["id"], item["index"]))
+    return [{"report": sitting, "page_path": report_paths(output_dir, sitting["protocol"]["dokumentnummer"])[1]} for sitting in sittings]
+
+
 def read_acquisitions(database_path: Path) -> dict[str, dict[str, site_store.Acquired]]:
     """``site_store.acquisitions``, empty without a store."""
     if not database_path.exists():
@@ -6542,10 +6558,10 @@ def render_site(
         ),
         encoding="utf-8",
     )
+    week_entries = stored_entries(output_dir, database_path, entries)
     pulse_path.write_text(
         puls.page(
-            entries, database_href=database_href, features=features, today=today, week=week,
-            vorgang_cache=vorgang_cache,
+            week_entries, database_href=database_href, features=features, today=today, week=week,
             sitzungskalender_cache=sitzungskalender.load_cache(output_dir),
             coverage=rows.coverage,
             vote_counts=rows.vote_counts,
@@ -6553,7 +6569,7 @@ def render_site(
         encoding="utf-8",
     )
     week_radar_feed.write(
-        output_dir, entries, today=today, week=week, vorgang_cache=vorgang_cache, dossier_href_for=dossier_href
+        output_dir, week_entries, today=today, week=week, dossier_href_for=dossier_href
     )
     overview_path.write_text(
         sitzungen.page(
