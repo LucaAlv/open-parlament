@@ -2169,7 +2169,7 @@ Store and build:
 - **`_HEADING_SUB_ITEM` knows no nested brackets:** "(Grundgesetz (GG), Artikel 91 b)" would still be cut, and a bracket never closed hides the next sub-item. No stored heading has either.
 - **"18/20", "18/020" and "18 / 20" are three sittings in the exclusion record,** although two docstrings say "however it is spelled".
 - **`site_store.sittings` reads every speech row** for `COUNT(s.id)`; `COUNT(s.agenda_item_id)` uses the index.
-- **`EXPORTER_SHA256` hashes the five export modules alone** (the list and the rest of the gap: "Export cache key: too broad with git, too narrow without"). Without git an edit in `render/common.py` or `stable_ids.py` can reuse a stale export.
+- **`EXPORTER_SHA256` hashes the six modules that write the export alone** (the list and the rest of the gap: "Export cache key: too broad with git, too narrow without"). Without git an edit in `render/common.py` or `stable_ids.py` can reuse a stale export.
 
 Person pages:
 - **Notes run too wide:** 175 characters on one line at 1280px (Thorsten Frei); DESIGN.md wants about 68. `max-width: var(--measure)` for `.note`.
@@ -4110,6 +4110,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- "One module that counts Reden and Beiträge", for the store writer, the pages, the week radar feed, the facts, the recipes and the export (`scripts/reden.py`): v0.50.27.0, 2026-12-31, branch `claude/reden-module-dde794`. No figure moved. What still counts beside it stays open in the entry of that name.
 - Item 1 of "Stable agenda ids, position links, filled metadata", the empty Urheber and links of the filled Drucksachen: v0.50.25.0, 2026-12-31, branch `claude/drucksachen-links`. Drucksachen without Urheber 11,178 → 5,629, without link 4,372 → 18; r6 603 → 608 votes. `proceeding_positions` also keeps the page quarters. Two latent points stand under that item, and the 16 vote panels in item 13 of the B4 entry.
 - The move of the Gesetzesvorhaben pages out of `build_site.py` into `bill_rows.py` and `render/pages/bills.py` (first part of step 8 of `docs/plans/render-layer-and-order.md`): v0.50.24.0, 2026-12-31, branch `claude/bills-move-out`. The pages still read the raw reports and keep the old look; the port and the restyle stay open in the plan.
 - The data export, the recipes, the manifest rules, the member rows, the Daten page and the Quellen page out of `build_site.py` into six modules (part of "Split the dataset from the site"): v0.50.20.0, 2026-12-30, branch `claude/move-export-code-ee730e`. The interface of the export is still the old one; that stays open in the entry's update of 2026-12-30.

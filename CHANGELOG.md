@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.27.0] - 2026-12-31
+
+The site, the published queries and the download now count speeches by one shared rule. Until now the pages showed a number stored with each sitting, while the queries and the download counted the speeches themselves. No figure moves: both ways agree for all 61,787 speeches. The data file of the weekly page loses one field that only repeated another.
+
+### Changed
+
+- **One rule says which speeches count, and for which side.** It stands in `scripts/reden.py`. Pages, facts, queries and the download read the speeches through it, and a test refuses a new query that goes around it. The pages about bills still add up the stored number, and pages still count the other contributions of a sitting themselves.
+- **A page shows the number of speeches it lists.** The stored number is no longer shown, not even as a fallback. The notes for sittings with a shortened list of speakers are gone, because no sitting has such a list.
+- **`feeds/week-radar.json` has no `attributed_speech_count` any more, and its `schema_version` is 2 (1 before).** The field always equalled `speech_count`, which stays.
+- **The tool that compares two versions of the data names the government and the Bundesrat as the site does,** for example "Bundesregierung" instead of "Sprechrolle bundesregierung".
+
 ## [0.50.25.0] - 2026-12-31
 
 The data now names the author and the link of many papers that lacked them. A paper of the Bundestag (Drucksache) that only the printed minutes or a roll call names had no author and often no link, although the parliament's documentation system DIP lists both. Papers without an author fall from 11,178 to 5,629, and papers without a link from 4,372 to 18. The query on which committees stand behind roll-call votes therefore counts 608 votes instead of 603. In the part of it the site prints, one figure moves. The Ausschuss für Gesundheit in the 21st Wahlperiode has 8 votes instead of 7. No vote result, speech or count of deviating votes moves.
