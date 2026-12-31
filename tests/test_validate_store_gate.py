@@ -1111,6 +1111,24 @@ class ExportCheckTest(unittest.TestCase):
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("notes.txt", problems[0])
 
+    # Value: protects=the gate names a missing file, a change that keeps the size and a manifest it cannot use, and does
+    #   not raise; fails_when=check_export hashes only some files, skips a missing one, or lets the reader's error out;
+    #   why_new=only a resized and an extra file were pinned; seam=check_export(output dir).
+    def test_a_missing_file_a_same_size_change_and_an_unusable_manifest_are_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = _export_dir(Path(tmp))
+            exports = output / "data" / "exports"
+            (generation,) = exports.glob("g-*")
+            table = generation / "votes-local.csv.gz"
+            content = table.read_bytes()
+            table.write_bytes(content[:-1] + bytes([content[-1] ^ 1]))
+            self.assertEqual(gate.check_export(output)["problems"], [f"{generation.name}: {table.name} has another sha256 than the manifest lists"])
+            table.unlink()
+            self.assertEqual(gate.check_export(output)["problems"], [f"{generation.name}: missing file {table.name}"])
+            (exports / "datenstand.json").write_text("{nope", encoding="utf-8")
+            (problem,) = gate.check_export(output)["problems"]
+            self.assertIn("cannot read manifest", problem)
+
 
 class OrderIndependenceTest(unittest.TestCase):
     NAMES = [f"plenarprotokoll-18-{n}.json" for n in range(1, 5)]
