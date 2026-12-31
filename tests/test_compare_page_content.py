@@ -16,7 +16,8 @@ from pathlib import Path
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 import build_demo_site as demo
 import compare_page_content as compare
-from render.components.lists import share_line
+from render.components.lists import share_line, tally
+from render.components.votes import Counts, strip
 
 KINDS = r"text|label|link|data|state|cell|id|style|number"
 
@@ -809,6 +810,80 @@ class StateTests(unittest.TestCase):
         code, out, _ = compare_pages("<li>SPD</li><li>CDU</li>", '<li class="f-spd">SPD</li><li class="f-cdu">CDU</li>')
         self.assertEqual((code, differences(out)), (0, []))
         self.assertRegex(out, r"Fraktion class 0 / 2")
+
+
+class MarkTests(unittest.TestCase):
+    """What an element without text says by its colour or its number alone."""
+
+    # Value: protects=the ballot colour of a mark without text (a swatch beside a Stimme, a segment of the vote strip, a
+    #   card of the wall); fails_when=a page prints "Ja" beside a red card and the tool prints no difference;
+    #   why_new=the classes were read only next to cast; seam=main on two page files; no_claim=v-* on an element with text
+    def test_a_ballot_colour_on_a_mark_without_text_is_compared(self) -> None:
+        swatch = '<p class="cast v-ja"><i class="swatch v-ja" aria-hidden="true"></i><span>Ja</span></p>'
+        self.assertEqual(kinds(swatch, swatch.replace("swatch v-ja", "swatch v-nein")), ["state"])
+        self.assertEqual(kinds(swatch, swatch.replace("swatch v-ja", "mark v-ja")), [])
+
+    # Value: protects=the number of cards a wall draws, one difference per run; fails_when=a Fraktion's row draws one Ja
+    #   card fewer than the count beside it, silently, or every later card is reported as moved; why_new=as above;
+    #   seam=as above; no_claim=how the cards are grouped
+    def test_a_run_of_ballot_cards_is_compared_as_its_number(self) -> None:
+        def row(yes: int, no: int) -> str:
+            cards = '<i class="v-ja"></i>' * yes + '<i class="v-nein"></i>' * no
+            return f'<div>SPD <p>40 Ja</p><div class="cards" aria-hidden="true">{cards}</div></div>'
+
+        code, out, _ = compare_pages(row(40, 2), row(39, 2))
+        self.assertEqual((code, len(differences(out))), (1, 1), out)
+        self.assertIn("40 x Stimme yes -> 39 x Stimme yes", out)
+        self.assertEqual(kinds(row(40, 2), row(39, 3)), ["state", "state"])
+        self.assertEqual(kinds(row(40, 2), row(40, 2).replace("><", ">\n<")), [])
+
+    # Value: protects=the number of strokes a tally draws; fails_when=render.components.lists.tally draws one stroke
+    #   fewer than before and the tool prints no difference; why_new=a stroke has neither class nor style; seam=as above;
+    #   no_claim=strokes a page gains when it had none
+    def test_the_strokes_of_a_tally_are_compared_as_their_number(self) -> None:
+        old = str(tally("SPD", 7, "Rede", "Reden"))
+        self.assertEqual(old.count("<i></i>"), 7)
+        code, out, _ = compare_pages(old, old.replace("<i></i>", "", 1))
+        self.assertEqual((code, len(differences(out))), (1, 1), out)
+        self.assertIn("7 x stroke -> 6 x stroke", out)
+
+    # Value: protects=the share of the vote strip each count draws; fails_when=a segment is drawn for 215 No votes beside
+    #   a printed 214, two segments swap their counts, or a restyle that first draws a strip is reported for it;
+    #   why_new=TODOS, "A lone --n"; seam=as above; no_claim=the width in pixels, which site.css gives by flex
+    def test_the_count_a_segment_of_the_vote_strip_draws_is_compared(self) -> None:
+        old = str(strip(Counts(382, 214, 3, 35), direction="direct"))
+        code, out, _ = compare_pages(old, old.replace("--n:214", "--n:215"))
+        self.assertEqual(code, 1)
+        self.assertIn("--n 214 -> --n 215", out)
+        self.assertEqual(set(kinds(old, old.replace("--n:382", "--n:x").replace("--n:214", "--n:382").replace("--n:x", "--n:214"))), {"style", "state"})
+        self.assertEqual(kinds(old, old.replace("--n:214", " --n : 214 ")), [])
+        text = re.sub(r"<i [^>]*></i>", "", old)
+        code, out, _ = compare_pages(text, old)
+        self.assertEqual((code, differences(out)), (0, []))
+        self.assertIn("inline value 0 / 4", out)
+
+    # Value: protects=the port that first draws ballot marks beside the text it had prints no difference;
+    #   fails_when=every swatch of a page ported to the new components is reported as added; why_new=no old page had
+    #   these marks; seam=as above; no_claim=marks a page gains when it already had others
+    def test_marks_only_the_new_page_has_are_skipped_and_counted(self) -> None:
+        code, out, _ = compare_pages("<p>Ja 3</p>", '<p><i class="swatch v-ja"></i>Ja 3</p>')
+        self.assertEqual((code, differences(out)), (0, []))
+        self.assertIn("Stimme mark 0 / 1", out)
+
+
+class ListItemTests(unittest.TestCase):
+    # Value: protects=which list item, term or description a figure stands in; fails_when=a figure moves into the next
+    #   item and the tool prints no difference; why_new=TODOS, "Attributes never read": only table cells and rows were
+    #   placed; seam=main on two page files; no_claim=an item whose whole content moves inside one element of its own
+    def test_a_figure_moved_into_the_next_item_is_reported(self) -> None:
+        items = "<ul><li>SPD <b>12</b></li><li><b>13</b> CDU <b>7</b></li></ul>"
+        moved = "<ul><li>SPD <b>12</b> <b>13</b></li><li>CDU <b>7</b></li></ul>"
+        code, out, _ = compare_pages(items, moved)
+        self.assertEqual(code, 1)
+        self.assertEqual({kind for kind, _ in differences(out)}, {"cell"})
+        self.assertIn('list item "SPD 12"', out)
+        terms = "<dl><dt>Ja</dt><dd>1 <b>2</b></dd><dt>Nein</dt><dd>3</dd></dl>"
+        self.assertEqual(set(kinds(terms, "<dl><dt>Ja</dt><dd>1</dd><dt><b>2</b> Nein</dt><dd>3</dd></dl>")), {"cell"})
 
 
 class IdTests(unittest.TestCase):
