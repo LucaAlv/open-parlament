@@ -64,7 +64,7 @@ The plenary's words are in the store, but counting them needs a rule for German 
 **PR 1, export format 56** (needs the counting module and the recipes r12 and r13)
 1. `scripts/terms.py`: load and check `scripts/term_lists.json`; `count(text)` gives the hits per topic and word form. One pass over a Rede; each distinct word form is looked up once and remembered.
 2. `scripts/data_export.py`: write the three tables from the Reden of the export copy, words counted by the function `sitting_coverage` uses.
-3. `scripts/data_recipes.py`: r14 (Wahlperiode, Quartal, Thema, Gruppe, Reden, Wörter, Treffer, per 10,000 words, the r7 marks) and r15 (per Thema, Wahlperiode, Quartal and Gruppe the three Tagesordnungspunkte with the most hits of that group, resumed TOPs joined as in r12). r16, added while building: the ten words of each topic a group says most, so the page can show which word carries a value.
+3. `scripts/data_recipes.py`: r14 (Wahlperiode, Quartal, Thema, Gruppe, Reden, Wörter, Treffer, per 10,000 words, the r7 marks) and r15 (per Thema, Wahlperiode, Quartal and Gruppe the three Tagesordnungspunkte with the most hits of that group, resumed TOPs joined as in r12). r16, added while building: the ten words of each topic a group says most, per Wahlperiode, so the page can show which word carries a value.
 4. `scripts/data_manifest.py`: `scripts/term_lists.json` joins the hashed input files and `terms.py` the exporter hash, and the counts come from the same bytes that are hashed.
 5. README, `docs/data-methods.md`, `docs/plans/begriffe-neutralitaet.md`, `TODOS.md`.
 
