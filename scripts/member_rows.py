@@ -47,17 +47,6 @@ def has_abgeordnete_page(mp: dict[str, Any]) -> bool:
     )
 
 
-def alias_superseded_dip_keys(lookup: dict[str, str]) -> None:
-    """Let a speaker link that still carries a re-issued DIP id reach the
-    successor's page: every key ``mp_keys`` gives the successor (``dip:<id>``,
-    and ``dip:<id>:<partition>`` for a record in a reviewed partition) gets the
-    same key under the old id (mp_keys reads the old id as the successor's)."""
-    for superseded, successor in registry.dip_successors().items():
-        plain, partitioned = f"dip:{successor}", f"dip:{successor}:"
-        for key in [key for key in lookup if key == plain or key.startswith(partitioned)]:
-            lookup[f"dip:{superseded}{key[len(plain):]}"] = lookup[key]
-
-
 #: How many unmatched MdB ids or roll-call names the build log names. A full build
 #: leaves 10 ids and 3 names; a build of a few sittings leaves most of the Bundestag's ids.
 UNMATCHED_MANDATES_LISTED = 40
@@ -488,7 +477,6 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
         for key in registry.mp_keys(row):
             key_owners.setdefault(key, set()).add(assignments[row["id"]])
     lookup = {key: owner for key, owner in lookup.items() if len(key_owners[key]) == 1}
-    alias_superseded_dip_keys(lookup)
     page_ids = {mp["id"] for mp in mps if has_abgeordnete_page(mp)}
     for binding in conn.execute("SELECT id, person_id FROM person_bindings"):
         if binding["person_id"] in page_ids:

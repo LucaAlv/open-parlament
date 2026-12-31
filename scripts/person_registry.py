@@ -229,7 +229,7 @@ def _load_corrections(path: Path) -> dict[str, Any]:
             # source also printed for someone else. Its record keeps the id and the
             # profile; every other owner leaves under an id of their own, so no
             # partition record stands beside the holder's live one.
-            holders = sorted(owner for owner, own_id in own_ids.items() if own_id == f"xml:{xml_id}")
+            holders = sorted(owner for owner, own_id in own_ids.items() if own_id == derive.xml_key(xml_id))
             if len(holders) > 1:
                 raise ValueError(f"Redner-ID {xml_id} names two holders ({', '.join(holders)}); one person holds an id")
             partition["holder"] = holders[0] if holders else None
@@ -899,24 +899,34 @@ def _reviewed_merge_groups(conn: sqlite3.Connection, merges: list[dict[str, Any]
     return out
 
 
-def mp_keys(row: dict[str, Any]) -> list[str]:
+def _personenkennungen(row: Mapping[str, Any]) -> list[str]:
+    """The Personenkennungen of an MP row, for ``mp_keys`` and ``_mp_external_ids``:
+    a trusted abgeordnetenwatch id (``derive.aw_key``), the DIP id, a superseded one
+    as its successor's (``current_dip_person_id``), and every Redner-ID."""
+    keys = [derive.aw_key(row.get("aw_politician_id"), row.get("aw_match")), derive.dip_key(current_dip_person_id(row.get("dip_person_id"))),
+            *(derive.xml_key(xml_id) for xml_id in sorted(_redner_ids(row)))]
+    return [key for key in keys if key]
+
+
+def mp_keys(row: Mapping[str, Any]) -> list[str]:
     """Personenkennungen of an MP row, used to link rows that describe the same
-    person across sources (DIP roster vs. protocol speaker). An abgeordnetenwatch
-    id counts only when it was looked up by the Redner-ID (match kind ext_id); one
-    found by searching a name is a Namensabgleich and links nothing. A re-issued
-    DIP record's id reads as its successor's (``current_dip_person_id``). An id
+    person across sources (DIP roster vs. protocol speaker). The DIP id and the
+    Redner-ID of a record in a reviewed partition carry the partition. An id
     reviewed as one of a person's several (``same_person``) links to the others."""
-    keys: list[str] = []
-    if derive.trusted_aw_id({"id": row.get("aw_politician_id")}, row.get("aw_match")) is not None:
-        keys.append(f"aw:{row['aw_politician_id']}")
-    dip = current_dip_person_id(row.get("dip_person_id"))
-    if dip:
-        keys.append(f"dip:{dip}:{row['partition']}" if row.get("partition") else f"dip:{dip}")
-    for xml_id in sorted(_redner_ids(row)):
-        keys.append(f"xml:{xml_id}:{row['partition']}" if row.get("partition") else f"xml:{xml_id}")
+    partition = row.get("partition")
+    keys = [f"{key}:{partition}" if partition and not key.startswith("aw:") else key for key in _personenkennungen(row)]
     reviewed = same_person()
     keys += sorted({reviewed[key] for key in keys if key in reviewed} - set(keys))
     return keys
+
+
+def speaker_keys(speaker: Mapping[str, Any]) -> list[str]:
+    """The Personenkennungen a report's speaker or roll-call member names, best first:
+    what a page looks their Person up by. A superseded DIP id reads as its successor's."""
+    profile = speaker.get("abgeordnetenwatch") or {}
+    keys = (derive.aw_key(profile.get("id"), profile.get("match")), derive.xml_key(derive.first_redner_id(speaker.get("xml_redner_id"))),
+            derive.dip_key(current_dip_person_id(speaker.get("dip_person_id"))))
+    return [key for key in keys if key]
 
 
 _BUNDESTAG_HOSTS = frozenset({"www.bundestag.de", "bundestag.de"})
@@ -957,12 +967,9 @@ def _is_web_archive(url: str) -> bool:
 # Wahlperiode; a web-archive link enters nothing.
 def _mp_external_ids(row: dict[str, Any]) -> dict[str, set[str]]:
     ids: dict[str, set[str]] = {"aw": set(), "dip": set(), "xml": set(), "profile": set()}
-    if derive.trusted_aw_id({"id": row.get("aw_politician_id")}, row.get("aw_match")) is not None:
-        ids["aw"].add(str(row["aw_politician_id"]))
-    dip = current_dip_person_id(row.get("dip_person_id"))
-    if dip:
-        ids["dip"].add(dip)
-    ids["xml"].update(_redner_ids(row))
+    for key in _personenkennungen(row):
+        kind, _, value = key.partition(":")
+        ids[kind].add(value)
     if row.get("profile_url"):
         url = str(row["profile_url"])
         number = bundestag_member_number(url)
@@ -1277,8 +1284,8 @@ def unmatched_same_person(rows: list[dict[str, Any]]) -> list[str]:
     """The ids of the ``same_person`` entries that no record holds and that do
     nothing: any but an entry's first, which leads to the MdB-Stammdaten without a
     record of its own. One of them may be mistyped."""
-    held = {f"xml:{xml_id}" for row in rows for xml_id in _redner_ids(row)}
-    held |= {f"dip:{current_dip_person_id(row.get('dip_person_id'))}" for row in rows}
+    held = {derive.xml_key(xml_id) for row in rows for xml_id in _redner_ids(row)}
+    held |= {derive.dip_key(current_dip_person_id(row.get("dip_person_id"))) for row in rows}
     return sorted(own_id for own_id, first in same_person().items() if own_id != first and own_id not in held)
 
 
@@ -1586,7 +1593,7 @@ def match_rows(
         # attribute: it must not rejoin the record that holds the same id.
         if aw_id is None or row.get("partition") or derive.trusted_aw_id({"id": aw_id}, row.get("aw_match")) is not None:
             continue
-        other = first_for_key.get(f"aw:{aw_id}")
+        other = first_for_key.get(derive.aw_key(aw_id, derive.TRUSTED_AW_MATCH))
         if other is None or find(other) == find(row["id"]):
             continue
         # Any printed name in common corroborates: a record may be printed under several.

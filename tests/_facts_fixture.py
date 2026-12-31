@@ -165,8 +165,8 @@ def seed_weeks(
                     now=now,
                     display_name=name,
                     party_id=party_id(party),
-                    identity_key=pulse_store.mp_identity(xml_redner_id=f"x-{name}"),
-                    occurrence_id="fixture:" + pulse_store.mp_identity(xml_redner_id=f"x-{name}"),
+                    identity_key=derive.mp_identity(xml_redner_id=f"x-{name}"),
+                    occurrence_id="fixture:" + derive.mp_identity(xml_redner_id=f"x-{name}"),
                     xml_redner_id=f"x-{name}",
                 )
             result["mp_ids"][name] = mps[name]

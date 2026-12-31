@@ -10,6 +10,8 @@ and how to fix the cause.
 - One count of the Reden: only the modules in SPEECH_TABLE_READERS name the tables
   ``speeches`` and ``contributions`` in SQL; every other query starts from
   ``reden.REDEN_SQL`` or ``reden.BEITRAEGE_SQL``, or reads the rows of ``reden``.
+- One place for the Personenkennungen: only ``derive`` builds a key that starts with
+  ``aw:``, ``dip:`` or ``xml:``.
 - Import layers: a module imports only groups below its own (LAYERS), and the
   import graph has no cycle beyond KNOWN_CYCLES.
 
@@ -386,6 +388,26 @@ def speech_table_problems(findings: Mapping[str, list[Finding]], readers: Mappin
     ]
 
 
+# ---------------------------------------------------------------------------
+# One place for the Personenkennungen
+# ---------------------------------------------------------------------------
+
+_KENNUNG = re.compile(r"(?:aw|dip|xml):\{\}")
+
+
+def kennung_findings(path: Path, tree: ast.Module) -> list[Finding]:
+    """The f-strings that build a Personenkennung."""
+    return [Finding(relative(path), node.lineno, function, text) for node, text, function in literals(tree)
+            if isinstance(node, ast.JoinedStr) and _KENNUNG.match(text)]
+
+
+def kennung_problems(findings: Iterable[Finding]) -> list[str]:
+    return [f"{finding.file}:{finding.line} `{finding.text}` in {finding.function}: a Personenkennung built here can follow its own rule "
+            "for a trusted abgeordnetenwatch id or the form of a DIP id, and then two records of one Person miss each other. "
+            "Use `derive.aw_key`, `derive.dip_key` or `derive.xml_key`, or `person_registry.mp_keys` and `speaker_keys` for all of a record."
+            for finding in findings]
+
+
 def counted_or_zero(findings: Iterable[Finding]) -> Counter[tuple[str, str, str]]:
     return Counter((finding.file, finding.function, finding.text) for finding in findings)
 
@@ -723,6 +745,13 @@ class SpeechTableRuleTests(RuleTestCase):
         self.assertNoProblems(speech_table_problems(found, SPEECH_TABLE_READERS))
 
 
+class PersonenkennungRuleTests(RuleTestCase):
+    # Value: protects=a Personenkennung is built by derive alone; fails_when=another module formats one; why_new=seven functions did, each with its own trusted-aw check; seam=none; no_claim=a key put together with + or read from a file
+    def test_only_derive_builds_a_personenkennung(self):
+        found = [finding for name, path in script_modules().items() if name != "derive" for finding in kennung_findings(path, parsed(path))]
+        self.assertNoProblems(kennung_problems(found))
+
+
 class ImportLayerRuleTests(RuleTestCase):
     # Value: protects=pages never import the store writer, the parser never imports store or pages, and only tools import the build CLI; fails_when=an import goes up a layer or sideways, or a new module is in no group; why_new=module boundaries were convention only; seam=none
     def test_imports_follow_the_layers(self):
@@ -803,6 +832,11 @@ class DetectorTests(unittest.TestCase):
         )
         found = speech_table_findings(ROOT / "probe.py", ast.parse(source))
         self.assertEqual([(1, "FROM speeches"), (2, "join contributions"), (3, 'FROM "speeches'), (6, "contributions s LEFT JOIN")], [(f.line, f.text) for f in found])
+
+    # Value: protects=the detector sees an f-string that starts with a prefix, and no constant, profile key or prefix further in; fails_when=the pattern drifts; why_new=a detector that finds nothing passes silently; seam=parsed source
+    def test_kennung_detector(self):
+        source = "a = f'aw:{x}'\nb = f'dip:{x}:{y}'\nc = 'xml:1'\nd = f'profile:{x}'\ne = f'see xml:{x}'\n"
+        self.assertEqual([(1, "aw:{}"), (2, "dip:{}:{}")], [(f.line, f.text) for f in kennung_findings(ROOT / "probe.py", ast.parse(source))])
 
     # Value: protects=the or-0 detector flags int and float zero and leaves booleans and other defaults alone; fails_when=the zero test drifts; why_new=see above; seam=parsed source
     def test_or_zero_detector(self):

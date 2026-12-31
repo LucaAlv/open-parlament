@@ -2450,7 +2450,7 @@ def _rebuild_database_from_entries(
                         # Keyed by today's rule, not the stored key: a roster row
                         # written when a name-found abgeordnetenwatch id still named
                         # identity would otherwise fold into a speaker row sharing it.
-                        identity_key=pulse_store.mp_identity(
+                        identity_key=derive.mp_identity(
                             aw_politician_id=row.get("aw_politician_id"),
                             aw_match=row.get("aw_match"),
                             dip_person_id=row.get("dip_person_id"),
@@ -5877,7 +5877,7 @@ def ingest_mdb_roster(
                 now=now,
                 display_name=display_name,
                 party_id=party_id,
-                identity_key=pulse_store.mp_identity(
+                identity_key=derive.mp_identity(
                     aw_politician_id=aw_id, aw_match=aw_match, dip_person_id=compact.get("id")
                 ),
                 dip_person_id=compact.get("id"),

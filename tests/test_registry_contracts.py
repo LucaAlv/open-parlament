@@ -24,6 +24,7 @@ import build_site as build
 import member_rows
 import persist_store as store
 import person_registry as registry
+import render_html as html
 from render.pages import abgeordnete
 from render.pages import dossier as dossier_page
 from _registry_fixture import RegistryFixture
@@ -291,7 +292,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
                 adas = [page for page in pages if page["name"].startswith("Ada")]
                 self.assertEqual([(page["name"], page["speech_count"], page["roster_wahlperioden"]) for page in adas],
                                  [("Ada Current", 2, [21])])
-                self.assertEqual(lookup["dip:7"], adas[0]["id"])
+                self.assertEqual(html.mp_page_href({"dip_person_id": "7"}, lookup, ""), f"{adas[0]['id']}.html")
                 self.assertEqual(lookup["dip:9"], adas[0]["id"])
 
     # Value: protects=an MdB printed under a provisional and a final Redner-ID and listed by DIP
@@ -445,21 +446,13 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
                 self.rebuild([report()])
                 self.assertEqual({m["dip_person_id"]: m["is_mdb"] for m in self.rows("mps") if m["dip_person_id"]}, {"7": 1, "9": 1})
 
-    # Value: protects=a speaker link that carries a superseded DIP id reaches the successor's page
-    #   under every key mp_keys gives the successor, a partitioned dip:<id>:<partition> key included;
-    #   fails_when=collect_abgeordnete aliases only the plain dip:<successor> key, or aliases a successor
-    #   with no page (a dip:<old> key that links nowhere); why_new=the /ship
-    #   adversarial review of 2026-11-14 (item h); seam=none; no_claim=whether a superseded id ever
-    #   sits in a partition (neither 8054 nor 7406 does)
-    def test_a_superseded_dip_id_is_aliased_under_every_successor_key(self):
+    # Value: protects=a speaker link that carries a superseded DIP id reaches the successor's page, and none where the
+    #   successor has none; fails_when=speaker_keys builds the key of the id as printed; why_new=the /ship adversarial
+    #   review of 2026-11-14 (item h); seam=render_html.mp_page_href
+    def test_a_superseded_dip_id_links_to_the_successors_page(self):
         with self.correction_file({"dip_successors": [successor("7", "9")]}):
-            pageless = {"dip:90": "page-ninety"}
-            member_rows.alias_superseded_dip_keys(pageless)
-            self.assertEqual(pageless, {"dip:90": "page-ninety"})
-            lookup = {"dip:9:ada": "page-ada", "dip:9": "page-nine", "dip:90": "page-ninety", "dip:90:bea": "page-bea"}
-            member_rows.alias_superseded_dip_keys(lookup)
-        self.assertEqual(lookup, {"dip:9:ada": "page-ada", "dip:9": "page-nine", "dip:90": "page-ninety", "dip:90:bea": "page-bea",
-                                  "dip:7:ada": "page-ada", "dip:7": "page-nine"})
+            self.assertEqual(html.mp_page_href({"dip_person_id": "7"}, {"dip:9": "page-nine", "dip:90": "page-ninety"}), "abgeordnete/page-nine.html")
+            self.assertIsNone(html.mp_page_href({"dip_person_id": "7"}, {"dip:90": "page-ninety"}))
 
     # Value: protects=land_office_wahlperioden reads wahlperiode_nummer only as a list of real ints and
     #   cuts nothing on a role it cannot read, so a malformed DIP record neither aborts the roster

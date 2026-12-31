@@ -28,6 +28,7 @@ import build_site
 import data_export
 import member_rows
 import data_recipes
+import derive
 from render.pages import daten
 import facts
 import persist_store as pulse_store
@@ -754,8 +755,8 @@ class CollectAbgeordneteTests(unittest.TestCase):
                         now=now,
                         display_name="Ada Lovelace, MdB, SPD",
                         party_id=party_id,
-                        identity_key=pulse_store.mp_identity(dip_person_id="dip-ada"),
-                        occurrence_id="fixture:" + pulse_store.mp_identity(dip_person_id="dip-ada"),
+                        identity_key=derive.mp_identity(dip_person_id="dip-ada"),
+                        occurrence_id="fixture:" + derive.mp_identity(dip_person_id="dip-ada"),
                         dip_person_id="dip-ada",
                         aw_politician_id=77,
                         aw_match="ext_id",
@@ -767,8 +768,8 @@ class CollectAbgeordneteTests(unittest.TestCase):
                         now=now,
                         display_name="Ada Lovelace",
                         party_id=party_id,
-                        identity_key=pulse_store.mp_identity(xml_redner_id="11001"),
-                        occurrence_id="fixture:" + pulse_store.mp_identity(xml_redner_id="11001"),
+                        identity_key=derive.mp_identity(xml_redner_id="11001"),
+                        occurrence_id="fixture:" + derive.mp_identity(xml_redner_id="11001"),
                         xml_redner_id="11001",
                         aw_politician_id=77,
                         aw_match="ext_id",

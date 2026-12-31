@@ -411,10 +411,8 @@ class CommitteeRecipeParityTests(unittest.TestCase):
 class VoteMemberIdentityTests(unittest.TestCase):
     """derive.vote_member_identity is the key persist hands upsert_mp for a vote member."""
 
-    # Value: protects=derive and persist key a vote member identically, so the Abweichler dedupe and vote_members cannot drift; fails_when=either side changes its rule alone; why_new=Codex review of 143a49d; seam=persist_store.mp_identity
+    # Value: protects=derive and persist key a vote member identically, so the Abweichler dedupe and vote_members cannot drift; fails_when=either side changes its rule alone; why_new=Codex review of 143a49d; seam=derive.mp_identity
     def test_it_matches_what_persist_passes_mp_identity(self) -> None:
-        from persist_store import mp_identity
-
         biography = "https://www.bundestag.de/abgeordnete/biografien/A/ada-1"
         shapes = [
             member("Ada  Lovelace", "SPD", "yes"),
@@ -428,7 +426,7 @@ class VoteMemberIdentityTests(unittest.TestCase):
         for shape in shapes:
             with self.subTest(shape=shape):
                 profile = shape.get("abgeordnetenwatch") or {}
-                persisted = mp_identity(
+                persisted = derive.mp_identity(
                     aw_politician_id=profile.get("id") if isinstance(profile.get("id"), int) else None,
                     aw_match=profile.get("match"),
                     profile_url=derive.member_profile_url(shape),

@@ -14,6 +14,7 @@ from typing import Any, Callable, Iterable, NamedTuple
 from urllib.parse import urlparse
 
 import derive
+import person_registry as registry
 import politikfelder
 import protocol_cut
 import reden
@@ -2767,16 +2768,7 @@ def mp_page_href(
     DIP person id."""
     if not mp_lookup:
         return None
-    aw_id = derive.trusted_aw_id(speaker.get("abgeordnetenwatch"))
-    xml_id = derive.first_redner_id(speaker.get("xml_redner_id"))
-    candidates = (
-        speaker.get("occurrence_id"),
-        speaker.get("person_id"),
-        f"aw:{aw_id}" if aw_id else None,
-        f"xml:{xml_id}" if xml_id else None,
-        f"dip:{speaker.get('dip_person_id')}" if speaker.get("dip_person_id") else None,
-    )
-    for key in candidates:
+    for key in (speaker.get("occurrence_id"), speaker.get("person_id"), *registry.speaker_keys(speaker)):
         if key and key in mp_lookup:
             return f"{prefix}{mp_lookup[key]}.html"
     return None

@@ -34,6 +34,7 @@ import data_export
 import member_rows
 import data_manifest
 import data_recipes
+import derive
 from render.pages import daten
 import facts
 import persist_store as pulse_store
@@ -3117,13 +3118,13 @@ class RecipeRepresentativeTests(unittest.TestCase):
                     spd = pulse_store.upsert_party(conn, "SPD", now)
                     dip_row = pulse_store.upsert_mp(
                         conn, now=now, display_name="Aydan Özoguz, MdB, SPD", party_id=spd,
-                        identity_key=pulse_store.mp_identity(dip_person_id="1"), dip_person_id="1",
+                        identity_key=derive.mp_identity(dip_person_id="1"), dip_person_id="1",
                         occurrence_id=stable_key("contribution", "c1"))
                     profile_url = "https://example.org/oezoguz"
                     profile_row = pulse_store.upsert_mp(
                         conn, now=now, display_name="Özoguz, Aydan", party_id=spd,
-                        identity_key=pulse_store.mp_identity(profile_url=profile_url),
-                        occurrence_id="fixture:" + pulse_store.mp_identity(profile_url=profile_url), profile_url=profile_url)
+                        identity_key=derive.mp_identity(profile_url=profile_url),
+                        occurrence_id="fixture:" + derive.mp_identity(profile_url=profile_url), profile_url=profile_url)
                     self.assertLess(profile_row, dip_row)
                     persons = [row[0] for row in conn.execute("SELECT person_id FROM mps ORDER BY id")]
                     person_registry.merge(conn, persons)
@@ -3233,7 +3234,7 @@ class AccentedNameTests(unittest.TestCase):
                        VALUES ('ai1', 'p1', 1, 'T1', 'TOP', ?, ?)""", (now, now))
                 sequence = 0
                 for dip_id, titel, printed in self.PERSONS:
-                    identity = pulse_store.mp_identity(dip_person_id=dip_id)
+                    identity = derive.mp_identity(dip_person_id=dip_id)
                     pulse_store.upsert_mp(
                         conn, now=now, display_name=titel, party_id=party, dip_person_id=dip_id, is_mdb=True,
                         identity_key=identity, occurrence_id=f"fixture:dip:{dip_id}")
@@ -3242,7 +3243,7 @@ class AccentedNameTests(unittest.TestCase):
                         sequence += 1
                         speaker = pulse_store.upsert_mp(
                             conn, now=now, display_name=name, party_id=party, xml_redner_id=redner,
-                            identity_key=pulse_store.mp_identity(xml_redner_id=redner),
+                            identity_key=derive.mp_identity(xml_redner_id=redner),
                             occurrence_id=f"fixture:xml:{redner}:{sequence}")
                         conn.execute(
                             """INSERT INTO speeches(id, protocol_id, agenda_item_id, rede_id, sequence, mp_id, page,
@@ -3254,7 +3255,7 @@ class AccentedNameTests(unittest.TestCase):
                 for number, name in enumerate(printed, 1):
                     voter = pulse_store.upsert_mp(
                         conn, now=now, display_name=name, party_id=party, profile_url=url,
-                        identity_key=pulse_store.mp_identity(profile_url=url),
+                        identity_key=derive.mp_identity(profile_url=url),
                         occurrence_id=f"fixture:vote:{dip_id}:{number}")
                     conn.execute("INSERT INTO votes(id, protocol_id, top_link_step, created_at, updated_at) "
                                  "VALUES (?, 'p1', 'none', ?, ?)", (f"vote-{number}", now, now))

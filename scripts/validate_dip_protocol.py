@@ -3639,7 +3639,7 @@ def unit_identity(speaker: dict[str, Any] | None) -> str:
     redner_id = derive.first_redner_id(speaker.get("xml_redner_id"))
     if redner_id:
         return redner_id
-    return f"dip:{speaker['dip_person_id']}" if speaker.get("dip_person_id") else ""
+    return derive.dip_key(speaker.get("dip_person_id")) or ""
 
 
 def owner_mismatch(entry: dict[str, str], sitting: str, key: str,
