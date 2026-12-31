@@ -214,6 +214,9 @@ _COLUMN_SOURCE_DERIVED = {
     # protocol_cut's verdict over the XML's notice and DIP's Aktivitäten (E16).
     ("protocols", "xml_cut"),
     ("protocols", "xml_cut_unplaced_reden"),
+    ("protocols", "xml_cut_page"),
+    ("protocols", "xml_cut_page_quadrant"),
+    ("protocols", "xml_cut_place_from"),
     ("unprinted_contributions", "kind"),
     # What a withheld unit would be: the parser's label or its withhold entry's
     # reads_as (validate_dip_protocol.would_be), not a DIP field.

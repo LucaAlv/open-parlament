@@ -1322,6 +1322,24 @@
           "source": "scripts/protocol_cut.py: Hinweis „Der gesamte und damit endgültige Stenografische Bericht … wird am … veröffentlicht“ im Plenarprotokoll-XML, geprüft gegen die DIP-Aktivitäten der Sitzung; geschrieben von scripts/persist_store.py.",
           "license": "eigene-auswertung-uebernommene-quelldaten"
         },
+        "xml_cut_page": {
+          "meaning": "Seite, auf der eine abgebrochene Protokolldatei endet: die ihrer letzten Rede (xml_last_rede_id). NULL ohne Abbruch und wo sich keine Seite feststellen lässt.",
+          "unit": "Seitenzahl des Plenarprotokolls als Ganzzahl oder NULL.",
+          "source": "scripts/protocol_cut.py: Seite der letzten Rede im Inhaltsverzeichnis des Plenarprotokoll-XML oder, wo es keine nennt, der einzigen DIP-Aktivität „Rede“ derselben Person; geschrieben von scripts/persist_store.py.",
+          "license": "eigene-auswertung"
+        },
+        "xml_cut_page_quadrant": {
+          "meaning": "Seitenviertel zu xml_cut_page, sofern die Quelle es angibt.",
+          "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL.",
+          "source": "scripts/protocol_cut.py: Seite der letzten Rede im Inhaltsverzeichnis des Plenarprotokoll-XML oder, wo es keine nennt, der einzigen DIP-Aktivität „Rede“ derselben Person; geschrieben von scripts/persist_store.py.",
+          "license": "eigene-auswertung"
+        },
+        "xml_cut_place_from": {
+          "meaning": "Woher xml_cut_page stammt: inhaltsverzeichnis (aus der Protokolldatei selbst) oder dip (aus der DIP-Aktivität, weil das Inhaltsverzeichnis der Datei keine Seiten nennt).",
+          "unit": "inhaltsverzeichnis, dip oder NULL.",
+          "source": "Festlegung in scripts/protocol_cut.py; geschrieben von scripts/persist_store.py.",
+          "license": "eigene-auswertung"
+        },
         "xml_cut_unplaced_reden": {
           "meaning": "Bei einer abgebrochenen Protokolldatei die Zahl der DIP-Reden, die sich weder vor noch hinter die letzte gedruckte Rede legen lassen: die an ihrer Stelle (in ihrem Seitenviertel oder, wo ein Viertel fehlt, auf ihrer Seite) ohne die eine des letzten Redners, die diese Rede selbst ist, und die ohne Seite. 0: die Zahl der Reden nach dem Abbruch in unprinted_contributions ist genau; mehr: sie ist eine Untergrenze. NULL, wenn DIP die Sitzung noch nicht erfasst hat (die Zahl ist offen), und ohne Abbruch.",
           "unit": "Ganzzahl ab 0 oder NULL.",

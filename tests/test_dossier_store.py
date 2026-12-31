@@ -63,11 +63,25 @@ class DossierStoreTests(unittest.TestCase):
         pulse_store.persist_report(self.conn, report(xml_turn_diagnostics=[{"evidence": "procedural (reviewed): Eid"}]))
         self.assertEqual(self.rows("SELECT item_index, has_procedural_rede FROM agenda_items ORDER BY 1"), [(1, 1), (2, 0)])
 
+    # Value: protects=the note of a cut sitting names the place its file ends at, with the quadrant and DIP as its source where the
+    #   table of contents gives none; fails_when=the page goes back to the last Rede's row, which has no quadrant for a Beitrag
+    #   (19/55) and never says who gave the page (20/210); why_new=xml_last_rede_id only; seam=persist_report
+    def test_the_place_a_cut_file_ends_at_is_stored(self) -> None:
+        cut = {"announced": "2018-10-23", "last_rede_id": "ID195515200", "page": 6038, "quadrant": "A", "place_from": "dip",
+               "unplaced_reden": 0, "entries": []}
+        place = "SELECT xml_cut_page, xml_cut_page_quadrant, xml_cut_place_from FROM protocols"
+        pulse_store.persist_report(self.conn, {**report(), "validation_summary": {"protocol_cut": cut}})
+        self.assertEqual(self.rows(place), [(6038, "A", "dip")])
+        pulse_store.persist_report(self.conn, {**report(), "validation_summary": {"protocol_cut": {**cut, "page": None, "quadrant": None}}})
+        self.assertEqual(self.rows(place), [(None, None, None)])
+        pulse_store.persist_report(self.conn, report())
+        self.assertEqual(self.rows(place), [(None, None, None)])
+
     # Value: protects=a store without these tables and the mark is refused with the repersist instruction; fails_when=initialize adds
     #   them empty and every Dossier loses its title layout and its notes; why_new=schema 27; seam=require_current_schema
     def test_an_older_store_is_refused(self) -> None:
         for change in ("DROP TABLE protocol_warnings", "DROP TABLE agenda_item_heading_paragraphs",
-                       "ALTER TABLE agenda_items DROP COLUMN has_procedural_rede"):
+                       "ALTER TABLE agenda_items DROP COLUMN has_procedural_rede", "ALTER TABLE protocols DROP COLUMN xml_cut_page"):
             with self.subTest(change), tempfile.TemporaryDirectory() as tmp:
                 conn = pulse_store.connect(Path(tmp) / "store.sqlite")
                 pulse_store.initialize(conn)

@@ -114,9 +114,10 @@ def require_current_schema(conn):
         # Schema 15: no mark for a cut Protokoll file and no unprinted_contributions
         # (E16); the cached reports are read again under the cut rule.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
-    if protocols and "xml_cut_unplaced_reden" not in protocols:
+    if protocols and not {"xml_cut_unplaced_reden", "xml_cut_page"} <= protocols:
         # Schema 16: no count of the DIP Reden a cut cannot place, so a floor
-        # and a sitting DIP has not indexed would read as exact counts.
+        # and a sitting DIP has not indexed would read as exact counts. Schema 26: no
+        # place where a cut file ends.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
     withheld = {row[1] for row in conn.execute("PRAGMA table_info(withheld_units)")}
     if withheld and "dip_person_id" not in withheld:
@@ -341,6 +342,11 @@ def initialize(conn: sqlite3.Connection) -> None:
           xml_cut INTEGER NOT NULL DEFAULT 0 CHECK (xml_cut IN (0, 1)),
           xml_final_announced TEXT,
           xml_last_rede_id TEXT,
+          -- Where a cut file ends: the place of its last Rede, and whether its
+          -- Inhaltsverzeichnis or DIP gives it (protocol_cut). NULL without a place.
+          xml_cut_page INTEGER,
+          xml_cut_page_quadrant TEXT,
+          xml_cut_place_from TEXT CHECK (xml_cut_place_from IN ('inhaltsverzeichnis', 'dip')),
           -- How many DIP Reden a cut file's cut cannot place before or after it
           -- (protocol_cut.unplaced): 0 when its count of Reden after the cut is
           -- exact, more when that count is a floor; NULL when DIP has not indexed
@@ -2685,12 +2691,14 @@ def persist_unprinted(conn: sqlite3.Connection, report: dict[str, Any], protocol
     cut = (report.get("validation_summary") or {}).get("protocol_cut")
     conn.execute("DELETE FROM unprinted_contributions WHERE protocol_id = ?", (protocol_id,))
     conn.execute(
-        "UPDATE protocols SET xml_cut = ?, xml_final_announced = ?, xml_last_rede_id = ?, xml_cut_unplaced_reden = ? "
+        "UPDATE protocols SET xml_cut = ?, xml_final_announced = ?, xml_last_rede_id = ?, xml_cut_unplaced_reden = ?, "
+        "xml_cut_page = ?, xml_cut_page_quadrant = ?, xml_cut_place_from = ? "
         "WHERE id = ?",
         # A cut read under rule 2 has no unplaced_reden: NULL, and the rule-version
         # check (require_current_speech_rules) asks for a replay.
-        (1, clean(cut.get("announced")), clean(cut.get("last_rede_id")), cut.get("unplaced_reden"), protocol_id) if cut
-        else (0, None, None, None, protocol_id),
+        (1, clean(cut.get("announced")), clean(cut.get("last_rede_id")), cut.get("unplaced_reden"),
+         cut.get("page"), clean(cut.get("quadrant")), cut.get("place_from") if cut.get("page") else None, protocol_id) if cut
+        else (0, None, None, None, None, None, None, protocol_id),
     )
     for entry in (cut or {}).get("entries") or []:
         conn.execute(
