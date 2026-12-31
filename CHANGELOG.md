@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.20.0] - 2026-12-31
+
+In a roll-call vote on a committee's recommendation, a Ja can stand for or against the motion. The download marked only one side: `votes.inverted` was 1 where the committee recommended rejection, and empty everywhere else. Now it is 0 where the chair or DIP, the Bundestag's documentation system, shows that the committee recommended acceptance. That holds for 156 of the 742 votes. 113 votes stay 1. 473 are empty (629 before), most of them votes on the motion or bill itself. No result of a vote, no count of members who voted against their group and no value of a Fakt moves.
+
+### Fixed
+
+- **A recommendation to accept is told apart from an unknown one.** 126 of the 156 votes rest on the chair's words in the Protokoll, 30 on the decision DIP records. `inversion_source` and `inversion_excerpt` name and quote the evidence for them too. In the table `vote_member_overview`, 105,902 rows that were empty now hold 0.
+- **Eight votes on a recommendation stay empty.** For vote 948, DIP and bundestag.de count the Ja differently (585 and 584). In the other seven, DIP's "Annahme" is not about a motion or bill the committee judged: 816 and 989 are on objections to an election, 574, 647, 822 and 902 on a proposal of the Vermittlungsausschuss, and 1034 is on an Entschließung.
+- **Vote 611 names both of its Drucksachen.** bundestag.de prints one of them with a doubled slash, "19//9956", and the dataset had left it out. So there are 1,820 links from votes to Drucksachen (1,819 before) and 3,127 sources of Fakten (3,126). The list of errors in the official sources has the misprint under E24.
+
+### Changed
+
+- **A failed recommendation to reject no longer counts as an accepted motion.** The motion is then still open, so `votes.application_result` is empty unless DIP records the outcome. None of the 742 votes has this case.
+- **The note on a computed result says what is known:** "kein amtliches Ergebnis eindeutig zugeordnet". Before, it said that no official result was found, also where DIP has one that differs by a few votes.
+- **An online update judges the votes of stored sittings again,** because the rule for them changed. `--offline --repersist` does so too.
+- **The licence texts, start guides, methods text and data dictionary describe both directions.**
+
 ## [0.50.19.1] - 2026-12-30
 
 One sentence of the methods text was wrong. It said that the download lacks the decisions behind the share of roll-call votes. The download has had them since 0.50.2.0. No figure moves.

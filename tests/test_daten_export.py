@@ -2913,6 +2913,7 @@ class ExportDistributionDataTests(unittest.TestCase):
     def test_vote_member_overview_reads_without_a_join(self) -> None:
         with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
             conn.execute("UPDATE votes SET protocol_id = '5802', inverted = 1 WHERE id = 'v2'")
+            conn.execute("UPDATE votes SET inverted = 0 WHERE id = 'v1'")  # a recommendation to accept is not an empty field
             party = {row["name"]: row["id"] for row in conn.execute("SELECT id, name FROM parties")}
             voter = pulse_store.upsert_mp(conn, now=pulse_store.utc_now(), display_name="Wechsel, Petra", party_id=party["CDU/CSU"],
                                           identity_key="vote:petra", occurrence_id="fixture:vote:petra", is_mdb=False)
@@ -2924,7 +2925,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertEqual(list(rows[0]), [
             "date", "wahlperiode", "topic", "title", "inverted", "name", "zusammenschluss", "vote", "abweichung", "vote_id", "person_id"])
         self.assertEqual([tuple(row.values())[:9] for row in rows], [
-            ("2024-05-15", "", "Topic 1", "Erste Abstimmung", "", "Ada Lovelace", "SPD", "no", "1"),
+            ("2024-05-15", "", "Topic 1", "Erste Abstimmung", "0", "Ada Lovelace", "SPD", "no", "1"),
             ("2024-05-22", "20", "Topic 2", "Zweite Abstimmung", "1", "Petra Wechsel", "SPD", "absent", ""),
             ("2024-05-22", "20", "Topic 2", "Zweite Abstimmung", "1", "Vera Stimme", "CDU/CSU", "no", "1"),
         ])

@@ -474,6 +474,8 @@ class DipDecisionEvidenceTests(unittest.TestCase):
             ("another vote's tally", {}, [decision("575:71:1", beschlusstenor="Annahme der Vorlage")], [], (None, None)),
             ("two decisions that differ", {}, [accepted, decision("574:71:1", "20/20", beschlusstenor="Ablehnung der Vorlage")], [], (None, None)),
             ("the chair accepts, DIP names a rejection", {}, [decision(self.REJECTING)], chair, (None, None)),
+            ("the chair accepts, the title names a rejection", {"title": "Beschlussempfehlung: Ablehnung des Antrags"}, [], chair, (None, None)),
+            ("one of two accepted decisions names a rejection", {}, [accepted, decision(self.REJECTING, "20/20", beschlusstenor="Annahme der Vorlage")], [], (None, None)),
             ("a vote on the Vorlage itself", {"description": "Antrag der Fraktion X"}, [accepted], [], (None, None)),
             ("a listing that names no subject", {"description": "Klimaschutz"}, [accepted], [], (None, None)),
             ("a ballot that failed", {"total": {"yes": 71, "no": 574, "abstain": 1}}, [decision("71:574:1", beschlusstenor="Annahme der Vorlage")], [], (None, None)),
