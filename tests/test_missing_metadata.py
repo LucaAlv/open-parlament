@@ -76,7 +76,7 @@ class MissingMetadataTests(unittest.TestCase):
     def sources(self, conn: sqlite3.Connection) -> dict[str, tuple]:
         return {row[0]: (row[1], json.loads(row[2])) for row in conn.execute("SELECT document_number, url, origin_json FROM documents")}
 
-    # Value: protects=a Drucksache a Protokoll names without a link has the link and the Urheber DIP's lists give it, one whose lists disagree or say nothing stays empty, and a link or Urheber the sitting's own answer gave stays; fails_when=the lists fill only a Drucksache no sitting names, as they did for 4,372 links and 5,549 Urheber; why_new=type, date and title were filled and the other two not; seam=rebuild_database_from_entries to SQL
+    # Value: protects=a Drucksache a Protokoll names without a link has the link and the Urheber DIP's lists give it, one whose lists disagree or say nothing stays empty, and a link or Urheber the sitting's own answer gave stays; fails_when=the lists fill only a Drucksache no sitting names, as they did for 4,354 links and 5,549 Urheber; why_new=type, date and title were filled and the other two not; seam=rebuild_database_from_entries to SQL
     def test_link_and_urheber_are_filled_from_the_staged_lists(self) -> None:
         self.report["agenda_items"][0]["xml_drucksachen"][1]["url"] = pdf("20/8")
         own = self.sources(self.rebuilt()[0])["20/456"]
