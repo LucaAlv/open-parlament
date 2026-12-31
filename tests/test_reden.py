@@ -18,7 +18,6 @@ import reden
 import render_html
 import weekly
 from _page import Page
-from render.pages import dossier
 
 MINISTERIN = {"display_name": "Mia Minister", "fraktion": "SPD", "role": "Bundesministerin der Justiz", "xml_redner_id": "11000003"}
 
