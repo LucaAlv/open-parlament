@@ -2984,9 +2984,9 @@ class ExportDistributionDataTests(unittest.TestCase):
         with contextlib.closing(sqlite3.connect(self.db_path)) as conn:
             self.assertEqual(conn.execute("SELECT person_id FROM mps WHERE id = ?", (a,)).fetchone()[0], person_c)
 
-    def test_old_sqlite_raises_data_export_unavailable(self) -> None:
+    def test_an_old_sqlite_is_refused(self) -> None:
         with mock.patch.object(sqlite3, "sqlite_version_info", (3, 34, 0)):
-            with self.assertRaises(data_export.DataExportUnavailable):
+            with self.assertRaisesRegex(RuntimeError, "needs SQLite 3.35"):
                 self.export()
 
     def test_store_guard_refuses_a_distribution_copy_as_the_build_store(self) -> None:

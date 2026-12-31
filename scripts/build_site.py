@@ -6581,7 +6581,7 @@ def render_site(
         )
     else:
         database_page_path.write_text(
-            daten.render_database_unavailable_page(features, reason=data_export_error),
+            daten.render_database_unavailable_page(features, export_failed=data_export_error is not None),
             encoding="utf-8",
         )
     (output_dir / "impressum.html").write_text(impressum.page(operator), encoding="utf-8")
@@ -6595,7 +6595,7 @@ def render_site(
         render_specimen.write(output_dir)
     render_static.prune(output_dir)
     if not include_dev_view:
-        publication.validate_publication_directory(output_dir)
+        publication.validate_publication_directory(output_dir, export_failure_known=data_export_error is not None)
         publication.mark_build_finished(output_dir)  # the last write: the deploy refuses a page newer than it
     return index_path
 
@@ -7325,8 +7325,7 @@ def data_manifest_source(args: argparse.Namespace) -> str | None:
 # Dossiers are written before run_data_pipeline produces the manifest that every
 # other page's "Daten" link keys on, so their footer predicts it from the
 # export's own condition: a manifest override, or a persisted store to export.
-# The one miss is an export that raises DataExportUnavailable (old SQLite);
-# database.html is then the fallback page, which says exactly that.
+# The one miss is an export that fails; database.html then says exactly that.
 def dossier_database_page_href(args: argparse.Namespace, database_path: Path) -> str | None:
     if data_manifest_source(args) or database_path.exists():
         return "../database.html"
@@ -7671,7 +7670,12 @@ def run_data_pipeline(
                 commit=commit,
                 force=force_export,
             )
-        except data_export.DataExportUnavailable as exc:
+        # A failed export costs the reader the download, not the site: the pages
+        # are rendered and the failure shows on the Daten page, in the exit code
+        # and in the publication check (docs/plans/export-gaps.md, section 2).
+        except (data_export.StoreUnfit, data_export.ExportBusy, registry.RegistryError):
+            raise
+        except (RuntimeError, OSError, ValueError, sqlite3.Error) as exc:
             if tag != "local":
                 raise RuntimeError(f"release {tag} was not exported: {exc}") from exc
             data_export_error = str(exc)
@@ -7687,6 +7691,15 @@ def run_data_pipeline(
     if manifest is not None and data_base_url is not None:
         require_release_address(data_base_url, manifest["tag"])
     return manifest, data_export_error, bill_slugs, data_base_url
+
+
+def report_failed_export(data_export_error: str | None) -> int:
+    """The exit code of a build that wrote its pages; a failed export is named
+    again as the log's last line, far below the place it happened."""
+    if data_export_error is None:
+        return 0
+    print(f"error: the pages are written, but the data export failed, so this site must not be published: {data_export_error}", file=sys.stderr)
+    return 1
 
 
 def main() -> int:
@@ -8056,7 +8069,7 @@ def _build() -> int:
         )
         print(f"offline: rendered {len(entries)} cached dossiers", file=sys.stderr)
         print(index_path)
-        return 0
+        return report_failed_export(data_export_error)
 
     # --- online build ------------------------------------------------------
     api_key = args.api_key or os.environ.get("DIP_API_KEY")
@@ -8462,7 +8475,7 @@ def _build() -> int:
     )
     for line in summary:
         print(line, file=sys.stderr)
-    return 1 if failing else 0
+    return max(report_failed_export(data_export_error), 1 if failing else 0)
 
 
 if __name__ == "__main__":

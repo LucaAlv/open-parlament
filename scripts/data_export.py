@@ -294,8 +294,13 @@ def _write_accented_names(conn: sqlite3.Connection) -> None:
     conn.executemany("UPDATE mp_canonical SET accented_name = ? WHERE canonical_id = ?", accented)
 
 
-class DataExportUnavailable(RuntimeError):
-    """The store exists but cannot be exported (e.g. SQLite below 3.35)."""
+class StoreUnfit(RuntimeError):
+    """The build store itself is wrong, so the pages, which read it too, must not
+    be written either. Every other failure costs the download alone."""
+
+
+class ExportBusy(RuntimeError):
+    """Another build is writing to the same output directory."""
 
 
 # The recipes as the caller passes them. Only what the export writes (manifest,
@@ -469,7 +474,7 @@ def _export_lock(work_dir: Path):
                 print(f"export: clearing stale {lock_path} (pid {pid_text or '?'} is gone)", file=sys.stderr)
                 lock_path.unlink(missing_ok=True)
                 continue
-            raise RuntimeError(f"error: another build holds {lock_path} (pid {pid_text or '?'})") from None
+            raise ExportBusy(f"another build holds {lock_path} (pid {pid_text or '?'})") from None
     assert fd is not None
     try:
         os.write(fd, str(os.getpid()).encode("utf-8"))
@@ -1632,7 +1637,7 @@ def export_distribution_data(
     force: bool = False,
 ) -> dict[str, Any]:
     if sqlite3.sqlite_version_info < (3, 35, 0):
-        raise DataExportUnavailable(
+        raise RuntimeError(
             f"data export needs SQLite 3.35+ (found {sqlite3.sqlite_version}); "
             "upgrade Python or run the export on another machine"
         )
@@ -1649,9 +1654,15 @@ def export_distribution_data(
         if problem:
             raise RuntimeError(f"export: release {tag} needs its authored inputs committed: {problem}")
 
-    source = open_checked_store(database_path)
     try:
-        pulse_store.require_current_speech_rules(source)
+        source = open_checked_store(database_path)
+    except RuntimeError as exc:
+        raise StoreUnfit(str(exc)) from exc
+    try:
+        try:
+            pulse_store.require_current_speech_rules(source)
+        except RuntimeError as exc:
+            raise StoreUnfit(str(exc)) from exc
         # Without the file the seat tables are empty and every Stimme is back under
         # the group its roll-call page lists (E4), while DATA.md describes the correction.
         if tag != "local" and source.execute("SELECT 1 FROM mdb_stammdaten_stand").fetchone() is None:
@@ -1864,7 +1875,7 @@ def _run_export(
     erased_text = pulse_store.erased_rows_with_text(dist_conn)
     if erased_text:
         dist_conn.close()
-        raise RuntimeError("export: erased units hold text in the build store (ADR 0007): " + "; ".join(erased_text)
+        raise StoreUnfit("export: erased units hold text in the build store (ADR 0007): " + "; ".join(erased_text)
                            + ". Rebuild with --offline --repersist; never publish this store.")
     # A stored Rede or Beitrag keeps its text, so an erased unit also among them
     # would ship, and any withheld Rede among them would count (ADR 0005). The
@@ -1872,13 +1883,13 @@ def _run_export(
     also_counted = pulse_store.erased_beitraege_also_counted(dist_conn)
     if also_counted:
         dist_conn.close()
-        raise RuntimeError("export: erased Beiträge are also stored as counted (in speeches or contributions) in the build "
+        raise StoreUnfit("export: erased Beiträge are also stored as counted (in speeches or contributions) in the build "
                            "store (ADR 0007): " + "; ".join(also_counted)
                            + ". Rebuild with --offline --repersist; never publish this store.")
     also_counted = pulse_store.withheld_reden_also_counted(dist_conn)
     if also_counted:
         dist_conn.close()
-        raise RuntimeError("export: withheld Reden are also stored as counted in the build store (ADR 0005, ADR 0007): "
+        raise StoreUnfit("export: withheld Reden are also stored as counted in the build store (ADR 0005, ADR 0007): "
                            + "; ".join(also_counted) + ". Rebuild with --offline --repersist; never publish this store.")
 
     try:

@@ -636,7 +636,7 @@ class RunDataPipelineTests(unittest.TestCase):
     # Value: protects=--data-tag reaches the export as its tag and --data-tag-less builds stay local; fails_when=the tag is dropped, or a release tag is exported with a revision other than resolve_commit's; why_new=no production caller passed a tag before the release script; seam=none; no_claim=export content
     def test_data_tag_becomes_the_export_tag_and_defaults_to_local(self) -> None:
         for given, expected in ((None, "local"), ("2026.11.01", "2026.11.01")):
-            with self.subTest(tag=given), mock.patch.object(data_export, "export_distribution_data", side_effect=data_export.DataExportUnavailable("stop")) as export_mock, mock.patch.object(b, "resolve_commit", return_value="0123456789ab"):
+            with self.subTest(tag=given), mock.patch.object(data_export, "export_distribution_data", side_effect=RuntimeError("stop")) as export_mock, mock.patch.object(b, "resolve_commit", return_value="0123456789ab"):
                 if given is None:
                     self._run(data_tag=given)
                 else:
@@ -656,7 +656,7 @@ class RunDataPipelineTests(unittest.TestCase):
                     args=_pipeline_args(data_tag="2026.11.01"), output_dir=self.output_dir, database_path=missing_db,
                     entries=[], protocols=[], abg_mps=self.mps, mp_lookup=self.lookup, catalog=None,
                 )
-            with mock.patch.object(data_export, "export_distribution_data", side_effect=data_export.DataExportUnavailable("SQLite too old")), \
+            with mock.patch.object(data_export, "export_distribution_data", side_effect=RuntimeError("SQLite too old")), \
                     mock.patch.object(b, "resolve_commit", return_value="0123456789ab"):
                 with self.assertRaisesRegex(RuntimeError, "release 2026.11.01 was not exported: SQLite too old"):
                     self._run(data_tag="2026.11.01", start_commit="0123456789ab")
@@ -767,7 +767,7 @@ class RunDataPipelineTests(unittest.TestCase):
                 self._run(data_manifest="https://example.org/datenstand.json")
         self.assertIn("https://example.org/datenstand.json", str(ctx.exception))
 
-    def test_export_unavailable_is_caught_and_surfaced_as_data_export_error(self) -> None:
+    def test_a_failed_export_is_caught_and_surfaced_as_data_export_error(self) -> None:
         with mock.patch.object(sqlite3, "sqlite_version_info", (3, 34, 0)):
             manifest, data_export_error, _bill_slugs, _base = self._run()
         self.assertIsNone(manifest)
@@ -815,7 +815,7 @@ class RenderLandingPageDatenCardTests(unittest.TestCase):
 
 
 class RenderSiteUnavailablePageWiringTests(unittest.TestCase):
-    def test_render_site_writes_the_unavailable_page_and_threads_the_reason_when_manifest_is_none(self) -> None:
+    def test_render_site_writes_the_unavailable_page_and_says_the_export_failed_when_manifest_is_none(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = Path(tmp)
             (output_dir / "data").mkdir()
@@ -830,7 +830,8 @@ class RenderSiteUnavailablePageWiringTests(unittest.TestCase):
                 data_export_error="data export needs SQLite 3.35+ (found 3.30.0)",
             )
             content = (output_dir / "database.html").read_text(encoding="utf-8")
-        self.assertIn("SQLite 3.35", content)
+        self.assertIn("Der Datenexport dieses Builds ist fehlgeschlagen", content)
+        self.assertNotIn("SQLite 3.35", content)
         self.assertIn("Daten nicht erzeugt", content)
 
 
