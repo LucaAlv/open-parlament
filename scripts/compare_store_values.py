@@ -22,9 +22,9 @@ Two modes, chosen with ``--cohort``:
 
 Quantities that only exist store-wide (row counts, parties, the stored facts,
 generated pages) are labelled ``[whole store]`` in both modes. A quantity with
-no evidence in a store (a column the older schema does not have, a page
-directory that was not built, an export of another state of the store) prints
-``unavailable``, never 0.
+no evidence in a store (a column the older schema does not have, an Abweichler
+count that no compared vote has, a page directory that was not built, an export
+of another state of the store) prints ``unavailable``, never 0.
 
 The script only reads: both databases are opened with ``mode=ro`` and no
 migration runs.

@@ -208,6 +208,16 @@ class CompareStoreValuesTests(unittest.TestCase):
         section = "vote outcome and Abweichler"
         self.assertEqual(line_of(out, "abweichler_count sum", section), "abweichler_count sum unavailable -> 2")
 
+    # Value: protects=a store without a vote in scope keeps a sum of 0, which is a fact and not a missing measurement; fails_when=an empty list of counts reads as unavailable; why_new=the test above only covers votes without a count; seam=none
+    def test_the_abweichler_sum_of_no_votes_is_zero(self) -> None:
+        protocols = {"21/1": [("R1", "SPD", 100, None)]}
+        old = make_output(self.tmp / "old", protocols=protocols)
+        new = make_output(self.tmp / "new", protocols=protocols)
+        code, out, _ = run(old, new)
+        self.assertEqual(code, 0)
+        section = "vote outcome and Abweichler"
+        self.assertEqual(line_of(out, "abweichler_count sum", section), "abweichler_count sum 0 -> 0 =")
+
     # Value: protects=the replay report shows each vote whose persisted outcome, Abweichler count or member Abweichung moved, old and new; fails_when=the section is dropped or a member flag change on an unchanged count reads as unchanged; why_new=schema 13 persists the three figures and the README recipe "Validate a data correction" must show them moving; seam=none
     def test_vote_outcome_abweichler_count_and_member_abweichung_are_listed_per_vote(self) -> None:
         old, new = self.stores()
@@ -920,6 +930,31 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertEqual(line_of(out, "SPD: Reden", section), "SPD: Reden 1 -> 2 +1")
         # The old store has no MdB roster: unavailable, not 0.
         self.assertEqual(line_of(out, "SPD: MdB", section), "SPD: MdB unavailable -> 2")
+
+    # Value: protects=the MdB line of a party counts only its members of the Bundestag; fails_when=every person of the party counts as MdB; why_new=the other fixtures hold only MdBs or none; seam=none
+    def test_a_person_without_a_seat_is_no_mdb_of_the_party(self) -> None:
+        protocols = {"21/1": [("R1", "SPD", 5, None), ("R2", "SPD", 5, None)]}
+        old = make_output(self.tmp / "o", protocols=protocols)
+        new = make_output(self.tmp / "n", protocols=protocols)
+        conn = sqlite3.connect(new / "data" / "open-parlament.sqlite")
+        try:
+            conn.execute("UPDATE mps SET is_mdb = 0 WHERE display_name = 'MdB R2'")
+            self.assertEqual(conn.total_changes, 1)
+            conn.commit()
+        finally:
+            conn.close()
+        _, out, _ = run(old, new)
+        section = "parties [whole store]"
+        self.assertEqual(line_of(out, "SPD: MdB", section), "SPD: MdB 2 -> 1 -1")
+
+    # Value: protects=a shortened list of sittings keeps the largest moves, gains and losses alike; fails_when=the list is cut in the order of the sittings; why_new=no test cut this list; seam=PER_PROTOCOL_LIMIT is patched to 1
+    def test_a_cut_list_of_sittings_keeps_the_largest_move(self) -> None:
+        old = make_output(self.tmp / "o", protocols={"21/1": [("R1", "SPD", 500, None)], "21/2": [("R2", "SPD", 500, None)]})
+        new = make_output(self.tmp / "n", protocols={"21/1": [("R1", "SPD", 501, None)], "21/2": [("R2", "SPD", 400, None)]})
+        with mock.patch.object(compare, "PER_PROTOCOL_LIMIT", 1):
+            _, out, _ = run(old, new)
+        self.assertIn("21/2 500 -> 400 -100", re.sub(r" +", " ", out))
+        self.assertNotIn("21/1 500 -> 501", re.sub(r" +", " ", out))
 
     def test_reden_without_a_zusammenschluss_are_counted_per_fallback(self) -> None:
         old = make_output(
