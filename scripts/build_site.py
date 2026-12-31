@@ -6392,12 +6392,11 @@ def render_site(
     # Keep the argument for one release so external callers do not break, but
     # never let a reduced enrichment selection remove visitor-facing pages.
     features = publication_selection()
-    # Every page below treats entries[0] and protocols[0] as the current pulse, so
-    # both lists must run newest sitting first. The offline render does not do that
-    # on its own: it walks cached dossiers in glob order, where the slug 20-100
-    # sorts ahead of 21-84 and a 2023 sitting wins the pulse. Sorting protocols is
-    # a guard rather than a fix, because every caller happens to sort already and
-    # the DIP catalog arrives newest-first, but that ordering is undocumented.
+    # The pages still built from the reports need them newest sitting first. The
+    # offline render does not do that on its own: it walks cached dossiers in glob
+    # order, where the slug 20-100 sorts ahead of 21-84 and a 2023 sitting wins the
+    # pulse. ``protocols`` only says why a Dossier could not be fetched; its order
+    # decides nothing, since the lists of Sitzungen come from the store.
     entries = sorted(entries, key=entry_sort_key, reverse=True)
     # The pages say what an item is about as the store does; the caller's entries stay the evidence.
     entries = [{**entry, "report": vote_links.debated_report(entry["report"])} if entry.get("report") else entry for entry in entries]

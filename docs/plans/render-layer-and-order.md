@@ -89,7 +89,7 @@ Options:
 | 6a | New per-vote pages | new | slice 4; DESIGN TODO states (a) to (g) settled with the owner | DESIGN.md has a vote's page (verdict, wall, Zitieren line) that does not exist today. A new page is built on the layer from the store, with no oracle. The dossier panel and the vote lead then link to it |
 | 7 | Aktuell (`puls.html`), with the puls votes card that slice 4 lists | move (built 2026-12-25, results under L2), then the slice 4 votes card (built 2026-12-28) and slice 6, then restyle | 4, 5 | Return mode and the vote lead. Adopts `weekly.py` |
 | 8 | Gesetzesvorhaben | move and port (slice 7), restyle | 5 | D10's dump goes in slice 7 |
-| 9 | Quellen und Methode | move and port (slice 8), restyle | 2, 3 | |
+| 9 | Quellen und Methode | move (built 2026-12-30, results under L2) and port (slice 8, built 2026-12-31), then restyle | 2, 3 | |
 | 10 | Daten, export, Abgeordnete `publication_domains` | slice 9 (the export module), restyle Daten | "One Persons module" plus the Reden module | Release blocks and the CSV control |
 | 11 | Release-only build | slice 10 | 1–9 | The proof. It compares two builds of the new layer |
 | 12 | Home, two doors | restyle | the first analysis (roadmap Stage 2 item 3) | Analysen pages are new and built on the layer |

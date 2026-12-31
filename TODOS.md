@@ -1956,12 +1956,11 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 ### A4 slice 8 review: deferred findings (2026-12-31)
 
 **What:** Findings from the reviews of `claude/quellen-from-store`. None moves a figure or changes a page.
-- (a) **"Zuletzt erzeugt" on `sources.html` has no test.** `quellen.page` takes it from `newest`; blanking the number or the date passes the modules that test the page. Assert both on a page with a `newest`.
-- (b) **Two details of `build_publication_manifest` have no test:** `report_path` of a Dossier (only `page_path` is asserted), and that `excluded` wins over a failure reason.
 - (c) **A stale comment** in `scripts/build_site.py` calls the generated part of `sources.html` "the table of sittings"; the page lists none.
 - (d) **A renumbered report.** `store_coverage_gap` compares id and date of the cached reports with the store, not the document number. If a number changed without a repersist, `--offline` would write the page under the report's number and `data/features.json` would name one under the store's. On the baseline of 2026-12-30 all 813 agree. Compare the number too and refuse with the `--offline --repersist` fix.
 - (e) **Two cleanings of one number.** The store collapses doubled spaces inside a document number, `normalized_document_number` only strips the ends, so a failure or exclusion of "21/  90" would miss its row and read `not_requested`. None of DIP's 4,696 numbers has one. Use one function (checklist class 4).
 - (f) **A listed protocol without a number** is counted by `site_store.listed_protocols` (the export), not by `listed_numbers` (`catalog.records` in `data/features.json`). DIP lists none today. Take the count from `listed_protocols`.
+- (g) **A sort without effect.** `render_site` still sorts `protocols`, whose order decides nothing since this slice. Drop the line.
 - The stale failure reasons of the catalog file are (e) of "Exclusion record (D2)".
 
 **Effort:** S
@@ -3747,6 +3746,8 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 **Update 2026-10-03 (architecture review):** the Daten export is one slice of this split. It is about 1,600 lines inside `build_site.py`: export machinery, recipe SQL, and the Daten page HTML and styles. `_run_export` takes 16 keyword arguments, and `export_distribution_data` takes `mp_lookup` and `readiness` from page building. Move it into its own module, `export(store, out_dir) -> manifest`, after "One module that counts Reden and Beiträge" and "One Persons module over the person registry" land. Recipes should call those modules, and nothing in the export should read a render artifact. Moving it earlier would only relocate the code.
 
 **Update 2026-12-30:** the export is its own module now (`data_export.py`, with `data_recipes.py`, `data_manifest.py` and the page in `render/pages/daten.py`), moved as it was. The interface is still the old one: `_run_export` takes its keyword arguments, and `export_distribution_data` takes `mp_lookup` and `readiness` from page building. That part of the paragraph above stays open.
+
+**Update 2026-12-31:** the Quellen page and the lists of sittings in `data/features.json` read the store (A4 slice 8, `docs/plans/a4-site-from-release.md`). Still from the report JSON: the Dossiers apart from their vote panels, `puls.html` apart from its votes card, the bills pages, and in `data/features.json` the summaries and the counts `reused` and `rejected`.
 
 **Effort:** L
 **Priority:** P2
