@@ -1276,7 +1276,7 @@ Checked against DIP on 2026-12-28: `/vorgang?f.id=` returns 7 of the 11 numbers 
 4. **An unreadable newer list still ends an older open one** (`dip_cache._bulk_drucksachen`): the days after its start are then in neither. Only a list that was read should set the end. The lists are written atomically, so it takes a damaged file.
 5. **A Drucksache with a position in both months** of two open lists still has both values, so a corrected type or title empties the cell until the older month has its dated list. `prefetch_dip_bulk.staged_positions`, which only tests call, does not have the cutoff at all.
 6. **The count of untyped Drucksachen names WP 76 and 96 as Wahlperioden without a list.** 76/787 and 96/71 are misread EU references. Leave out what is no Wahlperiode of the catalog (`persist_store.fill_missing_metadata`). Wording of a build message only.
-7. **Messages and docs:** the `[bills]` warning names no Wahlperiode; the README's troubleshooting table has no row for "[documents] without a type after the fill" or for the release refusal (see item 14 of "Stable agenda ids, …"); the two older `[documents]` warnings recommend `--drucksachen` without `--overlap-only`, which caches a Vorgang shared with a Wahlperiode that is not staged (WP 17) without its positions there.
+7. **Messages and docs:** the README's troubleshooting table has no row for "[documents] without a type after the fill" or for the release refusal (see item 14 of "Stable agenda ids, …"); the two older `[documents]` warnings recommend `--drucksachen` without `--overlap-only`, which caches a Vorgang shared with a Wahlperiode that is not staged (WP 17) without its positions there.
 8. **Two warnings name `prefetch_dip_bulk.py` without its options.** Both in `persist_store.fill_missing_metadata` say to run it "per Wahlperiode", but not that it needs `--output-dir` and `--wahlperiode`. The refused release export prints whole commands since 2026-12-30; these two could print the same.
 
 **Effort:** S
@@ -1593,7 +1593,7 @@ The earlier entry here, "compare_store_values cannot find a tagged export's SQLi
 3. Every row of the column tables in DATA.md repeats its licence text in full: about 55 of 428 KB on the export of 2026-12-28, and a reader who tested the download on 2026-12-28 named it as what slowed them down. A short name per layer with one legend would say the same; the legend is licence wording, so the owner sees it first.
 4. DATA.md cites files the download does not hold (`docs/source-errors.md`, `scripts/build_site.py`, "ADR 0001"); link them to the repository at the export's commit, or say once where they are.
 5. The start guides (`docs/start-guide.*.md`), from the landing review of 2026-12-28: they run to about 1,100 (German) and 1,300 (English) words, two to three printed pages where one was asked for, so cut before adding. The sentences around query 3 (vote 1050, its date, „keine Fraktion geschlossen“) are typed; they hold on the export of 2026-12-28, and nothing checks them on a later one. Query 2 orders by date and sitting only, so two agenda items of one sitting would come in no fixed order (none does for 20/6875). `tests/test_start_guide.py` does not notice when `guide` leaves `_REUSE_HASHED_KINDS` or `start_guide.py` leaves `EXPORTER_SHA256`.
-6. The three warnings that name `scripts/prefetch_dip_bulk.py --drucksachen` (two `[documents]` in `persist_store.fill_missing_metadata`, one `[bills]` in `bill_rows.py`) leave out that the newest Wahlperiode needs `--overlap-only`, without which the script exits 1. The README's troubleshooting rows say it. Found by the landing review of 2026-12-28; the warnings predate that branch.
+6. The two `[documents]` warnings that name `scripts/prefetch_dip_bulk.py --drucksachen` (`persist_store.fill_missing_metadata`) leave out that the newest Wahlperiode needs `--overlap-only`, without which the script exits 1. The README's troubleshooting rows say it. Found by the landing review of 2026-12-28; the warnings predate that branch.
 
 **Why:** 1 and 2 are informational findings of the codebook /ship runs 4 and 5; 3 to 5 come from the test with a new reader and the landing reviews.
 
@@ -2223,13 +2223,28 @@ Found by the review of `claude/display-correctness` (2026-12-23). None prints a 
 
 **What:** Found by the landing review of `claude/bills-move-out`. Code comments only; no page or figure is affected.
 1. The comment at the top of `scripts/build_site.py` says that this file emits the inline `<script>` blocks, and that a page outside `render/pages/` is one big f-string with its own `<style>` block. The bill pages were the last such pages.
-2. The docstring of `scripts/render/pages/__init__.py` names only `dossier` and `puls` as pages that count from the report JSON. The bill pages do too, through `bill_rows.py`, until their port.
+2. The docstring of `scripts/render/pages/__init__.py` names only `dossier` and `puls` as pages that count from the report JSON. That was true of the bill pages too until their port of 2026-12-30.
 3. `tests/test_code_rules.py` puts `bill_rows` in the group "pages", whose description speaks of rendering HTML; the module renders none.
 
-**Why:** A reader of the code looks for page markup in the wrong file. The port of the bill pages (step 8 of `docs/plans/render-layer-and-order.md`) touches 2 anyway.
+**Why:** A reader of the code looks for page markup in the wrong file. Checked again after the port of the bill pages: 1 and 3 still stand, and 2 asks for no change any more.
 
 **Effort:** S
 **Priority:** P4
+**Depends on:** None
+
+### The port of the Gesetz pages to the store: what its landing review leaves open (2026-12-31)
+
+**What:** Found by the landing review of `claude/bills-from-store`. No page or figure is wrong today.
+1. **Three rules of `bill_rows.py` and `render/pages/bills.py` have no test that fails without them:** the link from a speaker to the member's page (`person_id` in the lookup), the rank of a Bundesrat "Beschluss" among the steps of one day (`BILL_STEP_RANK`), and that "Weitere Vorgänge" names only papers printed on the shared item (`printed[item_id]` in `related`). Each was removed in a scratch copy and `test_bills` stayed green. The first matters most.
+2. **A Rede without a `rede_id` would get a dead link.** The store makes one up (`p1-1-1`), so the page of a Gesetz links `#speech-1-p1-1-1`, while the Dossier, rendered from the report, has `id="speech-1-1"`. All 45,136 links on the replay of 2026-12-31 reach their Rede. It ends when the Dossier reads the store too.
+3. `validate_dip_protocol.law_positions_without_item` has no caller any more.
+4. Five tests in `test_backfill.py` and `test_review_fixes.py` replace `bill_rows.collect_bill_pages`; check whether the data pipeline they run still calls it, since it asks for `bill_slugs` now.
+5. The comment over `test_without_the_staged_lists_the_page_stands` says that the build warns about a law no list names. It warns about Drucksachen without metadata only.
+
+**Why:** A later change to these rules would pass the suite and still break a page.
+
+**Effort:** S
+**Priority:** P3
 **Depends on:** None
 
 ### Say when a count covers only Sitzungen mit Dossier
@@ -2374,7 +2389,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 4. **DIP fields of a Vorgang nothing keeps:** `vorgang_verlinkung` (the bills merged into another), `gesta` and `zustimmungsbeduerftigkeit` (whether the Bundesrat had to agree).
 5. ~~The Gesetzesvorhaben pages still read decisions and committees from the raw reports.~~ Done 2026-12-30 with the port of these pages (`docs/plans/a4-site-from-release.md`, "Slice 7 result").
 6. **A known state can be lost in three ways** (review of 2026-12-28; none has happened). An online build over a lost `dip-vorgang-cache.json` stores unknown where the previous store knew a state, because only `--offline --repersist` runs `require_vorgang_cache_for_tags`; Politikfelder tags have the same gap. That guard asks only whether the cache has any `stand`, so a restored older cache replaces "Angenommen" with "Überwiesen": compare `abgerufen` with the stored `status_as_of`. And a DIP answer that leaves out an id empties its `stand` (`dip_vorgaenge.merged`), so a final state reads as "DIP names none" until the next answer. One rule for all three: carry the previous store's state forward where the cache has none or an older one, with a warning.
-7. **Missing DIP lists drop links in silence.** `persist_proceeding_documents` reads the links of Vorgänge without a Tagesordnungspunkt from `data/dip-bulk/`. Without that folder `proceeding_documents` falls by about 11,000 rows, and the only warning is about types, dates and titles (`fill_missing_metadata`). A half-staged Wahlperiode loses its share. Keep the previous store's links for months no list covers, or refuse. The lists also end before the newest sittings: 13 Anträge and 6 Gesetze of sittings 21/112 and 21/115 have no Drucksache until `scripts/prefetch_dip_bulk.py --drucksachen` runs again.
+7. **Missing DIP lists drop links in silence.** Since the pages of the Gesetze read the store, their build no longer counts the laws without a Drucksache (the former `[bills]` warning), so a half-staged Wahlperiode shows as "Keine Dokumente" on a page and nowhere else; six laws have none on the replay of 2026-12-31 (341977, 341983, 341984, 341985, 342559, 342560), as before. Count them after `persist_proceeding_documents`. `persist_proceeding_documents` reads the links of Vorgänge without a Tagesordnungspunkt from `data/dip-bulk/`. Without that folder `proceeding_documents` falls by about 11,000 rows, and the only warning is about types, dates and titles (`fill_missing_metadata`). A half-staged Wahlperiode loses its share. Keep the previous store's links for months no list covers, or refuse. The lists also end before the newest sittings: 13 Anträge and 6 Gesetze of sittings 21/112 and 21/115 have no Drucksache until `scripts/prefetch_dip_bulk.py --drucksachen` runs again.
 8. **r11 can count a motion under a blank Wahlperiode** (Greptile on PR 371; no row today). `r11-ausgang` takes the Wahlperiode from DIP's answer, else from the first sitting with a Vorgangsposition. A motion that reached `proceedings` only through `vote_proceedings` or a Drucksache of a Tagesordnungspunkt has no position, so without DIP's answer it has neither. On the replay of 2026-12-30 all 9,435 motions, motions for a resolution and bills have a position in a sitting, and all 15,054 answers of DIP name a Wahlperiode. A record fetched since schema 23 carries that answer; only an older one, or one an answer left out (item 6), can lack it. Fix: fall back to the sitting of the vote or of the Tagesordnungspunkt too, with a test of a motion only a vote names.
 
 **Why:** "What became of this motion, and who was for it" is what a reader asks first.
@@ -3821,7 +3836,7 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 
 **Effort:** S
 **Priority:** P2
-**Depends on:** A4 slice 7 (bills)
+**Depends on:** None
 
 ### One Persons module over the person registry
 

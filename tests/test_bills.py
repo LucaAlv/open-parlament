@@ -97,7 +97,7 @@ def browser_fixture_bills() -> list[dict]:
             "title": f"Gesetzesvorhaben {i:02}", "latest_date": f"{year}-06-{(i % 27) + 1:02}",
             "latest_step": "Erste Beratung", "documents": [{"dokumentnummer": f"21/{500+i}"}],
             "protocol_refs": [], "votes": [], "events": [], "speakers": [], "related": [],
-            "introduced_by": [], "primary_document": f"21/{500+i}", "vorgang_id": str(500+i),
+            "introduced_by": [], "primary_document": f"21/{500+i}", "vorgang_id": f"browser-{i:02}",
         })
     rows[0]["documents"].append({"dokumentnummer": "21/9876"})
     for row in rows[:21]:
@@ -1164,7 +1164,7 @@ class PageTests(unittest.TestCase):
         self.assertEqual(options, ["2026", "2024", "2022"])
         self.assertNotIn("<img", markup)
         self.assertIn("Gesetz &lt;img src=x onerror=&quot;1&quot;&gt; &amp; mehr", markup)
-        undated = markup.split('data-id="540"')[1].split("</article>")[0]
+        undated = markup.split('data-id="browser-40"')[1].split("</article>")[0]
         self.assertIn("Datum nicht erfasst", undated)
         self.assertNotIn("<time", undated)
         self.assertIn('data-date=""', undated)
