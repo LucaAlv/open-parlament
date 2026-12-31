@@ -7660,7 +7660,6 @@ def run_data_pipeline(
             manifest = data_export.export_distribution_data(
                 database_path,
                 exports_dir,
-                mp_lookup=mp_lookup,
                 readiness=readiness,
                 license_text=license_text,
                 issues_url=issues_url,

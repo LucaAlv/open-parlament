@@ -592,7 +592,7 @@ class ContributionTests(unittest.TestCase):
             self.assertIn('Nahezu täglich', rendered)
             self.assertIn('../abgeordnete/', rendered)
             conn.close()
-            manifest = data_export.export_distribution_data(database_path=path, exports_dir=Path(tmp)/'exports', mp_lookup=lookup)
+            manifest = data_export.export_distribution_data(database_path=path, exports_dir=Path(tmp)/'exports')
             self.assertTrue(manifest)
 
 

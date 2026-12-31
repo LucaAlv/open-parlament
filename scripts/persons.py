@@ -249,9 +249,9 @@ def with_page(conn: sqlite3.Connection, members: Memberships | None = None) -> f
     """The Persons with a Personenseite: everyone a Rede or Beitrag is bound to, so a
     name in a Dossier or on a Gesetz never links to nothing, even a minister's; every
     MdB DIP lists or listed; and every current or former MdB (``memberships``), also
-    one who has only voted. A page once earned stays: an occurrence or a roster record
-    of an earlier build counts too, as long as the registry has a record that speaks
-    for the person (``registry.former_records``).
+    one who has only voted. A page earned by one of the first two stays: an occurrence
+    or a roster record of an earlier build counts too, as long as the registry has a
+    record that speaks for the person (``registry.former_records``).
 
     Read only from the store and the reviewed corrections. ``members`` is
     ``memberships(conn)``, where the caller has it already."""

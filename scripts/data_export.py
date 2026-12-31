@@ -262,8 +262,8 @@ LICENSE_LAYER_SOURCES = {
 }
 EXPORTER_SHA256 = hashlib.sha256(
     b"".join(Path(path).read_bytes() for path in (
-        __file__, data_manifest.__file__, data_recipes.__file__, member_rows.__file__, reden.__file__,
-        start_guide.__file__))
+        __file__, data_manifest.__file__, data_recipes.__file__, member_rows.__file__, persons.__file__, reden.__file__,
+        registry.__file__, registry.CORRECTIONS_PATH, start_guide.__file__))
 ).hexdigest()
 
 # speech_overview.heading stops here; agenda_items.heading runs to 48,000 characters,
@@ -1629,7 +1629,6 @@ def export_distribution_data(
     exports_dir: Path,
     *,
     recipes: tuple[dict[str, Any], ...] = data_recipes.RECIPES,
-    mp_lookup: dict[str, str] | None = None,
     readiness: dict[str, str] | None = None,
     tag: str = "local",
     license_text: str = "",
@@ -1683,7 +1682,6 @@ def export_distribution_data(
             )
     finally:
         source.close()
-    has_page_ids = set((mp_lookup or {}).values())
     readiness = readiness or {}
 
     exports_dir.mkdir(parents=True, exist_ok=True)
@@ -1740,7 +1738,6 @@ def export_distribution_data(
                 gen_dir=gen_dir,
                 scratch_dir=scratch,
                 recipes=recipes,
-                has_page_ids=has_page_ids,
                 readiness=readiness,
                 tag=tag,
                 license_text=license_text,
@@ -1804,7 +1801,6 @@ def _run_export(
     gen_dir: Path,
     scratch_dir: Path,
     recipes: tuple[dict[str, Any], ...],
-    has_page_ids: set[str],
     readiness: dict[str, str],
     tag: str,
     license_text: str,
@@ -1879,8 +1875,9 @@ def _run_export(
         )
         # Read from the copy, not the source: another build may have replaced
         # the store since, and the mapping must match the rows it points at.
+        with_page = persons.with_page(dist_conn)
         mp_rows = [
-            (mp_id, canonical_id, 1 if canonical_id in has_page_ids else 0)
+            (mp_id, canonical_id, 1 if canonical_id in with_page else 0)
             for mp_id, canonical_id in sorted(persons.person_of(dist_conn).items())
         ]
         dist_conn.executemany("INSERT INTO mp_canonical(mp_id, canonical_id, has_page) VALUES (?, ?, ?)", mp_rows)

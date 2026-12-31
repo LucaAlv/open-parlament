@@ -13,10 +13,8 @@ from unittest import mock
 import _support  # noqa: F401
 import _daten_fixture
 import data_export
-import member_rows
 import data_manifest
 from render.pages import daten
-import persist_store as pulse_store
 import release_changes
 import start_guide
 import update_store
@@ -76,15 +74,10 @@ class ExportedGuideTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.db_path = self.tmp / "pulse.sqlite"
         _daten_fixture.seed_store(self.db_path)
-        conn = pulse_store.connect(self.db_path)
-        try:
-            _, self.lookup = member_rows.collect_abgeordnete(conn)
-        finally:
-            conn.close()
 
     def export(self) -> tuple[dict, Path]:
         manifest = data_export.export_distribution_data(
-            self.db_path, self.tmp / "exports", mp_lookup=self.lookup, readiness={}, license_text="", commit="abc123")
+            self.db_path, self.tmp / "exports", readiness={}, license_text="", commit="abc123")
         return manifest, self.tmp / "exports" / manifest["generation"]
 
     # Value: protects=every download holds both guides, listed and hashed like its other files;
