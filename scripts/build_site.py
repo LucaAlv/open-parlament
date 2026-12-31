@@ -5996,10 +5996,9 @@ def write_abgeordnete_pages(
 # ---------------------------------------------------------------------------
 # PAGE: sources.html - "Quellen und Methode"
 #
-# The transparency page: which official sources are used, how each visible
-# feature is derived from them, and what is deliberately excluded. Mostly static
-# editorial copy inside the template; the only generated part is the table of
-# sittings produced in this build.
+# Which sources are used, how each visible feature is derived from them, under
+# which terms, and what is left out. Mostly this site's own text; the build fills
+# in the Stand line, the Datenstand and how many Sitzungen have a Dossier.
 # ---------------------------------------------------------------------------
 
 

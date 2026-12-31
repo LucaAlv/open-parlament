@@ -232,6 +232,8 @@ If the kit proves awkward on a real page, L3 is reopened before page two, not af
 - **Below the pages.** The recipes (`data_recipes.py`) and the manifest rules (`data_manifest.py`) open no store, so the Daten page and `publish_release.py` read them without the build. `collect_abgeordnete` and its helpers are `member_rows.py` beside `site_store.py`, because the export counts the same persons.
 - **`EXPORTER_SHA256`** covers the modules that write the release instead of all of `build_site.py`. With git an edit to a page still writes a new generation, because the key also holds the commit and a hash of the tracked diff.
 
+**Step 9, result (2026-12-31, `docs/plans/quellen-restyle.md`).** `sources.html` rests on the shared layer. The wording changes are a commit of their own on the old look, as in the pilot. No component was added but `subsection()`, a level below `section()`, which can now hold blocks after its paragraphs. The comparison on the reference store of 2026-12-30 finds `sources.html` as the only page whose content differs.
+
 ## L3. Templating: stdlib helpers or Jinja2
 
 Measured on one real page. `render_votes_archive_index` (B:5992-6080) was ported twice in a scratch directory, both versions fed by the fixture rows of `tests/votes_archive_browser_fixture.py`:
