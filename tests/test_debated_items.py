@@ -149,6 +149,17 @@ class DebatedItemsReadersTests(unittest.TestCase):
         [again] = vote_links.debated_items([item])
         self.assertIs(again, item)
 
+    # Value: protects=a motion on the agenda that moves to another item brings its own papers only; fails_when=the papers a moved position brings are read from every Vorgang it names; why_new=the branch for moved positions had no test with such a motion; seam=vote_links.debated_items
+    def test_a_procedural_motion_that_moved_brings_only_its_own_papers(self) -> None:
+        vote = placed(1, "Tagesordnungspunkt 1", None, printed=["20/11"])
+        debate = placed(2, "Tagesordnungspunkt 2", "10B-12D",
+                        dip=[("motion", "9A-9A", "Geschäftsordnungsantrag auf Aufsetzung auf die TO", "", "20/11")])
+        debate["api"]["positions"][0].update(vorgang_id="miete", mitberaten=[{"id": "eisenbahn", "vorgangstyp": "Antrag"}])
+        debate["api"]["linked_drucksachen"] = [{"dokumentnummer": "20/11", "vorgang_id": "miete"}, {"dokumentnummer": "20/33", "vorgang_id": "eisenbahn"}]
+        found = [([position["id"] for position in item["api"]["positions"]], [doc["dokumentnummer"] for doc in item["api"]["linked_drucksachen"]])
+                 for item in vote_links.debated_items([vote, debate])]
+        self.assertEqual(found, [(["motion"], ["20/11"]), ([], [])])
+
     # Value: protects=an item gets no Politikfeld from a motion decided in another debate; fails_when=a position that moved counts every Vorgang DIP lists as beraten with it; why_new=an Entschließungsantrag on Bürgerräte, rejected after the third reading of the Haushalt 2022 (20/42), gave the second reading "Staat & Demokratie"; seam=vote_links.debated_items to politikfelder.tags_for_agenda_item
     def test_a_position_that_moved_brings_no_politikfeld_of_a_motion_that_stayed(self) -> None:
         second = placed(1, "Tagesordnungspunkt I", None, heading="hier: Haushaltsgesetz 2022", printed=["20/1627"])
