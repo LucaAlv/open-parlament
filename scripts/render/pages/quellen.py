@@ -4,16 +4,23 @@ from __future__ import annotations
 
 from typing import Any
 
+import data_manifest
 import render_html as pulse_html
 import sitting_coverage
 from derive import V1_FIRST_WAHLPERIODE
 from features import Selection, publication_selection
 
 from ..common import ATTRIBUTION_NAME
-from ..shell import Sitting
+from ..shell import Sitting, stand_line
 
 
 DIP_TERMS_URL = "https://dip.bundestag.de/documents/nutzungsbedingungen_dip.pdf"
+
+
+def _time(value: Any) -> str:
+    """A stored time as the site writes it. ``datetime`` keeps the stored value."""
+    value = str(value)
+    return f'<time datetime="{pulse_html.esc(value)}">{pulse_html.esc(data_manifest.format_datenstand_timestamp(value)[0])}</time>'
 
 
 def coverage_method_text(coverage: sitting_coverage.SittingCoverage) -> str:
@@ -53,37 +60,39 @@ def page(
         "unavailable": "Nicht verfügbar",
         "omitted": "Nicht veröffentlicht",
     }
+    # The last field names the time of the fetch: one Sitzung after the other has
+    # many and the manifest gives the oldest, while the roster is fetched once.
     source_details = {
-        "votes": ("Abstimmungen", "Bundestag", "https://www.bundestag.de/parlament/plenum/abstimmung"),
-        "profiles": ("Profilverknüpfungen", "abgeordnetenwatch.de", "https://www.abgeordnetenwatch.de/api"),
-        "roster": ("Abgeordnetenkader", "Bundestag DIP", "https://dip.bundestag.de"),
-        "summaries": ("KI-Zusammenfassungen", "Bundestag-Protokolle mit KI", "#ki-zusammenfassungen"),
+        "votes": ("Abstimmungen", "Bundestag", "Ältester Abruf"),
+        "profiles": ("Profilverknüpfungen", "abgeordnetenwatch.de", "Ältester Abruf"),
+        "roster": ("Abgeordnetenkader", "Bundestag DIP", "Abgerufen"),
+        "summaries": ("KI-Zusammenfassungen", "Bundestag-Protokolle mit KI", "Ältester Abruf"),
     }
     status_rows = []
     for domain_id in ("votes", "profiles", "roster", "summaries"):
         domain = status_domains.get(domain_id) or {}
-        title, source_label, source_url = source_details[domain_id]
+        title, source, fetched = source_details[domain_id]
         state = str(domain.get("presentation_state") or "unavailable")
         timing = []
         if domain.get("acquired_at"):
-            timing.append(f'Daten abgerufen: <time datetime="{pulse_html.esc(domain["acquired_at"])}">{pulse_html.esc(domain["acquired_at"])}</time>')
+            timing.append(f'{fetched}: {_time(domain["acquired_at"])}')
         if state in {"partial", "unavailable"} and domain.get("attempted_at"):
-            timing.append(f'Letzter Versuch: <time datetime="{pulse_html.esc(domain["attempted_at"])}">{pulse_html.esc(domain["attempted_at"])}</time>')
+            timing.append(f'Letzter Versuch: {_time(domain["attempted_at"])}')
         if domain.get("source_updated_at"):
-            timing.append(f'Quellstand: <time datetime="{pulse_html.esc(domain["source_updated_at"])}">{pulse_html.esc(domain["source_updated_at"])}</time>')
+            timing.append(f'Quellstand: {_time(domain["source_updated_at"])}')
         else:
             timing.append("Kein Quellstand von der Quelle angegeben")
         status_rows.append(
-            '<li class="status-row status-{}"><div><strong>{}</strong><span>{}</span></div>'
-            '<div><b>{}</b><small>{}</small></div></li>'.format(
+            '<li class="status-row status-{}"><strong>{}</strong><div><p><b>{}</b></p><p>Quelle: {}</p><p>{}</p></div></li>'.format(
                 pulse_html.esc(state),
                 pulse_html.esc(title),
-                f'<a href="{pulse_html.esc(source_url)}">{pulse_html.esc(source_label)}</a>',
                 pulse_html.esc(status_labels.get(state, "Nicht verfügbar")),
+                pulse_html.esc(source),
                 " · ".join(timing),
             )
         )
-    generated_at = status_manifest.get("generated_at") or ""
+    generated_at = status_manifest.get("generated_at")
+    generated = f"Erzeugt: {_time(generated_at)}. " if generated_at else ""
     database_page_link = (
         f'<a href="{pulse_html.esc(database_page_href)}">Daten</a>' if database_page_href else ""
     )
@@ -127,7 +136,7 @@ def page(
     licence_method_item = (
         '<li id="lizenz"><strong>Lizenz und Weiterverwendung</strong><div class="licence-layers">'
         "<p>Die Daten dieser Website und jedes Downloads verbinden Quellen mit unterschiedlichen Bedingungen; jede Schicht behält ihre eigenen:</p>"
-        f'<table><thead><tr><th scope="col">Daten</th><th scope="col">Bedingungen</th></tr></thead><tbody>{licence_rows}</tbody></table>'
+        f'<table><tbody>{licence_rows}</tbody></table>'
         "<p>Die Daten sind aufbereitet und verändert: Protokolle und DIP-Datensätze sind in Tabellen zerlegt und Leerraum ist "
         "vereinheitlicht. Nach Nr. 5 der DIP-Nutzungsbedingungen dürfen DIP-Daten "
         "nicht in einem entstellenden Zusammenhang verwendet werden und nicht so, dass Mitglieder des Bundestages, des "
@@ -156,7 +165,7 @@ def page(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament · Quellen</title>
+  <title>open-parlament · Quellen und Methode</title>
   {pulse_html.page_head(features)}
   <style>
     :root {{
@@ -341,53 +350,49 @@ def page(
     {pulse_html.render_global_header(active="sources")}
     <header class="page-header">
       <div>
-        <h1>Quellen</h1>
+        <h1>Quellen und Methode</h1>
         <p class="subtitle">open-parlament basiert auf offiziellen Parlamentsunterlagen. Diese Seite dokumentiert, welche Quellen genutzt werden, wie sie verarbeitet werden und was bewusst ausgeschlossen bleibt.</p>
       </div>
-      <div class="latest">
-        <span>Zuletzt erzeugt</span>
-        <strong>{pulse_html.esc(newest.number if newest else '')}</strong>
-        <em>{pulse_html.esc(newest.date if newest else '')}</em>
-      </div>
+      {stand_line(newest)}
     </header>
     <main>
       <section class="panel" id="datenstand">
         <h2>Datenstand dieser Veröffentlichung</h2>
-        <p>Veröffentlicht: <time datetime="{pulse_html.esc(generated_at)}">{pulse_html.esc(generated_at)}</time>. Optionale Quellen werden getrennt ausgewiesen, damit fehlende Daten nicht mit einem echten Null-Ergebnis verwechselt werden.</p>
+        <p>{generated}Optionale Quellen werden getrennt ausgewiesen, damit fehlende Daten nicht mit einem echten Null-Ergebnis verwechselt werden.</p>
         <ul class="status-list">{''.join(status_rows)}</ul>
       </section>
       <section class="panel">
-        <h2>Primärquellen</h2>
+        <h2>Quellen</h2>
         <div class="source-grid">
           <article class="source-card">
-            <span class="eyebrow">Maßgebliches Protokoll</span>
             <h3>Bundestag Plenarprotokoll XML</h3>
-            <p>Tagesordnungspunkte, Redetext, Redner, Seitenangaben und die Drucksachen, die unter einem Tagesordnungspunkt verlinkt oder in seinen Überschriftszeilen gedruckt sind, werden aus dem offiziellen XML-Protokoll gelesen. Bei sieben der 13 Reden der 18. Wahlperiode, die das XML in zwei Teilen druckt, stammt die Seite aus DIP. Bei 859 Reden, für die das XML keine oder eine falsche Seite druckt, stammt sie aus der amtlichen PDF des Protokolls.</p>
+            <p>Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung. Tagesordnungspunkte, Redetext, Redner, Seitenangaben und die Drucksachen, die unter einem Tagesordnungspunkt verlinkt oder in seinen Überschriftszeilen gedruckt sind, werden aus dem offiziellen XML-Protokoll gelesen. Bei sieben der 13 Reden der 18. Wahlperiode, die das XML in zwei Teilen druckt, stammt die Seite aus DIP. Bei 859 Reden, für die das XML keine oder eine falsche Seite druckt, stammt sie aus der amtlichen PDF des Protokolls.</p>
             <a href="https://search.dip.bundestag.de/api/v1/plenarprotokoll">DIP Plenarprotokoll API</a>
           </article>
           <article class="source-card">
-            <span class="eyebrow">Metadaten-Anreicherung</span>
             <h3>DIP-API-Datensätze</h3>
             <p>Vorgangspositionen, parlamentarische Aktivitäten, Dokumentmetadaten und verknüpfte Drucksachen kommen aus der Bundestag-DIP-API und werden dem passenden Tagesordnungspunkt zugeordnet.</p>
             <a href="https://search.dip.bundestag.de/api/v1">DIP-API-Basis</a>
           </article>
           <article class="source-card">
-            <span class="eyebrow">Originaldokumente</span>
             <h3>Drucksachen und PDFs</h3>
             <p>Dokumentnummern werden aus den Links und den Überschriftszeilen des Protokolls gelesen und mit DIP-Positionen abgeglichen. PDF-Links erscheinen, wenn der offizielle Datensatz sie enthält.</p>
             <a href="https://dip.bundestag.de">DIP-Dokumentensuche</a>
           </article>
           <article class="source-card">
-            <span class="eyebrow">Namentliche Abstimmungen</span>
             <h3>Namentliche Abstimmungen</h3>
             <p>Abstimmungssummen, Fraktionssummen und einzelne Stimmen kommen von den Bundestag-Seiten zu namentlichen Abstimmungen und werden der Sitzung über das Datum zugeordnet. Wie eine Abstimmung ihren Tagesordnungspunkt findet, steht unten unter „Abstimmungspanels“. Führt eine Seite ein Mitglied unter einem Zusammenschluss, dem es laut den geladenen MdB-Stammdaten an diesem Tag nicht angehörte, zählt seine Stimme für den Zusammenschluss aus den Stammdaten; das Dossier nennt jede solche Abstimmung.</p>
             <a href="https://www.bundestag.de/parlament/plenum/abstimmung">Bundestag namentliche Abstimmungen</a>
           </article>
           <article class="source-card">
-            <span class="eyebrow">Abgeordnetenprofile</span>
             <h3>abgeordnetenwatch.de</h3>
             <p>Rednerinnen und Redner werden mit ihrem Profil auf abgeordnetenwatch.de verknüpft — primär über die Bundestags-Redner-ID (ext_id_bundestagsverwaltung), ersatzweise über Name und Fraktion. Die offenen Daten stehen unter CC0.</p>
             <a href="https://www.abgeordnetenwatch.de/api">abgeordnetenwatch.de API</a>
+          </article>
+          <article class="source-card">
+            <h3>MdB-Stammdaten</h3>
+            <p>Mandate und Zugehörigkeiten der Abgeordneten stammen aus den MdB-Stammdaten des Bundestages. Wir zeigen sie auf den Personenseiten, berechnen daraus Sitzverteilungen und korrigieren Fraktionszuordnungen bei Abstimmungen.</p>
+            <a href="https://www.bundestag.de/services/opendata">MdB-Stammdaten beim Bundestag</a>
           </article>
         </div>
       </section>
@@ -410,16 +415,16 @@ def page(
       <section class="panel" id="{pulse_html.VORGANGSTYP_GLOSSARY_ANCHOR}">
         <h2>Vorgangstypen im Debattenprofil</h2>
         <p>Jede Vorgangsposition einer Sitzung gehört zu einem Vorgang im DIP, und jeder Vorgang hat dort einen Typ. Das Debattenprofil auf der Puls-Seite zählt je Kalenderwoche jeden Tagesordnungspunkt einmal pro vorkommendem Vorgangstyp: Wiederholte Vorgangspositionen desselben Typs zählen einmal, mehrere verschiedene Typen desselben Tagesordnungspunkts jeweils einmal. Die Bezeichnungen folgen der DIP-Klassifikation; die Erläuterungen fassen zusammen, was jeweils dahintersteht.</p>
+        <p>Wer welche Vorlagen einbringen kann und wie sie beraten werden: <a href="bundestag.html#vorlagen">So arbeitet der Bundestag</a>.</p>
         <ul class="method-list glossary">
           {vorgangstyp_items}
         </ul>
-        <p>Wer welche Vorlagen einbringen kann und wie sie beraten werden: <a href="bundestag.html#vorlagen">So arbeitet der Bundestag</a>.</p>
       </section>
       <section class="panel" id="parlamentarische-begriffe">
         <h2>Parlamentarische Begriffe</h2>
         <p>Kurze Erläuterungen zu Dokumenten, Beratungen und Beteiligten. Die Links führen zu den offiziellen Quellen des Deutschen Bundestages.</p>
-        <ul class="method-list glossary">{parliamentary_items}</ul>
         <p>Wie der Bundestag Vorlagen berät und abstimmt, mit den Artikeln des Grundgesetzes und den Paragrafen der Geschäftsordnung: <a href="bundestag.html">So arbeitet der Bundestag</a>.</p>
+        <ul class="method-list glossary">{parliamentary_items}</ul>
       </section>
       <section class="panel note">
         <h2>Was nicht genutzt wird</h2>
@@ -427,7 +432,7 @@ def page(
       </section>
     </main>
     <footer>
-      Quellenlinks verweisen auf öffentliche Bundestags- und DIP-Datensätze. Verfügbarkeit und genaue Inhalte werden von diesen offiziellen Diensten bestimmt. <a href="overview.html">Sitzungen</a> · <a href="bills/index.html">Gesetzesvorhaben</a> · <a href="abgeordnete/index.html">Abgeordnete</a> {pulse_html.render_legal_links(depth=0)}
+      Quellenlinks führen zu Bundestag, DIP und abgeordnetenwatch.de. Was dort steht und ob es erreichbar ist, bestimmen diese Dienste. <a href="overview.html">Sitzungen</a> · <a href="bills/index.html">Gesetzesvorhaben</a> · <a href="abgeordnete/index.html">Abgeordnete</a> {pulse_html.render_legal_links(depth=0)}
     </footer>
   </div>
   {pulse_html.page_scripts(features)}

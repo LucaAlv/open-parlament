@@ -8,12 +8,13 @@ import unittest
 from pathlib import Path
 
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
-from _page import Page
+from _page import Element, Page
 from test_demo_site import COMPLETE_OPERATOR
 
 import build_demo_site as demo
 import render_html
-from render.pages import datenschutz
+from render.pages import datenschutz, quellen
+from render.shell import Sitting
 
 #: File, heading, and the name the footer marks it by.
 PAGES = (
@@ -85,6 +86,80 @@ class TextPageTests(unittest.TestCase):
     def test_the_stored_settings_are_a_list(self) -> None:
         (listed,) = self.pages["datenschutz.html"].select("main")[0].select("ul")
         self.assertEqual([len(item.select("code")) for item in listed.select("li")], [1] * len(datenschutz.STORAGE_KEYS))
+
+
+def _manifest(generated_at: str = "2026-12-30T20:32:52Z", **domains: dict[str, str]) -> dict:
+    """``data/features.json`` as far as the page reads it."""
+    return {"generated_at": generated_at, "domains": domains}
+
+
+class SourcesPageTests(unittest.TestCase):
+    """What sources.html says of its sources and how fresh they are."""
+
+    @staticmethod
+    def _datenstand(manifest: dict | None) -> Element:
+        (section,) = Page(quellen.page(publication_manifest=manifest)).select('[id="datenstand"]')
+        return section
+
+    # Value: protects=the Datenstand says when the page was made and when each source was fetched, in Berlin time, winter and summer; fails_when=a raw ISO time is printed, the oldest of many fetches reads as the only one, or the roster's single fetch reads as the oldest; why_new=the page printed 2026-12-17T21:45:42Z; seam=quellen.page
+    def test_the_datenstand_gives_german_times_and_keeps_the_exact_one(self) -> None:
+        section = self._datenstand(_manifest(
+            votes={"presentation_state": "ready", "acquired_at": "2026-12-17T21:45:42Z"},
+            roster={"presentation_state": "ready", "acquired_at": "2026-07-01T10:00:00Z", "source_updated_at": "2026-06-30T22:30:00Z"},
+        ))
+        text = section.text()
+        self.assertIn("Erzeugt: 30.12.2026, 21:32 MEZ. Optionale Quellen werden getrennt ausgewiesen", text)
+        self.assertIn("Abstimmungen Verfügbar Quelle: Bundestag Ältester Abruf: 17.12.2026, 22:45 MEZ · Kein Quellstand von der Quelle angegeben", text)
+        self.assertIn("Abgeordnetenkader Verfügbar Quelle: Bundestag DIP Abgerufen: 01.07.2026, 12:00 MESZ · Quellstand: 01.07.2026, 00:30 MESZ", text)
+        self.assertEqual(
+            section.data("datetime"), ["2026-12-30T20:32:52Z", "2026-12-17T21:45:42Z", "2026-07-01T10:00:00Z", "2026-06-30T22:30:00Z"])
+        self.assertEqual(section.links(), [])
+
+    # Value: protects=every state is a word, and the last attempt stands only where the data may be incomplete; fails_when=a state prints its code, an unknown one prints nothing, or a complete source shows a failed attempt; why_new=the coloured pills go, so the word carries the state alone; seam=quellen.page
+    def test_each_state_is_a_word_and_only_a_gap_names_the_last_attempt(self) -> None:
+        for state, word, attempted in (
+            ("ready", "Verfügbar", False), ("domain_empty", "Keine passenden Daten", False), ("partial", "Teilweise verfügbar", True),
+            ("unavailable", "Nicht verfügbar", True), ("omitted", "Nicht veröffentlicht", False), ("unheard-of", "Nicht verfügbar", False),
+        ):
+            with self.subTest(state):
+                text = self._datenstand(_manifest(profiles={"presentation_state": state, "attempted_at": "2026-12-18T08:00:00Z"})).text()
+                self.assertIn(f"Profilverknüpfungen {word} Quelle: abgeordnetenwatch.de", text)
+                self.assertEqual("Letzter Versuch: 18.12.2026, 09:00 MEZ" in text, attempted)
+
+    # Value: protects=a build without a manifest says each source is unavailable and claims no time; fails_when=an empty <time> or "Erzeugt: ." is printed; why_new=the old page printed both; seam=quellen.page
+    def test_without_a_manifest_no_time_is_printed(self) -> None:
+        for manifest in (None, {}):
+            section = self._datenstand(manifest)
+            self.assertEqual(section.select("time"), [])
+            self.assertNotIn("Erzeugt", section.text())
+            self.assertIn("Optionale Quellen werden getrennt ausgewiesen", section.text())
+            self.assertEqual(section.text().count("Nicht verfügbar"), 4)
+
+    # Value: protects=the page names the leading source and the MdB-Stammdaten among its sources; fails_when=either drops out, or abgeordnetenwatch.de is called a primary source again; why_new=the page uses the Stammdaten and named them only under the licence; seam=quellen.page
+    def test_the_sources_name_the_leading_protocol_and_the_stammdaten(self) -> None:
+        page = Page(quellen.page())
+        self.assertIn("Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung.", page.text())
+        self.assertIn("Mandate und Zugehörigkeiten der Abgeordneten stammen aus den MdB-Stammdaten des Bundestages.", page.text())
+        self.assertIn("MdB-Stammdaten beim Bundestag", [link.text() for link in page.select('a[href="https://www.bundestag.de/services/opendata"]')])
+        self.assertNotIn("Primärquellen", page.select("main")[0].text())
+        self.assertIn("Quellenlinks führen zu Bundestag, DIP und abgeordnetenwatch.de.", page.select("footer")[0].text())
+
+    # Value: protects=the page says which Sitzung it reaches, not that it was made then; fails_when="Zuletzt erzeugt" returns or a build without a store names a Sitzung; why_new=the box gave the newest Sitzung as the time of the build; seam=quellen.page
+    def test_the_stand_line_names_the_newest_sitzung(self) -> None:
+        for newest, expected in ((Sitting("21/116", "2026-12-11"), "lokaler Build · neueste Sitzung 21/116 vom 11.12.2026"), (None, "lokaler Build")):
+            page = Page(quellen.page(newest=newest))
+            self.assertEqual([line.text() for line in page.select('[data-component="stand"]')], [expected])
+            self.assertNotIn("Zuletzt erzeugt", page.text())
+
+    # Value: protects=what closes a glossary stands above its terms, where it cannot read as part of the last one; fails_when=the sentence moves back below; why_new=DESIGN.md Subsections; seam=quellen.page
+    def test_the_remark_on_a_glossary_stands_above_its_terms(self) -> None:
+        page = Page(quellen.page())
+        for anchor, remark, first in (
+            ("vorgangstypen", "Wer welche Vorlagen einbringen kann", next(iter(render_html.VORGANGSTYP_GLOSSARY.values()))["lang"]),
+            ("parlamentarische-begriffe", "Wie der Bundestag Vorlagen berät", next(iter(render_html.PARLIAMENTARY_GLOSSARY.values()))["lang"]),
+        ):
+            (section,) = page.select(f'[id="{anchor}"]')
+            self.assertLess(section.text().index(remark), section.text().index(first))
 
 
 if __name__ == "__main__":
