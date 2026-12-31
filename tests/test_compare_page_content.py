@@ -16,6 +16,7 @@ from pathlib import Path
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 import build_demo_site as demo
 import compare_page_content as compare
+from render.components.charts import chart_key
 from render.components.lists import share_line, tally
 from render.components.votes import Counts, strip
 
@@ -886,6 +887,75 @@ class ListItemTests(unittest.TestCase):
         self.assertEqual(set(kinds(terms, "<dl><dt>Ja</dt><dd>1</dd><dt><b>2</b> Nein</dt><dd>3</dd></dl>")), {"cell"})
 
 
+class ElementStateTests(unittest.TestCase):
+    # Value: protects=content folded away in a closed details; fails_when=a restyle closes a group that stood open, or
+    #   folds a figure that stood on the page, and the tool prints no difference; why_new=TODOS, "Attributes never read";
+    #   seam=main on two page files; no_claim=what a script opens
+    def test_content_that_a_closed_details_folds_away_is_reported(self) -> None:
+        shut = "<details><summary>SPD</summary><p>12 Reden</p></details>"
+        self.assertEqual(kinds(shut.replace("<details>", "<details open>"), shut), ["state"])
+        self.assertEqual(kinds(shut, shut.replace("<details>", "<details open>")), ["state"])
+        # To the reader an open group and a plain section are the same.
+        self.assertEqual(kinds(shut.replace("<details>", "<details open>"), "<section><h3>SPD</h3><p>12 Reden</p></section>"), [])
+
+    # Value: protects=text a screen reader is told to pass over; fails_when=a restyle puts aria-hidden on a figure, or on
+    #   an element around it, and the tool prints no difference; why_new=as above; seam=as above; no_claim=aria-hidden on
+    #   an element without text (a bar, an icon), which is decoration
+    def test_aria_hidden_on_text_is_reported_and_on_decoration_is_not(self) -> None:
+        old = "<p>SPD <b>12</b><i></i></p>"
+        self.assertEqual(kinds(old, old.replace("<b>", '<b aria-hidden="true">')), ["state"])
+        self.assertEqual(kinds(old, old.replace("<b>", '<b aria-hidden="false">')), [])
+        self.assertEqual(kinds(old, old.replace("<i>", '<i aria-hidden="true">')), [])
+
+    # Value: protects=a page is read as a browser reads it where a tag holds an attribute twice: the first one counts;
+    #   fails_when=a component's own class and a second one from its caller leave a red card that the tool reads as blue;
+    #   why_new=the parser kept the last; seam=as above; no_claim=that the page is valid HTML
+    def test_of_a_repeated_attribute_the_first_counts(self) -> None:
+        old = '<p class="cast v-ja">Ja</p>'
+        self.assertEqual(kinds(old, '<p class="cast v-nein" class="cast v-ja">Ja</p>'), ["state"])
+        self.assertEqual(kinds(old, '<p class="cast v-ja" class="cast v-nein">Ja</p>'), [])
+
+    # Value: protects=the port agents from two more lines on every page that gets the new header; fails_when=an icon or a
+    #   menu that went with its words is reported as unhidden and unfolded beside the text difference that names it;
+    #   why_new=measured on the ports of 22e1e8a9, 95ca142d and 5fb89da8; seam=as above; no_claim=text that partly stays
+    def test_hidden_or_folded_text_that_is_gone_is_a_text_difference_only(self) -> None:
+        old = '<p>Start hier</p><p><span aria-hidden="true">☾</span></p><details><summary>Mehr</summary>Daten</details><p>SPD hat 12 Reden</p>'
+        self.assertEqual(kinds(old, "<p>Start hier</p><p>SPD hat 12 Reden</p>"), ["text"])
+        self.assertEqual(kinds("<p>Start hier</p><p>SPD hat 12 Reden</p>", old), ["text"])
+        self.assertEqual(kinds(old, old.replace("<details>", "<details open>").replace("Start", "Beginn")), ["text", "state"])
+        # A figure that changes and is hidden in one step is both.
+        figure, hidden = "<p>SPD <b>12</b> Reden</p>", '<p>SPD <b aria-hidden="true">13</b> Reden</p>'
+        self.assertEqual(kinds(figure, hidden), ["text", "state"])
+        self.assertEqual(kinds(hidden, hidden.replace("13", "14")), ["text"])
+
+    # Value: protects=which filter stands pressed, which option is chosen and which control is out of use when a page
+    #   opens; fails_when=one of them changes and the tool prints no difference; why_new=as above; seam=as above;
+    #   no_claim=aria-pressed or aria-expanded "false" against no attribute, which read alike
+    def test_the_state_a_control_opens_in_is_compared(self) -> None:
+        def page(first: str, second: str) -> str:
+            return f"<p><button {first}>Alle</button> <button {second}>21</button></p>"
+
+        for state, off in (('aria-pressed="true"', 'aria-pressed="false"'), ('aria-expanded="true"', 'aria-expanded="false"'), ("disabled", "")):
+            with self.subTest(state):
+                self.assertEqual(kinds(page(state, off), page(off, state)), ["state"])
+                self.assertEqual(kinds(page(off, off), page(off, state)), ["state"])
+                self.assertEqual(kinds(page(off, off), page("", "")), [])
+        choice = "<select><option>Neu</option><option selected>Alt</option></select>"
+        self.assertEqual(kinds(choice, choice.replace(" selected", "")), ["state"])
+        self.assertEqual(kinds("<p>a<input checked></p>", "<p>a<input></p>"), ["state"])
+
+    # Value: protects=what an option of the bill search sorts or filters by, and what a field holds; fails_when=the option
+    #   "Zuletzt erfasst" gets the value of "Älteste zuerst" and the tool prints no difference; why_new=as above;
+    #   seam=as above; no_claim=the name of a field
+    def test_the_value_of_an_option_or_field_is_compared(self) -> None:
+        old = '<select><option value="date-desc">Zuletzt</option><option value="2024">2024</option></select>'
+        self.assertEqual(kinds(old, old.replace("date-desc", "date-asc")), ["data"])
+        self.assertEqual(kinds(old, old.replace('"2024"', '"2023"')), ["data"])
+        # Without a value an option stands for its text.
+        self.assertEqual(kinds(old, old.replace(' value="2024"', "")), [])
+        self.assertEqual(kinds('<p>Sitzung <input value="21"></p>', '<p>Sitzung <input value="20"></p>'), ["data"])
+
+
 class IdTests(unittest.TestCase):
     def test_a_lost_id_is_reported(self) -> None:
         self.assertEqual(kinds('<h2 id="top-1">Eins</h2>', "<h2>Eins</h2>"), ["id"])
@@ -930,9 +1000,26 @@ class SkippedTests(unittest.TestCase):
 
     def test_svg_shape_coordinates_are_not_compared_but_text_in_a_chart_is(self) -> None:
         def shape(d, label) -> str:
-            return f'<svg><path d="{d}" data-x="{d}"/><text>{label}</text></svg>'
+            return f'<svg><path d="{d}"/><text>{label}</text></svg>'
         self.assertEqual(kinds(shape("M0 0", "12"), shape("M5 5", "12")), [])
         self.assertEqual(kinds(shape("M0 0", "12"), shape("M0 0", "13")), ["text"])
+
+    # Value: protects=what a chart mark says beside its position: complete, thin or short, its Fraktion, its id;
+    #   fails_when=the dot of a period with missing parts is drawn as complete, or the key shows the wrong mark beside its
+    #   words, and the tool prints no difference; why_new=shapes were skipped whole; seam=main on two page files;
+    #   no_claim=coordinates, so a dot drawn at the wrong height passes
+    def test_what_an_svg_shape_says_beside_its_coordinates_is_compared(self) -> None:
+        def chart(shape: str) -> str:
+            return f'<figure class="f-spd">SPD<svg>{shape}<circle data-mark="full"/></svg></figure>'
+
+        dot = '<circle class="mark thin" cx="3" data-mark="thin" id="a"/>'
+        self.assertEqual(kinds(chart(dot), chart(dot.replace('data-mark="thin"', 'data-mark="full"'))), ["data"])
+        self.assertEqual(kinds(chart(dot), chart(dot.replace(' id="a"', ""))), ["id"])
+        self.assertEqual(kinds(chart(dot.replace("mark", "f-cdu mark", 1)), chart(dot.replace("mark", "f-afd mark", 1))), ["state"])
+        self.assertEqual(kinds(chart(dot), chart(dot.replace('cx="3"', 'cx="4"'))), [])
+        key = str(chart_key([("full", "vollständig"), ("thin", "mit Lücken")]))
+        swapped = str(chart_key([("thin", "vollständig"), ("full", "mit Lücken")]))
+        self.assertEqual(set(kinds(key, swapped)), {"state"})
 
 
 NOT_COMPARED = "Not compared: wording, order, place, table cells, labels that are no number, ids, bar widths, states and Fraktion classes"
