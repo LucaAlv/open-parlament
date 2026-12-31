@@ -11,6 +11,7 @@ from typing import Any, Mapping
 
 import derive
 import person_registry as registry
+import persons
 import reden
 from stable_ids import key_prefix, protocol_wahlperiode
 
@@ -275,7 +276,7 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
             vote = (row["date"], row["vote_id"], row["party"])
             last_vote_by_mp[row["mp_id"]] = max(vote, last_vote_by_mp.get(row["mp_id"], vote))
 
-    assignments = {row["id"]: row["person_id"] for row in conn.execute("SELECT id, person_id FROM mps")}
+    assignments = persons.person_of(conn)
     mandates_by_person, mandates_stand = _collect_mandates(conn, rows, assignments)
     # The DIP roster's periods of each person as an MdB.
     roster_by_person: dict[str, set[int]] = {}

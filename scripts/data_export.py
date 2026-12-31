@@ -33,6 +33,7 @@ import facts
 import member_rows
 import persist_store as pulse_store
 import person_registry as registry
+import persons
 import reden
 import release_version
 import reviewed_vote_links
@@ -1881,7 +1882,7 @@ def _run_export(
         # the store since, and the mapping must match the rows it points at.
         mp_rows = [
             (mp_id, canonical_id, 1 if canonical_id in has_page_ids else 0)
-            for mp_id, canonical_id in dist_conn.execute("SELECT id, person_id FROM mps ORDER BY id")
+            for mp_id, canonical_id in sorted(persons.person_of(dist_conn).items())
         ]
         dist_conn.executemany("INSERT INTO mp_canonical(mp_id, canonical_id, has_page) VALUES (?, ?, ?)", mp_rows)
         _write_accented_names(dist_conn)

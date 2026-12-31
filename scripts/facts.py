@@ -60,6 +60,7 @@ from xml.sax.saxutils import escape
 
 import acquisition
 import derive
+import persons
 import reden
 import speech_kinds
 import sqlite_open
@@ -1327,15 +1328,9 @@ def _id_sort_key(value: Any) -> tuple[int, Any]:
 
 
 def ensure_canonical(conn: sqlite3.Connection) -> None:
-    """Materialize the persisted source-record -> person map for metric SQL."""
+    """Give metric SQL the map from source record to person (``mp_canonical``)."""
     require_current_schema(conn)
-    assignments = dict(conn.execute("SELECT id, person_id FROM mps"))
-    if conn.execute("SELECT 1 FROM sqlite_temp_master WHERE type='table' AND name='mp_canonical'").fetchone():
-        if dict(conn.execute("SELECT mp_id, canonical_id FROM temp.mp_canonical")) == assignments:
-            return
-    conn.execute("DROP TABLE IF EXISTS temp.mp_canonical")
-    conn.execute("CREATE TEMP TABLE mp_canonical (mp_id TEXT PRIMARY KEY NOT NULL, canonical_id TEXT NOT NULL)")
-    conn.executemany("INSERT INTO mp_canonical VALUES (?, ?)", sorted(assignments.items()))
+    persons.create_canonical_view(conn)
 
 
 def candidate_rows(conn: sqlite3.Connection, metric: Mapping[str, Any]) -> dict[str, list[dict[str, Any]]]:
