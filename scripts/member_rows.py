@@ -13,12 +13,7 @@ import derive
 import person_registry as registry
 import persons
 import reden
-from stable_ids import key_prefix, protocol_wahlperiode
-
-
-def _prefix_range(prefix: str) -> tuple[str, str]:
-    """Bounds for ``id >= ? AND id < ?``: a prefix match the primary-key index can serve (LIKE cannot)."""
-    return prefix, prefix[:-1] + chr(ord(prefix[-1]) + 1)
+from stable_ids import protocol_wahlperiode
 
 
 def parse_listish(value: Any) -> list[Any]:
@@ -176,14 +171,14 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
                m.profile_url, m.birth_year, m.gender, m.profession,
                m.wahlkreis, m.bundesland, m.aw_politician_id,
                m.aw_match, m.person_roles_json,
-               m.is_mdb, m.dip_person_id, m.xml_redner_id, m.identity_key, pr.partition, pr.evidence_json,
+               m.is_mdb, m.dip_person_id, m.xml_redner_id, m.identity_key,
                p.name AS party
         FROM mps m
         LEFT JOIN parties p ON m.party_id = p.id
-        LEFT JOIN person_records pr ON pr.id = m.id
         """
     ).fetchall()
-    rows = [dict(r) for r in base]
+    evidence = registry.record_evidence(conn)
+    rows = [{**dict(r), **evidence.get(r["id"], {})} for r in base]
     mps_row_ids = {row["id"] for row in rows}
 
     # All speeches with their protocol and agenda-item context, newest sitting
@@ -285,31 +280,11 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
             roster_by_person.setdefault(assignments[row["id"]], set()).update(
                 int(number) for number in parse_listish(row["wahlperiode"]) if str(number).isdigit())
     members_today, membership_basis = _current_members(conn, assignments, mandates_by_person, mandates_stand, roster_by_person)
-    current_person_ids = set(assignments.values())
-    page_eligible = set()
-    for namespace in ("speech", "contribution"):
-        page_eligible.update(row[0] for row in conn.execute(
-            "SELECT DISTINCT person_id FROM person_bindings WHERE id >= ? AND id < ?", _prefix_range(key_prefix(namespace))))
-    historical = []
-    emptied = registry.emptied_records(conn)
-    for record in conn.execute("SELECT * FROM person_records ORDER BY id"):
-        evidence = json.loads(record["evidence_json"])
-        person_id = registry.resolve(conn, record["person_id"])
-        if registry.roster_member(evidence):
-            page_eligible.add(person_id)
-        # A record with no mps row is stale evidence. It keeps a page only for a
-        # person this build has no current record of, or as the biography a
-        # stale roster partner pools into its live person; a stale record of a
-        # person with current records stays off the page (the source no longer
-        # supports its name, party or link key; docs/stable-ids.md). The emptied
-        # record of a shared Redner-ID keeps none: each of its people has a person
-        # of their own, and its address redirects where it held one only.
-        if (record["id"] not in assignments and record["id"] not in emptied and not registry.on_shared_id(record)
-                and (person_id not in current_person_ids or registry.is_stale_roster_partner(evidence))):
-            evidence.update(id=record["id"], identity_key=record["identity_key"], is_mdb=False, partition=record["partition"])
-            historical.append(evidence)
-            assignments[record["id"]] = person_id
-    rows.extend(row for row in historical if assignments[row["id"]] in page_eligible)
+    page_eligible = {binding.person_id for namespace in ("speech", "contribution") for binding in registry.bindings(conn, namespace).values()}
+    page_eligible.update(registry.resolve(conn, person_id) for person_id in registry.roster_records(conn).values())
+    former = [row for row in registry.former_records(conn) if row["person_id"] in page_eligible]
+    assignments.update((row["id"], row["person_id"]) for row in former)
+    rows.extend(former)
     components = {}
     for row in rows:
         components.setdefault(assignments[row["id"]], []).append(row)
@@ -479,24 +454,10 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
             key_owners.setdefault(key, set()).add(assignments[row["id"]])
     lookup = {key: owner for key, owner in lookup.items() if len(key_owners[key]) == 1}
     page_ids = {mp["id"] for mp in mps if has_abgeordnete_page(mp)}
-    for binding in conn.execute("SELECT id, person_id FROM person_bindings"):
-        if binding["person_id"] in page_ids:
-            lookup[binding["id"]] = binding["person_id"]
+    lookup.update((occurrence, binding.person_id) for occurrence, binding in registry.bindings(conn).items() if binding.person_id in page_ids)
     for person_id in page_ids:
         lookup[person_id] = person_id
-    # Every retired or moved key resolves to the person its records are on now:
-    # first through the durable alias chain, then through the guess that may have
-    # moved that survivor's records, or to the reviewed owner an emptied record's
-    # occurrences went to.
-    current = {registry.resolve(conn, row["home_person_id"]): emptied.get(row["id"], row["person_id"])
-               for row in conn.execute("SELECT id, home_person_id, person_id FROM person_records ORDER BY id")}
-    aliases = {}
-    for row in conn.execute("SELECT id FROM person_aliases"):
-        survivor = registry.resolve(conn, row["id"])
-        aliases[row["id"]] = current.get(survivor, survivor)
-    for home, person in current.items():
-        if home != person:
-            aliases.setdefault(home, person)
+    aliases = registry.moved_keys(conn)
     # Person keys become file names under abgeordnete/; a store edited or damaged
     # since its last validation must not write outside it or over the index.
     aliases = {key: target for key, target in aliases.items() if key not in page_ids}  # a live page is never overwritten by a redirect

@@ -1997,11 +1997,8 @@ def _read_roster_rows(database_path: Path) -> list[dict[str, Any]]:
         columns = {row[1] for row in previous.execute("PRAGMA table_info(mps)")}
         if "is_mdb" not in columns:
             return []
-        roster_records = set()
-        if previous.execute("SELECT 1 FROM sqlite_master WHERE name='person_records'").fetchone():
-            for record in previous.execute("SELECT id, evidence_json FROM person_records"):
-                if registry.roster_member(json.loads(record["evidence_json"])):
-                    roster_records.add(record["id"])
+        has_registry = previous.execute("SELECT 1 FROM sqlite_master WHERE name='person_records'").fetchone()
+        roster_records = registry.roster_records(previous) if has_registry else {}
         return [
             dict(row)
             for row in previous.execute(

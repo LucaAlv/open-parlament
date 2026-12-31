@@ -1,4 +1,10 @@
-"""Durable issued person keys, source records, occurrence bindings and corrections."""
+"""Durable issued person keys, source records, occurrence bindings and corrections.
+
+This module alone names the tables ``person_records``, ``person_bindings`` and
+``person_aliases`` in SQL (tests/test_code_rules.py). ``reconcile`` writes them, and
+``mps.person_id``, the answer copied to each current record. ``bindings``,
+``record_evidence``, ``roster_records``, ``former_records`` and ``moved_keys`` read
+them. What a page, the export or a Fakt asks about a Person stands in ``persons.py``."""
 from __future__ import annotations
 
 import itertools
@@ -17,11 +23,11 @@ import re
 import sqlite3
 import unicodedata
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 import derive
 import abgeordnetenwatch as aw
-from stable_ids import canonical_dip_person_id, stable_key
+from stable_ids import canonical_dip_person_id, key_prefix, stable_key
 
 CORRECTIONS_PATH = Path(__file__).with_name("person_corrections.json")
 REGISTRY_TABLES = ("persons", "person_aliases", "person_records", "person_bindings")
@@ -454,6 +460,88 @@ def emptied_records(conn: sqlite3.Connection) -> dict[str, str]:
         if len(found) == 1:
             [targets[record["id"]]] = found
     return targets
+
+
+# --- Reading a settled registry ------------------------------------------------
+
+
+class Binding(NamedTuple):
+    record_id: str
+    person_id: str
+
+
+def _prefix_range(prefix: str) -> tuple[str, str]:
+    """Bounds for ``id >= ? AND id < ?``: a prefix match the primary-key index can serve (LIKE cannot)."""
+    return prefix, prefix[:-1] + chr(ord(prefix[-1]) + 1)
+
+
+def bindings(conn: sqlite3.Connection, namespace: str | None = None) -> dict[str, Binding]:
+    """Every bound source occurrence -> its record and its Person, those of an
+    earlier build included; ``namespace`` (``stable_ids.key_prefix``: "speech",
+    "contribution", "roster") gives one kind."""
+    where, bounds = (" WHERE id >= ? AND id < ?", _prefix_range(key_prefix(namespace))) if namespace else ("", ())
+    return {row[0]: Binding(row[1], row[2]) for row in conn.execute(f"SELECT id, record_id, person_id FROM person_bindings{where}", bounds)}
+
+
+def record_evidence(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
+    """Record id -> its ``partition`` and ``evidence_json``, the columns ``mp_keys``
+    and ``printed_names`` read beside those of the ``mps`` row."""
+    return {row[0]: {"partition": row[1], "evidence_json": row[2]}
+            for row in conn.execute("SELECT id, partition, evidence_json FROM person_records")}
+
+
+def person_count(conn: sqlite3.Connection) -> int:
+    """How many Persons hold a record, former ones included."""
+    return conn.execute("SELECT COUNT(DISTINCT person_id) FROM person_records").fetchone()[0]
+
+
+def roster_records(conn: sqlite3.Connection) -> dict[str, str]:
+    """Record id -> Person, for every record that is or was DIP's of an MdB (``roster_member``)."""
+    return {row[0]: row[1] for row in conn.execute("SELECT id, person_id, evidence_json FROM person_records")
+            if roster_member(json.loads(row[2]))}
+
+
+def former_records(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """The records without an ``mps`` row that still speak for a Person, as rows
+    like those of ``mps``, with their ``person_id``.
+
+    Such a record is stale evidence. It speaks only for a person this build has no
+    current record of, or as the biography a stale roster partner pools into its
+    live person; for anyone else the source no longer supports its name, party or
+    link key (docs/stable-ids.md). The emptied record of a shared Redner-ID speaks
+    for nobody: each of its people has a person of their own, and its address
+    redirects where it held one only."""
+    current = dict(conn.execute("SELECT id, person_id FROM mps").fetchall())
+    persons = set(current.values())
+    emptied = emptied_records(conn)
+    former = []
+    for record in conn.execute("SELECT * FROM person_records ORDER BY id"):
+        if record["id"] in current or record["id"] in emptied or on_shared_id(record):
+            continue
+        evidence = json.loads(record["evidence_json"])
+        person_id = resolve(conn, record["person_id"])
+        if person_id not in persons or is_stale_roster_partner(evidence):
+            former.append({**evidence, "id": record["id"], "identity_key": record["identity_key"], "is_mdb": False,
+                           "partition": record["partition"], "person_id": person_id})
+    return former
+
+
+def moved_keys(conn: sqlite3.Connection) -> dict[str, str]:
+    """Every retired or moved person key -> the person its records are on now: first
+    through the durable alias chain, then through the guess that may have moved that
+    survivor's records, or to the reviewed owner an emptied record's occurrences
+    went to."""
+    emptied = emptied_records(conn)
+    current = {resolve(conn, row["home_person_id"]): emptied.get(row["id"], row["person_id"])
+               for row in conn.execute("SELECT id, home_person_id, person_id FROM person_records ORDER BY id")}
+    moved = {}
+    for row in conn.execute("SELECT id FROM person_aliases"):
+        survivor = resolve(conn, row["id"])
+        moved[row["id"]] = current.get(survivor, survivor)
+    for home, person in current.items():
+        if home != person:
+            moved.setdefault(home, person)
+    return moved
 
 
 def redner_id_profile_reaches(speaker: dict[str, Any], protocol_id: Any, rede_id: Any) -> bool:

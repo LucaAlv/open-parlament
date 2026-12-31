@@ -112,13 +112,14 @@ if str(SCRIPTS) not in sys.path:
 import build_revision  # noqa: E402  diff-guard-ok: scripts/ is put on sys.path just above
 from dip_cache import PERSON_FILENAME  # noqa: E402
 import persist_store  # noqa: E402
+import person_registry as registry  # noqa: E402
 import protocol_cut  # noqa: E402
 import protocol_text  # noqa: E402
 import reviewed_end_times  # noqa: E402
 import reviewed_units  # noqa: E402
 import reviewed_vote_links  # noqa: E402
 from sqlite_open import STORE_RELATIVE, open_readonly  # noqa: E402
-from stable_ids import canonical_dip_person_id, key_prefix  # noqa: E402
+from stable_ids import canonical_dip_person_id  # noqa: E402
 import validate_dip_protocol  # noqa: E402  diff-guard-ok: follows the sys.path insert, as the imports above
 BUILD = SCRIPTS / "build_site.py"
 # The figures of the last combined A1/A2 run (docs/plans/a1-scratch-validation.json,
@@ -132,7 +133,7 @@ _ID = re.compile(r'\bid\s*=\s*"([^"]*)"')
 def binding_ids(database_path: Path) -> set[str]:
     conn = open_readonly(database_path)
     try:
-        return {row[0] for row in conn.execute("SELECT id FROM person_bindings")}
+        return set(registry.bindings(conn))
     finally:
         conn.close()
 
@@ -146,7 +147,7 @@ def grouping_fingerprint(database_path: Path, *, only: set[str] | None = None) -
     conn = open_readonly(database_path)
     try:
         groups: dict[str, list[str]] = {}
-        for binding_id, person_id in conn.execute("SELECT id, person_id FROM person_bindings"):
+        for binding_id, (_record, person_id) in registry.bindings(conn).items():
             if only is None or binding_id in only:
                 groups.setdefault(person_id, []).append(binding_id)
     finally:
@@ -165,12 +166,10 @@ def dip_person_occurrences(database_path: Path) -> set[tuple[str, int]]:
     of the store's current records, each with its record's ``mps.is_mdb``: which
     DIP persons the build saw and which of them the roster listed as MdBs. A
     record of this build has an ``mps`` row; a retired one keeps only its binding."""
-    prefix = key_prefix("roster")
     conn = open_readonly(database_path)
     try:
-        return {(row[0], int(row[1])) for row in conn.execute(
-            "SELECT b.id, m.is_mdb FROM person_bindings b JOIN mps m ON m.id = b.record_id WHERE substr(b.id, 1, ?) = ?",
-            (len(prefix), prefix))}
+        is_mdb = dict(conn.execute("SELECT id, is_mdb FROM mps").fetchall())
+        return {(occurrence, int(is_mdb[record])) for occurrence, (record, _person) in registry.bindings(conn, "roster").items() if record in is_mdb}
     finally:
         conn.close()
 
@@ -191,7 +190,7 @@ def person_pages(database_path: Path, *, only: set[str] | None = None) -> dict[s
     conn.row_factory = sqlite3.Row
     try:
         bindings: dict[str, list[str]] = {}
-        for binding_id, person_id in conn.execute("SELECT id, person_id FROM person_bindings"):
+        for binding_id, (_record, person_id) in registry.bindings(conn).items():
             bindings.setdefault(person_id, []).append(binding_id)
         mps, _lookup = member_rows.collect_abgeordnete(conn)
     finally:
@@ -348,7 +347,7 @@ def store_counts(database_path: Path) -> dict[str, Any]:
         has_state = "status_as_of" in {row[1] for row in conn.execute("PRAGMA table_info(proceedings)")}
         counts["proceedings_without_state"] = (conn.execute("SELECT COUNT(*) FROM proceedings WHERE status_as_of IS NULL").fetchone()[0]
                                                if has_state else None)
-        counts["persons"] = conn.execute("SELECT COUNT(DISTINCT person_id) FROM person_records").fetchone()[0]
+        counts["persons"] = registry.person_count(conn)
         # Schema 10 stores a total the source did not give as NULL, not 0.
         counts["votes_without_total"] = conn.execute(
             "SELECT COUNT(*) FROM votes WHERE yes_count IS NULL OR no_count IS NULL OR abstain_count IS NULL OR absent_count IS NULL"
@@ -1015,7 +1014,6 @@ def _data_clone(source: Path, target: Path) -> Path:
     ValueError, before cloning, when the source store was built with a file
     (``mdb_stammdaten_stand``) and the source caches no file with that sha256,
     and when the source caches the file and the clone ends up without it."""
-    import person_registry as registry
     import stammdaten
 
     _require_disjoint_paths(source, target)

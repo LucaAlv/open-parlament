@@ -277,10 +277,9 @@ def _write_accented_names(conn: sqlite3.Connection) -> None:
     representative name another of their rows prints with more accents
     (registry.accented_label). Call it while the column is still empty."""
     names: dict[str, list[str]] = {}
-    for row in conn.execute(
-        "SELECT m.person_id, m.display_name, pr.evidence_json FROM mps m LEFT JOIN person_records pr ON pr.id = m.id"
-    ):
-        names.setdefault(row["person_id"], []).extend(registry.printed_names(dict(row)))
+    evidence = registry.record_evidence(conn)
+    for row in conn.execute("SELECT id, person_id, display_name FROM mps"):
+        names.setdefault(row["person_id"], []).extend(registry.printed_names({**dict(row), **evidence.get(row["id"], {})}))
     shown = conn.execute(data_recipes.REPRESENTATIVE_SQL + "SELECT person_id, display_name FROM representative").fetchall()
     accented = [(label, person_id) for person_id, name in shown
                 if (label := registry.accented_label(name, names[person_id])) is not None]
