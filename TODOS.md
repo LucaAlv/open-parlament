@@ -2217,6 +2217,21 @@ Found by the review of `claude/display-correctness` (2026-12-23). None prints a 
 **Priority:** P4
 **Depends on:** None
 
+### Texts the move of the bill pages left stale (2026-12-31)
+
+**What:** Found by the landing review of `claude/bills-move-out`. Comments and internal docs only; no page or figure is affected.
+1. The comment at the top of `scripts/build_site.py` says that this file emits the inline `<script>` blocks, and that a page outside `render/pages/` is one big f-string with its own `<style>` block. The bill pages were the last such pages.
+2. The docstring of `scripts/render/pages/__init__.py` names only `dossier` and `puls` as pages that count from the report JSON. The bill pages do too, through `bill_rows.py`, until their port.
+3. `docs/project-documentation.md`, the line on `render/pages/`, leaves `daten` and `quellen` out of the pages in the old look (`NOT_RESTYLED` in `tests/_support.py` names both).
+4. "Architecture review 2026-11-15: smaller findings", item 1, gives seven line numbers for scripts in `build_site.py`, where none is left.
+5. `tests/test_code_rules.py` puts `bill_rows` in the group "pages", whose description speaks of rendering HTML; the module renders none.
+
+**Why:** A reader of the code looks for page markup in the wrong file. The port of the bill pages (step 8 of `docs/plans/render-layer-and-order.md`) touches 2 anyway.
+
+**Effort:** S
+**Priority:** P4
+**Depends on:** None
+
 ### Say when a count covers only Sitzungen mit Dossier
 
 **Part 1 completed:** v0.23.4.0 (2026-10-29). Public copy says "Dossier" instead of "Sitzungsseite", "Sitzungsdossiers" and "Protokoll-Dossiers".
