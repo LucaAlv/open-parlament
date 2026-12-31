@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.29.0] - 2026-12-31
+
+The page "Quellen und Methode" has the look of the other finished pages, and what it says about its own age is now true. Until now it gave the day of the newest sitting under "Zuletzt erzeugt", as if the page had been made then. No figure moves, and links to its terms and rules still work.
+
+### Changed
+
+- **The page is easier to find your way in.** A list of contents leads to its seven sections, and each source, rule and term has a heading of its own. The page is now called "Quellen und Methode", as the links to it already said.
+- **Times read as German dates.** For example, the page prints "17.12.2026, 22:45 MEZ" instead of "2026-12-17T21:45:42Z". Where a source was fetched sitting by sitting, the page says that the time is that of the oldest fetch.
+- **The build refuses a download address that starts with `//`,** such as `//host/data/`, in `--data-base-url`. The new page cannot link such an address, so the build would have stopped halfway. Write `https://host/data/` instead.
+
+### Fixed
+
+- **The page says how far its data reach, not a wrong date of making.** The line under the title names the newest sitting. When the page was made stands under "Datenstand", with date and time.
+- **The Bundestag's file on its Members is listed among the sources.** The mandates and memberships on people's pages come from it, but the page named it only in the section on licences.
+
 ## [0.50.28.0] - 2026-12-31
 
 For a reader nothing changes. The page "Quellen und Methode" reads as before, and no figure moves. The page and the build's status file `data/features.json` now take their list of sittings from the database, no longer from cached downloads. This is one more step towards a site that can be built from a data release alone.
