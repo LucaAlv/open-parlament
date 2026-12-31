@@ -99,12 +99,11 @@ class DipError(RuntimeError):
         self.source_rejected = source_rejected
 
 
-class SourceSlowError(RuntimeError):
-    """A source answered slower than the pacing allows: the run stops.
-
-    Deliberately not a DipError, which a build skips as one unavailable
-    sitting and goes on: a slow answer is dserver's first sign of a block.
-    """
+class SourceSlowError(DipError):
+    """A source answered slower than the pacing allows, dserver's first sign of a
+    block: ``XmlPacer`` raises this for every request after that answer and sends
+    none. Like ``DipUnavailable`` it skips each sitting left, so the run ends with
+    what it has and its summary."""
 
 
 class DipShapeError(DipError):
@@ -651,7 +650,8 @@ class XmlPacer:
     (decision 9, docs/plans/a3-rule5-wp18-19-round2.md). dserver grants a request
     budget per window, not a rate (docs/plans/a3-pilot.md, Finding 2): about 50
     XML at 2 s spacing, then a 60-minute pause, and the first answer over 10 s
-    stops the run."""
+    is the last: it is delivered, and every later request raises
+    ``SourceSlowError`` without being sent."""
 
     spacing: float = 2.0
     window_size: int = 50
@@ -661,8 +661,12 @@ class XmlPacer:
     sleep: Callable[[float], None] = field(default=time.sleep, repr=False)
     in_window: int = 0
     last: float | None = None
+    #: What stopped the run's requests; empty while they go out.
+    slow: str = ""
 
     def fetch(self, url: str) -> str:
+        if self.slow:
+            raise SourceSlowError(f"not requested: {self.slow}")
         if self.in_window >= self.window_size:
             print(f"[xml] {self.in_window} XML in this window; pausing {self.window_pause / 60:g} minutes.",
                   file=sys.stderr, flush=True)
@@ -680,9 +684,9 @@ class XmlPacer:
             self.in_window += 1
             took = self.last - started
             if took > self.slow_stop:
-                raise SourceSlowError(
-                    f"{url} took {took:.1f} s (over {self.slow_stop:g} s): stopping before dserver blocks. "
-                    "Resume after a pause; fetched XML is kept.")
+                # Not raised here: that would discard the body or hide the error in flight.
+                self.slow = (f"{url} took {took:.1f} s (over {self.slow_stop:g} s), so this run asks dserver for no more "
+                             "XML before it blocks; resume after a pause")
 
 
 def fetch_html(url: str) -> str:

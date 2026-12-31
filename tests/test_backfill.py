@@ -35,6 +35,7 @@ import facts
 import persist_store as pulse_store
 import reviewed_end_times
 import speech_kinds
+import update_store
 from test_facts import StoreCase, week_specs
 from publication_state import AcquisitionState, Gap, GapReason
 
@@ -488,6 +489,7 @@ class SilentDipTests(unittest.TestCase):
         RetainedScopeTests.setUp(self)
         self.catalog[:0] = [catalog_protocol("21/5", "pp-5", "2026-06-15"), catalog_protocol("21/4", "pp-4", "2026-06-14")]
         self.asked: list[str] = []
+        self.before_answer = lambda _url: None
 
     def run_main(self, *, silent: tuple[str, ...] = (), failure=TimeoutError("timed out"), vorgaenge: bool = False) -> int:
         """The update's build; DIP does not answer for the sittings and the person lists ("WP 20") in
@@ -500,6 +502,7 @@ class SilentDipTests(unittest.TestCase):
 
         def build_report(args, protocol):
             number = protocol["dokumentnummer"]
+            self.before_answer(protocol["fundstelle"]["xml_url"])
             args.xml_sink["text"] = "<new/>"
             return answer(number, report_for(int(number.partition("/")[2]), acquisition=COMPLETE_VOTES))
 
@@ -563,6 +566,47 @@ class SilentDipTests(unittest.TestCase):
                 self.assertLess(self.asked.index("WP 21"), self.asked.index("vorgang"))
                 self.assertIn("previous store is untouched", self.stderr.getvalue())
                 self.assertEqual(self.stored(), before)
+
+    # Value: protects=an update that DIP cut off for good still names the sittings it lost, and the update job reads it as a stopped build; fails_when=
+    #   the roster or the Vorgänge stop the build before the [summary], or the summary passes for a build that only skipped sittings;
+    #   why_new=both exits stood before the only place that prints it; seam=main, DIP's answers are faked at the socket
+    def test_a_build_without_the_roster_or_the_vorgaenge_still_prints_its_summary(self) -> None:
+        before = self.database.read_bytes()
+        for what, silent, stopped_by in (("roster", ("21/4", "WP 18"), "Abgeordnetenkader could not be fetched"),
+                                         ("Vorgänge", ("21/4", "vorgang", "vorgangsposition"), "DIP did not answer for")):
+            with self.subTest(what):
+                code = self.run_main(silent=silent, vorgaenge=what == "Vorgänge")
+                stderr = self.stderr.getvalue()
+                self.assertEqual(code, 1, stderr)
+                self.assertIn("sitting(s) not acquired:\n  source_unavailable: 21/4\n", stderr)
+                self.assertLess(stderr.index("sitting(s) not acquired"), stderr.index(stopped_by))
+                self.assertIsNone(update_store.skipped_sittings(stderr))
+                self.assertEqual(self.database.read_bytes(), before)
+
+    # Value: protects=a slow dserver ends an update with what it has: the slow sitting is stored, the next is not asked for, and the summary says why; fails_when=
+    #   the slow file is lost, the run ends in a traceback, or the update job takes it for a build that only skipped sittings;
+    #   why_new=nothing in main caught the pacer's stop; seam=main with the real pacer, dserver's answer is faked
+    def test_a_slow_dserver_ends_the_run_with_its_summary(self) -> None:
+        clock = [0.0]
+
+        def slow(_url):
+            clock[0] += 11
+            return "<new/>"
+
+        real, pacer = build.dip.XmlPacer, []
+        def paced():
+            pacer.append(real(clock=lambda: clock[0], sleep=lambda _seconds: None))
+            return pacer[0]
+        self.before_answer = lambda url: pacer[0].fetch(url)
+        with mock.patch.object(build.dip, "XmlPacer", side_effect=paced), mock.patch.object(build.dip, "fetch_text", side_effect=slow) as asked:
+            code = self.run_main()
+        stderr = self.stderr.getvalue()
+        self.assertEqual(code, 1, stderr)
+        asked.assert_called_once_with("https://example.test/pp-5.xml")
+        self.assertEqual(self.stored(), {"21/1", "21/2", "21/3", "21/5"})
+        self.assertIn("[summary] 1 of 2 sitting(s) not acquired:\n  source_unavailable: 21/4\n", stderr)
+        self.assertIn("pp-5.xml took 11.0 s", stderr[stderr.index("[summary]"):])
+        self.assertIsNone(update_store.skipped_sittings(stderr))
 
     # Value: protects=an update stores its sittings when DIP goes silent while it gives the states of about 15,000 Vorgänge; fails_when=
     #   a state DIP did not give counts as a missing Vorgang, so the first fill of the states blocks every new sitting;

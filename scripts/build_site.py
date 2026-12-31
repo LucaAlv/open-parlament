@@ -385,6 +385,12 @@ def _catalog_list(client: dip.ApiClient, params: dict[str, Any]) -> list[dict[st
     return protocols
 
 
+def _as_listed(protocols: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The catalog records without ``dossier_failure_reasons``, which says what one
+    run did with a sitting and not what DIP lists; older cached files carry it."""
+    return [{key: value for key, value in protocol.items() if key != "dossier_failure_reasons"} for protocol in protocols]
+
+
 def catalog_payload(
     protocols: list[dict[str, Any]], *, full_fetched_at: str | None, fetched_at: str | None = None
 ) -> dict[str, Any]:
@@ -394,7 +400,7 @@ def catalog_payload(
     writes the file at its end hands over the time its store carries."""
     fetched_at = fetched_at or dip.utc_now()
     return {"authoritative": True, "fetched_at": fetched_at, "full_fetched_at": full_fetched_at or fetched_at,
-            "protocols": protocols}
+            "protocols": _as_listed(protocols)}
 
 
 def write_sitting_catalog(
@@ -432,7 +438,7 @@ def fetch_catalog(
     full = lambda: (fetch_protocols(client, 0, [], None), stamp)  # noqa: E731
     try:
         payload = json.loads((output_dir / "data" / facts.CATALOG_FILENAME).read_text(encoding="utf-8"))
-        cached = [p for p in payload["protocols"] if isinstance(p, dict)] if payload.get("authoritative") is True else []
+        cached = _as_listed(p for p in payload["protocols"] if isinstance(p, dict)) if payload.get("authoritative") is True else []
         full_fetched_at = str(payload.get("full_fetched_at") or payload.get("fetched_at") or "")
         fetched = datetime.strptime(full_fetched_at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
@@ -1060,7 +1066,7 @@ def _in_record_order(entries: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(entries, key=lambda entry: (str(entry.get("date") or ""), entry["document_number"]))
 
 def acquisition_summary_lines(
-    protocols: list[dict[str, Any]], *, dip_stopped: str | None = None
+    protocols: list[dict[str, Any]], *, dip_stopped: str | None = None, xml_stopped: str | None = None
 ) -> tuple[list[str], bool]:
     """The end-of-run summary of the sittings this run tried and did not acquire,
     by reason, and whether any of them should fail the run: every skip does
@@ -1081,6 +1087,8 @@ def acquisition_summary_lines(
             f"  DIP stopped answering ({dip_stopped}); the run asked it nothing more, so the sittings after "
             "the stop were not tried. DIP's block lasts hours: wait before re-running."
         )
+    if xml_stopped and "source_unavailable" in failing:
+        lines.append(f"  dserver answered too slowly: {xml_stopped}.")
     if "source_refused" in failing:
         lines.append(
             "  Fix: source_refused keeps the cached report; the \"Refused\" line of the sitting above says what the build "
@@ -1580,6 +1588,16 @@ def write_report_files(
     return entry
 
 
+def prune_dossier_pages(output_dir: Path, entries: list[dict[str, Any]]) -> None:
+    """Remove the Dossiers of sittings this build does not render, such as one
+    excluded since. Only names ``report_paths`` gives go, and none from a build
+    without a single Dossier."""
+    rendered = {entry["page_path"].name for entry in entries}
+    for page in (output_dir / "protocols").glob("plenarprotokoll-*.html") if rendered else ():
+        if page.name not in rendered and re.fullmatch(r"plenarprotokoll-\d+-\d+\.html", page.name):
+            page.unlink()
+
+
 # Load a previously built report for this sitting, if one is on disk. Used both
 # to reuse LLM summaries and to report "Refreshing" vs "Downloading" in the
 # progress log.
@@ -1785,7 +1803,7 @@ def load_cached_protocols(output_dir: Path) -> list[dict[str, Any]]:
         try:
             cached = json.loads(catalog_path.read_text(encoding="utf-8"))
             if isinstance(cached, dict) and isinstance(cached.get("protocols"), list):
-                protocols.extend(item for item in cached["protocols"] if isinstance(item, dict))
+                protocols.extend(_as_listed(item for item in cached["protocols"] if isinstance(item, dict)))
             else:
                 print(
                     f"warning: Ignoring cached protocol catalog {catalog_path}: it predates the catalog format "
@@ -6072,8 +6090,11 @@ def build_publication_manifest(
     acquisition_attempted: bool,
     development_output: bool,
     previous_manifest: dict[str, Any] | None = None,
+    excluded: Collection[str] = (),
 ) -> dict[str, Any]:
-    """Aggregate validated schema-v2 facts after acquisition has finished."""
+    """Aggregate validated schema-v2 facts after acquisition has finished.
+    ``excluded`` are the sittings the store's exclusion record names. The other
+    reasons for a missing Dossier are known only to the run that tried to fetch it."""
     now = _publication_timestamp()
     selected = set(enrichments.ids if enrichments is not None else ())
     reports = [entry.get("report") or {} for entry in entries]
@@ -6101,7 +6122,7 @@ def build_publication_manifest(
                 )
             )
         else:
-            reasons = tuple(protocol.get("dossier_failure_reasons") or ())
+            reasons = ("excluded",) if document_number in excluded else tuple(protocol.get("dossier_failure_reasons") or ())
             dossier_items.append(
                 publication.DossierItem(
                     document_number=document_number,
@@ -6486,6 +6507,7 @@ def render_site(
         acquisition_attempted=acquisition_attempted,
         development_output=include_dev_view,
         previous_manifest=previous_manifest,
+        excluded={row["document_number"] for row in rows.exclusions},
     )
     component_context["publication_domains"] = publication_manifest["domains"]
     abg_output = components["mp-pages"].write_pages(output_dir, component_context)
@@ -6594,6 +6616,7 @@ def render_site(
     if include_dev_view:
         render_specimen.write(output_dir)
     render_static.prune(output_dir)
+    prune_dossier_pages(output_dir, entries)
     if not include_dev_view:
         publication.validate_publication_directory(output_dir)
         publication.mark_build_finished(output_dir)  # the last write: the deploy refuses a page newer than it
@@ -8219,6 +8242,18 @@ def _build() -> int:
         # rebuild's facts report is handed over instead of computed twice.
         catalog = facts.sitting_catalog(protocols, authoritative=True, fetched_at=catalog_fetched_at)
         rebuilt_facts: dict[str, Any] | None = None
+
+        def print_summary() -> bool:
+            """The sittings not acquired, also where an outage ends the run early; whether they fail it."""
+            summary, failing = acquisition_summary_lines(
+                [*detail_protocols, *excluded_protocols],
+                dip_stopped=dip_breaker.last_error if dip_breaker.consecutive >= dip_breaker.limit else None,
+                xml_stopped=xml_pacer.slow or None,
+            )
+            for line in summary:
+                print(line, file=sys.stderr)
+            return failing
+
         try:
             # Step 2: fetch the selected sittings. Each one caches its own report.
             generated_entries = build_dossiers_with_progress(
@@ -8287,6 +8322,9 @@ def _build() -> int:
                 try:
                     roster_persons = fetch_roster(dip_cache.PersonLists(client, dip_request_cache), roster_wahlperioden)
                 except dip.DipError as exc:
+                    # The store keeps its roster by staying whole. Going on with the old one would
+                    # gain nothing: DIP is also asked for the Vorgänge, without which no sitting goes in.
+                    print_summary()
                     print(
                         f"ERROR [rebuild]: The Abgeordnetenkader could not be fetched: {exc}. The previous store is untouched and "
                         "nothing was persisted. Fix: re-run once the API answers.",
@@ -8297,6 +8335,7 @@ def _build() -> int:
             if "mp-roster" in enrichments and vorgaenge["missing"]:
                 # The update of the store takes no sitting in without its Vorgänge. Only
                 # their states, asked for last, may be missing.
+                print_summary()
                 print(
                     f"ERROR [rebuild]: DIP did not answer for {vorgaenge['missing']} Vorgänge or Drucksache numbers of the sittings. "
                     "The previous store is untouched and nothing was persisted. Fix: re-run once the API answers; "
@@ -8456,13 +8495,7 @@ def _build() -> int:
         operator=operator,
     )
     print(index_path)
-    summary, failing = acquisition_summary_lines(
-        [*detail_protocols, *excluded_protocols],
-        dip_stopped=dip_breaker.last_error if dip_breaker.consecutive >= dip_breaker.limit else None,
-    )
-    for line in summary:
-        print(line, file=sys.stderr)
-    return 1 if failing else 0
+    return 1 if print_summary() else 0
 
 
 if __name__ == "__main__":

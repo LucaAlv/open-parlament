@@ -393,6 +393,44 @@ class DatenPageTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, error):
                     data_manifest.validate_manifest(manifest, label)
 
+    # Value: protects=a --data-manifest whose coverage, counts or Stammdaten the page cannot read is refused by name; fails_when=it passes the check and the Daten page or a recipe caveat ends in a traceback, or a missing list reads as "nothing excluded"; why_new=only three coverage keys were checked, for presence; seam=validate_manifest; no_claim=that the figures are right
+    def test_a_manifest_the_datenstand_cannot_read_is_refused(self) -> None:
+        excluded = {"document_number": "18/20", "date": None, "reason": "source_defect", "reason_detail": "Grund"}
+        cut_sitting = {"document_number": "19/55", "reden": 41, "zu_protokoll": 0, "unplaced_reden": 0}
+        cut_period = {"wp": "19", "sittings": 1, "unindexed": 0, "reden": 41, "unplaced_reden": 0}
+        cut_group = {"wp": "19", "reden_stored": 5, "reden_missing": 1}
+        good = copy.deepcopy(self.manifest)
+        good["coverage"]["excluded"] = [excluded]
+        good["coverage"]["withheld"]["by_year"] = [{"reden_withheld": 1, "words_withheld": 2, "words_stored": 3}]
+        good["coverage"]["cut_protocols"] = {
+            "by_sitting": [cut_sitting, {**cut_sitting, "reden": None, "zu_protokoll": None, "unplaced_reden": None}],
+            "by_wahlperiode": [cut_period, {**cut_period, "wp": "21", "unindexed": 1}],
+            "by_zusammenschluss": [cut_group, {**cut_group, "wp": "21", "reden_missing": None}]}
+        good["stammdaten"] = {"stand": "2026-04-29T08:03:03+00:00", "sha256": "0" * 64}
+        daten.render_database_page(data_manifest.validate_manifest(good, "good"))
+        coverage_cases = [
+            ("excluded", None), ("excluded", {"18/20": "x"}), ("excluded", ["18/20"]), ("excluded", [{**excluded, "reason": 5}]),
+            ("excluded", [{**excluded, "document_number": " "}]), ("excluded", [{"document_number": "18/20", "reason": "source_defect"}]),
+            ("dossier_count", "813"), ("dossier_count", True), ("catalog_count", "4696"),
+            ("bausteine", ["votes"]), ("bausteine", {"unbekannt": "erfasst"}), ("bausteine", {"votes": 1}),
+            ("withheld", None), ("withheld", {"by_year": 5}), ("withheld", {"by_year": [{"reden_withheld": 1}]}),
+            ("cut_protocols", []), ("cut_protocols", {**good["coverage"]["cut_protocols"], "by_sitting": [{}]}),
+            ("cut_protocols", {**good["coverage"]["cut_protocols"], "by_sitting": [{**cut_sitting, "reden": None}]}),
+            ("cut_protocols", {**good["coverage"]["cut_protocols"], "by_wahlperiode": [{"wp": "19"}]}),
+            ("cut_protocols", {**good["coverage"]["cut_protocols"], "by_zusammenschluss": [{**cut_group, "reden_missing": None}]}),
+        ]
+        cases = [(f"coverage.{key}", lambda m, key=key, value=value: m["coverage"].update({key: value})) for key, value in coverage_cases]
+        cases += [(f"coverage.{key}", lambda m, key=key: m["coverage"].pop(key)) for key in ("excluded", "withheld", "cut_protocols")]
+        cases += [("protocols.count", lambda m: m["protocols"].update(count="813")), ("votes.count", lambda m: m["votes"].update(members=None))]
+        cases += [("stammdaten", lambda m, value=value: m.update(stammdaten=value)) for value in (
+            "2026-04-29", {"stand": "gestern", "sha256": "0" * 64}, {"stand": 5, "sha256": "0" * 64}, {"stand": "2026-04-29T08:03:03+00:00"})]
+        for number, (named, mutate) in enumerate(cases):
+            with self.subTest(number=number, named=named):
+                manifest = copy.deepcopy(good)
+                mutate(manifest)
+                with self.assertRaisesRegex(RuntimeError, f"is not a usable Daten manifest: .*{re.escape(named)}"):
+                    data_manifest.validate_manifest(manifest, "bad")
+
     def test_recipe_copy_button_present_once_per_recipe(self) -> None:
         # Rendered hidden without JS - no dead button when the script did not
         # run - and revealed by recipe_copy_runtime_script().

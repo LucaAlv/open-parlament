@@ -208,6 +208,18 @@ class CatalogReuseTests(unittest.TestCase):
         self.assertEqual(payload["full_fetched_at"], "2026-10-20T00:00:00Z")
         self.assertTrue(payload["authoritative"])
 
+    # Value: protects=the cached list says what DIP lists, not what one run did with it; fails_when=an outcome is written into the file, or one an older build left there comes back with the closed Wahlperioden; why_new=a sitting taken back stayed "excluded" for up to 7 days; seam=catalog_payload, fetch_catalog
+    def test_a_runs_outcome_is_neither_cached_nor_read_back(self) -> None:
+        marked = {**protocol("20/1"), "dossier_failure_reasons": ["excluded"]}
+        self.assertEqual(build.catalog_payload([marked], full_fetched_at=None)["protocols"], [protocol("20/1")])
+        self.assertIn("dossier_failure_reasons", marked)  # the run itself goes on reading it
+        self.cached = [marked if p["dokumentnummer"] == "20/1" else p for p in self.cached]
+        self.write_cache(self.cached)
+        with mock.patch.object(build, "fetch_protocols", side_effect=AssertionError("full fetch")), mock.patch("sys.stderr"):
+            protocols, _ = build.fetch_catalog(self.client(len(self.cached), {21: [p for p in self.cached if p["dokumentnummer"].startswith("21/")]}),
+                                               self.output_dir, now=self.NOW)
+        self.assertEqual([p for p in protocols if "dossier_failure_reasons" in p], [])
+
     # Value: protects=the store and the cached list carry one fetch time, so a repersist that changes nothing keeps the store;
     #   fails_when=the file is stamped when the build writes it, at its end; seam=catalog_payload
     def test_the_cached_catalog_keeps_the_time_dip_answered(self) -> None:
