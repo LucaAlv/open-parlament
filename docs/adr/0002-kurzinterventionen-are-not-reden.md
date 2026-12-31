@@ -71,3 +71,11 @@ Substantive split replies require a proven Kurzintervention, matching structured
 Each agenda item's report-only `xml_turn_diagnostics` preserves excluded and merged source turns: `source_rede_id`, `marker_ordinal`, `speaker`, `text`, `evidence`, `treatment`, and optional `target_rede_id`. Treatments are `procedural`, `merged_erwiderung`, `merged_rede`, `merged_zwischenfrage` (the same asker again with no new offer of the chair: one Zwischenfrage, not one per marker) and `joined_rede` (one Rede printed as two `<rede>`, ADR 0004's amendment of 2026-11-23 on split Reden). Fresh report construction and cached XML reparse use the same projection. Diagnostics are not countable units and do not enter A2 registry resolution. Raw marker ordinals, native Rede identities and existing nested question keys remain unchanged, as do schema 3 and identity key version 1. Rule-4 inputs cannot certify rule-5 classifications; existing provenance guards and rejection before replacement remain in force.
 
 See [the read-only cache audit](../plans/offline-v5-validation.md) for measured acceptance, count changes and remaining unresolved locators. That audit does not repersist or promote a database.
+
+## Amendment, 2026-12-31: an answer printed inside the Kurzintervention
+
+WP 18 prints five Erwiderungen inside the `<rede>` of the Kurzintervention they answer (18/21, 18/42 twice, 18/88, 18/110). Both were withheld, because no rule read the answer.
+
+- **Decision:** such an answer is an Erwiderung of its own, with the Rede the Kurzintervention is about as its parent, and the Kurzintervention is stored. It has to be the debated Redner's, called for by name in the chair's words right before it, the last thing anybody but the chair says there, and at least 30 words long; no Erwiderung `<rede>` follows, and the Kurzintervention is not on the reviewed list. DIP types an Erwiderung for exactly these five.
+- **Waiving the answer** ("Nein.", "Ich verzichte, vielen Dank.") is procedural, from a closed list of the words of the six cases (18/11, 19/12, 19/14, 19/20 twice, 19/189).
+- **Not chosen:** every such turn that does not decline is an Erwiderung. It would also take a short "Ja, gerne." or haggling over the time. What fits neither rule stays withheld, for a person to read.

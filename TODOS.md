@@ -1806,17 +1806,16 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 **Priority:** P2 (O13 and H1 are done; the display gaps after the first data release)
 **Depends on:** The owner, for the decisions
 
-### WP 18/19: nested Erwiderung, Erklärung and Geschäftsordnung turns (rule 5, a later round)
+### WP 18/19: nested Erklärung and Geschäftsordnung turns (rule 5, a later round)
 
-**What:** Three recurring kinds that WP 18/19 prints inside another speaker's `<rede>`, each needing its own rule. Since v0.39.0.0 (ADR 0005) their sittings parse with the refused Reden withheld, and leave the exclusion list at coverage-gate step 6 (T4); each rule then moves its withheld Reden back into the counts, with old/new figures (owner decision 5, 2026-10-22, [round 2](docs/plans/a3-rule5-wp18-19-round2.md)).
-- **erwiderung-nested:** the addressee answers a Kurzintervention nested, and the chair's wording ("möchte noch kurz erwidern", "wünschen Sie zu erwidern?") is outside `invited`. 18/11, 18/20, 18/42, 18/88, 18/127, 19/12, 19/14.
+**What:** Two recurring kinds that WP 18/19 prints inside another speaker's `<rede>`, each needing its own rule. Since v0.39.0.0 (ADR 0005) their sittings parse with the refused Reden withheld, and leave the exclusion list at coverage-gate step 6 (T4); each rule then moves its withheld Reden back into the counts, with old/new figures (owner decision 5, 2026-10-22, [round 2](docs/plans/a3-rule5-wp18-19-round2.md)).
 - **erklaerung-nested:** a persönliche Erklärung, an Erklärung zur Aussprache (§ 30) or zur Abstimmung (§ 31) printed nested. 18/97, 18/98, 18/117, 18/118. The rule must keep an Erklärung out of 6c.
 - **go-debate:** Geschäftsordnung statements or motions printed nested. 18/3, 18/67, 18/89.
 
-**Why:** The sittings are stored since ADR 0005, but they still withhold these Reden (18 `refused_nested_contribution` units on the store of 2026-12-25) ([audit](docs/plans/a3-wp18-19-audit.md), [round-2 result](docs/plans/a3-wp18-19-round2-result.md)).
+**Why:** The sittings are stored since ADR 0005, but they still withhold these Reden (63 `refused_nested_contribution` units in all sittings on 2026-12-31, most of them a Zwischenfrage whose grant no rule reads) ([audit](docs/plans/a3-wp18-19-audit.md), [round-2 result](docs/plans/a3-wp18-19-round2-result.md)).
 
 **Priority:** P2
-**Depends on:** an owner yes per rule, then a test-first build and a new-rule unit review, as in round 2.
+**Depends on:** None. The third kind, the nested Erwiderung, is done since 2026-12-31 (ADR 0002, amendment of that day).
 
 ### 20/11: the chair's handover exchange with the next speaker, filed inside the previous `<rede>`
 

@@ -2042,20 +2042,20 @@ def erased_beitraege_also_counted(conn: sqlite3.Connection, limit: int = 5) -> l
 
 def withheld_reden_also_counted(conn: sqlite3.Connection, limit: int = 5) -> list[str]:
     """Up to ``limit`` withheld Reden, erased or not, whose rede_id is also a
-    stored Rede or Beitrag of the same sitting, or that a stored Beitrag names as
-    its parent (a nested Beitrag inside it), as "<protocol> <rede_id>". A
+    stored Rede or Beitrag of the same sitting, or that prints a stored Beitrag
+    (``stable_ids.printed_in``), as "<protocol> <rede_id>". A
     withheld Rede is outside every count (ADR 0005), and an erased one's words
-    must not ship (ADR 0007). Only a nested Beitrag (``nested:…``) is inside its
-    parent: a Kurzintervention or Erwiderung is its own ``<rede>`` whose
-    parent_rede_id names the Rede it answers, and it stays counted when that Rede
-    is withheld. The parent is compared exactly: when only a split part ``R:n``
+    must not ship (ADR 0007). parent_rede_id does not say what is inside: that of a
+    Kurzintervention or Erwiderung names the Rede it answers, and it stays counted
+    when that Rede is withheld. The key is compared exactly: when only a split part ``R:n``
     is withheld, the outer ``R`` stays stored (D4) and may have Beiträge. The
     store gate fails on any, and the export refuses to write a distribution copy."""
     return [f"{protocol_id} {rede_id}" for protocol_id, rede_id in conn.execute(
         "SELECT w.protocol_id, w.rede_id FROM withheld_units w WHERE EXISTS (SELECT 1 FROM speeches s "
         "WHERE s.protocol_id = w.protocol_id AND s.rede_id = w.rede_id) OR EXISTS (SELECT 1 FROM contributions c "
         "WHERE c.protocol_id = w.protocol_id AND (c.rede_id = w.rede_id "
-        "OR (c.parent_rede_id = w.rede_id AND substr(c.rede_id, 1, 7) = 'nested:'))) "
+        "OR (substr(c.rede_id, 1, length(w.rede_id) + 8) = 'nested:' || w.rede_id || ':' "
+        "AND instr(substr(c.rede_id, length(w.rede_id) + 9), ':') = 0))) "
         f"ORDER BY w.protocol_id, w.rede_id LIMIT {int(limit)}")]
 
 

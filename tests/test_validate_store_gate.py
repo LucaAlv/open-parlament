@@ -549,7 +549,8 @@ class WithheldGateTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = self.persisted_store(tmp)
             conn = sqlite3.connect(path)
-            for kind, rede_id, sequence in (("kurzintervention", "R3", 3), ("erwiderung", "R4", 4)):
+            # The last is printed in the Kurzintervention it answers (18/42), not in the withheld R2.
+            for kind, rede_id, sequence in (("kurzintervention", "R3", 3), ("erwiderung", "R4", 4), ("erwiderung", "nested:R3:2", 5)):
                 conn.execute(
                     "INSERT INTO contributions(id, protocol_id, agenda_item_id, kind, rede_id, parent_rede_id, sequence, "
                     "created_at, updated_at) SELECT ?, protocol_id, agenda_item_id, ?, ?, 'R2', ?, 'x', 'x' "

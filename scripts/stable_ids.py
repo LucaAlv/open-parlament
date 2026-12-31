@@ -60,6 +60,14 @@ def key_text(value: Any) -> str | None:
     return protocol_text.collapse_whitespace(str(value)) or None
 
 
+def printed_in(rede_id: Any) -> str | None:
+    """The unit whose ``<rede>`` prints a nested Beitrag, read from its key ``nested:<unit>:<marker>``;
+    None for any other key. ``parent_rede_id`` need not name it: an Erwiderung printed in the
+    Kurzintervention it answers names the Rede it defends (18/42, Kekeritz)."""
+    key = key_text(rede_id) or ""
+    return key.removeprefix("nested:").rpartition(":")[0] if key.startswith("nested:") else None
+
+
 def protocol_key(protocol_id: Any) -> str:
     """A protocol id as every occurrence id hashes it: ``key_text``, and a blank
     protocol id as "None", as ``str(None)`` always has (persist never stores one:

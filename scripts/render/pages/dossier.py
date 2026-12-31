@@ -26,7 +26,7 @@ from render_html import (
     speech_anchor, strip_heading_boilerplate, top_documents, vote_key,
 )
 from stable_ids import (
-    AgendaKey, agenda_keys, contribution_occurrence_id, key_text, source_index, speech_occurrence_id,
+    AgendaKey, agenda_keys, contribution_occurrence_id, key_text, printed_in, source_index, speech_occurrence_id,
     speech_rede_id, withheld_contribution_id, withheld_occurrence_id,
 )
 
@@ -495,8 +495,8 @@ def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], 
         parent = key_text(c.get("parent_rede_id"))
         containing = ""
         if parent:
-            # The parser emits a Zwischenfrage only as a nested turn (``nested:``), so the key alone tells them apart.
-            contained = (key_text(c.get("rede_id")) or "").startswith("nested:")
+            # A nested turn names the unit that prints it in its key; an Erwiderung printed in a Kurzintervention answers for another.
+            contained = printed_in(c.get("rede_id")) == parent
             parent_label = "Enthaltende Rede" if contained else "Bezugsrede"
             for i, speech in enumerate(item.get("xml_speakers") or []):
                 if key_text(speech.get("rede_id")) == parent:
