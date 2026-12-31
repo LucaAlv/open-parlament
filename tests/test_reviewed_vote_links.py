@@ -12,6 +12,7 @@ from pathlib import Path
 
 import _support
 import build_site
+import data_export
 import vote_links
 import reviewed_vote_links as reviewed
 from reviewed_vote_links import ReviewedVoteLinksError, Sitting
@@ -427,93 +428,93 @@ class ReviewParagraphTests(unittest.TestCase):
     """What DATA.md says about who reviewed the links must match the entries."""
 
     def test_the_paragraph_names_the_agent_readers_not_a_hand_review(self) -> None:
-        import build_site as b
+        import data_export
 
         entries = reviewed.load()
         # The sheet's verdicts were read by agents (vote-links-review-summary.md, "Outcome of passes 1 and 2").
         self.assertTrue(all("Sonnet" in entry.reviewer for entry in entries if entry.source == "sheet 2026-11-21"))
-        text = b.vote_link_review_paragraph(entries)
+        text = data_export.vote_link_review_paragraph(entries)
         self.assertNotIn("von Hand", text)
         self.assertIn("KI-Agenten", text)
 
     # Value: protects=DATA.md states the sample's size, verdicts and reader as they were and the links reviewed for later sittings apart; fails_when=a later batch is counted into the Sonnet sample; why_new=the 2026-12-17 batch made it say 416 sampled links; seam=none
     def test_the_paragraph_keeps_later_sittings_out_of_the_sample(self) -> None:
-        import build_site as b
+        import data_export
 
         later = [entry for entry in reviewed.load()
                  if entry.source not in ("sheet 2026-11-21", "plan vote-pr-c", "sheet 2026-12-23")]
         self.assertTrue(all(entry.reviewer.startswith("Claude Opus") for entry in later))
-        text = b.vote_link_review_paragraph(reviewed.load())
+        text = data_export.vote_link_review_paragraph(reviewed.load())
         self.assertIn("408 Verknüpfungen einer Stichprobe", text)
         self.assertIn("gelesen von KI-Agenten (Claude Sonnet): 356 richtig, 52 falsch.", text)
         self.assertIn("(A 43, B 2, C 2, D 5;", text)
         self.assertIn("Für später hinzugekommene Sitzungen wurden 8 Verknüpfungen ebenso geprüft, gelesen von einem KI-Agenten "
                       "(Claude Opus): 6 richtig, 2 falsch; die Regel stellt 2 davon nicht mehr her.", text)
         sample = [entry for entry in reviewed.load() if entry.source != "sheet 2026-12-17"]
-        self.assertNotIn("später hinzugekommene", b.vote_link_review_paragraph(sample))
+        self.assertNotIn("später hinzugekommene", data_export.vote_link_review_paragraph(sample))
 
     # Value: protects=DATA.md does not file a link a restored heading made in an old sitting (18/30, vote 261) under the later sittings; fails_when=its source counts as a later sheet or as nothing; why_new=docs/source-errors.md E23; seam=none
     def test_the_paragraph_names_the_links_of_restored_headings_apart(self) -> None:
-        import build_site as b
+        import data_export
 
         restored = [raw(source="source-errors E23", reviewer="Claude Opus 5.6 (one reader, 2026-12-23)")]
-        text = b.vote_link_review_paragraph(reviewed.check({"entries": restored}))
+        text = data_export.vote_link_review_paragraph(reviewed.check({"entries": restored}))
         self.assertIn("Als der Parser die Überschriften las, die einige Protokolle an ungewöhnlicher Stelle drucken, wurde 1 neue "
                       "Verknüpfung geprüft, gelesen von einem KI-Agenten (Claude Opus): 1 richtig, 0 falsch.", text)
         self.assertNotIn("später hinzugekommene", text)
-        two = b.vote_link_review_paragraph(reviewed.check({"entries": [*restored, raw(vote_id="981", source="source-errors E23")]}))
+        two = data_export.vote_link_review_paragraph(reviewed.check({"entries": [*restored, raw(vote_id="981", source="source-errors E23")]}))
         self.assertIn("wurden 2 neue Verknüpfungen geprüft, gelesen von einem KI-Agenten (Claude Opus): 2 richtig, 0 falsch.", two)
-        self.assertNotIn("Überschriften", b.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
+        self.assertNotIn("Überschriften", data_export.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
 
     # Value: protects=DATA.md gives the links a split section made (18/212, vote 450) their own cause; fails_when=they count as links of restored headings or of later sittings; why_new=docs/source-errors.md E25; seam=none
     def test_the_paragraph_names_the_links_of_split_sections_apart(self) -> None:
-        import build_site as b
+        import data_export
 
         split = [raw(source="source-errors E25", reviewer="Claude Opus 5.6 (one reader, 2026-12-25)")]
-        text = b.vote_link_review_paragraph(reviewed.check({"entries": split}))
+        text = data_export.vote_link_review_paragraph(reviewed.check({"entries": split}))
         self.assertIn("Als der Parser Abschnitte teilte, in denen die XML mehrere Debatten unter einem Tagesordnungspunkt führt, wurde "
                       "1 neue Verknüpfung geprüft, gelesen von einem KI-Agenten (Claude Opus): 1 richtig, 0 falsch.", text)
         self.assertNotIn("später hinzugekommene", text)
         self.assertNotIn("Überschriften", text)
-        self.assertNotIn("Abschnitte teilte", b.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
+        self.assertNotIn("Abschnitte teilte", data_export.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
 
     # Value: protects=DATA.md says that the link a corrected Drucksache number made (19/234, vote 746) was reviewed, and why it is new; fails_when=its source is refused, counted as a restored heading or a later sheet, or left out; why_new=docs/source-errors.md E24; seam=none
     def test_the_paragraph_names_the_link_of_a_corrected_number_apart(self) -> None:
-        import build_site as b
+        import data_export
 
-        text = b.vote_link_review_paragraph(reviewed.load())
+        text = data_export.vote_link_review_paragraph(reviewed.load())
         self.assertIn("Als die Drucksachennummer einer Abstimmung berichtigt war, die bundestag.de mit doppelter Wahlperiode "
                       "druckt, wurde 1 neue Verknüpfung geprüft, gelesen von einem KI-Agenten (Claude Opus): 1 richtig, 0 falsch.", text)
         self.assertIn("wurden 2 neue Verknüpfungen geprüft", text)
         self.assertIn("Für später hinzugekommene Sitzungen wurden 8 Verknüpfungen", text)
-        self.assertNotIn("doppelter Wahlperiode", b.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
+        self.assertNotIn("doppelter Wahlperiode", data_export.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
 
     # Value: protects=DATA.md says why the links of the printed Drucksachen were reviewed and that they are not links of later sittings; fails_when=their sheet is counted as later sittings or left out; why_new=the 2026-12-23 sheet; seam=none
     def test_the_paragraph_tells_the_printed_drucksachen_from_later_sittings(self) -> None:
-        import build_site as b
+        import data_export
 
-        text = b.vote_link_review_paragraph(reviewed.load())
+        text = data_export.vote_link_review_paragraph(reviewed.load())
         self.assertIn("Als die Regel auch die im Protokoll nur gedruckten Drucksachen las, wurden 32 Verknüpfungen früherer Sitzungen "
                       "geprüft, die sie neu herstellte oder für die eine Prüfung noch fehlte; ein KI-Agent (Claude Opus) las die "
                       "Belege, die Projektleitung bestätigte die Urteile: 30 richtig, 2 falsch.", text)
         self.assertIn("Als Einzelfall ist 1 Verknüpfung entfernt, als nicht sicher geprüft sind 0 markiert", text)
         without = [entry for entry in reviewed.load() if entry.source != "sheet 2026-12-23"]
-        self.assertNotIn("gedruckten Drucksachen", b.vote_link_review_paragraph(without))
+        self.assertNotIn("gedruckten Drucksachen", data_export.vote_link_review_paragraph(without))
 
     # Value: protects=DATA.md counts the one-off drops and flags from the entries, and says nothing of them while none acts; fails_when=the paragraph omits acting entries or names them when there are none; why_new=vote PR C2; seam=none
     def test_the_paragraph_counts_drops_and_flags_only_when_there_are_some(self) -> None:
-        import build_site as b
+        import data_export
 
         quiet = [entry for entry in reviewed.load() if entry.action not in ("drop", "flag")]
-        self.assertNotIn("Einzelfall", b.vote_link_review_paragraph(quiet))
+        self.assertNotIn("Einzelfall", data_export.vote_link_review_paragraph(quiet))
         acting = reviewed.check({"entries": [raw(verdict="wrong", action="drop", note="nicht dazu"),
                                              raw(vote_id="981", action="flag", note="unsicher")]})
         self.assertIn("Als Einzelfall ist 1 Verknüpfung entfernt, als nicht sicher geprüft ist 1 markiert",
-                      b.vote_link_review_paragraph(acting))
+                      data_export.vote_link_review_paragraph(acting))
 
     # Value: protects=the counts of drops and flags agree with their noun and verb in German (TODOS item 45); fails_when=one drop reads "sind 1 Verknüpfungen"; why_new=item 45; seam=none
     def test_the_paragraph_inflects_the_drop_and_flag_counts(self) -> None:
-        import build_site as b
+        import data_export
 
         def drop(vote_id): return raw(vote_id=vote_id, verdict="wrong", action="drop", note="nicht dazu")
         def flag(vote_id): return raw(vote_id=vote_id, action="flag", note="unsicher")
@@ -525,7 +526,7 @@ class ReviewParagraphTests(unittest.TestCase):
         )
         for fields, expected in cases:
             with self.subTest(expected=expected):
-                self.assertIn(expected, b.vote_link_review_paragraph(reviewed.check({"entries": fields})))
+                self.assertIn(expected, data_export.vote_link_review_paragraph(reviewed.check({"entries": fields})))
 
 
 if __name__ == "__main__":

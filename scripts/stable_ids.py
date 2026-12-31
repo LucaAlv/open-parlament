@@ -183,6 +183,12 @@ def parse_wahlperiode(protocol_number: Any) -> int | None:
     return int(head) if sep and (head + tail.strip()).isascii() and head.isdigit() and tail.strip().isdigit() else None
 
 
+def protocol_wahlperiode(document_number: Any) -> str:
+    """"21/94" -> "21"; "unbekannt" for a number that names no Wahlperiode."""
+    wahlperiode = parse_wahlperiode(document_number)
+    return "unbekannt" if wahlperiode is None else str(wahlperiode)
+
+
 def document_issuer(herausgeber: Any = None, url: Any = None) -> str:
     """BT or BR. DIP's ``herausgeber`` decides; reports cached before it was kept
     fall back to the dserver path (``/btd/`` or ``/brd/``), the only place a URL

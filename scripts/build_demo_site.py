@@ -25,6 +25,7 @@ from typing import Any
 
 import derive
 import build_site as site
+import member_rows
 import facts
 import persist_store as pulse_store
 import publication_state as publication
@@ -134,7 +135,7 @@ def build_demo_store(
         gap = site.store_coverage_gap(store, entries)
         if gap:
             raise site.DatabaseRebuildError(gap)
-        abg_mps, mp_lookup = site.collect_abgeordnete(store)
+        abg_mps, mp_lookup = member_rows.collect_abgeordnete(store)
         stored = site.stored_dossiers(store)
     finally:
         store.close()

@@ -213,6 +213,10 @@ python3 scripts/build_site.py --offline
 python3 scripts/build_site.py --document-number 21/87
 ```
 
+### `scripts/data_export.py`, `scripts/data_recipes.py` and `scripts/data_manifest.py`
+
+`data_export.py` writes a data release from the build store: the distribution copy, one CSV per table and recipe, `DATA.md`, the start guides and `datenstand.json` (`export_distribution_data`). `build_site.py` calls it. `data_recipes.py` holds the published SQL queries with their methods and caveats, and `data_manifest.py` the format number and the check of a manifest (`validate_manifest`). Both open no store, so the Daten page (`scripts/render/pages/daten.py`) and `publish_release.py` read them directly. `scripts/member_rows.py` reads the members back from the store for the Abgeordnete pages and for `person_overview`.
+
 ### `scripts/build_demo_site.py` and `scripts/extract_demo_fixture.py`
 
 `build_demo_site.py` turns the committed Plenarprotokoll 21/84 TOP 32 a/b fixture into a complete static site without credentials or network access. It is the implementation behind `scripts/preview_site.sh demo`, validates ordinary public output, and prints the exact dossier path plus the next online-update command.

@@ -20,6 +20,7 @@ from unittest import mock
 
 import _facts_fixture
 import build_site as build
+import data_export
 import facts
 import validate_dip_protocol as dip
 from test_facts import StoreCase, week_specs
@@ -520,7 +521,7 @@ class PeriodBoundaryTests(StoreCase):
                                today=facts.date(2026, 7, 1))
         self.seed(week_specs(3))
         with (
-            mock.patch.object(build, "export_distribution_data", return_value={}),
+            mock.patch.object(data_export, "export_distribution_data", return_value={}),
             mock.patch.object(build.bill_rows, "collect_bill_pages", return_value=[]),
             mock.patch.object(build, "derive_feature_readiness", return_value={}),
             mock.patch.object(build, "run_facts_engine", return_value={}) as engine,

@@ -19,16 +19,8 @@ import render_html as pulse_html
 import validate_dip_protocol as dip
 import vote_links
 from features import votes as votes_feature
-from render.common import slugify_document_number
+from render.common import bill_slug, first_value
 from stable_ids import source_index, speech_occurrence_id, speech_rede_id
-
-
-# Return the first of the given values that is non-empty after stripping.
-def first_value(*values: Any) -> str:
-    for value in values:
-        if value is not None and str(value).strip():
-            return str(value).strip()
-    return ""
 
 
 # De-duplicate strings while preserving order.
@@ -92,12 +84,6 @@ BILL_STEP_RANK = {
 GESCHAEFTSORDNUNG_RANK = 28
 
 BILL_EVENT_ORIGIN_RANK = {"document": 10, "vote": 25, "position": 30}
-
-
-# File name for a bill's detail page, e.g. "bill-315678.html".
-def bill_slug(bill: dict[str, Any]) -> str:
-    identity = first_value(bill.get("vorgang_id"), bill.get("primary_document"), bill.get("title"), "bill")
-    return "bill-" + slugify_document_number(identity)
 
 
 # The Vorgänge on an agenda item that are not Gesetzgebungen, one row each with

@@ -20,6 +20,8 @@ from unittest import mock
 import _support  # noqa: F401
 import protocol_cut
 import build_site as build
+import sitting_coverage
+import data_export
 import derive
 import facts
 import persist_store as pulse_store
@@ -495,7 +497,7 @@ class ReparseCachedXmlTests(unittest.TestCase):
         (self.output_dir / "data" / "plenarprotokoll-21-7.json").write_text(json.dumps(report), encoding="utf-8")
         record = {"exclusions": [{"document_number": "21/7", "date": "2025-05-15", "reason": "source_defect", "reason_detail": "test fixture",  # pregate-literal: SCHEMA_VERSION=21 the Wahlperiode of 21/7, not the schema
                                   "recorded_at": "2026-10-22T00:00:00Z"}]}
-        (self.output_dir / "data" / build.COVERAGE_EXCLUSIONS_FILENAME).write_text(json.dumps(record), encoding="utf-8")
+        (self.output_dir / "data" / sitting_coverage.COVERAGE_EXCLUSIONS_FILENAME).write_text(json.dumps(record), encoding="utf-8")
 
     # Value (D2): protects=a sitting on the exclusion record stays out of the store when an
     # offline repersist re-reads the cache it was written to before it was listed;
@@ -612,7 +614,7 @@ class RepersistTests(unittest.TestCase):
         self.assertEqual(self.count("protocols"), 2)
         record = {"exclusions": [{"document_number": "21/84", "date": "2025-01-01", "reason": "source_defect", "reason_detail": "test fixture",  # pregate-literal: SCHEMA_VERSION=21 the Wahlperiode of 21/84, not the schema
                                   "recorded_at": "2026-11-01T00:00:00Z"}]}  # pregate-literal: SCHEMA_VERSION=11 a recorded_at date (2026-11-01), not the schema
-        (self.output_dir / "data" / build.COVERAGE_EXCLUSIONS_FILENAME).write_text(json.dumps(record), encoding="utf-8")
+        (self.output_dir / "data" / sitting_coverage.COVERAGE_EXCLUSIONS_FILENAME).write_text(json.dumps(record), encoding="utf-8")
         entries, rebuilt = self.repersist()
         self.assertTrue(rebuilt.replaced)
         self.assertEqual([e["report"]["protocol"]["dokumentnummer"] for e in entries], ["20/999"])
@@ -636,7 +638,7 @@ class RepersistTests(unittest.TestCase):
         reparse = build.reparse_cached_xml
 
         def edited_meanwhile(*args, **kwargs):
-            (self.output_dir / "data" / build.COVERAGE_EXCLUSIONS_FILENAME).write_text(json.dumps(record), encoding="utf-8")
+            (self.output_dir / "data" / sitting_coverage.COVERAGE_EXCLUSIONS_FILENAME).write_text(json.dumps(record), encoding="utf-8")
             return reparse(*args, **kwargs)
 
         with mock.patch.object(build, "reparse_cached_xml", side_effect=edited_meanwhile):
@@ -993,7 +995,7 @@ class RepersistTests(unittest.TestCase):
         conn.row_factory = sqlite3.Row
         try:
             self.assertEqual(conn.execute("SELECT count(*) FROM sqlite_master WHERE name = 'sqlite_stat1'").fetchone()[0], 1)
-            self.assertEqual([table["name"] for table in build.iter_tables(conn)], ["keyed"])
+            self.assertEqual([table["name"] for table in data_export.iter_tables(conn)], ["keyed"])
         finally:
             conn.close()
         self.assertEqual(build._content_digests(path), plain)
@@ -1387,7 +1389,7 @@ class RepersistTests(unittest.TestCase):
         self.assertEqual(old, sha(self.database))
         # The export names the upgrade too, not the dictionary entries the old store lacks tables for.
         with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
-            build.export_distribution_data(database_path=self.database, exports_dir=self.output_dir / "exports")
+            data_export.export_distribution_data(database_path=self.database, exports_dir=self.output_dir / "exports")
         self.assertEqual(old, sha(self.database))
 
         _, rebuilt = self.repersist()
@@ -1418,7 +1420,7 @@ class RepersistTests(unittest.TestCase):
             build.rebuild_database_from_entries(self.database, entries, vorgang_cache={"version": 1, "vorgaenge": {}, "dokumentnummern": {}})
         self.assertEqual(old, sha(self.database))
         with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
-            build.export_distribution_data(database_path=self.database, exports_dir=self.output_dir / "exports")
+            data_export.export_distribution_data(database_path=self.database, exports_dir=self.output_dir / "exports")
         self.assertEqual(old, sha(self.database))
 
         _, rebuilt = self.repersist()

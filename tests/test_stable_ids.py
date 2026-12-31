@@ -12,6 +12,8 @@ from pathlib import Path
 from unittest import mock
 import _support
 import build_site as build
+import data_export
+import member_rows
 import persist_store as store
 import person_registry as registry
 from render.pages import dossier as dossier_page
@@ -194,7 +196,7 @@ class StableIDsTests(unittest.TestCase):
         self.assertEqual(self.rows('persons'),before);self.assertEqual(self.rows('person_bindings'),bindings)
         conn=facts.open_readonly(self.db)
         try:
-            mps,lookup=build.collect_abgeordnete(conn)
+            mps,lookup=member_rows.collect_abgeordnete(conn)
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM mps').fetchone()[0],0)
             build.write_abgeordnete_pages(self.root,mps)
             self.assertTrue((self.root/'abgeordnete'/f'{before[0]["id"]}.html').exists())
@@ -213,7 +215,7 @@ class StableIDsTests(unittest.TestCase):
         self.assertEqual(self.rows('person_aliases'),[{'id':people[1]['id'],'person_id':people[0]['id']}])
         conn=store.connect(self.db)
         try:
-            mps,_=build.collect_abgeordnete(conn);build.write_abgeordnete_pages(self.root,mps)
+            mps,_=member_rows.collect_abgeordnete(conn);build.write_abgeordnete_pages(self.root,mps)
         finally:conn.close()
         redirect=self.root/'abgeordnete'/f'{people[1]["id"]}.html'
         self.assertIn(f'{people[0]["id"]}.html',redirect.read_text())
@@ -276,7 +278,7 @@ class StableIDsTests(unittest.TestCase):
         for s in r['agenda_items'][0]['xml_speakers']:
             s['speaker'].update(xml_redner_id='11005304',abgeordnetenwatch={'id':123,'match':'ext_id'})
         self.rebuild([r]);conn=store.connect(self.db)
-        try:mps,lookup=build.collect_abgeordnete(conn)
+        try:mps,lookup=member_rows.collect_abgeordnete(conn)
         finally:conn.close()
         self.assertEqual(len(mps),2);self.assertEqual(len({m['person_id'] for m in self.rows('mps')}),2)
         markup=dossier_page.page(r,mp_lookup=lookup)
@@ -284,9 +286,9 @@ class StableIDsTests(unittest.TestCase):
 
     def test_repeat_replay_keeps_semantic_store_and_export_generation(self):
         r=report();self.rebuild([r],keep_if_unchanged=True);before=self.db.stat().st_mtime_ns
-        first=build.export_distribution_data(self.db,self.root/'exports')
+        first=data_export.export_distribution_data(self.db,self.root/'exports')
         self.assertFalse(self.rebuild([r],keep_if_unchanged=True).replaced);self.assertEqual(before,self.db.stat().st_mtime_ns)
-        second=build.export_distribution_data(self.db,self.root/'exports')
+        second=data_export.export_distribution_data(self.db,self.root/'exports')
         self.assertEqual(first['generation'],second['generation'])
         for table in second['tables']:
             self.assertTrue(any(c['pk'] for c in table['columns']),table['name'])
@@ -320,7 +322,7 @@ class StableIDsTests(unittest.TestCase):
         conn=facts.open_readonly(self.db)
         try:
             with mock.patch.object(registry,'reconcile',side_effect=AssertionError('renderer must not reconcile')):
-                mps,_=build.collect_abgeordnete(conn)
+                mps,_=member_rows.collect_abgeordnete(conn)
             self.assertEqual(len(mps),1)
             assignments=dict(conn.execute('SELECT id,person_id FROM mps'))
             facts.ensure_canonical(conn)
@@ -339,7 +341,7 @@ class StableIDsTests(unittest.TestCase):
             conn.execute("INSERT INTO protocols VALUES ('s1','21/1')")  # pregate-literal: VERSION=21 the Wahlperiode, not the speech rule
         before=db.read_bytes();cmd=[sys.executable,str(_support.ROOT/'scripts/build_site.py'),'--offline','--output-dir',str(site)]
         plain=subprocess.run(cmd,capture_output=True,text=True);self.assertEqual(plain.returncode,1);self.assertIn(store.UPGRADE_INSTRUCTION,plain.stderr);self.assertEqual(db.read_bytes(),before)
-        with self.assertRaisesRegex(RuntimeError,'--offline --repersist'):build.export_distribution_data(db,site/'exports')
+        with self.assertRaisesRegex(RuntimeError,'--offline --repersist'):data_export.export_distribution_data(db,site/'exports')
         upgraded=subprocess.run(cmd+['--repersist'],capture_output=True,text=True);self.assertEqual(upgraded.returncode,0,upgraded.stderr)
         with sqlite3.connect(db) as conn:
             self.assertEqual(conn.execute('PRAGMA foreign_key_check').fetchall(),[])

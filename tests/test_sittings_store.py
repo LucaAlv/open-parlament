@@ -14,6 +14,10 @@ from pathlib import Path
 import _site_store_fixture as store_fixture
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 import build_site as build
+import sitting_coverage
+import data_export
+import data_manifest
+from render.pages import daten
 import derive
 import facts
 from _sittings import sitting
@@ -207,7 +211,7 @@ class SittingsStoreTests(unittest.TestCase):
     # Value: protects=every command that reads the record names a sitting listed twice before it starts; fails_when=an offline render
     #   ends in a traceback, or an online build keeps one of the two rows without a word; seam=coverage_exclusions_readable
     def test_a_sitting_excluded_twice_is_named_before_the_build_starts(self) -> None:
-        path = self.output / "data" / build.COVERAGE_EXCLUSIONS_FILENAME
+        path = self.output / "data" / sitting_coverage.COVERAGE_EXCLUSIONS_FILENAME
         path.parent.mkdir(parents=True)
         path.write_text(json.dumps({"exclusions": [EXCLUSION, {**EXCLUSION, "document_number": "21/1"}]}), encoding="utf-8")
         with contextlib.redirect_stderr(io.StringIO()) as printed:
@@ -218,7 +222,7 @@ class SittingsStoreTests(unittest.TestCase):
     #   looks for "21/1", finds " 21/1 " and stops after every dossier was fetched, or --include-document-number misses the entry;
     #   seam=planned_coverage_exclusions
     def test_an_excluded_number_with_spaces_is_the_same_sitting(self) -> None:
-        path = self.output / "data" / build.COVERAGE_EXCLUSIONS_FILENAME
+        path = self.output / "data" / sitting_coverage.COVERAGE_EXCLUSIONS_FILENAME
         path.parent.mkdir(parents=True)
         path.write_text(json.dumps({"exclusions": [EXCLUSION]}), encoding="utf-8")
         recorded = build.load_coverage_exclusions(self.output)
@@ -265,7 +269,7 @@ class SittingsStoreTests(unittest.TestCase):
     def test_the_export_reads_catalogue_and_exclusions_from_the_store(self) -> None:
         self.rebuild(catalog=self.catalog(), exclusions=[EXCLUSION])
         with contextlib.redirect_stderr(io.StringIO()):
-            manifest = build.export_distribution_data(self.path, self.output / "data" / "exports", recipes=(), commit="test")
+            manifest = data_export.export_distribution_data(self.path, self.output / "data" / "exports", recipes=(), commit="test")
         coverage = manifest["coverage"]
         self.assertEqual((coverage["catalog_count"], coverage["dossier_count"]), (3, 1))
         self.assertEqual([row["document_number"] for row in coverage["excluded"]], ["21/1"])
@@ -282,13 +286,13 @@ class SittingsStoreTests(unittest.TestCase):
             with self.subTest(catalog=count):
                 self.rebuild(catalog=catalog)
                 with contextlib.redirect_stderr(io.StringIO()):
-                    manifest = build.export_distribution_data(self.path, self.output / "data" / "exports", recipes=(), commit="test")
+                    manifest = data_export.export_distribution_data(self.path, self.output / "data" / "exports", recipes=(), commit="test")
                 self.assertEqual((manifest["coverage"]["catalog_count"], manifest["coverage"]["dossier_count"]), (count, 1))
-                build.validate_manifest(manifest, source="test", recipes=())
+                data_manifest.validate_manifest(manifest, source="test", recipes=())
                 codebook = next((self.output / "data" / "exports").rglob("DATA.md")).read_text(encoding="utf-8")
                 self.assertIn(table, codebook)
                 self.assertEqual("führt die Tabelle `sittings`" in codebook, count is not None)
-                self.assertIn(page, build.render_daten_datenstand(manifest))
+                self.assertIn(page, daten.render_daten_datenstand(manifest))
 
     # Value: protects=a store from before the tables is refused until it is built again; fails_when=initialize() adds them empty and
     #   the site says no sitting was left out; seam=require_current_schema
