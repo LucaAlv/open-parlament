@@ -1959,6 +1959,9 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 - (a) **"Zuletzt erzeugt" on `sources.html` has no test.** `quellen.page` takes it from `newest`; blanking the number or the date passes the modules that test the page. Assert both on a page with a `newest`.
 - (b) **Two details of `build_publication_manifest` have no test:** `report_path` of a Dossier (only `page_path` is asserted), and that `excluded` wins over a failure reason.
 - (c) **A stale comment** in `scripts/build_site.py` calls the generated part of `sources.html` "the table of sittings"; the page lists none.
+- (d) **A renumbered report.** `store_coverage_gap` compares id and date of the cached reports with the store, not the document number. If a number changed without a repersist, `--offline` would write the page under the report's number and `data/features.json` would name one under the store's. On the baseline of 2026-12-30 all 813 agree. Compare the number too and refuse with the `--offline --repersist` fix.
+- (e) **Two cleanings of one number.** The store collapses doubled spaces inside a document number, `normalized_document_number` only strips the ends, so a failure or exclusion of "21/  90" would miss its row and read `not_requested`. None of DIP's 4,696 numbers has one. Use one function (checklist class 4).
+- (f) **A listed protocol without a number** is counted by `site_store.listed_protocols` (the export), not by `listed_numbers` (`catalog.records` in `data/features.json`). DIP lists none today. Take the count from `listed_protocols`.
 - The stale failure reasons of the catalog file are (e) of "Exclusion record (D2)".
 
 **Effort:** S
