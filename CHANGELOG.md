@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.20.0] - 2026-12-31
+
+The page of a sitting now says which committees advised on a bill or motion that came to a roll-call vote. Until now it named only the committee that wrote the recommendation for the vote. 527 of the 742 roll-call votes have the new line. No figure moves. The download does not change either, because its table `position_referrals` already held the referrals.
+
+### Added
+
+- **The other committees that advised stand under "Worum es geht",** as "Mitberatende Ausschüsse: …". The line stands under each bill or motion the vote is about, because DIP, the Bundestag's documentation system, records the referral there. The vote itself can be on a motion attached to the bill.
+- **The budget committee is marked where it only reports on the cost,** with "nach § 96 der Geschäftsordnung". This is so for 152 votes.
+- **Only referrals from before the day of the vote count.** On 13 June 2024 the Bundestag rejected going on without the committees and referred the bill afterwards, so that vote has no such line. A committee whose referral was lifted is left out, and one whose role changed counts in its last role.
+
+The other 215 votes have no such line, and the page does not say why. For 130 of them the data holds no referral, and in 80 cases the matter went to a leading committee alone.
+
 ## [0.50.19.1] - 2026-12-30
 
 One sentence of the methods text was wrong. It said that the download lacks the decisions behind the share of roll-call votes. The download has had them since 0.50.2.0. No figure moves.

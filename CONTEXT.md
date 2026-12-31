@@ -190,6 +190,10 @@ _Avoid_: position (unqualified), treating it as a Vorgang
 The kind of a Vorgang in DIP's classification, such as Gesetzgebung, Antrag, Petition or Aktuelle Stunde. A Vorgang has one Vorgangstyp (a few DIP records carry none), and the site uses DIP's labels unchanged.
 _Avoid_: inventing own categories, deriving the kind from a title
 
+**mitberatender Ausschuss**:
+A committee to which a Vorgang was referred beside the federführender Ausschuss, for an opinion. A vote panel names those of each Vorgang as DIP's referrals stood before the day of the namentliche Abstimmung: the last role of a committee counts, and a lifted referral removes it. The Haushaltsausschuss that only reports on the cost is marked "nach § 96 der Geschäftsordnung". The referral belongs to the Vorgang, not to the Vorlage voted on.
+_Avoid_: confusing it with a mitberatener Vorgang, saying that the Ausschuss advised on this Abstimmung
+
 **mitberatener Vorgang**:
 A Vorgang that is deliberated together with another in the same Vorgangsposition, as with identical Gesetzentwürfe brought in by the Bundesregierung and by the coalition Fraktionen. They stay two Vorgänge, each with its own Drucksachen and page. A list may show such a pair as one row, but counts never merge them into one Vorgang.
 _Avoid_: treating the pair as one Gesetzgebung, listing the same debate twice side by side
@@ -269,7 +273,7 @@ A Stimme that counts for the group the MdB-Stammdaten prove on the day of the na
 _Avoid_: reading a change on the vote's own day as a page error (the day can't say which came first)
 
 **Vorgangsbeschreibung**:
-The "Worum es geht" block of a namentliche Abstimmung: DIP's abstract of each Vorgang the Abstimmung is about, as the Bundestag and Bundesrat wrote it, with its title and a link to DIP. It describes the Vorhaben and never the result, which only the Abstimmung's own badge states. Where DIP has no abstract it says so; where the Vorgang was not fetched it says that instead, never the same, also after the known Vorgänge when one is missing. Where no single Vorgang was found (context_state none, which includes Drucksachen that name a bundle of Vorgänge) it says "Kein einzelner DIP-Vorgang ermittelt", never that DIP has no description.
+The "Worum es geht" block of a namentliche Abstimmung: DIP's abstract of each Vorgang the Abstimmung is about, as the Bundestag and Bundesrat wrote it, with its title and a link to DIP. It describes the Vorhaben and never the result, which only the Abstimmung's own badge states. Where DIP has no abstract it says so; where the Vorgang was not fetched it says that instead, never the same, also after the known Vorgänge when one is missing. Where no single Vorgang was found (context_state none, which includes Drucksachen that name a bundle of Vorgänge) it says "Kein einzelner DIP-Vorgang ermittelt", never that DIP has no description. Under each Vorgang the block names its mitberatende Ausschüsse, where DIP records any.
 _Avoid_: Zusammenfassung (this site writes none here), reading it as what the Abstimmung decided, filling a missing abstract with a guess
 
 **Beschlussempfehlung (zitiert)**:

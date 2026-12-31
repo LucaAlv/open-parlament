@@ -164,7 +164,7 @@ class VotePanelFromStoreTests(unittest.TestCase):
             self.assertIn(shown, text)
 
 
-    # Value: protects=the reader sees which committees advised on the vote's Vorgang beside the leading one, as the referrals stood on the day of the vote; fails_when=the leading or a relieved committee is listed, a committee stands twice, one that joined later is missing, or a referral after the vote counts; why_new=the panel named only the committee of the Beschlussempfehlung; seam=stored_sitting_votes over a rebuilt store
+    # Value: protects=the reader sees which committees advised on the vote's Vorgang beside the leading one, as the referrals stood before the day of the vote; fails_when=the leading or a relieved committee is listed, a committee stands twice, one that joined later is missing, or a referral of the vote's own day or later counts; why_new=the panel named only the committee of the Beschlussempfehlung; seam=stored_sitting_votes over a rebuilt store
     def test_the_committees_that_advised_too_are_named(self) -> None:
         def referred(number: str, day: str, *rows: tuple) -> dict:
             """A sitting whose one position refers Vorgang 900: (Ausschuss, federführend, Überweisungsart)."""
@@ -267,6 +267,24 @@ class VotePanelFromStoreTests(unittest.TestCase):
         block = self.blocks(self.page(sitting(top(1, roll_call("7", "21/3"), numbers=("21/3",))), vorgang_cache=cache), "7")["DIP-Vorgang 901"]
         self.assertIn("Vorgang nicht abgerufen", block)
         self.assertNotIn("Keine Beschreibung in DIP", block)
+
+    # Value: protects=each Vorgang of a vote names its own co-advising committees, also where DIP has no abstract or was not asked for the Vorgang; fails_when=the committees of one Vorgang stand under another, the line hangs on the abstract, or a committee whose role DIP leaves open is called mitberatend; why_new=the first test has one described Vorgang; seam=stored_sitting_votes over a rebuilt store
+    def test_each_vorgang_names_its_own_advising_committees(self) -> None:
+        referrals = {"901": [("Umwelt & Klima", False), ("Finanzausschuss", None)], "902": [("Agrarausschuss", False), ("Sportausschuss", False)]}
+        positions = [{"id": "pos-" + vorgang, "vorgang_id": vorgang, "titel": "Klima", "vorgangstyp": "Antrag", "ueberweisung": [
+            {"ausschuss": name, **({} if lead is None else {"federfuehrung": lead})} for name, lead in rows]} for vorgang, rows in referrals.items()]
+        item = top(1)
+        item["api"].update(positions=positions, raw={"positions": positions})
+        earlier = sitting(item, number="21/70")
+        earlier["protocol"]["datum"] = "2026-05-01"
+        numbers = ("21/3", "21/4")
+        voted = sitting(top(1, roll_call("7", *numbers), numbers=numbers))
+        cache = self.quoted_cache()
+        del cache["vorgaenge"]["902"]
+        shown = self.blocks(self.page(voted, earlier, vorgang_cache=cache), "7")
+        lines = {label: re.findall("Mitberatende[^<]*", block) for label, block in shown.items()}
+        self.assertEqual(lines, {"Klima · DIP": ["Mitberatender Ausschuss: Umwelt &amp; Klima"],
+                                 "DIP-Vorgang 902": ["Mitberatende Ausschüsse: Agrarausschuss und Sportausschuss"]})
 
     # Value: protects="Antragstext nicht abgerufen" stands under the Vorgänge whose Antrag may be missing and no other; fails_when=the note is guessed from passage_state, which one quoted Antrag turns to extracted and one missing text to not_fetched; why_new=the panel reads the stored state; seam=stored_sitting_votes over a rebuilt store
     def test_the_note_on_a_missing_antrag_stands_where_it_is_due(self) -> None:
