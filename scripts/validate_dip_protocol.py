@@ -6669,8 +6669,10 @@ def rematch_dip_records(report: dict[str, Any], pairs: list[tuple[dict[str, Any]
     and one whose pages moved holds those of its old pages.
     The Drucksachen of a Vorgang come from ``vorgang_drucksachen`` (the DIP cache) or from what the report already held of it; nothing is requested. The Vorgänge
     asked for that the cache does not hold are noted in ``protocol.uncached_vorgaenge``, so that a
-    replay matches again once it holds one of them."""
+    replay matches again once it holds one of them. A report that stores no Vorgangspositionen keeps what its items hold."""
     records = report.get("api_records") or {}
+    if records.get("vorgangspositionen") is None:
+        return
     held: dict[str, list[dict[str, Any]]] = {}
     for item, _top in pairs:
         for doc in (item.get("api") or {}).get("linked_drucksachen") or []:
@@ -6873,7 +6875,8 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
     elif unmatched:
         protocol.pop("uncached_vorgaenge", None)
     for item in pages_moved:  # a later replay finds the range as it is, and perhaps the Vorgang this one lacked
-        item["api"]["pages_moved"] = True
+        if "api" in item:
+            item["api"]["pages_moved"] = True
     match_debates(report, pairs, vorgang_drucksachen or {})
     generation = report.get("summary_generation")
     if dropped and isinstance(generation, dict) and "available_top_count" in generation:

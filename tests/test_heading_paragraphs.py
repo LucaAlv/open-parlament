@@ -384,6 +384,17 @@ class HeadingInAnotherSectionTests(unittest.TestCase):
         self.assertEqual([[doc["dokumentnummer"] for doc in item["api"]["linked_drucksachen"]] for item in report["agenda_items"]], [["18/477"], []])
         self.assertEqual(report["protocol"]["uncached_vorgaenge"], ["held"])
 
+    # Value: protects=an item whose heading changed keeps its positions where the report stores no DIP records to match it with;
+    #   fails_when=it is matched with nothing, which empties it; why_new=a changed heading alone leads to a match now; seam=reparse
+    def test_a_replay_leaves_the_items_of_a_report_without_dip_records_alone(self):
+        parsed = dip.parse_protocol_xml(protocol(p("T_NaS", "Vereinbarte Debatte")))
+        report = split_sections.report_of(parsed, [split_sections.position("debate", "Vereinbarte Debatte", 1107)], known=["debate"])
+        report["agenda_items"][0]["heading"] = "Debatte"
+        del report["api_records"]
+        dip.reparse_report_xml(report, parsed, {})
+        [item] = report["agenda_items"]
+        self.assertEqual((item["heading"], [position["id"] for position in item["api"]["positions"]]), ("Vereinbarte Debatte", ["debate"]))
+
     # Value: protects=a replay matches the DIP records again for an item whose opening line ended the Rede before it (18/33 TOP 24 gains
     #   position 125116 and six Drucksachen); fails_when=restore_cut_headings restores that line without naming the item; why_new=the
     #   replay above only reads <sitzungsbeginn>; seam=reparse; no_claim=an online build, which matches every item anyway
