@@ -108,6 +108,7 @@ class PayloadTests(unittest.TestCase):
         json.dumps(payload, allow_nan=False)  # plain JSON types only
         self.assertEqual(set(payload), SCHEMA_KEYS["top"])
         self.assertEqual((payload["schema_version"], payload["build_date"], payload["site_url"]), (2, "2026-09-15", None))
+        self.assertTrue(feed.STABILITY.startswith(f"Fields are only added within schema_version {payload['schema_version']};"))
         week = payload["weeks"][0]
         self.assertEqual(set(week), SCHEMA_KEYS["week"])
         self.assertTrue(week["rows"] and week["sittings"] and week["unranked"] is not None)

@@ -295,8 +295,9 @@ class PersistTests(unittest.TestCase):
         rows = {row["display_name"]: (row["fraktion"], row["sprechrolle"]) for row in conn.execute(sql)}
         self.assertEqual(rows["Friedrich Merz"], (None, "bundesregierung"))
         self.assertEqual(rows["Ada Lovelace"], ("SPD", None))
-        self.assertEqual(reden.group({"fraktion": None, "sprechrolle": "bundesregierung"}), "Bundesregierung")
-        self.assertEqual(reden.group({"fraktion": "SPD", "sprechrolle": None}), "SPD")
+        metric = facts.REGISTRY_BY_ID["laengste-rede"]
+        named = {name: facts._citation(metric, facts.Observation(1.0, None, {"fraktion": side[0], "sprechrolle": side[1]}, 1))["fraktion"] for name, side in rows.items()}
+        self.assertEqual((named["Friedrich Merz"], named["Ada Lovelace"]), ("Bundesregierung", "SPD"))
 
 
 class UnmappedRoleTests(unittest.TestCase):
