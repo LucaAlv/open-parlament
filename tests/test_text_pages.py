@@ -214,6 +214,35 @@ class SourcesPageTests(unittest.TestCase):
             self.assertEqual([line.text() for line in page.select('[data-component="stand"]')], [expected])
             self.assertNotIn("Zuletzt erzeugt", page.text())
 
+    # Value: protects=the licence section says that the data are changed and what the DIP terms forbid, and names the Daten page only in a build that offers the file; fails_when=the paragraph on the changes is dropped, or a build without a database points to a link that is not there; why_new=landing review, no test noticed either edit; seam=quellen.page; no_claim=the wording of the layers
+    def test_the_licence_section_names_the_changes_and_links_daten_only_with_a_database(self) -> None:
+        for database, linked in ((None, []), ("https://downloads.example.org/x.sqlite", ["database.html"])):
+            with self.subTest(database=database):
+                (section,) = Page(quellen.page(database_href=database, database_page_href="database.html")).select('[id="lizenz"]')
+                self.assertIn("Die Daten sind aufbereitet und verändert", section.text())
+                self.assertIn("nicht in einem entstellenden Zusammenhang", section.text())
+                self.assertIn("LICENSE-DATA.md liegt jedem Export bei", section.text())
+                self.assertEqual([link for link in section.links() if link == "database.html"], linked)
+
+    # Value: protects=each source leads to its own address; fails_when=an address is swapped with another or lost; why_new=landing review, no test noticed another address; seam=quellen.page; no_claim=what the address shows
+    def test_each_source_links_its_own_address(self) -> None:
+        (section,) = Page(quellen.page()).select('[id="quellen"]')
+        self.assertEqual({part.select("h3")[0].text(): part.links() for part in section.select('[data-component="subsection"]')}, {
+            "Bundestag Plenarprotokoll XML": ["https://search.dip.bundestag.de/api/v1/plenarprotokoll"],
+            "DIP-API-Datensätze": ["https://search.dip.bundestag.de/api/v1"],
+            "Drucksachen und PDFs": ["https://dip.bundestag.de"],
+            "Namentliche Abstimmungen": ["https://www.bundestag.de/parlament/plenum/abstimmung"],
+            "abgeordnetenwatch.de": ["https://www.abgeordnetenwatch.de/api"],
+            "MdB-Stammdaten": ["https://www.bundestag.de/services/opendata"],
+        })
+
+    # Value: protects=the page says that a checked link proves neither correctness nor balance of an AI summary, and which kinds of source it leaves out; fails_when=either statement is cut; why_new=landing review, no test noticed either edit; seam=quellen.page
+    def test_the_page_keeps_its_limits_on_summaries_and_sources(self) -> None:
+        page = Page(quellen.page())
+        (rule,), (unused,) = page.select('[id="ki-zusammenfassungen"]'), page.select('[id="nicht-genutzt"]')
+        self.assertIn("Diese Linkprüfung beweist weder sachliche Richtigkeit noch Ausgewogenheit oder Vollständigkeit.", rule.text())
+        self.assertIn("keine Nachrichtenartikel, Umfrage-Aggregatoren, Wahlkampfmaterialien, Social-Media-Posts oder redaktionellen Kommentare", unused.text())
+
     # Value: protects=what closes a glossary stands above its terms, where it cannot read as part of the last one; fails_when=the sentence moves back below; why_new=DESIGN.md Subsections; seam=quellen.page
     def test_the_remark_on_a_glossary_stands_above_its_terms(self) -> None:
         page = Page(quellen.page())

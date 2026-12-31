@@ -6848,7 +6848,7 @@ _LEADING_SCHEME_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):")
 
 
 # --data-base-url only decides where download links point. Absolute only for
-# https://, http:// or a leading /; any other scheme: is a build-time error
+# https://, http:// or a single leading /; any other scheme: is a build-time error
 # (F3.1) rather than a silently broken or unsafe href, and so is anything a
 # browser would read as a different URL than the one named here: a backslash,
 # whitespace or control characters (browsers strip or drop them), a query or a
