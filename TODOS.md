@@ -3171,7 +3171,7 @@ Done when no generated page carries `data-operator-missing`. The deploy gate in 
 
 ### A version of the MdB-Stammdaten nobody fetches is still lost
 
-**Done 2026-12-30 (branch `claude/stammdaten-daily`):** `update_store.py run` archives the newest version each day without touching the cache (`stammdaten.keep_newest`); an archive file outlasts a power cut; a refresh sweeps only temp files older than an hour; a cached zip that cannot be read stays in place. It works once the daily job is scheduled or `run` is called.
+**Done in v0.50.26.0 (2026-12-31, branch `claude/stammdaten-daily`):** `update_store.py run` archives the newest version each day without touching the cache (`stammdaten.keep_newest`); an archive file outlasts a power cut; a refresh sweeps only temp files older than an hour; a cached zip that cannot be read stays in place. It works once the daily job is scheduled or `run` is called.
 
 **Left:**
 - That bundestag.de answers the conditional GET with 304 was not tried (no downloads that night). The first two daily runs show it: `job.log` says "downloaded the MdB-Stammdaten" for the first, and must not say so for the second unless a new version came out.
@@ -3182,7 +3182,6 @@ Done when no generated page carries `data-operator-missing`. The deploy gate in 
   - The 5-minute limit does not cut off a slow header phase or a chunked body (README, `--enrich` table). The download now runs before the DIP check, so a server that drips bytes holds up the daily update without an alert. Put a limit around the whole request.
   - `Update.keep_stammdaten` ends the run when `state.json` cannot be written (full disk) or `osascript` is missing (Linux, after a week of failures; every other `notify` has the same gap).
   - `keep_newest` checks `stammdaten-versions/` for a symlink or foreign owner only when it writes, not before it reads `newest.json`.
-  - No test covers: the syncs, a failed notification being repeated, a certificate failure (`UpdateError`) or an `HTTPException` in the archive step, a damaged `newest.json`, the one-hour limit's exact length.
 
 **Effort:** S
 **Priority:** P3
@@ -4093,6 +4092,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- The daily update archives each new version of the MdB-Stammdaten (from "A version of the MdB-Stammdaten nobody fetches is still lost"): v0.50.26.0, 2026-12-31, branch `claude/stammdaten-daily`. What stays open is under that entry.
 - "Gesetze without a Tagesordnungspunkt: what is left open", items 1, 7, 9 and 11 as numbered in v0.50.2.0: v0.50.3.0, 2026-12-30, branch `claude/law-readings-on-items`. A reading still on no item goes to the only one that prints its own paper (`scripts/paper_links.py`); item–position links 13,505 → 18,770, Gesetze without an item 666 → 73, Anträge 1,352 → 154. Votes 299, 300 and 767 name their own Vorgang first, tied decisions of DIP that agree give an outcome, and the section "Beratungen im Plenum" has no introduction when it is empty. What is left stands in that entry.
 - "Gesetze without a Tagesordnungspunkt: what is left open", item 1 for every reading DIP links to a stored Rede, with the later parts of interrupted debates and one entry per interrupted debate on the page of a Gesetz: v0.50.1.0, 2026-12-28, branch `claude/project-research-data-assessment-e44341`. 448 readings got their item; item–position links 13,050 → 13,505, Gesetze without an item 895 → 666 (`docs/plans/spoken-readings.md`). The same version adds `docs/research/research-data-assessment-2026-12.md`. What is left stands in items 1 and 4 to 7 of that entry and in "Debated motions without a Tagesordnungspunkt".
 - "Gesetzesvorhaben: decisions and committees into the store", with the state, the initiators, the Verkündung and the Drucksachen of a Vorgang (point 1 of its open points): v0.50.2.0, 2026-12-30 (`docs/plans/dip-decisions-in-store.md`). What is left stands under "What became of a motion or bill: what the store still lacks".
