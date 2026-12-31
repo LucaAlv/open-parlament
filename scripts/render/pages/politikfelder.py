@@ -320,11 +320,12 @@ def _debates_title(period: PeriodDebates) -> str:
     return f"{name}: {'der größte' if shown == 1 else f'die {shown} größten'} von {format_int(period.total)} Tagesordnungspunkten"
 
 
-def _debates(label: str, periods: Sequence[PeriodDebates], places: Mapping[str, tuple[str, int]], source: Source) -> Html:
+def _debates(name: str, periods: Sequence[PeriodDebates], places: Mapping[str, tuple[str, int]], source: Source) -> Html:
     return _SECTION.render(anchor="debatten", heading="Die größten Debatten", body=join((
         _NOTE.render(text=(
-            f"Die Tagesordnungspunkte mit dem meisten Text zu {label}, für jeden Zeitraum. Der Prozentwert ist ihr Anteil am Text aller "
-            "gezählten Reden, die in diesem Zeitraum zu diesem Politikfeld zählen, gleich wer sie hielt. "
+            f"Die Tagesordnungspunkte {'ohne Politikfeld mit dem meisten Text' if name == politikfelder.UNTAGGED else f'mit dem meisten Text zu {topic_label(name)}'}, "
+            f"für jeden Zeitraum. Der Prozentwert ist ihr Anteil am Text aller Reden, die in diesem Zeitraum "
+            f"{'unter „Ohne Politikfeld“ stehen' if name == politikfelder.UNTAGGED else 'zu diesem Politikfeld zählen'}, gleich wer sie hielt. "
             "Der Titel führt an die Stelle im Dossier der Sitzung.")),
         *(folded_group(_debates_title(period), listed((_debate_row(debate, places) for debate in period.debates), level=4), is_open=index == 0)
           for index, period in enumerate(periods)),
@@ -430,7 +431,7 @@ def topic_page(name: str, analysis: Analysis | None, source: Source | None, deba
         return _page(title=label, heading=label, source=source, back=back, body=gap(
             "Keine Reden zu diesem Politikfeld", "Kein Tagesordnungspunkt in diesem Datenexport hat dieses Politikfeld.",
             way_back=("Zu den anderen Politikfeldern", href(OVERVIEW))))
-    return _page(title=label, heading=label, source=source, back=back, body=_topic_body(topic, label, analysis, source, _debates(label, debates, places, source)))
+    return _page(title=label, heading=label, source=source, back=back, body=_topic_body(topic, label, analysis, source, _debates(topic.name, debates, places, source)))
 
 
 def _topic_body(topic: Topic, label: str, analysis: Analysis, source: Source, debates: Html) -> Html:
