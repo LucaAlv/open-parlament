@@ -614,7 +614,7 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 2. **With it:** run `scripts/compare_cpp_bt.py` and restate the figures in `docs/data-methods.md` (`docs/release-review.md`, steps 4 and 5). Last run 2026-12-17.
 3. **Latent, P3: pass-1 diagnostics of a withheld Rede stay in `xml_turn_diagnostics`.** Only `check_withhold_one.py` reads them and nothing persists them. ADR 0005 D7 records "partly merged into X, rest withheld" there, so keep them, and mark them `withheld` if they ever reach the store or a page.
 
-The parser rounds that shrink the withheld list have an entry of their own ("WP 18/19: nested Geschäftsordnung turns").
+The parser rounds that shrink the withheld list have an entry of their own (the last one: "18/89: Haßelmann's Wortmeldung zur Geschäftsordnung inside Becker's Rede").
 
 **Why:** A citable dataset must say what it lacks, and the gate proves the store does.
 
@@ -1820,12 +1820,12 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 **Priority:** P2 (O13 and H1 are done; the display gaps after the first data release)
 **Depends on:** The owner, for the decisions
 
-### WP 18/19: nested Geschäftsordnung turns (rule 5, a later round)
+### 18/89: Haßelmann's Wortmeldung zur Geschäftsordnung inside Becker's Rede
 
-**What:** Geschäftsordnung statements that WP 18 prints inside another speaker's `<rede>`: 18/2 Haßelmann and Korte, 18/3 Haßelmann, Oppermann and Sitte, 18/67 Hajduk, 18/89 Haßelmann in Becker's `ID1808902100`. The Reden around them are withheld. Each needs `nested_rede` and `page` entries, as the nested Erklärungen have (ADR 0002, second amendment of 2026-12-31); a Wortmeldung zur Geschäftsordnung is a Rede. 18/89 stays withheld: Becker speaks on in it and in the next `<rede>`, and DIP counts one Rede of his.
+**What:** 18/89 `ID1808902100` holds Becker's opening words (596 characters), Haßelmann's Wortmeldung (988) and Becker again; his Rede goes on in `ID1808902200`. It is withheld (`refused_nested_contribution`). DIP lists one Rede of Becker (8441C) and Haßelmann's word (8441D). To store both, `own_words` would have to join Becker's parts across another person's, which `join_own_words` refuses.
 
-**Priority:** P2
-**Depends on:** None. The nested Erwiderungen and Erklärungen are done since 2026-12-31.
+**Priority:** P4
+**Depends on:** None. The other nested Geschäftsordnung turns, Erklärungen and Erwiderungen are done since 2026-12-31 (ADR 0002).
 
 ### A3 pre-landing review: deferred findings (2026-11-01)
 

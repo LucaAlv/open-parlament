@@ -847,7 +847,7 @@ class ErsteRedenTests(StoreCase):
 
     # Value: protects=v6: a whole Rede of another speaker nested in a withheld unit, which the unit's entry reads as one
     #   (withheld_turns.would_be speech), counts as an earlier Rede of that speaker, so it drops a later false debut
-    #   (Korte, 18/2 ID1800202300 marker 3, 2013-W51); a turn read otherwise or not read leaves it (owner decision
+    #   (Korte, 18/2, 2013-W51, while his Rede there was withheld); a turn read otherwise or not read leaves it (owner decision
     #   2026-12-14); fails_when=erste-reden reads withheld_units alone; why_new=TODOS.md "A withheld unit's nested Reden
     #   and Beiträge count nowhere"; seam=the metric SQL
     def test_a_nested_rede_in_a_withheld_unit_counts_as_a_first_rede_of_its_speaker(self) -> None:

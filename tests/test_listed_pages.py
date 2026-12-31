@@ -449,7 +449,7 @@ class ReviewedPageTests(unittest.TestCase):
                 if cited and e['rede_id'] in page:
                     with self.subTest(sitting, rede_id=e['rede_id'], kind=e['kind']):
                         self.assertEqual(cited[1], page[e['rede_id']])
-        oppermann, = [e for e in reviewed_units.load()['18/2'] if e['rede_id'] == 'ID1800202300:4']
+        oppermann, = [e for e in reviewed_units.load()['18/2'] if e['rede_id'] == 'ID1800202300:2:2:2']
         self.assertIn('lists the same place', oppermann['reason'])
 
     # Value: protects=a malformed entry stops before any sitting is read, and one Rede can have a page beside another entry;
@@ -489,10 +489,14 @@ class StatedSourceTests(unittest.TestCase):
                                       ('contributions', 'page', f'Bei {beitraege} Beiträgen die amtliche PDF')):
             with self.subTest(table=table, column=column):
                 self.assertIn(stated, tables[table]['columns'][column]['source'])
-        from_dip = sum(e['kind'] == 'page' and e['source'] == 'dip' for entries in reviewed_units.load().values() for e in entries)
-        [stated] = [words for words, count in number.items() if count == from_dip]
-        self.assertIn(f'Bei {stated} mündlichen Erklärungen', methods)
-        self.assertIn(f'bei {stated} mündlichen Erklärungen DIP', tables['contributions']['columns']['page']['source'])
+        words = {count: word for word, count in number.items()}
+        from_dip = [(sitting, e['rede_id']) for sitting, entries in reviewed_units.load().items() for e in entries if e['kind'] == 'page' and e['source'] == 'dip']
+        erklaerungen = {(sitting, e['rede_id']) for sitting, entries in reviewed_units.load().items() for e in entries if e['kind'] == 'erklaerung'}
+        given, reden_from_dip = words[len(erklaerungen.intersection(from_dip))], words[len(set(from_dip) - erklaerungen)]
+        self.assertIn(f'Bei {given} mündlichen Erklärungen und {reden_from_dip} Reden zur Geschäftsordnung', methods)
+        self.assertIn(f'bei {given} mündlichen Erklärungen DIP', tables['contributions']['columns']['page']['source'])
+        for column in ('page', 'page_quadrant'):
+            self.assertIn(f'Bei {reden_from_dip} Reden zur Geschäftsordnung DIP', tables['speeches']['columns'][column]['source'])
         # Four of the eight begin later than anything else in their TOP, so page_end is DIP's place there.
         for column in ('page_end', 'page_end_quadrant'):
             with self.subTest(table='agenda_items', column=column):
