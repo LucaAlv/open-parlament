@@ -24,6 +24,7 @@ import dip_cache
 import person_registry
 import update_store
 from test_compare_store_values import make_output
+from test_stammdaten import FakeResponse, whole_bundestag_zip
 
 NOW = datetime(2026, 12, 17, 4, 0, tzinfo=timezone.utc)
 OLD = {"21/108": [("R1", "SPD", 100, None)], "21/109": [("R2", "SPD", 50, None)]}
@@ -158,6 +159,25 @@ class RunTests(UpdateStoreTestCase):
         self.tools.missing = update_store.DipUnreachable("DIP is silent")
         self.main("run", now=NOW + timedelta(days=12))
         self.assertEqual(len(self.tools.stammdaten), 8)
+        with self.subTest("a second week of failures is announced again"):
+            self.main("run", now=NOW + timedelta(days=18))
+            self.assertEqual(sum("Stammdaten" in notice for notice in self.tools.notices), 2)
+
+    # Value: protects=the daily run really asks the Bundestag and archives beside the store it keeps, whose own file stays;
+    #   fails_when=the step is not wired to stammdaten.keep_newest or gets another store; why_new=the test above replaces the
+    #   step; seam=main with the server faked
+    def test_a_run_archives_the_served_stammdaten_beside_the_store(self) -> None:
+        self.tools.missing = update_store.Missing(new=[], again=[], waiting=[])
+        self.tools.keep_stammdaten = lambda site, cache: update_store.Tools.keep_stammdaten(self.tools, site, cache)
+        body = whole_bundestag_zip(self.work / "served.zip")
+        with mock.patch.dict(os.environ, SSL_CERT_FILE="given"), \
+                mock.patch("urllib.request.OpenerDirector.open", side_effect=lambda request, timeout=None: FakeResponse(body, '"new"')):
+            code, output = self.main("run")
+        self.assertEqual(code, 0, output)
+        self.assertIn("downloaded", output)
+        private = update_store.private_dir(self.site)
+        self.assertEqual([path.read_bytes() for path in (private / "stammdaten-versions").glob("*.zip")], [body])
+        self.assertEqual((private / "mdb-stammdaten.zip").read_text(), "Stand 1")
 
     # Value: protects=new sittings reach the store you use only after every check ran on a copy; fails_when=a step is skipped, runs on the store itself, or the checked copy is not the one swapped in; why_new=the steps were run by hand; seam=main with DIP, the build, the gate and the release script faked; no_claim=what those scripts do
     def test_a_clean_update_replaces_the_store_and_keeps_the_previous_one(self) -> None:

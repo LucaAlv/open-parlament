@@ -42,7 +42,7 @@ CACHE_NAME = "mdb-stammdaten.zip"
 #: Beside the cache: the ETag of the cached file (for the conditional GET) and
 #: when it was fetched. Kept out of the store so a repersist stays byte-identical.
 ETAG_NAME = "mdb-stammdaten.json"
-#: Every version of the file a refresh downloaded or read from the cache, in a
+#: Every version of the file a refresh or ``keep_newest`` downloaded, or a refresh read from the cache, in a
 #: directory beside the cache. The committee seats in the file cover the current
 #: Wahlperiode only, and the Bundestag serves no older version. The name is outside ``mdb-stammdaten.*``,
 #: the pattern the store's copies are made with.
@@ -141,9 +141,9 @@ def _xml_bytes(zip_bytes: bytes, name: str) -> bytes:
                 data = member.read(MAX_XML_BYTES + 1)
     # zlib.error: a corrupt deflate stream; lzma.LZMAError: a corrupt LZMA one
     # (a corrupt bzip2 stream raises OSError); RuntimeError: an encrypted member;
-    # NotImplementedError: a compression method zipfile lacks.
+    # NotImplementedError: a compression method zipfile lacks; ValueError: a member name that is not the UTF-8 it claims.
     except (zipfile.BadZipFile, zipfile.LargeZipFile, OSError, EOFError, zlib.error, lzma.LZMAError,
-            RuntimeError, NotImplementedError) as exc:
+            RuntimeError, NotImplementedError, ValueError) as exc:
         raise StammdatenError(f"{name}: not a zip file the Stammdaten can be read from ({exc})") from None
     if len(data) > MAX_XML_BYTES:
         raise StammdatenError(f"{name}: {XML_MEMBER} is larger than {MAX_XML_BYTES} bytes")
@@ -221,8 +221,8 @@ def read_zip_bytes(data: bytes, name: str) -> Stammdaten:
     _refuse_declarations(xml, name)
     try:
         root = ET.fromstring(xml)
-    # LookupError: an XML declaration naming an encoding expat does not know.
-    except (ET.ParseError, LookupError) as exc:
+    # LookupError: an XML declaration naming an encoding expat does not know; ValueError: a multi-byte one.
+    except (ET.ParseError, LookupError, ValueError) as exc:
         raise StammdatenError(f"{name}: {XML_MEMBER} does not parse ({exc})") from None
     if root.tag != "DOCUMENT":
         raise StammdatenError(f"{name}: root element {root.tag!r}, not DOCUMENT")
@@ -553,7 +553,8 @@ def keep_newest(database_path: Path) -> bool:
     before. True when a file was downloaded. The cache stays as it is, so no
     figure of the store moves; ``refresh`` is what takes a new version into the
     seat tables. Raises StammdatenError when it cannot say that the newest
-    version is archived."""
+    version is archived, also for a zip that cannot be read: that is kept, but
+    without its ETag, so the next call fetches it whole again."""
     folder = versions_dir(database_path)
     try:
         registry.ensure_private_dir(folder.parent)
@@ -564,12 +565,14 @@ def keep_newest(database_path: Path) -> bool:
             return False
         body, new_etag = answer
         try:
-            version = read_zip_bytes(body, "the download")
-        except StammdatenError:
-            version = None
+            version, refused = read_zip_bytes(body, "the download"), None
+        except StammdatenError as exc:
+            version, refused = None, exc
         path = archive_version(database_path, body, version)
         if path is None:
             raise StammdatenError(f"{URL} answered with something that is not a zip file")
+        if refused:
+            raise StammdatenError(f"{refused}; the file is kept as {path.name}")
         _write_atomic(folder / NEWEST_NAME, json.dumps({"etag": new_etag, "file": path.name}).encode("utf-8"))
         return True
     except (OSError, http.client.HTTPException) as exc:  # URLError is an OSError
@@ -602,7 +605,7 @@ def refresh(database_path: Path, *, since_wahlperiode: int) -> None:
             previous_body = _zip_file_bytes(path)
             previous = read_zip_bytes(previous_body, path.name)
         except StammdatenError as exc:
-            unreadable = exc  # replaced by a good download, never offered for a 304
+            unreadable = exc  # never offered for a 304; replaced by a good download if its bytes could be kept
     try:
         etag = json.loads(sidecar.read_text(encoding="utf-8")).get("etag") if previous else None
     except (OSError, ValueError, AttributeError):

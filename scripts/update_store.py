@@ -12,7 +12,10 @@ the clone: no figure of a sitting the store already held may have moved
 dry run must go through. Only then does the clone take the store's place; the
 store before it stays in ``store-update/previous``.
 
-It never publishes. Everything it writes lies in ``store-update/`` beside the
+Before it asks DIP, ``run`` archives the MdB-Stammdaten the Bundestag serves now in
+the site's private directory (``stammdaten.keep_newest``).
+
+It never publishes. Everything else it writes lies in ``store-update/`` beside the
 site directory, and ``store-update/report.md`` says what the last run did.
 
 Exit codes: 0 up to date, updated, or still waiting for a decision; 2 the run
@@ -84,7 +87,7 @@ ALERT_AFTER = timedelta(days=3)
 #: an alert. One whose file the build refuses is after the first update that goes in:
 #: that needs a person.
 UNDELIVERED_ALERT_AFTER = timedelta(days=21)
-#: The MdB-Stammdaten could not be archived for this long: a version may be lost.
+#: No readable version of the MdB-Stammdaten could be archived for this long: one may be lost.
 STAMMDATEN_ALERT_AFTER = timedelta(days=7)
 
 
@@ -472,13 +475,13 @@ class Update:
         are gone with it. The store keeps the file it was built with."""
         try:
             if self.tools.keep_stammdaten(self.site, self.root / "check"):
-                print("[update-store] the MdB-Stammdaten the Bundestag serves now are in the archive")
+                print("[update-store] downloaded the MdB-Stammdaten the Bundestag serves now into the archive")
         except (build_site.stammdaten.StammdatenError, UpdateError, OSError) as exc:
-            print(f"warning: [update-store] the MdB-Stammdaten were not archived: {exc}", file=sys.stderr)
+            print(f"warning: [update-store] no readable version of the MdB-Stammdaten was archived: {exc}", file=sys.stderr)
             failing = self.state.get("stammdaten_failing") or {"since": self.now.isoformat(), "announced": False}
             if not failing["announced"] and (self.since(failing["since"]) or timedelta()) >= STAMMDATEN_ALERT_AFTER:
                 failing["announced"] = self.tools.notify(
-                    f"The MdB-Stammdaten could not be archived since {failing['since'][:10]}, so a version may be lost. See {self.root / 'job.log'}")
+                    f"No readable version of the MdB-Stammdaten could be archived since {failing['since'][:10]}, so one may be lost. See {self.root / 'job.log'}")
             self.save_state(stammdaten_failing=failing)
         else:
             if self.state.get("stammdaten_failing"):

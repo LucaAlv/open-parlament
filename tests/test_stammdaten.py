@@ -492,6 +492,27 @@ class RefreshTests(unittest.TestCase):
         with self.assertRaises(stammdaten.StammdatenError):
             self.keep_newest((self.newer, '"new"'))
 
+    # Value: protects=a served file nobody can read is kept, reported and asked for whole again; fails_when=its ETag is stored,
+    #   so every later run gets a 304 and calls the version safe, or a zip the readers choke on raises another error, which
+    #   ends the daily run before it asks DIP; why_new=review of claude/stammdaten-daily, 2026-12-31; seam=as above
+    def test_a_download_that_cannot_be_read_is_kept_but_not_taken_for_the_newest_version(self) -> None:
+        def zipped(member: str, content: bytes) -> bytes:
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w") as archive:
+                archive.writestr(member, content)
+            return out.getvalue()
+
+        for label, body in (("no XML", zipped("other.xml", b"<DOCUMENT/>")),
+                            ("a member name that is not UTF-8", zipped("\u00fc.xml", b"").replace(b"\xc3\xbc", b"\xff\xff")),
+                            ("an encoding expat does not read", zipped("MDB_STAMMDATEN.XML", b'<?xml version="1.0" encoding="shift_jis"?><DOCUMENT/>'))):
+            with self.subTest(label):
+                with self.assertRaisesRegex(stammdaten.StammdatenError, "unknown-stand-"):
+                    self.keep_newest((body, '"broken"'))
+                self.assertIn(body, self.versions().values())
+                self.assertTrue(self.keep_newest((self.newer, '"new"')))
+                self.assertIsNone(self.requests[-1].get_header("If-none-match"))
+                shutil.rmtree(stammdaten.versions_dir(self.database))
+
     # Value: protects=an unchanged file costs one 304 and touches nothing; fails_when=no If-None-Match is
     #   sent, or urllib's HTTPError(304) is treated as a failure; why_new=C1 step 4; seam=stammdaten.refresh
     def test_a_304_keeps_the_cache_and_says_unchanged(self) -> None:
