@@ -55,8 +55,14 @@ ACTIONS = ("none", "rule", "drop", "flag")
 ACTING_ACTIONS = ("drop", "flag")
 #: The steps of ``vote_links.top_links`` after the plain match. A vote they
 #: decided, or one linked to two or more TOPs, is contested: the release gate
-#: needs a reviewed entry for each link.
+#: needs a reviewed entry for each link, as it does for a link that rests on a
+#: printed number alone (``Sitting.printed_only``).
 CONTESTED_STEPS = ("call", "einzelplan", "narrowed")
+#: A budget debate. ``vote_links`` passes over the papers of the whole bill that
+#: DIP lists on every debate of the day (``budget_debate``), and a store does not
+#: say which those are, so under such a TOP no DIP paper counts as a second proof:
+#: the gate asks for an entry too many rather than one too few.
+_BUDGET_DEBATE_RE = re.compile(r"\bEinzelpl(?:an|äne)")
 ENTRY_KEYS = frozenset({
     "protocol", "vote_id", "top_id", "top_occurrence", "heading_starts", "page_start",
     "verdict", "pattern", "action", "note", "evidence", "reviewer", "source",
@@ -272,6 +278,10 @@ class Sitting:
     steps: dict[str, str] = field(default_factory=dict)
     notes: dict[tuple[str, int], str] = field(default_factory=dict)
     reviews: dict[LinkKey, tuple[str, str, str]] = field(default_factory=dict)
+    #: The links that rest on a Drucksache number the protocol prints without a
+    #: link, and on nothing else. Read from the rows of a store or an export
+    #: (``sittings_of_rows``); empty for a report, whose gate is the store's.
+    printed_only: set[tuple[str, int]] = field(default_factory=set)
 
     def position(self, top_id: str, occurrence: int) -> int | None:
         seen = 0
@@ -371,14 +381,17 @@ def apply(protocol: str, items: list[Mapping[str, Any]], placed: Mapping[str, An
 
 
 def sittings_of_rows(protocols: Iterable[tuple], agenda_items: Iterable[tuple], votes: Iterable[tuple],
-                     links: Iterable[tuple], reviews: Iterable[tuple] = ()) -> dict[str, Sitting]:
+                     links: Iterable[tuple], reviews: Iterable[tuple], item_documents: Iterable[tuple],
+                     vote_documents: Iterable[tuple]) -> dict[str, Sitting]:
     """Every sitting of a store or an export, by document number, from its rows:
     ``protocols`` (id, document_number), ``agenda_items`` (id, protocol_id,
     item_index, top_id, heading, page_start), ``votes`` (id, protocol_id,
     top_link_step), ``agenda_item_votes`` (agenda_item_id, vote_id[,
     review_note]) and ``vote_link_reviews`` (vote_id, protocol, top_id,
-    top_occurrence, action, note, reviewed_on). Numbers may come as text and an empty note
-    as "" (an exported CSV)."""
+    top_occurrence, action, note, reviewed_on), ``agenda_item_documents``
+    (agenda_item_id, document_id, source, url) and ``vote_documents`` (vote_id,
+    document_id). Numbers may come as text and an empty note or url as "" (an
+    exported CSV)."""
     def number(value: Any) -> int | None:
         return None if value is None or value == "" else int(value)
 
@@ -402,9 +415,21 @@ def sittings_of_rows(protocols: Iterable[tuple], agenda_items: Iterable[tuple], 
         if sitting is not None:
             sitting.votes.add(str(vote_id))
             sitting.steps[str(vote_id)] = step
+    papers: dict[str, set[str]] = {}
+    for vote_id, document_id in vote_documents:
+        papers.setdefault(str(vote_id), set()).add(str(document_id))
+    held: dict[str, list[tuple[str, str, bool]]] = {}
+    for item_id, document_id, source, url in item_documents:
+        held.setdefault(str(item_id), []).append((str(document_id), str(source), bool(url)))
     for item_id, vote_id, *note in links:
         sitting, position = positions[str(item_id)]
         sitting.links.add((str(vote_id), position))
+        top_id, heading, _page = sitting.tops[position]
+        budget = bool(_BUDGET_DEBATE_RE.search(f"{top_id} {heading}"))
+        shared = {(source, linked) for document_id, source, linked in held.get(str(item_id), ())
+                  if document_id in papers.get(str(vote_id), ()) and not (budget and source == "api")}
+        if shared == {("xml", False)}:
+            sitting.printed_only.add((str(vote_id), position))
         if note and note[0]:
             sitting.notes[(str(vote_id), position)] = note[0]
     for vote_id, protocol, top_id, occurrence, action, note, reviewed_on in reviews:
@@ -422,6 +447,8 @@ def sittings_of_store(conn: Any) -> dict[str, Sitting]:
         conn.execute("SELECT id, protocol_id, top_link_step FROM votes").fetchall(),
         conn.execute("SELECT agenda_item_id, vote_id, review_note FROM agenda_item_votes").fetchall(),
         conn.execute("SELECT vote_id, protocol, top_id, top_occurrence, action, note, reviewed_on FROM vote_link_reviews").fetchall(),
+        conn.execute("SELECT agenda_item_id, document_id, source, url FROM agenda_item_documents").fetchall(),
+        conn.execute("SELECT vote_id, document_id FROM vote_documents").fetchall(),
     )
 
 
@@ -486,14 +513,21 @@ def contested(sitting: Sitting) -> dict[str, list[int]]:
     decided (``CONTESTED_STEPS``). The TOPs counted are those the rule linked,
     before any drop: a drop on one of a vote's two TOPs leaves the other link
     gated, so the drop entry never stands in for a review of the link the vote
-    keeps. Only the links made are returned."""
+    keeps. A vote linked to one TOP by a printed number alone (``printed_only``)
+    is checked as well: DATA.md says each of those links was reviewed. Only the
+    links made are returned."""
     per_vote: dict[str, list[int]] = {}
     for vote_id, position in sorted(sitting.links):
         per_vote.setdefault(vote_id, []).append(position)
     dropped = Counter(key[1] for key, (action, *_record) in sitting.reviews.items()
                       if action == "drop" and (key[1], sitting.position(key[2], key[3])) not in sitting.links)
     return {vote_id: positions for vote_id, positions in per_vote.items()
-            if len(positions) + dropped[vote_id] > 1 or sitting.steps.get(vote_id) in CONTESTED_STEPS}
+            if len(positions) + dropped[vote_id] > 1 or sitting.steps.get(vote_id) in CONTESTED_STEPS
+            or any((vote_id, position) in sitting.printed_only for position in positions)}
+
+
+def _settled_by_a_printed_number(sitting: Sitting, vote_id: str, positions: list[int]) -> bool:
+    return len(positions) == 1 and sitting.steps.get(vote_id) not in CONTESTED_STEPS and (vote_id, positions[0]) in sitting.printed_only
 
 
 def gate(entries: Iterable[Entry], sittings: Mapping[str, Sitting]) -> dict[str, Any]:
@@ -518,7 +552,9 @@ def gate(entries: Iterable[Entry], sittings: Mapping[str, Sitting]) -> dict[str,
                 key = sitting.key_of(vote_id, position)
                 entry = by_link.get(key)
                 where = f"{protocol} vote {vote_id} {key[2]} #{key[3]}"
-                if entry is None:
+                if entry is None and _settled_by_a_printed_number(sitting, vote_id, positions):
+                    refusals.append(f"{where}: link on a printed Drucksache number alone has no reviewed entry")
+                elif entry is None:
                     refusals.append(f"{where}: contested link ({sitting.steps.get(vote_id)}, {len(positions)} TOP(s)) has no reviewed entry")
                 elif entry.verdict != "right":
                     refusals.append(f"{where}: contested link is reviewed {entry.verdict}")
