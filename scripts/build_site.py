@@ -120,6 +120,7 @@ import facts
 import politikfelder
 import antrag_text
 import person_registry as registry
+import persons
 import build_revision
 import data_export
 import data_manifest
@@ -2014,7 +2015,7 @@ def _read_roster_rows(database_path: Path) -> list[dict[str, Any]]:
             # dip_successors entry is withdrawn. Only the roster ingest writes
             # person_roles_json, so a row a report merely sampled is none.
             if row["is_mdb"] or row["id"] in roster_records
-            or derive.is_mdb_funktion(member_rows.parse_listish(dict(row).get("person_roles_json")))
+            or derive.is_mdb_funktion(persons.parse_listish(dict(row).get("person_roles_json")))
         ]
     finally:
         previous.close()
@@ -2438,7 +2439,7 @@ def _rebuild_database_from_entries(
                     if not canonical_dip_person_id(row.get("dip_person_id")):
                         continue
                     party_id = pulse_store.upsert_party(store, row.get("party_name"), now)
-                    roles = member_rows.parse_listish(row.get("function"))
+                    roles = persons.parse_listish(row.get("function"))
                     pulse_store.upsert_mp(
                         store,
                         now=now,
@@ -5789,7 +5790,7 @@ def ingest_mdb_roster(
     """Take the MdBs of each legislative period in ``wahlperioden`` from ``persons``
     (``fetch_roster``; None fetches them here) and upsert one is_mdb=1 row per person,
     optionally enriched with abgeordnetenwatch biographical data. It gives each MdB a biography and a
-    page; who sits today is read from the roll calls (_current_members).
+    page; who sits today is read from the roll calls (``persons.memberships``).
 
     A person listed in several periods is one row whose ``wahlperiode`` is the
     JSON list of them, so a WP 18 leaver keeps a roster row and a page.
@@ -5970,9 +5971,8 @@ def write_abgeordnete_pages(
     # an abgeordnete/ that is a link out of the output tree is refused first.
     if abg_dir.resolve() != output_dir.resolve() / "abgeordnete":
         raise registry.RegistryError(f"{abg_dir} resolves outside {output_dir}; person pages are not written through it")
-    # Detail pages for MdBs and for anyone who actually spoke (so cross-links from
-    # protocol/bill speaker lists never dangle, even for ministers/guests).
-    detail_mps = [mp for mp in mps if member_rows.has_abgeordnete_page(mp)]
+    # Who has a Personenseite is persons.with_page's to say, as for every link to one.
+    detail_mps = [mp for mp in mps if mp["has_page"]]
     expected_pages = {f"{key}.html" for mp in detail_mps for key in [mp["id"]] + mp.get("aliases", [])}
     for stale_page in abg_dir.glob("*.html"):
         if stale_page.name != "index.html" and stale_page.name not in expected_pages:

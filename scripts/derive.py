@@ -182,7 +182,7 @@ def is_mdb_funktion(funktion: Any) -> bool:
     DIP's ``funktion`` is the current office only, so an MdB who is also
     Parl. Staatssekretär or Bundesminister does not carry "MdB" here, and it gives
     no Mandat end date: an MdB who left during the Wahlperiode still counts. Who
-    sits today is therefore read elsewhere (``member_rows._current_members``)."""
+    sits today is therefore read elsewhere (``persons.memberships``)."""
     return "MdB" in {str(value).strip() for value in funktion or []}
 
 

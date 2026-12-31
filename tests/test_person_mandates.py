@@ -344,7 +344,7 @@ class MembershipTests(MandateFixture, unittest.TestCase):
         self.roll_call(conn, "v1", "2026-12-11", ("Trabert, Dr. Gerhard", "Die Linke"))
         registry.reconcile(conn)
         mps, lookup = member_rows.collect_abgeordnete(conn)
-        self.assertEqual([(mp["name"], mp["membership"], member_rows.has_abgeordnete_page(mp)) for mp in mps],
+        self.assertEqual([(mp["name"], mp["membership"], mp["has_page"]) for mp in mps],
                          [("Dr. Gerhard Trabert", "current", True)])
         self.assertIn(mps[0]["id"], lookup.values())
         self.assertTrue(mps[0]["has_page"])
@@ -373,7 +373,7 @@ class MembershipTests(MandateFixture, unittest.TestCase):
         people, _ = self.collect(conn)
         self.assertEqual(self.states(people), {"Spät Stamm": None, "Otto Amt": "former", "Rita Rede": None, "Dora Dip": None,
                                                "Hugo Wehr": None, "Stella Still": "former", "Anna Alt": "current"})
-        self.assertTrue(member_rows.has_abgeordnete_page(people["Stella Still"]), "a row of the list links to a page")
+        self.assertTrue(people["Stella Still"]["has_page"], "a row of the list links to a page")
 
     # Value: protects=before the first roll call of a new Wahlperiode the open Mandate and DIP's newcomers say who sits, and
     #   without the Stammdaten DIP alone; a list shorter than the page's totals makes nobody a former MdB; fails_when=the

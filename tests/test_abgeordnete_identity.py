@@ -437,7 +437,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
         # Hans Frager only asked: no Reden, but a page and a link target.
         hans = by_name["Hans Frager"]
         self.assertEqual((hans["speech_count"], hans["contribution_counts"]), (0, {"befragung_frage": 1}))
-        self.assertTrue(member_rows.has_abgeordnete_page(hans))
+        self.assertTrue(hans["has_page"])
         self.assertEqual(lookup["xml:xml-9"], hans["id"])
         self.assertNotIn("Stille Fragerin", by_name)
 

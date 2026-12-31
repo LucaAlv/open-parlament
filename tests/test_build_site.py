@@ -5434,13 +5434,7 @@ class WeekRadarPageTests(unittest.TestCase):
 
 class ContributionsOnAbgeordnetePagesTests(unittest.TestCase):
     """A Person's Beiträge (Kurzintervention, Frage, Antwort ...) are shown beside the
-    Reden, never in them, and are reason enough for a page."""
-
-    def test_a_person_who_only_contributed_gets_a_page(self) -> None:
-        self.assertTrue(member_rows.has_abgeordnete_page({"contribution_count": 3}))
-        self.assertTrue(member_rows.has_abgeordnete_page({"speech_count": 1}))
-        self.assertTrue(member_rows.has_abgeordnete_page({"is_mdb": True}))
-        self.assertFalse(member_rows.has_abgeordnete_page({"speech_count": 0, "contribution_count": 0}))
+    Reden, never in them."""
 
     def test_the_panel_lists_kinds_and_stays_out_of_reden(self) -> None:
         mp = {"speech_count": 4, "contribution_counts": {"kurzintervention": 2, "befragung_frage": 40}}  # pregate-literal: EXPORT_FORMAT=40 a number of Fragen, not the export format
@@ -5625,7 +5619,7 @@ class SittingCoveragePagesTests(unittest.TestCase):
         protocols = [CurrentPulseOrderTests._protocol(number, number, day) for number, day in dossiers.items()]
         gap = CurrentPulseOrderTests._protocol("21/114", "21/114", "2026-12-09")
         bill = {**browser_fixture_bills()[0], "protocol_refs": [{"protocol_number": "21/115"}]}
-        person = {"id": "p1", "name": "Ada Example", "speech_count": 1, "speeches": [{"document_number": "21/115"}]}
+        person = {"id": "p1", "has_page": True, "name": "Ada Example", "speech_count": 1, "speeches": [{"document_number": "21/115"}]}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(build_site, "collect_bill_pages", return_value=[bill]):
             output_dir = CurrentPulseOrderTests._output_dir(tmp)
             entries = [CurrentPulseOrderTests._entry(output_dir, p) for p in protocols]

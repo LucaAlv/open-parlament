@@ -197,7 +197,7 @@ def person_pages(database_path: Path, *, only: set[str] | None = None) -> dict[s
         conn.close()
     pages: dict[str, dict[str, Any]] = {}
     for mp in mps:
-        if member_rows.has_abgeordnete_page(mp):
+        if mp["has_page"]:
             own = bindings.get(mp["id"], [mp["id"]])
             kept = [binding for binding in own if only is None or binding in only]
             pages[_group_key(kept or own)] = {

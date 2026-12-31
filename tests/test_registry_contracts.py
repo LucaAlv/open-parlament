@@ -218,7 +218,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         with sqlite3.connect(self.db) as conn:
             conn.row_factory = sqlite3.Row
             mps, lookup = member_rows.collect_abgeordnete(conn)
-        return [mp for mp in mps if member_rows.has_abgeordnete_page(mp)], lookup
+        return [mp for mp in mps if mp["has_page"]], lookup
 
     def renamed_speaker_report(self):
         """One Redner-ID printed under an earlier and a current name; the sitting's
@@ -997,7 +997,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         names = {}
         for row in self.rows("mps"):
             names.setdefault(row["person_id"], set()).add(row["display_name"])
-        return {alias: names[mp["id"]] for mp in mps if member_rows.has_abgeordnete_page(mp) for alias in mp["aliases"]}
+        return {alias: names[mp["id"]] for mp in mps if mp["has_page"] for alias in mp["aliases"]}
 
     def person_named(self, name):
         [person] = {m["person_id"] for m in self.rows("mps") if m["display_name"] == name}
