@@ -42,7 +42,7 @@ from stable_ids import (
 )
 
 
-SCHEMA_VERSION = 25
+SCHEMA_VERSION = 28
 UPGRADE_INSTRUCTION = "Run python3 scripts/build_site.py --offline --repersist --output-dir <site-dir> to upgrade the build store."
 
 def require_current_schema(conn):
@@ -79,6 +79,9 @@ def require_current_schema(conn):
     item_votes = {row[1] for row in conn.execute("PRAGMA table_info(agenda_item_votes)")}
     if item_votes and "basis" not in item_votes:
         # Schema 13: the links carried no basis; vote_links works it out from the cached reports.
+        raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
+    if columns and not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='excused_years'").fetchone():
+        # Schema 25: the sums come from the Protokoll XML, which only a rebuild reads.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
     if columns and not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='party_seats'").fetchone():
         # Schema 8: initialize() would add the seat tables empty and stamp version 9.
@@ -811,6 +814,22 @@ def initialize(conn: sqlite3.Connection) -> None:
           -- fraktionslos or Unbekannt.
           abweichung INTEGER CHECK (abweichung IN (0, 1)),
           PRIMARY KEY (vote_id, mp_id)
+        );
+
+        -- Sums from the Anlage "Entschuldigte Abgeordnete" (excused.fill), the only
+        -- trace of it in the store: no row per vote, Sitzung or person. The four
+        -- sums are NULL where they would point at a member.
+        CREATE TABLE IF NOT EXISTS excused_years (
+          wahlperiode INTEGER NOT NULL,
+          jahr INTEGER NOT NULL,
+          party_id TEXT NOT NULL REFERENCES parties(id),
+          votes INTEGER NOT NULL,
+          votes_without_list INTEGER NOT NULL,
+          cast_unlisted INTEGER,
+          cast_listed INTEGER,
+          absent_listed INTEGER,
+          absent_unlisted INTEGER,
+          PRIMARY KEY (wahlperiode, jahr, party_id)
         );
 
         -- C1: Zugehörigkeit and seat counts from the MdB-Stammdaten

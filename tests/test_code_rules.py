@@ -381,7 +381,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
         "reads the protocol XML and DIP records into reports; no store, pages or facts",
     ),
     "domain": (
-        frozenset({"analyses", "derive", "dip_decisions", "person_registry", "speech_kinds", "politikfelder", "stammdaten", "antrag_text",
+        frozenset({"analyses", "derive", "dip_decisions", "person_registry", "speech_kinds", "politikfelder", "stammdaten", "antrag_text", "excused",
                    "weekly", "data_recipes", "data_manifest"}),
         "rules over parsed data (votes, DIP's decisions on them, persons, speech kinds, Politikfelder, sitting weeks, analyses over time) and of the data "
         "release (its recipes and manifest); no parser, store or pages",

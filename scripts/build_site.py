@@ -117,6 +117,7 @@ import speech_kinds
 import sqlite_open
 import stammdaten
 import publication_state as publication
+import excused
 import facts
 import politikfelder
 import antrag_text
@@ -2504,6 +2505,7 @@ def _rebuild_database_from_entries(
         pulse_store.resolve_unprinted_people(store)
         pulse_store.fill_missing_metadata(store, vorgang_cache, dip_bulk_dir, known_documents)
         pulse_store.settle_listed_names(store)
+        excused.fill(store, lambda number: cached_xml_text(output_dir, number))
         pulse_store.settle_quoted_documents(store, vorgang_cache)
         store.commit()
         if facts_snapshot is not None:
@@ -2856,6 +2858,12 @@ def reparse_cached_xml(
         dip.interpret_report_votes(report, parsed["vote_recommendations"])
         reparsed += 1
     return reparsed
+
+
+def cached_xml_text(output_dir: Path, document_number: str) -> str | None:
+    """The cached Plenarprotokoll XML of a Sitzung, None without a file."""
+    path = xml_cache_path(output_dir, document_number)
+    return path.read_text(encoding="utf-8") if path.exists() else None
 
 
 def fetch_missing_xml(output_dir: Path, entries: list[dict[str, Any]], *, pause: float = 0.25,
