@@ -2749,7 +2749,8 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
     (``dip.HEADING_PARAGRAPHS_VERSION``), "budget" when a budget debate lacks the position DIP notes its
     Einzelplan on (``dip.lacks_budget_positions``), "readings" when an item lacks the reading of a Gesetz DIP
     names for one of its Reden (``dip.lacks_spoken_readings``), "outcome" when it holds a vote judged
-    by an older rule (``dip.VOTE_OUTCOME_VERSION``), which needs no XML.
+    by an older rule (``dip.VOTE_OUTCOME_VERSION``), which needs no XML, "matching" when the DIP positions it stores
+    were matched with its items by an older rule (``dip.DIP_MATCH_VERSION``).
     Empty when current."""
     causes = []
     summary = report.get("validation_summary") or {}
@@ -2773,6 +2774,9 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
         causes.append("readings")
     if summary.get("vote_outcome_version") != dip.VOTE_OUTCOME_VERSION and vote_links.report_votes(report):
         causes.append("outcome")
+    if (summary.get("dip_match_version") != dip.DIP_MATCH_VERSION
+            and (report.get("api_records") or {}).get("vorgangspositionen") is not None):
+        causes.append("matching")
     return tuple(causes)
 
 
@@ -2808,6 +2812,7 @@ def stale_clauses(stale: list[dict[str, Any]]) -> list[str]:
         ("budget", "lack the DIP position of a budget debate (docs/plans/budget-debates.md)"),
         ("readings", "lack the DIP position of a debated reading (docs/plans/spoken-readings.md)"),
         ("outcome", f"hold votes judged by an older rule for the outcome ({dip.VOTE_OUTCOME_VERSION})"),
+        ("matching", f"hold DIP records matched with their items by an older rule ({dip.DIP_MATCH_VERSION})"),
     ):
         numbers = sorted(_report_number(entry) for entry in stale if cause in stale_causes(entry["report"]))
         if numbers:

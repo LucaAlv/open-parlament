@@ -427,6 +427,18 @@ class DemoSiteTests(unittest.TestCase):
             with self.assertRaisesRegex(demo.DemoFixtureError, r"before the current heading paragraphs"):
                 demo.build_demo(root / "site", fixture)
 
+    # Value: protects=a fixture whose DIP records were matched by an older rule is refused with a message naming the cause; fails_when=build_demo_store has no reason for the "matching" cause and ends in a KeyError; why_new=stale_causes gained a cause and the demo keeps its own list of them; seam=build_demo
+    def test_a_fixture_matched_by_an_older_rule_is_refused_by_cause(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = json.loads(demo.DEFAULT_FIXTURE.read_text(encoding="utf-8"))
+            report["api_records"] = {"aktivitaeten": [], "vorgangspositionen": []}
+            report["validation_summary"].pop("dip_match_version", None)
+            fixture = root / "old.json"
+            fixture.write_text(json.dumps(report), encoding="utf-8")
+            with self.assertRaisesRegex(demo.DemoFixtureError, r"matched with its items by an older rule"):
+                demo.build_demo(root / "site", fixture)
+
     # Value: protects=a fixture that holds a vote's Drucksache number as misread ("20/20/123" as 20/20, E24) is refused with a message naming the cause; fails_when=build_demo_store has no reason for the "numbers" cause and ends in a KeyError; why_new=stale_causes gained a cause and the demo keeps its own list of them; seam=build_demo
     def test_a_fixture_with_a_misread_vote_number_is_refused_by_cause(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

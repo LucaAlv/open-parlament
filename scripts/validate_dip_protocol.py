@@ -84,6 +84,11 @@ HEADING_PARAGRAPHS_VERSION = 4
 #: cause "outcome"); a replay judges every vote anyway. 1: DIP's recorded decision
 #: comes before a count of Ja and Nein (v0.49.37.0).
 VOTE_OUTCOME_VERSION = 1
+#: The rule that matches a sitting's DIP records with its items (``api_fields`` and all it calls). A change that can
+#: move a match bumps this, so an online build matches the sittings it keeps again before it asks DIP for the Vorgänge
+#: their items name (``build_site.stale_causes``, cause "matching"); a replay asks for nothing and refuses a store
+#: without them. 1: every sitting is matched again (``rematch_dip_records``).
+DIP_MATCH_VERSION = 1
 SUMMARY_PROMPT_VERSION = "fixed-public-v1"
 # Gemini's default models are reasoning models whose internal "thinking" tokens
 # count against maxOutputTokens. The short JSON answer needs ~150 tokens, but the
@@ -6510,6 +6515,8 @@ def contribution_summary(agenda_items: list[dict[str, Any]], sitting_contributio
         "heading_paragraphs_version": HEADING_PARAGRAPHS_VERSION,
         # Whoever reads a parse interprets the report's votes after it (interpret_report_votes).
         "vote_outcome_version": VOTE_OUTCOME_VERSION,
+        # Whoever reads a parse matches the report's DIP records with it (build_report, rematch_dip_records).
+        "dip_match_version": DIP_MATCH_VERSION,
         "xml_drucksache_count": sum(len(top["drucksachen"]) for top in agenda_items),
         "tops_with_xml_drucksachen": sum(1 for top in agenda_items if top["drucksachen"]),
         "xml_speech_count": sum(len(top["speeches"]) for top in agenda_items),
