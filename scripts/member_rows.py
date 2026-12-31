@@ -199,7 +199,8 @@ def collect_abgeordnete(conn: sqlite3.Connection) -> tuple[list[dict[str, Any]],
     # All speeches with their protocol and agenda-item context, newest sitting
     # first. Feeds the "Reden im Bundestag" list on a profile page.
     speeches_by_mp: dict[str, list[dict[str, Any]]] = {}
-    for rede in sorted(reden.stored(conn), key=lambda rede: rede.sequence):
+    by_sequence = sorted(reden.stored(conn), key=lambda rede: rede.sequence)
+    for rede in sorted(by_sequence, key=lambda rede: rede.date or "", reverse=True):
         if rede.mp_id is None:
             continue
         speeches_by_mp.setdefault(rede.mp_id, []).append(

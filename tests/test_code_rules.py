@@ -9,7 +9,7 @@ and how to fix the cause.
   reason.
 - One count of the Reden: only the modules in SPEECH_TABLE_READERS name the tables
   ``speeches`` and ``contributions`` in SQL; every other query starts from
-  ``reden.REDEN_SQL`` or reads the rows of ``reden``.
+  ``reden.REDEN_SQL`` or ``reden.BEITRAEGE_SQL``, or reads the rows of ``reden``.
 - Import layers: a module imports only groups below its own (LAYERS), and the
   import graph has no cycle beyond KNOWN_CYCLES.
 
@@ -348,7 +348,6 @@ def nullable_comparison_message(finding: Finding) -> str:
 
 #: Module -> why it may name ``speeches`` or ``contributions`` in SQL itself.
 SPEECH_TABLE_READERS = {
-    "reden": "the one reader of both tables",
     "persist_store": "writes both tables, and refuses a Rede that is stored and withheld",
     "validate_store_gate": "a check of the store must not count with the code it checks",
     "compare_store_values": "compares two stores, of which one can have an older schema",
@@ -357,7 +356,10 @@ SPEECH_TABLE_READERS = {
     "render.pages.daten": "example code for a reader of the export",
 }
 
-_SPEECH_TABLES = re.compile(r"\b(?:FROM|JOIN)\s+[\"'`\[]?(?:speeches|contributions)\b", re.IGNORECASE)
+_SPEECH_TABLES = re.compile(
+    r"\b(?:FROM|JOIN)\s+[\"'`\[]?(?:speeches|contributions)\b"
+    r"|^\s*(?:speeches|contributions)\s+\w+\s+(?:(?:LEFT|INNER|CROSS)\s+)?(?:JOIN|WHERE)\b",  # a source a query elsewhere puts after its FROM
+    re.IGNORECASE)
 
 
 def speech_table_findings(path: Path, tree: ast.Module) -> list[Finding]:
@@ -374,7 +376,7 @@ def speech_table_problems(findings: Mapping[str, list[Finding]], readers: Mappin
     return [
         f"{finding.file}:{finding.line} `{finding.text}` in {finding.function}: a page, a Kennzahl or a recipe with its own "
         "query over the Reden can count them by its own rule. Read them through scripts/reden.py: `reden.stored`, "
-        "`reden.beitraege`, or `reden.REDEN_SQL` with `reden.GROUP_SQL` in SQL."
+        "`reden.beitraege`, or in SQL `reden.REDEN_SQL` with `reden.GROUP_SQL` and `reden.BEITRAEGE_SQL`."
         for module, found in sorted(findings.items())
         if module not in readers
         for finding in found
@@ -715,7 +717,7 @@ class AbsentVersusZeroRuleTests(RuleTestCase):
 
 
 class SpeechTableRuleTests(RuleTestCase):
-    # Value: protects=every page, Kennzahl and recipe counts Reden and Beiträge through reden.py; fails_when=a new query names speeches or contributions outside the listed modules; why_new=eleven places counted by their own query and only a comparison by hand showed that they agreed; seam=none
+    # Value: protects=every page, Kennzahl and recipe counts Reden and Beiträge through reden.py; fails_when=a new query names speeches or contributions outside the listed modules; why_new=20 queries in six modules counted on their own and only a comparison by hand showed that they agreed; seam=none
     def test_only_the_listed_modules_name_the_speech_tables(self):
         found = {name: speech_table_findings(path, parsed(path)) for name, path in script_modules().items()}
         self.assertNoProblems(speech_table_problems(found, SPEECH_TABLE_READERS))
@@ -788,7 +790,7 @@ class DetectorTests(unittest.TestCase):
                     found = sqlite_open_violations({"probe": probe})
                 self.assertEqual([Finding("probe.py", 2, "f", "ATTACH")] if flagged else [], found)
 
-    # Value: protects=the detector sees both tables behind FROM and JOIN in any case and quoting, and not a column, another table or an interpolated REDEN_SQL; fails_when=the pattern drifts; why_new=a detector that finds nothing passes silently; seam=parsed source
+    # Value: protects=the detector sees both tables behind FROM and JOIN in any case and quoting, and at the head of a source a query puts after its FROM, and not a column, another table or an interpolated REDEN_SQL; fails_when=the pattern drifts; why_new=a detector that finds nothing passes silently; seam=parsed source
     def test_speech_table_detector(self):
         source = (
             "a = 'SELECT 1 FROM speeches s'\n"
@@ -796,9 +798,11 @@ class DetectorTests(unittest.TestCase):
             "c = 'SELECT 1 FROM \"speeches\"'\n"
             "d = f'SELECT 1 FROM {reden.REDEN_SQL} JOIN protocols p'\n"
             "e = 'SELECT speeches FROM unprinted_contributions'\n"
+            "f = 'contributions s LEFT JOIN protocols p'\n"
+            "g = 'speeches'\n"
         )
         found = speech_table_findings(ROOT / "probe.py", ast.parse(source))
-        self.assertEqual([(1, "FROM speeches"), (2, "join contributions"), (3, 'FROM "speeches')], [(f.line, f.text) for f in found])
+        self.assertEqual([(1, "FROM speeches"), (2, "join contributions"), (3, 'FROM "speeches'), (6, "contributions s LEFT JOIN")], [(f.line, f.text) for f in found])
 
     # Value: protects=the or-0 detector flags int and float zero and leaves booleans and other defaults alone; fails_when=the zero test drifts; why_new=see above; seam=parsed source
     def test_or_zero_detector(self):

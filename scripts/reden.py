@@ -2,14 +2,16 @@
 
 The parser sorts what a Protokoll prints into Reden and Beiträge (CONTEXT.md,
 ADR 0001, ADR 0002): ``xml_speakers`` and ``xml_contributions`` of a report, the
-tables ``speeches`` and ``contributions`` of the store. Everything that counts
-them reads them here, so a page, a Kennzahl and a published recipe cannot count
+tables ``speeches`` and ``contributions`` of the store. A page, a Kennzahl and a
+published recipe read the Reden here, so they cannot count
 by different rules. A report's own ``xml_speech_count`` is a copy of the length
 of its list and is never a figure.
 
 ``stored`` and ``beitraege`` read the store, ``in_report`` one agenda item of a
 report on its way there; ``tally`` counts either. A query starts from
-``REDEN_SQL`` and groups by ``GROUP_SQL``.
+``REDEN_SQL`` or ``BEITRAEGE_SQL`` and groups by ``GROUP_SQL``. What still
+counts beside this module stands in TODOS.md, "One module that counts Reden and
+Beiträge".
 """
 from __future__ import annotations
 
@@ -24,6 +26,9 @@ from stable_ids import source_index, speech_occurrence_id, speech_rede_id
 
 #: The Reden that count, as ``s``: what every query over them reads from.
 REDEN_SQL = "speeches s"
+
+#: The Beiträge that count, as ``c``.
+BEITRAEGE_SQL = "contributions c"
 
 #: The side a Rede counts for (``group``), given ``REDEN_SQL`` and the party of
 #: the speaker's record as ``pa``: its Sprechrolle, else the Zusammenschluss the
@@ -150,7 +155,7 @@ def beitraege(conn: sqlite3.Connection, protocol_id: str | None = None) -> list[
     those outside every Tagesordnungspunkt first."""
     return [Beitrag(*row) for row in conn.execute(
         "SELECT c.id, c.protocol_id, p.document_number, p.date, c.agenda_item_id, ai.item_index, c.kind, c.rede_id, c.parent_rede_id, c.sequence, "
-        "c.mp_id, c.speaker_name, c.speaker_role, c.fraktion, c.sprechrolle, c.page, c.char_count FROM contributions c "
+        f"c.mp_id, c.speaker_name, c.speaker_role, c.fraktion, c.sprechrolle, c.page, c.char_count FROM {BEITRAEGE_SQL} "
         "JOIN protocols p ON p.id = c.protocol_id LEFT JOIN agenda_items ai ON ai.id = c.agenda_item_id "
         f"{_of_sitting('c', protocol_id)}ORDER BY c.protocol_id, ai.item_index, c.sequence, c.id", _bound(protocol_id))]
 
@@ -158,7 +163,8 @@ def beitraege(conn: sqlite3.Connection, protocol_id: str | None = None) -> list[
 def wording(conn: sqlite3.Connection, protocol_id: str) -> dict[str, str | None]:
     """Id -> text of every Rede and Beitrag of one Sitzung, a line per printed paragraph."""
     return dict(conn.execute(
-        f"SELECT s.id, s.text FROM {REDEN_SQL} WHERE s.protocol_id = ? UNION ALL SELECT id, text FROM contributions WHERE protocol_id = ?",
+        f"SELECT s.id, s.text FROM {REDEN_SQL} WHERE s.protocol_id = ? "
+        f"UNION ALL SELECT c.id, c.text FROM {BEITRAEGE_SQL} WHERE c.protocol_id = ?",
         (protocol_id, protocol_id)))
 
 
