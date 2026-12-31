@@ -1,4 +1,4 @@
-"""Rows of recipe r7 for tests of the Politikfelder analysis, written by hand.
+"""Rows of recipes r7, r12 and r13 for tests of the Politikfelder analysis, written by hand.
 
 ``r7_rows`` takes the periods and the shares in tenths of a percent, so a test
 states every figure it later reads from a page.
