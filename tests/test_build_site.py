@@ -1245,6 +1245,28 @@ class CurrentPulseOrderTests(unittest.TestCase):
             )
             self.assertEqual(path.read_text(encoding="utf-8"), '{"authoritative": true, "protocols": []}')
 
+    # Value: protects=data/features.json takes DIP's list, the Dossiers and the exclusions from the store, and sittings of one day
+    #   stand by number; fails_when=render_site hands on the caller's protocols, drops the exclusions or this run's failures, or DIP's id
+    #   decides the order; why_new=the manifest's own test passes hand-made numbers (A4 slice 8); seam=render_site and data/features.json
+    def test_the_written_manifest_lists_the_sittings_of_the_store(self) -> None:
+        listed_protocols = [self._protocol("21/84", "5", "2026-06-12"), self._protocol("21/83", "9", "2026-06-12"),
+                            self._protocol("21/82", "1", "2026-06-12"), self._protocol("18/20", "3", "2014-03-13")]
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = self._output_dir(tmp)
+            entries = _site_store_fixture.persistable([self._entry(output_dir, listed_protocols[0])])
+            store = _site_store_fixture.build_site_store(
+                output_dir, entries, catalog=_site_store_fixture.dip_list(listed_protocols[::-1]),
+                exclusions=build_site.exclusion_rows([{"document_number": "18/20", "date": "2014-03-13", "reason": "source_defect", "reason_detail": "D"}]))
+            build_site.render_site(
+                output_dir=output_dir, database_path=store, entries=entries, abg_mps=[], mp_lookup={}, today=date(2026, 9, 15),
+                protocols=[{**listed_protocols[2], "dossier_failure_reasons": ["source_unavailable"]}])
+            domains = json.loads((output_dir / "data" / "features.json").read_text(encoding="utf-8"))["domains"]
+        self.assertEqual(
+            [(item["document_number"], item["presentation_state"], item["failure_reasons"]) for item in domains["dossiers"]["items"]],
+            [("21/84", "ready", []), ("21/83", "not_requested", []), ("21/82", "unavailable", ["source_unavailable"]),
+             ("18/20", "unavailable", ["excluded"])])
+        self.assertEqual((domains["catalog"]["records"], domains["dossiers"]["records"]), (4, 1))
+
     def test_entry_sort_key_tolerates_incomplete_reports(self) -> None:
         # A truncated or hand-edited dossier JSON must sort last, not crash the build.
         complete = {"report": {"protocol": self._protocol("21/84", "5799", "2026-06-12")}}

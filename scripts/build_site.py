@@ -6079,8 +6079,9 @@ def build_publication_manifest(
 
     ``listed``, ``dossiers`` and ``excluded`` are document numbers from the store:
     the Plenarprotokolle DIP lists, those with a Dossier and those kept out whole.
-    ``failures`` holds why this run fetched no Dossier for one; no store records
-    it. ``entries`` give what the store has no count of (``counted``) and the
+    ``failures`` holds why a run fetched no Dossier for one: this run, or an
+    earlier one that left it in the cached catalog; no store records it.
+    ``entries`` give what the store has no count of (``counted``) and the
     summaries, until the Dossier's own port (A4 slice 5)."""
     now = _publication_timestamp()
     selected = set(enrichments.ids if enrichments is not None else ())
