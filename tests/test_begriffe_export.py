@@ -33,6 +33,8 @@ class TermSeriesExport(unittest.TestCase):
         self.ids = _daten_fixture.seed_store(self.db_path)
         with contextlib.closing(persist_store.connect(self.db_path)) as conn:
             _mps, self.lookup = member_rows.collect_abgeordnete(conn)
+            conn.execute("UPDATE speeches SET text = 'Redetext vier' WHERE text = 'Rente vier'")  # these tests say every word themselves
+            conn.commit()
         patcher = mock.patch.object(b.build_revision, "authored_inputs_problem", return_value=None)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -140,18 +142,18 @@ class TermSeriesExport(unittest.TestCase):
         self.add("20/110", "2023-02-01", ("1", "SPD", "Klimaschutz"), tops=(("T1", heading),))
         self.assertEqual([row["ueberschrift"] for row in self.recipe(R15)], [heading])
 
-    # Value: protects=which words carry a group's value, over all its Reden, with the ten most frequent; fails_when=words of
+    # Value: protects=which words carry a group's value, over its Reden of a Wahlperiode, with the ten most frequent; fails_when=words of
     #   other groups or topics enter, or a tie hangs on the store's order; why_new=recipe r16, the split the neutrality review
     #   promises; seam=export
     def test_r16_names_the_words_that_carry_a_groups_value(self) -> None:
         self.add("20/110", "2023-02-01", ("1", "SPD", "Klimawandel Klimakrise Klimawandel und die Rente"), ("1", "AfD", "Klimahysterie"))
         self.add("21/1", "2025-03-25", ("1", "SPD", "Klimakrise Klima Klimaschutz"))
-        rows = [(row["thema"], row["fraktion"], row["rang"], row["wort"], row["treffer"], row["anteil_an_treffern_prozent"], row["wortformen"]) for row in self.recipe(R16)]
+        rows = [(row["wahlperiode"], row["thema"], row["fraktion"], row["rang"], row["wort"], row["treffer"], row["anteil_an_treffern_prozent"], row["wortformen"]) for row in self.recipe(R16)]
         self.assertEqual(rows, [
-            ("Klima", "AfD", 1, "klimahysterie", 1, 100.0, 1),
-            ("Klima", "SPD", 1, "klimakrise", 2, 33.3, 4), ("Klima", "SPD", 2, "klimawandel", 2, 33.3, 4),
-            ("Klima", "SPD", 3, "klima", 1, 16.7, 4), ("Klima", "SPD", 4, "klimaschutz", 1, 16.7, 4),
-            ("Rente", "SPD", 1, "rente", 1, 100.0, 1)])
+            (21, "Klima", "SPD", 1, "klima", 1, 33.3, 3), (21, "Klima", "SPD", 2, "klimakrise", 1, 33.3, 3), (21, "Klima", "SPD", 3, "klimaschutz", 1, 33.3, 3),
+            (20, "Klima", "AfD", 1, "klimahysterie", 1, 100.0, 1),
+            (20, "Klima", "SPD", 1, "klimawandel", 2, 66.7, 2), (20, "Klima", "SPD", 2, "klimakrise", 1, 33.3, 2),
+            (20, "Rente", "SPD", 1, "rente", 1, 100.0, 1)])
         words = " ".join(f"Klima{ending}" for ending in "abcdefghijkl")
         self.add("20/111", "2023-02-02", ("1", "FDP", words))
         fdp = [row for row in self.recipe(R16) if row["fraktion"] == "FDP"]

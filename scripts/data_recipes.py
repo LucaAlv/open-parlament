@@ -1190,54 +1190,55 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "  SELECT DISTINCT topic, label FROM term_patterns\n"
             "),\n"
             "rede AS (\n"
-            "  SELECT s.id, " + reden.GROUP_SQL + " AS fraktion, w.words\n"
+            "  SELECT s.id, " + wahlperiode_sql("p") + " AS wahlperiode, " + reden.GROUP_SQL + " AS fraktion, w.words\n"
             "  FROM " + reden.REDEN_SQL + "\n"
+            "  JOIN protocols p ON p.id = s.protocol_id\n"
             "  JOIN mps m ON m.id = s.mp_id\n"
             "  LEFT JOIN parties pa ON pa.id = m.party_id\n"
             "  JOIN speech_words w ON w.speech_id = s.id\n"
             "),\n"
             "gruppe AS (\n"
-            "  SELECT fraktion, SUM(words) AS woerter FROM rede GROUP BY 1\n"
+            "  SELECT wahlperiode, fraktion, SUM(words) AS woerter FROM rede GROUP BY 1, 2\n"
             "),\n"
             "wort AS (\n"
-            "  SELECT t.topic, r.fraktion, t.word, SUM(t.hits) AS treffer\n"
+            "  SELECT r.wahlperiode, t.topic, r.fraktion, t.word, SUM(t.hits) AS treffer\n"
             "  FROM term_mentions t\n"
             "  JOIN rede r ON r.id = t.speech_id\n"
-            "  GROUP BY 1, 2, 3\n"
+            "  GROUP BY 1, 2, 3, 4\n"
             "),\n"
             "gereiht AS (\n"
-            "  SELECT *, ROW_NUMBER() OVER (PARTITION BY topic, fraktion ORDER BY treffer DESC, word) AS rang,\n"
+            "  SELECT *, ROW_NUMBER() OVER (PARTITION BY wahlperiode, topic, fraktion ORDER BY treffer DESC, word) AS rang,\n"
             "         SUM(treffer) OVER je AS treffer_gesamt, COUNT(*) OVER je AS wortformen\n"
             "  FROM wort\n"
-            "  WINDOW je AS (PARTITION BY topic, fraktion)\n"
+            "  WINDOW je AS (PARTITION BY wahlperiode, topic, fraktion)\n"
             ")\n"
-            "SELECT th.label AS thema, w.fraktion, w.rang, w.word AS wort, w.treffer,\n"
+            "SELECT w.wahlperiode, th.label AS thema, w.fraktion, w.rang, w.word AS wort, w.treffer,\n"
             "       ROUND(10000.0 * w.treffer / NULLIF(g.woerter, 0), 2) AS je_10000_woerter,\n"
             "       ROUND(100.0 * w.treffer / w.treffer_gesamt, 1) AS anteil_an_treffern_prozent, w.wortformen\n"
             "FROM gereiht w\n"
             "JOIN thema th ON th.topic = w.topic\n"
-            "JOIN gruppe g ON g.fraktion IS w.fraktion\n"
+            "JOIN gruppe g ON g.wahlperiode = w.wahlperiode AND g.fraktion IS w.fraktion\n"
             "WHERE w.rang <= 10\n"
-            "ORDER BY th.label, w.fraktion, w.rang;"
+            "ORDER BY w.wahlperiode DESC, th.label, w.fraktion, w.rang;"
         ),
         "columns": (
+            {"name": "wahlperiode", "meaning": "Wahlperiode der Reden: Präfix der Protokollnummer (protocols.document_number) als Zahl.", "align": "num"},
             {"name": "thema", "meaning": "Name der Wörterliste (term_patterns.label).", "align": "text"},
             {"name": "fraktion", "meaning": _SPEECH_GROUP_MEANING, "align": "text"},
             {"name": "rang", "meaning": "Platz des Worts unter denen des Themas, die die Gruppe sagt, nach Treffern, 1 bis 10.", "align": "num"},
             {"name": "wort", "meaning": "Die Wortform in Kleinbuchstaben (term_mentions.word). Beugungen sind eigene Wortformen: migrant und migranten.", "align": "text"},
-            {"name": "treffer", "meaning": "Wie oft die Reden der Gruppe das Wort enthalten, über alle Sitzungen des Downloads.", "align": "num"},
-            {"name": "je_10000_woerter", "meaning": "Treffer je 10.000 Wörter aller Reden der Gruppe, zwei Nachkommastellen.", "align": "num"},
+            {"name": "treffer", "meaning": "Wie oft die Reden der Gruppe das Wort in dieser Wahlperiode enthalten.", "align": "num"},
+            {"name": "je_10000_woerter", "meaning": "Treffer je 10.000 Wörter aller Reden der Gruppe in dieser Wahlperiode, zwei Nachkommastellen.", "align": "num"},
             {"name": "anteil_an_treffern_prozent", "meaning": "Anteil an allen Treffern der Gruppe zu diesem Thema, Prozent mit einer Nachkommastelle.", "align": "num"},
             {"name": "wortformen", "meaning": "Anzahl der verschiedenen Wortformen des Themas, die die Gruppe sagt.", "align": "num", "hidden": True},
         ),
         "depends_on": None,
         "caveat": (
-            "Wer ein Wort sagt, stimmt ihm nicht zu: Ein Wort der Gegenseite kann oben stehen, weil eine Gruppe ihm widerspricht. "
-            "Fraktionen saßen verschieden lange im Bundestag, ihre Zahlen stammen daher aus verschiedenen Jahren."
+            "Wer ein Wort sagt, stimmt ihm nicht zu: Ein Wort der Gegenseite kann oben stehen, weil eine Gruppe ihm widerspricht."
         ),
         "method": (
-            "Treffer, Gruppen und Wörter wie in r14-begriffe-quartal, aber über alle Wahlperioden zusammen. Bei gleich vielen Treffern "
-            "steht das alphabetisch frühere Wort zuerst. Reihenfolge: Thema, dann Gruppenname, dann Rang."
+            "Treffer, Gruppen und Wörter wie in r14-begriffe-quartal, aber je Wahlperiode statt je Quartal. Bei gleich vielen Treffern "
+            "steht das alphabetisch frühere Wort zuerst. Reihenfolge: Wahlperiode absteigend, dann Thema, dann Gruppenname, dann Rang."
         ),
     },
 )

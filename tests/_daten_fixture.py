@@ -173,7 +173,7 @@ def seed_store(path: Path) -> dict[str, Any]:
                 ("5801", agenda_item_1, "R1", 1, speaker_mp, 240, "Redetext eins", None),
                 ("5801", agenda_item_1, None, 2, other_mp, 100, "-beginnt mit Bindestrich", None),
                 ("5801", agenda_item_1, "R3", 3, None, 80, "Rede ohne Redner", None),
-                ("5801", agenda_item_1, "R4", 4, other_mp, 150, "Redetext vier", None),
+                ("5801", agenda_item_1, "R4", 4, other_mp, 150, "Rente vier", None),  # a word of the term series (r15, r16)
                 ("5802", agenda_item_2, "R5", 1, speaker_mp, 90, "Redetext fünf", None),
                 ("5802", agenda_item_2, "R6", 2, other_mp, 60, "Redetext sechs", None),
                 ("5802", agenda_item_2, "R7", 3, switcher_mp, 70, "Redetext sieben", "SPD"),

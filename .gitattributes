@@ -7,6 +7,7 @@ docs/start-guide.de.md text eol=lf
 docs/start-guide.en.md text eol=lf
 scripts/reviewed_vote_links.json text eol=lf
 scripts/data_dictionary.json text eol=lf
+scripts/term_lists.json text eol=lf
 CITATION.cff text eol=lf
 # The shared render layer's files: their names carry a hash of their bytes, so
 # the bytes must be the same in every checkout.

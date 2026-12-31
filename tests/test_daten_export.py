@@ -2171,7 +2171,7 @@ class ExportDistributionDataTests(unittest.TestCase):
     def test_every_csv_named_and_headered(self) -> None:
         manifest = self.export()
         csv_files = [f["name"] for f in manifest["files"] if f["name"].endswith(".csv.gz")]
-        self.assertEqual(len(csv_files), 49)
+        self.assertEqual(len(csv_files), 52)
         for name in (
             "agenda_item_politikfelder-local.csv.gz", "vote_politikfelder-local.csv.gz",
             "vote_proceedings-local.csv.gz", "vote_passages-local.csv.gz",
@@ -2224,7 +2224,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 53)
+        self.assertEqual(manifest["export_format"], 56)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
@@ -2887,7 +2887,8 @@ class ExportDistributionDataTests(unittest.TestCase):
             "regierungsfraktionen": ["wahlperiode", "zusammenschluss", "valid_from"],
             "protocol_acquisition": ["protocol_id", "component"],
             "schema_migrations": ["version"], "sitting_catalog_stand": ["fetched_at"], "sitting_coverage": ["document_number"],
-            "sittings": ["id"], "speech_overview": ["speech_id"], "speech_rule_inputs": ["protocol_id"], "speeches": ["id"],
+            "sittings": ["id"], "speech_overview": ["speech_id"], "speech_words": ["speech_id"],
+            "term_mentions": ["speech_id", "topic", "word"], "term_patterns": ["topic", "pattern"], "speech_rule_inputs": ["protocol_id"], "speeches": ["id"],
             "unprinted_contributions": ["id"],
             "vote_documents": ["vote_id", "document_id"], "vote_fractions": ["vote_id", "party_id"],
             "vote_link_reviews": ["vote_id", "protocol", "top_id", "top_occurrence"],
