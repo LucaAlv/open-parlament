@@ -18,6 +18,7 @@ Dieser Datensatz macht die Plenarprotokolle des Deutschen Bundestages auswertbar
 | Was wurde gesagt? | `speeches.text`; `speeches.id` ist `speech_overview.speech_id` |
 | Wie stimmte ein Mitglied, wie eine Fraktion? | `vote_member_overview`, eine Zeile je Person und namentlicher Abstimmung |
 | Wie ging eine Abstimmung aus? | `votes`; `application_result` ist der Ausgang des Antrags: `accepted` angenommen, `rejected` abgelehnt |
+| Was wurde aus einem Antrag oder Gesetzesvorhaben? | `proceeding_overview`, eine Zeile je Vorgang mit Stand, eigenen Drucksachen, letzten Beschlüssen und namentlichen Abstimmungen |
 | Wie viele Reden und Stimmen hat eine Person? | `person_overview`, eine Zeile je Person, über alle Wahlperioden zusammen; für eine einzelne Wahlperiode in `speech_overview` und `vote_member_overview` zählen, dort ohne `vote` = 'absent' (nicht abgegeben) |
 | Zu welcher Drucksache wurde debattiert? | `documents`, über `agenda_item_documents` mit dem Tagesordnungspunkt verbunden |
 | Um welches Politikfeld ging es? | `agenda_item_politikfelder`, je Tagesordnungspunkt |

@@ -2802,7 +2802,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             "party_seats": ["party_id", "wahlperiode", "valid_from"], "person_aliases": ["id"],
             "person_bindings": ["id"], "person_overview": ["person_id"], "person_records": ["id"], "persons": ["id"],
             "position_decisions": ["proceeding_position_id", "rank"], "position_referrals": ["proceeding_position_id", "rank"],
-            "proceeding_documents": ["proceeding_id", "document_id"], "proceeding_effective_dates": ["proceeding_id", "rank"], "proceeding_promulgations": ["proceeding_id", "rank"],
+            "proceeding_documents": ["proceeding_id", "document_id"], "proceeding_overview": ["proceeding_id"], "proceeding_effective_dates": ["proceeding_id", "rank"], "proceeding_promulgations": ["proceeding_id", "rank"],
             "proceeding_positions": ["id"], "proceedings": ["id"], "protocols": ["id"],
             "regierungsfraktionen": ["wahlperiode", "zusammenschluss", "valid_from"],
             "protocol_acquisition": ["protocol_id", "component"],
@@ -2955,6 +2955,46 @@ class ExportDistributionDataTests(unittest.TestCase):
             ("2024-05-22", "20", "Topic 2", "Zweite Abstimmung", "1", "Vera Stimme", "CDU/CSU", "no", "1"),
         ])
         self.assertEqual((rows[1]["person_id"], rows[1]["vote_id"]), (petra, "v2"))
+
+    # Value: protects=proceeding_overview reads without a join: state with its day, initiators, own Drucksachen of both houses, every decision of the last day that has one in the order of the print, and the namentliche Abstimmungen, for motions and bills only; a Vorgang DIP gave no answer on has no state;
+    #   fails_when=an earlier Überweisung stands as the outcome, one of two Beratungen of a day is lost, the Beschlussempfehlung passes as the bill's own Drucksache, a vote doubles the row, or unknown reads as "no initiators";
+    #   why_new=the answer took six tables; seam=export
+    def test_proceeding_overview_reads_without_a_join(self) -> None:
+        now = pulse_store.utc_now()
+        with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
+            for key, kind, title, wahlperiode, status, as_of, initiators in (
+                ("900", "Gesetzgebung", "Rentengesetz", 20, "Verkündet", "2024-06-01", '["Bundesregierung", "Bundesrat"]'),
+                ("901", "Antrag", "Mehr Züge", 20, None, "2024-06-01", "[]"),
+                ("902", "Entschließungsantrag BT", "Entschließung", None, None, None, None),
+                ("903", "Petition", "Sammelübersicht", 20, "Abgeschlossen", "2024-06-01", "[]"),
+            ):
+                conn.execute("INSERT INTO proceedings(id, title, proceeding_type, wahlperiode, status, status_as_of, initiators_json, created_at, updated_at) "
+                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (key, title, kind, wahlperiode, status, as_of, initiators, now, now))
+            for number, issuer, kind in (("20/900", "BT", "Gesetzentwurf"), ("77/24", "BR", "Gesetzentwurf"), ("20/950", "BT", "Beschlussempfehlung")):
+                document = pulse_store.upsert_document(conn, now=now, document_number=number, herausgeber=issuer, document_type=kind)
+                conn.execute("INSERT INTO proceeding_documents(proceeding_id, document_id) VALUES ('900', ?)", (document,))
+            for key, vorgang, kind, protocol, page, tenors in (
+                ("p1", "900", "1. Beratung", "5801", "90", (("Überweisung", None),)),
+                ("p3", "900", "3. Beratung", "5802", "105", (("Annahme in Ausschussfassung", "Namentliche Abstimmung"),)),
+                ("p2", "900", "2. Beratung", "5802", "99", (("Ablehnung des Änderungsantrags", None), ("Annahme in Ausschussfassung", None))),
+                ("p4", "901", "Beratung", "5801", "91", ()),
+            ):
+                conn.execute("INSERT INTO proceeding_positions(id, proceeding_id, position_type, page_start, protocol_id, created_at, updated_at) "
+                             "VALUES (?, ?, ?, ?, ?, ?, ?)", (key, vorgang, kind, page, protocol, now, now))
+                conn.executemany("INSERT INTO position_decisions(proceeding_position_id, rank, tenor, vote_method) VALUES (?, ?, ?, ?)",
+                                 [(key, rank, *tenor) for rank, tenor in enumerate(tenors, 1)])
+            conn.executemany("INSERT INTO vote_proceedings(vote_id, proceeding_id, rank, fetched) VALUES (?, '900', 1, 1)", [("v2",), ("v1",)])
+        rows = [row for row in self.overview(self.export(), "proceeding_overview") if row["proceeding_id"] in {"900", "901", "902", "903"}]
+        self.assertEqual(list(rows[0]), [
+            "wahlperiode", "proceeding_type", "title", "status", "status_as_of", "initiators", "documents",
+            "last_decision_date", "last_decisions", "roll_call_votes", "proceeding_id"])
+        self.assertEqual([tuple(row.values()) for row in rows], [
+            ("20", "Gesetzgebung", "Rentengesetz", "Verkündet", "2024-06-01", "Bundesregierung; Bundesrat", "20/900; 77/24 (BR)", "2024-05-22",
+             "2. Beratung: Ablehnung des Änderungsantrags; 2. Beratung: Annahme in Ausschussfassung; "
+             "3. Beratung: Annahme in Ausschussfassung (Namentliche Abstimmung)", "v1 v2", "900"),
+            ("20", "Antrag", "Mehr Züge", "", "2024-06-01", "", "", "", "", "", "901"),
+            ("", "Entschließungsantrag BT", "Entschließung", "", "", "", "", "", "", "", "902"),
+        ])
 
     # Value: protects=an export in which one person has two Stimmen in one namentliche Abstimmung is refused, since two people were joined, and nothing is published;
     #   fails_when=vote_member_overview loses its key or skips the second row, so one Stimme is counted twice or vanishes; why_new=collect_abgeordnete drops the second Stimme without a word; seam=export
