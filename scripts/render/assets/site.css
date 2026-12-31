@@ -643,7 +643,7 @@ main > * + .entry { margin-top: var(--s5); }
 /* A list in a cell: one long German word must not widen the table past a phone. */
 .data td .prose { overflow-wrap: anywhere; hyphens: auto; }
 /* Code scrolls inside itself, never the page. */
-main pre { max-width: 100%; padding: var(--s3); overflow: auto; border: 1px solid var(--hair); font: var(--t-figure-small); }
+main pre { max-width: 100%; padding: var(--s3); overflow: auto; border: 1px solid var(--hair); font: var(--t-figure-small); letter-spacing: var(--ls-figure-small); }
 
 /* Controls */
 .ctl {
