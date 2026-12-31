@@ -200,6 +200,45 @@ class RetainedScopeTests(unittest.TestCase):
             conn.close()
         self.assertEqual(stored, [("20/123",)])
 
+    # Value: protects=an online update asks DIP for the Vorgang a re-read heading gives an item of a kept sitting (18/142 Zusatzpunkt 2),
+    #   before it writes the store; fails_when=the rule changes without its version, or the re-read comes after the requests: the
+    #   next replay then refuses the store for a lost Politikfeld; why_new=20 such Vorgänge on 2026-12-31; seam=main, DIP mocked
+    def test_an_update_asks_for_the_vorgang_a_re_read_heading_finds(self) -> None:
+        def p(klasse: str, text: str) -> str:
+            return f'<p klasse="{klasse}">{text}</p>'
+
+        xml = ('<dbtplenarprotokoll wahlperiode="21" sitzung-nr="9"><vorspann><inhaltsverzeichnis><ivz-block><ivz-eintrag>'
+               '<ivz-eintrag-inhalt>Erika Muster (SPD)</ivz-eintrag-inhalt><xref ref-type="rede" rid="ID210900100" pnr="100" div="A">'
+               '<a href="S100" typ="druckseitennummer"><seite>100</seite> <seitenbereich>A</seitenbereich></a></xref>'
+               '</ivz-eintrag></ivz-block></inhaltsverzeichnis></vorspann><sitzungsverlauf><tagesordnungspunkt top-id="Zusatzpunkt 2">'
+               + p("T_fett", "Aktuelle Stunde") + p("O", "auf Verlangen der Fraktion der SPD") + p("T_fett", "Haltung zur Lage der Milchbauern")
+               + '<rede id="ID210900100"><p klasse="redner"><redner id="11000001"><name><vorname>Erika</vorname><nachname>Muster</nachname>'
+               '<fraktion>SPD</fraktion></name></redner>Erika Muster (SPD):</p>' + p("J_1", "Meine Damen und Herren!") + "</rede>"
+               "</tagesordnungspunkt></sitzungsverlauf></dbtplenarprotokoll>")
+        xml_path = build.xml_cache_path(self.output_dir, "21/9")
+        xml_path.parent.mkdir(parents=True, exist_ok=True)
+        xml_path.write_text(xml, encoding="utf-8")
+        [top] = build.dip.parse_protocol_xml(xml)["agenda_items"]
+        page = top["page_range"]["start"]["page"]
+        kept = report_for(9, acquisition=COMPLETE_VOTES, day="2026-06-10")
+        kept["protocol"].pop("xml_sha256", None)
+        kept["agenda_items"] = [{"index": top["index"], **build.dip.xml_top_fields(top), "heading": "Aktuelle Stunde", "heading_paragraphs": [],
+                                 "api": build.dip.no_api_fields(), "votes": []}]
+        kept["api_records"] = {"aktivitaeten": [], "vorgangspositionen": [{
+            "id": "7", "vorgang_id": "70791", "vorgangstyp": "Aktuelle Stunde", "titel": "Aktuelle Stunde Haltung zur Lage der Milchbauern",
+            "fundstelle": {"anfangsseite": page, "endseite": page, "seite": page}}]}
+        kept["validation_summary"]["heading_paragraphs_version"] = build.dip.HEADING_PARAGRAPHS_VERSION - 1
+        self.catalog.append(catalog_protocol("21/9", "pp-9", "2026-06-10"))
+        write_cached(self.output_dir, kept)
+
+        code, *_rest, stderr = self.run_main("--document-number", "21/2", generated=[write_cached(self.output_dir, report_for(2, acquisition=COMPLETE_VOTES))])
+
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(self.order, ["refresh", "rebuild"])
+        ids, _numbers = build.politikfelder.fetch_targets(
+            [entry["report"] for entry in self.refresh.call_args.args[1]], build.politikfelder.empty_cache())
+        self.assertIn("70791", ids)
+
     # Value: protects=a sitting fetched again without its votes keeps the cached ones, and their misread number is corrected before the store takes them; fails_when=the update corrects only the sittings it keeps, so the rebuild refuses the refreshed report and stores nothing, or the cached vote is not carried over; why_new=the test above covers the kept sitting; seam=reuse_existing_dossier_enrichments, then main with build_dossiers_with_progress faked
     def test_an_update_corrects_a_misread_vote_number_of_a_refreshed_sitting(self) -> None:
         cached, report = (report_for(2, acquisition=COMPLETE_VOTES) for _ in range(2))

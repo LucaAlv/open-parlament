@@ -1212,6 +1212,16 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 **Priority:** P3
 **Depends on:** None
 
+### An old schema and a missing Vorgang block an update together (2026-12-31)
+
+**What:** A matching rule that finds new Vorgänge needs an online build, which asks DIP for them before it writes. A store of an older schema needs an offline replay first, because the online build refuses it (`update_store.Update.fetch`, step "upgrade"). That replay stops in `build_site.require_vorgang_cache_for_tags` when a known TOP or vote would lose its Politikfeld to a Vorgang the cache lacks, and its message says to run an online update, which the old schema refuses. When both kinds of change reach the store at once, nothing goes on.
+
+**Now:** Run an online update after merging the matching rule and before merging a schema change, or put the missing records into `data/dip-vorgang-cache.json`.
+
+**Fix:** Let the online build fill the Vorgang cache of a store with an older schema (re-read, ask, save) and stop before the store is written, and run that before the "upgrade" replay. Test: `update_store.py run` over a store of an older schema whose cache lacks a Vorgang that a re-read heading finds.
+
+**Priority:** P2. No data is lost; the store stays as it was.
+
 ### Vote links: the Vorgang-level side of patterns B and C
 
 **What:** PR C1 fixes patterns B (procedural motions) and C (a one-page boundary overlap) for the vote rule only. `agenda_item_documents` still gives Zusatzpunkt 12 of 19/105, ZP 5 of 19/37 and ZP 14 of 20/109 too many Drucksachen (49, 7 and 10 on 2026-11-21; 76, 12 and 28 rows from DIP on the store of 2026-12-25) through the `mitberaten` lists of Geschäftsordnungsanträge, and 32 TOP–Vorgang assignments in 17 sittings rest on a DIP position that touches the TOP on one page while covering another on more [measured offline on the 806 cached reports, 2026-11-21, docs/plans/vote-pr-c.md section 8]. Since v0.50.1.0 the store, the tags and the pages leave out a debate that only adjoins the position, with its papers (`vote_links.debated_items`); the reports still list it, and pattern B is unchanged. Fixing them means making the DIP position assignment replayable (it runs online, and on a replay only in the sittings whose `section` entries changed; any other replay only adds the positions of budget debates and of debated readings, `match_debates`) and moves documents, bill pages and Politikfelder. The numbers a TOP prints as plain text do not take part in that assignment either (`api_fields` counts only linked ones): letting them would add about 1,400 positions at 620 TOPs [measured 2026-12-23], a change of its own because a replay would not make it.
