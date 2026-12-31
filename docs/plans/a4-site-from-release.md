@@ -355,9 +355,9 @@ The vote panels of a Dossier and the votes card of Puls read `features.votes.sto
 
 `sources.html` (`quellen.page`) takes the newest Sitzung, the coverage and the publication manifest, and no report. In `data/features.json` the domains `catalog` and `dossiers` come from the store: the listed Plenarprotokolle (`site_store.listed_numbers`), those with a Dossier, and those kept out whole.
 
-- **Not from the store:** why this run could not fetch a Dossier (`failures`), because it is about the run. An offline render has none.
+- **Not from the store:** why a run could not fetch a Dossier (`failures`), because the store does not record it. The online run writes the reason into `data/plenarprotokoll-catalog.json`, so a later offline render still shows it, as before this slice (TODOS "Exclusion record (D2)", (e)).
 - **Order:** Sitzungen of one day stand by number, the higher first, as on the Sitzungen page. Before, DIP's id decided; three pairs of Wahlperioden 10 to 15 swap places in `data/features.json`.
-- **Left for slice 5:** the counts `reused` and `rejected`, and the summaries. Left for slice 10: the acquisition times of `catalog`, `dossiers` and `roster`, which an offline render takes from the previous `data/features.json`.
+- **Left for slice 5:** the counts `reused` and `rejected`, and the summaries. Left for slice 7: the number of Gesetzesvorhaben. Left for slice 10: the acquisition times of `catalog`, `dossiers` and `roster`, which an offline render takes from the previous `data/features.json`.
 
 ## Slice 1 result (2026-11-03)
 

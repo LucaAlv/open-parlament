@@ -1245,6 +1245,31 @@ class CurrentPulseOrderTests(unittest.TestCase):
             )
             self.assertEqual(path.read_text(encoding="utf-8"), '{"authoritative": true, "protocols": []}')
 
+    # Value: protects=data/features.json takes DIP's list, the Dossiers and the exclusions from the store, sittings of one day
+    #   stand by number, and the Quellen page names the store's newest Sitzung; fails_when=render_site hands on the caller's protocols,
+    #   drops the exclusions or this run's failures, DIP's id decides the order, or the Stand line names no or another Sitzung; why_new=the
+    #   manifest's own test passes hand-made numbers (A4 slice 8); seam=render_site, data/features.json and sources.html
+    def test_the_written_manifest_lists_the_sittings_of_the_store(self) -> None:
+        listed_protocols = [self._protocol("21/84", "5", "2026-06-12"), self._protocol("21/83", "9", "2026-06-12"),
+                            self._protocol("21/82", "1", "2026-06-12"), self._protocol("18/20", "3", "2014-03-13")]
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = self._output_dir(tmp)
+            entries = _site_store_fixture.persistable([self._entry(output_dir, listed_protocols[0])])
+            store = _site_store_fixture.build_site_store(
+                output_dir, entries, catalog=_site_store_fixture.dip_list(listed_protocols[::-1]),
+                exclusions=build_site.exclusion_rows([{"document_number": "18/20", "date": "2014-03-13", "reason": "source_defect", "reason_detail": "D"}]))
+            build_site.render_site(
+                output_dir=output_dir, database_path=store, entries=entries, abg_mps=[], mp_lookup={}, today=date(2026, 9, 15),
+                protocols=[{**listed_protocols[2], "dossier_failure_reasons": ["source_unavailable"]}])
+            domains = json.loads((output_dir / "data" / "features.json").read_text(encoding="utf-8"))["domains"]
+            (stand,) = Page((output_dir / "sources.html").read_text(encoding="utf-8")).select('[data-component="stand"]')
+        self.assertEqual(stand.text(), "lokaler Build · neueste Sitzung 21/84 vom 12.06.2026")
+        self.assertEqual(
+            [(item["document_number"], item["presentation_state"], item["failure_reasons"]) for item in domains["dossiers"]["items"]],
+            [("21/84", "ready", []), ("21/83", "not_requested", []), ("21/82", "unavailable", ["source_unavailable"]),
+             ("18/20", "unavailable", ["excluded"])])
+        self.assertEqual((domains["catalog"]["records"], domains["dossiers"]["records"]), (4, 1))
+
     def test_entry_sort_key_tolerates_incomplete_reports(self) -> None:
         # A truncated or hand-edited dossier JSON must sort last, not crash the build.
         complete = {"report": {"protocol": self._protocol("21/84", "5799", "2026-06-12")}}
@@ -1501,17 +1526,19 @@ class CurrentPulseOrderTests(unittest.TestCase):
 
     # Value: protects=the manifest's list of Sitzungen says of each what the store holds: a Dossier, kept out whole, or none
     #   yet, and what this run tried and failed to fetch; fails_when=a stored sitting reads as not requested, an excluded
-    #   one loses its reason, or a failed fetch hides behind "not requested"; why_new=the list came from the catalog file
+    #   one loses its reason or shows an older failure instead, or a failed fetch hides behind "not requested"; why_new=the list came from the catalog file
     #   and the reports (A4 slice 8); seam=build_publication_manifest
     def test_the_manifest_lists_every_sitting_with_what_the_store_holds(self) -> None:
         domains = build_site.build_publication_manifest(
-            listed=("21/4", "21/3", "21/2", "18/20"), dossiers=("21/3",), entries=[], excluded=("18/20",), failures={"21/2": ("source_unavailable",)},
+            listed=("21/4", "21/3", "21/2", "18/20"), dossiers=("21/3",), entries=[], excluded=("18/20",),
+            failures={"21/2": ("source_unavailable",), "18/20": ("source_unavailable",)},
             abg_mps=[], bill_count=0, acquired={}, vote_count=0, enrichments=None, summary_mode="off", acquisition_attempted=False, development_output=False,
         )["domains"]
         self.assertEqual(
             [(item["document_number"], item["presentation_state"], item["failure_reasons"], item["page_path"]) for item in domains["dossiers"]["items"]],
             [("21/4", "not_requested", [], None), ("21/3", "ready", [], "protocols/plenarprotokoll-21-3.html"),
              ("21/2", "unavailable", ["source_unavailable"], None), ("18/20", "unavailable", ["excluded"], None)])
+        self.assertEqual([item["report_path"] for item in domains["dossiers"]["items"]], [None, "data/plenarprotokoll-21-3.json", None, None])
         self.assertEqual((domains["catalog"]["records"], domains["dossiers"]["records"]), (4, 1))
 
 
