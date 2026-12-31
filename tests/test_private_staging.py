@@ -6,6 +6,7 @@ Kept apart from test_registry_contracts.py on purpose (the same area, another
 branch edits that file)."""
 from __future__ import annotations
 import contextlib
+import errno
 import gzip
 import io
 import json
@@ -13,6 +14,7 @@ import os
 import shutil
 import sqlite3
 import stat
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -116,6 +118,67 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
         persist.assert_not_called()
         self.assertEqual(before, self.db.read_bytes())
         self.assertEqual(self.staged_leftovers(), [])
+
+    # Value: protects=a power cut after the swap finds a whole store, although the staged copy is written without a disk sync per transaction; fails_when=the finished file is not synced, or only after it took the store's place; why_new=SQLite synced every transaction itself before; seam=registry.sync and Path.replace are watched, both still run
+    def test_the_finished_store_reaches_the_disk_before_it_takes_the_stores_place(self):
+        self.rebuild([report()])
+        for write in (lambda: self.rebuild([report(), report(pid="s2")]),
+                      lambda: build._write_facts_staged(self.db, self.EMPTY_SNAPSHOT)):
+            calls, real_sync, real_replace = [], registry.sync, Path.replace
+
+            def sync(path):
+                with contextlib.closing(sqlite3.connect(path)) as conn:  # complete by now
+                    calls.append(("sync", build._is_staged_copy(self.db.name, path.name), conn.execute("PRAGMA integrity_check").fetchone()[0]))
+                real_sync(path)
+
+            def replace(path, target):
+                if Path(target) == self.db:
+                    calls.append(("replace", build._is_staged_copy(self.db.name, path.name)))
+                return real_replace(path, target)
+
+            with mock.patch.object(registry, "sync", sync), mock.patch.object(Path, "replace", replace):
+                write()
+            self.assertEqual(calls, [("sync", True, "ok"), ("replace", True)])
+
+    # Value: protects=a disk that cannot take the finished store leaves the previous one in place and no staged copy; fails_when=the error of the one sync is swallowed or raised after the swap; why_new=without a sync per transaction this is where a late write error shows; seam=registry.sync raises
+    def test_a_failing_sync_keeps_the_previous_store(self):
+        self.rebuild([report()])
+        before = self.db.read_bytes()
+        with mock.patch.object(registry, "sync", side_effect=OSError(5, "Input/output error")):
+            with self.assertRaisesRegex(build.DatabaseRebuildError, "Input/output error"):
+                self.rebuild([report(), report(pid="s2")])
+            with self.assertRaisesRegex(OSError, "Input/output error"):
+                build._write_facts_staged(self.db, self.EMPTY_SNAPSHOT)
+        self.assertEqual(before, self.db.read_bytes())
+        self.assertEqual(self.staged_leftovers(), [])
+
+    # Value: protects=a rebuild's staged copy waits for the disk once, not per transaction, and a transaction can still be rolled back; fails_when=the staged connection keeps SQLite's default sync, or its journal is switched off; why_new=the wait cost 4 to 9 % of a replay (2027-01-01); seam=none
+    def test_the_staged_copy_is_written_without_a_sync_per_transaction(self):
+        seen, real = [], build.pulse_store.persist_report
+
+        def persist(store, *args, **kwargs):
+            seen.append((store.execute("PRAGMA synchronous").fetchone()[0], store.execute("PRAGMA journal_mode").fetchone()[0]))
+            return real(store, *args, **kwargs)
+
+        with mock.patch.object(build.pulse_store, "persist_report", persist):
+            self.rebuild([report()])
+        self.assertEqual(seen, [(0, "memory")])
+        with contextlib.closing(build.pulse_store.connect(self.db)) as conn:  # any other writer waits for the disk as before
+            self.assertEqual((conn.execute("PRAGMA synchronous").fetchone()[0], conn.execute("PRAGMA journal_mode").fetchone()[0]), (2, "delete"))
+
+    # Value: protects=a store on a file system without macOS's full sync (a network share) can still be built, and a real disk error still stops the build; fails_when=the refusal of F_FULLFSYNC ends the build, or every error falls back; why_new=SQLite made this fallback itself; seam=fcntl.fcntl refuses
+    @unittest.skipUnless(sys.platform == "darwin", "F_FULLFSYNC is macOS's")
+    def test_a_file_system_without_a_full_sync_gets_the_plain_one(self):
+        path = self.root / "file"
+        path.write_bytes(b"x")
+        for code in (errno.ENOTSUP, errno.EINVAL, errno.ENOTTY):
+            with self.subTest(code), mock.patch.object(registry.fcntl, "fcntl", side_effect=OSError(code, "refused")), \
+                    mock.patch.object(registry.os, "fsync", wraps=os.fsync) as fsync:
+                registry.sync(path)
+                fsync.assert_called_once()
+        with mock.patch.object(registry.fcntl, "fcntl", side_effect=OSError(errno.EIO, "Input/output error")), \
+                self.assertRaisesRegex(OSError, "Input/output error"):
+            registry.sync(path)
 
     # Value: protects=a swap that fails removes the staged copy, which holds the full speech text; fails_when=_replace_store lets the exception pass with the staged copy still in the private directory until the next sweep; why_new=the rebuild path called _replace_store outside any try; seam=Path.replace raises for the staged path
     def test_a_failing_swap_removes_the_staged_copy(self):

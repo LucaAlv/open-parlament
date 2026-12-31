@@ -2344,11 +2344,13 @@ def _staged_store_path(database_path: Path) -> Path:
 
 def _replace_store(database_path: Path, temp_path: Path) -> None:
     """Swap a staged store in; the store keeps the file mode and group it had
-    (mkstemp makes the staged copy private). A failed swap removes the staged
-    copy."""
+    (mkstemp makes the staged copy private). The copy is on the disk before it
+    takes the store's place, so a power cut leaves one whole store or the other.
+    A failed sync or swap removes the staged copy."""
     try:
         _keep_store_group(temp_path, database_path)
         os.chmod(temp_path, stat_module.S_IMODE(database_path.stat().st_mode) if database_path.exists() else 0o644)
+        registry.sync(temp_path)
         temp_path.replace(database_path)
     except BaseException:
         temp_path.unlink(missing_ok=True)
@@ -2445,6 +2447,14 @@ def _rebuild_database_from_entries(
     # staged copy, which holds the full speech text (TODOS (aq)).
     try:
         store = pulse_store.connect(temp_path)
+        # Nobody reads the staged copy after a crash, so it need not outlast one:
+        # no wait for the disk per transaction, which costs most while other
+        # programs write, and no journal file; _replace_store syncs the finished
+        # copy once.
+        # The journal stays on, in memory: a transaction must still roll back.
+        store.execute("PRAGMA synchronous = OFF")
+        store.execute("PRAGMA journal_mode = MEMORY")
+        store.execute("PRAGMA cache_size = -262144")  # KiB; the default is 2 MB
     except BaseException:
         temp_path.unlink(missing_ok=True)
         raise
