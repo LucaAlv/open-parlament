@@ -7698,7 +7698,7 @@ def report_failed_export(data_export_error: str | None) -> int:
     again as the log's last line, far below the place it happened."""
     if data_export_error is None:
         return 0
-    print(f"error: the pages are written, but the data export failed, so this site must not be published: {data_export_error}", file=sys.stderr)
+    print(f"ERROR [data export]: the pages are written, but the export failed, so this site must not be published: {data_export_error}", file=sys.stderr)
     return 1
 
 
