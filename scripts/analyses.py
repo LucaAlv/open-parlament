@@ -377,12 +377,16 @@ def term_debates(rows: Iterable[Mapping[str, Any]], thema: str, seat_order: Sequ
     )
 
 
-def term_words(rows: Iterable[Mapping[str, Any]], thema: str, seat_order: Sequence[str]) -> tuple[tuple[str | None, tuple[tuple[str, int], ...]], ...]:
-    """(group, ((word form, hits), ...)) of a topic from the rows of
-    r16-begriffe-woerter, the most frequent word first."""
-    groups: dict[str | None, list[Mapping[str, Any]]] = {}
+def term_words(rows: Iterable[Mapping[str, Any]], thema: str, seat_order: Sequence[str],
+               ) -> tuple[tuple[int, tuple[tuple[str | None, tuple[tuple[str, int], ...]], ...]], ...]:
+    """(Wahlperiode, ((group, ((word form, hits), ...)), ...)) of a topic from the
+    rows of r16-begriffe-woerter: the newest Wahlperiode and the most frequent word first."""
+    periods: dict[int, dict[str | None, list[Mapping[str, Any]]]] = {}
     for row in rows:
         if row["thema"] == thema:
-            groups.setdefault(row["fraktion"], []).append(row)
-    return tuple((group, tuple((row["wort"], row["treffer"]) for row in sorted(groups[group], key=lambda row: row["rang"])))
-                 for group in sorted(groups, key=lambda group: _group_order(group, seat_order)))
+            periods.setdefault(row["wahlperiode"], {}).setdefault(row["fraktion"], []).append(row)
+    return tuple(
+        (wahlperiode, tuple(
+            (group, tuple((row["wort"], row["treffer"]) for row in sorted(groups[group], key=lambda row: row["rang"])))
+            for group in sorted(groups, key=lambda group: _group_order(group, seat_order))))
+        for wahlperiode, groups in sorted(periods.items(), reverse=True))

@@ -57,7 +57,7 @@ class Figures(NamedTuple):
 
     analysis: Analysis | None
     debates: Mapping[str, Sequence[QuarterDebates]]
-    words: Mapping[str, Sequence[tuple[str | None, Sequence[tuple[str, int]]]]]
+    words: Mapping[str, Sequence[tuple[int, Sequence[tuple[str | None, Sequence[tuple[str, int]]]]]]]
     lists: terms.TermLists
     lists_counted: bool
 
@@ -257,8 +257,10 @@ def topic_page(topic: terms.Topic, figures: Figures, source: Source | None, plac
         _panel(analysis, series, title=series.name or "Ganzes Plenum", what=f"{_UNIT} zu {topic.label}, {series.name or 'ganzes Plenum'}, je Quartal", table=table,
                colour=f"f-{fraktion_slug(series.name or '')}", ghosts=[line for other, line in enumerate(lines) if other != index])
         for index, series in enumerate(shown)))
-    words = data_table("Die häufigsten Wörter jeder Gruppe, über alle Wahlperioden", [Column("Gruppe"), Column("Wörter und Treffer")],
-                       [[_group(group), ", ".join(f"{word} ({format_int(hits)})" for word, hits in used)] for group, used in figures.words.get(topic.label, ())])
+    words = join(folded_group(f"{wahlperiode}. Wahlperiode", data_table(
+        f"Die häufigsten Wörter jeder Gruppe, {wahlperiode}. Wahlperiode", [Column("Gruppe"), Column("Wörter und Treffer")],
+        [[_group(group), ", ".join(f"{word} ({format_int(hits)})" for word, hits in used)] for group, used in groups]), is_open=index == 0)
+        for index, (wahlperiode, groups) in enumerate(figures.words.get(topic.label, ())))
     return _page(title=topic.label, source=source, back=back, body=join((
         lead(f"Wie oft die Reden jeder Fraktion und Gruppe Wörter zu {topic.label} enthalten."),
         prose([f"{_WORDS_NOT_VIEWS} Ein hoher Wert heißt, dass eine Gruppe diese Wörter oft sagt, nicht, was sie will."]),

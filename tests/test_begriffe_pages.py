@@ -47,8 +47,8 @@ def r15_row(fraktion: str, rang: int, key: str, treffer: int, **values: Any) -> 
             "anteil_an_treffern_prozent": 40.0, "tops_mit_treffern": 9, "agenda_item_id": key, **values}
 
 
-def r16_row(fraktion: str, rang: int, wort: str, treffer: int) -> dict[str, Any]:
-    return {"thema": "Klima", "fraktion": fraktion, "rang": rang, "wort": wort, "treffer": treffer, "je_10000_woerter": 1.5,
+def r16_row(fraktion: str, rang: int, wort: str, treffer: int, wahlperiode: int = 21) -> dict[str, Any]:
+    return {"wahlperiode": wahlperiode, "thema": "Klima", "fraktion": fraktion, "rang": rang, "wort": wort, "treffer": treffer, "je_10000_woerter": 1.5,
             "anteil_an_treffern_prozent": 20.0, "wortformen": 40}
 
 
@@ -57,7 +57,7 @@ def manifest(*, lists: str | None = None) -> dict[str, Any]:
     recipes = {
         "r14-begriffe-quartal": rows,
         "r15-begriffe-debatten": [r15_row("SPD", 2, "ai-2", 30, sitzung="21/93"), r15_row("SPD", 1, "ai-1", 40, ueberschrift="Beratung des Antrags der Fraktion der AfD Versagen verhindern"), r15_row("FDP", 1, "ai-9", 4, ueberschrift=None)],
-        "r16-begriffe-woerter": [r16_row("SPD", 2, "klimaschutz", 1200), r16_row("SPD", 1, "klimawandel", 1500), r16_row("FDP", 1, "co2", 300)],
+        "r16-begriffe-woerter": [r16_row("SPD", 2, "klimaschutz", 1200), r16_row("SPD", 1, "klimawandel", 1500), r16_row("FDP", 1, "co2", 300, 20), r16_row("SPD", 1, "klima", 900, 20)],
     }
     return {"tag": "local", "protocols": {"count": 9, "first": "20/180", "from": "2024-07-01", "last": "21/110", "to": "2025-12-18"},
             "codebook_inputs": {LISTS: lists or build_revision.text_sha256(terms.PATH.read_bytes())},
@@ -161,7 +161,10 @@ class PageTests(unittest.TestCase):
         page = self.page(manifest())
         self.assertEqual([node.attrs["id"] for node in page.select("section") if "id" in node.attrs],
                          ["woerter", "anteile", "debatten", "werte", "liste", "abfrage"])
-        self.assertEqual(self.rows(page, "woerter"), [["SPD", "klimawandel (1.500), klimaschutz (1.200)"], ["FDP", "co2 (300)"]])
+        self.assertEqual(self.rows(page, "woerter"), [
+            ["SPD", "klimawandel (1.500), klimaschutz (1.200)"], ["Gruppe", "Wörter und Treffer"], ["SPD", "klima (900)"], ["FDP", "co2 (300)"]])
+        self.assertEqual(self.text(self.section(page, "woerter"), "h3"), "21. Wahlperiode 20. Wahlperiode")
+        self.assertEqual(["open" in fold.attrs for fold in self.section(page, "woerter").select("details")], [True, False])
 
     # Value: protects=each point leads to its own group's debates, linked only where this build has the TOP; fails_when=a link
     #   leads to another TOP or to none; why_new=plan D9; seam=the written page
