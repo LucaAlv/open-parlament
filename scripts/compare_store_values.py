@@ -541,9 +541,9 @@ def _recipe_rows(store: Store, recipe_id: str) -> int | None:
     copy = _distribution_copy(store.directory)
     if copy is None or _exported_from(store.directory) not in (None, _sha256(store.directory / sqlite_open.STORE_RELATIVE)):
         return None  # no copy, or one of an earlier state of this store
-    import build_site as build
+    import data_recipes
 
-    recipe = build.RECIPES_BY_ID.get(recipe_id)
+    recipe = data_recipes.RECIPES_BY_ID.get(recipe_id)
     if recipe is None:
         return None
     sql = re.sub(r"\s+LIMIT\s+\d+\s*;?\s*$", "", str(recipe["sql"]).strip(), flags=re.IGNORECASE)

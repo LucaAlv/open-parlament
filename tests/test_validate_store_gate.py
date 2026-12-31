@@ -18,6 +18,8 @@ import protocol_cut
 import _daten_fixture
 import antrag_text
 import build_site as site
+import data_export
+import member_rows
 import persist_store as pulse_store
 import politikfelder
 import reviewed_units
@@ -1064,10 +1066,10 @@ def _export_dir(root: Path, *, protocols_in_manifest: int | None = None, corrupt
     _daten_fixture.seed_store(db_path)
     conn = pulse_store.connect(db_path)
     try:
-        _, lookup = site.collect_abgeordnete(conn)
+        _, lookup = member_rows.collect_abgeordnete(conn)
     finally:
         conn.close()
-    manifest = site.export_distribution_data(
+    manifest = data_export.export_distribution_data(
         db_path, data / "exports", mp_lookup=lookup,
         readiness={"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"},
         commit="abc123",

@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.50.20.0] - 2026-12-30
+## [0.50.23.0] - 2026-12-30
 
 Two checks that vouch for the redesign and for data corrections report more, and one no longer counts from an outdated file. On the 9,683 pages of the reference build, the page comparison reads the same content as before. No figure moves.
 
@@ -15,6 +15,17 @@ Two checks that vouch for the redesign and for data corrections report more, and
 
 - **The store comparison no longer counts from an outdated export.** `scripts/compare_store_values.py` counts the rows of the recipe `r3-abweichler` on the store's exported copy. If that copy comes from another state of the store, the count now reads `unavailable`.
 - **One heading in its report no longer claims too much.** Above votes whose member list differs between the two stores, it said that no Abweichung had moved. That could be wrong, so it now only says that the member list changed.
+
+## [0.50.20.0] - 2026-12-30
+
+For a reader of the site or the data almost nothing changes. The code that writes the download now stands in files of its own, apart from the code that builds the site. Six descriptions of columns and one sentence of the methods in `DATA.md` name the new files. No figure moves, and the format of the download stays the same.
+
+### Changed
+
+- **The download, its queries and two pages have their own files.** `scripts/build_site.py` held them all, so two changes made at the same time often met in that one file. About 5,300 lines moved into `data_export.py`, `data_recipes.py`, `data_manifest.py`, `member_rows.py`, `render/pages/daten.py` and `render/pages/quellen.py`. No function does anything different.
+- **An old download is reused by a narrower rule when the code is not under git.** Then only an edit to the five files that write the download forces a new one, no longer any edit to `build_site.py`. Under git any edit still does.
+
+The two licence files still name `scripts/build_site.py` as the script that makes six of the tables. That sentence waits for a decision on the licence wording.
 
 ## [0.50.19.1] - 2026-12-30
 

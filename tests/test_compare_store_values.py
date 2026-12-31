@@ -238,12 +238,12 @@ class CompareStoreValuesTests(unittest.TestCase):
         _, whole, _ = run(old, new, "--cohort", "all")
         self.assertEqual(line_of(whole, "application_result accepted", section), "application_result accepted 1 -> 1 =")
 
-    # Value: protects=the r3 row count is taken from the distribution copy datenstand.json names, so a --data-tag export is counted, not unavailable; fails_when=the copy is found by a fixed file name again; why_new=a tagged export names its copy open-parlament-<tag>.sqlite.gz; seam=build.RECIPES_BY_ID (a one-line recipe stands in for r3, whose SQL needs the export's derived tables)
+    # Value: protects=the r3 row count is taken from the distribution copy datenstand.json names, so a --data-tag export is counted, not unavailable; fails_when=the copy is found by a fixed file name again; why_new=a tagged export names its copy open-parlament-<tag>.sqlite.gz; seam=data_recipes.RECIPES_BY_ID (a one-line recipe stands in for r3, whose SQL needs the export's derived tables)
     def test_recipe_rows_run_on_the_copy_a_tagged_export_names(self) -> None:
         import gzip
         import json
 
-        import build_site as build
+        import data_recipes
 
         old, new = self.stores()
         generation = new / "data" / "exports" / "g-0123456789ab"
@@ -255,7 +255,7 @@ class CompareStoreValuesTests(unittest.TestCase):
             json.dumps({"generation": generation.name, "files": [{"name": name}]}), encoding="utf-8"
         )
         out = io.StringIO()
-        with mock.patch.dict(build.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM votes LIMIT 1;"}}):
+        with mock.patch.dict(data_recipes.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM votes LIMIT 1;"}}):
             compare.compare(old, new, out=out)
         # old has no export: unavailable; new's tagged copy holds three votes (the LIMIT is dropped).
         self.assertEqual(
@@ -316,19 +316,19 @@ class CompareStoreValuesTests(unittest.TestCase):
 
     # Value: protects=the recipe's row count belongs to the store compared: a copy exported from an earlier state of it reads
     #   unavailable; fails_when=a replayed store without a new export reports the old store's count as its own; why_new=
-    #   TODOS, "compare_store_values: review notes", item 6; seam=build.RECIPES_BY_ID
+    #   TODOS, "compare_store_values: review notes", item 6; seam=data_recipes.RECIPES_BY_ID
     def test_a_copy_of_an_earlier_store_counts_for_nothing(self) -> None:
         import gzip
         import json
 
-        import build_site as build
+        import data_recipes
 
         root = make_output(self.tmp / "store", protocols={"21/1": [("R1", "SPD", 100, None)]}, sprechrolle=True)
         generation = root / "data/exports/g-1"
         generation.mkdir(parents=True)
         store = (root / "data/open-parlament.sqlite").read_bytes()
         (generation / "copy.sqlite.gz").write_bytes(gzip.compress(store))
-        with mock.patch.dict(build.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM speeches"}}):
+        with mock.patch.dict(data_recipes.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM speeches"}}):
             for sha256, rows in ((hashlib.sha256(store).hexdigest(), 1), ("0" * 64, None)):
                 (root / "data/exports/datenstand.json").write_text(json.dumps(
                     {"generation": "g-1", "files": [{"name": "copy.sqlite.gz"}], "source_sha256": sha256}), encoding="utf-8")
@@ -991,12 +991,12 @@ class CompareStoreValuesTests(unittest.TestCase):
             (exports / "datenstand.json").write_text(json.dumps({"generation": generation, "files": [{"name": name}]}), encoding="utf-8")
             self.assertIsNone(compare._distribution_copy(directory), (generation, name))
 
-    # Value: protects=a truncated or corrupt .gz Verteilkopie reads unavailable instead of a traceback; fails_when=OSError, EOFError or zlib.error escape _recipe_rows; why_new=only sqlite3.Error was caught; seam=build.RECIPES_BY_ID
+    # Value: protects=a truncated or corrupt .gz Verteilkopie reads unavailable instead of a traceback; fails_when=OSError, EOFError or zlib.error escape _recipe_rows; why_new=only sqlite3.Error was caught; seam=data_recipes.RECIPES_BY_ID
     def test_a_corrupt_distribution_copy_reads_unavailable(self) -> None:
         import gzip
         import json
 
-        import build_site as build
+        import data_recipes
 
         old, _ = self.stores()
         generation = old / "data" / "exports" / "g-0123456789ab"
@@ -1007,7 +1007,7 @@ class CompareStoreValuesTests(unittest.TestCase):
             (old / "data" / "exports" / "datenstand.json").write_text(json.dumps({"generation": generation.name, "files": [{"name": name}]}), encoding="utf-8")
             store = compare.open_store(old)
             try:
-                with mock.patch.dict(build.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM votes"}}):
+                with mock.patch.dict(data_recipes.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM votes"}}):
                     self.assertIsNone(compare._recipe_rows(store, "r3-abweichler"), name)
             finally:
                 store.close()
@@ -1047,12 +1047,12 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(line_of(out, "(all)", "vote groups"), "(all) unavailable -> present")
 
-    # Value: protects=only a bad gzip stream reads as an absent copy; a full disk or an unwritable temp directory is not hidden as "unavailable"; fails_when=every OSError is caught again around the unpacking; why_new=the corrupt-copy test covers gzip errors only; seam=build.RECIPES_BY_ID, compare.shutil.copyfileobj
+    # Value: protects=only a bad gzip stream reads as an absent copy; a full disk or an unwritable temp directory is not hidden as "unavailable"; fails_when=every OSError is caught again around the unpacking; why_new=the corrupt-copy test covers gzip errors only; seam=data_recipes.RECIPES_BY_ID, compare.shutil.copyfileobj
     def test_a_disk_error_while_unpacking_the_copy_is_not_read_as_unavailable(self) -> None:
         import gzip
         import json
 
-        import build_site as build
+        import data_recipes
 
         old, _ = self.stores()
         generation = old / "data" / "exports" / "g-0123456789ab"
@@ -1061,7 +1061,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         (old / "data" / "exports" / "datenstand.json").write_text(json.dumps({"generation": generation.name, "files": [{"name": "copy.sqlite.gz"}]}), encoding="utf-8")
         store = compare.open_store(old)
         try:
-            with mock.patch.dict(build.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM votes"}}), \
+            with mock.patch.dict(data_recipes.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM votes"}}), \
                     mock.patch.object(compare.shutil, "copyfileobj", side_effect=OSError(28, "No space left on device")):
                 with self.assertRaises(OSError):
                     compare._recipe_rows(store, "r3-abweichler")

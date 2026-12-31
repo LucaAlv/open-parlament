@@ -14,6 +14,11 @@ from pathlib import Path
 import _support  # noqa: F401
 import _daten_fixture
 import build_site as b
+import data_export
+import member_rows
+import data_manifest
+import data_recipes
+from render.pages import daten
 import persist_store as pulse_store
 from features import all_selection
 
@@ -57,10 +62,10 @@ def build_manifest(tmp: Path) -> tuple[dict, dict]:
     ids = _daten_fixture.seed_store(db_path)
     conn = pulse_store.connect(db_path)
     try:
-        mps, lookup = b.collect_abgeordnete(conn)
+        mps, lookup = member_rows.collect_abgeordnete(conn)
     finally:
         conn.close()
-    manifest = b.export_distribution_data(
+    manifest = data_export.export_distribution_data(
         db_path,
         tmp / "exports",
         mp_lookup=lookup,
@@ -76,7 +81,7 @@ class DatenPageTests(unittest.TestCase):
         self.tmp = Path(self._tmpdir.name)
         self.addCleanup(self._tmpdir.cleanup)
         self.manifest, self.lookup = build_manifest(self.tmp)
-        self.html = b.render_database_page(
+        self.html = daten.render_database_page(
             self.manifest,
             data_base_url=RELEASE,
             mp_lookup=self.lookup,
@@ -88,7 +93,7 @@ class DatenPageTests(unittest.TestCase):
     # Value: protects=a reader who sees a suffixed revision is told what it means, and a bare one carries no such note; fails_when=-dirty-/-unverified revisions render without an explanation or a clean one gets one, or a short or upper-case id without a hyphen is taken for a release; why_new=the suffix was explained only in DATA.md; seam=render_database_page; no_claim=wording
     def test_a_suffixed_revision_is_explained_next_to_the_commit(self) -> None:
         def provenance(commit: str) -> str:
-            html = b.render_database_page(
+            html = daten.render_database_page(
                 dict(self.manifest, commit=commit),
                 data_base_url=RELEASE,
                 mp_lookup=self.lookup,
@@ -108,7 +113,7 @@ class DatenPageTests(unittest.TestCase):
     # Value: protects=the download panel shows the manifest's licence string with its "LICENSE-DATA.md" mention linked to the release's copy and keeps the sources.html#lizenz link, and a manifest without a licence shows only the placeholder pointer; fails_when=the string is dropped, the file link points at the repository or another release, or the placeholder shows beside a real string; why_new=step 4 of the Impressum/licence plan; seam=render_daten_downloads; no_claim=the string's content
     def test_the_licence_line_links_the_release_licence_file(self) -> None:
         def licence_line(manifest, base=RELEASE) -> str:
-            html = b.render_daten_downloads(manifest, data_base_url=base)
+            html = daten.render_daten_downloads(manifest, data_base_url=base)
             return re.search(r'<p class="licence-line">(.*?)</p>', html, re.S).group(1)
 
         short = b.default_license_text()
@@ -134,7 +139,7 @@ class DatenPageTests(unittest.TestCase):
     def test_every_scroll_region_kind_carries_a_focus_ring(self) -> None:
         ringed = [
             selector.strip()
-            for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", b._daten_page_styles())
+            for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", daten._daten_page_styles())
             if "outline:2px solid var(--blue)" in body
             for selector in selectors.split(",")
         ]
@@ -142,12 +147,12 @@ class DatenPageTests(unittest.TestCase):
         self.assertIn(".loslegen pre:focus-visible", ringed)
 
     def test_every_recipe_title_present(self) -> None:
-        for recipe in b.RECIPES:
+        for recipe in data_recipes.RECIPES:
             with self.subTest(recipe=recipe["id"]):
                 self.assertIn(recipe["title"], self.html)
 
     def test_eyebrow_and_lede_count_the_recipes(self) -> None:
-        word = {7: "sieben", 8: "acht", 9: "neun", 10: "zehn", 11: "elf"}[len(b.RECIPES)]
+        word = {7: "sieben", 8: "acht", 9: "neun", 10: "zehn", 11: "elf"}[len(data_recipes.RECIPES)]
         self.assertIn(f'<span class="eyebrow">{word.capitalize()} Abfragen</span>', self.html)
         self.assertIn(f"Diese {word} SQL-Abfragen", self.html)
 
@@ -155,7 +160,7 @@ class DatenPageTests(unittest.TestCase):
         self.assertIsNotNone(re.search(r"[0-9a-f]{64}", self.html))
 
     def test_sizes_come_from_the_manifest(self) -> None:
-        expected = b.format_size_de(self.manifest["files"][0]["bytes"])
+        expected = data_manifest.format_size_de(self.manifest["files"][0]["bytes"])
         self.assertIn(expected, self.html)
 
     def test_german_number_formatting_never_bare_thousands(self) -> None:
@@ -181,7 +186,7 @@ class DatenPageTests(unittest.TestCase):
         self.assertIn("protocols/plenarprotokoll-20-100.html", self.html)
 
     def test_document_link_absent_when_document_number_unknown(self) -> None:
-        html = b.render_database_page(
+        html = daten.render_database_page(
             self.manifest,
             data_base_url=RELEASE,
             mp_lookup=self.lookup,
@@ -195,7 +200,7 @@ class DatenPageTests(unittest.TestCase):
         self.assertIn("bills/bill-vg-1.html", self.html)
 
     def test_proceeding_link_absent_when_slug_unknown(self) -> None:
-        html = b.render_database_page(
+        html = daten.render_database_page(
             self.manifest,
             data_base_url=RELEASE,
             mp_lookup=self.lookup,
@@ -206,13 +211,13 @@ class DatenPageTests(unittest.TestCase):
         self.assertNotIn("bills/bill-vg-1.html", html)
 
     def test_no_hex_colours_in_the_page_specific_css(self) -> None:
-        css = b._daten_page_styles()
+        css = daten._daten_page_styles()
         root_end = css.index("}", css.index(":root")) + 1
         after_root = css[root_end:]
         self.assertEqual(re.findall(r"#[0-9a-fA-F]{3,6}\b", after_root), [])
 
     def test_print_media_block_present(self) -> None:
-        self.assertIn("@media print", b._daten_page_styles())
+        self.assertIn("@media print", daten._daten_page_styles())
 
     def test_schema_anchor_is_not_inside_a_details_element(self) -> None:
         # id="table-speeches" must sit on a visible element, not inside a
@@ -253,7 +258,7 @@ class DatenPageTests(unittest.TestCase):
 
     # Value: protects=a screen-reader user who enters the collapsed relationships table hears how many rows it really holds, and the two relationship tables together hold every foreign key; fails_when=the region's label counts the rows of the table above it too, or a foreign key is in neither table; why_new=the label said "Alle Beziehungen (52)" on a table of 44 rows; seam=render_daten_schema; no_claim=the wording of the visible summary
     def test_the_collapsed_relationships_label_counts_its_own_rows(self) -> None:
-        _chips, _tables, block = b.render_daten_schema(self.manifest)
+        _chips, _tables, block = daten.render_daten_schema(self.manifest)
         regions = re.findall(r'<div class="table-scroll"[^>]*aria-label="([^"]*)"[^>]*>(.*?)</div>', block, re.S)
         self.assertEqual(len(regions), 2, "the fixture must have more foreign keys than the first table shows")
         rows = [len(re.findall(r"<tr>\s*<td>", body)) for _label, body in regions]
@@ -262,13 +267,13 @@ class DatenPageTests(unittest.TestCase):
 
     # Value: protects=both relationship tables name their columns, with the same words in the same order; fails_when=the collapsed table has no header row, or one that differs from the table above; why_new=the collapsed rows stood without column names; seam=none
     def test_the_collapsed_relationships_repeat_the_column_headers(self) -> None:
-        _chips, _tables, block = b.render_daten_schema(self.manifest)
+        _chips, _tables, block = daten.render_daten_schema(self.manifest)
         heads = [re.findall(r'<th scope="col">(.*?)</th>', table) for table in re.findall(r"<table>(.*?)</table>", block, re.S)]
         self.assertEqual(heads, [["Tabelle", "Spalte", "Ziel", "Löschen"]] * 2)
 
     # Value: protects=a screen-reader user who opens the collapsed relationships table is told by the visible summary how many rows it holds, the number its region label gives; fails_when=the summary counts rows the region does not hold; why_new=the summary said "Alle 52 Beziehungen" over a table of 44 rows; seam=render_daten_schema; no_claim=the first table
     def test_the_relationships_summary_names_the_rows_it_holds(self) -> None:
-        _chips, _tables, block = b.render_daten_schema(self.manifest)
+        _chips, _tables, block = daten.render_daten_schema(self.manifest)
         details = re.search(r"<details><summary>(.*?)</summary>(.*?)</details>", block, re.S)
         self.assertIsNotNone(details)
         rows = len(re.findall(r"<tr>\s*<td>", details.group(2)))
@@ -290,24 +295,24 @@ class DatenPageTests(unittest.TestCase):
         self.assertEqual(len(rows), 5)
         self.assertEqual(re.findall(r">([^<]+)</td>", rows[1]), ["20", "2024", "SPD", "Soziales", "60,0", "69,0", "0"])
         self.assertIn("Auszug: 5 von 6 Zeilen, 7 von 17 Spalten. Die CSV enthält alle.", block)
-        self.assertIn(html.escape(b.RECIPES_BY_ID["r7-politikfelder-jahre"]["caveat"]), block)
-        self.assertIn("Auszug: 5 von 6 Zeilen, 7 von 17 Spalten.</p>", self.r7_block(b.render_database_page(self.manifest)))
+        self.assertIn(html.escape(data_recipes.RECIPES_BY_ID["r7-politikfelder-jahre"]["caveat"]), block)
+        self.assertIn("Auszug: 5 von 6 Zeilen, 7 von 17 Spalten.</p>", self.r7_block(daten.render_database_page(self.manifest)))
         many = copy.deepcopy(self.manifest)
         recipe = many["recipes"][6]
         recipe["rows"] = recipe["rows"] * 400
-        self.assertIn("Auszug: 5 von 2.400 Zeilen, 7 von 17 Spalten.", self.r7_block(b.render_database_page(many)))
-        self.assertEqual(self.html.count("Auszug: "), sum("excerpt" in recipe for recipe in b.RECIPES))
+        self.assertIn("Auszug: 5 von 2.400 Zeilen, 7 von 17 Spalten.", self.r7_block(daten.render_database_page(many)))
+        self.assertEqual(self.html.count("Auszug: "), sum("excerpt" in recipe for recipe in data_recipes.RECIPES))
 
     def test_recipe_sql_shown_verbatim(self) -> None:
-        for recipe in b.RECIPES:
+        for recipe in data_recipes.RECIPES:
             with self.subTest(recipe=recipe["id"]):
                 self.assertIn(f"<pre><code>{html.escape(recipe['sql'], quote=True)}</code></pre>", self.html)
 
     def test_artifact_links_use_the_release_address_and_table_count(self) -> None:
-        self.assertIs(b.validate_manifest(self.manifest, "fixture"), self.manifest)
+        self.assertIs(data_manifest.validate_manifest(self.manifest, "fixture"), self.manifest)
         for base in ("https://example.org/data-2026.11.01/", RELEASE):
             with self.subTest(base=base):
-                page = b.render_database_page(self.manifest, data_base_url=base)
+                page = daten.render_database_page(self.manifest, data_base_url=base)
                 artifacts = [file for file in self.manifest["files"] if file["kind"] in ("codebook", "license", "recipe_csv")]
                 self.assertEqual(len(artifacts), 13)
                 for file in artifacts:
@@ -315,30 +320,30 @@ class DatenPageTests(unittest.TestCase):
                     self.assertTrue((self.tmp / "exports" / self.manifest["generation"] / file["name"]).is_file())
                 table_count = sum(file["kind"] == "table_csv" for file in self.manifest["files"])
                 self.assertIn(f"CSV-Tabellen ({table_count})", page)
-                self.assertEqual(page.count("Ergebnis als CSV"), len(b.RECIPES))
+                self.assertEqual(page.count("Ergebnis als CSV"), len(data_recipes.RECIPES))
         r5_block = re.search(r'id="recipe-r5-vorgaenge-meiste-reden-title"(.*?)</section>', self.html, re.S).group(1)
         self.assertEqual(re.findall(r'<th scope="col">(.*?)</th>', r5_block), ["wahlperiode", "title", "typ", "erste_drucksache", "reden", "sitzungen"])
         self.assertIn("BT-PlPr. 20/100", r5_block)
 
     def test_manifest_of_another_export_format_is_rejected(self) -> None:
         # Pre-release: no older manifest shape is rendered (CLAUDE.md).
-        for export_format in (b.EXPORT_FORMAT - 1, b.EXPORT_FORMAT + 1):
+        for export_format in (data_manifest.EXPORT_FORMAT - 1, data_manifest.EXPORT_FORMAT + 1):
             with self.subTest(export_format=export_format):
                 manifest = dict(copy.deepcopy(self.manifest), export_format=export_format)
                 with self.assertRaisesRegex(RuntimeError, "not the current format"):
-                    b.validate_manifest(manifest, "old")
+                    data_manifest.validate_manifest(manifest, "old")
 
     def test_non_list_files_fails_with_named_error(self) -> None:
         manifest = dict(copy.deepcopy(self.manifest), files={"0": self.manifest["files"][0]})
         with self.assertRaisesRegex(RuntimeError, "files is not list"):
-            b.validate_manifest(manifest, "dict files")
+            data_manifest.validate_manifest(manifest, "dict files")
 
     # Value: protects=a manifest that is not a JSON object is refused naming the --data-manifest source, or the exporter's own subject when it validates its output; fails_when=the subject default drops the flag and source or the object check is removed; why_new=the problem-list errors are pinned but the not-an-object branch was never reached; seam=none; no_claim=the manifest the operator supplied can be read
     def test_manifest_that_is_not_an_object_names_its_source(self) -> None:
         with self.assertRaisesRegex(RuntimeError, r"^error: --data-manifest remote\.json is not a JSON object$"):
-            b.validate_manifest([self.manifest], "remote.json")
+            data_manifest.validate_manifest([self.manifest], "remote.json")
         with self.assertRaisesRegex(RuntimeError, r"^error: the export's new datenstand\.json is not a JSON object$"):
-            b.validate_manifest(None, "new export", subject="the export's new datenstand.json")
+            data_manifest.validate_manifest(None, "new export", subject="the export's new datenstand.json")
 
     # Value: protects=a --data-manifest with a bad sqlite size, repeated recipe id or table CSV list that does not match the tables is refused before rendering links to absent files; fails_when=those inventory checks are dropped; why_new=extends the table of inventory faults, which omitted these branches; seam=none; no_claim=remote fetch
     def test_new_manifest_rejects_missing_mistyped_or_malformed_inventory(self) -> None:
@@ -386,18 +391,18 @@ class DatenPageTests(unittest.TestCase):
                 manifest = copy.deepcopy(self.manifest)
                 mutate(manifest)
                 with self.assertRaisesRegex(RuntimeError, error):
-                    b.validate_manifest(manifest, label)
+                    data_manifest.validate_manifest(manifest, label)
 
     def test_recipe_copy_button_present_once_per_recipe(self) -> None:
         # Rendered hidden without JS - no dead button when the script did not
         # run - and revealed by recipe_copy_runtime_script().
         button = '<button type="button" class="recipe-copy" aria-live="polite" hidden>Kopieren</button>'
-        self.assertEqual(self.html.count(button), len(b.RECIPES))
+        self.assertEqual(self.html.count(button), len(data_recipes.RECIPES))
         recipe_sql = re.search(r'<div class="recipe-sql">(.*?)</div>', self.html, re.S).group(1)
         self.assertLess(recipe_sql.index("</pre>"), recipe_sql.index(button))
 
     def test_recipe_copy_script_writes_clipboard_with_selection_fallback(self) -> None:
-        script = b.recipe_copy_runtime_script()
+        script = daten.recipe_copy_runtime_script()
         self.assertIn("navigator.clipboard.writeText(code.textContent).then(", script)
         self.assertIn('if (copy === latestCopy) flash("Kopiert");', script)
         self.assertIn("range.selectNodeContents(code);", script)
@@ -424,16 +429,16 @@ class DatenPageTests(unittest.TestCase):
         # display on the element (.recipe-copy sets display:inline-flex);
         # this rule is what actually keeps the button invisible until the
         # runtime script clears the attribute.
-        self.assertIn(".recipe-copy[hidden] { display:none; }", b._daten_page_styles())
+        self.assertIn(".recipe-copy[hidden] { display:none; }", daten._daten_page_styles())
 
     def test_recipe_copy_hidden_in_print_alongside_site_chrome(self) -> None:
-        css = b._daten_page_styles()
+        css = daten._daten_page_styles()
         print_block_start = css.index("@media print")
         print_block = css[print_block_start:css.index("}", print_block_start) + 1]
         self.assertIn(".recipe-copy", print_block)
 
     def test_recipe_copy_script_guards_before_reading_clipboard_state(self) -> None:
-        script = b.recipe_copy_runtime_script()
+        script = daten.recipe_copy_runtime_script()
         guard = "if (!buttons.length) return;"
         self.assertIn(guard, script)
         self.assertLess(script.index(guard), script.index("clipboardAvailable"))
@@ -442,7 +447,7 @@ class DatenPageTests(unittest.TestCase):
         # A recipe row with no <code> block (markup drifted) must skip that
         # button rather than wire a handler onto a null reference, and the
         # click handler must be attached before the button is ever revealed.
-        script = b.recipe_copy_runtime_script()
+        script = daten.recipe_copy_runtime_script()
         code_guard = script.index("if (!code) return;")
         wire = script.index('button.addEventListener("click", () => {')
         reveal = script.index("button.hidden = false;")
@@ -452,7 +457,7 @@ class DatenPageTests(unittest.TestCase):
     def test_late_clipboard_failure_never_overrides_a_newer_click_or_selection(self) -> None:
         # A rejection that settles after another copy click, or after the
         # reader selected something else, must not re-select its own SQL.
-        script = b.recipe_copy_runtime_script()
+        script = daten.recipe_copy_runtime_script()
         self.assertIn("let latestCopy = 0;", script)
         self.assertLess(script.index("let latestCopy = 0;"), script.index("buttons.forEach("))
         click = script[script.index('button.addEventListener("click"'):script.index("button.hidden = false;")]
@@ -471,7 +476,7 @@ class DatenPageTests(unittest.TestCase):
     def test_recipe_copy_click_falls_back_before_touching_the_clipboard(self) -> None:
         # Without a secure context, selectFallback runs directly and returns
         # -- writeText is never reached from that branch.
-        script = b.recipe_copy_runtime_script()
+        script = daten.recipe_copy_runtime_script()
         branch = script.index("if (!clipboardAvailable) {")
         direct_call = script.index("selectFallback();")
         write = script.index("navigator.clipboard.writeText(")
@@ -483,7 +488,7 @@ class DatenPageTests(unittest.TestCase):
         # Covers the rapid-double-click case: a second click while the first
         # "Kopiert" flash is still showing must cancel the first timer, not
         # stack a second one that later stomps the label back too early.
-        script = b.recipe_copy_runtime_script()
+        script = daten.recipe_copy_runtime_script()
         clear = script.index("if (resetTimer) window.clearTimeout(resetTimer);")
         schedule = script.index("window.setTimeout(() => {")
         self.assertLess(clear, schedule)
@@ -498,7 +503,7 @@ class DatenPageTests(unittest.TestCase):
         ):
             with self.subTest(url=url):
                 manifest = dict(self.manifest, issues_url=url)
-                html = b.render_database_page(manifest, mp_lookup=self.lookup, features=all_selection())
+                html = daten.render_database_page(manifest, mp_lookup=self.lookup, features=all_selection())
                 self.assertEqual(">Datenfehler melden" in html, expected)
                 self.assertNotIn("javascript:", html)
 
@@ -519,7 +524,7 @@ class DatenPageTests(unittest.TestCase):
         ):
             with self.subTest(url=url):
                 manifest = dict(self.manifest, issues_url=url)
-                html = b.render_database_page(manifest, mp_lookup=self.lookup, features=all_selection())
+                html = daten.render_database_page(manifest, mp_lookup=self.lookup, features=all_selection())
                 self.assertIn(">Datenfehler melden", html)
                 self.assertEqual(">Datenfehler melden (GitHub)</a>" in html, expected)
 
@@ -527,7 +532,7 @@ class DatenPageTests(unittest.TestCase):
     def test_footer_issues_link_keeps_the_prefill_query(self) -> None:
         url = "https://github.com/LucaAlv/open-parlament/issues/new?template=datenfehler.yml&seite=database.html"
         manifest = dict(self.manifest, issues_url=url)
-        html = b.render_database_page(manifest, mp_lookup=self.lookup, features=all_selection())
+        html = daten.render_database_page(manifest, mp_lookup=self.lookup, features=all_selection())
         self.assertIn(
             '<a href="https://github.com/LucaAlv/open-parlament/issues/new?template=datenfehler.yml&amp;seite=database.html">Datenfehler melden (GitHub)</a>',
             html,
@@ -535,19 +540,19 @@ class DatenPageTests(unittest.TestCase):
 
     def test_release_state_line_is_escaped_exactly_once(self) -> None:
         manifest = dict(self.manifest, tag="release & <preview>")
-        html = b.render_daten_downloads(manifest, data_base_url="https://example.org/d/")
+        html = daten.render_daten_downloads(manifest, data_base_url="https://example.org/d/")
         self.assertIn("Rohdaten &middot; Release release &amp; &lt;preview&gt;", html)
         self.assertNotIn("&amp;amp;", html)
 
 
 class DatenUnavailablePageTests(unittest.TestCase):
     def test_default_fallback_says_no_export_ran_and_names_no_removed_flag(self) -> None:
-        html = b.render_database_unavailable_page(all_selection())
+        html = daten.render_database_unavailable_page(all_selection())
         self.assertIn("keine SQLite-Datei exportiert", html)
         self.assertNotIn("--no-persist", html)
 
     def test_sqlite_too_old_reason_is_shown_instead_of_the_default(self) -> None:
-        html = b.render_database_unavailable_page(all_selection(), reason="data export needs SQLite 3.35+ (found 3.30.0)")
+        html = daten.render_database_unavailable_page(all_selection(), reason="data export needs SQLite 3.35+ (found 3.30.0)")
         self.assertIn("SQLite 3.35", html)
         self.assertNotIn("keine SQLite-Datei exportiert", html)
 
@@ -671,13 +676,13 @@ class RenderSiteDatenWiringTests(unittest.TestCase):
 def write_browser_fixture(output: Path) -> None:
     block = '<div class="recipe-sql"><pre><code>SELECT 1; SELECT 1;</code></pre><button type="button" class="recipe-copy" hidden>Kopieren</button></div>'
     output.write_text(
-        '<!doctype html><meta charset="utf-8">' + block * 2 + b.recipe_copy_runtime_script(),
+        '<!doctype html><meta charset="utf-8">' + block * 2 + daten.recipe_copy_runtime_script(),
         encoding="utf-8",
     )
     # The full page, for the scrolling and print checks: recipes.html stays a snippet for the copy check.
     with tempfile.TemporaryDirectory() as tmp:
         manifest, lookup = build_manifest(Path(tmp))
-        page = b.render_database_page(
+        page = daten.render_database_page(
             manifest,
             data_base_url=RELEASE,
             mp_lookup=lookup,
