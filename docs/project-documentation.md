@@ -706,7 +706,7 @@ Online commands require `DIP_API_KEY` and can call several external services:
 - DIP API for Plenarprotokolle, Vorgangspositionen, Aktivitaeten, Personen, and Drucksachen links.
 - Bundestag web pages for roll-call vote list/detail pages, plus the Namenslisten (XLSX export) list page, unless `--no-votes`.
 - abgeordnetenwatch.de API only with `--enrich aw-profiles`.
-- The Bundestag's MdB-Stammdaten zip (`https://www.bundestag.de/resource/blob/472878/MdB-Stammdaten.zip`, a conditional GET) only with `--enrich mdb-stammdaten`.
+- The Bundestag's MdB-Stammdaten zip (`https://www.bundestag.de/resource/blob/472878/MdB-Stammdaten.zip`, a conditional GET) with `--enrich mdb-stammdaten`, and on every `update_store.py run`, which only archives it.
 - Anthropic or Gemini APIs only when summaries are generated/refreshed.
 
 For fast development, prefer:

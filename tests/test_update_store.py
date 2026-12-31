@@ -143,7 +143,9 @@ class RunTests(UpdateStoreTestCase):
     #   still lost"; seam=main with the download faked
     def test_every_run_keeps_the_newest_stammdaten(self) -> None:
         self.tools.missing = update_store.Missing(new=[], again=[], waiting=[])
-        self.assertEqual(self.main("run")[0], 0)
+        code, output = self.main("run")
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("downloaded", output)  # the archive holds the newest version already
         self.assertEqual(self.tools.stammdaten, [self.site])
         self.tools.stammdaten_fails = update_store.build_site.stammdaten.StammdatenError("timed out")
         for day, notices in ((1, 0), (7, 0), (8, 1), (9, 1)):
@@ -162,6 +164,18 @@ class RunTests(UpdateStoreTestCase):
         with self.subTest("a second week of failures is announced again"):
             self.main("run", now=NOW + timedelta(days=18))
             self.assertEqual(sum("Stammdaten" in notice for notice in self.tools.notices), 2)
+
+    # Value: protects=a week without a version is announced until the owner has seen it, and certificates that cannot be read
+    #   do not stop the update; fails_when=a notification the system refused counts as given, or an UpdateError of the step
+    #   ends the run; why_new=review of claude/stammdaten-daily, 2026-12-31; seam=main with the download faked
+    def test_a_stammdaten_notice_nobody_saw_comes_again(self) -> None:
+        self.tools.missing = update_store.Missing(new=[], again=[], waiting=[])
+        self.tools.stammdaten_fails = update_store.UpdateError("no certificates")
+        for day, shown, notices in ((0, True, 0), (7, False, 1), (8, True, 2), (9, True, 2)):
+            with self.subTest(day=day):
+                self.tools.notification_shown = shown
+                code, output = self.main("run", now=NOW + timedelta(days=day))
+                self.assertEqual((code, len(self.tools.notices)), (0, notices), output)
 
     # Value: protects=the daily run really asks the Bundestag and archives beside the store it keeps, whose own file stays;
     #   fails_when=the step is not wired to stammdaten.keep_newest or gets another store; why_new=the test above replaces the
