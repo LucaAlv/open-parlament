@@ -80,6 +80,12 @@
           "unit": "Ganzzahliger Rang ab 1, aufsteigend.",
           "source": "Projektseitig zusammengestellte Verknüpfung: DIP-Vorgangsposition mit dem aus Protokoll-XML gelesenen Tagesordnungspunkt.",
           "license": "eigene-metadaten-zuordnung"
+        },
+        "placed_by_paper": {
+          "meaning": "1, wenn die Position nicht über die Seiten zugeordnet ist, sondern weil allein dieser Tagesordnungspunkt die Drucksache ihres Vorgangs druckt; 0 sonst. Das betrifft vor allem dritte Beratungen und Beratungen ohne Aussprache. Die Zuordnung der Abstimmungen und die Politikfelder lassen diese Zeilen aus.",
+          "unit": "0 oder 1.",
+          "source": "scripts/paper_links.py: gedruckte Drucksachennummern des Tagesordnungspunkts, verglichen mit der eigenen Vorlage des Vorgangs.",
+          "license": "eigene-metadaten-zuordnung"
         }
       }
     },
