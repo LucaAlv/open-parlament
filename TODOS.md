@@ -2167,7 +2167,7 @@ Store and build:
 - **`_HEADING_SUB_ITEM` knows no nested brackets:** "(Grundgesetz (GG), Artikel 91 b)" would still be cut, and a bracket never closed hides the next sub-item. No stored heading has either.
 - **"18/20", "18/020" and "18 / 20" are three sittings in the exclusion record,** although two docstrings say "however it is spelled".
 - **`site_store.sittings` reads every speech row** for `COUNT(s.id)`; `COUNT(s.agenda_item_id)` uses the index.
-- **`EXPORTER_SHA256` hashes the five export modules alone** (the list and the rest of the gap: "Export cache key: too broad with git, too narrow without"). Without git an edit in `render/common.py` or `stable_ids.py` can reuse a stale export.
+- **`EXPORTER_SHA256` hashes the six modules that write the export alone** (the list and the rest of the gap: "Export cache key: too broad with git, too narrow without"). Without git an edit in `render/common.py` or `stable_ids.py` can reuse a stale export.
 
 Person pages:
 - **Notes run too wide:** 175 characters on one line at 1280px (Thorsten Frei); DESIGN.md wants about 68. `max-width: var(--measure)` for `.note`.
@@ -3409,6 +3409,9 @@ Done when the chart and the recipe give the same numbers on the same release, an
    - A store of few sittings has no panel for a Politikfeld without a Tagesordnungspunkt, and the overview does not say so; its topic page does.
    - A renamed Politikfeld would leave its old page in `analysen/`, since the build deletes none there.
    - The mark of a short year with missing parts (`SHORT_THIN`, `scripts/render/components/charts.py`) is drawn from x - 9 to x + 9, and with 17 periods a slot is 274 / 17 ≈ 16.1 units wide. The dash of 2025 (WP 20) therefore reaches about one unit past the divider before WP 21. No figure is affected (Greptile on PR 368, 2026-12-30). Fix: end the dash inside the slot, such as x ± 7, and have `tests/analysen_browser_check.js` compare the marks with the dividers.
+7. *Sections of an interrupted Tagesordnungspunkt can have different Politikfelder* (code review, 2026-12-31). r7 files each Rede by its own section (`agenda_item_politikfelder`), so a resumed section without a tag counts as `untagged` although the item has a Politikfeld: 20/169 TOP 7 ("75 Jahre Europarat", Außenpolitik) and 20/178 TOP 7 stand among the largest `untagged` debates of 2024. The pages and r12 say so. Giving every section the Politikfelder of its item (`derive.resumed_parts`) would lower the "Ohne Politikfeld" share and move other shares of r7, so it needs a replay that lists them. **P2, S.**
+8. *Tests the list of debates still lacks* (each works today; found by breaking the code on purpose, 2026-12-31): the order at a tie by date and by position within a Sitzung (r12), the source line under the list naming r12, and only the newest period standing open. **P3, S.**
+9. *A correction note glued to a heading* (2026-12-31). 20/8 TOP 1 is stored as "Abgabe einer Regierungserklärung durch den Bundeskanzler Berichtigung", so the largest `untagged` debate of 2021 (WP 20) prints the note as part of its title. `render_html.subject_heading` drops a heading that is the note alone; this one needs the parser not to append it (`agenda_items.heading`). **P3, S.**
 
 **Effort:** M
 **Priority:** P2
@@ -3797,11 +3800,13 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 **Priority:** P4
 **Depends on:** None
 
-### One module that counts Reden and Beiträge: the last two readers
+### One module that counts Reden and Beiträge: what still counts beside it
 
-**What is left:** `scripts/reden.py` counts for the store writer, the pages, the week radar feed, the facts, the recipes and the export (branch `claude/reden-module-dde794`, 2026-12-30), and `SPEECH_TABLE_READERS` in `tests/test_code_rules.py` refuses a new query of its own over `speeches` or `contributions`. Two readers of the report still have their own copy:
+**What is left:** `scripts/reden.py` counts for the store writer, the pages, the week radar feed, the facts, the recipes and the export (branch `claude/reden-module-dde794`, 2026-12-30), and `SPEECH_TABLE_READERS` in `tests/test_code_rules.py` refuses a new query of its own over `speeches` or `contributions`. These still read a report by themselves:
 - **The bills tally in `collect_bill_pages`:** read `reden.in_report`, or `reden.stored` with A4 slice 7. Then `render_html.speaker_party`, the old name of `reden.group`, goes too.
-- **`vote_links._called_numbers` and `paper_links._follows`** ask `xml_speech_count` whether an item holds a Rede at all. They run in the parse layer, and the parser writes the count from the same list, so no figure depends on it.
+- **`vote_links._called_numbers` and `paper_links._follows`** ask `xml_speech_count` whether an item holds a Rede at all. They run in the parse layer, and the parser writes the count from the same list, so no figure depends on it. Two tools read the same count: a parser warning (`validate_dip_protocol.py`) and the review list of `vote_link_review.py`.
+- **Beiträge of a report:** `render_html.contribution_counts` counts them for the Dossier and the question formats on Puls, and `persist_store.persist_contributions` walks `xml_contributions` itself. `reden.beitraege` reads them from the store only; there is no counterpart to `reden.in_report`.
+- **An explicit `char_count: null`** in a report makes `ReportRede.char_count` raise a TypeError, where the old code counted 0. None of the 61,787 Reden has one, and the parser always writes a number.
 
 **Why:** Until the module, a Puls figure came from a cached count and a Kennzahl from the stored rows. Measured on the store of 2026-12-30, both agree for all 61,787 Reden in 813 sittings, so the copies are a risk for the next change to what counts as a Rede, not a wrong figure today.
 
@@ -4096,6 +4101,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- "One module that counts Reden and Beiträge", for the store writer, the pages, the week radar feed, the facts, the recipes and the export (`scripts/reden.py`): v0.50.27.0, 2026-12-31, branch `claude/reden-module-dde794`. No figure moved. What still counts beside it stays open in the entry of that name.
 - The data export, the recipes, the manifest rules, the member rows, the Daten page and the Quellen page out of `build_site.py` into six modules (part of "Split the dataset from the site"): v0.50.20.0, 2026-12-30, branch `claude/move-export-code-ee730e`. The interface of the export is still the old one; that stays open in the entry's update of 2026-12-30.
 - "Gesetze without a Tagesordnungspunkt: what is left open", items 1, 7, 9 and 11 as numbered in v0.50.2.0: v0.50.3.0, 2026-12-30, branch `claude/law-readings-on-items`. A reading still on no item goes to the only one that prints its own paper (`scripts/paper_links.py`); item–position links 13,505 → 18,770, Gesetze without an item 666 → 73, Anträge 1,352 → 154. Votes 299, 300 and 767 name their own Vorgang first, tied decisions of DIP that agree give an outcome, and the section "Beratungen im Plenum" has no introduction when it is empty. What is left stands in that entry.
 - "Gesetze without a Tagesordnungspunkt: what is left open", item 1 for every reading DIP links to a stored Rede, with the later parts of interrupted debates and one entry per interrupted debate on the page of a Gesetz: v0.50.1.0, 2026-12-28, branch `claude/project-research-data-assessment-e44341`. 448 readings got their item; item–position links 13,050 → 13,505, Gesetze without an item 895 → 666 (`docs/plans/spoken-readings.md`). The same version adds `docs/research/research-data-assessment-2026-12.md`. What is left stands in items 1 and 4 to 7 of that entry and in "Debated motions without a Tagesordnungspunkt".

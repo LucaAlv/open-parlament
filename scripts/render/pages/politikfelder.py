@@ -9,7 +9,7 @@ from typing import Iterable, Mapping, NamedTuple, Sequence
 
 import politikfelder
 from analyses import FEW_REDEN, SHORT_PERIOD_SITTINGS, Analysis, Debate, Period, PeriodDebates, Series, Topic, Value
-from render_html import format_count, format_date, format_int, listed_label_and_title, split_heading
+from render_html import format_count, format_date, format_int, listed_label_and_title, split_heading, subject_heading
 
 from .. import shell
 from ..common import fraktion_slug, slugify_document_number
@@ -300,8 +300,9 @@ def _debate_row(debate: Debate, places: Mapping[str, tuple[str, int]]) -> Row:
     """``places`` (``site_store.agenda_places``) holds the Tagesordnungspunkte of
     this build. The rows can come from a release with others, or with the same
     ones at other places."""
-    heading = split_heading(debate.heading)
-    label, title = listed_label_and_title({"top_id": debate.label, "heading": debate.heading})
+    subject = subject_heading(debate.heading)
+    heading = split_heading(subject)
+    label, title = listed_label_and_title({"top_id": debate.label, "heading": subject})
     place = places.get(debate.key)
     return Row(
         date=debate.date,
@@ -323,8 +324,8 @@ def _debates_title(period: PeriodDebates) -> str:
 def _debates(name: str, periods: Sequence[PeriodDebates], places: Mapping[str, tuple[str, int]], source: Source) -> Html:
     return _SECTION.render(anchor="debatten", heading="Die größten Debatten", body=join((
         _NOTE.render(text=(
-            f"Die Tagesordnungspunkte {'ohne Politikfeld mit dem meisten Text' if name == politikfelder.UNTAGGED else f'mit dem meisten Text zu {topic_label(name)}'}, "
-            f"für jeden Zeitraum. Der Prozentwert ist ihr Anteil am Text aller Reden, die in diesem Zeitraum "
+            f"Die Tagesordnungspunkte{', die ganz oder in einem Abschnitt kein Politikfeld haben, mit dem meisten Text in diesem Teil' if name == politikfelder.UNTAGGED else f' mit dem meisten Text zu {topic_label(name)}'}, "
+            f"für jeden Zeitraum, in dem es solche Reden gab. Der Prozentwert ist ihr Anteil am Text aller Reden, die in diesem Zeitraum "
             f"{'unter „Ohne Politikfeld“ stehen' if name == politikfelder.UNTAGGED else 'zu diesem Politikfeld zählen'}, gleich wer sie hielt. "
             "Der Titel führt an die Stelle im Dossier der Sitzung.")),
         *(folded_group(_debates_title(period), listed((_debate_row(debate, places) for debate in period.debates), level=4), is_open=index == 0)

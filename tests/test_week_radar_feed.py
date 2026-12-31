@@ -107,7 +107,8 @@ class PayloadTests(unittest.TestCase):
         payload = build(radar_week())
         json.dumps(payload, allow_nan=False)  # plain JSON types only
         self.assertEqual(set(payload), SCHEMA_KEYS["top"])
-        self.assertEqual((payload["schema_version"], payload["build_date"], payload["site_url"]), (1, "2026-09-15", None))
+        self.assertEqual((payload["schema_version"], payload["build_date"], payload["site_url"]), (2, "2026-09-15", None))
+        self.assertTrue(feed.STABILITY.startswith(f"Fields are only added within schema_version {payload['schema_version']};"))
         week = payload["weeks"][0]
         self.assertEqual(set(week), SCHEMA_KEYS["week"])
         self.assertTrue(week["rows"] and week["sittings"] and week["unranked"] is not None)
@@ -407,7 +408,7 @@ class WriteTests(unittest.TestCase):
         self.assertFalse((self.out / "feeds" / "week-radar.xml").exists())
         self.assertIn("week-radar: RSS übersprungen (OPEN_PARLAMENT_SITE_URL nicht gesetzt)", log)
         data = json.loads((self.out / "feeds" / "week-radar.json").read_text(encoding="utf-8"))
-        self.assertEqual((data["schema_version"], data["site_url"], len(data["weeks"])), (1, None, 2))  # KW 24 and KW 21
+        self.assertEqual((data["schema_version"], data["site_url"], len(data["weeks"])), (2, None, 2))  # KW 24 and KW 21
 
     # Value: protects=a later build without the variable removes an older feed so a stale one is never deployed; fails_when=feeds/week-radar.xml survives a build without a valid URL; why_new=eng review A2; seam=write; no_claim=none
     def test_stale_feed_is_removed_when_unset_or_invalid(self) -> None:
@@ -531,7 +532,7 @@ class RenderSiteWiringTests(unittest.TestCase):
             with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
                 demo.build_demo(output)
             data = json.loads((output / "feeds" / "week-radar.json").read_text(encoding="utf-8"))
-            self.assertEqual((data["schema_version"], len(data["weeks"])), (1, 1))
+            self.assertEqual((data["schema_version"], len(data["weeks"])), (2, 1))
             self.assertFalse((output / "feeds" / "week-radar.xml").exists())
             self.assertEqual(publication.validate_public_output(output), [])
 
