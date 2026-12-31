@@ -892,11 +892,13 @@ def _stored_passages(conn: Any, votes: Mapping[str, Any]) -> dict[str, antrag_te
 
 
 def _co_committees(conn: Any) -> dict[str, dict[str, list[str]]]:
-    """Vote id -> Vorgang id -> its co-advising committees (mitberatend) on the day
-    of the vote, in the order they were first named. A later step changes an earlier
-    one: a referral that is lifted ("Aufhebung der Überweisung") goes, and the last
-    role of a committee counts. The Haushaltsausschuss that only reports on the cost
-    (§ 96 of the Geschäftsordnung) says so. A Vorgang without one is left out."""
+    """Vote id -> Vorgang id -> its co-advising committees (mitberatend) as of the day
+    before the vote, in the order they were first named. A referral of the same day
+    does not count: vote 921 rejects going on without the committees, and only then
+    was the bill referred. A later step changes an earlier one: a referral that is
+    lifted ("Aufhebung der Überweisung") goes, and the last role of a committee
+    counts. The Haushaltsausschuss that only reports on the cost (§ 96 of the
+    Geschäftsordnung) says so. A Vorgang without one is left out."""
     referrals: dict[str, list[Any]] = {}
     for vorgang_id, *row in conn.execute(
         "SELECT pp.proceeding_id, p.date, r.committee, r.is_lead, r.referral_type FROM position_referrals r "
@@ -911,7 +913,7 @@ def _co_committees(conn: Any) -> dict[str, dict[str, list[str]]]:
     ):
         roles: dict[str, set[str]] = {}
         for referred, committee, is_lead, kind in referrals.get(vorgang_id, ()):
-            if day and referred > day:
+            if day and referred >= day:
                 break
             if kind == "Aufhebung der Überweisung":
                 roles.pop(committee, None)

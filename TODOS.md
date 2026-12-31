@@ -3467,7 +3467,7 @@ The rule in `derive.refile_vote_members` moved 100 Stimmen in 55 roll-calls (202
    - **Done (2026-10-25): “Bericht und Debatte beim Bundestag”** links the whole associated Textarchiv report through the vote’s bounded Debatte association. Repeated copies of one article are allowed; conflicting or missing article IDs omit the link. The nullable scraped `debate_url` survives report replay, schema 7 storage and format 8 export. No editorial body is copied or section-matched; shared articles such as 1005 are valid. Offline replay cannot discover a missing URL; targeted online refresh can.
 2. ~~Topic filter on `votes/index.html`, from the Politikfeld tags.~~ Covered by B3 (done).
 3. ~~The named Abweichler per Fraktion on the vote panel.~~ Done in B4 (`derive.vote_abweichler`; 632 Abweichler in 95 of 217 votes; archive rows carry the count where every group's Einzelstimmen are complete).
-4. ~~The responsible committee, from the Beschlussempfehlung.~~ Done in B4: "Beschlussempfehlung des <Ausschuss> (Drucksache …)" on 190 of 217 panels, recipe `r6-ausschuss`. Mitberatende committees are the follow-up "Mitberatende Ausschüsse on the vote panel".
+4. ~~The responsible committee, from the Beschlussempfehlung.~~ Done in B4: "Beschlussempfehlung des <Ausschuss> (Drucksache …)" on 190 of 217 panels, recipe `r6-ausschuss`. The mitberatende committees are done too (2026-12-31, "Mitberatende Ausschüsse on the vote panel" under Completed).
 
 Done when a vote on the archive can be found by topic and its panel answers "what was decided, who voted how, who broke ranks, where is the source" without leaving the page.
 
@@ -3576,6 +3576,19 @@ Found by the five-more-todos-3 `/ship` review (2026-10-31: red team, Codex adver
 
 **Effort:** S
 **Priority:** P4
+**Depends on:** None
+
+### Mitberatende Ausschüsse on the vote panel: deferred review findings
+
+**What:** Findings from the review of `claude/mitberatende-ausschuesse` (2026-12-31). None states anything false.
+1. **No gap above the line.** `.vote-context p { margin:0 }` in `scripts/render/pages/dossier.py` is more specific than `.vote-committee { margin:10px 0 0 }`, so "Mitberatende Ausschüsse: …" stands flush under the abstract, where its siblings have 4px. Give the line its own class there.
+2. **Long lists are hard to read.** Vote 773 names 18 committees in one sentence, and committee names hold commas and "und" themselves. Fold or list them from about 8 on (45 votes).
+3. **No line does not say why.** Of the 215 votes without one, some Vorgänge went to a leading committee alone, for others the store holds no referral. The panel does not tell the two apart.
+4. **A referral of the vote's own day never counts.** Right for vote 921, the only case today. A bill referred to co-advising committees, advised on and voted on in one day would lose its line. The pages of `position_decisions` (`page`) could order the two.
+5. **Untested:** a vote with two Vorgänge whose committees differ (3 votes have more than one Vorgang).
+
+**Effort:** S
+**Priority:** P3
 **Depends on:** None
 
 ### Politikfelder: findings deferred from the B3 review
@@ -4206,7 +4219,7 @@ One line per finished item, giving the version and PR that shipped it, or the da
 - compare_cpp_bt and compare_store_values edges: v0.46.27.0, 2026-11-18 (branch `todo/compare-tools`): an `only_theirs` known-differences row without a `rede_id`, a bad deflate stream and a non-UTF-8 known file now exit 2; compare_store_values docstrings, the `unavailable` vote groups row, the narrower `_recipe_rows` catch and the one-sided member list tails. No figure moved.
 - Stammdaten download hardening: v0.46.27.0, 2026-11-18 (branch todo/stammdaten-download) (C1 deferred items 28, 32, 40, 42 and two cells of 44): same-host redirects only, a total download deadline, a size cap on the cached zip, and a rebuild pointer for an unreadable store.
 - Store-gate tools stop cleanly (v0.46.27.0): `validate_store_gate`, `measure_aw_match_share` and `build_demo_site` load `reviewed_units` at startup and stop with a message when it is missing; the gate turns a clone OSError into exit 2 (C1 item 41); "Registry fix review" (i) found already satisfied and pinned by a test. 2026-11-18. No figure moved
-- Mitberatende Ausschüsse on the vote panel: 2026-12-31. Each Vorgang of "Worum es geht" names the committees that advised on it beside the leading one, as DIP's referrals stood on the day of the vote (`features/votes.py`, `_co_committees`; 528 of 742 votes on the store of 2026-12-30). A lifted referral is left out, and the Haushaltsausschuss that only reports on the cost says „nach § 96 der Geschäftsordnung“ (152 votes).
+- Mitberatende Ausschüsse on the vote panel: 2026-12-31. Each Vorgang of "Worum es geht" names the committees that advised on it beside the leading one, as DIP's referrals stood on the day before the vote (`features/votes.py`, `_co_committees`; 527 of 742 votes on the store of 2026-12-30). A lifted referral is left out, and the Haushaltsausschuss that only reports on the cost says „nach § 96 der Geschäftsordnung“ (152 votes).
 - Vote-link rule cleanups: v0.46.26.0, 2026-11-18. "Check that vote links are right" items 5 and 7 (placement gate also checks `sitting_votes`; printed Drucksachen through `derive.xml_drucksachen`), and "Move title_matches below the parser" (`norm_title`/`title_matches` now live in `vote_links`, the last import cycle and its `KNOWN_CYCLES` entry are gone). No link moved on the 801-sitting reference store.
 - B4 extractive fallback validation, items 3 (comment), 5, 8, 10 (clause cap): v0.46.25.0, 2026-11-18. `_WATERMARK` swallows trailing spaces so a watermark mid-text no longer looks like a dropped bullet, `_MAX_CLAUSE_WORDS` named and pinned at 29/30/31, two comments corrected; no measured figure moves; `EXTRACTOR_VERSION` 9 to 10 in v0.46.25.0, so a store persisted at 9 needs `--repersist`.
 - Docs status fixes (Design hand-over leftovers item 1; Persist or prove the vote outcome item 6; Settle the MdB-Stammdaten terms, the "Also" sentence; vote-link entry text): v0.46.25.0, 2026-11-18. The A4 re-scope part carries a not-applied banner, the vote-links plan labels the `result_raw` and `application_result` mixes, DATA.md's sources paragraph names the MdB-Stammdaten as an open redistribution question, and the vote-link entry lists only its remaining fetch-side work. No figure moved; DATA.md bytes (export digests) change.

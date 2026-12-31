@@ -194,6 +194,11 @@ class VotePanelFromStoreTests(unittest.TestCase):
         self.assertIn("Mitberatender Ausschuss: Haushaltsausschuss<", self.page(voted, both, vorgang_cache=cache))
         for none in ([], [referred("21/70", "2026-05-01", ("Finanzausschuss", True, None))]):
             self.assertNotIn("Mitberatend", self.page(voted, *none, vorgang_cache=cache))
+        # A motion to skip the committees is voted on before the plenum refers the bill the same day (vote 921, 2024-06-13).
+        self.assertNotIn("Mitberatend", self.page(voted, referred("21/84", "2026-06-10", ("Sportausschuss", False, None)), vorgang_cache=cache))
+        # The lead moves from one committee to the other: each counts in its last role.
+        swapped = referred("21/71", "2026-05-20", ("Haushaltsausschuss", True, "nachträgliche Überweisung"), ("Finanzausschuss", False, "nachträgliche Überweisung"))
+        self.assertIn("Mitberatender Ausschuss: Finanzausschuss<", self.page(voted, both, swapped, vorgang_cache=cache))
 
     # Value: protects=a described Vorhaben reads in DIP's paragraphs and a quoted Antrag under the title and Fraktion the Drucksache itself carries; fails_when=the stored abstract runs together, or DIP's edited title of the Vorgangsposition stands in for the Drucksache's; why_new=both came from the DIP caches; seam=stored_sitting_votes over a rebuilt store
     def test_wordings_of_dip_stay_as_the_source_has_them(self) -> None:
