@@ -14,7 +14,7 @@ from pathlib import Path
 
 import _support  # noqa: F401
 import _site_store_fixture
-import build_site as build
+import data_recipes
 import derive
 import persist_store as pulse_store
 from _support import FIXTURES
@@ -179,7 +179,7 @@ class ReadersSkipANullMehrheitsvotumTests(unittest.TestCase):
             pulse_store.persist_report(conn, report)
         return conn
 
-    RECIPE = next(r for r in build.RECIPES if r["id"] == "r3-abweichler")
+    RECIPE = next(r for r in data_recipes.RECIPES if r["id"] == "r3-abweichler")
 
     def r3_rows(self, conn: sqlite3.Connection) -> list[tuple]:
         conn.execute("DROP TABLE IF EXISTS temp.mp_canonical")

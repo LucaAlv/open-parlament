@@ -25,6 +25,10 @@ from _page import Page
 from _render_page import parse as parse_page
 from _sittings import landing, listed, overview, sitting
 import build_site
+import data_export
+import member_rows
+import data_recipes
+from render.pages import daten
 import facts
 import persist_store as pulse_store
 import person_registry
@@ -39,6 +43,7 @@ import protocol_cut
 import vote_links
 from site_store import Listed
 from sitting_coverage import SittingCoverage
+from render.pages import quellen
 
 
 
@@ -796,7 +801,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
                     )
 
                 person_registry.reconcile(conn)
-                mps, lookup = build_site.collect_abgeordnete(conn)
+                mps, lookup = member_rows.collect_abgeordnete(conn)
 
                 self.assertEqual(len(mps), 1)
                 mp = mps[0]
@@ -853,11 +858,11 @@ class CitationLabelTests(unittest.TestCase):
         manifest = {"generation": "g-0123456789ab",
                     "recipes": [{"id": "r5-vorgaenge-meiste-reden", "title": "Test", "sql": "SELECT ...", "rows": [row],
                                  "file": "recipe-r5-vorgaenge-meiste-reden-local.csv"}]}
-        markup = build_site.render_daten_recipes(manifest, mp_lookup={}, document_numbers={"21/84"}, bill_slugs=set())
+        markup = daten.render_daten_recipes(manifest, mp_lookup={}, document_numbers={"21/84"}, bill_slugs=set())
         self.assertIn("<td>BT-PlPr. 21/84</td>", markup)
         self.assertEqual(row["erste_drucksache"], "21/84")
         # Title and SQL are this build's, never the manifest's text.
-        local = build_site.RECIPES_BY_ID["r5-vorgaenge-meiste-reden"]
+        local = data_recipes.RECIPES_BY_ID["r5-vorgaenge-meiste-reden"]
         self.assertIn(f">{local['title']}</h3>", markup)
         self.assertNotIn("SELECT ...", markup)
         self.assertNotIn(">Test</h3>", markup)
@@ -2473,12 +2478,12 @@ class SittingWeekComparisonTests(unittest.TestCase):
 
     # Value: protects=the sources page links the explainer, and the Vorgangstyp glossary links its section on Vorlagen; fails_when=a link or the anchor it names is dropped; why_new=split from the explainer's own test when that page moved to render/pages; seam=none
     def test_sources_page_links_the_explainer_and_its_section_on_vorlagen(self) -> None:
-        sources = build_site.render_sources_page([], features=default_selection())
+        sources = quellen.render_sources_page([], features=default_selection())
         self.assertIn('<a href="bundestag.html">So arbeitet der Bundestag</a>', sources)
         self.assertIn('<a href="bundestag.html#vorlagen">So arbeitet der Bundestag</a>', sources)
 
     def test_sources_page_explains_speech_ranking_and_text_share(self) -> None:
-        markup = build_site.render_sources_page([], features=default_selection())
+        markup = quellen.render_sources_page([], features=default_selection())
 
         self.assertIn(
             '<strong>Meiste Reden</strong><span>'
@@ -2491,12 +2496,12 @@ class SittingWeekComparisonTests(unittest.TestCase):
 
     # Value: protects=the Quellen page says in both places where a TOP's Drucksachen come from; fails_when=one of them names only linked Drucksachen while most come from print; why_new=the card was restated and the list item was not; seam=render_sources_page
     def test_sources_page_says_twice_that_printed_drucksachen_count(self) -> None:
-        markup = build_site.render_sources_page([], features=default_selection())
+        markup = quellen.render_sources_page([], features=default_selection())
         self.assertEqual(markup.count("unter einem Tagesordnungspunkt verlinkt oder in seinen Überschriftszeilen gedruckt sind"), 2)
 
     # Value: protects=the pages that describe Dossiers call them "Dossier", not a name on CONTEXT.md's avoid list; fails_when=Sitzungsseite, Sitzungsdossier or Protokoll-Dossier returns to the Methodik or the overview, or the component list labels them otherwise; why_new=both pages and the component list used avoided names; seam=none; no_claim=pages that render no Dossier description
     def test_dossier_pages_say_dossier_not_an_avoided_name(self) -> None:
-        sources = build_site.render_sources_page([], features=default_selection())
+        sources = quellen.render_sources_page([], features=default_selection())
         archive = overview([], listed=listed([sitting("21/84")]))
         self.assertIn("Dossier", sources)
         self.assertIn("<h1>Sitzungen</h1>", archive)
@@ -2506,7 +2511,7 @@ class SittingWeekComparisonTests(unittest.TestCase):
         self.assertEqual(next(c for c in COMPONENTS if c.id == "dossiers").label, "Dossiers")
 
     def test_sources_page_has_a_glossary_entry_per_vorgangstyp(self) -> None:
-        markup = build_site.render_sources_page([], features=default_selection())
+        markup = quellen.render_sources_page([], features=default_selection())
 
         self.assertIn('id="vorgangstypen"', markup)
         self.assertIn("Vorgangstypen im Debattenprofil", markup)
@@ -3782,26 +3787,26 @@ class VotesArchiveTests(unittest.TestCase):
         self.assertEqual(page.select("[data-row]")[0].attrs["data-month"], "Juni 2026")
 
     def test_outcome_columns_are_labelled_derived_in_the_data_dictionary(self) -> None:
-        self.assertEqual(build_site.column_source("votes", "result_raw"), "derived")
-        self.assertEqual(build_site.column_source("votes", "result_source"), "derived")
-        self.assertEqual(build_site.column_source("votes", "inverted"), "derived")
-        self.assertEqual(build_site.column_source("votes", "inversion_source"), "derived")
-        self.assertEqual(build_site.column_source("votes", "inversion_excerpt"), "derived")
-        self.assertEqual(build_site.column_source("votes", "xlsx_url"), "bundestag.de")
+        self.assertEqual(data_export.column_source("votes", "result_raw"), "derived")
+        self.assertEqual(data_export.column_source("votes", "result_source"), "derived")
+        self.assertEqual(data_export.column_source("votes", "inverted"), "derived")
+        self.assertEqual(data_export.column_source("votes", "inversion_source"), "derived")
+        self.assertEqual(data_export.column_source("votes", "inversion_excerpt"), "derived")
+        self.assertEqual(data_export.column_source("votes", "xlsx_url"), "bundestag.de")
 
     # Value: protects=the Daten dictionary labels the Politikfeld tables derived and keeps the raw Sachgebiet list as DIP data; fails_when=a tag table drops out of _TABLE_SOURCE_DERIVED, so derived tags are captioned as DIP data; why_new=the export test checks table names and keys, not provenance; seam=none
     def test_politikfeld_columns_are_labelled_derived_and_sachgebiet_stays_dip(self) -> None:
         for table in ("agenda_item_politikfelder", "vote_politikfelder"):
             for column in ("politikfeld", "rank", "source"):
-                self.assertEqual(build_site.column_source(table, column), "derived", (table, column))
-        self.assertEqual(build_site.column_source("proceedings", "sachgebiet"), "dip")
+                self.assertEqual(data_export.column_source(table, column), "derived", (table, column))
+        self.assertEqual(data_export.column_source("proceedings", "sachgebiet"), "dip")
 
     # Value: protects=withheld_units.would_be, the project's own reading of what a withheld unit would be (the parser's
     #   label or a withhold entry's reads_as), is labelled derived and licensed as eigene Auswertung, as contributions.kind
     #   is; fails_when=the column falls back to the table's dip tag and the mixed layer, so the export captions a
     #   classification DIP never supplies as source data; why_new=schema 19 adds the column; seam=none
     def test_withheld_would_be_is_labelled_derived(self) -> None:
-        self.assertEqual(build_site.column_source("withheld_units", "would_be"), "derived")
+        self.assertEqual(data_export.column_source("withheld_units", "would_be"), "derived")
         dictionary = json.loads((_support.SCRIPTS / "data_dictionary.json").read_text(encoding="utf-8"))
         self.assertEqual(dictionary["tables"]["withheld_units"]["columns"]["would_be"]["license"], "eigene-auswertung")
 
@@ -3822,7 +3827,7 @@ class VotesArchiveTests(unittest.TestCase):
         }
         for (table, column), layer in layers.items():
             with self.subTest(table=table, column=column):
-                self.assertEqual(build_site.column_source(table, column), "derived")
+                self.assertEqual(data_export.column_source(table, column), "derived")
                 self.assertEqual(dictionary[table]["columns"][column]["license"], layer)
 
     # Value: protects=withheld_contributions.kind, the parser's Kind of an erased Beitrag, is labelled derived and
@@ -3830,7 +3835,7 @@ class VotesArchiveTests(unittest.TestCase):
     #   falls back to the table's dip tag and the mixed layer, so the export captions the project's classification as
     #   DIP data; why_new=TODOS.md "Withheld reasons are licensed as mixed source data"; seam=none
     def test_withheld_contribution_kind_is_labelled_derived(self) -> None:
-        self.assertEqual(build_site.column_source("withheld_contributions", "kind"), "derived")
+        self.assertEqual(data_export.column_source("withheld_contributions", "kind"), "derived")
         dictionary = json.loads((_support.SCRIPTS / "data_dictionary.json").read_text(encoding="utf-8"))["tables"]
         self.assertEqual(dictionary["withheld_contributions"]["columns"]["kind"]["license"], "eigene-auswertung")
 
@@ -3839,7 +3844,7 @@ class VotesArchiveTests(unittest.TestCase):
     #   fails_when=the caption calls every erased unit a Rede ("eine auf Verlangen entfernte Rede", "ist die Rede
     #   gelöscht"); why_new=TODOS.md "reads_as: what the review of 2026-11-30 leaves open", item 8; seam=none
     def test_withheld_units_caption_does_not_call_every_erased_unit_a_rede(self) -> None:
-        caption = build_site.DATABASE_TABLE_DESCRIPTIONS["withheld_units"]
+        caption = daten.DATABASE_TABLE_DESCRIPTIONS["withheld_units"]
         self.assertNotIn("entfernte Rede", caption)
         self.assertNotIn("ist die Rede gelöscht", caption)
         self.assertIn("Beitrag", caption)
@@ -3858,16 +3863,16 @@ class VotesArchiveTests(unittest.TestCase):
             for text in texts:
                 for phrase in false_phrases:
                     self.assertNotIn(phrase, text, f"{table}: {text[:60]}")
-        self.assertNotIn("entfernten Rede", build_site.DATABASE_TABLE_DESCRIPTIONS["withheld_turns"])
-        self.assertNotIn("zurückgehaltenen Rede", build_site.DATABASE_TABLE_DESCRIPTIONS["withheld_turns"])
+        self.assertNotIn("entfernten Rede", daten.DATABASE_TABLE_DESCRIPTIONS["withheld_turns"])
+        self.assertNotIn("zurückgehaltenen Rede", daten.DATABASE_TABLE_DESCRIPTIONS["withheld_turns"])
         self.assertNotIn("zurückgehaltene Rede", dictionary["contributions"]["columns"]["parent_rede_id"]["meaning"])
 
     # Value: protects=the Daten dictionary labels B4's vote context by origin: the vote→Vorgang selection and its state are derived, the sanitised abstract stays DIP text; fails_when=vote_proceedings or votes.context_state fall to the table defaults (dip, bundestag.de), so a derived selection is captioned as source data; why_new=schema 6 adds them; seam=none
     def test_vote_context_columns_are_labelled_by_origin(self) -> None:
         for column in ("vote_id", "proceeding_id", "rank"):
-            self.assertEqual(build_site.column_source("vote_proceedings", column), "derived", column)
-        self.assertEqual(build_site.column_source("votes", "context_state"), "derived")
-        self.assertEqual(build_site.column_source("proceedings", "abstract"), "dip")
+            self.assertEqual(data_export.column_source("vote_proceedings", column), "derived", column)
+        self.assertEqual(data_export.column_source("votes", "context_state"), "derived")
+        self.assertEqual(data_export.column_source("proceedings", "abstract"), "dip")
 
     # Value: protects=the link between a Tagesordnungspunkt and a DIP position or a vote is labelled as this project's assignment, which neither DIP nor bundestag.de states; fails_when=the columns fall to their table's tag, so datenstand.json names DIP as the source of an assignment the table's own description says DIP does not make; why_new=TODOS.md "Stable agenda ids", item 12; seam=none
     def test_assigned_agenda_items_are_labelled_derived(self) -> None:
@@ -3878,8 +3883,8 @@ class VotesArchiveTests(unittest.TestCase):
             ("agenda_item_votes", "agenda_item_id", "derived"), ("agenda_item_votes", "vote_id", "bundestag.de"),
         ):
             with self.subTest(table=table, column=column):
-                self.assertEqual(build_site.column_source(table, column), source)
-                self.assertIn(source, build_site.LICENSE_LAYER_SOURCES[dictionary[table]["columns"][column]["license"]])
+                self.assertEqual(data_export.column_source(table, column), source)
+                self.assertIn(source, data_export.LICENSE_LAYER_SOURCES[dictionary[table]["columns"][column]["license"]])
 
     # Value: protects=the Daten dictionary labels C1's seat tables by origin: the Stammdaten fields as bundestag.de, the interval bounds cut by the rules and the counted seats as derived; fails_when=a seat table drops out of _TABLE_SOURCE_BUNDESTAG/_TABLE_SOURCE_DERIVED (falling back to dip) or valid_from/valid_until lose their override, so a cut stretch is captioned as copied source data; why_new=schema 9 adds them; seam=none
     def test_seat_count_columns_are_labelled_by_origin(self) -> None:
@@ -3893,7 +3898,7 @@ class VotesArchiveTests(unittest.TestCase):
         }
         for table, columns in expected.items():
             for column, source in columns.items():
-                self.assertEqual(build_site.column_source(table, column), source, (table, column))
+                self.assertEqual(data_export.column_source(table, column), source, (table, column))
 
     def test_month_label_out_of_range_month_is_unknown_not_wrapped(self) -> None:
         self.assertEqual(build_site._month_label("2026-00-10"), "Unbekanntes Datum")
@@ -4664,7 +4669,7 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
                     mock.patch.object(build_site.facts, "open_readonly", side_effect=capture),
                     self.assertRaisesRegex(RuntimeError, "distribution copy"),
                 ):
-                    build_site.open_checked_store(store)
+                    data_export.open_checked_store(store)
                 self.assertEqual(len(opened), 1)
                 with self.assertRaises(sqlite3.ProgrammingError):
                     opened[0].execute("SELECT 1")
@@ -4985,7 +4990,7 @@ class SourceLinkGuardTests(unittest.TestCase):
         protocol = dict(CurrentPulseOrderTests._protocol("21/84", "5799", "2026-06-12"), xml_url=xml_url, pdf_url=pdf_url)
         with tempfile.TemporaryDirectory() as tmp:
             entry = CurrentPulseOrderTests._entry(CurrentPulseOrderTests._output_dir(tmp), protocol)
-            sources = build_site.render_sources_page([entry], features=default_selection())
+            sources = quellen.render_sources_page([entry], features=default_selection())
         return overview([sitting("21/84", xml_url=xml_url, pdf_url=pdf_url)]), sources
 
     def test_unsafe_protocol_urls_are_omitted(self) -> None:
@@ -5528,10 +5533,10 @@ class ContributionsOnAbgeordnetePagesTests(unittest.TestCase):
     Reden, never in them, and are reason enough for a page."""
 
     def test_a_person_who_only_contributed_gets_a_page(self) -> None:
-        self.assertTrue(build_site.has_abgeordnete_page({"contribution_count": 3}))
-        self.assertTrue(build_site.has_abgeordnete_page({"speech_count": 1}))
-        self.assertTrue(build_site.has_abgeordnete_page({"is_mdb": True}))
-        self.assertFalse(build_site.has_abgeordnete_page({"speech_count": 0, "contribution_count": 0}))
+        self.assertTrue(member_rows.has_abgeordnete_page({"contribution_count": 3}))
+        self.assertTrue(member_rows.has_abgeordnete_page({"speech_count": 1}))
+        self.assertTrue(member_rows.has_abgeordnete_page({"is_mdb": True}))
+        self.assertFalse(member_rows.has_abgeordnete_page({"speech_count": 0, "contribution_count": 0}))
 
     def test_the_panel_lists_kinds_and_stays_out_of_reden(self) -> None:
         mp = {"speech_count": 4, "contribution_counts": {"kurzintervention": 2, "befragung_frage": 40}}  # pregate-literal: EXPORT_FORMAT=40 a number of Fragen, not the export format
@@ -5759,7 +5764,7 @@ class MethodikCoverageTests(unittest.TestCase):
             ("no coverage", {}, "Wie viele Sitzungen fehlen, ist für diesen Build nicht bekannt."),
         ):
             with self.subTest(name):
-                markup = build_site.render_sources_page([], features=default_selection(), **kwargs)
+                markup = quellen.render_sources_page([], features=default_selection(), **kwargs)
                 self.assertIn(f"{self.RULE}{tail}</span></li>", markup)
                 self.assertLess(markup.index("Nur Sitzungen mit Dossier</strong>"), markup.index("Was als Rede zählt</strong>"))
 

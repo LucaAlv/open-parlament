@@ -26,6 +26,7 @@ from unittest import mock
 import _support  # noqa: F401
 import _site_store_fixture
 import build_site as build
+import data_export
 import derive
 import dip_decisions
 import politikfelder
@@ -1272,7 +1273,7 @@ class RepairedReportsTests(unittest.TestCase):
         self.assertEqual(member_votes, sorted(member["vote"] for member in VOTES["906"]["members"]))
         # The downloadable distribution carries the same values: the SQLite copy and the votes CSV.
         with contextlib.redirect_stderr(io.StringIO()):
-            manifest = build.export_distribution_data(
+            manifest = data_export.export_distribution_data(
                 self.database, self.output_dir / "exports", mp_lookup={}, readiness={"votes": "ready"},
                 license_text="", commit="test",
             )

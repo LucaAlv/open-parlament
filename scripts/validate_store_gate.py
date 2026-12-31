@@ -185,7 +185,7 @@ def person_pages(database_path: Path, *, only: set[str] | None = None) -> dict[s
     person id), so two stores compare person by person whatever keys they minted.
     ``only`` keys each person on those of its bindings (as ``grouping_fingerprint``
     restricts them); a person holding none of them keys on all of its own."""
-    import build_site as site
+    import member_rows
 
     conn = open_readonly(database_path)
     conn.row_factory = sqlite3.Row
@@ -193,12 +193,12 @@ def person_pages(database_path: Path, *, only: set[str] | None = None) -> dict[s
         bindings: dict[str, list[str]] = {}
         for binding_id, person_id in conn.execute("SELECT id, person_id FROM person_bindings"):
             bindings.setdefault(person_id, []).append(binding_id)
-        mps, _lookup = site.collect_abgeordnete(conn)
+        mps, _lookup = member_rows.collect_abgeordnete(conn)
     finally:
         conn.close()
     pages: dict[str, dict[str, Any]] = {}
     for mp in mps:
-        if site.has_abgeordnete_page(mp):
+        if member_rows.has_abgeordnete_page(mp):
             own = bindings.get(mp["id"], [mp["id"]])
             kept = [binding for binding in own if only is None or binding in only]
             pages[_group_key(kept or own)] = {
@@ -276,12 +276,12 @@ def check_export(output_dir: Path) -> dict[str, Any]:
     """The export the Daten page publishes matches the store: the manifest passes
     the Daten validator, each listed file has its size and checksum, and the
     protocol and vote counts are the store's."""
-    import build_site as site
+    import data_manifest
 
     exports = Path(output_dir) / "data" / "exports"
     manifest_path = exports / "datenstand.json"
     try:
-        manifest = site.validate_manifest(json.loads(manifest_path.read_text(encoding="utf-8")), str(manifest_path))
+        manifest = data_manifest.validate_manifest(json.loads(manifest_path.read_text(encoding="utf-8")), str(manifest_path))
     except (OSError, ValueError, RuntimeError) as exc:
         return {"problems": [str(exc)]}
     problems: list[str] = []

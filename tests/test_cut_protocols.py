@@ -21,6 +21,7 @@ import _support  # noqa: F401
 import protocol_cut as cut
 import reviewed_end_times
 import build_site as site
+import member_rows
 import facts
 import validate_store_gate as gate
 import persist_store as pulse_store
@@ -2491,7 +2492,7 @@ class PersonPageTests(unittest.TestCase):
         conn.execute("UPDATE mps SET dip_person_id = '8173' WHERE id = (SELECT MIN(id) FROM mps)")
         pulse_store.resolve_unprinted_people(conn)
         conn.commit()
-        mps, _ = site.collect_abgeordnete(conn)
+        mps, _ = member_rows.collect_abgeordnete(conn)
         person = next(mp for mp in mps if mp.get("unprinted"))
         self.assertEqual(person["unprinted"], {"rede": 1, "zu_protokoll": 1, "sittings": ["20/999"], "floor": False,
                                                "unindexed": []})
@@ -2502,7 +2503,7 @@ class PersonPageTests(unittest.TestCase):
         self.assertNotIn("Protokolldatei", abgeordnete.person_page(others[0]))
         # A sitting whose cut leaves DIP Reden unplaced: one of them may be this person's, so the count is a floor.
         conn.execute("UPDATE protocols SET xml_cut_unplaced_reden = 1")
-        person = next(mp for mp in site.collect_abgeordnete(conn)[0] if mp.get("unprinted"))
+        person = next(mp for mp in member_rows.collect_abgeordnete(conn)[0] if mp.get("unprinted"))
         self.assertTrue(person["unprinted"]["floor"])
         self.assertIn("vorzeitig; mindestens 1 Rede und 1 zu Protokoll gegebene Rede laut DIP fehlen",
                       abgeordnete.person_page(person))
@@ -2527,7 +2528,7 @@ class PersonPageTests(unittest.TestCase):
                 "INSERT INTO protocols(id, document_number, date, created_at, updated_at, xml_cut, xml_cut_unplaced_reden) "
                 "VALUES (?, ?, ?, 'now', 'now', 1, ?)", (f"pp-{number}", number, day, unplaced))
         conn.commit()
-        mps = site.collect_abgeordnete(conn)[0]
+        mps = member_rows.collect_abgeordnete(conn)[0]
         noted = [mp for mp in mps if mp.get("unprinted")]
         self.assertEqual([mp["unprinted"] for mp in noted], [
             {"rede": 1, "zu_protokoll": 1, "sittings": ["20/998", "20/999", "20/1000"], "floor": True,
@@ -2542,7 +2543,7 @@ class PersonPageTests(unittest.TestCase):
         conn.execute("INSERT INTO votes(id, protocol_id, date, top_link_step, created_at, updated_at) "
                      "VALUES ('v-19', 'pp-19/9', '2017-12-01', 'none', 'now', 'now')")
         conn.execute("INSERT INTO vote_members(vote_id, mp_id, vote) VALUES ('v-19', ?, 'yes')", (voter,))
-        voted = next(mp for mp in site.collect_abgeordnete(conn)[0] if mp.get("unprinted"))
+        voted = next(mp for mp in member_rows.collect_abgeordnete(conn)[0] if mp.get("unprinted"))
         self.assertEqual((voted["unprinted"]["sittings"], voted["unprinted"]["unindexed"]),
                          (["19/5", "20/998", "20/999", "20/1000"], ["19/5", "20/1000"]))
         # data/abgeordnete.json writes these entries whole; document_number is the sitting that gives a vote its Wahlperiode.

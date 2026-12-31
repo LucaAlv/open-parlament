@@ -26,6 +26,9 @@ from unittest import mock
 import _support  # noqa: F401
 import _daten_fixture
 import build_site as b
+import data_export
+import member_rows
+import data_manifest
 import persist_store as pulse_store
 import publish_release as publish
 
@@ -34,7 +37,7 @@ TODAY = date(2026, 11, 1)
 READINESS = {"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"}
 
 
-WRAPPER = str(b.REPO_ROOT / "scripts" / "publish_release.sh")
+WRAPPER = str(data_manifest.REPO_ROOT / "scripts" / "publish_release.sh")
 SAME_FILES = "(today, with the export unchanged; otherwise remove the release directory first or use a fresh --output-dir)"
 
 
@@ -154,14 +157,14 @@ class ReleaseTestCase(unittest.TestCase):
         git(cls.repo, "init", "-q")
         git(cls.repo, "config", "user.email", "t@example.org")
         git(cls.repo, "config", "user.name", "t")
-        for relative in b.CODEBOOK_INPUT_FILES.values():
+        for relative in data_manifest.CODEBOOK_INPUT_FILES.values():
             target = cls.repo / relative
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(b.REPO_ROOT / relative, target)
+            shutil.copyfile(data_manifest.REPO_ROOT / relative, target)
         # The synthetic store reuses real sitting numbers (20/101) the shipped
         # review names, so this repository reviews nothing; the export below
         # reads its codebook inputs from here.
-        (cls.repo / b.CODEBOOK_INPUT_FILES["vote_links"]).write_text(cls.vote_links_text(), encoding="utf-8")
+        (cls.repo / data_manifest.CODEBOOK_INPUT_FILES["vote_links"]).write_text(cls.vote_links_text(), encoding="utf-8")
         git(cls.repo, "add", "-A")
         git(cls.repo, "commit", "-qm", "inputs")
         cls.head = git(cls.repo, "rev-parse", "HEAD")
@@ -179,13 +182,13 @@ class ReleaseTestCase(unittest.TestCase):
             )
             pulse_store.persist_report(conn, tw.report(parsed))
             cls.prepare_store(conn)
-            _mps, lookup = b.collect_abgeordnete(conn)
+            _mps, lookup = member_rows.collect_abgeordnete(conn)
         finally:
             conn.close()
         cls.exports = cls.root / "exports"
         with mock.patch.object(b.build_revision, "authored_inputs_problem", return_value=None), \
-                mock.patch.object(b, "REPO_ROOT", cls.repo):
-            cls.manifest = b.export_distribution_data(
+                mock.patch.object(data_manifest, "REPO_ROOT", cls.repo):
+            cls.manifest = data_export.export_distribution_data(
                 db_path, cls.exports, mp_lookup=lookup, readiness=READINESS, tag=VERSION, commit=cls.head[:12], license_text=b.default_license_text()
             )
         (protocols,) = [entry["name"] for entry in cls.manifest["files"] if entry["name"].startswith("protocols-")]
@@ -435,7 +438,7 @@ class WrapperTests(unittest.TestCase):
         import os
         import sys
 
-        wrapper = b.REPO_ROOT / "scripts" / "publish_release.sh"
+        wrapper = data_manifest.REPO_ROOT / "scripts" / "publish_release.sh"
         self.assertTrue(os.access(wrapper, os.X_OK))
         result = subprocess.run([str(wrapper), "--help"], env={**os.environ, "PYTHON": sys.executable}, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -770,21 +773,21 @@ class LineEndingTests(unittest.TestCase):
         git(repo, "config", "user.email", "t@example.org")
         git(repo, "config", "user.name", "t")
         git(repo, "config", "core.autocrlf", "true")
-        for relative in b.CODEBOOK_INPUT_FILES.values():
+        for relative in data_manifest.CODEBOOK_INPUT_FILES.values():
             target = repo / relative
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(b.REPO_ROOT / relative, target)
+            shutil.copyfile(data_manifest.REPO_ROOT / relative, target)
         git(repo, "add", "-A")
         git(repo, "commit", "-qm", "inputs")
-        for relative in b.CODEBOOK_INPUT_FILES.values():
+        for relative in data_manifest.CODEBOOK_INPUT_FILES.values():
             (repo / relative).unlink()
         git(repo, "checkout", "--", ".")
         head = git(repo, "rev-parse", "HEAD")
-        some = repo / b.CODEBOOK_INPUT_FILES["methods"]
+        some = repo / data_manifest.CODEBOOK_INPUT_FILES["methods"]
         self.assertIn(b"\r\n", some.read_bytes(), "the checkout must hold CRLF for this test to mean anything")
-        with mock.patch.object(b, "REPO_ROOT", repo):
-            inputs = b._read_codebook_inputs()
-        self.assertEqual(inputs.sha256, {relative: b.build_revision.blob_sha256(repo, head, relative) for relative in b.CODEBOOK_INPUT_FILES.values()})
+        with mock.patch.object(data_manifest, "REPO_ROOT", repo):
+            inputs = data_export._read_codebook_inputs()
+        self.assertEqual(inputs.sha256, {relative: b.build_revision.blob_sha256(repo, head, relative) for relative in data_manifest.CODEBOOK_INPUT_FILES.values()})
         self.assertNotIn("\r", inputs.methods)
 
 
@@ -830,7 +833,7 @@ class PublishTests(ReleaseTestCase):
         code, _, stderr = self.run_script("--initial", "--publish", repo_root=repo)
         self.assertEqual(code, 0, stderr)
         release = self.out / f"data-{VERSION}"
-        self.assertEqual((release / "LICENSE-DATA.md").read_bytes(), (b.REPO_ROOT / "LICENSE-DATA.md").read_bytes().replace(b"\r\n", b"\n"))
+        self.assertEqual((release / "LICENSE-DATA.md").read_bytes(), (data_manifest.REPO_ROOT / "LICENSE-DATA.md").read_bytes().replace(b"\r\n", b"\n"))
 
     # Value: protects=with the licence file present --publish checks the remote for existing releases, ships LICENSE-DATA.md in the directory and in SHA256SUMS, and calls gh release create exactly once with exact arguments; fails_when=the licence file is not shipped or checksummed, the gh check is skipped, or the create arguments differ; why_new=the one real-upload path; seam=main with a recorded gh; no_claim=gh's behaviour (mocked)
     def test_publish_with_the_licence_file_creates_the_release_through_gh(self) -> None:
@@ -1118,7 +1121,7 @@ class PublishTests(ReleaseTestCase):
         self.assertEqual(code, 0, stderr)
 
     def manifest_license(self) -> str:
-        return b.license_short_string((b.REPO_ROOT / "LICENSE-DATA.md").read_text(encoding="utf-8"))
+        return b.license_short_string((data_manifest.REPO_ROOT / "LICENSE-DATA.md").read_text(encoding="utf-8"))
 
     # Value: protects=--publish refuses an export built without a licence string even though it carries LICENSE-DATA.md; fails_when=an empty manifest licence passes; why_new=the project documentation promises the publish step refuses on an empty string; seam=main; no_claim=string content
     def test_publish_refuses_an_export_without_a_licence_string(self) -> None:
@@ -1277,11 +1280,11 @@ class DownloadTests(ReleaseTestCase):
         line = next(line for line in stdout.splitlines() if line.startswith("once published, build the site with: "))
         with mock.patch.object(sys, "argv", shlex.split(line.split(": ", 1)[1])[1:]):
             args = b.parse_args()
-        manifest = b.validate_manifest(json.loads(Path(args.data_manifest).read_text(encoding="utf-8")), args.data_manifest)
+        manifest = data_manifest.validate_manifest(json.loads(Path(args.data_manifest).read_text(encoding="utf-8")), args.data_manifest)
         base = b.resolve_data_base_url(args.data_base_url)
         b.require_release_address(base, manifest["tag"])
         for file in manifest["files"]:
-            href = b.release_file_href(base, file["name"])
+            href = data_manifest.release_file_href(base, file["name"])
             self.assertTrue((release / href.removeprefix(base)).is_file(), href)
 
     # Value: protects=no file of a release overwrites another, on GitHub or in a reader's folder; fails_when=an export file
@@ -1323,7 +1326,7 @@ class DownloadTests(ReleaseTestCase):
         self.assertLessEqual({self.manifest["files"][0]["name"], f"speeches-{VERSION}.csv.gz", "DATA.md", "LICENSE-DATA.md", "datenstand.json",
                               "CHANGES.md", "changes.json", "SHA256SUMS"}, named)
         self.assertTrue(list(folder.glob(next(name for name in re.findall(r"`([^` ]+)`", guide) if "*" in name))))
-        citation = b.export_citation(self.manifest)
+        citation = data_export.export_citation(self.manifest)
         self.assertIn(f"{citation}, https://{REPOSITORY}/releases/tag/data-{VERSION}", guide)
         self.assertIn(f"{citation}.", (folder / "DATA.md").read_text(encoding="utf-8"))
 
@@ -1417,7 +1420,7 @@ class ReleasePolicyCommandsTests(unittest.TestCase):
     #   gate, export and --publish all pass on the old store; why_new=review finding 6.1; seam=the block's own lines before
     #   the gate, run by the shell in a folder that holds only the store
     def test_a_second_run_copies_the_store_of_today(self) -> None:
-        policy = (b.REPO_ROOT / "docs" / "release-policy.md").read_text(encoding="utf-8")
+        policy = (data_manifest.REPO_ROOT / "docs" / "release-policy.md").read_text(encoding="utf-8")
         (block,) = re.findall(r"^```bash\n(.*?)^```$", policy, re.S | re.M)
         copying, gate_line, _ = block.replace("<version>", VERSION).partition(f"python3 scripts/validate_store_gate.py .context/release-{VERSION} ")
         self.assertTrue(gate_line)

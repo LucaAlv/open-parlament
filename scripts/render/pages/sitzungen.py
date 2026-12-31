@@ -10,9 +10,10 @@ from derive import V1_FIRST_WAHLPERIODE
 from render_html import HeadingParts, format_count, format_date, format_int, listed_label_and_title, safe_href, split_heading
 from site_store import AgendaItem, Listed, StoredSitting
 from sitting_coverage import EXCLUSION_REASONS
+from stable_ids import protocol_wahlperiode
 
 from .. import shell
-from ..common import dossier_path, protocol_wahlperiode
+from ..common import dossier_path
 from ..components.controls import button, button_row, search_field
 from ..components.lists import Row, folded_group, period_heading, prose, result_count, rows
 from ..components.provenance import Reference, gap, origin_line
