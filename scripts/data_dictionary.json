@@ -2746,6 +2746,81 @@
           "license": "eigene-auswertung"
         }
       }
+    },
+    "term_patterns": {
+      "meaning": "Die Wörterlisten, nach denen term_mentions zählt: je Thema die Muster, die zählen, und die Ausnahmen.",
+      "columns": {
+        "topic": {
+          "meaning": "Kennung des Themas.",
+          "unit": "Text aus Kleinbuchstaben, z. B. klima.",
+          "source": "scripts/term_lists.json: von Hand geprüfte Wörterlisten, keine Modellklassifikation.",
+          "license": "eigene-auswertung"
+        },
+        "label": {
+          "meaning": "Name des Themas.",
+          "unit": "Text, z. B. Migration und Asyl.",
+          "source": "scripts/term_lists.json: von Hand geprüfte Wörterlisten, keine Modellklassifikation.",
+          "license": "eigene-auswertung"
+        },
+        "pattern": {
+          "meaning": "Ein ganzes Wort oder, mit Stern am Ende, ein Wortanfang, in Kleinbuchstaben. Ein Muster trifft nie im Inneren eines Worts.",
+          "unit": "Text, z. B. klima*.",
+          "source": "scripts/term_lists.json: von Hand geprüfte Wörterlisten, keine Modellklassifikation.",
+          "license": "eigene-auswertung"
+        },
+        "excluded": {
+          "meaning": "1 für eine Ausnahme: Ein Wort, das sie trifft, zählt nicht, auch wenn ein anderes Muster es trifft. Sonst 0.",
+          "unit": "0 oder 1.",
+          "source": "scripts/term_lists.json: von Hand geprüfte Wörterlisten, keine Modellklassifikation.",
+          "license": "eigene-auswertung"
+        }
+      }
+    },
+    "term_mentions": {
+      "meaning": "Wie oft jede Rede ein Wort eines Themas enthält, eine Zeile je Rede, Thema und Wortform. Reden ohne Treffer haben keine Zeile.",
+      "columns": {
+        "speech_id": {
+          "meaning": "Fremdschlüssel auf die Rede.",
+          "unit": "Projektkennung der Rede als Text.",
+          "source": "speeches.id.",
+          "license": "eigene-auswertung"
+        },
+        "topic": {
+          "meaning": "Thema (term_patterns.topic). Ein Wort kann zu mehreren Themen zählen.",
+          "unit": "Text aus Kleinbuchstaben, z. B. klima.",
+          "source": "scripts/terms.py über speeches.text mit den Mustern aus term_patterns.",
+          "license": "eigene-auswertung"
+        },
+        "word": {
+          "meaning": "Die Wortform in Kleinbuchstaben. Ein Bindestrich trennt Wörter: EU-Klimaziel steht hier als klimaziel.",
+          "unit": "Text, z. B. klimaschutz.",
+          "source": "scripts/terms.py über speeches.text mit den Mustern aus term_patterns.",
+          "license": "eigene-auswertung"
+        },
+        "hits": {
+          "meaning": "Wie oft die Rede diese Wortform enthält.",
+          "unit": "Anzahl als Ganzzahl ab 1.",
+          "source": "scripts/terms.py über speeches.text mit den Mustern aus term_patterns.",
+          "license": "eigene-auswertung"
+        }
+      }
+    },
+    "speech_words": {
+      "meaning": "Die Wörter jeder Rede, der Nenner für Anteile an term_mentions.",
+      "columns": {
+        "speech_id": {
+          "meaning": "Fremdschlüssel auf die Rede.",
+          "unit": "Projektkennung der Rede als Text.",
+          "source": "speeches.id.",
+          "license": "eigene-auswertung"
+        },
+        "words": {
+          "meaning": "Wörter in speeches.text, durch Leerraum getrennt wie in sitting_coverage.words_stored; 0 ohne gespeicherten Text.",
+          "unit": "Anzahl Wörter als Ganzzahl.",
+          "source": "Beim Export aus speeches.text gezählt.",
+          "license": "eigene-auswertung"
+        }
+      }
     }
   }
 }

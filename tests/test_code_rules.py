@@ -427,7 +427,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
     ),
     "domain": (
         frozenset({"analyses", "derive", "dip_decisions", "person_registry", "speech_kinds", "politikfelder", "stammdaten", "antrag_text",
-                   "weekly", "reden", "data_recipes", "data_manifest"}),
+                   "weekly", "reden", "terms", "data_recipes", "data_manifest"}),
         "rules over parsed data (votes, DIP's decisions on them, persons, speech kinds, Politikfelder, sitting weeks, analyses over time), which Reden "
         "count and for whom, and the data release's recipes and manifest; no parser, store writer or pages",
     ),

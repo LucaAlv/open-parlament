@@ -40,6 +40,7 @@ import site_store
 import sitting_coverage
 import sqlite_open
 import start_guide
+import terms
 import validate_dip_protocol as dip
 from render.common import ATTRIBUTION_NAME
 from sitting_coverage import EXCLUSION_REASONS
@@ -154,6 +155,8 @@ _TABLE_SOURCE_DERIVED = (
         "vote_proceedings", "vote_passages",
         # The project's own review of vote links (scripts/reviewed_vote_links.json).
         "vote_link_reviews",
+        # The project's own term lists and what they count (scripts/terms.py).
+        "term_patterns", "term_mentions", "speech_words",
         # Counted from mdb_zugehoerigkeiten (derive.party_seats), not read.
         "party_seats",
         # The local store's own schema version counter, not source data.
@@ -262,7 +265,7 @@ LICENSE_LAYER_SOURCES = {
 EXPORTER_SHA256 = hashlib.sha256(
     b"".join(Path(path).read_bytes() for path in (
         __file__, data_manifest.__file__, data_recipes.__file__, member_rows.__file__, reden.__file__,
-        start_guide.__file__))
+        start_guide.__file__, terms.__file__))
 ).hexdigest()
 
 # speech_overview.heading stops here; agenda_items.heading runs to 48,000 characters,
@@ -585,6 +588,7 @@ class CodebookInputs:
     methods: str
     license: str
     vote_links: str
+    terms: str
     citation: str
     guide_de: str
     guide_en: str
@@ -745,6 +749,40 @@ def _write_sitting_coverage(conn: sqlite3.Connection, sittings: list[dict[str, A
         [(row["document_number"], row["protocol_id"], row["date"], row["words_stored"], row["words_withheld"], 0) for row in sittings]
         + [(row["document_number"], None, row["date"], None, None, 1) for row in excluded],
     )
+
+
+def _write_terms(conn: sqlite3.Connection, lists_text: str) -> None:
+    """Create the tables of the term series on the distribution copy, from the
+    text of the lists the export's cache identity hashed: the patterns, how often
+    each Rede says each word form of a topic, and the words of each Rede, counted
+    as ``sitting_coverage.words_stored``."""
+    try:
+        lists = terms.parse(lists_text)
+    except terms.TermsError as exc:
+        raise RuntimeError(f"export: {data_manifest.CODEBOOK_INPUT_FILES['terms']}: {exc}") from exc
+    conn.execute(
+        "CREATE TABLE term_patterns (topic TEXT NOT NULL, label TEXT NOT NULL, pattern TEXT NOT NULL, "
+        "excluded INTEGER NOT NULL CHECK (excluded IN (0, 1)), PRIMARY KEY (topic, pattern))"
+    )
+    conn.executemany(
+        "INSERT INTO term_patterns(topic, label, pattern, excluded) VALUES (?, ?, ?, ?)",
+        [(topic.id, topic.label, pattern, excluded) for topic in lists.topics
+         for excluded, patterns in ((0, topic.include), (1, topic.without)) for pattern in patterns],
+    )
+    conn.execute(
+        "CREATE TABLE term_mentions (speech_id TEXT NOT NULL REFERENCES speeches(id), topic TEXT NOT NULL, word TEXT NOT NULL, "
+        "hits INTEGER NOT NULL CHECK (hits > 0), PRIMARY KEY (speech_id, topic, word))"
+    )
+    conn.execute("CREATE TABLE speech_words (speech_id TEXT PRIMARY KEY NOT NULL REFERENCES speeches(id), words INTEGER NOT NULL)")
+    mentions, words = [], []
+    for speech_id, text in conn.execute(f"SELECT s.id, s.text FROM {reden.REDEN_SQL} ORDER BY s.id"):
+        words.append((speech_id, len(dip.WORD_RE.findall(text or ""))))
+        mentions += [(speech_id, topic, word, hits) for (topic, word), hits in sorted(lists.count(text or "").items())]
+    # The connection commits each statement on its own.
+    conn.execute("BEGIN")
+    conn.executemany("INSERT INTO speech_words(speech_id, words) VALUES (?, ?)", words)
+    conn.executemany("INSERT INTO term_mentions(speech_id, topic, word, hits) VALUES (?, ?, ?, ?)", mentions)
+    conn.execute("COMMIT")
 
 
 def _write_regierungsfraktionen(conn: sqlite3.Connection) -> None:
@@ -1894,6 +1932,7 @@ def _run_export(
         _write_person_overview(dist_conn)
         _write_speech_overview(dist_conn)
         _write_vote_member_overview(dist_conn)
+        _write_terms(dist_conn, codebook.terms)
         violations = dist_conn.execute("PRAGMA foreign_key_check").fetchall()
         if violations:
             raise RuntimeError(f"export: distribution copy has foreign-key violations: {[tuple(row) for row in violations[:3]]}")

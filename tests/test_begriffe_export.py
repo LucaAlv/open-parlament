@@ -1,0 +1,161 @@
+"""The term series in the export: the counts per Rede, and the recipes r14 and r15 over them."""
+from __future__ import annotations
+
+import contextlib
+import dataclasses
+import gzip
+import json
+import shutil
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import _daten_fixture
+import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
+import build_site as b
+import data_export
+import data_manifest
+import data_recipes
+import member_rows
+import persist_store
+import terms
+
+R14, R15 = "r14-begriffe-quartal", "r15-begriffe-debatten"
+
+
+class TermSeriesExport(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.db_path = self.tmp / "pulse.sqlite"
+        self.ids = _daten_fixture.seed_store(self.db_path)
+        with contextlib.closing(persist_store.connect(self.db_path)) as conn:
+            _mps, self.lookup = member_rows.collect_abgeordnete(conn)
+        patcher = mock.patch.object(b.build_revision, "authored_inputs_problem", return_value=None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def export(self) -> dict:
+        return data_export.export_distribution_data(
+            self.db_path, self.tmp / "exports", mp_lookup=self.lookup, license_text="", commit="abc123",
+            readiness={"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"})
+
+    def recipe(self, recipe: str) -> list[dict]:
+        return next(r for r in self.export()["recipes"] if r["id"] == recipe)["rows"]
+
+    def table(self, name: str) -> list[tuple]:
+        manifest = self.export()
+        packed = self.tmp / "exports" / manifest["generation"] / manifest["files"][0]["name"]
+        copy = self.tmp / "copy.sqlite"
+        copy.write_bytes(gzip.decompress(packed.read_bytes()))
+        with contextlib.closing(sqlite3.connect(copy)) as conn:
+            return conn.execute(name).fetchall()
+
+    def add(self, number: str, day: str | None, *reden: tuple[str, str, str | None], tops: tuple[tuple[str | None, str | None], ...] = (("T1", "TOP 1"),)) -> str:
+        """A sitting with ``tops`` (label, heading) and one Rede per (id of the TOP and Fraktion or Sprechrolle, text)."""
+        protocol = "p-" + number.replace("/", "-")
+        now = persist_store.utc_now()
+        with contextlib.closing(persist_store.connect(self.db_path)) as conn, conn:
+            conn.execute("INSERT INTO protocols(id, document_number, date, title, xml_header_json, created_at, updated_at)"
+                         " VALUES (?, ?, ?, 'Zusatz', '{}', ?, ?)", (protocol, number, day, now, now))
+            for index, (label, heading) in enumerate(tops, 1):
+                conn.execute("INSERT INTO agenda_items(id, protocol_id, item_index, top_id, heading, created_at, updated_at)"
+                             " VALUES (?, ?, ?, ?, ?, ?, ?)", (f"{protocol}-{index}", protocol, index, label, heading, now, now))
+            for sequence, (top, side, text) in enumerate(reden, 1):
+                role = side if side in ("bundesregierung", "bundesrat", "weitere") else None
+                conn.execute("INSERT INTO speeches(id, protocol_id, agenda_item_id, rede_id, sequence, mp_id, char_count, text, fraktion,"
+                             " sprechrolle, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                             (f"s-{number}-{sequence}", protocol, f"{protocol}-{top}", f"R-{number}-{sequence}", sequence, self.ids["other_mp"],
+                              len(text or ""), text, None if role else side, role, now, now))
+            conn.execute("INSERT OR REPLACE INTO speech_rule_inputs SELECT id, ?, ?, ? FROM protocols",
+                         (persist_store.speech_kinds.VERSION, persist_store.reviewed_units.digest([]), persist_store.protocol_cut.CUT_RULE_VERSION))
+        return protocol
+
+    # Value: protects=the download holds each hit by Rede, topic and word form, the words of each Rede as sitting_coverage
+    #   counts them, and the rule itself; fails_when=a reader cannot leave a word out and count again; why_new=export format
+    #   56; seam=the exported SQLite file
+    def test_the_download_holds_hits_words_and_the_rule(self) -> None:
+        self.add("20/110", "2023-02-01", ("1", "SPD", "Klimaschutz jetzt: Klimaschutz und die Miete."), ("1", "AfD", "Kein EU-Klimaziel."), ("1", "SPD", None))
+        self.assertEqual(self.table("SELECT speech_id, topic, word, hits FROM term_mentions WHERE speech_id LIKE 's-20/110%' ORDER BY 1, 2, 3"),
+                         [("s-20/110-1", "klima", "klimaschutz", 2), ("s-20/110-1", "wohnen", "miete", 1), ("s-20/110-2", "klima", "klimaziel", 1)])
+        self.assertEqual(self.table("SELECT speech_id, words FROM speech_words WHERE speech_id LIKE 's-20/110%' ORDER BY 1"),
+                         [("s-20/110-1", 6), ("s-20/110-2", 2), ("s-20/110-3", 0)])
+        self.assertEqual(self.table("SELECT document_number FROM sitting_coverage c WHERE words_stored IS NOT (SELECT SUM(w.words) FROM"
+                                    " speech_words w JOIN speeches s ON s.id = w.speech_id WHERE s.protocol_id = c.protocol_id) AND words_stored > 0"), [])
+        shipped = terms.parse(terms.PATH.read_text(encoding="utf-8"))
+        self.assertEqual(sorted(self.table("SELECT topic, label, pattern, excluded FROM term_patterns")), sorted(
+            (t.id, t.label, p, int(out)) for t in shipped.topics for out, patterns in ((False, t.include), (True, t.without)) for p in patterns))
+
+    # Value: protects=r14: hits per 10,000 words of the group, a role on its own, 0 where a group says none of the words, no
+    #   row for a group without a Rede; fails_when=words of other groups enter, a topic without a hit loses its row, or the
+    #   join over word forms multiplies the words; why_new=recipe r14; seam=export; no_claim=the real store's figures
+    def test_r14_counts_hits_per_ten_thousand_words_of_the_group(self) -> None:
+        self.add("20/110", "2023-02-01", ("1", "SPD", "Klimaschutz und Klimakrise und Klimaschutz"), ("1", "SPD", "ganz ohne ein Wort davon"),
+                 ("1", "bundesregierung", "Die Klimapolitik"))
+        rows = {(row["thema"], row["fraktion"]): row for row in self.recipe(R14) if row["quartal"] == "2023-Q1"}
+        spd = rows["Klima", "SPD"]
+        self.assertEqual((spd["wahlperiode"], spd["treffer"], spd["woerter_gruppe"], spd["je_10000_woerter"], spd["reden_mit_treffer"], spd["reden_gruppe"]),
+                         (20, 3, 10, 3000.0, 1, 2))
+        # 4 hits in the 12 words of the plenary.
+        self.assertEqual((spd["plenum_je_10000_woerter"], spd["wenig_text"]), (3333.33, 1))
+        self.assertEqual((rows["Klima", "Bundesregierung"]["treffer"], rows["Klima", "Bundesregierung"]["je_10000_woerter"]), (1, 5000.0))
+        self.assertEqual((rows["Rente", "SPD"]["treffer"], rows["Rente", "SPD"]["je_10000_woerter"]), (0, 0.0))
+        self.assertEqual({fraktion for _thema, fraktion in rows}, {"SPD", "Bundesregierung"})
+
+    # Value: protects=a quarter two Wahlperioden share gives a period each, the marks are the quarter's own and a sitting
+    #   without a date keeps its rows; fails_when=2025-Q1 pools two Bundestage, or a cut file marks the whole year;
+    #   why_new=recipe r14; seam=export
+    def test_r14_periods_and_marks_are_the_quarters_within_a_wahlperiode(self) -> None:
+        self.add("20/210", "2025-02-11", ("1", "SPD", "Klimaschutz"))
+        self.add("21/1", "2025-03-25", ("1", "SPD", "die Wohnung"))
+        cut = self.add("21/20", "2025-07-01", ("1", "SPD", "die Rente"))
+        self.add("21/2", None, ("1", "SPD", "die Rente"))
+        with contextlib.closing(persist_store.connect(self.db_path)) as conn, conn:
+            conn.execute("UPDATE protocols SET xml_cut = 1 WHERE id = ?", (cut,))
+        rows = [row for row in self.recipe(R14) if row["thema"] == "Klima" and row["fraktion"] == "SPD"]
+        self.assertEqual([(row["wahlperiode"], row["quartal"], row["treffer"], row["duenn"], row["sitzungen"], row["sitzungen_abgebrochen"]) for row in rows][:4],
+                         [(21, "2025-Q3", 0, 1, 1, 1), (21, "2025-Q1", 0, 0, 1, 0), (21, None, 0, 0, 1, 0), (20, "2025-Q1", 1, 0, 1, 0)])
+
+    # Value: protects=the debates behind a point are the group's own, a resumed TOP is one debate, and three are listed;
+    #   fails_when=another group's debates fill the places, sections of one TOP stand apart, or a tie hangs on the store's
+    #   order; why_new=recipe r15 (second reader, 2026-12-31); seam=export
+    def test_r15_lists_the_groups_own_debates(self) -> None:
+        tops = (("T1", "Eins"), ("T2", "Zwei"), ("T1", "Eins (Fortsetzung der Aussprache)"), ("T3", "Drei"), ("T4", "Vier"), ("T5", "Fünf"))
+        self.add("20/110", "2023-02-01",
+                 ("1", "SPD", "Klima"), ("3", "SPD", "Klima Klima"), ("2", "SPD", "Klima Klimakrise"), ("4", "SPD", "Klima"), ("5", "SPD", "Klima"),
+                 ("6", "AfD", "Klima " * 9), ("2", "AfD", "Rente"), tops=tops)
+        rows = [row for row in self.recipe(R15) if row["quartal"] == "2023-Q1"]
+        spd = [(row["rang"], row["agenda_item_id"], row["treffer"], row["anteil_an_treffern_prozent"], row["tops_mit_treffern"]) for row in rows
+               if (row["thema"], row["fraktion"]) == ("Klima", "SPD")]
+        self.assertEqual(spd, [(1, "p-20-110-1", 3, 42.9, 4), (2, "p-20-110-2", 2, 28.6, 4), (3, "p-20-110-4", 1, 14.3, 4)])
+        self.assertEqual([(row["thema"], row["agenda_item_id"], row["treffer"]) for row in rows if row["fraktion"] == "AfD"],
+                         [("Klima", "p-20-110-6", 9), ("Rente", "p-20-110-2", 1)])
+
+    # Value: protects=an export whose store says none of the words is valid; fails_when=a pattern without a hit stops a
+    #   fixture store or the demo; why_new=second reader, 2026-12-31; seam=export
+    def test_a_store_without_any_of_the_words_exports(self) -> None:
+        self.assertEqual({row["treffer"] for row in self.recipe(R14)}, {0})
+        self.assertEqual(self.recipe(R15), [])
+
+    # Value: protects=an edited list makes a new export without git, and the counts come from the bytes that were hashed;
+    #   fails_when=an old generation is reused after an edit; why_new=second reader, 2026-12-31; seam=export
+    def test_an_edited_list_makes_a_new_export(self) -> None:
+        self.add("20/110", "2023-02-01", ("1", "SPD", "Sondervermögen"))
+        before = self.export()
+        read = data_export._read_codebook_inputs()
+        payload = json.loads(read.terms)
+        payload["topics"] = [{"id": "haushalt", "label": "Haushalt", "include": ["sondervermögen*"], "except": []}]
+        path = data_manifest.CODEBOOK_INPUT_FILES["terms"]
+        edited = dataclasses.replace(read, terms=json.dumps(payload), sha256={**read.sha256, path: "0" * 64})
+        with mock.patch.object(data_export, "_read_codebook_inputs", return_value=edited):
+            after = self.export()
+        self.assertNotEqual(before["generation"], after["generation"])
+        rows = next(r for r in after["recipes"] if r["id"] == R14)["rows"]
+        self.assertEqual({row["thema"] for row in rows}, {"Haushalt"})
+        self.assertEqual([row["treffer"] for row in rows if row["quartal"] == "2023-Q1"], [1])
+
+
+if __name__ == "__main__":
+    unittest.main()

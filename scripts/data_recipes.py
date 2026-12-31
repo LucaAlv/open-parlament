@@ -76,10 +76,43 @@ _SPEECH_GROUP_MEANING = "Gruppe der Rede: Bundesregierung, Bundesrat oder weiter
 COVERAGE_MINIMUM_PERCENT = 98
 _WITHHELD_MAXIMUM_PERCENT = 100 - COVERAGE_MINIMUM_PERCENT
 
+# Below it a group's quarter says little: a handful of Reden decide the rate.
+TERM_MINIMUM_WORDS = 10_000
+
 
 def _year_sql(column: str) -> str:
     return f"CAST(substr(NULLIF({column}, ''), 1, 4) AS INTEGER)"
 
+
+def _quarter_sql(column: str) -> str:
+    """The quarter of a date as 2024-Q2; NULL without one."""
+    return f"substr(NULLIF({column}, ''), 1, 4) || '-Q' || ((CAST(substr({column}, 6, 2) AS INTEGER) + 2) / 3)"
+
+
+# Three members of a WITH: "abschnitt" gives each agenda item the first section
+# of its TOP, by the rule of derive.resumed_parts, so a resumed TOP is one debate.
+_TOP_SECTIONS_SQL = (
+    "block AS (\n"
+    "  SELECT id, protocol_id, item_index, NULLIF(TRIM(top_id), '') AS bezeichnung, TRIM(COALESCE(heading, '')) AS titel,\n"
+    "         TRIM(COALESCE(heading, '')) = '' OR TRIM(heading) LIKE '%(Fortsetzung der Aussprache)' AS fortsetzung\n"
+    "  FROM agenda_items\n"
+    "),\n"
+    "anschluss AS (\n"
+    "  SELECT *, CASE WHEN bezeichnung IS NULL THEN item_index\n"
+    "                 ELSE COALESCE(MAX(CASE WHEN NOT fortsetzung THEN item_index END) OVER (je_bezeichnung ORDER BY item_index),\n"
+    "                               MIN(item_index) OVER je_bezeichnung) END AS an,\n"
+    "         CASE WHEN bezeichnung IS NULL OR fortsetzung THEN item_index\n"
+    "              ELSE MIN(item_index) OVER (PARTITION BY protocol_id, bezeichnung, titel) END AS erster\n"
+    "  FROM block\n"
+    "  WINDOW je_bezeichnung AS (PARTITION BY protocol_id, bezeichnung)\n"
+    "),\n"
+    "abschnitt AS (\n"
+    "  SELECT a.id, t.id AS top_id\n"
+    "  FROM anschluss a\n"
+    "  JOIN anschluss v ON v.protocol_id = a.protocol_id AND v.item_index = a.an\n"
+    "  JOIN agenda_items t ON t.protocol_id = v.protocol_id AND t.item_index = v.erster\n"
+    "),\n"
+)
 
 # What LIMIT 5 does to a recipe ordered by Wahlperiode first.
 _WP_LIMIT_METHOD = (
@@ -864,29 +897,10 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "  SELECT agenda_item_id, politikfeld, COUNT(*) OVER (PARTITION BY agenda_item_id) AS felder\n"
             "  FROM agenda_item_politikfelder\n"
             "),\n"
-            "block AS (\n"
-            "  SELECT id, protocol_id, item_index, NULLIF(TRIM(top_id), '') AS bezeichnung, TRIM(COALESCE(heading, '')) AS titel,\n"
-            "         TRIM(COALESCE(heading, '')) = '' OR TRIM(heading) LIKE '%(Fortsetzung der Aussprache)' AS fortsetzung\n"
-            "  FROM agenda_items\n"
-            "),\n"
-            "anschluss AS (\n"
-            "  SELECT *, CASE WHEN bezeichnung IS NULL THEN item_index\n"
-            "                 ELSE COALESCE(MAX(CASE WHEN NOT fortsetzung THEN item_index END) OVER (je_bezeichnung ORDER BY item_index),\n"
-            "                               MIN(item_index) OVER je_bezeichnung) END AS an,\n"
-            "         CASE WHEN bezeichnung IS NULL OR fortsetzung THEN item_index\n"
-            "              ELSE MIN(item_index) OVER (PARTITION BY protocol_id, bezeichnung, titel) END AS erster\n"
-            "  FROM block\n"
-            "  WINDOW je_bezeichnung AS (PARTITION BY protocol_id, bezeichnung)\n"
-            "),\n"
-            "abschnitt AS (\n"
-            "  SELECT a.id, t.id AS top_id\n"
-            "  FROM anschluss a\n"
-            "  JOIN anschluss v ON v.protocol_id = a.protocol_id AND v.item_index = a.an\n"
-            "  JOIN agenda_items t ON t.protocol_id = v.protocol_id AND t.item_index = v.erster\n"
-            "),\n"
+            + _TOP_SECTIONS_SQL +
             "je_abschnitt AS (\n"
             "  SELECT s.agenda_item_id, COUNT(*) AS reden, SUM(s.char_count) AS zeichen\n"
-            "  FROM speeches s\n"
+            "  FROM " + reden.REDEN_SQL + "\n"
             "  JOIN mps m ON m.id = s.mp_id\n"
             "  GROUP BY s.agenda_item_id\n"
             "),\n"
@@ -997,6 +1011,176 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "Reihenfolge: Wahlperiode absteigend, dann Jahr absteigend."
         ),
     },
+    {
+        "id": "r14-begriffe-quartal",
+        "title": "Wie oft fallen die Wörter eines Themas, je Zusammenschluss und Quartal?",
+        "excerpt": 6,
+        "sql": (
+            "WITH rede AS (\n"
+            "  SELECT s.id, " + wahlperiode_sql("p") + " AS wahlperiode,\n"
+            "         " + _quarter_sql("p.date") + " AS quartal,\n"
+            "         " + reden.GROUP_SQL + " AS fraktion, w.words\n"
+            "  FROM " + reden.REDEN_SQL + "\n"
+            "  JOIN protocols p ON p.id = s.protocol_id\n"
+            "  JOIN mps m ON m.id = s.mp_id\n"
+            "  LEFT JOIN parties pa ON pa.id = m.party_id\n"
+            "  JOIN speech_words w ON w.speech_id = s.id\n"
+            "),\n"
+            "gruppe AS (\n"
+            "  SELECT wahlperiode, quartal, fraktion, COUNT(*) AS reden, SUM(words) AS woerter FROM rede GROUP BY 1, 2, 3\n"
+            "),\n"
+            "thema AS (\n"
+            "  SELECT DISTINCT topic, label FROM term_patterns\n"
+            "),\n"
+            "zelle AS (\n"
+            "  SELECT r.wahlperiode, r.quartal, r.fraktion, t.topic, SUM(t.hits) AS treffer, COUNT(DISTINCT r.id) AS reden\n"
+            "  FROM term_mentions t\n"
+            "  JOIN rede r ON r.id = t.speech_id\n"
+            "  GROUP BY 1, 2, 3, 4\n"
+            "),\n"
+            "sitzung AS (\n"
+            "  SELECT " + wahlperiode_sql("c") + " AS wahlperiode,\n"
+            "         " + _quarter_sql("c.date") + " AS quartal,\n"
+            "         c.excluded, p.xml_cut, c.words_stored, c.words_withheld\n"
+            "  FROM sitting_coverage c\n"
+            "  LEFT JOIN protocols p ON p.id = c.protocol_id\n"
+            "),\n"
+            "zeitraum AS (\n"
+            "  SELECT DISTINCT wahlperiode, quartal FROM gruppe\n"
+            "),\n"
+            "periode AS (\n"
+            "  SELECT z.wahlperiode, z.quartal, SUM(si.excluded = 0) AS sitzungen, SUM(si.xml_cut) AS abgebrochen,\n"
+            "         SUM(si.excluded) AS ausgeschlossen, SUM(si.words_withheld) AS zurueckgehalten,\n"
+            "         SUM(si.words_stored) + SUM(si.words_withheld) AS woerter\n"
+            "  FROM zeitraum z\n"
+            "  JOIN sitzung si ON si.wahlperiode = z.wahlperiode\n"
+            "                 AND (si.quartal IS z.quartal OR (si.excluded = 1 AND si.quartal IS NULL))\n"
+            "  GROUP BY 1, 2\n"
+            "),\n"
+            "reihe AS (\n"
+            "  SELECT g.*, th.label AS thema, COALESCE(z.treffer, 0) AS treffer, COALESCE(z.reden, 0) AS reden_mit_treffer,\n"
+            "         SUM(COALESCE(z.treffer, 0)) OVER je AS plenum_treffer, SUM(g.woerter) OVER je AS plenum_woerter\n"
+            "  FROM gruppe g\n"
+            "  CROSS JOIN thema th\n"
+            "  LEFT JOIN zelle z ON z.wahlperiode = g.wahlperiode AND z.quartal IS g.quartal AND z.fraktion IS g.fraktion\n"
+            "                   AND z.topic = th.topic\n"
+            "  WINDOW je AS (PARTITION BY g.wahlperiode, g.quartal, th.topic)\n"
+            ")\n"
+            "SELECT r.wahlperiode, r.quartal, r.thema, r.fraktion, r.treffer,\n"
+            "       ROUND(10000.0 * r.treffer / NULLIF(r.woerter, 0), 2) AS je_10000_woerter,\n"
+            "       ROUND(10000.0 * r.plenum_treffer / NULLIF(r.plenum_woerter, 0), 2) AS plenum_je_10000_woerter,\n"
+            "       r.reden_mit_treffer, r.reden AS reden_gruppe, r.woerter AS woerter_gruppe, r.woerter < " + str(TERM_MINIMUM_WORDS) + " AS wenig_text,\n"
+            "       (100 * pe.zurueckgehalten > " + str(_WITHHELD_MAXIMUM_PERCENT) + " * pe.woerter OR pe.abgebrochen > 0 OR pe.ausgeschlossen > 0) AS duenn,\n"
+            "       ROUND(100.0 * pe.zurueckgehalten / pe.woerter, 2) AS zurueckgehalten_prozent,\n"
+            "       pe.abgebrochen AS sitzungen_abgebrochen, pe.ausgeschlossen AS sitzungen_ausgeschlossen, pe.sitzungen\n"
+            "FROM reihe r\n"
+            "JOIN periode pe ON pe.wahlperiode = r.wahlperiode AND pe.quartal IS r.quartal\n"
+            "ORDER BY r.wahlperiode DESC, r.quartal DESC, r.thema, r.woerter DESC, r.fraktion;"
+        ),
+        "columns": (
+            {"name": "wahlperiode", "meaning": _WP_SPEECH_MEANING, "align": "num"},
+            {"name": "quartal", "meaning": "Quartal der Sitzung der Rede (protocols.date) als JJJJ-Qn; mit der Wahlperiode bildet es den Zeitraum der Zeile. Leer für Sitzungen ohne Datum.", "align": "text"},
+            {"name": "thema", "meaning": "Name der Wörterliste (term_patterns.label). Welche Wörter sie zählt, steht in term_patterns.", "align": "text"},
+            {"name": "fraktion", "meaning": _SPEECH_GROUP_MEANING, "align": "text"},
+            {"name": "treffer", "meaning": "Wie oft die Reden der Gruppe im Zeitraum ein Wort der Liste enthalten; jedes Vorkommen zählt.", "align": "num"},
+            {"name": "je_10000_woerter", "meaning": "Treffer je 10.000 Wörter aller Reden der Gruppe im Zeitraum, zwei Nachkommastellen.", "align": "num"},
+            {"name": "plenum_je_10000_woerter", "meaning": "Zum Vergleich: Treffer je 10.000 Wörter in den Reden aller Gruppen im Zeitraum.", "align": "num"},
+            {"name": "reden_mit_treffer", "meaning": "Anzahl der Reden der Gruppe im Zeitraum mit mindestens einem Treffer.", "align": "num", "hidden": True},
+            {"name": "reden_gruppe", "meaning": "Anzahl aller Reden der Gruppe im Zeitraum.", "align": "num", "hidden": True},
+            {"name": "woerter_gruppe", "meaning": "Wörter aller Reden der Gruppe im Zeitraum (speech_words), durch Leerraum getrennt.", "align": "num", "hidden": True},
+            {"name": "wenig_text", "meaning": f"1, wenn woerter_gruppe unter {TERM_MINIMUM_WORDS:,} liegt: Wenige Reden bestimmen dann den Wert. Sonst 0.".replace(",", ".", 1), "align": "num"},
+            {"name": "duenn", "meaning": (
+                f"1, wenn der Zeitraum dünn belegt ist: mehr als {_WITHHELD_MAXIMUM_PERCENT} % der Wörter seiner Reden sind zurückgehalten "
+                "(ungerundet verglichen), eine seiner Protokolldateien bricht vorzeitig ab oder eine seiner Sitzungen ist ausgeschlossen. Sonst 0."
+            ), "align": "num"},
+            {"name": "zurueckgehalten_prozent", "meaning": "Anteil der zurückgehaltenen an allen eigenen Wörtern der Reden des Zeitraums, gespeichert oder zurückgehalten (sitting_coverage), Prozent mit zwei Nachkommastellen.", "align": "num", "hidden": True},
+            {"name": "sitzungen_abgebrochen", "meaning": "Anzahl der gespeicherten Sitzungen des Zeitraums, deren Protokolldatei vorzeitig abbricht (protocols.xml_cut = 1).", "align": "num", "hidden": True},
+            {"name": "sitzungen_ausgeschlossen", "meaning": "Anzahl der ausgeschlossenen Sitzungen des Zeitraums (sitting_coverage.excluded = 1); eine ohne gültiges Datum zählt in jedem Quartal ihrer Wahlperiode.", "align": "num", "hidden": True},
+            {"name": "sitzungen", "meaning": "Anzahl der gespeicherten Sitzungen des Zeitraums, ohne die ausgeschlossenen.", "align": "num", "hidden": True},
+        ),
+        "depends_on": None,
+        "caveat": (
+            "Gezählt sind Wörter, keine Haltungen: Wer ein Wort ablehnt, sagt es auch. Eine Liste erfasst nur, was in ihr steht, und die Seiten "
+            "des Hauses nennen dieselbe Sache oft verschieden. Welches Wort den Wert trägt, zeigt term_mentions; ohne ein umstrittenes "
+            "Wort zählt neu, wer es dort mit WHERE ausschließt."
+        ),
+        "method": (
+            "Ein Wort ist eine Folge von Buchstaben und Ziffern, ein Bindestrich trennt, Groß- und Kleinschreibung zählt nicht. Ein Muster ist ein "
+            "ganzes Wort oder, mit Stern, ein Wortanfang; es trifft nie im Inneren eines Worts, und eine Ausnahme (term_patterns.excluded = 1) geht vor. "
+            "Nur Reden zählen, keine Beiträge oder Zwischenrufe. Der Nenner zählt Wörter wie sitting_coverage, durch Leerraum getrennt. "
+            "Der Zeitraum ist das Quartal innerhalb einer Wahlperiode; duenn gilt für ihn, nicht für die einzelne Gruppe. "
+            "Eine Gruppe ohne Rede im Zeitraum hat keine Zeile, eine ohne Treffer hat 0. Reihenfolge: Wahlperiode absteigend, dann Quartal absteigend, "
+            "dann Thema, dann Wörter der Gruppe absteigend, dann Gruppenname."
+        ),
+    },
+    {
+        "id": "r15-begriffe-debatten",
+        "title": "In welchen Debatten sagt eine Gruppe die Wörter eines Themas am häufigsten?",
+        "excerpt": 6,
+        "sql": (
+            "WITH thema AS (\n"
+            "  SELECT DISTINCT topic, label FROM term_patterns\n"
+            "),\n"
+            + _TOP_SECTIONS_SQL +
+            "summe AS (\n"
+            "  SELECT ab.top_id, t.topic, " + reden.GROUP_SQL + " AS fraktion, SUM(t.hits) AS treffer\n"
+            "  FROM term_mentions t\n"
+            "  JOIN " + reden.REDEN_SQL + " ON s.id = t.speech_id\n"
+            "  JOIN mps m ON m.id = s.mp_id\n"
+            "  LEFT JOIN parties pa ON pa.id = m.party_id\n"
+            "  JOIN abschnitt ab ON ab.id = s.agenda_item_id\n"
+            "  GROUP BY 1, 2, 3\n"
+            "),\n"
+            "top AS (\n"
+            "  SELECT " + wahlperiode_sql("p") + " AS wahlperiode, " + _quarter_sql("p.date") + " AS quartal,\n"
+            "         th.label AS thema, su.fraktion, p.document_number AS sitzung, p.date AS datum,\n"
+            "         " + sitting_number_sql("p") + " AS nummer, ai.item_index AS position, ai.top_id AS bezeichnung,\n"
+            "         substr(ai.heading, 1, 120) AS ueberschrift, ai.id AS agenda_item_id, su.treffer\n"
+            "  FROM summe su\n"
+            "  JOIN thema th ON th.topic = su.topic\n"
+            "  JOIN agenda_items ai ON ai.id = su.top_id\n"
+            "  JOIN protocols p ON p.id = ai.protocol_id\n"
+            "),\n"
+            "gereiht AS (\n"
+            "  SELECT *, ROW_NUMBER() OVER (PARTITION BY wahlperiode, quartal, thema, fraktion\n"
+            "                               ORDER BY treffer DESC, datum, nummer, position) AS rang,\n"
+            "         SUM(treffer) OVER je AS treffer_gesamt, COUNT(*) OVER je AS tops_mit_treffern\n"
+            "  FROM top\n"
+            "  WINDOW je AS (PARTITION BY wahlperiode, quartal, thema, fraktion)\n"
+            ")\n"
+            "SELECT wahlperiode, quartal, thema, fraktion, rang, sitzung, datum, position, bezeichnung, ueberschrift, treffer,\n"
+            "       ROUND(100.0 * treffer / treffer_gesamt, 1) AS anteil_an_treffern_prozent, tops_mit_treffern, agenda_item_id\n"
+            "FROM gereiht\n"
+            "WHERE rang <= 3\n"
+            "ORDER BY wahlperiode DESC, quartal DESC, thema, fraktion, rang;"
+        ),
+        "columns": (
+            {"name": "wahlperiode", "meaning": _WP_SPEECH_MEANING, "align": "num"},
+            {"name": "quartal", "meaning": "Quartal der Sitzung (protocols.date) als JJJJ-Qn; mit der Wahlperiode bildet es den Zeitraum. Leer für Sitzungen ohne Datum.", "align": "text"},
+            {"name": "thema", "meaning": "Name der Wörterliste (term_patterns.label).", "align": "text"},
+            {"name": "fraktion", "meaning": _SPEECH_GROUP_MEANING, "align": "text"},
+            {"name": "rang", "meaning": "Platz des TOPs unter denen, in denen die Gruppe im Zeitraum Wörter des Themas sagt, nach Treffern, 1 bis 3.", "align": "num"},
+            {"name": "sitzung", "meaning": "Nummer der Sitzung (protocols.document_number).", "align": "text"},
+            {"name": "datum", "meaning": "Tag der Sitzung (protocols.date).", "align": "text", "hidden": True},
+            {"name": "position", "meaning": "Platz des TOPs in der Sitzung, ab 1 (agenda_items.item_index); bei einem unterbrochenen TOP der seines ersten Abschnitts.", "align": "num", "hidden": True},
+            {"name": "bezeichnung", "meaning": "Bezeichnung des TOPs im Protokoll (agenda_items.top_id).", "align": "text"},
+            {"name": "ueberschrift", "meaning": "Überschrift des TOPs im Protokoll (agenda_items.heading), die ersten 120 Zeichen. Leer, wo das Protokoll keine druckt.", "align": "text", "truncate": 90},
+            {"name": "treffer", "meaning": "Treffer in den Reden der Gruppe unter diesem TOP.", "align": "num"},
+            {"name": "anteil_an_treffern_prozent", "meaning": "Anteil an allen Treffern der Gruppe zu diesem Thema im Zeitraum, Prozent mit einer Nachkommastelle.", "align": "num"},
+            {"name": "tops_mit_treffern", "meaning": "Anzahl der TOPs, in denen die Gruppe im Zeitraum mindestens ein Wort des Themas sagt.", "align": "num", "hidden": True},
+            {"name": "agenda_item_id", "meaning": "Kennung des TOPs (agenda_items.id); bei einem unterbrochenen TOP die seines ersten Abschnitts.", "align": "text", "hidden": True},
+        ),
+        "depends_on": None,
+        "caveat": (
+            "Eine lange Debatte steht eher oben als eine kurze: Gezählt sind Treffer, nicht ihr Anteil am Gesagten. Genannt sind Debatten, keine "
+            "Redner. Alle Reden hinter einem Wert gibt term_mentions, verbunden mit speeches."
+        ),
+        "method": (
+            "Treffer und Gruppen wie in r14-begriffe-quartal. Die Abschnitte eines unterbrochenen TOPs zählen als eine Debatte, wie in "
+            "r12-politikfelder-debatten. Bei gleich vielen Treffern steht die frühere Debatte zuerst. Reihenfolge: Wahlperiode absteigend, dann "
+            "Quartal absteigend, dann Thema, dann Gruppenname, dann Rang."
+        ),
+    },
 )
 RECIPES_BY_ID = {recipe["id"]: recipe for recipe in RECIPES}
 
@@ -1028,7 +1212,7 @@ def recipe_caveat(recipe: Mapping[str, Any], source: Mapping[str, Any] | None,
     return " ".join(part for part in (caveat, seats) if part)
 
 
-_NUMBER_WORDS = ("null", "eine", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn")
+_NUMBER_WORDS = ("null", "eine", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn")
 
 
 def recipe_count_word() -> str:

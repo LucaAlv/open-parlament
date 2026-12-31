@@ -27,7 +27,7 @@ def format_size_de(num_bytes: int) -> str:
     return f"{num_bytes} B"
 
 
-EXPORT_FORMAT = 53
+EXPORT_FORMAT = 56
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -38,6 +38,8 @@ CODEBOOK_INPUT_FILES = {
     # The reviewed vote links: DATA.md states the review's figures from it, and
     # the release gate reads it as the export's commit holds it.
     "vote_links": "scripts/reviewed_vote_links.json",
+    # The words of the term series: the export counts by them and ships them.
+    "terms": "scripts/term_lists.json",
     # The repository a release's DATA.md names as the place its release is published.
     "citation": "CITATION.cff",
     # The start guides; the export fills in their figures and query results.

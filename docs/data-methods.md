@@ -198,6 +198,16 @@ Trägt ein TOP mehrere Politikfelder, zählt er in den vollen Anteilen in jedem;
 
 Ein Zeitraum ist dünn belegt (`duenn` = 1), wenn weniger als 98 % der eigenen Wörter seiner Reden gespeichert sind, wenn eine seiner Protokolldateien vorzeitig abbricht oder wenn eine seiner Sitzungen ausgeschlossen ist. Die Wörter und die ausgeschlossenen Sitzungen stehen je Sitzung in `sitting_coverage`, einer Tabelle, die erst beim Export entsteht. Eine ausgeschlossene Sitzung ohne gültiges Datum markiert jedes Jahr ihrer Wahlperiode. Sitzungen, die weder gespeichert noch ausgeschlossen sind, etwa noch nicht abgerufene, erkennt die Markierung nicht.
 
+## Begriffe über die Zeit
+
+Die Rezepte `r14-begriffe-quartal` und `r15-begriffe-debatten` zählen Wörter: Wie oft sagen die Reden einer Gruppe Wörter eines Themas, je 10.000 Wörter, und in welchen Debatten? Jedes Thema ist eine geprüfte Wörterliste. Sie steht in `term_patterns`, die Treffer je Rede und Wortform in `term_mentions`, die Wörter je Rede in `speech_words`. Alle drei Tabellen entstehen beim Export.
+
+Ein Wort ist eine Folge von Buchstaben und Ziffern. Ein Bindestrich trennt, „EU-Klimaziel“ enthält also „Klimaziel“. Groß- und Kleinschreibung zählt nicht. Ein Muster ist ein ganzes Wort (`miete`) oder mit Stern ein Wortanfang (`klima*`). Im Inneren eines Worts trifft es nie: „Geschäftsklimaindex“ zählt nicht zum Klima. Zusammensetzungen mit einem Wort davor stehen einzeln in der Liste (`weltklima*`). Eine Ausnahme geht vor.
+
+Gezählt sind Wörter, keine Haltungen. Wer ein Wort ablehnt, sagt es auch. Die Seiten des Hauses nennen dieselbe Sache oft verschieden, etwa Kernkraft und Atomkraft, darum enthält eine Liste die Wörter aller Seiten. Welches Wort einen Wert trägt, zeigt `term_mentions`; wer eines weglassen will, schließt es dort aus und zählt neu.
+
+Der Zeitraum ist das Quartal innerhalb einer Wahlperiode. `duenn` folgt der Regel von `r7-politikfelder-jahre`, je Quartal. `wenig_text` markiert eine Gruppe mit weniger als 10.000 Wörtern im Quartal.
+
 ## Abstimmungsmuster
 
 > **Mehrheitsvotum**: “The Stimme most MdBs of one Zusammenschluss gave in a namentliche Abstimmung, among Ja, Nein and Enthaltung. There is none when two of them tie or when no MdB of the Zusammenschluss voted.”

@@ -773,7 +773,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("Mit einem SQL-`LIMIT` enden r1-meiste-reden, r2-textanteil-fraktion, r3-abweichler, "
                       "r4-knappste-abstimmungen, r5-vorgaenge-meiste-reden, r6-ausschuss:", intro)
         self.assertIn("Alle Zeilen ihrer Abfrage enthält die CSV von r7-politikfelder-jahre, r8-gleiches-mehrheitsvotum, "
-                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis, r11-ausgang, r12-politikfelder-debatten, r13-fehlende-reden.", intro)
+                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis, r11-ausgang, r12-politikfelder-debatten, r13-fehlende-reden, r14-begriffe-quartal, r15-begriffe-debatten.", intro)
         self.assertNotIn("Alle Abfragen", intro)
         self.assertNotIn("Link-IDs", intro)
 
@@ -1107,7 +1107,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): CC BY 4.0 ## Gefälschter Abschnitt.", codebook)
         self.assertNotIn("\n## Gefälschter Abschnitt", codebook)
 
-    # Value: protects=without git, an edit to any of the six modules that write the export forces a new one; fails_when=EXPORTER_SHA256 drops one of them; why_new=the export was one file until 2026-12-30, and the test above replaces the hash instead of the code; seam=a copy of scripts/ read by a fresh interpreter; no_claim=the other inputs of the key
+    # Value: protects=without git, an edit to any of the seven modules that write the export forces a new one; fails_when=EXPORTER_SHA256 drops one of them; why_new=the export was one file until 2026-12-30, and the test above replaces the hash instead of the code; seam=a copy of scripts/ read by a fresh interpreter; no_claim=the other inputs of the key
     def test_an_edit_to_each_export_module_changes_the_exporter_hash(self) -> None:
         scripts = Path(self.exports_dir).parent / "scripts-copy"
         shutil.copytree(Path(data_export.__file__).parent, scripts, ignore=shutil.ignore_patterns("__pycache__"))
@@ -1118,7 +1118,7 @@ class ExportDistributionDataTests(unittest.TestCase):
                 cwd=scripts, check=True, capture_output=True, text=True).stdout.strip()
 
         seen = [exporter_hash()]
-        for name in ("data_export.py", "data_manifest.py", "data_recipes.py", "member_rows.py", "reden.py", "start_guide.py"):
+        for name in ("data_export.py", "data_manifest.py", "data_recipes.py", "member_rows.py", "reden.py", "start_guide.py", "terms.py"):
             with self.subTest(module=name):
                 with (scripts / name).open("a") as module:
                     module.write("# an edit\n")

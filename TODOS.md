@@ -3367,6 +3367,8 @@ The long-term angle of the site (PRODUCT.md, 2026-09-30). The first analysis, Po
 
 ### Diskursanalyse: precomputed term series per Zusammenschluss and month
 
+**Counting, tables and recipes done (2026-12-31, branch `claude/begriffe-rezept`, plan `docs/plans/analysen-begriffe.md`):** the lists are `scripts/term_lists.json`, the rule `scripts/terms.py`, the recipes `r14-begriffe-quartal` and `r15-begriffe-debatten`. The period is the quarter, not the month. **Open:** the owner's yes to `docs/plans/begriffe-neutralitaet.md`, before that branch is merged; then the pages `analysen/begriffe.html` and one per topic. Not planned for now: series for Beiträge, filters by gender or age.
+
 **What:** An `analysen/` page, and a Daten recipe that produces the same numbers. For a published, fixed list of topics, each defined by a term list (`data/terms.json`, reviewed like code): mentions per 10,000 words of Reden, by Zusammenschluss and by month (or quarter), across all covered Wahlperioden. Rules to fix before building:
 - **Matching:** German compounds need an explicit rule, for example prefix match on word stems (`klima*` catches Klimaschutz and Klimawandel), plus a list of exclusions. Case-insensitive, on word boundaries. The rule is printed on the page.
 - **Unit:** Reden only, per ADR 0001 and 0002. Zwischenrufe, Sitzungsleitung, Kurzinterventionen and Befragung are excluded, or later shown as their own series.

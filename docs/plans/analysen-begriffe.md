@@ -9,7 +9,7 @@ The Politikfelder pages count what was on the agenda. This analysis counts words
 ## Before → after
 
 - Before: nothing on the site or in the export says how often a word falls.
-- After PR 1: the lists in `data/terms.json`, the counting rule in `scripts/terms.py`, the export tables `term_patterns`, `term_mentions` and `speech_words`, the recipes `r14-begriffe-quartal` and `r15-begriffe-debatten`, and the neutrality review of the lists.
+- After PR 1: the lists in `scripts/term_lists.json`, the counting rule in `scripts/terms.py`, the export tables `term_patterns`, `term_mentions` and `speech_words`, the recipes `r14-begriffe-quartal` and `r15-begriffe-debatten`, and the neutrality review of the lists.
 - After PR 2: `analysen/begriffe.html` and one page per topic, linked from nowhere and not in the navigation until the owner's yes.
 
 ## Why it matters
@@ -20,7 +20,7 @@ The Politikfelder come from DIP's tags on the agenda, so they cannot show a topi
 
 The owner decided on 2026-09-30 for precomputed series instead of a search on the site, and on 2026-11-06 for term lists instead of a topic model, with the neutrality review as the gate to publication.
 
-## Measured on the baseline (61,787 Reden, 41.4 million words, 145 months)
+## Measured on the baseline before building (61,787 Reden, 42.2 million words, 145 months)
 
 - **Compounds.** `klima*` has 1,490 word forms and 36,052 hits. Forms with a lead word (163 forms, 972 hits) are partly the topic (Weltklima, EU-Klimaziel) and partly not (Geschäftsklimaindex, Betriebsklima).
 - **A stem catches too much:** `flücht*` also takes "flüchtig", "Ausflüchte" and "verflüchtigt" (about 100 hits of 17,192).
@@ -41,7 +41,7 @@ The owner decided on 2026-09-30 for precomputed series instead of a search on th
 
 | | Choice | Runner-up, and why not |
 |---|---|---|
-| D1 What is a word | A run of letters. A hyphen separates, so "EU-Klimaziel" holds "Klimaziel". Case does not count | Words between spaces: "EU-Klimaziel" would need a rule of its own |
+| D1 What is a word | A run of letters and digits, so CO2 is one. A hyphen separates, so "EU-Klimaziel" holds "Klimaziel". Case does not count | Words between spaces: "EU-Klimaziel" would need a rule of its own |
 | D2 Matching | A pattern is a whole word or a stem with a star at its end (`klima*`). Lead words are listed (`weltklima*`). A topic has exceptions (`flüchtig*`), and an exception wins | `*klima*` with exceptions: every new compound such as Investitionsklima would slip in unseen |
 | D3 Table | One row per Rede, topic and word form with its count (`term_mentions`) | One count per Rede and topic. Then nobody can see what a list catches or leave a word out |
 | D4 Where | In the export only, built like `sitting_coverage` | In the store: a schema change and a replay for every edit of a list |
@@ -62,10 +62,10 @@ Bigger outcome (recommended off): a search over every word on the site, without 
 The plenary's words are in the store, but counting them needs a rule for German compounds. The one idea: count once per Rede, topic and word form while the export is written, and let plain SQL do the rest. New parts are one list file, one small module and three export tables. Nothing can be deleted. The store and its schema do not change, so no replay is needed.
 
 **PR 1, export format 56** (needs the counting module and the recipes r12 and r13)
-1. `scripts/terms.py`: load and check `data/terms.json`; `count(text)` gives the hits per topic and word form. One pass over a Rede; each distinct word form is looked up once and remembered.
+1. `scripts/terms.py`: load and check `scripts/term_lists.json`; `count(text)` gives the hits per topic and word form. One pass over a Rede; each distinct word form is looked up once and remembered.
 2. `scripts/data_export.py`: write the three tables from the Reden of the export copy, words counted by the function `sitting_coverage` uses.
 3. `scripts/data_recipes.py`: r14 (Wahlperiode, Quartal, Thema, Gruppe, Reden, Wörter, Treffer, per 10,000 words, the r7 marks) and r15 (per Thema, Wahlperiode, Quartal and Gruppe the three Tagesordnungspunkte with the most hits of that group, resumed TOPs joined as in r12).
-4. `scripts/data_manifest.py`: `data/terms.json` joins the hashed input files and `terms.py` the exporter hash, and the counts come from the same bytes that are hashed.
+4. `scripts/data_manifest.py`: `scripts/term_lists.json` joins the hashed input files and `terms.py` the exporter hash, and the counts come from the same bytes that are hashed.
 5. README, `docs/data-methods.md`, `docs/plans/begriffe-neutralitaet.md`, `TODOS.md`.
 
 **PR 2** (stacked): the pages, drawn with the chart code of the Politikfelder pages, plus the split of hits over word forms.
@@ -77,7 +77,7 @@ Only Reden count (ADR 0001 and 0002). 34 protocol files stop before the end of t
 ### Tests
 
 - The matching rule on compounds: Klimaschutz, EU-Klimaziel, Weltklimakonferenz yes; Geschäftsklimaindex, Betriebsklima, flüchtig no; a soft hyphen, an umlaut as two code points, upper case.
-- `terms.json`: a double pattern, an unknown key and an exception that hides a whole pattern each stop the build with a sentence. The real lists on a store without any of their words give 0 hits and a valid export.
+- `term_lists.json`: a double pattern, an unknown key and an exception that hides a whole pattern each stop the build with a sentence. The real lists on a store without any of their words give 0 hits and a valid export.
 - A changed list and a changed `terms.py` each make the export new; list bytes that differ from the cited commit are refused.
 - r15 keeps a group's own debates where another group has more hits, and splits a quarter that spans two Wahlperioden.
 - `term_mentions` against a count made another way on the baseline; the sum per topic equals r14's hits.
@@ -90,7 +90,7 @@ Only Reden count (ADR 0001 and 0002). 34 protocol files stop before the end of t
 - A broken list (unknown key, double pattern, an exception that hides a whole pattern) stops the build with a sentence that names topic and pattern.
 - A pattern without a hit on the full baseline is found in the review of the lists, not by the build: a small store or the one-debate demo cannot hold every word.
 - A Rede without text counts 0 words and 0 hits, and is not in the denominator.
-- A list that changes after a release changes published figures. `terms.json` carries a version, `term_patterns` ships the list, and the release note names the changed topics.
+- A list that changes after a release changes published figures. `term_lists.json` carries a version, `term_patterns` ships the list, and the release note names the changed topics.
 - What a reader sees: a quarter without a sitting is a gap, a quarter without a hit is 0, a thin quarter is a table row that says why it is not drawn.
 
 ### Alternatives
@@ -101,7 +101,7 @@ Only Reden count (ADR 0001 and 0002). 34 protocol files stop before the end of t
 
 ### Trade-offs
 
-The export takes longer (one more pass over 41 million words; to be measured, target under a minute) and grows by a few megabytes. A list always misses words nobody thought of; the neutrality review says which are known.
+The export takes longer (one more pass over 42 million words, 67 seconds on a busy machine) and grows by 200,000 short rows. A list always misses words nobody thought of; the neutrality review says which are known.
 
 ### What can't be undone
 
