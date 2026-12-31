@@ -121,7 +121,7 @@ class DebatedItemsReadersTests(unittest.TestCase):
         self.assertEqual(tags, [(1, "Verkehr"), (2, "Gesundheit")])
         self.assertEqual([item["api"] for item in report["agenda_items"]], [item["api"] for item in before["agenda_items"]])
 
-    # Value: protects=an item gets no Drucksache and no Politikfeld of a matter that a motion on the agenda only names beside its own; fails_when=the store or agenda_procedures counts every Vorgang DIP lists as beraten with a Geschäftsordnungsantrag; why_new=ZP 14 of 20/109 (Modernisierungsumlage) held ten papers of the Eisenbahngesetz, ZP 12 of 19/105 the papers of ten other matters; seam=persist_report to SQL
+    # Value: protects=an item gets no Drucksache and no Politikfeld of a matter that a motion on the agenda only names beside its own; fails_when=the store or agenda_procedures counts every Vorgang DIP lists as beraten with a Geschäftsordnungsantrag; why_new=ZP 14 of 20/109 (Modernisierungsumlage) held ten papers of the Eisenbahngesetz, ZP 12 of 19/105 the papers of eleven other matters; seam=persist_report to SQL
     def test_the_store_holds_nothing_of_a_matter_only_a_procedural_motion_names(self) -> None:
         for motion in ("Geschäftsordnungsantrag auf Aufsetzung auf die TO", "Antrag zur Geschäftsordnung"):
             with self.subTest(motion), tempfile.TemporaryDirectory() as tmp:
