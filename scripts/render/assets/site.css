@@ -640,6 +640,9 @@ main > * + .entry { margin-top: var(--s5); }
 .entry h2 a { display: inline-flex; align-items: center; min-height: var(--target); }
 @media (forced-colors: active) { .panel, .key-mark { --c: CanvasText; --ghost: GrayText; --edge: GrayText; --ground: Canvas; } }
 
+/* Code scrolls inside itself, never the page. */
+main pre { max-width: 100%; padding: var(--s3); overflow: auto; border: 1px solid var(--hair); font: var(--t-figure-small); }
+
 /* Controls */
 .ctl {
   min-height: var(--target);

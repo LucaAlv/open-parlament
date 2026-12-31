@@ -56,7 +56,7 @@ def manifest(*, lists: str | None = None) -> dict[str, Any]:
     rows = [row for topic in terms.parse(terms.PATH.read_text(encoding="utf-8")).topics for row in r14(topic.label)]
     recipes = {
         "r14-begriffe-quartal": rows,
-        "r15-begriffe-debatten": [r15_row("SPD", 2, "ai-2", 30, sitzung="21/93"), r15_row("SPD", 1, "ai-1", 40), r15_row("FDP", 1, "ai-9", 4, ueberschrift=None)],
+        "r15-begriffe-debatten": [r15_row("SPD", 2, "ai-2", 30, sitzung="21/93"), r15_row("SPD", 1, "ai-1", 40, ueberschrift="Beratung des Antrags der Fraktion der AfD Versagen verhindern"), r15_row("FDP", 1, "ai-9", 4, ueberschrift=None)],
         "r16-begriffe-woerter": [r16_row("SPD", 2, "klimaschutz", 1200), r16_row("SPD", 1, "klimawandel", 1500), r16_row("FDP", 1, "co2", 300)],
     }
     return {"tag": "local", "protocols": {"count": 9, "first": "20/180", "from": "2024-07-01", "last": "21/110", "to": "2025-12-18"},
@@ -170,7 +170,9 @@ class PageTests(unittest.TestCase):
         links = [link for link in page.links() if "protocols/" in link]
         self.assertEqual(links, ["../protocols/plenarprotokoll-21-84.html#top-3", "../protocols/plenarprotokoll-21-93.html#top-40"])
         text = " ".join(self.section(page, "debatten").text().split())
-        self.assertLess(text.index("Debatte ai-1 (40)"), text.index("Debatte ai-2 (30)"))
+        # The title is the wording of whoever tabled the Antrag, so the list says who that is.
+        self.assertIn("Versagen verhindern (40) · Beratung des Antrags der Fraktion der AfD", text)
+        self.assertLess(text.index("Versagen verhindern"), text.index("Debatte ai-2 (30)"))
         self.assertIn("Tagesordnungspunkt 3 (4)", text)
 
     # Value: protects=the list on the page is the one the figures were counted by; fails_when=a release counted by another

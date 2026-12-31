@@ -214,11 +214,13 @@ def _missing(quarter: Quarter) -> str:
 
 def _debate(debate: Debate, places: Mapping[str, tuple[str, int]]) -> Html:
     label, title = listed_label_and_title({"top_id": debate.label, "heading": debate.heading})
-    text = split_heading(debate.heading).subject or title or label or "ohne Titel"
+    heading = split_heading(debate.heading)
+    text = heading.subject or title or label or "ohne Titel"
     place = places.get(debate.key)
     name = text if place is None else _LINK.render(
         target=href(f"../protocols/plenarprotokoll-{slugify_document_number(place[0])}.html#top-{place[1]}"), text=text)
-    return join((name, f" ({format_int(debate.reden)})"))
+    # A title is the wording of whoever tabled the Antrag, so the procedure says who.
+    return join((name, f" ({format_int(debate.reden)})", f" · {heading.context}" if heading.context else ""))
 
 
 def _debates(quarters: Sequence[QuarterDebates], places: Mapping[str, tuple[str, int]], source: Source) -> Html:
