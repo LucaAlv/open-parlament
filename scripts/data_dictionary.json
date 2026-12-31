@@ -370,8 +370,8 @@
           "license": "dip"
         },
         "url": {
-          "meaning": "URL der Dokumentquelle.",
-          "unit": "Dokument-URL als Text; leerer Text, wenn keine URL bekannt ist.",
+          "meaning": "URL der Dokumentquelle. Sagt die DIP-Liste, die ein Neubau liest, dazu nichts, bleibt der Wert des vorigen Stores.",
+          "unit": "Dokument-URL als Text; leerer Text, wenn keine eindeutige URL bekannt ist.",
           "source": "DIP-API: url aus dem Vorgangs-/Dokumentdatensatz. Für Drucksachen, die nur das Protokoll-XML oder eine Abstimmungsliste nennt, die URL dieser Quelle; nennt sie keine, die der DIP-Dokumentliste, wenn deren Einträge sich einig sind.",
           "license": "dip"
         },
@@ -394,8 +394,8 @@
           "license": "dip"
         },
         "origin_json": {
-          "meaning": "JSON-Liste der von DIP ausgewiesenen Urheber des Dokuments.",
-          "unit": "UTF-8-Text mit JSON-Struktur; [], wenn DIP keinen Urheber nennt oder keine Antwort zu dieser Drucksache vorliegt.",
+          "meaning": "JSON-Liste der von DIP ausgewiesenen Urheber des Dokuments. Sagt die DIP-Liste, die ein Neubau liest, dazu nichts, bleibt der Wert des vorigen Stores.",
+          "unit": "UTF-8-Text mit JSON-Struktur; [], wenn DIP keinen Urheber nennt, keine Antwort zu dieser Drucksache vorliegt oder die Einträge der DIP-Liste verschiedene Urheber nennen.",
           "source": "DIP-API: urheber aus dem Vorgangs-/Dokumentdatensatz, bei Drucksachen, die nur das Protokoll-XML oder eine Abstimmungsliste nennt, aus der DIP-Dokumentliste; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },

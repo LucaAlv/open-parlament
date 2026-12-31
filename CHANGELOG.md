@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.25.0] - 2026-12-31
+
+The data now names the author and the link of many papers that lacked them. A paper of the Bundestag (Drucksache) that only the printed minutes or a roll call names had no author and often no link, although the parliament's documentation system DIP lists both. Papers without an author fall from 11,178 to 5,629, and papers without a link from 4,372 to 18. The query on which committees stand behind roll-call votes therefore counts 608 votes instead of 603. In the part of it the site prints, one figure moves. The Ausschuss für Gesundheit in the 21st Wahlperiode has 8 votes instead of 7. No vote result, speech or count of deviating votes moves.
+
+### Added
+
+- **The quarter of the page where an item of business begins and ends.** The minutes cite a debate as "S. 27594A–27602D". The table `proceeding_positions` now keeps these letters in `page_start_quadrant` and `page_end_quadrant`. No page of the site shows them yet. The download format is 54.
+
+### Changed
+
+- **Empty authors and links are filled from DIP's lists.** This happens only where the entries of the list agree on one value, and a filled cell stays as it is. Most papers still without an author are papers of the Bundesrat for which DIP names none.
+- **The five votes the query now counts** rest on the papers 18/397, 21/2602, 21/2668, 21/6124 and 21/8445.
+- **An older build store has to be rebuilt once** with `--offline --repersist`, because the two new columns come from the cached reports.
+
+### Fixed
+
+- **The methods and the codebook in `DATA.md` say where author and link come from,** and when the cell stays empty or keeps an older value.
+
 ## [0.50.24.0] - 2026-12-31
 
 For a reader of the site or the data nothing changes. The code behind the pages on bills (Gesetzesvorhaben) now stands in files of its own, apart from the code that builds the site. All 2,420 pages of bills, their list and `data/bills.json` are the same as before, byte for byte. No figure moves.

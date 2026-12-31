@@ -2116,8 +2116,8 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
     drop its correction (TODOS E4 deferred item 1); the flag never hides a
     cached file.
 
-    ``dip_bulk_dir`` holds the staged DIP lists that fill the empty type, date and
-    title of a Drucksache; where they do not name it, the previous store's values
+    ``dip_bulk_dir`` holds the staged DIP lists that fill the empty type, date,
+    title, link and Urheber of a Drucksache; where they do not name it, the previous store's values
     stay (``persist_store.fill_missing_metadata``).
 
     ``stamp`` is the store ``entries`` were read beside: another one in its place
