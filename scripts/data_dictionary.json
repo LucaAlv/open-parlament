@@ -1935,7 +1935,7 @@
           "license": "eigene-auswertung"
         },
         "inversion_source": {
-          "meaning": "Art der Quelle/Evidenz, mit der die Richtung der Empfehlung (inverted = 1 oder 0) festgestellt wurde: bundestag-protocol (Ansage der Sitzungsleitung), bundestag-roll-call (Wortlaut der Abstimmungsseite), bundestag-dip (DIP-Drucksachentitel), bundestag-dip-beschlussfassung (in DIP verzeichnete Beschlussfassung, per Stimmenzahlen und Drucksache der Abstimmung zugeordnet). Für inverted = 0 kommen nur bundestag-protocol und bundestag-dip-beschlussfassung vor.",
+          "meaning": "Art der Quelle/Evidenz, mit der die Richtung der Empfehlung (inverted = 1 oder 0) festgestellt wurde: bundestag-protocol (Ansage der Sitzungsleitung), bundestag-roll-call (Wortlaut der Abstimmungsseite), bundestag-dip (DIP-Drucksachentitel), bundestag-dip-beschlussfassung (in DIP verzeichnete Beschlussfassung, per Stimmenzahlen und Drucksache der Abstimmung zugeordnet; nennt die Abstimmungsliste keine Drucksache, allein über Stimmenzahlen, die in der Sitzung nur einmal vorkommen). Für inverted = 0 kommen nur bundestag-protocol und bundestag-dip-beschlussfassung vor.",
           "unit": "Evidenztyp der Richtung als Textcode oder NULL.",
           "source": "Projektableitung aus der Ansage der Sitzungsleitung im Plenarprotokoll, den Bundestags-Abstimmungsseiten, den verknüpften DIP-Drucksachen und der in DIP verzeichneten Beschlussfassung; siehe genaue Feldbedeutung.",
           "license": "eigene-auswertung"
