@@ -3857,20 +3857,17 @@ The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied i
 **Priority:** P3
 **Depends on:** Best after the store and feature-axis items above
 
-### Read a Tagesordnungspunkt's turns once
+### Rules that edit the protocol tree instead of the turns
 
-**What:** Give "who speaks in a `<rede>`" one module. It reads each Tagesordnungspunkt once into a sequence of turns that nothing edits afterwards. Each turn's speaker is resolved once: Sitzungsleitung, the Rede's owner, another MdB, someone speaking for the Bundesregierung, or unplaced. Each turn also carries its marker ordinal, label tail, paragraphs, and the Rede or split part it belongs to. Reviewed kinds, the Fraktionsrede role strip and roleless chairs become facts on that sequence instead of tree edits. Today (main ccb0aa0, v0.44.0.0):
-- Eight walks over a `<rede>` keep their own chair, marker and continuation state: `speech_kinds.py` 361–371, 497–507, 643–680; `validate_dip_protocol.py` 917–931, 1067–1100, 1179–1355, 1776–1784, 2332–2348.
-- "Is this marker the Sitzungsleitung" exists in four forms: a raw role regex (`validate_dip_protocol.py` 1039–1042), a name-stripped test through `derive` (`speech_kinds.py` 244–254), a raw `rolle_lang` Vizepräsident test (`validate_dip_protocol.py` 968–988) and a name match against `<name>` chairs (902–935). `derive.py` 408–420 repeats the test on the report.
-- The passes talk to each other by editing the tree: `sitzungsleitung="1"` (934), `reviewed_kind` (964), a removed `<rolle>` (988), `top_source` (1027) and inserted split `<rede>`s (1091–1097). So the pass order in `parse_protocol_xml` (1677–1718) is an unwritten invariant, and `parse_vote_recommendations` (2042) reads the edited tree.
+**What:** `rede_turns.read` gives a `<rede>` once as turns with their speaker, and every walk over a `<rede>` reads them (2026-12-31; "Read a Tagesordnungspunkt's turns once"). Three things of that entry are left:
+1. **The passes still talk through the tree:** `sitzungsleitung="1"` (`mark_roleless_chairs`, `mark_presidium_markers_outside_reden`), `reviewed_kind`, a removed `<rolle>` (`mark_presidium_fraktionsreden`, `mark_presidium_askers`) and the `<rede>`s that `split_nested_reden` inserts. So the order of the passes in `parse_protocol_xml` stays an unwritten rule. Make each a fact given to `read`, one per change, with the parse of all files compared before and after.
+2. **A turn does not say MdB or Bundesregierung.** `speech_kinds.speaker_class` answers it from the marker.
+3. **Six test files write their own XML builders:** `test_a3_rule5.py`, `test_a3_round2.py`, `test_presidium_kinds.py`, `test_rede_reconciliation.py`, `test_withholding.py` and `test_rede_text.py`.
 
-**Why:** The open WP 18/19 work is mostly "who is speaking" cases: "WP 18/19: nested Erwiderung, Erklärung and Geschäftsordnung turns", "20/11: the chair's handover exchange…", the `<name>` speakers in "ADR 0004 follow-ups". Each case has to be taught to every walk, and each walk has its own idea of the chair. Tests reach a rule only through a whole sitting's XML. Six test files write their own XML builders: `test_a3_rule5.py`, `test_a3_round2.py`, `test_presidium_kinds.py`, `test_rede_reconciliation.py`, `test_withholding.py` and `test_rede_text.py`.
+**Why:** No figure is wrong. A new rule about who speaks can depend on the order of the passes without a test that says so.
 
-**Context:** Found by the architecture review of 2026-11-15 (main 0e6def4). In-process, so no adapter is needed. Chair recognition is then tested once, rule tests feed in turns, and the six builders become one. "Decide each nested turn in one place" takes this sequence as its input. Judged fine and left alone: `reconcile_reden`/`raw_rede_inventory`, `fragestunde_turns`, the annex tables in `written_contributions`, `adopt_reden_outside_tops`. A replay of the reference store must move no figure.
-
-**Effort:** L
-**Priority:** P2
-**Depends on:** None; best before the next WP 18/19 rule round
+**Effort:** M
+**Priority:** P3
 
 ### Decide each nested turn in one place
 
@@ -3886,7 +3883,7 @@ The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied i
 
 **Effort:** L
 **Priority:** P2
-**Depends on:** "Read a Tagesordnungspunkt's turns once"
+**Depends on:** None (`rede_turns.read` gives the turns)
 
 ### One module for the link between a namentliche Abstimmung and its Tagesordnungspunkt
 
@@ -4097,6 +4094,7 @@ One line per finished item, giving the version and PR that shipped it, or the da
 - The reference store's Vorgang cache is repaired and ten sittings are fetched again: 2026-12-28, no code change. 37 low Drucksache numbers lost 2,230 foreign Vorgänge, so 18/6 Tagesordnungspunkt 11, 19/5 Zusatzpunkt 5a and 21/1 Tagesordnungspunkt 5 have a Politikfeld. 18/1, 18/2, 18/10, 18/63, 18/106, 18/112, 18/115, 19/9, 19/19 and 19/234 were fetched anew: 13,050 → 13,108 Vorgangspositionen on agenda items, a Politikfeld for six more items, and vote 746 takes its result from the Bundestag's page (`official`, `application`) instead of from DIP. The Fakt winners of April 2015, April 2016 and January 2018 changed, all through "meistdiskutierter Vorgang". No Rede, vote count or person moved.
 - "Politikfelder over time: which Zusammenschluss emphasises what": the overview `analysen/politikfelder.html`, a page per Politikfeld and the navigation entry, v0.50.16.0, 2026-12-28 (`docs/plans/analysen-politikfelder.md`). What is left stands in the entry.
 - Items 5, 6 and 17 of "Stable agenda ids, position links, filled metadata", the code part of item 12, and item 4 of "Budget debates: what the DIP positions of 2026-12-25 leave open": v0.50.17.0, 2026-12-30, branch `claude/rows-8f1439`. The store, the Politikfelder and the pages read the DIP records of an item's own debate (`vote_links.debated_items`). Item–Drucksache links 76,521 → 76,946, item–position links 18,799 → 18,798, rows of `agenda_item_politikfelder` 14,516 → 14,514 (measured 2026-12-30 with everything before it in main, on the store in which ten sittings were fetched again). Seven positions moved by rule and two by a reviewed list. What is left: items 12 (licence wording), 15, 16, 18 and 19.
+- "Read a Tagesordnungspunkt's turns once": the reader and every walk over a `<rede>`, 2026-12-31, branch `claude/read-turns-once` (`scripts/rede_turns.py`). What is left stands under "Rules that edit the protocol tree instead of the turns".
 - "A chair's label printed as an ordinary paragraph leaves the chair's words in the Rede", items 1, 2 and 5 of "Lost spaces in WP 20 and 21, and names the file divides after their hyphen", the P2 point (18/113) of "N8 findings that are not N8 entries (2026-11-15)", and the items with a Rede in item 5 of "Misfiled debates: what the correction of 2026-12-25 leaves open": v0.50.20.0, 2026-12-31, branch `claude/rows-small-corrections` (`docs/source-errors.md` E30 to E33, ADR 0004 amendment 2026-12-30).
 - Soft hyphens and lost spaces in the texts of WP 18 and 19 (no entry of its own): v0.50.18.0, 2026-12-30 (`docs/source-errors.md` E29 and E30). One Rede of 19/61 is no longer withheld. What stays open is under "Soft hyphens, lost spaces and divided compounds: what the rules of December 2026 leave open".
 - "Single Reden that stand under another Tagesordnungspunkt than the Inhaltsverzeichnis names": all eleven are read, the last (20/31) in the PDF; the store has each under the item it was given in (`docs/source-errors.md`, E26 and E28), v0.50.19.0, 2026-12-28.

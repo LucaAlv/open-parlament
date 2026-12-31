@@ -21,6 +21,7 @@ from typing import Any, NamedTuple
 
 import derive
 import protocol_text
+import rede_turns
 import reviewed_units
 
 #: The counting rule a parsed report was made under. A report without it predates
@@ -629,56 +630,6 @@ MEMBER = "member"
 OFFICIAL = "official"
 
 
-def _role_text(elem: ET.Element | None) -> str | None:
-    return _text(elem).replace("\xad", "") or None
-
-
-def _same_role(structured: str, printed: str) -> bool:
-    """The structured role is the bare title of the printed "(Land)" one (R2).
-    A ministry abbreviation and its long form need no reconciling: a Sprechrolle
-    rule maps both to the Bundesregierung."""
-    return printed.startswith(f"{structured} (") and derive.side_of_role(printed) == "bundesrat"
-
-
-def effective_role(redner: ET.Element | None) -> tuple[str | None, str | None]:
-    """Occurrence-specific structured or printed role; never a person's job."""
-    if redner is None:
-        return None, None
-    long = _role_text(redner.find("name/rolle/rolle_lang"))
-    short = _role_text(redner.find("name/rolle/rolle_kurz"))
-    printed = None
-    # A role follows the printed name and a comma, before the label's colon.
-    label = _clean(redner.tail).replace("\xad", "").split(":", 1)[0]
-    for match in re.finditer(",", label):
-        suffix = label[match.end():].strip()
-        if derive.side_of_role(suffix):
-            printed = suffix
-            break
-    structured = long or short
-    if structured and printed and derive.side_of_role(structured) != derive.side_of_role(printed):
-        if not _same_role(structured, printed):
-            raise ValueError(f"conflicting roles at redner {redner.get('id')}: {structured!r} / {printed!r}")
-        # The printed spelling is the one a Sprechrolle rule maps.
-        return printed, short
-    return (long, short) if structured else (printed, None)
-
-
-PRESIDIUM_ROLE = derive.PRESIDIUM_ROLE
-
-
-def presidium_role(role: str | None, redner: ET.Element | None = None) -> bool:
-    """``derive.is_presidium_role`` with the printed name parts of ``redner``."""
-    name = redner.find("name") if redner is not None else None
-    parts = [_text(name.find(tag)) for tag in ("titel", "vorname", "namenszusatz", "nachname")] if name is not None else []
-    return derive.is_presidium_role(role, parts)
-
-
-def presidium_owner(rede: ET.Element) -> bool:
-    """Whether the owner marker of ``rede`` carries a presidium role."""
-    redner = _rede_redner(rede)
-    return redner is not None and presidium_role(effective_role(redner)[0] or effective_role(redner)[1], redner)
-
-
 def validate_kind(kind: str) -> None:
     if kind not in CONTRIBUTION_KINDS:
         raise ValueError(f"Unknown contribution kind {kind!r}; reparse cached XML with --offline --repersist")
@@ -690,15 +641,11 @@ def speaker_class(redner: ET.Element | None) -> str | None:
     module can place."""
     if redner is None:
         return None
-    if any(effective_role(redner)):
+    if any(rede_turns.effective_role(redner)):
         return OFFICIAL
     if _text(redner.find("name/fraktion")):
         return MEMBER
     return None
-
-
-def _rede_redner(rede: ET.Element) -> ET.Element | None:
-    return rede.find("./p[@klasse='redner']/redner")
 
 
 def _last_name(redner: ET.Element | None) -> str:
@@ -713,10 +660,6 @@ def _speech_chars(rede: ET.Element) -> str:
     """The paragraphs of a ``<rede>`` before any Sitzungsleitung ``<name>``: a
     cheap measure of how long the Redner spoke."""
     return " ".join(_text(p) for p in rede.findall("p") if p.attrib.get("klasse") != protocol_text.KLASSE_REDNER)
-
-
-def _redner_key(redner: ET.Element | None) -> str | None:
-    return derive.first_redner_id(redner.attrib.get("id")) if redner is not None else None
 
 
 # --- Kurzintervention / Erwiderung -------------------------------------------
@@ -784,16 +727,10 @@ class RedeLabel(NamedTuple):
 
 
 def trailing_sitzungsleitung_text(rede: ET.Element) -> str:
-    """What the Sitzungsleitung says after the Redner is done: the paragraphs
-    after the Rede's last ``<name>``, unless the Redner resumes after it."""
-    children = list(rede)
-    last_name = max((i for i, child in enumerate(children) if child.tag == "name"), default=None)
-    if last_name is None:
-        return ""
-    tail = children[last_name + 1 :]
-    if any(child.tag == "p" and child.attrib.get("klasse") == protocol_text.KLASSE_REDNER for child in tail):
-        return ""
-    return " ".join(_text(child) for child in tail if child.tag == "p")
+    """What the Sitzungsleitung says after the Redner is done: the paragraphs of the
+    Rede's last turn, where that is the chair's."""
+    turns = rede_turns.read(rede)
+    return " ".join(_text(paragraph) for paragraph in turns[-1].paragraphs()) if turns and turns[-1].speaker == rede_turns.CHAIR else ""
 
 
 def announces_kurzintervention(
@@ -934,7 +871,7 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
         # it still answers the last real Rede. A Sitzungsleitung <rede> is chair
         # text throughout; the others pass on what the chair says after them.
         reviewed = child.get("reviewed_kind")
-        if reviewed or presidium_owner(child):
+        if reviewed or rede_turns.presidium_owner(child):
             labels.append(RedeLabel({"ansprache": ANSPRACHE, "sitzungsleitung": SITZUNGSLEITUNG,
                                      "procedural": PROCEDURAL}.get(reviewed or "", UNREVIEWED_PRESIDIUM)))
             if reviewed == "sitzungsleitung":
@@ -947,7 +884,7 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
             labels.append(RedeLabel(read))
             between = trailing_sitzungsleitung_text(child)
             continue
-        redner = _rede_redner(child)
+        redner = rede_turns.owner(child)
         who = speaker_class(redner)
         listed = child.get("listed_unit") or read
         if befragung and listed:
@@ -963,27 +900,21 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
                 opening = False
                 label = RedeLabel({MEMBER: BEFRAGUNG_FRAGE, OFFICIAL: BEFRAGUNG_ANTWORT}.get(who or ""))
         else:
-            same_person = main_key is not None and _redner_key(redner) == main_key
+            same_person = main_key is not None and rede_turns.redner_key(redner) == main_key
             # The Erwiderung is the Rede of the Redner the Kurzintervention answered. The
             # Sitzungsleitung's wording is no signal: "Möchten Sie antworten? - Nein" is
             # followed by an unrelated Rede (measured on WP 20/21: 10+ real Reden).
             delegated_reply = False
             intervention_exchange = ""
             if previous_rede is not None:
-                chair = False
-                source_key = None
                 delegation_requested = False
-                for node in previous_rede:
-                    if node.tag == "name":
-                        chair = True
-                    elif node.tag == "p" and node.get("klasse") == protocol_text.KLASSE_REDNER:
-                        chair = False
-                        source_key = _redner_key(node.find("redner"))
-                    elif chair and node.tag == "p":
-                        intervention_exchange += " " + _text(node)
-                    elif node.tag == "p" and source_key == main_key:
-                        delegation_requested |= bool(names_asker(redner, _text(node)) and re.fullmatch(
-                            r"Darf auch Herr [\wÄÖÜäöüß -]+ antworten\?", _text(node)))
+                for turn in rede_turns.read(previous_rede):
+                    for paragraph in turn.paragraphs():
+                        if turn.speaker == rede_turns.CHAIR:
+                            intervention_exchange += " " + _text(paragraph)
+                        elif turn.key == main_key:
+                            delegation_requested |= bool(names_asker(redner, _text(paragraph)) and re.fullmatch(
+                                r"Darf auch Herr [\wÄÖÜäöüß -]+ antworten\?", _text(paragraph)))
                 delegated_reply = (
                     previous == KURZINTERVENTION
                     and names_asker(redner, between)
@@ -996,7 +927,7 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
                     # Without a Rede of its own it answers what the Kurzintervention before it
                     # does (18/85); with neither, no Rede is known (20/196).
                     answered = main_id if previous in (KURZINTERVENTION, ERWIDERUNG) else None
-                    parent = own_reden.get(_redner_key(redner) or "", answered)
+                    parent = own_reden.get(rede_turns.redner_key(redner) or "", answered)
                 label = RedeLabel(None if listed == "rede" else listed, parent)
             elif previous == KURZINTERVENTION and (same_person or delegated_reply):
                 if listed_kurzintervention:
@@ -1005,7 +936,7 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
                     if not same_person:
                         answer = ("a delegated reply (another Abgeordnete the chair lets answer for the main Redner) "
                                   "answers a listed Kurzintervention")
-                        earlier = own_reden.get(_redner_key(redner) or "")
+                        earlier = own_reden.get(rede_turns.redner_key(redner) or "")
                         if earlier:  # an erwiderung entry takes this Rede as parent (the `if listed:` branch above)
                             advice = (f"its Redner already holds Rede {earlier} in this agenda item, which an erwiderung "
                                       "entry would make the parent of the answer and of the Kurzintervention: list it as "
@@ -1014,7 +945,7 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
                                       "an online build that has a cached report of the sitting)")
                     raise reviewed_units.ReviewedUnitsError(
                         f"scripts/reviewed_units.json: {sitting} {top.get('top-id')} {child.get('id')} "
-                        f"(Redner-ID {_redner_key(redner)}): {answer}, and no entry says what the answer is; {advice}")
+                        f"(Redner-ID {rede_turns.redner_key(redner)}): {answer}, and no entry says what the answer is; {advice}")
                 label = RedeLabel(ERWIDERUNG, main_id)
             elif (main_id and names_asker(redner, intervention_exchange)
                   and re.search(r"Herr [^.]+, Sie können eine Kurzintervention machen, eine einzige\.", intervention_exchange)
@@ -1032,7 +963,7 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
         if label.kind in (None, ERWIDERUNG):
             listed_kurzintervention = False  # an Erwiderung closes the exchange (19/23, 20/211, 21/33)
         if label.kind is None:
-            main_id, main_key = child.attrib.get("id"), _redner_key(redner)
+            main_id, main_key = child.attrib.get("id"), rede_turns.redner_key(redner)
             if main_key:
                 own_reden[main_key] = main_id
         previous = label.kind
@@ -1182,7 +1113,7 @@ def asker_candidates(redners: Any) -> dict[tuple[str, str], dict[str, ET.Element
         full = _clean(" ".join(_text(name.find(k)) for k in ("titel", "vorname", "nachname")))
         normalized = re.sub(r"^(?:(?:Dr\.|Prof\.|Herr|Frau)\s*)+", "", full).casefold()
         party = derive.zusammenschluss(_fraktion(candidate)) or ""
-        candidates.setdefault((normalized, party), {})[_redner_key(candidate) or ""] = candidate
+        candidates.setdefault((normalized, party), {})[rede_turns.redner_key(candidate) or ""] = candidate
     return candidates
 
 
