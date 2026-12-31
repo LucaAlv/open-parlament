@@ -3531,22 +3531,6 @@ Done when a vote on the archive can be found by topic and its panel answers "wha
 **Priority:** P3
 **Depends on:** The owner's decision on the ADR 0002 amendment
 
-### Mitberatende Ausschüsse on the vote panel
-
-**What:** Keep `ueberweisung` (`ausschuss`, `federfuehrung`) from the 1. Beratung positions, which `compact_position` (`scripts/validate_dip_protocol.py`) drops today, and show "mitberatend: …" next to the Beschlussempfehlung line of the vote panel.
-
-**Why:** abgeordnetenwatch lists the committees involved. B4 cites only the committee that issued the Beschlussempfehlung (D14).
-
-**Pros:** Completes the "committees involved" picture; the data is already in the cached raw positions (1,650 `federfuehrung: true` entries).
-
-**Cons:** `ueberweisung` sits on the 1. Beratung, not on the vote's TOP, so it needs a Vorgang-level join, and one more stored table.
-
-**Context:** `api.raw.positions` in the cached reports; B4's `vote_proceedings` gives the vote→Vorgang link (D17).
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** None
-
 ### B4 review findings: lower-priority edges
 
 **What:** Edges the B4 `/ship` adversarial passes found (2026-10-22, Codex and a Claude subagent) and left open; the four that could lose stored data or stop a build were fixed on the B4 branch the same day:
@@ -4222,6 +4206,7 @@ One line per finished item, giving the version and PR that shipped it, or the da
 - compare_cpp_bt and compare_store_values edges: v0.46.27.0, 2026-11-18 (branch `todo/compare-tools`): an `only_theirs` known-differences row without a `rede_id`, a bad deflate stream and a non-UTF-8 known file now exit 2; compare_store_values docstrings, the `unavailable` vote groups row, the narrower `_recipe_rows` catch and the one-sided member list tails. No figure moved.
 - Stammdaten download hardening: v0.46.27.0, 2026-11-18 (branch todo/stammdaten-download) (C1 deferred items 28, 32, 40, 42 and two cells of 44): same-host redirects only, a total download deadline, a size cap on the cached zip, and a rebuild pointer for an unreadable store.
 - Store-gate tools stop cleanly (v0.46.27.0): `validate_store_gate`, `measure_aw_match_share` and `build_demo_site` load `reviewed_units` at startup and stop with a message when it is missing; the gate turns a clone OSError into exit 2 (C1 item 41); "Registry fix review" (i) found already satisfied and pinned by a test. 2026-11-18. No figure moved
+- Mitberatende Ausschüsse on the vote panel: 2026-12-31. Each Vorgang of "Worum es geht" names the committees that advised on it beside the leading one, as DIP's referrals stood on the day of the vote (`features/votes.py`, `_co_committees`; 528 of 742 votes on the store of 2026-12-30). A lifted referral is left out, and the Haushaltsausschuss that only reports on the cost says „nach § 96 der Geschäftsordnung“ (152 votes).
 - Vote-link rule cleanups: v0.46.26.0, 2026-11-18. "Check that vote links are right" items 5 and 7 (placement gate also checks `sitting_votes`; printed Drucksachen through `derive.xml_drucksachen`), and "Move title_matches below the parser" (`norm_title`/`title_matches` now live in `vote_links`, the last import cycle and its `KNOWN_CYCLES` entry are gone). No link moved on the 801-sitting reference store.
 - B4 extractive fallback validation, items 3 (comment), 5, 8, 10 (clause cap): v0.46.25.0, 2026-11-18. `_WATERMARK` swallows trailing spaces so a watermark mid-text no longer looks like a dropped bullet, `_MAX_CLAUSE_WORDS` named and pinned at 29/30/31, two comments corrected; no measured figure moves; `EXTRACTOR_VERSION` 9 to 10 in v0.46.25.0, so a store persisted at 9 needs `--repersist`.
 - Docs status fixes (Design hand-over leftovers item 1; Persist or prove the vote outcome item 6; Settle the MdB-Stammdaten terms, the "Also" sentence; vote-link entry text): v0.46.25.0, 2026-11-18. The A4 re-scope part carries a not-applied banner, the vote-links plan labels the `result_raw` and `application_result` mixes, DATA.md's sources paragraph names the MdB-Stammdaten as an open redistribution question, and the vote-link entry lists only its remaining fetch-side work. No figure moved; DATA.md bytes (export digests) change.

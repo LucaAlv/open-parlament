@@ -164,6 +164,37 @@ class VotePanelFromStoreTests(unittest.TestCase):
             self.assertIn(shown, text)
 
 
+    # Value: protects=the reader sees which committees advised on the vote's Vorgang beside the leading one, as the referrals stood on the day of the vote; fails_when=the leading or a relieved committee is listed, a committee stands twice, one that joined later is missing, or a referral after the vote counts; why_new=the panel named only the committee of the Beschlussempfehlung; seam=stored_sitting_votes over a rebuilt store
+    def test_the_committees_that_advised_too_are_named(self) -> None:
+        def referred(number: str, day: str, *rows: tuple) -> dict:
+            """A sitting whose one position refers Vorgang 900: (Ausschuss, federführend, Überweisungsart)."""
+            position = {"id": "pos-" + number, "vorgang_id": "900", "titel": "Wohngeld", "vorgangstyp": "Antrag", "ueberweisung": [
+                {"ausschuss": name, "federfuehrung": lead, **({"ueberweisungsart": kind} if kind else {})} for name, lead, kind in rows]}
+            item = top(1)
+            item["api"].update(positions=[position], raw={"positions": [position]})
+            report = sitting(item, number=number)
+            report["protocol"]["datum"] = day
+            return report
+
+        cache = politikfelder.empty_cache()
+        cache["vorgaenge"]["900"] = {"id": "900", "titel": "Wohngeld", "abstract": "Erhöhung", "sachgebiet": [], "vorgangstyp": "Antrag"}
+        cache["dokumentnummern"]["21/1"] = ["900"]
+        voted = sitting(top(1, roll_call("7", "21/1"), numbers=("21/1",)))
+        first = referred("21/70", "2026-05-01", ("Innenausschuss", True, None), ("Haushaltsausschuss", False, "gemäß § 96 Geschäftsordnung BT"),
+                         ("Rechtsausschuss", False, None), ("Sportausschuss", False, None))
+        changed = referred("21/71", "2026-05-20", ("Finanzausschuss", True, "nachträgliche Überweisung"), ("Innenausschuss", False, "Aufhebung der Überweisung"),
+                           ("Sportausschuss", False, "Aufhebung der Überweisung"), ("Rechtsausschuss", False, None),
+                           ("Verkehrsausschuss", False, "nachträgliche Überweisung"))
+        later = referred("21/90", "2026-07-01", ("Hauptausschuss", False, None))
+        line = "Mitberatende Ausschüsse: Haushaltsausschuss (nach § 96 der Geschäftsordnung), Rechtsausschuss und Verkehrsausschuss<"
+        self.assertIn(line, self.page(voted, changed, first, later, vorgang_cache=cache))
+        # The § 96 report beside an ordinary referral is one committee; a single one reads in the singular.
+        both = referred("21/70", "2026-05-01", ("Finanzausschuss", True, None), ("Haushaltsausschuss", False, "gemäß § 96 Geschäftsordnung BT"),
+                        ("Haushaltsausschuss", False, None))
+        self.assertIn("Mitberatender Ausschuss: Haushaltsausschuss<", self.page(voted, both, vorgang_cache=cache))
+        for none in ([], [referred("21/70", "2026-05-01", ("Finanzausschuss", True, None))]):
+            self.assertNotIn("Mitberatend", self.page(voted, *none, vorgang_cache=cache))
+
     # Value: protects=a described Vorhaben reads in DIP's paragraphs and a quoted Antrag under the title and Fraktion the Drucksache itself carries; fails_when=the stored abstract runs together, or DIP's edited title of the Vorgangsposition stands in for the Drucksache's; why_new=both came from the DIP caches; seam=stored_sitting_votes over a rebuilt store
     def test_wordings_of_dip_stay_as_the_source_has_them(self) -> None:
         cache = politikfelder.empty_cache()
