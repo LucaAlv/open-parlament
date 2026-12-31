@@ -117,7 +117,7 @@ class DebatedItemsReadersTests(unittest.TestCase):
 
     # Value: protects=the Dossier shows a debate its own Drucksachen and Politikfelder, as the store holds them; fails_when=page() reads the report's unfiltered list; why_new=19/2 TOP 6 showed the paper of the debate before; seam=dossier.page
     def test_the_dossier_shows_no_paper_and_no_politikfeld_of_the_neighbour(self) -> None:
-        page = Page(dossier_page.page(sitting(), vorgang_cache=CACHE))
+        page = Page(_site_store_fixture.dossier(sitting(), vorgang_cache=CACHE))
         self.assertEqual([node.text() for node in page.select(".doc-link")], ["20/11", "20/22"])
         self.assertEqual([node.text() for node in page.select(".pf-tag")], ["Verkehr", "Gesundheit"])
 

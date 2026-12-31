@@ -50,11 +50,13 @@ def render(report: dict[str, Any]) -> str:
     """The Dossier of ``report``. ValueError where its votes cannot be read."""
     derive.require_vote_shape(report)
     report = placed(report)
-    with tempfile.TemporaryDirectory() as tmp, contextlib.closing(persist_store.connect(Path(tmp) / "store.sqlite")) as conn:
-        persist_store.persist_report(conn, report)
-        persist_store.settle_listed_names(conn)
-        [stored] = build_site.stored_dossiers(conn).values()
-    return dossier.page(report, stored=stored)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "store.sqlite"
+        with contextlib.closing(persist_store.connect(path)) as conn:
+            persist_store.persist_report(conn, report)
+            persist_store.settle_listed_names(conn)
+        [stored] = build_site.StoredDossiers(path).values()
+    return dossier.page(stored, cached=report)
 
 
 def main() -> int:

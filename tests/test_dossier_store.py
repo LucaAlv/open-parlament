@@ -10,6 +10,8 @@ from typing import Any
 
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 import persist_store as pulse_store
+import _site_store_fixture as store_fixture
+import build_site
 import speech_kinds
 
 HEADING = [
@@ -89,6 +91,49 @@ class DossierStoreTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
                     pulse_store.require_current_schema(conn)
                 conn.close()
+
+
+class DossierFromStoreTests(unittest.TestCase):
+    """The page is written from the store: a cached report that says something else changes nothing."""
+
+    def page(self, sitting: dict[str, Any], cached: dict[str, Any] | None = None) -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            [entry] = store_fixture.persistable([{"report": sitting}])
+            path = store_fixture.build_site_store(Path(tmp) / "site", [entry])
+            [stored] = build_site.StoredDossiers(path).values()
+        return build_site.dossier_page.page(stored, cached=cached)
+
+    # Value: protects=what a Dossier shows is what the release holds: labels, laid-out heading, Drucksachen, notes, Reden with
+    #   printed name and office, Beiträge; fails_when=a part of the page reads the cached report again or the reader drops a field;
+    #   why_new=the page read the report; seam=dossier.page
+    def test_the_page_needs_no_cached_report(self) -> None:
+        speaker = {"display_name": "Dr. Eva Waldmann", "first_name": "Eva", "last_name": "Waldmann", "xml_redner_id": "11009999",
+                   "role": "Bundesministerin für Wald"}
+        rede = {"rede_id": "ID1", "sequence": 1, "speaker": speaker, "source_page": {"page": 12, "quadrant": "B"}, "char_count": 21, "paragraph_count": 2,
+                "paragraphs": ["Der Wald steht.", "Danke."], "text": "Der Wald steht.\nDanke."}
+        frage = {"kind": "zwischenfrage", "rede_id": "nested:ID1:1", "parent_rede_id": "ID1", "sequence": 1, "char_count": 9,
+                 "speaker": {"display_name": "Otto Wiese", "fraktion": "SPD"}, "source_page": {"page": 12}, "paragraphs": ["Wie lange?"], "text": "Wie lange?"}
+        html = self.page(report(xml_speakers=[rede], xml_speech_count=1, xml_contributions=[frage], heading_paragraphs=HEADING,
+                                page_range={"start": {"page": 12, "quadrant": "A"}, "end": {"page": 13, "quadrant": "C"}},
+                                xml_drucksachen=[{"dokumentnummer": "21/7", "url": "https://dserver.bundestag.de/btd/21/000/2100007.pdf"}]))
+        for shown in ("Tagesordnungspunkt 1 · 12A-13C", "Zwei Punkte fehlen. Eine Abstimmung passt nicht.", "Dr. Eva Waldmann",
+                      "Bundesministerin für Wald · Seite 12B", "<p>Der Wald steht.</p><p>Danke.</p>", "Bundesregierung 1", "Otto Wiese",
+                      ">Enthaltende Rede</a>", '2100007.pdf">21/7</a>'):
+            with self.subTest(shown):
+                self.assertIn(shown, html)
+
+    # Value: protects=an item without a place in the table of contents says "keine Seitenangabe"; fails_when=the empty columns read as a
+    #   page and it prints "None" (614 Dossiers of the baseline); why_new=the reader builds the range; seam=dossier.page
+    def test_an_item_without_a_page_says_so(self) -> None:
+        html = self.page(report())
+        self.assertIn("Tagesordnungspunkt 2 · keine Seitenangabe", html)
+        self.assertNotIn("None", html)
+
+    # Value: protects=a stale or edited cached report cannot put a figure or a name on the page the release does not hold;
+    #   fails_when=page() takes its items from ``cached``; why_new=the cached report still comes along for the KI-Zusammenfassungen; seam=dossier.page
+    def test_a_cached_report_that_differs_changes_nothing(self) -> None:
+        other = report(xml_speakers=[{"rede_id": "ID9", "sequence": 1, "speaker": {"display_name": "Falsch"}, "char_count": 5, "paragraphs": ["Falsch"]}])
+        self.assertEqual(self.page(report(), cached=other), self.page(report()))
 
 
 if __name__ == "__main__":

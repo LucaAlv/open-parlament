@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 import _support
+import _site_store_fixture as store_fixture
 import derive
 import reviewed_units
 import speech_kinds as sk
@@ -657,7 +658,7 @@ class SiteTests(unittest.TestCase):
         conn = pulse_store.connect(path)
         self.addCleanup(conn.close)
         people, lookup = member_rows.collect_abgeordnete(conn)
-        return conn, people, dossier_page.page(report, mp_lookup=lookup)
+        return conn, people, store_fixture.dossier(report, mp_lookup=lookup)
 
     def test_the_dossier_and_the_person_page_show_an_ansprache(self):
         # T17.

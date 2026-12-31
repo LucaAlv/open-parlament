@@ -11,6 +11,7 @@ from unittest import mock
 from pathlib import Path
 
 import _support  # noqa: F401  (puts scripts/ on the path, installs an empty reviewed list)
+import _site_store_fixture as store_fixture
 import persist_store as store
 import publish_release as publish
 import release_changes
@@ -967,7 +968,7 @@ class SiteTests(unittest.TestCase):
         xml = (_support.FIXTURES / "speech-kinds-kurzintervention.xml").read_text(encoding="utf-8")
         base = dip.parse_protocol_xml(xml, reviewed=[])
         [unit] = [c for c in base["agenda_items"][0]["contributions"] if c["rede_id"] == "ID216604700"]
-        page = dossier_page.page(report(dip.parse_protocol_xml(xml, reviewed=[ERASE_MOVED]), "21/66"))
+        page = store_fixture.dossier(report(dip.parse_protocol_xml(xml, reviewed=[ERASE_MOVED]), "21/66"))
         self.assertIn("Auf Verlangen entfernt, nicht mitgezählt (1 Beitrag): Lorenz Gösta Beutin (Die Linke), "
                       "Kurzintervention. Grund in withheld_contributions.", page_text(page))
         self.assertNotIn(html.esc(unit["text"][:60]), page)
@@ -1002,7 +1003,7 @@ class SiteTests(unittest.TestCase):
                f'<p klasse="T_NaS">Haushaltsgesetz 2014</p>{body}</tagesordnungspunkt></sitzungsverlauf></dbtplenarprotokoll>')
         fingerprint = reviewed_units.text_sha256("Ein Lied für den Bundestag.")
         parsed = dip.parse_protocol_xml(xml, reviewed=[GUEST, erase("N2", "", "18/30", text_sha256=fingerprint)])
-        page = dossier_page.page(report(parsed, "18/30"))
+        page = store_fixture.dossier(report(parsed, "18/30"))
         from stable_ids import withheld_contribution_id
         self.assertIn(f'<span id="{withheld_contribution_id("18/30", "N2")}">', page)
         self.assertIn("Beiträge ohne gesicherte TOP-Zuordnung", page)
@@ -1170,7 +1171,7 @@ class SiteTests(unittest.TestCase):
     def test_a_dossier_page_links_a_kurzintervention_to_its_withheld_rede(self):
         from stable_ids import withheld_occurrence_id
         xml = (_support.FIXTURES / "speech-kinds-kurzintervention.xml").read_text(encoding="utf-8")
-        page = dossier_page.page(report(dip.parse_protocol_xml(
+        page = store_fixture.dossier(report(dip.parse_protocol_xml(
             xml, reviewed=[withhold("ID216604600", "11004038", "21/66")]), "21/66"))
         anchor = withheld_occurrence_id("21/66", "ID216604600")
         self.assertIn(f'<a href="#{anchor}">Bezugsrede</a>', page)

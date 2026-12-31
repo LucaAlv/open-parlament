@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 import _support
+import _site_store_fixture as store_fixture
 import build_site as build
 import data_export
 import validate_dip_protocol as dip
@@ -46,7 +47,7 @@ class Wp18And19PipelineTests(unittest.TestCase):
             entries = [{"report": r, "report_path": output_dir / "data" / f"{r['protocol']['id']}.json"} for r in reports]
             with contextlib.redirect_stderr(io.StringIO()):
                 build.rebuild_database_from_entries(database, entries)
-                pages = [build.write_report_files(r, output_dir, {}, None)["page_path"] for r in reports]
+                pages = [store_fixture.write_report_files(r, output_dir, {}, None)["page_path"] for r in reports]
                 manifest = data_export.export_distribution_data(database, output_dir / "data" / "exports", commit="test")
             with sqlite3.connect(database) as conn:
                 roles = dict(conn.execute(

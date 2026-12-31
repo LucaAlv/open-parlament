@@ -75,7 +75,7 @@ class VotePanelFromStoreTests(unittest.TestCase):
         for item in bare["agenda_items"]:
             item.pop("votes")
         bare.pop("sitting_votes", None)
-        return dossier_page.page(bare, stored=dossier_page.Stored({"votes": "complete"}, votes))
+        return dossier_page.page(dossier_page.Stored(store_fixture.stored_dossier(bare).sitting, {"votes": "complete"}, votes))
 
     # Value: protects=the wording the roll-call page prints over a vote names its subject on the panel; fails_when=the heading is not stored, so a split ballot reads like the whole Vorlage; why_new=vote_heading was not in the store; seam=stored_sitting_votes over a rebuilt store
     def test_the_printed_heading_names_the_subject(self) -> None:
@@ -112,7 +112,7 @@ class VotePanelFromStoreTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, contextlib.closing(persist_store.connect(Path(tmp) / "store.sqlite")) as conn:
             persist_store.persist_report(conn, report)
             votes = votes_feature.stored_sitting_votes(conn)["p-21/82"]
-        text = dossier_page.page(report, stored=dossier_page.Stored({"votes": "complete"}, votes))
+        text = dossier_page.page(dossier_page.Stored(store_fixture.stored_dossier(report).sitting, {"votes": "complete"}, votes))
         self.assertIn("Kamann, Uwe bei AfD (dort fraktionslos)", text)
         self.assertEqual(votes.report["agenda_items"][0]["votes"][0]["fractions"],
                          [{"name": "AfD", "counts": {"yes": 0, "no": 2, "abstain": 0, "absent": 0}, "total": 2}])
@@ -125,8 +125,8 @@ class VotePanelFromStoreTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, contextlib.closing(persist_store.connect(Path(tmp) / "store.sqlite")) as conn:
             persist_store.persist_report(conn, report)
             votes = votes_feature.stored_sitting_votes(conn)["p-21/82"]
-        text = dossier_page.page(report, mp_lookup={derive.vote_member_key("7", moved): "uwe-kamann"},
-                                 stored=dossier_page.Stored({"votes": "complete"}, votes))
+        text = dossier_page.page(dossier_page.Stored(store_fixture.stored_dossier(report).sitting, {"votes": "complete"}, votes),
+                                 mp_lookup={derive.vote_member_key("7", moved): "uwe-kamann"})
         self.assertIn('<a href="../abgeordnete/uwe-kamann.html">Kamann, Uwe</a>', text)
         self.assertIn('<a href="https://www.bundestag.de/abgeordnete/biografien/X/person-4">Dorn, Di</a>', text)
 

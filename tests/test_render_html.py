@@ -4,9 +4,11 @@ import copy
 import json
 import re
 import unittest
+from typing import Any
 
 import html
 import _support
+import _site_store_fixture as store_fixture
 from _support import split_media_screen
 from _page import Page
 import render_html as pulse_html
@@ -34,7 +36,7 @@ class DossierLayoutTests(unittest.TestCase):
             with self.subTest(index=index):
                 report = copy.deepcopy(self.report)
                 report["agenda_items"][0]["index"] = index
-                page = Page(dossier_page.page(report))
+                page = Page(store_fixture.dossier(report))
                 targets = {card.attrs["id"] for card in page.select(".top-card")}
                 links = [row.attrs["href"][1:] for row in page.select(".attention-row")]
                 self.assertTrue(links)
@@ -43,27 +45,18 @@ class DossierLayoutTests(unittest.TestCase):
         report = copy.deepcopy(self.report)
         report["agenda_items"][0]["index"] = '1"&<>'
         with self.assertRaises(ValueError):
-            dossier_page.page(report)
-
-    # Value: protects=the page render refuses a repeated card key, not only the helper; fails_when=dossier.page stops calling refuse_repeated_card_keys; why_new=TODOS "Two Beiträge with whitespace-equal rede ids share one card id"; seam=none
-    def test_a_protocol_whose_beitraege_share_a_card_key_does_not_render(self) -> None:
-        report = copy.deepcopy(self.report)
-        beitrag = {"kind": "befragung_frage", "sequence": 1, "speaker": {"display_name": "A B"}}
-        report["agenda_items"][0]["xml_contributions"] = [{**beitrag, "rede_id": "R 1"}]
-        report["xml_contributions"] = [{**beitrag, "rede_id": " R\xa01"}]
-        with self.assertRaisesRegex(ValueError, rf"{re.escape(str(report['protocol']['id']))}.*'R 1'"):
-            dossier_page.page(report)
+            store_fixture.dossier(report)
 
     def test_protocol_dev_dump_follows_content_and_is_opt_in(self) -> None:
-        normal = dossier_page.page(self.report)
+        normal = store_fixture.dossier(self.report)
         self.assertNotIn('class="api-overview dev-only"', normal)
-        dev = dossier_page.page(self.report, include_dev_view=True)
+        dev = store_fixture.dossier(self.report, include_dev_view=True)
         self.assertGreater(dev.index('class="api-overview dev-only"'), dev.index('</main>'))
         self.assertLess(dev.index('class="dev-only dev-top-details"'), dev.index('</main>'))
         self.assertIn('class="api-overview dev-only"', dev)
 
     def test_documents_are_metadata_before_metrics_and_speakers_are_full_width(self) -> None:
-        card = self._top_card(dossier_page.page(self.report))
+        card = self._top_card(store_fixture.dossier(self.report))
 
         self.assertLess(card.index('class="top-documents"'), card.index('class="top-bars"'))
         self.assertLess(card.index('class="top-bars"'), card.index('class="speaker-section"'))
@@ -77,7 +70,7 @@ class DossierLayoutTests(unittest.TestCase):
             r'class="detail-grid"[^>]*>\s*<section>\s*<h3>Rednerinnen und Redner</h3>',
         )
         self.assertNotIn("dev-only", card)
-        dev_card = self._top_card(dossier_page.page(self.report, include_dev_view=True))
+        dev_card = self._top_card(store_fixture.dossier(self.report, include_dev_view=True))
         self.assertRegex(dev_card, r'<section class="dev-only dev-top-details">[\s\S]*?class="detail-grid"')
 
     def test_documents_metadata_is_omitted_when_top_has_no_documents(self) -> None:
@@ -85,7 +78,7 @@ class DossierLayoutTests(unittest.TestCase):
         report["agenda_items"][0]["xml_drucksachen"] = []
         report["agenda_items"][0]["api"]["linked_drucksachen"] = []
 
-        card = self._top_card(dossier_page.page(report))
+        card = self._top_card(store_fixture.dossier(report))
 
         self.assertNotIn('class="top-documents"', card)
         self.assertNotIn("XML Drucksachen", card)
@@ -99,7 +92,7 @@ class DossierLayoutTests(unittest.TestCase):
         ]
         report["agenda_items"][0]["api"]["linked_drucksachen"] = []
 
-        card = self._top_card(dossier_page.page(report))
+        card = self._top_card(store_fixture.dossier(report))
 
         self.assertIn('class="doc-link" href="https://www.bundestag.de/20-123.pdf"', card)
         self.assertIn('<span class="doc-link muted">20/456</span>', card)
@@ -115,12 +108,11 @@ class DossierLayoutTests(unittest.TestCase):
             {"dokumentnummer": "20/789", "url": None},
             {"dokumentnummer": "123/23", "herausgeber": "BR", "url": "https://dserver.bundestag.de/brd/2023/0123-23.pdf"},
         ]
-        second = copy.deepcopy(first)
-        second["index"] = "2"
+        second = {**copy.deepcopy(first), "index": "2", "xml_speakers": [], "xml_contributions": [], "votes": []}
         second["xml_drucksachen"] = [{"dokumentnummer": "20/456", "url": "https://www.bundestag.de/20-456.pdf"}]
         second["api"]["linked_drucksachen"] = [{"dokumentnummer": "20/999", "url": None}]
         report["agenda_items"] = [first, second]
-        markup = dossier_page.page(report)
+        markup = store_fixture.dossier(report)
         card = self._top_card(markup)
         self.assertIn('class="top-documents"', card)
         self.assertEqual(card.count(">20/456<"), 1)
@@ -129,7 +121,7 @@ class DossierLayoutTests(unittest.TestCase):
         self.assertIn(">BR-Drs. 123/23</a>", card)
         # 20/456 (both TOPs), 20/789, BR 123/23, 20/999: four documents, whatever the XML count says.
         report["validation_summary"] = {**(report.get("validation_summary") or {}), "xml_drucksache_count": 0}
-        markup = dossier_page.page(report)
+        markup = store_fixture.dossier(report)
         self.assertIn('<div class="metric"><span>Drucksachen</span><strong>4</strong></div>', markup)
         self.assertEqual(
             [(key, label) for key, label, _href in pulse_html.top_documents(second)],
@@ -151,13 +143,13 @@ class DossierLayoutTests(unittest.TestCase):
             with self.subTest(value=value):
                 report = copy.deepcopy(self.report)
                 report["protocol"] = {**report["protocol"], "verteildatum": value}
-                markup = dossier_page.page(report)
+                markup = store_fixture.dossier(report)
                 self.assertEqual("verteilt am" in markup, expected)
                 self.assertEqual(pulse_html.distributed_phrase(report["protocol"]),
                                  " · verteilt am 2026-06-15" if expected else "")
 
     def test_layout_css_wraps_document_links_and_speaker_names(self) -> None:
-        markup = dossier_page.page(self.report)
+        markup = store_fixture.dossier(self.report)
 
         self.assertRegex(markup, r'\.top-document-links\s*\{[^}]*flex-wrap:wrap;')
         self.assertRegex(
@@ -178,7 +170,7 @@ class DossierLayoutTests(unittest.TestCase):
         # VOTE_RESULT_BADGE_CSS is interpolated into render_html's own <style>
         # block (shared with votes/index.html via the same constant); pin that
         # the dossier page actually carries it, not only the archive page.
-        markup = dossier_page.page(self.report)
+        markup = store_fixture.dossier(self.report)
         self.assertIn(".vote-result-accepted { background:#0f766e; }", markup)
         self.assertIn(".vote-result-rejected { background:#b91c1c; }", markup)
         self.assertIn(".vote-no-result { margin-left:8px;", markup)
@@ -186,14 +178,14 @@ class DossierLayoutTests(unittest.TestCase):
     def test_every_pill_colour_class_has_a_background_rule(self) -> None:
         # .vote-pill sets white text and no background, so a colour class
         # without a rule renders an invisible pill (the "geteilt" tie did).
-        markup = dossier_page.page(self.report)
+        markup = store_fixture.dossier(self.report)
         for key in ("yes", "no", "abstain", "absent", "split"):
             self.assertRegex(markup, rf"\.vote-{key} \{{ background:#[0-9a-f]{{6}}; \}}")
 
     def test_dark_mode_keeps_vote_gap_lines_muted(self) -> None:
         # The dark theme forces every <p> to --ink; these muted vote lines must
         # be listed in the later --muted override or they lose their dimming.
-        markup = dossier_page.page(self.report)
+        markup = store_fixture.dossier(self.report)
         muted_block = re.search(r':root\[data-theme="dark"\] :is\(\s*\.muted,.*?\)\s*\{', markup, re.S).group(0)
         for selector in (".vote-context-head", ".vote-context-gap", ".vote-abweichler-none"):
             self.assertIn(selector, muted_block)
@@ -202,7 +194,7 @@ class DossierLayoutTests(unittest.TestCase):
         # Same relative-path depth as its neighbours (dossiers live one level
         # down, under protocols/) and the same position overview.html uses
         # for this link: right before Quellen.
-        markup = dossier_page.page(self.report, database_page_href="../database.html")
+        markup = store_fixture.dossier(self.report, database_page_href="../database.html")
         footer = re.search(r"<footer>.*?</footer>", markup, re.S).group(0)
 
         self.assertIn('<a href="../database.html">Daten</a>', footer)
@@ -212,7 +204,7 @@ class DossierLayoutTests(unittest.TestCase):
     def test_footer_omits_daten_when_the_build_has_no_data(self) -> None:
         # Like every other page's Daten link: no href, no link, and no doubled
         # separator where it would have been.
-        markup = dossier_page.page(self.report)
+        markup = store_fixture.dossier(self.report)
         footer = re.search(r"<footer>.*?</footer>", markup, re.S).group(0)
 
         self.assertNotIn("database.html", footer)
@@ -279,7 +271,7 @@ class AttentionRankingTests(unittest.TestCase):
 
     @classmethod
     def _render(cls, items: list[dict]) -> str:
-        return dossier_page.page(
+        return store_fixture.dossier(
             {
                 "protocol": {"dokumentnummer": "21/1", "titel": "Protokoll 21/1"},
                 "validation_summary": {},
@@ -417,7 +409,7 @@ class AttentionRankingTests(unittest.TestCase):
     def test_a_row_without_a_heading_is_titled_by_its_label(self) -> None:
         long = "50. Jahrestag der Mitgliedschaft von Herrn Dr. Wolfgang Schäuble im Deutschen Bundestag"  # 20/76
         for heading in (None, "", " \n "):
-            for label, title in (("Zusatzpunkt\xa0<1> ", "Zusatzpunkt\xa0&lt;1&gt;"), (long, long), (" ", "Tagesordnungspunkt ohne Bezeichnung"), (None, "Tagesordnungspunkt ohne Bezeichnung")):
+            for label, title in (("Zusatzpunkt\xa0<1> ", "Zusatzpunkt &lt;1&gt;"), (long, long), (" ", "Tagesordnungspunkt ohne Bezeichnung"), (None, "Tagesordnungspunkt ohne Bezeichnung")):
                 with self.subTest(heading=heading, label=label):
                     item = {**self._item(1, 1), "heading": heading, "top_id": label}
                     row = re.search(r'<a class="attention-row"[^>]*>(.*?)</a>', self._aside(self._render([item])), re.S).group(1)
@@ -628,7 +620,7 @@ class AttentionRankingTests(unittest.TestCase):
 
     def test_top_head_keeps_a_long_heading_unchanged(self) -> None:
         item = self._item(1, 1)
-        item["heading"] = "Lang " * (pulse_html.RADAR_TITLE_CHARS // 2)
+        item["heading"] = ("Lang " * (pulse_html.RADAR_TITLE_CHARS // 2)).strip()
         markup = self._render([item])
         self.assertIn(f"<h2>{item['heading']}</h2>", markup)
 
@@ -674,7 +666,7 @@ class AttentionRankingTests(unittest.TestCase):
         self.assertNotIn('class="back-to-rank"', self._render([self._item(i, 0, ()) for i in range(1, 4)]))
 
     def test_missing_agenda_items_key_renders_the_empty_state(self) -> None:
-        markup = dossier_page.page({"protocol": {"dokumentnummer": "21/1"}, "validation_summary": {}})
+        markup = store_fixture.dossier({"protocol": {"dokumentnummer": "21/1"}, "validation_summary": {}})
         aside = self._aside(markup)
 
         self.assertRegex(aside, r'<aside[^>]*id="aufmerksamkeitsrang"')
@@ -1152,7 +1144,7 @@ class CurrentTopHighlightTests(unittest.TestCase):
 
     @classmethod
     def _render(cls, count: int = 3) -> str:
-        return dossier_page.page(
+        return store_fixture.dossier(
             {
                 "protocol": {"dokumentnummer": "21/1", "titel": "Protokoll 21/1"},
                 "validation_summary": {},

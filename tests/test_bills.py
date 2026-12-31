@@ -17,7 +17,7 @@ from pathlib import Path
 import _support  # noqa: F401
 from _law_positions_fixture import LOBBYREGISTER, lobbyregister_entry  # in "tests/_law_positions_fixture.py"
 from _page import Page
-from _site_store_fixture import build_site_store, persistable
+from _site_store_fixture import build_site_store, dossier, persistable
 import build_site as build
 from render.pages import daten
 import derive
@@ -156,7 +156,7 @@ def write_browser_fixture(directory: Path) -> None:
     )
     protocols = directory.parent / "protocols"
     protocols.mkdir(exist_ok=True)
-    (protocols / "plenarprotokoll-21-1.html").write_text(dossier_page.page(report), encoding="utf-8")
+    (protocols / "plenarprotokoll-21-1.html").write_text(dossier(report), encoding="utf-8")
 
 
 class PredicateTests(unittest.TestCase):
@@ -229,7 +229,7 @@ class CollectTests(unittest.TestCase):
         current["report"]["protocol"]["id"] = "p1"
         current["report"]["agenda_items"][0]["xml_speakers"] = [
             {"rede_id": "ID / 1", "speaker": {"display_name": "Ada Example", "fraktion": "SPD"}, "char_count": 10},
-            {"rede_id": None, "speaker": {"display_name": "Ada Example", "fraktion": "SPD"}, "char_count": 20},
+            {"rede_id": "ID / 2", "speaker": {"display_name": "Ada Example", "fraktion": "SPD"}, "char_count": 20},
         ]
         older = copy.deepcopy(current)
         older["page_path"] = Path("plenarprotokoll-21-4.html")
@@ -250,8 +250,8 @@ class CollectTests(unittest.TestCase):
             for ref in refs:
                 self.assertIn(f'href="{ref["href"]}"', markup)
                 source = current if ref["protocol_number"] == "21/5" else older
-                self.assertIn(f'id="{ref["href"].split("#")[1]}"', dossier_page.page(source["report"]))
-        self.assertTrue(bills[0]["speakers"][0]["speeches"][1]["href"].endswith("#speech-1-2"))
+                self.assertIn(f'id="{ref["href"].split("#")[1]}"', dossier(source["report"]))
+        self.assertTrue(bills[0]["speakers"][0]["speeches"][1]["href"].endswith("#speech-1-ID-2"))
         # A single speech remains one direct link, and unsafe links fail publication.
         single = build.collect_bill_pages([older])[0]
         single_markup = build.render_bill_detail(single)

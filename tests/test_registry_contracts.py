@@ -20,6 +20,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 import _support  # noqa: F401
+import _site_store_fixture as store_fixture
 import build_site as build
 import member_rows
 import persist_store as store
@@ -820,7 +821,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         import render_html as render
         reviewed = report("5570", names=("Garbled Name",), rede_ids={"Garbled Name": "ID2010305900"})
         reviewed["agenda_items"][0]["xml_speakers"][0]["speaker"]["xml_redner_id"] = "11005304"
-        markup = dossier_page.page(reviewed)
+        markup = store_fixture.dossier(reviewed)
         self.assertIn("Alexander Föhr", markup)
         self.assertNotIn("Garbled Name", markup)
 
@@ -832,10 +833,10 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         pristine = json.dumps(reviewed, sort_keys=True)
         for folder in ("data", "protocols"):
             (self.root / folder).mkdir(exist_ok=True)
-        first = build.write_report_files(reviewed, self.root, {})
+        first = store_fixture.write_report_files(reviewed, self.root, {})
         written = first["report_path"].read_text(encoding="utf-8")
         self.assertIn("Dirk-Ulrich Mende", first["page_path"].read_text(encoding="utf-8"))  # the page shows the review
-        build.write_report_files(reviewed, self.root, {})
+        store_fixture.write_report_files(reviewed, self.root, {})
         self.assertEqual(json.dumps(reviewed, sort_keys=True), pristine)
         self.assertEqual(first["report_path"].read_text(encoding="utf-8"), written)
         self.assertIn("Garbled Name", written)

@@ -685,7 +685,10 @@ _PROCEDURAL_EVIDENCE = ("procedural (reviewed)", "Sitzungsleitung (reviewed)")
 
 def has_procedural_rede(item: Mapping[str, Any]) -> bool:
     """Whether an agenda item of a report prints a <rede> the reviewed list reads as a
-    procedural step or Sitzungsleitung: neither stored nor counted."""
+    procedural step or Sitzungsleitung: neither stored nor counted. An item of the
+    store (``stored_report``) carries the answer."""
+    if "has_procedural_rede" in item:
+        return bool(item["has_procedural_rede"])
     return any(str(d.get("evidence") or "").startswith(_PROCEDURAL_EVIDENCE) for d in item.get("xml_turn_diagnostics") or [])
 
 

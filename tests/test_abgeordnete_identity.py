@@ -138,7 +138,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
             site.rebuild_database_from_entries(db, entries, roster_ingest=roster)
             with closing(store.connect(db)) as conn:
                 mps, lookup = member_rows.collect_abgeordnete(conn)
-                [stored] = site.stored_dossiers(conn).values()
+                [stored] = site.StoredDossiers(db).values()
                 page_id = lookup["xml:xml-1"]
                 self.assertEqual(lookup["dip:dip-1"], page_id)
                 for vote in [item["votes"][0], sitting_vote]:
@@ -151,7 +151,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
                 profile_markup = abgeordnete.person_page(person)
                 self.assertIn(">Profil auf bundestag.de</a>", profile_markup)
                 self.assertNotIn("abgeordnetenwatch.de", profile_markup)
-            markup = dossier_page.page(report, mp_lookup=lookup, stored=stored)
+            markup = dossier_page.page(stored, mp_lookup=lookup)
             rows = re.findall(r'<li class="member-vote-row">(.*?)</li>', markup, re.S)
             self.assertEqual(len(rows), 2)
             for row in rows:

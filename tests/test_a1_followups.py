@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import _support
+import _site_store_fixture as store_fixture
 import _facts_fixture
 import build_site as build
 import data_export
@@ -587,7 +588,7 @@ class ContributionTests(unittest.TestCase):
             self.assertEqual(conn.execute('PRAGMA foreign_key_check').fetchall(), [])
             people, lookup = member_rows.collect_abgeordnete(conn)
             self.assertTrue(any(p['has_page'] for p in people))
-            rendered = dossier_page.page(r, mp_lookup=lookup)
+            rendered = store_fixture.dossier(r, mp_lookup=lookup)
             self.assertIn('Beiträge ohne gesicherte TOP-Zuordnung', rendered)
             self.assertIn('Nahezu täglich', rendered)
             self.assertIn('../abgeordnete/', rendered)
@@ -825,7 +826,7 @@ class AcceptanceFailuresTests(unittest.TestCase):
             people, _lookup = member_rows.collect_abgeordnete(conn)
             conn.close()
         self.assertTrue([i for i,rede in rows if rede] and [i for i,rede in rows if not rede])
-        page = dossier_page.page(r)
+        page = store_fixture.dossier(r)
         cards = set(re.findall(r'<details class="speech-card" id="([^"]+)"',page))
         self.assertEqual({i for i,_rede in rows}-cards,set())
         links = [link for mp in people

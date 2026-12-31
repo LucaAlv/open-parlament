@@ -122,7 +122,7 @@ class RedenTests(unittest.TestCase):
         self.assertEqual(render_html.item_stats(source["agenda_items"][0], source["protocol"])["speech_count"], 3)
         week = weekly.iso_week_key(source["protocol"]["datum"])
         self.assertEqual(render_html.week_stats(week, [{"report": source}])["speech_count"], 4)
-        header = " ".join(node.text() for node in Page(dossier.page(source)).select(".metric"))
+        header = " ".join(node.text() for node in Page(store_fixture.dossier(source)).select(".metric"))
         self.assertIn("Reden4", header.replace(" ", ""))
 
     # Value: protects=SQL and pages name the sides alike; fails_when=a Sprechrolle is added to derive.SPRECHROLLE_LABELS and the

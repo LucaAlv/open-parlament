@@ -1158,7 +1158,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
             output_dir = self._output_dir(tmp)
             # Written through write_report_files() so the dossier page really
             # exists on disk, the way it does in a production build.
-            entry = build_site.write_report_files(
+            entry = _site_store_fixture.write_report_files(
                 report={"protocol": protocol, "validation_summary": {}, "agenda_items": items},
                 output_dir=output_dir,
             )
@@ -3209,8 +3209,7 @@ class VoteContextPageWiringTests(unittest.TestCase):
         report = entry["report"]
         with tempfile.TemporaryDirectory() as tmp:
             path = _site_store_fixture.build_site_store(Path(tmp) / "site", [entry], vorgang_cache=cache)
-            with contextlib.closing(build_site.facts.open_readonly(path)) as conn:
-                stored = build_site.stored_dossiers(conn)
+            stored = dict(build_site.StoredDossiers(path))
         writers = {
             "write_report_files": lambda out: build_site.write_report_files(report, out, stored=stored[report["protocol"]["id"]]),
             "rebuild_cached_detail_pages": lambda out: build_site.rebuild_cached_detail_pages(
@@ -5485,11 +5484,11 @@ class DossierDatenLinkTests(unittest.TestCase):
             (output_dir / "data").mkdir()
             (output_dir / "protocols").mkdir()
             footer = lambda entry: re.search(r"<footer>.*?</footer>", entry["page_path"].read_text(encoding="utf-8"), re.S).group(0)
-            with_link = build_site.write_report_files(report, output_dir, database_page_href="../database.html")
+            with_link = _site_store_fixture.write_report_files(report, output_dir, database_page_href="../database.html")
             self.assertIn('<a href="../database.html">Daten</a>', footer(with_link))
             # The site-wide header links Daten on every page regardless; only
             # the footer link follows the build's data state.
-            without = build_site.write_report_files(report, output_dir)
+            without = _site_store_fixture.write_report_files(report, output_dir)
             self.assertNotIn("database.html", footer(without))
 
 
