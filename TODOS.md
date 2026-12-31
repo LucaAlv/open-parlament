@@ -173,19 +173,6 @@ Found by `code-review high main` and the `/ship` review (Codex, red team, native
 **Priority:** P1 (one decision, before the first release fixes what the number means)
 **Depends on:** None
 
-### Code lists in the manifest: what the review of 2026-12-28 leaves open
-
-Found by the `/land` review of export format 50 (`code-review high`, Codex, a fresh-eyes subagent). None is a wrong figure or output today.
-
-1. **A column that only one of two manifests lists is passed over in silence.** `release_changes.code_changes` compares the columns both list, on the ground that a new or dropped column is a schema change. A column that stays but gains or loses its list (its `unit` in `scripts/data_dictionary.json` is reworded, which moves no `schema_hash`) is skipped too: `codes_added` is `[]` and `CHANGES.md` says nothing. A manifest that lost some of its lists, but not all, passes the same way. Fix: where both manifests have the column and one lists no codes, say in `CHANGES.md` that its changes are not known, or refuse. Both manifests name every column, so this needs nothing from the first release; do it before the second. **P2.**
-2. **Vocabularies DIP and abgeordnetenwatch assign are listed unevenly.** `proceeding_positions.position_type` has a list, because its unit says Textcode. `proceeding_positions.proceeding_type` and `document_kind`, `proceedings.proceeding_type`, `documents.document_type` and `mps.gender` have none, so `CHANGES.md` does not name a new Vorgangstyp. Decide with item 1 whether they are codes. If they are to be compared from the first release on, their units must say so before it.
-3. **Comments:** the comment "Each column's DATA.md licence layer must fit …" now stands above `data_export.coded_columns` and belongs to `_check_license_layers`; the docstring of `coded_columns` does not say that `CHECK (x IS NULL OR x IN ('…'))` is not recognised (the one such column, `withheld_turns.would_be`, is caught by its unit).
-4. **Export time:** `_held_codes` reads `speeches` once for each of its two coded columns, 40 to 52 s for all lists on the loaded machine of 2026-12-28, under 1 s of CPU per scan. One scan for both would halve that part.
-
-**Effort:** S
-**Priority:** P3 (item 1: P2, before the second release)
-**Depends on:** None
-
 ### Withheld Reden and nested readings: what the build of 2026-12-14 leaves open
 
 **What:** found while building "Which withheld units count as withheld Reden outside erste-reden" and "A withheld unit's nested Reden and Beiträge count nowhere" (branch `claude/practical-villani-32e692`). None is reached by a current entry, and no figure moves.

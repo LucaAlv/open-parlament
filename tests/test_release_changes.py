@@ -442,11 +442,32 @@ class CodeTests(unittest.TestCase):
         new_column["tables"].append({"name": "sittings", "columns": [{"name": "state", "codes": ["held"]}]})
         before = self.with_codes(["dip", "official"], tag="2026.11.01")
         for label, current, previous in (("unchanged", same, before), ("a new column and table", new_column, before),
+                                         ("a dropped column and table", same, {**new_column, "tag": "2026.11.01"}),
                                          ("the first release", same, None)):
             with self.subTest(label):
                 changes = self.assemble(current, previous)
-                self.assertEqual((changes["codes_added"], changes["codes_removed"]), ([], []))
+                self.assertEqual((changes["codes_added"], changes["codes_removed"], changes["codes_unknown"]), ([], [], []))
                 self.assertNotIn("Codes", rc.render_markdown(changes))
+
+    # Value: protects=a reader learns that the codes of a column could not be compared, which column it is and which of the
+    #   two manifests lists none for it; fails_when=the column is passed over and CHANGES.md reads as if no code moved, or
+    #   the wrong side is named; why_new=TODOS "Code lists in the manifest" item 1: a reworded unit adds or drops a list
+    #   and moves no schema_hash; seam=assemble + render_markdown
+    def test_a_column_only_one_manifest_lists_codes_for_is_named_as_not_known(self) -> None:
+        def two_columns(scope, **overrides):
+            made = self.with_codes(["dip"], **overrides)
+            made["tables"][0]["columns"].append({"name": "result_scope", **({"codes": scope} if scope is not None else {})})
+            return made
+
+        for label, now, before, missing_in, side in (("gained", ["application"], None, "previous", "der vorherigen Version"),
+                                                     ("lost", None, ["application"], "current", "dieser Version"),
+                                                     ("gained, and no row holds one", [], None, "previous", "der vorherigen Version")):
+            with self.subTest(label):
+                changes = self.assemble(two_columns(now), two_columns(before, tag="2026.11.01"))
+                self.assertEqual(changes["codes_unknown"], [{"table": "votes", "column": "result_scope", "missing_in": missing_in}])
+                self.assertEqual((changes["codes_added"], changes["codes_removed"]), ([], []))
+                self.assertIn(f"Codes in den Daten:\n\n- `votes.result_scope`: Änderungen nicht bekannt, denn das Manifest {side} enthält für diese Spalte keine Codeliste.\n",
+                              rc.render_markdown(changes))
 
     # Value: protects=a previous manifest from before the lists (format 49) said nothing about codes, so the changes are
     #   null; fails_when=the missing lists read as "no code moved"; why_new=as above; seam=assemble + render_markdown
@@ -457,6 +478,7 @@ class CodeTests(unittest.TestCase):
                               authored=authored)
         self.assertIsNone(changes["codes_added"])
         self.assertIsNone(changes["codes_removed"])
+        self.assertIsNone(changes["codes_unknown"])
         self.assertIn("- Änderungen nicht bekannt: Das Manifest der vorherigen Version führt keine Codes.\n", rc.render_markdown(changes))
 
     # Value: protects=a manifest from format 50 on lists codes, and lists them well formed; fails_when=a damaged one ships

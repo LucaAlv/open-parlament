@@ -1005,25 +1005,31 @@ def _cut_coverage(conn: sqlite3.Connection) -> dict[str, Any]:
             "by_zusammenschluss": _cut_by_zusammenschluss(conn, by_wahlperiode)}
 
 
-# Each column's DATA.md licence layer must fit the source tag datenstand.json
-# ships for it, so the two files never give one column different terms.
 def coded_columns(dictionary: dict[str, Any], tables: list[dict[str, Any]]) -> set[tuple[str, str]]:
     """The (table, column) pairs that hold codes: the dictionary's ``unit`` calls
     the values codes, or the table's schema holds the column to a list of texts
     (``CHECK (action IN ('drop', 'flag'))``). The manifest lists the codes each
     holds, so a release can name a code the one before did not have
-    (``release_changes.code_changes``)."""
+    (``release_changes.code_changes``). A check that lets NULL through first
+    (``CHECK (x IS NULL OR x IN ('…'))``) is not recognised: the unit of such a
+    column has to say that it holds codes, as that of
+    ``withheld_turns.would_be``, the only one, does."""
     named = {(table, column) for table, entry in dictionary.items() for column, definition in entry["columns"].items()
              if "code" in definition["unit"].lower()}
     return named | {(table["name"], column) for table in tables for column in re.findall(r"\(\s*(\w+) IN \(\s*'", table["sql"] or "")}
 
 
-def _held_codes(conn: sqlite3.Connection, table: str, column: str) -> list[str]:
-    """The codes a coded column holds, in order; NULL and '' are no code."""
-    return sorted(str(code) for (code,) in conn.execute(
-        f"SELECT DISTINCT {sqlite_identifier(column)} FROM {sqlite_identifier(table)}") if code not in (None, ""))
+def _held_codes(conn: sqlite3.Connection, table: str, columns: list[str]) -> dict[str, list[str]]:
+    """The codes each of a table's coded columns holds, in order, read in one
+    scan of the table; NULL and '' are no code."""
+    if not columns:
+        return {}
+    rows = conn.execute(f"SELECT DISTINCT {', '.join(map(sqlite_identifier, columns))} FROM {sqlite_identifier(table)}").fetchall()
+    return {column: sorted({str(row[index]) for row in rows if row[index] not in (None, "")}) for index, column in enumerate(columns)}
 
 
+# Each column's DATA.md licence layer must fit the source tag datenstand.json
+# ships for it, so the two files never give one column different terms.
 def _check_license_layers(manifest_tables: list[dict[str, Any]], dictionary: dict[str, Any]) -> None:
     for table in manifest_tables:
         for column in table["columns"]:
@@ -1981,6 +1987,8 @@ def _run_export(
             print(f"export: {csv_name} {row_count} rows {data_manifest.format_size_de(csv_path.stat().st_size)}", file=sys.stderr)
 
         coded = coded_columns(dictionary, tables_info)
+        codes = {table["name"]: _held_codes(snapshot_conn, table["name"], [
+            column["name"] for column in table["columns"] if (table["name"], column["name"]) in coded]) for table in tables_info}
         manifest_tables = [
             {
                 "name": table["name"],
@@ -2001,8 +2009,7 @@ def _run_export(
                             None,
                         ),
                         "source": column_source(table["name"], column["name"]),
-                        **({"codes": _held_codes(snapshot_conn, table["name"], column["name"])}
-                           if (table["name"], column["name"]) in coded else {}),
+                        **({"codes": codes[table["name"]][column["name"]]} if column["name"] in codes[table["name"]] else {}),
                     }
                     for column in table["columns"]
                 ],

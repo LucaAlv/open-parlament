@@ -488,6 +488,13 @@ class ExportDistributionDataTests(unittest.TestCase):
                               ("mps", "aw_match"), ("coverage_exclusions", "reason"), ("speeches", "page_quadrant"),
                               ("unprinted_contributions", "page_quadrant"), ("withheld_units", "page_quadrant")}, coded)
         self.assertFalse({("votes", "inverted"), ("votes", "title"), ("vote_members", "abweichung")} & coded)
+        # The closed vocabularies DIP and abgeordnetenwatch assign are codes too ...
+        self.assertLessEqual({("proceeding_positions", "position_type"), ("proceeding_positions", "proceeding_type"),
+                              ("proceeding_positions", "document_kind"), ("proceedings", "proceeding_type"), ("proceedings", "status"),
+                              ("proceeding_promulgations", "kind"), ("position_decisions", "vote_method"), ("position_decisions", "majority"),
+                              ("position_referrals", "referral_type"), ("documents", "document_type"), ("mps", "gender")}, coded)
+        # ... names and wordings DIP writes freely are not.
+        self.assertFalse({("position_decisions", "tenor"), ("position_referrals", "committee"), ("votes", "topic")} & coded)
 
     # Value: protects=the second release can name every sitting whose withheld words moved, because the first one's manifest
     #   holds them per sitting: a turn read as own_words adds its words, although no list names the turn; fails_when=

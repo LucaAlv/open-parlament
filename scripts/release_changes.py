@@ -3,7 +3,8 @@
 A release's changes are assembled from two sources. What the two manifests say
 is derived here (the previous version, the export format, store schema, key
 version and schema hash that moved, the change of the protocol, vote and row
-counts, the codes a column newly or no longer holds), so it cannot be forgotten
+counts, the codes a column newly or no longer holds, and the columns whose codes
+cannot be compared), so it cannot be forgotten
 or mistyped. What only a person knows is
 authored in a small JSON file (summary, which schema changes were made and why,
 which coverage was added, every correction with old value, new value and reason)
@@ -342,26 +343,37 @@ def code_lists(source: dict[str, Any], where: str, *, required: bool = True) -> 
     return lists
 
 
+def _column_names(source: dict[str, Any]) -> set[tuple[str, str]]:
+    """Every (table, column) of a manifest whose tables ``code_lists`` has checked."""
+    return {(table["name"], column["name"]) for table in source.get("tables") or [] for column in table["columns"]}
+
+
 def code_changes(manifest: dict[str, Any], previous_manifest: dict[str, Any] | None) -> dict[str, list[dict[str, str]] | None]:
     """The codes a column holds in this release and not in the previous one, and
     the reverse. The manifests hold what the exported rows hold, so a code the
     codebook described before any row had it counts as new here. Only columns
-    both list are compared: a new or dropped column is a schema change, which
-    the author describes. Both None where a manifest before CODES_FORMAT lists
-    no codes; both empty for the first release, which has nothing to compare
+    both list are compared. ``codes_unknown`` names each column that both
+    manifests have and only one lists codes for, with the side that lacks the
+    list (``missing_in``): a reworded ``unit`` adds or drops one without moving
+    the schema hash. A new or dropped column is a schema change, which the
+    author describes. All three None where a manifest before CODES_FORMAT lists
+    no codes; all empty for the first release, which has nothing to compare
     with."""
     current = code_lists(manifest, "the manifest", required=not _before(manifest, CODES_FORMAT))
     if previous_manifest is None:
-        return {"codes_added": [], "codes_removed": []}
+        return {"codes_added": [], "codes_removed": [], "codes_unknown": []}
     previous = code_lists(previous_manifest, "the previous manifest", required=not _before(previous_manifest, CODES_FORMAT))
     if current is None or previous is None:
-        return {"codes_added": None, "codes_removed": None}
+        return {"codes_added": None, "codes_removed": None, "codes_unknown": None}
 
     def only_in(here: dict[tuple[str, str], list[str]], there: dict[tuple[str, str], list[str]]) -> list[dict[str, str]]:
         return [{"table": key[0], "column": key[1], "code": code}
                 for key in sorted(here.keys() & there.keys()) for code in sorted(set(here[key]) - set(there[key]))]
 
-    return {"codes_added": only_in(current, previous), "codes_removed": only_in(previous, current)}
+    in_both = _column_names(manifest) & _column_names(previous_manifest)
+    unknown = [{"table": key[0], "column": key[1], "missing_in": "previous" if key in current else "current"}
+               for key in sorted(in_both & (current.keys() ^ previous.keys()))]
+    return {"codes_added": only_in(current, previous), "codes_removed": only_in(previous, current), "codes_unknown": unknown}
 
 
 def listed_as_erased(changes: dict[str, Any]) -> set[str]:
@@ -572,12 +584,16 @@ def render_markdown(changes: dict[str, Any], guide: Sequence[str] = ()) -> str:
     else:
         lines.append("Keine Schemaänderungen.")
     codes_added, codes_removed = changes["codes_added"], changes["codes_removed"]
-    if codes_added is None or codes_added or codes_removed:
+    codes_unknown = changes["codes_unknown"]
+    if codes_added is None or codes_added or codes_removed or codes_unknown:
         lines += ["", "Codes in den Daten:", ""]
         if codes_added is None:
             lines.append("- Änderungen nicht bekannt: Das Manifest der vorherigen Version führt keine Codes.")
         lines += [f"- `{entry['table']}.{entry['column']}`: `{_cell(entry['code'])}` {label}"
                   for label, entries in (("kommt neu vor", codes_added), ("kommt nicht mehr vor", codes_removed)) for entry in entries or []]
+        lines += [f"- `{entry['table']}.{entry['column']}`: Änderungen nicht bekannt, denn das Manifest "
+                  f"{'der vorherigen Version' if entry['missing_in'] == 'previous' else 'dieser Version'} enthält für diese Spalte keine Codeliste."
+                  for entry in codes_unknown or []]
     lines += ["", "## Abdeckung", ""]
     coverage = changes["coverage"]
     for label, key in (

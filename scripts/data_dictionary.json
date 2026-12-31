@@ -377,7 +377,7 @@
         },
         "document_type": {
           "meaning": "Drucksachentyp laut DIP, etwa Antrag, Gesetzentwurf oder Beschlussempfehlung; NULL, wo weder die DIP-Angaben zu einer Sitzung noch die DIP-Liste der Drucksachen einen eindeutigen Typ nennen. Sagt die DIP-Liste, die ein Neubau liest, dazu nichts, bleibt der Wert des vorigen Stores.",
-          "unit": "DIP-Drucksachentyp als Text.",
+          "unit": "DIP-Drucksachentyp als Textcode oder NULL.",
           "source": "DIP-API: document_type aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
@@ -601,7 +601,7 @@
         },
         "gender": {
           "meaning": "Geschlechtsangabe laut abgeordnetenwatch-Profil.",
-          "unit": "Abgeordnetenwatch-Profilwert als Text oder NULL.",
+          "unit": "Abgeordnetenwatch-Profilwert als Textcode oder NULL.",
           "source": "abgeordnetenwatch.de-Profil/API: gender als Profildatum; bei geteilten oder mehrdeutigen Identitäten gelten die dokumentierten Registerregeln.",
           "license": "abgeordnetenwatch"
         },
@@ -846,7 +846,7 @@
         },
         "proceeding_type": {
           "meaning": "DIP-Klassifikation der Art des Vorgangs.",
-          "unit": "DIP-Vorgangsart als Text oder NULL.",
+          "unit": "DIP-Vorgangsart als Textcode oder NULL.",
           "source": "DIP-API: proceeding_type aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
@@ -858,7 +858,7 @@
         },
         "document_kind": {
           "meaning": "DIP-Aktivitäts- oder Dokumentart der Position.",
-          "unit": "DIP-Dokument-/Aktivitätsart als Text oder NULL.",
+          "unit": "DIP-Dokument-/Aktivitätsart als Textcode oder NULL.",
           "source": "DIP-API: document_kind aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
@@ -971,13 +971,13 @@
         },
         "vote_method": {
           "meaning": "Art der Abstimmung, wenn DIP eine nennt: „Namentliche Abstimmung“, „Geheime Wahl“, „Verhältniswahl“ oder „Hammelsprung“. NULL, wenn DIP keine nennt; das ist die Regel und belegt keine Abstimmung durch Handzeichen.",
-          "unit": "Abstimmungsart als Text oder NULL.",
+          "unit": "DIP-Abstimmungsart als Textcode oder NULL.",
           "source": "DIP-API-Feld abstimmungsart eines Eintrags in beschlussfassung der Vorgangsposition; Leerraum bereinigt, sonst unverändert.",
           "license": "dip"
         },
         "majority": {
           "meaning": "Besondere Mehrheit, wenn DIP eine nennt: „Absolute Mehrheit“ oder „Zweidrittelmehrheit“. NULL, wenn DIP keine nennt.",
-          "unit": "Mehrheit als Text oder NULL.",
+          "unit": "DIP-Mehrheitsangabe als Textcode oder NULL.",
           "source": "DIP-API-Feld mehrheit eines Eintrags in beschlussfassung der Vorgangsposition; Leerraum bereinigt, sonst unverändert.",
           "license": "dip"
         },
@@ -1036,7 +1036,7 @@
         },
         "referral_type": {
           "meaning": "Besondere Art der Überweisung, wenn DIP eine nennt, etwa „gemäß § 96 Geschäftsordnung BT“, „nachträgliche Überweisung“ oder „Aufhebung der Überweisung“: Diese nimmt eine Überweisung zurück.",
-          "unit": "Überweisungsart als Text oder NULL, wenn DIP keine nennt.",
+          "unit": "DIP-Überweisungsart als Textcode oder NULL, wenn DIP keine nennt.",
           "source": "DIP-API-Feld ueberweisungsart eines Eintrags in ueberweisung der Vorgangsposition; Leerraum bereinigt, sonst unverändert.",
           "license": "dip"
         }
@@ -1059,7 +1059,7 @@
         },
         "proceeding_type": {
           "meaning": "DIP-Klassifikation der Art des Vorgangs.",
-          "unit": "DIP-Vorgangstyp als Text oder NULL.",
+          "unit": "DIP-Vorgangstyp als Textcode oder NULL.",
           "source": "DIP-API: proceeding_type aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
@@ -1083,7 +1083,7 @@
         },
         "status": {
           "meaning": "Wo der Vorgang am Tag status_as_of stand oder wie er endete, in DIPs Worten, etwa „Angenommen“, „Abgelehnt“, „Überwiesen“, „Verkündet“ oder „Erledigt durch Ablauf der Wahlperiode“. NULL heißt unbekannt, nie abgelehnt: Entweder ist der Vorgang nicht abgefragt (status_as_of NULL), oder DIP nennt keinen Stand (status_as_of gesetzt), wie bei einer Aktuellen Stunde.",
-          "unit": "Beratungsstand als Text oder NULL.",
+          "unit": "DIP-Beratungsstand als Textcode oder NULL.",
           "source": "DIP-API-Feld beratungsstand des Vorgangs; Leerraum bereinigt, sonst unverändert.",
           "license": "dip"
         },
@@ -1153,7 +1153,7 @@
         },
         "kind": {
           "meaning": "Was verkündet wurde, in DIPs Worten, etwa „Gesetz“, „Bekanntmachung“ oder „Berichtigung“.",
-          "unit": "Text oder NULL.",
+          "unit": "DIP-Verkündungsart als Textcode oder NULL.",
           "source": "DIP-API-Feld einleitungstext eines Eintrags in verkuendung des Vorgangs; Leerraum bereinigt, sonst unverändert.",
           "license": "dip"
         },
