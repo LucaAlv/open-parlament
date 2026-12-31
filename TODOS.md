@@ -3582,7 +3582,7 @@ Found by the five-more-todos-3 `/ship` review (2026-10-31: red team, Codex adver
 
 **What:** Findings from the review of `claude/mitberatende-ausschuesse` (2026-12-31). None states anything false.
 1. **No gap above the line.** `.vote-context p { margin:0 }` in `scripts/render/pages/dossier.py` is more specific than `.vote-committee { margin:10px 0 0 }`, so "Mitberatende Ausschüsse: …" stands flush under the abstract, where its siblings have 4px. Give the line its own class there.
-2. **Long lists are hard to read.** Vote 773 names 18 committees in one sentence, and committee names hold commas and "und" themselves. Fold or list them from about 8 on (45 votes).
+2. **Long lists are hard to read.** Vote 773 names 18 committees in one sentence, and committee names hold commas and "und" themselves. Fold or list them from about 8 on (44 votes).
 3. **No line does not say why.** Of the 215 votes without one, some Vorgänge went to a leading committee alone, for others the store holds no referral. The panel does not tell the two apart.
 4. **A referral of the vote's own day never counts.** Right for vote 921, the only case today. A bill referred to co-advising committees, advised on and voted on in one day would lose its line. The pages of `position_decisions` (`page`) could order the two.
 5. **Untested:** a vote with two Vorgänge whose committees differ (3 votes have more than one Vorgang).
