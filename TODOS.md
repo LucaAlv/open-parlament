@@ -3623,15 +3623,27 @@ Found by the five-more-todos-3 `/ship` review (2026-10-31: red team, Codex adver
 **Priority:** P3
 **Depends on:** B3
 
-### Fill the remaining untagged Tagesordnungspunkte
+### Politikfelder for the Aussprachen on a Regierungserklärung, from the chair's words
 
-**What:** The 103 TOPs of the real store whose heading names a Gesetz or Antrag but that have no Vorgangsposition and name no Drucksache, and the 31 "other" ones, stay `untagged` after B3. Tag them from the heading with a model, restricted to the closed list, stored with a source of its own (for example `llm`) so a reader can tell it from a DIP-derived tag. Leave Fragestunde, Befragung, Wahlen and Geschäftsordnung untagged: they have no policy area.
+**What:** Tag the blocks of the big Aussprachen after an election (18/10 to 18/12, 19/22 to 19/24, 20/10 to 20/12, 21/3 to 21/5) from the words the chair calls them with: "Wir kommen nun zum Themenbereich Gesundheit." No model is needed. Decide first how a Rede gets the tag: in at least 18/11, 21/4 and 21/5 one stored section holds several blocks (up to 97 Reden), so a tag per Tagesordnungspunkt cannot say it. Either the parser splits a section where the chair calls the next block, or the tag hangs on the Rede. The list of calls is short enough to review by hand, like `scripts/reviewed_vote_links.json`.
 
-**Why:** B3 stays deterministic on purpose, so the Daten export carries no model output (LICENSE-DATA.md). The two counts are from the store of October 2026: count both groups again (1,035 TOPs are `untagged` on 2026-12-25), then measure how many a better deterministic rule can still reach, for example matching the heading against `/vorgang` titles.
+**Why:** Measured on the store of 2026-12-30: 1,019 Tagesordnungspunkte are `untagged`, with 1,600 of 61,787 Reden. 42 sections of these twelve sittings hold 839 of them, more than half, and they are the debates in which every Fraktion speaks to every field. The rest is mostly rightly untagged:
 
-**Effort:** S
-**Priority:** P3
-**Depends on:** Deterministic validators; a data-licence decision on model-written tags in the export
+| Kind, by words in the heading or label | TOPs | Reden |
+|---|---:|---:|
+| Fragestunde, Befragung, Wahlen, Eidesleistung | 650 | 287 |
+| Geschäftsordnung | 96 | 185 |
+| Regierungserklärung, Vereinbarte Debatte, sections without a heading of their own | 79 | 968 |
+| Aktuelle Stunde | 6 | 66 |
+| Haushalt and other, mostly lists without Aussprache with a dozen Vorgänge or more, and Petitionen | 188 | 94 |
+
+**What was ruled out:** this entry used to ask for a model over 103 headings that name a Gesetz or Antrag, and 31 others. A heading match against the stored Vorgang titles reaches 30 items with 86 Reden, but most of those are lists of many Vorgänge, or a generic title such as "Vereinbarte Debatte zur Politik der Bundesregierung". So neither a title match nor a model is worth building, and the data-licence question on model-written tags falls away with it.
+
+**Done when** each block of the twelve sittings carries the Politikfelder the chair names, with a `source` of its own, r7 and r12 count them, and the old and new shares per Fraktion are in the PR.
+
+**Effort:** M
+**Priority:** P2
+**Depends on:** None
 
 ### Persist overwrites a roll-call member row when two members of one vote resolve to one mp
 
