@@ -35,7 +35,7 @@ import sitzungskalender
 import validate_dip_protocol as dip
 import weekly
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 FEEDS_DIR = "feeds"
 JSON_NAME = "week-radar.json"
 RSS_NAME = "week-radar.xml"
@@ -46,7 +46,7 @@ CHANNEL_DESCRIPTION = "Die Tagesordnungspunkte mit den meisten Reden je Woche mi
 WEEKS_BACK = 12
 ITEM_TITLE_CHARS = 90
 STABILITY = (
-    "Fields are only added within schema_version 1; a rename, removal or meaning change raises "
+    "Fields are only added within schema_version 2; a rename, removal or meaning change raises "
     "schema_version. Links are relative to the site root. Weeks are newest first. "
     "In speeches_by_group, sprechrolle holds the release's codes (bundesregierung, bundesrat, weitere); "
     "a Rede in a Sprechrolle is counted on that side only, so a row need not equal "
@@ -197,7 +197,7 @@ def build_payload(
     weeks_back: int = WEEKS_BACK,
     site_url: str | None = None,
 ) -> dict[str, Any]:
-    """Schema 1: the selected week and the weeks before it, newest first.
+    """Schema 2: the selected week and the weeks before it, newest first.
 
     The selected week is `week`, else the newest, exactly like select_pulse_week,
     so a --week build stays frozen. Nothing from a row (item, stats, Counter) is

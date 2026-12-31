@@ -3810,10 +3810,12 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 **Priority:** P4
 **Depends on:** None
 
-### One module that counts Reden and Beiträge: the last two readers
+### One module that counts Reden and Beiträge: what still counts beside it
 
-**What is left:** `scripts/reden.py` counts for the store writer, the pages, the week radar feed, the facts, the recipes and the export (branch `claude/reden-module-dde794`, 2026-12-30), and `SPEECH_TABLE_READERS` in `tests/test_code_rules.py` refuses a new query of its own over `speeches` or `contributions`. Two readers of the report still have their own copy:
-- **`vote_links._called_numbers` and `paper_links._follows`** ask `xml_speech_count` whether an item holds a Rede at all. They run in the parse layer, and the parser writes the count from the same list, so no figure depends on it.
+**What is left:** `scripts/reden.py` counts for the store writer, the pages, the week radar feed, the facts, the recipes and the export (branch `claude/reden-module-dde794`, 2026-12-30), and `SPEECH_TABLE_READERS` in `tests/test_code_rules.py` refuses a new query of its own over `speeches` or `contributions`. These still read a report by themselves:
+- **`vote_links._called_numbers` and `paper_links._follows`** ask `xml_speech_count` whether an item holds a Rede at all. They run in the parse layer, and the parser writes the count from the same list, so no figure depends on it. Two tools read the same count: a parser warning (`validate_dip_protocol.py`) and the review list of `vote_link_review.py`.
+- **Beiträge of a report:** `render_html.contribution_counts` counts them for the Dossier and the question formats on Puls, and `persist_store.persist_contributions` walks `xml_contributions` itself. `reden.beitraege` reads them from the store only; there is no counterpart to `reden.in_report`.
+- **An explicit `char_count: null`** in a report makes `ReportRede.char_count` raise a TypeError, where the old code counted 0. None of the 61,787 Reden has one, and the parser always writes a number.
 
 **Why:** Until the module, a Puls figure came from a cached count and a Kennzahl from the stored rows. Measured on the store of 2026-12-30, both agree for all 61,787 Reden in 813 sittings, so the copies are a risk for the next change to what counts as a Rede, not a wrong figure today.
 

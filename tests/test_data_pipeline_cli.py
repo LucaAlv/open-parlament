@@ -572,7 +572,7 @@ class RunDataPipelineTests(unittest.TestCase):
         manifest, data_export_error, bill_slugs, data_base_url = self._run()
         self.assertIsNotNone(manifest)
         self.assertIsNone(data_export_error)
-        self.assertEqual(bill_slugs, set())
+        self.assertEqual(bill_slugs, {"bill-vg-1"})  # the law of the seeded store, which gets a page
         self.assertIsNone(data_base_url)
         self.assertTrue((self.output_dir / "data" / "exports" / "datenstand.json").exists())
 
