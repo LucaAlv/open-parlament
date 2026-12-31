@@ -342,6 +342,7 @@ Needs PR 1 and a demo fixture under the current speech rule (Slice 0 result). Th
 - **`data/bills.json` lost its raw DIP positions** and the ids nothing on the page uses. The records name a person by `person_id`.
 - **The data pages** ask for the names of the law pages alone (`bill_rows.bill_slugs`).
 - **Compared with the baseline of 2026-12-30:** the same 2,421 files. 1,383 are byte-identical and 1,004 differ only in order or white space (papers of one day stand by number now). Of the other 34, 13 gain a Bundesrat paper `proceeding_documents` holds and the report did not, 10 name another step of the same day as the newest, 6 link the first part of an interrupted debate, 2 only lose a stray space in a bracket, 2 (338365, 340166) drop the former title at a paper and with it the second copy of a paper, and the index follows them.
+- **What a reader sees move.** The 13 papers are later Unterrichtungen of the Bundesregierung to the Bundesrat, so "Zuletzt erfasst" of these laws moves to their day (272951: 26.03.2021 → 19.04.2024). On the 10 laws, a Bundesrat "Beschluss" now leads the motions of its day (`BILL_STEP_RANK`). In `data/bills.json`, `primary_document` changes on 24 laws brought into both houses on one day (306348: a day apart), from the Bundesrat's paper to the Bundestag's (338317: 450/26 → 21/7300); no page prints that field.
 
 ## Slice 4 result (2026-12-28)
 
