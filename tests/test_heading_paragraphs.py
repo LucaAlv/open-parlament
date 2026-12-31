@@ -56,7 +56,7 @@ class HeadingParagraphTests(unittest.TestCase):
         self.assertEqual(paragraphs(item), [
             ("T_NaS", "Beratung des Antrags"), ("T_fett", "Organspende stärken"), ("T_Drs", "Drucksache 21/1"),
             ("T_NaS_NaS", "Ferner"), ("T_E_fett", "Ergänzend"), ("T_Sonst.+Neu", "Selten")])
-        self.assertEqual(item["heading"], "Beratung des Antrags Organspende stärken")
+        self.assertEqual(item["heading"], "Beratung des Antrags Organspende stärken Ferner Ergänzend")
 
     def test_tabs_stay_and_other_whitespace_collapses(self):
         item, = fields(
@@ -68,18 +68,77 @@ class HeadingParagraphTests(unittest.TestCase):
             ("T_Drs", "\t\t\t\tDrucksache 21/7570")])
         self.assertEqual(item["heading"], "a) – Zweite und dritte Beratung des Gesetzes")
 
-    def test_a_zusatzpunkt_paragraph_is_the_heading_only_when_it_is_the_only_one(self):
-        alone, beside = fields(p("T_ZP_NaS", "Fragestunde"), p("T_ZP_NaS", "ZP 1") + p("T_NaS", "Beratung"))
+    def test_the_opener_of_a_zusatzpunkt_is_part_of_the_heading(self):
+        # 21/114 TOP 4: "ZP 2 Beratung des Antrags" was left out, and its title stood without it.
+        alone, beside = fields(
+            p("T_ZP_NaS", "Fragestunde"),
+            p("T_NaS", "4. Beratung des Antrags der Fraktion der AfD") + p("T_fett", "Beiträge senken") + p("T_Drs", "Drucksache 21/1")
+            + p("T_ZP_NaS", "ZP 2 Beratung des Antrags der Fraktion Die Linke") + p("T_fett", "Rundfunk stärken") + p("T_Drs", "Drucksache 21/2"))
         self.assertEqual((paragraphs(alone), alone["heading"]), ([("T_ZP_NaS", "Fragestunde")], "Fragestunde"))
-        self.assertEqual(paragraphs(beside), [("T_ZP_NaS", "ZP 1"), ("T_NaS", "Beratung")])
-        self.assertEqual(beside["heading"], "Beratung")
+        self.assertEqual(beside["heading"], "4. Beratung des Antrags der Fraktion der AfD Beiträge senken "
+                                            "ZP 2 Beratung des Antrags der Fraktion Die Linke Rundfunk stärken")
 
-    def test_a_deeper_class_is_the_heading_only_without_one_of_the_top_level(self):
+    def test_a_heading_holds_no_closing_line_no_correction_and_no_call(self):
+        # 18/115 prints "Drucksache 18/5219" as T_E_fett, 18/224 TOP 2 its closing line as T_NaS, 21/28 a correction
+        # below it as T_fett (18/204 with its wording), 18/33 Zusatzpunkt 12 the chair's next call as T_NaS.
+        item, = fields(p("T_NaS", "Beratung des Antrags") + p("T_E_fett", "Drucksache 18/5219") + p("T_NaS", "Ich rufe den Tagesordnungspunkt 17 auf:")
+                       + p("T_NaS", "(Schluss: 18.05 Uhr)") + p("T_fett", "Berichtigung")
+                       + p("T_NaS", "202. Sitzung, Seite 20240 D, ist wie folgt zu lesen"))
+        self.assertEqual(item["heading"], "Beratung des Antrags")
+
+    def test_a_title_in_a_class_of_the_spoken_text_is_read(self):
+        # It stands between the opener and the Drucksache and ends without a full stop: 18/215 Zusatzpunkt 1 (O),
+        # 18/161 TOP 5 (J), 18/239 TOP 3 (J_1), 19/33 TOP 2 (Standard).
+        for klasse, opener in (("O", "T_ZP_NaS"), ("J", "T_NaS"), ("J_1", "T_ZP_NaS"), ("Standard", "T_NaS")):
+            with self.subTest(klasse=klasse):
+                item, = fields(p(opener, "Beratung des Antrags der Fraktion der SPD") + p(klasse, "Klare Reduktionen im Flugverkehr schaffen")
+                               + p("T_Drs", "Drucksache 18/9801") + p("J", "Ich eröffne die Aussprache."))
+                self.assertEqual(item["heading"], "Beratung des Antrags der Fraktion der SPD Klare Reduktionen im Flugverkehr schaffen")
+                self.assertIn((klasse, "Klare Reduktionen im Flugverkehr schaffen"), paragraphs(item))
+
+    def test_other_heading_lines_in_a_class_of_the_spoken_text_are_read(self):
+        for lines, heading in (
+            # 18/170 Zusatzpunkt 5
+            (p("T_fett", "Aktuelle Stunde") + p("O", "auf Verlangen der Fraktion DIE LINKE") + p("T_fett", "Haltung zu CETA"),
+             "Aktuelle Stunde auf Verlangen der Fraktion DIE LINKE Haltung zu CETA"),
+            # 19/217 TOP 5: no class at all, after the chair's call
+            (p("J", "Ich rufe den Tagesordnungspunkt 5 auf:") + "<p>Beratung des Antrags der Bundesregierung</p>" + p("T_fett", "Fortsetzung"),
+             "Beratung des Antrags der Bundesregierung Fortsetzung"),
+            # 18/158 TOP 25: two such lines, one after the other
+            (p("T_Drs", "Drucksache 18/7560") + p("J", "b) Beratung des Antrags der Abgeordneten") + p("J", "Ergänzung des Auftrages")
+             + p("T_Drs", "Drucksache 18/7565"), "b) Beratung des Antrags der Abgeordneten Ergänzung des Auftrages"),
+            # 19/101 Zusatzpunkt 4
+            (p("O", "Wahlvorschlag der Fraktion der AfD") + p("T_fett", "Wahl eines Stellvertreters"),
+             "Wahlvorschlag der Fraktion der AfD Wahl eines Stellvertreters"),
+        ):
+            with self.subTest(heading=heading):
+                self.assertEqual(fields(lines)[0]["heading"], heading)
+
+    def test_a_title_printed_as_a_drucksache_line_is_read(self):
+        # 20/173 TOP 7
+        item, = fields(p("T_NaS", "Vereinbarte Debatte:") + p("T_Drs", "Zur aktuellen Europapolitik"))
+        self.assertEqual(item["heading"], "Vereinbarte Debatte: Zur aktuellen Europapolitik")
+
+    def test_spoken_words_between_heading_lines_are_no_heading(self):
+        opener, title, paper = p("T_NaS", "Beratung des Antrags"), p("T_fett", "Titel"), p("T_Drs", "Drucksache 18/1")
+        for spoken in ("Tagesordnungspunkt 3 b:", "Wir kommen zur", "Ich rufe auf die Tagesordnungspunkte 26 a und 26 b",
+                       "Sind alle durch? – Dann schließe ich die Wahl", "(Ergänzung zu TOP 2)",
+                       "Der Finanzausschuss empfiehlt in seiner Beschlussempfehlung, den Gesetzentwurf anzunehmen"):
+            with self.subTest(spoken=spoken):
+                item, = fields(opener + title + paper + p("J", spoken) + p("T_fett", "Zweite Beratung"))
+                self.assertEqual(item["heading"], "Beratung des Antrags Titel Zweite Beratung")
+        # A committee's report between two Drucksachen lines, as T_Drs elsewhere (18/130 TOP 19), and a list of a vote.
+        report, = fields(opener + paper + p("O", "Beschlussempfehlung und Bericht des Finanzausschusses (7. Ausschuss)") + paper)
+        self.assertEqual(report["heading"], "Beratung des Antrags")
+        names, = fields(opener + p("AL_Namen", "Peter Altmaier") + title)
+        self.assertEqual(names["heading"], "Beratung des Antrags Titel")
+
+    def test_a_line_of_a_deeper_class_is_part_of_the_heading(self):
         for klasse in ("T_NaS_NaS", "T_ohne_NaS_NaS", "T_ZP_NaS_NaS", "T_E_fett", "T_NaS_NaS_Strich",
                        "T_ohne_NaS_NaS_Strich"):
             with self.subTest(klasse=klasse):
                 alone, beside = fields(p(klasse, "Erste Beratung"), p("T_NaS", "Beratung") + p(klasse, "Erste Beratung"))
-                self.assertEqual((alone["heading"], beside["heading"]), ("Erste Beratung", "Beratung"))
+                self.assertEqual((alone["heading"], beside["heading"]), ("Erste Beratung", "Beratung Erste Beratung"))
 
     def test_deeper_classes_and_the_line_of_a_zusatzpunkt_join_in_printed_order(self):
         # 18/88 TOP 23, 18/63 TOP 5 and 18/103 TOP 23 print their own heading in the deeper classes.
@@ -100,14 +159,14 @@ class HeadingParagraphTests(unittest.TestCase):
         restored, without = fields(p("T_NaS_NaS", "Beratung") + call, call)
         self.assertEqual((restored["called_drucksachen"], without["called_drucksachen"]), ([], ["18/12639"]))
 
-    def test_a_wahl_printed_as_a_drucksachen_line_is_the_heading_only_without_another(self):
+    def test_a_wahl_printed_as_a_drucksachen_line_is_part_of_the_heading(self):
         # 18/159 Zusatzpunkt 4.
         wahl = p("T_Drs", "\tWahl der Mitglieder des Kuratoriums")
         alone, beside = fields(wahl + p("T_Drs", "Drucksache 18/7801"), p("T_NaS_NaS", "Beratung") + wahl)
-        self.assertEqual((alone["heading"], beside["heading"]), ("Wahl der Mitglieder des Kuratoriums", "Beratung"))
+        self.assertEqual((alone["heading"], beside["heading"]), ("Wahl der Mitglieder des Kuratoriums", "Beratung Wahl der Mitglieder des Kuratoriums"))
 
     def test_a_drucksache_a_transfer_a_closing_line_and_the_chairs_call_are_no_heading(self):
-        for klasse, text in (("T_Drs", "Drucksache 18/1"), ("T_Drs", "Beschlussempfehlung"), ("T_Drs", "Berichterstattung:"),
+        for klasse, text in (("T_Drs", "Drucksache 18/1"), ("T_Drs", "Drucksache18/1050"), ("T_Drs", "Beschlussempfehlung"), ("T_Drs", "Berichterstattung:"),
                              ("T_Drs", "Wahlprüfungsausschuss"), ("T_Beratung", "(Schluss: 12.00 Uhr)"),
                              ("T_Ueberweisung", "Überweisungsvorschlag: Innenausschuss"), ("T_E_Drs", "Drucksache 18/2"),
                              ("T", "Ich rufe den Tagesordnungspunkt 1 auf:")):
@@ -186,6 +245,19 @@ class HeadingParagraphTests(unittest.TestCase):
         self.assertEqual([e["klasse"] for e in items[0]["heading_paragraphs"]],
                          ["T_NaS", "T_Drs", "T_Ueberweisung", "T_NaS", "T_fett", "T_Drs", "T_Ueberweisung"])
         self.assertEqual(items[1]["heading_paragraphs"], [])
+
+    # Value: protects=a replay finds an item whose label repeats after a rule reads more of its heading (18/51 TOP 3);
+    #   fails_when=it is looked up by the joined heading alone; why_new=the heading rule changed; seam=replay
+    def test_a_replay_pairs_items_of_one_label_by_their_printed_lines(self):
+        def top(title):
+            return ('<tagesordnungspunkt top-id="Tagesordnungspunkt 3">' + p("T_NaS", "Beratung der Beschlussempfehlung")
+                    + p("T_E_fett", title) + "</tagesordnungspunkt>")
+        xml = protocol().replace("<sitzungsverlauf>", "<sitzungsverlauf>" + top("Haushaltsrechnung") + top("Vermögensrechnung"))
+        parsed = dip.parse_protocol_xml(xml)
+        # As the rule before read them: both headings are the first line.
+        old = [{"index": t["index"], **dip.xml_top_fields(t), "heading": "Beratung der Beschlussempfehlung"} for t in parsed["agenda_items"]]
+        paired = dip.replay_top_map({"agenda_items": old}, parsed)
+        self.assertEqual({index: t["index"] for index, t in paired.items()}, {t["index"]: t["index"] for t in parsed["agenda_items"]})
 
     def test_the_parse_stamps_the_heading_paragraphs_version(self):
         summary = dip.contribution_summary(dip.parse_protocol_xml(protocol(p("T_NaS", "Beratung")))["agenda_items"])

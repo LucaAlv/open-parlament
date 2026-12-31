@@ -925,8 +925,9 @@ class TopWordingTests(unittest.TestCase):
             with self.subTest(tabs="\t" in paragraphs[0][1]):
                 head, _ = self._head(paragraphs)
                 self.assertEqual(self._parts(head), [
-                    "Beratung des Antrags der Fraktion Die Linke Freie Kulturorte stärken", "Rundfunk stärken"])
-                self.assertNotIn("ZP 2", head.text())
+                    "Beratung des Antrags der Fraktion Die Linke Freie Kulturorte stärken",
+                    "Beratung des Antrags der Fraktion der SPD Rundfunk stärken"])
+                self.assertEqual([m.text() for m in head.select(".top-marker")], ["b)", "ZP 2"])
 
     # Value: protects=an item printed without a marker is not shown inside the item before it, whose Drucksache ended it, while a report on the same bill stays; fails_when=only a bold title ends an item; why_new=18/158 TOP 26 showed seven Sammelübersichten under "a)", 19/218 five motions under "28"; seam=render_html
     def test_a_drucksache_ends_an_item_and_a_report_on_it_does_not_start_one(self) -> None:
@@ -948,7 +949,7 @@ class TopWordingTests(unittest.TestCase):
             "Zweite und dritte Beratung des Entwurfs eines Steuergesetzes "
             "Beschlussempfehlung und Bericht des Finanzausschusses "
             "Bericht des Haushaltsausschusses gemäß § 96 der Geschäftsordnung",
-            "Wahl der Mitglieder des Beirats", "Wahl der Mitglieder des Kuratoriums", "(Schluss: 22.23 Uhr)"])
+            "Wahl der Mitglieder des Beirats", "Wahl der Mitglieder des Kuratoriums"])
 
     # Value: protects=what belongs to an item stays in its part after a Drucksache, under a heading line or below its list; fails_when=a branch of the rule goes; why_new=20/149 (hier: Einzelplan 02), 19/233 (Stellungnahme), 19/58 (Ausschuss für …), 18/60 (Tagesordnungspunkt 28 g:), 19/184 (report on two bills); seam=render_html
     def test_what_goes_on_with_an_item_stays_in_its_part(self) -> None:
@@ -1035,28 +1036,15 @@ class TopWordingTests(unittest.TestCase):
                     "Beratung des nächsten Antrags Dritte Beratung der Eingabe"])
                 self.assertEqual([p.text() for p in head.select(".top-subject")], ["Prostitution", "Dritte Beratung der Eingabe"])
 
-    # Value: protects=a correction of an earlier sitting is not shown under the item that happened to be last, and its own text stays with it; fails_when=only a Drucksache sets "Berichtigung" apart, it is set as a subject, or its text opens a part; why_new=20/8 showed it as the subject of a Regierungserklärung, 19/123, 19/135, 19/141, 19/161 and 20/80 as that of an Aktuelle Stunde; 18/204 prints the text in the heading; seam=render_html
-    def test_a_correction_at_the_end_of_a_sitting_is_a_part_of_its_own(self) -> None:
-        text = "202. Sitzung, Seite 20240 D, erster Absatz, ist wie folgt zu lesen"
-        cases = (
-            ((("T_fett", "Aktuelle Stunde"), ("T_NaS", "auf Verlangen der Fraktion der FDP"), ("T_fett", "Grundrente"),
-              ("T_Beratung", "(Schluss: 16.51 Uhr)"), ("T_fett", "Berichtigung")),
-             ["Aktuelle Stunde auf Verlangen der Fraktion der FDP Grundrente", "Berichtigung"], ["Aktuelle Stunde", "Grundrente"]),
-            ((("T_NaS", "Abgabe einer Regierungserklärung"), ("T_fett", "Berichtigungen")),
-             ["Abgabe einer Regierungserklärung", "Berichtigungen"], []),
-            ((("T_fett", "Einzelplan 23"), ("T_Drs", "Drucksache 18/9202"), ("T_fett", "Berichtigung"), ("T_NaS", text)),
-             ["Einzelplan 23", f"Berichtigung {text}"], ["Einzelplan 23"]),
-            ((("T_NaS", "Beratung des Antrags"), ("T_fett", "Berichtigung des Haushaltsplans")),
-             ["Beratung des Antrags Berichtigung des Haushaltsplans"], ["Berichtigung des Haushaltsplans"]),
-        )
-        for paragraphs, parts, subjects in cases:
-            with self.subTest(first=parts[0]):
-                head, _ = self._head(paragraphs)
-                self.assertEqual(self._parts(head), parts)
-                self.assertEqual([p.text() for p in head.select(".top-subject")], subjects)
+    # Value: protects=a correction the Protokoll prints after the closing line does not stand in the heading of the last item; fails_when=heading_lines reads on after it; why_new=26 items showed "Berichtigung" as a part or as their title (21/28); seam=render_html
+    def test_a_correction_at_the_end_of_a_sitting_is_no_part_of_the_last_item(self) -> None:
+        head, _ = self._head((("T_NaS", "Beratung des Antrags"), ("T_fett", "Berichtigung des Haushaltsplans"), ("T_Drs", "Drucksache 18/9202"),
+                              ("T_Beratung", "(Schluss: 16.51 Uhr)"), ("T_fett", "Berichtigung"), ("T_NaS", "202. Sitzung, Seite 20240 D, ist wie folgt zu lesen")))
+        self.assertIn("Berichtigung des Haushaltsplans", head.text())
+        self.assertNotIn("202. Sitzung", head.text())
+        self.assertNotIn("Schluss", head.text())
         head, _ = self._head((("T_fett", "Berichtigung"),))
-        self.assertEqual([h2.text() for h2 in head.select("h2")], ["Berichtigung"])
-        self.assertFalse(head.select(".top-parts"))
+        self.assertEqual([h2.text() for h2 in head.select("h2")], ["Tagesordnungspunkt 3"])
 
     # Value: protects=an unmarked item that is itself a list of dash entries is not shown as an entry of the item before it; fails_when=every dash joins the open part; why_new=in 19 places of the store, such as 21/37 TOP 37, a bill stood as a – entry of the bill before it; seam=render_html
     def test_a_list_of_bills_after_an_item_without_one_starts_its_own_part(self) -> None:

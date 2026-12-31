@@ -78,8 +78,9 @@ SUMMARY_SCHEMA_VERSION = 1
 #: children. 2: <top-titel> and the lines that open the first <rede> too; ``heading``
 #: read from the deeper classes too. 3: the opening line in class O, and the lines in
 #: <sitzungsbeginn> of an item named "Zusatztagesordnungspunkt" (18/89). 4: the lines the
-#: chair's call assigns to an item from outside its section (``restore_cut_headings``).
-HEADING_PARAGRAPHS_VERSION = 4
+#: chair's call assigns to an item from outside its section (``restore_cut_headings``). 5: the lines of every
+#: heading class together, those in a class of the spoken text, and none that closes the sitting.
+HEADING_PARAGRAPHS_VERSION = 5
 #: The rule that judges a vote from what its report holds: outcome and its source,
 #: inversion, scope and ``procedure_type`` (``interpret_sitting_votes`` and all it calls,
 #: ``dip_decisions`` too). A change that can move one of them bumps this, so an online
@@ -742,19 +743,24 @@ def elem_text(elem: ET.Element | None) -> str:
     return protocol_text.printed_text(elem)
 
 
-#: Where a heading is printed: the first group that yields a line wins, in printed order. The second holds
-#: the line of a Zusatzpunkt, which is all that some sittings print of a Befragung or Fragestunde (20/143,
-#: 20/159), and the deeper-level classes of Wahlperiode 18: 18/63, 18/88 and 18/103 print a TOP's own heading
-#: in those and only its Zusatzpunkt as T_ZP_NaS. <top-titel> stands only in 18/1 and 18/2.
-HEADING_CLASSES = (
-    frozenset({"T_NaS", "T_fett", "T_ohne_NaS", "top-titel"}),
-    frozenset({"T_ZP_NaS", "T_NaS_NaS", "T_ohne_NaS_NaS", "T_ZP_NaS_NaS", "T_E_fett",
-               "T_NaS_NaS_Strich", "T_ohne_NaS_NaS_Strich"}),
-)
-_DRUCKSACHE_LINE = re.compile(r"\W*Drucksachen?\b")
+#: The classes a heading is printed in: those of the first level, and those of a Zusatzpunkt and of the deeper
+#: levels. <top-titel> stands only in 18/1 and 18/2.
+HEADING_CLASSES = frozenset({"T_NaS", "T_fett", "T_ohne_NaS", "top-titel"})
+DEEPER_HEADING_CLASSES = frozenset({"T_ZP_NaS", "T_NaS_NaS", "T_ohne_NaS_NaS", "T_ZP_NaS_NaS", "T_E_fett",
+                                    "T_NaS_NaS_Strich", "T_ohne_NaS_NaS_Strich"})
+_DRUCKSACHE_LINE = re.compile(r"\W*Drucksachen?(?:\b|\d)")  # 18/28 prints "Drucksache18/1050"
 _WAHL_LINE = re.compile(r"\s*Wahl\b")
-#: How a heading in class O opens (``_heading_in_spoken_class``).
-_HEADING_OPENER = re.compile(r"(?:(?:Erste|Zweite|Dritte|Zweite und dritte) )?Beratung\b|Vereinbarte Debatte\b")
+_REPORT_LINE = re.compile(r"\W*(?:Beschlussempfehlung|Bericht|Zweite Beschlussempfehlung)\b")
+#: What ends a heading, with all that follows: the closing line of the sitting (18/224 TOP 2) and the correction some
+#: Protokolle print after it (21/28; 18/204 with its wording).
+_HEADING_END = re.compile(r"\(Schluss\b.*\)|Berichtigung(?:en)?")
+#: The chair's call of the next item in a heading class (18/33 Zusatzpunkt 12).
+_CALL_LINE = re.compile(r"Ich rufe\b.*\bauf\W*")
+#: How a heading line in a class of the spoken text opens (``_heading_in_spoken_class``), after its marker.
+_HEADING_OPENER = re.compile(
+    r"(?:[a-z]\)\s*)?(?:–\s*)?(?:(?:(?:Erste|Zweite|Dritte|Zweite und dritte) )?Beratung\b|Vereinbarte Debatte\b"
+    r"|Beschlussempfehlung und Bericht\b|Wahlvorschl(?:ag|äge) der\b|auf Verlangen der Fraktion|zu dem Antrag\b|\(Berichtszeitraum\b)")
+_SENTENCE_END = (".", ":", "!", "?")
 
 
 def _printed_lines(elements: Iterable[ET.Element]) -> list[dict[str, str]]:
@@ -775,15 +781,31 @@ def _printed_lines(elements: Iterable[ET.Element]) -> list[dict[str, str]]:
     return lines
 
 
+def _class_of(element: ET.Element | None) -> str:
+    return (element.get("klasse") or "") if element is not None and element.tag == "p" else ""
+
+
 def _heading_in_spoken_class(elements: list[ET.Element], index: int) -> bool:
-    """Whether the element is a <p> of class O, a class of the spoken text, that opens a heading: with "Beratung",
-    a reading or "Vereinbarte Debatte", and directly before a ``T_`` <p>. All 21 such lines of the 813 files on
-    2026-12-24 are headings (18/130 TOP 19, 19/46 Zusatzpunkt 2, 19/25 Zusatzpunkt 1)."""
-    element = elements[index]
-    if element.tag != "p" or element.get("klasse") != "O" or not _HEADING_OPENER.match(elem_text(element)):
+    """Whether the element is a <p> that belongs to the heading though its class is one of the spoken text or it has
+    none. It ends without a full stop or colon and stands before a ``T_`` <p>, with at most other such lines between,
+    and either opens like a heading line (19/217 TOP 5) or is a title: the line after the opener (18/161 TOP 5).
+    A committee's report below a Drucksache is no part of the heading, as in its usual class ``T_Drs``."""
+    def candidate(element: ET.Element) -> bool:
+        klass = _class_of(element)
+        return (element.tag == "p" and not klass.startswith(("T_", "AL_", "K_")) and klass != protocol_text.KLASSE_REDNER
+                and bool(text := elem_text(element)) and not text.endswith(_SENTENCE_END))
+
+    if not candidate(elements[index]):
         return False
-    following = next((e for e in elements[index + 1:] if e.tag != "a"), None)  # <a> marks a page
-    return following is not None and following.tag == "p" and (following.get("klasse") or "").startswith("T_")
+    following = next((e for e in elements[index + 1:] if e.tag != "a" and not candidate(e)), None)  # <a> marks a page
+    if not _class_of(following).startswith("T_") or _class_of(following) == "T_Beratung":
+        return False
+    before = next((n for n in range(index - 1, -1, -1) if elements[n].tag != "a"), None)
+    text, above = elem_text(elements[index]), _class_of(elements[before]) if before is not None else ""
+    if _HEADING_OPENER.match(text):
+        return not (_REPORT_LINE.match(text) and above == "T_Drs")
+    return (before is not None and not text.startswith(("(", "Drucksache"))
+            and ("NaS" in above or not above.startswith("T_") and _heading_in_spoken_class(elements, before)))
 
 
 def _opening_lines(top: ET.Element) -> list[dict[str, str]]:
@@ -821,13 +843,21 @@ def heading_paragraphs(top: ET.Element) -> list[dict[str, str]]:
 
 
 def heading_lines(paragraphs: list[dict[str, str]]) -> list[dict[str, str]]:
-    """Those of a TOP's ``heading_paragraphs`` that make its ``heading``: the first group of ``HEADING_CLASSES``
-    that yields a line, with the opening lines of class O (``_heading_in_spoken_class``) in their printed place."""
-    own, deeper = ([p for p in paragraphs if p["klasse"] in classes] for classes in HEADING_CLASSES)
-    # 18/115 prints "Drucksache 18/5219" as T_E_fett; 18/159 prints the heading of a Wahl as T_Drs.
-    chosen = (own or [p for p in deeper if not _DRUCKSACHE_LINE.match(p["text"])]
-              or [p for p in paragraphs if p["klasse"] == "T_Drs" and _WAHL_LINE.match(p["text"])])
-    return [p for p in paragraphs if p["klasse"] == "O" or any(p is line for line in chosen)]
+    """Those of a TOP's ``heading_paragraphs`` that make its ``heading``, in printed order: the lines of every heading
+    class, a title in the class of a Drucksache, directly below its opener (20/173 TOP 7) or of a Wahl (18/159
+    Zusatzpunkt 4), and the lines in a class of the spoken text (``_heading_in_spoken_class``)."""
+    def heads(klass: str, text: str, above: str) -> bool:
+        if _CALL_LINE.fullmatch(text):
+            return False
+        if klass in HEADING_CLASSES or not klass.startswith("T_"):
+            return True
+        # 18/115 prints "Drucksache 18/5219" as T_E_fett.
+        title = klass == "T_Drs" and ("NaS" in above and not _REPORT_LINE.match(text) or _WAHL_LINE.match(text))
+        return (klass in DEEPER_HEADING_CLASSES or bool(title)) and not _DRUCKSACHE_LINE.match(text)
+
+    end = next((n for n, p in enumerate(paragraphs) if _HEADING_END.fullmatch(clean_text(p["text"]))), len(paragraphs))
+    return [p for p, above in zip(paragraphs[:end], ["", *(p["klasse"] for p in paragraphs)])
+            if heads(p["klasse"], clean_text(p["text"]), above)]
 
 
 def joined_heading(paragraphs: list[dict[str, str]]) -> str:
@@ -6519,6 +6549,9 @@ def replay_top_map(report: dict[str, Any], parsed_xml: dict[str, Any]) -> dict[i
         candidates = [t for t in remaining if replay_identity(t) == top_id]
         if len(candidates) > 1 or not top_id:
             same_heading = [t for t in candidates if heading_words(t) == heading_words(item)]
+            if not same_heading:  # a rule that reads more of a heading leaves the lines the report holds
+                printed = {heading_words({"heading": line["text"]}) for line in item.get("heading_paragraphs") or []}
+                same_heading = [t for t in candidates if printed and printed <= {heading_words({"heading": line["text"]}) for line in t["heading_paragraphs"]}]
             if len(same_heading) == 1:
                 candidates = same_heading
             else:
@@ -6801,12 +6834,11 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
         top = by_index.get(item.get("index"))
         if top is not None:
             moved = "page_range" in item and item["page_range"] != top["page_range"]
-            restored = top.get("heading_restored")
             moved_before = (item.get("api") or {}).get("pages_moved")
             if moved or moved_before:
                 pages_moved.append(item)
-            if (moved or unmatched and (moved_before or restored)
-                    or restored and item.get("heading") != top["heading"]):
+            if (moved or unmatched and (moved_before or top.get("heading_restored"))
+                    or heading_words(item) != heading_words(top)):
                 changed.add(top["index"])
             for mark in TOP_MARKS:
                 item.pop(mark, None)

@@ -413,7 +413,7 @@ class SectionEntryTests(unittest.TestCase):
         """docs/source-errors.md E33; read a second time from each chair's call, 2026-12-31."""
         shipped = {(entry["sitting"], entry["item"]) for entries in reviewed_units.load().values() for entry in entries
                    if entry["kind"] == "section" and "E33" in entry["reason"]}
-        called = {"Tagesordnungspunkt": {"18/88": "4", "18/142": "1", "19/122": "27", "19/170": "15", "19/172": "1", "19/189": "24", "20/36": "3 5",
+        called = {"Tagesordnungspunkt": {"18/88": "4", "18/142": "1", "19/122": "27", "19/161": "32", "19/170": "15", "19/172": "1", "19/189": "24", "20/36": "3 5",
                                          "20/54": "25", "20/188": "7", "20/189": "32", "20/191": "7", "20/194": "8", "21/53": "6", "21/57": "11",
                                          "21/99": "13", "21/114": "6"},
                   "Zusatzpunkt": {"18/142": "2", "18/156": "5", "19/67": "1", "19/76": "1", "19/166": "13", "19/218": "34"},

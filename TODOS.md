@@ -1407,7 +1407,7 @@ Not checked for misprints: seven numbers of WP 17, which the bulk files do not h
 9. **A `drop` or `flag` entry for a vote on a split item would stop the loading of a report from before the split:** `build_site.place_cached_votes` skips an unfit entry only when the vote inputs are stale, not when the section entries are. No such entry exists.
 10. **Profile pages say only "Tagesordnungspunkt" for a Rede of an item without a heading** (`build_site.py`, `speech.get("heading") or "Tagesordnungspunkt"`): older than the split, but the new Einzelplan items make it more frequent, 4,798 rows on 1,070 pages instead of 4,307 on 1,021 (store of 2026-12-25, before the last seven entries). Print the `top_id` there.
 11. **Some positions whose title fits stay without an item** through limits of the rule that are older than the split: 18/36 Vorgang 60216, 18/95 Vorgang 65549, 18/212 Vorgang 76257 and 19/143 Vorgänge 255236 and 258491. An item without a Rede has no pages, so none of its positions match, except where a split follows (`between_pages`: 12 more items in five sittings got 51 positions, all right). The page markers in the XML could give every such item its pages.
-12. **The name of 19/161 item 8** (`docs/source-errors.md`, E33): the chair calls Tagesordnungspunkt 32, the XML prints no number. The `section` entry (`ID1916108100`, Redner-ID as in the XML, `item` "Tagesordnungspunkt 32", empty `begins`) is held back: a renamed item makes a replay match all of the sitting's DIP records again, and items 1 and 10 then ask for the Vorgänge 262371 and 262374, which the cache lacks, so the replay refuses. Fetch the two, add the entry, replay.
+12. ~~**The name of 19/161 item 8.**~~ Done 2026-12-31: it is "Tagesordnungspunkt 32" (`docs/source-errors.md`, E33).
 
 **Why:** Each is small.
 
@@ -2027,18 +2027,6 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 **Priority:** P1
 **Depends on:** DIP answering, for the measurement
 
-### Join the openers that filled TOP headings leave out
-
-**What:** Decide whether `heading` also takes the `T_ZP_NaS` line and the lines of the deeper classes where the Tagesordnungspunkt has first-level lines (`HEADING_CLASSES` in `scripts/validate_dip_protocol.py`: the first group that yields a line wins).
-
-**Why:** The heading then lacks the opener of a sub-item. 21/114 TOP 4 shows "Öffentlich-rechtlichen Rundfunk … stärken" without "ZP 2 Beratung des Antrags …".
-
-**Context:** Six items have every opener since v0.49.52.0, because they got their first one back from the section before (`restore_cut_headings`: 18/33 TOP 24, 18/46, 18/82, 18/85, 18/89, 18/104). Measured 2026-12-23: 930 headings would change, no vote link and no Politikfeld would move on a replay (votes 350, 351, 648 and 650 have their Tagesordnungspunkt since v0.49.31.0), and an online fetch would change the DIP positions of 132 Tagesordnungspunkte. The change needs a reading of its own, since a joined line can also be a later call. The Dossier entry "Readable Tagesordnungspunkt titles on the Dossier" meets the same openers on the page.
-
-**Effort:** M
-**Priority:** P2
-**Depends on:** None
-
 ### Restored headings and moved positions: what the reviews of v0.49.52.0 leave open
 
 **What:** Five conditions the rules `restore_cut_headings` (`scripts/validate_dip_protocol.py`) and `item_positions` (`scripts/vote_links.py`) do not check.
@@ -2056,29 +2044,23 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 **Priority:** P3
 **Depends on:** None
 
-### Heading lines printed in other classes are missing
+### The "Schlussrunde" of 18/31 has no heading
 
-**What:** Some Tagesordnungspunkte have a heading in the store, but one or more of its lines are missing, because the Protokoll prints them in a paragraph class the parser does not read as a heading.
+**What:** The heading of the "Schlussrunde" of 18/31 stands in another section, and `called_by` finds no item for it, because the item's label is not the number the chair calls.
 
-**Why:** Where the missing line is the title, the Dossier does not say what the item is about. 20/173 TOP 7 shows only "Vereinbarte Debatte:" without "Zur aktuellen Europapolitik".
+**Why:** The Dossier names the item by its label only.
 
-**Context:** Found 2026-12-24 while the headings in class `O` were read (`docs/source-errors.md`, E23). None of these items is without a heading.
-- **Titles in class `O`, 3:** 18/215 Zusatzpunkt 1 ("Klare CO₂-Reduktionen im Flugverkehr schaffen"), the title of Zusatzpunkt 8 in 19/40 TOP 21 with the two lines above it, and that of Zusatzpunkt 5 in 19/59 TOP 30. All three hold a subscript ("CO₂", "NO₂"). Nothing in how they open tells them from what the chair says; each stands directly before a `T_Drs` line.
-- **Other lines in class `O`:** "auf Verlangen der Fraktion …" of 12 Aktuelle Stunden, "Beschlussempfehlung und Bericht des …" of 15 TOPs (elsewhere in the class `T_Drs`, where it is no part of the heading), "Wahlvorschlag der Fraktion der AfD" (19/101 Zusatzpunkte 4 and 5) and "(Berichtszeitraum …)" (18/210 TOP 28).
-- **Lines in other classes,** a first list that may not be complete: `J` in 18/146 Zusatzpunkt 5, 18/158 TOP 3, 9 and 25, 18/159 TOP 19, 18/161 TOP 5 and 18/216 TOP 32; `J_1` in 18/239 TOP 3; `Standard` in 19/33 TOP 2, 19/61 TOP 23 and 19/78 TOP 18; no class in 19/166 TOP 36, 19/212 Zusatzpunkt 15, 19/217 TOP 5 and 7, 19/236 TOP 26 and 20/60 TOP 11; `T_Drs` in 20/173 TOP 7; `T` in 18/193 TOP 8.
-- **Opening lines in a deeper class, 213 items** (found 2026-12-26): the item prints "Beratung des Antrags …" or the like, but in a class of a lower level (18/152 Zusatzpunkt 4), so the heading starts at the title.
-- **Two single items** (found 2026-12-26): the heading of 18/33 Zusatztagesordnungspunkt 12 ends with the chair's "Ich rufe den Tagesordnungspunkt 17 auf:", which the Protokoll prints in a heading class. The "Schlussrunde" of 18/31 has no heading, because its label is not the number the chair calls, so `called_by` finds no item.
-- **What it takes:** a rule for each class or a reviewed list. `HEADING_PARAGRAPHS_VERSION` goes up, so every stored sitting is read again. Compare all headings before and after.
+**Context:** Found 2026-12-26; the last open case of "Heading lines printed in other classes are missing", whose others are done since 2026-12-28 (`docs/source-errors.md`, E23). A reviewed entry for this one item is enough.
 
-**Effort:** M
+**Effort:** S
 **Priority:** P3
 **Depends on:** None
 
 ### TOP headings: small points the fix of 2026-12-23 leaves open
 
 **What:**
-1. **Headings that are none.** Two Tagesordnungspunkte have only a reading the chair calls as their heading ("Dritte Beratung"): 19/68 TOP 25 c and 19/105 Zusatzpunkt 16a. Two have only "Berichtigung": 19/113 TOP 1 and 21/28 item 13 (Einzelplan 30). Find out what the item is. Many other headings end with such a reading, 18/130 TOP 19 to 22 and 18/225 Zusatzpunkt 2 among them, and eight of Wahlperiode 18 with the chair's call of the next item, for example 18/79 item 14.
-2. **A closing line in a heading.** Six headings of Wahlperiode 18 end with the line "(Schluss: … Uhr)", which is printed there as `T_NaS`: 18/224 TOP 2, 18/225 TOP 27, 18/227 TOP 2, 18/228 TOP 33, 18/230 TOP 2, 18/231 TOP 36.
+1. **Headings that are none.** Two Tagesordnungspunkte have only a reading the chair calls as their heading ("Dritte Beratung"): 19/68 TOP 25 c and 19/105 Zusatzpunkt 16a. Find out what the item is. Many other headings end with such a reading, 18/130 TOP 19 to 22 and 18/225 Zusatzpunkt 2 among them; `vote_links` reads "Dritte Beratung" in a heading, so leaving them out needs a look at the vote links. ~~"Berichtigung" and the chair's call of the next item~~ are left out since 2026-12-28; 21/28 item 13 (Einzelplan 30) and 18/112 TOP 26 have no heading since then, because they had no other line.
+2. ~~**A closing line in a heading.**~~ Done 2026-12-28.
 3. **Lines inside a `<rede>` stored as spoken text.** 35 `T_` lines are stored so. 27 are list items of written speeches and belong there. Eight are not words of the speaker: the two heading lines of 19/9 (`ID19900100`, 47 of 4,482 characters, so the Dossier shows them in the heading and in the Ansprache), five interjections counted in Reden (18/122 `ID1812201600`, 18/124 `ID1812400200`, 18/127 `ID1812705400` twice, 18/233 `ID1823307900`) and the closing line of 18/245 in `ID1824502300`. A rule for them moves the characters of four Reden.
 4. **18/228 TOP 10 prints a line of its heading as `T_Ueberweisung`:** "Beschlussempfehlung und Bericht …". The class otherwise holds transfers. Its subject stands two lines above in class `O` and is read.
 5. **Positions not stored.** Eight Tagesordnungspunkte whose heading did not change match DIP positions they do not hold (18/42 and 19/98 were matched again on 2026-12-25): 19/149 item 11, 19/221 item 17, 19/227 item 5, 19/233 items 6 and 8, 19/234 item 6, 20/11 item 1, 20/14 item 7. The cause is not known.
@@ -2087,8 +2069,8 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 8. ~~**Einzelplan fallback.**~~ Done 2026-12-25: the rule made for 18/30 item 11 is gone, since that section is split.
 9. **The chair's call and a top-id without a number.** `validate_dip_protocol._opening_lines` searches the call for the top-id. A bare "Tagesordnungspunkt" (16 in the store) also matches "Wir kommen zum nächsten Tagesordnungspunkt:", and a top-id "4" matches "Tagesordnungspunkt 14", so the next item's heading would be taken. In the 813 files only 19/1 TOP 1 has a call followed by heading lines in a `<rede>` that stands first, and it is read right.
 10. **Conditions without a test.** Each can go without a failing test, and none changes a heading of the 813 files: `klasse` "T" for the call and the check for the speaker marker in `_opening_lines`; `T_Drs` and the start of the line for a Wahl in `heading_lines`; `T_` instead of `T` in `_printed_lines` (this one would put the chair's calls of 2,074 Tagesordnungspunkte into `heading_paragraphs`).
-11. **The class after an opening line in class `O`.** `_heading_in_spoken_class` takes any following class that starts with `T_`. A chair's sentence such as "Beratung ist damit abgeschlossen." directly before "(Schluss: … Uhr)" (`T_Beratung`) would become a heading. Seven class `O` lines of the 813 files stand before such a closing line, and none opens with a word of the rule. All 21 real ones stand before `T_Drs` or `T_fett`, so asking for one of the two would lose nothing today.
-12. **An opening line in class `O` with a marker.** "a) Beratung des Antrags …" in class `O` is not read, nor is an opening line with a second class `O` line below it. Neither occurs in the 813 files.
+11. ~~**The class after an opening line in class `O`.**~~ Done 2026-12-28: a line that ends with a full stop, or stands before `T_Beratung`, is no heading.
+12. ~~**An opening line in class `O` with a marker.**~~ Done 2026-12-28: "a) Beratung …" and several such lines in a row are read.
 13. **Comment on `CALLED_ITEM_LABELS`.** It says that some sittings of Wahlperiode 18 use "Zusatztagesordnungspunkt". The Inhaltsverzeichnis uses it in 163 files of Wahlperiode 18 and in 88 of Wahlperiode 19.
 
 **Why:** Found while the lost headings were read (docs/source-errors.md, E23). Point 3 moves stored characters, and 8, 9, 11 and 12 can give a wrong Politikfeld or a wrong or missing heading on a sitting not yet seen; the others are wording, missing context, tests or unused code.
