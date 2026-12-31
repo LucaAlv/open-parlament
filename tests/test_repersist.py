@@ -604,6 +604,29 @@ class RepersistTests(unittest.TestCase):
         self.assertEqual(before, sha(self.database))
         self.assertEqual(self.count("protocols"), 3)
 
+    def excused_votes(self) -> set[tuple]:
+        with contextlib.closing(sqlite3.connect(self.database)) as conn:
+            return set(conn.execute("SELECT wahlperiode, jahr, votes, votes_without_list, absent_listed FROM excused_years"))
+
+    # Value: protects=the yearly sums on excused members read the cached Protokolle of the build, and a broken file stops the
+    #   rebuild with the Sitzung and nothing of the list; fails_when=the rebuild does not hand the files to excused.fill, or
+    #   its error passes the command's one-line report; why_new=the unit tests hand the XML in themselves; seam=repersist_cached_reports
+    def test_a_repersist_reads_the_excused_from_the_cached_protokolle(self) -> None:
+        self.repersist()
+        self.assertEqual(self.excused_votes(), {(20, 2024, 0, 1, None)})
+        xml = self.output_dir / "data" / "xml" / "plenarprotokoll-20-999.xml"
+        xml.parent.mkdir()
+        xml.write_text("<dbtplenarprotokoll><anlagen><anlage><p>Entschuldigte Abgeordnete</p><table><tr><td>Beispiel, Bruno</td><td>SPD</td></tr></table>"
+                       "</anlage></anlagen></dbtplenarprotokoll>", encoding="utf-8")
+        with mock.patch.object(build, "reparse_cached_xml"):  # the report stays the fixture's
+            self.repersist()
+            self.assertEqual(self.excused_votes(), {(20, 2024, 1, 0, None)})
+            xml.write_text("<anlagen><anlage>Entschuldigte Abgeordnete Geheim, Zoe</anlagen>", encoding="utf-8")
+            with self.assertRaises(build.DatabaseRebuildError) as raised:
+                self.repersist()
+        self.assertIn("20/999", str(raised.exception))
+        self.assertNotIn("Geheim", str(raised.exception))
+
     # Value (D2): protects=a reviewed exclusion of a sitting that is already stored drops it from
     # the store instead of stopping the rebuild (and every later replay, since the record is
     # durable) as missing cached evidence, while an unlisted stored sitting without its report
@@ -1427,7 +1450,7 @@ class RepersistTests(unittest.TestCase):
         self.assertTrue(rebuilt.replaced)
         conn = sqlite3.connect(self.database)
         try:
-            self.assertEqual(conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 25)
+            self.assertEqual(conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 28)
             self.assertGreater(conn.execute("SELECT COUNT(*) FROM vote_fractions").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM vote_fractions WHERE rank < 1").fetchone()[0], 0)
         finally:

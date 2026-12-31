@@ -2094,7 +2094,8 @@ def _entry_label(entry: dict[str, Any]) -> str:
 def rebuild_database_from_entries(database_path, entries, *, preserve_roster=True, keep_if_unchanged=False, catalog=None, roster_ingest=None,
                                   today=None, upgrade=False, vorgang_cache=None, exclusions=(),
                                   without_stammdaten=False, dip_bulk_dir: Path | None = None,
-                                  stamp: StoreStamp | None = None) -> Rebuilt:
+                                  stamp: StoreStamp | None = None,
+                                  xml_of: Callable[[str], str | None] = lambda number: None) -> Rebuilt:
     """Stage a fresh build store from ``entries`` and swap it over ``database_path``.
 
     Holds the writer lock; carries the person registry and previous facts forward;
@@ -2121,6 +2122,10 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
     title of a Drucksache; where they do not name it, the previous store's values
     stay (``persist_store.fill_missing_metadata``).
 
+    ``xml_of`` gives the cached Protokoll of a Sitzung by its number, for the sums
+    on excused members (``excused.fill``); without it their votes count as votes
+    without a list.
+
     ``stamp`` is the store ``entries`` were read beside: another one in its place
     raises StoreReplacedError before anything is staged."""
     # One spelling for the lock, the staging directory and the swap: a rebuild
@@ -2134,11 +2139,11 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
                 preserve_roster=preserve_roster, keep_if_unchanged=keep_if_unchanged,
                 catalog=catalog, roster_ingest=roster_ingest, today=today, upgrade=upgrade,
                 vorgang_cache=vorgang_cache, exclusions=exclusions,
-                without_stammdaten=without_stammdaten, dip_bulk_dir=dip_bulk_dir)
+                without_stammdaten=without_stammdaten, dip_bulk_dir=dip_bulk_dir, xml_of=xml_of)
             if stamp is not None:
                 stamp.renew()
             return rebuilt
-    except (registry.RegistryError, sqlite3.Error, OSError, facts.FactsError) as exc:
+    except (registry.RegistryError, sqlite3.Error, OSError, facts.FactsError, excused.AnnexError) as exc:
         raise DatabaseRebuildError(str(exc)) from exc
 
 
@@ -2313,6 +2318,7 @@ def _rebuild_database_from_entries(
     exclusions: Collection[dict[str, Any]] = (),
     without_stammdaten: bool = False,
     dip_bulk_dir: Path | None = None,
+    xml_of: Callable[[str], str | None],
 ) -> Rebuilt:
     """Body of rebuild_database_from_entries (see its docstring); the caller holds the writer lock."""
     try:
@@ -2505,7 +2511,7 @@ def _rebuild_database_from_entries(
         pulse_store.resolve_unprinted_people(store)
         pulse_store.fill_missing_metadata(store, vorgang_cache, dip_bulk_dir, known_documents)
         pulse_store.settle_listed_names(store)
-        excused.fill(store, lambda number: cached_xml_text(output_dir, number))
+        excused.fill(store, xml_of)
         pulse_store.settle_quoted_documents(store, vorgang_cache)
         store.commit()
         if facts_snapshot is not None:
@@ -3520,6 +3526,7 @@ def repersist_cached_reports(
         today=today, upgrade=True, vorgang_cache=vorgang_cache, exclusions=exclusions,
         roster_ingest=roster_ingest, without_stammdaten=without_stammdaten,
         dip_bulk_dir=output_dir / "data" / dip_cache.BULK_DIRNAME, stamp=stamp,
+        xml_of=lambda number: cached_xml_text(output_dir, number),
     )
     with stamp.locked():
         write_classification_diagnostics(output_dir, cached)
@@ -8350,6 +8357,7 @@ def _build() -> int:
                     without_stammdaten=getattr(args, "without_stammdaten", False),
                     dip_bulk_dir=output_dir / "data" / dip_cache.BULK_DIRNAME,
                     stamp=stamp,
+                    xml_of=lambda number: cached_xml_text(output_dir, number),
                 ).facts_report
             except derive.SprechrolleError as exc:
                 print(exc, file=sys.stderr)

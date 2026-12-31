@@ -3031,7 +3031,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertEqual(list(rows[0]), [
             "date", "wahlperiode", "topic", "title", "inverted", "name", "zusammenschluss", "vote", "abweichung", "vote_id", "person_id"])
         self.assertEqual([tuple(row.values())[:9] for row in rows], [
-            ("2024-05-15", "", "Topic 1", "Erste Abstimmung", "", "Ada Lovelace", "SPD", "no", "1"),
+            ("2024-05-15", "20", "Topic 1", "Erste Abstimmung", "", "Ada Lovelace", "SPD", "no", "1"),
             ("2024-05-22", "20", "Topic 2", "Zweite Abstimmung", "1", "Petra Wechsel", "SPD", "absent", ""),
             ("2024-05-22", "20", "Topic 2", "Zweite Abstimmung", "1", "Vera Stimme", "CDU/CSU", "no", "1"),
         ])
