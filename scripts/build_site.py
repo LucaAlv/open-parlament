@@ -2265,7 +2265,7 @@ def refile_entries_from(entries: list[dict[str, Any]], cached: stammdaten.Stammd
     if moved:
         print(f"refile: {len(moved)} Stimmen in {len({vote for vote, _ in moved})} Abstimmungen from the MdB-Stammdaten", file=sys.stderr)
     if refused:
-        print(f"warning: [refile] the fraction rows of {len(set(refused))} votes cannot absorb the moves; the page's groups stay: "
+        print(f"warning: [refile] list and chart of {len(set(refused))} votes disagree on a group of a move; the page's groups stay: "
               f"{', '.join(sorted(set(refused)))}", file=sys.stderr)
 
 

@@ -215,6 +215,15 @@ class RefileRuleTests(unittest.TestCase):
                               fractions=[fraction("AfD", no=1), fraction("fraktionslos", no=1)])
         self.assertFalse(derive.refile_vote_members(chart_is_right, 19, source(KAMANN)))
         self.assertEqual(derive.filed_fractions(chart_is_right), derive.merge_fractions(chart_is_right["fractions"]))
+        # The proved group alone disagrees: its chart may already hold his Stimme, and another name be missing from his list.
+        only_the_proved_group = vote(member("Kamann, Uwe", "fraktionslos"), member("Müller, Max", "AfD"),
+                                     fractions=[fraction("AfD", no=2), fraction("fraktionslos", no=1)])
+        self.assertFalse(derive.refile_vote_members(only_the_proved_group, 19, source(KAMANN)))
+        self.assertEqual([m.get("refiled_to") for m in only_the_proved_group["members"]], [None, None])
+        # Equal sums are not enough: list and chart have to agree on each Stimme.
+        other_stimme = vote(member("Kamann, Uwe", "fraktionslos"), member("Müller, Max", "AfD", "yes"),
+                            fractions=[fraction("AfD", no=1), fraction("fraktionslos", no=1)])
+        self.assertFalse(derive.refile_vote_members(other_stimme, 19, source(KAMANN)))
         # Another group's disagreement says nothing about these two.
         elsewhere = vote(member("Kamann, Uwe", "fraktionslos"), member("Müller, Max", "AfD"),
                          fractions=[fraction("AfD", no=1), fraction("fraktionslos", no=1), fraction("SPD", yes=3)])
@@ -545,7 +554,7 @@ class CachedStammdatenTests(unittest.TestCase):
                             WHERE m.display_name = 'Kamann, Uwe' ORDER BY 1""").fetchall(),
             [("501", "AfD", "fraktionslos"), ("502", "fraktionslos", None)])
         self.assertIn("refile: 1 Stimmen in 1 Abstimmungen", err.getvalue())
-        self.assertRegex(err.getvalue(), r"warning: \[refile\] the fraction rows of 1 votes cannot absorb the moves.*502")
+        self.assertRegex(err.getvalue(), r"warning: \[refile\] list and chart of 1 votes disagree on a group of a move.*502")
 
 
 def stammdaten_zip(path: Path, kamann: str, *, version: int = 1777449783) -> bytes:
