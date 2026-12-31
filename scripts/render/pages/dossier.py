@@ -649,18 +649,8 @@ def render_withheld_contributions(item: dict[str, Any], protocol: dict[str, Any]
     )
 
 
-#: The parser's evidence on a reviewed procedural or Sitzungsleitung <rede> (ADR 0004).
-REVIEWED_PROCEDURAL_EVIDENCE = ("procedural (reviewed)", "Sitzungsleitung (reviewed)")
-
 NO_REDEN_PROCEDURAL = ("Keine Reden: Was das Protokoll hier als Rede druckt, sind Verfahrensschritte "
                        "(Wahlvorschlag, Annahme einer Wahl, Eid, Sitzungsleitung), die nicht als Rede zählen.")
-
-
-def reviewed_procedural(item: dict[str, Any]) -> bool:
-    """Whether the agenda item held a <rede> the reviewed list reads as a
-    procedural step or Sitzungsleitung (not stored, not counted)."""
-    return any(str(d.get("evidence") or "").startswith(REVIEWED_PROCEDURAL_EVIDENCE)
-               for d in item.get("xml_turn_diagnostics") or [])
 
 
 #: What a heading paragraph opens with. The marker is a sub-item's letter ("a)", "4 a)",
@@ -883,7 +873,7 @@ def render_speech_details(item: dict[str, Any], stats: dict[str, Any], profiles_
             return f'<span class="muted">Keine gezählten Reden; zurückgehaltene {noun} siehe oben</span>'
         if item.get("xml_contributions") or item.get("xml_withheld_contributions"):
             return '<span class="muted">Keine Reden; weitere Beiträge siehe oben</span>'
-        if reviewed_procedural(item):
+        if speech_kinds.has_procedural_rede(item):
             return f'<span class="muted">{esc(NO_REDEN_PROCEDURAL)}</span>'
         return '<span class="muted">Keine Reden im XML</span>'
     return f'<div class="speech-cards">{"".join(cards)}</div>'
@@ -989,7 +979,7 @@ def page(
     has_ranking = bool(items) and total_speeches > 0
     if not items:
         ranking_body = '<p class="ranking-empty">Keine Tagesordnungspunkte im XML-Protokoll gefunden.</p>'
-    elif not has_ranking and any(reviewed_procedural(item) for item in items):
+    elif not has_ranking and any(speech_kinds.has_procedural_rede(item) for item in items):
         ranking_body = ('<p class="ranking-empty">Keine Reden in dieser Sitzung: Was das Protokoll als Rede druckt, '
                         'sind Verfahrensschritte (Wahlvorschlag, Annahme einer Wahl, Eid, Sitzungsleitung) – kein Ranking möglich.</p>')
     elif not has_ranking:

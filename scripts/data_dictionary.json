@@ -198,6 +198,12 @@
           "source": "Quadrant der Stelle, die page_end liefert, aus derselben Quelle (Plenarprotokoll-XML oder amtliche PDF).",
           "license": "dip"
         },
+        "has_procedural_rede": {
+          "meaning": "1, wenn das Protokoll unter diesem Tagesordnungspunkt etwas als Rede druckt, das ein Verfahrensschritt oder Sitzungsleitung ist (Wahlvorschlag, Annahme einer Wahl, Eid) und deshalb weder gespeichert noch gezählt ist (docs/adr/0004). Damit lässt sich „keine Rede gehalten“ von „nichts davon zählt als Rede“ unterscheiden.",
+          "unit": "0 oder 1.",
+          "source": "Von Hand geprüfte Liste (scripts/reviewed_units.json), angewandt in scripts/validate_dip_protocol.py.",
+          "license": "eigene-auswertung"
+        },
         "created_at": {
           "meaning": "Zeitpunkt, zu dem die Datensätze der zugehörigen Sitzung zuletzt neu geschrieben wurden: jede erneute Speicherung der Sitzung (Abruf, Regelversion, Neuaufbau) löscht sie und legt sie neu an, daher gleich updated_at; ein --repersist ohne Inhaltsänderung behält den bisherigen Store samt Zeitpunkten; vom Projekt erzeugter UTC-Zeitstempel, kein Quellzeitpunkt und kein Zeitpunkt der ersten Erfassung.",
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
@@ -209,6 +215,35 @@
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
           "source": "Lokale Projektbuchhaltung: agenda_items.updated_at wird beim Anlegen/Aktualisieren im Store gesetzt und stammt nicht aus einer externen Quelle.",
           "license": "eigene-metadaten"
+        }
+      }
+    },
+    "agenda_item_heading_paragraphs": {
+      "meaning": "Die Überschrift eines Tagesordnungspunkts, wie das Protokoll sie druckt: ein Absatz je Zeile. agenda_items.heading fasst die Titelabsätze zu einer Zeile zusammen; hier bleiben Unterpunkte, Drucksachenzeilen und Spalten erkennbar. Ohne Zeile, wo das Protokoll keine Überschrift druckt.",
+      "columns": {
+        "agenda_item_id": {
+          "meaning": "Kennung des Tagesordnungspunkts.",
+          "unit": "Projektkennung des Tagesordnungspunkts als Text.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py.",
+          "license": "dip"
+        },
+        "rank": {
+          "meaning": "Stelle des Absatzes in der Überschrift, ab 1.",
+          "unit": "Ordnungszahl als Ganzzahl.",
+          "source": "Reihenfolge im Plenarprotokoll-XML.",
+          "license": "eigene-metadaten-zuordnung"
+        },
+        "print_class": {
+          "meaning": "Auszeichnung des Absatzes im XML (Attribut klasse), etwa T_fett für einen fett gedruckten Gegenstand, T_NaS für den Anfang eines Punkts und T_Drs für eine Drucksachenzeile.",
+          "unit": "Kürzel als Text.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py.",
+          "license": "dip"
+        },
+        "text": {
+          "meaning": "Wortlaut des Absatzes. Tabulatoren am Anfang sind erhalten: Ihre Zahl ist die Spalte im Druck, an der Unterpunkte und ihre Einträge zu erkennen sind.",
+          "unit": "Text wie gedruckt, mit Tabulatoren.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py.",
+          "license": "dip"
         }
       }
     },
@@ -2761,6 +2796,29 @@
           "meaning": "Zeitpunkt des letzten Abrufversuchs; NULL ohne Versuch, bei speeches und times immer.",
           "unit": "Zeitpunkt als ISO-Text in UTC oder NULL.",
           "source": "Bericht des Abrufs der Sitzung in der Build-Eingabe.",
+          "license": "eigene-auswertung"
+        }
+      }
+    },
+    "protocol_warnings": {
+      "meaning": "Hinweise der Auswertung zu einer Sitzung, wie das Dossier sie zeigt: was sich nicht zuordnen ließ oder von DIP abweicht. Ohne Zeile, wenn es keinen gibt.",
+      "columns": {
+        "protocol_id": {
+          "meaning": "Kennung des Plenarprotokolls der Sitzung, für die der Hinweis gilt.",
+          "unit": "DIP-Protokollkennung als Text.",
+          "source": "DIP-API-Protokollkennung des übergeordneten Sitzungsdatensatzes (protocols.id).",
+          "license": "eigene-auswertung"
+        },
+        "rank": {
+          "meaning": "Stelle des Hinweises im Dossier, ab 1.",
+          "unit": "Ordnungszahl als Ganzzahl.",
+          "source": "Festlegung dieses Projekts.",
+          "license": "eigene-auswertung"
+        },
+        "text": {
+          "meaning": "Wortlaut des Hinweises.",
+          "unit": "Deutscher Satz als Text.",
+          "source": "Auswertung in scripts/validate_dip_protocol.py.",
           "license": "eigene-auswertung"
         }
       }

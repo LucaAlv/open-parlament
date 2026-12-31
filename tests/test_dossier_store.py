@@ -1,0 +1,81 @@
+"""What a Dossier shows, as the store keeps it (A4 slice 5): the layout of a heading,
+the warnings of the evaluation and why an item prints a <rede> but counts none."""
+from __future__ import annotations
+
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+
+import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
+import persist_store as pulse_store
+import speech_kinds
+
+HEADING = [
+    {"klasse": "T_NaS", "text": "\ta)\tErste Beratung des Entwurfs eines Gesetzes"},
+    {"klasse": "T_fett", "text": "\t\tEntwurf eines Waldgesetzes"},
+    {"klasse": "T_Drs", "text": "\t\tDrucksache 21/7"},
+]
+
+
+def report(**item: Any) -> dict[str, Any]:
+    return {"protocol": {"id": "77", "dokumentnummer": "21/2", "datum": "2025-05-14", "titel": "Protokoll der 2. Sitzung"},
+            "warnings": ["Zwei Punkte fehlen.", "Eine Abstimmung passt nicht."],
+            "agenda_items": [{"index": 1, "top_id": "Tagesordnungspunkt 1", "heading": "Wald", **item},
+                             {"index": 2, "top_id": "Tagesordnungspunkt 2", "heading": "Wiese"}]}
+
+
+class DossierStoreTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.conn = pulse_store.connect(Path(tmp.name) / "store.sqlite")
+        self.addCleanup(self.conn.close)
+
+    def rows(self, sql: str) -> list[tuple]:
+        return [tuple(row) for row in self.conn.execute(sql)]
+
+    # Value: protects=the store keeps the heading as printed, paragraph by paragraph with its tabs, which the layout of a TOP title
+    #   reads as columns; fails_when=whitespace is collapsed, the order is lost or a repersist doubles the rows;
+    #   why_new=agenda_items.heading joins the paragraphs to one line; seam=persist_report
+    def test_the_paragraphs_of_a_heading_are_stored_as_printed(self) -> None:
+        for _ in range(2):
+            pulse_store.persist_report(self.conn, report(heading_paragraphs=HEADING))
+        self.assertEqual(
+            self.rows("SELECT ai.item_index, h.rank, h.print_class, h.text FROM agenda_item_heading_paragraphs h "
+                      "JOIN agenda_items ai ON ai.id = h.agenda_item_id ORDER BY 1, 2"),
+            [(1, rank, line["klasse"], line["text"]) for rank, line in enumerate(HEADING, start=1)])
+
+    # Value: protects=the notes of the evaluation under a Dossier's head come from the store, in their order, and one that no longer
+    #   holds is gone; fails_when=they stay in the report or an old one survives a repersist; why_new=only the cached reports held them; seam=persist_report
+    def test_the_warnings_of_a_sitting_are_replaced_as_a_whole(self) -> None:
+        pulse_store.persist_report(self.conn, report())
+        self.assertEqual(self.rows("SELECT protocol_id, rank, text FROM protocol_warnings ORDER BY rank"),
+                         [("77", 1, "Zwei Punkte fehlen."), ("77", 2, "Eine Abstimmung passt nicht.")])
+        pulse_store.persist_report(self.conn, {**report(), "warnings": ["Eine Abstimmung passt nicht."]})
+        self.assertEqual(self.rows("SELECT rank, text FROM protocol_warnings"), [(1, "Eine Abstimmung passt nicht.")])
+
+    # Value: protects=an item whose <rede> elements are steps of a procedure (ADR 0004) says so instead of "Keine Reden im XML";
+    #   fails_when=the store does not tell the two apart; why_new=only the parser's diagnostics in the report knew it; seam=persist_report
+    def test_an_item_of_procedural_steps_is_marked(self) -> None:
+        self.assertTrue(speech_kinds.has_procedural_rede({"xml_turn_diagnostics": [{"evidence": "procedural (reviewed): Eid"}]}))
+        pulse_store.persist_report(self.conn, report(xml_turn_diagnostics=[{"evidence": "procedural (reviewed): Eid"}]))
+        self.assertEqual(self.rows("SELECT item_index, has_procedural_rede FROM agenda_items ORDER BY 1"), [(1, 1), (2, 0)])
+
+    # Value: protects=a store without these tables and the mark is refused with the repersist instruction; fails_when=initialize adds
+    #   them empty and every Dossier loses its title layout and its notes; why_new=schema 27; seam=require_current_schema
+    def test_an_older_store_is_refused(self) -> None:
+        for change in ("DROP TABLE protocol_warnings", "DROP TABLE agenda_item_heading_paragraphs",
+                       "ALTER TABLE agenda_items DROP COLUMN has_procedural_rede"):
+            with self.subTest(change), tempfile.TemporaryDirectory() as tmp:
+                conn = pulse_store.connect(Path(tmp) / "store.sqlite")
+                pulse_store.initialize(conn)
+                conn.execute(change)
+                with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
+                    pulse_store.require_current_schema(conn)
+                conn.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

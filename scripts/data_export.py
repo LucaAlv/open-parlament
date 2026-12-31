@@ -150,7 +150,7 @@ OVERVIEW_TABLES = frozenset({"person_overview", "speech_overview", "vote_member_
 _TABLE_SOURCE_DERIVED = (
     set(registry.REGISTRY_TABLES)
     | {
-        "mp_canonical", "sitting_coverage", "regierungsfraktionen", *OVERVIEW_TABLES, "datenstand", "coverage_exclusions", "protocol_acquisition", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
+        "mp_canonical", "sitting_coverage", "regierungsfraktionen", *OVERVIEW_TABLES, "datenstand", "coverage_exclusions", "protocol_acquisition", "protocol_warnings", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
         "vote_proceedings", "vote_passages",
         # The project's own review of vote links (scripts/reviewed_vote_links.json).
         "vote_link_reviews",
@@ -218,6 +218,8 @@ _COLUMN_SOURCE_DERIVED = {
     # What a withheld unit would be: the parser's label or its withhold entry's
     # reads_as (validate_dip_protocol.would_be), not a DIP field.
     ("withheld_units", "would_be"),
+    # Whether a printed <rede> is a procedural step: the reviewed list's reading (ADR 0004).
+    ("agenda_items", "has_procedural_rede"),
     # What a nested turn of a withheld unit would be: its entry's turns reading.
     ("withheld_turns", "would_be"),
     # Why a unit is withheld, and the detail, are the project's codes and
