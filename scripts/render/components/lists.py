@@ -177,9 +177,9 @@ _BULLETS = Template("items", "<ul>{items}</ul>")
 _BULLET = Template("text", "<li>{text}</li>")
 _LEAD = Template("text", '<p class="lead" data-component="lead">{text}</p>')
 _SECTION = Template("state title body basis", '<section {state} data-component="section"><h2>{title}</h2>{body}{basis}</section>')
-# Safari drops a list whose bullets are hidden, unless its role is named.
 _SUBSECTION = Template("state title body", '<section {state} data-component="subsection"><h3>{title}</h3>{body}</section>')
 _LINK_LINE = Template("target label", '<p class="onward"><a href="{target}">{label}</a></p>')
+# Safari drops a list whose bullets are hidden, unless its role is named.
 _CONTENTS = Template("items", '<ul class="contents" role="list" data-component="contents">{items}</ul>')
 _CONTENTS_ITEM = Template("target title", '<li><a href="{target}">{title}</a></li>')
 
