@@ -1,6 +1,6 @@
 # Export gaps: what a reuse depends on, and what a failed export shows
 
-Status: planned 2026-12-31 on `claude/export-gaps` (stacked on `claude/export-reader` at 0e67758b).
+Status: built 2026-12-31 on `claude/export-gaps` (stacked on `claude/export-reader` at 0e67758b).
 Covers two entries of TODOS.md: "Export robustness gaps found by the codebook review" (items 1, 2, 3, 5) and
 "Export cache key: too broad with git, too narrow without". No change to the store schema or to `EXPORT_FORMAT`.
 
@@ -19,7 +19,10 @@ edit during a long build cannot be credited to the code that ran. Today that is 
 licence text, issues URL, readiness, and new the person ids with a page. `build_site.py` reaches the export through
 arguments alone, so it needs no place in the key.
 
-**Files.** The store and the seven authored inputs, as today.
+**Files.** The store, the seven authored inputs, and `scripts/person_corrections.json`: `person_overview` pools persons
+as it says. No list had it; the test that watches a whole export found it. `reviewed_units.json` and
+`reviewed_end_times.json` are read too, but only to refuse a store built with another version of them, before every
+export and every reuse, so they stay out.
 
 **Runtime.** Python, SQLite and zlib versions: the SQLite copy and the gzip files hold bytes that depend on them, and
 the accent rules read Python's Unicode tables. A generation's name then stands for its bytes.
