@@ -18966,15 +18966,6 @@
       "begins": ""
     },
     {
-      "sitting": "19/161",
-      "rede_id": "ID1916108100",
-      "redner_id": "11004844",
-      "kind": "section",
-      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 32 (docs/source-errors.md E33)",
-      "item": "Tagesordnungspunkt 32",
-      "begins": ""
-    },
-    {
       "sitting": "19/166",
       "rede_id": "ID1916607200",
       "redner_id": "11004270",
