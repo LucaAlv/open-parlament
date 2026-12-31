@@ -1631,7 +1631,9 @@ def export_distribution_data(
     # revision) tracked and equal to that commit.
     if tag != "local":
         if not build_revision.is_release_revision(commit):
-            raise RuntimeError(f"export: release {tag} needs a clean, known build revision (got {commit or 'none'})")
+            unwatched = build_revision.unwatched_files(data_manifest.REPO_ROOT) if commit and "-unverified" in commit else []
+            raise RuntimeError(f"export: release {tag} needs a clean, known build revision (got {commit or 'none'})"
+                               + (f": {build_revision.unwatched_text(unwatched)}" if unwatched else ""))
         problem = build_revision.authored_inputs_problem(data_manifest.REPO_ROOT, tuple(data_manifest.CODEBOOK_INPUT_FILES.values()))
         if problem:
             raise RuntimeError(f"export: release {tag} needs its authored inputs committed: {problem}")

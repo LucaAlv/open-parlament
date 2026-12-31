@@ -50,6 +50,24 @@ class ResolveCommitTests(unittest.TestCase):
         os.utime(self.repo / "a.txt", (1, 1))
         self.assertRegex(rev.resolve_commit(self.repo), r"^[0-9a-f]{12}$")
 
+    # Value: protects=no clean commit is cited while git is told to look away from a file: an edit there would go into an
+    #   export that names a commit without it; fails_when=assume-unchanged or skip-worktree hides an edit and the revision
+    #   reads as clean, or two such edits share one revision; why_new=TODOS, release pipeline item 11; seam=resolve_commit
+    def test_a_file_git_is_told_to_ignore_leaves_the_revision_unverified(self) -> None:
+        clean = rev.resolve_commit(self.repo)
+        for flag in ("assume-unchanged", "skip-worktree"):
+            with self.subTest(flag):
+                git(self.repo, "update-index", f"--{flag}", "a.txt")
+                revisions = []
+                for text in ("one\nTWO\nthree\n", "one\nTWO\nthree and four\n"):
+                    (self.repo / "a.txt").write_text(text, encoding="utf-8")
+                    revisions.append(rev.resolve_commit(self.repo))
+                    self.assertRegex(revisions[-1], rf"^{clean}-unverified-[0-9a-f]{{8}}$")
+                self.assertNotEqual(*revisions)
+                (self.repo / "a.txt").write_text("one\ntwo\nthree\n", encoding="utf-8")
+                git(self.repo, "update-index", f"--no-{flag}", "a.txt")
+                self.assertEqual(rev.resolve_commit(self.repo), clean)
+
     # Value: protects=the same edit gives the same revision whatever the reader's git config or inherited GIT_* variables say; fails_when=colour, prefix, abbrev, algorithm, external-diff settings or GIT_DIR/GIT_INDEX_FILE change the hash; why_new=resolve_commit hashed the bytes of a porcelain diff; seam=resolve_commit; no_claim=the hash value itself
     def test_same_edit_same_revision_under_hostile_git_config(self) -> None:
         (self.repo / "a.txt").write_text("one\nTWO\nthree\n", encoding="utf-8")
@@ -248,6 +266,19 @@ class AuthoredInputsTests(unittest.TestCase):
         git(self.repo, "add", "new.md")
         self.assertIn("new.md", rev.authored_inputs_problem(self.repo, (*self.paths, "new.md")))
         self.assertIn("missing.md", rev.authored_inputs_problem(self.repo, (*self.paths, "missing.md")))
+
+    # Value: protects=an authored input whose edits git was told to ignore is named; fails_when=the release refuses the
+    #   revision and nobody learns which file and flag it is, or accepts the edited input; why_new=as in ResolveCommitTests;
+    #   seam=authored_inputs_problem
+    def test_an_input_git_is_told_to_ignore_is_a_problem(self) -> None:
+        for flag in ("assume-unchanged", "skip-worktree"):
+            with self.subTest(flag):
+                git(self.repo, "update-index", f"--{flag}", "docs/m.md")
+                problem = rev.authored_inputs_problem(self.repo, self.paths)
+                self.assertIn("docs/m.md", problem)
+                self.assertIn(f"git update-index --no-assume-unchanged --no-skip-worktree docs/m.md", problem)
+                git(self.repo, "update-index", f"--no-{flag}", "docs/m.md")
+                self.assertIsNone(rev.authored_inputs_problem(self.repo, self.paths))
 
     # Value: protects=a checkout or rebase that only touches an authored input does not block a release the revision calls clean; fails_when=the input check reports stat-dirty files that resolve_commit treats as clean; why_new=plumbing diff-index --name-only does not compare content; seam=authored_inputs_problem; no_claim=content edits
     def test_a_touched_but_unchanged_input_is_not_a_problem(self) -> None:

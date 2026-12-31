@@ -2,7 +2,7 @@
 
 A revision is a fixed-length commit id, ``<commit>-dirty-<hash>`` when tracked
 files differ from it, or ``<commit>-unverified[-<hash>]`` when git could not
-say. Only the bare 12-digit form is a release revision. The bytes that get
+say, or was told not to look at a file (``unwatched_files``). Only the bare 12-digit form is a release revision. The bytes that get
 hashed come from git plumbing with every output-changing setting pinned and the
 repository-locating ``GIT_*`` variables removed, so one edit gives one revision
 on any machine; untracked files are not counted, which ``authored_inputs_problem``
@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shlex
 import subprocess
 from pathlib import Path
 from typing import Sequence
@@ -94,6 +95,14 @@ def _stat_digest(repo_root: Path) -> str | None:
     return digest.hexdigest()[:8]
 
 
+def unwatched_files(repo_root: Path, *relative_paths: str) -> list[str]:
+    """The tracked files git was told not to look at (``git update-index
+    --assume-unchanged`` or ``--skip-worktree``): it reports no edit to them."""
+    entries = _git(repo_root, "ls-files", "-v", "-z", "--", *relative_paths, timeout=10).split(b"\0")
+    # "<letter> <path>": S is skip-worktree, any small letter assume-unchanged.
+    return [os.fsdecode(entry[2:]) for entry in entries if entry and (entry[:1] == b"S" or entry[:1].islower())]
+
+
 def resolve_commit(repo_root: Path) -> str | None:
     """The cited revision of the checkout at ``repo_root``, or None when it is
     no git checkout (or git is missing)."""
@@ -105,11 +114,19 @@ def resolve_commit(repo_root: Path) -> str | None:
     if not _RELEASE_REVISION_RE.fullmatch(commit):
         return None
     try:
-        diff = _git(repo_root, *_DIFF_FLAGS, "HEAD", timeout=30)
+        diff = None if unwatched_files(repo_root) else _git(repo_root, *_DIFF_FLAGS, "HEAD", timeout=30)
     except (OSError, subprocess.SubprocessError):
+        diff = None
+    if diff is None:
         digest = _stat_digest(repo_root)
         return f"{commit}-unverified-{digest}" if digest else f"{commit}-unverified"
     return f"{commit}-dirty-{hashlib.sha256(diff).hexdigest()[:8]}" if diff else commit
+
+
+def unwatched_text(names: Sequence[str]) -> str:
+    """What to tell whoever wants to release past ``unwatched_files``."""
+    return (f"git was told not to look for edits in {', '.join(names)}; run "
+            f"{shlex.join(['git', 'update-index', '--no-assume-unchanged', '--no-skip-worktree', *names])} and check git status")
 
 
 def is_release_revision(commit: str | None) -> bool:
@@ -127,6 +144,8 @@ def authored_inputs_problem(repo_root: Path, relative_paths: Sequence[str]) -> s
         untracked = [path for path in relative_paths if path not in tracked]
         if untracked:
             return f"not tracked by git: {', '.join(untracked)}"
+        if unwatched := unwatched_files(repo_root, *relative_paths):
+            return unwatched_text(unwatched)
         # A patch, not --name-only: plumbing does not refresh the index, so a
         # file that was only touched lists as changed but has an empty patch.
         patch = _git(repo_root, *_DIFF_FLAGS, "HEAD", "--", *relative_paths, timeout=30)

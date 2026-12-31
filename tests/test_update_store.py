@@ -381,6 +381,25 @@ class RefetchTests(UpdateStoreTestCase):
         self.assertEqual(self.main("run", now=NOW + timedelta(days=1))[0], update_store.HELD)
         self.assertIn("still waits for a decision", self.main("run", now=NOW + timedelta(days=2))[1])
 
+    # Value: protects=a gate that failed because a file under scripts/ was written during its run is run again the next day;
+    #   fails_when=the update waits for a decision nobody can take, since the file is the old one again and no input of the
+    #   question changed; why_new=TODOS, release pipeline item 15 (f); seam=main on two days
+    def test_a_gate_whose_code_moved_is_run_again_the_next_day(self) -> None:
+        self.tools.exit_codes["gate"] = 1
+        for label, checks in (("alone", {}), ("beside a failure the mixed code may have caused", {"cut_protocols_hold": False})):
+            with self.subTest(label):
+                self.setUp()
+                self.tools.exit_codes["gate"] = 1
+                self.tools.receipt = {"checks": {**checks, "code_unchanged_during_run": False, "all_passed": False}}
+                code, output = self.main("run")
+                self.assertEqual(code, 2)
+                self.assertIn("The next run checks it again", output)
+                self.tools.exit_codes.clear()
+                self.tools.receipt = {"checks": {"code_unchanged_during_run": True, "all_passed": True}}
+                self.tools.commands.clear()
+                self.assertEqual(self.main("run", now=NOW + timedelta(days=1))[0], 0)
+                self.assertIn("gate", self.tools.steps())
+
     # Value: protects=an update that was held or stopped after such a file could not be fetched is made up for the next day, also when the run between them could not even make its copy; fails_when=the file counts as tried although no update ended, so the runs say "nothing to fetch" for a week; why_new=two conditions that guessed it from other notes were wrong (review, 2026-12-19); seam=main on four days, the replay or the gate stopped, then the copy made anew while a build holds the lock
     def test_an_unfinished_update_is_tried_again_the_next_day(self) -> None:
         for held in (False, True):

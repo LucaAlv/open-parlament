@@ -606,6 +606,10 @@ class Update:
             result = json.loads(receipt.read_text(encoding="utf-8"))
         except FileNotFoundError:
             raise UpdateError(f"the store gate stopped without a receipt:\n{self.last_lines('gate')}") from None
+        # Also beside other failures: they may come from the mixed code. A person has nothing to decide here.
+        if result["checks"].get("code_unchanged_during_run") is False:
+            raise UpdateError(f"a file under scripts/ was written while the store gate ran, so its result does not count ({receipt}). "
+                              "The next run checks it again.")
         self.problems += [f"the store gate check {name} failed ({receipt})" for name, passed in result["checks"].items()
                           if not passed and name != "all_passed"]
         unindexed = []

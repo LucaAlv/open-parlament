@@ -67,6 +67,14 @@ if __name__ == "__main__":
 
     require_supported_python()
 
+    # Before the imports below load the rest of the code: a checkout that changes
+    # branch from here on is seen by a release export, which compares the commits.
+    from pathlib import Path
+
+    import build_revision
+
+    COMMIT_BEFORE_IMPORTS = build_revision.resolve_commit(Path(__file__).resolve().parents[1])
+
 import argparse
 import contextlib
 import copy
@@ -7689,9 +7697,25 @@ def run_data_pipeline(
     return manifest, data_export_error, bill_slugs, data_base_url
 
 
+@contextlib.contextmanager
+def output_lock(output_dir: Path) -> Iterator[None]:
+    """The one build that writes into ``output_dir``, from its first file to
+    ``data/build-finished``: that mark speaks for every page. The lock lies in the
+    private directory beside the output."""
+    path = registry.private_dir(output_dir / sqlite_open.STORE_RELATIVE) / "build.lock"
+    with contextlib.ExitStack() as held:
+        try:
+            held.enter_context(registry.exclusive_lock(
+                path, f"another build is writing to {output_dir} (it holds {path}); wait until it ends, then run this again"))
+        except OSError as exc:  # a private directory that cannot be used; main prints it as one line
+            raise registry.RegistryError(str(exc)) from exc
+        yield
+
+
 def main() -> int:
     try:
-        return _build()
+        with contextlib.ExitStack() as held:
+            return _build(held)
     except StoreReplacedError as exc:
         print(f"ERROR [store replaced]: {exc}", file=sys.stderr)
     except registry.RegistryError as exc:  # another writer holds the lock, or it cannot be taken
@@ -7699,11 +7723,13 @@ def main() -> int:
     return 1
 
 
-def _build() -> int:
+def _build(held: contextlib.ExitStack) -> int:
+    """The build; ``held`` keeps what it locks until ``main`` returns."""
     # Reads .env so DIP_API_KEY and the LLM keys can live outside the shell.
     dip.load_local_env()
     args = parse_args()
-    args.start_commit = resolve_commit()  # the code this process loaded; a release export compares it with the checkout then
+    # The code this process loaded; a release export compares it with the checkout then.
+    args.start_commit = COMMIT_BEFORE_IMPORTS if __name__ == "__main__" else resolve_commit()
     args.include_dev_view = bool(getattr(args, "include_dev_view", False))
     args.summary_mode = getattr(args, "summary_mode", "reuse")
     # The reviewed list is read and checked before any sitting is touched: a
@@ -7818,6 +7844,7 @@ def _build() -> int:
 
     # Every visitor-facing output directory exists in every publication.
     output_dir = args.output_dir
+    held.enter_context(output_lock(output_dir))
     (output_dir / "protocols").mkdir(parents=True, exist_ok=True)
     (output_dir / "data").mkdir(parents=True, exist_ok=True)
     if "bills" in features:
