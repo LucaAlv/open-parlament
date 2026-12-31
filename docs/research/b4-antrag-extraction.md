@@ -74,7 +74,7 @@ The quality of the quote depends on the text layer more than on the extractor. A
 | The advance-copy watermark, letter-spaced over three lines: "V" / "orabfassung – w" / "ird durch die lektorierte Fassung ersetzt." | every page of 21/8314, 21/8551, 21/8568, 21/8821 | quoted mid-sentence inside demands | removed wherever it stands |
 | A page-foot footnote inside the operative part: "3 Vgl. Bundestagsdrucksache 21/4996, S. 52 …", splitting the word "beauf-sichtigt" | 21/8385, 21/8551 | quoted inside demand 1 (also from the PDF) | no quote |
 
-The footnote rule fails closed because a footnote cannot be removed with confidence: its reference digit sticks to the word it follows. No accepted passage in the sample has a bare-number line or a digit glued to a word end, so the rule cost no quote beyond the two.
+The footnote rule fails closed because a footnote cannot be removed with confidence: its reference digit sticks to the word it follows. No accepted passage in the sample has a bare-number line or a digit glued to a word end, so the rule cost no quote beyond the two. Since extractor 12 one kind of page foot is left out instead: numbered notes that hold nothing but web addresses ([Run 6](#run-6-page-feet-of-web-addresses-2026-12-31-extractor-11-to-12)).
 
 One anchor form was added: the adverb before the object, "fordert daher die Bundesregierung auf" (18/12797).
 

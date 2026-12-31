@@ -50,7 +50,8 @@ MIN_PASSAGE_CHARS = 40
 MAX_PASSAGE_CHARS = 20_000
 #: Quotes a check against the official PDF found not to be verbatim, or that still
 #: wait for that check, by Drucksache number, with the reason. The rule finds a
-#: passage in their DIP text; it is stored and shown as ``no_passage``. Remove an entry only after comparing the quote again.
+#: passage in their DIP text; it is stored and shown as ``no_passage``. Remove an entry
+#: only after comparing the quote with the PDF.
 WITHHELD_QUOTES: Mapping[str, str] = {
     "21/7020": "2026-12-25: the footnote at the foot of the page, a URL marked with an asterisk, stands inside demand 2",
     "21/9156": "2026-12-25: DIP's text is the advance copy; the edited PDF words and punctuates the demands differently",
@@ -67,7 +68,7 @@ DocumentState = Literal["extracted", "no_passage", "not_fetched"]
 DOCUMENT_STATES: tuple[str, ...] = get_args(DocumentState)
 #: The state of a vote's passages (``votes.passage_state``): ``extracted``, at
 #: least one is shown; ``no_passage``, every candidate was read and none has a
-#: passage; ``not_fetched``, a candidate's metadata or text is missing;
+#: passage that may be shown; ``not_fetched``, a candidate's metadata or text is missing;
 #: ``not_applicable``, every Vorgang the vote is about has an abstract, or none of
 #: the vote's Drucksachen is an Antrag of such a Vorgang.
 PassageState = Literal["extracted", "no_passage", "not_fetched", "not_applicable"]

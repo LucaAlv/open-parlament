@@ -276,6 +276,10 @@ class DipTextTests(unittest.TestCase):
                 self.assertEqual(len(forderung.demands), count)
                 self.assertEqual(forderung.demands[index], demand)
                 self.assertNotRegex(forderung.text(), r"www\.|https?:|\.html")
+        text = real_text("dip-2100354.txt")
+        two = text.replace("\n2 www.", "\n2 https://www.a.de/uran.html www.")
+        self.assertNotEqual(two, text)
+        self.assertEqual(antrag_text.extract_forderung(two), antrag_text.extract_forderung(text), "two addresses on one line")
 
     # Value: protects=a footnote whose reference digit sticks to a word of a demand gives no quote ("Einzelperson,6" in 20/9155); fails_when=the page foot goes and the digit stays in the quote; why_new=the page foot alone is now removable; seam=extract_forderung
     def test_a_page_foot_that_leaves_a_reference_digit_gives_no_quote(self) -> None:
@@ -291,6 +295,8 @@ class DipTextTests(unittest.TestCase):
             ("after a percent sign", text.replace("bis zu dieser Frist zu", "um 50 %6 zu")),
             ("after a bracketed number", moved.replace("bis zu dieser Frist zu", "bis zu dieser Frist (Artikel 5)2 zu")),
             ("set apart", moved.replace("bis zu dieser Frist zu", "bis zu dieser Frist 2 zu")),
+            ("set apart, its number in an address of the reasons",
+             text.replace("Ukraine.2", "Ukraine (www.a.de/bericht2).").replace("bis zu dieser Frist zu", "bis zu dieser Frist 2 zu")),
         ):
             with self.subTest(name):
                 self.assertNotIn(changed, (text, moved))
@@ -606,13 +612,15 @@ class PersistTests(unittest.TestCase):
         self.assertEqual([tuple(r) for r in conn.execute("SELECT vote_id, proceeding_id, rank FROM vote_passages")], [("12345", "vorgang-1", 1)])
         self.assertEqual(conn.execute("SELECT passage_state FROM votes").fetchone()[0], "extracted")
 
-    # Value: protects=a store persisted by another extractor version is refused before facts, export or render; fails_when=the version check goes; why_new=EXTRACTOR_VERSION; seam=none
+    # Value: protects=a store persisted by another extractor version, the last one included, is refused before facts, export or render; fails_when=the version check goes or EXTRACTOR_VERSION goes back to 11; why_new=EXTRACTOR_VERSION; seam=none
     def test_a_stale_extractor_version_is_refused(self) -> None:
         conn, _path = self.persisted(cache())
         conn.execute("UPDATE speech_rule_inputs SET version = ?, cut_rule_version = ?", (speech_kinds.VERSION, pulse_store.protocol_cut.CUT_RULE_VERSION))
-        conn.execute("UPDATE documents SET forderung_version = 0 WHERE forderung_state IS NOT NULL")
-        with self.assertRaisesRegex(RuntimeError, "Stale persisted Antrag passages"):
-            pulse_store.require_current_speech_rules(conn)
+        for version in (0, 11):
+            with self.subTest(version):
+                conn.execute("UPDATE documents SET forderung_version = ? WHERE forderung_state IS NOT NULL", (version,))
+                with self.assertRaisesRegex(RuntimeError, "Stale persisted Antrag passages"):
+                    pulse_store.require_current_speech_rules(conn)
 
     # Value: protects=a replay with a lost text cache is refused instead of dropping known quotes, while DIP adding an abstract later is allowed; fails_when=the guard ignores passage_state or also refuses extracted → not_applicable; why_new=R6; seam=none
     def test_the_replay_guard_keeps_known_passages(self) -> None:
@@ -718,13 +726,13 @@ class PanelTests(unittest.TestCase):
 
 
 class DescriptionTests(unittest.TestCase):
-    # Value: protects=the data page does not say that a motion has no demands where its quote is withheld (votes 1015 and 1039); fails_when=the text of no_passage in the description of documents or votes names only the missing passage; why_new=WITHHELD_QUOTES gave no_passage a second reason; seam=none
+    # Value: protects=the data page does not say that a motion has no demands where its quote is withheld, because the PDF disproves it (votes 1015 and 1039) or nobody has compared it yet (988, 997 and 1004); fails_when=the text of no_passage in the description of documents or votes names only the missing passage or one of the two reasons; why_new=WITHHELD_QUOTES gave no_passage more reasons; seam=none
     def test_the_data_page_says_that_no_passage_can_be_a_withheld_quote(self) -> None:
         for table in ("documents", "votes"):
             with self.subTest(table):
                 _chips, rows, _ = build.render_daten_schema({"tables": [{"name": table, "rows": 1, "columns": [], "sql": "", "foreign_keys": [], "indexes": []}]})
                 before, _, _ = rows.partition("(no_passage)")
-                self.assertRegex(before.rpartition("(extracted")[2], "zurückgehalten ist, weil (er|es) vom amtlichen PDF abweicht")
+                self.assertRegex(before.rpartition("(extracted")[2], "zurückgehalten ist, weil (er|es) vom amtlichen PDF abweicht oder noch nicht mit ihm verglichen ist")
 
 
 if __name__ == "__main__":
