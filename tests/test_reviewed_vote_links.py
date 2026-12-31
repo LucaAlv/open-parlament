@@ -276,11 +276,26 @@ class GateTests(unittest.TestCase):
         self.assertEqual(refusals(printed, dip), [])
         self.assertEqual(refusals(), [], "a link by title")
         # In a budget debate the rule passes over the papers DIP lists for the whole day (20/42, vote 779).
-        for place in ({"top": "Einzelplan 11"}, {"heading": "a) hier: Einzelplan 04 Bundeskanzler und Bundeskanzleramt"}):
+        for place in ({"top": "Einzelplan 11"}, {"heading": "a) hier: Einzelplan 04 Bundeskanzler und Bundeskanzleramt"},
+                      {"heading": "Beratung der Einzelpläne 04 und 05"}):
             with self.subTest(place):
                 self.assertEqual(len(refusals(printed, dip, **place)), 1)
         entry = self.entries({"top_id": "Tagesordnungspunkt 7", "heading_starts": "Beratung des Antrags", "page_start": 4900})
         self.assertEqual(refusals(printed, entries=entry), [])
+
+    # Value: protects=the refusal says why a link needs its entry; fails_when=_settled_by_a_printed_number drops one of its conditions; why_new=TODOS item 57; seam=gate
+    def test_a_printed_number_is_named_only_where_it_alone_asks_for_the_entry(self) -> None:
+        def refusals(links: set, step: str) -> list[str]:
+            made = sitting(links, {"980": step})
+            made.printed_only = set(links)
+            return reviewed.gate([], {"21/45": made})["refusals"]
+
+        where = "21/45 vote 980 Tagesordnungspunkt II #1: "
+        self.assertEqual(refusals({("980", 1)}, "match"), [where + "link on a printed Drucksache number alone has no reviewed entry"])
+        self.assertEqual(refusals({("980", 1)}, "einzelplan"), [where + "contested link (einzelplan, 1 TOP(s)) has no reviewed entry"])
+        self.assertEqual(refusals({("980", 0), ("980", 1)}, "match"),
+                         ["21/45 vote 980 Tagesordnungspunkt I #1: contested link (match, 2 TOP(s)) has no reviewed entry",
+                          where + "contested link (match, 2 TOP(s)) has no reviewed entry"])
 
     def test_a_reviewed_contested_vote_passes_and_a_wrong_or_stale_entry_is_refused(self) -> None:
         state = {"21/45": sitting({("980", 1)}, {"980": "narrowed"})}
