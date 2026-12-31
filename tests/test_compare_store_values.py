@@ -194,6 +194,20 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertIn("1 votes in both stores changed their total", out)
         self.assertEqual(line_of(out, "v1", section), "v1 0/0/0/0 -> NULL/NULL/NULL/NULL")
 
+    # Value: protects=a store that measured no Abweichler count at all reads as unavailable, not as a sum of 0; fails_when=NULL counts are summed as 0; why_new=only a missing column was covered, not a column of NULLs; seam=none
+    def test_the_abweichler_sum_of_a_store_without_any_measured_count_is_unavailable(self) -> None:
+        old, new = self.stores()
+        conn = sqlite3.connect(new / "data" / "open-parlament.sqlite")
+        try:
+            conn.execute("UPDATE votes SET abweichler_count = 2 WHERE id = 'v1'")
+            conn.commit()
+        finally:
+            conn.close()
+        code, out, _ = run(old, new)
+        self.assertEqual(code, 0)
+        section = "vote outcome and Abweichler"
+        self.assertEqual(line_of(out, "abweichler_count sum", section), "abweichler_count sum unavailable -> 2")
+
     # Value: protects=the replay report shows each vote whose persisted outcome, Abweichler count or member Abweichung moved, old and new; fails_when=the section is dropped or a member flag change on an unchanged count reads as unchanged; why_new=schema 13 persists the three figures and the README recipe "Validate a data correction" must show them moving; seam=none
     def test_vote_outcome_abweichler_count_and_member_abweichung_are_listed_per_vote(self) -> None:
         old, new = self.stores()
@@ -271,6 +285,12 @@ class CompareStoreValuesTests(unittest.TestCase):
             conn.execute("ALTER TABLE votes DROP COLUMN application_result")
             conn.execute("ALTER TABLE votes DROP COLUMN abweichler_count")
             conn.execute("ALTER TABLE vote_members DROP COLUMN abweichung")
+            conn.commit()
+        finally:
+            conn.close()
+        conn = sqlite3.connect(new / "data" / "open-parlament.sqlite")
+        try:
+            conn.execute("UPDATE votes SET abweichler_count = 0 WHERE id = 'v1'")
             conn.commit()
         finally:
             conn.close()

@@ -241,7 +241,7 @@ def measure(store: Store, *, recipes: bool = True) -> Measured:
 
     if store.has("speeches", "char_count") and store.has("protocols", "document_number"):
         measured.chars_by_protocol = {
-            str(number): int(chars or 0)
+            str(number): int(chars)
             for number, chars in conn.execute(
                 "SELECT p.document_number, SUM(s.char_count) FROM speeches s "
                 "JOIN protocols p ON p.id = s.protocol_id GROUP BY p.document_number"
@@ -398,9 +398,9 @@ def measure(store: Store, *, recipes: bool = True) -> Measured:
 
     if store.has("parties", "id", "name") and store.has("mps", "party_id", "is_mdb"):
         measured.parties = {
-            str(name): {"mps": int(mps), "mdb": int(mdb or 0), "reden": 0}
+            str(name): {"mps": int(mps), "mdb": int(mdb), "reden": 0}
             for name, mps, mdb in conn.execute(
-                "SELECT pa.name, COUNT(m.id), SUM(m.is_mdb = 1) FROM parties pa "
+                "SELECT pa.name, COUNT(m.id), COUNT(CASE WHEN m.is_mdb = 1 THEN 1 END) FROM parties pa "
                 "LEFT JOIN mps m ON m.party_id = pa.id GROUP BY pa.id"
             )
         }
@@ -634,7 +634,8 @@ def _compare_maps(
     if only_changed:
         rows = [row for row in rows if row[1] != row[2]]
     if limit is not None and len(rows) > limit:
-        rows.sort(key=lambda row: -abs((row[2] or 0) - (row[1] or 0)))
+        # Against a side without evidence the other side's figure is the whole move.
+        rows.sort(key=lambda row: -abs((0 if row[2] is None else row[2]) - (0 if row[1] is None else row[1])))
         rest = len(rows) - limit
         rows = rows[:limit]
     else:
@@ -1150,11 +1151,19 @@ def _vote_figure_rows(report: Report, old: Measured, new: Measured, scope: set[s
     def outcomes(figures: dict[str, tuple[Any, Any]] | None) -> dict[str, int] | None:
         return None if figures is None else dict(Counter(f"application_result {result or 'NULL'}" for result, _ in figures.values()))
 
+    def measured_sum(figures: dict[str, tuple[Any, Any]] | None) -> int | None:
+        """The sum over the votes with a count; None when there are votes and none
+        of them has one. The next row says how many have none."""
+        if figures is None:
+            return None
+        counts = [count for _, count in figures.values() if count is not None]
+        return sum(counts) if counts or not figures else None
+
     _compare_maps(report, outcomes(old_figures), outcomes(new_figures))
     report.row(
         "abweichler_count sum",
-        None if old_figures is None else sum(count or 0 for _, count in old_figures.values()),
-        None if new_figures is None else sum(count or 0 for _, count in new_figures.values()),
+        measured_sum(old_figures),
+        measured_sum(new_figures),
     )
     report.row(
         "votes with a NULL abweichler_count",

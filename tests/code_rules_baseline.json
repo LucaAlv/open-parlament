@@ -94,36 +94,6 @@
         "count": 1
       },
       {
-        "file": "scripts/compare_store_values.py",
-        "function": "_compare_maps",
-        "expression": "row[1] or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/compare_store_values.py",
-        "function": "_compare_maps",
-        "expression": "row[2] or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/compare_store_values.py",
-        "function": "_vote_figure_rows",
-        "expression": "count or 0",
-        "count": 2
-      },
-      {
-        "file": "scripts/compare_store_values.py",
-        "function": "measure",
-        "expression": "chars or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/compare_store_values.py",
-        "function": "measure",
-        "expression": "mdb or 0",
-        "count": 1
-      },
-      {
         "file": "scripts/derive.py",
         "function": "fraction_position",
         "expression": "(counts or {}).get(key) or 0",
