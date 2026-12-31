@@ -39,7 +39,7 @@ class GlobalHeaderTests(unittest.TestCase):
     # Value: protects=a page read in the dark theme prints in the light theme's colours, its own rules included; fails_when=a [data-theme="dark"] rule in the page's <style> stands outside an @media screen block; why_new=tiles and borders of Sitzungen printed in dark-theme colours; seam=none; no_claim=site.css, the shared rules
     def test_page_local_dark_rules_are_screen_only(self) -> None:
         for name, markup in (
-            ("Quellen", quellen.render_sources_page([])),
+            ("Quellen", quellen.page()),
             ("Start", landing([])),
             ("Dossier", dossier_page.page({"protocol": {}, "agenda_items": []})),
         ):

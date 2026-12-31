@@ -1467,8 +1467,8 @@ class CurrentPulseOrderTests(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as tmp:
             cached = build_site.build_publication_manifest(
-                root=Path(tmp),
-                protocols=[self._protocol("21/84", "5799", "2026-06-12")],
+                listed=("21/84",),
+                dossiers=(),
                 entries=[],
                 abg_mps=[{"is_mdb": True}],
                 bill_count=0,
@@ -1484,8 +1484,8 @@ class CurrentPulseOrderTests(unittest.TestCase):
             self.assertEqual(cached["domains"]["roster"]["acquired_at"], previous_time)
 
             failed = build_site.build_publication_manifest(
-                root=Path(tmp),
-                protocols=[self._protocol("21/84", "5799", "2026-06-12")],
+                listed=("21/84",),
+                dossiers=(),
                 entries=[],
                 abg_mps=[],
                 bill_count=0,
@@ -1498,6 +1498,21 @@ class CurrentPulseOrderTests(unittest.TestCase):
             )
             self.assertEqual(failed["domains"]["roster"]["acquisition_state"], "failed")
             self.assertEqual(failed["domains"]["roster"]["failure_reasons"], ["empty_required_dataset"])
+
+    # Value: protects=the manifest's list of Sitzungen says of each what the store holds: a Dossier, kept out whole, or none
+    #   yet, and what this run tried and failed to fetch; fails_when=a stored sitting reads as not requested, an excluded
+    #   one loses its reason, or a failed fetch hides behind "not requested"; why_new=the list came from the catalog file
+    #   and the reports (A4 slice 8); seam=build_publication_manifest
+    def test_the_manifest_lists_every_sitting_with_what_the_store_holds(self) -> None:
+        domains = build_site.build_publication_manifest(
+            listed=("21/4", "21/3", "21/2", "18/20"), dossiers=("21/3",), entries=[], excluded=("18/20",), failures={"21/2": ("source_unavailable",)},
+            abg_mps=[], bill_count=0, acquired={}, vote_count=0, enrichments=None, summary_mode="off", acquisition_attempted=False, development_output=False,
+        )["domains"]
+        self.assertEqual(
+            [(item["document_number"], item["presentation_state"], item["failure_reasons"], item["page_path"]) for item in domains["dossiers"]["items"]],
+            [("21/4", "not_requested", [], None), ("21/3", "ready", [], "protocols/plenarprotokoll-21-3.html"),
+             ("21/2", "unavailable", ["source_unavailable"], None), ("18/20", "unavailable", ["excluded"], None)])
+        self.assertEqual((domains["catalog"]["records"], domains["dossiers"]["records"]), (4, 1))
 
 
 class PeriodOrderTests(unittest.TestCase):
@@ -2478,12 +2493,12 @@ class SittingWeekComparisonTests(unittest.TestCase):
 
     # Value: protects=the sources page links the explainer, and the Vorgangstyp glossary links its section on Vorlagen; fails_when=a link or the anchor it names is dropped; why_new=split from the explainer's own test when that page moved to render/pages; seam=none
     def test_sources_page_links_the_explainer_and_its_section_on_vorlagen(self) -> None:
-        sources = quellen.render_sources_page([], features=default_selection())
+        sources = quellen.page(features=default_selection())
         self.assertIn('<a href="bundestag.html">So arbeitet der Bundestag</a>', sources)
         self.assertIn('<a href="bundestag.html#vorlagen">So arbeitet der Bundestag</a>', sources)
 
     def test_sources_page_explains_speech_ranking_and_text_share(self) -> None:
-        markup = quellen.render_sources_page([], features=default_selection())
+        markup = quellen.page(features=default_selection())
 
         self.assertIn(
             '<strong>Meiste Reden</strong><span>'
@@ -2494,14 +2509,14 @@ class SittingWeekComparisonTests(unittest.TestCase):
         )
         self.assertNotIn("Aufmerksamkeitsranking", markup)
 
-    # Value: protects=the Quellen page says in both places where a TOP's Drucksachen come from; fails_when=one of them names only linked Drucksachen while most come from print; why_new=the card was restated and the list item was not; seam=render_sources_page
+    # Value: protects=the Quellen page says in both places where a TOP's Drucksachen come from; fails_when=one of them names only linked Drucksachen while most come from print; why_new=the card was restated and the list item was not; seam=quellen.page
     def test_sources_page_says_twice_that_printed_drucksachen_count(self) -> None:
-        markup = quellen.render_sources_page([], features=default_selection())
+        markup = quellen.page(features=default_selection())
         self.assertEqual(markup.count("unter einem Tagesordnungspunkt verlinkt oder in seinen Überschriftszeilen gedruckt sind"), 2)
 
     # Value: protects=the pages that describe Dossiers call them "Dossier", not a name on CONTEXT.md's avoid list; fails_when=Sitzungsseite, Sitzungsdossier or Protokoll-Dossier returns to the Methodik or the overview, or the component list labels them otherwise; why_new=both pages and the component list used avoided names; seam=none; no_claim=pages that render no Dossier description
     def test_dossier_pages_say_dossier_not_an_avoided_name(self) -> None:
-        sources = quellen.render_sources_page([], features=default_selection())
+        sources = quellen.page(features=default_selection())
         archive = overview([], listed=listed([sitting("21/84")]))
         self.assertIn("Dossier", sources)
         self.assertIn("<h1>Sitzungen</h1>", archive)
@@ -2511,7 +2526,7 @@ class SittingWeekComparisonTests(unittest.TestCase):
         self.assertEqual(next(c for c in COMPONENTS if c.id == "dossiers").label, "Dossiers")
 
     def test_sources_page_has_a_glossary_entry_per_vorgangstyp(self) -> None:
-        markup = quellen.render_sources_page([], features=default_selection())
+        markup = quellen.page(features=default_selection())
 
         self.assertIn('id="vorgangstypen"', markup)
         self.assertIn("Vorgangstypen im Debattenprofil", markup)
@@ -4986,34 +5001,24 @@ class StoreCoverageGapTests(unittest.TestCase):
 class SourceLinkGuardTests(unittest.TestCase):
     """The rows of overview.html only link to allowlisted https sources."""
 
-    def _pages(self, xml_url: str, pdf_url: str) -> tuple[str, str]:
-        protocol = dict(CurrentPulseOrderTests._protocol("21/84", "5799", "2026-06-12"), xml_url=xml_url, pdf_url=pdf_url)
-        with tempfile.TemporaryDirectory() as tmp:
-            entry = CurrentPulseOrderTests._entry(CurrentPulseOrderTests._output_dir(tmp), protocol)
-            sources = quellen.render_sources_page([entry], features=default_selection())
-        return overview([sitting("21/84", xml_url=xml_url, pdf_url=pdf_url)]), sources
+    def _page(self, xml_url: str, pdf_url: str) -> str:
+        return overview([sitting("21/84", xml_url=xml_url, pdf_url=pdf_url)])
 
     def test_unsafe_protocol_urls_are_omitted(self) -> None:
-        archive, sources = self._pages("javascript:alert(1)", "data:text/html,x")
-        for markup in (archive, sources):
-            self.assertNotIn("javascript:", markup)
-            self.assertNotIn("data:text", markup)
-            self.assertNotIn('href=""', markup)
+        archive = self._page("javascript:alert(1)", "data:text/html,x")
+        self.assertNotIn("javascript:", archive)
+        self.assertNotIn("data:text", archive)
+        self.assertNotIn('href=""', archive)
 
-    # Value: protects=a sitting in the overview links only to its Dossier and the Bundestag's own XML and PDF; fails_when=a link to the cached report, which holds withheld speech text, or to the whole dataset comes back, or the Methodik still says a Dossier links the report; why_new=1,626 links led into data/, which is never uploaded; seam=render_overview, render_sources_page; no_claim=the page header and footer
+    # Value: protects=a sitting in the overview links only to its Dossier and the Bundestag's own XML and PDF; fails_when=a link to the cached report, which holds withheld speech text, or to the whole dataset comes back, or the Methodik still says a Dossier links the report; why_new=1,626 links led into data/, which is never uploaded; seam=render_overview, quellen.page; no_claim=the page header and footer
     def test_a_sitting_links_to_nothing_in_data(self) -> None:
-        archive, sources = self._pages("https://dserver.bundestag.de/btp/21/21084.xml", "https://dserver.bundestag.de/btp/21/21084.pdf")
+        archive = self._page("https://dserver.bundestag.de/btp/21/21084.xml", "https://dserver.bundestag.de/btp/21/21084.pdf")
         (row,) = Page(archive).select("li[data-sitting]")
         self.assertEqual([(link.attrs["href"], link.text()) for link in row.select("a")], [
             ("protocols/plenarprotokoll-21-84.html", "Sitzung 21/84"),
             ("https://dserver.bundestag.de/btp/21/21084.pdf", "PDF"), ("https://dserver.bundestag.de/btp/21/21084.xml", "XML")])
         self.assertNotIn('href="data/', archive)
-        self.assertNotIn("Zwischenbericht", sources)
-
-    def test_the_sources_page_lists_no_sitting(self) -> None:
-        _, sources = self._pages("https://dserver.bundestag.de/btp/21/21084.xml", "https://dserver.bundestag.de/btp/21/21084.pdf")
-        # The sources page lists no sitting since Stage 2 step 0.
-        self.assertNotIn("21084", sources)
+        self.assertNotIn("Zwischenbericht", quellen.page())
 
 
 class WeekRadarPageTests(unittest.TestCase):
@@ -5764,7 +5769,7 @@ class MethodikCoverageTests(unittest.TestCase):
             ("no coverage", {}, "Wie viele Sitzungen fehlen, ist für diesen Build nicht bekannt."),
         ):
             with self.subTest(name):
-                markup = quellen.render_sources_page([], features=default_selection(), **kwargs)
+                markup = quellen.page(features=default_selection(), **kwargs)
                 self.assertIn(f"{self.RULE}{tail}</span></li>", markup)
                 self.assertLess(markup.index("Nur Sitzungen mit Dossier</strong>"), markup.index("Was als Rede zählt</strong>"))
 

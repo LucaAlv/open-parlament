@@ -246,8 +246,7 @@ class ManifestStateTests(unittest.TestCase):
         reports[1]["acquisition"]["votes"] = {"acquisition_state": "partial", "attempted_at": STAMP, "records": 1, "rejected": 2}
         with tempfile.TemporaryDirectory() as tmp:
             votes = build.build_publication_manifest(
-                root=Path(tmp), protocols=[one["protocol"] for one in reports],
-                entries=[{"report": one, "report_path": Path(tmp) / "r.json", "page_path": Path(tmp) / "p.html"} for one in reports],
+                listed=("21/2", "21/1"), dossiers=("21/2", "21/1"), entries=[{"report": one} for one in reports],
                 abg_mps=[], bill_count=0, acquired={"votes": self.rows(("complete", None), ("partial", "partial_fetch"))}, vote_count=4,
                 enrichments=EnrichmentSelection(frozenset()), summary_mode="off", acquisition_attempted=False, development_output=False,
             )["domains"]["votes"]
