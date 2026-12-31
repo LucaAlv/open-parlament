@@ -1181,6 +1181,65 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "Quartal absteigend, dann Thema, dann Gruppenname, dann Rang."
         ),
     },
+    {
+        "id": "r16-begriffe-woerter",
+        "title": "Welche Wörter eines Themas sagt eine Gruppe am häufigsten?",
+        "excerpt": 10,
+        "sql": (
+            "WITH thema AS (\n"
+            "  SELECT DISTINCT topic, label FROM term_patterns\n"
+            "),\n"
+            "rede AS (\n"
+            "  SELECT s.id, " + reden.GROUP_SQL + " AS fraktion, w.words\n"
+            "  FROM " + reden.REDEN_SQL + "\n"
+            "  JOIN mps m ON m.id = s.mp_id\n"
+            "  LEFT JOIN parties pa ON pa.id = m.party_id\n"
+            "  JOIN speech_words w ON w.speech_id = s.id\n"
+            "),\n"
+            "gruppe AS (\n"
+            "  SELECT fraktion, SUM(words) AS woerter FROM rede GROUP BY 1\n"
+            "),\n"
+            "wort AS (\n"
+            "  SELECT t.topic, r.fraktion, t.word, SUM(t.hits) AS treffer\n"
+            "  FROM term_mentions t\n"
+            "  JOIN rede r ON r.id = t.speech_id\n"
+            "  GROUP BY 1, 2, 3\n"
+            "),\n"
+            "gereiht AS (\n"
+            "  SELECT *, ROW_NUMBER() OVER (PARTITION BY topic, fraktion ORDER BY treffer DESC, word) AS rang,\n"
+            "         SUM(treffer) OVER je AS treffer_gesamt, COUNT(*) OVER je AS wortformen\n"
+            "  FROM wort\n"
+            "  WINDOW je AS (PARTITION BY topic, fraktion)\n"
+            ")\n"
+            "SELECT th.label AS thema, w.fraktion, w.rang, w.word AS wort, w.treffer,\n"
+            "       ROUND(10000.0 * w.treffer / NULLIF(g.woerter, 0), 2) AS je_10000_woerter,\n"
+            "       ROUND(100.0 * w.treffer / w.treffer_gesamt, 1) AS anteil_an_treffern_prozent, w.wortformen\n"
+            "FROM gereiht w\n"
+            "JOIN thema th ON th.topic = w.topic\n"
+            "JOIN gruppe g ON g.fraktion IS w.fraktion\n"
+            "WHERE w.rang <= 10\n"
+            "ORDER BY th.label, w.fraktion, w.rang;"
+        ),
+        "columns": (
+            {"name": "thema", "meaning": "Name der Wörterliste (term_patterns.label).", "align": "text"},
+            {"name": "fraktion", "meaning": _SPEECH_GROUP_MEANING, "align": "text"},
+            {"name": "rang", "meaning": "Platz des Worts unter denen des Themas, die die Gruppe sagt, nach Treffern, 1 bis 10.", "align": "num"},
+            {"name": "wort", "meaning": "Die Wortform in Kleinbuchstaben (term_mentions.word). Beugungen sind eigene Wortformen: migrant und migranten.", "align": "text"},
+            {"name": "treffer", "meaning": "Wie oft die Reden der Gruppe das Wort enthalten, über alle Sitzungen des Downloads.", "align": "num"},
+            {"name": "je_10000_woerter", "meaning": "Treffer je 10.000 Wörter aller Reden der Gruppe, zwei Nachkommastellen.", "align": "num"},
+            {"name": "anteil_an_treffern_prozent", "meaning": "Anteil an allen Treffern der Gruppe zu diesem Thema, Prozent mit einer Nachkommastelle.", "align": "num"},
+            {"name": "wortformen", "meaning": "Anzahl der verschiedenen Wortformen des Themas, die die Gruppe sagt.", "align": "num", "hidden": True},
+        ),
+        "depends_on": None,
+        "caveat": (
+            "Wer ein Wort sagt, stimmt ihm nicht zu: Ein Wort der Gegenseite kann oben stehen, weil eine Gruppe ihm widerspricht. "
+            "Fraktionen saßen verschieden lange im Bundestag, ihre Zahlen stammen daher aus verschiedenen Jahren."
+        ),
+        "method": (
+            "Treffer, Gruppen und Wörter wie in r14-begriffe-quartal, aber über alle Wahlperioden zusammen. Bei gleich vielen Treffern "
+            "steht das alphabetisch frühere Wort zuerst. Reihenfolge: Thema, dann Gruppenname, dann Rang."
+        ),
+    },
 )
 RECIPES_BY_ID = {recipe["id"]: recipe for recipe in RECIPES}
 
@@ -1212,7 +1271,7 @@ def recipe_caveat(recipe: Mapping[str, Any], source: Mapping[str, Any] | None,
     return " ".join(part for part in (caveat, seats) if part)
 
 
-_NUMBER_WORDS = ("null", "eine", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn")
+_NUMBER_WORDS = ("null", "eine", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn")
 
 
 def recipe_count_word() -> str:

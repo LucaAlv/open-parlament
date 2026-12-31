@@ -22,7 +22,7 @@ import member_rows
 import persist_store
 import terms
 
-R14, R15 = "r14-begriffe-quartal", "r15-begriffe-debatten"
+R14, R15, R16 = "r14-begriffe-quartal", "r15-begriffe-debatten", "r16-begriffe-woerter"
 
 
 class TermSeriesExport(unittest.TestCase):
@@ -132,6 +132,25 @@ class TermSeriesExport(unittest.TestCase):
         self.assertEqual(spd, [(1, "p-20-110-1", 3, 42.9, 4), (2, "p-20-110-2", 2, 28.6, 4), (3, "p-20-110-4", 1, 14.3, 4)])
         self.assertEqual([(row["thema"], row["agenda_item_id"], row["treffer"]) for row in rows if row["fraktion"] == "AfD"],
                          [("Klima", "p-20-110-6", 9), ("Rente", "p-20-110-2", 1)])
+
+    # Value: protects=which words carry a group's value, over all its Reden, with the ten most frequent; fails_when=words of
+    #   other groups or topics enter, or a tie hangs on the store's order; why_new=recipe r16, the split the neutrality review
+    #   promises; seam=export
+    def test_r16_names_the_words_that_carry_a_groups_value(self) -> None:
+        self.add("20/110", "2023-02-01", ("1", "SPD", "Klimawandel Klimakrise Klimawandel und die Rente"), ("1", "AfD", "Klimahysterie"))
+        self.add("21/1", "2025-03-25", ("1", "SPD", "Klimakrise Klima Klimaschutz"))
+        rows = [(row["thema"], row["fraktion"], row["rang"], row["wort"], row["treffer"], row["anteil_an_treffern_prozent"], row["wortformen"]) for row in self.recipe(R16)]
+        self.assertEqual(rows, [
+            ("Klima", "AfD", 1, "klimahysterie", 1, 100.0, 1),
+            ("Klima", "SPD", 1, "klimakrise", 2, 33.3, 4), ("Klima", "SPD", 2, "klimawandel", 2, 33.3, 4),
+            ("Klima", "SPD", 3, "klima", 1, 16.7, 4), ("Klima", "SPD", 4, "klimaschutz", 1, 16.7, 4),
+            ("Rente", "SPD", 1, "rente", 1, 100.0, 1)])
+        words = " ".join(f"Klima{ending}" for ending in "abcdefghijkl")
+        self.add("20/111", "2023-02-02", ("1", "FDP", words))
+        fdp = [row for row in self.recipe(R16) if row["fraktion"] == "FDP"]
+        self.assertEqual([(row["rang"], row["wort"]) for row in fdp], [(n, f"klima{ending}") for n, ending in enumerate("abcdefghij", 1)])
+        # One hit each in the twelve words of its only Rede.
+        self.assertEqual({(row["je_10000_woerter"], row["wortformen"]) for row in fdp}, {(833.33, 12)})
 
     # Value: protects=an export whose store says none of the words is valid; fails_when=a pattern without a hit stops a
     #   fixture store or the demo; why_new=second reader, 2026-12-31; seam=export

@@ -200,7 +200,7 @@ Ein Zeitraum ist dünn belegt (`duenn` = 1), wenn weniger als 98 % der eigenen W
 
 ## Begriffe über die Zeit
 
-Die Rezepte `r14-begriffe-quartal` und `r15-begriffe-debatten` zählen Wörter: Wie oft sagen die Reden einer Gruppe Wörter eines Themas, je 10.000 Wörter, und in welchen Debatten? Jedes Thema ist eine geprüfte Wörterliste. Sie steht in `term_patterns`, die Treffer je Rede und Wortform in `term_mentions`, die Wörter je Rede in `speech_words`. Alle drei Tabellen entstehen beim Export.
+Die Rezepte `r14-begriffe-quartal`, `r15-begriffe-debatten` und `r16-begriffe-woerter` zählen Wörter: Wie oft sagen die Reden einer Gruppe Wörter eines Themas, je 10.000 Wörter, in welchen Debatten, und welche Wörter sind es? Jedes Thema ist eine geprüfte Wörterliste. Sie steht in `term_patterns`, die Treffer je Rede und Wortform in `term_mentions`, die Wörter je Rede in `speech_words`. Alle drei Tabellen entstehen beim Export.
 
 Ein Wort ist eine Folge von Buchstaben und Ziffern. Ein Bindestrich trennt, „EU-Klimaziel“ enthält also „Klimaziel“. Groß- und Kleinschreibung zählt nicht. Ein Muster ist ein ganzes Wort (`miete`) oder mit Stern ein Wortanfang (`klima*`). Im Inneren eines Worts trifft es nie: „Geschäftsklimaindex“ zählt nicht zum Klima. Zusammensetzungen mit einem Wort davor stehen einzeln in der Liste (`weltklima*`). Eine Ausnahme geht vor.
 
