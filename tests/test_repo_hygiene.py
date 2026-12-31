@@ -10,6 +10,7 @@ from pathlib import Path
 
 import _support  # noqa: F401
 import build_site as b
+import data_manifest
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -21,7 +22,7 @@ def _git(*args: str) -> subprocess.CompletedProcess:
 class RepoHygieneTests(unittest.TestCase):
     # Value: protects=the authored codebook inputs are checked out with LF on every machine, so the exported LICENSE-DATA.md (LF-normalised) is byte-identical to the file the release commit holds; fails_when=a codebook input loses its eol=lf attribute in .gitattributes; why_new=a CRLF checkout made the shipped LICENSE-DATA.md differ from "the one that commit holds" (TODOS "Impressum/licence branch: deferred /gstack-review findings" item 10); seam=git check-attr
     def test_codebook_inputs_are_checked_out_with_lf(self) -> None:
-        for path in b.CODEBOOK_INPUT_FILES.values():
+        for path in data_manifest.CODEBOOK_INPUT_FILES.values():
             with self.subTest(path=path):
                 result = _git("check-attr", "eol", "--", path)
                 self.assertEqual(0, result.returncode, result.stderr)

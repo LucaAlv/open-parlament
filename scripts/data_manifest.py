@@ -1,0 +1,312 @@
+"""``datenstand.json``, the manifest of a data release: its format number, the
+files a release holds, and the check every reader of a manifest runs
+(``validate_manifest``)."""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+import data_recipes
+
+
+# "47,2 MB" - German decimal comma, used everywhere the manifest reports a size.
+def format_size_de(num_bytes: int) -> str:
+    units = ["B", "KB", "MB", "GB"]
+    value = float(num_bytes)
+    for unit in units:
+        if value < 1024 or unit == units[-1]:
+            if unit == "B":
+                return f"{int(value)} B"
+            return f"{value:.1f} {unit}".replace(".", ",")
+        value /= 1024
+    return f"{num_bytes} B"
+
+
+EXPORT_FORMAT = 54
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+# The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
+CODEBOOK_INPUT_FILES = {
+    "dictionary": "scripts/data_dictionary.json",
+    "methods": "docs/data-methods.md",
+    "license": "LICENSE-DATA.md",
+    # The reviewed vote links: DATA.md states the review's figures from it, and
+    # the release gate reads it as the export's commit holds it.
+    "vote_links": "scripts/reviewed_vote_links.json",
+    # The repository a release's DATA.md names as the place its release is published.
+    "citation": "CITATION.cff",
+    # The start guides; the export fills in their figures and query results.
+    "guide_de": "docs/start-guide.de.md",
+    "guide_en": "docs/start-guide.en.md",
+}
+
+# The start guides of a generation: file name, codebook input, language.
+GUIDE_FILES = (("README.de.md", "guide_de", "de"), ("README.en.md", "guide_en", "en"))
+
+# The data licence file: a codebook input, and a file of every generation.
+LICENSE_FILE_NAME = Path(CODEBOOK_INPUT_FILES["license"]).name
+
+# Per-Wahlperiode counts in DATA.md, in table order.
+COVERAGE_COUNT_TABLES = ("agenda_items", "speeches", "contributions", "votes", "vote_members")
+
+# Each counted table's rows joined to their protocol (LEFT: a row without one counts as unbekannt).
+COVERAGE_SOURCES = {
+    "agenda_items": "agenda_items s LEFT JOIN protocols p ON p.id = s.protocol_id",
+    "speeches": "speeches s LEFT JOIN protocols p ON p.id = s.protocol_id",
+    "contributions": "contributions s LEFT JOIN protocols p ON p.id = s.protocol_id",
+    "votes": "votes s LEFT JOIN protocols p ON p.id = s.protocol_id",
+    "vote_members": "vote_members s JOIN votes v ON v.id = s.vote_id LEFT JOIN protocols p ON p.id = v.protocol_id",
+}
+
+# Exported in the SQLite file but not as a CSV extract: an internal version mark.
+TABLES_WITHOUT_CSV = frozenset({"schema_migrations"})
+BAUSTEINE_LABELS = {"votes": "Namentliche Abstimmungen", "aw-profiles": "abgeordnetenwatch-Profile", "mp-roster": "MdB-Kader"}
+
+# A file name in a generation: no path, query or hidden-file syntax.
+EXPORT_FILE_NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
+
+
+def hash_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def canonical_json(payload: Any) -> str:
+    return json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def share_percent(withheld: int, stored: int) -> float | None:
+    """Withheld own words as a share of all own words of Reden, stored or withheld."""
+    total = withheld + stored
+    return round(withheld / total, 4) if total else None
+
+
+def export_label(manifest: dict[str, Any]) -> str:
+    return "lokaler Export" if manifest["tag"] == "local" else f"Release {manifest['tag']}"
+
+
+# What a suffix on the cited revision means (DATA.md and the Daten page).
+REVISION_SUFFIX_NOTE = (
+    "Zusatz `-dirty-<Hash>`: versionierte Dateien wichen vom Commit ab, der Hash bezeichnet diese Änderungen; "
+    "Zusatz `-unverified`: ob sie abwichen, ließ sich nicht prüfen. Ein Release trägt immer die reine Commit-ID"
+)
+
+
+# "14.09.2026, 23:02 MESZ" plus the ISO string for <time datetime>. Falls back
+# to UTC with an explicit label when the platform has no IANA tz database.
+def format_datenstand_timestamp(generated_at: str) -> tuple[str, str]:
+    try:
+        parsed = datetime.fromisoformat(generated_at)
+    except ValueError:
+        return generated_at, generated_at
+    try:
+        localized = parsed.astimezone(ZoneInfo("Europe/Berlin"))
+        label = "MESZ" if localized.dst() else "MEZ"
+    except ZoneInfoNotFoundError:
+        localized = parsed.astimezone(timezone.utc)
+        label = "UTC"
+    display = f"{localized:%d.%m.%Y}, {localized:%H:%M} {label}"
+    return display, localized.isoformat()
+
+
+# The URL of one file of a data release (unescaped). GitHub serves a release's
+# files flat, so the g-<hash> folder they have on disk is not part of it.
+def release_file_href(data_base_url: str, name: str) -> str:
+    return f"{data_base_url}{name}"
+
+
+# The "Datenfehler melden (GitHub)" footer link may come from a --data-manifest that
+# the operator fetched from elsewhere, so it gets the same scheme discipline
+# as --data-base-url: https://, http://, mailto: or a site-relative path.
+_ISSUES_URL_RE = re.compile(r"^(https?://|mailto:|/)")
+
+
+def safe_issues_url(value: Any) -> str | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    value = value.strip()
+    return value if _ISSUES_URL_RE.match(value) else None
+
+
+# What the page and render_site read from a manifest. A --data-manifest
+# override is operator input, so a wrong-shaped file fails here with one
+# named error instead of a KeyError somewhere inside render_site().
+_MANIFEST_REQUIRED: tuple[tuple[str, type | tuple[type, ...]], ...] = (
+    ("export_format", int),
+    ("tag", str),
+    ("generated_at", str),
+    ("generation", str),
+    ("files", list),
+    ("protocols", dict),
+    ("tables", list),
+    ("relationships", int),
+    ("total_rows", int),
+    ("votes", dict),
+    ("recipes", list),
+    ("coverage", dict),
+)
+
+
+# The Daten page shows each recipe's SQL next to its rows and offers it for
+# copying, so an override must carry exactly this build's recipes: the rows
+# came from the manifest's SQL, and showing any other SQL beside them (local or
+# tampered, sqlite3 dot-commands included) would misstate where they came from.
+# Titles are display copy the page takes from RECIPES, so they are not compared
+# here (recipes_hash does include them: a title edit re-exports DATA.md).
+def _manifest_recipe_problems(recipes: list[Any], expected_recipes: tuple[dict[str, Any], ...] = data_recipes.RECIPES) -> list[str]:
+    if not all(
+        isinstance(r, dict)
+        and isinstance(r.get("id"), str)
+        and isinstance(r.get("rows"), list)
+        and all(isinstance(row, dict) for row in r["rows"])
+        and (r.get("empty_reason") is None or isinstance(r.get("empty_reason"), str))
+        for r in recipes
+    ):
+        return ["recipes[] entries need id, rows (a list of objects) and empty_reason (text or null)"]
+    problems = []
+    by_id = {recipe["id"]: recipe for recipe in expected_recipes}
+    for index, recipe in enumerate(recipes):
+        local = by_id.get(recipe["id"])
+        if local is None:
+            problems.append(f"recipes[{index}] id {recipe['id']!r} is not a recipe of this build")
+        elif recipe.get("sql") != local["sql"]:
+            problems.append(
+                f"recipes[{index}] ({recipe['id']}) SQL differs from this build's; export the data with this version of the code"
+            )
+    ids = [recipe["id"] for recipe in recipes]
+    expected = [recipe["id"] for recipe in expected_recipes]
+    if not problems and ids != expected:
+        problems.append(f"recipes ids {ids} differ from this build's {expected}")
+    return problems
+
+
+# `subject` names the manifest in errors; by default it is the --data-manifest
+# argument, the only place an operator supplies one. The exporter passes the
+# recipes it ran, which tests may replace; the page checks against this build's.
+def validate_manifest(
+    manifest: Any, source: str, *, subject: str | None = None, recipes: tuple[dict[str, Any], ...] = data_recipes.RECIPES
+) -> dict[str, Any]:
+    subject = subject or f"--data-manifest {source}"
+    if not isinstance(manifest, dict):
+        raise RuntimeError(f"error: {subject} is not a JSON object")
+    problems = []
+    for key, expected in _MANIFEST_REQUIRED:
+        if key not in manifest:
+            problems.append(f"missing {key}")
+        elif not isinstance(manifest[key], expected) or (expected is int and isinstance(manifest[key], bool)):
+            problems.append(f"{key} is not {getattr(expected, '__name__', expected)}")
+    files = manifest.get("files")
+    if isinstance(files, list):
+        if not files:
+            problems.append("files is empty")
+        for index, entry in enumerate(files):
+            if not isinstance(entry, dict) or not isinstance(entry.get("name"), str) or not isinstance(entry.get("bytes"), int):
+                problems.append(f"files[{index}] needs name and bytes")
+                break
+            if "/" in entry["name"] or "\\" in entry["name"] or entry["name"] in ("", ".", ".."):
+                problems.append(f"files[{index}].name {entry['name']!r} is not a plain file name")
+                break
+        if files and isinstance(files[0], dict) and not all(k in files[0] for k in ("unpacked_bytes", "sha256")):
+            problems.append("files[0] needs unpacked_bytes and sha256")
+    generation = manifest.get("generation")
+    if isinstance(generation, str) and not re.fullmatch(r"g-[0-9a-f]{12}", generation):
+        problems.append(f"generation {generation!r} is not g-<12 hex>")
+    for key in ("protocols", "votes", "coverage"):
+        value = manifest.get(key)
+        if isinstance(value, dict) and key == "protocols" and "count" not in value:
+            problems.append("protocols.count missing")
+        if isinstance(value, dict) and key == "votes" and not all(k in value for k in ("count", "members")):
+            problems.append("votes.count/members missing")
+        if isinstance(value, dict) and key == "coverage" and not all(
+            k in value for k in ("catalog_count", "dossier_count", "bausteine")
+        ):
+            problems.append("coverage.catalog_count/dossier_count/bausteine missing")
+    if isinstance(manifest.get("tables"), list) and not all(
+        isinstance(t, dict) and isinstance(t.get("name"), str) and isinstance(t.get("columns"), list) for t in manifest["tables"]
+    ):
+        problems.append("tables[] entries need name and columns")
+    if isinstance(manifest.get("recipes"), list):
+        problems.extend(_manifest_recipe_problems(manifest["recipes"], recipes))
+    if manifest.get("export_format") != EXPORT_FORMAT:
+        problems.append(f"export_format {manifest.get('export_format')!r} is not the current format {EXPORT_FORMAT}")
+    elif isinstance(files, list):
+        problems += _manifest_inventory_problems(manifest, files)
+    if problems:
+        raise RuntimeError(f"error: {subject} is not a usable Daten manifest: " + "; ".join(problems))
+    return manifest
+
+
+# The typed file inventory and the references into it. Every file is named,
+# typed and hashed; the recipes and tables point at exactly the CSVs listed.
+def _manifest_inventory_problems(manifest: dict[str, Any], files: list[Any]) -> list[str]:
+    problems: list[str] = []
+    inventory: dict[str, dict[str, Any]] = {}
+    kinds: dict[str, list[str]] = {"sqlite": [], "table_csv": [], "recipe_csv": [], "codebook": [], "guide": [], "license": []}
+    for index, entry in enumerate(files):
+        if not isinstance(entry, dict):
+            continue
+        name, kind = entry.get("name"), entry.get("kind")
+        if not isinstance(name, str) or not EXPORT_FILE_NAME_RE.fullmatch(name):
+            problems.append(f"files[{index}].name is not a plain file name")
+            continue
+        if name in inventory:
+            problems.append(f"duplicate files name {name}")
+        inventory[name] = entry
+        if not isinstance(kind, str) or kind not in kinds:
+            problems.append(f"files[{index}].kind unsupported: {kind!r}")
+            continue
+        kinds[kind].append(name)
+        for key in (("bytes", "rows") if kind in ("table_csv", "recipe_csv") else ("bytes",)):
+            if type(entry.get(key)) is not int or entry[key] < 0:
+                problems.append(f"files[{index}].{key} must be a nonnegative integer")
+        if not isinstance(entry.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]):
+            problems.append(f"files[{index}].sha256 must be a SHA-256 hex digest")
+    if len(kinds["sqlite"]) != 1 or not files or not isinstance(files[0], dict) or files[0].get("kind") != "sqlite":
+        problems.append("files needs exactly one sqlite, first")
+    elif type(files[0].get("unpacked_bytes")) is not int or files[0]["unpacked_bytes"] < 0:
+        problems.append("files[0].unpacked_bytes must be a nonnegative integer")
+    if kinds["codebook"] != ["DATA.md"]:
+        problems.append("codebook needs exactly one typed DATA.md")
+    if sorted(kinds["guide"]) != sorted(name for name, _, _ in GUIDE_FILES):
+        problems.append("guide needs exactly " + " and ".join(name for name, _, _ in GUIDE_FILES))
+    if kinds["license"] != [LICENSE_FILE_NAME]:
+        problems.append(f"license needs exactly one typed {LICENSE_FILE_NAME}")
+    recipe_refs, recipe_ids = set(), set()
+    for index, recipe in enumerate(manifest.get("recipes", []) if isinstance(manifest.get("recipes"), list) else []):
+        if not isinstance(recipe, dict):
+            continue
+        recipe_id, reference = recipe.get("id"), recipe.get("file")
+        if isinstance(recipe_id, str):
+            if recipe_id in recipe_ids:
+                problems.append(f"duplicate recipe id {recipe_id}")
+            recipe_ids.add(recipe_id)
+        if not isinstance(reference, str) or reference not in inventory or inventory[reference].get("kind") != "recipe_csv":
+            problems.append(f"recipes[{index}].file needs a recipe_csv reference")
+        else:
+            if reference in recipe_refs:
+                problems.append(f"duplicate recipe_csv reference {reference}")
+            recipe_refs.add(reference)
+            if isinstance(recipe.get("rows"), list) and inventory[reference].get("rows") != len(recipe["rows"]):
+                problems.append(f"recipes[{index}].file rows mismatch")
+        columns = recipe.get("columns")
+        if not isinstance(columns, list) or not columns or not all(isinstance(name, str) for name in columns) or len(set(columns)) != len(columns):
+            problems.append(f"recipes[{index}].columns needs unique column names")
+    if set(kinds["recipe_csv"]) != recipe_refs:
+        problems.append("dangling recipe_csv inventory entry")
+    tables = manifest.get("tables")
+    if isinstance(tables, list):
+        expected_tables = {table["name"] for table in tables if isinstance(table, dict)
+                           and isinstance(table.get("name"), str) and table["name"] not in TABLES_WITHOUT_CSV}
+        # Release labels can be supplied independently of asset filenames.
+        csv_tables = [name.partition("-")[0] for name in kinds["table_csv"] if name.endswith(".csv.gz")]
+        if set(csv_tables) != expected_tables or len(csv_tables) != len(kinds["table_csv"]) or len(csv_tables) != len(expected_tables):
+            problems.append("table_csv inventory does not match tables")
+    return problems

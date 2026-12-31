@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.24.0] - 2026-12-31
+
+For a reader of the site or the data nothing changes. The code behind the pages on bills (Gesetzesvorhaben) now stands in files of its own, apart from the code that builds the site. All 2,420 pages of bills, their list and `data/bills.json` are the same as before, byte for byte. No figure moves.
+
+### Changed
+
+- **The pages on bills have their own files.** About 1,300 lines moved out of `scripts/build_site.py`, which most changes to the project edit. `scripts/bill_rows.py` collects one record per bill, and `scripts/render/pages/bills.py` writes the pages. No function does anything different.
+
+## [0.50.20.0] - 2026-12-30
+
+For a reader of the site or the data almost nothing changes. The code that writes the download now stands in files of its own, apart from the code that builds the site. Six descriptions of columns and one sentence of the methods in `DATA.md` name the new files. No figure moves, and the format of the download stays the same.
+
+### Changed
+
+- **The download, its queries and two pages have their own files.** `scripts/build_site.py` held them all, so two changes made at the same time often met in that one file. About 5,300 lines moved into `data_export.py`, `data_recipes.py`, `data_manifest.py`, `member_rows.py`, `render/pages/daten.py` and `render/pages/quellen.py`. No function does anything different.
+- **An old download is reused by a narrower rule when the code is not under git.** Then only an edit to the five files that write the download forces a new one, no longer any edit to `build_site.py`. Under git any edit still does.
+
+The two licence files still name `scripts/build_site.py` as the script that makes six of the tables. That sentence waits for a decision on the licence wording.
+
 ## [0.50.19.1] - 2026-12-30
 
 One sentence of the methods text was wrong. It said that the download lacks the decisions behind the share of roll-call votes. The download has had them since 0.50.2.0. No figure moves.

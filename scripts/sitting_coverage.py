@@ -130,6 +130,8 @@ class SittingCoverage:
 #: a caller that forgets to pass one prints the short note, never "complete".
 UNKNOWN = SittingCoverage()
 
+COVERAGE_EXCLUSIONS_FILENAME = "coverage-exclusions.json"
+
 #: Why a sitting stays out whole (gate step 4, ADR 0005), with the German text
 #: DATA.md and the Daten page give. Under the bar only a source defect or a
 #: defect that cannot be narrowed to single Reden keeps a sitting out for good;

@@ -8,7 +8,7 @@ import sqlite3
 import unittest
 
 import _support  # noqa: F401
-import build_site as build
+import data_recipes
 import persist_store as pulse_store
 
 STAMP = "2026-11-04T00:00:00Z"
@@ -69,7 +69,7 @@ class RecipeProtocolOrderTests(unittest.TestCase):
         add_sitting(conn, "21/100", "a100")
         add_sitting(conn, "21/99", "a99")
         add_vote(conn, "v1", "a100", "a99")
-        row = conn.execute(build.RECIPES_BY_ID["r4-knappste-abstimmungen"]["sql"]).fetchone()
+        row = conn.execute(data_recipes.RECIPES_BY_ID["r4-knappste-abstimmungen"]["sql"]).fetchone()
         self.assertEqual(row["document_number"], "21/99")
 
     def test_the_wahlperiode_decides_before_the_sitting_number(self) -> None:
@@ -78,7 +78,7 @@ class RecipeProtocolOrderTests(unittest.TestCase):
         add_sitting(conn, "20/200", "a20")
         add_sitting(conn, "21/5", "a21")
         add_vote(conn, "v1", "a21", "a20")
-        row = conn.execute(build.RECIPES_BY_ID["r4-knappste-abstimmungen"]["sql"]).fetchone()
+        row = conn.execute(data_recipes.RECIPES_BY_ID["r4-knappste-abstimmungen"]["sql"]).fetchone()
         self.assertEqual((row["document_number"], row["wahlperiode"]), ("20/200", 20))
 
     def test_a_vote_in_one_sitting_still_belongs_to_it(self) -> None:
@@ -86,7 +86,7 @@ class RecipeProtocolOrderTests(unittest.TestCase):
         self.addCleanup(conn.close)
         add_sitting(conn, "21/100", "a100")
         add_vote(conn, "v1", "a100")
-        row = conn.execute(build.RECIPES_BY_ID["r4-knappste-abstimmungen"]["sql"]).fetchone()
+        row = conn.execute(data_recipes.RECIPES_BY_ID["r4-knappste-abstimmungen"]["sql"]).fetchone()
         self.assertEqual(row["document_number"], "21/100")
 
     def test_a_proceeding_names_its_numerically_first_sitting(self) -> None:
@@ -98,7 +98,7 @@ class RecipeProtocolOrderTests(unittest.TestCase):
         for item_id in ("a100", "a99"):
             add_position(conn, f"pp-{item_id}", item_id)
             add_speech(conn, "21/100" if item_id == "a100" else "21/99", item_id)
-        row = conn.execute(build.RECIPES_BY_ID["r5-vorgaenge-meiste-reden"]["sql"]).fetchone()
+        row = conn.execute(data_recipes.RECIPES_BY_ID["r5-vorgaenge-meiste-reden"]["sql"]).fetchone()
         self.assertEqual((row["erste_drucksache"], row["sitzungen"]), ("21/99", 2))
 
     # Value: protects=r5 counts the Reden of every Tagesordnungspunkt a DIP position lies under, each Rede once, though two positions of the Vorgang share an item; fails_when=r5 reads one item per position, so a Finanzplan debated with 18 Einzelpläne counts the last one's Reden; why_new=13 Vorgänge were undercounted (Finanzplan 2026 bis 2030: 79 of 363 Reden); seam=recipe r5
@@ -111,7 +111,7 @@ class RecipeProtocolOrderTests(unittest.TestCase):
         add_position(conn, "pp-2", "a2")
         for item_id in ("a1", "a2", "a3"):
             add_speech(conn, "21/99", item_id)
-        row = conn.execute(build.RECIPES_BY_ID["r5-vorgaenge-meiste-reden"]["sql"]).fetchone()
+        row = conn.execute(data_recipes.RECIPES_BY_ID["r5-vorgaenge-meiste-reden"]["sql"]).fetchone()
         self.assertEqual((row["reden"], row["sitzungen"]), (2, 1))
 
 

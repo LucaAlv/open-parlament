@@ -22,6 +22,7 @@ import render_html as render
 import speech_kinds
 from stable_ids import roster_occurrence_id, vote_member_occurrence_id
 import build_site as site  # noqa: E402
+import member_rows
 import persist_store as store  # noqa: E402
 from render.pages import abgeordnete  # noqa: E402  diff-guard-ok: scripts/ is on sys.path only after the lines above
 from render.pages import dossier as dossier_page  # noqa: E402  diff-guard-ok: scripts/ is on sys.path only after the lines above
@@ -136,7 +137,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
             entries = [{"report": report, "report_path": Path(tmp) / "report.json"}]
             site.rebuild_database_from_entries(db, entries, roster_ingest=roster)
             with closing(store.connect(db)) as conn:
-                mps, lookup = site.collect_abgeordnete(conn)
+                mps, lookup = member_rows.collect_abgeordnete(conn)
                 [stored] = site.stored_dossiers(conn).values()
                 page_id = lookup["xml:xml-1"]
                 self.assertEqual(lookup["dip:dip-1"], page_id)
@@ -158,7 +159,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
             # Name guesses keep the occurrence keys and their target on replay.
             site.rebuild_database_from_entries(db, entries, roster_ingest=roster)
             with closing(store.connect(db)) as conn:
-                _, replay_lookup = site.collect_abgeordnete(conn)
+                _, replay_lookup = member_rows.collect_abgeordnete(conn)
                 self.assertEqual(replay_lookup, lookup)
 
     def test_vote_records_with_a_shared_profile_join_one_speaker(self) -> None:
@@ -173,7 +174,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
         self.addCleanup(conn.close)
         store.persist_report(conn, report)
         person_registry.reconcile(conn)
-        mps, lookup = site.collect_abgeordnete(conn)
+        mps, lookup = member_rows.collect_abgeordnete(conn)
         self.assertEqual(len(mps), 1)
         self.assertEqual(len(mps[0]["votes"]), 2)
         self.assertEqual(mps[0]["name"], "Erika von Beispiel")
@@ -193,7 +194,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
         member["name"] = "von Beispiel, Erika"
         store.persist_report(conn, report)
         person_registry.reconcile(conn)
-        mps, lookup = site.collect_abgeordnete(conn)
+        mps, lookup = member_rows.collect_abgeordnete(conn)
         key = vote_member_occurrence_id("vote-1", member["name"], "SPD")
         self.assertEqual(lookup[key], lookup["dip:d1"])
         self.assertEqual(len(mps), 1)
@@ -276,7 +277,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
                     member["faction"] = "FDP"
                 store.persist_report(conn, report)
                 person_registry.reconcile(conn)
-                _, lookup = site.collect_abgeordnete(conn)
+                _, lookup = member_rows.collect_abgeordnete(conn)
                 key = vote_member_occurrence_id("vote-1", store.clean(member["name"]), member["faction"])
                 anchor_key = "dip:d1" if case.endswith("with roster") else "xml:xml-1"
                 speaker_person = lookup[anchor_key]
@@ -303,7 +304,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
         store.persist_report(conn, report)
 
         person_registry.reconcile(conn)
-        mps, lookup = site.collect_abgeordnete(conn)
+        mps, lookup = member_rows.collect_abgeordnete(conn)
         matches = [mp for mp in mps if mp["name"] == "Erika von Beispiel"]
 
         self.assertEqual(len(matches), 1)
@@ -342,7 +343,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
         store.persist_report(conn, report)
 
         person_registry.reconcile(conn)
-        mps, lookup = site.collect_abgeordnete(conn)
+        mps, lookup = member_rows.collect_abgeordnete(conn)
         matches = [mp for mp in mps if mp["name"] == "Dr. Erika Beispiel"]
 
         self.assertEqual(len(matches), 1)
@@ -426,7 +427,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
         store.persist_report(conn, report)
 
         person_registry.reconcile(conn)
-        mps, lookup = site.collect_abgeordnete(conn)
+        mps, lookup = member_rows.collect_abgeordnete(conn)
         by_name = {mp["name"]: mp for mp in mps}
 
         erika_row = by_name["Erika von Beispiel"]
@@ -436,7 +437,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
         # Hans Frager only asked: no Reden, but a page and a link target.
         hans = by_name["Hans Frager"]
         self.assertEqual((hans["speech_count"], hans["contribution_counts"]), (0, {"befragung_frage": 1}))
-        self.assertTrue(site.has_abgeordnete_page(hans))
+        self.assertTrue(member_rows.has_abgeordnete_page(hans))
         self.assertEqual(lookup["xml:xml-9"], hans["id"])
         self.assertNotIn("Stille Fragerin", by_name)
 
@@ -457,7 +458,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
             )
 
         person_registry.reconcile(conn)
-        mps, _lookup = site.collect_abgeordnete(conn)
+        mps, _lookup = member_rows.collect_abgeordnete(conn)
         matches = [mp for mp in mps if mp["name"] == "Alex Beispiel" and mp["party"] == "SPD"]
 
         self.assertEqual(len(matches), 2)

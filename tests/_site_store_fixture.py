@@ -18,6 +18,7 @@ from typing import Any, Collection
 import _support  # noqa: F401
 import protocol_cut
 import build_site as site
+import member_rows
 import facts
 import speech_kinds
 
@@ -67,7 +68,7 @@ def store_people(database_path: Path) -> tuple[list[dict[str, Any]], dict[str, s
     """``(abg_mps, mp_lookup)`` read out of the store, as a build reads them."""
     conn = facts.open_readonly(database_path)
     try:
-        return site.collect_abgeordnete(conn)
+        return member_rows.collect_abgeordnete(conn)
     finally:
         conn.close()
 

@@ -358,6 +358,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
         "standalone checks, comparisons and release scripts; nothing outside tools imports them",
     ),
     "build": (frozenset({"build_site"}), "the site build CLI; only tools import it"),
+    "export": (frozenset({"data_export"}), "writes the data release from the store: tables, recipes, DATA.md, guides, manifest"),
     "facts": (frozenset({"facts"}), "the Fakt der Woche engine over the store"),
     "feeds": (frozenset({"week_radar_feed"}), "the week radar feed"),
     "store": (
@@ -369,7 +370,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
         "renders HTML from the rows it is given; it never opens the store writer",
     ),
     "reader": (
-        frozenset({"site_store"}),
+        frozenset({"site_store", "member_rows"}),
         "reads the store's tables into plain rows for the pages and the export; it never writes and renders nothing",
     ),
     "parse": (
@@ -381,8 +382,9 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
     ),
     "domain": (
         frozenset({"analyses", "derive", "dip_decisions", "person_registry", "speech_kinds", "politikfelder", "stammdaten", "antrag_text",
-                   "weekly"}),
-        "rules over parsed data (votes, DIP's decisions on them, persons, speech kinds, Politikfelder, sitting weeks, analyses over time); no parser, store or pages",
+                   "weekly", "data_recipes", "data_manifest"}),
+        "rules over parsed data (votes, DIP's decisions on them, persons, speech kinds, Politikfelder, sitting weeks, analyses over time) and of the data "
+        "release (its recipes and manifest); no parser, store or pages",
     ),
     "base": (
         frozenset({
@@ -399,6 +401,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
 LAYERS: tuple[tuple[str, ...], ...] = (
     ("tools",),
     ("build",),
+    ("export",),
     ("facts", "feeds"),
     ("store", "pages"),
     ("reader",),

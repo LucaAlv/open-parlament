@@ -158,7 +158,7 @@ WOULD_BE_LIST_FORMAT = 37
 NESTED_LIST_FORMAT = 40
 
 #: The first export format whose manifest lists the codes each coded column holds
-#: (``tables[].columns[].codes``, ``build_site.coded_columns``).
+#: (``tables[].columns[].codes``, ``data_export.coded_columns``).
 CODES_FORMAT = 50
 
 #: The reason code of an erasure (speech_kinds.ERASED): a change to or from it is

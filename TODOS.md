@@ -127,7 +127,7 @@ The cut of `api-sitzungen.html`, `settings.html` and the `fakt/` pages (branch `
 - ~~**Votes archive footer article.**~~ **Done (surface-cut-leftovers, 2026-12-06).**
 - ~~**Dead helper.**~~ **Done (surface-cut-leftovers, 2026-12-06).**
 - ~~**Stale comments and messages.**~~ **Done (surface-cut-leftovers, 2026-12-06).**
-- **Daten transformation note.** The Daten page shows the manifest's `transformation` text "die Tabellen zum Fakt der Woche entfernt" (`scripts/build_site.py`, around `.transformation-note`). It is still true for the build store but names a product the site no longer has. Reword it to "die Tabellen der Fakten-Berechnung entfernt" when the Fakt der Woche rebuild is decided. `tests/test_demo_site.py::test_the_cut_pages_are_gone_and_nothing_links_them` asserts no page says "Fakt der Woche" and passes only because the demo's Daten page does not render that note.
+- **Daten transformation note.** The Daten page shows the manifest's `transformation` text "die Tabellen zum Fakt der Woche entfernt" (written in `scripts/data_export.py`, printed by `scripts/render/pages/daten.py` in `.transformation-note`). It is still true for the build store but names a product the site no longer has. Reword it to "die Tabellen der Fakten-Berechnung entfernt" when the Fakt der Woche rebuild is decided. `tests/test_demo_site.py::test_the_cut_pages_are_gone_and_nothing_links_them` asserts no page says "Fakt der Woche" and passes only because the demo's Daten page does not render that note.
 - **`LICENSE-DATA.md` still speaks of Fakten** ("Topic-based facts retain an unknown topic"), which the export has not held since v0.46.60.0. Wording only (from "Owner decisions of 2026-11-23").
 - ~~**Unused imports.**~~ **Done (surface-cut-leftovers, 2026-12-06).**
 - ~~**Cut-pages test hygiene.**~~ **Done (surface-cut-leftovers, 2026-12-06).**
@@ -179,7 +179,7 @@ Found by the `/land` review of export format 50 (`code-review high`, Codex, a fr
 
 1. **A column that only one of two manifests lists is passed over in silence.** `release_changes.code_changes` compares the columns both list, on the ground that a new or dropped column is a schema change. A column that stays but gains or loses its list (its `unit` in `scripts/data_dictionary.json` is reworded, which moves no `schema_hash`) is skipped too: `codes_added` is `[]` and `CHANGES.md` says nothing. A manifest that lost some of its lists, but not all, passes the same way. Fix: where both manifests have the column and one lists no codes, say in `CHANGES.md` that its changes are not known, or refuse. Both manifests name every column, so this needs nothing from the first release; do it before the second. **P2.**
 2. **Vocabularies DIP and abgeordnetenwatch assign are listed unevenly.** `proceeding_positions.position_type` has a list, because its unit says Textcode. `proceeding_positions.proceeding_type` and `document_kind`, `proceedings.proceeding_type`, `documents.document_type` and `mps.gender` have none, so `CHANGES.md` does not name a new Vorgangstyp. Decide with item 1 whether they are codes. If they are to be compared from the first release on, their units must say so before it.
-3. **Comments:** the comment "Each column's DATA.md licence layer must fit …" now stands above `build_site.coded_columns` and belongs to `_check_license_layers`; the docstring of `coded_columns` does not say that `CHECK (x IS NULL OR x IN ('…'))` is not recognised (the one such column, `withheld_turns.would_be`, is caught by its unit).
+3. **Comments:** the comment "Each column's DATA.md licence layer must fit …" now stands above `data_export.coded_columns` and belongs to `_check_license_layers`; the docstring of `coded_columns` does not say that `CHECK (x IS NULL OR x IN ('…'))` is not recognised (the one such column, `withheld_turns.would_be`, is caught by its unit).
 4. **Export time:** `_held_codes` reads `speeches` once for each of its two coded columns, 40 to 52 s for all lists on the loaded machine of 2026-12-28, under 1 s of CPU per scan. One scan for both would halve that part.
 
 **Effort:** S
@@ -196,7 +196,7 @@ Found by the `/land` review of export format 50 (`code-review high`, Codex, a fr
 5. **`docs/stable-ids.md` skips export formats 36 and 37** in its format history (predates this branch; README has both).
 6. ~~**Store gate check 10 skips `withheld_turns.would_be`** (`validate_store_gate.withheld_would_be_check`): it compares each stored `withheld_units.would_be` with the report, not the turns' readings, which `erste-reden` reads. Persist copies the report's value, so nothing differs today; extend the check to turns keyed by sitting, Rede-ID and marker (code review of /land, 2026-12-14).~~ **Done (2026-12-19, branch `claude/withheld-checks-be55af`):** check 10 compares each stored turn reading with the report, both ways, for the units both sides hold (166 turns, no difference).
 7. ~~**`compare_store_values.py` cannot see a turn reading or the Rede count:** its section „withheld Reden … per reason“ counts every unit, and it has no line for `withheld_turns.would_be` or for the units and turns `WOULD_BE_REDE` counts, so a replay that moves a `turns` reading reports nothing. Add both and say „withheld units“ (same review).~~ **Done (2026-12-19, branch `claude/withheld-checks-be55af`):** the script compares the turns and their readings, counts the units and nested turns that would be a Rede (68 and 4), and says "withheld units". A changed turn also counts as a move in `shared_moves`, so it can hold the daily update.
-8. **The Daten line is omitted when no withheld unit would be a Rede** (`build_site.render_daten_datenstand`, `if held:`), although N9 still counts `own_words` words then. No store has only such units today (the 2026-12-09 store holds 72 Reden); show the words or say why not (same review).
+8. **The Daten line is omitted when no withheld unit would be a Rede** (`daten.render_daten_datenstand`, `if held:`), although N9 still counts `own_words` words then. No store has only such units today (the 2026-12-09 store holds 72 Reden); show the words or say why not (same review).
 9. ~~**An over-long `turns` marker key crashes with the wrong diagnosis** (fresh-eyes review of /land, 2026-12-14): `reviewed_units.TURN_MARKER_RE` takes any length, and `int(marker)` in `turn_readings` raises `ValueError` past 4,300 digits; under `--repersist` `reparse_cached_xml` reports it as corrupt XML. Cap the key's length in `check_turns`.~~ **Done (2026-12-19, branch `claude/withheld-checks-be55af`):** a marker key has at most 4 ASCII digits; `check_turns` refuses any other.
 10. ~~**The erase/withhold conflict message drops `turns`** (`reviewed_units.py`, the message that says to move `reads_as` onto the erase entry): followed on 18/2 `ID1800202300` it loses the turn readings, and Korte's false 2013-W51 debut returns (35 → 36), 18/2's `printed_reden` 26 → 24. Name `turns` in the message, or refuse an erase entry that replaces a withhold entry with `turns` but lacks them. `scripts/check_withhold_one.py` builds erase entries without `reads_as` or `turns` too (same review).~~ **Done (2026-12-19, branch `claude/withheld-checks-be55af`):** both places that refuse the pair say to move `reads_as` and `turns`, from one constant, and `check_withhold_one.py --kind erase` gained the pick set `erase-reviewed`, whose erase entries carry both.
 11. ~~**Re-persist before any online backfill:** cached reports from before speech rule 22 have no `withheld_unit_count`, so an online `--backfill-incomplete` that selects sittings from them before `--offline --repersist` would read every parsed sitting as "no withheld count (report predates it)", which `_UNACQUIRABLE` does not hold, and select it for re-acquisition. Check whether the online path refuses a schema-19 store before its selection; if not, refuse or say so in the README (same review).~~ Checked 2026-12-25: every build without `--repersist` refuses a store of an older schema before it selects a sitting (`open_checked_store`).
@@ -222,7 +222,7 @@ Found by the `/land` review of export format 50 (`code-review high`, Codex, a fr
 
 ### A nested reading changed to or from `own_words` moves the withheld word share without a changelog line
 
-**What:** `build_site._withheld_coverage` counts a turn's words where its `would_be` is in `N9_WORDS_WOULD_BE` (a whole Rede or `own_words`), but the manifest's `withheld_nested_reden` lists only the turns that count as whole Reden. So an edit in `scripts/reviewed_units.json` between `own_words` and a Beitrag reading or no reading changes `words_withheld` and the share per year, Fraktion and sitting, while the run summary, `CHANGES.md` and `changes.json` say nothing. A change between a Beitrag reading and no reading moves no figure, and the count of withheld Reden stays right either way. Decide whether such a change gets a line:
+**What:** `data_export._withheld_coverage` counts a turn's words where its `would_be` is in `N9_WORDS_WOULD_BE` (a whole Rede or `own_words`), but the manifest's `withheld_nested_reden` lists only the turns that count as whole Reden. So an edit in `scripts/reviewed_units.json` between `own_words` and a Beitrag reading or no reading changes `words_withheld` and the share per year, Fraktion and sitting, while the run summary, `CHANGES.md` and `changes.json` say nothing. A change between a Beitrag reading and no reading moves no figure, and the count of withheld Reden stays right either way. Decide whether such a change gets a line:
 - **(a) A line per sitting whose withheld words moved (recommended):** for example `19/18: 2.755 → 2.711 zurückgehaltene Wörter` if the three turns below were read as Beiträge, derived from the two manifests. It covers every cause, a corrected word count too, not only this reading.
 - **(b) A line per turn,** as `withheld_nested_reden` has. The manifest must then list the `own_words` turns, and has to do so in the first release.
 - **(c) No line.** The store of 2026-12-28 holds 3 such turns with 44 words together.
@@ -898,7 +898,7 @@ Measured on the A3 store, 2026-11-07: 590 links, 556 votes, 0 across protocols. 
 50. **A flag's note is compared exactly after the CSV round trip** (v0.46.40.0 ship review). `reviewed_vote_links.problems` compares `entry.note` with `review_note` and `vote_link_reviews.note` read back from the export; a whitespace or newline change on the way would refuse a valid flag (loudly). Normalise both sides with `derive.clean_text`, or forbid newlines in notes in `check`.
 51. **The entries are process-global** (v0.46.40.0 ship review). `reviewed_vote_links.use`, `using`, `in_force` and the file cache hold one list per process with no invalidation, so concurrent `using()` callers or a long-lived process that edits the file would read stale entries. Only tests and one-shot CLI runs reach it today; pass the entries explicitly if either ever changes.
 52. **`vote_link_review_paragraph` counts a `right` + `flag` entry as "richtig"** in both the sample and the later-sittings counts, although the review could not settle it (found 2026-12-19, when `wrong` + `flag` was refused). No entry flags today, so no output is wrong. Count flags apart before the first one is written.
-53. **The dry run's vote-link count line: one untested branch and wording** (landing review, 2026-12-19). `publish_release._would_refuse` leaves the line out when the export's commit holds no entries file (`entries_file` False); printing it anyway ("0 reviewed entries checked") passes every test. The line also reads "1 reviewed entries checked" for one entry, and `build_site.vote_link_review_paragraph` holds an f-string without a placeholder. No release reaches the first (the commit holds the file), and the shipped file holds 436 entries.
+53. **The dry run's vote-link count line: one untested branch and wording** (landing review, 2026-12-19). `publish_release._would_refuse` leaves the line out when the export's commit holds no entries file (`entries_file` False); printing it anyway ("0 reviewed entries checked") passes every test. The line also reads "1 reviewed entries checked" for one entry, and `data_export.vote_link_review_paragraph` holds an f-string without a placeholder. No release reaches the first (the commit holds the file), and the shipped file holds 436 entries.
 54. **Edges of the release gate no input reaches** (fresh-eyes landing review, 2026-12-19). (a) `publish_release` reads the exported CSVs under `except (OSError, EOFError, KeyError, ValueError, csv.Error)` in three places (`_csv_rows` callers, `vote_link_review` among them). A gzip file with a valid header and corrupt deflate bytes raises `zlib.error`, a plain `Exception`, so it would end in a traceback, not a `ReleaseError`. `verify_export` compares every file's size and sha256 first, so no release reaches it. Add `zlib.error` to the three tuples, with a test that flips bytes inside a valid file. (b) Three mutations pass every test: `gate`'s `by_link` keyed without `protocol` (vote ids belong to one sitting in practice), `EOFError` taken out of the read in `vote_link_review` (no test truncates a gzip), and `derive.clean_text` taken out of the id comparison in `features/votes._link_review_top` (no test repeats a TOP id written with a no-break space, as the cached report of 20/64 writes it).
 55. **P2: no check finds a link on printed Drucksachen without an entry** (review before the merge of v0.49.46.0, 2026-12-25). `docs/data-methods.md` tells the reader of DATA.md that all links only the printed Drucksachen make were reviewed one by one. The store holds 37 such links (without the numbers printed without a URL, 24 would be gone and 13 would rest on the title), and all 37 have an entry since vote 327 (18/89) got one. The gate asks for entries only where a later step placed the vote or the rule links several TOPs, so the next heading read anew can make the sentence false again without a failing test. Let `reviewed_vote_links.gate` ask for an entry there too.
 
@@ -977,7 +977,7 @@ Left by the code review of the rename's PR A (`docs/plans/rename-open-parlament.
 
 Left by the code review of the rename's PR B (standards, spec and review-checklist passes). None moves a figure or a published line. One finding was fixed in the PR: README, `docs/stable-ids.md` and `docs/project-documentation.md` said format 32 renamed "the codebook's title line", but DATA.md's title (`build_site.py` `_codebook_header`) is unchanged; the line that changed is the „Diesen Export zitieren“ citation line. They now say "citation line". (The plan's own wording, `docs/plans/rename-open-parlament.md:142, :186`, is a historical record and stays.)
 
-(a) `scripts/build_site.py:3876`: the comment above `ATTRIBUTION_NAME` still says "PRODUCT.md has not settled the product name". The owner settled it on 2026-11-29. One-line comment edit.
+(a) `scripts/render/common.py`: the comment above `ATTRIBUTION_NAME` still says "PRODUCT.md has not settled the product name". The owner settled it on 2026-11-29. One-line comment edit.
 ~~(b) `docs/data-methods.md` (embedded in every DATA.md): „Eine DOI je Release entsteht mit dem Zenodo-Upload und existiert noch nicht.“~~ **Done 2026-12-18:** the first release is main only and gets no DOI, so the sentence now says that only stable releases get one and that none exists yet.
 (c) `LICENSE:3` ("Copyright (c) 2026 Luca Veh") and ADR 0003:82 still say "Luca Veh", while `CITATION.cff`, the data attribution and Zenodo say "Adrian Luca Veh". The plan leaves the MIT file alone on purpose; the owner decides whether the code licence gets the full name.
 (d) `tests/test_repo_hygiene.py`: TODOS.md and ADR 0003 are exempt as whole files, so an old name could return there unseen. Narrowing to the quoted-history paragraphs would need markers like `docs/pi.md`'s. PR A's (c) (the alternation written twice, inline literals, `StopIteration` on a renamed marker) still applies to the rewritten test; building the `git grep -E` argument from `old.pattern` fixes the duplication.
@@ -1067,7 +1067,7 @@ From the fresh-eyes review and the ship reviews of 2026-12-17. None moves a figu
 3. **Vote 1047 (21/111) is linked to Drucksache 21/906.** The Abstimmung page prints "21/7300, 21/9062 und 21/906", most likely for 21/9061, which the Protokoll prints under Einzelplan 04. The TOP link is right. Read the page again, then record it in `docs/source-errors.md`.
 4. **A person DIP deletes or merges stays in `dip-person-cache.json` for good,** since expired records are kept until a new answer (`dip_cache.py`, `expired_persons`). The gate could then list someone the roster no longer has. Until then: delete the file and fetch the persons again.
 5. **A test comment.** `tests/test_vote_links.py` calls 21/113 the first budget whose Begleitgesetz shares the third reading's section; 20/152 (TOP "III, IV") had that form before.
-6. **DATA.md's sentence on later vote-link reviews is fixed text.** `build_site.vote_link_review_paragraph` writes "KI-Agenten (Claude Opus)" and "später hinzugekommene Sitzungen" for every review sheet after the first sample. Both are true of today's eight entries. Each entry already names its reader (`reviewer`), so build the sentence from that field before the next sheet is added.
+6. **DATA.md's sentence on later vote-link reviews is fixed text.** `data_export.vote_link_review_paragraph` writes "KI-Agenten (Claude Opus)" and "später hinzugekommene Sitzungen" for every review sheet after the first sample. Both are true of today's eight entries. Each entry already names its reader (`reviewer`), so build the sentence from that field before the next sheet is added.
 7. **"ein Fall" in `docs/data-methods.md` (Erwiderungen without a tag).** The text says that in the 806 sittings one case, 20/210 `ID2021004000`, has no "Erwiderung" tag. Leaving out one `erwiderung` entry at a time stops the run in 96 of 113 tries (92 of them in the 806 older sittings), so the entries cover many such cases; 20/210 was the one missing when the rule was built. The sentence dates from 2026-11-28 (1975ffb). Suggested: "beim Einbau der Regel am 28. November 2026 fehlte er in einem Fall, 20/210 …".
 8. **`docs/plans/vote-pr-c.md`, step 6,** still describes the rule without the joint heading of two items. Add a dated amendment.
 9. ~~**P1: old figures in the legal drafts.**~~ Done 2026-12-28 (`claude/release-day`): papers 02 and 03 hold the figures of the store of 2026-12-28 (813 Sitzungen, 61.786 Reden, 6.434 Personenaufzeichnungen). 01 and 04 stay as written: the folder's README calls them historical and never sent.
@@ -1546,7 +1546,7 @@ Kept as they are (2026-12-28): `render_daten_recipes` defaults `data_base_url`, 
 
 ### Export cache key: too broad with git, too narrow without
 
-**What:** `EXPORTER_SHA256` hashes the whole 13k-line `build_site.py` and `commit` carries a hash of the whole tracked diff, so any edit forces a full ~290 MB re-export (D4); rewrite only DATA.md when only the revision or unrelated code moved. In the other direction, with no git (`resolve_commit()` is `None`) edits to `facts.py` (`wahlperiode`, `FACTS_TABLES`) do not change the key, so a reused generation can be stale. Done when the key covers exactly what DATA.md and the CSVs are built from, with a test per input.
+**What:** `EXPORTER_SHA256` hashes the five modules that write the export (`data_export.py`, `data_manifest.py`, `data_recipes.py`, `member_rows.py`, `start_guide.py`; until 2026-12-30 all of `build_site.py`) and `commit` carries a hash of the whole tracked diff, so any edit forces a full ~290 MB re-export (D4); rewrite only DATA.md when only the revision or unrelated code moved. In the other direction, with no git (`resolve_commit()` is `None`) edits to `facts.py` (`wahlperiode`, `FACTS_TABLES`) do not change the key, so a reused generation can be stale. The move of 2026-12-30 added two inputs to that gap: `ATTRIBUTION_NAME` in `render/common.py`, which the citation lines print, and `build_site.py`, which passes in the `mp_lookup` that sets `mp_canonical.has_page`. Done when the key covers exactly what DATA.md and the CSVs are built from, with a test per input.
 
 **Why:** D4 deferred by the owner on 2026-10-30; the narrow direction was found by the run-5 adversarial review (2026-10-31).
 
@@ -1591,7 +1591,7 @@ The earlier entry here, "compare_store_values cannot find a tagged export's SQLi
 3. Every row of the column tables in DATA.md repeats its licence text in full: about 55 of 428 KB on the export of 2026-12-28, and a reader who tested the download on 2026-12-28 named it as what slowed them down. A short name per layer with one legend would say the same; the legend is licence wording, so the owner sees it first.
 4. DATA.md cites files the download does not hold (`docs/source-errors.md`, `scripts/build_site.py`, "ADR 0001"); link them to the repository at the export's commit, or say once where they are.
 5. The start guides (`docs/start-guide.*.md`), from the landing review of 2026-12-28: they run to about 1,100 (German) and 1,300 (English) words, two to three printed pages where one was asked for, so cut before adding. The sentences around query 3 (vote 1050, its date, „keine Fraktion geschlossen“) are typed; they hold on the export of 2026-12-28, and nothing checks them on a later one. Query 2 orders by date and sitting only, so two agenda items of one sitting would come in no fixed order (none does for 20/6875). `tests/test_start_guide.py` does not notice when `guide` leaves `_REUSE_HASHED_KINDS` or `start_guide.py` leaves `EXPORTER_SHA256`.
-6. The three warnings that name `scripts/prefetch_dip_bulk.py --drucksachen` (two `[documents]` in `persist_store.fill_missing_metadata`, one `[bills]` in `build_site.py`) leave out that the newest Wahlperiode needs `--overlap-only`, without which the script exits 1. The README's troubleshooting rows say it. Found by the landing review of 2026-12-28; the warnings predate that branch.
+6. The three warnings that name `scripts/prefetch_dip_bulk.py --drucksachen` (two `[documents]` in `persist_store.fill_missing_metadata`, one `[bills]` in `bill_rows.py`) leave out that the newest Wahlperiode needs `--overlap-only`, without which the script exits 1. The README's troubleshooting rows say it. Found by the landing review of 2026-12-28; the warnings predate that branch.
 
 **Why:** 1 and 2 are informational findings of the codebook /ship runs 4 and 5; 3 to 5 come from the test with a new reader and the landing reviews.
 
@@ -1601,7 +1601,7 @@ The earlier entry here, "compare_store_values cannot find a tagged export's SQLi
 
 ### The roll-call share is a measurement of one day
 
-**What:** `ROLL_CALL_SHARE` in `scripts/build_site.py` (733 of 9,315 decisions, 2026-12-28) stands in the caveats of `r8` to `r10`, in both start guides and in `docs/data-methods.md` ("Wie groß die Auswahl ist"), because the share was measured before the store held the decisions of show-of-hands votes. `position_decisions` holds them since export format 46: compute the share at export by the rule the methods state, and drop the constant and its test.
+**What:** `ROLL_CALL_SHARE` in `scripts/data_recipes.py` (733 of 9,315 decisions, 2026-12-28) stands in the caveats of `r8` to `r10`, in both start guides and in `docs/data-methods.md` ("Wie groß die Auswahl ist"), because the share was measured before the store held the decisions of show-of-hands votes. `position_decisions` holds them since export format 46: compute the share at export by the rule the methods state, and drop the constant and its test.
 
 **Why:** Every other figure of the guides follows the data; this one goes stale with each new sitting, slowly (7.9 %; 6.0 to 10.5 % per Wahlperiode).
 
@@ -1642,6 +1642,10 @@ The earlier entry here, "compare_store_values cannot find a tagged export's SQLi
 - German: „`regierungsfraktionen` (welche Fraktionen in welchem Zeitraum regierten: eine von Hand gepflegte Liste, mit einer Seite des Bundestages als Beleg je Zeitraum)“
 
 For the list of tables created during export, add the name after `sitting_coverage` in both files.
+
+The same sentence names the wrong script since 2026-12-30: the tables are made in `scripts/data_export.py`, no longer in `scripts/build_site.py`. The owner decides that together with the wording. After an edit to the English file, the SHA-256 at the top of the German one has to be renewed. `DATA.md` prints the English text, so it carries the old name too. The sentence:
+- English: "`mp_canonical`, `sitting_coverage`, `person_overview`, `speech_overview`, `vote_member_overview` and `datenstand` are created by `scripts/build_site.py` during export."
+- German: „`mp_canonical`, `sitting_coverage`, `person_overview`, `speech_overview`, `vote_member_overview` und `datenstand` erzeugt `scripts/build_site.py` beim Export.“
 
 **Why:** The dictionary gives every column of the table the layer `eigene-auswertung`, so its terms are in `DATA.md`; the licence file's own lists are incomplete until the owner adds it.
 
@@ -2163,7 +2167,7 @@ Store and build:
 - **`_HEADING_SUB_ITEM` knows no nested brackets:** "(Grundgesetz (GG), Artikel 91 b)" would still be cut, and a bracket never closed hides the next sub-item. No stored heading has either.
 - **"18/20", "18/020" and "18 / 20" are three sittings in the exclusion record,** although two docstrings say "however it is spelled".
 - **`site_store.sittings` reads every speech row** for `COUNT(s.id)`; `COUNT(s.agenda_item_id)` uses the index.
-- **`EXPORTER_SHA256` hashes `build_site.py` alone.** Without git an edit in `render/common.py` or `stable_ids.py` can reuse a stale export.
+- **`EXPORTER_SHA256` hashes the five export modules alone** (the list and the rest of the gap: "Export cache key: too broad with git, too narrow without"). Without git an edit in `render/common.py` or `stable_ids.py` can reuse a stale export.
 
 Person pages:
 - **Notes run too wide:** 175 characters on one line at 1280px (Thorsten Frei); DESIGN.md wants about 68. `max-width: var(--measure)` for `.note`.
@@ -2203,11 +2207,24 @@ Found by the review of `claude/display-correctness` (2026-12-23). None prints a 
 12. ~~A Rede under an agenda item without a heading is titled only „Tagesordnungspunkt“ on the Personenseiten: 4,439 rows on 1,043 pages, e.g. the Reden under „Einzelplan 10“ on 21/93. the person page (`scripts/render/pages/abgeordnete.py`) falls back to that word instead of the label, as `listed_label_and_title` does elsewhere. The query in `collect_abgeordnete` does not select `ai.top_id`; adding it also adds a field to `data/abgeordnete.json`.~~ **Done 2026-12-27** (design pass on the moved pages): the label titles the row.
 13. The four vote counts beside the result pill (`.vote-pill`: ja, nein, enthalten, nicht abgegeben, `render/pages/dossier.py`) print pale grey, 2.3:1, where the browser prints no backgrounds, e.g. TOP 13 of 21/37. The print rule in `VOTE_RESULT_BADGE_CSS` covers only `.vote-result`; the counts could get the same outline.
 14. The badge „Aus Plenarprotokollen“ on puls.html is 1.55:1 in dark mode. The shared dark rule sets the text colour of `.feature-state` (`render_html.py`), but its light fill (`render/pages/puls.py`) has no dark rule.
-15. On `sources.html` the label column of `.method-list`, now 190px wide, narrows the licence table, so one more word breaks without a hyphen at 900px („Plenarprotokolle“) and one more at 780px („Auswertungen“); none at 1280px. `.licence-layers th` has `overflow-wrap:anywhere` but no `hyphens:auto` (`build_site.py`).
+15. On `sources.html` the label column of `.method-list`, now 190px wide, narrows the licence table, so one more word breaks without a hyphen at 900px („Plenarprotokolle“) and one more at 780px („Auswertungen“); none at 1280px. `.licence-layers th` has `overflow-wrap:anywhere` but no `hyphens:auto` (`render/pages/quellen.py`).
 16. No test reads the label beside a heading in „Meiste Reden“ (`<span class="row-top">`, `render/pages/dossier.py`). With it always empty, 7,877 of 8,296 rows would lose their label and 1,098 rendering tests still pass. One assertion on an item with a label and a heading would do, next to the row without a heading in `tests/test_render_html.py`.
-17. Daten's recipe tables are cut off on paper: the one-column rule of `.recipe` is `@media screen and (max-width: 1024px)` (`build_site.py`), so A4 keeps two columns and `.table-scroll` clips at about 392 px. r7 was cut before; r8, r9 and r10 (added 2026-12-23) lose their percentage columns. One column and `overflow:visible` in the print block would fix most of it.
+17. Daten's recipe tables are cut off on paper: the one-column rule of `.recipe` is `@media screen and (max-width: 1024px)` (`render/pages/daten.py`), so A4 keeps two columns and `.table-scroll` clips at about 392 px. r7 was cut before; r8, r9 and r10 (added 2026-12-23) lose their percentage columns. One column and `overflow:visible` in the print block would fix most of it.
 
 **Why:** Titles should name their item wherever it is listed, and paper should carry what the screen shows.
+
+**Effort:** S
+**Priority:** P4
+**Depends on:** None
+
+### Texts the move of the bill pages left stale (2026-12-31)
+
+**What:** Found by the landing review of `claude/bills-move-out`. Code comments only; no page or figure is affected.
+1. The comment at the top of `scripts/build_site.py` says that this file emits the inline `<script>` blocks, and that a page outside `render/pages/` is one big f-string with its own `<style>` block. The bill pages were the last such pages.
+2. The docstring of `scripts/render/pages/__init__.py` names only `dossier` and `puls` as pages that count from the report JSON. The bill pages do too, through `bill_rows.py`, until their port.
+3. `tests/test_code_rules.py` puts `bill_rows` in the group "pages", whose description speaks of rendering HTML; the module renders none.
+
+**Why:** A reader of the code looks for page markup in the wrong file. The port of the bill pages (step 8 of `docs/plans/render-layer-and-order.md`) touches 2 anyway.
 
 **Effort:** S
 **Priority:** P4
@@ -2281,7 +2298,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 
 ### Pin the format 29 transformation clause in a test
 
-**What:** No test reads the clause "die Tabellen zum Fakt der Woche entfernt" in `manifest["transformation"]` (`_run_export`, `scripts/build_site.py`). Add one assertion, e.g. in `test_the_release_holds_no_facts_table_and_the_store_keeps_them`. It changes when the clause is reworded ("Surface cuts", "Daten transformation note").
+**What:** No test reads the clause "die Tabellen zum Fakt der Woche entfernt" in `manifest["transformation"]` (`_run_export`, `scripts/data_export.py`). Add one assertion, e.g. in `test_the_release_holds_no_facts_table_and_the_store_keeps_them`. It changes when the clause is reworded ("Surface cuts", "Daten transformation note").
 
 **Why:** /gstack-ship coverage audit of v0.46.60.0, 2026-11-27: wording only, so deferred under `CLAUDE.md`.
 
@@ -2415,7 +2432,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 ### Overview tables: what the coverage audit of 2026-12-25 leaves open
 
 **What:** No current input reaches any of these.
-1. `_write_person_overview` (`scripts/build_site.py`) writes several MdB ids of one person into `mdb_id` with a space between them, and `_write_speech_overview` compares that text with a single `mdb_id`. A person with two MdB ids would lose `zugehoerigkeit` on every Rede, without an error. 0 of 1,583 rows have two.
+1. `_write_person_overview` (`scripts/data_export.py`) writes several MdB ids of one person into `mdb_id` with a space between them, and `_write_speech_overview` compares that text with a single `mdb_id`. A person with two MdB ids would lose `zugehoerigkeit` on every Rede, without an error. 0 of 1,583 rows have two.
 2. No test fails when an empty heading stays empty in `speech_overview` instead of becoming NULL. The store has no empty heading.
 3. No test fails when `vote_member_overview` sorts the votes of one day as text (1000 before 999). One real day mixes three- and four-digit ids, and the export orders them correctly.
 4. No test fails when the holder of a shared Redner-ID (`on_shared_id` in `scripts/person_registry.py`) loses the page once DIP no longer lists them.
@@ -2508,7 +2525,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
    - `LICENSE-DATA.md` and `LICENSE-DATA.de.md` name seat counts and vote corrections as uses, but not the Mandate on the Personenseiten.
    - The plan in `docs/adr/0003-licences-and-impressum.md` for an objection by the Bundestag names the seat tables and the vote corrections. The Mandate section and `mandates` in `data/abgeordnete.json` would have to go too.
    - Since 2026-12-23 the file also joins roll-call names to a person (`mps.person_id`, last pass of `person_registry.match_rows`); neither text names that. A build without the file splits those persons again: 29 MdBs in the full store.
-   - The same use is missing where the uses are listed for readers and operators: the Quellen page and the table texts in `scripts/build_site.py`, `mdb_stammdaten_stand` in `scripts/data_dictionary.json`, the README rows for `--without-stammdaten` and `mdb-stammdaten`, and the `--without-stammdaten` help and refusal message. The scratch-copy and before/after recipes in the README (lines 284, 301 and 361 on 2026-12-24) leave it out as well.
+   - The same use is missing where the uses are listed for readers and operators: the Quellen page (`scripts/render/pages/quellen.py`) and the table texts in `scripts/render/pages/daten.py`, `mdb_stammdaten_stand` in `scripts/data_dictionary.json`, the README rows for `--without-stammdaten` and `mdb-stammdaten`, and the `--without-stammdaten` help and refusal message. The scratch-copy and before/after recipes in the README (lines 284, 301 and 361 on 2026-12-24) leave it out as well.
 14. ~~**The join rule is documented only in code.**~~ **Done 2026-12-23** (`docs/stable-ids.md`, "Who holds an MdB id").
 
 **Effort:** S each
@@ -2529,7 +2546,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 
 ### The three groups of the Abgeordnete list: what the first version leaves open
 
-**What:** Left from the list by roll call (2026-12-24, `build_site._current_members`). No row or figure is wrong because of them.
+**What:** Left from the list by roll call (2026-12-24, `member_rows._current_members`). No row or figure is wrong because of them.
 1. **16 of the 106 rows under "Weitere Rednerinnen und Redner" are the second or third page of somebody in a list above** (14 names, matched by name: Scholz, Pistorius, Klöckner, Faeser, Svenja Schulze, Krings, Ramelow, Maas and others). The page says that this happens. **Done 2026-12-25** with the joins of `docs/plans/person-matching/report.md`, part (c); Altmaier's one Rede with an empty id joined him on 2026-12-26.
 2. **The Fraktion buttons name the Fraktionen of the current members only,** so former MdBs of the FDP or the Gruppe BSW cannot be filtered. It was so before.
 3. **Between two roll calls a newcomer stands in neither list,** and in the third one only after a first Rede. An MdB who returns after an earlier Mandat and has not spoken yet stands among the former members, because the MdB-Stammdaten know only the old Mandat. The page gives the day of its list and says that later changes are missing.
@@ -3075,7 +3092,7 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 
 ### Muster: agreement matrix, coalition patterns and Geschlossenheit
 
-**Recipes done (2026-12-23, branch `claude/voting-patterns`):** `r8-gleiches-mehrheitsvotum`, `r9-einheitliche-stimmen` and `r10-mehrheitsvotum-und-ergebnis`, for WP 18 to 21, on the Daten page. No page of its own for now. The governing Fraktionen are a hand-kept list (`REGIERUNGSFRAKTIONEN` in `scripts/build_site.py`): **a change of government has to be entered there, with its source**, and `REGIERUNGSFRAKTIONEN_STAND` and the Stand in `docs/data-methods.md` move. Last checked 2026-12-23 against the cabinet page of bundesregierung.de and its 18 profile pages: only CDU, CSU and SPD lead ministries (for two ministers, in office since 2025-05-06, only the Bundestag's page on the swearing-in names the party).
+**Recipes done (2026-12-23, branch `claude/voting-patterns`):** `r8-gleiches-mehrheitsvotum`, `r9-einheitliche-stimmen` and `r10-mehrheitsvotum-und-ergebnis`, for WP 18 to 21, on the Daten page. No page of its own for now. The governing Fraktionen are a hand-kept list (`REGIERUNGSFRAKTIONEN` in `scripts/data_recipes.py`): **a change of government has to be entered there, with its source**, and `REGIERUNGSFRAKTIONEN_STAND` and the Stand in `docs/data-methods.md` move. Last checked 2026-12-23 against the cabinet page of bundesregierung.de and its 18 profile pages: only CDU, CSU and SPD lead ministries (for two ministers, in office since 2025-05-06, only the Bundestag's page on the swearing-in names the party).
 
 **Owner decisions of 2026-12-24** (both as built):
 1. *The word "Regierungsfraktion" stays.* A new term readers see on the Daten page, in DATA.md and in the CSV of r10, defined in CONTEXT.md. The alternative is "Koalition", which names an agreement the data does not hold and is disputed after 2024-11-07.
@@ -3727,6 +3744,8 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 
 **Update 2026-10-03 (architecture review):** the Daten export is one slice of this split. It is about 1,600 lines inside `build_site.py`: export machinery, recipe SQL, and the Daten page HTML and styles. `_run_export` takes 16 keyword arguments, and `export_distribution_data` takes `mp_lookup` and `readiness` from page building. Move it into its own module, `export(store, out_dir) -> manifest`, after "One module that counts Reden and Beiträge" and "One Persons module over the person registry" land. Recipes should call those modules, and nothing in the export should read a render artifact. Moving it earlier would only relocate the code.
 
+**Update 2026-12-30:** the export is its own module now (`data_export.py`, with `data_recipes.py`, `data_manifest.py` and the page in `render/pages/daten.py`), moved as it was. The interface is still the old one: `_run_export` takes its keyword arguments, and `export_distribution_data` takes `mp_lookup` and `readiness` from page building. That part of the paragraph above stays open.
+
 **Effort:** L
 **Priority:** P2
 **Depends on:** None; the first Analysen pages read the export's manifest and the store, not the JSON (2026-12-28)
@@ -3783,7 +3802,7 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 
 **What:** Give the counting of Reden one module. It should own which XML records count as a Rede and which are Beiträge (ADR 0001, ADR 0002), with attribution to Zusammenschluss, Sprechrolle and Person. It returns counted rows or aggregates per period and grouping. Today `derive.py` owns attribution but nobody owns counting. Five places count on their own:
 - `render_html.item_stats` and `week_stats` use the parser's `xml_speech_count` (falling back to `len(speakers)`).
-- `bill_rows.collect_bill_pages` keeps a tally, and `build_site` counts in two spots: `speech_count` in `collect_abgeordnete`, and Daten recipes r1, r2 and r5.
+- Three spots that stood in `build_site.py` until 2026-12-30: the bills tally in `bill_rows.collect_bill_pages`, `speech_count` in `member_rows.collect_abgeordnete`, and Daten recipes r1, r2 and r5 in `data_recipes.py`.
 - `facts.py` has six speech queries.
 - `compare_store_values.py`.
 
@@ -3816,7 +3835,7 @@ The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied i
 ### The store owns its schema and its rebuild
 
 **What:** Make `persist_store.py` the one module that owns the SQLite store, with a small interface: open, rebuild from entries, persist a report. Today:
-- **Table definitions live in four modules:** `persist.initialize` and its migrations, `person_registry.initialize`, `facts.py`, and the export tables in `build_site._run_export`.
+- **Table definitions live in four modules:** `persist.initialize` and its migrations, `person_registry.initialize`, `facts.py`, and the export tables in `data_export._run_export`.
 - **The rebuild lifecycle lives in the build file:** `rebuild_database_from_entries` stages the store, copies the registry, restores the roster through about 25 keyword arguments to `upsert_mp`, reconciles, computes facts, validates and swaps. `repersist_cached_reports` and `ingest_mdb_roster` are there too.
 - **The facts engine runs from three call sites:** the rebuild, `run_facts_engine`, and the fallback in `run_data_pipeline`.
 - **Test fixtures are a third writer:** `tests/_facts_fixture.seed_weeks` and `tests/_daten_fixture.seed_store` write rows through `upsert_*` and have to follow every schema change.
@@ -3912,12 +3931,12 @@ The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied i
 
 ### One link scheme for pages and anchors
 
-**What:** One module knows where each page lives (Dossier, Abstimmung, Personenseite, Gesetzesvorhaben), which id each anchor carries (Tagesordnungspunkt, Rede, Beitrag, Abstimmung), and the href from any page depth. Pages emit ids and links through it. Whether a Person has a Personenseite stays with "One Persons module over the person registry". Today five partial helpers each own a piece: `report_paths` (`build_site.py` 1236), `resolve_entity_link` (5233, depth 0 only), `dossier_href` (6869), `speech_anchor` (`render_html.py` 1309) and `vote_anchor_id` (`features/votes.py` 429). Around them:
+**What:** One module knows where each page lives (Dossier, Abstimmung, Personenseite, Gesetzesvorhaben), which id each anchor carries (Tagesordnungspunkt, Rede, Beitrag, Abstimmung), and the href from any page depth. Pages emit ids and links through it. Whether a Person has a Personenseite stays with "One Persons module over the person registry". Today five partial helpers each own a piece: `report_paths` (`build_site.py` 1236), `resolve_entity_link` (`render/pages/daten.py`, depth 0 only), `dossier_href` (`render/common.py`), `speech_anchor` (`render_html.py` 1309) and `vote_anchor_id` (`features/votes.py` 429). Around them:
 - The Dossier path is written out by hand at 13 places in `build_site.py` (6159, 6262, 6562, 6648–6649, 7095, 7228, 8011, 9953, 10005, 11159, 11513, 12353), plus `week_radar_feed.py` 93 and `build_demo_site.py` 209.
 - `render_html.py` 3287 writes the anchor `id="top-N"`, and eleven places rebuild `#top-N` by hand: render 2286, 2993, 3171; build 6158, 6648, 6649, 7058, 7095, 8100; `week_radar_feed.py` 93, 102.
 - Page depth travels as strings: `mp_prefix`/`site_prefix` (`features/votes.py` 154–156) and `"../"` literals.
 - `week_radar_feed.py` 12–13 says the dossier link function is passed in, yet line 93 writes the formula out itself.
-- `_bill_event_href` (`build_site.py` 8868) checks the site's own hrefs against a regex.
+- `_bill_event_href` (`render/pages/bills.py`) checks the site's own hrefs against a regex.
 
 **Why:** Renaming a page or an anchor means editing about 30 places in four modules. No test short of a full build proves that an href lands on an id the page emits: `validate_store_gate.audit_links` is the only check. About 77 test lines pin literal link strings.
 
@@ -3950,7 +3969,7 @@ Tests fake HTTP six ways: the global `urllib.request.urlopen` (`test_abgeordnete
 ### One reader for a Daten export on disk
 
 **What:** The export module owns its layout in both directions. It opens an exports directory through `datenstand.json`, exposes the generation, its listed files and the SQLite copy, and runs one verification that returns typed problems (missing, extra, size, hash), with a cheap mode for reuse. The release checks (tag, commit, licence) stay in `publish_release.py`. Today three places check a generation against `datenstand.json`, each differently, and a fourth reads the export by its own route:
-- `_manifest_reusable` (`build_site.py` 4014) checks sizes and hashes only the small files.
+- `_manifest_reusable` (`data_export.py`) checks sizes and hashes only the small files.
 - `validate_store_gate.check_export` (224) hashes every listed file and ignores extra files.
 - `publish_release.verify_export` (205) hashes every file and refuses extra or missing ones.
 - `compare_store_values._distribution_copy` reads the SQLite copy's name from `datenstand.json` (generation and first file), as the export does.
@@ -4050,8 +4069,8 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 ### Architecture review 2026-11-15: smaller findings
 
 **What:**
-1. **Page scripts without a home in the render-layer plan.** In `docs/plans/render-layer-and-order.md`, L2 gives `render/assets/site.js` only the theme toggle, the data age and the filter chips. The other inline `<script>` blocks have no target: `render_html.py` 902, 939, 1128, 1161, 1205, 1231 (the Dossier sidebar among them) and `build_site.py` 5496, 6441, 7173, 8258, 8417, 9654, 11572. About 30 test lines match their source text, and L5 has no row for them. Add them to the plan before the per-page moves.
-2. **Table descriptions have two sources.** `DATABASE_TABLE_DESCRIPTIONS` (`build_site.py` 144–180, shown on the Daten page at 5591) and the table meanings in `scripts/data_dictionary.json` (DATA.md) describe the same tables in different words. Q10 moves the schema to DATA.md: when the Daten page's schema section goes, merge the richer prose into the dictionary and delete the dict.
+1. **Page scripts without a home in the render-layer plan.** In `docs/plans/render-layer-and-order.md`, L2 gives `render/assets/site.js` only the theme toggle, the data age and the filter chips. The other inline `<script>` blocks have no target: four in `render_html.py`, and those in `bills.py`, `daten.py`, `dossier.py` (the sidebar) and `puls.py` under `render/pages/`. About 30 test lines match their source text, and L5 has no row for them. Add them to the plan before the per-page moves.
+2. **Table descriptions have two sources.** `DATABASE_TABLE_DESCRIPTIONS` (`render/pages/daten.py`, shown on the Daten page) and the table meanings in `scripts/data_dictionary.json` (DATA.md) describe the same tables in different words. Q10 moves the schema to DATA.md: when the Daten page's schema section goes, merge the richer prose into the dictionary and delete the dict.
 3. **`tests/_votes_fixture.panel_for` copies the panel wiring of `dossier.page`** and leaves out `vote_passages`, so a fixture panel never shows Antrag passages. Give the page and the fixture one constructor.
 
 **Why:** Found by the architecture review of 2026-11-15. None is a correctness defect.
@@ -4084,6 +4103,8 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- The move of the Gesetzesvorhaben pages out of `build_site.py` into `bill_rows.py` and `render/pages/bills.py` (first part of step 8 of `docs/plans/render-layer-and-order.md`): v0.50.24.0, 2026-12-31, branch `claude/bills-move-out`. The pages still read the raw reports and keep the old look; the port and the restyle stay open in the plan.
+- The data export, the recipes, the manifest rules, the member rows, the Daten page and the Quellen page out of `build_site.py` into six modules (part of "Split the dataset from the site"): v0.50.20.0, 2026-12-30, branch `claude/move-export-code-ee730e`. The interface of the export is still the old one; that stays open in the entry's update of 2026-12-30.
 - "Gesetze without a Tagesordnungspunkt: what is left open", items 1, 7, 9 and 11 as numbered in v0.50.2.0: v0.50.3.0, 2026-12-30, branch `claude/law-readings-on-items`. A reading still on no item goes to the only one that prints its own paper (`scripts/paper_links.py`); item–position links 13,505 → 18,770, Gesetze without an item 666 → 73, Anträge 1,352 → 154. Votes 299, 300 and 767 name their own Vorgang first, tied decisions of DIP that agree give an outcome, and the section "Beratungen im Plenum" has no introduction when it is empty. What is left stands in that entry.
 - "Gesetze without a Tagesordnungspunkt: what is left open", item 1 for every reading DIP links to a stored Rede, with the later parts of interrupted debates and one entry per interrupted debate on the page of a Gesetz: v0.50.1.0, 2026-12-28, branch `claude/project-research-data-assessment-e44341`. 448 readings got their item; item–position links 13,050 → 13,505, Gesetze without an item 895 → 666 (`docs/plans/spoken-readings.md`). The same version adds `docs/research/research-data-assessment-2026-12.md`. What is left stands in items 1 and 4 to 7 of that entry and in "Debated motions without a Tagesordnungspunkt".
 - "Gesetzesvorhaben: decisions and committees into the store", with the state, the initiators, the Verkündung and the Drucksachen of a Vorgang (point 1 of its open points): v0.50.2.0, 2026-12-30 (`docs/plans/dip-decisions-in-store.md`). What is left stands under "What became of a motion or bill: what the store still lacks".

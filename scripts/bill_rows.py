@@ -16,16 +16,8 @@ from typing import Any, Iterable, Iterator, Mapping
 import derive
 import render_html as pulse_html
 from features import votes as votes_feature
-from render.common import dossier_path, slugify_document_number
+from render.common import bill_slug, dossier_path, first_value
 from stable_ids import document_sort_key
-
-
-# Return the first of the given values that is non-empty after stripping.
-def first_value(*values: Any) -> str:
-    for value in values:
-        if value is not None and str(value).strip():
-            return str(value).strip()
-    return ""
 
 
 # De-duplicate strings while preserving order.
@@ -91,11 +83,6 @@ BILL_STEP_RANK = {
 GESCHAEFTSORDNUNG_RANK = 28
 
 BILL_EVENT_ORIGIN_RANK = {"document": 10, "vote": 25, "position": 30}
-
-
-def bill_slug(vorgang_id: str) -> str:
-    """File name of a Gesetz page without its suffix: "bill-315678"."""
-    return f"bill-{slugify_document_number(vorgang_id)}"
 
 
 def bill_slugs(conn: sqlite3.Connection) -> set[str]:
