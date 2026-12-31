@@ -179,15 +179,6 @@ class PersistedColumnsEqualDeriveTests(unittest.TestCase):
         self.assertEqual(row["abweichler_count"], 0)
         self.assertEqual(flags["Cem C"], 0)
 
-    def test_a_member_listed_twice_takes_the_last_rows_flag(self) -> None:
-        vote = copy.deepcopy(ONE_DEVIATOR)
-        vote["members"].append(member("Cem C", "SPD", "yes"))
-        vote["fractions"][0] = fraction("SPD", yes=3)
-        vote["total"]["yes"], vote["total"]["no"] = 3, 2
-        row, flags = self.assert_matches_derive(vote)
-        self.assertEqual(row["abweichler_count"], 0)
-        self.assertEqual(flags["Cem C"], 0)
-
 
 class MergeRecomputesTests(unittest.TestCase):
     def test_a_vote_fractions_merge_rewrites_the_figures(self) -> None:

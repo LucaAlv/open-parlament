@@ -2148,6 +2148,10 @@ def _stored_total(total: Mapping[str, Any]) -> tuple[int | None, int | None, int
     return counts
 
 
+class VoteMemberCollisionError(ValueError):
+    """Two members of one vote resolved to one person, so one Stimme would be lost."""
+
+
 def persist_vote(
     conn: sqlite3.Connection,
     vote: dict[str, Any],
@@ -2310,6 +2314,8 @@ def persist_vote(
             ),
         )
 
+    stored: dict[str, str] = {}  # person record -> the member of this vote it stands for
+
     for member in vote.get("members") or []:
         listed_party_id = party(derive.zusammenschluss(member.get("faction")) or "Unbekannt")
         party_id = party(derive.member_group(member))
@@ -2331,16 +2337,19 @@ def persist_vote(
             aw_politician_id=aw_politician_id,
             aw_match=profile.get("match"),
         )
+        listed = f"{clean(member.get('name'))} ({clean(member.get('faction'))}, {profile_url or 'no profile link'})"
+        if mp_id in stored:
+            # Never overwritten: 63 rows of 11 votes were lost that way (v0.21.0.0). No stored
+            # vote has such a pair (2026-12-31: 506,477 member rows of 742 votes, none shared).
+            raise VoteMemberCollisionError(
+                f"vote {vote_id} lists two members that resolve to one person: {stored[mp_id]} and {listed}. "
+                "Fix: if they are two people of one name, the occurrence id must tell them apart "
+                "(derive.vote_member_key); if the page lists one member twice, correct the cached report")
+        stored[mp_id] = listed
         conn.execute(
             """
             INSERT INTO vote_members(vote_id, mp_id, party_id, listed_party_id, listed_name, vote, abweichung)
             VALUES (?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(vote_id, mp_id) DO UPDATE SET
-              party_id = excluded.party_id,
-              listed_party_id = excluded.listed_party_id,
-              listed_name = excluded.listed_name,
-              vote = excluded.vote,
-              abweichung = excluded.abweichung
             """,
             (vote_id, mp_id, party_id, listed_party_id if member.get("refiled_to") else None,
              clean(member.get("name")), clean(member.get("vote")) or "unknown", abweichungen[derive.vote_member_identity(member)]),

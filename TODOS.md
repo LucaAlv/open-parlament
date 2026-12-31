@@ -799,7 +799,7 @@ From the N8 review of the 82 restored sittings ([n8-review.md](docs/plans/t4-acq
 
 `agenda_item_votes.basis` records the step: 180 `drucksache_xml`, 510 `drucksache_vorgang`, 20 `title` of the 710 links on the 806-sitting reference store (801 sittings, after T4: 174, 507, 20 of 701; 718 sittings, before T4: 174, 401, 15 of 590).
 
-Until 2026-11-15 this entry cited `match_roll_call_votes` (3355) as the rule. That helper did not ship: it had no production caller since v0.10.0.0 and no title fallback (see "One module for the link between a namentliche Abstimmung and its Tagesordnungspunkt"). PR B deletes it.
+Until 2026-11-15 this entry cited `match_roll_call_votes` (3355) as the rule. That helper did not ship: it had no production caller since v0.10.0.0 and no title fallback. PR B deletes it.
 
 **The core is done:** all 475 entries of `scripts/reviewed_vote_links.json` are read (419 right, 56 wrong), and the tests, the store gate and the release gate check them (PR C1 #203, C2 #205). What follows up to the list is history; only the numbered findings that are not struck are open. Decision N10 (2026-11-09), sized in the plan (owner decision 4, 2026-11-14, which includes all title links). **The sheet (2026-11-20):** `docs/plans/vote-links-review.tsv`, with the reviewer's notes in `docs/plans/vote-links-review-summary.md`. **Regenerated 2026-11-21 on the 806-sitting store: 408 links in 201 units.** The 399 rows written on the 801-sitting store are unchanged; all 9 links of 21/108 and 21/109 are added with `batch = nov21` (5 in S2: TOP 5 of 21/108 with 2 votes and TOP 26 of 21/109 with 3; 4 plain links in S4, all of that batch's plain links because it holds fewer than 10). `scripts/vote_link_review.py` takes several `--batch-protocols` for this, so a later batch changes no earlier draw. 18/62, 18/90 and 21/107 have no vote. Counts on the 718 sittings → on all 801; the 70 rows of the restored sittings carry `batch = t4`:
 - S1: all votes linked to more than one TOP, 13 (47 links) → 17 (61 links). Ten of the 13 are Haushalt votes; six link to 4 to 7 Haushalt TOPs (votes 894, 898, 960, 961, 979, 980). New with T4: 280 in 18/42 (2 TOPs) and 562, 563, 564 in 19/68 (4 TOPs each);
@@ -1722,15 +1722,16 @@ Done when each has a fix or a decision.
 
 ### Harden the vote acquisition and catalog completeness paths (open review findings)
 
-**Partly done (A3, 2026-10-20):** (2) the backfill now prints its judged range and the selected sittings per Wahlperiode, and judges from the v1 floor; (5) every online build ends with a summary of the sittings it did not acquire and exits 1 when one was lost to an outage.
+**Done:** (2) and (5) 2026-10-20, (12) v0.10.0.0, (13) v0.20.0.0; (1), (6), (7), (8) and (15) on 2026-12-31 (`claude/vote-fetch-module`): the Protokoll and DIP judge a sitting for which the list shows no vote, an entry repeated on the next list page counts once, an outage of the Namenslisten page is waited out once per cooldown, a list page without entries proves nothing, and a week still running publishes no figure.
 
-**What:** Findings from the /ship review rounds of fix-votes-completeness (2026-09-29) that were accepted, not fixed:
-(1) `source_stale` (`validate_dip_protocol.enrich_with_api`) holds a genuinely vote-free sitting of the last 14 days partial when the list head is older, delaying its week's and month's vote Fakt by up to two weeks; (2) the judged range starts at the earliest stored sitting, so one old cached dossier turns `--backfill-incomplete` into a job of hundreds of sittings and nothing prints the range; (3) the `numFound` check in `fetch_protocols` hard-stops every build if DIP's count ever includes unretrievable documents, with no override; (4) report JSON, SQLite and the catalog file are written at different points, so a build interrupted between them leaves `--offline` judging completeness from new reports against an old store; (5) a build whose every refresh was skipped exits 0; (6) the build-wide roll-call page cache is a snapshot, and list pagination can shift under a long build (duplicates a boundary entry); (7) `namenslisten_entries()` has no outage cooldown, so an outage costs about 3 minutes per vote; (8) an empty list page after page 1 counts as the end of the list; (9) catalog entries in range with no usable number or date only warn instead of failing closed, and duplicate document numbers keep the last; (10) `api_records.matched_roll_call_votes` and `roll_call_vote_candidates` describe the fresh scan while `agenda_items[].votes` may be cached after a no-scan run; (11) some date checks use the wall clock, not `--today`; (12) and (13) done (v0.10.0.0, v0.20.0.0); (14) the offline build trusts the cached catalog with no age check; (15) the in-progress ISO week can be judged complete.
+**What is left:** (3) the `numFound` check in `fetch_protocols` stops every build if DIP's count ever includes a document it does not list; no such count has occurred, and stopping is right for the list completeness is judged by, so what is missing is only a documented way past it. (9) Catalog entries without a usable number or date only warn, and of two entries with one number the last stands [2026-12-31: 18 of 4,678 are unusable, all Sonderdrucke of 2000 and earlier, and no number repeats]. (14) The offline build trusts the cached catalog whatever its age; the store keeps the time (`sitting_catalog_stand`), and nothing warns.
 
-**Why:** Each is a place where a build can publish a slightly stale fact, waste a long backfill, or stop. None was reproduced as a wrong published fact on the reference copy; they were found by reading the code. Codex adversarial and structured reviews of the final tree were unavailable (usage limit), so this list has Claude-only coverage.
+**Closed without a change (2026-12-31):** (4) facts and pages read completeness from the store, which one swap replaces as a whole (`facts.stored_completeness`). (10) After a run without a scan `api_records.matched_roll_call_votes` is empty while the TOPs hold the cached votes; every rule reads both (`vote_links.report_votes`), only the developer view shows the list alone. (11) The two checks on the wall clock ask how old the list was when it was read, which `--today` does not change.
 
-**Effort:** M
-**Priority:** P2
+**Why:** Each is a place where a build can stop without a way on or judge from an old list. None was reproduced as a wrong published fact.
+
+**Effort:** S
+**Priority:** P3
 **Depends on:** None
 
 ### Vote direction: what the 2026-11-07 fix left open
@@ -3425,7 +3426,7 @@ Pre-landing review of 23629a5 (specialists, red team, Claude adversarial; Codex 
    - `_member_sections_html` (`features/votes.py`) builds its group key from `refiled_to` or the raw `faction`, not `derive.member_group`. A page spelling a group in a variant form would get two headings once a member moves there. All 100 moves land on AfD, SPD or fraktionslos today.
    - ~~`scripts/compare_store_values.py` reads no `vote_members.party_id`, `listed_party_id` or `vote_fractions` counts.~~ Done in v0.46.14.0: a "vote groups" section compares both per (vote, group) and per member.
    - `filed_fractions` trusts a `refiled_to` mark in a cached report; only `refile_vote_members` checks the Stimme is a count. Every loader that feeds persist or render clears and recomputes the marks today, so only a new reader would hit this.
-   - `filed_fractions` iterates every member entry, while `vote_abweichler` and `vote_members` dedupe by identity. Two entries with different name text and one identity could both move. Close it with "Persist overwrites a roll-call member row when two members of one vote resolve to one mp".
+   - `filed_fractions` iterates every member entry, while `vote_abweichler` and `vote_members` dedupe by identity. Two entries with different name text and one identity could both move. Since 2026-12-31 the store refuses such a vote (`persist_store.VoteMemberCollisionError`), so the build stops before a wrong count is published; the three functions still disagree.
    - `vote_members.listed_party_id` is `ON DELETE SET NULL`: a party-dedupe path other than `_repoint_party` would make a moved Stimme read as not moved.
 9. **Found by the derive-fraktionslos ship review (2026-11-19), none moving a figure today.**
    - ~~`docs/data-methods.md`'s E4 paragraph still gives 100 Stimmen in 55 roll-calls (Stand 2026-11-05, 619 Abstimmungen), and `docs/source-errors.md`'s "Corrected" line the same; since T4 the reference store re-files 157 Stimmen in 87 roll-calls (`docs/source-errors.md`, "Scale after T4"). The figure is dated, so it is not false, but the methods page the site links shows the old scale. Give the post-T4 count with its Stand, or point to the TSV.~~ Done 2026-11-26, v.
@@ -3628,18 +3629,6 @@ Found by the five-more-todos-3 `/ship` review (2026-10-31: red team, Codex adver
 **Effort:** S
 **Priority:** P3
 **Depends on:** Deterministic validators; a data-licence decision on model-written tags in the export
-
-### Persist overwrites a roll-call member row when two members of one vote resolve to one mp
-
-**What:** `persist_vote` (`scripts/persist_store.py`) writes each member with `INSERT … ON CONFLICT(vote_id, mp_id) DO UPDATE`, so when two members of one vote resolve to the same `mps` row the second silently replaces the first: the group loses a Stimme and the surviving row takes the later member's party and vote. Two people of one name in one Zusammenschluss reach this whatever their profile links: `derive.vote_member_key` builds the occurrence id from vote, name and Zusammenschluss alone, so they share one occurrence, and `person_registry.bind` keeps it on the record it is already bound to (reproduced 2026-11-06 through `persist_report`: two "Max Meier"/SPD members with different `/abgeordnete/` links store one row, with the first member's profile URL and the second member's vote). Decide between an occurrence id that tells namesakes apart, which changes a stable id, and a refusal naming the vote and both names, which would stop the build on a real pair of namesakes.
-
-**Why:** The Abstimmung-page fold lost 63 rows in 22 groups of 11 votes this way without any error (Completed, "Store loses roll-call member rows in 22 groups of 11 votes"). v0.21.0.0 stopped new folds; the rows already folded stayed on their records until the store was rebuilt without its registry (review checklist class 3). No input reached it when last measured (2026-11-01, A3 reference store after `--offline --repersist` with that day's main: 425,322 report rows = 425,322 stored rows, 0 duplicate identity or occurrence keys in 619 votes). A real pair of namesakes in one vote would lose a Stimme silently.
-
-**Context:** The same collision is named under "A.2 registry follow-ups from the third review pass" (the `name-party:` clause); close both together. The per-group check in `test_members_linked_to_the_abstimmung_page_stay_one_row_each` compares yes, no and total only, and no group in its fixture has an abstain or absent member; its Value comment cites Completed for the 63 rows, which are in the CHANGELOG for v0.21.0.0.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** None
 
 ### Three build errors point to README anchors that do not exist
 
@@ -3855,7 +3844,7 @@ The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied i
 - `getattr(args, ...)` appears about 40 times.
 - `resolve_today` is called five times while other clocks bypass it, including some in `facts.py`.
 
-**Why:** Orchestration can only be tested by patching module globals: `test_build_site.py` has about 158 `patch()` calls (2026-11-14). "Some date checks use the wall clock, not `--today`" (item (11) of "Harden the vote acquisition…") is a symptom.
+**Why:** Orchestration can only be tested by patching module globals: `test_build_site.py` has about 158 `patch()` calls (2026-11-14). 
 
 **Context:** Found by the architecture review of 2026-10-03. Easier after "The store owns its schema and its rebuild" and "Delete the feature-selection axis", which remove most of the parameters threaded through `main()`. `validate_dip_protocol.py` (2.6k lines, imported as `dip`: HTTP client, XML parser, roll-call scraping, three LLM providers, report assembly) is the natural home for the source adapter. `enrich_with_llm_summaries` taking the CLI namespace and the `global _namenslisten_entries` cache should go in the same pass.
 
@@ -3893,22 +3882,6 @@ The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied i
 **Effort:** L
 **Priority:** P2
 **Depends on:** "Read a Tagesordnungspunkt's turns once"
-
-### One module for the link between a namentliche Abstimmung and its Tagesordnungspunkt
-
-**What:** The link rule itself is now one module (`scripts/vote_links.py`, PR B, see Status). What is left is the fetch side, which still sits inline in `enrich_with_api` (`validate_dip_protocol.py` 4112–4478):
-- The candidate scan (`fetch_roll_call_vote_candidates`, called at 4143) and the detail fetch (`fetch_roll_call_vote_detail`, called at 4297) stay inside it, so link tests keep their patches. Move the fetching behind one local-substitutable seam, so a link test is plain data.
-- `find_roll_call_xlsx_url` (3107) has no production caller; only `tests/test_roll_call_scraping.py` calls it. Keep it only if "Take namentliche Abstimmungen from the official XLSX instead of the chart markup" will use it, else delete it with its tests.
-
-**Why:** The rule has no interface, so the tested helper is not the rule that ships, and the P1 "Check that vote links are right" cited the helper until 2026-11-15. Checking one link takes a DIP FakeClient, a parsed agenda, patches of `fetch_html`, `fetch_roll_call_vote_detail`, `fetch_roll_call_vote_candidates` and `overlaps`, and a reset of a module global (`tests/test_vote_acquisition.py` 155, 16 patches).
-
-**Context:** Found by the architecture review of 2026-11-15. In-process; the fetcher is local-substitutable. Link tests become plain data: Tagesordnungspunkte plus candidates give links. With each link's reason returned, the N10 review can sample by reason. The scan-state vocabulary is `GapReason` in `publication_state.py`.
-
-**Effort:** S
-**Priority:** P2
-**Depends on:** None; best before or with "Check that vote links are right"
-
-**Status (2026-11-15):** PR B (`claude/vote-link-attribution`) delivers the module: `scripts/vote_links.py` takes the Tagesordnungspunkte and the votes and returns each link with its reason (`agenda_item_votes.basis`); `enrich_with_api`, the replay and the carry-forward call it, and `match_roll_call_votes` with its test is gone. Still open here: the candidate scan and detail fetch stay inside `enrich_with_api`, so its tests keep their patches; the decision on `find_roll_call_xlsx_url`.
 
 ### One link scheme for pages and anchors
 
@@ -4084,6 +4057,8 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- "One module for the link between a namentliche Abstimmung and its Tagesordnungspunkt": 2026-12-31, branch `claude/vote-fetch-module`. `fetch_sitting_votes` asks bundestag.de, `enrich_with_api` takes its result as plain data; `find_roll_call_xlsx_url` is gone.
+- "Persist overwrites a roll-call member row when two members of one vote resolve to one mp": 2026-12-31, same branch. The store refuses such a vote and names both members; no stored vote has one.
 - "Gesetze without a Tagesordnungspunkt: what is left open", items 1, 7, 9 and 11 as numbered in v0.50.2.0: v0.50.3.0, 2026-12-30, branch `claude/law-readings-on-items`. A reading still on no item goes to the only one that prints its own paper (`scripts/paper_links.py`); item–position links 13,505 → 18,770, Gesetze without an item 666 → 73, Anträge 1,352 → 154. Votes 299, 300 and 767 name their own Vorgang first, tied decisions of DIP that agree give an outcome, and the section "Beratungen im Plenum" has no introduction when it is empty. What is left stands in that entry.
 - "Gesetze without a Tagesordnungspunkt: what is left open", item 1 for every reading DIP links to a stored Rede, with the later parts of interrupted debates and one entry per interrupted debate on the page of a Gesetz: v0.50.1.0, 2026-12-28, branch `claude/project-research-data-assessment-e44341`. 448 readings got their item; item–position links 13,050 → 13,505, Gesetze without an item 895 → 666 (`docs/plans/spoken-readings.md`). The same version adds `docs/research/research-data-assessment-2026-12.md`. What is left stands in items 1 and 4 to 7 of that entry and in "Debated motions without a Tagesordnungspunkt".
 - "Gesetzesvorhaben: decisions and committees into the store", with the state, the initiators, the Verkündung and the Drucksachen of a Vorgang (point 1 of its open points): v0.50.2.0, 2026-12-30 (`docs/plans/dip-decisions-in-store.md`). What is left stands under "What became of a motion or bill: what the store still lacks".
