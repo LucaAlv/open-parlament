@@ -19078,7 +19078,7 @@
       "rede_id": "ID214206400",
       "redner_id": "11005569",
       "kind": "section",
-      "reason": "the XML names this item \"Einzelplan 1.7\"; the chair calls Einzelplan I.7 (docs/source-errors.md E33)",
+      "reason": "the XML names this item \"Einzelplan 1.7\"; the chair calls Tagesordnungspunkt I.7, \"hier: Einzelplan 17\" (docs/source-errors.md E33)",
       "item": "Einzelplan I.7",
       "begins": ""
     },
