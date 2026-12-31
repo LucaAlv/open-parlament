@@ -307,6 +307,9 @@ class ReadProtocolTests(unittest.TestCase):
             with self.subTest(source):
                 self.assertEqual(self._text(source, tag="kommentar"), printed)
 
+    def test_a_hyphen_before_a_note_word_is_no_dash_outside_a_stage_direction(self):
+        self.assertEqual(self._text("Der SPD- Zuruf von Frau Nissen [SPD] war laut"), "Der SPD-Zuruf von Frau Nissen [SPD] war laut")
+
     def test_attributes_stay_as_the_file_has_them(self):
         """Ids, page numbers and links are keys, no wording."""
         root = protocol_text.read_protocol(

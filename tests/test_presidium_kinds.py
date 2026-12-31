@@ -192,9 +192,9 @@ class PresidiumAskerTests(unittest.TestCase):
     OWNER = redner('11000001', 'Meier', 'SPD', first='Anna', printed='Anna Meier (SPD):')
     PAU = redner('11003206', 'Pau', 'DIE LINKE', role='Vizepräsidentin', first='Petra', printed='Petra Pau (DIE LINKE):')
 
-    def _turns(self, between, marker=None, heading='Asylgesetz'):
-        body = rede('ID1', self.OWNER, '<p>Frau Präsidentin! Eine Rede zur Sache.</p>' + between + (marker or self.PAU)
-                    + '<p>Geht es um eine Regel oder um einen Anschein?</p>' + self.OWNER + '<p>Um einen Anschein.</p>')
+    def _turns(self, between, marker=None, heading='Asylgesetz', owner=OWNER):
+        body = rede('ID1', owner, '<p>Frau Präsidentin! Eine Rede zur Sache.</p>' + between + (marker or self.PAU)
+                    + '<p>Geht es um eine Regel oder um einen Anschein?</p>' + owner + '<p>Um einen Anschein.</p>')
         top = top_of(parse(body, wp=18, nr=113, heading=heading))
         self.assertEqual(top['withheld'], [])
         return ([(c['kind'], c['speaker']['display_name'], c['speaker']['fraktion'], c['speaker']['role']) for c in top['contributions']],
@@ -218,10 +218,22 @@ class PresidiumAskerTests(unittest.TestCase):
             ('she chairs herself (18/82)', '<name>Vizepräsidentin Petra Pau:</name><p>Frau Meier, bitte. Pau heiße ich.</p>'),
             ('she is announced as the next chair', '<name>Präsident Dr. Norbert Lammert:</name><p>Frau Pau übernimmt jetzt die Sitzungsleitung.</p>'),
             ('she is announced for the Vorsitz', '<name>Präsident Dr. Norbert Lammert:</name><p>Den Vorsitz hat nun Frau Pau.</p>'),
+            ('she is announced for the Präsidium', '<name>Präsident Dr. Norbert Lammert:</name><p>Im Präsidium löst mich Frau Pau ab.</p>'),
             ('the chair names somebody else', '<name>Präsident Dr. Norbert Lammert:</name><p>Frau Meier, bitte zum Ende.</p>'),
         ):
             with self.subTest(name):
                 self.assertEqual(self._turns(between), chairing)
+
+    def test_the_role_goes_only_from_a_fraktions_member_whom_a_chair_calls_in_the_rede_of_another(self):
+        def keeps_role(label='Vizepräsidentin Edelgard Bulmahn:', marker=self.PAU, owner=self.OWNER):
+            root = dip.ET.fromstring(sitting(rede('ID1', owner, f'<p>Zur Sache.</p><name>{label}</name><p>Frau Pau.</p>{marker}<p>Warum?</p>')))
+            dip.mark_presidium_askers(root)
+            return root.find('.//rolle') is not None
+
+        self.assertFalse(keeps_role())
+        self.assertTrue(keeps_role(marker=redner('11003206', 'Pau', role='Vizepräsidentin', first='Petra')), 'no Fraktion is printed')
+        self.assertTrue(keeps_role(owner=redner('11003206', 'Pau', 'DIE LINKE', first='Petra')), 'the Rede is her own')
+        self.assertTrue(keeps_role(label='Peter Gast (SPD):'), 'the label names no chair')
 
     def test_the_praesident_keeps_the_role(self):
         lammert = redner('11001274', 'Lammert', 'CDU/CSU', role='Präsident', first='Norbert', printed='Dr. Norbert Lammert (CDU/CSU):')
