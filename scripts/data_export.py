@@ -1048,14 +1048,14 @@ def _held_codes(conn: sqlite3.Connection, table: str, column: str) -> list[str]:
         f"SELECT DISTINCT {sqlite_identifier(column)} FROM {sqlite_identifier(table)}") if code not in (None, ""))
 
 
-def _check_license_layers(manifest_tables: list[dict[str, Any]], dictionary: dict[str, Any]) -> None:
-    for table in manifest_tables:
-        for column in table["columns"]:
-            layer = dictionary[table["name"]]["columns"][column["name"]]["layer"]
-            if column["source"] not in LICENSE_LAYER_SOURCES[layer]:
+def _check_license_layers(dictionary: dict[str, Any]) -> None:
+    for table, entry in dictionary.items():
+        for column, meta in entry["columns"].items():
+            source = column_source(table, column)
+            if source not in LICENSE_LAYER_SOURCES[meta["layer"]]:
                 raise RuntimeError(
-                    f"export: data dictionary licence layer {layer} for {table['name']}.{column['name']} "
-                    f"contradicts its manifest source tag {column['source']}"
+                    f"export: data dictionary licence layer {meta['layer']} for {table}.{column} "
+                    f"contradicts its manifest source tag {source}"
                 )
 
 
@@ -1823,6 +1823,82 @@ def export_distribution_data(
         return manifest
 
 
+def _make_distribution(
+    conn: sqlite3.Connection, *, has_page_ids: set[str], tag: str, license_text: str, source_sha256: str
+) -> tuple[dict[str, Any], list[dict[str, Any]], int | None, str]:
+    """Turn a copy of the build store into the tables an export ships. Returns
+    what is counted on the way: the withheld and the excluded coverage, the
+    number of protocols DIP lists and the hash of the CREATE statements."""
+    # The Fakt der Woche tables stay in the build store (Q5,
+    # docs/plans/v1-scope-review.md). Child tables first; a store the facts
+    # engine never wrote has none. VACUUM INTO below leaves no dropped page.
+    for table in reversed(facts.FACTS_TABLES):
+        conn.execute(f"DROP TABLE IF EXISTS {table}")
+    # Direct exports and older SQLite stores may not have been migrated.
+    if "paragraphs_json" in {row["name"] for row in conn.execute("PRAGMA table_info(speeches)")}:
+        conn.execute("ALTER TABLE speeches DROP COLUMN paragraphs_json")
+    conn.execute(
+        "CREATE TABLE mp_canonical (mp_id TEXT PRIMARY KEY NOT NULL REFERENCES mps(id), canonical_id TEXT NOT NULL REFERENCES persons(id), has_page INTEGER NOT NULL, accented_name TEXT)"
+    )
+    # Read from the copy, not the source: another build may have replaced
+    # the store since, and the mapping must match the rows it points at.
+    mp_rows = [
+        (mp_id, canonical_id, 1 if canonical_id in has_page_ids else 0)
+        for mp_id, canonical_id in conn.execute("SELECT id, person_id FROM mps ORDER BY id")
+    ]
+    conn.executemany("INSERT INTO mp_canonical(mp_id, canonical_id, has_page) VALUES (?, ?, ?)", mp_rows)
+    _write_accented_names(conn)
+    # Counted once, for this table and for the manifest.
+    withheld_coverage = _withheld_coverage(conn)
+    excluded_coverage = site_store.coverage_exclusions(conn)
+    catalog_count = site_store.listed_protocols(conn)
+    _write_sitting_coverage(conn, withheld_coverage.pop("sittings"), excluded_coverage)
+    _write_regierungsfraktionen(conn)
+    _write_person_overview(conn)
+    _write_speech_overview(conn)
+    _write_vote_member_overview(conn)
+    violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise RuntimeError(f"export: distribution copy has foreign-key violations: {[tuple(row) for row in violations[:3]]}")
+    # Only the CREATE statements feed the hash; iter_tables() would also
+    # COUNT(*) every table, which the final snapshot pass does once anyway.
+    create_statements = sorted(
+        str(row[0] or "")
+        for row in conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND substr(name, 1, 7) != 'sqlite_'"
+        )
+    )
+    schema_hash = hashlib.sha256("\n".join(create_statements).encode("utf-8")).hexdigest()
+    conn.execute(
+        "CREATE TABLE datenstand (tag TEXT PRIMARY KEY NOT NULL, export_format INTEGER, license TEXT, schema_hash TEXT, source_sha256 TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO datenstand(tag, export_format, license, schema_hash, source_sha256) VALUES (?, ?, ?, ?, ?)",
+        (tag, data_manifest.EXPORT_FORMAT, license_text, schema_hash, source_sha256),
+    )
+    conn.execute(f"PRAGMA user_version = {int(data_manifest.EXPORT_FORMAT)}")
+    return withheld_coverage, excluded_coverage, catalog_count, schema_hash
+
+
+def _check_dictionary_on_empty_tables(database_path: Path, dictionary_text: str, scratch_dir: Path) -> None:
+    """Every refusal of the data dictionary before the store is copied, which
+    takes minutes: the store's tables without their rows go through the same
+    ``_make_distribution``."""
+    path = scratch_dir / "empty.sqlite"
+    source_conn, conn = sqlite_open.open_readonly(database_path), sqlite_open.create_database(path)
+    try:
+        conn.row_factory = sqlite3.Row
+        for (statement,) in source_conn.execute(
+                "SELECT sql FROM sqlite_master WHERE type = 'table' AND substr(name, 1, 7) != 'sqlite_'"):
+            conn.execute(statement)
+        _make_distribution(conn, has_page_ids=set(), tag="local", license_text="", source_sha256="")
+        _check_license_layers(_load_data_dictionary(dictionary_text, iter_tables(conn)))
+    finally:
+        source_conn.close()
+        conn.close()
+    path.unlink()
+
+
 # The part of export_distribution_data that actually writes bytes, split out
 # so the lock/skip-rule/cleanup logic above stays readable.
 def _run_export(
@@ -1844,6 +1920,7 @@ def _run_export(
     generation: str,
     codebook: CodebookInputs,
 ) -> dict[str, Any]:
+    _check_dictionary_on_empty_tables(database_path, codebook.dictionary, scratch_dir)
     dist_fd, dist_name = tempfile.mkstemp(dir=scratch_dir, prefix="dist-", suffix=".sqlite")
     os.close(dist_fd)
     dist_path = Path(dist_name)
@@ -1893,54 +1970,8 @@ def _run_export(
                            + "; ".join(also_counted) + ". Rebuild with --offline --repersist; never publish this store.")
 
     try:
-        # The Fakt der Woche tables stay in the build store (Q5,
-        # docs/plans/v1-scope-review.md). Child tables first; a store the facts
-        # engine never wrote has none. VACUUM INTO below leaves no dropped page.
-        for table in reversed(facts.FACTS_TABLES):
-            dist_conn.execute(f"DROP TABLE IF EXISTS {table}")
-        # Direct exports and older SQLite stores may not have been migrated.
-        if "paragraphs_json" in {row["name"] for row in dist_conn.execute("PRAGMA table_info(speeches)")}:
-            dist_conn.execute("ALTER TABLE speeches DROP COLUMN paragraphs_json")
-        dist_conn.execute(
-            "CREATE TABLE mp_canonical (mp_id TEXT PRIMARY KEY NOT NULL REFERENCES mps(id), canonical_id TEXT NOT NULL REFERENCES persons(id), has_page INTEGER NOT NULL, accented_name TEXT)"
-        )
-        # Read from the copy, not the source: another build may have replaced
-        # the store since, and the mapping must match the rows it points at.
-        mp_rows = [
-            (mp_id, canonical_id, 1 if canonical_id in has_page_ids else 0)
-            for mp_id, canonical_id in dist_conn.execute("SELECT id, person_id FROM mps ORDER BY id")
-        ]
-        dist_conn.executemany("INSERT INTO mp_canonical(mp_id, canonical_id, has_page) VALUES (?, ?, ?)", mp_rows)
-        _write_accented_names(dist_conn)
-        # Counted once, for this table and for the manifest.
-        withheld_coverage = _withheld_coverage(dist_conn)
-        excluded_coverage = site_store.coverage_exclusions(dist_conn)
-        catalog_count = site_store.listed_protocols(dist_conn)
-        _write_sitting_coverage(dist_conn, withheld_coverage.pop("sittings"), excluded_coverage)
-        _write_regierungsfraktionen(dist_conn)
-        _write_person_overview(dist_conn)
-        _write_speech_overview(dist_conn)
-        _write_vote_member_overview(dist_conn)
-        violations = dist_conn.execute("PRAGMA foreign_key_check").fetchall()
-        if violations:
-            raise RuntimeError(f"export: distribution copy has foreign-key violations: {[tuple(row) for row in violations[:3]]}")
-        # Only the CREATE statements feed the hash; iter_tables() would also
-        # COUNT(*) every table, which the final snapshot pass does once anyway.
-        create_statements = sorted(
-            str(row[0] or "")
-            for row in dist_conn.execute(
-                "SELECT sql FROM sqlite_master WHERE type = 'table' AND substr(name, 1, 7) != 'sqlite_'"
-            )
-        )
-        schema_hash = hashlib.sha256("\n".join(create_statements).encode("utf-8")).hexdigest()
-        dist_conn.execute(
-            "CREATE TABLE datenstand (tag TEXT PRIMARY KEY NOT NULL, export_format INTEGER, license TEXT, schema_hash TEXT, source_sha256 TEXT)"
-        )
-        dist_conn.execute(
-            "INSERT INTO datenstand(tag, export_format, license, schema_hash, source_sha256) VALUES (?, ?, ?, ?, ?)",
-            (tag, data_manifest.EXPORT_FORMAT, license_text, schema_hash, source_sha256),
-        )
-        dist_conn.execute(f"PRAGMA user_version = {int(data_manifest.EXPORT_FORMAT)}")
+        withheld_coverage, excluded_coverage, catalog_count, schema_hash = _make_distribution(
+            dist_conn, has_page_ids=has_page_ids, tag=tag, license_text=license_text, source_sha256=source_sha256)
         vacuum_target = str(vacuum_path).replace("'", "''")
         dist_conn.execute(f"VACUUM INTO '{vacuum_target}'")
     finally:
@@ -1952,6 +1983,7 @@ def _run_export(
     try:
         tables_info = iter_tables(snapshot_conn)
         dictionary = _load_data_dictionary(codebook.dictionary, tables_info)
+        _check_license_layers(dictionary)
         snapshot_conn.create_function(
             "REGEXP", 2, lambda pattern, value: bool(re.search(pattern, value)) if value is not None else False
         )
@@ -2063,7 +2095,6 @@ def _run_export(
             }
             for table in tables_info
         ]
-        _check_license_layers(manifest_tables, dictionary)
 
         stammdaten_row = snapshot_conn.execute("SELECT stand, sha256 FROM mdb_stammdaten_stand").fetchone()
         stammdaten_source = {"stand": stammdaten_row["stand"], "sha256": stammdaten_row["sha256"]} if stammdaten_row else None
