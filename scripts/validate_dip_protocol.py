@@ -4625,11 +4625,19 @@ def named_steps(activities: list[dict[str, Any]]) -> dict[tuple[int, str, str], 
     return named
 
 
+#: Debates nothing is decided on. ``spoken_positions`` finds their items too, but the
+#: Vorgang cache holds no answer for 15 of these Vorgänge, so an offline replay would lose the
+#: Politikfelder of those items (TODOS.md, "Debates on no motion").
+DEBATES_ON_NO_MOTION = frozenset({"Regierungserklärung", "Vereinbarte Debatte", "Aktuelle Stunde", "Ansprache/Erklärung/Mitteilung"})
+
+
 def spoken_readings(top: dict[str, Any], positions: list[dict[str, Any]],
                     named: dict[tuple[int, str, str], set[tuple[str, Any]]]) -> list[dict[str, Any]]:
-    """The readings of a Gesetz debated under an item (``spoken_positions``). The debates of a budget share one label
-    and often a page: ``budget_debate_positions`` tells them apart."""
-    readings = [position for position in positions if derive.is_gesetzgebung(position) and not noted_budget_debates(position)]
+    """The readings of a Gesetz, a motion or a report debated under an item (``spoken_positions``), not the
+    ``DEBATES_ON_NO_MOTION``. The debates of a budget share one label and often a page: ``budget_debate_positions``
+    tells them apart."""
+    readings = [position for position in positions
+                if position.get("vorgangstyp") not in DEBATES_ON_NO_MOTION and not noted_budget_debates(position)]
     return spoken_positions(top, readings, named)
 
 

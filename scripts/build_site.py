@@ -2666,7 +2666,7 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
     that marks a first edition cut short (``protocol_cut.CUT_RULE_VERSION``, E16),
     "heading" when its ``heading_paragraphs`` are missing or read another way
     (``dip.HEADING_PARAGRAPHS_VERSION``), "budget" when a budget debate lacks the position DIP notes its
-    Einzelplan on (``dip.lacks_budget_positions``), "readings" when an item lacks the reading of a Gesetz DIP
+    Einzelplan on (``dip.lacks_budget_positions``), "readings" when an item lacks the reading of a Gesetz or motion DIP
     names for one of its Reden (``dip.lacks_spoken_readings``), "outcome" when it holds a vote judged
     by an older rule (``dip.VOTE_OUTCOME_VERSION``), which needs no XML.
     Empty when current."""

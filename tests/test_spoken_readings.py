@@ -1,4 +1,4 @@
-"""The readings of a Gesetz DIP names for the Reden of an agenda item (docs/plans/spoken-readings.md).
+"""The readings of a Gesetz or motion DIP names for the Reden of an agenda item (docs/plans/spoken-readings.md).
 
 Pages, labels and speakers are those of the sittings named; titles are shortened.
 """
@@ -50,6 +50,22 @@ class OnlineTests(unittest.TestCase):
         self.assertEqual(matched(top, [reading("635014", "1. Beratung", 13175, 13198)],
                                  [activity("Dr. Robert Habeck", "13175B", ("298723", "1. Beratung"))]), ["635014"])
 
+    def test_a_motion_debated_under_an_item_that_names_another_subject_is_on_it(self):
+        """18/33: Zusatzpunkt 12 prints the Antrag on water; DIP lists its first four speakers on the one on nutrients too."""
+        top = item("Zusatztagesordnungspunkt 12", rede("Friedrich Ostendorff", 2849, "A"), heading="Wasserqualität für die Zukunft sichern")
+        for kind in ("Antrag", "Entschließungsantrag BT", "Untersuchungsausschuss", "Bericht, Gutachten, Programm"):
+            with self.subTest(kind):
+                record = reading("125145", "Beratung", 2848, 2853, title="Den Umgang mit Nährstoffen an die Umwelt anpassen", vorgangstyp=kind)
+                self.assertEqual(matched(top, [record], [activity("Friedrich Ostendorff", "2849A", ("298723", "Beratung"))]), ["125145"])
+
+    def test_a_debate_on_no_motion_is_left_to_its_pages_and_title(self):
+        """19/23: the Vorgang "Regierungsprogramm" is in no cache, so its Politikfeld would read as not fetched."""
+        top = item("Tagesordnungspunkt 3", rede("Dr. Angela Merkel", 1954, "B"), heading="Fortsetzung der Aussprache")
+        for kind in ("Regierungserklärung", "Vereinbarte Debatte", "Aktuelle Stunde", "Ansprache/Erklärung/Mitteilung"):
+            with self.subTest(kind):
+                record = reading("1", "Aussprache", 1954, 1980, title="Regierungsprogramm", vorgangstyp=kind)
+                self.assertEqual(matched(top, [record], [activity("Dr. Angela Merkel", "1954B", ("298723", "Aussprache"))]), [])
+
     def test_a_rede_of_the_next_debate_on_the_same_page_does_not_bring_its_reading(self):
         top = item("Tagesordnungspunkt 5", rede("Jens Spahn", 13170, "A"), rede("Lisa Badum", 13175, "A"))
         records = [reading("635014", "1. Beratung", 13175, 13198)]
@@ -71,7 +87,7 @@ class OnlineTests(unittest.TestCase):
         label = "Geschäftsordnungsantrag auf Aufsetzung der 1. Beratung auf die TO"
         for record, spoken in (
             (reading("635056", label, 13169, 13175), activity("Jens Spahn", "13175B", ("298723", label), kind="Zur Geschäftsordnung BT")),
-            (reading("7", "Beratung", 13175, 13198, vorgangstyp="Antrag"), activity("Jens Spahn", "13175B", ("298723", "Beratung"))),
+            (reading("7", "Beratung", 13175, 13198, vorgang_id="9", vorgangstyp="Antrag"), activity("Jens Spahn", "13175B", ("298723", "Beratung"))),
         ):
             with self.subTest(record["vorgangsposition"]):
                 self.assertEqual(matched(top, [record], [spoken]), [])
