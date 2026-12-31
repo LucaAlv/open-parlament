@@ -78,7 +78,7 @@ The page is a long text page that shows figures, so it takes a Stand line. `page
 
 **Quellen.** The five cards in today's order, then a sixth. Texts and link labels stay, with these changes:
 - The first text opens with "Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung.", the sentence `home.py` and `puls.py` print. It keeps what the label "Maßgebliches Protokoll" said.
-- Sixth entry, "MdB-Stammdaten": "Mandate und Zugehörigkeiten der Abgeordneten stammen aus den MdB-Stammdaten des Bundestages. Wir zeigen sie auf den Personenseiten, berechnen daraus Sitzverteilungen und korrigieren Fraktionszuordnungen bei Abstimmungen." Link: "MdB-Stammdaten beim Bundestag", `https://www.bundestag.de/services/opendata`. Each statement is one the licence layer makes already.
+- Sixth entry, "MdB-Stammdaten": "Enthält der Datenstand die MdB-Stammdaten des Bundestages, stammen daraus die Mandate und Zugehörigkeiten der Abgeordneten. Wir zeigen sie dann auf den Personenseiten, berechnen daraus Sitzverteilungen und korrigieren Fraktionszuordnungen bei Abstimmungen." (conditional since the landing review: a store without them is a supported build) Link: "MdB-Stammdaten beim Bundestag", `https://www.bundestag.de/services/opendata`. Each statement is one the licence layer makes already.
 
 **Wie die Seite sie nutzt.** Today's rules in today's order, without the licence. `ki-zusammenfassungen` keeps its id. The rule "SQLite-Graph" appears under the same condition as today, with its links in the sentence.
 

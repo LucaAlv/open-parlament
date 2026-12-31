@@ -6867,14 +6867,17 @@ def resolve_data_base_url(value: str) -> str:
         raise ValueError(f"--data-base-url {shown} contains whitespace or a control character")
     if "?" in value or "#" in value:
         raise ValueError(f"--data-base-url {shown} contains a query or fragment; the download links append a path to the base")
+    # The pages refuse such a link (render.markup.href), and curl cannot open the address the Daten page prints.
+    if value.startswith("//"):
+        raise ValueError(f"--data-base-url {shown} names no scheme; use https://, http://, a single leading / or a relative path")
     scheme = _LEADING_SCHEME_RE.match(value)
     if scheme and not (scheme.group(1).lower() in ("https", "http") and value[scheme.end():].startswith("//")):
         raise ValueError(
             f"--data-base-url {shown} uses an unsupported scheme; use https://, http://, a leading / or a relative path"
         )
-    if scheme or value.startswith("/"):
-        # A host part (also a protocol-relative "//host/") must parse and be
-        # non-empty: datenschutz.html names it as the download host.
+    if scheme:
+        # The host must parse and be non-empty: datenschutz.html names it as the
+        # download host.
         try:
             parsed = urllib.parse.urlsplit(value)
             host = parsed.hostname
@@ -6884,7 +6887,7 @@ def resolve_data_base_url(value: str) -> str:
             # it goes only where the value may show, and the chain drops it too.
             reason = f": {exc}" if not private else ""
             raise ValueError(f"--data-base-url {shown} is not a valid URL{reason}") from None
-        if host is None and (value.startswith("//") or not value.startswith("/")):
+        if host is None:
             raise ValueError(f"--data-base-url {shown} names no host")
         # Every download href would carry them; the value is not echoed.
         if parsed.username is not None or parsed.password is not None:
@@ -7222,7 +7225,7 @@ def parse_args() -> argparse.Namespace:
             "Address of the data release the download links point to (or $OPEN_PARLAMENT_DATA_BASE_URL). "
             "It must end in data-<version>/, the version of --data-manifest or --data-tag; "
             "scripts/publish_release.py prints it. Without it the pages offer no downloads. Absolute only "
-            "for https://, http:// or a leading /. No credentials, query, fragment or whitespace."
+            "for https://, http:// or a single leading /. No credentials, query, fragment or whitespace."
         ),
     )
     parser.add_argument(

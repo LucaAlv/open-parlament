@@ -170,6 +170,13 @@ class SourcesPageTests(unittest.TestCase):
             section.data("datetime"), ["2026-12-30T20:32:52Z", "2026-12-17T21:45:42Z", "2026-07-01T10:00:00Z", "2026-06-30T22:30:00Z"])
         self.assertEqual(section.links(), [])
 
+    # Value: protects=a source fetched Sitzung by Sitzung gives its oldest fetch as the oldest, and the roster its only one; fails_when=one of the three loses the word "Ältester"; why_new=only votes and roster were read; seam=quellen.page
+    def test_each_source_names_the_kind_of_fetch_it_gives(self) -> None:
+        fetched = {"presentation_state": "ready", "acquired_at": "2026-12-17T21:45:42Z"}
+        rows = self._datenstand(_manifest(**{key: fetched for key in ("votes", "profiles", "roster", "summaries")})).text()
+        self.assertEqual(rows.count("Ältester Abruf: 17.12.2026, 22:45 MEZ"), 3)
+        self.assertIn("Quelle: Bundestag DIP Abgerufen: 17.12.2026, 22:45 MEZ", rows)
+
     # Value: protects=every state is a word, and the last attempt stands only where the data may be incomplete; fails_when=a state prints its code, an unknown one prints nothing, or a complete source shows a failed attempt; why_new=the coloured pills go, so the word carries the state alone; seam=quellen.page
     def test_each_state_is_a_word_and_only_a_gap_names_the_last_attempt(self) -> None:
         for state, word, attempted in (
@@ -194,7 +201,8 @@ class SourcesPageTests(unittest.TestCase):
     def test_the_sources_name_the_leading_protocol_and_the_stammdaten(self) -> None:
         page = Page(quellen.page())
         self.assertIn("Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung.", page.text())
-        self.assertIn("Mandate und Zugehörigkeiten der Abgeordneten stammen aus den MdB-Stammdaten des Bundestages.", page.text())
+        # A store without the Stammdaten is a supported build, so the entry may not promise what they give.
+        self.assertIn("Enthält der Datenstand die MdB-Stammdaten des Bundestages, stammen daraus die Mandate und Zugehörigkeiten der Abgeordneten.", page.text())
         self.assertIn("MdB-Stammdaten beim Bundestag", [link.text() for link in page.select('a[href="https://www.bundestag.de/services/opendata"]')])
         self.assertNotIn("Primärquellen", page.select("main")[0].text())
         self.assertIn("Quellenlinks führen zu Bundestag, DIP und abgeordnetenwatch.de.", page.select("footer")[0].text())

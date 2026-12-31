@@ -158,9 +158,9 @@ SOURCES = (
     ),
     Source(
         "MdB-Stammdaten",
-        "Mandate und Zugehörigkeiten der Abgeordneten stammen aus den MdB-Stammdaten des Bundestages. Wir "
-        "zeigen sie auf den Personenseiten, berechnen daraus Sitzverteilungen und korrigieren "
-        "Fraktionszuordnungen bei Abstimmungen.",
+        "Enthält der Datenstand die MdB-Stammdaten des Bundestages, stammen daraus die Mandate und "
+        "Zugehörigkeiten der Abgeordneten. Wir zeigen sie dann auf den Personenseiten, berechnen daraus "
+        "Sitzverteilungen und korrigieren Fraktionszuordnungen bei Abstimmungen.",
         "MdB-Stammdaten beim Bundestag",
         STAMMDATEN_URL,
     ),

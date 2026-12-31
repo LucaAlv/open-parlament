@@ -199,9 +199,9 @@ class LegalPagesTests(unittest.TestCase):
             with self.subTest(label):
                 self.assertIn(f"{expected}.", datenschutz.page(operator, data_base_url=None))
 
-    # Value: protects=the Datenschutz page names the download host for an absolute and a protocol-relative --data-base-url, and none for a site path; fails_when=a "//host/" base, whose downloads leave the site, is treated as same-server; why_new=red-team review of this branch; seam=datenschutz.page; no_claim=the Daten page links
+    # Value: protects=the Datenschutz page names the download host for an absolute --data-base-url, and none for a site path; fails_when=a base whose downloads leave the site is treated as same-server; why_new=red-team review of this branch; seam=datenschutz.page; no_claim=the Daten page links
     def test_datenschutz_names_the_download_host_of_a_remote_base(self) -> None:
-        for base, host in (("https://cdn.example.net/x/", "cdn.example.net"), ("//cdn.example.net/x/", "cdn.example.net"), ("data/exports/", None)):
+        for base, host in (("https://cdn.example.net/x/", "cdn.example.net"), ("data/exports/", None)):
             with self.subTest(base=base):
                 page = datenschutz.page(None, data_base_url=base)
                 if host:
