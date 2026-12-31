@@ -134,7 +134,7 @@ def require_current_schema(conn):
         # Rede nested in a withheld unit (18/2 Korte); the cached reports are read again.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
     for table, columns_read in (("speeches", {"speaker_name", "speaker_role"}), ("contributions", {"speaker_role"}),
-                                ("agenda_items", {"has_procedural_rede"}), ("agenda_item_heading_paragraphs", {"text"}),
+                                ("agenda_items", {"has_procedural_rede"}), ("agenda_item_positions", {"placed_by_paper"}), ("agenda_item_heading_paragraphs", {"text"}),
                                 ("protocol_warnings", {"text"})):
         held = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
         if protocols and not columns_read <= held:
@@ -524,6 +524,9 @@ def initialize(conn: sqlite3.Connection) -> None:
           agenda_item_id TEXT NOT NULL REFERENCES agenda_items(id) ON DELETE CASCADE,
           proceeding_position_id TEXT NOT NULL REFERENCES proceeding_positions(id) ON DELETE CASCADE,
           rank INTEGER NOT NULL,
+          -- 1 for those placed by their own Drucksache. Votes, Politikfelder and
+          -- what an item is named after pass over them.
+          placed_by_paper INTEGER NOT NULL DEFAULT 0 CHECK (placed_by_paper IN (0, 1)),
           PRIMARY KEY (agenda_item_id, proceeding_position_id)
         );
 
@@ -1760,9 +1763,9 @@ def persist_positions(
         if position_id:
             stored.add(position_id)
             conn.execute(
-                "INSERT INTO agenda_item_positions(agenda_item_id, proceeding_position_id, rank) VALUES (?, ?, ?) "
+                "INSERT INTO agenda_item_positions(agenda_item_id, proceeding_position_id, rank, placed_by_paper) VALUES (?, ?, ?, ?) "
                 "ON CONFLICT(agenda_item_id, proceeding_position_id) DO NOTHING",
-                (agenda_item_id, position_id, rank),
+                (agenda_item_id, position_id, rank, int(bool(position.get("by_paper")))),
             )
     return stored
 
