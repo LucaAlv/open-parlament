@@ -318,6 +318,8 @@ class LegalPagesTests(unittest.TestCase):
 
         def normalise(markup: str) -> str:
             markup = LEGAL_SPAN_RE.sub("", markup)
+            # sources.html writes its build time in words too, and a minute can pass between the two builds.
+            markup = re.sub(r"(Erzeugt: <time [^>]*>)[^<]*", r"\1", markup)
             return re.sub(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}:\d{2}|Z)?", "<time>", markup)
 
         for relative, markup in self.pages.items():
