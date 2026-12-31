@@ -3035,7 +3035,7 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 
 **What:** Persist every `<kommentar>` element of the protocol XML (the parenthesised "(Beifall bei der SPD)", "(Lachen bei der AfD)", "(Zuruf des Abg. …)", "(Widerspruch …)", "(Unruhe)") as rows in a `reactions` table: sitting, speech, kind (Beifall / Lachen / Heiterkeit / Zuruf / Widerspruch / Unruhe / other), source Fraktion(en) parsed from the text, page. A `zwischenrufe.html` page then shows per-Fraktion counts with four views: absolut, kumulativ, pro Sitz, gleitender Schnitt over sittings, plus totals since a named cabinet date. Done when the reactions CSV is on the Daten page and the page's totals match a SQL recipe.
 
-**Why:** Speech text no longer includes `<kommentar>` (`speech_text_and_paragraphs`, `scripts/validate_dip_protocol.py`, since the Rede-text fix; 6 of 34,771 stored Reden contain "(Beifall bei", checked 2026-09-30), so the signal is dropped entirely rather than typed and counted. It is the data behind the long-term question "who interrupts the debate most" (PRODUCT.md). Plenarwatch's Zwischenrufe tracker is their most-shared page.
+**Why:** Speech text no longer includes `<kommentar>` (`speech_segments`, `scripts/validate_dip_protocol.py`, since the Rede-text fix; 6 of 34,771 stored Reden contain "(Beifall bei", checked 2026-09-30), so the signal is dropped entirely rather than typed and counted. It is the data behind the long-term question "who interrupts the debate most" (PRODUCT.md). Plenarwatch's Zwischenrufe tracker is their most-shared page.
 
 **What the counts will not answer (dataset review of 2026-12-25).** Two decisions to take before the table is built, since each changes its shape:
 - **The key.** This entry says sitting and speech; `docs/plans/zwischenrufe.md`, section 5, says sitting and who had the floor. Only a key by `speech_id` lets a user ask who is heckled or applauded, by person, gender or topic.
@@ -3869,21 +3869,14 @@ The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied i
 **Effort:** M
 **Priority:** P3
 
-### Decide each nested turn in one place
+### The evidence around a nested turn is gathered in one walk of 250 lines
 
-**What:** One module takes one Rede's turns (from "Read a Tagesordnungspunkt's turns once") plus its neighbours' labels. It returns exactly one treatment per turn, with its evidence: a Beitrag Kind, procedural, merged into a named Rede, or withheld with a reason code. `parse_protocol_xml` only stores the result. Today:
-- Evidence travels from `speech_segments` (`validate_dip_protocol.py` 1193–1383) as an untyped dict of about 14 keys. Pass 1 decides procedural or merged and sets `unsupported_reply` (1800–1850). Pass 2 combines about nine flags into a Zwischenfrage, a Befragung kind or a `LocatedRefusal` (1918–1935).
-- The 20/113 and 20/191 Kurzintervention exceptions are coded twice, with the same regexes: `speech_kinds.py` 511–520 and `validate_dip_protocol.py` 1819–1847. If the two copies drift, the Rede is withheld through `unsupported_reply` without a message.
-- Located refusals are stored in one pass (1758, 1764, 1854) and raised in the other (1924, 1933). Nothing lists the refusal sites, so `tests/test_withholding.py` 82–87 counts `reason="…"` strings in the source file.
-- `speech_text_and_paragraphs` (1387) is a one-line wrapper over `speech_segments(rede)[0]` with no production caller. Its 8 tests in `test_rede_text.py` check raw own text that pass 1 later blanks or extends (1858, 1864–1868).
+**What:** `nested_turns` decides what another person's turn inside a Rede is (2026-12-31; "Decide each nested turn in one place"). What was said around the turn (who offered, granted or refused a question, and to whom) still comes from the state that `speech_segments` in `scripts/validate_dip_protocol.py` keeps while it walks the `<rede>`: about 15 local variables, set in one loop. Give `nested_turns` a function from the turns of `rede_turns.read` to their `Nested` records, and leave `speech_segments` the texts alone. Compare the parse of all files before and after.
 
-**Why:** Each queued rule has to be written into `speech_segments`, pass 1 and pass 2, and an exchange-shaped rule into `classify_reden` as well. This is the code with the most churn since October.
+**Why:** No figure is wrong. A new wording for an offer or a refusal goes into that loop, and only a whole `<rede>` can test it.
 
-**Context:** Found by the architecture review of 2026-11-15. Each rule then becomes a turns-in, treatment-out test, and the source-grep test becomes an assertion on reason codes. When `speech_text_and_paragraphs` goes, repoint "Zwischenrufe: parse `<kommentar>` and count reactions per Fraktion" to `speech_segments`; it cites the wrapper as the place where `<kommentar>` leaves the Rede text.
-
-**Effort:** L
-**Priority:** P2
-**Depends on:** None (`rede_turns.read` gives the turns)
+**Effort:** M
+**Priority:** P3
 
 ### One module for the link between a namentliche Abstimmung and its Tagesordnungspunkt
 
@@ -4094,6 +4087,7 @@ One line per finished item, giving the version and PR that shipped it, or the da
 - The reference store's Vorgang cache is repaired and ten sittings are fetched again: 2026-12-28, no code change. 37 low Drucksache numbers lost 2,230 foreign Vorgänge, so 18/6 Tagesordnungspunkt 11, 19/5 Zusatzpunkt 5a and 21/1 Tagesordnungspunkt 5 have a Politikfeld. 18/1, 18/2, 18/10, 18/63, 18/106, 18/112, 18/115, 19/9, 19/19 and 19/234 were fetched anew: 13,050 → 13,108 Vorgangspositionen on agenda items, a Politikfeld for six more items, and vote 746 takes its result from the Bundestag's page (`official`, `application`) instead of from DIP. The Fakt winners of April 2015, April 2016 and January 2018 changed, all through "meistdiskutierter Vorgang". No Rede, vote count or person moved.
 - "Politikfelder over time: which Zusammenschluss emphasises what": the overview `analysen/politikfelder.html`, a page per Politikfeld and the navigation entry, v0.50.16.0, 2026-12-28 (`docs/plans/analysen-politikfelder.md`). What is left stands in the entry.
 - Items 5, 6 and 17 of "Stable agenda ids, position links, filled metadata", the code part of item 12, and item 4 of "Budget debates: what the DIP positions of 2026-12-25 leave open": v0.50.17.0, 2026-12-30, branch `claude/rows-8f1439`. The store, the Politikfelder and the pages read the DIP records of an item's own debate (`vote_links.debated_items`). Item–Drucksache links 76,521 → 76,946, item–position links 18,799 → 18,798, rows of `agenda_item_politikfelder` 14,516 → 14,514 (measured 2026-12-30 with everything before it in main, on the store in which ten sittings were fetched again). Seven positions moved by rule and two by a reviewed list. What is left: items 12 (licence wording), 15, 16, 18 and 19.
+- "Decide each nested turn in one place": 2026-12-31, branch `claude/decide-nested-once` (`scripts/nested_turns.py`). What is left stands under "The evidence around a nested turn is gathered in one walk of 250 lines".
 - "Read a Tagesordnungspunkt's turns once": the reader and every walk over a `<rede>`, 2026-12-31, branch `claude/read-turns-once` (`scripts/rede_turns.py`). What is left stands under "Rules that edit the protocol tree instead of the turns".
 - "A chair's label printed as an ordinary paragraph leaves the chair's words in the Rede", items 1, 2 and 5 of "Lost spaces in WP 20 and 21, and names the file divides after their hyphen", the P2 point (18/113) of "N8 findings that are not N8 entries (2026-11-15)", and the items with a Rede in item 5 of "Misfiled debates: what the correction of 2026-12-25 leaves open": v0.50.20.0, 2026-12-31, branch `claude/rows-small-corrections` (`docs/source-errors.md` E30 to E33, ADR 0004 amendment 2026-12-30).
 - Soft hyphens and lost spaces in the texts of WP 18 and 19 (no entry of its own): v0.50.18.0, 2026-12-30 (`docs/source-errors.md` E29 and E30). One Rede of 19/61 is no longer withheld. What stays open is under "Soft hyphens, lost spaces and divided compounds: what the rules of December 2026 leave open".

@@ -1,0 +1,129 @@
+"""One treatment per turn inside a Rede: turns in, treatments out (``nested_turns``)."""
+from __future__ import annotations
+
+import unittest
+import xml.etree.ElementTree as ET
+
+import _support  # noqa: F401
+import nested_turns
+import speech_kinds as sk
+from nested_turns import MERGED_ERWIDERUNG, MERGED_REDE, MERGED_ZWISCHENFRAGE, OPEN, PROCEDURAL, REFUSED, Nested, Rede
+
+OWNER, ASKER = "1", "2"
+
+
+def turn(words, *, speaker=ASKER, fraktion="SPD", role=None, marker=2, **evidence):
+    return Nested({"xml_redner_id": speaker, "last_name": "Gast", "fraktion": fraktion, "role": role}, marker, [words], **evidence)
+
+
+def redner(key, last="Meier"):
+    return ET.fromstring(f'<redner id="{key}"><name><nachname>{last}</nachname><fraktion>SPD</fraktion></name></redner>')
+
+
+def rede(rid, kind=None, parent=None, *, key=OWNER, last="Meier", words="", chair="", unique=True):
+    return Rede(rid, sk.RedeLabel(kind, parent), redner(key, last), words, chair, unique)
+
+
+def told(treatments):
+    return [(treatment.treatment, treatment.target) for treatment in treatments]
+
+
+class SettleTests(unittest.TestCase):
+    # Value: protects=a turn its neighbours explain is no Beitrag and withholds nothing; fails_when=a rule stops
+    #   reading its exchange; why_new=the rules were reachable only through a whole sitting's XML; seam=nested_turns.settle
+    def test_the_chair_and_an_elections_acceptance_are_procedural(self):
+        chair = turn("Bitte.", role="Vizepräsidentin", chair=True)
+        accepts = turn("Ich nehme die Wahl an.", prompt="Nehmen Sie die Wahl an?")
+        treatments = nested_turns.settle(rede("R1"), [chair, accepts])
+        self.assertEqual(told(treatments), [(PROCEDURAL, None)] * 2)
+        self.assertEqual(treatments[0].evidence, "Sitzungsleitung: Vizepräsidentin")
+
+    def test_an_answer_inside_a_kurzintervention_belongs_to_the_erwiderung_after_it(self):
+        kurz = rede("K", sk.KURZINTERVENTION, "R", key=ASKER, chair="Möchten Sie antworten?")
+        answer = turn("Das ist falsch.", speaker=OWNER)
+        reply = rede("E", sk.ERWIDERUNG, "R")
+        self.assertEqual(told(nested_turns.settle(kurz, [answer], after=reply, main_key=OWNER)), [(MERGED_ERWIDERUNG, "E")])
+
+    def test_an_answer_no_erwiderung_takes_stays_open_and_is_refused(self):
+        kurz = rede("K", sk.KURZINTERVENTION, "R", key=ASKER, chair="Möchten Sie antworten?")
+        for after in (None, rede("E", sk.ERWIDERUNG, "other"), rede("E", sk.ERWIDERUNG, "R", unique=False), rede("R2")):
+            with self.subTest(after=after and after.label):
+                answer = turn("Stimmt das denn?", speaker=OWNER, authorized=True)
+                [settled] = nested_turns.settle(kurz, [answer], after=after, main_key=OWNER)
+                self.assertEqual(settled.treatment, OPEN)
+                self.assertEqual([(t.treatment, t.reason) for t in nested_turns.read_open([answer])], [(REFUSED, "refused_nested_contribution")])
+
+    def test_declining_to_answer_is_procedural(self):
+        kurz = rede("K", sk.KURZINTERVENTION, "R", key=ASKER)
+        declines = turn("Nein.", speaker=OWNER, announcement="Möchten Sie darauf antworten?")
+        self.assertEqual(told(nested_turns.settle(kurz, [declines], main_key=OWNER)), [(PROCEDURAL, None)])
+
+    def test_asking_that_somebody_else_answers_is_procedural(self):  # 20/191
+        granted = "Sind Sie einverstanden, dass der Abgeordnete Kraft antwortet? – Gut."
+        asks = "Darf auch Herr Kraft antworten?"
+        for chair, expected in ((granted, PROCEDURAL), ("Nein, Herr Kraft.", OPEN)):
+            with self.subTest(chair):
+                kurz = rede("K", sk.KURZINTERVENTION, "R", key=ASKER, chair=chair)
+                request = turn(asks, speaker=OWNER, announcement="Möchten Sie antworten?")
+                reply = rede("E", sk.ERWIDERUNG, "R", key="3", last="Kraft")
+                self.assertEqual(told(nested_turns.settle(kurz, [request], after=reply, main_key=OWNER)), [(expected, None)])
+
+    def test_haggling_over_an_offered_kurzintervention_is_procedural(self):  # 20/113
+        haggles = turn("Eine einzige? Ja, warum sollte ich mehrere Kurzinterventionen machen?",
+                       announcement="Herr Gast, Sie können eine Kurzintervention machen, eine einzige.")
+        after = rede("K", sk.KURZINTERVENTION, "R", key=ASKER, last="Gast")
+        self.assertEqual(told(nested_turns.settle(rede("R"), [haggles], after=after)), [(PROCEDURAL, None)])
+        self.assertEqual(told(nested_turns.settle(rede("other"), [haggles], after=after)), [(OPEN, None)])
+
+    def test_the_interrupted_redner_goes_on_with_their_rede(self):  # 21/43, a Herbeirufung
+        before = rede("R1", key=OWNER)
+        summons = rede("R2", key="3", words="Ich unterbreche den eigenen Redner und beantrage die Herbeirufung.", chair="Sie können weiterreden.")
+        turns = [turn("Alles gut.", speaker=OWNER), turn("Also:", speaker=OWNER, announcement="Sie können weiterreden."),
+                 turn("Und weiter.", speaker=OWNER)]
+        self.assertTrue(nested_turns.resumes(summons, before))
+        self.assertEqual(told(nested_turns.settle(summons, turns, before=before)),
+                         [(PROCEDURAL, None), (MERGED_REDE, "R1"), (MERGED_REDE, "R1")])
+
+
+class ReadOpenTests(unittest.TestCase):
+    # Value: protects=who asked is a Zwischenfrage and anything unread withholds its Rede; fails_when=a flag of the
+    #   evidence is dropped or wins in the wrong order; why_new=nine flags met in one condition; seam=nested_turns.read_open
+    def read(self, *turns, **options):
+        return [t.treatment for t in nested_turns.read_open(list(turns), **options)]
+
+    def test_a_question_or_a_granted_floor_is_a_zwischenfrage(self):
+        for asked in (turn("Warum?"), turn("Danke.", authorized=True), turn("Danke.", granted=True),
+                      turn("Danke.", announcement="Gestatten Sie eine Zwischenfrage?"),
+                      turn("Sie haben mich genannt.", chair_floor=True)):
+            with self.subTest(asked):
+                self.assertEqual(self.read(asked), [sk.ZWISCHENFRAGE])
+
+    def test_a_turn_nobody_granted_or_that_somebody_refused_is_refused(self):
+        for unread in (turn("Unsinn."), turn("Warum?", refused=True), turn("Warum?", recipient_mismatch=True),
+                       turn("Warum?", incomplete_exchange=True), turn("Warum?", fraktion=None),
+                       turn("Warum?", fraktion=None, role="Bundeskanzler")):
+            with self.subTest(unread):
+                self.assertEqual(self.read(unread), [REFUSED])
+        self.assertEqual(self.read(turn("Warum?", refused=True, granted=True)), [sk.ZWISCHENFRAGE])
+
+    def test_the_same_asker_in_one_exchange_asks_one_zwischenfrage(self):
+        first, again, new = turn("Warum?", exchange=1), turn("Nein, wirklich.", exchange=1), turn("Und wann?", exchange=2)
+        self.assertEqual(self.read(first, again, new), [sk.ZWISCHENFRAGE, MERGED_ZWISCHENFRAGE, sk.ZWISCHENFRAGE])
+        other = turn("Und wer?", speaker="3", exchange=1)
+        self.assertEqual(self.read(first, other), [sk.ZWISCHENFRAGE, sk.ZWISCHENFRAGE])
+
+    def test_a_refusal_by_the_redner_ends_the_askers_floor(self):
+        self.assertEqual(self.read(turn("Warum?"), turn("Aber.", grant_epoch=1)), [sk.ZWISCHENFRAGE, REFUSED])
+
+    def test_the_first_refused_turn_ends_the_reading(self):
+        self.assertEqual(self.read(turn("Unsinn."), turn("Warum?")), [REFUSED])
+
+    def test_a_befragung_reads_the_speakers_side(self):
+        turns = [turn("Warum?"), turn("Darum.", fraktion=None, role="Bundeskanzler")]
+        self.assertEqual(self.read(*turns, befragung=True), [sk.BEFRAGUNG_FRAGE, sk.BEFRAGUNG_ANTWORT])
+        [unread] = nested_turns.read_open([turn("Ja?", fraktion=None)], befragung=True)
+        self.assertEqual((unread.treatment, unread.reason), (REFUSED, "refused_nested_question_speaker"))
+
+
+if __name__ == "__main__":
+    unittest.main()
