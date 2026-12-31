@@ -773,7 +773,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("Mit einem SQL-`LIMIT` enden r1-meiste-reden, r2-textanteil-fraktion, r3-abweichler, "
                       "r4-knappste-abstimmungen, r5-vorgaenge-meiste-reden, r6-ausschuss:", intro)
         self.assertIn("Alle Zeilen ihrer Abfrage enthält die CSV von r7-politikfelder-jahre, r8-gleiches-mehrheitsvotum, "
-                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis, r11-ausgang, r12-politikfelder-debatten, r13-fehlende-reden.", intro)
+                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis, r11-ausgang, r12-politikfelder-debatten, r13-fehlende-reden, r17-beteiligung-sitzungen, r18-entschuldigt-jahre.", intro)
         self.assertNotIn("Alle Abfragen", intro)
         self.assertNotIn("Link-IDs", intro)
 
@@ -2171,7 +2171,7 @@ class ExportDistributionDataTests(unittest.TestCase):
     def test_every_csv_named_and_headered(self) -> None:
         manifest = self.export()
         csv_files = [f["name"] for f in manifest["files"] if f["name"].endswith(".csv.gz")]
-        self.assertEqual(len(csv_files), 49)
+        self.assertEqual(len(csv_files), 50)
         for name in (
             "agenda_item_politikfelder-local.csv.gz", "vote_politikfelder-local.csv.gz",
             "vote_proceedings-local.csv.gz", "vote_passages-local.csv.gz",
@@ -2224,7 +2224,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 53)
+        self.assertEqual(manifest["export_format"], 58)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
@@ -2877,6 +2877,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             "agenda_item_positions": ["agenda_item_id", "proceeding_position_id"],
             "agenda_item_votes": ["agenda_item_id", "vote_id"],
             "agenda_items": ["id"], "contributions": ["id"], "coverage_exclusions": ["document_number"], "datenstand": ["tag"], "documents": ["id"],
+            "excused_years": ["wahlperiode", "jahr", "party_id"],
             "mdb_stammdaten_stand": ["sha256"], "mdb_zugehoerigkeiten": ["mdb_id", "wahlperiode", "valid_from"],
             "mp_canonical": ["mp_id"], "mps": ["id"], "parties": ["id"],
             "party_seats": ["party_id", "wahlperiode", "valid_from"], "person_aliases": ["id"],

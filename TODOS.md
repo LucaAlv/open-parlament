@@ -3067,6 +3067,9 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 
 ### Präsenz: excused MPs from the protocol Anlage, participation per Fraktion over time
 
+**Counts and recipes done (2026-12-31, branch `claude/praesenz-jahre`, privacy check `docs/plans/praesenz-datenschutz.md`):** `r17-beteiligung-sitzungen` (share with a Stimme, per Sitzung and Fraktion, with the average of ten Sitzungen) and `r18-entschuldigt-jahre` (sums per year from the Anlage, `excused_years`). **Not built, because a count per vote identifies members:** the `excused` table, the split of the latest vote and "entschuldigt" on the vote pages; that takes the owner's word. **Open:** a page `analysen/praesenz.html` that draws r17 and tabulates r18.
+
+
 **What:** Parse the "Entschuldigte Abgeordnete" Anlage of each protocol into an `excused` table (sitting, mp, Fraktion), then a `praesenz.html` page with: share of each Fraktion that cast at least one roll-call vote per sitting (rolling average across WP 21), the latest vote split into abgestimmt / entschuldigt / weder noch, and the WP average. On the vote pages, show "entschuldigt" next to a Stimme "nicht abgegeben" where it applies. Done when every sitting with a roll-call vote has a row per Fraktion and the three buckets sum to the seat count.
 
 **Why:** `parse_protocol_xml` (`scripts/validate_dip_protocol.py:1665`) walks `sitzungsverlauf/tagesordnungspunkt` only; no parser reads the list ("entschuldigt" appears only in the `MISTITLED_ZU_PROTOKOLL` comments, E8). Absent counts already sit in `vote_fractions`, so the page is the Anlage parser plus one query. Plenarwatch states the limit plainly ("weder noch" cannot separate absent from present-but-not-voting); copy that caveat onto the page.

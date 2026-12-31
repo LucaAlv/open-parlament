@@ -252,6 +252,8 @@ def seed_store(path: Path) -> dict[str, Any]:
                 (party_cdu,),
             )
             # A known result and whole group sums, as r10 needs them.
+            conn.execute("UPDATE votes SET protocol_id = '5801' WHERE id = 'v1'")
+            conn.execute("INSERT INTO excused_years SELECT 20, 2024, id, 12, 0, 80, 5, 10, 5 FROM parties WHERE name = 'SPD'")
             conn.execute("UPDATE votes SET result_raw = 'accepted', result_scope = 'proposition', abweichler_count = 1")
             # speaker_mp (SPD) votes 'no' while their Fraktion's leading vote is
             # 'yes': one deviation. vote_only_mp (CDU/CSU) also deviates on v2.

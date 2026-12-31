@@ -214,6 +214,18 @@ Ob ein Ja für oder gegen einen Antrag stand (`votes.inverted`), brauchen `r8` u
 
 Vor dem ersten Tag, den die Tabelle für eine Wahlperiode nennt, war eine Bundesregierung aus der vorigen Wahlperiode im Amt; `r10` nennt für Abstimmungen aus dieser Zeit keine Regierungsfraktionen. Volker Wissing blieb nach dem 7. November 2024 Minister, war aber aus der FDP ausgetreten. An keinem der genannten Tage gab es eine gespeicherte namentliche Abstimmung.
 
+## Beteiligung und Entschuldigte
+
+Zwei Rezepte zeigen, wer bei namentlichen Abstimmungen eine Stimme abgibt. `r17-beteiligung-sitzungen` zählt je Sitzung und Fraktion oder Gruppe die Mitglieder mit mindestens einer abgegebenen Stimme. `r18-entschuldigt-jahre` teilt die Stimmen eines Jahres danach, ob das Protokoll das Mitglied an dem Tag als entschuldigt aufführt.
+
+Eine Stimme ist keine Anwesenheit, und ohne Eintrag heißt nicht unentschuldigt: Das Protokoll sagt über diese Mitglieder nichts.
+
+**Was gespeichert wird.** Die Anlage „Entschuldigte Abgeordnete“ nennt Namen, manchmal mit einem Vermerk zum Grund. Der Build vergleicht die Namen nur im Arbeitsspeicher mit den Mitgliederlisten der Abstimmungen. In Datenbank, Download und Seiten stehen allein die Jahressummen je Fraktion oder Gruppe (`excused_years`): keine Namen, Tage oder Gründe. Die Vermerke liest der Build nicht.
+
+**Wo Summen fehlen.** Ein Jahr erscheint, sobald eine Sitzung des Folgejahres gespeichert ist. Sonst ließen sich zwei Fassungen des Downloads vergleichen und einzelne Tage ablesen. Leer sind die Summen bei unter zehn Abstimmungen und überall dort, wo ein Mitglied mehr Stimmen nicht abgegeben hat, als eine der beiden Summen dafür enthält. Fraktionslose sind nicht aufgeführt.
+
+**Grenzen.** Acht Protokolldateien der 18. und 19. Wahlperiode enthalten keine lesbare Liste; ihre Abstimmungen zählt `abstimmungen_ohne_liste`. Von den aufgeführten Namen finden sich 99,5 % in den Mitgliederlisten der Abstimmungen wieder. Die übrigen zählen als nicht aufgeführt.
+
 ## Abdeckung und bekannte Grenzen
 
 `DATA.md` weist beobachtete Protokolle, Sitzungsdaten, Reden, Beiträge und Abstimmungen je Wahlperiode ausschließlich aus der exportierten SQLite-Datei aus. Diese beobachtete Abdeckung ist von DIP-Katalogzahlen, gebauten Dossiers und Beschaffungs-/Periodenvollständigkeit getrennt. Welche Sitzungen DIP führt, steht in `sittings`, wenn `sitting_catalog_stand` eine Zeile hat; wie vollständig jede gespeicherte Sitzung abgerufen ist, steht in `protocol_acquisition`. Wo Sollzahlen oder ein Abrufnachweis fehlen, ist Vollständigkeit **unbekannt**; dass zu einer Sitzung keine Abstimmung gespeichert ist, bedeutet nur dann, dass bundestag.de keine namentliche nennt, wenn dort für `votes` kein `gap` steht. Kein Zeitraum ab WP 18 bis heute darf allein aus dem Export als vollständig gelten. Bei leerem Store ist Abdeckung ausdrücklich leer.

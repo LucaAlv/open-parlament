@@ -155,6 +155,8 @@ _TABLE_SOURCE_DERIVED = (
         "vote_link_reviews",
         # Counted from mdb_zugehoerigkeiten (derive.party_seats), not read.
         "party_seats",
+        # Counted from the Anlage of excused members (excused.fill), never its rows.
+        "excused_years",
         # The local store's own schema version counter, not source data.
         "schema_migrations",
     }

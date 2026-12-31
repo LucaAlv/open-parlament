@@ -690,6 +690,65 @@
         }
       }
     },
+    "excused_years": {
+      "meaning": "Jahressummen je Zusammenschluss zu den namentlichen Abstimmungen: Stimmen von Mitgliedern, die die Anlage „Entschuldigte Abgeordnete“ der Sitzung aufführt, und von den übrigen. Mehr hält der Datensatz aus der Anlage nicht: keine Namen, Tage oder Gründe. Ein Jahr erscheint, sobald eine Sitzung des Folgejahres gespeichert ist. Die vier Summen sind leer bei unter zehn Abstimmungen und wo sich aus ihnen auf einzelne Mitglieder schließen ließe. Ohne Zeile: fraktionslose Mitglieder.",
+      "columns": {
+        "wahlperiode": {
+          "meaning": "Wahlperiode der Abstimmungen.",
+          "unit": "Nummer der Wahlperiode als Ganzzahl (ab 18).",
+          "source": "Präfix der Protokollnummer (protocols.document_number).",
+          "license": "eigene-auswertung"
+        },
+        "jahr": {
+          "meaning": "Kalenderjahr der Abstimmungen.",
+          "unit": "Jahr als Ganzzahl.",
+          "source": "Jahr von protocols.date.",
+          "license": "eigene-auswertung"
+        },
+        "party_id": {
+          "meaning": "Kennung des Zusammenschlusses, für den die Stimmen zählen.",
+          "unit": "Projektkennung des Zusammenschlusses als Text (Verweis auf parties.id).",
+          "source": "Aus vote_members.party_id übernommen.",
+          "license": "eigene-metadaten-zuordnung"
+        },
+        "votes": {
+          "meaning": "Namentliche Abstimmungen, die in den Summen zählen.",
+          "unit": "Anzahl der Abstimmungen als Ganzzahl.",
+          "source": "Gezählt aus votes für Sitzungen, deren Protokolldatei die Anlage enthält.",
+          "license": "eigene-auswertung"
+        },
+        "votes_without_list": {
+          "meaning": "Namentliche Abstimmungen, die nicht zählen, weil die Protokolldatei der Sitzung keine Liste der Entschuldigten enthält.",
+          "unit": "Anzahl der Abstimmungen als Ganzzahl.",
+          "source": "Gezählt aus votes für Sitzungen, deren Protokolldatei keine lesbare Anlage enthält.",
+          "license": "eigene-auswertung"
+        },
+        "cast_unlisted": {
+          "meaning": "Abgegebene Stimmen (Ja, Nein, Enthaltung) von Mitgliedern ohne Eintrag in der Anlage. Leer, wo die Summen zurückgehalten sind.",
+          "unit": "Anzahl der Stimmen als Ganzzahl oder leer.",
+          "source": "Gezählt aus vote_members und den Namen der Anlage; die Namen sind nicht gespeichert.",
+          "license": "eigene-auswertung"
+        },
+        "cast_listed": {
+          "meaning": "Abgegebene Stimmen von Mitgliedern, die die Anlage der Sitzung aufführt. Leer, wo die Summen zurückgehalten sind.",
+          "unit": "Anzahl der Stimmen als Ganzzahl oder leer.",
+          "source": "Gezählt aus vote_members und den Namen der Anlage; die Namen sind nicht gespeichert.",
+          "license": "eigene-auswertung"
+        },
+        "absent_listed": {
+          "meaning": "Nicht abgegebene Stimmen von Mitgliedern, die die Anlage der Sitzung aufführt. Leer, wo die Summen zurückgehalten sind.",
+          "unit": "Anzahl der Stimmen als Ganzzahl oder leer.",
+          "source": "Gezählt aus vote_members und den Namen der Anlage; die Namen sind nicht gespeichert.",
+          "license": "eigene-auswertung"
+        },
+        "absent_unlisted": {
+          "meaning": "Nicht abgegebene Stimmen von Mitgliedern ohne Eintrag in der Anlage. Das heißt nicht, dass sie unentschuldigt fehlten. Leer, wo die Summen zurückgehalten sind.",
+          "unit": "Anzahl der Stimmen als Ganzzahl oder leer.",
+          "source": "Gezählt aus vote_members und den Namen der Anlage; die Namen sind nicht gespeichert.",
+          "license": "eigene-auswertung"
+        }
+      }
+    },
     "party_seats": {
       "meaning": "Sitzzahl je Zusammenschluss (oder fraktionslos), Wahlperiode und ununterbrochenem Zeitraum gleicher Größe, gezählt aus mdb_zugehoerigkeiten. Die Sitze einer Gruppe an einem Tag sind die Zeile mit valid_from <= Tag < valid_until (oder offenem Ende) in der Wahlperiode des Tages; keine Zeile heißt keine Sitzzahl.",
       "columns": {
