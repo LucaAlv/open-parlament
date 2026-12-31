@@ -4983,15 +4983,16 @@ def chair_paragraph_texts(root: ET.Element) -> list[tuple[str, str]]:
     return paragraphs
 
 
-#: "namentliche Abstimmung", "namentlichen Schlussabstimmung", "namentlich abstimmen".
-_ROLL_CALL_WORDS_RE = re.compile(r"\bnamentlich\w* (?:\w+ )?\w*abstimm", re.IGNORECASE)
+#: "namentliche Schlussabstimmung", "namentlich über … abgestimmt", "stimmen wir namentlich ab". Wide on
+#: purpose, a page mark in between included: only the absence is read as a proof.
+_ROLL_CALL_WORDS_RE = re.compile(r"\bnamentlich\w*(?:\W.{0,120}?ab(?:ge|zu)?stimm| ab\b)", re.IGNORECASE)
 
 
 def names_roll_call_vote(root: ET.Element) -> bool:
-    """Whether the Protokoll speaks of a namentliche Abstimmung anywhere. One that
-    never does had none: on 2026-12-30 all 314 sittings with votes said it, and 440
-    of the 499 without did not. The words alone prove no vote: a speaker can
-    mention an earlier one."""
+    """Whether the Protokoll speaks of a namentliche Abstimmung anywhere. A whole one
+    that never does had none: on 2026-12-31 all 314 sittings with votes said it, and
+    439 of the 499 without did not. The words alone prove no vote: a speaker can
+    mention an earlier one. A first edition may stop before the vote (E16)."""
     return _ROLL_CALL_WORDS_RE.search(" ".join(" ".join(root.itertext()).split())) is not None
 
 
@@ -6080,7 +6081,7 @@ def vote_acquisition(
     Complete needs full evidence: the scan passed the sitting's date and no
     request failed. When the list shows no vote on that date, two other sources
     judge that: ``protocol_names_one`` (``names_roll_call_vote``; False proves
-    there was none) and ``dip_records_one`` (``dip_records_roll_call_vote``; True
+    there was none, so a first edition counts as True) and ``dip_records_one`` (``dip_records_roll_call_vote``; True
     says the list lacks it). A vote on no TOP is no gap:
     ``sitting_votes`` keeps it."""
     records = len(votes.details)
@@ -6141,8 +6142,9 @@ def vote_acquisition(
 def dip_records_roll_call_vote(positions: list[dict[str, Any]]) -> bool:
     """Whether DIP records a namentliche Abstimmung among the sitting's Beschlussfassungen.
     On 2026-12-30 it did for each of the 314 sittings with votes and for no other."""
-    return any(decision.get("abstimmungsart") == "Namentliche Abstimmung"
-               for position in positions for decision in position.get("beschlussfassung") or [])
+    recorded = (position.get("beschlussfassung") for position in positions)
+    return any(isinstance(decision, dict) and decision.get("abstimmungsart") == "Namentliche Abstimmung"
+               for decisions in recorded if isinstance(decisions, list) for decision in decisions)
 
 
 def configured_summary_provider(args: argparse.Namespace) -> str:
@@ -7341,7 +7343,8 @@ def enrich_with_api(
         "sitting_votes": sitting_votes,
         "warnings": warnings,
         "acquisition": {"votes": vote_acquisition(
-            votes, protocol.get("datum"), protocol_names_one=parsed_xml.get("names_roll_call_vote", True),
+            votes, protocol.get("datum"),
+            protocol_names_one=parsed_xml.get("names_roll_call_vote", True) or bool(parsed_xml.get("first_edition")),
             dip_records_one=dip_records_roll_call_vote(positions)).as_dict()},
     }
 

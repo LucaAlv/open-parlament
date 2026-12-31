@@ -291,6 +291,24 @@ class ScanResultStandsAsItIsTests(unittest.TestCase):
         one_found = report_with(1, votes_facts("complete", records=1, acquired_at=STAMP, attempted_at=STAMP))
         build.keep_cached_dossier_when_votes_failed(one_found, existing, 30)  # a scan that found something stands
 
+    # Value: protects=cached votes survive a rescan whose list page lacks the sitting's day, whether DIP says a vote is missing or the list may lag; fails_when=such a scan reads as source_stale and the guard lets the empty report replace the dossier (314 of 314 sittings with votes have the DIP ballot); why_new=the guard knew only an empty scan that reads as complete; seam=enrich_with_api -> keep_cached_dossier_when_votes_failed
+    def test_a_scan_the_list_cannot_answer_keeps_the_cached_votes(self) -> None:
+        import datetime as _dt
+        from test_vote_acquisition import agenda
+
+        existing = two_vote_report(votes_facts("complete", records=2, acquired_at=STAMP, attempted_at=STAMP))
+        ballot = {"id": "9", "vorgang_id": "9", "beschlussfassung": [{"abstimmungsart": "Namentliche Abstimmung"}]}
+        recent = (dip.datetime.now(dip.timezone.utc).date() - _dt.timedelta(days=2)).isoformat()
+        scan = dip.RollCallCandidateFetch([], True, 10, False, scan_end="date_passed", newest_entry_date="2020-01-01")
+        for day, positions in (("2023-03-01", [ballot]), (recent, [ballot]), (recent, []), ("2023-03-01", [])):
+            client = mock.Mock()
+            client.list_all.side_effect = lambda path, params, held=positions: list(held) if path == "/vorgangsposition" else []
+            with self.subTest(day=day, ballot=bool(positions)), mock.patch("sys.stderr", io.StringIO()):
+                fresh = dip.enrich_with_api(client, {"id": "p1", "dokumentnummer": "21/90", "datum": day}, agenda("21/1"),
+                                            person_limit=0, votes=dip.SittingVotes(30, scan))
+                with self.assertRaisesRegex(dip.DipError, "keeping the cached dossier"):
+                    build.keep_cached_dossier_when_votes_failed(fresh, existing, 30)
+
     def test_an_impossible_calendar_date_does_not_abort_the_lag_check(self) -> None:
         self.assertIsNone(dip._days_since("2026-02-30"))
         self.assertIsInstance(dip._days_since("2026-02-20"), int)

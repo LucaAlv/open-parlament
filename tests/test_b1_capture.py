@@ -9,12 +9,13 @@ import validate_dip_protocol as dip
 
 
 def candidate_page(entries: list[tuple[str, str, str | None]]) -> str:
+    """The sitting's votes, then one of the day before, which ends the scan."""
     blocks = []
-    for vote_id, title, number in entries:
+    for vote_id, title, number, day in [*((*entry, "01.07.2026") for entry in entries), ("900", "Eine frühere Abstimmung", None, "30.06.2026")]:
         doc = f"<p>Drucksache {number}</p>" if number else "<p>Beschluss</p>"
         blocks.append(
             f'<div class="col-xs-12 bt-slide"><canvas id="canvas-na-{vote_id}"></canvas>'
-            f'<span class="bt-date">01.07.2026</span><span class="bt-dachzeile"></span>'
+            f'<span class="bt-date">{day}</span><span class="bt-dachzeile"></span>'
             f'<h3>{title}</h3><div class="bt-teaser-haupttext">{doc}</div>'
             '<div data-chart-values="10,5,1,2"></div></div>'
         )

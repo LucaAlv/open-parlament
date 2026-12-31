@@ -384,7 +384,11 @@ class ValidateDipProtocolParserTests(unittest.TestCase):
         xml = (FIXTURES / "protocol.xml").read_text(encoding="utf-8")
         for words, named in (("", False), ("Wir kommen zur namentlichen Abstimmung.", True), ("Wir werden namentlich abstimmen.", True),
                              ("Es folgt die zweite namentliche <a id=\"S5\"/>Abstimmung.", True),
-                             ("Ich nenne namentlich die Fraktion und die Abstimmung.", False)):
+                             ("Über den Antrag wird namentlich abgestimmt.", True), ("Darüber ist namentlich abzustimmen.", True),
+                             ("Wir werden namentlich über den Antrag auf Drucksache 21/90 abstimmen.", True),
+                             ("Über den Antrag stimmen wir jetzt namentlich ab.", True),
+                             ('Es folgt die namentliche <a typ="druckseitennummer"><seite>2082</seite> <seitenbereich>C</seitenbereich></a> Abstimmung.', True),
+                             ("Ich nenne namentlich die Kollegin. Sie haben zugestimmt.", False)):
             with self.subTest(words):
                 changed = xml.replace("</sitzungsverlauf>", f'<tagesordnungspunkt top-id="Zusatzpunkt 9"><p klasse="J">{words}</p></tagesordnungspunkt></sitzungsverlauf>')
                 self.assertIs(dip.parse_protocol_xml(changed)["names_roll_call_vote"], named)

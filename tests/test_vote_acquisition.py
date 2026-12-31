@@ -222,6 +222,24 @@ class VotesAsDataTests(unittest.TestCase):
                     {**agenda("21/1"), "names_roll_call_vote": named}, person_limit=0, votes=dip.SittingVotes(30, scan))
                 self.assertEqual(enrichment["acquisition"]["votes"]["acquisition_state"], expected)
 
+    # Value: protects=a first edition that stops partway proves no vote-free sitting: the ballot may come after the cut (E16); fails_when=its silence ends the wait for the list; why_new=22 of the cut files are of WP 21, where the wait applies; seam=enrich_with_api(votes=...)
+    def test_a_first_edition_that_names_no_ballot_does_not_prove_there_was_none(self) -> None:
+        day = (dip.datetime.now(dip.timezone.utc).date() - datetime.timedelta(days=2)).isoformat()
+        scan = dip.RollCallCandidateFetch([], True, 10, False, scan_end="date_passed", newest_entry_date="2020-01-01")
+        for first_edition, expected in ((None, "complete"), ({"announced": day, "last_rede": {}}, "partial")):
+            with self.subTest(first_edition=bool(first_edition)), mock.patch("sys.stderr", io.StringIO()):
+                enrichment = dip.enrich_with_api(
+                    FakeClient(), {"id": "p1", "dokumentnummer": "21/90", "datum": day},  # type: ignore[arg-type]
+                    {**agenda("21/1"), "names_roll_call_vote": False, "first_edition": first_edition}, person_limit=0,
+                    votes=dip.SittingVotes(30, scan))
+                self.assertEqual(enrichment["acquisition"]["votes"]["acquisition_state"], expected)
+
+    # Value: protects=a malformed Beschlussfassung of DIP adds nothing, as in dip_decisions.vote_decisions; fails_when=one null in the list costs the sitting; why_new=new reader of the field; seam=dip_records_roll_call_vote
+    def test_a_malformed_beschlussfassung_records_no_ballot(self) -> None:
+        for recorded in (None, "x", [None], ["x"], [{}]):
+            with self.subTest(recorded=recorded):
+                self.assertFalse(dip.dip_records_roll_call_vote([{"beschlussfassung": recorded}]))
+
     # Value: protects=a sitting nobody scanned for votes is not_requested, never a verified zero; fails_when=the default SittingVotes reads as a finished scan; why_new=the default replaces vote_scan_pages=0; seam=enrich_with_api(votes=...)
     def test_votes_nobody_asked_for_are_not_requested(self) -> None:
         self.assertEqual(self.enrich(dip.SittingVotes())["acquisition"]["votes"]["acquisition_state"], "not_requested")

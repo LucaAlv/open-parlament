@@ -1371,7 +1371,7 @@ class BackfillSelectionTests(unittest.TestCase):
 
         def page(index: int) -> list[dict]:
             # Ten entries a page, one day apart, newest first from 2026-01-01.
-            return [{"date": (date(2026, 1, 1).toordinal() - (index * 10 + n)), "title": f"v{index}-{n}"}
+            return [{"date": (date(2026, 1, 1).toordinal() - (index * 10 + n)), "id": f"{index}-{n}", "title": f"v{index}-{n}"}
                     for n in range(10)]
 
         fetched: list[int] = []

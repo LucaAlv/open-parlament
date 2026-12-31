@@ -1807,9 +1807,9 @@ def compute(
     ``force_all`` replays the rule with the all-coverage baseline everywhere
     (the A0 wp-vs-all comparison) and ``floor`` moves the publication floor;
     neither applies in a real build. ``today`` (defaults to the real date)
-    gates month completeness: the still-running calendar month never counts
-    as complete no matter how complete its sittings-so-far are, since a
-    sitting later in the same month can still change its winner.
+    gates completeness: the still-running week or month never counts as
+    complete no matter how complete its sittings-so-far are, since a later
+    sitting of the same period can still change its winner.
 
     ``catalog`` is what DIP lists. Periods are enumerated from it as well as
     from the store, so a week or month with no persisted sitting is still a
