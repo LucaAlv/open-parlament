@@ -3369,6 +3369,13 @@ The long-term angle of the site (PRODUCT.md, 2026-09-30). The first analysis, Po
 
 **Counting, tables and recipes done (2026-12-31, branch `claude/begriffe-rezept`, plan `docs/plans/analysen-begriffe.md`):** the lists are `scripts/term_lists.json`, the rule `scripts/terms.py`, the recipes `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`. The period is the quarter, not the month. **Open:** the owner's yes to `docs/plans/begriffe-neutralitaet.md`, before that branch is merged; then the pages `analysen/begriffe.html` and one per topic. Not planned for now: series for Beiträge, filters by gender or age.
 
+**Left by the landing review (2026-12-31; no figure on the baseline depends on any):**
+1. *Reden without a linked person record.* r14, r15 and r16 join `mps` with an inner join, as r1, r7 and r12 do, so a Rede with `mp_id` NULL is in `term_mentions` and in no recipe, although `reden.GROUP_SQL` could name its side. The baseline has no such Rede. Decide it for all recipes at once (`scripts/data_recipes.py`). **P3, S.**
+2. *Two topics with one label.* `terms.parse` accepts them, and r15 partitions by the label, so it would pool their debates. Refuse a double label in `parse`. **P3, S.**
+3. *The version of the lists is nowhere in the download.* `TermLists.version` is read by nothing; the plan wants a changed list to be noticed. A column or a key of the manifest would show it. **P3, S.**
+4. *Branches no test would catch* (each works today, found by breaking the code): the limit `TERM_MINIMUM_WORDS` itself; `duenn` of r14 for withheld words and excluded sittings, one without a date included; the `IS` joins of r14 and r16 for a period or group that is NULL; the order of r14 and a tie in r15 between two sittings; `rückführ*` and `klimatisier*` in the shipped lists. **P3, S.**
+5. *`.gstack/pregate.json` has no entry for `scripts/term_lists.json`*, as it has for `reviewed_vote_links.json`. **P4, S.**
+
 **What:** An `analysen/` page, and a Daten recipe that produces the same numbers. For a published, fixed list of topics, each defined by a term list (`data/terms.json`, reviewed like code): mentions per 10,000 words of Reden, by Zusammenschluss and by month (or quarter), across all covered Wahlperioden. Rules to fix before building:
 - **Matching:** German compounds need an explicit rule, for example prefix match on word stems (`klima*` catches Klimaschutz and Klimawandel), plus a list of exclusions. Case-insensitive, on word boundaries. The rule is printed on the page.
 - **Unit:** Reden only, per ADR 0001 and 0002. Zwischenrufe, Sitzungsleitung, Kurzinterventionen and Befragung are excluded, or later shown as their own series.

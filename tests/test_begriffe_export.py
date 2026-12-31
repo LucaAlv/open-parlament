@@ -21,6 +21,7 @@ import data_recipes
 import member_rows
 import persist_store
 import terms
+from render.pages import daten
 
 R14, R15, R16 = "r14-begriffe-quartal", "r15-begriffe-debatten", "r16-begriffe-woerter"
 
@@ -105,6 +106,19 @@ class TermSeriesExport(unittest.TestCase):
         self.assertEqual((rows["Klima", "Bundesregierung"]["treffer"], rows["Klima", "Bundesregierung"]["je_10000_woerter"]), (1, 5000.0))
         self.assertEqual((rows["Rente", "SPD"]["treffer"], rows["Rente", "SPD"]["je_10000_woerter"]), (0, 0.0))
         self.assertEqual({fraktion for _thema, fraktion in rows}, {"SPD", "Bundesregierung"})
+
+    # Value: protects=the published limit of wenig_text; fails_when=the number is printed as 10,000, which reads as ten in German;
+    #   why_new=landing review, 2026-12-31; seam=the manifest's column definitions
+    def test_r14_states_the_limit_of_a_thin_group_in_german(self) -> None:
+        definitions = next(r for r in self.export()["recipes"] if r["id"] == R14)["column_definitions"]
+        meaning = definitions["wenig_text"]
+        self.assertTrue(meaning.startswith("1, wenn woerter_gruppe unter 10.000 liegt:"), meaning)
+
+    # Value: protects=the Daten page says what each new table holds and that the store has none of them; fails_when=a table falls
+    #   back to "Persistierte Tabelle"; why_new=landing review, 2026-12-31; seam=the captions of the Daten page
+    def test_the_daten_page_describes_the_tables(self) -> None:
+        for table in ("term_patterns", "term_mentions", "speech_words"):
+            self.assertTrue(daten.DATABASE_TABLE_DESCRIPTIONS.get(table, "").endswith("Nur in der Verteilkopie."), table)
 
     # Value: protects=a quarter two Wahlperioden share gives a period each, the marks are the quarter's own and a sitting
     #   without a date keeps its rows; fails_when=2025-Q1 pools two Bundestage, or a cut file marks the whole year;

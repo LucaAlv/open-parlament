@@ -5,7 +5,8 @@ The lists stand in ``term_lists.json``, reviewed like code. A word is a run of
 letters and digits, so a hyphen separates ("EU-Klimaziel" holds "Klimaziel"),
 and case does not count. A pattern is a whole word, or the start of one with a
 star at its end; it never matches inside a word, because "Geschäftsklimaindex"
-is no word about the climate. ``except`` wins over ``include``.
+is no word about the climate. ``except`` wins over ``include``. "CO 2", as older
+protocols print it, is the word "co2".
 
 The export counts with it (``data_export._write_terms``) and ships the patterns
 beside the counts, so a reader of the download can count again.
@@ -26,6 +27,8 @@ _WORD = re.compile(r"[^\W_]+")
 _PATTERN = re.compile(r"[^\W_]+\*?")
 _TOPIC_ID = re.compile(r"[a-z]+(?:-[a-z]+)*")
 _SOFT_HYPHEN = "\u00ad"
+# Until August 2019 the Protokoll XML prints the lowered 2 of CO2 apart: "CO 2 -Steuer".
+_SPLIT_CO2 = re.compile(r"\bco\s+2\b")
 
 
 class TermsError(ValueError):
@@ -33,7 +36,7 @@ class TermsError(ValueError):
 
 
 def _normal(text: str) -> str:
-    return unicodedata.normalize("NFKC", text).replace(_SOFT_HYPHEN, "").lower()
+    return _SPLIT_CO2.sub("co2", unicodedata.normalize("NFKC", text).replace(_SOFT_HYPHEN, "").lower())
 
 
 def _matches(pattern: str, word: str) -> bool:

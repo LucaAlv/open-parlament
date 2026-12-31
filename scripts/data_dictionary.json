@@ -2792,7 +2792,7 @@
           "license": "eigene-auswertung"
         },
         "word": {
-          "meaning": "Die Wortform in Kleinbuchstaben. Ein Bindestrich trennt Wörter: EU-Klimaziel steht hier als klimaziel.",
+          "meaning": "Die Wortform in Kleinbuchstaben. Ein Bindestrich trennt Wörter: EU-Klimaziel steht hier als klimaziel. Das getrennt gedruckte „CO 2“ älterer Protokolle steht hier als co2.",
           "unit": "Text, z. B. klimaschutz.",
           "source": "scripts/terms.py über speeches.text mit den Mustern aus term_patterns.",
           "license": "eigene-auswertung"

@@ -36,6 +36,13 @@ class Matching(unittest.TestCase):
         both = lists(klima=(["klima*", "klimaflüchtling*"], []), migration=(["klimaflüchtling*"], []))
         self.assertEqual(both.count("Klimaflüchtlinge"), {("klima", "klimaflüchtlinge"): 1, ("migration", "klimaflüchtlinge"): 1})
 
+    # Value: protects=the Klima series before September 2019, when the Protokoll XML prints "CO 2" with a space; fails_when=the
+    #   two spellings count differently (1,772 of 7,744 mentions were lost, a false step in the series); why_new=landing review,
+    #   2026-12-31; seam=TermLists.count
+    def test_co2_printed_with_a_space_is_co2(self) -> None:
+        self.assertEqual(self.hits("Die CO 2 -Steuer, der CO\n2-Preis und CO2.", include=["co2*"], without=[]), {"co2": 3})
+        self.assertEqual(self.hits("Das Ziel CO 2030, Co 25 und Taco 2.", include=["co2*"], without=[]), {})
+
     def test_no_text_has_no_hits(self) -> None:
         self.assertEqual(self.hits(""), {})
 
