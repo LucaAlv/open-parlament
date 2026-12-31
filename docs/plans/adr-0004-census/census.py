@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import derive  # noqa: E402
-import speech_kinds  # noqa: E402
+import rede_turns  # noqa: E402
 import validate_dip_protocol as v  # noqa: E402
 
 # Group 4: an oath answer or an election acceptance, any wording, in a short turn.
@@ -78,7 +78,7 @@ def speaker_fields(redner):
         return {}
     parsed = v.parse_redner(redner) or {}
     try:
-        role = speech_kinds.effective_role(redner)[0]
+        role = rede_turns.effective_role(redner)[0]
     except ValueError as exc:
         role = f"<role conflict: {exc}>"
     return {"redner_id": derive.first_redner_id(redner.get("id")), "speaker": parsed.get("display_name"),
