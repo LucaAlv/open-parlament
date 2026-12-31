@@ -1,7 +1,8 @@
 """protocols/<Sitzung>.html: the Dossier of one Sitzung, its votes and acquisition states
 read from the store (``Stored``), the rest from its report JSON.
 
-It still counts Reden and Beiträge itself (A4 slice 5 moves that into the store).
+It counts the Reden of the report through ``reden`` and the Beiträge itself (A4 slice 5
+moves both into the store).
 """
 from __future__ import annotations
 
