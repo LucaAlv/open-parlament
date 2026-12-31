@@ -230,7 +230,7 @@ If the kit proves awkward on a real page, L3 is reopened before page two, not af
 
 **Steps 9 and 10, moves, 2026-12-30.** `sources.html` is `scripts/render/pages/quellen.py`, `database.html` is `scripts/render/pages/daten.py`, and the export is `scripts/data_export.py`. An AST comparison finds every body unchanged, but for the module a name is read from and the helpers that lost their underscore because another module calls them.
 - **Below the pages.** The recipes (`data_recipes.py`) and the manifest rules (`data_manifest.py`) open no store, so the Daten page and `publish_release.py` read them without the build. `collect_abgeordnete` and its helpers are `member_rows.py` beside `site_store.py`, because the export counts the same persons.
-- **`EXPORTER_SHA256`** covers the modules that write the release instead of all of `build_site.py`, so an edit to a page no longer writes a new generation.
+- **`EXPORTER_SHA256`** covers the modules that write the release instead of all of `build_site.py`. With git an edit to a page still writes a new generation, because the key also holds the commit and a hash of the tracked diff.
 
 ## L3. Templating: stdlib helpers or Jinja2
 
