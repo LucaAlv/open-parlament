@@ -63,6 +63,35 @@ class FileProblemsTests(unittest.TestCase):
         self.assertEqual(self.problems(hashed_kinds=("codebook",)), [FileProblem("DATA.md", "hash")])
 
 
+    # Value: protects=the operator reads which file is wrong and how, in the gate's receipt and the release's refusal;
+    #   fails_when=a kind has no sentence or another kind's; seam=str(FileProblem)
+    def test_each_problem_reads_as_a_sentence_with_the_file(self) -> None:
+        self.assertEqual(
+            [str(FileProblem("a.csv", kind)) for kind in ("missing", "extra", "no file", "size", "hash")],
+            ["missing file a.csv", "extra file a.csv", "a.csv is not a regular file", "a.csv has another size than the manifest lists",
+             "a.csv has another sha256 than the manifest lists"],
+        )
+
+
+class OpenExportTests(unittest.TestCase):
+    # Value: protects=a manifest that is absent, damaged or of a wrong shape is refused with one RuntimeError naming it,
+    #   which the gate and the release script turn into their own message; fails_when=another exception escapes;
+    #   why_new=the callers' tests cover some of these inputs, each for itself; seam=open_export(exports dir)
+    def test_an_unusable_manifest_is_a_runtime_error_naming_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "datenstand.json"
+            with self.assertRaisesRegex(RuntimeError, "cannot read manifest .*datenstand.json"):
+                data_manifest.open_export(Path(tmp))
+            for label, content in {
+                "not JSON": b"{nope", "not UTF-8": b"\xff\xfe", "nested too deep": b"[" * 200_000,
+                "an integer past 4300 digits": b'{"total_rows": ' + b"9" * 5000 + b"}", "not an object": b"[1]", "no fields": b"{}",
+            }.items():
+                with self.subTest(label):
+                    path.write_bytes(content)
+                    with self.assertRaisesRegex(RuntimeError, "datenstand.json"):
+                        data_manifest.open_export(Path(tmp))
+
+
 class DistributionCopyTests(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
