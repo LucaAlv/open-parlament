@@ -253,7 +253,7 @@ _MALFORMED_NUMBER = (
     "AND p.document_number NOT GLOB '*/*/*' THEN 0 ELSE 1 END"
 )
 
-# The registry mirrors RECIPES (build_site.py). ``sql`` lists every
+# The registry mirrors RECIPES (data_recipes.py). ``sql`` lists every
 # candidate row with the protocol it belongs to; ``compute`` groups the rows
 # into periods and applies ``direction`` (or ``aggregation`` "count", which
 # observes how many rows the period has). ``coverage`` names the completeness
