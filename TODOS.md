@@ -8,14 +8,14 @@ Open work, grouped by area. The roadmap orders the items that lead to v1. Every 
 
 The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and one site with two equal angles, the daily view and long-term analysis. Scope decisions: `docs/plans/v1-scope-review.md`. Items are named by their headings below. There are three stages, and the data comes first.
 
-**Done so far** (see Completed): the parts A1 to A3, B1 to B4 and C1; A4 slices 0 to 4; licences, Impressum and Datenschutz pages; the release script; the coverage gate; the ADR 0004 kinds; text-free withholding (ADR 0007); the reviewed vote links; the rename; stable agenda ids; a page for every Rede. The reference store of 2026-12-25 (`.context/site`, schema 21, export format 43) holds 813 of the 814 sittings with XML (WP 18 244 of 245, WP 19 239, WP 20 214, WP 21 116), 61,786 Reden, 46,742 Beiträge and 742 votes. Only 18/20 stays out.
+**Done so far** (see Completed): the parts A1 to A3, B1 to B4 and C1; A4 slices 0 to 4; licences, Impressum and Datenschutz pages; the release script; the coverage gate; the ADR 0004 kinds; text-free withholding (ADR 0007); the reviewed vote links; the rename; stable agenda ids; a page for every Rede. The reference store of 2026-12-31 (`.context/site`, schema 25, export format 52) holds 816 of the 817 sittings with XML (WP 18 244 of 245, WP 19 239, WP 20 214, WP 21 119), 62,053 Reden, 46,972 Beiträge and 750 votes. Only 18/20 stays out.
 
 **Stage 1: the data release.** Needs no redesign, no site host and no A4 slice. What is left, in this order:
 1. **Wrong or missing rows, found but not corrected:**
    - "Reden whose Inhaltsverzeichnis entry prints no page": the DIP links of the Tagesordnungspunkte whose pages moved before 2026-12-28.
    - "Stable agenda ids, position links, filled metadata: what the build of 2026-12-23 leaves open", item 12: the licence wording.
 2. **Refresh the reference store.** Needs the DIP key. No go from the owner is needed each time (user, 2026-12-27: "it doesn't need my go everytime"); make a copy of the store first:
-   - An online update. On 2026-12-30 DIP listed 21/117 to 21/119 with an XML, and three tries that day and on 2026-12-28 ended because DIP went silent ("DIP stops accepting connections in the middle of an update"); `--publish` refuses while DIP lists a sitting with XML that the export lacks.
+   - ~~An online update.~~ **Done 2026-12-31:** 21/117 to 21/119 are in the store. Run it again when DIP lists a further sitting with XML, because `--publish` refuses while the export lacks one.
    - Last, "Stable agenda ids, position links, filled metadata: what the build of 2026-12-23 leaves open", item 11 (mint the person registry anew), together with item 7 of "E4 /gstack-review: deferred findings (2026-11-05)". Both need an online build with the roster.
 3. **Decisions and checks by the owner:**
    - The processing record and the DPIA assessment ("ADR 0003 legal questions: what the research leaves to do"; ADR 0003, amendment 2026-12-14, condition 3).
@@ -2012,22 +2012,28 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 
 ### DIP stops accepting connections in the middle of an update
 
-**What:** Three runs of `scripts/update_store.py run` ended because DIP accepted no connection while www.bundestag.de answered (tested on `search.dip.bundestag.de`, on 30 December on `dip.bundestag.de` too). The live store stayed as it was each time, so it still ends at 21/116 although DIP offers 21/117 to 21/119. Whether this is an outage or a block of our address is not known.
+**What:** Three runs of `scripts/update_store.py run` ended because DIP accepted no connection while www.bundestag.de answered (tested on `search.dip.bundestag.de`, on 30 December on `dip.bundestag.de` too). The live store stayed as it was each time. With PR 377 the sittings 21/117 to 21/119 went in on 2026-12-31, but only because the runs after a stop go on with what the ones before had fetched. Whether this is an outage or a block of our address is not known.
 
 | When (CET) | Before it | Silent | Answered again |
 |---|---|---|---|
 | 2026-12-28, about 11:27 | 242 requests by one build from 11:19 to 11:21; another branch had fetched the states of 9,100 Vorgänge by then | until some time before 12:35 | 12:35; that branch then fetched the other 5,954 of its 15,054 Vorgänge |
 | 2026-12-28, 14:36 or earlier | that second fetch | still silent at 15:04 | not tested until 2026-12-30, about 12:35 |
 | 2026-12-30, 12:39 | 119 requests of the update in 3.5 minutes, 2 s apart, all answered | still silent at 12:43 | 13:44, the first test after that |
-| 2026-12-30, 13:48 | 89 requests of the update from 13:44 on, 2 s apart, all answered | still silent at 13:55, when the run ended | not tested |
+| 2026-12-30, 13:48 | 89 requests of the update from 13:44 on, 2 s apart, all answered | still silent at 13:55, when the run ended | 22:17, the first test after that |
+| 2026-12-30, 22:21 | 87 requests of the update from 22:17 on, 2 s apart, all answered; the three sittings were kept | still silent at 23:22 | 23:24 |
+| 2026-12-30, 23:30 | 86 requests of the update from 23:26 on, 2 s apart, all answered | still silent at 23:55 | 00:55, the first test after that |
+
+Three later runs were not cut off: 71 answered requests on 2026-12-31 from 01:28 on (spread over two hours, see 4), 44 in the run that ended the fetch that morning, and 43 at 12:19.
 
 `docs/plans/a3-pilot.md` ("DIP `/person` probe, 2026-10-22") saw the same after 63 requests with 2 s between them and concluded that a rate limit does not explain it; the probe of that evening left the question of a request limit open.
 
 **Why:** The daily job would stop in the same way, and no new sitting enters the store. The third run sent 3 requests for the check, 39 for the persons of four Wahlperioden and 47 for the catalog, and only then the first for a new sitting. DIP went silent at that one.
 
 **Fix:** PR 377 (`claude/update-asks-less`) asks for the new sittings after 6 requests instead of 89, and a second run on the same day does not fetch the person lists or the whole catalog again. Open after it:
-1. Run the update once and see whether DIP answers to the end. If it does, close this entry.
-2. If it does not, give `update_store.py` an option for a longer pause, passed on to `prefetch_dip_bulk.py --sleep` and `build_site.py --sleep` (both use 2 s today, `SLEEP_SECONDS` and `BACKFILL_SLEEP_SECONDS`), and measure whether it helps.
+1. ~~Run the update once and see whether DIP answers to the end.~~ Done 2026-12-30: it did not. The first run kept the three sittings and one person list, the second the other lists and 16 of the 43 Drucksache numbers.
+2. Give `update_store.py` an option for a longer pause, passed on to `prefetch_dip_bulk.py --sleep` and `build_site.py --sleep` (both use 2 s today, `SLEEP_SECONDS` and `BACKFILL_SLEEP_SECONDS`), and measure whether it helps.
+3. A run that goes on after a stop asks for about 3,250 Vorgänge again, 33 of its 43 to 45 requests, although the build's message says "what it gave is kept and not asked for again". Keep them for the day as the person lists are, or correct the message.
+4. A Mac on battery with its lid closed wakes for about 20 seconds every 15 minutes. The run of 2026-12-31, 01:28, got one Drucksache number less for that reason (`[Errno 60] Operation timed out`) and stopped. `caffeinate` does not prevent this sleep, and the daily job at 04:00 would meet it too.
 
 **Effort:** S
 **Priority:** P1
