@@ -21,8 +21,8 @@ is final, ``source_defect`` or ``not_narrowable`` (ADR 0005, "Coverage and the
 bar"), every v1 sitting DIP lists with XML is in the export or on its
 exclusion record (read from the catalog the build left next to the exports
 directory, or ``--catalog``, and then from DIP itself, which needs ``DIP_API_KEY``:
-the saved catalog is as old as the store), every contested vote link of the export is
-reviewed (``scripts/reviewed_vote_links.json`` as the export's commit holds it;
+the saved catalog is as old as the store), every contested vote link of the
+export and every one on a printed Drucksache number alone is reviewed (``scripts/reviewed_vote_links.json`` as the export's commit holds it;
 docs/plans/vote-pr-c.md, section 5), and the store gate passed for the export's store at
 its commit (``--gate-receipt``, written by ``validate_store_gate.py``; docs/release-policy.md).
 This script never pushes, tags or uploads by itself; the only command
@@ -382,7 +382,8 @@ _VOTE_LINK_TABLES = {
 def vote_link_review(manifest: dict[str, Any], generation_dir: Path, repo_root: Path, full_commit: str) -> dict[str, Any]:
     """Owner decision 6, amended 2026-11-21 (docs/plans/vote-pr-c.md, section 5):
     every link of a contested vote (two or more TOPs, or decided by a step after
-    the plain match) and every link on a printed Drucksache number alone needs a reviewed entry with verdict right or a flag, and no
+    the plain match) and every link on a printed Drucksache number alone needs a
+    reviewed entry with verdict right or a flag, and no
     entry of an exported sitting may have stopped holding (a drop's link absent
     with its record, a flag's link present with its note). The entries are those of
     ``scripts/reviewed_vote_links.json`` at the export's commit, a codebook

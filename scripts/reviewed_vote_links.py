@@ -532,7 +532,8 @@ def _settled_by_a_printed_number(sitting: Sitting, vote_id: str, positions: list
 
 def gate(entries: Iterable[Entry], sittings: Mapping[str, Sitting]) -> dict[str, Any]:
     """The release condition over a store or an export: every link of every
-    contested vote has a holding entry with verdict right (a flag is right too), and no
+    contested vote, and every link on a printed number alone, has a holding entry
+    with verdict right (a flag is right too), and no
     made link has a wrong entry. Returns ``refusals`` (sentences), ``contested``
     (how many votes), ``reviewed`` (entries checked) and ``skipped`` (entries of
     sittings ``sittings`` does not hold)."""

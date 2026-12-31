@@ -34,8 +34,8 @@ checks, in order:
 6. The reviewed vote links (``scripts/reviewed_vote_links.json``): every entry
    of a sitting the store holds still holds (right links made, wrong ones not,
    keys matching by heading and first page). The release condition over the
-   store (every contested vote reviewed, docs/plans/vote-pr-c.md section 5) is
-   reported, not failed: it stops ``--publish``, never a build.
+   store (every contested vote and every link on a printed number alone reviewed,
+   docs/plans/vote-pr-c.md section 5) is reported, not failed: it stops ``--publish``, never a build.
 7. The Kinds (ADR 0002, amendment 2026-11-23): no stored unit has another Kind
    in DIP unless the reviewed list names it, and every sitting is one DIP has
    indexed (``speech_kinds.dip_typed_reden``, which a tagged export refuses
