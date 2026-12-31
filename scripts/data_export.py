@@ -683,11 +683,6 @@ def _load_data_dictionary(text: str, tables: list[dict[str, Any]]) -> dict[str, 
 # Small, already-computed results; staging protects publication on failure.
 # Same cell conventions and surrogate count as _write_csv.
 def _write_recipe_csv(path: Path, columns: list[str], rows: list[dict[str, Any]]) -> int:
-    # Rows are dicts keyed by output name, so a repeated name would carry one
-    # value twice; refuse it rather than write a column that is not the query's.
-    if len(set(columns)) != len(columns):
-        repeated = sorted({name for name in columns if columns.count(name) > 1})
-        raise RuntimeError(f"export: recipe output repeats the column name {repeated[0]!r}; alias it in the recipe SQL")
     cells = [["" if row[name] is None else _csv_cell_text(row[name]) for name in columns] for row in rows]
     with path.open("w", encoding="utf-8", errors="replace", newline="") as handle:
         writer = csv.writer(handle, lineterminator="\n")
@@ -2104,6 +2099,10 @@ def _run_export(
             try:
                 cursor = snapshot_conn.execute(recipe["sql"])
                 columns = [column[0] for column in cursor.description]
+                # Before the rows become dicts, where a repeated name would lose a value.
+                repeated = [name for name, count in Counter(columns).items() if count > 1]
+                if repeated:
+                    raise RuntimeError(f"export: recipe {recipe['id']} repeats the column name {repeated[0]!r}; alias it in the recipe SQL")
                 rows = [dict(row) for row in cursor.fetchall()]
             except sqlite3.Error as exc:
                 raise RuntimeError(f"export: recipe {recipe['id']} failed: {exc}") from exc
