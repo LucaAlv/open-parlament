@@ -2091,14 +2091,14 @@ class ExportDistributionDataTests(unittest.TestCase):
     def test_every_csv_named_and_headered(self) -> None:
         manifest = self.export()
         csv_files = [f["name"] for f in manifest["files"] if f["name"].endswith(".csv.gz")]
-        self.assertEqual(len(csv_files), 49)
+        self.assertEqual(len(csv_files), 50)
         for name in (
             "agenda_item_politikfelder-local.csv.gz", "vote_politikfelder-local.csv.gz",
             "vote_proceedings-local.csv.gz", "vote_passages-local.csv.gz",
             "mdb_zugehoerigkeiten-local.csv.gz", "party_seats-local.csv.gz", "mdb_stammdaten_stand-local.csv.gz",
             "withheld_units-local.csv.gz", "withheld_turns-local.csv.gz", "withheld_contributions-local.csv.gz",
             "vote_link_reviews-local.csv.gz", "sitting_coverage-local.csv.gz", "person_overview-local.csv.gz", "speech_overview-local.csv.gz",
-            "vote_member_overview-local.csv.gz", "regierungsfraktionen-local.csv.gz",
+            "vote_member_overview-local.csv.gz", "proceeding_overview-local.csv.gz", "regierungsfraktionen-local.csv.gz",
             "sittings-local.csv.gz", "sitting_catalog_stand-local.csv.gz", "coverage_exclusions-local.csv.gz",
             "protocol_acquisition-local.csv.gz",
         ):
@@ -2144,7 +2144,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 54)
+        self.assertEqual(manifest["export_format"], 57)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
