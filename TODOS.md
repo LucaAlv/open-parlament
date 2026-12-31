@@ -3625,7 +3625,7 @@ Found by the five-more-todos-3 `/ship` review (2026-10-31: red team, Codex adver
 
 ### Politikfelder for the Aussprachen on a Regierungserklärung, from the chair's words
 
-**What:** Tag the blocks of the big Aussprachen after an election (18/10 to 18/12, 19/22 to 19/24, 20/10 to 20/12, 21/3 to 21/5) from the words the chair calls them with: "Wir kommen nun zum Themenbereich Gesundheit." No model is needed. Decide first how a Rede gets the tag: in at least 18/11, 21/4 and 21/5 one stored section holds several blocks (up to 97 Reden), so a tag per Tagesordnungspunkt cannot say it. Either the parser splits a section where the chair calls the next block, or the tag hangs on the Rede. The list of calls is short enough to review by hand, like `scripts/reviewed_vote_links.json`.
+**What:** Tag the blocks of the big Aussprachen after an election (18/10 to 18/12, 19/22 to 19/24, 20/10 to 20/12, 21/3 to 21/5) from the words the chair calls them with: "Wir kommen nun zum Themenbereich Gesundheit." No model is needed. Decide first how a Rede gets the tag: in at least 18/11, 18/12 and 21/4 one stored section holds several blocks (up to 97 Reden), so a tag per Tagesordnungspunkt cannot say it. Either the parser splits a section where the chair calls the next block, or the tag hangs on the Rede. The list of calls is short enough to review by hand, like `scripts/reviewed_vote_links.json`.
 
 **Why:** Measured on the store of 2026-12-30: 1,019 Tagesordnungspunkte are `untagged`, with 1,600 of 61,787 Reden. 42 sections of these twelve sittings hold 839 of them, more than half, and they are the debates in which every Fraktion speaks to every field. The rest is mostly rightly untagged:
 
@@ -3635,7 +3635,7 @@ Found by the five-more-todos-3 `/ship` review (2026-10-31: red team, Codex adver
 | Geschäftsordnung | 96 | 185 |
 | Regierungserklärung, Vereinbarte Debatte, sections without a heading of their own | 79 | 968 |
 | Aktuelle Stunde | 6 | 66 |
-| Haushalt and other, mostly lists without Aussprache with a dozen Vorgänge or more, and Petitionen | 188 | 94 |
+| Other: lists without Aussprache with a dozen Vorgänge or more, Petitionen, more Geschäftsordnung | 188 | 94 |
 
 **What was ruled out:** this entry used to ask for a model over 103 headings that name a Gesetz or Antrag, and 31 others. A heading match against the stored Vorgang titles reaches 30 items with 86 Reden, but most of those are lists of many Vorgänge, or a generic title such as "Vereinbarte Debatte zur Politik der Bundesregierung". So neither a title match nor a model is worth building, and the data-licence question on model-written tags falls away with it.
 
