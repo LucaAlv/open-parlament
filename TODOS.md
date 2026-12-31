@@ -1916,11 +1916,29 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 
 **Context:** Found by the outside voice of the A4 eng review (2026-11-01, O7; decision R9 in the plan). Start from the speech-rule check and add one store table or `PRAGMA user_version`-style row for the fingerprint.
 
-**Update 2026-11-03 (A4 slice 1 built):** the gap is now live for `votes/index.html`: `tests/test_politikfelder.py` `test_the_archive_shows_the_persisted_tags_and_the_front_page_the_render_time_cache` pins that an offline render without a repersist keeps the stored tags while puls.html follows the cache. Still latent in practice: no command refreshes the cache without a persist.
+**Update 2026-12-31 (A4 slice 6 built):** the gap is live for `votes/index.html` (since slice 1) and the radar of `puls.html`: `tests/test_politikfelder.py` `test_the_archive_and_puls_show_the_persisted_tags` pins that an offline render without a repersist keeps the stored tags of both. Still latent in practice: no command refreshes the cache without a persist.
 
 **Effort:** S
 **Priority:** P3
 **Depends on:** none (A4 slice 1 is built)
+
+### A4 slice 6 review: deferred findings (2026-12-31)
+
+**What:** What `stored_report.sittings` does not carry over from a report. None of it changes a page today: all 278 week pages were compared.
+1. **The quadrant of a DIP position.** `proceeding_positions` holds `page_start` and no quadrant, so `render_html.positions_after_cut` cannot show that a position on the cut's own page lies after it. Three are stored and lost this way: "Gesetz zur Änderung des Patientenrechtegesetzes", 1. Beratung (21/89, page 11020 D, cut at 11020 B), 700387 (21/96) and 680320 (21/37). At the next reading of that law the radar would miss its "Fortgesetzt: 1. Beratung", and `puls.radar_cut_note` would not say so. Fix: store `anfangsquadrant` in `persist_store.persist_position_records`.
+2. **Positions the store does not keep.** 149 of the 604 after a cut (117 Mündliche Fragen) stand under no item and have no decision or referral. A Vorgang first called there would miss its "Fortgesetzt" too. If all positions of an indexed cut sitting were of this kind, `radar_cut_note` would wrongly say that DIP has not fully recorded it.
+3. **`api.motions_elsewhere`.** `derive.agenda_procedures` leaves out an Entschließungsantrag decided under another item by this key, which the store does not hold. One item differs: 20/42 index 6 (Haushaltsgesetz 2022) has 1 Vorgang from the report and 6 from the store. It has no Rede, so the radar never ranks it. Fix: derive the key in `stored_report.sitting` from the positions of the other items.
+4. **Politikfelder of a resumed item.** `render_html._joined_item` keeps those of the first part. If DIP places the Vorgang at a later part only, the radar row loses its chip and the filter hides the row; tagging at render time read all parts. 0 of the items of 813 Sitzungen differ. Fix: join the Politikfelder of all parts there, without `untagged` where a part has one.
+5. **A text index and a KI-Zusammenfassung.** `build_site.stored_entries` files the summaries under `item["index"]` as written, the store under a number. A cached report with `"index": "3"` would lose its summary on Puls. Fix: `stable_ids.source_index`. No report has a text index or a summary now.
+6. **Speed and wording.** `stored_report._add_spoken` reads all profile addresses once per Sitzung; `sittings` could read them once. `quellen.py` still calls the page "Puls-Seite", which readers know as "Wochenübersicht".
+
+**Why:** 1 and 2 can make a line of the radar go missing without a note, as soon as such a law is debated again. 3 to 5 need input that does not occur yet.
+
+**Context:** Found by the reviews of `claude/puls-reads-store`. The reports, which Puls read before, held all of these.
+
+**Effort:** S each
+**Priority:** P2 (1, 2); P3 for the rest
+**Depends on:** 1 and 2 on a schema change and a repersist
 
 ### A4 slice 1 /ship review: deferred findings (2026-11-04)
 
