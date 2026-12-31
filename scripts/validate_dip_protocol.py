@@ -389,11 +389,13 @@ class ApiClient:
 
 
 ROLL_CALL_OUTAGE_KEY = "__outage__"
-#: After a network failure the rest of the build skips roll-call fetches for
-#: this long, then tries again (the site may have recovered).
+#: After a network failure the rest of the build skips fetches of the roll-call
+#: list, or of the Namenslisten page, for this long, then tries again (the site
+#: may have recovered).
 ROLL_CALL_OUTAGE_COOLDOWN_SECONDS = 300
 #: A sitting this recent with no candidate, on a list whose newest entry is
-#: older than the sitting, may just be ahead of the list.
+#: older than the sitting, may just be ahead of the list, unless its whole
+#: Protokoll names no namentliche Abstimmung (``vote_acquisition``).
 ROLL_CALL_LIST_LAG_DAYS = 14
 #: The roll-call list pages one sitting's scan may read unless told otherwise.
 DEFAULT_VOTE_SCAN_PAGES = 30
@@ -5833,7 +5835,7 @@ def fetch_roll_call_vote_candidates(
                 raise
             pages_fetched += 1
             # An empty page is not remembered: it may be a maintenance page,
-            # and every later sitting of the build would reuse it as the end.
+            # and every later sitting of the build would stop at it.
             if page_cache is not None and parse_roll_call_list_page(html_text):
                 page_cache[url] = html_text
         if html_text.strip():

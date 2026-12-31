@@ -253,7 +253,7 @@ A sitting keeps its period incomplete for one of these reasons:
 | `no acquisition record` | The cached report predates the recorded vote state, so nothing says the roll-call list was read. |
 | `cached without acquired_at` | Votes were reused from a cache that never stamped them. |
 | `not_requested` | The sitting was built with `--no-votes`, `--vote-scan-pages 0` or a `-votes` config entry. |
-| `partial (…)` / `failed (…)` | The vote scan ran out of pages (`scan_budget_exhausted`: raise `--vote-scan-pages`), a request failed (`source_unavailable`) or the Bundestag markup changed (`source_changed`). |
+| `partial (…)` / `failed (…)` | The vote scan ran out of pages (`scan_budget_exhausted`: raise `--vote-scan-pages`), a request failed (`source_unavailable`) or a page of the list held no entries (`source_changed`: changed markup or a maintenance page). |
 | `roll-call votes matched no TOP` | The scan found votes that no agenda item claims. A backfill does not close this: it takes a better match rule or, where the XML stops before the vote (20/141), a replaced file. |
 | `XML not parsed` | The dossier has no parsed speeches. |
 | `withheld_units` | The sitting withheld one or more units (ADR 0005), whatever each would be, so its speeches are not complete. A backfill does not fix it: a parser rule or an entry of `scripts/reviewed_units.json` releases them, then `--offline --repersist`. The backfill leaves a sitting with no other gap alone. |

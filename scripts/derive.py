@@ -912,9 +912,9 @@ def vote_abweichler(vote: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
 
     A member listed twice (the same identity key the store binds on,
     ``vote_member_identity``) counts once, with the last row's Stimme and
-    Zusammenschluss, as vote_members keeps one row per vote and MP; a duplicate
-    standing in for a missing member then fails the count. Merges the identity
-    registry makes later are not seen here.
+    Zusammenschluss; a duplicate standing in for a missing member then fails the
+    count. The store refuses such a vote (``persist_store.VoteMemberCollisionError``).
+    Merges the identity registry makes later are not seen here.
     """
     latest = {vote_member_identity(member): member for member in vote.get("members") or []}
     members_by_group: dict[str, list[Mapping[str, Any]]] = {}

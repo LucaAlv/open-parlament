@@ -19,7 +19,7 @@ The rule (plan D5/D10/D12/D20/D21/D24,
   sitting's XML was parsed). Every sitting DIP lists for the period must be
   there: periods are judged against the DIP catalog, not against the store, so
   a sitting whose dossier failed or was never built makes its period
-  incomplete. Incomplete periods yield no observation and never enter anyone's
+  incomplete, and a period still running is never complete. Incomplete periods yield no observation and never enter anyone's
   history.
 * The percentile is the share of *prior* observations the value strictly beats
   in the metric's direction (max: greater, min: smaller). Prior means strictly

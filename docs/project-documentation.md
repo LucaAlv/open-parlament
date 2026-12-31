@@ -239,7 +239,7 @@ Votes, profile links, and the full roster have explicit acquisition states: `not
 
 AI summaries are controlled separately through `reuse`, `off`, `auto`, and `required` modes. A usable summary is expanded by default, permanently labelled `KI-generiert · nicht redaktionell geprüft`, and has 3–5 distinct resolvable citations. The browser stores only the global expanded/collapsed preference under `open-parlament-ai-summaries-v1`.
 
-Online updates preserve previously cached votes, profiles, summaries, and roster rows when their enrichment is omitted. Selecting an enrichment refreshes that source instead. Votes are selected by default (`--no-votes` opts out): a vote scan's result replaces that sitting's cached votes, except that a scan failing for a network or server reason keeps the whole cached dossier when it holds votes.
+Online updates preserve previously cached votes, profiles, summaries, and roster rows when their enrichment is omitted. Selecting an enrichment refreshes that source instead. Votes are selected by default (`--no-votes` opts out): a vote scan's result replaces that sitting's cached votes. When the cached dossier holds votes, two scans leave it whole instead: one that fails for a network or server reason or on a list page without entries, and one that passes the sitting's date without finding a vote.
 
 ```bash
 # Publish every experience from the current cache.
@@ -858,7 +858,7 @@ Use `--summary-mode off` or the default build behavior (`reuse`) while debugging
 
 ### Roll-call vote scraping warnings
 
-Roll-call votes are scraped from Bundestag HTML list/detail pages. If the list page returns HTML but no parseable vote entries, the build prints a `warning:` line and adds a German warning to the validation report. This usually means the Bundestag page markup changed or the filterlist id rotated.
+Roll-call votes are scraped from Bundestag HTML list/detail pages. If a list page the scan reads, the first or a later one, holds no parseable vote entries, the build prints a `warning:` line and adds a German warning to the validation report. The scan then proves nothing, and the sitting's votes are not `complete` (`source_changed`). This usually means the Bundestag page markup changed, the filterlist id rotated, or the site served a maintenance page; the last passes by itself.
 
 Try the current Bundestag filterlist id with either the CLI flag or environment variable:
 

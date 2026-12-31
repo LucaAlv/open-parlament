@@ -11,12 +11,16 @@ from __future__ import annotations
 import datetime
 import io
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import _support  # noqa: F401
 import build_site as build_site
 import publication_state as publication
 import validate_dip_protocol as dip
+
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
 def list_page(*entries: tuple[str, str, str]) -> str:
@@ -207,6 +211,12 @@ class VotesAsDataTests(unittest.TestCase):
         ):
             with self.subTest(days_ago=days_ago, protocol=protocol_names_one, dip=dip_records_one):
                 self.assertEqual(self.judged(days_ago, protocol_names_one=protocol_names_one, dip_records_one=dip_records_one), expected)
+
+    # Value: protects=a scan that ran out of pages names that as its reason, so the build asks for a larger --vote-scan-pages; fails_when=DIP's record of a ballot makes it source_stale too, as if the list lacked a vote it was never read for; why_new=DIP's record is a new input of the judgement; seam=vote_acquisition
+    def test_a_scan_that_ran_out_of_pages_is_not_also_stale(self) -> None:
+        scan = dip.RollCallCandidateFetch([], True, 10, False, scan_end="budget_exhausted", newest_entry_date="2026-12-01")
+        state = dip.vote_acquisition(dip.SittingVotes(1, scan), "2026-07-01", dip_records_one=True)
+        self.assertEqual((state.acquisition_state.value, state.failure_reasons), ("failed", ("scan_budget_exhausted",)))
 
     # Value: protects=the two proofs reach the judgement from the parsed Protokoll and from DIP's Beschlussfassungen; fails_when=enrich_with_api passes neither; why_new=new inputs; seam=enrich_with_api(votes=...)
     def test_the_proofs_come_from_the_protokoll_and_from_dip(self) -> None:
@@ -433,6 +443,20 @@ class EnrichWithApiVoteStateTests(unittest.TestCase):
     def test_no_scan_is_not_requested(self) -> None:
         enrichment, _ = self.enrich([], "2026-07-01", ("21/1",), scan_pages=0)
         self.assertEqual(enrichment["acquisition"]["votes"]["acquisition_state"], "not_requested")
+
+    # Value: protects=the sittings of one build share the list pages, read with the build's own list id and page budget; fails_when=build_report drops the cache, the id or the budget on the way to fetch_sitting_votes, so every sitting reads the list from the top; why_new=the fetch moved out of enrich_with_api; seam=build_report
+    def test_the_sittings_of_a_build_share_the_list_pages(self) -> None:
+        xml = (FIXTURES / "protocol.xml").read_text(encoding="utf-8")
+        pages = paged([list_page(("1", "05.07.2026", "21/1")), list_page(("2", "14.05.2024", "20/1"))])
+        args = SimpleNamespace(api_key="k", sleep=0, person_limit=0, vote_scan_pages=2, roll_call_list_id="999999-999999",
+                               roll_call_page_cache={}, limit_tops=None)
+        protocol = {"id": "p1", "dokumentnummer": "20/999", "datum": "2024-05-15", "fundstelle": {"xml_url": "https://example.test/p.xml"}}
+        with mock.patch.object(dip, "fetch_text", return_value=xml), mock.patch.object(dip, "ApiClient", return_value=FakeClient()), \
+                mock.patch.object(dip, "fetch_html", side_effect=pages), mock.patch("sys.stderr", io.StringIO()):
+            ends = [dip.build_report(args, protocol)["validation_summary"]["roll_call_scan_end"] for _ in range(2)]
+        self.assertEqual(ends, ["date_passed", "date_passed"])
+        self.assertEqual(len(pages.requested), 2)
+        self.assertTrue(all("999999-999999" in url for url in pages.requested))
 
     def test_build_report_refuses_to_claim_a_requested_scan_without_evidence(self) -> None:
         # enrich_with_api always reports its own state; a caller that gets none
