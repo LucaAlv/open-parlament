@@ -15,6 +15,7 @@ import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scri
 import data_manifest
 import derive
 import facts
+import build_site
 import reden
 import render_html
 import weekly
@@ -181,8 +182,13 @@ class RedenTests(unittest.TestCase):
     def test_the_dossier_links_a_shared_redner_id_to_the_one_who_spoke(self) -> None:
         source = report()
         source["agenda_items"][1]["xml_speakers"] = [rede(1, member("Olaf in der Beek", "FDP", "10000"), 5, "ID210200400")]
-        links = Page(dossier.page(source, mp_lookup={"xml:11004667": "olaf-in-der-beek.html"})).select("a")
-        self.assertTrue(any("olaf-in-der-beek.html" in (link.attrs.get("href") or "") for link in links))
+        [entry] = store_fixture.persistable([{"report": source}])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = store_fixture.build_site_store(Path(tmp) / "site", [entry])
+            _, mp_lookup = store_fixture.store_people(path)
+            [stored] = build_site.StoredDossiers(path).values()
+        hrefs = [link.attrs.get("href") or "" for link in Page(build_site.dossier_page.page(stored, mp_lookup=mp_lookup)).select("a")]
+        self.assertTrue(any(href.endswith(f'/{mp_lookup["xml:11004667"]}.html') for href in hrefs), hrefs)
         self.assertEqual(source["agenda_items"][1]["xml_speakers"][0]["speaker"]["xml_redner_id"], "10000")
 
     # Value: protects=DATA.md counts Reden and Beiträge under the Wahlperiode of their sitting; fails_when=a coverage source joins the
