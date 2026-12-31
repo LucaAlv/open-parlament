@@ -94,8 +94,8 @@ of its own and moves into the next one; one item split into two; a mark without 
 past a name inside one paragraph; ``colspan``; hiding by a class of the stylesheet.
 
 ``--multiset`` is the fallback for a change of copy and structure together: it
-compares the multisets of numeric tokens, link targets and ``data-*`` values and
-says what it did not compare.
+compares the multisets of numeric tokens, link targets and ``data-*`` values (the
+``value`` of an option or field included) and says what it did not compare.
 
 Byte-identical pages are counted and not parsed, so the skipped counts cover the
 parsed pages only. Two separate demo builds of the same data differ in one page,
