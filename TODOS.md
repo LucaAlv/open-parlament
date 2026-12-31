@@ -1084,9 +1084,9 @@ From the /land review of `claude/soft-hyphens` (2026-12-28), which reads the tex
 2. **Six `proceedings.abstract` hold soft hyphens.** They come from DIP, not from the protocol.
 3. **Two odd repairs.** "Hans-.Peter" in a table of 18/8 becomes "Hans-. Peter"; meant is "Hans-Peter". In 19/91 the address "President-Magufuli|Merkel-hold-talks" gets a hyphen at the mark; what the real address has there is not checked.
 4. **One-off scripts read the raw XML:** `docs/plans/name-tag-speakers/make_entries.py`, `loose-speaker-markers/make_entries.py` and `opening-debates/entries.py`. An entry one of them copies from a sitting of WP 18 or 19 could hold a mark the parser no longer sees. No entry of today does. Read through `protocol_text.read_protocol` before using one again.
-
 5. **A name or compound divided by a page anchor or another element** ("Strack-", `<a …/>`, " Zimmermann") is not joined: `read_protocol` reads each text by itself. Not measured.
 6. **A space lost after a capitalised word from WP 20 on** ("in Deutschland.Das") stays lost, because `_DOTTED_NAME` takes the run for a name. No file held on 2026-12-30 has one.
+7. **A word the speaker breaks off before a capitalised word** ("liebe Gen- Ich hätte", 20/48) would be joined to it in a file published later: `protocol_text._DIVIDED_COMPOUND` leaves out today's two places (20/48, 20/122) by their words. In WP 20 and 21, 93 places are compounds. When a sitting is added, read its new forms, or join only a compound another file prints whole.
 
 **Priority:** P3
 
