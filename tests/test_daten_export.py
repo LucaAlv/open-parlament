@@ -1245,8 +1245,9 @@ class ExportDistributionDataTests(unittest.TestCase):
                 raise OSError("disk full")
             return real_write_text(path, *args, **kwargs)
 
-        for writer in ("recipe CSV", "codebook"):
-            for kwargs in ({"force": True}, {"commit": "newrevision"}):
+        # A revision that moves alone writes the codebook anew but no recipe CSV.
+        for writer, changed in (("recipe CSV", {"license_text": "Andere Lizenz"}), ("codebook", {"commit": "newrevision"})):
+            for kwargs in ({"force": True}, changed):
                 failure = (mock.patch.object(data_export, "_write_recipe_csv", side_effect=OSError("disk full"))
                            if writer == "recipe CSV" else mock.patch.object(Path, "write_text", fail_codebook_write))
                 with self.subTest(writer=writer, kwargs=kwargs), failure:
