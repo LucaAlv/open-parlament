@@ -76,7 +76,7 @@ class MissingMetadataTests(unittest.TestCase):
     def sources(self, conn: sqlite3.Connection) -> dict[str, tuple]:
         return {row[0]: (row[1], json.loads(row[2])) for row in conn.execute("SELECT document_number, url, origin_json FROM documents")}
 
-    # Value: protects=a Drucksache a Protokoll names without a link has the link and the Urheber DIP's lists give it, one whose lists disagree or say nothing stays empty, and a link or Urheber the sitting's own answer gave stays; fails_when=the lists fill only a Drucksache no sitting names, as they did for 4,372 links and 5,549 Urheber; why_new=type, date and title were filled and the other two not; seam=rebuild_database_from_entries to SQL
+    # Value: protects=a Drucksache a Protokoll names without a link has the link and the Urheber DIP's lists give it, one whose lists disagree or say nothing stays empty, and a link or Urheber the sitting's own answer gave stays; fails_when=the lists fill only a Drucksache no sitting names, as they did for 4,354 links and 5,549 Urheber; why_new=type, date and title were filled and the other two not; seam=rebuild_database_from_entries to SQL
     def test_link_and_urheber_are_filled_from_the_staged_lists(self) -> None:
         self.report["agenda_items"][0]["xml_drucksachen"][1]["url"] = pdf("20/8")
         own = self.sources(self.rebuilt()[0])["20/456"]
@@ -91,6 +91,25 @@ class MissingMetadataTests(unittest.TestCase):
         self.assertEqual(sources["20/9"], ("", []))
         self.assertTrue(own[0] and own[1], own)
         self.assertEqual(sources["20/456"], own)
+
+    # Value: protects=a Drucksache whose lists name different Urheber keeps none, and an entry without Urheber does not count against one that names them; fails_when=the first or the last Urheber is taken, or an empty list counts as a value; why_new=the codebook promises [] for it, and only links that disagree were tested; seam=rebuild_database_from_entries to SQL
+    def test_urheber_the_lists_disagree_on_stay_empty(self) -> None:
+        self.stage(20, listed("20/7", "Antrag A", urheber=["Bundesregierung"]), listed("20/7", "Antrag A", urheber=["Bundesrat"]),
+                   listed("20/8", "Antrag B", urheber=[]), listed("20/8", "Antrag B", urheber=["Bundesrat"]))
+        sources = self.sources(self.rebuilt()[0])
+        self.assertEqual((sources["20/7"][1], sources["20/8"][1]), ([], ["Bundesrat"]))
+
+    # Value: protects=the warning about missing lists counts only what they would fill, not a paper DIP names no Urheber for; fails_when=every Beschluss of the Bundesrat raises it on each rebuild; why_new=an empty Urheber is a normal answer of DIP, an empty type is not; seam=rebuild_database_from_entries, its stderr
+    def test_the_warning_does_not_count_a_drucksache_that_lacks_only_its_urheber(self) -> None:
+        self.report["agenda_items"][0]["xml_drucksachen"] = []
+        self.report["agenda_items"][0]["api"]["linked_drucksachen"].append(
+            {"dokumentnummer": "20/24", "herausgeber": "BR", "drucksachetyp": "Beschluss", "datum": "2024-05-02", "titel": "Beschluss",
+             "url": "https://dserver.bundestag.de/brd/2024/0020-24.pdf"})
+        conn, stderr = self.rebuilt()
+        self.assertEqual(self.sources(conn)["20/24"], ("https://dserver.bundestag.de/brd/2024/0020-24.pdf", []))
+        lacking = [row[0] for row in conn.execute("SELECT document_number FROM documents WHERE document_type IS NULL OR date IS NULL OR title IS NULL OR url = ''")]
+        self.assertEqual(lacking, ["20/123"])  # the paper of the fixture's roll call
+        self.assertIn("warning: [documents] 1 Drucksachen lack a type, date, title or link", stderr)
 
     # Value: protects=a rebuild without the lists keeps link and Urheber as it keeps the type; fails_when=the carry-over reads three columns and the rebuild empties the other two in silence; why_new=the carry-over named its columns; seam=rebuild_database_from_entries, its stderr
     def test_a_rebuild_without_the_lists_keeps_link_and_urheber(self) -> None:
