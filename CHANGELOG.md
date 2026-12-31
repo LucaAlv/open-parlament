@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.28.0] - 2026-12-31
+
+For a reader nothing changes. The page "Quellen und Methode" reads as before, and no figure moves. The page and the build's status file `data/features.json` now take their list of sittings from the database, no longer from cached downloads. This is one more step towards a site that can be built from a data release alone.
+
+### Changed
+
+- **The Quellen page and the status file no longer depend on cached lists of sittings.** The database holds which sittings the Bundestag lists, which have a page of their own and which are left out on purpose. Why a sitting could not be fetched still comes from the cached list, because the database does not record it.
+- **In the status file, sittings of the same day stand by number, the higher first.** The Sitzungen page already does so. Three pairs swap places: 15/117 and 15/118, 13/2 and 13/3, 10/190 and 10/191.
+
 ## [0.50.20.0] - 2026-12-30
 
 For a reader of the site or the data almost nothing changes. The code that writes the download now stands in files of its own, apart from the code that builds the site. Six descriptions of columns and one sentence of the methods in `DATA.md` name the new files. No figure moves, and the format of the download stays the same.
