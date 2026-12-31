@@ -1929,14 +1929,14 @@
           "license": "eigene-auswertung"
         },
         "inverted": {
-          "meaning": "Richtung einer Abstimmung über eine Beschlussempfehlung: 1, wenn belegt ist, dass sie die Ablehnung des zugrunde liegenden Antrags empfiehlt (ein Ja steht dann gegen den Antrag); 0, wenn belegt ist, dass sie die Annahme empfiehlt; NULL bei einer Abstimmung über die Vorlage selbst, ohne Beleg oder bei widersprüchlichen Belegen.",
+          "meaning": "Richtung einer Abstimmung über eine Beschlussempfehlung: 1, wenn belegt ist, dass sie die Ablehnung des zugrunde liegenden Antrags empfiehlt (ein Ja steht dann gegen den Antrag); 0, wenn belegt ist, dass sie die Annahme der Vorlage empfiehlt; NULL bei einer Abstimmung über die Vorlage selbst, ohne Beleg oder bei widersprüchlichen Belegen. NULL steht auch, wenn die Empfehlung keine Vorlage zur Annahme oder Ablehnung empfiehlt, etwa bei Wahleinsprüchen oder einem Vermittlungsvorschlag.",
           "unit": "1, 0 oder NULL; NULL heißt nicht festgestellt oder keine Beschlussempfehlung, nicht bestätigt nicht umgekehrt.",
           "source": "Projektableitung aus der Ansage der Sitzungsleitung im Plenarprotokoll, den Bundestags-Abstimmungsseiten, den verknüpften DIP-Drucksachen und der in DIP verzeichneten Beschlussfassung; siehe inversion_source.",
           "license": "eigene-auswertung"
         },
         "inversion_source": {
           "meaning": "Art der Quelle/Evidenz, mit der die Richtung der Empfehlung (inverted = 1 oder 0) festgestellt wurde: bundestag-protocol (Ansage der Sitzungsleitung), bundestag-roll-call (Wortlaut der Abstimmungsseite), bundestag-dip (DIP-Drucksachentitel), bundestag-dip-beschlussfassung (in DIP verzeichnete Beschlussfassung, per Stimmenzahlen und Drucksache der Abstimmung zugeordnet). Für inverted = 0 kommen nur bundestag-protocol und bundestag-dip-beschlussfassung vor.",
-          "unit": "Evidenztyp der Umkehrung als Textcode oder NULL.",
+          "unit": "Evidenztyp der Richtung als Textcode oder NULL.",
           "source": "Projektableitung aus der Ansage der Sitzungsleitung im Plenarprotokoll, den Bundestags-Abstimmungsseiten, den verknüpften DIP-Drucksachen und der in DIP verzeichneten Beschlussfassung; siehe genaue Feldbedeutung.",
           "license": "eigene-auswertung"
         },
@@ -1947,9 +1947,9 @@
           "license": "eigene-auswertung"
         },
         "application_result": {
-          "meaning": "Ausgang des Antrags: result_raw, umgekehrt, wo die Abstimmung über eine Beschlussempfehlung lief, die die Ablehnung des Antrags empfiehlt (inverted = 1) und result_scope nicht application ist. NULL, wo result_raw NULL ist oder eine solche Empfehlung keine Mehrheit fand und DIP nicht verzeichnet, was aus dem Antrag wurde.",
+          "meaning": "Ausgang des Antrags: result_raw, umgekehrt, wo die Abstimmung über eine Beschlussempfehlung lief, die die Ablehnung des Antrags empfiehlt (inverted = 1) und result_scope nicht application ist. NULL, wo result_raw NULL ist oder eine solche Empfehlung keine Mehrheit fand und das Ergebnis nicht aus DIP stammt (result_source ist nicht dip).",
           "unit": "Ergebniscodes accepted/rejected als Text oder NULL.",
-          "source": "Beim Speichern aus result_raw, inverted und result_scope berechnet (scripts/derive.py, vote_outcome); dieselbe Funktion bestimmt das Ergebnisfeld der Abstimmungsseiten.",
+          "source": "Beim Speichern aus result_raw, inverted, result_scope und result_source berechnet (scripts/derive.py, vote_outcome); dieselbe Funktion bestimmt das Ergebnisfeld der Abstimmungsseiten.",
           "license": "eigene-auswertung"
         },
         "abweichler_count": {
@@ -2657,8 +2657,8 @@
           "license": "eigene-auswertung-uebernommene-quelldaten"
         },
         "inverted": {
-          "meaning": "1, wenn über eine Beschlussempfehlung abgestimmt wurde, die den Antrag ablehnt: Ein Ja ist dann eine Stimme gegen den Antrag. NULL, wenn das nicht festgestellt ist; das ist keine Bestätigung des Gegenteils.",
-          "unit": "1 oder NULL.",
+          "meaning": "1, wenn über eine Beschlussempfehlung abgestimmt wurde, die den Antrag ablehnt: Ein Ja ist dann eine Stimme gegen den Antrag. 0, wenn belegt ist, dass die Beschlussempfehlung die Annahme der Vorlage empfiehlt. NULL bei einer Abstimmung über die Vorlage selbst oder wenn die Richtung nicht festgestellt ist; das ist keine Bestätigung des Gegenteils.",
+          "unit": "1, 0 oder NULL.",
           "source": "votes.inverted; Beleg in votes.inversion_source.",
           "license": "eigene-auswertung"
         },

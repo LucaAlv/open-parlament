@@ -330,8 +330,9 @@ def decision(note: object, number: object = "20/10", **fields: object) -> dict:
             "abstimm_ergebnis_bemerkung": note, "dokumentnummer": number, "seite": "1A", **fields}
 
 
-def interpret_with_decisions(votes: list[dict], decisions: list[dict], records: list[dict] | None = None) -> list[dict]:
-    item = {"votes": votes, "api": {"raw": {"positions": [{"id": "1", "titel": "Antrag", "beschlussfassung": decisions}]}}}
+def interpret_with_decisions(votes: list[dict], decisions: list[dict], records: list[dict] | None = None, vorgangstyp: str = "Antrag") -> list[dict]:
+    position = {"id": "1", "titel": "Ein Titel", "vorgangstyp": vorgangstyp, "beschlussfassung": decisions}
+    item = {"votes": votes, "api": {"raw": {"positions": [position]}}}
     dip.interpret_sitting_votes([item], [], [] if records is None else records)
     return votes
 
@@ -459,7 +460,7 @@ class DipDecisionEvidenceTests(unittest.TestCase):
                 self.assertEqual(item["inversion_source"], source)
                 self.assertIs(item["inverted"], True if source else None)
 
-    # Value: protects=a recommendation to accept is stored as established (0), with what shows it, and only where that is proven; fails_when=an accepting chair or DIP decision is stored as unknown, or an unproven one as accepting; why_new=153 of the 155 votes on a Beschlussempfehlung not inverted had the proof and read as unknown; seam=interpret_sitting_votes
+    # Value: protects=a recommendation to accept is stored as established (0), with what shows it, and only where that is proven; fails_when=an accepting chair or DIP decision is stored as unknown, or an unproven one as accepting; why_new=147 of the 155 votes on a Beschlussempfehlung not inverted had the proof and read as unknown; seam=interpret_sitting_votes
     def test_a_recommendation_to_accept_is_established_by_the_chair_or_by_the_accepted_vorlage(self) -> None:
         chair = [record("accept", ["20/10"], ["20/20"])]
         accepted = decision("574:71:1", beschlusstenor="Annahme der Vorlage")
@@ -481,6 +482,29 @@ class DipDecisionEvidenceTests(unittest.TestCase):
                 (item,) = interpret_with_decisions([self.ballot(**ballot)], decisions, records)
                 self.assertEqual((item["inverted"], item["inversion_source"]), expected)
                 self.assertEqual(item["inversion_excerpt"] is None, expected[0] is None)
+
+    # Value: protects=DIP's acceptance proves a recommendation to accept only where it speaks of the Vorlage the committee reports on; fails_when=the acceptance of the Beschlussempfehlung itself, of a Vermittlungsvorschlag or of an Entschließung is stored as a recommendation to accept; why_new=vote 989 (21/50) is on a recommendation to reject Wahleinsprüche, DIP records "Annahme der Vorlage" on that very Beschlussempfehlung and it was stored as 0; seam=interpret_sitting_votes
+    def test_only_an_accepted_vorlage_proves_a_recommendation_to_accept(self) -> None:
+        for label, tenor, vorgangstyp, expected in (
+            ("an Antrag", "Annahme der Vorlage", "Antrag", False),
+            ("a Verordnung", "Zustimmung mit Änderungsmaßgaben", "Rechtsverordnung", False),
+            ("a budget, by the committee's version (778)", "Annahme in Ausschussfassung", "Gesetzgebung", False),
+            ("the Beschlussempfehlung is the Vorlage (989, 816)", "Annahme der Vorlage", "Wahlprüfungsverfahren", None),
+            ("the Vermittlungsvorschlag (574, 647, 822, 902)", "Annahme", "Gesetzgebung", None),
+            ("an Entschließung (1034)", "Annahme einer Entschließung", "Bericht, Gutachten, Programm", None),
+            ("an Entschließung on an Antrag", "Zustimmung zu einer Entschließung", "Antrag", None),
+            ("an Änderungsantrag", "Annahme des Änderungsantrags", "Antrag", None),
+            ("no Vorgangstyp", "Annahme der Vorlage", "", None),
+        ):
+            with self.subTest(label):
+                (item,) = interpret_with_decisions([self.ballot()], [decision("574:71:1", beschlusstenor=tenor)], vorgangstyp=vorgangstyp)
+                self.assertIs(item["inverted"], expected)
+                self.assertEqual(item["inversion_excerpt"], None if expected is None else f"Drucksache 20/10: 574:71:1 ({tenor})")
+
+    # Value: protects=an acceptance bound by its tally alone, on a Drucksache the vote does not name, gives no direction; fails_when=dip_acceptance_evidence is read without the subject check of decisions_on_vote; why_new=the acceptance is a second reader of that check, 611 before its number was read is the case; seam=interpret_sitting_votes
+    def test_an_acceptance_on_another_drucksache_gives_no_direction(self) -> None:
+        (item,) = interpret_with_decisions([self.ballot()], [decision("574:71:1", "20/99", beschlusstenor="Annahme der Vorlage")])
+        self.assertEqual((item["inverted"], item["result_source"]), (None, "dip"))
 
     # Value: protects=a direction the chair established survives a replay without the XML, whichever way it goes; fails_when=only a rejection is carried over, so a DIP decision or a title re-opens what the chair accepted; why_new=item 14 of "Vote direction"; seam=interpret_sitting_votes
     def test_without_the_xml_an_accepting_announcement_is_kept(self) -> None:

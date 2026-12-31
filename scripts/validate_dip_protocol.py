@@ -4877,6 +4877,14 @@ _RECOMMENDATION_DOCUMENT_RE = re.compile(
 _DIP_REJECTING_RECOMMENDATION_RE = re.compile(r"Beschlussempfehlung\s+auf\s+Ablehnung", re.I)
 # DIP's Beschlusstenor says what became of the Vorlage.
 _DIP_TENOR_RE = re.compile(r"\s*(Annahme|Zustimmung|Ablehnung|Zurückweisung)\b(?!.*Beschlussempfehlung)", re.I | re.S)
+#: A Beschlusstenor that says the Vorlage a committee reports on was accepted. The committee's version is always one of
+#: such a Vorlage; the other wordings are only where the Vorgang is an Antrag or a Verordnung: in others (Wahlprüfung,
+#: Petition, Immunität) the Beschlussempfehlung itself is the Vorlage (vote 989), and a bare "Annahme" is said of a
+#: Vermittlungsvorschlag.
+_DIP_VORLAGE_ACCEPTED_RE = re.compile(
+    r"\s*(?:(?P<version>Annahme in Ausschussfassung)|Annahme der Vorlage|Zustimmung)\b"
+    r"(?!.*(?:Beschlussempfehlung|Entschließung|Änderungsantr))", re.I | re.S)
+_DIP_VORLAGE_VORGANG_RE = re.compile(r"\b(?:Antrag|Rechtsverordnung)$")
 _DIP_TENOR_OUTCOMES = {"annahme": "accepted", "zustimmung": "accepted", "ablehnung": "rejected", "zurückweisung": "rejected"}
 DIP_DECISION_SOURCE = "bundestag-dip-beschlussfassung"
 # What the chair's announcements say about one vote's recommendation; "none"
@@ -5062,14 +5070,17 @@ def dip_decision_evidence(decisions: list[DipDecision]) -> str | None:
 
 def dip_acceptance_evidence(vote: Mapping[str, Any], decisions: list[DipDecision]) -> str | None:
     """The excerpt of the DIP decisions that show a ballot on a Beschlussempfehlung was on one to accept, else None: the
-    ballot passed and the Vorlage was accepted by it. Had the recommendation been to reject, the Vorlage had fallen.
-    A tie or a Nein majority proves nothing, and neither does a decision without a Beschlusstenor."""
+    ballot passed and the Vorlage the committee reports on was accepted by it. Had the recommendation been to reject, the
+    Vorlage had fallen. A tie or a Nein majority proves nothing, and neither does a decision without a Beschlusstenor or
+    one that may speak of the Beschlussempfehlung itself (``_DIP_VORLAGE_ACCEPTED_RE``)."""
+    def vorlage_accepted(decision: DipDecision) -> bool:
+        match = _DIP_VORLAGE_ACCEPTED_RE.match(decision.tenor)
+        return bool(match and (match["version"] or _DIP_VORLAGE_VORGANG_RE.search(decision.vorgang)))
+
     if (not decisions or derive.abstimmungsgegenstand(vote) != "beschlussempfehlung"
             or not all(decision.tally[0] > decision.tally[1] for decision in decisions)
-            or any(_DIP_REJECTING_RECOMMENDATION_RE.search(decision.note) for decision in decisions)):
-        return None
-    words = [match.group(1).lower() if (match := _DIP_TENOR_RE.match(decision.tenor)) else "" for decision in decisions]
-    if {_DIP_TENOR_OUTCOMES.get(word) for word in words} != {"accepted"}:
+            or any(_DIP_REJECTING_RECOMMENDATION_RE.search(decision.note) for decision in decisions)
+            or not all(map(vorlage_accepted, decisions))):
         return None
     chosen = min(decisions, key=lambda decision: (sorted(decision.numbers), decision.note))
     said = f"{chosen.note} ({chosen.tenor})"
