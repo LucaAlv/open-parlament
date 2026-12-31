@@ -12,6 +12,7 @@ from typing import Any
 
 import _site_store_fixture as store_fixture
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
+import data_manifest
 import derive
 import facts
 import reden
@@ -122,6 +123,35 @@ class RedenTests(unittest.TestCase):
         _, others = self.stored(source)
         self.assertEqual([(other.item_index, other.kind) for other in others], [(None, "ansprache"), (2, "kurzintervention")])
 
+    # Value: protects=a Rede of someone without a Fraktion, a Sprechrolle or a party on record counts under "Unbekannt" in the store as
+    #   on a page; fails_when=stored hands out no side at all; seam=reden.stored
+    def test_a_rede_without_any_side_counts_as_unknown(self) -> None:
+        source = report()
+        source["agenda_items"][1]["xml_speakers"] = [rede(1, member("Cem Ohne", None, "11000004"), 5, "ID210200400")]
+        rows, _ = self.stored(source)
+        self.assertEqual([row.group for row in rows if row.item_index == 2], ["Unbekannt"])
+        self.assertEqual([entry.group for entry in reden.in_report(source["agenda_items"][1], source["protocol"])], ["Unbekannt"])
+
+    # Value: protects=the Beiträge of a Personenseite stand newest sitting first and within a sitting as spoken, and are counted per
+    #   kind; fails_when=member_rows passes on another order of the rows of reden.beitraege; seam=member_rows.collect_abgeordnete
+    def test_beitraege_of_a_person_stand_newest_first(self) -> None:
+        def sitting(number: str, day: str) -> dict[str, Any]:
+            ada = member("Ada Eins", "SPD", "11000001")
+            return {"report": {"protocol": {"id": number, "dokumentnummer": f"21/{number}", "datum": day, "titel": f"Sitzung {number}"},
+                               "agenda_items": [{"index": 1, "top_id": "Tagesordnungspunkt 1", "heading": "Rente", "xml_speech_count": 1,
+                                                 "xml_speakers": [rede(1, ada, 9)],
+                                                 "xml_contributions": [
+                                                     {"kind": kind, "sequence": sequence, "rede_id": f"ID21{number}00{sequence}", "char_count": 7,
+                                                      "text": "Einwurf", "speaker": ada}
+                                                     for sequence, kind in ((2, "kurzintervention"), (3, "erwiderung"))]}]}}
+        entries = [sitting("2", "2025-05-14"), sitting("9", "2025-06-25")]
+        with tempfile.TemporaryDirectory() as tmp:
+            people, _ = store_fixture.store_people(store_fixture.build_site_store(Path(tmp) / "site", store_fixture.persistable(entries)))
+        ada = next(person for person in people if person["name"] == "Ada Eins")
+        self.assertEqual([(link["document_number"], link["kind"]) for link in ada["contribution_links"]],
+                         [("21/9", "kurzintervention"), ("21/9", "erwiderung"), ("21/2", "kurzintervention"), ("21/2", "erwiderung")])
+        self.assertEqual(ada["contribution_counts"], {"kurzintervention": 2, "erwiderung": 2})
+
     # Value: protects=a person who spoke once for each of two sides is named with the newest first on the Personenseite; fails_when=the
     #   Reden reach the count in another order than newest sitting first; seam=member_rows.collect_abgeordnete
     def test_equal_sprechrollen_stand_newest_first(self) -> None:
@@ -146,6 +176,26 @@ class RedenTests(unittest.TestCase):
         self.assertEqual(render_html.week_stats(week, [{"report": source}])["speech_count"], 4)
         header = ["".join(node.text().split()) for node in Page(dossier.page(source)).select(".metric")]
         self.assertIn("Reden4", header)
+
+    # Value: protects=the Dossier links a Redner-ID two persons share to the one who spoke, as the store does; fails_when=a Rede hands
+    #   out the speaker as printed; seam=reden.ReportRede.speaker
+    def test_the_dossier_links_a_shared_redner_id_to_the_one_who_spoke(self) -> None:
+        source = report()
+        source["agenda_items"][1]["xml_speakers"] = [rede(1, member("Olaf in der Beek", "FDP", "10000"), 5, "ID210200400")]
+        links = Page(dossier.page(source, mp_lookup={"xml:11004667": "olaf-in-der-beek.html"})).select("a")
+        self.assertTrue(any("olaf-in-der-beek.html" in (link.attrs.get("href") or "") for link in links))
+        self.assertEqual(source["agenda_items"][1]["xml_speakers"][0]["speaker"]["xml_redner_id"], "10000")
+
+    # Value: protects=DATA.md counts Reden and Beiträge under the Wahlperiode of their sitting; fails_when=a coverage source joins the
+    #   protocols by another column, which leaves every row under "unbekannt" with the total unchanged; seam=data_manifest.COVERAGE_SOURCES
+    def test_the_coverage_counts_stand_under_their_sitting(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = store_fixture.build_site_store(Path(tmp) / "site", store_fixture.persistable([{"report": report()}]))
+            with contextlib.closing(facts.open_readonly(path)) as conn:
+                for table, count in (("speeches", 4), ("contributions", 1)):
+                    with self.subTest(table=table):
+                        rows = conn.execute(f"SELECT p.document_number, COUNT(*) FROM {data_manifest.COVERAGE_SOURCES[table]} GROUP BY 1")
+                        self.assertEqual([tuple(row) for row in rows], [("21/2", count)])
 
     # Value: protects=SQL and pages name the sides alike; fails_when=a Sprechrolle is added to derive.SPRECHROLLE_LABELS and the
     #   published recipes still count its Reden for a Fraktion; seam=reden.GROUP_SQL
