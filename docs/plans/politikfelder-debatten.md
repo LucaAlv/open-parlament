@@ -16,7 +16,7 @@ A page says that health took up more of the plenary's Reden in 2021 than before.
 - 11,510 pairs of Tagesordnungspunkt and Politikfeld have a Rede, an interrupted and resumed Tagesordnungspunkt counted once; the five largest of each of the 17 × 14 cells are 1,069 rows (some cells have fewer than five).
 - The five hold 43 % of a cell's text on average, 9 % in the lowest cell. So the page calls them the largest, and gives the number of all others.
 - All 6,576 Tagesordnungspunkte with a Rede have their anchor in the Dossier.
-- 231 of the 1,069 have no heading in the source, nearly all budget debates ("Einzelplan 15"). They are shown by their label.
+- 231 of the 1,069 have no heading in the source, 195 of them budget debates ("Einzelplan 15") and 32 Geschäftsordnung. They are shown by their label.
 - Missing Reden: 41 (19/2018), 31 (20/2023), 259 (20/2024), 99 (20/2025), 269 (21/2025), 517 (21/2026), 1,216 in all, none of them in a sitting whose file is whole.
 
 ## Big decisions
@@ -35,7 +35,7 @@ A page says that health took up more of the plenary's Reden in 2021 than before.
 1. r12 and r13 in the recipe list (after the move of the export by `daten`), with columns, caveat and method; export format raised.
 2. `analyses.py`: `debates(rows)` groups r12 by Politikfeld and period; `missing_reden` reads r13's rows and no longer the manifest's coverage.
 3. Topic page: the section, with a table per period inside one list; the note under "Zeiträume und Lücken" links r13.
-4. `docs/data-methods.md` and DATA.md where they name the recipes.
+4. `docs/project-documentation.md`, which names the recipes behind the pages. `docs/data-methods.md` names none of them.
 
 ## Failures
 
@@ -46,7 +46,7 @@ A page says that health took up more of the plenary's Reden in 2021 than before.
 
 - r12: a Tagesordnungspunkt with two Politikfelder counts half in each; five and no sixth; the order at a tie; the shares of a cell with five or fewer add up to 100 %; Reden without a Politikfeld stand under untagged.
 - r13: a cut file, a whole file with 0, an open count, a floor; `zu_protokoll` rows are not counted.
-- Pages: every link leads to an existing anchor of the demo build; the figures equal the recipe's rows, on the fixture and once by hand on the baseline.
+- Pages: the places the links use are the anchors of the demo build's Dossier, which has no export and so no list; the figures equal the recipe's rows on the fixture, and every link and figure was checked once on the baseline.
 - Browser: 375 and 1280 px, light and dark, long headings.
 
 ## What can't be undone
@@ -59,7 +59,7 @@ Read against the code on 2026-12-30 with the checks of `/plan-eng-review` (scope
 
 - F1, links: `--data-manifest` can name another release (`write_analysen_pages` reads `manifest["tag"]`), so a row can name a Sitzung or a position the local store does not hold. The writer gets the positions of the local store, and a debate outside them is printed without a link.
 - F2, order: `document_number` sorts as text ("21/80" before "21/9"). Ties run by date, then position, then id.
-- F3, the same Reden: r7 joins `mps` (inner). r12 uses the same join, and a test compares the sum of a cell with r7's `zeichen`.
+- F3, the same Reden: r7 joins `mps` (inner). r12 uses the same join. A test holds the split to typed-in values; the sums of all cells were compared with r7's plenary shares once, on the baseline.
 - F4, speed: r12 is one pass over 61,787 Reden without their text; measure it in the export.
 
 Read by Codex on 2026-12-30 (`codex review` on 99ed336e). All five findings held and are fixed:
@@ -68,3 +68,9 @@ Read by Codex on 2026-12-30 (`codex review` on 99ed336e). All five findings held
 - C3: a date with a time stopped the render.
 - C4: the fallback for older exports could not be reached and is gone.
 - C5: the note left out Reden of the Bundesrat and other roles, which count too.
+
+Read by the built-in `code-review` and a fresh reviewer on 2026-12-31, both on 1aa2efc4. Fixed:
+- L1: `import build_site` crashed on Python 3.11, which CI runs. No local check ran 3.11.
+- L2: ten listed debates linked to a section of an interrupted item without the counted Reden (21/94 TOP 3 led to a card with 0 Reden). r12 now names the first section with a Rede that counts there.
+- L3: the untagged list called debates such as 20/169 TOP 7 "ohne Politikfeld", although only a section of them has none. Page and recipe now say so. Whether a section should take the Politikfelder of its item is in TODOS.md, because it would move r7's shares.
+- L4: two debates were titled "Berichtigung", a correction note of the source. They go by their label, as on the Sitzungen page.

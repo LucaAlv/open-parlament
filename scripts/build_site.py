@@ -89,7 +89,6 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from dataclasses import dataclass, field
-from types import MappingProxyType
 from typing import Any, Callable, Collection, Iterable, Iterator, Mapping, Sequence
 
 # Sibling scripts, imported as plain modules (scripts/ is on sys.path when this
@@ -6346,7 +6345,7 @@ class SittingRows:
     #: The Zusammenschlüsse, most seats first (``site_store.seat_order``).
     seat_order: tuple[str, ...] = ()
     #: agenda_items.id -> Sitzung and place in it (``site_store.agenda_places``).
-    agenda_places: Mapping[str, tuple[str, int]] = MappingProxyType({})
+    agenda_places: Mapping[str, tuple[str, int]] = field(default_factory=dict)
 
     @property
     def vote_count(self) -> int:

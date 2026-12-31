@@ -10,6 +10,7 @@ import sqlite3
 import tempfile
 import time
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest import mock
 
@@ -387,6 +388,10 @@ class DemoSiteTests(unittest.TestCase):
             linked = set(re.findall(r'href="\.\./abgeordnete/(person-[^"]+\.html)"', dossier))
             self.assertTrue(linked)
             self.assertLessEqual(linked, set(pages))
+            # The analysis pages link a Tagesordnungspunkt by these places: each is an anchor of its Dossier, and none is missing.
+            places = site.read_sitting_rows(database, date(2026, 6, 13)).agenda_places
+            self.assertEqual(sorted(places.values()), [("21/84", int(number)) for number in re.findall(r'id="top-(\d+)"', dossier)])
+            self.assertTrue(places)
 
     # Value: protects=the committed fixture's rule stamp and counts are what its own Reden and Beiträge give, so the version was not stamped onto counts made under an older rule; fails_when=the fixture's validation_summary says rule 6 while its xml_speakers or xml_contributions disagree with the counts, or the stamp is missing; why_new=the old fixture had no stamp and the store refused it; seam=the fixture file; no_claim=that the fixture equals a fresh parse of the XML (re-run scripts/extract_demo_fixture.py for that)
     def test_fixture_counts_follow_its_own_reden_and_beitraege(self) -> None:

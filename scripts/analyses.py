@@ -153,7 +153,8 @@ def missing_reden(rows: Iterable[Mapping[str, Any]]) -> dict[tuple[int, int | No
 @dataclass(frozen=True)
 class Debate:
     """A Tagesordnungspunkt among the largest of a Politikfeld and period, as
-    r12 counts it. ``key`` is its ``agenda_items.id``, ``date`` YYYY-MM-DD."""
+    r12 counts it. ``key`` is the ``agenda_items.id`` of its first section with a
+    Rede counted here, ``date`` YYYY-MM-DD."""
 
     key: str
     sitting: str
