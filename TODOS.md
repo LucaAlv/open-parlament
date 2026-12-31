@@ -1826,19 +1826,10 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 - **erklaerung-nested:** a persönliche Erklärung, an Erklärung zur Aussprache (§ 30) or zur Abstimmung (§ 31) printed nested. 18/97, 18/98, 18/117, 18/118. The rule must keep an Erklärung out of 6c.
 - **go-debate:** Geschäftsordnung statements or motions printed nested. 18/3, 18/67, 18/89.
 
-**Why:** The sittings are stored since ADR 0005, but they still withhold these Reden (63 `refused_nested_contribution` units in all sittings on 2026-12-31, most of them a Zwischenfrage whose grant no rule reads) ([audit](docs/plans/a3-wp18-19-audit.md), [round-2 result](docs/plans/a3-wp18-19-round2-result.md)).
+**Why:** The sittings are stored since ADR 0005, but they still withhold these Reden (61 `refused_nested_contribution` units in all sittings on 2026-12-31, most of them a Zwischenfrage whose grant no rule reads) ([audit](docs/plans/a3-wp18-19-audit.md), [round-2 result](docs/plans/a3-wp18-19-round2-result.md)).
 
 **Priority:** P2
 **Depends on:** None. The third kind, the nested Erwiderung, is done since 2026-12-31 (ADR 0002, amendment of that day).
-
-### 20/11: the chair's handover exchange with the next speaker, filed inside the previous `<rede>`
-
-**What:** In 20/11 TOP 2 the XML keeps, inside Miersch's `<rede id="ID201100900">` after his "Vielen Dank.", the chair's "Nächster Redner: … Karsten Hilse", a remark to Hilse, Hilse's "Das freut mich sehr." and "Jetzt erteile ich Ihnen das Wort für Ihre Rede." The validator refuses the sitting (`unresolved nested contribution at ID201100900 marker 2`), rightly: Hilse's line is no Zwischenfrage. A rule would treat a nested exchange between the chair and the speaker of the next `<rede>`, after a floor grant to that speaker, as Sitzungsleitung, not a nested contribution. Since v0.39.0.0 20/11 parses with `ID201100900` withheld (ADR 0005, `awaiting_acquisition` on the exclusion record); the rule would restore that Rede to the counts, with old/new figures. The source error is E1 in [docs/source-errors.md](docs/source-errors.md).
-
-**Why:** 20/11 (2022-01-13; TOP 2 is a climate and energy debate with Minister Habeck) is excluded since 2026-10-28 ([a3-phase3.md](docs/plans/a3-phase3.md), 4.4).
-
-**Priority:** P2
-**Depends on:** an owner yes on the rule, then test-first, and a check that no WP 18–21 sitting moves except 20/11.
 
 ### A3 pre-landing review: deferred findings (2026-11-01)
 
@@ -4117,6 +4108,7 @@ One line per finished item, giving the version and PR that shipped it, or the da
 - Items 5, 6 and 17 of "Stable agenda ids, position links, filled metadata", the code part of item 12, and item 4 of "Budget debates: what the DIP positions of 2026-12-25 leave open": v0.50.17.0, 2026-12-30, branch `claude/rows-8f1439`. The store, the Politikfelder and the pages read the DIP records of an item's own debate (`vote_links.debated_items`). Item–Drucksache links 76,521 → 76,946, item–position links 18,799 → 18,798, rows of `agenda_item_politikfelder` 14,516 → 14,514 (measured 2026-12-30 with everything before it in main, on the store in which ten sittings were fetched again). Seven positions moved by rule and two by a reviewed list. What is left: items 12 (licence wording), 15, 16, 18 and 19.
 - The nested Erwiderung, the first of the three kinds of "WP 18/19: nested Erwiderung, Erklärung and Geschäftsordnung turns (rule 5, a later round)": v0.50.24.0, 2027-01-01, branch `claude/nested-answers` (ADR 0002, amendment 2026-12-31). Kurzinterventionen 1,576 → 1,587, Erwiderungen 1,434 → 1,439, withheld units 97 → 86. What is left stands under "Answers printed inside a Kurzintervention: what the landing review of 2027-01-01 leaves open"; the other two kinds keep their entry.
 - "Join the openers that filled TOP headings leave out", "Heading lines printed in other classes are missing" but for the "Schlussrunde" of 18/31, items 2, 4, 11 and 12 of "TOP headings: small points the fix of 2026-12-23 leaves open", and the two points of "Misfiled debates: what the correction of 2026-12-25 leaves open" on calls in a heading and on 19/161 item 8: v0.50.23.0, 2027-01-01, branch `claude/heading-lines-2` (`docs/source-errors.md` E23 and E33). 1,037 headings change; item–position links 18,836 → 18,881, item–Drucksache links 77,058 → 77,116, rows of `agenda_item_politikfelder` 14,520 → 14,522. What is left stands under "The "Schlussrunde" of 18/31 has no heading" and in the open points of "TOP headings".
+- "20/11: the chair's handover exchange with the next speaker, filed inside the previous `<rede>`": 2026-12-31, branch `claude/handover-exchange`; the rule also reads 19/193.
 - "Decide each nested turn in one place": v0.50.22.0, 2027-01-01, branch `claude/decide-nested-once` (`scripts/nested_turns.py`). What is left stands under "The evidence around a nested turn is gathered in one walk of 250 lines" and "Edges of `nested_turns` that no held sitting reaches".
 - "Read a Tagesordnungspunkt's turns once": the reader and the eight walks it listed, v0.50.21.0, 2027-01-01, branch `claude/read-turns-once` (`scripts/rede_turns.py`). What is left stands under "Rules that edit the protocol tree instead of the turns".
 - "A chair's label printed as an ordinary paragraph leaves the chair's words in the Rede", items 1, 2 and 5 of "Lost spaces in WP 20 and 21, and names the file divides after their hyphen", the P2 point (18/113) of "N8 findings that are not N8 entries (2026-11-15)", and the items with a Rede in item 5 of "Misfiled debates: what the correction of 2026-12-25 leaves open": v0.50.20.0, 2026-12-31, branch `claude/rows-small-corrections` (`docs/source-errors.md` E30 to E33, ADR 0004 amendment 2026-12-30).

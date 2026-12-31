@@ -622,7 +622,7 @@ class ReplayAndGuardTests(unittest.TestCase):
             r = report(parsed)
             conn = store.connect(path)
             store.persist_report(conn, r)
-            self.assertEqual(sk.VERSION, 27)
+            self.assertEqual(sk.VERSION, 28)
             self.assertEqual(store.SCHEMA_VERSION, 25)
             store.require_current_speech_rules(conn)
             for version in [None, 4]:

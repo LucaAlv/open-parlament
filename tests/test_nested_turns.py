@@ -185,6 +185,34 @@ class SettleTests(unittest.TestCase):
         self.assertEqual(self.answered("Nein.", chair="Herr Klein, wollen Sie antworten?", speaker="7"), [(REFUSED, None)])
         self.assertEqual(self.answered("Nein. " + self.ANSWER, chair="Herr Meier, wollen Sie antworten?"), [(sk.ERWIDERUNG, "R")])
 
+    CALL = "Nächster Redner: für die AfD-Fraktion Karsten Hilse."
+
+    def handed_over(self, *said, after=None, kind=None):
+        """What becomes of the first word of the next Redner, still printed in the Rede before theirs."""
+        host = rede("R", kind, turns=printed((OWNER, "Vielen Dank."), *said))
+        after = after or rede("R2", key=ASKER, last="Hilse")
+        [settled] = nested_turns.settle(host, [turn("Das freut mich sehr.", marker=2)], after=after)
+        return settled.treatment
+
+    def test_the_next_redners_word_with_the_chair_is_procedural(self):
+        said = (ASKER, "Das freut mich sehr.")
+        self.assertEqual(self.handed_over((None, self.CALL), said, (None, "Jetzt erteile ich Ihnen das Wort.")), PROCEDURAL)  # 20/11
+        self.assertEqual(self.handed_over((None, self.CALL), (None, "Würden Sie bitte die Maske wegnehmen?"), said), PROCEDURAL)  # 19/193
+
+    def test_a_question_of_whoever_speaks_next_stays_a_question(self):
+        said = (ASKER, "Das freut mich sehr.")
+        for why, turns, options in (
+                ("called after the answer", [(None, "Eine Frage?"), said, (OWNER, "Ja."), (None, self.CALL)], {}),  # 18/9
+                ("the Redner still speaks", [(None, self.CALL), said, (OWNER, "Aber ich bin nicht fertig.")], {}),
+                ("somebody else speaks", [(None, self.CALL), said, ("7", "Unerhört.")], {}),
+                ("another name", [(None, "Nächster Redner ist Karsten Klein."), said], {}),
+                ("the next Rede is somebody else's", [(None, self.CALL), said], {"after": rede("R2", key="7", last="Hilse")}),
+                ("what follows is no Rede", [(None, self.CALL), said], {"after": rede("R2", sk.KURZINTERVENTION, "R", key=ASKER, last="Hilse")}),
+                ("the id stands twice", [(None, self.CALL), said], {"after": rede("R2", key=ASKER, last="Hilse", unique=False)}),
+                ("no Rede before", [(None, self.CALL), said], {"kind": sk.BEFRAGUNG_ANTWORT})):
+            with self.subTest(why):
+                self.assertEqual(self.handed_over(*turns, **options), OPEN)
+
     def test_the_interrupted_redner_goes_on_with_their_rede(self):  # 21/43, a Herbeirufung
         before = rede("R1", key=OWNER)
         summons = rede("R2", key="3", words="Ich unterbreche den eigenen Redner und beantrage die Herbeirufung.", chair="Sie können weiterreden.")

@@ -25,9 +25,9 @@ A list of places where an official source file says something wrong or files con
 
 ## Verified
 
-### E1. 20/11: the chair's handover to the next speaker is filed inside the previous speech
+### E1. 20/11 and 19/193: the chair's handover to the next speaker is filed inside the previous speech
 
-- **Status:** verified 2026-10-28.
+- **Status:** verified 2026-10-28; 19/193 on 2026-12-31.
 - **Source:** `https://dserver.bundestag.de/btp/20/20011.xml`, Tagesordnungspunkt 2, `<rede id="ID201100900">` (Dr. Matthias Miersch, SPD).
 - **What is wrong:** after Miersch's closing "Vielen Dank." and the applause, the same `<rede>` goes on with the chair's handover to the next speaker:
   - Präsidentin Bärbel Bas: "Nächster Redner: für die AfD-Fraktion Karsten Hilse." and a remark to Hilse ("Sie haben gerade ein paar kreative Umbaumaßnahmen vorgenommen …");
@@ -35,7 +35,9 @@ A list of places where an official source file says something wrong or files con
   - Präsidentin Bas: "Jetzt erteile ich Ihnen das Wort für Ihre Rede. – Herzlichen Dank."
   - Hilse's speech follows as its own `<rede id="ID201101000">`.
 - **What it should be:** the exchange belongs before Hilse's `<rede>`, or at its start. It is not part of Miersch's speech.
-- **Effect on open-parlament:** Miersch's Rede is withheld (reason `refused_nested_contribution`, ADR 0005), because Hilse's line would otherwise count as an interjected question in it. The rest of the sitting is stored. Before Reden could be withheld one by one, the whole sitting was excluded (from 2026-10-28; `docs/plans/a3-phase3.md`, 4.4).
+- **The same in 19/193:** `<rede id="ID1919306300">` (Christine Lambrecht) goes on with "Nächster Redner: für die AfD-Fraktion Thomas Seitz.", Vizepräsidentin Claudia Roth's request to take a mask off the microphone, and Seitz's "Also, bevor wieder die AfD die Demokratie angreift, nehme ich sie gerne weg, ja."
+- **Effect if uncorrected:** the next speaker's line would count as an interjected question in the Rede before. Until 2026-12-31 both Reden were withheld for it (`refused_nested_contribution`, ADR 0005), and before Reden could be withheld one by one, all of 20/11 was excluded (from 2026-10-28; `docs/plans/a3-phase3.md`, 4.4).
+- **Our side:** `nested_turns.settle` reads the line as part of the handover, no Beitrag: the chair has called the next Redner by name, the Redner of the `<rede>` says nothing more, and the next `<rede>` is that person's. Both Reden count.
 
 ### E2. 19/2: a minister's speech with an empty person id
 

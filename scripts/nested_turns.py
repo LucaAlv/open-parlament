@@ -59,6 +59,8 @@ _ANSWER_WAIVED = re.compile(
 #: The fewest words of an answer read as an Erwiderung: the five of the 813 files have 64 to 179, the
 #: words of those who waive one at most 8, and a shorter one no rule knows is for a person to read.
 _ANSWER_WORDS = 30
+# 6f: the chair calls the next Redner, who says something before their own <rede> begins (20/11, 19/193).
+_NEXT_REDNER = re.compile(r"\bNächste(?:r Redner|\s*Rednerin)\b.*", re.DOTALL)
 
 
 @dataclass
@@ -164,6 +166,23 @@ def _only_answer(rede: Rede, turn: Nested) -> bool:
             and len(turn.text.split()) >= _ANSWER_WORDS)
 
 
+def _handed_over(rede: Rede, turn: Nested, following: Rede | None) -> bool:
+    """Whether the Rede is over and ``turn`` is what the next Redner says to the chair who called them
+    (20/11: "Das freut mich sehr."). An asker who speaks next is called after the answer (18/9)."""
+    if following is None or following.label.kind is not None or following.key != turn.key:
+        return False
+    last = max((n for n, spoken in enumerate(rede.turns) if spoken.speaker == rede_turns.OWNER and spoken.words()), default=None)
+    after = rede.turns[last + 1:] if last is not None else ()
+    called = False
+    for spoken in after:
+        if spoken.speaker == rede_turns.CHAIR:
+            call = _NEXT_REDNER.search(spoken.words())
+            called = called or bool(call and speech_kinds.names_asker(following.redner, call.group()))
+        elif not called or spoken.key != turn.key:
+            return False
+    return any(spoken.marker == turn.marker for spoken in after)
+
+
 def settle(rede: Rede, turns: list[Nested], *, before: Rede | None = None, after: Rede | None = None,
            main_key: str | None = None) -> list[Treatment]:
     """One treatment per turn from what ``rede`` and its neighbours are; ``OPEN`` where they
@@ -191,6 +210,8 @@ def settle(rede: Rede, turns: list[Nested], *, before: Rede | None = None, after
                 and speech_kinds.offers_one_kurzintervention(following.redner, turn.announcement)
                 and re.fullmatch(r"Eine einzige\? Ja, warum sollte ich mehrere Kurzinterventionen machen\?", text)):
             return Treatment(turn, PROCEDURAL, rede.chair)
+        if label.kind is None and _handed_over(rede, turn, following):
+            return Treatment(turn, PROCEDURAL, "called as the next Redner: " + rede.chair.strip())
         # 20/191: the Redner asks the chair to let somebody else answer.
         if (answers and invited and reply is not None and reply.key != key
                 and speech_kinds.delegates_answer(reply.redner, text, rede.chair)):
