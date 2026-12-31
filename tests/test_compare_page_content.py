@@ -17,7 +17,7 @@ import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scri
 import build_demo_site as demo
 import compare_page_content as compare
 from render.components.charts import chart_key
-from render.components.lists import share_line, tally
+from render.components.lists import fact_list, share_line, tally
 from render.components.votes import Counts, strip
 
 KINDS = r"text|label|link|data|state|cell|id|style|number"
@@ -847,6 +847,12 @@ class MarkTests(unittest.TestCase):
         code, out, _ = compare_pages(old, old.replace("<i></i>", "", 1))
         self.assertEqual((code, len(differences(out))), (1, 1), out)
         self.assertIn("7 x stroke -> 6 x stroke", out)
+        # site.css draws ".ticks i" and nothing else.
+        self.assertIn("7 x stroke -> 6 x stroke", compare_pages(old, old.replace("<i></i>", "<span></span>", 1))[1])
+        # A page that had none gains them without a difference.
+        code, out, _ = compare_pages(re.sub(r'<div class="ticks".*?</div>', "", old), old)
+        self.assertEqual((code, differences(out)), (0, []))
+        self.assertIn("stroke 0 / 7", out)
 
     # Value: protects=the share of the vote strip each count draws; fails_when=a segment is drawn for 215 No votes beside
     #   a printed 214, two segments swap their counts, or a restyle that first draws a strip is reported for it;
@@ -884,7 +890,31 @@ class ListItemTests(unittest.TestCase):
         self.assertEqual({kind for kind, _ in differences(out)}, {"cell"})
         self.assertIn('list item "SPD 12"', out)
         terms = "<dl><dt>Ja</dt><dd>1 <b>2</b></dd><dt>Nein</dt><dd>3</dd></dl>"
-        self.assertEqual(set(kinds(terms, "<dl><dt>Ja</dt><dd>1</dd><dt><b>2</b> Nein</dt><dd>3</dd></dl>")), {"cell"})
+        code, out, _ = compare_pages(terms, "<dl><dt>Ja</dt><dd>1</dd><dt><b>2</b> Nein</dt><dd>3</dd></dl>")
+        self.assertEqual({kind for kind, _ in differences(out)}, {"cell"})
+        self.assertIn('description "1 2"', out)
+        self.assertIn('term "Nein"', out)
+
+    # Value: protects=the port of a list to cards from a line per item; fails_when=an item that stands whole in another
+    #   element, or whose words changed in place, is reported as gone; why_new=only failing pairs were tested; seam=main
+    #   on two page files; no_claim=items that lose their element altogether
+    def test_an_item_may_become_a_card_or_change_its_words(self) -> None:
+        items = "<ul><li>SPD <b>12</b></li><li>CDU <b>7</b></li></ul>"
+        cards = "<div><article>SPD <b>12</b></article><section>CDU <b>7</b></section></div>"
+        self.assertEqual(kinds(items, cards), [])
+        self.assertEqual(kinds(items, items.replace("12", "14")), ["text"])
+
+    # Value: protects=which name a figure of a fact list stands with; fails_when=the 5 beside "Reden" moves into the group
+    #   of "Stimmen" and the tool prints no difference; why_new=each dt and dd keeps an element of its own; seam=as above;
+    #   no_claim=a dl without a group around each pair
+    def test_a_figure_moved_into_the_next_group_of_a_fact_list_is_reported(self) -> None:
+        old = str(fact_list([("Reden", "5"), ("Stimmen", "3")]))
+        figure = re.search(r"<dd>5</dd>", old).group()
+        moved = re.sub(r"(</div>\s*<div>)", rf"\1{figure}", old.replace(figure, ""), count=1)
+        self.assertNotEqual(old, moved)
+        code, out, _ = compare_pages(old, moved)
+        self.assertEqual(code, 1)
+        self.assertIn('group "Reden 5"', out)
 
 
 class ElementStateTests(unittest.TestCase):
@@ -897,6 +927,15 @@ class ElementStateTests(unittest.TestCase):
         self.assertEqual(kinds(shut, shut.replace("<details>", "<details open>")), ["state"])
         # To the reader an open group and a plain section are the same.
         self.assertEqual(kinds(shut.replace("<details>", "<details open>"), "<section><h3>SPD</h3><p>12 Reden</p></section>"), [])
+        # The summary stands on the page: a figure that moves between it and the body appears or vanishes.
+        for body in ("<p>Liste</p>", ""):
+            with self.subTest(body):
+                seen = f"<details><summary>SPD <b>12 Reden</b></summary>{body}</details>"
+                folded = f"<details><summary>SPD</summary><b>12 Reden</b>{body}</details>"
+                self.assertEqual(set(kinds(seen, folded)), {"state"})
+                self.assertEqual(set(kinds(folded, seen)), {"state"})
+        bars = '<details><summary>SPD</summary><i style="width:10%"></i></details>'
+        self.assertEqual(kinds(bars, bars.replace("<details>", "<details open>")), ["state"])
 
     # Value: protects=text a screen reader is told to pass over; fails_when=a restyle puts aria-hidden on a figure, or on
     #   an element around it, and the tool prints no difference; why_new=as above; seam=as above; no_claim=aria-hidden on
@@ -953,6 +992,11 @@ class ElementStateTests(unittest.TestCase):
         self.assertEqual(kinds(old, old.replace('"2024"', '"2023"')), ["data"])
         # Without a value an option stands for its text.
         self.assertEqual(kinds(old, old.replace(' value="2024"', "")), [])
+        # The script reads the value as written, and new words beside an old value are a text difference only.
+        self.assertEqual(kinds(old, old.replace('"2024"', '"2024 "')), ["data"])
+        renamed = old.replace(">2024<", ">Jahr 2024<")
+        self.assertEqual(kinds(old, renamed), ["text"])
+        self.assertEqual(compare_pages(old, renamed, "--multiset")[0], 0)
         self.assertEqual(kinds('<p>Sitzung <input value="21"></p>', '<p>Sitzung <input value="20"></p>'), ["data"])
 
 
@@ -1020,6 +1064,9 @@ class SkippedTests(unittest.TestCase):
         key = str(chart_key([("full", "vollständig"), ("thin", "mit Lücken")]))
         swapped = str(chart_key([("thin", "vollständig"), ("full", "mit Lücken")]))
         self.assertEqual(set(kinds(key, swapped)), {"state"})
+        # site.css dashes a ".line.thin", whatever its data-join says.
+        join = '<line class="line thin" data-join="thin"/>'
+        self.assertEqual(kinds(chart(join), chart(join.replace("line thin", "line full"))), ["state"])
 
 
 NOT_COMPARED = "Not compared: wording, order, place, table cells, labels that are no number, ids, bar widths, states and Fraktion classes"

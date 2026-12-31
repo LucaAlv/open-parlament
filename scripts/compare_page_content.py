@@ -25,12 +25,12 @@ What a page yields (the plan is ``docs/plans/render-layer-and-order.md``, L5):
   them (``LINK_ATTRS``: ``<span href>`` links nowhere), an empty one included, and a meta refresh
   target, by place.
 * ``data``: ``data-*`` values (without ``data-component`` and ``data-tip``), by place, whitespace inside
-  them included: a page's script reads them as written. Also the ``value`` of an option (one that repeats the
-  option's text says nothing new) or a field.
+  them included: a page's script reads them as written. Also the ``value`` of a field or
+  an option (an option without one stands for its text, as in a browser).
 * ``state``: ``aria-current``, ``aria-pressed`` and ``aria-expanded`` (not "false"), ``disabled``, ``selected``,
   ``checked``, ``hidden`` (also inline ``display:none`` or ``visibility:hidden``), ``inert`` (still drawn, but out of
-  reach), ``folded`` (text in a closed ``<details>``; an open one reads like a plain section), ``aria-hidden`` on an
-  element with text, both only where that text did not come or go as a whole, and the meaning of each class in
+  reach), ``folded`` (what a closed ``<details>`` holds beside its summary; an open one reads like a plain section),
+  ``aria-hidden`` on an element with text, both only where that text did not come or go as a whole, and the meaning of each class in
   ``MEANING_CLASSES``, by place. On an element without text the entry also
   carries its percentages and hover text, so "open" on the wrong one of two bars
   is a difference. An inline Fraktion colour on an element with text is one too.
@@ -38,8 +38,8 @@ What a page yields (the plan is ``docs/plans/render-layer-and-order.md``, L5):
   colour (``v-ja``, ...) of a swatch, a strip segment or a card, and a stroke of a tally. A run of equal marks is one
   entry with its number.
 * ``cell``: every table cell and row, by place, so a figure that moves into the next
-  cell or row is a difference even where the words stay in order. The text of a list item, term or description
-  must still be the whole text of some element, of any tag, so a list may become cards.
+  cell or row is a difference even where the words stay in order. The text of a list item, term, description
+  or ``<div>`` group of a ``<dl>`` must still be the whole text of some element, of any tag, so a list may become cards.
 * ``id``: every id of the old page: lost, moved to other content or now there twice.
 * ``style``: percentages in inline styles (bar widths; ``--n`` of ``--of`` is one) and a ``--n`` alone (the count a
   segment of the vote strip draws), by place. A bar whose tag
@@ -89,8 +89,9 @@ element at the same place in the right colour; a Fraktion on a bar or dot that h
 colour the tool knows (``var(--teal)``, or none), and new ``f-*`` classes on text, of a
 page that had none (D7); a wrong ballot mark, stroke or ``--n`` on the page that first
 draws them, for the same reason; a chart's dot at the wrong height (its ``data-readings``
-are compared); a list item whose whole content stands in one element of its own and
-moves into the next item; ``colspan``; hiding by a class of the stylesheet.
+are compared); a list item, term or description whose whole content stands in one element
+of its own and moves into the next one; one item split into two; a mark without text that moves
+past a name inside one paragraph; ``colspan``; hiding by a class of the stylesheet.
 
 ``--multiset`` is the fallback for a change of copy and structure together: it
 compares the multisets of numeric tokens, link targets and ``data-*`` values and
@@ -223,6 +224,8 @@ PERCENT = re.compile(r"(?<![\w.])(-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)%")
 META_REFRESH_URL = re.compile(r"url\s*=\s*", re.I)
 #: The whitespace URL parsing trims from a target: ASCII only, so a no-break space stays part of it.
 URL_WHITESPACE = " \t\n\r\f"
+#: What a browser collapses in the text of an option (not a no-break space).
+OPTION_WHITESPACE = re.compile(r"[ \t\n\r\f]+")
 #: The value of a link whose target is empty: a link to the page itself.
 EMPTY_TARGET = '""'
 #: Attributes that are a state when they hold a value but "false".
@@ -328,6 +331,7 @@ MEANING_SELECTORS = (
     + tuple(f"week-delta.{delta}" for delta in WEEK_DELTAS)
     + ("spark-bar.open",)
     + tuple(f"mark.{mark}" for mark in CHART_MARKS)
+    + ("line.thin",)
     + STATUS_CLASSES
 )
 
@@ -341,6 +345,8 @@ def class_meanings(classes: list[str]) -> list[str]:
     if "spark-bar" in classes and "open" in classes:
         found.append("open")
     found += [f"mark {name}" for name in CHART_MARKS if "mark" in classes and name in classes]
+    if "line" in classes and "thin" in classes:
+        found.append("line thin")
     found += [f"status {name[len('status-'):]}" for name in STATUS_CLASSES if name in classes]
     return found
 
@@ -396,7 +402,7 @@ class Content:
     data: list[Entry] = field(default_factory=list)
     states: list[Entry] = field(default_factory=list)
     cells: list[Entry] = field(default_factory=list)
-    #: The text each list item, term and description covers, and the texts that any element covers.
+    #: The text each list item, term, description and group of a ``dl`` covers, and the texts that any element covers.
     items: list[Entry] = field(default_factory=list)
     covered: set[tuple[int, int]] = field(default_factory=set)
     ids: list[Entry] = field(default_factory=list)
@@ -432,6 +438,10 @@ class _Frame:
     background: str | None = None
     in_svg: bool = False
     aria_hidden: bool = False
+    tag: str = ""
+    #: The text of an ``<option>`` as written, and where the ``<summary>`` of a ``<details>`` starts and ends.
+    text: str = ""
+    summary: tuple[int, int] | None = None
     #: The latest run of equal marks among the children: the mark, how many, and where it waits for its owner.
     run: tuple[str, int, int] = ("", 0, -1)
     has_element: bool = False
@@ -539,8 +549,6 @@ def _read_attributes(node: Node, frame: _Frame, content: Content, bars_open: Cou
     frame.aria_hidden = attrs.get("aria-hidden", "").strip().lower() == "true"
     frame.states += [f"{name}={attrs[name]}" for name in SWITCHES if attrs.get(name, "false") not in ("", "false")]
     frame.states += [name for name in FLAGS if name in attrs]
-    if node.tag == "details" and "open" not in attrs:
-        frame.states.append(FOLDED)
     classes = frame.classes
     frame.states += class_meanings(classes)
     for name in classes:
@@ -635,6 +643,8 @@ def extract(markup: str, *, only: set[str] | None = None) -> Content:
             continue
         if isinstance(item, str):
             tokens.extend(tokenize(item))
+            if frames and frames[-1].tag == "option":
+                frames[-1].text += item
             continue
         node = item
         if kind == ENTER:
@@ -647,7 +657,7 @@ def extract(markup: str, *, only: set[str] | None = None) -> Content:
                 content.skips[DEV_ONLY_CLASS] += 1
                 skipping = node
                 continue
-            frame = _Frame(len(tokens), classes, len(waiting), len(waiting_labels), len(waiting_dots))
+            frame = _Frame(len(tokens), classes, len(waiting), len(waiting_labels), len(waiting_dots), tag=node.tag)
             parent = frames[-1] if frames else None
             own_class = next((name[2:] for name in classes if FRAKTION_CLASS.match(name)), None)
             frame.ambient = own_class if own_class is not None else parent.ambient if parent else ""
@@ -675,18 +685,25 @@ def extract(markup: str, *, only: set[str] | None = None) -> Content:
         if textless and "cast" not in frame.classes:
             mark = next((f"Stimme {stimme}" for name, stimme in CAST_STIMMEN.items()
                          if name in frame.classes and content.reads(STIMME_MARKS)), "")
-            if parent and TALLY_CLASS in parent.classes and content.reads(STROKE):
+            if node.tag == "i" and parent and TALLY_CLASS in parent.classes and content.reads(STROKE):
                 mark = STROKE
         if mark:
             states = [*states, mark]
         if not textless and frame.aria_hidden:
             states = [*states, ARIA_HIDDEN]
         effective = frame.ambient if frame.background is None else frame.background
-        own: _Held = [
-            ("data", f'{attr}="{value}"', attr, "") for attr, value in frame.data
-            # An option without a value stands for its text, so one that repeats it says nothing new.
-            if not (attr == "value" and node.tag == "option" and tokenize(value) == tokens[frame.start:])
-        ]
+        if node.tag == "option" and "value" not in node.attrs:
+            # As in a browser: an option without a value stands for its text.
+            frame.data.append(("value", visible_whitespace(OPTION_WHITESPACE.sub(" ", frame.text).strip(" "))))
+        if node.tag == "summary" and parent and parent.tag == "details" and parent.summary is None:
+            parent.summary = (frame.start, len(tokens))
+        if node.tag == "details" and "open" not in node.attrs:
+            # All but the summary, which stands on the page. A body of bars alone covers no text and has a place all the same.
+            before, after = frame.summary or (frame.start, frame.start)
+            if frame.start < before:
+                content.states.append(Entry(FOLDED, frame.start, before))
+            content.states.append(Entry(FOLDED, after, len(tokens)))
+        own: _Held = [("data", f'{attr}="{value}"', attr, "") for attr, value in frame.data]
         if states and textless:
             own.append(("states", _bundle(states, frame), "", ""))
         else:
@@ -720,8 +737,9 @@ def extract(markup: str, *, only: set[str] | None = None) -> Content:
             continue
         if not textless:
             content.covered.add((frame.start, len(tokens)))
-            if node.tag in ITEM_TAGS:
-                content.items.append(Entry(ITEM_TAGS[node.tag], frame.start, len(tokens)))
+            item_name = "group" if node.tag == "div" and parent and parent.tag == "dl" else ITEM_TAGS.get(node.tag)
+            if item_name:
+                content.items.append(Entry(item_name, frame.start, len(tokens)))
             for kind_name, value, family, mark in own:
                 getattr(content, kind_name).append(Entry(value, frame.start, len(tokens), family, fraktion=mark))
         _place(waiting, groups, frame.waiting_from, content, frame.start, len(tokens), waiting_labels[frame.labels_from:], waiting_dots[frame.dots_from:])
@@ -1018,7 +1036,7 @@ def dot_differences(
 
 
 def item_differences(old: Content, new: Content, places: PlaceMap) -> list[Difference]:
-    """Each list item, term and description of the old page needs an element, of any tag, that covers the same text
+    """Each list item, term, description and group of a ``dl`` of the old page needs an element, of any tag, that covers the same text
     on the new one: a restyle may turn a list into cards or a table, but not move a figure into the next item."""
     covered = sorted(new.covered)
     found: list[Difference] = []
