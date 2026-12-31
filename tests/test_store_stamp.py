@@ -33,6 +33,7 @@ import dip_vorgaenge
 import person_registry
 import politikfelder
 import update_store
+import validate_store_gate
 from test_backfill import COMPLETE_VOTES, catalog_protocol, report_for, write_cached
 
 MODES = {
@@ -265,6 +266,88 @@ class StoreStampTests(unittest.TestCase):
         self.assertIn("(21/3)", stderr)
         code, stderr = self.run_main("--offline --repersist")
         self.assertEqual(code, 0, stderr)
+
+    def replay_fetched(self) -> tuple[int, str]:
+        """The replay, without the stand-in ``run_main`` caches as the fetched XML: it is no Protokoll to re-read."""
+        build.xml_cache_path(self.site, "21/3").unlink(missing_ok=True)
+        return self.run_main("--offline --repersist")
+
+    def assert_pending_until_replayed(self) -> None:
+        """A plain render refuses, touches nothing and names the sitting and the fix; the replay clears it."""
+        before = self.snapshot()
+        code, stderr = self.run_main("--offline")
+        self.assertEqual((code, self.snapshot()), (1, before), stderr)
+        self.assertRegex(stderr.splitlines()[-1], r"^error: an online update saved .*\(21/3\).*Fix: run --offline --repersist")
+        self.export.assert_not_called()
+        self.render_site.assert_not_called()
+        code, stderr = self.replay_fetched()
+        self.assertEqual(code, 0, stderr)
+        code, stderr = self.run_main("--offline")
+        self.assertEqual(code, 0, stderr)
+
+    # Value: protects=no page or export is made while a fetched report waits for its rebuild; fails_when=an online run that failed its rebuild, or was killed before or after it saved a report, leaves a site a plain --offline renders from new reports and the old store; why_new=only the sittings, dates and fetch times were compared; seam=main in its three modes
+    def test_a_report_without_its_rebuild_stops_the_offline_render(self) -> None:
+        class Killed(BaseException):
+            """Stands for a kill: nothing in the build handles it."""
+
+        def kill():
+            raise Killed
+
+        failing = mock.patch.object(build, "rebuild_database_from_entries", side_effect=build.DatabaseRebuildError("boom"))
+        with self.subTest("failed rebuild"):
+            self.assertEqual(self.run_main("online", patches=(failing,))[0], 1)
+            self.assert_pending_until_replayed()
+            self.assertEqual(self.texts(), {"first", "fetched"})
+        for when in ("before", "after"):
+            with self.subTest("killed", when=when):
+                self.setUp()
+                with self.assertRaises(Killed):
+                    self.run_main("online", at="write_report", action=kill, when=when)
+                self.assert_pending_until_replayed()
+
+    # Value: protects=an online run that rebuilt its store leaves the site renderable, also after an earlier one that failed; fails_when=the marker outlives the swap, or a run clears only what it wrote itself; why_new=the marker is new; seam=main online, then --offline
+    def test_a_finished_rebuild_leaves_nothing_pending(self) -> None:
+        failing = mock.patch.object(build, "rebuild_database_from_entries", side_effect=build.DatabaseRebuildError("boom"))
+        files = set(self.snapshot())
+        self.assertEqual(self.run_main("online", patches=(failing,))[0], 1)
+        self.assertEqual(self.run_main("online")[0], 0)
+        self.assertEqual({path for path in set(self.snapshot()) - files if "pending" in path}, set())
+        code, stderr = self.run_main("--offline")
+        self.assertEqual(code, 0, stderr)
+
+    # Value: protects=a report an online run saves stays when an offline build had already read the older one; fails_when=the offline build writes the older report back over it, or clears the marker of a report it never read; why_new=the store and the directory stay the same until the rebuild, so the stamp saw nothing (TODOS "Scheduled data-release workflow"); seam=main in its offline modes, another run saving 21/3 after their last read
+    def test_a_report_saved_while_an_offline_build_reads_stays(self) -> None:
+        def save():
+            stamp = build.StoreStamp(self.database, self.site)
+            with stamp.locked():
+                stamp.expect_rebuild("21/3")
+                write_cached(self.site, self.report(3, "fetched"))
+            self.seen = self.snapshot()
+
+        for mode in ("--offline --repersist", "--offline"):
+            with self.subTest(mode):
+                self.setUp()
+                code, stderr = self.run_main(mode, at=LAST_READ[mode], action=save)
+                self.assert_stopped(code, stderr)
+                self.assert_pending_until_replayed()
+                self.assertEqual(self.texts(), {"first", "fetched"})
+
+    # Value: protects=the update job and the store gate work on a copy of a site whose last update failed; fails_when=the marker comes along and their replay refuses or keeps it, or clears it in the site the copy came from; why_new=both clone the whole data directory; seam=clone_site and _data_clone, then main --offline --repersist; no_claim=the rest of either script
+    def test_a_copy_of_a_site_with_a_pending_rebuild_is_replayed_clean(self) -> None:
+        failing = mock.patch.object(build, "rebuild_database_from_entries", side_effect=build.DatabaseRebuildError("boom"))
+        self.assertEqual(self.run_main("online", patches=(failing,))[0], 1)
+        site = self.site
+        for name, clone in (("update", update_store.clone_site), ("gate", validate_store_gate._data_clone)):
+            with self.subTest(name):
+                copy_of = self.work / name
+                clone(site, copy_of)
+                self.site, self.database = copy_of, update_store.store_path(copy_of)
+                code, stderr = self.replay_fetched()
+                self.assertEqual(code, 0, stderr)
+                code, stderr = self.run_main("--offline")
+                self.assertEqual(code, 0, stderr)
+        self.site, self.database = site, update_store.store_path(site)
+        self.assert_pending_until_replayed()
 
     # Value: protects=the newer site's reports survive a build that already wrote once; fails_when=its next step trusts the first check, or the stamp it renewed is one of the newer store; why_new=each build writes in several holds of the lock; seam=main in its three modes, the store replaced between two of them
     def test_a_store_replaced_between_two_writes_stays(self) -> None:
