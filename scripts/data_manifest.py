@@ -12,6 +12,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import data_recipes
+import reden
 
 
 # "47,2 MB" - German decimal comma, used everywhere the manifest reports a size.
@@ -57,8 +58,8 @@ COVERAGE_COUNT_TABLES = ("agenda_items", "speeches", "contributions", "votes", "
 # Each counted table's rows joined to their protocol (LEFT: a row without one counts as unbekannt).
 COVERAGE_SOURCES = {
     "agenda_items": "agenda_items s LEFT JOIN protocols p ON p.id = s.protocol_id",
-    "speeches": "speeches s LEFT JOIN protocols p ON p.id = s.protocol_id",
-    "contributions": "contributions s LEFT JOIN protocols p ON p.id = s.protocol_id",
+    "speeches": f"{reden.REDEN_SQL} LEFT JOIN protocols p ON p.id = s.protocol_id",
+    "contributions": f"{reden.BEITRAEGE_SQL} LEFT JOIN protocols p ON p.id = c.protocol_id",
     "votes": "votes s LEFT JOIN protocols p ON p.id = s.protocol_id",
     "vote_members": "vote_members s JOIN votes v ON v.id = s.vote_id LEFT JOIN protocols p ON p.id = v.protocol_id",
 }

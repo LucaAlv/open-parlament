@@ -86,17 +86,39 @@ class RedenTests(unittest.TestCase):
         self.assertEqual([(other.item_index, other.kind, other.rede_id) for other in others], [(2, "kurzintervention", "ID210200500")])
         self.assertNotIn("ID210200500", [row.rede_id for row in rows])
 
+    # Value: protects=a Beitrag outside every Tagesordnungspunkt is counted; fails_when=beitraege joins the items strictly, which
+    #   would lose 1,202 of the 46,743 Beiträge of the store of 2026-12-30; seam=reden.beitraege
+    def test_a_beitrag_outside_every_tagesordnungspunkt_is_kept(self) -> None:
+        source = report()
+        source["xml_contributions"] = [{"kind": "ansprache", "sequence": 1, "rede_id": "ID210200900", "char_count": 3, "text": "Tag",
+                                        "speaker": member("Ada Eins", "SPD", "11000001")}]
+        _, others = self.stored(source)
+        self.assertEqual([(other.item_index, other.kind) for other in others], [(None, "ansprache"), (2, "kurzintervention")])
+
+    # Value: protects=a person who spoke once for each of two sides is named with the newest first on the Personenseite; fails_when=the
+    #   Reden reach the count in another order than newest sitting first; seam=member_rows.collect_abgeordnete
+    def test_equal_sprechrollen_stand_newest_first(self) -> None:
+        def sitting(number: str, day: str, sequence: int, role: str) -> dict[str, Any]:
+            speaker = {"display_name": "Mia Minister", "fraktion": None, "role": role, "xml_redner_id": "11000003"}
+            return {"report": {"protocol": {"id": number, "dokumentnummer": f"21/{number}", "datum": day, "titel": f"Sitzung {number}"},
+                               "agenda_items": [{"index": 1, "top_id": "Tagesordnungspunkt 1", "heading": "Rente", "xml_speech_count": 1,
+                                                 "xml_speakers": [rede(sequence, speaker, 9)]}]}}
+        entries = [sitting("2", "2025-05-14", 1, "Ministerpräsidentin (Bayern)"), sitting("9", "2025-06-25", 5, "Bundesministerin der Justiz")]
+        with tempfile.TemporaryDirectory() as tmp:
+            people, _ = store_fixture.store_people(store_fixture.build_site_store(Path(tmp) / "site", store_fixture.persistable(entries)))
+        self.assertEqual([person["sprechrollen"] for person in people if person["name"] == "Mia Minister"], [["Bundesregierung", "Bundesrat"]])
+
     # Value: protects=every page counts the Reden listed, as the store does; fails_when=a cached count that disagrees with the list
     #   reaches the Dossier header, a Tagesordnungspunkt or the week of Puls, where the export would hold another number
     def test_a_cached_count_that_disagrees_is_not_shown(self) -> None:
         source = report()
         source["agenda_items"][0]["xml_speech_count"] = 40
-        source["validation_summary"]["xml_speech_count"] = 41
+        source["validation_summary"]["xml_speech_count"] = 57
         self.assertEqual(render_html.item_stats(source["agenda_items"][0], source["protocol"])["speech_count"], 3)
         week = weekly.iso_week_key(source["protocol"]["datum"])
         self.assertEqual(render_html.week_stats(week, [{"report": source}])["speech_count"], 4)
-        header = " ".join(node.text() for node in Page(dossier.page(source)).select(".metric"))
-        self.assertIn("Reden4", header.replace(" ", ""))
+        header = ["".join(node.text().split()) for node in Page(dossier.page(source)).select(".metric")]
+        self.assertIn("Reden4", header)
 
     # Value: protects=SQL and pages name the sides alike; fails_when=a Sprechrolle is added to derive.SPRECHROLLE_LABELS and the
     #   published recipes still count its Reden for a Fraktion; seam=reden.GROUP_SQL
