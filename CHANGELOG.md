@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.24.0] - 2026-12-31
+
+For a reader of the site or the data nothing changes. The code behind the pages on bills (Gesetzesvorhaben) now stands in files of its own, apart from the code that builds the site. All 2,420 pages of bills, their list and `data/bills.json` are the same as before, byte for byte. No figure moves.
+
+### Changed
+
+- **The pages on bills have their own files.** About 1,300 lines moved out of `scripts/build_site.py`, which most changes to the project edit. `scripts/bill_rows.py` collects one record per bill, and `scripts/render/pages/bills.py` writes the pages. No function does anything different.
+
 ## [0.50.20.0] - 2026-12-30
 
 For a reader of the site or the data almost nothing changes. The code that writes the download now stands in files of its own, apart from the code that builds the site. Six descriptions of columns and one sentence of the methods in `DATA.md` name the new files. No figure moves, and the format of the download stays the same.

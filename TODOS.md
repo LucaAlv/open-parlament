@@ -2219,12 +2219,10 @@ Found by the review of `claude/display-correctness` (2026-12-23). None prints a 
 
 ### Texts the move of the bill pages left stale (2026-12-31)
 
-**What:** Found by the landing review of `claude/bills-move-out`. Comments and internal docs only; no page or figure is affected.
+**What:** Found by the landing review of `claude/bills-move-out`. Code comments only; no page or figure is affected.
 1. The comment at the top of `scripts/build_site.py` says that this file emits the inline `<script>` blocks, and that a page outside `render/pages/` is one big f-string with its own `<style>` block. The bill pages were the last such pages.
 2. The docstring of `scripts/render/pages/__init__.py` names only `dossier` and `puls` as pages that count from the report JSON. The bill pages do too, through `bill_rows.py`, until their port.
-3. `docs/project-documentation.md`, the line on `render/pages/`, leaves `daten` and `quellen` out of the pages in the old look (`NOT_RESTYLED` in `tests/_support.py` names both).
-4. "Architecture review 2026-11-15: smaller findings", item 1, gives seven line numbers for scripts in `build_site.py`, where none is left.
-5. `tests/test_code_rules.py` puts `bill_rows` in the group "pages", whose description speaks of rendering HTML; the module renders none.
+3. `tests/test_code_rules.py` puts `bill_rows` in the group "pages", whose description speaks of rendering HTML; the module renders none.
 
 **Why:** A reader of the code looks for page markup in the wrong file. The port of the bill pages (step 8 of `docs/plans/render-layer-and-order.md`) touches 2 anyway.
 
@@ -4071,7 +4069,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 ### Architecture review 2026-11-15: smaller findings
 
 **What:**
-1. **Page scripts without a home in the render-layer plan.** In `docs/plans/render-layer-and-order.md`, L2 gives `render/assets/site.js` only the theme toggle, the data age and the filter chips. The other inline `<script>` blocks have no target: `render_html.py` 902, 939, 1128, 1161, 1205, 1231 (the Dossier sidebar among them) and `build_site.py` 5496, 6441, 7173, 8258, 8417, 9654, 11572. About 30 test lines match their source text, and L5 has no row for them. Add them to the plan before the per-page moves.
+1. **Page scripts without a home in the render-layer plan.** In `docs/plans/render-layer-and-order.md`, L2 gives `render/assets/site.js` only the theme toggle, the data age and the filter chips. The other inline `<script>` blocks have no target: four in `render_html.py`, and those in `bills.py`, `daten.py`, `dossier.py` (the sidebar) and `puls.py` under `render/pages/`. About 30 test lines match their source text, and L5 has no row for them. Add them to the plan before the per-page moves.
 2. **Table descriptions have two sources.** `DATABASE_TABLE_DESCRIPTIONS` (`render/pages/daten.py`, shown on the Daten page) and the table meanings in `scripts/data_dictionary.json` (DATA.md) describe the same tables in different words. Q10 moves the schema to DATA.md: when the Daten page's schema section goes, merge the richer prose into the dictionary and delete the dict.
 3. **`tests/_votes_fixture.panel_for` copies the panel wiring of `dossier.page`** and leaves out `vote_passages`, so a fixture panel never shows Antrag passages. Give the page and the fixture one constructor.
 
@@ -4105,6 +4103,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- The move of the Gesetzesvorhaben pages out of `build_site.py` into `bill_rows.py` and `render/pages/bills.py` (first part of step 8 of `docs/plans/render-layer-and-order.md`): v0.50.24.0, 2026-12-31, branch `claude/bills-move-out`. The pages still read the raw reports and keep the old look; the port and the restyle stay open in the plan.
 - The data export, the recipes, the manifest rules, the member rows, the Daten page and the Quellen page out of `build_site.py` into six modules (part of "Split the dataset from the site"): v0.50.20.0, 2026-12-30, branch `claude/move-export-code-ee730e`. The interface of the export is still the old one; that stays open in the entry's update of 2026-12-30.
 - "Gesetze without a Tagesordnungspunkt: what is left open", items 1, 7, 9 and 11 as numbered in v0.50.2.0: v0.50.3.0, 2026-12-30, branch `claude/law-readings-on-items`. A reading still on no item goes to the only one that prints its own paper (`scripts/paper_links.py`); item–position links 13,505 → 18,770, Gesetze without an item 666 → 73, Anträge 1,352 → 154. Votes 299, 300 and 767 name their own Vorgang first, tied decisions of DIP that agree give an outcome, and the section "Beratungen im Plenum" has no introduction when it is empty. What is left stands in that entry.
 - "Gesetze without a Tagesordnungspunkt: what is left open", item 1 for every reading DIP links to a stored Rede, with the later parts of interrupted debates and one entry per interrupted debate on the page of a Gesetz: v0.50.1.0, 2026-12-28, branch `claude/project-research-data-assessment-e44341`. 448 readings got their item; item–position links 13,050 → 13,505, Gesetze without an item 895 → 666 (`docs/plans/spoken-readings.md`). The same version adds `docs/research/research-data-assessment-2026-12.md`. What is left stands in items 1 and 4 to 7 of that entry and in "Debated motions without a Tagesordnungspunkt".
