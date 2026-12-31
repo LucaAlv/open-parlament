@@ -340,6 +340,48 @@ class StoreTests(unittest.TestCase):
                 self.assertEqual(row, expected)
                 (self.assertRegex if warned else self.assertNotRegex)(stderr.getvalue(), r"warning: \[proceedings\] 1 Vorgänge keep the state")
 
+    def rebuilt(self, path: Path, entries: list[dict[str, Any]], *caches: dict[str, Any]) -> tuple[dict[str, Any], str]:
+        """Vorgang 7 after one rebuild per cache, and what the last one printed."""
+        stderr = io.StringIO()
+        for cache in caches:
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                build.rebuild_database_from_entries(path, entries, vorgang_cache=cache, today=TODAY)
+        with contextlib.closing(sqlite3.connect(path)) as conn:
+            conn.row_factory = sqlite3.Row
+            return dict(conn.execute("SELECT * FROM proceedings WHERE id = '7'").fetchone()), stderr.getvalue()
+
+    # Value: protects=a Vorgang the cache has lost altogether keeps its Sachgebiet and abstract, and one only a linked Drucksache names its title and type, with a warning; fails_when=a replay over a restored older cache empties them, since no guard asks for them; why_new=until 2026-12-31 the guard for states refused such a replay; seam=rebuild_database_from_entries to SQL, its stderr
+    def test_a_vorgang_the_cache_lost_keeps_its_labels(self) -> None:
+        cache = pf.empty_cache()
+        cache["vorgaenge"]["7"] = dip.vorgang_cache_record({**LAW, "id": "7", "abstract": "Mehr saubere Fahrzeuge."}, asked_on=TODAY)
+        linked = self.sitting()
+        linked["agenda_items"][0]["api"]["linked_drucksachen"] = [{"vorgang_id": "7", "dokumentnummer": "21/9"}]
+        for name, sitting in (("a position", self.sitting(position("7", "Gesetzgebung"))), ("a linked Drucksache", linked)):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "site" / "data" / "store.sqlite"
+                entries = _site_store_fixture.persistable([{"report": sitting}])
+                columns = ("title", "proceeding_type", "sachgebiet", "abstract", "status")
+                before, _ = self.rebuilt(path, entries, cache)
+                after, stderr = self.rebuilt(path, entries, pf.empty_cache(), pf.empty_cache())
+                self.assertEqual((before["proceeding_type"], before["status"]), ("Gesetzgebung", "Verkündet"))
+                self.assertEqual([after[column] for column in columns], [before[column] for column in columns])
+                self.assertRegex(stderr, r"warning: \[proceedings\] 1 Vorgänge keep ")
+
+    # Value: protects=status_as_of names the last day DIP was asked, also when it left the Vorgang out twice, and an empty answer never hides a state; fails_when=the first empty answer stays for good, or beats the older state of a restored cache; why_new=the previous store's empty answer won over every other; seam=rebuild_database_from_entries to SQL
+    def test_an_empty_known_answer_is_never_kept(self) -> None:
+        def cached(record: dict[str, Any], day: date) -> dict[str, Any]:
+            return {**pf.empty_cache(), "vorgaenge": {"7": dip.vorgang_cache_record(record, asked_on=day)}}
+        entries = _site_store_fixture.persistable([{"report": self.sitting(position("7", "Gesetzgebung"))}])
+        for name, then, expected in (
+            ("left out again", cached({}, date(2027, 1, 4)), (None, "2027-01-04")),
+            ("an older state", cached({**LAW, "id": "7"}, date(2026, 6, 1)), ("Verkündet", "2026-06-01")),
+        ):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                row, stderr = self.rebuilt(Path(tmp) / "site" / "data" / "store.sqlite", entries, cached({}, TODAY), then)
+                self.assertEqual((row["status"], row["status_as_of"]), expected)
+                self.assertNotIn("[proceedings]", stderr)
+
     # Value: protects=a replay over a cache without states goes on, because the rebuild keeps them; fails_when=the guard for Politikfelder refuses a store that would lose nothing; why_new=the guard stopped every such replay until 2026-12-31; seam=require_vorgang_cache_for_tags with a store file
     def test_a_replay_over_a_cache_without_states_is_not_refused(self) -> None:
         cache = pf.empty_cache()

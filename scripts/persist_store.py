@@ -16,7 +16,6 @@ import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from types import MappingProxyType
 from typing import Any, Collection, Iterable, Mapping
 from urllib.parse import urlsplit
 
@@ -2486,6 +2485,8 @@ class Known:
     documents: tuple[tuple[Any, ...], ...] = ()
     #: Vorgang id -> its state, in the shape of the Vorgang cache's ``stand``.
     states: Mapping[str, dict[str, Any]] = field(default_factory=dict)
+    #: Vorgang id -> its ``LABELS``.
+    labels: Mapping[str, tuple[str | None, ...]] = field(default_factory=dict)
     #: (Vorgang id, Drucksache id, issuer, number) of the links the DIP lists gave: one
     #: a Tagesordnungspunkt gives comes back with its report.
     papers: tuple[tuple[str, str, str, str], ...] = ()
@@ -2501,6 +2502,7 @@ def read_known(conn: sqlite3.Connection) -> Known:
         "(SELECT proceeding_id, document_id FROM proceeding_documents "
         "EXCEPT SELECT proceeding_id, document_id FROM agenda_item_documents WHERE source = 'api') link "
         "JOIN documents d ON d.id = link.document_id ORDER BY 1, 2")) if columns["proceeding_documents"] and "source" in columns["agenda_item_documents"] else ()
+    labels = {key: tuple(values) for key, *values in conn.execute(f"SELECT id, {', '.join(LABELS)} FROM proceedings")} if set(LABELS) <= columns["proceedings"] else {}
     states: dict[str, dict[str, Any]] = {}
     if "status_as_of" in columns["proceedings"]:
         for key, wahlperiode, status, as_of, last_date, initiators in conn.execute(
@@ -2511,8 +2513,12 @@ def read_known(conn: sqlite3.Connection) -> Known:
             for key, *values in conn.execute(f"SELECT proceeding_id, {', '.join(names)} FROM {table} ORDER BY proceeding_id, rank"):
                 if key in states:
                     states[key][name].append(dict(zip(names.values(), values)))
-    return Known(documents, states, papers)
+    return Known(documents, states, labels, papers)
 
+
+#: The columns of ``proceedings`` a Vorgang can owe to its record in the Vorgang cache,
+#: beside its state.
+LABELS = ("title", "proceeding_type", "sachgebiet", "abstract")
 
 #: The columns of ``proceeding_promulgations`` and ``proceeding_effective_dates`` with
 #: DIP's name for each.
@@ -2522,26 +2528,36 @@ EFFECTIVE_FIELDS = {"date": "datum", "note": "erlaeuterung"}
 
 
 def _newest_state(cached: Mapping[str, Any], known: Mapping[str, Any]) -> Mapping[str, Any]:
-    """The cached answer of DIP, or the ``known`` one where the cache has none, an older
-    one, or one that only says the Vorgang was left out."""
-    left_out = not any(value for name, value in cached.items() if name != "abgerufen")
-    return known if known and (left_out or str(cached.get("abgerufen") or "") < known["abgerufen"]) else cached
+    """The newer of DIP's cached answer and the ``known`` one, the cached at a tie. One
+    that only says the Vorgang was left out counts when the other says no more."""
+    def rank(stand: Mapping[str, Any]) -> tuple[bool, str]:
+        return any(value for name, value in stand.items() if name != "abgerufen"), str(stand.get("abgerufen") or "")
+
+    return max(cached, known, key=rank)
 
 
-def persist_vorgang_state(conn: sqlite3.Connection, vorgang_cache: dict[str, Any] | None, known: Mapping[str, dict[str, Any]] = MappingProxyType({})) -> None:
+def persist_vorgang_state(conn: sqlite3.Connection, vorgang_cache: dict[str, Any] | None, known: Known = Known()) -> None:
     """Write where every stored Vorgang stands, who brought it in, and a Gesetz's
     Verkündung and Inkrafttreten, from the cached answer (its ``stand``) or, where that
     is no newer, from the previous store's (``known``), with a warning. A Vorgang
-    without either keeps NULL in every field, the day included: its state is unknown."""
+    without either keeps NULL in every field, the day included: its state is unknown.
+    One the cache has no record of keeps its ``LABELS`` the same way."""
     records = (vorgang_cache or {}).get("vorgaenge") or {}
     conn.execute("DELETE FROM proceeding_promulgations")
     conn.execute("DELETE FROM proceeding_effective_dates")
     kept = 0
     for (proceeding_id,) in conn.execute("SELECT id FROM proceedings ORDER BY id").fetchall():
         cached = (records.get(proceeding_id) or {}).get("stand") or {}
-        stand = _newest_state(cached, known.get(proceeding_id) or {})
+        stand = _newest_state(cached, known.states.get(proceeding_id) or {})
         # An answer without any field, known as such, is nothing to keep.
-        kept += stand is not cached and any(value for name, value in stand.items() if name != "abgerufen")
+        carried = stand is not cached and any(value for name, value in stand.items() if name != "abgerufen")
+        if proceeding_id not in records and proceeding_id in known.labels:
+            held = conn.execute(f"SELECT {', '.join(LABELS)} FROM proceedings WHERE id = ?", (proceeding_id,)).fetchone()
+            filled = [now if now is not None else before for now, before in zip(held, known.labels[proceeding_id])]
+            if filled != list(held):
+                conn.execute(f"UPDATE proceedings SET {', '.join(f'{column} = ?' for column in LABELS)} WHERE id = ?", (*filled, proceeding_id))
+                carried = True
+        kept += carried
         conn.execute(
             "UPDATE proceedings SET wahlperiode = ?, status = ?, status_as_of = ?, last_document_date = ?, initiators_json = ? WHERE id = ?",
             (stand.get("wahlperiode"), clean(stand.get("beratungsstand")), clean(stand.get("abgerufen")), clean(stand.get("datum")),
@@ -2552,8 +2568,9 @@ def persist_vorgang_state(conn: sqlite3.Connection, vorgang_cache: dict[str, Any
                 [(proceeding_id, rank, *(clean(entry.get(field_name)) for field_name in names.values()))
                  for rank, entry in enumerate(stand.get(name) or [], 1)])
     if kept:
-        print(f"warning: [proceedings] {kept} Vorgänge keep the state of the previous store, because the Vorgang cache has no answer of DIP, "
-              "an older one, or one that leaves them out. Fix: run an online update, which asks DIP for them again", file=sys.stderr)
+        print(f"warning: [proceedings] {kept} Vorgänge keep the state, title, type, Sachgebiet or abstract of the previous store, because the Vorgang cache "
+              "has no answer of DIP, an older one, or one that leaves them out. Fix: restore the newest data/dip-vorgang-cache.json; an online update "
+              "asks DIP only for those without an answer, still open or dealt with since", file=sys.stderr)
 
 
 def persist_proceeding_documents(conn: sqlite3.Connection, bulk_dir: Path | None, known: Iterable[tuple[str, str, str, str]] = ()) -> None:
@@ -2618,7 +2635,7 @@ def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any
       cell an earlier one filled. A value the lists no longer agree on goes.
 
     What is left without a type is counted per Wahlperiode."""
-    persist_vorgang_state(conn, vorgang_cache, known.states)
+    persist_vorgang_state(conn, vorgang_cache, known)
     persist_proceeding_documents(conn, bulk_dir, known.papers)
     records = (vorgang_cache or {}).get("vorgaenge") or {}
     for (proceeding_id,) in conn.execute("SELECT id FROM proceedings WHERE title IS NULL OR proceeding_type IS NULL").fetchall():

@@ -2956,7 +2956,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         ])
         self.assertEqual((rows[1]["person_id"], rows[1]["vote_id"]), (petra, "v2"))
 
-    # Value: protects=proceeding_overview reads without a join: state with its day, initiators, own Drucksachen of both houses, every decision of the last day that has one in the order of the print, and the namentliche Abstimmungen, for motions and bills only; a Vorgang DIP gave no answer on has no state;
+    # Value: protects=proceeding_overview reads without a join: state with its day, initiators, own Drucksachen of both houses, every decision of the last day that has one by the page it stands on (a page DIP gives outside the Beratung or the sitting does not count), and the namentliche Abstimmungen, for motions and bills only; a Vorgang DIP gave no answer on has no state;
     #   fails_when=an earlier Überweisung stands as the outcome, one of two Beratungen of a day is lost, the Beschlussempfehlung passes as the bill's own Drucksache, a vote doubles the row, or unknown reads as "no initiators";
     #   why_new=the answer took six tables; seam=export
     def test_proceeding_overview_reads_without_a_join(self) -> None:
@@ -2973,16 +2973,18 @@ class ExportDistributionDataTests(unittest.TestCase):
             for number, issuer, kind in (("20/900", "BT", "Gesetzentwurf"), ("77/24", "BR", "Gesetzentwurf"), ("20/950", "BT", "Beschlussempfehlung")):
                 document = pulse_store.upsert_document(conn, now=now, document_number=number, herausgeber=issuer, document_type=kind)
                 conn.execute("INSERT INTO proceeding_documents(proceeding_id, document_id) VALUES ('900', ?)", (document,))
-            for key, vorgang, kind, protocol, page, tenors in (
-                ("p1", "900", "1. Beratung", "5801", "90", (("Überweisung", None),)),
-                ("p3", "900", "3. Beratung", "5802", "105", (("Annahme in Ausschussfassung", "Namentliche Abstimmung"),)),
-                ("p2", "900", "2. Beratung", "5802", "99", (("Ablehnung des Änderungsantrags", None), ("Annahme in Ausschussfassung", None))),
-                ("p4", "901", "Beratung", "5801", "91", ()),
+            for key, vorgang, kind, protocol, pages, decisions in (
+                ("p1", "900", "1. Beratung", "5801", (90, 90), (("Überweisung", None, None),)),
+                # DIP lists the final vote first and prints two pages wrong: before the Beratung, and after the sitting.
+                ("p2", "900", "3. Beratung", "5802", (105, 105), (("Annahme in Ausschussfassung", "Namentliche Abstimmung", "9105A"), ("Annahme einer Entschließung", None, "95C"))),
+                ("p3", "900", "2. Beratung", "5802", (99, 105), (("Annahme in Ausschussfassung", None, "104B"), ("Ablehnung des Änderungsantrags", None, "100A"))),
+                ("p5", "900", "Geschäftsordnungsantrag", "5802", (99, 99), (("Annahme Geschäftsordnungsantrag", None, "100C"),)),
+                ("p4", "901", "Beratung", "5801", (91, 91), ()),
             ):
-                conn.execute("INSERT INTO proceeding_positions(id, proceeding_id, position_type, page_start, protocol_id, created_at, updated_at) "
-                             "VALUES (?, ?, ?, ?, ?, ?, ?)", (key, vorgang, kind, page, protocol, now, now))
-                conn.executemany("INSERT INTO position_decisions(proceeding_position_id, rank, tenor, vote_method) VALUES (?, ?, ?, ?)",
-                                 [(key, rank, *tenor) for rank, tenor in enumerate(tenors, 1)])
+                conn.execute("INSERT INTO proceeding_positions(id, proceeding_id, position_type, page_start, page_end, protocol_id, created_at, updated_at) "
+                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (key, vorgang, kind, *map(str, pages), protocol, now, now))
+                conn.executemany("INSERT INTO position_decisions(proceeding_position_id, rank, tenor, vote_method, page) VALUES (?, ?, ?, ?, ?)",
+                                 [(key, rank, *decision) for rank, decision in enumerate(decisions, 1)])
             conn.executemany("INSERT INTO vote_proceedings(vote_id, proceeding_id, rank, fetched) VALUES (?, '900', 1, 1)", [("v2",), ("v1",)])
         rows = [row for row in self.overview(self.export(), "proceeding_overview") if row["proceeding_id"] in {"900", "901", "902", "903"}]
         self.assertEqual(list(rows[0]), [
@@ -2990,8 +2992,8 @@ class ExportDistributionDataTests(unittest.TestCase):
             "last_decision_date", "last_decisions", "roll_call_votes", "proceeding_id"])
         self.assertEqual([tuple(row.values()) for row in rows], [
             ("20", "Gesetzgebung", "Rentengesetz", "Verkündet", "2024-06-01", "Bundesregierung; Bundesrat", "20/900; 77/24 (BR)", "2024-05-22",
-             "2. Beratung: Ablehnung des Änderungsantrags; 2. Beratung: Annahme in Ausschussfassung; "
-             "3. Beratung: Annahme in Ausschussfassung (Namentliche Abstimmung)", "v1 v2", "900"),
+             "2. Beratung: Ablehnung des Änderungsantrags; Geschäftsordnungsantrag: Annahme Geschäftsordnungsantrag; 2. Beratung: Annahme in Ausschussfassung; "
+             "3. Beratung: Annahme in Ausschussfassung (Namentliche Abstimmung); 3. Beratung: Annahme einer Entschließung", "v1 v2", "900"),
             ("20", "Antrag", "Mehr Züge", "", "2024-06-01", "", "", "", "", "", "901"),
             ("", "Entschließungsantrag BT", "Entschließung", "", "", "", "", "", "", "", "902"),
         ])
