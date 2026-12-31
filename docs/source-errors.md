@@ -432,9 +432,9 @@ A list of places where an official source file says something wrong or files con
 - **Pattern:** a speech the chair gives the floor to separately is printed as nested content of the preceding `<rede>`, not as a `<rede>` of its own:
   - whole Reden after "Nächster Redner ist …", 30 cases in the audit, 7 of them in 18/26;
   - Erwiderungen on a Kurzintervention: 18/11, 18/20, 18/42, 18/88, 18/127, 19/12, 19/14;
-  - persönliche Erklärungen and Erklärungen nach § 30 / § 31 GO: 18/29, 18/97, 18/98, 18/117, 18/118;
+  - persönliche Erklärungen and Erklärungen nach § 30 / § 31 GO: 18/26, 18/29, 18/89 (two), 18/97, 18/98, 18/112, 18/117, 18/118;
   - Geschäftsordnung statements: 18/2, 18/3, 18/67, 18/89.
-- **Evidence:** `docs/plans/a3-wp18-19-blockers.tsv` (groups `6c-floor-wording`, `erwiderung-nested`, `erklaerung-nested`, `go-debate`), `docs/plans/a3-wp18-19-audit.md`, TODOS.md "WP 18/19: nested Erwiderung, Erklärung and Geschäftsordnung turns".
+- **Evidence:** `docs/plans/a3-wp18-19-blockers.tsv` (groups `6c-floor-wording`, `erwiderung-nested`, `erklaerung-nested`, `go-debate`), `docs/plans/a3-wp18-19-audit.md`, TODOS.md "WP 18/19: nested Geschäftsordnung turns".
 - **Open question before reporting:** whether the Bundestag treats this as an error or as a markup convention of that period. The printed protocol reads correctly; only the XML structure is off. Pick two or three clear cases, quote them, and ask about the convention first.
 
 ### C2. Two person ids in one `<redner id>` (WP 21)

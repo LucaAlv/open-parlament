@@ -482,13 +482,17 @@ class StatedSourceTests(unittest.TestCase):
         reden = re.search(r'\*\*Amtliche PDF \((\d+) Reden\)', methods)[1]
         beitraege, withheld, turns = re.search(r'gelten für (\d+) Beiträge, (\w+) zurückgehaltene Einheiten und (\w+) Wortmeldungen', methods).groups()
         number = {'zwei': 2, 'drei': 3, 'vier': 4, 'fünf': 5, 'sechs': 6, 'sieben': 7, 'acht': 8, 'neun': 9}
-        corrected = [e for entries in reviewed_units.load().values() for e in entries if e['kind'] == 'page' and e['page'] != e['printed']]
+        corrected = [e for entries in reviewed_units.load().values() for e in entries if e['kind'] == 'page' and e['source'] == 'pdf' and e['page'] != e['printed']]
         self.assertEqual(int(reden) + int(beitraege) + number[withheld] + number[turns], len(corrected))
         tables = json.loads((_support.SCRIPTS / 'data_dictionary.json').read_text(encoding='utf-8'))['tables']
         for table, column, stated in (('speeches', 'page', f'Bei {reden} Reden, für die'), ('speeches', 'page_quadrant', f'Bei {reden} Reden, für die'),
                                       ('contributions', 'page', f'Bei {beitraege} Beiträgen die amtliche PDF')):
             with self.subTest(table=table, column=column):
                 self.assertIn(stated, tables[table]['columns'][column]['source'])
+        from_dip = sum(e['kind'] == 'page' and e['source'] == 'dip' for entries in reviewed_units.load().values() for e in entries)
+        [stated] = [words for words, count in number.items() if count == from_dip]
+        self.assertIn(f'Bei {stated} mündlichen Erklärungen', methods)
+        self.assertIn(f'bei {stated} mündlichen Erklärungen DIP', tables['contributions']['columns']['page']['source'])
 
 
 

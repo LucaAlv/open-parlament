@@ -19126,6 +19126,206 @@
       "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 6 (docs/source-errors.md E33)",
       "item": "Tagesordnungspunkt 6",
       "begins": ""
+    },
+    {
+      "sitting": "18/26",
+      "rede_id": "ID1802600400:2",
+      "redner_id": "11003839",
+      "kind": "nested_rede",
+      "reason": "Schiewerling's mündliche Erklärung (§ 30 GO), printed inside the <rede> of Göring-Eckardt, who has finished; the chair: \"Zu einer direkten Erwiderung nach § 30 unserer Geschäftsordnung erhält der Kollege Schiewerling das Wort\"; read 2026-12-31"
+    },
+    {
+      "sitting": "18/26",
+      "rede_id": "ID1802600400:2",
+      "redner_id": "11003839",
+      "kind": "erklaerung",
+      "reason": "the chair gives the floor for it, and DIP lists an Erklärung nach § 30 (2009B); read 2026-12-31"
+    },
+    {
+      "sitting": "18/26",
+      "rede_id": "ID1802600400:2",
+      "redner_id": "11003839",
+      "kind": "page",
+      "page": "2009B",
+      "printed": "",
+      "source": "dip",
+      "dip": "2009B",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Erklärung at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/89",
+      "rede_id": "ID1808901500:3",
+      "redner_id": "11004144",
+      "kind": "nested_rede",
+      "reason": "Schlecht's mündliche Erklärung (§ 31 GO), printed inside the <rede> of Frei, who has finished; the chair: \"zwei Wünsche auf Abgabe einer mündlichen Erklärung zur Abstimmung … Zunächst der Kollege Michael Schlecht\"; read 2026-12-31"
+    },
+    {
+      "sitting": "18/89",
+      "rede_id": "ID1808901500:3",
+      "redner_id": "11004144",
+      "kind": "erklaerung",
+      "reason": "the chair gives the floor for it, and DIP lists an Erklärung nach § 31 (8430A); read 2026-12-31"
+    },
+    {
+      "sitting": "18/89",
+      "rede_id": "ID1808901500:3",
+      "redner_id": "11004144",
+      "kind": "page",
+      "page": "8430A",
+      "printed": "",
+      "source": "dip",
+      "dip": "8430A",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Erklärung at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/89",
+      "rede_id": "ID1808901500:3:3",
+      "redner_id": "11004047",
+      "kind": "nested_rede",
+      "reason": "Groth's mündliche Erklärung (§ 31 GO), printed inside the <rede> of Frei, who has finished; the chair: \"dann die Kollegin Groth\", the second of the two mündliche Erklärungen zur Abstimmung the chair announces; read 2026-12-31"
+    },
+    {
+      "sitting": "18/89",
+      "rede_id": "ID1808901500:3:3",
+      "redner_id": "11004047",
+      "kind": "erklaerung",
+      "reason": "the chair gives the floor for it, and DIP lists an Erklärung nach § 31 (8430D); read 2026-12-31"
+    },
+    {
+      "sitting": "18/89",
+      "rede_id": "ID1808901500:3:3",
+      "redner_id": "11004047",
+      "kind": "page",
+      "page": "8430D",
+      "printed": "",
+      "source": "dip",
+      "dip": "8430D",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Erklärung at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/97",
+      "rede_id": "ID1809705600:2",
+      "redner_id": "11004361",
+      "kind": "nested_rede",
+      "reason": "Neu's mündliche Erklärung (§ 30 GO), printed inside the <rede> of Obermeier, who has finished; the chair: \"das Wort nach § 30 unserer Geschäftsordnung zu einer Erklärung zur Aussprache\"; read 2026-12-31"
+    },
+    {
+      "sitting": "18/97",
+      "rede_id": "ID1809705600:2",
+      "redner_id": "11004361",
+      "kind": "erklaerung",
+      "reason": "the chair gives the floor for it, and DIP lists an Erklärung nach § 30 (9229D); read 2026-12-31"
+    },
+    {
+      "sitting": "18/97",
+      "rede_id": "ID1809705600:2",
+      "redner_id": "11004361",
+      "kind": "page",
+      "page": "9229D",
+      "printed": "",
+      "source": "dip",
+      "dip": "9229D",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Erklärung at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/98",
+      "rede_id": "ID1809802700:2",
+      "redner_id": "11003867",
+      "kind": "nested_rede",
+      "reason": "Wunderlich's mündliche Erklärung (§ 31 GO), printed inside the <rede> of Vaatz, who has finished; the chair: \"hat die Fraktion Die Linke die Gelegenheit zu einer Erklärung … Bitte schön, Herr Wunderlich\"; read 2026-12-31"
+    },
+    {
+      "sitting": "18/98",
+      "rede_id": "ID1809802700:2",
+      "redner_id": "11003867",
+      "kind": "erklaerung",
+      "reason": "the chair gives the floor for it, and DIP lists an Erklärung nach § 31 (9373A); read 2026-12-31"
+    },
+    {
+      "sitting": "18/98",
+      "rede_id": "ID1809802700:2",
+      "redner_id": "11003867",
+      "kind": "page",
+      "page": "9373A",
+      "printed": "",
+      "source": "dip",
+      "dip": "9373A",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Erklärung at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/112",
+      "rede_id": "ID1811200600:2",
+      "redner_id": "11004183",
+      "kind": "nested_rede",
+      "reason": "Wagenknecht's mündliche Erklärung (§ 30 GO), printed inside the <rede> of Kauder, who has finished; the chair: \"Zur direkten Erwiderung erhält jetzt die Kollegin Wagenknecht nach § 30 unserer Geschäftsordnung das Wort\"; read 2026-12-31"
+    },
+    {
+      "sitting": "18/112",
+      "rede_id": "ID1811200600:2",
+      "redner_id": "11004183",
+      "kind": "erklaerung",
+      "reason": "the chair gives the floor for it, and DIP lists an Erklärung nach § 30 (10704D); read 2026-12-31"
+    },
+    {
+      "sitting": "18/112",
+      "rede_id": "ID1811200600:2",
+      "redner_id": "11004183",
+      "kind": "page",
+      "page": "10704D",
+      "printed": "",
+      "source": "dip",
+      "dip": "10704D",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Erklärung at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/117",
+      "rede_id": "ID1811702000:2",
+      "redner_id": "11004093",
+      "kind": "nested_rede",
+      "reason": "Liebich's mündliche Erklärung (§ 31 GO), printed inside the <rede> of Brinkhaus, who has finished; the chair: \"Der Kollege Liebich hat jetzt Gelegenheit zur Abgabe einer persönlichen Erklärung\"; read 2026-12-31"
+    },
+    {
+      "sitting": "18/117",
+      "rede_id": "ID1811702000:2",
+      "redner_id": "11004093",
+      "kind": "erklaerung",
+      "reason": "the chair gives the floor for it, and DIP lists an Erklärung nach § 31 (11387A); read 2026-12-31"
+    },
+    {
+      "sitting": "18/117",
+      "rede_id": "ID1811702000:2",
+      "redner_id": "11004093",
+      "kind": "page",
+      "page": "11387A",
+      "printed": "",
+      "source": "dip",
+      "dip": "11387A",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Erklärung at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/118",
+      "rede_id": "ID1811801700:2",
+      "redner_id": "11003602",
+      "kind": "nested_rede",
+      "reason": "Nüßlein's mündliche Erklärung (§ 30 GO), printed inside the <rede> of Rehberg, who has finished; the chair: \"Zu einer persönlichen Erklärung zur Aussprache erhält jetzt der Kollege Nüßlein das Wort\"; read 2026-12-31"
+    },
+    {
+      "sitting": "18/118",
+      "rede_id": "ID1811801700:2",
+      "redner_id": "11003602",
+      "kind": "erklaerung",
+      "reason": "the chair gives the floor for it, and DIP lists an Erklärung nach § 30 (11485D); read 2026-12-31"
+    },
+    {
+      "sitting": "18/118",
+      "rede_id": "ID1811801700:2",
+      "redner_id": "11003602",
+      "kind": "page",
+      "page": "11485D",
+      "printed": "",
+      "source": "dip",
+      "dip": "11485D",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Erklärung at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
     }
   ]
 }

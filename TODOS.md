@@ -614,7 +614,7 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 2. **With it:** run `scripts/compare_cpp_bt.py` and restate the figures in `docs/data-methods.md` (`docs/release-review.md`, steps 4 and 5). Last run 2026-12-17.
 3. **Latent, P3: pass-1 diagnostics of a withheld Rede stay in `xml_turn_diagnostics`.** Only `check_withhold_one.py` reads them and nothing persists them. ADR 0005 D7 records "partly merged into X, rest withheld" there, so keep them, and mark them `withheld` if they ever reach the store or a page.
 
-The parser rounds that shrink the withheld list have an entry of their own ("WP 18/19: nested Erwiderung, Erklärung and Geschäftsordnung turns").
+The parser rounds that shrink the withheld list have an entry of their own ("WP 18/19: nested Geschäftsordnung turns").
 
 **Why:** A citable dataset must say what it lacks, and the gate proves the store does.
 
@@ -706,7 +706,7 @@ From the N8 review of the 82 restored sittings ([n8-review.md](docs/plans/t4-acq
   4. The chair is the last `<name>` without a `<nachname>`, matched as a suffix and without Unicode normalisation. Twelve cached `<name>` texts are not shaped "Titel Vorname Nachname:" (19/214 "Vizepräsidentin Claudia Roth:.", 19/167 "Vizepräsidentin Petra Pau: –", the stage direction in 20/25, a party fragment in 19/69). One of them right before a chairing Vizepräsident(in) marker would read the chair as an asking MdB.
   5. The role is removed at a marker under any Tagesordnungspunkt, not only in a Fragestunde. Nothing reads such a marker elsewhere today.
   6. `docs/data-methods.md` does not say that the chair is read from `<name>` elements only; ADR 0004 does.
-- **Withheld Reden whose refused turn is admissible** (`withheld_admissible`; 43 of the 45 are still withheld on 2026-12-25): ordinary granted Zwischenfragen ("Gerne", "Ja, bitte") and announced Kurzinterventionen whose grant wording the rules do not read. They cost coverage, not correctness. The rule rounds of "WP 18/19: nested Erwiderung, Erklärung and Geschäftsordnung turns" can take them as test cases.
+- **Withheld Reden whose refused turn is admissible** (`withheld_admissible`; 43 of the 45 are still withheld on 2026-12-25): ordinary granted Zwischenfragen ("Gerne", "Ja, bitte") and announced Kurzinterventionen whose grant wording the rules do not read. They cost coverage, not correctness.
 - **A floor form `split_nested_reden` misses:** "Als Nächstes für <Fraktion> die Kollegin <Name>" (19/18, Dröge). N8 withholds that Rede by entry. A `NESTED_REDE_FLOOR` form for "Als Nächste(s)" would keep Ernst's and Dröge's Reden instead, but it applies to every sitting, so it needs a replay.
 
 **Priority:** P3
@@ -1820,16 +1820,12 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 **Priority:** P2 (O13 and H1 are done; the display gaps after the first data release)
 **Depends on:** The owner, for the decisions
 
-### WP 18/19: nested Erklärung and Geschäftsordnung turns (rule 5, a later round)
+### WP 18/19: nested Geschäftsordnung turns (rule 5, a later round)
 
-**What:** Two recurring kinds that WP 18/19 prints inside another speaker's `<rede>`, each needing its own rule. Since v0.39.0.0 (ADR 0005) their sittings parse with the refused Reden withheld, and leave the exclusion list at coverage-gate step 6 (T4); each rule then moves its withheld Reden back into the counts, with old/new figures (owner decision 5, 2026-10-22, [round 2](docs/plans/a3-rule5-wp18-19-round2.md)).
-- **erklaerung-nested:** a persönliche Erklärung, an Erklärung zur Aussprache (§ 30) or zur Abstimmung (§ 31) printed nested. 18/97, 18/98, 18/117, 18/118. The rule must keep an Erklärung out of 6c.
-- **go-debate:** Geschäftsordnung statements or motions printed nested. 18/3, 18/67, 18/89.
-
-**Why:** The sittings are stored since ADR 0005, but they still withhold these Reden (61 `refused_nested_contribution` units in all sittings on 2026-12-31, most of them a Zwischenfrage whose grant no rule reads) ([audit](docs/plans/a3-wp18-19-audit.md), [round-2 result](docs/plans/a3-wp18-19-round2-result.md)).
+**What:** Geschäftsordnung statements that WP 18 prints inside another speaker's `<rede>`: 18/2 Haßelmann and Korte, 18/3 Haßelmann, Oppermann and Sitte, 18/67 Hajduk, 18/89 Haßelmann in Becker's `ID1808902100`. The Reden around them are withheld. Each needs `nested_rede` and `page` entries, as the nested Erklärungen have (ADR 0002, second amendment of 2026-12-31); a Wortmeldung zur Geschäftsordnung is a Rede. 18/89 stays withheld: Becker speaks on in it and in the next `<rede>`, and DIP counts one Rede of his.
 
 **Priority:** P2
-**Depends on:** None. The third kind, the nested Erwiderung, is done since 2026-12-31 (ADR 0002, amendment of that day).
+**Depends on:** None. The nested Erwiderungen and Erklärungen are done since 2026-12-31.
 
 ### A3 pre-landing review: deferred findings (2026-11-01)
 
