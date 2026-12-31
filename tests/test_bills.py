@@ -395,6 +395,13 @@ class CollectTests(unittest.TestCase):
                          build.agenda_item_reuse_keys({"top_id": "TOP 1", "index": 3}))
         self.assertEqual(build.agenda_item_reuse_keys({"index": "03"}), ["index:3"])
 
+    # Value: protects=a Gesetz a committee renamed goes by its newest title (340166 lost "sowie zur Änderung weiterer Gesetze"); fails_when=the title of the sitting stored last wins, which is the oldest; why_new=the report-built page took the newest reading; seam=store to record
+    def test_a_renamed_gesetz_goes_by_the_title_of_its_newest_sitting(self) -> None:
+        first = entry([position("100", "Gesetzgebung", "Gesetz zur Sache", "21/100")], [], "21/5", "2026-01-15")
+        last = entry([position("100", "Gesetzgebung", "Gesetz zur Sache und zu weiteren Gesetzen", "21/100")], [], "21/9", "2026-02-20")
+        for order in ((first, last), (last, first)):
+            self.assertEqual([bill["title"] for bill in stored_bills(*order)], ["Gesetz zur Sache und zu weiteren Gesetzen"])
+
     # Value: protects=the page of a Gesetz names a speaker as the Protokoll of its own debate does, and "Unbekannt" where that names nobody; fails_when=it reads the name of the person's record, which the last stored sitting words (556 Reden show another spelling); why_new=the pages read the report until the port; seam=store to record
     def test_a_speaker_has_the_name_the_protokoll_of_the_debate_prints(self) -> None:
         def sitting(number: str, vorgang_id: str, name: str) -> dict:

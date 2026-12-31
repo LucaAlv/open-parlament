@@ -144,7 +144,7 @@ Sibling TODOs that a slice needs are listed under **Needs**. A slice may not sta
 | 4 | Built 2026-12-28 (schema 25, format 52; see "Slice 4 result"). Dossier vote panels and the puls votes card | 1, 3 | `votes.vote_heading`, `votes.rank`, `vote_members.listed_name`, `documents.own_title`; the member's faction as printed was already `vote_members.listed_party_id` |
 | 5 | Dossiers (rest): speeches, Beiträge, Drucksachen, positions, AI summaries | TODOS "One module that counts Reden and Beiträge", D8 | paragraphs, role text, per-item document order, position-to-item links, `summaries` + receipts |
 | 6 | `puls.html` (radar, week comparison, topic rows) | 5 (Reden module, summaries) | none of its own: it adopts `weekly.py` from slice 2 and the position order and position-to-item links from slice 5 (`render-layer-and-order.md` L4) |
-| 7 | Built 2026-12-30 (schema 26, format 54; see "Slice 7 result"). Bills pages and `data/bills.json` | D10; the printed names wait for 5 | `proceeding_positions.page_start_quadrant`, `page_end_quadrant` |
+| 7 | Built 2026-12-30 (needs schema 27; see "Slice 7 result"). Bills pages and `data/bills.json` | D10, 5 | `proceeding_positions.page_start_quadrant`, `page_end_quadrant` |
 | 8 | `sources.html`, the remaining manifest inputs | 2, 3 | none expected |
 | 9 | Export as its own module `export(store, out_dir) -> manifest`; `has_page` from the store | TODOS "One Persons module", plus the Reden module | `has_page` computed from the registry |
 | 10 | Release-only build: `--from-release <file.sqlite[.gz]>` (a proposed flag) | 1–9 | none |
@@ -336,9 +336,12 @@ Needs PR 1 and a demo fixture under the current speech rule (Slice 0 result). Th
 
 - **The Drucksachen of a Gesetz are those of `proceeding_documents`**, on a Tagesordnungspunkt or not. Before, a law with a Tagesordnungspunkt showed the papers its items link, and only a law without one asked the DIP lists.
 - **A paper stands without a title in the Verlauf.** `documents.title` is the title of one of the Vorgänge a paper belongs to, so on the page of another law it would name the wrong one.
-- **One name per person:** `mps.display_name`, as on the Abgeordnete pages. Some Reden print another spelling; the page follows when slice 5 stores the printed name of each Rede.
+- **A speaker has the name the Protokoll prints** (`speeches.speaker_name`, slice 5, read through `reden.stored`), "Unbekannt" where it names nobody.
+- **A Gesetz goes by its newest title.** `proceedings.title` was that of the oldest sitting, because the sittings are written newest first. One Vorgang had another title: 340166, renamed by the committee.
+- **An interrupted debate is linked at its first part**, no longer at the part DIP's pages reach (19/181, 20/26, 20/52, 20/120, 21/29, 21/94).
 - **`data/bills.json` lost its raw DIP positions** and the ids nothing on the page uses. The records name a person by `person_id`.
 - **The data pages** ask for the names of the law pages alone (`bill_rows.bill_slugs`).
+- **Compared with the baseline of 2026-12-30:** the same 2,421 files. 1,383 are byte-identical and 1,004 differ only in order or white space (papers of one day stand by number now). Of the other 34, 13 gain a Bundesrat paper `proceeding_documents` holds and the report did not, 10 name another step of the same day as the newest, 6 link the first part of an interrupted debate, 2 only lose a stray space in a bracket, 2 (338365, 340166) drop the former title at a paper and with it the second copy of a paper, and the index follows them.
 
 ## Slice 4 result (2026-12-28)
 

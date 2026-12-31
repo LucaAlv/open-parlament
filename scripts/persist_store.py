@@ -2580,6 +2580,8 @@ def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any
     - Where every Vorgang stands (``persist_vorgang_state``): rewritten whole.
     - The Drucksachen of a Vorgang no Tagesordnungspunkt lists
       (``persist_proceeding_documents``): the lists in ``bulk_dir``.
+    - The title of a Vorgang: that of its newest position, since DIP renames a Gesetz
+      whose title a committee changes, and only from that reading on.
     - Title and Vorgangstyp of a Vorgang no position names, only a linked
       Drucksache or a roll call: the Vorgang cache.
     - Type, date, title, link and Urheber (``DOCUMENT_FILLS``) of a Drucksache only
@@ -2594,6 +2596,9 @@ def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any
     What is left without a type is counted per Wahlperiode."""
     persist_vorgang_state(conn, vorgang_cache)
     persist_proceeding_documents(conn, bulk_dir)
+    newest = dict(conn.execute("SELECT pp.proceeding_id, pp.title FROM proceeding_positions pp JOIN protocols p ON p.id = pp.protocol_id "
+                               "WHERE pp.title IS NOT NULL ORDER BY p.date, CAST(pp.id AS INTEGER)"))
+    conn.executemany("UPDATE proceedings SET title = ?1 WHERE id = ?2 AND title IS NOT ?1", ((title, key) for key, title in newest.items()))
     records = (vorgang_cache or {}).get("vorgaenge") or {}
     for (proceeding_id,) in conn.execute("SELECT id FROM proceedings WHERE title IS NULL OR proceeding_type IS NULL").fetchall():
         record = records.get(proceeding_id) or {}
