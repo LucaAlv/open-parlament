@@ -12,7 +12,7 @@ anew; and it hashes five modules by a list kept by hand, so without git an edit 
 
 **Code.** The key hashes `data_export.py` and every module of `scripts/` it imports, directly or not, found by
 reading the import statements (`scripts/import_closure.py`). The bytes are read when `data_export` is loaded, so an
-edit during a long build cannot be credited to the code that ran. Today that is 39 of 97 files; `build_site.py` and
+edit during a long build cannot be credited to the code that ran. Today that is 40 of 98 files; `build_site.py` and
 `render/pages/` are not among them.
 
 **Arguments.** Every argument of `export_distribution_data` that shapes a file is in the key by value: recipes, tag,

@@ -4,12 +4,14 @@ from __future__ import annotations
 import contextlib
 import io
 import os
+import sqlite3
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
+import _daten_fixture
 import _support  # noqa: F401
 import build_demo_site
 import build_site
@@ -100,6 +102,18 @@ class FailedExportTests(unittest.TestCase):
                 self.assertIn(message, log)
                 self.assertFalse((self.site / "index.html").exists())
 
+    # Value: protects=no page is rendered from a store whose words must not be published, also when the export would have
+    #   failed for another reason first; fails_when=the store's fitness is read after a step that can fail on its own;
+    #   why_new=a dictionary gap hid erased words from the check, and the pages were written; seam=main()
+    def test_an_unfit_store_stops_the_run_though_the_export_fails_too(self) -> None:
+        with mock.patch.object(persist_store, "erased_rows_with_text", return_value=["x"]), \
+                mock.patch.object(data_export, "_load_data_dictionary", side_effect=RuntimeError("export: data dictionary missing votes.rank")):
+            self.remove_pages()
+            code, log = self.build("--force-export")
+        self.assertEqual(code, 1)
+        self.assertIn("erased units hold text", log)
+        self.assertFalse((self.site / "index.html").exists())
+
     # Value: protects=a forced export that fails beside --data-manifest fails the build, while the pages offer the release
     #   the operator named; fails_when=the failure is lost, or the named release disappears; seam=main()
     def test_a_named_manifest_is_still_shown(self) -> None:
@@ -112,6 +126,21 @@ class FailedExportTests(unittest.TestCase):
         self.assertIn("disk full", log.strip().splitlines()[-1])
         self.assertNotIn("Der Datenexport dieses Builds ist fehlgeschlagen", self.daten.read_text(encoding="utf-8"))
         publication_state.validate_publication_directory(self.site)
+
+
+class UnfitStoreTests(unittest.TestCase):
+    # Value: protects=an export of a store with an old schema or stale speech rules says that the store is at fault, so a
+    #   caller does not take it for a failure of the export alone; fails_when=either raises a plain RuntimeError;
+    #   seam=export_distribution_data
+    def test_an_old_schema_or_stale_speech_rules_are_the_stores_fault(self) -> None:
+        for statement in ("ALTER TABLE votes RENAME COLUMN debate_url TO old", "UPDATE speech_rule_inputs SET version = 'old'"):
+            with self.subTest(statement), tempfile.TemporaryDirectory() as tmp:
+                store = Path(tmp) / "store.sqlite"
+                _daten_fixture.seed_store(store)
+                with contextlib.closing(sqlite3.connect(store)) as conn, conn:
+                    self.assertNotEqual(conn.execute(statement).rowcount, 0)
+                with self.assertRaises(data_export.StoreUnfit):
+                    data_export.export_distribution_data(store, Path(tmp) / "site" / "exports")
 
 
 if __name__ == "__main__":

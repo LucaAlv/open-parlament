@@ -170,10 +170,12 @@ class CacheKeyTests(ExportCase):
 
     # Value: protects=a generation's name stands for its bytes: another SQLite, zlib or Python writes other files;
     #   fails_when=the versions leave the key; seam=export_distribution_data
-    def test_another_sqlite_writes_a_new_export(self) -> None:
-        first = self.export()
-        with mock.patch.object(data_export.sqlite3, "sqlite_version", "3.99.0"):
-            self.assertNotEqual(self.export()["generation"], first["generation"])
+    def test_another_sqlite_zlib_or_python_writes_a_new_export(self) -> None:
+        for module, name in ((data_export.sqlite3, "sqlite_version"), (data_export.zlib, "ZLIB_RUNTIME_VERSION"), (sys, "version")):
+            with self.subTest(name):
+                first = self.export()
+                with mock.patch.object(module, name, f"{getattr(module, name)} other"):
+                    self.assertNotEqual(self.export()["generation"], first["generation"])
 
 
 class RevisionTests(ExportCase):
@@ -232,6 +234,20 @@ class RevisionTests(ExportCase):
                 path.write_bytes(content[:-1] + bytes([content[-1] ^ 1]))
                 self.export(commit=self.B)
                 self.assertEqual(data_manifest.open_export(self.exports).file_problems(), [])
+
+    # Value: protects=a datenstand.json that lost a value the texts print costs a full export when the revision moves, as
+    #   every other damage does, not a traceback in each build until --force-export; fails_when=the revision path trusts
+    #   what validate_manifest does not check; seam=export_distribution_data
+    def test_a_manifest_that_lost_a_value_costs_a_full_export(self) -> None:
+        intact = self.export(commit=self.B, force=True)
+        self.export(commit=self.A, force=True)
+        path = self.exports / "datenstand.json"
+        for lost in ("wahlperioden", "cut_protocols"):
+            with self.subTest(lost=lost):
+                manifest = self.export(commit=self.A, force=True)
+                del manifest["coverage"][lost]
+                path.write_text(json.dumps(manifest), encoding="utf-8")
+                self.assertEqual(self.without_time(self.export(commit=self.B)), self.without_time(intact))
 
     # Value: protects=an input that moved together with the revision writes the data anew; fails_when=the previous key is
     #   not compared as a whole; seam=export_distribution_data

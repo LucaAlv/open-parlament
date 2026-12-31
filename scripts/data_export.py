@@ -1652,11 +1652,6 @@ def export_distribution_data(
     commit: str | None = None,
     force: bool = False,
 ) -> dict[str, Any]:
-    if sqlite3.sqlite_version_info < (3, 35, 0):
-        raise RuntimeError(
-            f"data export needs SQLite 3.35+ (found {sqlite3.sqlite_version}); "
-            "upgrade Python or run the export on another machine"
-        )
     # The tag ends every file name of the generation.
     if not data_manifest.EXPORT_FILE_NAME_RE.fullmatch(tag):
         raise RuntimeError(f"export: tag {tag!r} cannot be part of a file name")
@@ -1679,6 +1674,7 @@ def export_distribution_data(
             pulse_store.require_current_speech_rules(source)
         except RuntimeError as exc:
             raise StoreUnfit(str(exc)) from exc
+        _require_publishable(source)
         # Without the file the seat tables are empty and every Stimme is back under
         # the group its roll-call page lists (E4), while DATA.md describes the correction.
         if tag != "local" and source.execute("SELECT 1 FROM mdb_stammdaten_stand").fetchone() is None:
@@ -1704,6 +1700,11 @@ def export_distribution_data(
             )
     finally:
         source.close()
+    if sqlite3.sqlite_version_info < (3, 35, 0):
+        raise RuntimeError(
+            f"data export needs SQLite 3.35+ (found {sqlite3.sqlite_version}); "
+            "upgrade Python or run the export on another machine"
+        )
     has_page_ids = set((mp_lookup or {}).values())
     readiness = readiness or {}
 
@@ -1763,18 +1764,26 @@ def export_distribution_data(
         swapped = committed = False
         try:
             if restated is not None:
-                manifest = _restate_revision(
-                    restated,
-                    folder=exports_dir / restated["generation"],
-                    gen_dir=gen_dir,
-                    scratch_dir=scratch,
-                    commit=commit,
-                    source_stat=stat,
-                    inputs_hash=inputs_hash,
-                    generation=generation,
-                    codebook=codebook,
-                )
-            else:
+                try:
+                    manifest = _restate_revision(
+                        restated,
+                        folder=exports_dir / restated["generation"],
+                        gen_dir=gen_dir,
+                        scratch_dir=scratch,
+                        commit=commit,
+                        source_stat=stat,
+                        inputs_hash=inputs_hash,
+                        generation=generation,
+                        codebook=codebook,
+                    )
+                # validate_manifest does not know every value the texts print, so
+                # a damaged datenstand.json can fail here; the full export heals it.
+                except (LookupError, TypeError, AttributeError, ValueError, RuntimeError) as exc:
+                    print(f"export: datenstand.json does not give the texts ({type(exc).__name__}: {exc}), re-exporting", file=sys.stderr)
+                    restated = None
+                    shutil.rmtree(gen_dir)
+                    gen_dir.mkdir()
+            if restated is None:
                 manifest = _run_export(
                     database_path=database_path,
                     gen_dir=gen_dir,
@@ -1915,6 +1924,29 @@ def _check_dictionary_on_empty_tables(database_path: Path, dictionary_text: str,
     path.unlink()
 
 
+def _require_publishable(conn: sqlite3.Connection) -> None:
+    """Refuses a store whose words or counts must not be published. The export
+    never runs the store gate, so it reads the gate's own queries: on the store
+    before any step that can fail for a reason of its own, because the pages are
+    rendered after such a failure, and on the copy it will publish."""
+    # An erased unit's words must not ship (ADR 0007).
+    erased_text = pulse_store.erased_rows_with_text(conn)
+    if erased_text:
+        raise StoreUnfit("export: erased units hold text in the build store (ADR 0007): " + "; ".join(erased_text)
+                         + ". Rebuild with --offline --repersist; never publish this store.")
+    # A stored Rede or Beitrag keeps its text, so an erased unit also among them
+    # would ship, and any withheld Rede among them would count (ADR 0005).
+    also_counted = pulse_store.erased_beitraege_also_counted(conn)
+    if also_counted:
+        raise StoreUnfit("export: erased Beiträge are also stored as counted (in speeches or contributions) in the build "
+                         "store (ADR 0007): " + "; ".join(also_counted)
+                         + ". Rebuild with --offline --repersist; never publish this store.")
+    also_counted = pulse_store.withheld_reden_also_counted(conn)
+    if also_counted:
+        raise StoreUnfit("export: withheld Reden are also stored as counted in the build store (ADR 0005, ADR 0007): "
+                         + "; ".join(also_counted) + ". Rebuild with --offline --repersist; never publish this store.")
+
+
 # The part of export_distribution_data that actually writes bytes, split out
 # so the lock/skip-rule/cleanup logic above stays readable.
 def _run_export(
@@ -1963,27 +1995,11 @@ def _run_export(
     if (after.st_ino, after.st_size, after.st_mtime_ns) != (source_stat.st_ino, source_stat.st_size, source_stat.st_mtime_ns):
         dist_conn.close()
         raise RuntimeError("export: the build store changed while it was copied; re-run the export")
-    # An erased unit's words must not ship (ADR 0007). The export never runs the
-    # store gate, so it reads the gate's own query on the copy it will publish.
-    erased_text = pulse_store.erased_rows_with_text(dist_conn)
-    if erased_text:
+    try:
+        _require_publishable(dist_conn)
+    except StoreUnfit:
         dist_conn.close()
-        raise StoreUnfit("export: erased units hold text in the build store (ADR 0007): " + "; ".join(erased_text)
-                           + ". Rebuild with --offline --repersist; never publish this store.")
-    # A stored Rede or Beitrag keeps its text, so an erased unit also among them
-    # would ship, and any withheld Rede among them would count (ADR 0005). The
-    # gate's two queries, on the copy this publishes (TODOS (v)).
-    also_counted = pulse_store.erased_beitraege_also_counted(dist_conn)
-    if also_counted:
-        dist_conn.close()
-        raise StoreUnfit("export: erased Beiträge are also stored as counted (in speeches or contributions) in the build "
-                           "store (ADR 0007): " + "; ".join(also_counted)
-                           + ". Rebuild with --offline --repersist; never publish this store.")
-    also_counted = pulse_store.withheld_reden_also_counted(dist_conn)
-    if also_counted:
-        dist_conn.close()
-        raise StoreUnfit("export: withheld Reden are also stored as counted in the build store (ADR 0005, ADR 0007): "
-                           + "; ".join(also_counted) + ". Rebuild with --offline --repersist; never publish this store.")
+        raise
 
     try:
         withheld_coverage, excluded_coverage, catalog_count, schema_hash = _make_distribution(
