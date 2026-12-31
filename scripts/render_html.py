@@ -2058,7 +2058,8 @@ def topic_identity(item: dict[str, Any]) -> dict[str, Any]:
 
     Procedures come from ``derive.matched_positions`` in DIP order, then from each position's
     ``mitberaten`` twins (they carry id, titel, vorgangstyp and vorgangsposition;
-    in 40 TOPs of the archive the only Gesetzgebung procedure is a twin). Dedup is
+    in 40 TOPs of the archive the only Gesetzgebung procedure is a twin), but for
+    those a motion on the agenda names (``derive.dealt_twins``). Dedup is
     first-seen by id; titles are compared after whitespace normalisation.
 
     Lead = the first Gesetzgebung procedure, else the first procedure. A group with

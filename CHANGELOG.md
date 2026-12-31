@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.20.0] - 2026-12-31
+
+Three agenda items no longer list papers of matters that were not debated there. When the Bundestag argues about putting something on or off the agenda, DIP, its documentation system, names every matter the motion is about. The dataset had filed all of them under the debate that followed. The debate on deportation rules in sitting 19/105 (Zusatzpunkt 12) showed 76 papers from DIP, and 49 of them belong to eleven other matters, such as the Fachkräfteeinwanderungsgesetz. It now shows 27. No speech, contribution or vote changes, and every vote keeps its agenda item.
+
+### Fixed
+
+- **66 links between agenda items and papers are gone:** 76,992 links (77,058 before). The papers from DIP go from 76 to 27 in 19/105 Zusatzpunkt 12, from 12 to 5 in 19/37 Zusatzpunkt 5, and from 28 to 18 in 20/109 Zusatzpunkt 14. Each of these papers still stands at another agenda item. A matter that was also debated at the item keeps its papers there.
+- **Two agenda items have the right policy fields:** 14,519 rows of policy fields (14,520 before). Zusatzpunkt 12 of 19/105 has Staat & Demokratie instead of Soziales, beside Migration and Innere Sicherheit. Zusatzpunkt 5 of 19/37, a debate on the Parteiengesetz, no longer has Energie & Klima.
+- **The shares of topics move by 0.1 points at most.** Energie & Klima in 2018 has 515 speeches and 6.6 % (522 and 6.7 % before). In 2019, Soziales has 1,589 and 19.0 % (1,602 and 19.1 %), and Staat & Demokratie has 928 and 10.6 % (915 and 10.5 %).
+- **The fact "Der meistdiskutierte Vorgang des Monats" counts two more debates as debates on one matter:** 19/37 Zusatzpunkt 5 and 18/2 Tagesordnungspunkt 2. No value shown changes.
+
+### Changed
+
+- **The methods text and the data dictionary state the rule** for the papers, proceedings and policy fields of an agenda item.
+
 ## [0.50.19.1] - 2026-12-30
 
 One sentence of the methods text was wrong. It said that the download lacks the decisions behind the share of roll-call votes. The download has had them since 0.50.2.0. No figure moves.
