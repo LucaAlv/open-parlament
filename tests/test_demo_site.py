@@ -216,7 +216,7 @@ class LegalPagesTests(unittest.TestCase):
         self.assertNotIn("bundestag.de und abgeordnetenwatch.de", persons)
         self.assertIn("Wahlkreis, Bundesland, Geburtsjahr, Beruf und Geschlecht von abgeordnetenwatch.de", persons)
         self.assertIn("MdB-Stammdaten des Bundestages", persons)
-        layers = self.pages["sources.html"].split('id="lizenz"')[1].split("</table>")[0]
+        layers = self.pages["sources.html"].split('id="lizenz"')[1].split("</section>")[0]
         self.assertIn("MdB-Stammdaten", layers)
         self.assertIn("keine Lizenz zur Weiterverbreitung", layers)
         self.assertNotIn("in jedem Download", self.pages["sources.html"])

@@ -2493,30 +2493,30 @@ class SittingWeekComparisonTests(unittest.TestCase):
 
     # Value: protects=the sources page links the explainer, and the Vorgangstyp glossary links its section on Vorlagen; fails_when=a link or the anchor it names is dropped; why_new=split from the explainer's own test when that page moved to render/pages; seam=none
     def test_sources_page_links_the_explainer_and_its_section_on_vorlagen(self) -> None:
-        sources = quellen.page(features=default_selection())
+        sources = quellen.page()
         self.assertIn('<a href="bundestag.html">So arbeitet der Bundestag</a>', sources)
         self.assertIn('<a href="bundestag.html#vorlagen">So arbeitet der Bundestag</a>', sources)
 
     def test_sources_page_explains_speech_ranking_and_text_share(self) -> None:
-        markup = quellen.page(features=default_selection())
+        markup = quellen.page()
 
         self.assertIn(
-            '<strong>Meiste Reden</strong><span>'
+            'Meiste Reden '
             'Tagesordnungspunkte nach Anzahl der extrahierten Reden sortiert. '
             'Die Balken zeigen Redeanteil und Textanteil an der gesamten Sitzung. '
-            'Beiträge, die keine Reden sind, gehen nicht ein.</span>',
-            markup,
+            'Beiträge, die keine Reden sind, gehen nicht ein.',
+            Page(markup).text(),
         )
         self.assertNotIn("Aufmerksamkeitsranking", markup)
 
     # Value: protects=the Quellen page says in both places where a TOP's Drucksachen come from; fails_when=one of them names only linked Drucksachen while most come from print; why_new=the card was restated and the list item was not; seam=quellen.page
     def test_sources_page_says_twice_that_printed_drucksachen_count(self) -> None:
-        markup = quellen.page(features=default_selection())
+        markup = quellen.page()
         self.assertEqual(markup.count("unter einem Tagesordnungspunkt verlinkt oder in seinen Überschriftszeilen gedruckt sind"), 2)
 
     # Value: protects=the pages that describe Dossiers call them "Dossier", not a name on CONTEXT.md's avoid list; fails_when=Sitzungsseite, Sitzungsdossier or Protokoll-Dossier returns to the Methodik or the overview, or the component list labels them otherwise; why_new=both pages and the component list used avoided names; seam=none; no_claim=pages that render no Dossier description
     def test_dossier_pages_say_dossier_not_an_avoided_name(self) -> None:
-        sources = quellen.page(features=default_selection())
+        sources = quellen.page()
         archive = overview([], listed=listed([sitting("21/84")]))
         self.assertIn("Dossier", sources)
         self.assertIn("<h1>Sitzungen</h1>", archive)
@@ -2526,14 +2526,14 @@ class SittingWeekComparisonTests(unittest.TestCase):
         self.assertEqual(next(c for c in COMPONENTS if c.id == "dossiers").label, "Dossiers")
 
     def test_sources_page_has_a_glossary_entry_per_vorgangstyp(self) -> None:
-        markup = quellen.page(features=default_selection())
+        markup = quellen.page()
 
         self.assertIn('id="vorgangstypen"', markup)
         self.assertIn("Vorgangstypen im Debattenprofil", markup)
         self.assertIn("je Kalenderwoche jeden Tagesordnungspunkt einmal pro vorkommendem Vorgangstyp", markup)
         for kind, entry in pulse_html.VORGANGSTYP_GLOSSARY.items():
-            self.assertIn(f'<li id="vorgangstyp-{entry["slug"]}"><strong>{pulse_html.esc(kind)}</strong>', markup)
-        self.assertIn(".method-list li:target", markup)
+            (part,) = Page(markup).select(f'[id="vorgangstyp-{entry["slug"]}"]')
+            self.assertEqual(part.text(), f"{kind} {entry['lang']}")
 
 
 class WeekRadarDataTests(unittest.TestCase):
@@ -5749,7 +5749,7 @@ class SittingCoveragePagesTests(unittest.TestCase):
 
 class MethodikCoverageTests(unittest.TestCase):
     RULE = (
-        "<li><strong>Nur Sitzungen mit Dossier</strong><span>Ein Dossier ist unsere Auswertung einer Sitzung auf Grundlage "
+        "Nur Sitzungen mit Dossier Ein Dossier ist unsere Auswertung einer Sitzung auf Grundlage "
         "ihres Plenarprotokolls. Zahlen zu Reden, Tagesordnungspunkten und Abstimmungen umfassen nur Sitzungen mit Dossier. "
         "Eine Sitzung ohne Dossier zählt nicht als null, sie fehlt. "
     )
@@ -5769,9 +5769,11 @@ class MethodikCoverageTests(unittest.TestCase):
             ("no coverage", {}, "Wie viele Sitzungen fehlen, ist für diesen Build nicht bekannt."),
         ):
             with self.subTest(name):
-                markup = quellen.page(features=default_selection(), **kwargs)
-                self.assertIn(f"{self.RULE}{tail}</span></li>", markup)
-                self.assertLess(markup.index("Nur Sitzungen mit Dossier</strong>"), markup.index("Was als Rede zählt</strong>"))
+                rules = Page(quellen.page(**kwargs)).select('[data-component="subsection"]')
+                texts = [rule.text() for rule in rules]
+                titles = [rule.select("h3")[0].text() for rule in rules]
+                self.assertEqual(texts[titles.index("Nur Sitzungen mit Dossier")], f"{self.RULE}{tail}")
+                self.assertLess(titles.index("Nur Sitzungen mit Dossier"), titles.index("Was als Rede zählt"))
 
     # Value: protects=the catalogue's day is the one in Berlin; fails_when=the UTC day of fetched_at is shown; why_new=fetched_at is stored in UTC, so a fetch after midnight would read as the day before; seam=none
     def test_catalogue_day_is_the_one_in_berlin(self) -> None:

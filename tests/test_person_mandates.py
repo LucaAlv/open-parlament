@@ -590,7 +590,7 @@ class MandateSectionTests(unittest.TestCase):
     #   Mandate contradicted the wider sentence; seam=quellen.page
     def test_the_sources_page_limits_the_earlier_end_to_one_wahlperiode(self):
         self.assertIn("Beginnt am letzten Tag eines Mandats in derselben Wahlperiode ein anderes desselben Zusammenschlusses, "
-                      "steht dort der Vortag als Ende.", quellen.page(features=build.publication_selection()))
+                      "steht dort der Vortag als Ende.", quellen.page())
 
     # Value: protects=source text never becomes markup; fails_when=a party name is written unescaped; why_new=a new
     #   renderer of store text; seam=person_page

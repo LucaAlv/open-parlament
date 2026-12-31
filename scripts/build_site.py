@@ -6560,7 +6560,6 @@ def render_site(
             newest=rows.newest,
             database_href=database_href,
             database_page_href=database_page_href,
-            features=features,
             publication_manifest=publication_manifest,
             coverage=rows.coverage,
         ),
