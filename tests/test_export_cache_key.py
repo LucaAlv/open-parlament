@@ -1,6 +1,8 @@
 """When an export is reused (docs/plans/export-gaps.md): what its key covers, and what happens when the revision alone moved."""
 from __future__ import annotations
 
+import csv
+import gzip
 import inspect
 import json
 import shutil
@@ -172,6 +174,83 @@ class CacheKeyTests(ExportCase):
         first = self.export()
         with mock.patch.object(data_export.sqlite3, "sqlite_version", "3.99.0"):
             self.assertNotEqual(self.export()["generation"], first["generation"])
+
+
+class RevisionTests(ExportCase):
+    A, B = "aaaaaaaaaaaa", "bbbbbbbbbbbb-dirty-01234567"
+    DATA_KINDS = {"sqlite", "table_csv", "recipe_csv", "license"}
+
+    def files(self, manifest) -> dict[str, bytes]:
+        return {path.name: path.read_bytes() for path in self.folder(manifest).iterdir()}
+
+    def without_time(self, manifest) -> dict:
+        return {key: value for key, value in manifest.items() if key != "generated_at"}
+
+    # Value: protects=when the revision alone moved, no data file is written again, and DATA.md, both guides and the
+    #   manifest are those a full export at that revision gives; fails_when=the export runs in full, or a text keeps the
+    #   old revision, generation or hash; seam=export_distribution_data
+    def test_a_revision_that_moves_alone_rewrites_the_texts_only(self) -> None:
+        first = self.export(commit=self.A)
+        inodes = {path.name: path.stat().st_ino for path in self.folder(first).iterdir()}
+        with mock.patch.object(data_export, "_run_export", side_effect=AssertionError("a full export")):
+            moved = self.export(commit=self.B)
+        self.assertEqual(moved["commit"], self.B)
+        self.assertNotEqual(moved["generation"], first["generation"])
+        self.assertEqual([path.name for path in self.exports.glob("g-*")], [moved["generation"]])
+        kept = {path.name for path in self.folder(moved).iterdir() if path.stat().st_ino == inodes[path.name]}
+        self.assertEqual(kept, {file["name"] for file in moved["files"] if file["kind"] in self.DATA_KINDS})
+        self.assertEqual(data_manifest.open_export(self.exports).file_problems(), [])
+        self.assertEqual(data_manifest.open_export(self.exports).manifest, moved)
+        texts = self.files(moved)
+        for name in ("DATA.md", "README.de.md", "README.en.md"):
+            self.assertIn(f"evision {self.B}", texts[name].decode())
+            self.assertNotIn(self.A, texts[name].decode())
+        self.assertEqual(self.export(commit=self.B), moved)  # and this one is reused
+        full = self.export(commit=self.B, force=True)
+        self.assertEqual(self.files(full), texts)
+        self.assertEqual(self.without_time(full), self.without_time(moved))
+        self.assertEqual(list(full), list(moved))
+
+    # Value: protects=a checkout that gains or loses git keeps its data files too; fails_when=no previous commit reads as
+    #   another input; seam=export_distribution_data
+    def test_a_revision_that_appears_or_goes_moves_alone(self) -> None:
+        self.export(commit=None)
+        with mock.patch.object(data_export, "_run_export", side_effect=AssertionError("a full export")):
+            self.assertEqual(self.export(commit=self.A)["commit"], self.A)
+            self.assertIsNone(self.export(commit=None)["commit"])
+
+    # Value: protects=a data file that was damaged since is never given a fresh manifest, whatever its kind and though its
+    #   size fits; fails_when=the revision path trusts sizes, as the plain reuse does for the large files;
+    #   seam=export_distribution_data
+    def test_a_damaged_data_file_costs_a_full_export(self) -> None:
+        for kind in sorted(self.DATA_KINDS):
+            with self.subTest(kind=kind):
+                manifest = self.export(commit=self.A)
+                name = next(file["name"] for file in manifest["files"] if file["kind"] == kind)
+                path = self.folder(manifest) / name
+                content = path.read_bytes()
+                path.write_bytes(content[:-1] + bytes([content[-1] ^ 1]))
+                self.export(commit=self.B)
+                self.assertEqual(data_manifest.open_export(self.exports).file_problems(), [])
+
+    # Value: protects=an input that moved together with the revision writes the data anew; fails_when=the previous key is
+    #   not compared as a whole; seam=export_distribution_data
+    def test_another_input_beside_the_revision_costs_a_full_export(self) -> None:
+        self.export(commit=self.A)
+        self.assertEqual(self.export(commit=self.B, mp_lookup={}), self.export(commit=self.B, mp_lookup={}))
+        with gzip.open(self.folder(self.export(commit=self.B, mp_lookup={})) / "mp_canonical-local.csv.gz", "rt") as file:
+            self.assertEqual({row["has_page"] for row in csv.DictReader(file)}, {"0"})
+
+    # Value: protects=a failure while the texts are written leaves the published export and no scratch file;
+    #   fails_when=the new texts are written into the published folder; seam=export_distribution_data
+    def test_a_failure_on_the_way_leaves_the_published_export(self) -> None:
+        first = self.export(commit=self.A)
+        before = self.files(first)
+        with mock.patch.object(data_export, "_render_codebook", side_effect=OSError("disk full")), self.assertRaisesRegex(OSError, "disk full"):
+            self.export(commit=self.B)
+        self.assertEqual(data_manifest.open_export(self.exports).manifest, first)
+        self.assertEqual(self.files(first), before)
+        self.assertEqual(list(data_export.export_work_dir(self.exports).iterdir()), [])
 
 
 if __name__ == "__main__":

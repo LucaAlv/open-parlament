@@ -393,17 +393,22 @@ _REUSE_HASHED_KINDS = ("codebook", "guide", "license", "recipe_csv")
 
 # F1.1: a manifest is only reusable when it matches the current inputs (the
 # export format is one of them), passes validate_manifest, and every file it
-# names still exists at the recorded size (and hash, for _REUSE_HASHED_KINDS).
+# names still exists at the recorded size (and hash, for ``hashed_kinds``; None hashes all).
 # Anything else re-exports rather than trusting stale bytes, a file the manifest
 # does not list included: the store gate and the release refuse such a folder.
 def _manifest_reusable(
-    manifest: dict[str, Any] | None, exports_dir: Path, *, inputs_hash: str, recipes: tuple[dict[str, Any], ...] = data_recipes.RECIPES
+    manifest: dict[str, Any] | None,
+    exports_dir: Path,
+    *,
+    inputs_hash: str,
+    recipes: tuple[dict[str, Any], ...] = data_recipes.RECIPES,
+    hashed_kinds: tuple[str, ...] | None = _REUSE_HASHED_KINDS,
 ) -> bool:
     if not manifest or manifest.get("inputs_hash") != inputs_hash:
         return False
     try:
         data_manifest.validate_manifest(manifest, f"cached {data_manifest.MANIFEST_NAME}", recipes=recipes)
-        problems = data_manifest.file_problems(exports_dir / manifest["generation"], manifest["files"], hashed_kinds=_REUSE_HASHED_KINDS)
+        problems = data_manifest.file_problems(exports_dir / manifest["generation"], manifest["files"], hashed_kinds=hashed_kinds)
     except (RuntimeError, OSError):
         return False
     return not problems
@@ -1696,7 +1701,8 @@ def export_distribution_data(
         _parse_data_dictionary(codebook.dictionary)
         _license_notice(codebook.license)
         recipes_hash = _recipes_hash(recipes)
-        inputs_hash = _inputs_hash(
+        inputs_hash_at = functools.partial(
+            _inputs_hash,
             source_sha256=source_sha256,
             recipes_hash=recipes_hash,
             export_format=data_manifest.EXPORT_FORMAT,
@@ -1705,15 +1711,19 @@ def export_distribution_data(
             issues_url=issues_url,
             readiness=readiness,
             has_page_ids=has_page_ids,
-            commit=commit,
             codebook_sha256=codebook.sha256,
         )
+        inputs_hash = inputs_hash_at(commit=commit)
 
         if not force and _manifest_reusable(previous, exports_dir, inputs_hash=inputs_hash, recipes=recipes):
             print("export: reused data/exports (unchanged)", file=sys.stderr)
             return previous  # type: ignore[return-value]
 
-        if previous is not None:
+        # Only the revision moved: the data files stay as they are. Every one is
+        # hashed first, for the new manifest vouches for them.
+        restated = previous if not force and previous is not None and _manifest_reusable(
+            previous, exports_dir, inputs_hash=inputs_hash_at(commit=previous.get("commit")), recipes=recipes, hashed_kinds=None) else None
+        if previous is not None and restated is None:
             print("export: manifest invalid or stale, re-exporting", file=sys.stderr)
 
         started = time.monotonic()
@@ -1725,24 +1735,37 @@ def export_distribution_data(
         aside = scratch / "replaced"
         swapped = committed = False
         try:
-            manifest = _run_export(
-                database_path=database_path,
-                gen_dir=gen_dir,
-                scratch_dir=scratch,
-                recipes=recipes,
-                has_page_ids=has_page_ids,
-                readiness=readiness,
-                tag=tag,
-                license_text=license_text,
-                issues_url=issues_url,
-                commit=commit,
-                source_sha256=source_sha256,
-                source_stat=stat,
-                recipes_hash=recipes_hash,
-                inputs_hash=inputs_hash,
-                generation=generation,
-                codebook=codebook,
-            )
+            if restated is not None:
+                manifest = _restate_revision(
+                    restated,
+                    folder=exports_dir / restated["generation"],
+                    gen_dir=gen_dir,
+                    scratch_dir=scratch,
+                    commit=commit,
+                    source_stat=stat,
+                    inputs_hash=inputs_hash,
+                    generation=generation,
+                    codebook=codebook,
+                )
+            else:
+                manifest = _run_export(
+                    database_path=database_path,
+                    gen_dir=gen_dir,
+                    scratch_dir=scratch,
+                    recipes=recipes,
+                    has_page_ids=has_page_ids,
+                    readiness=readiness,
+                    tag=tag,
+                    license_text=license_text,
+                    issues_url=issues_url,
+                    commit=commit,
+                    source_sha256=source_sha256,
+                    source_stat=stat,
+                    recipes_hash=recipes_hash,
+                    inputs_hash=inputs_hash,
+                    generation=generation,
+                    codebook=codebook,
+                )
 
             # Publish only what the site's own validator accepts on the next run.
             data_manifest.validate_manifest(manifest, "new export", subject="the export's new datenstand.json", recipes=recipes)
@@ -1778,6 +1801,9 @@ def export_distribution_data(
 
         sqlite_file = manifest["files"][0]
         elapsed = time.monotonic() - started
+        if restated is not None:
+            print(f"export: data files kept, DATA.md and the start guides written for revision {commit or 'none'} in {elapsed:.1f} s", file=sys.stderr)
+            return manifest
         print(
             f"export: distribution copy {data_manifest.format_size_de(sqlite_file['unpacked_bytes'])} -> "
             f"{data_manifest.format_size_de(sqlite_file['bytes'])} gz in {elapsed:.1f} s",
@@ -2099,7 +2125,7 @@ def _run_export(
         "store_schema": pulse_store.SCHEMA_VERSION,
         "key_version": KEY_VERSION,
         "codebook_inputs": codebook.sha256,
-        "generated_at": datetime.now(timezone.utc).astimezone().isoformat(),
+        "generated_at": _now(),
         "commit": commit,
         "tag": tag,
         "license": license_text,
@@ -2169,8 +2195,17 @@ def _run_export(
     license_path.write_bytes(codebook.license.encode("utf-8"))
     files.append({"name": license_path.name, "kind": "license", "bytes": license_path.stat().st_size,
                   "sha256": data_manifest.hash_file(license_path)})
-    guides = _render_guides(manifest, codebook, vacuum_path)
+    _write_texts(manifest, dictionary, codebook, vacuum_path, gen_dir)
     vacuum_path.unlink()
+    return manifest
+
+
+def _write_texts(manifest: dict[str, Any], dictionary: dict[str, Any], codebook: CodebookInputs, snapshot_path: Path, gen_dir: Path) -> None:
+    """The files that print the revision and the generation: both start guides,
+    their queries run on ``snapshot_path``, and DATA.md. Each is listed in the
+    manifest, whose other files are already there."""
+    files = manifest["files"]
+    guides = _render_guides(manifest, codebook, snapshot_path)
     for name, text in guides.items():
         guide_path = gen_dir / name
         guide_path.write_text(text, encoding="utf-8")
@@ -2179,6 +2214,44 @@ def _run_export(
     codebook_path.write_text(_render_codebook(manifest, dictionary, codebook, guides["README.de.md"]), encoding="utf-8")
     files.append({"name": codebook_path.name, "kind": "codebook", "bytes": codebook_path.stat().st_size,
                   "sha256": data_manifest.hash_file(codebook_path)})
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).astimezone().isoformat()
+
+
+def _restate_revision(
+    previous: dict[str, Any],
+    *,
+    folder: Path,
+    gen_dir: Path,
+    scratch_dir: Path,
+    commit: str | None,
+    source_stat: os.stat_result,
+    inputs_hash: str,
+    generation: str,
+    codebook: CodebookInputs,
+) -> dict[str, Any]:
+    """The export ``previous`` describes, as another revision with the same
+    inputs would write it: the data files are linked from ``folder``, the files
+    that print the revision are written anew. The caller has checked every file."""
+    manifest = {
+        **previous,
+        "generated_at": _now(),
+        "commit": commit,
+        "source_mtime_ns": source_stat.st_mtime_ns,
+        "source_bytes": source_stat.st_size,
+        "inputs_hash": inputs_hash,
+        "generation": generation,
+        "files": [file for file in previous["files"] if file["kind"] not in ("guide", "codebook")],
+    }
+    for file in manifest["files"]:
+        data_manifest.link_or_copy(folder / file["name"], gen_dir / file["name"])
+    snapshot_path = scratch_dir / "snapshot.sqlite"
+    with gzip.open(folder / manifest["files"][0]["name"], "rb") as packed, snapshot_path.open("wb") as unpacked:
+        shutil.copyfileobj(packed, unpacked, 1024 * 1024)
+    _write_texts(manifest, _load_data_dictionary(codebook.dictionary, manifest["tables"]), codebook, snapshot_path, gen_dir)
+    snapshot_path.unlink()
     return manifest
 
 
