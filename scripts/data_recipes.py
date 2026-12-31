@@ -1135,7 +1135,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "  SELECT " + wahlperiode_sql("p") + " AS wahlperiode, " + _quarter_sql("p.date") + " AS quartal,\n"
             "         th.label AS thema, su.fraktion, p.document_number AS sitzung, p.date AS datum,\n"
             "         " + sitting_number_sql("p") + " AS nummer, ai.item_index AS position, ai.top_id AS bezeichnung,\n"
-            "         substr(ai.heading, 1, 120) AS ueberschrift, ai.id AS agenda_item_id, su.treffer\n"
+            "         ai.heading AS ueberschrift, ai.id AS agenda_item_id, su.treffer\n"
             "  FROM summe su\n"
             "  JOIN thema th ON th.topic = su.topic\n"
             "  JOIN agenda_items ai ON ai.id = su.top_id\n"
@@ -1164,7 +1164,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             {"name": "datum", "meaning": "Tag der Sitzung (protocols.date).", "align": "text", "hidden": True},
             {"name": "position", "meaning": "Platz des TOPs in der Sitzung, ab 1 (agenda_items.item_index); bei einem unterbrochenen TOP der seines ersten Abschnitts.", "align": "num", "hidden": True},
             {"name": "bezeichnung", "meaning": "Bezeichnung des TOPs im Protokoll (agenda_items.top_id).", "align": "text"},
-            {"name": "ueberschrift", "meaning": "Überschrift des TOPs im Protokoll (agenda_items.heading), die ersten 120 Zeichen. Leer, wo das Protokoll keine druckt.", "align": "text", "truncate": 90},
+            {"name": "ueberschrift", "meaning": "Überschrift des TOPs im Protokoll (agenda_items.heading). Leer, wo das Protokoll keine druckt.", "align": "text", "truncate": 90},
             {"name": "treffer", "meaning": "Treffer in den Reden der Gruppe unter diesem TOP.", "align": "num"},
             {"name": "anteil_an_treffern_prozent", "meaning": "Anteil an allen Treffern der Gruppe zu diesem Thema im Zeitraum, Prozent mit einer Nachkommastelle.", "align": "num"},
             {"name": "tops_mit_treffern", "meaning": "Anzahl der TOPs, in denen die Gruppe im Zeitraum mindestens ein Wort des Themas sagt.", "align": "num", "hidden": True},
