@@ -171,6 +171,19 @@ class ReplayTests(OldReport):
         dip.reparse_report_xml(self.report, self.parsed, papers)
         self.assertEqual(self.report, once)
 
+    def test_a_replay_that_adds_no_position_still_corrects_the_warnings_on_the_items(self):
+        """19/223 lacked a true warning and 21/10 kept a false one: both were written when the sitting was fetched."""
+        dip.reparse_report_xml(self.report, self.parsed, self.papers)
+        right, counts = list(self.report["warnings"]), dict(self.report["validation_summary"])
+        self.assertIn(dip.NO_POSITION_WARNING, right)
+        for stale in (["another warning"], [dip.NO_POSITION_WARNING, dip.NO_ACTIVITY_WARNING, "another warning"]):
+            with self.subTest(stale):
+                self.report["warnings"] = stale
+                self.report["validation_summary"]["tops_with_api_positions"] = 99
+                dip.reparse_report_xml(self.report, self.parsed, self.papers)
+                self.assertCountEqual(self.report["warnings"], [*right, "another warning"])
+                self.assertEqual(self.report["validation_summary"], counts)
+
     def test_a_position_the_debate_held_stays_as_it_was_stored(self):
         stored = {**self.debate["api"]["positions"][0], "titel": "EUFOR RCA, as DIP named it when the sitting was fetched"}
         self.debate["api"]["positions"] = [stored]
