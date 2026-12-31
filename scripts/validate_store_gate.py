@@ -29,8 +29,8 @@ checks, in order:
 4. A link audit over the rendered pages: every local ``href``/``src`` names an
    existing file, and every ``#fragment`` an existing id in it.
 5. The export: ``data/exports/datenstand.json`` passes the manifest validator,
-   every listed file exists with its size and checksum, and the protocol and
-   vote counts match the store; ``--validate-publication`` passes.
+   its folder holds exactly the listed files with their size and checksum, and
+   the protocol and vote counts match the store; ``--validate-publication`` passes.
 6. The reviewed vote links (``scripts/reviewed_vote_links.json``): every entry
    of a sitting the store holds still holds (right links made, wrong ones not,
    keys matching by heading and first page). The release condition over the

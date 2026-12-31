@@ -380,8 +380,8 @@ _REUSE_HASHED_KINDS = ("codebook", "guide", "license", "recipe_csv")
 # F1.1: a manifest is only reusable when it matches the current inputs (the
 # export format is one of them), passes validate_manifest, and every file it
 # names still exists at the recorded size (and hash, for _REUSE_HASHED_KINDS).
-# Anything else re-exports rather than trusting stale bytes. A file the manifest
-# does not list changes nothing it says, so it costs no new export.
+# Anything else re-exports rather than trusting stale bytes, a file the manifest
+# does not list included: the store gate and the release refuse such a folder.
 def _manifest_reusable(
     manifest: dict[str, Any] | None, exports_dir: Path, *, inputs_hash: str, recipes: tuple[dict[str, Any], ...] = data_recipes.RECIPES
 ) -> bool:
@@ -392,7 +392,7 @@ def _manifest_reusable(
         problems = data_manifest.file_problems(exports_dir / manifest["generation"], manifest["files"], hashed_kinds=_REUSE_HASHED_KINDS)
     except (RuntimeError, OSError):
         return False
-    return all(problem.kind == "extra" for problem in problems)
+    return not problems
 
 
 def _lock_holder_alive(pid_text: str) -> bool:
