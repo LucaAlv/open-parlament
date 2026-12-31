@@ -135,6 +135,14 @@ class TermSeriesExport(unittest.TestCase):
         self.assertEqual([(row["thema"], row["agenda_item_id"], row["treffer"]) for row in rows if row["fraktion"] == "AfD"],
                          [("Klima", "p-20-110-6", 9), ("Rente", "p-20-110-2", 1)])
 
+    # Value: protects=the link of an interrupted debate lands on a part with a hit of the group; fails_when=r15 names the first
+    #   part, where the group may have said nothing; why_new=the review found it in r12, which shares the rule; seam=export
+    def test_r15_names_the_first_part_with_a_hit(self) -> None:
+        tops = (("T1", "Eins"), ("T2", "Zwei"), ("T1", "Eins (Fortsetzung der Aussprache)"))
+        protocol = self.add("20/110", "2023-02-01", ("1", "SPD", "Danke"), ("1", "AfD", "Klima"), ("3", "SPD", "Klima"), ("3", "AfD", "Klima"), tops=tops)
+        self.assertEqual([(row["fraktion"], row["position"], row["ueberschrift"], row["treffer"], row["agenda_item_id"]) for row in self.recipe(R15)],
+                         [("AfD", 1, "Eins", 2, f"{protocol}-1"), ("SPD", 3, "Eins", 1, f"{protocol}-3")])
+
     # Value: protects=the subject of a heading, which stands behind the names of whoever tabled the Antrag; fails_when=the
     #   heading is cut to save room; why_new=a cut at 120 characters lost two subjects of three; seam=export
     def test_r15_keeps_the_whole_heading(self) -> None:

@@ -1124,7 +1124,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "),\n"
             + _TOP_SECTIONS_SQL +
             "summe AS (\n"
-            "  SELECT ab.top_id, t.topic, " + reden.GROUP_SQL + " AS fraktion, SUM(t.hits) AS treffer\n"
+            "  SELECT ab.top_id, t.topic, " + reden.GROUP_SQL + " AS fraktion, MIN(ab.item_index) AS position, SUM(t.hits) AS treffer\n"
             "  FROM term_mentions t\n"
             "  JOIN " + reden.REDEN_SQL + " ON s.id = t.speech_id\n"
             "  JOIN mps m ON m.id = s.mp_id\n"
@@ -1135,11 +1135,12 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "top AS (\n"
             "  SELECT " + wahlperiode_sql("p") + " AS wahlperiode, " + _quarter_sql("p.date") + " AS quartal,\n"
             "         th.label AS thema, su.fraktion, p.document_number AS sitzung, p.date AS datum,\n"
-            "         " + sitting_number_sql("p") + " AS nummer, ai.item_index AS position, ai.top_id AS bezeichnung,\n"
-            "         ai.heading AS ueberschrift, ai.id AS agenda_item_id, su.treffer\n"
+            "         " + sitting_number_sql("p") + " AS nummer, su.position, ai.top_id AS bezeichnung,\n"
+            "         ai.heading AS ueberschrift, beginn.id AS agenda_item_id, su.treffer\n"
             "  FROM summe su\n"
             "  JOIN thema th ON th.topic = su.topic\n"
             "  JOIN agenda_items ai ON ai.id = su.top_id\n"
+            "  JOIN agenda_items beginn ON beginn.protocol_id = ai.protocol_id AND beginn.item_index = su.position\n"
             "  JOIN protocols p ON p.id = ai.protocol_id\n"
             "),\n"
             "gereiht AS (\n"
@@ -1163,13 +1164,13 @@ RECIPES: tuple[dict[str, Any], ...] = (
             {"name": "rang", "meaning": "Platz des TOPs unter denen, in denen die Gruppe im Zeitraum Wörter des Themas sagt, nach Treffern, 1 bis 3.", "align": "num"},
             {"name": "sitzung", "meaning": "Nummer der Sitzung (protocols.document_number).", "align": "text"},
             {"name": "datum", "meaning": "Tag der Sitzung (protocols.date).", "align": "text", "hidden": True},
-            {"name": "position", "meaning": "Platz des TOPs in der Sitzung, ab 1 (agenda_items.item_index); bei einem unterbrochenen TOP der seines ersten Abschnitts.", "align": "num", "hidden": True},
+            {"name": "position", "meaning": "Platz des TOPs in der Sitzung, ab 1 (agenda_items.item_index); bei einem unterbrochenen TOP der des ersten Abschnitts, in dem die Gruppe ein Wort des Themas sagt.", "align": "num", "hidden": True},
             {"name": "bezeichnung", "meaning": "Bezeichnung des TOPs im Protokoll (agenda_items.top_id).", "align": "text"},
             {"name": "ueberschrift", "meaning": "Überschrift des TOPs im Protokoll (agenda_items.heading). Leer, wo das Protokoll keine druckt.", "align": "text", "truncate": 90},
             {"name": "treffer", "meaning": "Treffer in den Reden der Gruppe unter diesem TOP.", "align": "num"},
             {"name": "anteil_an_treffern_prozent", "meaning": "Anteil an allen Treffern der Gruppe zu diesem Thema im Zeitraum, Prozent mit einer Nachkommastelle.", "align": "num"},
             {"name": "tops_mit_treffern", "meaning": "Anzahl der TOPs, in denen die Gruppe im Zeitraum mindestens ein Wort des Themas sagt.", "align": "num", "hidden": True},
-            {"name": "agenda_item_id", "meaning": "Kennung des TOPs (agenda_items.id); bei einem unterbrochenen TOP die seines ersten Abschnitts.", "align": "text", "hidden": True},
+            {"name": "agenda_item_id", "meaning": "Kennung des TOPs (agenda_items.id); bei einem unterbrochenen TOP die des Abschnitts, den position nennt.", "align": "text", "hidden": True},
         ),
         "depends_on": None,
         "caveat": (
