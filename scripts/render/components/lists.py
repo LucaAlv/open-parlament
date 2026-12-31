@@ -178,6 +178,8 @@ _BULLET = Template("text", "<li>{text}</li>")
 _LEAD = Template("text", '<p class="lead" data-component="lead">{text}</p>')
 _SECTION = Template("state title body basis", '<section {state} data-component="section"><h2>{title}</h2>{body}{basis}</section>')
 # Safari drops a list whose bullets are hidden, unless its role is named.
+_SUBSECTION = Template("state title body", '<section {state} data-component="subsection"><h3>{title}</h3>{body}</section>')
+_LINK_LINE = Template("target label", '<p class="onward"><a href="{target}">{label}</a></p>')
 _CONTENTS = Template("items", '<ul class="contents" role="list" data-component="contents">{items}</ul>')
 _CONTENTS_ITEM = Template("target title", '<li><a href="{target}">{title}</a></li>')
 
@@ -239,12 +241,16 @@ def figures(items: Iterable[tuple[str, int, Url | None]]) -> Html:
     ))
 
 
-def prose(paragraphs: Iterable[str | Html | Bullets]) -> Html:
-    return _PROSE.render(paragraphs=join(
+def _paragraphs(paragraphs: Iterable[str | Html | Bullets]) -> Html:
+    return join(
         _BULLETS.render(items=join(_BULLET.render(text=item) for item in paragraph.items)) if isinstance(paragraph, Bullets)
         else _PARAGRAPH.render(text=paragraph)
         for paragraph in paragraphs
-    ))
+    )
+
+
+def prose(paragraphs: Iterable[str | Html | Bullets]) -> Html:
+    return _PROSE.render(paragraphs=_paragraphs(paragraphs))
 
 
 def lead(text: str | Html) -> Html:
@@ -253,16 +259,32 @@ def lead(text: str | Html) -> Html:
 
 
 def section(
-    title: str, paragraphs: Iterable[str | Html | Bullets], *, basis: Iterable[Reference] = (), anchor: str | None = None,
+    title: str, paragraphs: Iterable[str | Html | Bullets], *, blocks: Iterable[Html] = (), basis: Iterable[Reference] = (),
+    anchor: str | None = None,
 ) -> Html:
-    """A section of a text page in this site's own words. ``basis`` names the law
-    it rests on, ``anchor`` is the id other pages link."""
+    """A section of a text page in this site's own words. ``blocks`` stand after
+    the paragraphs, such as subsections or a fact list. ``basis`` names the law it
+    rests on, ``anchor`` is the id other pages link."""
+    text = _paragraphs(paragraphs)
     basis = tuple(basis)
     return _SECTION.render(
         state=attrs({"class": "text", **({} if anchor is None else {"id": anchor})}),
         title=title,
-        body=prose(paragraphs),
+        body=join((*([_PROSE.render(paragraphs=text)] if text else []), *blocks)),
         basis=legal_basis(basis) if basis else "",
+    )
+
+
+def subsection(
+    title: str, paragraphs: Iterable[str | Html | Bullets], *, anchor: str | None = None, link: tuple[str, Url] | None = None,
+) -> Html:
+    """One of many short texts in a ``section``, such as a source, a rule or a
+    term. ``link`` leads to its source (label, target), last and on its own line."""
+    source = join(()) if link is None else _LINK_LINE.render(label=link[0], target=link[1])
+    return _SUBSECTION.render(
+        state=attrs({"class": "subtext", **({} if anchor is None else {"id": anchor})}),
+        title=title,
+        body=_PROSE.render(paragraphs=_paragraphs(paragraphs) + source),
     )
 
 
