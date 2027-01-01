@@ -7700,8 +7700,8 @@ def run_data_pipeline(
 @contextlib.contextmanager
 def output_lock(output_dir: Path) -> Iterator[None]:
     """The one build that writes into ``output_dir``, from its first file to
-    ``data/build-finished``, which speaks for every page. The daily update's swap
-    does not take it (TODOS.md, "a swap *while* ``render_site``
+    ``data/build-finished``, so two builds do not mix their pages. The daily
+    update's swap does not take it (TODOS.md, "a swap *while* ``render_site``
     runs"). The lock lies in the private directory beside the output."""
     path = registry.private_dir(output_dir / sqlite_open.STORE_RELATIVE) / "build.lock"
     with contextlib.ExitStack() as held:
