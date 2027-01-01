@@ -251,6 +251,7 @@ def seed_store(path: Path) -> dict[str, Any]:
                 """,
                 (party_cdu,),
             )
+            conn.execute("UPDATE votes SET protocol_id = '5801' WHERE id = 'v1'")  # r17 counts per Sitzung
             # A known result and whole group sums, as r10 needs them.
             conn.execute("UPDATE votes SET result_raw = 'accepted', result_scope = 'proposition', abweichler_count = 1")
             # speaker_mp (SPD) votes 'no' while their Fraktion's leading vote is

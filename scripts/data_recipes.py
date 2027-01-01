@@ -998,6 +998,61 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "Reihenfolge: Wahlperiode absteigend, dann Jahr absteigend."
         ),
     },
+    {
+        "id": "r17-beteiligung-sitzungen",
+        "title": "Welcher Anteil jeder Fraktion gibt in einer Sitzung mindestens eine namentliche Stimme ab?",
+        "excerpt": 10,
+        "sql": (
+            "WITH mitglied AS (\n"
+            "  SELECT p.id AS sitzung_id, vm.party_id, mc.canonical_id, MAX(vm.vote <> 'absent') AS mit_stimme\n"
+            "  FROM vote_members vm\n"
+            "  JOIN mp_canonical mc ON mc.mp_id = vm.mp_id\n"
+            "  JOIN votes v ON v.id = vm.vote_id\n"
+            "  JOIN protocols p ON p.id = v.protocol_id\n"
+            "  GROUP BY 1, 2, 3\n"
+            "),\n"
+            "abstimmung AS (\n"
+            "  SELECT protocol_id AS sitzung_id, COUNT(*) AS abstimmungen FROM votes GROUP BY 1\n"
+            "),\n"
+            "gruppe AS (\n"
+            "  SELECT " + wahlperiode_sql("p") + " AS wahlperiode, " + sitting_number_sql("p") + " AS nummer,\n"
+            "         p.document_number AS sitzung, p.date AS datum, pa.name AS fraktion, a.abstimmungen,\n"
+            "         COUNT(*) AS mitglieder, SUM(m.mit_stimme) AS mit_stimme\n"
+            "  FROM mitglied m\n"
+            "  JOIN protocols p ON p.id = m.sitzung_id\n"
+            "  JOIN parties pa ON pa.id = m.party_id\n"
+            "  JOIN abstimmung a ON a.sitzung_id = m.sitzung_id\n"
+            "  WHERE pa.name NOT IN ('fraktionslos', 'Unbekannt')\n"
+            "  GROUP BY p.id, pa.id\n"
+            ")\n"
+            "SELECT wahlperiode, sitzung, datum, fraktion, abstimmungen, mitglieder, mit_stimme,\n"
+            "       ROUND(100.0 * mit_stimme / mitglieder, 1) AS anteil_prozent,\n"
+            "       ROUND(100.0 * SUM(mit_stimme) OVER letzte / SUM(mitglieder) OVER letzte, 1) AS schnitt_10_sitzungen_prozent\n"
+            "FROM gruppe\n"
+            "WINDOW letzte AS (PARTITION BY wahlperiode, fraktion ORDER BY nummer ROWS 9 PRECEDING)\n"
+            "ORDER BY wahlperiode DESC, nummer DESC, fraktion;"
+        ),
+        "columns": (
+            {"name": "wahlperiode", "meaning": "Wahlperiode der Sitzung: Präfix der Protokollnummer (protocols.document_number) als Zahl.", "align": "num"},
+            {"name": "sitzung", "meaning": "Nummer der Sitzung (protocols.document_number).", "align": "text"},
+            {"name": "datum", "meaning": "Datum der Sitzung (protocols.date).", "align": "text"},
+            {"name": "fraktion", "meaning": "Fraktion oder Gruppe, für die die Stimmen zählen (vote_members.party_id).", "align": "text"},
+            {"name": "abstimmungen", "meaning": "Anzahl der namentlichen Abstimmungen der Sitzung.", "align": "num"},
+            {"name": "mitglieder", "meaning": "Mitglieder der Gruppe, die eine dieser Abstimmungen aufführt, jedes einmal.", "align": "num"},
+            {"name": "mit_stimme", "meaning": "Davon die mit mindestens einer abgegebenen Stimme: Ja, Nein oder Enthaltung.", "align": "num"},
+            {"name": "anteil_prozent", "meaning": "mit_stimme geteilt durch mitglieder, Prozent mit einer Nachkommastelle.", "align": "num"},
+            {"name": "schnitt_10_sitzungen_prozent", "meaning": (
+                "Dasselbe über diese und die bis zu neun vorigen Sitzungen mit namentlicher Abstimmung in derselben Wahlperiode: "
+                "Summe der Mitglieder mit Stimme geteilt durch Summe der Mitglieder."
+            ), "align": "num"},
+        ),
+        "depends_on": "votes",
+        "caveat": (
+            "Eine Stimme ist keine Anwesenheit: Wer keine abgab, kann im Saal gewesen sein, und wer eine abgab, danach gegangen. "
+            "Sitzungen ohne namentliche Abstimmung haben keine Zeile, denn wer da war, hält das Protokoll nicht fest."
+        ),
+        "method": "Jede Person zählt je Sitzung und Gruppe einmal, auch wenn mehrere Datensätze zu ihr gehören (mp_canonical). Fraktionslose sind nicht aufgeführt. Reihenfolge: Wahlperiode und Sitzung absteigend, dann Gruppenname.",
+    },
 )
 RECIPES_BY_ID = {recipe["id"]: recipe for recipe in RECIPES}
 
@@ -1029,7 +1084,7 @@ def recipe_caveat(recipe: Mapping[str, Any], source: Mapping[str, Any] | None,
     return " ".join(part for part in (caveat, seats) if part)
 
 
-_NUMBER_WORDS = ("null", "eine", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn")
+_NUMBER_WORDS = ("null", "eine", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn", "vierzehn")
 
 
 def recipe_count_word() -> str:

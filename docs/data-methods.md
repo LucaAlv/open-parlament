@@ -214,6 +214,12 @@ Ob ein Ja für oder gegen einen Antrag stand (`votes.inverted`), brauchen `r8` u
 
 Vor dem ersten Tag, den die Tabelle für eine Wahlperiode nennt, war eine Bundesregierung aus der vorigen Wahlperiode im Amt; `r10` nennt für Abstimmungen aus dieser Zeit keine Regierungsfraktionen. Volker Wissing blieb nach dem 7. November 2024 Minister, war aber aus der FDP ausgetreten. An keinem der genannten Tage gab es eine gespeicherte namentliche Abstimmung.
 
+## Beteiligung an namentlichen Abstimmungen
+
+`r17-beteiligung-sitzungen` zählt je Sitzung und Fraktion oder Gruppe die Mitglieder, die mindestens eine Stimme abgegeben haben, und teilt sie durch alle Mitglieder, die eine namentliche Abstimmung der Sitzung aufführt. Jede Person zählt je Sitzung und Gruppe einmal. Der Schnitt läuft über diese und die bis zu neun vorigen Sitzungen mit namentlicher Abstimmung derselben Wahlperiode.
+
+Eine Stimme ist keine Anwesenheit: Wer keine abgab, kann im Saal gewesen sein. Das Protokoll führt in einer Anlage auf, wer entschuldigt war. Diese Liste wertet der Download nicht aus, auch nicht als Summe, weil sich aus Summen und den veröffentlichten Stimmen auf einzelne Abgeordnete schließen lässt.
+
 ## Abdeckung und bekannte Grenzen
 
 `DATA.md` weist beobachtete Protokolle, Sitzungsdaten, Reden, Beiträge und Abstimmungen je Wahlperiode ausschließlich aus der exportierten SQLite-Datei aus. Diese beobachtete Abdeckung ist von DIP-Katalogzahlen, gebauten Dossiers und Beschaffungs-/Periodenvollständigkeit getrennt. Welche Sitzungen DIP führt, steht in `sittings`, wenn `sitting_catalog_stand` eine Zeile hat; wie vollständig jede gespeicherte Sitzung abgerufen ist, steht in `protocol_acquisition`. Wo Sollzahlen oder ein Abrufnachweis fehlen, ist Vollständigkeit **unbekannt**; dass zu einer Sitzung keine Abstimmung gespeichert ist, bedeutet nur dann, dass bundestag.de keine namentliche nennt, wenn dort für `votes` kein `gap` steht. Kein Zeitraum ab WP 18 bis heute darf allein aus dem Export als vollständig gelten. Bei leerem Store ist Abdeckung ausdrücklich leer.

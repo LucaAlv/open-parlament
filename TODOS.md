@@ -2138,7 +2138,7 @@ Three later runs were not cut off: 72 answered requests on 2026-12-31 from 01:28
 ### Two items of the render plan that steps 3 to 7 left out (2026-12-27)
 
 **What:**
-1. **A release recipe states the week figures.** L4 (bucket 3) wants a recipe on the Daten page that gives Reden, Tagesordnungspunkte and characters per week as `puls.html` shows them. `RECIPES` has thirteen, none about a week.
+1. **A release recipe states the week figures.** L4 (bucket 3) wants a recipe on the Daten page that gives Reden, Tagesordnungspunkte and characters per week as `puls.html` shows them. `RECIPES` has fourteen, none about a week.
 2. **The landing page has one wording for every state of a week.** L4 (bucket 4) deletes "bisher erfasst" and "Woche läuft". Both are still in `scripts/render/pages/home.py`.
 
 **Why:** Without (1) a reader cannot recompute the week's figures with a given query. (2) depends on the day of the build, so the text goes stale when an update is late.
@@ -3088,15 +3088,25 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 **Priority:** P2 (raised 2026-09-30: long-term angle, PRODUCT.md)
 **Depends on:** The privacy check (`docs/plans/zwischenrufe.md`, section 5)
 
-### Präsenz: excused MPs from the protocol Anlage, participation per Fraktion over time
+### Präsenz: a page for the participation per Fraktion
 
-**What:** Parse the "Entschuldigte Abgeordnete" Anlage of each protocol into an `excused` table (sitting, mp, Fraktion), then a `praesenz.html` page with: share of each Fraktion that cast at least one roll-call vote per sitting (rolling average across WP 21), the latest vote split into abgestimmt / entschuldigt / weder noch, and the WP average. On the vote pages, show "entschuldigt" next to a Stimme "nicht abgegeben" where it applies. Done when every sitting with a roll-call vote has a row per Fraktion and the three buckets sum to the seat count.
+**What:** A page `analysen/praesenz.html` that draws recipe `r17-beteiligung-sitzungen`: per Sitzung with a namentliche Abstimmung, the share of each Fraktion or Gruppe that cast at least one Stimme, with the average of ten Sitzungen, and the value of the whole Wahlperiode beside it. Say on the page that a Stimme is not presence, and that a Sitzung without a namentliche Abstimmung has no point.
 
-**Why:** `parse_protocol_xml` (`scripts/validate_dip_protocol.py:1665`) walks `sitzungsverlauf/tagesordnungspunkt` only; no parser reads the list ("entschuldigt" appears only in the `MISTITLED_ZU_PROTOKOLL` comments, E8). Absent counts already sit in `vote_fractions`, so the page is the Anlage parser plus one query. Plenarwatch states the limit plainly ("weder noch" cannot separate absent from present-but-not-voting); copy that caveat onto the page.
+**Recipe done (v0.50.22.0, 2027-01-01, branch `claude/praesenz-beteiligung`).**
 
-**Context:** Anlage lives under `<anlagen>` in the same XML; it is confirmed in 21/84. The list gives names and Zusammenschluss, so it needs the Person identity merge to map them to MdBs; check whether it carries Redner-IDs. Never derive "anwesend" from it: not being excused does not mean present. Sittings without a roll-call vote produce no data point, by design, say so on the page.
+**Decided against (2027-01-01): anything from the Anlage "Entschuldigte Abgeordnete".** The list prints names, sometimes with a mark that says something about a person's health or family. This entry used to ask for a table of the excused and for "entschuldigt" beside a Stimme. Neither is built, and neither are sums:
 
-**Effort:** M
+- *Rows per person* would turn a list printed once per Sitzung into a register over thirteen years. ADR 0003 does not carry that.
+- *Counts per vote or Sitzung* look anonymous, but the download already names everyone whose Stimme was not cast. Where all or none of them are on the list, the count says so about each of them.
+- *Sums* were built and taken out again in review. Joined with the published Stimmen they still show for some members that an absence was not excused, which the Protokoll itself does not say. A limit on small groups does not help, because the members' own number of Stimmen gives it away. A later correction to a published sum gives away a single day.
+
+Anyone who picks this up again needs a method that holds against a reader who has all Stimmen of all members, and against two releases that differ by a correction.
+
+**Deferred from the landing review of r17 (2027-01-01).** No stored value reaches the first two; the 742 votes of the baseline hold only `yes`, `no`, `abstain` and `absent`, and no Sitzung lacks a vote.
+- `r17` (`scripts/data_recipes.py`) counts every Stimme other than `absent` as cast. `parse_member_votes` passes an unknown class of bundestag.de through (an ungültige Stimme, say) and `persist_store` writes `unknown` for a blank one; both would raise `mit_stimme`, although the column names Ja, Nein and Enthaltung. Use `vm.vote IN ('yes', 'no', 'abstain')`, with a test.
+- `r17` sees stored votes only. Where `protocol_acquisition` has a fetch gap for `votes`, `abstimmungen` and the share would be too low, or the row missing, and the caveat gives "ohne namentliche Abstimmung" as the only reason. A vote with `protocol_id` NULL drops out the same way. Say so in the caveat, or leave those Sitzungen out.
+
+**Effort:** S
 **Priority:** P3
 **Depends on:** None
 
@@ -4126,6 +4136,7 @@ One line per finished item, giving the version and PR that shipped it, or the da
 - "One module that counts Reden and Beiträge", for the store writer, the pages, the week radar feed, the facts, the recipes and the export (`scripts/reden.py`): v0.50.27.0, 2026-12-31, branch `claude/reden-module-dde794`. No figure moved. What still counts beside it stays open in the entry of that name.
 - The restyle of Quellen und Methode (step 9 of `docs/plans/render-layer-and-order.md`, part of "Apply DESIGN.md to the site"): v0.50.29.0, 2026-12-31, branch `claude/quellen-restyle`. What is left stands under that entry, "Deferred from the landing review of Quellen und Methode (2026-12-31)".
 - The Quellen page and the lists of sittings in `data/features.json` read the store (A4 slice 8, part of "Split the dataset from the site"): v0.50.28.0, 2026-12-31, branch `claude/quellen-from-store`. What the reviews left open stands in "A4 slice 8 review: deferred findings (2026-12-31)".
+- The recipe of "Präsenz: a page for the participation per Fraktion", who cast a Stimme per Sitzung and Fraktion (`r17-beteiligung-sitzungen`): v0.50.22.0, 2027-01-01, branch `claude/praesenz-beteiligung`. The page is left, and the entry says why nothing from the list of excused members is published.
 - Items 1, 5 and 8 of "Politikfelder over time: which Zusammenschluss emphasises what", the debates behind a value and the query for the missing Reden: v0.50.21.0, 2026-12-31, branch `claude/politikfelder-debatten` (`docs/plans/politikfelder-debatten.md`). What is left stands in the entry.
 - The data export, the recipes, the manifest rules, the member rows, the Daten page and the Quellen page out of `build_site.py` into six modules (part of "Split the dataset from the site"): v0.50.20.0, 2026-12-30, branch `claude/move-export-code-ee730e`. The interface of the export is still the old one; that stays open in the entry's update of 2026-12-30.
 - "Gesetze without a Tagesordnungspunkt: what is left open", items 1, 7, 9 and 11 as numbered in v0.50.2.0: v0.50.3.0, 2026-12-30, branch `claude/law-readings-on-items`. A reading still on no item goes to the only one that prints its own paper (`scripts/paper_links.py`); item–position links 13,505 → 18,770, Gesetze without an item 666 → 73, Anträge 1,352 → 154. Votes 299, 300 and 767 name their own Vorgang first, tied decisions of DIP that agree give an outcome, and the section "Beratungen im Plenum" has no introduction when it is empty. What is left stands in that entry.
