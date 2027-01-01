@@ -773,7 +773,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("Mit einem SQL-`LIMIT` enden r1-meiste-reden, r2-textanteil-fraktion, r3-abweichler, "
                       "r4-knappste-abstimmungen, r5-vorgaenge-meiste-reden, r6-ausschuss:", intro)
         self.assertIn("Alle Zeilen ihrer Abfrage enthält die CSV von r7-politikfelder-jahre, r8-gleiches-mehrheitsvotum, "
-                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis, r11-ausgang, r12-politikfelder-debatten, r13-fehlende-reden.", intro)
+                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis, r11-ausgang, r12-politikfelder-debatten, r13-fehlende-reden, r17-beteiligung-sitzungen.", intro)
         self.assertNotIn("Alle Abfragen", intro)
         self.assertNotIn("Link-IDs", intro)
 
@@ -2260,7 +2260,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 53)
+        self.assertEqual(manifest["export_format"], 58)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
@@ -3055,6 +3055,7 @@ class ExportDistributionDataTests(unittest.TestCase):
     def test_vote_member_overview_reads_without_a_join(self) -> None:
         with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
             conn.execute("UPDATE votes SET protocol_id = '5802', inverted = 1 WHERE id = 'v2'")
+            conn.execute("UPDATE votes SET protocol_id = NULL WHERE id = 'v1'")  # a vote without a Sitzung has no Wahlperiode
             party = {row["name"]: row["id"] for row in conn.execute("SELECT id, name FROM parties")}
             voter = pulse_store.upsert_mp(conn, now=pulse_store.utc_now(), display_name="Wechsel, Petra", party_id=party["CDU/CSU"],
                                           identity_key="vote:petra", occurrence_id="fixture:vote:petra", is_mdb=False)

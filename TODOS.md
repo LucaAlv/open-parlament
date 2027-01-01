@@ -3065,15 +3065,21 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 **Priority:** P2 (raised 2026-09-30: long-term angle, PRODUCT.md)
 **Depends on:** The privacy check (`docs/plans/zwischenrufe.md`, section 5)
 
-### Präsenz: excused MPs from the protocol Anlage, participation per Fraktion over time
+### Präsenz: a page for the participation per Fraktion
 
-**What:** Parse the "Entschuldigte Abgeordnete" Anlage of each protocol into an `excused` table (sitting, mp, Fraktion), then a `praesenz.html` page with: share of each Fraktion that cast at least one roll-call vote per sitting (rolling average across WP 21), the latest vote split into abgestimmt / entschuldigt / weder noch, and the WP average. On the vote pages, show "entschuldigt" next to a Stimme "nicht abgegeben" where it applies. Done when every sitting with a roll-call vote has a row per Fraktion and the three buckets sum to the seat count.
+**What:** A page `analysen/praesenz.html` that draws recipe `r17-beteiligung-sitzungen`: per Sitzung with a namentliche Abstimmung, the share of each Fraktion or Gruppe that cast at least one Stimme, with the average of ten Sitzungen, and the value of the whole Wahlperiode beside it. Say on the page that a Stimme is not presence, and that a Sitzung without a namentliche Abstimmung has no point.
 
-**Why:** `parse_protocol_xml` (`scripts/validate_dip_protocol.py:1665`) walks `sitzungsverlauf/tagesordnungspunkt` only; no parser reads the list ("entschuldigt" appears only in the `MISTITLED_ZU_PROTOKOLL` comments, E8). Absent counts already sit in `vote_fractions`, so the page is the Anlage parser plus one query. Plenarwatch states the limit plainly ("weder noch" cannot separate absent from present-but-not-voting); copy that caveat onto the page.
+**Recipe done (2027-01-01, branch `claude/praesenz-beteiligung`).**
 
-**Context:** Anlage lives under `<anlagen>` in the same XML; it is confirmed in 21/84. The list gives names and Zusammenschluss, so it needs the Person identity merge to map them to MdBs; check whether it carries Redner-IDs. Never derive "anwesend" from it: not being excused does not mean present. Sittings without a roll-call vote produce no data point, by design, say so on the page.
+**Decided against (2027-01-01): anything from the Anlage "Entschuldigte Abgeordnete".** The list prints names, sometimes with a mark that says something about a person's health or family. This entry used to ask for a table of the excused and for "entschuldigt" beside a Stimme. Neither is built, and neither are sums:
 
-**Effort:** M
+- *Rows per person* would turn a list printed once per Sitzung into a register over thirteen years. ADR 0003 does not carry that.
+- *Counts per vote or Sitzung* look anonymous, but the download already names everyone whose Stimme was not cast. Where all or none of them are on the list, the count says so about each of them.
+- *Sums per year and group* were built and taken out again in review. Joined with the published Stimmen they still show for some members that an absence was not excused, which the Protokoll itself does not say. A limit on small groups does not help, because the members' own number of Stimmen gives it away. A correction to a closed year gives away a single day.
+
+Anyone who picks this up again needs a method that holds against a reader who has all Stimmen of all members, and against two releases of the same year.
+
+**Effort:** S
 **Priority:** P3
 **Depends on:** None
 
