@@ -44,6 +44,13 @@ class Matching(unittest.TestCase):
         self.assertEqual(self.hits("CO 2grenzwerte", include=["co2*"], without=[]), {"co2grenzwerte": 1})
         self.assertEqual(self.hits("Das Ziel CO 2030, Co 25 und Taco 2.", include=["co2*"], without=[]), {})
 
+    # Value: protects=what the CO2 rule leaves apart, and an underscore as the end of a word; fails_when="Taco 2" becomes one word, or a
+    #   word holds an underscore; why_new=the landing review broke both and no test failed; seam=TermLists.count
+    def test_what_stays_apart(self) -> None:
+        self.assertEqual(self.hits("Taco 2", include=["taco*"], without=[]), {"taco": 1})
+        self.assertEqual(self.hits("CO-2", include=["co*"], without=[]), {"co": 1})
+        self.assertEqual(self.hits("Klima_Schutz", include=["klima*", "schutz*"], without=[]), {"klima": 1, "schutz": 1})
+
     def test_no_text_has_no_hits(self) -> None:
         self.assertEqual(self.hits(""), {})
 
@@ -76,8 +83,8 @@ class ShippedLists(unittest.TestCase):
     def test_the_shipped_lists_take_and_leave(self) -> None:
         shipped = terms.parse(terms.PATH.read_text(encoding="utf-8"))
         for topic, taken, left in (
-            ("klima", "Klimaschutz Klimakrise Klimawandel Klimahysterie CO2-Abgabe Weltklima Erderhitzung", "Geschäftsklimaindex Klimaanlage Emission"),
-            ("migration", "Migranten Asylrecht Geflüchtete Flüchtlinge Massenmigration Remigration Zuwanderung", "flüchtig Ausflüchte Grenze Migräne"),
+            ("klima", "Klimaschutz Klimakrise Klimawandel Klimahysterie CO2-Abgabe Weltklima Erderhitzung", "Geschäftsklimaindex Klimaanlage Klimatisierung Emission"),
+            ("migration", "Migranten Asylrecht Geflüchtete Flüchtlinge Massenmigration Remigration Zuwanderung Rückführung", "flüchtig Ausflüchte Grenze Migräne"),
             ("kernenergie", "Kernkraftwerk Atomkraft Atomausstieg AKW Endlager", "Atomwaffen Atomabkommen Kernfusion"),
             ("rente", "Rente Rentenpaket Rentner Mütterrente Altersarmut", "transparente Referenten Konkurrenten Rentenbank"),
             ("wohnen", "Wohnungsbau Mieterinnen Mietpreisbremse Vermieter Wohneigentum", "Einwohner Wohnort wohnt gewohnt Wohnungseinbruchdiebstahl Wohnungseinbrüche Wohnungsdurchsuchung Wohnraumüberwachung"),
