@@ -18,7 +18,6 @@ import build_site as b
 import data_export
 import data_manifest
 import data_recipes
-import member_rows
 import persist_store
 import terms
 from render.pages import daten
@@ -33,7 +32,6 @@ class TermSeriesExport(unittest.TestCase):
         self.db_path = self.tmp / "pulse.sqlite"
         self.ids = _daten_fixture.seed_store(self.db_path)
         with contextlib.closing(persist_store.connect(self.db_path)) as conn:
-            _mps, self.lookup = member_rows.collect_abgeordnete(conn)
             conn.execute("UPDATE speeches SET text = 'Redetext vier' WHERE text = 'Rente vier'")  # these tests say every word themselves
             conn.commit()
         patcher = mock.patch.object(b.build_revision, "authored_inputs_problem", return_value=None)
@@ -42,7 +40,7 @@ class TermSeriesExport(unittest.TestCase):
 
     def export(self) -> dict:
         return data_export.export_distribution_data(
-            self.db_path, self.tmp / "exports", mp_lookup=self.lookup, license_text="", commit="abc123",
+            self.db_path, self.tmp / "exports", license_text="", commit="abc123",
             readiness={"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"})
 
     def recipe(self, recipe: str) -> list[dict]:
