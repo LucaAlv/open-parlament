@@ -3367,8 +3367,7 @@ The long-term angle of the site (PRODUCT.md, 2026-09-30). The first analysis, Po
 
 ### Diskursanalyse: precomputed term series per Zusammenschluss and month
 
-<<<<<<< HEAD
-**Counting, tables and recipes done (2026-12-31, branch `claude/begriffe-rezept`, plan `docs/plans/analysen-begriffe.md`):** the lists are `scripts/term_lists.json`, the rule `scripts/terms.py`, the recipes `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`. The period is the quarter, not the month. The owner approved the lists on 2027-01-01. **Pages done (2026-12-31, branch `claude/begriffe-seiten`):** `analysen/begriffe.html` and one per topic, built and linked from nowhere, each headed "Entwurf". **Open:** the owner decides whether the pages may be read. **After that yes:** drop `DRAFT` in `scripts/render/pages/begriffe.py`, add the entry to `analysen.ENTRIES`, and turn round `test_the_pages_are_built_and_no_other_page_leads_to_them`. Not planned for now: series for Beiträge, filters by gender or age.
+**Counting, tables and recipes done (2026-12-31, branch `claude/begriffe-rezept`, plan `docs/plans/analysen-begriffe.md`):** the lists are `scripts/term_lists.json`, the rule `scripts/terms.py`, the recipes `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`. The period is the quarter, not the month. The owner approved the lists and the licence wording on 2027-01-01, at 21162ee6 (`docs/plans/begriffe-neutralitaet.md`). **Pages done (2026-12-31, branch `claude/begriffe-seiten`):** `analysen/begriffe.html` and one per topic, built and linked from nowhere, each headed "Entwurf". **Open:** the owner decides whether the pages may be read. **After that yes:** drop `DRAFT` in `scripts/render/pages/begriffe.py`, add the entry to `analysen.ENTRIES`, and turn round `test_the_pages_are_built_and_no_other_page_leads_to_them`. Not planned for now: series for Beiträge, filters by gender or age.
 
 **Left by the landing review of the pages (2027-01-01; no wrong figure or sentence among them):**
 - `begriffe._debate` names neither Sitzung nor date, though r15 has both: 115 cells list one title twice ("Einzelplan 16", "Herbst des Klimaschutzes", "Einzelplan 16"), and a debate without a Dossier in the build cannot be found. The Politikfelder row prints both.
@@ -3376,9 +3375,6 @@ The long-term angle of the site (PRODUCT.md, 2026-09-30). The first analysis, Po
 - `main pre` in `site.css` draws a box round the SQL; DESIGN.md ("Code and downloads") wants hairlines above and below only.
 - The topic names in the column heads of "Alle Werte" on `analysen/begriffe.html` are links 20px high; DESIGN.md ("Targets") wants 44px. `tests/analysen_browser_check.js` leaves them out (`periodRows`) until they are fixed. Found by the browser check added on 2027-01-01.
 - A topic page has 570 to 630 KB and about 1,000 links; the debates of the older quarters are most of it.
-=======
-**Counting, tables and recipes done (2026-12-31, branch `claude/begriffe-rezept`, plan `docs/plans/analysen-begriffe.md`):** the lists are `scripts/term_lists.json`, the rule `scripts/terms.py`, the recipes `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`. The period is the quarter, not the month. The owner approved the lists and the licence wording on 2027-01-01, at 21162ee6 (`docs/plans/begriffe-neutralitaet.md`). **Open:** the pages `analysen/begriffe.html` and one per topic. Not planned for now: series for Beiträge, filters by gender or age.
->>>>>>> origin/claude/begriffe-rezept
 
 **Left by the landing review (2026-12-31; no figure on the baseline depends on any):**
 1. *Reden without a linked person record.* r14, r15 and r16 join `mps` with an inner join, as r1, r7 and r12 do, so a Rede with `mp_id` NULL is in `term_mentions` and in no recipe, although `reden.GROUP_SQL` could name its side. The baseline has no such Rede. Decide it for all recipes at once (`scripts/data_recipes.py`). **P3, S.**
