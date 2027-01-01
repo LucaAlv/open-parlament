@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.23.0] - 2027-01-01
+
+The headings of agenda items are complete. 1,037 of 8,395 lacked a line the Protokoll prints, or held one that is no heading. Item 4 of sitting 21/114 now names the second motion debated under it in full, with the words "ZP 2 Beratung des Antrags …" before its title. The records of DIP, the Bundestag's documentation system, are matched to agenda items by their headings, so 29 items gain records of their own debate. There are 18,881 links from an agenda item to a DIP record (18,836 before), 77,116 to a document (77,058) and 14,522 to a policy field (14,520). None is lost. The store holds 15,063 proceedings (15,058) and 23,948 of their steps in parliament (23,942). No speech, contribution, vote, link from a vote to an agenda item, person or weekly fact moves.
+
+### Fixed
+
+- **Headings have every line the Protokoll prints for them,** in printed order. 925 lacked an opening line or a title that the file marks as part of an additional item (Zusatzpunkt) or of a lower level. 62 lacked a line that it marks as spoken text, such as the title "Klare CO₂-Reduktionen im Flugverkehr schaffen" in 18/215. 20 lacked a title or a committee's report that it marks as the line of a document or of a referral.
+- **48 headings no longer hold lines that are none:** the closing line of the sitting, a correction to an earlier sitting ("Berichtigung"), the chair's call of an item, or a note such as "(Unterbrechung von 17.46 bis 17.53 Uhr)".
+- **Item 1 of 19/113 is named after the budget for 2020 that was debated,** not "Berichtigung".
+- **The item of 19/161 without a number is Tagesordnungspunkt 32,** as the chair calls it. Its `agenda_items.id` is new.
+
+### Changed
+
+- **432 agenda items have no heading (430 before).** An item of 18/112 and one of 21/28 had only a call or a correction as heading.
+- **65 of the 475 reviewed links between votes and agenda items quote the heading as it reads now.** The links are the same.
+- **In the list "Meiste Reden" on the page of a sitting, 101 items show the procedure where they showed the subject,** because their heading now opens with "ZP 2 Beratung …".
+
+An existing store needs an online update to take these changes. An offline rebuild stops without changing it, because it lacks some records from DIP.
+
 ## [0.50.22.0] - 2027-01-01
 
 Nothing changes for readers of the site or the download. When somebody else speaks inside a speech, the program has to decide what that is: a question, an answer, words of procedure, or part of another speech. It decided this in several places, and two rules stood in the code twice. One module now decides it. No figure moves: all 813 sittings give the same speeches, contributions and votes as before.
