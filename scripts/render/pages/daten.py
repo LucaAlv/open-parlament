@@ -105,7 +105,7 @@ def resolve_entity_link(
             return f"protocols/plenarprotokoll-{slugify_document_number(document_number)}.html"
         return None
     if link_kind == "proceeding":
-        slug = bill_slug({"vorgang_id": value})
+        slug = bill_slug(value)
         return f"bills/{slug}.html" if slug in bill_slugs else None
     return None
 

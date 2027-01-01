@@ -4347,16 +4347,21 @@ def _fraction_position(fraction: dict[str, Any], inverted: bool = False) -> str 
     return "yes" if yes > no + abstain else "tie"
 
 
-def read_law_votes(database_path: Path) -> votes_feature.LinkedVotes:
-    """The stored votes for the Gesetzesvorhaben pages; empty without a store file
-    (``main`` refuses an offline render without one)."""
+def read_bills(database_path: Path) -> list[dict[str, Any]]:
+    """The Gesetzesvorhaben of the store (``bill_rows.collect_bill_pages``); none
+    without a store file (``main`` refuses an offline render without one)."""
     if not database_path.exists():
-        return votes_feature.LinkedVotes()
-    conn = facts.open_readonly(database_path)
-    try:
-        return votes_feature.linked_votes(conn)
-    finally:
-        conn.close()
+        return []
+    with contextlib.closing(facts.open_readonly(database_path)) as conn:
+        return bill_rows.collect_bill_pages(conn)
+
+
+def read_bill_slugs(database_path: Path) -> set[str]:
+    """The names of the pages ``read_bills`` gives, for the links to them."""
+    if not database_path.exists():
+        return set()
+    with contextlib.closing(facts.open_readonly(database_path)) as conn:
+        return bill_rows.bill_slugs(conn)
 
 
 def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
@@ -5299,7 +5304,7 @@ def render_site(
         "entries": entries,
         "abg_mps": abg_mps,
         "mp_lookup": mp_lookup,
-        "read_law_votes": read_law_votes,
+        "read_bills": read_bills,
         "write_abgeordnete_pages": write_abgeordnete_pages,
         "database_path": database_path,
         "document_numbers": document_numbers,
@@ -6467,8 +6472,7 @@ def run_data_pipeline(
     # Before the facts engine writes its tables: a refusal here wastes nothing.
     refuse_release_beside_manifest_override(tag, manifest_raw)
     refuse_release_with_unlisted_dip_typed_reden(tag, entries)
-    bills = bill_rows.collect_bill_pages(entries, mp_lookup)
-    bill_slugs = {bill["slug"] for bill in bills}
+    bill_slugs = read_bill_slugs(database_path)
     readiness = derive_feature_readiness(site_store.by_component(read_acquisitions(database_path)), abg_mps)
 
     # Before the export: the engine writes the store the export hashes and

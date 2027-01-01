@@ -375,7 +375,7 @@ def render_bills_index(bills: list[dict[str, Any]], features: Selection | None =
             *(("kein Tagesordnungspunkt zugeordnet",) if bill.get("without_item") else ()),
         ))
         rows.append(f"""
-        <article class="bill-result" data-bill-row data-rank="{index}" data-id="{pulse_html.esc(bill['id'])}"
+        <article class="bill-result" data-bill-row data-rank="{index}" data-id="{pulse_html.esc(bill['vorgang_id'])}"
           data-title="{pulse_html.esc(title)}" data-date="{date_iso}" data-search="{pulse_html.esc(search)}">
           <h2><a href="{pulse_html.esc(bill['slug'])}.html">{pulse_html.esc(title)}</a></h2>
           <p class="bill-result-context">Zuletzt erfasst: {date_html} · {event}</p>
@@ -537,7 +537,7 @@ def render_bill_detail(
 
     related = []
     for row in bill.get("related") or []:
-        numbers = ", ".join(str(doc.get("dokumentnummer")) for doc in row.get("documents") or [] if doc.get("dokumentnummer"))
+        numbers = ", ".join(row["documents"])
         related.append(f'<li><strong>{pulse_html.esc(row.get("title") or "Ohne Titel")}</strong><p>{pulse_html.esc(row.get("type") or "")}{" · " + pulse_html.esc(numbers) if numbers else ""}</p></li>')
     related_html = (
         '<h3>Weitere Vorgänge zu diesem Tagesordnungspunkt</h3>'
@@ -548,9 +548,7 @@ def render_bill_detail(
     speakers = []
     for speaker in bill.get("speakers") or []:
         href = pulse_html.mp_page_href(
-            {"abgeordnetenwatch": {"id": speaker.get("aw_id"), "match": speaker.get("aw_match")},
-             "occurrence_id": speaker.get("occurrence_id"), "xml_redner_id": speaker.get("xml_redner_id")},
-            mp_lookup, "../abgeordnete/",
+            {"person_id": speaker.get("person_id")}, mp_lookup, "../abgeordnete/",
         )
         name = pulse_html.esc(speaker.get("name") or "Name nicht erfasst")
         name_html = f'<a href="{pulse_html.esc(href)}">{name}</a>' if href else name

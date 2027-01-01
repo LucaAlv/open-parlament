@@ -16,7 +16,6 @@ from unittest import mock
 
 import _support  # noqa: F401
 import _site_store_fixture
-import bill_rows
 import build_site as build
 import politikfelder
 import render.pages.dossier as dossier_page
@@ -187,11 +186,11 @@ class DebatedItemsReadersTests(unittest.TestCase):
             with self.assertRaisesRegex(build.DatabaseRebuildError, "leave 1 previously known TOPs"):
                 build.require_vorgang_cache_for_tags(store, copy.deepcopy(CACHE), output_dir, entries)
 
-    # Value: protects=a law's page lists the papers of a reading that moved to another TOP; fails_when=collect_bill_pages reads the wide lists, where the TOP the reading moved to has no papers, so the page names no Drucksache for it; why_new=the call had no test; seam=collect_bill_pages
+    # Value: protects=a law's page lists the papers of a reading that moved to another TOP; fails_when=the papers are read from the TOP the reading moved to, which prints none, so the page names no Drucksache for it; why_new=the call had no test; seam=collect_bill_pages
     def test_a_laws_page_keeps_the_papers_of_a_reading_that_moved(self) -> None:
-        (bill,) = bill_rows.collect_bill_pages([{"report": moved_reading(), "page_path": Path("plenarprotokoll-20-999.html")}])
+        (bill,) = _site_store_fixture.bills({"report": moved_reading()})
         self.assertEqual([ref["top_id"] for ref in bill["protocol_refs"]], ["Tagesordnungspunkt I"])
-        self.assertEqual([doc["dokumentnummer"] for doc in bill["documents"]], ["20/1627"])
+        self.assertEqual([doc["dokumentnummer"] for doc in bill["documents"] if doc["drucksachetyp"] != "Plenarprotokoll"], ["20/1627"])
 
 
 if __name__ == "__main__":

@@ -125,7 +125,6 @@ def first_value(*values: Any) -> str:
     return ""
 
 
-# File name for a bill's detail page, e.g. "bill-315678.html".
-def bill_slug(bill: dict[str, Any]) -> str:
-    identity = first_value(bill.get("vorgang_id"), bill.get("primary_document"), bill.get("title"), "bill")
-    return "bill-" + slugify_document_number(identity)
+def bill_slug(vorgang_id: str) -> str:
+    """File name of a Gesetz page without its suffix: "bill-315678"."""
+    return f"bill-{slugify_document_number(vorgang_id)}"

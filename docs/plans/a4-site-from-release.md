@@ -144,7 +144,7 @@ Sibling TODOs that a slice needs are listed under **Needs**. A slice may not sta
 | 4 | Built 2026-12-28 (schema 25, format 52; see "Slice 4 result"). Dossier vote panels and the puls votes card | 1, 3 | `votes.vote_heading`, `votes.rank`, `vote_members.listed_name`, `documents.own_title`; the member's faction as printed was already `vote_members.listed_party_id` |
 | 5 | Built 2026-12-31 (schema 27, format 55; see "Slice 5 result"). Dossiers (rest): speeches, Beiträge, Drucksachen, headings, warnings | TODOS "One module that counts Reden and Beiträge", D8 | `speeches.speaker_name`, `speeches.speaker_role`, `contributions.speaker_role`, `agenda_items.has_procedural_rede`, `agenda_item_positions.placed_by_paper`, `protocols.xml_cut_page` with quadrant and source, `agenda_item_heading_paragraphs`, `protocol_warnings` |
 | 6 | Built 2026-12-31 (see "Slice 6 result"). `puls.html` (radar, week comparison, topic rows) and the week radar feed | 5 (Reden module, summaries) | none of its own: it reads the position order and position-to-item links of slice 5; one index, on `proceeding_positions(protocol_id)` |
-| 7 | Bills pages and `data/bills.json` | 5, D10 | none expected |
+| 7 | Built 2026-12-30 (needs schema 27; see "Slice 7 result"). Bills pages and `data/bills.json` | D10, 5 | `proceeding_positions.page_start_quadrant`, `page_end_quadrant` |
 | 8 | Built 2026-12-31 (see "Slice 8 result"). `sources.html`, the remaining manifest inputs | 2, 3 | none |
 | 9 | Export as its own module `export(store, out_dir) -> manifest` (open: `readiness` and the keyword arguments); `has_page` from the store (built 2027-01-01, `persons.with_page`) | TODOS "One Persons module", plus the Reden module | none: `has_page` is computed from the registry and the store at export |
 | 10 | Release-only build: `--from-release <file.sqlite[.gz]>` (a proposed flag) | 1–9 | none |
@@ -329,6 +329,20 @@ Needs PR 1 and a demo fixture under the current speech rule (Slice 0 result). Th
 **T1.7 Oracle run (R4, R8, R3)**
 - With the two D3 clones, `diff -ru A/votes B/votes` must show only (a) diffs, each recorded with old and new values; loop on (b).
 - Cross-page agreement (R3): for every vote, the archive row and the dossier panel show the same result badge, Drucksache links and Abweichler figure. A disagreement is fixed in persist or the JSON path, or slice 1 waits.
+
+## Slice 7 result (2026-12-30)
+
+`bill_rows.collect_bill_pages(conn)` reads every Gesetz from the store: `proceeding_positions` with its decisions and referrals, `agenda_item_positions`, `proceeding_documents`, `speeches` and the linked votes. No report JSON and no staged DIP list is read while the pages are written. Pages and store cannot disagree on which Tagesordnungspunkt a step stands on, because both read the same rows.
+
+- **The Drucksachen of a Gesetz are those of `proceeding_documents`**, on a Tagesordnungspunkt or not. Before, a law with a Tagesordnungspunkt showed the papers its items link, and only a law without one asked the DIP lists.
+- **A paper stands without a title in the Verlauf.** `documents.title` is the title of one of the Vorgänge a paper belongs to, so on the page of another law it would name the wrong one.
+- **A speaker has the name the Protokoll prints** (`speeches.speaker_name`, slice 5, read through `reden.stored`), "Unbekannt" where it names nobody.
+- **A Gesetz goes by its newest title.** `proceedings.title` was that of the oldest sitting, because the sittings are written newest first. One Vorgang had another title: 340166, renamed by the committee.
+- **An interrupted debate is linked at its first part**, no longer at the part DIP's pages reach (19/181, 20/26, 20/52, 20/120, 21/29, 21/94).
+- **`data/bills.json` lost its raw DIP positions** and the ids nothing on the page uses. The records name a person by `person_id`.
+- **The data pages** ask for the names of the law pages alone (`bill_rows.bill_slugs`).
+- **Compared with the baseline of 2026-12-30:** the same 2,421 files. 1,383 are byte-identical and 1,004 differ only in order or white space (papers of one day stand by number now). Of the other 34, 13 gain a Bundesrat paper `proceeding_documents` holds and the report did not, 10 name another step of the same day as the newest, 6 link the first part of an interrupted debate, 2 only lose a stray space in a bracket, 2 (338365, 340166) drop the former title at a paper and with it the second copy of a paper, and the index follows them.
+- **What a reader sees move.** The 13 papers are later Unterrichtungen of the Bundesregierung to the Bundesrat, so "Zuletzt erfasst" of these laws moves to their day (272951: 26.03.2021 → 19.04.2024). On the 10 laws, a Bundesrat "Beschluss" now leads the motions of its day (`BILL_STEP_RANK`). In `data/bills.json`, `primary_document` changes on 24 laws brought into both houses on one day (306348: a day apart), from the Bundesrat's paper to the Bundestag's (338317: 450/26 → 21/7300); no page prints that field.
 
 ## Slice 6 result (2026-12-31)
 

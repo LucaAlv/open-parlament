@@ -40,7 +40,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
    - ~~step 9, Quellen und Methode moved, read from the store and restyled~~: v0.50.20.0, v0.50.28.0 and v0.50.29.0, results in the plan under L2;
    - then each page group as move and port (the A4 slice, strict oracle), then restyle (content oracle), never both in one PR.
 
-   Slice 11 dissolves into the per-page moves and a closing PR. All of it comes before going public. Slice details are in `docs/plans/a4-site-from-release.md`. Schema 23 and export format 46 went to DIP's decisions (`docs/plans/dip-decisions-in-store.md`). Slices 3 (schema 24, export format 51) and 4 (schema 25, export format 52) are built too, 2026-12-28. Of slice 5 the store half is built (schema 27, export format 55, v0.50.32.0, branch `claude/dossier-store`); the Dossier reads it since v0.50.36.0 (branch `claude/dossier-reads-store`). Slice 6 is built: `puls.html` and the week radar feed read the store since v0.50.39.0 (export format 59, branch `claude/puls-reads-store`). Decided: D8 no summaries, D9 no new third-party data, D10 both dumps dropped.
+   Slice 11 dissolves into the per-page moves and a closing PR. All of it comes before going public. Slice details are in `docs/plans/a4-site-from-release.md`. Schema 23 and export format 46 went to DIP's decisions (`docs/plans/dip-decisions-in-store.md`). Slices 3 (schema 24, export format 51) and 4 (schema 25, export format 52) are built too, 2026-12-28. Of slice 5 the store half is built (schema 27, export format 55, v0.50.32.0, branch `claude/dossier-store`); the Dossier reads it since v0.50.36.0 (branch `claude/dossier-reads-store`). Slice 6 is built: `puls.html` and the week radar feed read the store since v0.50.39.0 (export format 59, branch `claude/puls-reads-store`). Slice 7, the pages of the Gesetze, is built (v0.50.35.0, 2027-01-01). Decided: D8 no summaries, D9 no new third-party data, D10 both dumps dropped.
 2. ~~"Persist or prove the vote outcome and Abweichler count", before slice 2.~~ **Done in #160 (v0.44.0.0):** schema 13, export format 19.
 3. ~~"Politikfelder over time: which Zusammenschluss emphasises what", the first analysis~~ (done 2026-12-28: `analysen/politikfelder.html`, a page per Politikfeld and the navigation entry; what is left stands under the entry).
 4. Abstimmungen: "B4 extractive fallback: finish validation locally" and the rest of "Abstimmungen for the daily view".
@@ -1289,8 +1289,8 @@ Checked against DIP on 2026-12-28: `/vorgang?f.id=` returns 7 of the 11 numbers 
 4. **An unreadable newer list still ends an older open one** (`dip_cache._bulk_drucksachen`): the days after its start are then in neither. Only a list that was read should set the end. The lists are written atomically, so it takes a damaged file.
 5. **A Drucksache with a position in both months** of two open lists still has both values, so a corrected type or title empties the cell until the older month has its dated list. `prefetch_dip_bulk.staged_positions`, which only tests call, does not have the cutoff at all.
 6. **The count of untyped Drucksachen names WP 76 and 96 as Wahlperioden without a list.** 76/787 and 96/71 are misread EU references. Leave out what is no Wahlperiode of the catalog (`persist_store.fill_missing_metadata`). Wording of a build message only.
-7. **Messages and docs:** the `[bills]` warning names no Wahlperiode; the README's troubleshooting table has no row for "[documents] without a type after the fill" or for the release refusal (see item 14 of "Stable agenda ids, …"); the two older `[documents]` warnings recommend `--drucksachen` without `--overlap-only`, which caches a Vorgang shared with a Wahlperiode that is not staged (WP 17) without its positions there.
-8. **Three warnings name `prefetch_dip_bulk.py` without its options.** `persist_store.fill_missing_metadata` (two) and `bill_rows.collect_bill_pages` say to run it "per Wahlperiode", but not that it needs `--output-dir` and `--wahlperiode`. The refused release export prints whole commands since 2026-12-30; these three could print the same.
+7. **Messages and docs:** the README's troubleshooting table has no row for "[documents] without a type after the fill" or for the release refusal (see item 14 of "Stable agenda ids, …"); the two older `[documents]` warnings recommend `--drucksachen` without `--overlap-only`, which caches a Vorgang shared with a Wahlperiode that is not staged (WP 17) without its positions there.
+8. **Two warnings name `prefetch_dip_bulk.py` without its options.** Both in `persist_store.fill_missing_metadata` say to run it "per Wahlperiode", but not that it needs `--output-dir` and `--wahlperiode`. The refused release export prints whole commands since 2026-12-30; these two could print the same.
 
 **Effort:** S
 **Priority:** P3
@@ -1599,7 +1599,7 @@ The earlier entry here, "compare_store_values cannot find a tagged export's SQLi
 3. Every row of the column tables in DATA.md repeats its licence text in full: about 55 of 428 KB on the export of 2026-12-28, and a reader who tested the download on 2026-12-28 named it as what slowed them down. A short name per layer with one legend would say the same; the legend is licence wording, so the owner sees it first.
 4. DATA.md cites files the download does not hold (`docs/source-errors.md`, `scripts/build_site.py`, "ADR 0001"); link them to the repository at the export's commit, or say once where they are.
 5. The start guides (`docs/start-guide.*.md`), from the landing review of 2026-12-28: they run to about 1,100 (German) and 1,300 (English) words, two to three printed pages where one was asked for, so cut before adding. The sentences around query 3 (vote 1050, its date, „keine Fraktion geschlossen“) are typed; they hold on the export of 2026-12-28, and nothing checks them on a later one. Query 2 orders by date and sitting only, so two agenda items of one sitting would come in no fixed order (none does for 20/6875). `tests/test_start_guide.py` does not notice when `guide` leaves `_REUSE_HASHED_KINDS` or `start_guide.py` leaves `EXPORTER_SHA256`.
-6. The three warnings that name `scripts/prefetch_dip_bulk.py --drucksachen` (two `[documents]` in `persist_store.fill_missing_metadata`, one `[bills]` in `bill_rows.py`) leave out that the newest Wahlperiode needs `--overlap-only`, without which the script exits 1. The README's troubleshooting rows say it. Found by the landing review of 2026-12-28; the warnings predate that branch.
+6. The two `[documents]` warnings that name `scripts/prefetch_dip_bulk.py --drucksachen` (`persist_store.fill_missing_metadata`) leave out that the newest Wahlperiode needs `--overlap-only`, without which the script exits 1. The README's troubleshooting rows say it. Found by the landing review of 2026-12-28; the warnings predate that branch.
 
 **Why:** 1 and 2 are informational findings of the codebook /ship runs 4 and 5; 3 to 5 come from the test with a new reader and the landing reviews.
 
@@ -2282,13 +2282,29 @@ Found by the review of `claude/display-correctness` (2026-12-23). None prints a 
 
 **What:** Found by the landing review of `claude/bills-move-out`. Code comments only; no page or figure is affected.
 1. The comment at the top of `scripts/build_site.py` says that this file emits the inline `<script>` blocks, and that a page outside `render/pages/` is one big f-string with its own `<style>` block. The bill pages were the last such pages.
-2. The docstring of `scripts/render/pages/__init__.py` names only `dossier` and `puls` as pages that count from the report JSON. The bill pages do too, through `bill_rows.py`, until their port.
+2. The docstring of `scripts/render/pages/__init__.py` names only `dossier` and `puls` as pages that count from the report JSON. That was true of the bill pages too until their port of 2026-12-30.
 3. `tests/test_code_rules.py` puts `bill_rows` in the group "pages", whose description speaks of rendering HTML; the module renders none.
 
-**Why:** A reader of the code looks for page markup in the wrong file. The port of the bill pages (step 8 of `docs/plans/render-layer-and-order.md`) touches 2 anyway.
+**Why:** A reader of the code looks for page markup in the wrong file. Checked again after the port of the bill pages: 1 and 3 still stand, and 2 asks for no change any more.
 
 **Effort:** S
 **Priority:** P4
+**Depends on:** None
+
+### The port of the Gesetz pages to the store: what its landing review leaves open (2026-12-31)
+
+**What:** Found by the landing review of `claude/bills-from-store`. No page or figure is wrong today.
+1. ~~Three rules of `bill_rows.py` and `render/pages/bills.py` have no test that fails without them.~~ Done in v0.50.35.0: the link from a speaker to the page of the person, the rank of a Bundesrat "Beschluss" among the steps of one day, and the papers under "Weitere Vorgänge" each have one in `test_bills.CollectTests`.
+2. **A Rede without a `rede_id` would get a dead link.** The store makes one up (`p1-1-1`), so the page of a Gesetz links `#speech-1-p1-1-1`, while the Dossier, rendered from the report, has `id="speech-1-1"`. All 45,136 links on the replay of 2026-12-31 reach their Rede. It ends when the Dossier reads the store too.
+3. `validate_dip_protocol.law_positions_without_item` has no caller any more.
+4. Five tests in `test_backfill.py` and `test_review_fixes.py` replace `bill_rows.collect_bill_pages`; check whether the data pipeline they run still calls it, since it asks for `bill_slugs` now.
+5. The comment over `test_without_the_staged_lists_the_page_stands` says that the build warns about a law no list names. It warns about Drucksachen without metadata only.
+6. **A wrong link a report no longer gives can stay** (Codex, 2027-01-01; in `persist_store.fill_missing_metadata`, from the change that fills link and Urheber). An empty cell of a Drucksache keeps the value of the previous store, whoever gave it. If a corrected report drops a wrong `url` and no DIP list names the Drucksache, the old link comes back, while a fresh build leaves it empty. No case is known. Fix: keep only values that came from a list.
+
+**Why:** Each point is harmless today and would mislead a later change.
+
+**Effort:** S
+**Priority:** P3
 **Depends on:** None
 
 ### Say when a count covers only Sitzungen mit Dossier
@@ -2431,9 +2447,9 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 2. **How each Fraktion voted by show of hands.** DIP does not record it. The chair often says it ("mit den Stimmen der Koalitionsfraktionen gegen die Stimmen der Fraktion Die Linke angenommen"): the words "mit den Stimmen der/des/von" stand 4,132 times in 488 of the 813 sittings, and in a sample of 120 sittings 459 of 510 name a group in the same sentence. Some are ordinary speech. Needs a parser for the chair's words, a dated table of who "die Koalition" was (`REGIERUNGSFRAKTIONEN` has one) and a hand-read sample before anything is published. L, P3.
 3. ~~**One row per motion or bill without a join.**~~ Done 2026-12-31: the export-only table `proceeding_overview` (format 57). In 35 of 9,435 rows the state is ahead of the last decision, 33 of them in WP 21: item 1.
 4. **DIP fields of a Vorgang nothing keeps:** `vorgang_verlinkung` (the bills merged into another), `gesta` and `zustimmungsbeduerftigkeit` (whether the Bundesrat had to agree).
-5. **The Gesetzesvorhaben pages still read decisions and committees from the raw reports** (`bill_rows.position_details`). They move onto the store with the port of these pages (`docs/plans/render-layer-and-order.md`, step 8).
+5. ~~The Gesetzesvorhaben pages still read decisions and committees from the raw reports.~~ Done 2026-12-30 with the port of these pages (`docs/plans/a4-site-from-release.md`, "Slice 7 result").
 6. ~~**A known state can be lost in three ways.**~~ Done 2026-12-31: a rebuild keeps the previous store's state where the Vorgang cache has no answer, an older one or one that leaves the Vorgang out, and warns with the count (`persist_store.Known`). A Vorgang the cache has lost altogether keeps its title, type, Sachgebiet and abstract the same way. Politikfelder tags still have the online gap: only `--offline --repersist` runs `require_vorgang_cache_for_tags`.
-7. ~~**Missing DIP lists drop links in silence.**~~ Done 2026-12-31: a link the previous store had from the lists stays where no list names the Drucksache, with a warning (`persist_store.persist_proceeding_documents`). Open: the lists end before the newest sittings; 13 Anträge and 6 Gesetze of sittings 21/112 and 21/115 have no Drucksache until `scripts/prefetch_dip_bulk.py --drucksachen` runs again, nor have 3 Entschließungsanträge of 21/108 and 21/115.
+7. ~~**Missing DIP lists drop links in silence.**~~ Done 2026-12-31: a link the previous store had from the lists stays where no list names the Drucksache, with a warning (`persist_store.persist_proceeding_documents`). Open: the lists end before the newest sittings; 13 Anträge and 6 Gesetze of sittings 21/112 and 21/115 have no Drucksache until `scripts/prefetch_dip_bulk.py --drucksachen` runs again, nor have 3 Entschließungsanträge of 21/108 and 21/115. Since the pages of the Gesetze read the store, their build no longer counts the laws without a Drucksache (the former `[bills]` warning), so a half-staged Wahlperiode shows as "Keine Dokumente" on a page and nowhere else; six laws have none on the replay of 2026-12-31 (341977, 341983, 341984, 341985, 342559, 342560), as before. Count them after `persist_proceeding_documents`.
    Also open, from the review of 2026-12-31, with no case today: `read_known` takes a link for one of the lists when `agenda_item_documents` does not hold it, but that table keeps one Vorgang per item and Drucksache. Of 10,519 such links, 30 have a Drucksache no list names, so a sitting gave them. If a sitting is fetched again and DIP has dropped such a link, or a rebuild leaves a sitting out (without 21/115, Vorgang 335478 would keep its link to 21/9695), the old one stays and the warning blames the lists. Fix: read the links of a Tagesordnungspunkt from the reports' `linked_drucksachen`. Untested too: that part of the query, and a Vorgang that has left the store (`paper[0] in proceedings`). And an online update does not ask again for a final state the previous store knows newer than a restored cache (`dip_vorgaenge.state_targets` does not see the store), so that warning returns at every build until the newest cache file is back.
 8. **r11 can count a motion under a blank Wahlperiode** (Greptile on PR 371; no row today). `r11-ausgang` takes the Wahlperiode from DIP's answer, else from the first sitting with a Vorgangsposition. A motion that reached `proceedings` only through `vote_proceedings` or a Drucksache of a Tagesordnungspunkt has no position, so without DIP's answer it has neither. On the replay of 2026-12-30 all 9,435 motions, motions for a resolution and bills have a position in a sitting, and all 15,054 answers of DIP name a Wahlperiode. A record fetched since schema 23 carries that answer; only an older one, or one an answer left out (item 6), can lack it. Fix: fall back to the sitting of the vote or of the Tagesordnungspunkt too, with a test of a motion only a vote names.
 
@@ -2491,7 +2507,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
    - `agreed_on_tie` counts a decision DIP books under two Vorgänge twice, so one decision could pass for those of two tied votes. Count them without `vorgang` and `vorgang_id`. The rule fires for none of the 742 votes.
    - `politikfelder._names_vorgang` misses an inflected title ("eines Zweiten Gesetzes zur …" for "Zweites Gesetz zur …"), so a rival bill titled "Gesetz zur …" could come first. It reorders three votes today (299, 300, 767), all rightly.
    - `persist_store.persist_positions` lets a reading placed by its paper set `proceedings.title`, although DIP may word an older reading's title differently; one on no item only fills an empty title. No title differs from main's. Pass `on_item=not position.get("by_paper")` for the title.
-   - A plain `--offline` render does not run `paper_links.place`. After a rebuild that swapped the store but stopped before it wrote the reports back, bill pages lack the links the store has, until the next `--offline --repersist`. Running it there as `refile_entries_from` does would in turn contradict a store from before the rule; compare with the store's links instead.
+   - A plain `--offline` render does not run `paper_links.place`. After a rebuild that swapped the store but stopped before it wrote the reports back, the Dossiers lack the links the store has (the pages of the Gesetze read the store since v0.50.35.0), until the next `--offline --repersist`. Running it there as `refile_entries_from` does would in turn contradict a store from before the rule; compare with the store's links instead.
    - Where DIP names Reden for a placed reading that the store does not hold, because the Protokoll file is cut, the page of the Gesetz says "Keine Reden in den erfassten Daten zugeordnet" without its note that some may have been held. No placed reading is such a case: the two whose Reden are not found (19/26, 20/73) only have a wrong page.
 
 **Why:** Law pages and `vote_proceedings` are what a reader uses to follow a Gesetz.
@@ -3883,7 +3899,7 @@ Found by the five-more-todos-3 `/ship` review (2026-10-31: red team, Codex adver
 ### Split the dataset from the site: the site builds from a release alone
 
 **What:** Separate the two halves of the project in the code. On one side: acquisition, the store and the export (the dataset). On the other: the renderers, which read only a store or release. Today `scripts/build_site.py` (15.2k lines, 2026-11-14) holds both, and the renderers do not read from the store. Checked 2026-09-30:
-- **Read from in-memory report JSON (`entries`), checked 2027-01-01:** the bills pages, parts of `sources.html`, and the number of notes per sitting on `overview.html`. The votes archive reads the store since A4 slice 1 (v0.32.0.0, `votes_archive_rows`), the Dossiers (`protocols/*.html`) since slice 5, `puls.html` and the week radar feed since slice 6.
+- **Read from in-memory report JSON (`entries`), checked 2027-01-01:** parts of `sources.html`, and the number of notes per sitting on `overview.html`. The votes archive reads the store since A4 slice 1 (v0.32.0.0, `votes_archive_rows`), the Dossiers (`protocols/*.html`) since slice 5, `puls.html` and the week radar feed since slice 6, the pages of the Gesetze since slice 7 (v0.50.35.0, `bill_rows.py`).
 - **Read from the store on 2026-09-30:** only `abgeordnete/*`, `votes/index.html` and `database.html`.
 - **In the JSON but not the store:** AI summaries and their receipts; acquisition states (stored since schema 24); validation warnings (stored since schema 27); per-TOP `xml_drucksachen`, `xml_speakers`, `api.positions` and `api.linked_drucksachen` (the store keeps a subset); raw vote payloads; the DIP API dumps shown in the dev view.
 - **The store can't be rebuilt from the JSON alone:** it carries the MP roster over from the previous store.
@@ -3959,7 +3975,6 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 ### One module that counts Reden and Beiträge: what still counts beside it
 
 **What is left:** `scripts/reden.py` counts for the store writer, the pages, the week radar feed, the facts, the recipes and the export (branch `claude/reden-module-dde794`, 2026-12-30), and `SPEECH_TABLE_READERS` in `tests/test_code_rules.py` refuses a new query of its own over `speeches` or `contributions`. These still read a report by themselves:
-- **The bills tally in `bill_rows.collect_bill_pages`:** read `reden.in_report`, or `reden.stored` with A4 slice 7. Then `render_html.speaker_party`, the old name of `reden.group`, goes too.
 - **`vote_links._called_numbers` and `paper_links._follows`** ask `xml_speech_count` whether an item holds a Rede at all. They run in the parse layer, and the parser writes the count from the same list, so no figure depends on it. Two tools read the same count: a parser warning (`validate_dip_protocol.py`) and the review list of `vote_link_review.py`.
 - **Beiträge of a report:** `render_html.contribution_counts` counts them for the Dossier and the question formats on Puls, and `persist_store.persist_contributions` walks `xml_contributions` itself. `reden.beitraege` reads them from the store only; there is no counterpart to `reden.in_report`.
 - **An explicit `char_count: null`** in a report makes `ReportRede.char_count` raise a TypeError, where the old code counted 0. None of the 61,787 Reden has one, and the parser always writes a number.
@@ -3968,7 +3983,7 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 
 **Effort:** S
 **Priority:** P2
-**Depends on:** A4 slice 7 (bills)
+**Depends on:** None
 
 ### One Persons module over the person registry: the link map `mp_lookup` is left
 
@@ -4237,6 +4252,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- The pages of the Gesetze, their list and `data/bills.json` read the store (slice 7 of "Split the dataset from the site", second part of step 8 of `docs/plans/render-layer-and-order.md`): v0.50.35.0, 2027-01-01, branch `claude/bills-from-store`. 13 laws gain a paper and a later date, 10 another latest step, six link the first part of an interrupted debate. The restyle stays open in the plan; what the review left stands in "The port of the Gesetz pages to the store".
 - Roadmap step 2, "An online update" of the reference store: 21/117 to 21/119 are in since 2026-12-31, with a reviewed entry for the Erwiderung in 21/118, v0.50.20.0, 2027-01-01, branch `claude/sittings-21-117-to-119`. What stays open: the PDF of 21/118 ("Protokoll XML files that stop mid-sitting") and DIP going silent during an update ("DIP stops accepting connections in the middle of an update").
 - The move of the Gesetzesvorhaben pages out of `build_site.py` into `bill_rows.py` and `render/pages/bills.py` (first part of step 8 of `docs/plans/render-layer-and-order.md`): v0.50.24.0, 2026-12-31, branch `claude/bills-move-out`. The pages still read the raw reports and keep the old look; the port and the restyle stay open in the plan.
 - "What became of a motion or bill: what the store still lacks", items 3, 6 and 7: v0.50.40.0, 2027-01-01, branch `claude/dip-facts-kept`. The export has `proceeding_overview`, one row for each of 9,435 motions and bills (format 57), and a rebuild keeps the state, labels and links the previous store had from DIP. No figure moved. Latent points stand under items 6 and 7.

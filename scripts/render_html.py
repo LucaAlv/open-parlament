@@ -1169,10 +1169,6 @@ def speech_anchor(item: dict[str, Any], speech: dict[str, Any], sequence: int) -
     return f"speech-{source_index(item.get('index'))}-{suffix or sequence + 1}"
 
 
-#: The Gesetzesvorhaben pages still call it by this name.
-speaker_party = reden.group
-
-
 def item_stats(item: dict[str, Any], protocol: dict[str, Any] | None = None) -> dict[str, Any]:
     spoken = reden.in_report(item, protocol)
     tally = reden.tally(spoken)

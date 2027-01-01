@@ -2,6 +2,37 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.35.0] - 2027-01-01
+
+The pages on laws (Gesetzesvorhaben) now come from the same database as the download. Until now they came from the working files of the build, and the two disagreed in places. For 13 of the 2,420 laws the database knew a later paper, a report of the Bundesregierung to the Bundesrat. These laws now show one paper more, and "Zuletzt erfasst" shows the day of that report. For the law with the DIP number 272951 that is 19.04.2024 instead of 26.03.2021. DIP is the Bundestag's documentation system. Ten laws show another latest step, and six link an interrupted debate at its first part. No vote, speech or speaker count moves.
+
+### Changed
+
+- **13 laws have one paper more and a later "Zuletzt erfasst".** DIP lists these reports under the law, and the pages did not know them. By DIP number of the law:
+  - 74059: 11 → 12 papers, 12.05.2017 → 16.06.2022
+  - 239412: 15 → 16 papers, 14.12.2018 → 06.02.2023
+  - 239413: 16 → 17 papers, 14.12.2018 → 25.10.2023
+  - 244954: 10 → 11 papers, 20.09.2019 → 29.02.2024
+  - 248388: 16 → 17 papers, 29.11.2019 → 10.11.2022
+  - 267726: 14 → 15 papers, 07.05.2021 → 12.01.2022
+  - 269715: 24 → 25 papers, 28.05.2021 → 01.09.2023
+  - 272013: 19 → 20 papers, 07.05.2021 → 05.07.2022
+  - 272039: 21 → 22 papers, 07.05.2021 → 21.09.2022
+  - 272951: 9 → 10 papers, 26.03.2021 → 19.04.2024
+  - 273064: 11 → 12 papers, 28.05.2021 → 25.01.2022
+  - 273899: 18 → 19 papers, 25.06.2021 → 31.08.2022
+  - 278110: 9 → 10 papers, 25.06.2021 → 31.08.2022
+- **Two of these laws, 272951 and 278110, also name the Bundesregierung among the authors of their papers.**
+- **On ten laws the decision of the Bundesrat is the latest step, no longer a motion of the same day.** "Antrag" becomes "Beschluss" on 59363, 64401, 81584, 254565, 254949, 257234, 267785, 307621 and 312313. "Gesetzesantrag" becomes "Beschluss" on 338371.
+- **An interrupted debate is linked at its first part.** This concerns the sittings 19/181, 20/26, 20/52, 20/120, 21/29 and 21/94 and the laws 267642, 285457, 290223, 302729, 324698 and 338317. The number of speeches is the same.
+- **`data/bills.json` has 44.4 MB instead of 63.3 MB,** because the raw records of DIP are gone from it. Its field `primary_document` names the paper of the Bundestag on 24 laws that were brought into both houses, no longer that of the Bundesrat (338317: 21/7300 instead of 450/26). No page prints this field.
+- **The quarters of a page in "S. 27594A–27602D" come from the database too,** no longer from the cached reports.
+
+### Fixed
+
+- **The history of law 340166 lists each paper once:** 15 entries instead of 19. Four papers stood there twice, once under the law's former title.
+- **The database and the download give law 340166 its current title.** It gains "sowie zur Änderung weiterer Gesetze", the name since the committee changed it. The page showed that title already. No other title in the data changes.
+
 ## [0.50.20.0] - 2027-01-01
 
 The dataset now reaches the sitting of 18 December 2026 (21/119): the last three sittings of the year, 21/117 to 21/119, are in. Sittings go from 813 to 816, Reden from 61,787 to 62,053, other contributions (Beiträge) from 46,743 to 46,972 and roll-call votes from 742 to 750. All eight new votes are linked to their agenda item, which takes the linked votes from 713 to 721. All of it comes from the three new sittings, and no figure of an older one moves.
