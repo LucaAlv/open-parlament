@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.34.0] - 2027-01-01
+
+For a reader of the data nothing changes. Whoever builds the site waits less, because a build writes the download anew only when something its files are made from has changed. And a download that could not be written no longer stops the whole site. No figure moves, and the format of the download stays the same.
+
+### Changed
+
+- **An edit that does not concern the download no longer writes it anew.** Before, any edit did, even one to the wording of a page. On the full data that takes five to seven minutes and 331 MB. Now a new code revision alone rewrites only the texts that print it: `DATA.md`, the two start guides and `datenstand.json`. That takes about 5 seconds. The data files stay as they are, after a check of their checksums.
+- **When the download cannot be written, the pages still are.** The page "Daten" says that the export failed and offers no older one. The build ends with exit code 1 and names the reason in its last line. The site cannot be deployed until a build succeeds. A damaged or outdated database, a second build in the same folder and a data release that fails still stop the build.
+
+### Fixed
+
+- **An old download is no longer reused after a change it depends on.** Without git, an edit to some of the code behind it went unnoticed. The corrections of persons in `scripts/person_corrections.json`, the list of persons with a page, and the versions of Python, SQLite and zlib now count too.
+- **A gap in the descriptions of the columns is found before the database is copied,** not minutes later.
+- **Two mistakes in the sources of the download are caught.** A query that gives two columns the same name is refused by name. And a heading written with an underline moves down a level in `DATA.md` like any other.
+- **A damaged `datenstand.json` leads to a new download,** whatever the damage. Some kinds stopped the build before.
+
 ## [0.50.27.0] - 2026-12-31
 
 For a reader of the site or the data nothing changes. The checks before a data release now all ask for the same thing. The folder of the download must hold exactly the files its list names. No figure moves, and the format of the download stays the same.
