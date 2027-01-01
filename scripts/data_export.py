@@ -191,6 +191,7 @@ _COLUMN_SOURCE_DERIVED = {
     # Which TOP a DIP position or a vote belongs to: assigned here, stated by neither source.
     ("agenda_item_positions", "agenda_item_id"),
     ("agenda_item_positions", "rank"),
+    ("agenda_item_positions", "placed_by_paper"),
     ("agenda_item_votes", "agenda_item_id"),
     # What a vote's TOP link rests on (vote_links.top_links).
     ("agenda_item_votes", "basis"),

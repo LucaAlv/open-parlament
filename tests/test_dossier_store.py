@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
+import data_export
 import persist_store as pulse_store
 import speech_kinds
 
@@ -62,6 +63,10 @@ class DossierStoreTests(unittest.TestCase):
         self.assertTrue(speech_kinds.has_procedural_rede({"xml_turn_diagnostics": [{"evidence": "procedural (reviewed): Eid"}]}))
         pulse_store.persist_report(self.conn, report(xml_turn_diagnostics=[{"evidence": "procedural (reviewed): Eid"}]))
         self.assertEqual(self.rows("SELECT item_index, has_procedural_rede FROM agenda_items ORDER BY 1"), [(1, 1), (2, 0)])
+        self.assertTrue(speech_kinds.has_procedural_rede({"xml_turn_diagnostics": [{"evidence": "Sitzungsleitung (reviewed): Aufruf"}]}))
+        for evidence in ("same asker, same exchange", "Sitzungsleitung: Präsidentin", "election acceptance: Nehmen Sie an?", None):
+            with self.subTest(evidence):
+                self.assertFalse(speech_kinds.has_procedural_rede({"xml_turn_diagnostics": [{"evidence": evidence}]}))
 
     # Value: protects=a reader of the release can tell a position DIP's pages put under an item from one placed by the Drucksache it prints,
     #   which votes, Politikfelder and the radar's names pass over; fails_when=both read alike, as 5,252 links did;
@@ -72,6 +77,11 @@ class DossierStoreTests(unittest.TestCase):
         pulse_store.persist_report(self.conn, report(api={"positions": positions}))
         self.assertEqual(self.rows("SELECT proceeding_position_id, placed_by_paper FROM agenda_item_positions ORDER BY rank"), [("p1", 0), ("p2", 1)])
 
+    # Value: protects=the release says that the project, not DIP, placed a position by its paper; fails_when=the column falls
+    #   through to the tag "dip", as at first; why_new=the licence layer allows both tags, so no check of the export saw it; seam=column_source
+    def test_the_mark_of_a_position_placed_by_its_paper_is_the_projects_own(self) -> None:
+        self.assertEqual(data_export.column_source("agenda_item_positions", "placed_by_paper"), "derived")
+
     # Value: protects=the note of a cut sitting names the place its file ends at, with the quadrant and DIP as its source where the
     #   table of contents gives none; fails_when=the page goes back to the last Rede's row, which has no quadrant for a Beitrag
     #   (19/55) and never says who gave the page (20/210); why_new=xml_last_rede_id only; seam=persist_report
@@ -81,6 +91,9 @@ class DossierStoreTests(unittest.TestCase):
         place = "SELECT xml_cut_page, xml_cut_page_quadrant, xml_cut_place_from FROM protocols"
         pulse_store.persist_report(self.conn, {**report(), "validation_summary": {"protocol_cut": cut}})
         self.assertEqual(self.rows(place), [(6038, "A", "dip")])
+        printed = {**cut, "page": 27114, "quadrant": "D", "place_from": "inhaltsverzeichnis"}
+        pulse_store.persist_report(self.conn, {**report(), "validation_summary": {"protocol_cut": printed}})
+        self.assertEqual(self.rows(place), [(27114, "D", "inhaltsverzeichnis")])
         pulse_store.persist_report(self.conn, {**report(), "validation_summary": {"protocol_cut": {**cut, "page": None, "quadrant": None}}})
         self.assertEqual(self.rows(place), [(None, None, None)])
         pulse_store.persist_report(self.conn, report())
