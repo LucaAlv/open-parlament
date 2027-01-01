@@ -18,6 +18,7 @@ import build_site
 import data_export
 import data_manifest
 import persist_store
+import person_registry
 import publication_state
 
 SITE_FILES = ("index.html", "puls.html", "overview.html", "sources.html")
@@ -48,14 +49,15 @@ class FailedExportTests(unittest.TestCase):
         for name in SITE_FILES:
             (self.site / name).unlink()
 
-    # Value: protects=a failed export costs the Daten page alone and never passes as a success: every other page is
-    #   written, the Daten page says the export failed and offers neither an older export nor the internal reason, the
+    # Value: protects=a failed export costs the download and what the pages take from it, and never passes as a success:
+    #   every page is written, the Daten page says the export failed and offers neither an older export nor the internal reason, the
     #   exit code is 1, the last line of the log names the reason, the publication check refuses the site, and the older
     #   export stays on disk; fails_when=main stops before it renders, returns 0, or the check passes; seam=main()
     def test_the_pages_are_written_and_the_failure_shows(self) -> None:
         older = data_manifest.open_export(self.exports).manifest
         failures = {"dictionary": RuntimeError("export: data dictionary missing votes.rank in /Users/someone/x"),
                     "disk": OSError("No space left on device"),
+                    "value": ValueError("a number the export cannot read"),
                     "sqlite": data_export.sqlite3.OperationalError("database is locked")}
         for label, failure in failures.items():
             with self.subTest(label):
@@ -98,6 +100,8 @@ class FailedExportTests(unittest.TestCase):
             "database disk image is malformed": lambda: mock.patch.object(
                 persist_store, "erased_rows_with_text", side_effect=sqlite3.DatabaseError("database disk image is malformed")),
             "foreign-key violations": broken_reference,
+            "Unreadable person corrections": lambda: mock.patch.object(
+                data_export, "_run_export", side_effect=person_registry.RegistryError("Unreadable person corrections x")),
             "another build holds": held_lock,
         }
         for message, condition in cases.items():
@@ -149,6 +153,17 @@ class UnfitStoreTests(unittest.TestCase):
                     self.assertNotEqual(conn.execute(statement).rowcount, 0)
                 with self.assertRaises(data_export.StoreUnfit):
                     data_export.export_distribution_data(store, Path(tmp) / "site" / "exports")
+
+    # Value: protects=erased words in a store that replaced the checked one are not published: the copy is asked too;
+    #   fails_when=only the source is checked; seam=export_distribution_data, the second answer standing for the swapped store
+    def test_the_copy_is_checked_as_the_store_was(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            store, exports = Path(tmp) / "store.sqlite", Path(tmp) / "site" / "exports"
+            _daten_fixture.seed_store(store)
+            with mock.patch.object(persist_store, "erased_rows_with_text", side_effect=[[], ["x"]]), \
+                    self.assertRaisesRegex(data_export.StoreUnfit, "erased units hold text"):
+                data_export.export_distribution_data(store, exports)
+            self.assertFalse((exports / "datenstand.json").exists())
 
 
 if __name__ == "__main__":

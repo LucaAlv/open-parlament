@@ -5,11 +5,13 @@ import csv
 import gzip
 import inspect
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -212,6 +214,27 @@ class RevisionTests(ExportCase):
         self.assertEqual(self.files(full), texts)
         self.assertEqual(self.without_time(full), self.without_time(moved))
         self.assertEqual(list(full), list(moved))
+
+    # Value: protects=the manifest of a moved revision is dated by its own writing and holds the store's present file time,
+    #   so the next build need not hash the store; fails_when=either is carried over from the previous manifest;
+    #   seam=export_distribution_data; no_claim=source_bytes, which cannot move while the store's hash stays
+    def test_a_revision_that_moves_alone_dates_its_manifest_anew(self) -> None:
+        first = self.export(commit=self.A)
+        os.utime(self.store, ns=(first["source_mtime_ns"] + 10**9,) * 2)
+        with mock.patch.object(data_export, "_run_export", side_effect=AssertionError("a full export")):
+            moved = self.export(commit=self.B)
+        self.assertGreater(datetime.fromisoformat(moved["generated_at"]), datetime.fromisoformat(first["generated_at"]))
+        self.assertEqual(moved["source_mtime_ns"], self.store.stat().st_mtime_ns)
+
+    # Value: protects=a file system without hard links still gets a whole export; fails_when=a refused link ends the build
+    #   or leaves a file out; seam=export_distribution_data
+    def test_a_revision_that_moves_alone_copies_where_linking_fails(self) -> None:
+        self.export(commit=self.A)
+        with mock.patch.object(data_manifest.os, "link", side_effect=OSError("not supported")), \
+                mock.patch.object(data_export, "_run_export", side_effect=AssertionError("a full export")):
+            moved = self.export(commit=self.B)
+        self.assertEqual(moved["commit"], self.B)
+        self.assertEqual(data_manifest.open_export(self.exports).file_problems(), [])
 
     # Value: protects=a checkout that gains or loses git keeps its data files too; fails_when=no previous commit reads as
     #   another input; seam=export_distribution_data
