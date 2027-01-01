@@ -75,7 +75,7 @@ def _add_spoken(conn: sqlite3.Connection, protocol_id: str, items: Mapping[str, 
     for rede in reden.stored(conn, protocol_id):
         items[rede.agenda_item_id]["xml_speakers"].append({
             "rede_id": rede.rede_id, "sequence": rede.sequence, "group": rede.group, "char_count": rede.char_count,
-            "source_page": {"page": rede.page, "quadrant": rede.page_quadrant}, "paragraphs": _paragraphs(wording[rede.id]), "speaker": speaker(rede)})
+            "source_page": _place(rede.page, rede.page_quadrant), "paragraphs": _paragraphs(wording[rede.id]), "speaker": speaker(rede)})
     for beitrag in reden.beitraege(conn, protocol_id):
         holder = outside if beitrag.agenda_item_id is None else items[beitrag.agenda_item_id]
         holder["xml_contributions"].append({
