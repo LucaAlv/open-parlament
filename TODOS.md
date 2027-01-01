@@ -714,7 +714,7 @@ From the N8 review of the 82 restored sittings ([n8-review.md](docs/plans/t4-acq
 
 ### Answers printed inside a Kurzintervention: what the landing review of 2027-01-01 leaves open
 
-Since speech rule 27 (ADR 0002, amendment of 2026-12-31) five Erwiderungen are read out of the Kurzintervention that prints them. No current figure is wrong for any of these.
+Since speech rule 27 (ADR 0002, amendment of 2026-12-31) five Erwiderungen are read out of the Kurzintervention that prints them. Only item 1 concerns a stored value, one page number.
 
 1. **Their page is the Kurzintervention's.** 18/21 `nested:ID1802102900:2` (Dagmar Schmidt) is stored and linked with page 1666; the answer is printed on 1667, and DIP says 1667B. The other four are on the right page. `docs/data-methods.md` says so. Fix: read a nested turn's page from the page anchor before it, for Zwischenfragen too, or a `page` entry for this one.
 2. **The comparison with DIP's types skips them.** `speech_kinds.dip_typed_reden` leaves out every `nested:` key, so a nested Erwiderung that DIP types otherwise would not be named. DIP types an Erwiderung for all five.
