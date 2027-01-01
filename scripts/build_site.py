@@ -396,6 +396,12 @@ def _catalog_list(client: dip.ApiClient, params: dict[str, Any]) -> list[dict[st
     return protocols
 
 
+def _as_listed(protocols: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The catalog records without ``dossier_failure_reasons``, which says what one
+    run did with a sitting and not what DIP lists; older cached files carry it."""
+    return [{key: value for key, value in protocol.items() if key != "dossier_failure_reasons"} for protocol in protocols]
+
+
 def catalog_payload(
     protocols: list[dict[str, Any]], *, full_fetched_at: str | None, fetched_at: str | None = None
 ) -> dict[str, Any]:
@@ -405,7 +411,7 @@ def catalog_payload(
     writes the file at its end hands over the time its store carries."""
     fetched_at = fetched_at or dip.utc_now()
     return {"authoritative": True, "fetched_at": fetched_at, "full_fetched_at": full_fetched_at or fetched_at,
-            "protocols": protocols}
+            "protocols": _as_listed(protocols)}
 
 
 def write_sitting_catalog(
@@ -443,7 +449,7 @@ def fetch_catalog(
     full = lambda: (fetch_protocols(client, 0, [], None), stamp)  # noqa: E731
     try:
         payload = json.loads((output_dir / "data" / facts.CATALOG_FILENAME).read_text(encoding="utf-8"))
-        cached = [p for p in payload["protocols"] if isinstance(p, dict)] if payload.get("authoritative") is True else []
+        cached = _as_listed(p for p in payload["protocols"] if isinstance(p, dict)) if payload.get("authoritative") is True else []
         full_fetched_at = str(payload.get("full_fetched_at") or payload.get("fetched_at") or "")
         fetched = datetime.strptime(full_fetched_at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
@@ -1071,7 +1077,7 @@ def _in_record_order(entries: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(entries, key=lambda entry: (str(entry.get("date") or ""), entry["document_number"]))
 
 def acquisition_summary_lines(
-    protocols: list[dict[str, Any]], *, dip_stopped: str | None = None
+    protocols: list[dict[str, Any]], *, dip_stopped: str | None = None, xml_stopped: str | None = None
 ) -> tuple[list[str], bool]:
     """The end-of-run summary of the sittings this run tried and did not acquire,
     by reason, and whether any of them should fail the run: every skip does
@@ -1092,6 +1098,8 @@ def acquisition_summary_lines(
             f"  DIP stopped answering ({dip_stopped}); the run asked it nothing more, so the sittings after "
             "the stop were not tried. DIP's block lasts hours: wait before re-running."
         )
+    if xml_stopped and "source_unavailable" in failing:
+        lines.append(f"  dserver answered too slowly: {xml_stopped}.")
     if "source_refused" in failing:
         lines.append(
             "  Fix: source_refused keeps the cached report; the \"Refused\" line of the sitting above says what the build "
@@ -1589,6 +1597,16 @@ def write_report_files(
     return entry
 
 
+def prune_dossier_pages(output_dir: Path, entries: list[dict[str, Any]]) -> None:
+    """Remove the Dossiers of sittings this build does not render, such as one
+    excluded since. Only names ``report_paths`` gives go, and none from a build
+    without a single Dossier."""
+    rendered = {entry["page_path"].name for entry in entries}
+    for page in (output_dir / "protocols").glob("plenarprotokoll-*.html") if rendered else ():
+        if page.name not in rendered and re.fullmatch(r"plenarprotokoll-\d+-\d+\.html", page.name):
+            page.unlink()
+
+
 # Load a previously built report for this sitting, if one is on disk. Used both
 # to reuse LLM summaries and to report "Refreshing" vs "Downloading" in the
 # progress log.
@@ -1794,7 +1812,7 @@ def load_cached_protocols(output_dir: Path) -> list[dict[str, Any]]:
         try:
             cached = json.loads(catalog_path.read_text(encoding="utf-8"))
             if isinstance(cached, dict) and isinstance(cached.get("protocols"), list):
-                protocols.extend(item for item in cached["protocols"] if isinstance(item, dict))
+                protocols.extend(_as_listed(item for item in cached["protocols"] if isinstance(item, dict)))
             else:
                 print(
                     f"warning: Ignoring cached protocol catalog {catalog_path}: it predates the catalog format "
@@ -1926,6 +1944,35 @@ class StoreReplacedError(RuntimeError):
     build began to read; what the build read is older than what is there now."""
 
 
+#: In OUTPUT_DIR/data while a store lacks a report an online build has saved.
+REBUILD_PENDING_FILENAME = "rebuild-pending.txt"
+
+
+def pending_rebuild(output_dir: Path) -> list[str]:
+    """The lines of ``REBUILD_PENDING_FILENAME``: sitting, time, a mark of its own, the
+    store the report was fetched for (``_store_name``), and each other store rebuilt since."""
+    try:
+        return (output_dir / "data" / REBUILD_PENDING_FILENAME).read_text(encoding="utf-8", errors="replace").splitlines()
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+
+
+def _store_name(database_path: Path, output_dir: Path) -> str:
+    """The store as seen from the output directory, so a copy of a site names its own, without a space."""
+    return urllib.parse.quote(os.path.relpath(Path(database_path).resolve(), Path(output_dir).resolve()))
+
+
+def rebuild_pending_error(output_dir: Path, database_path: Path) -> str | None:
+    """Why the pages and the export cannot be made from the store and the reports as they are, or None."""
+    lines = [line for line in pending_rebuild(output_dir) if _store_name(database_path, output_dir) not in line.split(" ")[4:]]
+    if not lines:
+        return None
+    numbers = sorted({line.partition(" ")[0] for line in lines}, key=document_sort_key)
+    return (f"an online update saved the reports of {len(numbers)} sitting(s) ({_first_numbers(numbers, 5)}) and did not rebuild "
+            "the store from them, so the pages would disagree. Fix: run --offline --repersist, which rebuilds the store from the "
+            f"cached reports. {CONCURRENT_UPDATE_NOTE}")
+
+
 class StoreStamp:
     """Which store and output directory a build reads beside.
 
@@ -1935,7 +1982,9 @@ class StoreStamp:
     the store by a rename (``_replace_store``) or exchanges the whole directory
     (``update_store.exchange``), so the file's device, inode, size and mtime, and
     the directory's inode, tell the old from the new. An online build that has saved
-    reports but not yet rebuilt the store changes neither, so it goes unnoticed (TODOS).
+    reports but not yet rebuilt the store changes neither, so it notes each report in
+    ``REBUILD_PENDING_FILENAME`` first: a line there that this build neither found at
+    its start nor wrote is a report it may have read the older version of.
 
     With ``--database-path`` outside the output directory an update of that
     directory holds another lock; there only the comparison protects, not the lock."""
@@ -1943,6 +1992,15 @@ class StoreStamp:
     def __init__(self, database_path: Path, output_dir: Path) -> None:
         self._database_path, self._output_dir = Path(database_path).resolve(), Path(output_dir).resolve()
         self._store, self._directory = self._store_now(), self._directory_now()
+        self._pending = self._marks_now()
+        if self._pending:  # the report of the last note may not be saved yet; its writer holds the lock until it is
+            with self._writer_lock():
+                self._store, self._directory = self._store_now(), self._directory_now()
+                self._pending = self._marks_now()
+
+    def _marks_now(self) -> dict[str, str]:
+        """mark -> sitting. Not the whole line: a rebuild of another store adds its name there."""
+        return {" ".join(line.split(" ")[1:3]): line.partition(" ")[0] for line in pending_rebuild(self._output_dir)}
 
     def _store_now(self) -> tuple[int, ...] | None:
         try:
@@ -1965,23 +2023,52 @@ class StoreStamp:
                 raise StoreReplacedError(
                     f"{path} was replaced by another process while this build was running, so what the build had read "
                     "is older. The build stopped and left the new one as it is. Fix: run the same command again.")
+        if new := [number for mark, number in self._marks_now().items() if mark not in self._pending]:
+            raise StoreReplacedError(
+                f"the report of {new[0]} was replaced by another process while this build was running, so "
+                "what the build had read is older. The build stopped and left the new one as it is. Fix: run the same command again.")
 
     def renew(self) -> None:
         """After this build's own replacement of the store, still under the lock.
         The build never replaces the directory, so its stamp stays the first one."""
         self._store = self._store_now()
 
+    def expect_rebuild(self, document_number: str) -> None:
+        """Before a fetched report is saved, under the lock: the store lacks it from
+        here until ``rebuilt``, also when the run fails or is killed."""
+        mark = f"{dip.utc_now()} {os.urandom(8).hex()}"
+        line = f"{document_number} {mark} {_store_name(self._database_path, self._output_dir)}"
+        dip.write_text_atomic(self._output_dir / "data" / REBUILD_PENDING_FILENAME,
+                              "".join(f"{one}\n" for one in [*pending_rebuild(self._output_dir), line]))
+        self._pending[mark] = document_number
+
+    def rebuilt(self) -> None:
+        """After the rebuild from all cached reports, in the hold of the lock that compared the
+        stamp. A note made for another store stays for that one and says that this one has the report."""
+        store, path = _store_name(self._database_path, self._output_dir), self._output_dir / "data" / REBUILD_PENDING_FILENAME
+        left = [line if store in line.split(" ")[4:] else f"{line} {store}"
+                for line in pending_rebuild(self._output_dir) if line.split(" ")[3:4] not in ([], [store])]
+        if left:
+            dip.write_text_atomic(path, "".join(f"{line}\n" for line in left))
+        else:
+            path.unlink(missing_ok=True)
+
     @contextlib.contextmanager
     def locked(self) -> Iterator[None]:
         """The writer lock over an unchanged store. Neither blocking nor reentrant:
         no rebuild, facts engine or second ``locked`` inside. A lock directory that
         cannot be used is a RegistryError too, which main prints as one line."""
+        with self._writer_lock():
+            self.require_unchanged()
+            yield
+
+    @contextlib.contextmanager
+    def _writer_lock(self) -> Iterator[None]:
         with contextlib.ExitStack() as held:
             try:
                 held.enter_context(registry.writer_lock(self._database_path))
             except OSError as exc:
                 raise registry.RegistryError(str(exc)) from exc
-            self.require_unchanged()
             yield
 
 
@@ -2139,6 +2226,7 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
                 without_stammdaten=without_stammdaten, dip_bulk_dir=dip_bulk_dir)
             if stamp is not None:
                 stamp.renew()
+                stamp.rebuilt()
             return rebuilt
     except (registry.RegistryError, sqlite3.Error, OSError, facts.FactsError) as exc:
         raise DatabaseRebuildError(str(exc)) from exc
@@ -4149,6 +4237,8 @@ def fetch_report(
     dossier_page.refuse_repeated_card_keys(report, report.get("protocol") or {})
     vote_links.reviewed_links(report)
     with stamp.locked() if stamp is not None else contextlib.nullcontext():
+        if stamp is not None:
+            stamp.expect_rebuild(normalized_document_number(protocol.get("dokumentnummer")))
         if "text" in xml_sink:
             xml_path = xml_cache_path(output_dir, normalized_document_number(protocol.get("dokumentnummer")))
             xml_path.parent.mkdir(parents=True, exist_ok=True)
@@ -4779,8 +4869,8 @@ def build_publication_manifest(
 
     ``listed``, ``dossiers`` and ``excluded`` are document numbers from the store:
     the Plenarprotokolle DIP lists, those with a Dossier and those kept out whole.
-    ``failures`` holds why a run fetched no Dossier for one: this run, or an
-    earlier one that left it in the cached catalog; no store records it.
+    ``failures`` holds why this run fetched no Dossier for one: only the run that
+    tried knows it, no store and no cached catalog records it.
     ``entries`` give what the store has no count of (``counted``) and the
     summaries, which no store holds (A4, D8)."""
     now = _publication_timestamp()
@@ -5119,6 +5209,7 @@ def render_site(
     bill_slugs: set[str] | None = None,
     vorgang_cache: dict[str, Any] | None = None,
     operator: dict[str, str] | None = None,
+    stamp: StoreStamp | None = None,
 ) -> Path:
     # Publication is intentionally independent from update-time enrichments.
     # Keep the argument for one release so external callers do not break, but
@@ -5322,6 +5413,9 @@ def render_site(
     if include_dev_view:
         render_specimen.write(output_dir)
     render_static.prune(output_dir)
+    # Another build may have stored one more sitting since ``entries`` were read and written its Dossier.
+    with stamp.locked() if stamp is not None else contextlib.nullcontext():
+        prune_dossier_pages(output_dir, entries)
     if not include_dev_view:
         publication.validate_publication_directory(output_dir, export_failure_known=data_export_error is not None)
         publication.mark_build_finished(output_dir)  # the last write: the deploy refuses a page newer than it
@@ -6643,6 +6737,10 @@ def _build(held: contextlib.ExitStack) -> int:
                 file=sys.stderr,
             )
             return 1
+        # A missing store has its own refusal below, which names the backup first.
+        if not getattr(args, "repersist", False) and database_path.exists() and (pending := rebuild_pending_error(output_dir, database_path)):
+            print(f"error: {pending}", file=sys.stderr)
+            return 1
 
         # --repersist: apply what persist derives from the cached reports (the
         # render alone never does). All or nothing: any failure leaves the
@@ -6821,6 +6919,7 @@ def _build(held: contextlib.ExitStack) -> int:
             bill_slugs=bill_slugs,
             vorgang_cache=vorgang_cache,
             operator=operator,
+            stamp=stamp,
         )
         print(f"offline: rendered {len(entries)} cached dossiers", file=sys.stderr)
         print(index_path)
@@ -6987,6 +7086,18 @@ def _build(held: contextlib.ExitStack) -> int:
         # rebuild's facts report is handed over instead of computed twice.
         catalog = facts.sitting_catalog(protocols, authoritative=True, fetched_at=catalog_fetched_at)
         rebuilt_facts: dict[str, Any] | None = None
+
+        def print_summary() -> bool:
+            """The sittings not acquired, also where an outage ends the run early; whether they fail it."""
+            summary, failing = acquisition_summary_lines(
+                [*detail_protocols, *excluded_protocols],
+                dip_stopped=dip_breaker.last_error if dip_breaker.consecutive >= dip_breaker.limit else None,
+                xml_stopped=xml_pacer.slow or None,
+            )
+            for line in summary:
+                print(line, file=sys.stderr)
+            return failing
+
         try:
             # Step 2: fetch the selected sittings. Each one caches its own report.
             generated_entries = build_dossiers_with_progress(
@@ -7055,6 +7166,9 @@ def _build(held: contextlib.ExitStack) -> int:
                 try:
                     roster_persons = fetch_roster(dip_cache.PersonLists(client, dip_request_cache), roster_wahlperioden)
                 except dip.DipError as exc:
+                    # The store keeps its roster by staying whole. Going on with the old one would
+                    # gain nothing: DIP is also asked for the Vorgänge, without which no sitting goes in.
+                    print_summary()
                     print(
                         f"ERROR [rebuild]: The Abgeordnetenkader could not be fetched: {exc}. The previous store is untouched and "
                         "nothing was persisted. Fix: re-run once the API answers.",
@@ -7065,6 +7179,7 @@ def _build(held: contextlib.ExitStack) -> int:
             if "mp-roster" in enrichments and vorgaenge["missing"]:
                 # The update of the store takes no sitting in without its Vorgänge. Only
                 # their states, asked for last, may be missing.
+                print_summary()
                 print(
                     f"ERROR [rebuild]: DIP did not answer for {vorgaenge['missing']} Vorgänge or Drucksache numbers of the sittings. "
                     "The previous store is untouched and nothing was persisted. Fix: re-run once the API answers; "
@@ -7221,14 +7336,10 @@ def _build(held: contextlib.ExitStack) -> int:
         bill_slugs=bill_slugs,
         vorgang_cache=vorgang_cache,
         operator=operator,
+        stamp=stamp,
     )
     print(index_path)
-    summary, failing = acquisition_summary_lines(
-        [*detail_protocols, *excluded_protocols],
-        dip_stopped=dip_breaker.last_error if dip_breaker.consecutive >= dip_breaker.limit else None,
-    )
-    for line in summary:
-        print(line, file=sys.stderr)
+    failing = print_summary()  # before the next line, whose reason for a failed export ends the log
     return max(report_failed_export(data_export_error), 1 if failing else 0)
 
 

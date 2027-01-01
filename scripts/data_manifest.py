@@ -14,7 +14,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Callable, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import data_recipes
@@ -246,6 +246,7 @@ def validate_manifest(
             k in value for k in ("catalog_count", "dossier_count", "bausteine")
         ):
             problems.append("coverage.catalog_count/dossier_count/bausteine missing")
+    problems += _manifest_datenstand_problems(manifest)
     if isinstance(manifest.get("tables"), list) and not all(
         isinstance(t, dict) and isinstance(t.get("name"), str) and isinstance(t.get("columns"), list) for t in manifest["tables"]
     ):
@@ -259,6 +260,82 @@ def validate_manifest(
     if problems:
         raise RuntimeError(f"error: {subject} is not a usable Daten manifest: " + "; ".join(problems))
     return manifest
+
+
+def _is_count(value: Any) -> bool:
+    return type(value) is int and value >= 0
+
+
+def _is_text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _is_date(value: Any) -> bool:
+    try:
+        return isinstance(value, str) and bool(datetime.fromisoformat(value))
+    except ValueError:
+        return False
+
+
+# What the Datenstand section, the recipe caveats and the Analysen pages compute with. Presence of
+# the older coverage keys is checked above; here a missing key counts as malformed.
+def _manifest_datenstand_problems(manifest: dict[str, Any]) -> list[str]:
+    problems = []
+
+    def rows(value: Any, holds: Callable[[dict[str, Any]], bool]) -> bool:
+        return isinstance(value, list) and all(isinstance(row, dict) and holds(row) for row in value)
+
+    def counts(row: dict[str, Any], *keys: str) -> bool:
+        return all(_is_count(row.get(key)) for key in keys)
+
+    protocols, votes, source = manifest.get("protocols"), manifest.get("votes"), manifest.get("stammdaten")
+    if isinstance(protocols, dict) and "count" in protocols and not counts(protocols, "count"):
+        problems.append("protocols.count must be a nonnegative integer")
+    # Null in an export without a dated sitting; the Analysen pages then name none.
+    if isinstance(protocols, dict) and not all(key in protocols and (protocols[key] is None or holds(protocols[key])) for key, holds in (
+            ("first", _is_text), ("last", _is_text), ("to", _is_date))):
+        problems.append("protocols.first, protocols.last and protocols.to must be two document numbers and an ISO date, or null")
+    if isinstance(votes, dict) and "count" in votes and "members" in votes and not counts(votes, "count", "members"):
+        problems.append("votes.count/members must be nonnegative integers")
+    if source is not None:
+        try:
+            datetime.fromisoformat(source["stand"])
+            usable = _is_text(source["sha256"])
+        except (KeyError, TypeError, ValueError):
+            usable = False
+        if not usable:
+            problems.append("stammdaten needs stand (an ISO time) and sha256, or must be null")
+    coverage = manifest.get("coverage")
+    if not isinstance(coverage, dict):
+        return problems
+    if "dossier_count" in coverage and not counts(coverage, "dossier_count"):
+        problems.append("coverage.dossier_count must be a nonnegative integer")
+    if coverage.get("catalog_count") is not None and not counts(coverage, "catalog_count"):
+        problems.append("coverage.catalog_count must be a nonnegative integer or null")
+    bausteine = coverage.get("bausteine", {})
+    if not isinstance(bausteine, dict) or not all(key in BAUSTEINE_LABELS and _is_text(value) for key, value in bausteine.items()):
+        problems.append(f"coverage.bausteine must give {', '.join(BAUSTEINE_LABELS)} a text")
+    if not rows(coverage.get("excluded"), lambda row: all(_is_text(row.get(key)) for key in ("document_number", "reason", "reason_detail"))):
+        problems.append("coverage.excluded must be a list of objects with document_number, reason and reason_detail")
+    withheld = coverage.get("withheld")
+    if not isinstance(withheld, dict) or not rows(
+            withheld.get("by_year"), lambda row: counts(row, "reden_withheld", "words_withheld", "words_stored")):
+        problems.append("coverage.withheld.by_year must be a list of objects with reden_withheld, words_withheld and words_stored")
+    cut = coverage.get("cut_protocols")
+    # DIP has no count for a file it has not indexed: null there, and in the groups of its Wahlperiode.
+    if not isinstance(cut, dict) or not (
+        rows(cut.get("by_sitting"), lambda row: isinstance(row.get("document_number"), str) and re.fullmatch(
+            r"[0-9]{1,3}/[0-9]+", row["document_number"]) is not None and "date" in row and (
+            row["date"] is None or _is_date(row["date"])) and (counts(row, "unplaced_reden", "reden", "zu_protokoll") or all(
+            key in row and row[key] is None for key in ("unplaced_reden", "reden", "zu_protokoll"))))
+        and rows(cut.get("by_wahlperiode"), lambda row: _is_text(row.get("wp")) and counts(
+            row, "sittings", "unindexed", "reden", "unplaced_reden"))
+        and rows(cut.get("by_zusammenschluss"), lambda row: _is_text(row.get("wp")) and counts(row, "reden_stored") and (
+            counts(row, "reden_missing") or row.get("reden_missing") is None and any(
+                period["wp"] == row["wp"] and period["unindexed"] for period in cut["by_wahlperiode"])))
+    ):
+        problems.append("coverage.cut_protocols needs by_sitting, by_wahlperiode and by_zusammenschluss with their counts")
+    return problems
 
 
 # The typed file inventory and the references into it. Every file is named,

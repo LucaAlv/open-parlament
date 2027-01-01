@@ -4822,6 +4822,74 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
         (output_dir / "data" / "plenarprotokoll-20-998.json").write_text(json.dumps(report), encoding="utf-8")
         return report
 
+    # Value: protects=the page of a sitting excluded since leaves protocols/ with the next render, and nothing else does; fails_when=the page stays on disk unlinked, a file the build did not write goes too, or a refused run prunes; why_new=every other page folder is pruned; seam=main (argv), offline
+    def test_the_page_of_a_sitting_excluded_since_is_pruned(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = self._seed(tmp)
+            self._cache_second_sitting(output_dir)
+            self.assertEqual(self._build(output_dir, "--repersist")[0], 0)
+            pages = output_dir / "protocols"
+            for name in ("notizen.html", "plenarprotokoll-entwurf.html"):
+                (pages / name).write_text("eigene Datei", encoding="utf-8")
+            built = {path.name for path in pages.iterdir()}
+            self.assertIn("plenarprotokoll-20-998.html", built)
+            (output_dir / "data" / "coverage-exclusions.json").write_text(json.dumps({"exclusions": [
+                {"document_number": "20/998", "date": "2024-05-16", "reason": "source_defect", "reason_detail": "test"}]}), encoding="utf-8")
+            code, stderr = self._build(output_dir)  # the store still holds the sitting
+            self.assertEqual(code, 1, stderr)
+            self.assertEqual({path.name for path in pages.iterdir()}, built)
+            code, stderr = self._build(output_dir, "--repersist")
+            self.assertEqual(code, 0, stderr)
+            self.assertEqual({path.name for path in pages.iterdir()}, built - {"plenarprotokoll-20-998.html"})
+
+    # Value: protects=the Dossiers on disk stay when a build renders none; fails_when=an empty list of entries empties protocols/; why_new=the guard had no test; seam=prune_dossier_pages
+    def test_a_build_without_a_dossier_prunes_none(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "protocols" / "plenarprotokoll-20-998.html"
+            page.parent.mkdir()
+            page.write_text("Dossier", encoding="utf-8")
+            build_site.prune_dossier_pages(Path(tmp), [])
+            self.assertTrue(page.exists())
+            build_site.prune_dossier_pages(Path(tmp), [{"page_path": page.with_name("plenarprotokoll-20-999.html")}])
+            self.assertFalse(page.exists())
+
+    # Value: protects=a Dossier another build stored and wrote while this one rendered stays, and this one fails; fails_when=the prune goes by entries older than the store, so the new site links a page that is gone and both builds exit 0; why_new=render_site holds no lock; seam=main (argv), a replay with one more sitting inside an offline render
+    def test_a_dossier_another_build_wrote_meanwhile_is_not_pruned(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = self._seed(tmp)
+            self.assertEqual(self._build(output_dir, "--repersist")[0], 0)
+            real, page, other = build_site.render_static.prune, output_dir / "protocols" / "plenarprotokoll-20-998.html", []
+
+            def prune(directory):
+                real(directory)
+                if not other:
+                    other.append(None)
+                    self._cache_second_sitting(output_dir)
+                    other[0] = self._build(output_dir, "--repersist")
+
+            with mock.patch.object(build_site.render_static, "prune", side_effect=prune):
+                code, stderr = self._build(output_dir)
+            self.assertEqual(other[0][0], 0, other[0][1])
+            self.assertEqual(code, 1, stderr)
+            self.assertIn("ERROR [store replaced]", stderr)
+            self.assertTrue(page.exists())
+
+    # Value: protects=the publication manifest calls a sitting excluded when the store's exclusion record does; fails_when=an offline render repeats what an earlier run noted in the cached catalog, so a sitting taken back stays "excluded", or loses the sitting the record names; why_new=the reasons were read back from the catalog file; seam=main (argv), offline, data/features.json
+    def test_the_manifest_takes_exclusions_from_the_record_not_the_cached_catalog(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = self._seed(tmp)
+            catalog = [{"id": "pp-taken-back", "dokumentnummer": "20/997", "datum": "2024-05-15", "dossier_failure_reasons": ["excluded"]},
+                       {"id": "pp-excluded", "dokumentnummer": "20/996", "datum": "2024-05-14"}]
+            (output_dir / "data" / "plenarprotokoll-catalog.json").write_text(json.dumps(
+                {"authoritative": True, "fetched_at": "2026-01-01T06:00:00Z", "protocols": catalog}), encoding="utf-8")
+            (output_dir / "data" / "coverage-exclusions.json").write_text(json.dumps({"exclusions": [
+                {"document_number": "20/996", "date": "2024-05-14", "reason": "source_defect", "reason_detail": "test"}]}), encoding="utf-8")
+            code, stderr = self._build(output_dir, "--repersist")
+            self.assertEqual(code, 0, stderr)
+            manifest = json.loads((output_dir / "data" / "features.json").read_text(encoding="utf-8"))
+            self.assertEqual({item["document_number"]: (item["presentation_state"], item["failure_reasons"]) for item in manifest["domains"]["dossiers"]["items"]},
+                             {"20/999": ("ready", []), "20/997": ("not_requested", []), "20/996": ("unavailable", ["excluded"])})
+
     # Value: protects=F7 (A4): an offline render with no store file exits 1 naming the repair and writes no page; fails_when=main renders the site without the store it reads, or dies with sqlite's "unable to open database file" traceback; why_new=--no-persist used to make a store-less render legal; seam=none
     def test_offline_render_without_a_store_names_the_repair_and_writes_nothing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
