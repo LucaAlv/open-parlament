@@ -42,11 +42,15 @@ CACHE_NAME = "mdb-stammdaten.zip"
 #: Beside the cache: the ETag of the cached file (for the conditional GET) and
 #: when it was fetched. Kept out of the store so a repersist stays byte-identical.
 ETAG_NAME = "mdb-stammdaten.json"
-#: Every version of the file a refresh downloaded or read from the cache, in a
+#: Every version of the file a refresh or ``keep_newest`` downloaded, or a refresh read from the cache, in a
 #: directory beside the cache. The committee seats in the file cover the current
 #: Wahlperiode only, and the Bundestag serves no older version. The name is outside ``mdb-stammdaten.*``,
 #: the pattern the store's copies are made with.
 VERSIONS_NAME = "stammdaten-versions"
+#: In that directory: the ETag and the file name of the version ``keep_newest`` got last. Its own, because the cache can hold an older one.
+NEWEST_NAME = "newest.json"
+#: A temp file this old was left by a killed run. The download comes before the file, so writing one takes seconds.
+STALE_TEMP_SECONDS = 60 * 60
 #: The real download is 0.95 MB (plan step 1b); a larger body is refused.
 MAX_ZIP_BYTES = 32 * 1024 * 1024
 FETCH_TIMEOUT_SECONDS = 60
@@ -137,9 +141,9 @@ def _xml_bytes(zip_bytes: bytes, name: str) -> bytes:
                 data = member.read(MAX_XML_BYTES + 1)
     # zlib.error: a corrupt deflate stream; lzma.LZMAError: a corrupt LZMA one
     # (a corrupt bzip2 stream raises OSError); RuntimeError: an encrypted member;
-    # NotImplementedError: a compression method zipfile lacks.
+    # NotImplementedError: a compression method zipfile lacks; ValueError: a member name that is not the UTF-8 it claims.
     except (zipfile.BadZipFile, zipfile.LargeZipFile, OSError, EOFError, zlib.error, lzma.LZMAError,
-            RuntimeError, NotImplementedError) as exc:
+            RuntimeError, NotImplementedError, ValueError) as exc:
         raise StammdatenError(f"{name}: not a zip file the Stammdaten can be read from ({exc})") from None
     if len(data) > MAX_XML_BYTES:
         raise StammdatenError(f"{name}: {XML_MEMBER} is larger than {MAX_XML_BYTES} bytes")
@@ -217,8 +221,8 @@ def read_zip_bytes(data: bytes, name: str) -> Stammdaten:
     _refuse_declarations(xml, name)
     try:
         root = ET.fromstring(xml)
-    # LookupError: an XML declaration naming an encoding expat does not know.
-    except (ET.ParseError, LookupError) as exc:
+    # LookupError: an XML declaration naming an encoding expat does not know; ValueError: a multi-byte one.
+    except (ET.ParseError, LookupError, ValueError) as exc:
         raise StammdatenError(f"{name}: {XML_MEMBER} does not parse ({exc})") from None
     if root.tag != "DOCUMENT":
         raise StammdatenError(f"{name}: root element {root.tag!r}, not DOCUMENT")
@@ -497,27 +501,82 @@ def _write_atomic(path: Path, body: bytes) -> None:
     try:
         with os.fdopen(handle, "wb") as out:
             out.write(body)
+        registry.sync(temp)  # else a power cut can leave the new name on an empty file
         os.replace(temp, path)
+        registry.sync(path.parent)
     finally:
         temp.unlink(missing_ok=True)
 
 
-def archive_version(database_path: Path, body: bytes, version: Stammdaten | None) -> None:
+def _sweep(folder: Path) -> None:
+    """Remove the temp files of killed runs, not one another run is writing now."""
+    for temp in folder.glob(".mdb-stammdaten.*.tmp"):
+        try:
+            if time.time() - temp.stat().st_mtime > STALE_TEMP_SECONDS:
+                temp.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def archive_version(database_path: Path, body: bytes, version: Stammdaten | None) -> Path | None:
     """Keep the zip ``body`` under its Stand and sha256 in ``versions_dir``.
     ``version`` is None for a body ``read_zip_bytes`` refuses: a zip is then kept
     as ``unknown-stand-…``, because a later reader may read it (the Bundestag may
     move or rename the XML), and anything else (an error page) is no version. A
-    damaged file under that name is written again. Raises OSError."""
+    damaged file under that name is written again. Returns where the version lies,
+    or None for no version. Raises OSError."""
     if version is None and not zipfile.is_zipfile(io.BytesIO(body)):
-        return
+        return None
     folder = versions_dir(database_path)
     registry.ensure_private_dir(folder)
-    for stale in folder.glob(".mdb-stammdaten.*.tmp"):  # left by a refresh killed while writing
-        stale.unlink(missing_ok=True)
+    _sweep(folder)
     stand = version.stand[:10] if version else "unknown-stand"
     path = folder / f"{stand}-{hashlib.sha256(body).hexdigest()[:16]}.zip"
     if not path.is_file() or path.read_bytes() != body:
         _write_atomic(path, body)
+    return path
+
+
+def _held_etag(folder: Path) -> str | None:
+    """The ETag of the version ``keep_newest`` got last, while the archive still holds it whole."""
+    try:
+        newest = json.loads((folder / NEWEST_NAME).read_text(encoding="utf-8"))
+        name, etag = newest["file"], newest["etag"]
+        whole = hashlib.sha256((folder / Path(name).name).read_bytes()).hexdigest()[:16] == Path(name).stem.rpartition("-")[2]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return etag if whole and isinstance(etag, str) else None
+
+
+def keep_newest(database_path: Path) -> bool:
+    """Archive the version the Bundestag serves now, unless the archive got it
+    before. True when a file was downloaded. The cache stays as it is, so no
+    figure of the store moves; ``refresh`` is what takes a new version into the
+    seat tables. Raises StammdatenError when it cannot say that the newest
+    version is archived, also for a zip that cannot be read: that is kept, but
+    without its ETag, so the next call fetches it whole again."""
+    folder = versions_dir(database_path)
+    try:
+        registry.ensure_private_dir(folder.parent)
+        answer = _download(etag := _held_etag(folder))
+        if answer is None:
+            if etag is None:
+                raise StammdatenError(f"{URL} answered 304 Not Modified to an unconditional request")
+            return False
+        body, new_etag = answer
+        try:
+            version, refused = read_zip_bytes(body, "the download"), None
+        except StammdatenError as exc:
+            version, refused = None, exc
+        path = archive_version(database_path, body, version)
+        if path is None:
+            raise StammdatenError(f"{URL} answered with something that is not a zip file")
+        if refused:
+            raise StammdatenError(f"{refused}; the file is kept as {path.name}")
+        _write_atomic(folder / NEWEST_NAME, json.dumps({"etag": new_etag, "file": path.name}).encode("utf-8"))
+        return True
+    except (OSError, http.client.HTTPException) as exc:  # URLError is an OSError
+        raise StammdatenError(f"could not archive the newest version ({exc})") from exc
 
 
 def refresh(database_path: Path, *, since_wahlperiode: int) -> None:
@@ -526,7 +585,7 @@ def refresh(database_path: Path, *, since_wahlperiode: int) -> None:
     the rebuild applies (``read_zip``, ``seat_rows``); a failed fetch or check
     keeps the previous file and warns, so a Bundestag outage never empties the
     seat tables. A cached zip that can be opened is kept in ``versions_dir`` before
-    anything is fetched, or nothing is fetched; a download is kept there too, also one the checks
+    anything is fetched, or nothing is fetched, as when the cached file is there but cannot be read; a download is kept there too, also one the checks
     refuse. Every outcome is one stderr line, and a download that could not be
     archived is one more."""
     path = cache_path(database_path)
@@ -546,7 +605,7 @@ def refresh(database_path: Path, *, since_wahlperiode: int) -> None:
             previous_body = _zip_file_bytes(path)
             previous = read_zip_bytes(previous_body, path.name)
         except StammdatenError as exc:
-            unreadable = exc  # replaced by a good download, never offered for a 304
+            unreadable = exc  # never offered for a 304; replaced by a good download if its bytes could be kept
     try:
         etag = json.loads(sidecar.read_text(encoding="utf-8")).get("etag") if previous else None
     except (OSError, ValueError, AttributeError):
@@ -556,9 +615,13 @@ def refresh(database_path: Path, *, since_wahlperiode: int) -> None:
     elif unreadable:
         # rebuild_seat_counts raises on this file, so the build stops, not runs without seat counts.
         kept = (f"the cached file {path.name} is unreadable ({unreadable}); "
-                "the next rebuild stops until a fetch succeeds or the file is removed")
+                "the next rebuild stops until " + ("a fetch succeeds or the file is removed" if previous_body is not None else "it is readable or removed"))
     else:
         kept = "no cached file: keine Sitzzahlen until a fetch succeeds"
+    if unreadable and previous_body is None:
+        # No permission, or over the cap: a file somebody placed there, of which no copy can be kept.
+        print(f"warning: [stammdaten] not fetching, the cached file cannot be read, so it is not replaced; {kept}", file=sys.stderr)
+        return
     # Before the fetch, so that the cache is not the only copy of its version
     # while the server has nothing newer, and is replaced only once it is kept.
     if previous_body is not None:
@@ -604,10 +667,7 @@ def refresh(database_path: Path, *, since_wahlperiode: int) -> None:
               f"{kept}", file=sys.stderr)
         return
     try:
-        # A refresh killed while writing leaves its temp file; refreshes run one
-        # per build, before the staged rebuild, so any still here is stale.
-        for stale in path.parent.glob(".mdb-stammdaten.*.tmp"):
-            stale.unlink(missing_ok=True)
+        _sweep(path.parent)
         _write_atomic(path, body)
         # Written after the file: a crash in between leaves the new file with the
         # old ETag, which costs one full download next time, never a stale 304.

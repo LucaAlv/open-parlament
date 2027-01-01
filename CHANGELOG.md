@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.26.0] - 2026-12-31
+
+The Bundestag offers only the newest version of its file on the Members, the MdB-Stammdaten, from which the seat counts are derived. It lists committee seats for the current electoral term only, so a version nobody fetched in time was gone. The daily update now keeps each new version in a private archive. The data still uses the file it was built with. No figure moves.
+
+### Added
+
+- **Every `update_store.py run` first asks the Bundestag for the MdB-Stammdaten** and archives a version it does not have yet. It does this also when no new sitting is there. A failed try does not stop the update. It is a warning in the log, and a notification follows after a week of failed tries.
+
+### Fixed
+
+- **A file that cannot be read is kept, reported and downloaded again on the next run.** Some damaged files used to end a refresh with an error instead of a warning.
+- **A power cut right after a download no longer leaves an empty file in the archive.**
+- **Two refreshes at the same time no longer delete each other's unfinished download.**
+- **`--enrich mdb-stammdaten` no longer replaces a stored file it cannot open.** It warns and leaves the file in place, because no copy of it could be kept.
+
 ## [0.50.20.0] - 2026-12-31
 
 A sitting's roll-call votes count as completely read only when that is proven. Until now, an empty page of the Bundestag's vote list, such as a maintenance page, passed for the end of the list. Later updates could have missed votes without anyone being told. No vote in the data is missing for this reason, and no figure moves.
