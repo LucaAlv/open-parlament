@@ -3377,7 +3377,7 @@ The long-term angle of the site (PRODUCT.md, 2026-09-30). The first analysis, Po
 5. *`.gstack/pregate.json` has no entry for `scripts/term_lists.json`*, as it has for `reviewed_vote_links.json`. **P4, S.**
 6. *"Co 2" that is no CO2.* `scripts/terms.py` joins after lowering the case, so "Müller & Co 2 Millionen" would count as CO2. The baseline has no such place: all its "CO 2" are in capitals. Join before `.lower()`, with a capital CO. No test pins that "CO-2" stays apart, or that the joining starts at a word. **P4, S.**
 7. *"Abschieben" of responsibility* counts to Migration (about 22 hits of 2,672 for "Abschieb…"). The neutrality review does not name it; the pages can. **P4, S.**
-8. *r14, r15 and r16 write all their rows into `datenstand.json`* (2,664, 5,991 and 1,893 rows, some 6 MB more; the file was 1.7 MB). Check what that costs a reader of the manifest, and whether the CSV is enough. **P3, S.**
+8. *r14, r15 and r16 write all their rows into `datenstand.json`* (2,664, 5,991 and 1,893 rows, the file has 10.1 MB on the baseline). Check what that costs a reader of the manifest, and whether the CSV is enough. **P3, S.**
 
 **What:** An `analysen/` page, and a Daten recipe that produces the same numbers. For a published, fixed list of topics, each defined by a term list (`data/terms.json`, reviewed like code): mentions per 10,000 words of Reden, by Zusammenschluss and by month (or quarter), across all covered Wahlperioden. Rules to fix before building:
 - **Matching:** German compounds need an explicit rule, for example prefix match on word stems (`klima*` catches Klimaschutz and Klimawandel), plus a list of exclusions. Case-insensitive, on word boundaries. The rule is printed on the page.
