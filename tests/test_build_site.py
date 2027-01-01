@@ -4324,6 +4324,40 @@ class BuildClockAndWeekTests(unittest.TestCase):
                     self.assertEqual(build_site.main(), code, stderr.getvalue())
                     self.assertEqual((page.exists(), leftover.exists()), (True, bool(code)))
 
+    # Value: protects=a build whose store another build replaced while it wrote its pages ends with exit 1 and is not marked finished; fails_when=the offline or the online path hands render_site no stamp, or the last comparison comes before the prune, so the older pages pass for a finished build; why_new=the last comparison stood before render_site; seam=main (argv), the store replaced inside render_static.prune
+    def test_main_fails_when_another_build_replaced_the_store_while_it_rendered(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            entry = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])
+            entry["report"]["protocol"]["id"] = "5799"
+            real = build_site.render_static.prune
+            for mode in ("offline", "online"):
+                output_dir = Path(tmp) / mode
+                if mode == "offline":
+                    _site_store_fixture.build_site_store(output_dir, [entry])
+
+                def prune(directory: Path) -> None:
+                    real(directory)
+                    store = output_dir / build_site.sqlite_open.STORE_RELATIVE  # noqa: B023
+                    other = store.with_name("other.sqlite")
+                    other.write_bytes(store.read_bytes())
+                    other.replace(store)
+
+                with (
+                    self.subTest(mode=mode),
+                    mock.patch.object(sys, "argv", self._online_argv(output_dir, *(["--offline"] if mode == "offline" else []))),
+                    mock.patch.object(build_site, "fetch_protocols", return_value=[self._catalog_protocol("21/84", "5799", "2026-06-12")]),
+                    mock.patch.object(build_site, "load_cached_protocols", return_value=[self._catalog_protocol("21/84", "5799", "2026-06-12")]),
+                    mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
+                    mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[entry]),
+                    mock.patch.object(build_site.render_static, "prune", side_effect=prune),
+                    mock.patch.object(build_site.publication, "mark_build_finished") as finished,
+                    mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
+                    mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+                ):
+                    self.assertEqual(build_site.main(), 1, stderr.getvalue())
+                    self.assertIn("ERROR [store replaced]", stderr.getvalue())
+                    finished.assert_not_called()
+
     def _online_argv(self, output_dir: Path, *extra: str) -> list[str]:
         return ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(output_dir), *extra]
 

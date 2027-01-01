@@ -6452,6 +6452,7 @@ def render_site(
     vorgang_cache: dict[str, Any] | None = None,
     operator: dict[str, str] | None = None,
     delete_leftovers: bool = False,
+    stamp: StoreStamp | None = None,
 ) -> Path:
     # ``delete_leftovers``: this run wrote the Dossiers of ``entries`` and has not failed.
     # Publication is intentionally independent from update-time enrichments.
@@ -6658,6 +6659,8 @@ def render_site(
     if delete_leftovers:  # before the stylesheet they link goes
         delete_leftover_dossiers(output_dir, database_path, entries)
     render_static.prune(output_dir)
+    if stamp is not None:  # another build may have replaced the store since ``entries`` were read: these pages are older
+        stamp.require_unchanged()
     if not include_dev_view:
         publication.validate_publication_directory(output_dir)
         publication.mark_build_finished(output_dir)  # the last write: the deploy refuses a page newer than it
@@ -8117,6 +8120,7 @@ def _build() -> int:
             vorgang_cache=vorgang_cache,
             operator=operator,
             delete_leftovers=True,
+            stamp=stamp,
         )
         print(f"offline: rendered {len(entries)} cached dossiers", file=sys.stderr)
         print(index_path)
@@ -8524,6 +8528,7 @@ def _build() -> int:
         vorgang_cache=vorgang_cache,
         operator=operator,
         delete_leftovers=not failing,
+        stamp=stamp,
     )
     print(index_path)
     for line in summary:
