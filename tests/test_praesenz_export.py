@@ -13,7 +13,6 @@ import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scri
 import _daten_fixture
 import build_revision
 import data_export
-import member_rows
 import persist_store
 import person_registry
 
@@ -36,10 +35,8 @@ class PraesenzExport(unittest.TestCase):
                 conn.execute(sql, values)
 
     def recipe(self, recipe: str) -> list[dict]:
-        with contextlib.closing(persist_store.connect(self.db_path)) as conn:
-            _mps, lookup = member_rows.collect_abgeordnete(conn)
         manifest = data_export.export_distribution_data(
-            self.db_path, self.tmp / "exports", mp_lookup=lookup, license_text="", commit="abc123",
+            self.db_path, self.tmp / "exports", license_text="", commit="abc123",
             readiness={"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"})
         return next(found for found in manifest["recipes"] if found["id"] == recipe)["rows"]
 
