@@ -70,6 +70,7 @@ from typing import Any, Callable
 import build_revision
 import data_export
 import data_manifest
+import publication_state
 import release_changes
 import release_version
 import reviewed_vote_links
@@ -533,7 +534,7 @@ def withheld_cap_problem(changes: dict[str, Any], confirmed: list[str]) -> str |
 
 
 def local_versions(repo_root: Path, run: Callable[..., Any]) -> set[str]:
-    """Versions of the data-* tags this clone knows (a clone that has not fetched misses remote ones)."""
+    """Versions of the data-* tags this clone knows (a clone that has not fetched misses remote ones: ``origin_versions``)."""
     result = run(["git", "tag", "--list", f"{release_version.TAG_PREFIX}*"], cwd=repo_root, env=build_revision.clean_env(), capture_output=True, text=True)
     if result.returncode != 0:
         raise ReleaseError(f"git tag --list failed: {result.stderr.strip()}")
@@ -722,7 +723,7 @@ def origin_versions(repo_root: Path, run: Callable[..., Any]) -> set[str]:
     prefix = "refs/tags/"
     result, failure = _git_ls_remote(run, repo_root, ["--tags", "origin", f"{prefix}{release_version.TAG_PREFIX}*"])
     if failure:
-        raise ReleaseError(f"cannot ask origin for its release tags ({failure}); a --previous-manifest must be the latest of them")
+        raise ReleaseError(f"cannot ask origin for its release tags ({failure}); they say which versions are taken and which release is the latest")
     refs = (line.rpartition("\t")[2].removesuffix("^{}") for line in result.stdout.splitlines())
     return {version for ref in refs if ref.startswith(prefix) and (version := release_version.version_of(ref[len(prefix):]))}
 
@@ -831,6 +832,13 @@ def verify_export(exports_dir: Path, repo_root: Path) -> tuple[dict[str, Any], s
     return manifest, version, full, export.manifest_sha256
 
 
+def _copy(source: Path, target: Path) -> None:
+    """A file of its own, readable for others: a hard link would let a later
+    write into the export change a release, and ``copyfile`` follows a link."""
+    shutil.copyfile(source, target)
+    target.chmod(0o644)
+
+
 #: The files a release holds beside those of the export's manifest.
 RELEASE_FILES = ("datenstand.json", "changes.json", "CHANGES.md", "SHA256SUMS")
 
@@ -866,6 +874,20 @@ def staging_problem(staging: Path, manifest: dict[str, Any], manifest_sha256: st
     return f"the export's {', '.join(changed)} changed after it was verified; let a running export finish, then export it again"
 
 
+def denied_text_problem(directory: Path, manifest: dict[str, Any]) -> str | None:
+    """Why a text of the release in ``directory`` may not be published, or None:
+    the rules the site's pages pass (``publication_state.DENYLIST``), on every
+    file a person reads. The tables and the database are data, not text."""
+    names = ["CHANGES.md", "changes.json", "datenstand.json"]
+    names += [entry["name"] for entry in manifest["files"] if entry["kind"] in ("codebook", "guide", "license")]
+    # Never the line itself: the message may land in a public log.
+    findings = [f"{name}:{line}: {rule}" for name in names if (directory / name).is_file()
+                for line, rule in publication_state.denied_lines((directory / name).read_text(encoding="utf-8"))]
+    if not findings:
+        return None
+    return f"the texts of this release hold what may not be published ({', '.join(findings)}); correct the source and build again"
+
+
 def _file_digests(directory: Path) -> dict[str, str]:
     """Every entry below ``directory``, folders too: gh is handed all of them."""
     return {
@@ -899,14 +921,18 @@ def build_release_directory(
     output_dir.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(dir=output_dir, prefix=".building-"))
     try:
-        shutil.copyfile(exports_dir / "datenstand.json", staging / "datenstand.json")
+        _copy(exports_dir / "datenstand.json", staging / "datenstand.json")
         for entry in manifest["files"]:
-            data_manifest.link_or_copy(exports_dir / manifest["generation"] / entry["name"], staging / entry["name"])
-        problem = staging_problem(staging, manifest, manifest_sha256)
+            _copy(exports_dir / manifest["generation"] / entry["name"], staging / entry["name"])
+        # The withheld lists again, on the copy: the export may have held other rows when run_release compared them.
+        problem = staging_problem(staging, manifest, manifest_sha256) or withheld_export_problem(manifest, staging)
         if problem:
             raise ReleaseError(problem)
         (staging / "changes.json").write_text(json.dumps(changes, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
         (staging / "CHANGES.md").write_text(release_changes.render_markdown(changes, guide), encoding="utf-8")
+        problem = denied_text_problem(staging, manifest)
+        if problem:
+            raise ReleaseError(problem)
         _write_checksums(staging)
         staging.chmod(0o755)  # mkdtemp makes it 0700, which nobody else could read
         if release_dir.exists() or release_dir.is_symlink():
@@ -927,7 +953,7 @@ def build_release_directory(
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Build an immutable, versioned data release from an existing export (dry run by default).")
-    parser.add_argument("--next-version", action="store_true", help="Print the version for a release made today and exit; build the export with --data-tag <version>.")
+    parser.add_argument("--next-version", action="store_true", help="Print the version for a release made today, after the tags of this clone and of origin, and exit; build the export with --data-tag <version>.")
     parser.add_argument("--exports-dir", type=Path, help="The export to release: the directory holding datenstand.json and the g-<hash> generation.")
     parser.add_argument("--output-dir", type=Path, help="Where the release directory data-<version>/ is written (never overwritten).")
     parser.add_argument("--initial", action="store_true", help="This is the first data release.")
@@ -955,12 +981,14 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 
 def _would_refuse(
-    out: Callable[[str], None], waiting: list[str], unreleased: str | None, unreviewed: dict[str, Any], ungated: str | None, fetched_at: Any,
+    out: Callable[[str], None], waiting: list[str], unreleased: str | None, unreviewed: dict[str, Any], ungated: str | None, unasked: str | None, fetched_at: Any,
 ) -> None:
     """The dry run's notes of what --publish would refuse on, and from when
     (``fetched_at``) the sitting list is that it judged by."""
     out(f"sitting list: as DIP gave it to the last online build (fetched {fetched_at or 'at an unknown time'}); --publish asks DIP again "
         "(needs DIP_API_KEY) and refuses a sitting added since.")
+    if unasked:
+        out(f"--publish would refuse: {unasked}.")
     if waiting:
         out(f"--publish would refuse: {awaiting_text(waiting)}.")
     if unreleased:
@@ -1042,10 +1070,21 @@ def run_release(
             raise ReleaseError(f"--publish refused: {unreleased}")
     tag = release_version.tag_for(version)
     repository = release_repository(repo_root, full_commit)
+    problem = origin_problem(repo_root, run, repository)
+    unasked = None  # why the dry run of a first release could not ask origin; every other run refuses
     if args.publish or args.previous_manifest:
-        problem = origin_problem(repo_root, run, repository)
         if problem:
             raise ReleaseError(problem)
+    else:
+        try:
+            earlier = set() if problem else origin_versions(repo_root, run)
+        except ReleaseError as exc:
+            problem, earlier = str(exc), set()
+        unasked = problem
+        if earlier:
+            held = ", ".join(release_version.tag_for(version) for version in sorted(earlier, key=release_version.version_key))
+            raise ReleaseError(f"--initial, but origin holds the data tags {held}: if one is a published release, give --previous-manifest instead; "
+                               f"a failed run can leave a tag without a release (gh release view <tag> --repo github.com/{repository} tells)")
     released = remote_versions(repo_root, run, repository) if args.publish else set()
     local = local_versions(repo_root, run)
     known = local | released
@@ -1132,8 +1171,7 @@ def run_release(
         # Only a dry run gets here (--publish refused above). A directory built
         # from the unchecked file would block the corrected --publish in the
         # same --output-dir (its reuse check), so none is kept (TODOS (z)). It
-        # is still built in a throwaway directory under --output-dir (hard links
-        # need the same file system), so the staging check, CHANGES.md and the
+        # is still built in a throwaway directory under --output-dir, so the staging check, CHANGES.md and the
         # checksums are rehearsed as --publish runs them (TODOS (al)).
         args.output_dir.mkdir(parents=True, exist_ok=True)
         rehearsal = Path(tempfile.mkdtemp(dir=args.output_dir, prefix=".rehearsal-"))
@@ -1182,7 +1220,7 @@ def run_release(
             out(f"note: {existing} already exists but could not be read to compare it with this rehearsal ({unreadable}); "
                 "--publish reads it again and refuses it if it differs or stays unreadable: remove it or use a fresh --output-dir")
         out("dry run: nothing was published.")
-        _would_refuse(out, waiting, unreleased, unreviewed, ungated, catalog.get("fetched_at"))
+        _would_refuse(out, waiting, unreleased, unreviewed, ungated, unasked, catalog.get("fetched_at"))
         if refused:
             raise refused
         _step_to_publish(out, typed, pending=True, keeps_directory=False)
@@ -1209,10 +1247,10 @@ def run_release(
         out("dry run: nothing was published.")
         out("for information only, the gh command --publish runs once its checks pass (run by hand, it skips them):")
         out(shlex.join(command))
-        out("immutability checks: local tags only (best effort); --publish also asks gh for existing releases and origin for the tag. "
+        out("immutability checks: this clone's tags and origin's; --publish also asks gh for existing releases. "
             "A --previous-manifest is checked against origin's release tags and against the datenstand.json that release published.")
-        _would_refuse(out, waiting, unreleased, unreviewed, ungated, catalog.get("fetched_at"))
-        _step_to_publish(out, typed, pending=bool(waiting or unreleased or unreviewed["refusals"] or ungated), keeps_directory=True)
+        _would_refuse(out, waiting, unreleased, unreviewed, ungated, unasked, catalog.get("fetched_at"))
+        _step_to_publish(out, typed, pending=bool(waiting or unreleased or unreviewed["refusals"] or ungated or unasked), keeps_directory=True)
         return
     result, failure = _gh(run, repo_root, command[1:], timeout=GH_CREATE_TIMEOUT)
     if failure:
@@ -1235,7 +1273,7 @@ def main(
     today = today or date.today()
     try:
         if args.next_version:
-            print(release_version.next_version(today, local_versions(repo_root, run)))
+            print(release_version.next_version(today, local_versions(repo_root, run) | origin_versions(repo_root, run)))
             return 0
         run_release(args, typed=typed, repo_root=repo_root, run=run, out=print, today=today, ask_dip=ask_dip)
     except (ReleaseError, release_changes.ChangesError, RuntimeError, OSError, ValueError) as exc:

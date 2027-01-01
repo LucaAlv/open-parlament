@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
 import sys
 from collections import Counter
 from datetime import date, datetime, timedelta
@@ -4356,6 +4357,89 @@ class BuildClockAndWeekTests(unittest.TestCase):
                 self.assertEqual(build_site.main(), 1)
             render.assert_called_once()
             self.assertIn("disk full", stderr.getvalue().strip().splitlines()[-1])
+
+    # Value: protects=the pages of one output directory come from one build: a second one that starts before the first has
+    #   written its last page is refused and touches nothing; fails_when=two builds write side by side and the one that ends
+    #   marks the site finished although the other stopped after replacing some pages; why_new=TODOS, release pipeline item
+    #   16 (b); seam=main, started again from inside the first one's render
+    def test_a_second_build_into_the_same_directory_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            entry = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])
+            entry["report"]["protocol"]["id"] = "5799"
+            codes: list[tuple[str, int, str]] = []
+
+            def run(output: Path, render: Any) -> tuple[int, str]:
+                with (
+                    mock.patch.object(sys, "argv", self._online_argv(output)),
+                    # Not fetch_protocols alone: a directory that has a catalog refreshes it by another request.
+                    mock.patch.object(build_site, "fetch_catalog", return_value=([self._catalog_protocol("21/84", "5799", "2026-06-12")], "2026-06-12T00:00:00Z")),
+                    mock.patch.object(build_site.dip.ApiClient, "get_json", side_effect=AssertionError("a test asks DIP nothing")),
+                    mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[entry]),
+                    mock.patch.object(build_site, "run_data_pipeline", return_value=(None, None, frozenset(), None)),
+                    mock.patch.object(build_site, "render_site", side_effect=render),
+                    mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
+                    mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+                ):
+                    return build_site.main(), stderr.getvalue()
+
+            def finish(**_kwargs: Any) -> Path:
+                return root / "index.html"
+
+            def start_others(**_kwargs: Any) -> Path:
+                for label, output in (("same", root / "site"), ("same, spelled otherwise", root / "x" / ".." / "site"), ("another", root / "other")):
+                    codes.append((label, *run(output, finish)))
+                return root / "index.html"
+
+            (root / "x").mkdir()
+            code, stderr = run(root / "site", start_others)
+            self.assertEqual(code, 0, stderr)
+            self.assertEqual([(label, code) for label, code, _ in codes], [("same", 1), ("same, spelled otherwise", 1), ("another", 0)])
+            self.assertIn("another build is writing to", codes[0][2])
+            with build_site.output_lock(root / "site"):
+                pass  # the lock ends with the build
+
+    # Value: protects=the build lock belongs to the output directory, whatever its store is; fails_when=the store is a symbolic
+    #   link, a replay puts a file in its place, and a second build takes another lock and mixes its pages in, or two
+    #   directories that share a store block each other; why_new=second-model review of PR 420; seam=output_lock
+    def test_the_build_lock_stays_when_a_linked_store_is_replaced(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "shared.sqlite").write_bytes(b"")
+            stores = [root / name / build_site.sqlite_open.STORE_RELATIVE for name in ("site", "other")]
+            for store in stores:
+                store.parent.mkdir(parents=True)
+                store.symlink_to(root / "shared.sqlite")
+            with build_site.output_lock(root / "site"):
+                with build_site.output_lock(root / "other"):
+                    pass
+                (root / "staged").write_bytes(b"new")
+                (root / "staged").replace(stores[0])
+                with self.assertRaisesRegex(build_site.registry.RegistryError, "another build is writing to"), build_site.output_lock(root / "site"):
+                    pass
+
+    # Value: protects=a release export cites the commit whose code made it, also when the checkout changes branch while
+    #   Python loads that code; fails_when=git is asked for the commit only after the imports, which take about a second;
+    #   why_new=TODOS, release pipeline item 16 (a); seam=build_site.py run as a script, with git's answer recorded
+    def test_the_script_asks_for_its_commit_before_it_loads_the_code(self) -> None:
+        script = Path(build_site.__file__).resolve()
+        program = f"""
+import runpy, sys
+sys.path.insert(0, {str(script.parent)!r})
+import build_revision
+def ask(root):
+    print("asked", str(root), sorted(name for name in ("analyses", "persist_store", "data_export", "render.shell") if name in sys.modules))
+    return "c" * 12
+build_revision.resolve_commit = ask
+sys.argv = ["build_site.py", "--list-capabilities"]
+try:
+    runpy.run_path({str(script)!r}, run_name="__main__")
+except SystemExit as exc:
+    print("exit", exc.code)
+"""
+        result = subprocess.run([sys.executable, "-c", program], capture_output=True, text=True)
+        lines = result.stdout.splitlines()
+        self.assertEqual([line for line in lines if line.startswith(("asked", "exit"))], [f"asked {script.parents[1]} []", "exit 0"], result.stderr)
 
     def _online_argv(self, output_dir: Path, *extra: str) -> list[str]:
         return ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(output_dir), *extra]

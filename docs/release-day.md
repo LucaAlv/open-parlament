@@ -34,7 +34,7 @@ V="$(scripts/publish_release.sh --next-version)"; R=".context/release-$V"; echo 
 
 **Good:** `git status --short` prints nothing, and the last command prints a version with today's date (`2027.01.15 .context/release-2027.01.15`) and the newest commit of `main`.
 
-**If not:** a line from `git status` is a changed or new file: move it away or commit it through a pull request first. "Python 3.11 or newer is required" means `PYTHON` is not set in this window. If a new terminal window becomes necessary later, set `PYTHON` as above and type the same version by hand (`V=2027.01.15; R=".context/release-$V"`): after midnight `--next-version` prints another one.
+**If not:** "cannot ask origin for its release tags" means GitHub did not answer: check the connection and run both lines again. A line from `git status` is a changed or new file: move it away or commit it through a pull request first. "Python 3.11 or newer is required" means `PYTHON` is not set in this window. If a new terminal window becomes necessary later, set `PYTHON` as above and type the same version by hand (`V=2027.01.15; R=".context/release-$V"`): after midnight `--next-version` prints another one.
 
 ## 2. Bring the store up to date
 
@@ -138,7 +138,10 @@ The output also holds a very long `gh release create` line "for information only
 **If not:** each `--publish would refuse:` line says what is missing.
 - *vote links* or *sittings*: that is work on the store. Do it, then start again at step 1.
 - *store gate*: the receipt does not fit. Step 4 or 5 ran at another commit or date; start again at step 4.
-- `error: … already exists`: a tag of this version is in this clone or on GitHub. The message says how to look at it.
+- *cannot ask origin*: GitHub did not answer. Check the connection and run this step again.
+- `error: … already exists`: a tag of this version is in this clone. The message says how to look at it.
+- `error: --initial, but origin holds the data tags …`: GitHub already has a data tag, from a release or from a failed try. The message says how to tell.
+- `error: the texts of this release hold what may not be published`: the message names each file, line and rule. Correct the source through a pull request and start again at step 1.
 
 ## 8. Read what will be public
 

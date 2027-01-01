@@ -501,6 +501,13 @@ class ExportDistributionDataTests(unittest.TestCase):
                               ("mps", "aw_match"), ("coverage_exclusions", "reason"), ("speeches", "page_quadrant"),
                               ("unprinted_contributions", "page_quadrant"), ("withheld_units", "page_quadrant")}, coded)
         self.assertFalse({("votes", "inverted"), ("votes", "title"), ("vote_members", "abweichung")} & coded)
+        # The closed vocabularies DIP and abgeordnetenwatch assign are codes too ...
+        self.assertLessEqual({("proceeding_positions", "position_type"), ("proceeding_positions", "proceeding_type"),
+                              ("proceeding_positions", "document_kind"), ("proceedings", "proceeding_type"), ("proceedings", "status"),
+                              ("proceeding_promulgations", "kind"), ("position_decisions", "vote_method"), ("position_decisions", "majority"),
+                              ("position_referrals", "referral_type"), ("documents", "document_type"), ("mps", "gender")}, coded)
+        # ... names and wordings DIP writes freely are not.
+        self.assertFalse({("position_decisions", "tenor"), ("position_referrals", "committee"), ("votes", "topic")} & coded)
 
     # Value: protects=the second release can name every sitting whose withheld words moved, because the first one's manifest
     #   holds them per sitting: a turn read as own_words adds its words, although no list names the turn; fails_when=
@@ -1187,6 +1194,14 @@ class ExportDistributionDataTests(unittest.TestCase):
         for commit in ("abc123def456-dirty-0123abcd", "abc123def456-unverified", "abc123def456-unverified-0123abcd", "abc123", None):
             with self.subTest(commit=commit), self.assertRaisesRegex(RuntimeError, "needs a clean, known build revision"):
                 self.export(tag="v-test", commit=commit)
+        # git may be what fails: the refusal stays one line
+        stuck = subprocess.TimeoutExpired("git", 10)
+        with mock.patch.object(b.build_revision, "unwatched_files", side_effect=stuck), self.assertRaisesRegex(RuntimeError, "needs a clean, known build revision"):
+            self.export(tag="v-test", commit="abc123def456-unverified")
+        # git was told not to look at a file: the refusal names it and the command that undoes it
+        with mock.patch.object(b.build_revision, "unwatched_files", return_value=["scripts/x y.py"]), self.assertRaisesRegex(
+                RuntimeError, r"got abc123def456-unverified-0123abcd\): git was told not to look for edits in scripts/x y\.py; run git update-index --no-assume-unchanged -- 'scripts/x y\.py'"):
+            self.export(tag="v-test", commit="abc123def456-unverified-0123abcd")
         self.assertFalse(self.exports_dir.exists())
         with mock.patch.object(b.build_revision, "authored_inputs_problem", return_value="not tracked by git: docs/data-methods.md"):
             with self.assertRaisesRegex(RuntimeError, "authored input.*not tracked by git: docs/data-methods.md"):

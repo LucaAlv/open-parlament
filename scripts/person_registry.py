@@ -114,21 +114,29 @@ def writer_lock_path(database_path: Path) -> Path:
 
 
 @contextmanager
-def writer_lock(database_path: Path) -> Iterator[None]:
-    """Kernel releases this nonblocking lock even when a writer crashes. The lock
-    file is never removed: flock belongs to its inode."""
-    database_path.parent.mkdir(parents=True, exist_ok=True)
-    path = writer_lock_path(database_path)
+def exclusive_lock(path: Path, busy: str) -> Iterator[None]:
+    """Holds ``path``, a file in a private directory; RegistryError ``busy`` while
+    someone else does. The kernel releases this nonblocking lock even when its
+    holder crashes. The file is never removed: flock belongs to its inode."""
     ensure_private_dir(path.parent)
     with path.open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise RegistryError(f"Another writer holds {path}; retry after that rebuild finishes") from exc
+            raise RegistryError(busy) from exc
         try:
             yield
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+@contextmanager
+def writer_lock(database_path: Path) -> Iterator[None]:
+    """The one writer of a store (``exclusive_lock``)."""
+    database_path.parent.mkdir(parents=True, exist_ok=True)
+    path = writer_lock_path(database_path)
+    with exclusive_lock(path, f"Another writer holds {path}; retry after that rebuild finishes"):
+        yield
 
 
 def initialize(conn: sqlite3.Connection) -> None:
