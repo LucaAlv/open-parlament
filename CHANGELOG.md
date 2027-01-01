@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.45.0] - 2027-01-01
+
+The pages of the site look the same as before, and no figure moves. This version prepares the new look of the pages on single sittings. They will share one stylesheet with the rest of the site, so that file now has to be there before the first of these pages, and no old page may stay behind that needs a deleted one.
+
+### Changed
+
+- **The shared stylesheet, script and fonts are written before the first page of a sitting.** Until now they came last. Once those pages use them, a build that stopped halfway would have left pages without any layout.
+- **The page of a sitting that is no longer in the database is deleted.** An example is a sitting that was left out on purpose. The build prints the name of each page it deletes, and the sitting's data files stay. The page of a sitting that the database holds is never deleted, and a build that did not write all of them deletes none.
+
+### Fixed
+
+- **A build says so when another one replaced the database while it wrote the pages.** It now ends with an error and asks for a new run. Before, it reported success although its pages were older than the database.
+
 ## [0.50.39.0] - 2027-01-01
 
 The week page ("Wochenübersicht") and its feed now show what the database holds, and the database is also the source of the download. Until now both came from the working files of the build. A new query on the Daten page gives the figures of every week, so a reader can check them. For the week of 7 December 2026 it gives 260 speeches and 33 agenda items. No figure moves. Of the 278 week pages, 277 are identical to before. The page of week 12 of 2017 now lists the two sittings of 22 March 2017 in the order they took place, 18/223 before 18/224.
