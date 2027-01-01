@@ -1,6 +1,6 @@
 # Are the term lists neutral? A review for the owner
 
-Status: proposal, 2026-12-31. **Nothing of the term series is published before your yes.** The lists are in `scripts/term_lists.json`. Merging the PR that holds them puts them into the next export and onto the Daten page.
+Status: **reviewed and approved by the owner on 2027-01-01, at 21162ee6**: all six lists, and the licence wording for the three new tables. A later change to a list or to that wording needs a new yes, with the old and the new version side by side. The lists are in `scripts/term_lists.json`. Merging the PR that holds them puts them into the next export and onto the Daten page.
 
 ## In short
 
@@ -95,6 +95,10 @@ Anyone who disputes a word can count again: the download holds every hit by word
 
 ## For you to decide
 
-1. **Do these six lists go out?** Recommended: yes. A topic you do not want can be cut from the file alone; the others stay as they are.
-2. **CO2, Rückführung, Vermieter: in?** Recommended: yes, all three. What each changes is above.
-3. **Order.** Merge the recipe PR and link the pages only after a yes here.
+Decided by the owner on 2027-01-01, at 21162ee6, as recommended:
+
+1. **Do these six lists go out?** Yes, all six.
+2. **CO2, Rückführung, Vermieter: in?** Yes, all three. What each changes is above.
+3. **The licence wording** for `term_patterns`, `term_mentions` and `speech_words` in `LICENSE-DATA.md` and `LICENSE-DATA.de.md`: approved as it stands.
+
+Not decided yet: whether the draft pages may be read. They are in a PR of their own.
