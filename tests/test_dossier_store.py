@@ -58,6 +58,16 @@ class DossierStoreTests(unittest.TestCase):
                          [("77", 1, "Zwei Punkte fehlen."), ("77", 2, "Eine Abstimmung passt nicht.")])
         pulse_store.persist_report(self.conn, {**report(), "warnings": ["Eine Abstimmung passt nicht."]})
         self.assertEqual(self.rows("SELECT rank, text FROM protocol_warnings"), [(1, "Eine Abstimmung passt nicht.")])
+        pulse_store.persist_report(self.conn, {**report(), "warnings": None})
+        self.assertEqual(self.rows("SELECT rank, text FROM protocol_warnings"), [])
+
+    # Value: protects=a Rede whose speaker the Protokoll does not name has no name in the store, as the codebook says; fails_when=an
+    #   empty or made-up name is stored, or the sitting is refused; why_new=every stored Rede of today has a name; seam=persist_report
+    def test_a_rede_without_a_printed_speaker_has_no_name(self) -> None:
+        speech = {"rede_id": "ID210200100", "sequence": 1, "speaker": {"display_name": " ", "role": " "}, "text": "Hallo",
+                  "paragraphs": ["Hallo"], "paragraph_count": 1, "char_count": 5}
+        pulse_store.persist_report(self.conn, report(xml_speakers=[speech]))
+        self.assertEqual(self.rows("SELECT speaker_name, speaker_role FROM speeches"), [(None, None)])
 
     # Value: protects=an item whose <rede> elements are steps of a procedure (ADR 0004) says so instead of "Keine Reden im XML";
     #   fails_when=the store does not tell the two apart; why_new=only the parser's diagnostics in the report knew it; seam=persist_report
