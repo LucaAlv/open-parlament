@@ -203,33 +203,20 @@ class OldReport(unittest.TestCase):
 
 
 class ReplayTests(OldReport):
-    def test_a_replay_gives_the_budget_debates_their_positions_and_leaves_every_other_item_alone(self):
-        before = copy.deepcopy(self.report["agenda_items"])
+    def test_a_replay_gives_the_budget_debates_their_positions(self):
         dip.reparse_report_xml(self.report, self.parsed, self.papers)
         both = ["18/700", "17/14301"]
-        self.assertEqual(self.found(), {"Einzelplan 09": (["9", "day"], both), "Tagesordnungspunkt 6": (["mission"], []),
-                                        "Einzelplan 11": (["11", "day"], both)})
-        # The election would match its item by title and page today; a replay does not look.
-        others = lambda items: [i for i in items if i["top_id"] not in ("Einzelplan 09", "Einzelplan 11")]
-        self.assertEqual(others(self.report["agenda_items"]), others(before))
-        self.assertEqual(self.report["validation_summary"]["tops_with_api_positions"], 3)
+        found = self.found()
+        self.assertEqual({top_id: found[top_id] for top_id in ("Einzelplan 09", "Einzelplan 11")},
+                         {"Einzelplan 09": (["9", "day"], both), "Einzelplan 11": (["11", "day"], both)})
+        self.assertEqual(self.report["validation_summary"]["tops_with_api_positions"], len(found))
 
-    def test_a_debate_keeps_the_position_and_the_papers_it_held(self):
-        motion = split_sections.position("motion", "Entschließungsantrag zur Arbeitsmarktpolitik", 2535, 2560)
-        self.report["api_records"]["vorgangspositionen"].insert(3, motion)  # DIP lists it between "11" and "day"
-        (debate,) = [i for i in self.report["agenda_items"] if i["top_id"] == "Einzelplan 11"]
-        debate["api"]["positions"] = [dip.compact_position(motion)]
-        debate["api"]["linked_drucksachen"] = [{"vorgang_id": "LAW", "dokumentnummer": "18/699"}]
-        dip.reparse_report_xml(self.report, self.parsed, self.papers)
-        self.assertEqual(self.found()["Einzelplan 11"], (["11", "motion", "day"], ["18/699", "17/14301"]))
-
-    def test_the_replay_gives_a_debate_what_an_online_build_gives_it(self):
+    def test_the_replay_gives_every_item_what_an_online_build_gives_it(self):
         dip.reparse_report_xml(self.report, self.parsed, self.papers)
         replayed = {i["index"]: i["api"] for i in self.report["agenda_items"]}
         for top in self.parsed["agenda_items"]:
-            if top["top_id"] in ("Einzelplan 09", "Einzelplan 11"):
-                online = dip.api_fields(top, self.records, [], lambda vorgang_id: self.papers[vorgang_id]["drucksachen"])
-                self.assertEqual(replayed[top["index"]], online, top["top_id"])
+            online = dip.api_fields(top, self.records, [], lambda vorgang_id: (self.papers.get(vorgang_id) or {}).get("drucksachen", []))
+            self.assertEqual(replayed[top["index"]], online, top["top_id"])
 
     def test_a_second_replay_changes_nothing_and_a_later_one_adds_the_papers_missing_before(self):
         dip.reparse_report_xml(self.report, self.parsed, {})
@@ -289,6 +276,10 @@ class PapersOfTheBillTests(OldReport):
     def test_the_newest_cached_sitting_that_holds_the_papers_gives_them(self):
         self.assertEqual(self.replay(self.sitting("2015-09-11", "18/1", "18/2"), self.sitting("2014-04-11", "18/1"),
                                      self.sitting("2015-11-27")), ["18/1", "18/2"])
+
+    def test_a_paper_only_an_earlier_sitting_holds_is_kept(self):
+        """A sitting fetched again can hold a newer list than a later one: DIP adds papers to a law until it is passed."""
+        self.assertEqual(self.replay(self.sitting("2015-09-11", "18/1"), self.sitting("2014-04-11", "18/1", "18/2")), ["18/1", "18/2"])
 
     def test_the_papers_of_the_finanzplan_come_from_the_other_sitting_too(self):
         other = self.sitting("2015-09-11", "18/1")

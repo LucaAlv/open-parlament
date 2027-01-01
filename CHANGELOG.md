@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.21.0] - 2027-01-01
+
+Agenda items that were fetched long ago now have the same links to DIP, the Bundestag's documentation system, as items fetched today. Until now an item kept the matches of the day its sitting was fetched, even after its page or heading had been corrected. The debate on the evidence heard by the first committee of inquiry, in sitting 20/210 (Tagesordnungspunkt 10), had no link and no topic, although DIP records it. Every rebuild now matches all DIP records with all agenda items. 44 agenda items gain links or papers, and none loses any. No speech, contribution or vote changes, and every vote keeps its agenda item.
+
+### Fixed
+
+- **40 links from agenda items to the proceedings in DIP are new:** 18,876 links (18,836 before), at 18 agenda items in 10 sittings. 14 of them are at 19/233 Tagesordnungspunkt 51. The data holds 15,067 proceedings (15,058 before) and 23,954 stages of proceedings (23,942).
+- **112 links between agenda items and papers are new:** 77,104 links (76,992 before), at 32 agenda items. Nine of them are in sittings 21/106 and 21/109. 36 more documents have a web address.
+- **Six debates have policy fields that had none:** 19/161 Tagesordnungspunkt 25 and Zusatzpunkt 17, 20/97 Zusatzpunkt 5, and 20/210 Tagesordnungspunkt 10, Tagesordnungspunkt 11 and Zusatzpunkt 43. There are 14,521 rows of policy fields (14,519 before).
+- **One agenda item no longer has policy fields.** 19/233 Tagesordnungspunkt 51 had Staat & Demokratie, Wirtschaft & Finanzen and Soziales from some 180 papers it bundles. Its only speech is about petitions, for which DIP names no subject.
+- **In early 2025, far fewer speeches stand without a topic.** Those last weeks of the 20th Bundestag have only six sittings in the data, so a few debates move the shares a lot. Speeches without a policy field hold 4.3 % of the text there (15.8 % before). Staat & Demokratie has 13.0 % (7.8 %), Außenpolitik 12.9 % (11.6 %), Verteidigung 10.2 % (8.9 %) and Energie & Klima 4.4 % (0.8 %). In 2020 and 2023 no policy field moves by more than 0.3 points, and in 2021 none moves. A speech with several policy fields counts in equal parts here.
+- **The part "Bildung und Forschung" of the debate on the government's policy in sitting 20/11 stands where it was held:** at the second section of Tagesordnungspunkt 2. DIP's record of it had no agenda item before.
+- **The fact "Der meistdiskutierte Vorgang des Monats" counts more proceedings in two months:** 33 in April 2016 (32 before) and 36 in April 2023 (33). No value and no place in the ranking changes.
+
+### Changed
+
+- **An online update matches the stored sittings again when the matching rule has changed,** and then asks DIP for the proceedings that are missing. Run one before the next offline rebuild: `python3 scripts/build_site.py --output-dir .context/site --backfill-incomplete`. `scripts/update_store.py run` does the same only when there is a sitting to fetch. Six agenda items now name proceedings that the local DIP files may lack, and the rebuild refuses to run without them.
+- **The papers of a proceeding of the current Bundestag can come from the stored DIP lists.** Before, this held only for bills. A paper newer than these lists is missing until its sitting is fetched again.
+- **The methods text describes the matching** and the rule for debates held in several sections.
+
 ## [0.50.22.0] - 2027-01-01
 
 Nothing changes for readers of the site or the download. When somebody else speaks inside a speech, the program has to decide what that is: a question, an answer, words of procedure, or part of another speech. It decided this in several places, and two rules stood in the code twice. One module now decides it. No figure moves: all 813 sittings give the same speeches, contributions and votes as before.

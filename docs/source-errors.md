@@ -469,7 +469,7 @@ A list of places where an official source file says something wrong or files con
 - **Source:** 18/49: 26 of 51 `<rede>` elements sit directly under `<sitzungsverlauf>`, from `ID1804900100` (Dr. Wolfgang Schäuble, budget 2015) on. 18/44: 3 such elements, from `ID1804400100`. 18/89, stored since 2026-11-17: 15 such elements, which its Inhaltsverzeichnis lists under "Zusatztagesordnungspunkt 4".
 - **What looks wrong:** every other `<rede>` outside the annexes in the 716 files sits inside a `<tagesordnungspunkt>`, and in the 801 files of 2026-11-17 every one outside these three sittings.
 - **To check before reporting:** whether the schema allows this.
-- **Our side:** since v0.36.0.0 each run is read under the item the protocol's Inhaltsverzeichnis names for it (`docs/data-methods.md`). Their DIP links: TODOS.md, "Give the agenda items of 18/49 and 18/44 adopted from the Inhaltsverzeichnis their DIP links".
+- **Our side:** since v0.36.0.0 each run is read under the item the protocol's Inhaltsverzeichnis names for it (`docs/data-methods.md`). The item of 18/44 still has no DIP position: TODOS.md, "Give the adopted agenda items without a heading their DIP position".
 
 ### C3. Roll-call votes with no document number on www.bundestag.de
 

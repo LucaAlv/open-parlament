@@ -79,6 +79,7 @@ def stamp_reviewed(report: dict) -> dict:
     summary.setdefault("vote_inputs_version", vote_links.INPUTS_VERSION)
     summary.setdefault("heading_paragraphs_version", dip.HEADING_PARAGRAPHS_VERSION)
     summary.setdefault("vote_outcome_version", dip.VOTE_OUTCOME_VERSION)
+    summary.setdefault("dip_match_version", dip.DIP_MATCH_VERSION)
     # Read under the current rule for cut Protokoll files, and whole (E16).
     summary.setdefault("cut_rule_version", protocol_cut.CUT_RULE_VERSION)
     summary.setdefault("protocol_cut", None)

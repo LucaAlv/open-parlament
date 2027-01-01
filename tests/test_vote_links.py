@@ -126,6 +126,21 @@ class ItemPositionsTests(unittest.TestCase):
             placed(8, "Tagesordnungspunkt 5", "14937D-14945A", printed=["19/13827"],
                    dip=[("548514", "14937A-14937A", "Beratung", "", "19/14383")])), [["548514"], []])
 
+    # Value: protects=the part of a debate stands under the section of its Tagesordnungspunkt it was held in; fails_when=only the first section prints the heading and keeps the next part, which begins after it ended (20/11: "Bildung und Forschung", 581D); why_new=matching every sitting again gave 20/11 such a position; seam=vote_links.item_positions
+    def test_a_part_of_a_debate_goes_to_the_section_of_its_item_it_was_held_in(self) -> None:
+        name = "Tagesordnungspunkt 2"
+        first = placed(1, name, "561D-581C", heading="Vereinbarte Debatte", dip=[
+            ("604760", "561D-694D", "Aussprache"), ("604722", "561D-581D", "Aussprache"), ("604723", "581D-597C", "Aussprache")])
+        second, third = placed(2, name, "581D-596D"), placed(3, name, "599C-615D")
+        self.assertEqual(places(first, second, third), [["604760", "604722"], ["604723"], []])
+        self.assertEqual(places(first, {**second, "top_id": "Zusatzpunkt 1"}, third)[0], ["604760", "604722", "604723"])
+        self.assertEqual(places(first, second, placed(3, name, "597A-597C"))[0], ["604760", "604722", "604723"])
+        # A section with a heading of its own is another debate under the same label, not a part of this one.
+        self.assertEqual(places(first, {**second, "heading": "Wahl der Schriftführer"}, third)[0], ["604760", "604722", "604723"])
+        # A section without pages is none the position reaches, and sections without a label are not parts of one item.
+        self.assertEqual(places(first, second, placed(3, name, None)), [["604760", "604722"], ["604723"], []])
+        self.assertEqual(places({**first, "top_id": ""}, {**second, "top_id": ""})[0], ["604760", "604722", "604723"])
+
     # Value: protects=a position before or after its item stays where nothing proves another one; fails_when=the rule reads the pages alone and moves a Geschäftsordnungsantrag off its debate, a bundle's papers off the bundle, or a budget the item itself names; why_new=most positions without overlap are right (19/118, 19/152); seam=vote_links.item_positions
     def test_a_position_outside_its_item_stays_without_proof_of_another(self) -> None:
         undebated = placed(1, "Tagesordnungspunkt 1", None, heading="Einzelplan 32", printed=["19/1"])

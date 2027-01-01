@@ -286,9 +286,10 @@ class HeadingInAnotherSectionTests(unittest.TestCase):
                 self.assertEqual(item["heading"], "Vereinbarte Debatte")
 
     # Value: protects=a replay gives an item the DIP position its restored heading matches, as an online build does (18/15: the 9 Reden
-    #   had no Politikfeld), and leaves every other item and a second replay alone; fails_when=the api of the cached item stays empty,
-    #   or another item is matched again; why_new=a replay never matched by heading; seam=reparse
-    def test_a_replay_matches_the_dip_records_of_such_an_item_again(self):
+    #   had no Politikfeld), and every other item what the rule gives it now, so a replayed sitting equals one built online;
+    #   fails_when=an item nothing changed for keeps the positions of the build that fetched it; why_new=46 items of the store of
+    #   2026-12-30 lacked 103 positions; seam=reparse
+    def test_a_replay_matches_the_dip_records_of_every_item_again(self):
         parsed = dip.parse_protocol_xml(cut_protocol(
             p("J", "Ich rufe die Zusatzpunkte 7 bis 9 auf:") + p("T_ZP_NaS", "ZP 7 Erste Beratung des Gesetzes zur Änderung des Abgeordnetengesetzes"),
             ("Zusatztagesordnungspunkt 7", REDE.format(inner="")), ("Tagesordnungspunkt 14", p("T_NaS", "Digitales Zeitalter") + REDE.replace("0100", "0200").format(inner=""))))
@@ -298,11 +299,12 @@ class HeadingInAnotherSectionTests(unittest.TestCase):
                    split_sections.position("motion", "Digitales Zeitalter", 1120, 1141)]
         report = split_sections.report_of(parsed, records)
         report["agenda_items"][0].update(heading="", heading_paragraphs=[])
+        report["agenda_items"][1]["api"] = dip.no_api_fields()
         report["protocol"].update(reviewed_digest=parsed.get("reviewed_digest"), uncached_vorgaenge=["held"])
         dip.reparse_report_xml(report, parsed, {})
-        self.assertEqual([[position["id"] for position in item["api"]["positions"]] for item in report["agenda_items"]], [["law"], []])
-        self.assertEqual(report["validation_summary"]["tops_with_api_positions"], 1)
-        self.assertEqual(report["protocol"]["uncached_vorgaenge"], sorted({"held", *dip.position_vorgang_ids(records[:1])}))
+        self.assertNotIn("uncached_vorgaenge", report["protocol"])  # a note of older replays, which nothing reads any more
+        self.assertEqual([[position["id"] for position in item["api"]["positions"]] for item in report["agenda_items"]], [["law"], ["motion"]])
+        self.assertEqual(report["validation_summary"]["tops_with_api_positions"], 2)
         once = copy.deepcopy(report)
         dip.reparse_report_xml(report, parsed, {})
         self.assertEqual(report, once)
@@ -310,7 +312,22 @@ class HeadingInAnotherSectionTests(unittest.TestCase):
         law = {"dokumentnummer": "18/477", "vorgang_id": "Vlaw"}
         dip.reparse_report_xml(report, parsed, {"Vlaw": {"drucksachen": [law]}})
         self.assertEqual([[doc["dokumentnummer"] for doc in item["api"]["linked_drucksachen"]] for item in report["agenda_items"]], [["18/477"], []])
-        self.assertEqual(report["protocol"]["uncached_vorgaenge"], ["held"])
+        # Papers the report got online stay when the cache does not hold their Vorgang.
+        dip.reparse_report_xml(report, parsed, {})
+        self.assertEqual([doc["dokumentnummer"] for doc in report["agenda_items"][0]["api"]["linked_drucksachen"]], ["18/477"])
+
+    # Value: protects=a report without the sitting's DIP records keeps the positions it holds; fails_when=the replay matches it against
+    #   nothing; why_new=every item is matched on every replay; seam=reparse
+    def test_a_replay_leaves_a_report_without_dip_records_alone(self):
+        parsed = dip.parse_protocol_xml(cut_protocol("", ("Tagesordnungspunkt 9", p("T_NaS", "Digitales Zeitalter") + REDE.format(inner="")),
+                                                     ("Tagesordnungspunkt 11", p("T_NaS", "Vereinbarte Debatte"))))
+        parsed["agenda_items"][0]["page_range"] = {end: {"page": 1120, "quadrant": "C"} for end in ("start", "end")}
+        report = split_sections.report_of(parsed, [split_sections.position("motion", "Digitales Zeitalter", 1120, 1141)], known=("motion",))
+        for records in ({}, {"aktivitaeten": []}):
+            with self.subTest(records):
+                report["api_records"] = records
+                dip.reparse_report_xml(report, parsed, {})
+                self.assertEqual([position["id"] for position in report["agenda_items"][0]["api"]["positions"]], ["motion"])
 
     # Value: protects=a replay matches the DIP records again for an item whose opening line ended the Rede before it (18/33 TOP 24 gains
     #   position 125116 and six Drucksachen); fails_when=restore_cut_headings restores that line without naming the item; why_new=the

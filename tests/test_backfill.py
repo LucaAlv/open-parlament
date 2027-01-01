@@ -139,6 +139,11 @@ class RetainedScopeTests(unittest.TestCase):
             self.rebuild_options = kwargs
             return real_rebuild(*args, **kwargs)
 
+        def refresh_cache(_client, entries, *_args, **_kwargs):
+            self.order.append("refresh")
+            self.targets = build.politikfelder.fetch_targets([entry["report"] for entry in entries], build.politikfelder.empty_cache())
+            return {"missing": 0}
+
         # Every run asks for the whole list: the one a run before it cached would be merged with a fresh Wahlperiode.
         (self.output_dir / "data" / build.facts.CATALOG_FILENAME).unlink(missing_ok=True)
         argv = ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(self.output_dir), *extra]
@@ -147,7 +152,7 @@ class RetainedScopeTests(unittest.TestCase):
             mock.patch.object(build, "fetch_protocols", return_value=copy.deepcopy(self.catalog)) as fetch,
             mock.patch.object(build, "build_dossiers_with_progress", return_value=generated) as build_dossiers,
             mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)) as pipeline,
-            mock.patch.object(build, "refresh_vorgang_cache", side_effect=lambda *a, **k: self.order.append("refresh") or {"missing": 0}) as refresh,  # never reach DIP from a test
+            mock.patch.object(build, "refresh_vorgang_cache", side_effect=refresh_cache) as refresh,  # never reach DIP from a test
             mock.patch.object(build, "fetch_roster", side_effect=self.fetch_roster),
             mock.patch.object(build, "rebuild_database_from_entries", side_effect=rebuild),
             mock.patch.object(build, "render_site", return_value=self.output_dir / "index.html") as render_site,
@@ -203,6 +208,44 @@ class RetainedScopeTests(unittest.TestCase):
         finally:
             conn.close()
         self.assertEqual(stored, [("20/123",)])
+
+    # Value: protects=an online update matches a kept sitting's DIP records by the current rule and asks DIP for a Vorgang only that finds, so the next replay does not refuse the store; fails_when=a report matched by an older rule counts as current, or is re-read only after DIP was asked; why_new=no test follows the matching from a kept report to the list of Vorgänge to fetch; seam=build_site.main, politikfelder.fetch_targets
+    def test_an_update_asks_for_the_vorgang_the_current_matching_finds(self) -> None:
+        def p(klasse: str, text: str) -> str:
+            return f'<p klasse="{klasse}">{text}</p>'
+
+        xml = ('<dbtplenarprotokoll wahlperiode="21" sitzung-nr="9"><vorspann><inhaltsverzeichnis><ivz-block><ivz-eintrag>'
+               '<ivz-eintrag-inhalt>Erika Muster (SPD)</ivz-eintrag-inhalt><xref ref-type="rede" rid="ID210900100" pnr="100" div="A">'
+               '<a href="S100" typ="druckseitennummer"><seite>100</seite> <seitenbereich>A</seitenbereich></a></xref>'
+               '</ivz-eintrag></ivz-block></inhaltsverzeichnis></vorspann><sitzungsverlauf><tagesordnungspunkt top-id="Zusatzpunkt 2">'
+               + p("T_fett", "Haltung zur Lage der Milchbauern")
+               + '<rede id="ID210900100"><p klasse="redner"><redner id="11000001"><name><vorname>Erika</vorname><nachname>Muster</nachname>'
+               '<fraktion>SPD</fraktion></name></redner>Erika Muster (SPD):</p>' + p("J_1", "Meine Damen und Herren!") + "</rede>"
+               "</tagesordnungspunkt></sitzungsverlauf></dbtplenarprotokoll>")
+        xml_path = build.xml_cache_path(self.output_dir, "21/9")
+        xml_path.parent.mkdir(parents=True, exist_ok=True)
+        xml_path.write_text(xml, encoding="utf-8")
+        [top] = build.dip.parse_protocol_xml(xml)["agenda_items"]
+        page = top["page_range"]["start"]["page"]
+        kept = report_for(9, acquisition=COMPLETE_VOTES, day="2026-06-10")
+        kept["protocol"].pop("xml_sha256", None)
+        kept["agenda_items"] = [{"index": top["index"], **build.dip.xml_top_fields(top), "api": build.dip.no_api_fields(), "votes": []}]
+        kept["api_records"] = {"aktivitaeten": [], "vorgangspositionen": [{
+            "id": "7", "vorgang_id": "70791", "vorgangstyp": "Aktuelle Stunde", "titel": "Haltung zur Lage der Milchbauern",
+            "fundstelle": {"anfangsseite": page, "endseite": page, "seite": page}}]}
+        kept["validation_summary"].pop("dip_match_version", None)
+        self.assertEqual(build.stale_causes(kept), ("matching",))
+        self.assertEqual(build.stale_clauses([{"report": kept}]), ["1 hold DIP records matched with their items by an older rule (1) (21/9)"])
+        self.catalog.append(catalog_protocol("21/9", "pp-9", "2026-06-10"))
+        write_cached(self.output_dir, kept)
+
+        code, *_rest, stderr = self.run_main("--document-number", "21/2", generated=[write_cached(self.output_dir, report_for(2, acquisition=COMPLETE_VOTES))])
+
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(self.order, ["refresh", "rebuild"])
+        self.assertIn("70791", self.targets[0])  # read when DIP is asked, not after the run
+        reports = [entry["report"] for entry in self.refresh.call_args.args[1]]
+        self.assertEqual([build.stale_causes(report) for report in reports], [()] * len(reports))
 
     # Value: protects=a sitting fetched again without its votes keeps the cached ones, and their misread number is corrected before the store takes them; fails_when=the update corrects only the sittings it keeps, so the rebuild refuses the refreshed report and stores nothing, or the cached vote is not carried over; why_new=the test above covers the kept sitting; seam=reuse_existing_dossier_enrichments, then main with build_dossiers_with_progress faked
     def test_an_update_corrects_a_misread_vote_number_of_a_refreshed_sitting(self) -> None:

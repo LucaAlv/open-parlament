@@ -123,6 +123,7 @@ def build_demo_store(
             "budget": "lacks the DIP position of a budget debate (docs/plans/budget-debates.md)",
             "readings": "lacks the DIP position of a debated reading (docs/plans/spoken-readings.md)",
             "outcome": f"holds votes judged by an older rule for the outcome ({site.dip.VOTE_OUTCOME_VERSION})",
+            "matching": f"holds DIP records matched with its items by an older rule ({site.dip.DIP_MATCH_VERSION})",
         }
         raise DemoFixtureError(
             f"the fixture {' and '.join(reasons[cause] for cause in site.stale_causes(report))}. "

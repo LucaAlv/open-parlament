@@ -322,6 +322,20 @@ def _decided_before(items: list[Mapping[str, Any]], index: int, position: Mappin
                  if not (items[other].get("page_range") or {}).get("start") and marked(items[other])), None)
 
 
+def _own_section(items: list[Mapping[str, Any]], index: int, position: Mapping[str, Any]) -> int | None:
+    """The one other section of TOP ``index``, under the same ``top_id`` and without a heading of its own, that a
+    position reaches while it ends before or begins after this one: where a debate is held in parts, only the first
+    section prints its heading (20/11: "Bildung und Forschung", from 581D, under the section that ends on 581C). None
+    where the position reaches TOP ``index`` itself, or no such section, or several."""
+    item, name = items[index], items[index].get("top_id")
+    if not name or not _side(item, position):
+        return None
+    reached = [other for other, section in enumerate(items) if other != index and section.get("top_id") == name
+               and not derive.clean_text(section.get("heading")) and (section.get("page_range") or {}).get("start")
+               and not _side({**section, "api": item["api"]}, position)]
+    return reached[0] if len(reached) == 1 else None
+
+
 def item_positions(items: list[Mapping[str, Any]]) -> list[list[Mapping[str, Any]]]:
     """The DIP positions debated under each TOP. A report lists a position under
     every TOP that shares a page and a title or Drucksache with it, so also under
@@ -330,7 +344,8 @@ def item_positions(items: list[Mapping[str, Any]]) -> list[list[Mapping[str, Any
     the position while another TOP that lists it does not merely adjoin it, and so
     does one whose quarter pages the position does not reach (18/4: the Vereidigung
     from 230D and the TOP "Wahl" on 230C). A position left under one TOP that begins
-    after it goes to the TOP without Reden it belongs to (``_decided_before``). What
+    after it goes to the TOP without Reden it belongs to (``_decided_before``), and one
+    beside it to the section of the same TOP it reaches (``_own_section``). What
     ``REVIEWED_PLACES`` says of a position comes before all of this."""
     listed = [list((item.get("api") or {}).get("positions") or []) for item in items]
 
@@ -357,7 +372,11 @@ def item_positions(items: list[Mapping[str, Any]]) -> list[list[Mapping[str, Any
                 if len(read) == 1:
                     result[read[0]].append(position)
                     continue
-            target = _decided_before(items, index, position) if places[position.get("id")] == 1 else None
+            target = None
+            if places[position.get("id")] == 1:
+                target = _decided_before(items, index, position)
+                if target is None:
+                    target = _own_section(items, index, position)
             result[index if target is None else target].append(position)
     return result
 

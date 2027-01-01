@@ -1,6 +1,6 @@
 # The DIP position of every budget debate
 
-Measured 2026-12-25 on the 813 sittings of the reference store, 114 of which have a position DIP notes a budget debate on. `validate_dip_protocol.budget_debate_positions` holds the rule and `match_debates` applies it on every replay, together with the one for the debated readings of a Gesetz, a motion or a report ([spoken-readings.md](spoken-readings.md)).
+Measured 2026-12-25 on the 813 sittings of the reference store, 114 of which have a position DIP notes a budget debate on. `validate_dip_protocol.budget_debate_positions` holds the rule and every replay applies it (`rematch_dip_records`), together with the one for the debated readings of a Gesetz, a motion or a report ([spoken-readings.md](spoken-readings.md)).
 
 ## What was missing
 
@@ -16,11 +16,11 @@ DIP has one position per debate of a budget: "1. Beratung (Einzelpläne)" or "2.
 
 470 items with 8,007 Reden are budget debates by this rule: 454 by number or name, 16 by pages. Three items without a Rede (18/41, Einzelpläne 01 to 03) have theirs through `between_pages` (`docs/plans/split-sections.md`).
 
-## Why a replay only adds
+## What a replay matches again
 
-A replay keeps the DIP matches a report was given when it was fetched. Matching all 813 sittings anew would add 180 more links to 64 items in 25 sittings, none of them a budget debate (20/97, 19/161, 20/210): their pages or headings were corrected after the fetch. Whether each of those is right is a question of its own (`docs/data-methods.md`, "Vorgänge und Tagesordnungspunkte").
+Every replay matches the DIP records a report stores with its items again, in every sitting and by the rule an online build applies (`rematch_dip_records`). Until the matching rule had a version of its own (`DIP_MATCH_VERSION`), a replay kept the matches of the day a report was fetched and only added those of budget debates and readings.
 
-So `match_debates` runs after every replay, in every sitting, but only on items the rule finds a position for. It adds to what they hold and takes nothing away. A second replay changes nothing. The Drucksachen of the budget bills come from the cache of the Vorgang Drucksachen. That cache leaves out the current Wahlperiode, so for WP 21 they come from the reports that already hold them (`build_site.budget_drucksachen`).
+A second replay changes nothing. The Drucksachen of the budget bills come from the cache of the Vorgang Drucksachen. That cache leaves out the current Wahlperiode, so for WP 21 they come from the reports that already hold them (`build_site.budget_drucksachen`).
 
 `build_site.stale_causes` names a report "budget" when a debate in it lacks a position the rule finds in the report's own DIP records. An online run then reads that sitting again.
 
@@ -33,7 +33,7 @@ A budget debate now holds the bill, and with it all papers of the bill. These pa
 - **20/151, Einzelplan 10 (21 Reden):** DIP's note on that position is empty. The item holds the position by its pages and heading, and the budget bill with it, so its Reden count.
 - **90 items that name an Einzelplan and have no Rede:** they have no pages, so nothing says where they meet DIP's position. 66 are parts of a second reading that were voted on without a debate, or whose debate stands under another item (Einzelplan 01, 02, 03, 32 and 60, or 06 to 08). The other 24 are reports of the Haushaltsausschuss and bills whose heading mentions an Einzelplan. No Rede is missing from a bill's page because of them.
 - **19/180 Tagesordnungspunkt 4 and 21/102 Tagesordnungspunkt 39 (one Rede each):** no budget debates. Their heading mentions an Einzelplan.
-- **21/25, Einzelplan 07:** has its positions, but the Vorgang 325734 (an Entschließungsantrag beraten with it) brings no Drucksachen offline. An online run fetches them.
+- **21/25, Einzelplan 07:** has its positions. The Drucksache of Vorgang 325734 (21/1661, an Entschließungsantrag beraten with it) comes from the staged DIP lists on a replay (`build_site.staged_drucksachen`).
 
 ## Figures that move
 
