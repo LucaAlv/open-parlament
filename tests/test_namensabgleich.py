@@ -14,6 +14,7 @@ import _support  # noqa: F401
 import protocol_cut
 import person_registry
 import build_site as build
+import member_rows
 import derive
 import persist_store as pulse_store
 import render_html as html
@@ -75,7 +76,7 @@ class ZusammenfuehrungTests(unittest.TestCase):
 
     def collect(self):
         totals = person_registry.reconcile(self.conn)
-        mps, lookup = build.collect_abgeordnete(self.conn)
+        mps, lookup = member_rows.collect_abgeordnete(self.conn)
         canonical = {row["id"]: row["person_id"] for row in self.conn.execute("SELECT id, person_id FROM mps")}
         stats = {f"merges_{kind}": totals[kind] for kind in ("ext_id", "corroborated_name", "unique_name")}
         stats.update(buckets_split_namesakes=totals["buckets_split_namesakes"], buckets_split_3plus=totals["buckets_split_3plus"])
@@ -247,7 +248,7 @@ class ZusammenfuehrungTests(unittest.TestCase):
     def test_a_trusted_id_shared_by_two_persons_links_no_page(self) -> None:
         a = self.speaker("Ada Lovelace", "11", aw=5, match="ext_id", separate=True, page=True)
         b = self.speaker("Bea Babbage", "22", aw=5, match="ext_id", separate=True, page=True)
-        mps, lookup = build.collect_abgeordnete(self.conn)  # no reconcile: two persons keep the id
+        mps, lookup = member_rows.collect_abgeordnete(self.conn)  # no reconcile: two persons keep the id
         canonical = {row["id"]: row["person_id"] for row in self.conn.execute("SELECT id, person_id FROM mps")}
         self.assertNotEqual(canonical[a], canonical[b])
         self.assertEqual(len(mps), 2)
@@ -446,7 +447,7 @@ class PersistTests(unittest.TestCase):
             conn = pulse_store.connect(database)
             try:
                 rows = {row["identity_key"]: dict(row) for row in conn.execute("SELECT * FROM mps")}
-                _, _ = build.collect_abgeordnete(conn)
+                _, _ = member_rows.collect_abgeordnete(conn)
                 canonical = {row["id"]: row["person_id"] for row in conn.execute("SELECT id, person_id FROM mps")}
                 roster, speaker = rows["dip:steffi"], rows["xml:11005518"]
                 self.assertIsNone(roster["xml_redner_id"])

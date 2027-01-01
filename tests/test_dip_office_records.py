@@ -7,6 +7,7 @@ import itertools
 import unittest
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 import build_site as build
+import member_rows
 import persist_store as store
 import person_registry as registry
 import stable_ids
@@ -132,7 +133,7 @@ class DipOfficeRecordTests(RegistryFixture, unittest.TestCase):
                 {"dip_activity_id": "x1", "kind": "rede", "dip_person_id": HAHN[0], "speaker": HAHN[1], "page": 9, "quadrant": "A"}]}
         conn = self.build(r)
         store.resolve_unprinted_people(conn)
-        pages = {mp["name"]: (mp.get("unprinted") or {}).get("rede") for mp in build.collect_abgeordnete(conn)[0] if mp["has_page"]}
+        pages = {mp["name"]: (mp.get("unprinted") or {}).get("rede") for mp in member_rows.collect_abgeordnete(conn)[0] if mp["has_page"]}
         self.assertEqual(pages, {"Florian Hahn": 1})
 
     # Value: protects=a person with two DIP records is one person, and an MdB's roster record still gives the page its biography; fails_when=a dip_successors entry is dropped, or points from the MdB record to the office record; why_new=two DIP ids contradict, so no rule joins them, and the entry the other way round would take the MdB's biography; seam=none
@@ -152,7 +153,7 @@ class DipOfficeRecordTests(RegistryFixture, unittest.TestCase):
         self.assertEqual(registry.reconcile(conn)["dip_contradicted"], [])
         self.assertEqual(self.grouping(conn), {frozenset({f"xml:{redner_id}", f"dip:{dip_id}", f"dip:{other[0]}"})
                                                for _, redner_id, dip_id, other in TWO_DIP_RECORDS})
-        self.assertEqual({(mp["name"].split(",")[0], tuple(mp["wahlperioden"])) for mp in build.collect_abgeordnete(conn)[0]},
+        self.assertEqual({(mp["name"].split(",")[0], tuple(mp["wahlperioden"])) for mp in member_rows.collect_abgeordnete(conn)[0]},
                          {(name, (19, 20)) for name, *_ in TWO_DIP_RECORDS[:5]} | {("Alexander Schweitzer", ())})
 
     # Value: protects=an MdB keeps the one page with biography and Reden when DIP issues a new office record and files the activities under it; fails_when=the activity joins the speaker before the roster record of its name and Fraktion is considered, live or no longer listed, or nothing names the case; why_new=for each of the five shipped MdB entries the rule alone would have moved all Reden to a page without biography, in silence; seam=none

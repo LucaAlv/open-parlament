@@ -325,7 +325,7 @@
         "export_format": {
           "meaning": "Ganzzahlige Version des Exportformats, mit der diese Distribution erzeugt wurde.",
           "unit": "Formatversionsnummer als Ganzzahl.",
-          "source": "Konstante des Exportformats in scripts/build_site.py.",
+          "source": "Konstante des Exportformats in scripts/data_manifest.py.",
           "license": "eigene-auswertung"
         },
         "license": {
@@ -1330,13 +1330,13 @@
         "wahlperiode": {
           "meaning": "Wahlperiode, in der die Bundesregierung gebildet wurde und für die die Zeile gilt.",
           "unit": "Nummer der Wahlperiode als Ganzzahl (ab 18).",
-          "source": "Von Hand gepflegte Liste (scripts/build_site.py, REGIERUNGSFRAKTIONEN).",
+          "source": "Von Hand gepflegte Liste (scripts/data_recipes.py, REGIERUNGSFRAKTIONEN).",
           "license": "eigene-auswertung"
         },
         "zusammenschluss": {
           "meaning": "Name der Regierungsfraktion, geschrieben wie parties.name und die Spalte zusammenschluss der Übersichtstabellen.",
           "unit": "Name der Fraktion als Text.",
-          "source": "Von Hand gepflegte Liste (scripts/build_site.py, REGIERUNGSFRAKTIONEN).",
+          "source": "Von Hand gepflegte Liste (scripts/data_recipes.py, REGIERUNGSFRAKTIONEN).",
           "license": "eigene-auswertung"
         },
         "valid_from": {
@@ -1354,7 +1354,7 @@
         "source_url": {
           "meaning": "Seite des Bundestages, die den Beginn des Zeitraums belegt: die Vereidigung der Bundesregierung oder die Entlassung der Ministerinnen und Minister einer Fraktion.",
           "unit": "URL als Text.",
-          "source": "Von Hand gepflegte Liste (scripts/build_site.py, REGIERUNGSFRAKTIONEN).",
+          "source": "Von Hand gepflegte Liste (scripts/data_recipes.py, REGIERUNGSFRAKTIONEN).",
           "license": "eigene-auswertung"
         }
       }
@@ -1383,13 +1383,13 @@
         "words_stored": {
           "meaning": "Wörter der gespeicherten Reden (speeches.text) dieser Sitzung, als durch Leerraum getrennte Tokens; 0 ohne gespeicherte Rede, NULL bei einer ausgeschlossenen Sitzung.",
           "unit": "Anzahl Wörter als Ganzzahl oder NULL.",
-          "source": "Beim Export gezählt (scripts/build_site.py, _withheld_coverage), mit derselben Zählung wie coverage.withheld in datenstand.json.",
+          "source": "Beim Export gezählt (scripts/data_export.py, _withheld_coverage), mit derselben Zählung wie coverage.withheld in datenstand.json.",
           "license": "eigene-auswertung"
         },
         "words_withheld": {
           "meaning": "Zurückgehaltene eigene Wörter, die zu Reden gehören würden: aus withheld_units und withheld_turns, wo would_be speech, unreviewed oder own_words ist. 0, wenn nichts davon zurückgehalten ist, NULL bei einer ausgeschlossenen Sitzung.",
           "unit": "Anzahl Wörter als Ganzzahl oder NULL.",
-          "source": "Beim Export summiert (scripts/build_site.py, _withheld_coverage), mit derselben Regel wie coverage.withheld in datenstand.json.",
+          "source": "Beim Export summiert (scripts/data_export.py, _withheld_coverage), mit derselben Regel wie coverage.withheld in datenstand.json.",
           "license": "eigene-auswertung"
         },
         "excluded": {

@@ -29,6 +29,8 @@ import _facts_fixture
 import _support
 import protocol_cut
 import build_site as build
+import data_export
+import member_rows
 import facts
 import persist_store as pulse_store
 import reviewed_end_times
@@ -1055,7 +1057,7 @@ class BackfillSelectionTests(unittest.TestCase):
                     mock.patch.object(build, "rebuild_database_from_entries") as rebuild,
                     mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
                     mock.patch.object(build, "render_site", return_value=output_dir / "index.html"),
-                    mock.patch.object(build, "collect_abgeordnete", return_value=([], {})),
+                    mock.patch.object(member_rows, "collect_abgeordnete", return_value=([], {})),
                     mock.patch.object(build, "stored_dossiers", return_value=defaultdict(build.dossier_page.Stored)),
                     mock.patch.object(build.facts, "open_readonly"),
                     mock.patch.object(build.pulse_store, "require_current_schema"),
@@ -1157,7 +1159,7 @@ class BackfillSelectionTests(unittest.TestCase):
             mock.patch.object(build, "rebuild_database_from_entries", side_effect=rebuild) as rebuild_mock,
             mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None), side_effect=pipeline_effect),
             mock.patch.object(build, "render_site", side_effect=render),
-            mock.patch.object(build, "collect_abgeordnete", return_value=([], {})),
+            mock.patch.object(member_rows, "collect_abgeordnete", return_value=([], {})),
             mock.patch.object(build, "stored_dossiers", return_value=defaultdict(build.dossier_page.Stored)),  # the store is mocked out
             mock.patch.object(build.facts, "open_readonly"),
             mock.patch.object(build.pulse_store, "require_current_schema"),
@@ -1530,7 +1532,7 @@ class IncompleteReportTests(StoreCase):
                                data_license=None, data_issues_url=None, force_export=False)
         seeded = self.seed(week_specs(3))
         with (
-            mock.patch.object(build, "export_distribution_data", return_value={}),
+            mock.patch.object(data_export, "export_distribution_data", return_value={}),
             mock.patch.object(build, "collect_bill_pages", return_value=[]),
             mock.patch.object(build, "derive_feature_readiness", return_value={}),
             mock.patch.object(build, "run_facts_engine", return_value={}),
@@ -1554,7 +1556,7 @@ class IncompleteReportTests(StoreCase):
             with (
                 self.subTest(tag=tag, start=start),
                 mock.patch.object(build, "resolve_commit", return_value="b" * 12),
-                mock.patch.object(build, "export_distribution_data", return_value={}) as export,
+                mock.patch.object(data_export, "export_distribution_data", return_value={}) as export,
                 mock.patch.object(build, "collect_bill_pages", return_value=[]),
                 mock.patch.object(build, "derive_feature_readiness", return_value={}),
                 mock.patch.object(build, "run_facts_engine", return_value={}),
@@ -1580,7 +1582,7 @@ class IncompleteReportTests(StoreCase):
         for handed in ({"incomplete_periods": [], "sitting_gaps": {}}, {}, None):
             with (
                 self.subTest(handed=handed),
-                mock.patch.object(build, "export_distribution_data", return_value={}),
+                mock.patch.object(data_export, "export_distribution_data", return_value={}),
                 mock.patch.object(build, "collect_bill_pages", return_value=[]),
                 mock.patch.object(build, "derive_feature_readiness", return_value={}),
                 mock.patch.object(build, "run_facts_engine", return_value=computed) as engine,
@@ -1626,7 +1628,7 @@ class IncompleteReportTests(StoreCase):
         stderr = io.StringIO()
         listed = self.seeded["catalog_sittings"] + [{"document_number": "21/50", "date": "2025-02-12"}]
         with (
-            mock.patch.object(build, "export_distribution_data", return_value={}),
+            mock.patch.object(data_export, "export_distribution_data", return_value={}),
             mock.patch.object(build, "collect_bill_pages", return_value=[]),
             mock.patch.object(build, "derive_feature_readiness", return_value={}),
             mock.patch.object(sys, "stderr", stderr),

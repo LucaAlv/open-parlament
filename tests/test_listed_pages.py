@@ -12,6 +12,7 @@ import build_site
 import reviewed_units
 import validate_dip_protocol as dip
 from test_presidium_kinds import entry, redner, rede
+from render.pages import quellen
 
 HEIN = redner('11000001', 'Hein', 'DIE LINKE', first='Rosemarie', printed='Rosemarie Hein (DIE LINKE):')
 BECK = redner('11000002', 'Beck', 'BÜNDNIS 90/DIE GRÜNEN', first='Volker', printed='Volker Beck (BÜNDNIS 90/DIE GRÜNEN):')
@@ -473,7 +474,7 @@ class StatedSourceTests(unittest.TestCase):
     def test_the_sources_page_and_data_methods_give_the_same_number_of_pages_from_the_pdf(self) -> None:
         methods = (_support.SCRIPTS.parent / 'docs' / 'data-methods.md').read_text(encoding='utf-8')
         count = re.search(r'\*\*Amtliche PDF \((\d+) Reden\)', methods)[1]
-        page = build_site.render_sources_page([], features=build_site.publication_selection())
+        page = quellen.render_sources_page([], features=build_site.publication_selection())
         self.assertIn(f'Bei {count} Reden, für die das XML keine oder eine falsche Seite druckt, stammt sie aus der amtlichen PDF des Protokolls', page)
 
     # Value: protects=DATA.md and the methods page give the same number of pages from the PDF, and it is the number of `page` entries that correct one; fails_when=entries are added and one of the texts keeps the old count; why_new=the dictionary still said 456 and five after 24 more entries; seam=reviewed list

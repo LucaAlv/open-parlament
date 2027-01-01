@@ -30,9 +30,14 @@ from unittest import mock
 import _support  # noqa: F401
 import _daten_fixture
 import build_site as b
+import data_export
+import member_rows
+import data_manifest
+import data_recipes
 from _sittings import landing, overview
 import facts
 import persist_store as pulse_store
+from render.pages import quellen
 
 
 def _pipeline_args(**overrides) -> SimpleNamespace:
@@ -121,7 +126,7 @@ class ResolveDataExportOptionsTests(unittest.TestCase):
         text = b.default_license_text()
         # The mention render_daten_downloads links; the wording around it is the owner's to change.
         self.assertTrue(text.endswith("Details in LICENSE-DATA.md."), text)
-        self.assertIn(f"> {text}", (b.REPO_ROOT / "LICENSE-DATA.md").read_text(encoding="utf-8"))
+        self.assertIn(f"> {text}", (data_manifest.REPO_ROOT / "LICENSE-DATA.md").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for label, content in (
@@ -130,14 +135,14 @@ class ResolveDataExportOptionsTests(unittest.TestCase):
             ):
                 with self.subTest(label):
                     (root / "LICENSE-DATA.md").write_text(content, encoding="utf-8")
-                    with mock.patch.object(b, "REPO_ROOT", root), self.assertRaisesRegex(RuntimeError, "Short string.*pass --data-license"):
+                    with mock.patch.object(data_manifest, "REPO_ROOT", root), self.assertRaisesRegex(RuntimeError, "Short string.*pass --data-license"):
                         b.default_license_text()
                     # The release gate reuses the helper, where a --data-license override is refused: no advice to pass one.
                     with self.assertRaises(RuntimeError) as caught:
                         b.license_short_string(content, "LICENSE-DATA.md at commit x")
                     self.assertNotIn("--data-license", str(caught.exception))
             (root / "LICENSE-DATA.md").unlink()
-            with mock.patch.object(b, "REPO_ROOT", root), self.assertRaisesRegex(RuntimeError, "cannot read"):
+            with mock.patch.object(data_manifest, "REPO_ROOT", root), self.assertRaisesRegex(RuntimeError, "cannot read"):
                 b.default_license_text()
 
 
@@ -417,7 +422,7 @@ class ResolveCommitTests(unittest.TestCase):
     def test_delegates_to_build_revision_for_this_checkout(self) -> None:
         with mock.patch.object(b.build_revision, "resolve_commit", return_value="0123456789ab") as resolve:
             self.assertEqual(b.resolve_commit(), "0123456789ab")
-        resolve.assert_called_once_with(b.REPO_ROOT)
+        resolve.assert_called_once_with(data_manifest.REPO_ROOT)
 
 
 class LoadRemoteManifestTests(unittest.TestCase):
@@ -546,7 +551,7 @@ class RunDataPipelineTests(unittest.TestCase):
         _daten_fixture.seed_store(self.database_path)
         conn = pulse_store.connect(self.database_path)
         try:
-            self.mps, self.lookup = b.collect_abgeordnete(conn)
+            self.mps, self.lookup = member_rows.collect_abgeordnete(conn)
         finally:
             conn.close()
 
@@ -593,7 +598,7 @@ class RunDataPipelineTests(unittest.TestCase):
         }
         for label, kwargs in cases.items():
             with self.subTest(case=label):
-                with mock.patch.object(b, "export_distribution_data") as export_mock:
+                with mock.patch.object(data_export, "export_distribution_data") as export_mock:
                     manifest, data_export_error, _bill_slugs, _base = b.run_data_pipeline(
                         args=kwargs["args"],
                         output_dir=self.output_dir,
@@ -613,7 +618,7 @@ class RunDataPipelineTests(unittest.TestCase):
         # tag so the override is recognisable; shape-valid by construction.
         scratch = self.tmp / "scratch-exports"
         with mock.patch.object(b.build_revision, "authored_inputs_problem", return_value=None):
-            exported = b.export_distribution_data(
+            exported = data_export.export_distribution_data(
                 self.database_path, scratch, mp_lookup=self.lookup, tag="override", commit="0123456789ab"
             )
         exported.update(changes)
@@ -623,7 +628,7 @@ class RunDataPipelineTests(unittest.TestCase):
 
     def test_local_data_manifest_overrides_and_skips_the_export(self) -> None:
         override_path = self._override_manifest()
-        with mock.patch.object(b, "export_distribution_data") as export_mock:
+        with mock.patch.object(data_export, "export_distribution_data") as export_mock:
             manifest, _data_export_error, _bill_slugs, _base = self._run(data_manifest=str(override_path))
         export_mock.assert_not_called()
         self.assertEqual(manifest["tag"], "override")
@@ -631,7 +636,7 @@ class RunDataPipelineTests(unittest.TestCase):
     # Value: protects=--data-tag reaches the export as its tag and --data-tag-less builds stay local; fails_when=the tag is dropped, or a release tag is exported with a revision other than resolve_commit's; why_new=no production caller passed a tag before the release script; seam=none; no_claim=export content
     def test_data_tag_becomes_the_export_tag_and_defaults_to_local(self) -> None:
         for given, expected in ((None, "local"), ("2026.11.01", "2026.11.01")):
-            with self.subTest(tag=given), mock.patch.object(b, "export_distribution_data", side_effect=b.DataExportUnavailable("stop")) as export_mock, mock.patch.object(b, "resolve_commit", return_value="0123456789ab"):
+            with self.subTest(tag=given), mock.patch.object(data_export, "export_distribution_data", side_effect=data_export.DataExportUnavailable("stop")) as export_mock, mock.patch.object(b, "resolve_commit", return_value="0123456789ab"):
                 if given is None:
                     self._run(data_tag=given)
                 else:
@@ -651,14 +656,14 @@ class RunDataPipelineTests(unittest.TestCase):
                     args=_pipeline_args(data_tag="2026.11.01"), output_dir=self.output_dir, database_path=missing_db,
                     entries=[], protocols=[], abg_mps=self.mps, mp_lookup=self.lookup, catalog=None,
                 )
-            with mock.patch.object(b, "export_distribution_data", side_effect=b.DataExportUnavailable("SQLite too old")), \
+            with mock.patch.object(data_export, "export_distribution_data", side_effect=data_export.DataExportUnavailable("SQLite too old")), \
                     mock.patch.object(b, "resolve_commit", return_value="0123456789ab"):
                 with self.assertRaisesRegex(RuntimeError, "release 2026.11.01 was not exported: SQLite too old"):
                     self._run(data_tag="2026.11.01", start_commit="0123456789ab")
         override_path = self._override_manifest()
         # Value: protects=a release tag beside a manifest override is refused before the facts engine writes its tables into the store; fails_when=the refusal moves back after run_facts_engine, which would pass every other assertion here; why_new=the store exists in this class, so only a call check on the engine tells the two orders apart; seam=none; no_claim=what the engine writes
         with mock.patch.dict(os.environ, {"OPEN_PARLAMENT_DATA_MANIFEST": str(override_path)}), \
-                mock.patch.object(b, "export_distribution_data") as export_mock, \
+                mock.patch.object(data_export, "export_distribution_data") as export_mock, \
                 mock.patch.object(b, "run_facts_engine") as engine_mock:
             with self.assertRaisesRegex(RuntimeError, "OPEN_PARLAMENT_DATA_MANIFEST"):
                 self._run(data_tag="2026.11.01")
@@ -776,7 +781,7 @@ class DatenLabelRenameAcrossPagesTests(unittest.TestCase):
     def test_overview_and_sources_pages_use_the_new_label(self) -> None:
         cases = (
             (overview, dict(sittings=[])),
-            (b.render_sources_page, dict(entries=[], database_page_href="database.html")),
+            (quellen.render_sources_page, dict(entries=[], database_page_href="database.html")),
         )
         for renderer, kwargs in cases:
             with self.subTest(renderer=renderer.__name__):
@@ -789,7 +794,7 @@ class RenderLandingPageDatenCardTests(unittest.TestCase):
     def test_daten_card_present_with_meta_or_absent_by_database_page_href(self) -> None:
         with_page = landing(
             [],
-            recipe_count=b._recipe_count_word(),
+            recipe_count=data_recipes.recipe_count_word(),
             database_page_href="database.html",
             data_stand="Stand 15.09.2026, 12:00 MESZ · 42 Protokolle",
         )
@@ -798,7 +803,7 @@ class RenderLandingPageDatenCardTests(unittest.TestCase):
         self.assertNotIn("Datenbank erkunden", with_page)
         self.assertRegex(with_page, r'<li><h3><a href="database.html">Daten</a></h3>')
         # Value: protects=the landing card counts the recipes the Daten page runs ("sechs geprüfte SQL-Abfragen" for six); fails_when=the card's count word is hard-coded again and stays "fünf" after a recipe is added; why_new=the Daten page test counts its own eyebrow, nothing read the landing card's number; seam=none; no_claim=German wording beyond the count word
-        word = {7: "sieben", 8: "acht", 9: "neun", 10: "zehn", 11: "elf"}[len(b.RECIPES)]
+        word = {7: "sieben", 8: "acht", 9: "neun", 10: "zehn", 11: "elf"}[len(data_recipes.RECIPES)]
         self.assertIn(f"{word} geprüfte SQL-Abfragen", with_page)
 
         # The global header nav always links to database.html regardless (a
