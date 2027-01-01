@@ -855,6 +855,149 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "absteigend, dann Typ, dann Vorgänge der Urheber absteigend, dann Urheber, dann Vorgänge absteigend, dann Stand."
         ),
     },
+    {
+        "id": "r12-politikfelder-debatten",
+        "title": "Welche Debatten stehen hinter dem Anteil eines Politikfelds?",
+        "excerpt": 5,
+        "sql": (
+            "WITH zuordnung AS (\n"
+            "  SELECT agenda_item_id, politikfeld, COUNT(*) OVER (PARTITION BY agenda_item_id) AS felder\n"
+            "  FROM agenda_item_politikfelder\n"
+            "),\n"
+            "block AS (\n"
+            "  SELECT id, protocol_id, item_index, NULLIF(TRIM(top_id), '') AS bezeichnung, TRIM(COALESCE(heading, '')) AS titel,\n"
+            "         TRIM(COALESCE(heading, '')) = '' OR TRIM(heading) LIKE '%(Fortsetzung der Aussprache)' AS fortsetzung\n"
+            "  FROM agenda_items\n"
+            "),\n"
+            "anschluss AS (\n"
+            "  SELECT *, CASE WHEN bezeichnung IS NULL THEN item_index\n"
+            "                 ELSE COALESCE(MAX(CASE WHEN NOT fortsetzung THEN item_index END) OVER (je_bezeichnung ORDER BY item_index),\n"
+            "                               MIN(item_index) OVER je_bezeichnung) END AS an,\n"
+            "         CASE WHEN bezeichnung IS NULL OR fortsetzung THEN item_index\n"
+            "              ELSE MIN(item_index) OVER (PARTITION BY protocol_id, bezeichnung, titel) END AS erster\n"
+            "  FROM block\n"
+            "  WINDOW je_bezeichnung AS (PARTITION BY protocol_id, bezeichnung)\n"
+            "),\n"
+            "abschnitt AS (\n"
+            "  SELECT a.id, a.item_index, t.id AS top_id\n"
+            "  FROM anschluss a\n"
+            "  JOIN anschluss v ON v.protocol_id = a.protocol_id AND v.item_index = a.an\n"
+            "  JOIN agenda_items t ON t.protocol_id = v.protocol_id AND t.item_index = v.erster\n"
+            "),\n"
+            "je_abschnitt AS (\n"
+            "  SELECT s.agenda_item_id, COUNT(*) AS reden, SUM(s.char_count) AS zeichen\n"
+            "  FROM speeches s\n"
+            "  JOIN mps m ON m.id = s.mp_id\n"
+            "  GROUP BY s.agenda_item_id\n"
+            "),\n"
+            "summe AS (\n"
+            "  SELECT ab.top_id, COALESCE(z.politikfeld, 'untagged') AS politikfeld, MIN(ab.item_index) AS position, SUM(r.reden) AS reden,\n"
+            "         SUM(r.zeichen * 6 / COALESCE(z.felder, 1)) AS sechstel\n"
+            "  FROM je_abschnitt r\n"
+            "  JOIN abschnitt ab ON ab.id = r.agenda_item_id\n"
+            "  LEFT JOIN zuordnung z ON z.agenda_item_id = r.agenda_item_id\n"
+            "  GROUP BY 1, 2\n"
+            "),\n"
+            "top AS (\n"
+            "  SELECT " + wahlperiode_sql("p") + " AS wahlperiode, " + _year_sql("p.date") + " AS jahr,\n"
+            "         su.politikfeld, p.document_number AS sitzung, p.date AS datum,\n"
+            "         " + sitting_number_sql("p") + " AS nummer, su.position, ai.top_id AS bezeichnung,\n"
+            "         ai.heading AS ueberschrift, beginn.id AS agenda_item_id, su.reden, su.sechstel\n"
+            "  FROM summe su\n"
+            "  JOIN agenda_items ai ON ai.id = su.top_id\n"
+            "  JOIN agenda_items beginn ON beginn.protocol_id = ai.protocol_id AND beginn.item_index = su.position\n"
+            "  JOIN protocols p ON p.id = ai.protocol_id\n"
+            "),\n"
+            "gereiht AS (\n"
+            "  SELECT *, ROW_NUMBER() OVER (PARTITION BY wahlperiode, jahr, politikfeld\n"
+            "                               ORDER BY sechstel DESC, datum, nummer, position) AS rang,\n"
+            "         SUM(sechstel) OVER je AS sechstel_gesamt, COUNT(*) OVER je AS tops_im_zeitraum\n"
+            "  FROM top\n"
+            "  WINDOW je AS (PARTITION BY wahlperiode, jahr, politikfeld)\n"
+            ")\n"
+            "SELECT wahlperiode, jahr, politikfeld, rang, sitzung, datum, position, bezeichnung, ueberschrift, reden,\n"
+            "       ROUND(100.0 * sechstel / sechstel_gesamt, 1) AS anteil_am_politikfeld_prozent, tops_im_zeitraum, agenda_item_id\n"
+            "FROM gereiht\n"
+            "WHERE rang <= 5 AND sechstel_gesamt > 0\n"
+            "ORDER BY wahlperiode DESC, jahr DESC, politikfeld, rang;"
+        ),
+        "columns": (
+            {"name": "wahlperiode", "meaning": _WP_SPEECH_MEANING, "align": "num"},
+            {"name": "jahr", "meaning": "Kalenderjahr der Sitzung (protocols.date); mit der Wahlperiode bildet es den Zeitraum. Leer für Sitzungen ohne Datum.", "align": "text"},
+            {"name": "politikfeld", "meaning": "Politikfeld des Tagesordnungspunkts (agenda_item_politikfelder); untagged für TOPs, die ganz oder in einem Abschnitt kein Politikfeld haben.", "align": "text"},
+            {"name": "rang", "meaning": "Platz des TOPs unter denen dieses Politikfelds im Zeitraum, nach der Länge seiner Reden in Zeichen, 1 bis 5.", "align": "num"},
+            {"name": "sitzung", "meaning": "Nummer der Sitzung (protocols.document_number).", "align": "text"},
+            {"name": "datum", "meaning": "Tag der Sitzung (protocols.date).", "align": "text", "hidden": True},
+            {"name": "position", "meaning": "Platz des TOPs in der Sitzung, ab 1 (agenda_items.item_index); bei einem unterbrochenen TOP der des ersten Abschnitts mit einer Rede, die hier zählt.", "align": "num", "hidden": True},
+            {"name": "bezeichnung", "meaning": "Bezeichnung des TOPs im Protokoll (agenda_items.top_id), bei einem unterbrochenen TOP die seines ersten Abschnitts.", "align": "text"},
+            {"name": "ueberschrift", "meaning": "Überschrift des TOPs im Protokoll (agenda_items.heading). Leer, wo das Protokoll keine druckt, meist bei Einzelplänen; bei einem unterbrochenen TOP die seines ersten Abschnitts.", "align": "text", "truncate": 90},
+            {"name": "reden", "meaning": "Anzahl der Reden unter diesem TOP, die zu diesem Politikfeld zählen.", "align": "num"},
+            {"name": "anteil_am_politikfeld_prozent", "meaning": (
+                "Anteil des TOPs an den Zeichen aller Reden, die im Zeitraum zu diesem Politikfeld zählen, Prozent mit einer Nachkommastelle. "
+                "Die Zeichen unter einem TOP mit mehreren Politikfeldern sind zu gleichen Teilen auf sie verteilt."
+            ), "align": "num"},
+            {"name": "tops_im_zeitraum", "meaning": "Anzahl aller TOPs dieses Politikfelds im Zeitraum, zu denen eine Rede gespeichert ist.", "align": "num", "hidden": True},
+            {"name": "agenda_item_id", "meaning": "Schlüssel des TOPs (agenda_items.id); bei einem unterbrochenen TOP der des Abschnitts, den position nennt.", "align": "text", "hidden": True},
+        ),
+        "depends_on": None,
+        "caveat": (
+            "Die Liste nennt höchstens fünf TOPs je Politikfeld und Zeitraum; zusammen halten sie oft weniger als die Hälfte des Textes. "
+            "Ein TOP mit mehreren Politikfeldern kann in mehreren Listen stehen. Bricht eine Protokolldatei vorzeitig ab, "
+            "fehlen die letzten Debatten dieses Tages (r13-fehlende-reden)."
+        ),
+        "method": (
+            "Zeiträume, Reden und Politikfelder sind die von r7-politikfelder-jahre, über alle Gruppen zusammen. "
+            "Einen unterbrochenen und wieder aufgerufenen TOP druckt das Protokoll in mehreren Abschnitten; hier zählt er einmal, "
+            "und jeder Abschnitt behält seine Politikfelder. Ein Abschnitt gehört zu einem früheren mit derselben Bezeichnung, wenn auch "
+            "die Überschrift gleich ist; ohne Überschrift oder mit einer, die auf „(Fortsetzung der Aussprache)“ endet, zum letzten davor. Reihenfolge: "
+            "Wahlperiode absteigend, dann Jahr absteigend, dann Politikfeld, dann rang; bei gleich vielen Zeichen steht die frühere Sitzung "
+            "zuerst, dann der frühere Platz in der Sitzung."
+        ),
+    },
+    {
+        "id": "r13-fehlende-reden",
+        "title": "Wie viele Reden fehlen, weil Protokolldateien vorzeitig abbrechen, je Jahr?",
+        "excerpt": 10,
+        "sql": (
+            "WITH sitzung AS (\n"
+            "  SELECT " + wahlperiode_sql("p") + " AS wahlperiode, " + _year_sql("p.date") + " AS jahr,\n"
+            "         p.xml_cut, p.xml_cut_unplaced_reden AS offen,\n"
+            "         (SELECT COUNT(*) FROM unprinted_contributions u WHERE u.protocol_id = p.id AND u.kind = 'rede') AS fehlend\n"
+            "  FROM protocols p\n"
+            ")\n"
+            "SELECT wahlperiode, jahr, COUNT(*) AS sitzungen, SUM(xml_cut) AS sitzungen_abgebrochen,\n"
+            "       CASE WHEN SUM(xml_cut) > 0 AND SUM(xml_cut = 1 AND offen IS NOT NULL) = 0 THEN NULL\n"
+            "            ELSE SUM(CASE WHEN xml_cut = 1 AND offen IS NOT NULL THEN fehlend ELSE 0 END) END AS reden_fehlend,\n"
+            "       MAX(xml_cut = 1 AND (offen IS NULL OR offen > 0)) AS mindestens\n"
+            "FROM sitzung\n"
+            "GROUP BY wahlperiode, jahr\n"
+            "ORDER BY wahlperiode DESC, jahr DESC;"
+        ),
+        "columns": (
+            {"name": "wahlperiode", "meaning": "Wahlperiode der Sitzungen: Präfix der Protokollnummer (protocols.document_number) als Zahl.", "align": "num"},
+            {"name": "jahr", "meaning": "Kalenderjahr der Sitzungen (protocols.date); mit der Wahlperiode bildet es den Zeitraum. Leer für Sitzungen ohne Datum.", "align": "text"},
+            {"name": "sitzungen", "meaning": "Anzahl der gespeicherten Sitzungen des Zeitraums.", "align": "num"},
+            {"name": "sitzungen_abgebrochen", "meaning": "Davon die, deren Protokolldatei vorzeitig abbricht (protocols.xml_cut = 1).", "align": "num"},
+            {"name": "reden_fehlend", "meaning": (
+                "Anzahl der Reden, die DIP für diese Sitzungen nach dem Abbruch nennt (unprinted_contributions mit kind = 'rede'). "
+                "0, wenn keine Datei abbricht; leer, wenn DIP keine der abgebrochenen Sitzungen erfasst hat."
+            ), "align": "num"},
+            {"name": "mindestens", "meaning": (
+                "1, wenn es mehr sein können: DIP hat eine der abgebrochenen Sitzungen noch nicht erfasst oder nennt Reden, die sich weder "
+                "vor noch nach den Abbruch legen lassen (protocols.xml_cut_unplaced_reden). Sonst 0."
+            ), "align": "num"},
+        ),
+        "depends_on": None,
+        "caveat": (
+            "Gezählt sind nur Reden. Reden, die nur zu Protokoll gegeben wurden, stehen in derselben Tabelle mit kind = 'zu_protokoll'. "
+            "Reden, deren Text zurückgehalten ist, fehlen hier nicht: Sie stehen in withheld_units. Ausgeschlossene Sitzungen "
+            "(coverage_exclusions) zählen nicht mit."
+        ),
+        "method": (
+            "Eine Zeile je Kalenderjahr innerhalb einer Wahlperiode, wie in r7-politikfelder-jahre, auch für Zeiträume, denen nichts fehlt. "
+            "Reihenfolge: Wahlperiode absteigend, dann Jahr absteigend."
+        ),
+    },
 )
 RECIPES_BY_ID = {recipe["id"]: recipe for recipe in RECIPES}
 
@@ -886,7 +1029,7 @@ def recipe_caveat(recipe: Mapping[str, Any], source: Mapping[str, Any] | None,
     return " ".join(part for part in (caveat, seats) if part)
 
 
-_NUMBER_WORDS = ("null", "eine", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf")
+_NUMBER_WORDS = ("null", "eine", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn")
 
 
 def recipe_count_word() -> str:
