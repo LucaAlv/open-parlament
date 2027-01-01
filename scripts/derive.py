@@ -1481,9 +1481,10 @@ def refile_vote_members(vote: Mapping[str, Any], wahlperiode: int | None, source
     page does with ``refiled_to`` (docs/source-errors.md E4), after clearing any
     mark an earlier run left: the mark is always worked out from what the page
     printed. Without ``source`` no member is marked. Returns False for a vote left
-    as the page has it because its fraction rows can't absorb the moves (no row to
-    take a Stimme from, or a Stimme that is no count), which says the page's rows
-    and member list disagree, else True."""
+    as the page has it because the page contradicts itself on a group of a move:
+    its row does not count exactly the members the list names under it (no row, a
+    Stimme that is no count, or a chart that already holds the Stimme where the
+    Stammdaten put it). Else True."""
     members = vote.get("members") or []
     for member in members:
         member.pop("refiled_to", None)
@@ -1499,12 +1500,12 @@ def refile_vote_members(vote: Mapping[str, Any], wahlperiode: int | None, source
             moves.append((member, listed, group))
     if not moves:
         return True
-    left = {row["name"]: Counter(row["counts"]) for row in merge_fractions(vote.get("fractions"))}
-    for member, listed, _group in moves:
-        stimme = member.get("vote")
-        if stimme not in VOTE_COUNT_KEYS or left.get(listed, Counter())[stimme] < 1:
-            return False
-        left[listed][stimme] -= 1
+    counted = {row["name"]: Counter(row["counts"]) for row in merge_fractions(vote.get("fractions"))}
+    named: dict[str, Counter] = {}
+    for member in members:
+        named.setdefault(zusammenschluss(member.get("faction")) or "Unbekannt", Counter())[member.get("vote")] += 1
+    if any(counted.get(group, Counter()) != named.get(group, Counter()) for move in moves for group in move[1:]):
+        return False
     for member, _listed, group in moves:
         member["refiled_to"] = group
     return True

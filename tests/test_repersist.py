@@ -1123,6 +1123,16 @@ class RepersistTests(unittest.TestCase):
         self.assertIn("--without-stammdaten", err)
         self.assertEqual(self.database.read_bytes() if self.database.exists() else None, before)
 
+    # Value: protects=an operator who adds --without-stammdaten to a plain --offline render, which rebuilds no store,
+    #   hears that the flag does nothing there; fails_when=it is accepted and ignored (checklist class 9);
+    #   why_new=TODOS E4 /gstack-review item 11; seam=main
+    def test_without_stammdaten_is_refused_where_no_store_is_rebuilt(self) -> None:
+        code, err = self.run_main("--without-stammdaten")
+        self.assertEqual(code, 2, err)
+        self.assertIn("--offline renders the store as it is", err)
+        self.assertIn("--repersist", err)
+        self.render.assert_not_called()
+
     # Value: protects=a plain --offline render refuses, before any page is rendered, when the cached
     #   MdB-Stammdaten file is not the one the store was built with (another sha256, no file for a store built
     #   with one, a file for a store built without), and names --offline --repersist; the matching file and

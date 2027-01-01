@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.20.0] - 2026-12-31
+
+Some roll-call pages of the Bundestag list a member under a group the member did not belong to that day. The dataset counts such a vote for the right group, using the Bundestag's own file on its members. It now does so only where the page does not contradict itself. A data release also stops if the comparison with the seat counts shows votes under the wrong group. No figure moves: as before, 157 votes in 87 of 742 roll calls count for another group than the page lists.
+
+### Changed
+
+- **A vote changes groups only if the page's list of names and its chart agree.** They have to agree for the group the vote leaves and for the group it goes to. Otherwise all votes of that roll call stay where the page has them. Before, a page with a wrong list and a correct chart would have had the vote counted twice. No page in the data has this problem.
+- **A data release is refused while votes stand under the wrong group.** The export compares each group's total in a roll call with its seats on that day. If one group has too many votes and another has too few by the same number, the release stops and names the roll calls. The check does not catch every case. The methods text describes both rules.
+- **`--without-stammdaten` is refused where it does nothing.** The option lets a rebuild go on without the Bundestag's file on its members. Together with `--offline` alone, which rebuilds nothing, it was ignored without a word.
+
+### Fixed
+
+- **The description of the order of the groups in a roll call is complete.** The column `rank` follows the page. A group that only gets a row because a vote was moved to it comes last.
+
 ## [0.50.35.0] - 2027-01-01
 
 The pages on laws (Gesetzesvorhaben) now come from the same database as the download. Until now they came from the working files of the build, and the two disagreed in places. For 13 of the 2,420 laws the database knew a later paper, a report of the Bundesregierung to the Bundesrat. These laws now show one paper more, and "Zuletzt erfasst" shows the day of that report. For the law with the DIP number 272951 that is 19.04.2024 instead of 26.03.2021. DIP is the Bundestag's documentation system. Ten laws show another latest step, and six link an interrupted debate at its first part. No vote, speech or speaker count moves.

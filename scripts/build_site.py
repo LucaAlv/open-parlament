@@ -2292,7 +2292,7 @@ def refile_entries_from(entries: list[dict[str, Any]], cached: stammdaten.Stammd
     if moved:
         print(f"refile: {len(moved)} Stimmen in {len({vote for vote, _ in moved})} Abstimmungen from the MdB-Stammdaten", file=sys.stderr)
     if refused:
-        print(f"warning: [refile] the fraction rows of {len(set(refused))} votes cannot absorb the moves; the page's groups stay: "
+        print(f"warning: [refile] list and chart of {len(set(refused))} votes disagree on a group of a move; the page's groups stay: "
               f"{', '.join(sorted(set(refused)))}", file=sys.stderr)
 
 
@@ -6649,6 +6649,10 @@ def _build(held: contextlib.ExitStack) -> int:
     if getattr(args, "without_stammdaten", False) and "mdb-stammdaten" in enrichments:
         print("error: --without-stammdaten rebuilds without the MdB-Stammdaten and --enrich mdb-stammdaten fetches them; "
               "pass one of the two", file=sys.stderr)
+        return 2
+    if getattr(args, "without_stammdaten", False) and args.offline and not args.repersist:
+        print("error: --without-stammdaten rebuilds the store, and --offline renders the store as it is; "
+              "add --repersist or leave the flag out", file=sys.stderr)
         return 2
     if getattr(args, "list_features", False):
         print("warning: --list-features is deprecated; use --list-capabilities. Removal: 0.6.0.", file=sys.stderr)

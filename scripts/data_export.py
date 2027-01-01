@@ -44,6 +44,7 @@ import reviewed_vote_links
 import site_store
 import sitting_coverage
 import sqlite_open
+import stammdaten
 import start_guide
 import terms
 import validate_dip_protocol as dip
@@ -1795,6 +1796,17 @@ def export_distribution_data(
             raise RuntimeError(
                 f"export: release {tag} needs the MdB-Stammdaten, and this store was built without them. Fix: an online build "
                 "with --enrich mdb-stammdaten, or restore mdb-stammdaten.* to the store's private directory and run --offline --repersist"
+            )
+        # A roll-call page that files a member under the wrong group and that the
+        # re-filing left alone (derive.refile_vote_members) shows as a Stimme shifted
+        # between two groups; DATA.md says those Stimmen are corrected.
+        checked = stammdaten.crosscheck(source) if tag != "local" else None
+        shifted = sorted({row["vote_id"] for row in checked.disagreements if row["cause"] == "shift_between_groups"}) if checked else []
+        if shifted:
+            raise RuntimeError(
+                f"export: release {tag} holds {len(shifted)} roll-call(s) with Stimmen shifted between groups against the "
+                f"MdB-Stammdaten ({', '.join(shifted[:10])}). Fix: read the seat cross-check of the build log and the page of "
+                "each vote, and correct the re-filing rule (scripts/derive.py, refile_vote_members)"
             )
         # A build without the DIP lists leaves the type and date of every Drucksache
         # empty that only a protocol names; a later one fills them.
