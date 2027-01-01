@@ -8,7 +8,7 @@ The data now names the author and the link of many papers that lacked them. A pa
 
 ### Added
 
-- **The quarter of the page where an item of business begins and ends.** The minutes cite a debate as "S. 27594A–27602D". The table `proceeding_positions` now keeps these letters in `page_start_quadrant` and `page_end_quadrant`. No page of the site shows them yet. The download format is 54.
+- **The quarter of the page where an item of business begins and ends.** The minutes cite a debate as "S. 27594A–27602D". The table `proceeding_positions` now keeps these letters in `page_start_quadrant` and `page_end_quadrant`. The pages of the Gesetze still read them from the cached reports. The download format is 54.
 
 ### Changed
 
