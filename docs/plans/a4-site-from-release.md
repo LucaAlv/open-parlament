@@ -32,7 +32,7 @@ Line refs: `B` = `scripts/build_dip_pulse_site.py`, `R` = `scripts/render_dip_pu
 | `data/features.json` (`build_publication_manifest` B:11833) | report JSON (`acquisition.*`, `llm_summary`, aw urls) |
 | `abgeordnete/*` | store. `publication_domains` comes from the JSON-derived manifest. |
 | `fakt/*` | store, plus `entries` for gap notes (`completeness_from_entries`, B:10264) |
-| `database.html`, `data/exports/**` | store, plus render artifacts: `mp_lookup` → `has_page`, `readiness`, `catalog_count`, `dossier_count`, `excluded_sittings` |
+| `database.html`, `data/exports/**` | store, plus render artifacts: `mp_lookup` → `has_page` (until 2027-01-01; now `persons.with_page`), `readiness`, `catalog_count`, `dossier_count`, `excluded_sittings` |
 
 These inputs are outside the store and outside the release, and the renderers read them:
 - `data/plenarprotokoll-*.json`
