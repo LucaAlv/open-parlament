@@ -26,7 +26,8 @@ What a page yields (the plan is ``docs/plans/render-layer-and-order.md``, L5):
   target, by place.
 * ``data``: ``data-*`` values (without ``data-component`` and ``data-tip``), by place, whitespace inside
   them included: a page's script reads them as written.
-* ``state``: ``aria-current``, ``hidden`` and the meaning of each class in
+* ``state``: ``aria-current``, ``hidden`` (also inline ``display:none`` or
+  ``visibility:hidden``), ``inert`` (still drawn, but out of reach) and the meaning of each class in
   ``MEANING_CLASSES``, by place. On an element without text the entry also
   carries its percentages and hover text, so "open" on the wrong one of two bars
   is a difference. An inline Fraktion colour on an element with text is one too.
@@ -34,7 +35,7 @@ What a page yields (the plan is ``docs/plans/render-layer-and-order.md``, L5):
 * ``cell``: every table cell and row, by place, so a figure that moves into the next
   cell or row is a difference even where the words stay in order.
 * ``id``: every id of the old page: lost, moved to other content or now there twice.
-* ``style``: percentages in inline styles (bar widths), by place. A bar whose tag
+* ``style``: percentages in inline styles (bar widths; ``--n`` of ``--of`` is one), by place. A bar whose tag
   and enclosing class say which figure it draws (``BAR_METRICS``) is named by that figure.
 
 A place is the text an element covers: the number of text tokens before it and
@@ -198,6 +199,8 @@ def events(root: Node) -> Iterator[tuple[str, Node | str]]:
 EMPTY_CELL = "(empty cell)"
 #: Words, numbers (sign kept; ``1.234``, ``12,5``, ``21/84``, ``14.12.2026`` whole) and single marks.
 WORD_OR_NUMBER = re.compile(r"(?:(?<!\w)[+\-\u2212\u00b1])?\d+(?:[.,/:\-]\d+)*|[^\W\d_]+|\S")
+#: Inline CSS that hides an element, spaces and capitals dropped.
+HIDING = frozenset({"display:none", "visibility:hidden"})
 #: A CSS number with its exponent (``1e2%`` is 100%). A number is read from its first character only (the
 #: lookbehind), so a long run without a ``%`` costs one pass.
 PERCENT = re.compile(r"(?<![\w.])(-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)%")
@@ -422,6 +425,15 @@ def visible_whitespace(value: str) -> str:
     return re.sub(r"[^\S ]|\\", lambda match: match[0].encode("unicode_escape").decode("ascii"), value)
 
 
+def _share(style: dict[str, str]) -> str:
+    """The width ``site.css`` gives a bar of ``--n`` parts of ``--of``, rounded as the pages that wrote a width did
+    (``render_html.percent``: the same order of operations, or a tie falls the other way)."""
+    try:
+        return f"{int(style['--n']) / int(style['--of']) * 100:.2f}"
+    except (KeyError, ValueError, ZeroDivisionError, OverflowError):
+        return ""
+
+
 def _read_attributes(node: Node, frame: _Frame, content: Content, fraktion: bool, bars_open: Counter) -> None:
     attrs = node.attrs
     for attr in LABEL_ATTRS:
@@ -447,11 +459,17 @@ def _read_attributes(node: Node, frame: _Frame, content: Content, fraktion: bool
     # Through any wrapper: a plain span around a mini-bar keeps it the bar it was.
     metric = next((name for (bars_class, tag), name in BAR_METRICS.items()
                    if tag == node.tag and bars_open[bars_class]), "")
-    for declaration in attrs.get("style", "").split(";"):
-        if not declaration.strip():
-            continue
-        figures = PERCENT.findall(declaration)
+    hidden = "hidden" in attrs
+    declarations = [declaration for declaration in attrs.get("style", "").split(";") if declaration.strip()]
+    share = _share({name.strip(): value.strip() for name, _, value in (declaration.partition(":") for declaration in declarations)})
+    for declaration in declarations:
         name, _, value = declaration.partition(":")
+        if share and name.strip() == "--of":
+            continue
+        figures = [share] if share and name.strip() == "--n" else PERCENT.findall(declaration)
+        if "".join(declaration.lower().split()).removesuffix("!important") in HIDING:
+            hidden = True
+            continue
         known = None
         if name.strip().lower() in BACKGROUND_PROPERTIES:
             known = FRAKTION_COLOURS.get("".join(value.lower().split()))
@@ -462,8 +480,10 @@ def _read_attributes(node: Node, frame: _Frame, content: Content, fraktion: bool
             frame.percents.append(f"{metric} {float(figure):g}%" if metric else f"{float(figure):g}%")
     if attrs.get("aria-current", "false") not in ("", "false"):
         frame.states.append(f"aria-current={attrs['aria-current']}")
-    if "hidden" in attrs:
+    if hidden:
         frame.states.append("hidden")
+    if "inert" in attrs:
+        frame.states.append("inert")
     classes = frame.classes
     frame.states += class_meanings(classes)
     for name in classes:

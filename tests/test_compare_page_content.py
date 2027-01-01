@@ -16,6 +16,7 @@ from pathlib import Path
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 import build_demo_site as demo
 import compare_page_content as compare
+from render.components.lists import share_line
 
 KINDS = r"text|label|link|data|state|cell|id|style|number"
 
@@ -467,6 +468,36 @@ class StyleTests(unittest.TestCase):
         self.assertEqual(kinds('<i style="width:1e2%"></i>', '<i style="width:100%"></i>'), [])
         self.assertEqual(kinds('<i style="width:1e2%"></i>', '<i style="width:9e2%"></i>'), ["style"])
         self.assertEqual(kinds('<i style="width:2.5E-1%"></i>', '<i style="width:.25%"></i>'), [])
+
+    # Value: protects=a bar the new design draws from --n and --of is the width the old page printed; fails_when=every
+    #   restyled share bar reads as lost, or its changed value as nothing; why_new=TODOS, "Page content compare", correct
+    #   restyles it reports; seam=main on two page files
+    def test_a_share_drawn_from_a_value_and_its_whole_is_its_percentage(self) -> None:
+        def row(style: str) -> str:
+            return f'<p>SPD <i style="{style}"></i> 1</p>'
+
+        self.assertEqual(compare_pages(row("width:33.33%"), row("--n:1;--of:3"))[0], 0)
+        code, out, _ = compare_pages(row("--n:1;--of:3"), row("--n:2;--of:3"))
+        self.assertEqual(code, 1)
+        self.assertIn("33.33%", out)
+        self.assertIn("66.67%", out)
+        # The pages print 23 of 160 as 14.37 (23 / 160 * 100 is just below the tie); 100 * 23 / 160 would give 14.38.
+        bar = re.search(r'<i style="(--n[^"]*)"', str(share_line("SPD", 23, 160, "23 von 160")))
+        self.assertEqual(compare_pages(row("width:14.37%"), row(bar[1]))[0], 0)
+        for no_share in ("--n:1;--of:0", f"--n:{'9' * 400};--of:3"):
+            self.assertEqual(compare_pages(row(no_share), row(f"{no_share};color:red"))[0], 0)
+
+    # Value: protects=content a page hides in another way than the hidden attribute is reported, and inert, which the
+    #   reader still sees, is not taken for hidden; fails_when=a restyle hides a figure with inline CSS, or swaps hidden
+    #   for inert, and the tool prints no difference; why_new=TODOS, "Attributes never read";
+    #   seam=as above; no_claim=hiding by a class of the stylesheet
+    def test_inline_hiding_reads_as_hidden_and_inert_as_a_state_of_its_own(self) -> None:
+        self.assertEqual(compare_pages("<p>SPD 3</p>", "<p inert>SPD 3</p>")[0], 1)
+        self.assertEqual(compare_pages("<p hidden>SPD 3</p>", "<p inert>SPD 3</p>")[0], 1)
+        for how in ('style="display:none"', 'style="display:none !important"', 'style="color:red; Visibility : hidden"'):
+            with self.subTest(how):
+                self.assertEqual(compare_pages("<p>SPD 3</p>", f"<p {how}>SPD 3</p>")[0], 1)
+                self.assertEqual(compare_pages("<p hidden>SPD 3</p>", f"<p {how}>SPD 3</p>")[0], 0)
 
     def test_colours_and_pixel_values_are_not_compared(self) -> None:
         self.assertEqual(kinds('<span style="color:#b91c1c;margin:4px">x</span>', '<span class="tone">x</span>'), [])

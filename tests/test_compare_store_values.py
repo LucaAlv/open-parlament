@@ -238,7 +238,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         _, whole, _ = run(old, new, "--cohort", "all")
         self.assertEqual(line_of(whole, "application_result accepted", section), "application_result accepted 1 -> 1 =")
 
-    # Value: protects=the r3 row count is taken from the distribution copy datenstand.json names, so a --data-tag export is counted, not unavailable; fails_when=the copy is found by a fixed file name again; why_new=a tagged export names its copy open-parlament-<tag>.sqlite.gz; seam=build.RECIPES_BY_ID (a one-line recipe stands in for r3, whose SQL needs the export's derived tables)
+    # Value: protects=the r3 row count is taken from the distribution copy datenstand.json names, so a --data-tag export is counted, not unavailable; fails_when=the copy is found by a fixed file name again; why_new=a tagged export names its copy open-parlament-<tag>.sqlite.gz; seam=data_recipes.RECIPES_BY_ID (a one-line recipe stands in for r3, whose SQL needs the export's derived tables)
     def test_recipe_rows_run_on_the_copy_a_tagged_export_names(self) -> None:
         import gzip
         import json
@@ -313,6 +313,28 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertEqual(line_of(out, "MdB R1", section), "MdB R1 (mp-R1) 0 -> 1")
         self.assertEqual(line_of(out, "... 1 more members", section), "... 1 more members")
         self.assertEqual(line_of(out, "... 1 more votes", section), "... 1 more votes")
+
+    # Value: protects=the recipe's row count belongs to the store compared: a copy exported from an earlier state of it reads
+    #   unavailable; fails_when=a replayed store without a new export reports the old store's count as its own; why_new=
+    #   TODOS, "compare_store_values: review notes", item 6; seam=data_recipes.RECIPES_BY_ID
+    def test_a_copy_of_an_earlier_store_counts_for_nothing(self) -> None:
+        import gzip
+        import json
+
+        import data_recipes
+
+        root = make_output(self.tmp / "store", protocols={"21/1": [("R1", "SPD", 100, None)]}, sprechrolle=True)
+        generation = root / "data/exports/g-1"
+        generation.mkdir(parents=True)
+        store = (root / "data/open-parlament.sqlite").read_bytes()
+        (generation / "copy.sqlite.gz").write_bytes(gzip.compress(store))
+        with mock.patch.dict(data_recipes.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM speeches"}}):
+            for sha256, rows in ((hashlib.sha256(store).hexdigest(), 1), ("0" * 64, None)):
+                (root / "data/exports/datenstand.json").write_text(json.dumps(
+                    {"generation": "g-1", "files": [{"name": "copy.sqlite.gz"}], "source_sha256": sha256}), encoding="utf-8")
+                opened = compare.open_store(root)
+                self.addCleanup(opened.close)
+                self.assertEqual(compare._recipe_rows(opened, "r3-abweichler"), rows)
 
     def test_reconciliation_diagnostic_keeps_same_vote_namesakes_split(self) -> None:
         root = make_output(
@@ -939,7 +961,7 @@ class CompareStoreValuesTests(unittest.TestCase):
             _, out, _ = run(old, new, "--cohort", "all")
         self.assertEqual(line_of(out, "only in old:", section), "only in old: v8 ... 1 more")
 
-    # Value: protects=a truncated or corrupt .gz Verteilkopie reads unavailable instead of a traceback; fails_when=OSError, EOFError or zlib.error escape _recipe_rows; why_new=only sqlite3.Error was caught; seam=build.RECIPES_BY_ID
+    # Value: protects=a truncated or corrupt .gz Verteilkopie reads unavailable instead of a traceback; fails_when=OSError, EOFError or zlib.error escape _recipe_rows; why_new=only sqlite3.Error was caught; seam=data_recipes.RECIPES_BY_ID
     def test_a_corrupt_distribution_copy_reads_unavailable(self) -> None:
         import gzip
         import json
@@ -995,7 +1017,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(line_of(out, "(all)", "vote groups"), "(all) unavailable -> present")
 
-    # Value: protects=only a bad gzip stream reads as an absent copy; a full disk or an unwritable temp directory is not hidden as "unavailable"; fails_when=every OSError is caught again around the unpacking; why_new=the corrupt-copy test covers gzip errors only; seam=build.RECIPES_BY_ID, compare.shutil.copyfileobj
+    # Value: protects=only a bad gzip stream reads as an absent copy; a full disk or an unwritable temp directory is not hidden as "unavailable"; fails_when=every OSError is caught again around the unpacking; why_new=the corrupt-copy test covers gzip errors only; seam=data_recipes.RECIPES_BY_ID, compare.shutil.copyfileobj
     def test_a_disk_error_while_unpacking_the_copy_is_not_read_as_unavailable(self) -> None:
         import gzip
         import json
@@ -1047,7 +1069,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertEqual(line_of(out, "v1: application_result", section), "v1: application_result accepted -> accepted; abweichler_count 0 -> 0; abweichung moved for 1 members")
         body = out.split(f"== {section}", 1)[1].split("\n== ", 1)[0]
         self.assertNotIn("v2: application_result", body)
-        self.assertEqual(line_of(out, "member rows on one side only (", section), "member rows on one side only (the member list changed, no Abweichung moved): 2 rows in 2 votes")
+        self.assertEqual(line_of(out, "member rows on one side only (", section), "member rows on one side only (the member list changed): 2 rows in 2 votes")
         self.assertEqual(line_of(out, "MdB R2 (mp-R2) only in old", section), "MdB R2 (mp-R2) only in old, abweichung 0")
         self.assertEqual(line_of(out, "MdB R2 (mp-R2) only in new", section), "MdB R2 (mp-R2) only in new, abweichung 0")
 
