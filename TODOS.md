@@ -3883,6 +3883,21 @@ The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied i
 **Effort:** M
 **Priority:** P3
 
+### Edges of `nested_turns` that no held sitting reaches, and tests it lacks
+
+**What:** Found by the judge's review of 2027-01-01. No figure is wrong: only 20/113 prints "Kurzintervention machen, eine einzige", and only 20/191 "Darf auch Herr … antworten?" (813 files searched).
+1. **`speech_kinds.offers_one_kurzintervention` (20/113) reads one printed form.** It looks at the first offer only, so after an offer to Herr Meier a second one to Herr Gast is missed. It misses "Frau Gast, …", "Herr Dr. Gast, …" (the full stop ends the name) and "…, eine einzige, bitte!". `[^.]+` crosses "!" and "?", so "Herr Meier, hören Sie zu! Herr Gast, Sie können …" counts as an offer to Meier as well. Before, `settle` took the name anywhere and wanted no "Herr" and no full stop; a missed haggling turn is now stored as a Zwischenfrage. Fix: read every offer, and cut the address at the sentence before it.
+2. **Two readings of the chair's words.** `classify_reden` takes `turn.words()`, which includes the words on the chair marker's own line (WP 18 and 19); `nested_turns.Rede.chair`, built in `parse_protocol_xml`, takes the paragraphs under the marker alone. Use one.
+3. **The 20/191 rule gets different words from its two callers.** `classify_reden` tests each paragraph of the request against the chair's words after it, `settle` the whole turn against all the chair's words. A request of two paragraphs is an Erwiderung in one and a refusal in the other. This was so before the module.
+4. **A turn has up to two treatments, not one.** `settle` gives `OPEN` and writes `unsupported_reply` into its input, then `read_open` gives the final one, and none to the turns after a refused one. The module's docstring says "exactly one". The parser still refuses a foreign turn in a reviewed procedural `<rede>` itself.
+5. **Rules whose conditions can go without a failing test** (mutations, run against 16 parser test modules): the "Sehr gerne." / "Ja." reply in `settle` (first, because without it those words join the Erwiderung's text), `invited` and `reply.key == key` beside it, `reply.key == key` of `merged_erwiderung`, the Redner and name checks of 20/113 and 20/191, the conditions of `resumes` on the Rede before, and in `read_open` a Sprechrolle refusing on its own, `GRANT_EVIDENCE` and the limit of 300 characters.
+6. **Wording:** the `fails_when` above `test_located_refusals_are_typed` (`tests/test_withholding.py`) names a failure its three checks no longer see; `test_presidium_kinds` covers it. `Nested.incomplete_exchange` is also set when the floor was given and nobody had accepted. The `source` text of the Beiträge in `scripts/data_dictionary.json` says that `speech_kinds.py` classifies the Art; the kind of a turn inside a Rede was decided in the parser and is now decided in `nested_turns.py`.
+
+**Why:** A new sitting can print any of these forms; then a turn is stored under the wrong kind or its Rede is withheld.
+
+**Effort:** S
+**Priority:** P3
+
 ### One module for the link between a namentliche Abstimmung and its Tagesordnungspunkt
 
 **What:** The link rule itself is now one module (`scripts/vote_links.py`, PR B, see Status). What is left is the fetch side, which still sits inline in `enrich_with_api` (`validate_dip_protocol.py` 4112–4478):
