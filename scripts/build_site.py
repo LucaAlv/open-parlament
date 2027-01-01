@@ -6399,19 +6399,26 @@ def delete_leftover_dossiers(output_dir: Path, database_path: Path, entries: Ite
     """Delete the Dossiers this build did not write, which would link a pruned stylesheet,
     and print their names. ``entries`` are the ones it wrote. It deletes nothing where
     they miss a Sitzung of the store, or where the store is missing or empty. The files of
-    those Sitzungen under ``data/`` stay: an excluded one can be taken back."""
+    those Sitzungen under ``data/`` stay: an excluded one can be taken back.
+
+    Takes the writer lock where there is a page to delete, so no other build replaces the
+    store or writes a Dossier between the look at the store and the deletion; a lock
+    another writer holds is a RegistryError, as at every write of a build."""
     written = {entry["page_path"].name for entry in entries}
-    # The folder before the store: another build replaces the store before it writes a
-    # Dossier, so a new Dossier listed here has its Sitzung in the store read below.
-    leftover = sorted(path for path in (output_dir / "protocols").glob("plenarprotokoll-*.html") if path.name not in written)
-    if not leftover or not database_path.exists():
+
+    def leftovers() -> list[Path]:
+        return sorted(path for path in (output_dir / "protocols").glob("plenarprotokoll-*.html") if path.name not in written)
+
+    if not leftovers() or not database_path.exists():
         return
-    with contextlib.closing(facts.open_readonly(database_path)) as conn:
-        held = {report_paths(output_dir, normalized_document_number(number))[1].name for (number,) in conn.execute("SELECT document_number FROM protocols")}
-    if not held or not held <= written:
-        return
-    for path in leftover:
-        path.unlink()
+    with registry.writer_lock(database_path):
+        leftover = leftovers()  # again: another build may have written or deleted one
+        with contextlib.closing(facts.open_readonly(database_path)) as conn:
+            held = {report_paths(output_dir, normalized_document_number(number))[1].name for (number,) in conn.execute("SELECT document_number FROM protocols")}
+        if not leftover or not held or not held <= written:
+            return
+        for path in leftover:
+            path.unlink()
     print(f"dossiers: {len(leftover)} deleted, their Sitzungen are not in the store: {', '.join(path.name for path in leftover)}", file=sys.stderr)
 
 

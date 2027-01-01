@@ -6,7 +6,7 @@ Restyle step of row 6 in `docs/plans/render-layer-and-order.md` ("the render pla
 
 ## ELI5
 
-The Dossier is the page of one Sitzung. It still has the old look. This plan gives it the look of the converted pages and follows `DESIGN.md` as it stands. Four pull requests do that, one after the other, each small enough to read. The ranking "Meiste Reden" stays, the list of speakers stays, and the Reden stay closed until a reader opens one, as today.
+The Dossier is the page of one Sitzung. It still has the old look. This plan gives it the look of the converted pages and follows `DESIGN.md` as it stands, apart from two exceptions ("Big decisions", item 1). Four pull requests do that, one after the other, each small enough to read. The ranking "Meiste Reden" stays, the list of speakers stays, and the Reden stay closed until a reader opens one, as today.
 
 Four ideas for a better page contradict `DESIGN.md` or go beyond it: titles taken from the printed paragraphs, a fold for long lists of Drucksachen, one list of speakers and Reden instead of two, and a list of the items in sitting order. Each is a small pull request of its own on top (D1 to D4), and the owner can refuse any of them without touching the rest.
 
@@ -30,7 +30,7 @@ Slice 5 is built: the page reads the store. The restyle is the next step of row 
 
 ## Big decisions
 
-1. **The restyle departs from no rule of `DESIGN.md`.** Each departure is its own PR (section 9).
+1. **The restyle follows `DESIGN.md`, with two exceptions the owner has not decided.** Zwischenfragen stay in the list of Beiträge (item 6 below), where `DESIGN.md` says one "stays inside the Rede". A Sitzung whose votes were fetched in part, or whose fetch failed, gets the thin gap (section 2, "Vote"), where `DESIGN.md` keeps the thin form for what a whole build or release lacks and the box for an empty place in the view. Every other departure is its own PR (section 9).
 2. **Four PRs, not one.** L5 of the render plan asks that copy and look never change in one PR. The earlier version of this plan had both in one PR of seven commits.
 3. **Reden stay closed, below the list of speakers.** `DESIGN.md` asks for one slip per Rede and does not say whether it is open or closed; the text of PR 4 says so. Open, 21/75 is 155,912px high at 1280px instead of about 15,000 (comparison pictures of 2026-12-31), and 21/84 306,558px at 375px instead of 21,620 [r].
 4. **A second check beside the page compare.** `compare_page_content.py` cannot find a lost paragraph where blocks move (section 6), so every Rede on the page is compared with the store.
@@ -297,7 +297,7 @@ After PR 4: same store, same machine. Stop and look for the cause if the total s
 
 ### Alternatives
 
-Points `DESIGN.md` is silent on, settled here (7 to 15 of the earlier list), and choices of detail:
+Points `DESIGN.md` is silent on (7 to 15 of the earlier list) and choices of detail, as this plan proposes them. The two rows marked (D1) hold only if the owner accepts D1; on the first of them `DESIGN.md` is not silent: it sets an official title of more than about 140 characters "in `body`, not in a heading".
 
 | Choice | Runner-up | Wrong if |
 |---|---|---|
@@ -342,9 +342,9 @@ None is part of PR 1 to 4. Each stands on PR 4, in any order, and changes `DESIG
 
 **Tests.** D1: ten titles from their stored paragraphs; six parts keep the label; "und weitere Punkte" exactly where there is more; every heading paragraph is on the card. D2: 20 open, 21 folded with all 21 links. D3: one row per Rede and Ansprache; Fraktion or office on each. D4: sitting order, number on each row, sums equal the figure above, a resumed item once. D1, D3 and D4 also run `dossier_content_check.py`.
 
-**Dropped for good; the rule in `DESIGN.md` stays:** the wording without its title line; Zwischenfragen at the end of their Rede; the dates in the identity line.
+**Dropped; the rule in `DESIGN.md` stays:** the wording without its title line; Zwischenfragen at the end of their Rede; the dates in the identity line.
 
-**Only the owner can decide:** D1 to D4.
+**Only the owner can decide:** D1 to D4, and the two exceptions of "Big decisions", item 1, before PR 4.
 
 ## Review record
 

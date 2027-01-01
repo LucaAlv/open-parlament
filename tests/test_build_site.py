@@ -4274,7 +4274,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
                     names = build_site.render_static.names()
                     self.assertLessEqual({names.css, names.js, "fonts"}, {path.name for path in (root / mode).glob("assets/*")})
 
-    # Value: protects=an offline render and an online update that lost no Sitzung delete a leftover Dossier, an update that ends with exit 1 deletes none; fails_when=either path drops the argument, or an update whose Sitzung failed deletes pages; why_new=the deletion is new and build_demo has no acquisition; seam=main with the fetch mocked, the pages written for real; no_claim=which pages count as leftover (test_render_static)
+    # Value: protects=an offline render and an online update that lost no Sitzung delete a leftover Dossier, an update that ends with exit 1 deletes none, one that leaves out an excluded Sitzung deletes its page; fails_when=either path drops the argument, an update whose Sitzung failed deletes pages, or an exclusion counts as a failure; why_new=the deletion is new and build_demo has no acquisition; seam=main with the fetch mocked, the pages written for real; no_claim=which pages count as leftover (test_render_static)
     def test_main_deletes_a_leftover_dossier_unless_a_sitting_failed(self) -> None:
         catalog = lambda: [self._catalog_protocol("21/84", "5799", "2026-06-12")]  # noqa: E731
         with tempfile.TemporaryDirectory() as tmp:
@@ -4285,17 +4285,18 @@ class BuildClockAndWeekTests(unittest.TestCase):
                 protocols[0]["dossier_failure_reasons"] = reasons
                 return [] if reasons else [entry]
 
-            for mode, reasons, code in (("offline", [], 0), ("online", [], 0), ("online", ["source_refused"], 1)):
-                output_dir = Path(tmp) / f"{mode}-{code}"
+            for mode, reasons, code, flags in (("offline", [], 0, ["--offline"]), ("online", [], 0, []), ("online", ["source_refused"], 1, []),
+                                               ("online", [], 0, ["--exclude-document-number", "18/20", "--exclusion-reason", "source_defect", "--exclusion-detail", "test"])):
+                output_dir = Path(tmp) / f"{mode}-{code}-{len(flags)}"
                 leftover, page = (output_dir / "protocols" / f"plenarprotokoll-{slug}.html" for slug in ("18-20", "21-84"))
                 leftover.parent.mkdir(parents=True)
                 leftover.write_text("alt", encoding="utf-8")
                 if mode == "offline":
                     _site_store_fixture.build_site_store(output_dir, [entry])
                 with (
-                    self.subTest(mode=mode, reasons=reasons),
-                    mock.patch.object(sys, "argv", self._online_argv(output_dir, *(["--offline"] if mode == "offline" else []))),
-                    mock.patch.object(build_site, "fetch_protocols", return_value=catalog()),
+                    self.subTest(mode=mode, reasons=reasons, flags=flags),
+                    mock.patch.object(sys, "argv", self._online_argv(output_dir, *flags)),
+                    mock.patch.object(build_site, "fetch_protocols", return_value=[*catalog(), self._catalog_protocol("18/20", "4000", "2014-03-13")]),
                     mock.patch.object(build_site, "load_cached_protocols", return_value=catalog()),
                     mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
                     mock.patch.object(build_site, "build_dossiers_with_progress", side_effect=acquire),

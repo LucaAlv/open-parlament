@@ -14,6 +14,7 @@ from unittest import mock
 import _support
 import build_demo_site as demo
 import build_site as site
+import person_registry as registry
 import publication_state as publication
 import reviewed_units
 from render import static
@@ -181,6 +182,21 @@ class LeftoverDossierTests(unittest.TestCase):
                                  abg_mps=[], mp_lookup={}, delete_leftovers=True)
                 self.assertTrue((out / "protocols/plenarprotokoll-21-85.html").exists())
                 self.assertTrue((out / self.LEFTOVER).exists())
+
+    # Value: protects=a Dossier another build has just written is not deleted; fails_when=the store is read and the pages are deleted without the writer lock, so an update that takes a Sitzung back in between loses its new page; why_new=the deletion is the one write to a Dossier that took no lock; seam=render_site while another writer holds the lock; no_claim=the pages render_site writes without the lock
+    def test_no_dossier_is_deleted_while_another_build_writes(self) -> None:
+        (self.out / "bills").mkdir()
+        (self.out / "abgeordnete").mkdir()
+        report = demo.demo_report(demo.DEFAULT_FIXTURE)
+        database_path, _, _, stored = demo.build_demo_store(self.out, [report])
+        written = [site.write_report_files(report, self.out, stored=stored[report["protocol"]["id"]])]
+        render = lambda: site.render_site(output_dir=self.out, database_path=database_path, protocols=[report["protocol"]],  # noqa: E731
+                                          entries=written, abg_mps=[], mp_lookup={}, delete_leftovers=True)
+        with registry.writer_lock(database_path), self.assertRaisesRegex(registry.RegistryError, "Another writer"):
+            render()
+        self.assertTrue((self.out / self.LEFTOVER).exists())
+        render()
+        self.assertFalse((self.out / self.LEFTOVER).exists())
 
 
 class PageStyleTests(unittest.TestCase):
