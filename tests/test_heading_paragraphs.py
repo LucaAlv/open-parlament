@@ -6,6 +6,7 @@ import io
 import json
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import _support
@@ -144,6 +145,45 @@ class HeadingParagraphTests(unittest.TestCase):
                                + p("J", "Der Finanzausschuss empfiehlt in seiner Beschlussempfehlung, den Gesetzentwurf anzunehmen."))
                 self.assertEqual(item["heading"], f"Zweite und dritte Beratung des Entwurfs {report}")
 
+    def test_a_committees_report_is_part_of_the_heading_only_below_a_drucksache(self):
+        report = "Beschlussempfehlung und Bericht des Finanzausschusses (7. Ausschuss)"
+        for klasse, text in (("T_Ueberweisung", report), ("T_Drs", report), ("T_Drs", "Bericht des Haushaltsausschusses (8. Ausschuss)"),
+                             ("T_Drs", "Zweite Beschlussempfehlung des Finanzausschusses")):
+            with self.subTest(klasse=klasse, text=text):
+                item, = fields(p("T_NaS", "Zweite und dritte Beratung des Entwurfs") + p(klasse, text) + p("T_Drs", "Drucksache 18/2"))
+                self.assertEqual(item["heading"], "Zweite und dritte Beratung des Entwurfs")
+
+    def test_every_opener_of_a_line_in_a_class_of_the_spoken_text_is_read_below_a_drucksache(self):
+        # Below a Drucksache no opening line stands directly above, so only the words of the line itself say what it is.
+        for text in ("– Beratung des Antrags der Fraktion der SPD", "– zu dem Antrag der Abgeordneten", "zu dem Antrag der Fraktion DIE LINKE",
+                     "(Berichtszeitraum 1. Januar bis 31. Dezember 2015)", "Wahlvorschläge der Fraktionen CDU/CSU und SPD"):
+            with self.subTest(text=text):
+                item, = fields(p("T_NaS", "Beratung der Unterrichtung") + p("T_Drs", "Drucksache 18/1") + p("J", text) + p("T_Drs", "Drucksache 18/2"))
+                self.assertEqual(item["heading"], f"Beratung der Unterrichtung {text}")
+
+    def test_a_line_that_ends_a_sentence_is_no_heading_however_it_opens(self):
+        for end in ".:!?":
+            with self.subTest(end=end):
+                item, = fields(p("O", f"Beratung des Antrags{end}") + p("T_Drs", "Drucksache 18/1"))
+                self.assertEqual(item["heading"], "")
+
+    def test_a_line_before_the_closing_line_of_the_sitting_is_no_heading(self):
+        item, = fields(p("T_NaS", "Beratung des Antrags") + p("T_Drs", "Drucksache 18/1") + p("O", "Beratung ist damit abgeschlossen")
+                       + p("T_Beratung", "(Schluss: 18.05 Uhr)"))
+        self.assertEqual(item["heading"], "Beratung des Antrags")
+
+    def test_what_stands_below_an_opening_line_is_not_always_its_title(self):
+        for line in (p("J", "(Ergänzung zu TOP 2)"), p("J", "Drucksache 18/7677"), p("K_Kopf", "Deutscher Bundestag"), p("redner", "Erika Muster (SPD)")):
+            with self.subTest(line=line):
+                # The TOP alone: a whole sitting with a speaker marker outside a Rede is refused.
+                top = ET.fromstring("<tagesordnungspunkt>" + p("T_NaS", "Beratung des Antrags") + line + p("T_fett", "Titel") + "</tagesordnungspunkt>")
+                self.assertEqual(dip.joined_heading(dip.heading_paragraphs(top)), "Beratung des Antrags Titel")
+
+    def test_a_drucksache_without_a_space_and_corrections_without_a_closing_line_are_no_heading(self):
+        # 18/28 prints "Drucksache18/1050", 21/110 "Berichtigungen".
+        item, = fields(p("T_NaS", "Beratung des Antrags") + p("T_E_fett", "Drucksache18/1050") + p("T_fett", "Berichtigungen") + p("T_fett", "Seite 7"))
+        self.assertEqual(item["heading"], "Beratung des Antrags")
+
     def test_a_stage_direction_in_a_heading_class_is_no_heading(self):
         # 18/228 TOP 12, 19/45 Einzelplan 14, 19/42 TOP 27 and 19/52 TOP 17 print one as T_NaS; the name of a law or report in brackets stays.
         for text in ("(Unterbrechung von 17.46 bis 17.53 Uhr)", "(Beifall)", "(Die Parlamentarischen Geschäftsführer der Fraktionen begeben sich zum Präsidium)"):
@@ -277,6 +317,17 @@ class HeadingParagraphTests(unittest.TestCase):
         paired = dip.replay_top_map({"agenda_items": old}, parsed)
         self.assertEqual({index: t["index"] for index, t in paired.items()}, {t["index"]: t["index"] for t in parsed["agenda_items"]})
 
+    # Value: protects=a replay refuses an item that holds no heading line, no Rede and another heading than each TOP of its label;
+    #   fails_when=an empty list of lines counts as found in every TOP, so the neighbours alone choose one; why_new=the lookup by
+    #   printed lines is new; seam=replay
+    def test_a_replay_refuses_an_item_of_a_repeated_label_that_nothing_identifies(self):
+        xml = protocol(p("T_NaS", "Erste Beratung"), p("T_NaS", "Fragestunde"), p("T_NaS", "Dritte Beratung")).replace("Tagesordnungspunkt 3", "Tagesordnungspunkt 1")
+        parsed = dip.parse_protocol_xml(xml)
+        old = [{"index": t["index"], **dip.xml_top_fields(t)} for t in parsed["agenda_items"]]
+        old[0].update(heading="Wahl", heading_paragraphs=[])
+        with self.assertRaisesRegex(ValueError, "ambiguous or missing source TOP"):
+            dip.replay_top_map({"agenda_items": old}, parsed)
+
     def test_the_parse_stamps_the_heading_paragraphs_version(self):
         summary = dip.contribution_summary(dip.parse_protocol_xml(protocol(p("T_NaS", "Beratung")))["agenda_items"])
         self.assertEqual(summary["heading_paragraphs_version"], dip.HEADING_PARAGRAPHS_VERSION)
@@ -401,6 +452,30 @@ class HeadingInAnotherSectionTests(unittest.TestCase):
         dip.reparse_report_xml(report, parsed, {"Vlaw": {"drucksachen": [law]}})
         self.assertEqual([[doc["dokumentnummer"] for doc in item["api"]["linked_drucksachen"]] for item in report["agenda_items"]], [["18/477"], []])
         self.assertEqual(report["protocol"]["uncached_vorgaenge"], ["held"])
+
+    # Value: protects=a rule for lost spaces or divided compounds leaves an item's DIP records as they are; fails_when=any other
+    #   spelling of the heading counts as another heading; why_new=the comparison is new; seam=reparse
+    def test_a_heading_that_differs_only_in_its_spaces_is_not_matched_again(self):
+        parsed = dip.parse_protocol_xml(protocol(p("T_NaS", "Vereinbarte Debatte")))
+        report = split_sections.report_of(parsed, [split_sections.position("other", "Ein Antrag", 1107)], known=["other"])
+        report["agenda_items"][0]["heading"] = "VereinbarteDebatte"
+        dip.reparse_report_xml(report, parsed, {})
+        [item] = report["agenda_items"]
+        self.assertEqual((item["heading"], [position["id"] for position in item["api"]["positions"]]), ("Vereinbarte Debatte", ["other"]))
+        self.assertNotIn("heading_changed", item["api"])
+
+    # Value: protects=an item whose heading an earlier replay restored, before replays left the mark ``heading_changed``, still gets the
+    #   Drucksachen of a Vorgang cached only now; fails_when=only marked items are matched again; why_new=the mark made the test above
+    #   pass without this rule; seam=reparse
+    def test_a_vorgang_cached_later_reaches_an_item_restored_before_replays_marked_it(self):
+        parsed = dip.parse_protocol_xml(cut_protocol(
+            p("J", "Ich rufe die Zusatzpunkte 7 bis 9 auf:") + p("T_ZP_NaS", "ZP 7 Vereinbarte Debatte"), ("Zusatztagesordnungspunkt 7", REDE.format(inner=""))))
+        parsed["agenda_items"][0]["page_range"] = {end: {"page": 1107, "quadrant": "C"} for end in ("start", "end")}
+        report = split_sections.report_of(parsed, [split_sections.position("debate", "Vereinbarte Debatte", 1107)], known=["debate"])
+        report["protocol"]["uncached_vorgaenge"] = ["Vdebate"]
+        paper = {"dokumentnummer": "18/477", "vorgang_id": "Vdebate"}
+        dip.reparse_report_xml(report, parsed, {"Vdebate": {"drucksachen": [paper]}})
+        self.assertEqual(report["agenda_items"][0]["api"]["linked_drucksachen"], [paper])
 
     # Value: protects=an item a longer heading gives a Vorgang gets its Drucksachen when the DIP cache holds the Vorgang only at a
     #   later replay, as one replay with the full cache gives them (19/107 Tagesordnungspunkt 6); fails_when=the later replay sees the

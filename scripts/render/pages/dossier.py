@@ -690,7 +690,8 @@ _TOP_NEW_ITEM = re.compile(r"(?:(?:Erste|Zweite|Zweite und dritte|Dritte) )?Bera
 _TOP_READING = re.compile(r"(?:zweite|dritte)n? Beratung|Schlussabstimmung", re.IGNORECASE)
 
 #: What closes some sittings: a correction to the record of an earlier one, printed bold after
-#: the last item. It is no title either, and its own text can follow it.
+#: the last item. It is no title either, and its own text can follow it. ``heading_lines`` ends
+#: before it, so ``top_parts`` meets none.
 _TOP_CORRECTION = re.compile(r"Berichtigung(?:en)?")
 
 #: DESIGN.md "Long words and long titles": a longer official title is set in body, not in a heading.
@@ -721,8 +722,8 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
     for paragraph in paragraphs:
         if id(paragraph) not in made:
             if "NaS" in paragraph["klasse"]:
-                # The opener of another item, which ``heading`` leaves out ("ZP 2 Beratung …"):
-                # its title follows, and must not stand under the item before it.
+                # A line that ``heading`` leaves out, such as the chair's call of the next item:
+                # what follows must not stand under the item before it.
                 part = None
             elif "Drs" in paragraph["klasse"] or _TOP_REFERENCE.match(derive.clean_text(paragraph["text"])):
                 after_reference = True

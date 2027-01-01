@@ -2567,8 +2567,8 @@ def restore_cut_headings(root: ET.Element) -> set[int]:
     In <sitzungsbeginn>: the heading of the one item of that kind and number that has none, which can be the last of
     the day (the last round of a budget reading, 18/122). At the end of the last <rede> before an item: its opening
     line, up to the last word of that <rede> (18/46). The source prints it as the line of a Zusatzpunkt, also "32 a)";
-    here it is the item's own, so it takes the class of a first-level heading, else ``heading_lines`` would leave it out
-    beside the title. So does each later line of that class in the item, the opening line of a motion called with it. In 18/33 the chair calls Zusatzpunkt 12 "Tagesordnungspunkt 12", and the line itself says "ZP 12".
+    here it is the item's own, so it takes the class of a first-level heading. So does each later line of that class in
+    the item, the opening line of a motion called with it. ``heading_lines`` reads both classes. In 18/33 the chair calls Zusatzpunkt 12 "Tagesordnungspunkt 12", and the line itself says "ZP 12".
 
     Runs after ``split_sections``, which makes and names items."""
     restored: set[int] = set()
