@@ -322,6 +322,20 @@ class ListedUnitTests(unittest.TestCase):
         with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, 'names a part'):
             reviewed_units.use([entry('ID1', '11000002', 'nested_rede', '18/23')])
 
+    # Value: protects=the eight mündliche Erklärungen printed inside another's <rede> stay split off as their own speaker's, each at the
+    #   place DIP and the Inhaltsverzeichnis print; fails_when=an entry is dropped or names another person, or a place is wrong in `page`
+    #   and `dip` alike; why_new=the suite stayed green with 8430C for 8430D; seam=reviewed list
+    def test_the_eight_nested_erklaerungen_are_listed_at_their_places(self):
+        places = {('18/26', 'ID1802600400:2', '11003839'): '2009B', ('18/89', 'ID1808901500:3', '11004144'): '8430A',
+                  ('18/89', 'ID1808901500:3:3', '11004047'): '8430D', ('18/97', 'ID1809705600:2', '11004361'): '9229D',
+                  ('18/98', 'ID1809802700:2', '11003867'): '9373A', ('18/112', 'ID1811200600:2', '11004183'): '10704D',
+                  ('18/117', 'ID1811702000:2', '11004093'): '11387A', ('18/118', 'ID1811801700:2', '11003602'): '11485D'}
+        listed = {kind: {(sitting, e['rede_id'], e['redner_id']): e for sitting, entries in reviewed_units.load().items()
+                         for e in entries if e['kind'] == kind} for kind in ('nested_rede', 'page', 'erklaerung')}
+        self.assertEqual({unit: listed['page'][unit]['page'] for unit in places if unit in listed['page']}, places)
+        for kind in ('nested_rede', 'erklaerung'):
+            self.assertEqual([unit for unit in places if unit not in listed[kind]], [], kind)
+
     # Value: protects=one M<ordinal> can carry the marker's entry and what its Rede is, and nothing else twice; fails_when=#213's § 31
     #   Erklärungen cannot change Kind, or one unit is withheld and typed at once; why_new=new entry kinds; seam=none
     def test_a_loose_marker_and_its_unit_are_two_entries(self):
