@@ -3187,6 +3187,19 @@ Done when no generated page carries `data-operator-missing`. The deploy gate in 
 **Priority:** P3
 **Depends on:** The daily job
 
+### Faster rebuilds: review findings (2027-01-01)
+
+**Context:** a rebuild writes its staged store without waiting for the disk after each transaction, and `build_site._replace_store` syncs the finished file once. None of these changes a row or stops a build on the Mac's own disk.
+
+- `person_registry.sync` falls back to `fsync` only for `ENOTSUP`, `EINVAL` and `ENOTTY`; SQLite, which did this sync for the store before, falls back on any error. A volume that refuses `F_FULLFSYNC` with another code (`EOPNOTSUPP` is its own number on macOS, or `ENOSYS`) would end every rebuild at the swap, with the old store in place. Which file systems do so was not checked. Add the two codes, or fall back on everything but `EIO` and `ENOSPC`.
+- `tests/test_private_staging.py`, `test_a_failing_sync_keeps_the_previous_store`: it looks for leftover staged copies only after the second write, whose sweep removes a leftover of the first. With `registry.sync` moved out of the `try` in `_replace_store` all tests still pass. Check `staged_leftovers()` after the rebuild too.
+- No test on Linux sees that `registry.sync` calls `os.fsync` (the fallback test is for macOS only).
+- `PRAGMA cache_size` of the staged connection was not measured by itself.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Settle the MdB-Stammdaten redistribution terms (`bundestag-stammdaten` layer)
 
 **Notice done 2026-12-15, export format 39.** `LICENSE-DATA.md`, the short attribution used in the manifest and `DATA.md`, the dictionary, the Quellen page and ADR 0003 name the MdB-Stammdaten. The Bundestag offers machine processing and gives no explicit redistribution licence. The source ZIP remains private. The 2026-11-21 inquiry covered these records. The owner decided on 2026-12-14 to proceed without a reply.
