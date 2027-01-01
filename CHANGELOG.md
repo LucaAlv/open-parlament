@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.42.0] - 2027-01-01
+
+Nothing changes on the site. The codebook of the download, `DATA.md`, now calls the values of ten more columns codes, such as the kind of a printed paper or the state of a proceeding. The change file of a later data release can then name a value that is new there. The checks before a release are stricter, so that this file says nothing false and leaves less out. No figure moves, and the format of the download stays the same.
+
+### Added
+
+- **A release that holds fewer sittings, votes, single votes or rows than the one before must give the reason.** `CHANGES.md` prints it beside the old and the new number. Before, only the two numbers stood there.
+- **`CHANGES.md` names a column whose codes cannot be compared.** This happens when only one of the two releases lists them. Before, the column was passed over, as if nothing had changed.
+- **Only one build at a time writes into an output folder.** A second one stops before it writes anything.
+
+### Changed
+
+- **Every table and column that is new, gone or of another type needs its own mention in the changes file.** Before, one entry about anything was enough. An entry or a correction that names a table or column neither release has is refused.
+- **The release script checks its own texts for paths of the computer it ran on.** It also copies every file, so a later write into the export cannot change a release.
+- **The next version number and the trial run of a first release ask GitHub for earlier releases.** Before, they knew only the tags of the local copy.
+
+### Fixed
+
+- **A correction from the text "1" to the number 1 shows what changed.** Before, both values read the same.
+- **A release export names the commit whose code made it,** also when the checkout changes branch while the program loads. It is refused when git was told not to look for edits in a file.
+- **The daily update runs the store check again the next day when a script was written during the check.** Before, it waited for a decision that nobody could take.
+
 ## [0.50.27.0] - 2026-12-31
 
 For a reader of the site or the data nothing changes. The checks before a data release now all ask for the same thing. The folder of the download must hold exactly the files its list names. No figure moves, and the format of the download stays the same.
