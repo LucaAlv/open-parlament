@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.44.0] - 2027-01-01
+
+Building the database anew is a little faster. Each build writes a private copy, which then takes the place of the old database. The program used to wait for the disk after every step of writing that copy. Now it waits once, when the copy is finished. No figure moves.
+
+### Changed
+
+- **A full rebuild from stored files takes slightly less time.** It took 478 seconds instead of 498 with little else running, and 639 instead of 703 beside a test suite. Each time was measured once.
+- **If the disk cannot take the finished copy, the old database stays in place.** The build then stops with an error.
+
 ## [0.50.26.0] - 2026-12-31
 
 The Bundestag offers only the newest version of its file on the Members, the MdB-Stammdaten, from which the seat counts are derived. It lists committee seats for the current electoral term only, so a version nobody fetched in time was gone. The daily update now keeps each new version in a private archive. The data still uses the file it was built with. No figure moves.
