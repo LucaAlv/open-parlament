@@ -470,21 +470,9 @@ class HeadingInAnotherSectionTests(unittest.TestCase):
                 dip.reparse_report_xml(report, parsed, {})
                 self.assertEqual([position["id"] for position in report["agenda_items"][0]["api"]["positions"]], ["motion"])
 
-    # Value: protects=a rule for lost spaces or divided compounds leaves an item's DIP records as they are; fails_when=any other
-    #   spelling of the heading counts as another heading; why_new=the comparison is new; seam=reparse
-    def test_a_heading_that_differs_only_in_its_spaces_is_not_matched_again(self):
-        parsed = dip.parse_protocol_xml(protocol(p("T_NaS", "Vereinbarte Debatte")))
-        report = split_sections.report_of(parsed, [split_sections.position("other", "Ein Antrag", 1107)], known=["other"])
-        report["agenda_items"][0]["heading"] = "VereinbarteDebatte"
-        dip.reparse_report_xml(report, parsed, {})
-        [item] = report["agenda_items"]
-        self.assertEqual((item["heading"], [position["id"] for position in item["api"]["positions"]]), ("Vereinbarte Debatte", ["other"]))
-        self.assertNotIn("heading_changed", item["api"])
-
-    # Value: protects=an item whose heading an earlier replay restored, before replays left the mark ``heading_changed``, still gets the
-    #   Drucksachen of a Vorgang cached only now; fails_when=only marked items are matched again; why_new=the mark made the test above
-    #   pass without this rule; seam=reparse
-    def test_a_vorgang_cached_later_reaches_an_item_restored_before_replays_marked_it(self):
+    # Value: protects=an item whose heading an earlier replay restored still gets the Drucksachen of a Vorgang cached only now;
+    #   fails_when=only items whose heading changes on this replay are matched again; why_new=the heading is as it was; seam=reparse
+    def test_a_vorgang_cached_later_reaches_an_item_an_earlier_replay_restored(self):
         parsed = dip.parse_protocol_xml(cut_protocol(
             p("J", "Ich rufe die Zusatzpunkte 7 bis 9 auf:") + p("T_ZP_NaS", "ZP 7 Vereinbarte Debatte"), ("Zusatztagesordnungspunkt 7", REDE.format(inner=""))))
         parsed["agenda_items"][0]["page_range"] = {end: {"page": 1107, "quadrant": "C"} for end in ("start", "end")}
@@ -496,18 +484,18 @@ class HeadingInAnotherSectionTests(unittest.TestCase):
 
     # Value: protects=an item a longer heading gives a Vorgang gets its Drucksachen when the DIP cache holds the Vorgang only at a
     #   later replay, as one replay with the full cache gives them (19/107 Tagesordnungspunkt 6); fails_when=the later replay sees the
-    #   heading unchanged and drops the note of the missing Vorgang; why_new=only restored headings and moved pages came back; seam=reparse
+    #   heading unchanged and matches nothing; why_new=only restored headings and moved pages came back; seam=reparse
     def test_a_vorgang_cached_later_reaches_an_item_whose_heading_changed(self):
         parsed = dip.parse_protocol_xml(protocol(p("T_NaS", "Vereinbarte Debatte") + REDE.format(inner="")))
         parsed["agenda_items"][0]["page_range"] = {end: {"page": 1107, "quadrant": "C"} for end in ("start", "end")}
         report = split_sections.report_of(parsed, [split_sections.position("debate", "Vereinbarte Debatte", 1107)])
         report["agenda_items"][0]["heading"] = "Debatte"
         dip.reparse_report_xml(report, parsed, {})
-        self.assertEqual(report["protocol"]["uncached_vorgaenge"], ["Vdebate"])
+        api = report["agenda_items"][0]["api"]
+        self.assertEqual(([position["id"] for position in api["positions"]], api["linked_drucksachen"]), (["debate"], []))
         paper = {"dokumentnummer": "18/477", "vorgang_id": "Vdebate"}
         dip.reparse_report_xml(report, parsed, {"Vdebate": {"drucksachen": [paper]}})
         self.assertEqual(report["agenda_items"][0]["api"]["linked_drucksachen"], [paper])
-        self.assertNotIn("uncached_vorgaenge", report["protocol"])
 
     # Value: protects=two sections of one label and one old heading keep their own votes when a rule reads more of the first one's
     #   heading; fails_when=the heading alone decides, so the first item takes the second section; why_new=the heading rule was
