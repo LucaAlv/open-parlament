@@ -3367,7 +3367,7 @@ The long-term angle of the site (PRODUCT.md, 2026-09-30). The first analysis, Po
 
 ### Diskursanalyse: precomputed term series per Zusammenschluss and month
 
-**Counting, tables and recipes done (2026-12-31, branch `claude/begriffe-rezept`, plan `docs/plans/analysen-begriffe.md`):** the lists are `scripts/term_lists.json`, the rule `scripts/terms.py`, the recipes `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`. The period is the quarter, not the month. **Open:** the owner's yes to `docs/plans/begriffe-neutralitaet.md`, before that branch is merged; then the pages `analysen/begriffe.html` and one per topic. Not planned for now: series for Beiträge, filters by gender or age.
+**Counting, tables and recipes done (2026-12-31, branch `claude/begriffe-rezept`, plan `docs/plans/analysen-begriffe.md`):** the lists are `scripts/term_lists.json`, the rule `scripts/terms.py`, the recipes `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`. The period is the quarter, not the month. The owner approved the lists and the licence wording on 2027-01-01, at 21162ee6 (`docs/plans/begriffe-neutralitaet.md`). **Open:** the pages `analysen/begriffe.html` and one per topic. Not planned for now: series for Beiträge, filters by gender or age.
 
 **Left by the landing review (2026-12-31; no figure on the baseline depends on any):**
 1. *Reden without a linked person record.* r14, r15 and r16 join `mps` with an inner join, as r1, r7 and r12 do, so a Rede with `mp_id` NULL is in `term_mentions` and in no recipe, although `reden.GROUP_SQL` could name its side. The baseline has no such Rede. Decide it for all recipes at once (`scripts/data_recipes.py`). **P3, S.**
