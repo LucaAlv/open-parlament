@@ -116,7 +116,6 @@ def title_matches(heading: str | None, title: str | None) -> bool:
     return len(title_tokens & heading_tokens) / len(title_tokens) >= 0.65
 
 
-_PROCEDURAL_MOTION_RE = re.compile(r"(?:Geschäftsordnungsantrag|Antrag zur Geschäftsordnung)")
 #: "Einzelplan 1.7" (21/42) is the outline number I.7, not Einzelplan 01, as in ``politikfelder._EINZELPLAN_RE``.
 _EINZELPLAN_RE = re.compile(r"\bEinzelplan\s+(\d{1,2})\b(?!\.\d)")
 _THIRD_READING_RE = re.compile(r"(?:[IVX]+ |[a-z]\) ?)?[–-]? ?Dritte Beratung")
@@ -170,11 +169,9 @@ def _dip_documents(item: Mapping[str, Any]) -> list[Mapping[str, Any]]:
         others = {str(other.get("id")) for other in position.get("mitberaten") or [] if other.get("id")}
         if position.get("budget_debate"):
             named |= own | others
-        elif _PROCEDURAL_MOTION_RE.match(derive.clean_text(position.get("vorgangsposition"))):
-            dealt |= own
-            named |= others
         else:
-            dealt |= own | others
+            dealt |= own | {str(other.get("id")) for other in derive.dealt_twins(position)}
+            named |= others
     return [
         doc for doc in api.get("linked_drucksachen") or []
         if doc.get("dokumentnummer")
@@ -371,10 +368,18 @@ def _named_vorgaenge(positions: Iterable[Mapping[str, Any]]) -> set[str]:
             for vorgang in (position.get("vorgang_id"), *(other.get("id") for other in position.get("mitberaten") or [])) if vorgang}
 
 
+def _dealt_vorgaenge(positions: Iterable[Mapping[str, Any]]) -> set[str]:
+    """The Vorgänge an item with these DIP positions deals with: ``_named_vorgaenge`` but for those
+    a motion on the agenda names beside its own (``derive.dealt_twins``)."""
+    return {str(vorgang) for position in positions
+            for vorgang in (position.get("vorgang_id"), *(other.get("id") for other in derive.dealt_twins(position))) if vorgang}
+
+
 def debated_items(items: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     """A report's items with the DIP records of their own debate: the positions
     ``item_positions`` gives each, and of the Drucksachen those of a Vorgang these
-    positions name. A position that moved brings its papers from the item that
+    positions deal with, so none of a matter that only a motion on the agenda names
+    (19/105: the papers of eleven other matters under Zusatzpunkt 12). A position that moved brings its papers from the item that
     listed it, except those of an Entschließungsantrag whose own position stayed
     there; ``api.motions_elsewhere`` names these, so ``derive.agenda_procedures``
     leaves them out too, while the position keeps what DIP says of it. For whatever
@@ -391,11 +396,12 @@ def debated_items(items: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     for item, positions in zip(items, placed):
         api = item.get("api") or {}
         listed = api.get("positions") or []
+        had, has = _named_vorgaenge(listed), _dealt_vorgaenge(positions)
+        linked = api.get("linked_drucksachen") or []
+        documents = [doc for doc in linked if str(doc.get("vorgang_id")) not in had - has]
         if positions == listed:
-            result.append(item)
+            result.append(item if documents == linked else {**item, "api": {**api, "linked_drucksachen": documents}})
             continue
-        had, has = _named_vorgaenge(listed), _named_vorgaenge(positions)
-        documents = [doc for doc in api.get("linked_drucksachen") or [] if str(doc.get("vorgang_id")) not in had - has]
         # An Entschließungsantrag is decided after the third reading: it stays with its own position (20/42).
         here = {str(position.get("vorgang_id")) for position in positions}
         motions = {str(other.get("id")) for position in positions for other in position.get("mitberaten") or []
