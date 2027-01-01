@@ -8,14 +8,14 @@ Open work, grouped by area. The roadmap orders the items that lead to v1. Every 
 
 The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and one site with two equal angles, the daily view and long-term analysis. Scope decisions: `docs/plans/v1-scope-review.md`. Items are named by their headings below. There are three stages, and the data comes first.
 
-**Done so far** (see Completed): the parts A1 to A3, B1 to B4 and C1; A4 slices 0 to 4; licences, Impressum and Datenschutz pages; the release script; the coverage gate; the ADR 0004 kinds; text-free withholding (ADR 0007); the reviewed vote links; the rename; stable agenda ids; a page for every Rede. The reference store of 2026-12-25 (`.context/site`, schema 21, export format 43) holds 813 of the 814 sittings with XML (WP 18 244 of 245, WP 19 239, WP 20 214, WP 21 116), 61,786 Reden, 46,742 Beiträge and 742 votes. Only 18/20 stays out.
+**Done so far** (see Completed): the parts A1 to A3, B1 to B4 and C1; A4 slices 0 to 4; licences, Impressum and Datenschutz pages; the release script; the coverage gate; the ADR 0004 kinds; text-free withholding (ADR 0007); the reviewed vote links; the rename; stable agenda ids; a page for every Rede. The reference store of 2026-12-31 (`.context/site`, schema 25, export format 52) holds 816 of the 817 sittings with XML (WP 18 244 of 245, WP 19 239, WP 20 214, WP 21 119), 62,053 Reden, 46,972 Beiträge and 750 votes. Only 18/20 stays out.
 
 **Stage 1: the data release.** Needs no redesign, no site host and no A4 slice. What is left, in this order:
 1. **Wrong or missing rows, found but not corrected:**
    - "Reden whose Inhaltsverzeichnis entry prints no page": the DIP links of the Tagesordnungspunkte whose pages moved before 2026-12-28.
    - "Stable agenda ids, position links, filled metadata: what the build of 2026-12-23 leaves open", item 12: the licence wording.
 2. **Refresh the reference store.** Needs the DIP key. No go from the owner is needed each time (user, 2026-12-27: "it doesn't need my go everytime"); make a copy of the store first:
-   - An online update. On 2026-12-30 DIP listed 21/117 to 21/119 with an XML, and three tries that day and on 2026-12-28 ended because DIP went silent ("DIP stops accepting connections in the middle of an update"); `--publish` refuses while DIP lists a sitting with XML that the export lacks.
+   - ~~An online update.~~ **Done 2026-12-31:** 21/117 to 21/119 are in the store. Run it again when DIP lists a further sitting with XML, because `--publish` refuses while the export lacks one.
    - Last, "Stable agenda ids, position links, filled metadata: what the build of 2026-12-23 leaves open", item 11 (mint the person registry anew), together with item 7 of "E4 /gstack-review: deferred findings (2026-11-05)". Both need an online build with the roster.
 3. **Decisions and checks by the owner:**
    - The processing record and the DPIA assessment ("ADR 0003 legal questions: what the research leaves to do"; ADR 0003, amendment 2026-12-14, condition 3).
@@ -106,9 +106,9 @@ Found by `code-review` on the working tree of `claude/paragraph-breaks` (Standar
 **Priority:** P3
 **Depends on:** None
 
-### Protokoll XML files that stop mid-sitting (33 sittings on 2026-11-23, 34 since 21/115)
+### Protokoll XML files that stop mid-sitting (33 sittings on 2026-11-23, 34 with 21/115, 35 with 21/118)
 
-**What:** The check of 2026-11-23 found that 429 of the 435 missing Reden zu Protokoll, and 1,189 spoken Reden DIP lists (WP 19 41, WP 20 389, WP 21 759), are in the part of 33 sittings the Protokoll XML does not print: it is the first edition, and dserver never replaced it (`docs/source-errors.md` E16, `docs/plans/zu-protokoll-gap.md`). DATA.md names it. (1) is done (v0.46.54.0 and v0.46.58.0): these sittings are marked, count as incomplete, and the dossier and the export say so. What its reviews left is in "Cut Protokoll files, steps 1 to 6". Left: (2) E16 goes to the Bundestag: the owner sends it themselves (contact in `docs/source-errors.md`); set E16 to sent when they say so. (3) After the first release, if the XML stays: read the rest from the PDF, pilot on 20/147, 20/178, 21/40, 21/83 and 21/99. (4) Not read: the other 28 PDFs beyond their closing line, the 11 votes without a TOP in these sittings.
+**What:** The check of 2026-11-23 found that 429 of the 435 missing Reden zu Protokoll, and 1,189 spoken Reden DIP lists (WP 19 41, WP 20 389, WP 21 759), are in the part of 33 sittings the Protokoll XML does not print: it is the first edition, and dserver never replaced it (`docs/source-errors.md` E16, `docs/plans/zu-protokoll-gap.md`). DATA.md names it. (1) is done (v0.46.54.0 and v0.46.58.0): these sittings are marked, count as incomplete, and the dossier and the export say so. What its reviews left is in "Cut Protokoll files, steps 1 to 6". Left: (2) E16 goes to the Bundestag: the owner sends it themselves (contact in `docs/source-errors.md`); set E16 to sent when they say so. (3) After the first release, if the XML stays: read the rest from the PDF, pilot on 20/147, 20/178, 21/40, 21/83 and 21/99. (4) Not read: the other 28 PDFs beyond their closing line, the PDF of 21/118 (DIP lists 45 Reden and 17 zu Protokoll after the cut), the 11 votes without a TOP in these sittings.
 
 **Why:** 7.5 % of WP 21's Reden are missing, so every Rede count for these sittings is too small. The site and the export say so.
 
@@ -371,7 +371,7 @@ Left by the `/gstack-ship` review of the release-leftovers branch (`70da26b`, 20
 
 (aw) ~~A dry run whose `--previous-manifest` cannot be checked now refuses when its rehearsal refuses (a staging problem, a full disk): the `ReleaseError` from `build_release_directory` propagates before the header and `_would_refuse` notes print (`publish_release.run_release`, the `if published_problem:` branch). The owner then sees only the unchecked-manifest line, not the other pending refusals, in that run; `--publish` refuses the same way, so nothing wrong ships. Fix: catch the rehearsal's `ReleaseError`, print it as a `--publish would refuse:` note, then print the header and the other notes. S, P4.~~ **Done (2026-12-09, release-script-edges):** a rehearsal that refuses (`ReleaseError` or `OSError`) no longer cuts the dry run short: it prints the header, a release-directory line that points at the error, "dry run: nothing was published." and the other `--publish would refuse:` notes, then raises the refusal again, so the dry run still exits 1 with the error once on stderr (subtest "a staging problem refuses the dry run as it would --publish, after its notes").
 
-Ship QA note (2026-12-08): the smoke probe of `publish_release.py` could not reach the changed code on the owner's machine, because the local export was too old then; the changed paths rest on the unit tests (real stand-in processes for a stalled `git ls-remote` and gh). The local export is current since (format 43, 2026-12-25), but no dry run against it is on record.
+Ship QA note (2026-12-08): the smoke probe of `publish_release.py` could not reach the changed code on the owner's machine, because the local export was too old then; the changed paths rest on the unit tests (real stand-in processes for a stalled `git ls-remote` and gh). The local export is current since, and the store update of 2026-12-31 ran a dry run on its export (format 52) that ended without a refusal.
 
 Left by the `/gstack-ship` review of the release-script-edges branch (2026-12-10; native adversarial reader and the coverage audit; Codex and the batched specialist found nothing), none a correctness defect:
 
@@ -609,7 +609,7 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 
 ### Coverage gate before the first data release
 
-**What:** The gate is built and has passed on every store since 2026-11-30 (PR 1 and PR 2, ADR 0005; steps, decisions N1 to N10 and figures: `git show ab416cf9:TODOS.md`, `docs/plans/coverage-gate-pr2.md`). The reference store holds 813 of the 814 sittings with XML; only 18/20 stays out, because its file holds sitting 21. 99 units are withheld. Left:
+**What:** The gate is built and has passed on every store since 2026-11-30 (PR 1 and PR 2, ADR 0005; steps, decisions N1 to N10 and figures: `git show ab416cf9:TODOS.md`, `docs/plans/coverage-gate-pr2.md`). The reference store holds 816 of the 817 sittings with XML; only 18/20 stays out, because its file holds sitting 21. 98 units are withheld. Left:
 1. **On the release day:** run `scripts/validate_store_gate.py` on the release store at the release commit. `--publish` refuses without that receipt. The last receipt is of 2026-12-24 (efbc1c43, v0.49.46.0, all 24 checks pass, `.context/ship-2026-12-24/gate-efbc1c43.json`); three changes to the data came after it (#334, #346, #347).
 2. **With it:** run `scripts/compare_cpp_bt.py` and restate the figures in `docs/data-methods.md` (`docs/release-review.md`, steps 4 and 5). Last run 2026-12-17.
 3. **Latent, P3: pass-1 diagnostics of a withheld Rede stay in `xml_turn_diagnostics`.** Only `check_withhold_one.py` reads them and nothing persists them. ADR 0005 D7 records "partly merged into X, rest withheld" there, so keep them, and mark them `withheld` if they ever reach the store or a page.
@@ -1612,8 +1612,8 @@ The earlier entry here, "compare_store_values cannot find a tagged export's SQLi
 ### Cut Protokoll files: three cases no stored sitting reaches
 
 **What:** Greptile's comments on [PR 364](https://github.com/LucaAlv/open-parlament/pull/364), checked on 2026-12-30 against the store of 2026-12-28. Each is right about the code, and none changes a figure or sentence today:
-1. `_cut_by_zusammenschluss` splits DIP's speaker title at ", MdB, ". A title that ends in ", MdB" would count for no group, although the query already has the group of the day. None of the 1,648 stored missing contributions and none of the cached reports has such a title; only `tests/test_cut_protocols.py` writes it. Fix: treat the ending as "MdB" with no printed Fraktion.
-2. `_cut_size_sentence` and `_guide_cut_missing` speak of missing Reden also where only written submissions are missing (`reden` 0, `unplaced_reden` 0): "Es fehlen Reden … 0 von N", and the guides say that counts are too low. Each of the 34 cut sittings misses at least one Rede. Fix: leave such a Wahlperiode out of the sentence, and give the guides a wording for it.
+1. `_cut_by_zusammenschluss` splits DIP's speaker title at ", MdB, ". A title that ends in ", MdB" would count for no group, although the query already has the group of the day. None of the 1,710 stored missing contributions and none of the cached reports has such a title (the store of 2026-12-31 checked too); only `tests/test_cut_protocols.py` writes it. Fix: treat the ending as "MdB" with no printed Fraktion.
+2. `_cut_size_sentence` and `_guide_cut_missing` speak of missing Reden also where only written submissions are missing (`reden` 0, `unplaced_reden` 0): "Es fehlen Reden … 0 von N", and the guides say that counts are too low. Each of the 35 cut sittings misses at least one Rede. Fix: leave such a Wahlperiode out of the sentence, and give the guides a wording for it.
 3. `_run_export` writes the guides and `DATA.md` with the line ends of the system, so an export on Windows would have other checksums. No export runs there: `build_site.py` imports `person_registry.py`, which needs `fcntl`. Fix with the first Windows port: `newline="\n"`.
 
 **Why:** A new cut sitting can bring case 2, and a changed DIP title case 1; both would then print a wrong figure or sentence.
@@ -2012,22 +2012,28 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 
 ### DIP stops accepting connections in the middle of an update
 
-**What:** Three runs of `scripts/update_store.py run` ended because DIP accepted no connection while www.bundestag.de answered (tested on `search.dip.bundestag.de`, on 30 December on `dip.bundestag.de` too). The live store stayed as it was each time, so it still ends at 21/116 although DIP offers 21/117 to 21/119. Whether this is an outage or a block of our address is not known.
+**What:** Five runs of `scripts/update_store.py run` ended because DIP accepted no connection while www.bundestag.de answered (tested on `search.dip.bundestag.de`, on 30 December on `dip.bundestag.de` too). The live store stayed as it was each time. With PR 377 the sittings 21/117 to 21/119 went in on 2026-12-31, but only because the runs after a stop go on with what the ones before had fetched. Whether this is an outage or a block of our address is not known.
 
 | When (CET) | Before it | Silent | Answered again |
 |---|---|---|---|
 | 2026-12-28, about 11:27 | 242 requests by one build from 11:19 to 11:21; another branch had fetched the states of 9,100 Vorgänge by then | until some time before 12:35 | 12:35; that branch then fetched the other 5,954 of its 15,054 Vorgänge |
 | 2026-12-28, 14:36 or earlier | that second fetch | still silent at 15:04 | not tested until 2026-12-30, about 12:35 |
 | 2026-12-30, 12:39 | 119 requests of the update in 3.5 minutes, 2 s apart, all answered | still silent at 12:43 | 13:44, the first test after that |
-| 2026-12-30, 13:48 | 89 requests of the update from 13:44 on, 2 s apart, all answered | still silent at 13:55, when the run ended | not tested |
+| 2026-12-30, 13:48 | 89 requests of the update from 13:44 on, 2 s apart, all answered | still silent at 13:55, when the run ended | 22:17, the first test after that |
+| 2026-12-30, 22:21 | 87 requests of the update from 22:17 on, 2 s apart, all answered; the three sittings were kept | still silent at 23:22 | 23:24 |
+| 2026-12-30, 23:30 | 86 requests of the update from 23:26 on, 2 s apart, all answered | still silent at 23:55 | 00:55, the first test after that |
+
+Three later runs were not cut off: 72 answered requests on 2026-12-31 from 01:28 on (spread over two hours, see 4), 44 in the run that ended the fetch that morning, and 43 at 12:19.
 
 `docs/plans/a3-pilot.md` ("DIP `/person` probe, 2026-10-22") saw the same after 63 requests with 2 s between them and concluded that a rate limit does not explain it; the probe of that evening left the question of a request limit open.
 
 **Why:** The daily job would stop in the same way, and no new sitting enters the store. The third run sent 3 requests for the check, 39 for the persons of four Wahlperioden and 47 for the catalog, and only then the first for a new sitting. DIP went silent at that one.
 
 **Fix:** PR 377 (`claude/update-asks-less`) asks for the new sittings after 6 requests instead of 89, and a second run on the same day does not fetch the person lists or the whole catalog again. Open after it:
-1. Run the update once and see whether DIP answers to the end. If it does, close this entry.
-2. If it does not, give `update_store.py` an option for a longer pause, passed on to `prefetch_dip_bulk.py --sleep` and `build_site.py --sleep` (both use 2 s today, `SLEEP_SECONDS` and `BACKFILL_SLEEP_SECONDS`), and measure whether it helps.
+1. ~~Run the update once and see whether DIP answers to the end.~~ Done 2026-12-30: it did not. The first run kept the three sittings and one person list, the second the other lists and 16 of the 43 Drucksache numbers.
+2. Give `update_store.py` an option for a longer pause, passed on to `prefetch_dip_bulk.py --sleep` and `build_site.py --sleep` (both use 2 s today, `SLEEP_SECONDS` and `BACKFILL_SLEEP_SECONDS`), and measure whether it helps.
+3. A run that goes on after a stop asks for about 3,250 Vorgänge again, 33 of its 43 or 44 requests, although the build's message says "what it gave is kept and not asked for again". Keep them for the day as the person lists are, or correct the message.
+4. A Mac on battery with its lid closed wakes for about 20 seconds every 15 minutes. The run of 2026-12-31, 01:28, got one Drucksache number less for that reason (`[Errno 60] Operation timed out`) and stopped. `caffeinate` does not prevent this sleep, and the daily job at 04:00 would meet it too.
 
 **Effort:** S
 **Priority:** P1
@@ -2146,7 +2152,7 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 **What:** One review per branch of steps 3, 5, 6 and 7 (`docs/plans/render-layer-and-order.md`). The correctness defects are fixed; these are left. None moves a figure of the converted pages unless it says so.
 
 Sitzungen:
-- **34 Sitzungen have a protocol the Bundestag cut short,** and their "N Reden" says nothing about it. The person pages have a note.
+- **35 Sitzungen have a protocol the Bundestag cut short,** and their "N Reden" says nothing about it. The person pages have a note.
 - **"die neueste ist 21/119" can name a Sitzung that has not taken place,** because DIP lists them days ahead.
 - **Names that start mid-sentence:** "und SPD: Zu den Ergebnissen …" (21/50), "und BÜNDNIS 90/DIE GRÜNEN: …" (20/200), 18 with "zu der/dem …". 814 of 2,281 are cut at 110 characters.
 - **An "Aktuelle Stunde" is not named as one:** "Demokratie schützen (12)". The reviewer would add the word; the owner decides.
@@ -4084,6 +4090,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- Roadmap step 2, "An online update" of the reference store: 21/117 to 21/119 are in since 2026-12-31, with a reviewed entry for the Erwiderung in 21/118, v0.50.20.0, 2027-01-01, branch `claude/sittings-21-117-to-119`. What stays open: the PDF of 21/118 ("Protokoll XML files that stop mid-sitting") and DIP going silent during an update ("DIP stops accepting connections in the middle of an update").
 - "Gesetze without a Tagesordnungspunkt: what is left open", items 1, 7, 9 and 11 as numbered in v0.50.2.0: v0.50.3.0, 2026-12-30, branch `claude/law-readings-on-items`. A reading still on no item goes to the only one that prints its own paper (`scripts/paper_links.py`); item–position links 13,505 → 18,770, Gesetze without an item 666 → 73, Anträge 1,352 → 154. Votes 299, 300 and 767 name their own Vorgang first, tied decisions of DIP that agree give an outcome, and the section "Beratungen im Plenum" has no introduction when it is empty. What is left stands in that entry.
 - "Gesetze without a Tagesordnungspunkt: what is left open", item 1 for every reading DIP links to a stored Rede, with the later parts of interrupted debates and one entry per interrupted debate on the page of a Gesetz: v0.50.1.0, 2026-12-28, branch `claude/project-research-data-assessment-e44341`. 448 readings got their item; item–position links 13,050 → 13,505, Gesetze without an item 895 → 666 (`docs/plans/spoken-readings.md`). The same version adds `docs/research/research-data-assessment-2026-12.md`. What is left stands in items 1 and 4 to 7 of that entry and in "Debated motions without a Tagesordnungspunkt".
 - "Gesetzesvorhaben: decisions and committees into the store", with the state, the initiators, the Verkündung and the Drucksachen of a Vorgang (point 1 of its open points): v0.50.2.0, 2026-12-30 (`docs/plans/dip-decisions-in-store.md`). What is left stands under "What became of a motion or bill: what the store still lacks".
