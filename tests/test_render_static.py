@@ -152,9 +152,9 @@ class LeftoverDossierTests(unittest.TestCase):
         seed(self.out, self.LEFTOVER)
         (self.out / self.LEFTOVER).write_text(f'<link rel="stylesheet" href="../{STALE_CSS}">\n', encoding="utf-8")
 
-    # Value: protects=a build that wrote every Sitzung of its store deletes the Dossiers it did not write, names them and passes the asset check; fails_when=the leftover stays, or anything but a protocols/plenarprotokoll-*.html goes; why_new=the overview, bill and person pages were pruned, Dossiers were not; seam=build_demo into a seeded directory; no_claim=the two paths of build_site.main (test_build_site)
+    # Value: protects=a build that wrote every Sitzung of its store deletes the Dossiers it did not write, names them and passes the asset check; fails_when=the leftover stays, or anything but a protocols/plenarprotokoll-<number>-<number>.html goes; why_new=the overview, bill and person pages were pruned, Dossiers were not; seam=build_demo into a seeded directory; no_claim=the two paths of build_site.main (test_build_site)
     def test_a_build_of_the_whole_store_deletes_only_the_leftover_dossier(self) -> None:
-        kept = ("data/plenarprotokoll-18-20.json", "data/xml/plenarprotokoll-18-20.xml", "protocols/notes.html", "protocols/old/plenarprotokoll-18-20.html", "plenarprotokoll-18-20.html")
+        kept = ("data/plenarprotokoll-18-20.json", "data/xml/plenarprotokoll-18-20.xml", "protocols/notes.html", "protocols/plenarprotokoll-entwurf.html", "protocols/old/plenarprotokoll-18-20.html", "plenarprotokoll-18-20.html")
         seed(self.out, *kept)
         with contextlib.redirect_stderr(io.StringIO()) as printed:
             demo.build_demo(self.out)

@@ -6399,7 +6399,8 @@ def read_acquisitions(database_path: Path) -> dict[str, dict[str, site_store.Acq
 def delete_leftover_dossiers(output_dir: Path, database_path: Path, entries: Iterable[Mapping[str, Any]]) -> None:
     """Delete the Dossiers this build did not write, which would link a pruned stylesheet,
     and print their names. ``entries`` are the ones it wrote. It deletes nothing where
-    they miss a Sitzung of the store, or where the store is missing or empty. The files of
+    they miss a Sitzung of the store, or where the store is missing or empty, and no file
+    whose name ``report_paths`` would not give, such as a hand-made one. The files of
     those Sitzungen under ``data/`` stay: an excluded one can be taken back.
 
     Takes the writer lock where there is a page to delete, so no other build replaces the
@@ -6408,7 +6409,8 @@ def delete_leftover_dossiers(output_dir: Path, database_path: Path, entries: Ite
     written = {entry["page_path"].name for entry in entries}
 
     def leftovers() -> list[Path]:
-        return sorted(path for path in (output_dir / "protocols").glob("plenarprotokoll-*.html") if path.name not in written)
+        return sorted(path for path in (output_dir / "protocols").glob("plenarprotokoll-*.html")
+                      if path.name not in written and re.fullmatch(r"plenarprotokoll-\d+-\d+\.html", path.name))
 
     if not leftovers() or not database_path.exists():
         return
