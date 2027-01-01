@@ -16,6 +16,8 @@ CREATE TABLE agenda_items (id TEXT PRIMARY KEY, protocol_id TEXT, heading TEXT);
 CREATE TABLE agenda_item_documents (agenda_item_id TEXT, document_id TEXT, rank INTEGER, PRIMARY KEY (agenda_item_id, document_id));
 CREATE TABLE speeches (id TEXT PRIMARY KEY, protocol_id TEXT, page TEXT, text TEXT);
 CREATE TABLE proceedings (id TEXT PRIMARY KEY, status TEXT);
+CREATE TABLE proceeding_overview (proceeding_type TEXT, title TEXT, status TEXT, status_as_of TEXT, initiators TEXT, documents TEXT,
+  last_decision_date TEXT, last_decisions TEXT, roll_call_votes TEXT, proceeding_id TEXT PRIMARY KEY);
 CREATE TABLE proceeding_effective_dates (proceeding_id TEXT, rank INTEGER, date TEXT, PRIMARY KEY (proceeding_id, rank));
 CREATE TABLE votes (id TEXT PRIMARY KEY);
 CREATE TABLE vote_proceedings (vote_id TEXT, proceeding_id TEXT, PRIMARY KEY (vote_id, proceeding_id));
@@ -27,6 +29,7 @@ INSERT INTO agenda_items VALUES ('i1', 'p1', 'TOP 1');
 INSERT INTO agenda_item_documents VALUES ('i1', 'd1', 1);
 INSERT INTO speeches VALUES ('s1', 'p1', '12A', 'Ja.'), ('s2', 'p1', NULL, 'Ährenwort'), ('s3', 'p1', '14', 'Und.');
 INSERT INTO proceedings VALUES ('v1', 'Überwiesen');
+INSERT INTO proceeding_overview VALUES ('Antrag', 'Eins', 'Überwiesen', '2026-12-01', 'SPD', '21/1', '2026-12-01', 'Überweisung', NULL, 'v1');
 INSERT INTO party_seats VALUES ('A', NULL, '2021', 5), ('A', '2021', NULL, 6), ('B', '2021', NULL, 7);
 INSERT INTO mps VALUES ('m1', 'person-1', NULL, NULL), ('m2', 'person-2', 'Dr.', 1970);
 INSERT INTO datenstand VALUES ('data-1', 'x');
@@ -114,6 +117,17 @@ class ExportMovesTests(unittest.TestCase):
         changes = self.compared("""UPDATE proceedings SET status = 'Verkündet'; INSERT INTO agenda_item_documents VALUES ('i1', 'd2', 2);
             INSERT INTO proceedings VALUES ('v2', 'Neu'); INSERT INTO proceeding_effective_dates VALUES ('v1', 1, '2027-01-01'), ('v2', 1, '2027-01-01');""")
         self.assertEqual(changes, export_moves.Changes([], {"proceedings": 1}, {"agenda_item_documents": 1, "proceeding_effective_dates": 1}))
+
+    # Value: protects=the overview of a motion, which says again how far its Vorgang is, holds no weekly release; fails_when=a
+    #   motion that moves on counts as a changed value in proceeding_overview, or a changed type passes; why_new=the overview (PR
+    #   416) and the release job (PR 383) were built apart; seam=as above
+    def test_the_overview_of_a_motion_goes_on_with_its_vorgang(self) -> None:
+        changes = self.compared("""UPDATE proceedings SET status = 'Abgelehnt';
+            UPDATE proceeding_overview SET title = 'Zwei', status = 'Abgelehnt', status_as_of = '2027-01-15', initiators = 'SPD, Grüne', documents = '21/1, 21/9',
+                last_decision_date = '2027-01-15', last_decisions = 'Ablehnung der Vorlage', roll_call_votes = '1050';""")
+        self.assertEqual(changes, export_moves.Changes([], {"proceeding_overview": 1, "proceedings": 1}, {}))
+        self.assertEqual(self.compared("UPDATE proceeding_overview SET proceeding_type = 'Bericht';").moved,
+                         [export_moves.Move("proceeding_overview", "v1", "proceeding_type", "Antrag", "Bericht")])
 
 
 if __name__ == "__main__":

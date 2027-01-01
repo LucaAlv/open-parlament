@@ -36,6 +36,8 @@ GOES_ON = {
                       "profile_url", "title", "wahlkreis", "wahlperiode"}),
     "person_overview": frozenset({"abweichungen", "contributions", "last_date", "name", "speeches", "speeches_in_sprechrolle",
                                   "votes_absent", "votes_cast", "wahlperioden", "zusammenschluss"}),
+    "proceeding_overview": frozenset({"documents", "initiators", "last_decision_date", "last_decisions", "roll_call_votes", "status",
+                                      "status_as_of", "title"}),
     "proceedings": frozenset({"abstract", "initiators_json", "last_document_date", "sachgebiet", "status", "status_as_of", "title"}),
 }
 #: Table -> the columns a later release may fill: a period ends, a birth year becomes known. Another value in place of a
