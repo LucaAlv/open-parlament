@@ -4629,11 +4629,19 @@ def named_steps(activities: list[dict[str, Any]]) -> dict[tuple[int, str, str], 
     return named
 
 
+#: Debates nothing is decided on. ``spoken_positions`` finds their items too, but the
+#: Vorgang cache holds no answer for 15 of these Vorgänge, so an offline replay would lose the
+#: Politikfelder of those items (TODOS.md, "Debates on no motion").
+DEBATES_ON_NO_MOTION = frozenset({"Regierungserklärung", "Vereinbarte Debatte", "Aktuelle Stunde", "Ansprache/Erklärung/Mitteilung"})
+
+
 def spoken_readings(top: dict[str, Any], positions: list[dict[str, Any]],
                     named: dict[tuple[int, str, str], set[tuple[str, Any]]]) -> list[dict[str, Any]]:
-    """The readings of a Gesetz debated under an item (``spoken_positions``). The debates of a budget share one label
-    and often a page: ``budget_debate_positions`` tells them apart."""
-    readings = [position for position in positions if derive.is_gesetzgebung(position) and not noted_budget_debates(position)]
+    """The readings of a Gesetz, a motion or a report debated under an item (``spoken_positions``), not the
+    ``DEBATES_ON_NO_MOTION``. The debates of a budget share one label and often a page: ``budget_debate_positions``
+    tells them apart."""
+    readings = [position for position in positions
+                if position.get("vorgangstyp") not in DEBATES_ON_NO_MOTION and not noted_budget_debates(position)]
     return spoken_positions(top, readings, named)
 
 
@@ -6821,7 +6829,8 @@ def match_debates(report: dict[str, Any], pairs: list[tuple[dict[str, Any], dict
     """Give the items of a cached report (``pairs``: item, parsed TOP) the positions ``budget_debate_positions`` and
     ``spoken_readings`` find for them among those the report stores, beside the ones they hold, and the Drucksachen
     another item of the sitting or ``vorgang_drucksachen`` holds of their Vorgänge. Every replay does this in every
-    sitting, so the rules reach a report from before them. It only adds, and only to these items: matching a sitting
+    sitting, so the rules reach a report from before them, and states again which items have DIP records: a report
+    keeps what was true when it was fetched otherwise. It only adds, and only to these items: matching a sitting
     anew (``rematch_dip_records``) would also move links that have nothing to do with these debates."""
     records = report.get("api_records") or {}
     positions, named = records.get("vorgangspositionen") or [], named_steps(records.get("aktivitaeten") or [])
@@ -6829,7 +6838,6 @@ def match_debates(report: dict[str, Any], pairs: list[tuple[dict[str, Any], dict
     for item, _top in pairs:
         for doc in (item.get("api") or {}).get("linked_drucksachen") or []:
             sitting.setdefault(str(doc.get("vorgang_id")), []).append(doc)
-    changed = False
     for item, top in pairs:
         budget = {str(position.get("id")): position for position in budget_debate_positions(top, positions)}
         found = {**budget, **{str(position.get("id")): position for position in spoken_readings(top, positions, named)}}
@@ -6849,9 +6857,8 @@ def match_debates(report: dict[str, Any], pairs: list[tuple[dict[str, Any], dict
                    "linked_drucksachen": unique_by([doc for vorgang_id in sorted(drucksachen) for doc in drucksachen[vorgang_id]],
                                                    ("vorgang_id", "dokumentnummer", "url")),
                    "raw": {**(api.get("raw") or {}), "positions": list(matching.values())}}
-        if matched != api:
-            item["api"], changed = matched, True
-    if changed:
+        item["api"] = matched
+    if "vorgangspositionen" in records:  # Else nothing was matched that could be counted.
         restate_dip_matches(report, [item for item, _top in pairs])
 
 

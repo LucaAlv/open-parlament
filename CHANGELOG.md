@@ -310,6 +310,25 @@ A site can no longer be built from two states of the data. When an update fetche
 - **A sitting taken back from the exclusion list is no longer called excluded.** The file `data/features.json` could repeat the old reason for up to seven days.
 - **A damaged description of the download is refused by name.** `--data-manifest` now checks every count, date and list that the pages on the data and the analyses read. Before, such a file could end the build in an error, or a missing list could read as "nothing excluded".
 
+## [0.50.33.0] - 2027-01-01
+
+Motions and reports now stand on the agenda item where the Bundestag debated them. Until now this held only for bills. In sitting 19/5, six speakers debated the motion on the pay of Members (19/236), but their agenda item named no proceeding, no policy field and no vote. 27 agenda items with 217 speeches now name a proceeding for the first time. The pages of 48 sittings and 174 bills change, and so do four pages of policy fields, the list of votes, the start page, the Puls page, the database page and the page on sources. No speech and no vote is added or lost, and the format of the download stays the same.
+
+### Changed
+
+- **A motion or report is linked to the agenda item under which DIP, the Bundestag's documentation system, lists speeches on it.** There are 19,184 links between agenda items and stages of proceedings (18,836 before). Of the 348 new ones, 302 are motions for a resolution, 21 concern committees of inquiry, 7 are reports, 6 are motions and 12 are of other types. Motions for a resolution without an agenda item fall from 396 to 96, other motions from 675 to 673.
+- **60,302 of the 61,787 speeches stand at an agenda item with a proceeding (60,085 before),** on 7,251 agenda items (7,224). 270 of 18,370 linked stages stand at more than one item (262 of 18,030), because some debates were interrupted. The rule that reads the printed paper now makes 5,125 links (5,252), since 127 of them are found by the speeches first.
+- **Three agenda items get their first policy field,** so 1,580 speeches stand at an item without one (1,600 before). Zusatzpunkt 5 of 19/5 and Tagesordnungspunkt 7 of 20/178 get "Staat & Demokratie". Tagesordnungspunkt 14 of 20/169 gets "Wirtschaft & Finanzen". Tagesordnungspunkt 22 of 19/221 lists its two fields in another order. 47 more items keep theirs, with DIP's subject area as the source.
+- **The vote on the motion on Members' pay (vote 495) also stands at the item where it was debated and called.** There are 714 links between agenda items and votes (713 before). It is the only vote at two items, and both links were checked against the Protokoll.
+- **Agenda items have 77,211 links to documents (77,058 before).** The data holds 15,059 proceedings (15,058), 23,944 stages of proceedings (23,942) and 33,192 links between proceedings and papers (33,190). Four papers change their title: 18/2533, 18/2866 and 56/25(B) had none, and 18/419 is now named after the other of its two proceedings.
+- **62 of the 1,964 facts change, 61 of them on the proceeding debated most in a month.** October 2017 and October 2021 get a value of 6 speeches each, too few to be posted, and later months are compared with more months. For May 2022 the most active Member now leads, and for July 2022 a second fact may be posted. The facts cite 3,128 sources (3,126 before).
+
+### Fixed
+
+- **Notices that DIP has no records for an agenda item are right again after a rebuild.** They were written when a sitting was fetched and stayed when links were added later. 17 false notices go and 8 true ones come, on 25 sittings, so there are 658 (667 before).
+
+Government statements, agreed debates, Aktuelle Stunden and addresses are not linked this way yet. The stored DIP records lack 15 of them, so they wait for the next online update.
+
 ## [0.50.20.0] - 2026-12-30
 
 For a reader of the site or the data almost nothing changes. The code that writes the download now stands in files of its own, apart from the code that builds the site. Six descriptions of columns and one sentence of the methods in `DATA.md` name the new files. No figure moves, and the format of the download stays the same.

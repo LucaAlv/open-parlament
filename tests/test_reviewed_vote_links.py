@@ -125,10 +125,10 @@ class FileTests(unittest.TestCase):
 
     def test_the_shipped_file_holds_the_review(self) -> None:
         entries = reviewed.load()
-        self.assertEqual(len(entries), 475)
+        self.assertEqual(len(entries), 476)
         self.assertEqual(collections.Counter((e.verdict, e.pattern) for e in entries),
-                         {("right", "-"): 419, ("wrong", "-"): 1, ("wrong", "A"): 46, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
-        self.assertEqual(collections.Counter(e.source for e in entries), {"sheet 2026-11-21": 408, "sheet 2026-12-17": 8, "sheet 2026-12-23": 32, "plan vote-pr-c": 20,
+                         {("right", "-"): 420, ("wrong", "-"): 1, ("wrong", "A"): 46, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
+        self.assertEqual(collections.Counter(e.source for e in entries), {"sheet 2026-11-21": 408, "sheet 2026-12-17": 8, "sheet 2026-12-23": 32, "sheet 2026-12-31": 1, "plan vote-pr-c": 20,
                                                                     "source-errors E23": 2, "source-errors E24": 1, "source-errors E25": 4})
         self.assertEqual(reviewed.load(), reviewed.parse(reviewed.dump(entries)))
 
@@ -488,6 +488,15 @@ class ReviewParagraphTests(unittest.TestCase):
         self.assertIn("wurden 2 neue Verknüpfungen geprüft", text)
         self.assertIn("Für später hinzugekommene Sitzungen wurden 8 Verknüpfungen", text)
         self.assertNotIn("doppelter Wahlperiode", data_export.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
+
+    # Value: protects=DATA.md says why the second link of an old vote (19/5, vote 495) was reviewed; fails_when=its sheet counts into the sample or as a later sitting, or is left out; why_new=docs/plans/spoken-readings.md, "Motions and reports"; seam=none
+    def test_the_paragraph_names_the_link_of_a_debated_motion_apart(self) -> None:
+        import data_export
+
+        text = data_export.vote_link_review_paragraph(reviewed.load())
+        self.assertIn("Als die Regel einen Antrag auch dem Tagesordnungspunkt zuordnete, unter dem laut DIP zu ihm gesprochen wurde, "
+                      "wurde 1 neue Verknüpfung geprüft, gelesen von einem KI-Agenten (Claude Opus): 1 richtig, 0 falsch.", text)
+        self.assertNotIn("zu ihm gesprochen", data_export.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
 
     # Value: protects=DATA.md says why the links of the printed Drucksachen were reviewed and that they are not links of later sittings; fails_when=their sheet is counted as later sittings or left out; why_new=the 2026-12-23 sheet; seam=none
     def test_the_paragraph_tells_the_printed_drucksachen_from_later_sittings(self) -> None:

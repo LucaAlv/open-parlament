@@ -1,6 +1,6 @@
 # The DIP position of every budget debate
 
-Measured 2026-12-25 on the 813 sittings of the reference store, 114 of which have a position DIP notes a budget debate on. `validate_dip_protocol.budget_debate_positions` holds the rule and `match_debates` applies it on every replay, together with the one for the readings of a Gesetz ([spoken-readings.md](spoken-readings.md)).
+Measured 2026-12-25 on the 813 sittings of the reference store, 114 of which have a position DIP notes a budget debate on. `validate_dip_protocol.budget_debate_positions` holds the rule and `match_debates` applies it on every replay, together with the one for the debated readings of a Gesetz, a motion or a report ([spoken-readings.md](spoken-readings.md)).
 
 ## What was missing
 
