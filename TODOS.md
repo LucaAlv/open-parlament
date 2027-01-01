@@ -39,7 +39,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
    - ~~step 3, the move and restyle of the Abgeordnete pages~~, ~~step 5, the Sitzungen page moved, read from the store and restyled, and the landing page moved and read from the store~~, and the moves of step 6 (Dossier) and step 7 (`puls.html`): v0.50.0.0, 2026-12-27, results in the plan under L2;
    - then each page group as move and port (the A4 slice, strict oracle), then restyle (content oracle), never both in one PR.
 
-   Slice 11 dissolves into the per-page moves and a closing PR. All of it comes before going public. Slice details are in `docs/plans/a4-site-from-release.md`. Schema 23 and export format 46 went to DIP's decisions (`docs/plans/dip-decisions-in-store.md`). Slices 3 (schema 24, export format 51) and 4 (schema 25, export format 52) are built too, 2026-12-28; the next slice takes the numbers after those. Decided: D8 no summaries, D9 no new third-party data, D10 both dumps dropped.
+   Slice 11 dissolves into the per-page moves and a closing PR. All of it comes before going public. Slice details are in `docs/plans/a4-site-from-release.md`. Schema 23 and export format 46 went to DIP's decisions (`docs/plans/dip-decisions-in-store.md`). Slices 3 (schema 24, export format 51) and 4 (schema 25, export format 52) are built too, 2026-12-28. Of slice 5 the store half is built (schema 27, export format 55, 2026-12-31, branch `claude/dossier-store`); the Dossier that reads it follows in `claude/dossier-reads-store`. Decided: D8 no summaries, D9 no new third-party data, D10 both dumps dropped.
 2. ~~"Persist or prove the vote outcome and Abweichler count", before slice 2.~~ **Done in #160 (v0.44.0.0):** schema 13, export format 19.
 3. ~~"Politikfelder over time: which Zusammenschluss emphasises what", the first analysis~~ (done 2026-12-28: `analysen/politikfelder.html`, a page per Politikfeld and the navigation entry; what is left stands under the entry).
 4. Abstimmungen: "B4 extractive fallback: finish validation locally" and the rest of "Abstimmungen for the daily view".
@@ -477,6 +477,18 @@ Paths the check does not cover at all; `xml_contributions` has the same gaps:
 
 **Effort:** S
 **Priority:** P3
+**Depends on:** None
+
+### The store columns for the Dossier (schema 27): what the land review of 2026-12-31 leaves
+
+**What:** points the `/land` review of `claude/dossier-store` (a fresh-eyes subagent, `code-review` at high, Codex) found and the fix-now rule defers. No figure of today's pages is wrong through 2 to 4.
+1. `validate_dip_protocol.parse_redner` joins titel, vorname and nachname and drops `<namenszusatz>`, so the Dossier, `speeches.speaker_name` and `contributions.speaker_name` name "Dr. Ursula Leyen" where the Protokoll prints "Dr. Ursula von der Leyen" (18/100 `ID1810005200`). It reaches 149 of 61,787 Reden (von der Leyen 42, de Maizière 38, Graf Lerchenfeld 18, von Notz 16, van Aken 13, von Marschall 9, Freiherr von Stetten 5, de Vries 5, von der Marwitz 3) and 129 Beiträge. In 43 and 16 of them the XML has no `<namenszusatz>`, only the label printed after `<redner>` names it (18/10 `ID1801002700`). Older than the columns; the codebook now says so. The fix moves Dossier names and can move `mps.display_name` and the evidence a person is bound by, so it needs a replay with `compare_store_values.py` and a page compare. Then correct the codebook entry of `speeches.speaker_name` and `docs/project-documentation.md`. In the same pass: 19/60 `ID196001500` is stored as "Dr. Carsten Sieling, Bürgermeister", the office inside the name.
+2. The facts name an item after its lead position without looking at `agenda_item_positions.placed_by_paper` (`facts._RANKED_POSITIONS_CTE`), while votes and Politikfelder pass over such links (`derive.py`, the filter on `by_paper`). In 954 items the lead is one placed by its paper; 46 of them have Reden. Decide whether the facts should pass over them too. The column now makes that possible.
+3. `validate_store_gate.input_snapshot` runs the current code on the store before its replay, so an input of schema 25 gives `unavailable: no such column: s.speaker_name` and fails `replay_vs_input` with that cause (its docstring says so). Its comparison needs none of the new columns. Until the reference store is upgraded, give the gate an upgraded input, or let `collect_abgeordnete` read a projection without them.
+4. `compare_store_values.py` and `validate_store_gate.py` name none of the new tables and columns, so a later shift in them is not reported.
+
+**Effort:** M (1), S (the rest)
+**Priority:** P1 (1), P3 (the rest)
 **Depends on:** None
 
 ### Store digest and gate/loader edges: what the land review of 2026-12-11 leaves
