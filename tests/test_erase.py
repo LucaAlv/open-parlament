@@ -1109,7 +1109,8 @@ class SiteTests(unittest.TestCase):
             turn("befragung_antwort", 5, "nested:B1:2", "B1\xa0"),
             turn("zwischenfrage", 6, "nested:R2:1", "R2"),
             turn("befragung_frage", 7, "B2\xa0"),
-            turn("befragung_antwort", 8, "nested:B2:2", "B2")]}
+            turn("befragung_antwort", 8, "nested:B2:2", "B2"),
+            turn("erwiderung", 9, "nested:K1:2", "R1")]}  # 18/42: printed in K1, answers for R1
         cards = dossier_page.render_contribution_details(item, {"id": "21/1"}, None)
         def card(sequence, rede_id):
             start = cards.index(f'id="{contribution_occurrence_id("21/1", None, sequence, rede_id)}"')
@@ -1121,7 +1122,8 @@ class SiteTests(unittest.TestCase):
                                         (3, "K1", f'<a href="#{speech1}">Bezugsrede</a>'),
                                         (5, "nested:B1:2", f'<a href="#{beitrag1}">Enthaltender Beitrag</a>'),
                                         (6, "nested:R2:1", f'<a href="#{speech2}">Enthaltende Rede</a>'),
-                                        (8, "nested:B2:2", f'<a href="#{beitrag2}">Enthaltender Beitrag</a>')):
+                                        (8, "nested:B2:2", f'<a href="#{beitrag2}">Enthaltender Beitrag</a>'),
+                                        (9, "nested:K1:2", f'<a href="#{speech1}">Bezugsrede</a>')):
             with self.subTest(rede_id):
                 self.assertIn(link, card(sequence, rede_id))
         self.assertIn(f'id="{beitrag1}"', cards)

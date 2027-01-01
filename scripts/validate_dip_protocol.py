@@ -4128,7 +4128,8 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             rede.get("id"), label, rede_turns.owner(rede), own.flat_text,
             "".join(f" {elem_text(paragraph)}" for turn in rede_turns.read(rede)
                     if turn.speaker == rede_turns.CHAIR for paragraph in turn.paragraphs()),
-            printed[rede.get("id")] == 1, bool(rede.get("read_unit"))) for rede, label, (own, _) in zip(redes, labels, parsed_turns)]
+            printed[rede.get("id")] == 1, bool(rede.get("read_unit")), rede.get("listed_unit") is not None,
+            tuple(rede_turns.read(rede))) for rede, label, (own, _) in zip(redes, labels, parsed_turns)]
 
         for i, (rede, label) in enumerate(zip(redes, labels)):
             rid = rede.get("id")
@@ -4293,7 +4294,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                                                  "target_rede_id": first["rede_id"]})
                         continue
                     rede_nested.append(contribution_unit(
-                        kind, f"nested:{rid}:{segment.marker}", rid, 0, segment.speaker, segment.paragraphs, page_ref))
+                        kind, f"nested:{rid}:{segment.marker}", read.target or rid, 0, segment.speaker, segment.paragraphs, page_ref))
             except LocatedRefusal as refusal:
                 if erased_beitrag is not None:
                     raise reviewed_units.ReviewedUnitsError(

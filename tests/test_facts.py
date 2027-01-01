@@ -824,7 +824,7 @@ class ErsteRedenTests(StoreCase):
     # Value: protects=v5: a withheld unit known not to be a Rede (a Beitrag, a Rede zu Protokoll, a procedural unit, the
     #   rest of another Rede) leaves its speaker's debut, while an undecided one (unreviewed) still drops it as a withheld
     #   Rede does (ADR 0005: drop a debut rather than post a false one); fails_when=the withheld branch counts every
-    #   withheld unit (Straetmanns 19/12, Münz 19/14 lose their debut to a withheld Beitrag) or drops the unreviewed
+    #   withheld unit (Straetmanns 19/12, Münz 19/14 lost their debut to a Beitrag withheld until rule 27) or drops the unreviewed
     #   ones, or a value of validate_dip_protocol.WOULD_BE_VALUES is placed on neither side (a new Rede-like status
     #   joins the list unseen and posts a debut the unit precedes); why_new=erste-reden's withheld filter is an allow-list
     #   (TODOS.md, 2026-12-07); seam=the metric SQL

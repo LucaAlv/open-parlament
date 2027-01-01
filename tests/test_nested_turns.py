@@ -5,11 +5,15 @@ import unittest
 import xml.etree.ElementTree as ET
 
 import _support  # noqa: F401
+import check_withhold_one
 import nested_turns
+import rede_turns
 import speech_kinds as sk
+import validate_dip_protocol as dip
 from nested_turns import MERGED_ERWIDERUNG, MERGED_REDE, MERGED_ZWISCHENFRAGE, OPEN, PROCEDURAL, REFUSED, Nested, Rede
 
 OWNER, ASKER = "1", "2"
+NAMES = {OWNER: "Meier", ASKER: "Hilse", "7": "Klein"}
 
 
 def turn(words, *, speaker=ASKER, fraktion="SPD", role=None, marker=2, **evidence):
@@ -20,8 +24,15 @@ def redner(key, last="Meier"):
     return ET.fromstring(f'<redner id="{key}"><name><nachname>{last}</nachname><fraktion>SPD</fraktion></name></redner>')
 
 
-def rede(rid, kind=None, parent=None, *, key=OWNER, last="Meier", words="", chair="", unique=True):
-    return Rede(rid, sk.RedeLabel(kind, parent), redner(key, last), words, chair, unique)
+def rede(rid, kind=None, parent=None, *, key=OWNER, last="Meier", words="", chair="", unique=True, turns=(), **flags):
+    return Rede(rid, sk.RedeLabel(kind, parent), redner(key, last), words, chair, unique, turns=turns, **flags)
+
+
+def printed(*said):
+    """The turns of a <rede>: each a Redner-ID and what they say, None for the chair."""
+    children = "".join(f"<name>Präsidentin:</name><p>{words}</p>" if key is None else
+                       f'<p klasse="redner"><redner id="{key}"><name><nachname>{NAMES[key]}</nachname></name></redner></p><p>{words}</p>' for key, words in said)
+    return tuple(rede_turns.read(ET.fromstring(f"<rede>{children}</rede>")))
 
 
 def told(treatments):
@@ -123,6 +134,57 @@ class SettleTests(unittest.TestCase):
             with self.subTest(chair):
                 self.assertIs(sk.offers_one_kurzintervention(redner(ASKER, "Gast"), chair), offered)
 
+    ANSWER = "Frau Kollegin, " + "das trifft so nicht zu, " * 6 + "und das wissen Sie auch."
+
+    def answered(self, answer=ANSWER, *, chair="Herr Meier, bitte.", said=None, after=None, speaker=OWNER, **flags):
+        """What becomes of ``answer``, the debated Redner's unless ``speaker`` is another, in an MdB's Kurzintervention."""
+        said = said or [(ASKER, "Sie irren."), (None, chair), (speaker, answer), (None, "Danke.")]
+        kurz = rede("K", sk.KURZINTERVENTION, "R", key=ASKER, chair=chair, turns=printed(*said), **flags)
+        marker = next(spoken.marker for spoken in kurz.turns if spoken.redner is not None and spoken.words() == answer)
+        reply = turn(answer, speaker=speaker, marker=marker, announcement=chair)
+        reply.speaker["last_name"] = NAMES[speaker]
+        [settled] = nested_turns.settle(kurz, [reply], after=after, main_key=OWNER)
+        return settled.treatment if settled.treatment != OPEN else [(t.treatment, t.target) for t in nested_turns.read_open([reply])]
+
+    def test_an_answer_the_chair_calls_for_is_an_erwiderung_of_its_own(self):  # 18/42, Kekeritz
+        self.assertEqual(self.answered(), [(sk.ERWIDERUNG, "R")])
+
+    def test_an_answer_without_that_evidence_stays_refused(self):
+        host = [(ASKER, "Sie irren."), (None, "Herr Meier, bitte."), (OWNER, self.ANSWER)]
+        for why, arguments in {"the chair names nobody": {"chair": "Bitte schön."},
+                               "too short to tell from haggling": {"answer": "Ja, gerne, wenn ich darf."},
+                               "the Kurzintervention goes on": {"said": [*host, (ASKER, "Eben nicht.")]},
+                               "somebody else speaks too": {"said": [*host, ("7", "Unerhört.")]},
+                               "somebody else speaks before it": {"said": [host[0], ("7", "Unerhört."), *host[1:]]},
+                               "a third person answers": {"speaker": "7", "chair": "Herr Klein, bitte."},
+                               "a listed Kurzintervention": {"listed": True},
+                               "an Erwiderung follows": {"after": rede("E", sk.ERWIDERUNG, "other")}}.items():
+            with self.subTest(why):
+                self.assertEqual(self.answered(**arguments), [(REFUSED, None)])
+
+    def test_an_answer_has_thirty_words_and_an_empty_marker_ends_none(self):
+        self.assertEqual(self.answered(" ".join(["Wort"] * 30)), [(sk.ERWIDERUNG, "R")])
+        self.assertEqual(self.answered(" ".join(["Wort"] * 29)), [(REFUSED, None)])
+        host = [(ASKER, "Sie irren."), (None, "Herr Meier, bitte."), (OWNER, self.ANSWER)]
+        self.assertEqual(self.answered(said=[*host, (ASKER, "")]), [(sk.ERWIDERUNG, "R")])
+
+    def test_waiving_the_answer_is_procedural(self):
+        for words, chair in (("Nein.", "Frau Kollegin Högl, wollen Sie darauf antworten?"),  # 19/14
+                             ("Nein.", "Herr Bundesaußenminister, Sie können antworten, Sie müssen aber nicht."),  # 19/20
+                             ("Nein, es lohnt sich nicht.", "Wollen Sie antworten, Herr Kollege?"),  # 19/12
+                             ("Ich verzichte, vielen Dank.", "Dann gebe ich das Wort Lothar Meier."),  # 19/20
+                             ("Ich bedanke mich und wünsche eine gute Zeit!", "Kollege Riesenhuber, wünschen Sie zu erwidern?"),  # 18/11
+                             ("Wir können das nacheinander machen.",  # 19/189, before the Erwiderung that follows
+                              "Der Kollege Strasser hätte auch noch eine Kurzintervention. Wollen Sie beide zusammen?")):
+            with self.subTest(words, chair=chair):
+                self.assertEqual(self.answered(words, chair=chair), PROCEDURAL)
+        self.assertEqual(self.answered("Wir können das nacheinander machen.", chair="Wollen Sie beide zusammen?",
+                                       after=rede("E", sk.ERWIDERUNG, "R")), PROCEDURAL)
+        for chair in ("Ist das wahr?", "Wer möchte darauf antworten?"):  # neither offers the Redner the answer
+            self.assertEqual(self.answered("Nein.", chair=chair), [(REFUSED, None)])
+        self.assertEqual(self.answered("Nein.", chair="Herr Klein, wollen Sie antworten?", speaker="7"), [(REFUSED, None)])
+        self.assertEqual(self.answered("Nein. " + self.ANSWER, chair="Herr Meier, wollen Sie antworten?"), [(sk.ERWIDERUNG, "R")])
+
     def test_the_interrupted_redner_goes_on_with_their_rede(self):  # 21/43, a Herbeirufung
         before = rede("R1", key=OWNER)
         summons = rede("R2", key="3", words="Ich unterbreche den eigenen Redner und beantrage die Herbeirufung.", chair="Sie können weiterreden.")
@@ -197,6 +259,47 @@ class ReadOpenTests(unittest.TestCase):
         self.assertEqual(self.read(*turns, befragung=True), [sk.BEFRAGUNG_FRAGE, sk.BEFRAGUNG_ANTWORT])
         [unread] = nested_turns.read_open([turn("Ja?", fraktion=None)], befragung=True)
         self.assertEqual((unread.treatment, unread.reason), (REFUSED, "refused_nested_question_speaker"))
+
+
+class StoredAnswerTests(unittest.TestCase):
+    # Value: protects=the answer is stored under the debated Rede, not under the Kurzintervention it is printed in, and
+    #   survives its erasure; fails_when=the parser drops the target or the turn; why_new=no other nested turn has a
+    #   parent beside its <rede>; seam=validate_dip_protocol.parse_protocol_xml
+    def xml(self):
+        def marker(key, last):
+            return f'<p klasse="redner"><redner id="{key}"><name><vorname>A</vorname><nachname>{last}</nachname><fraktion>SPD</fraktion></name></redner></p>'
+
+        answer = "Das trifft so nicht zu, " * 8 + "und das wissen Sie."
+        return f"""<dbtplenarprotokoll wahlperiode="18" sitzung-nr="7"><sitzungsverlauf>
+<tagesordnungspunkt top-id="T1"><p klasse="T_NaS">Beratung</p>
+<rede id="R">{marker("11", "Meier")}<p klasse="J">Meine Rede.</p><name>Präsident Dr. Norbert Lammert:</name>
+<p>Das Wort zu einer Kurzintervention hat der Kollege Hilse.</p></rede>
+<rede id="K">{marker("12", "Hilse")}<p klasse="J">Sie irren.</p><name>Präsident Dr. Norbert Lammert:</name><p>Herr Kollege Meier, bitte.</p>
+{marker("11", "Meier")}<p klasse="J">{answer}</p><name>Präsident Dr. Norbert Lammert:</name><p>Danke.</p></rede>
+</tagesordnungspunkt></sitzungsverlauf><anlagen/></dbtplenarprotokoll>"""
+
+    def parse(self, reviewed):
+        [top] = dip.parse_protocol_xml(self.xml(), reviewed=reviewed)["agenda_items"]
+        self.assertEqual([rede["rede_id"] for rede in top["speeches"]], ["R"])
+        self.assertEqual(top["withheld"], [])
+        return [(unit["kind"], unit["rede_id"], unit["parent_rede_id"], unit["speaker"]["last_name"]) for unit in top["contributions"]]
+
+    def test_the_answer_is_stored_under_the_rede_it_defends(self):
+        answer = (sk.ERWIDERUNG, "nested:K:2", "R", "Meier")
+        self.assertEqual(sorted(self.parse([])), sorted([(sk.KURZINTERVENTION, "K", "R", "Hilse"), answer]))
+        self.assertEqual(self.parse([{"sitting": "18/7", "rede_id": "K", "redner_id": "12", "kind": "erase", "reason": "Test"}]), [answer])
+
+    def test_an_answer_in_a_listed_kurzintervention_waits_for_an_entry(self):  # ADR 0002
+        listed = [{"sitting": "18/7", "rede_id": "K", "redner_id": "12", "kind": "kurzintervention", "reason": "Test"}]
+        [top] = dip.parse_protocol_xml(self.xml(), reviewed=listed)["agenda_items"]
+        self.assertEqual(([unit["rede_id"] for unit in top["withheld"]], top["contributions"]), (["K"], []))
+
+    def test_withholding_or_erasing_any_unit_leaves_the_others_as_the_check_expects(self):
+        for check in (check_withhold_one.check_sitting, check_withhold_one.check_sitting_erase):
+            with self.subTest(check.__name__):
+                rounds = check(self.xml(), [])
+                self.assertTrue(rounds)
+                self.assertEqual({name: result["problems"] for name, result in rounds.items() if result["problems"]}, {})
 
 
 if __name__ == "__main__":

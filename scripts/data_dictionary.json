@@ -287,7 +287,7 @@
           "license": "dip"
         },
         "parent_rede_id": {
-          "meaning": "Kennung der Rede/des Beitrags, in dessen Zusammenhang dieser Beitrag steht. Kann eine zurückgehaltene Einheit (meist eine Rede) nennen; sie steht dann in withheld_units.",
+          "meaning": "Kennung der Rede/des Beitrags, in dessen Zusammenhang dieser Beitrag steht: bei einem eingebetteten Beitrag (nested:…) die Einheit, in der er gedruckt ist, bei Kurzintervention und Erwiderung die Rede, um die es geht, auch wenn die Erwiderung in der Kurzintervention gedruckt ist. Kann eine zurückgehaltene Einheit (meist eine Rede) nennen; sie steht dann in withheld_units.",
           "unit": "Protokollinterne Kennung der zugehörigen Rede als Text.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder.",
           "license": "eigene-auswertung"
@@ -331,7 +331,7 @@
         "page": {
           "meaning": "Gedruckte Protokollseite der Rede/des Beitrags bzw. Belegstelle.",
           "unit": "Gedruckte Protokollseitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder. Eine Zwischenfrage trägt die Seite der Rede, in der sie steht (siehe speeches.page). Bei 26 Beiträgen die amtliche PDF (scripts/reviewed_units.json, Art page). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder. Eine Zwischenfrage trägt die Seite der Rede, in der sie steht (siehe speeches.page), eine in einer Kurzintervention gedruckte Erwiderung deren Seite. Bei 26 Beiträgen die amtliche PDF (scripts/reviewed_units.json, Art page). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
           "license": "dip"
         },
         "char_count": {

@@ -93,6 +93,15 @@ class StableIDsTests(unittest.TestCase):
                     self.assertEqual(function('18/7',blank),stable_key(ns,'18/7',None))
                 self.assertEqual(function(None,'R 1'),stable_key(ns,'None','R 1'))
 
+    # Value: protects=a nested Beitrag's key names the unit that prints it, also where that is a split part R:2;
+    #   fails_when=the key is cut at its first colon, and a Beitrag of R:2 reads as one of R; why_new=printed_in replaces
+    #   parent_rede_id, which an Erwiderung printed in a Kurzintervention (18/42) points elsewhere; seam=none
+    def test_a_nested_key_names_the_unit_that_prints_it(self):
+        from stable_ids import printed_in
+        for key,unit in (('nested:R:3','R'),('nested:R:2:3','R:2'),('nested:M4:2','M4'),('R:2',None),('',None),(None,None)):
+            with self.subTest(key):
+                self.assertEqual(printed_in(key),unit)
+
     # Value: protects=the store's clean(), the rede-id helper and the DIP person id read a source key by one whitespace rule, so a page anchor and its stored row id cannot drift apart through a copy of the rule; fails_when=one of the copies stops reading NBSP as a space, collapsing runs or reading blank as None; why_new=TODOS "The key whitespace rule is hand-copied four times"; seam=none
     def test_one_key_rule_backs_clean_the_rede_id_and_the_dip_person_id(self):
         from stable_ids import canonical_dip_person_id,key_text,speech_rede_id

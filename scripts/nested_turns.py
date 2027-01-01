@@ -4,7 +4,7 @@
 Redner's, each with the evidence printed around it (``Nested``). Here each gets its
 ``Treatment``, in two steps. ``settle`` reads the turns a Rede's neighbours explain: the
 chair's own words, an election's acceptance, an answer that belongs to the next Rede.
-``read_open`` reads the ones it left ``OPEN``: a Zwischenfrage, a turn of a Befragung, or
+``read_open`` reads the ones it left ``OPEN``: a Zwischenfrage, an Erwiderung, a turn of a Befragung, or
 ``REFUSED`` with a reason, which withholds the Rede (ADR 0005), so the turns after it get
 none. The parser stores what they say.
 """
@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
-from typing import Any, Iterator, NamedTuple
+from typing import Any, Iterator, NamedTuple, Sequence
 
 import derive
 import protocol_text
@@ -51,6 +51,15 @@ ELECTION_QUESTION = re.compile(r"\bNehmen Sie die Wahl an\?\s*$")
 ELECTION_ACCEPTANCE = re.compile(
     r"(?:(?:Herr|Frau) (?:Alters)?[Pp]räsident(?:in)?(?:, [^.!?]{1,60})?, )?[Ii]ch nehme die Wahl (?:sehr )?(?:gerne? )?an\.")
 
+# 6e: the debated Redner may answer a Kurzintervention, and does not. A closed list: any other short word stays open.
+_ANSWER_OFFERED = re.compile(r"\bSie\b.*?\b(?:antworten|erwidern)\b|\bgebe ich das Wort\b|\bWollen Sie beide zusammen\?", re.IGNORECASE)
+_ANSWER_WAIVED = re.compile(
+    r"Nein\.|Nein, es lohnt sich nicht\.|Ich verzichte, vielen Dank\."  # 19/14, 19/12, 19/20
+    r"|Ich bedanke mich und wünsche eine gute Zeit!|Wir können das nacheinander machen\.")  # 18/11, 19/189
+#: The fewest words of an answer read as an Erwiderung: the five of the 813 files have 64 to 179, the
+#: words of those who waive one at most 8, and a shorter one no rule knows is for a person to read.
+_ANSWER_WORDS = 30
+
 
 @dataclass
 class Nested:
@@ -85,6 +94,8 @@ class Nested:
     chair_floor: bool = False
     #: It reads like an answer that no neighbouring Rede takes (``settle``).
     unsupported_reply: bool = False
+    #: The Rede it answers for as an Erwiderung of its own (``settle``).
+    answers_for: str | None = None
 
     @property
     def text(self) -> str:
@@ -109,6 +120,10 @@ class Rede(NamedTuple):
     unique: bool = True
     #: Whether a reviewed entry says what it is (``read_unit``).
     read_unit: bool = False
+    #: Whether the reviewed list gives its Kind; what is said in it then needs an entry too (ADR 0002).
+    listed: bool = False
+    #: Everything said in it, in printed order.
+    turns: Sequence[rede_turns.Turn] = ()
 
     @property
     def key(self) -> str | None:
@@ -136,6 +151,17 @@ def resumes(rede: Rede, before: Rede | None) -> bool:
                 and re.search(r"unterbreche den eigenen Redner", rede.words, re.IGNORECASE)
                 and re.search(r"\bHerbeirufung\b", rede.words)
                 and re.search(r"Sie können weiterreden", rede.chair))
+
+
+def _only_answer(rede: Rede, turn: Nested) -> bool:
+    """Whether ``turn`` is an answer to the Kurzintervention ``rede`` that stands in it whole: the chair
+    calls for it by name, and nobody but the chair speaks after it or beside it (18/42, Kekeritz)."""
+    said = [spoken for spoken in rede.turns if spoken.speaker != rede_turns.CHAIR and spoken.words()]
+    place = next((n for n, spoken in enumerate(said) if spoken.marker == turn.marker), None)
+    return (not rede.listed and place is not None and place == len(said) - 1
+            and all(spoken.speaker == rede_turns.OWNER for spoken in said[:place])
+            and speech_kinds.names_asker(said[place].redner, turn.announcement)
+            and len(turn.text.split()) >= _ANSWER_WORDS)
 
 
 def settle(rede: Rede, turns: list[Nested], *, before: Rede | None = None, after: Rede | None = None,
@@ -172,6 +198,8 @@ def settle(rede: Rede, turns: list[Nested], *, before: Rede | None = None, after
         if (answers and invited and re.fullmatch(r"(?:Nein\.|Nein, ich antworte nicht\.|Sehr gerne\.|Ja\.)", text)
                 and (text.startswith("Nein") or (reply is not None and reply.key == key))):
             return Treatment(turn, PROCEDURAL, turn.announcement)
+        if answers and _ANSWER_OFFERED.search(turn.announcement) and _ANSWER_WAIVED.fullmatch(text):
+            return Treatment(turn, PROCEDURAL, turn.announcement)
         if (answers and reply is not None and reply.key == key
                 and re.search(r"(?:antworten|erwidern)", rede.chair, re.IGNORECASE)):
             return Treatment(turn, MERGED_ERWIDERUNG, rede.chair, reply.id)
@@ -181,6 +209,10 @@ def settle(rede: Rede, turns: list[Nested], *, before: Rede | None = None, after
             if goes_on or re.search(r"Sie können weiterreden", turn.announcement):
                 goes_on = True
                 return Treatment(turn, MERGED_REDE, rede.chair, before.id)
+        if (answers and label.parent_rede_id and not (after is not None and after.label.kind == speech_kinds.ERWIDERUNG)
+                and _only_answer(rede, turn)):
+            turn.answers_for = label.parent_rede_id
+            return Treatment(turn, OPEN)
         turn.unsupported_reply = bool(interrupts or answers or speech_kinds.asks_to_delegate(text))
         return Treatment(turn, OPEN)
 
@@ -197,6 +229,9 @@ def read_open(turns: list[Nested], *, befragung: bool = False) -> Iterator[Treat
         if turn.grant_epoch != grant_epoch:
             granted_speaker = open_exchange = None
             grant_epoch = turn.grant_epoch
+        if turn.answers_for:
+            yield Treatment(turn, speech_kinds.ERWIDERUNG, target=turn.answers_for)
+            continue
         speaker = turn.speaker or {}
         side, member = derive.sprechrolle(turn.speaker), bool(speaker.get("fraktion"))
         if befragung:

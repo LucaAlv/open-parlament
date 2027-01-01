@@ -24,7 +24,7 @@ from render_html import (
     speech_anchor, strip_heading_boilerplate, top_documents, vote_key,
 )
 from stable_ids import (
-    AgendaKey, agenda_keys, contribution_occurrence_id, key_text, source_index,
+    AgendaKey, agenda_keys, contribution_occurrence_id, key_text, printed_in, source_index,
     withheld_contribution_id, withheld_occurrence_id,
 )
 
@@ -494,8 +494,8 @@ def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], 
         parent = key_text(c.get("parent_rede_id"))
         containing = ""
         if parent:
-            # The parser emits a Zwischenfrage only as a nested turn (``nested:``), so the key alone tells them apart.
-            contained = (key_text(c.get("rede_id")) or "").startswith("nested:")
+            # A nested turn names the unit that prints it in its key; an Erwiderung printed in a Kurzintervention answers for another.
+            contained = printed_in(c.get("rede_id")) == parent
             parent_label = "Enthaltende Rede" if contained else "Bezugsrede"
             for i, speech in enumerate(item.get("xml_speakers") or []):
                 if key_text(speech.get("rede_id")) == parent:
@@ -520,8 +520,8 @@ def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], 
                         containing = f'<a href="#{esc(anchor)}">Enthaltender Beitrag</a> ({esc(removed)})'
                         break
             if not containing:
-                # A Kurzintervention or Erwiderung is its own <rede> and stays stored when the
-                # Rede it answers is withheld (ADR 0005) or erased (ADR 0007): link to that
+                # A Kurzintervention or Erwiderung is printed outside the Rede it answers and stays
+                # stored when that Rede is withheld (ADR 0005) or erased (ADR 0007): link to that
                 # Rede's name on the line render_top_withheld prints, matched through the id
                 # function. The line gives the reason; the card says only that the Rede is
                 # withheld, or that its text was removed. A withheld unit that would not be a

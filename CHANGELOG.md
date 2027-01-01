@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.24.0] - 2027-01-01
+
+Eleven Kurzinterventionen, short remarks from the floor after a speech, are in the data for the first time, and with them five answers to them (Erwiderungen). The Bundestag's file prints the reply of the person who gave the speech inside the remark, and the program held back both. In sitting 18/42, Sibylle Pfeiffer's remark to Uwe Kekeritz and the answer counted nowhere. The store now holds 1,587 Kurzinterventionen (1,576 before), 1,439 Erwiderungen (1,434) and 46,764 contributions in all (46,748). 86 units are held back (97), and 152 turns of other people inside such units (163). The number of speeches stays 61,788, and no id changes.
+
+Seven weeks show other weekly facts: 2018-W08, 2018-W11, 2018-W39, 2018-W45, 2019-W19, 2021-W12 and 2021-W34. Three weeks (2018-W08, 2018-W11 and 2020-W45) had a unit held back and were left out of every comparison of speeches and debates. They take part now. In 35 more weeks the same facts stay, and 49 printed percentages move by 1 to 5 points.
+
+### Fixed
+
+- **An answer printed inside the remark it answers is a contribution of its own.** These are one answer each in 18/21, 18/88 and 18/110 and two in 18/42. Each belongs to the speech it defends, and DIP, the Bundestag's documentation system, lists an Erwiderung for exactly these five. The program reads such an answer only where the chair calls the person by name, nobody but the chair speaks afterwards, and it has at least 30 words.
+- **Whoever declines to answer no longer keeps the remark out of the data.** "Nein." or "Ich verzichte, vielen Dank." counts as procedure. This is so in six cases: 18/11, 19/12, 19/14, 19/189 and two in 19/20.
+
+### Changed
+
+- **The comparison with CPP-BT, another collection of Bundestag speeches, has 11 more ids in common.** 81,409 ids stand on both sides (81,398 before), and 2,350 stand only in CPP-BT (2,361), 80 of them because we hold the unit back (91). Surnames are compared on 81,403 ids (81,392) and parliamentary groups on 71,312 (71,301). The differences found stay 319 and 1. These numbers follow from the 11 new ids; the comparison itself was not run again.
+- **The column `parent_rede_id` of an answer printed inside a remark names the speech, not the remark.** The codebook says so, and that such an answer carries the page of the remark. For the answer in 18/21 that is 1666, while it is printed on 1667.
+
+An existing store takes these changes with the online update that 0.50.23.0 needs.
+
 ## [0.50.23.0] - 2027-01-01
 
 The headings of agenda items are complete. 1,037 of 8,395 lacked a line the Protokoll prints, or held one that is no heading. Item 4 of sitting 21/114 now names the second motion debated under it in full, with the words "ZP 2 Beratung des Antrags …" before its title. The records of DIP, the Bundestag's documentation system, are matched to agenda items by their headings, so 29 items gain records of their own debate. There are 18,881 links from an agenda item to a DIP record (18,836 before), 77,116 to a document (77,058) and 14,522 to a policy field (14,520). None is lost. The store holds 15,063 proceedings (15,058) and 23,948 of their steps in parliament (23,942). No speech, contribution, vote, link from a vote to an agenda item, person or weekly fact moves.
