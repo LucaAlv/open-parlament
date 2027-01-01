@@ -33,8 +33,7 @@ class VoteGapTests(unittest.TestCase):
         return acquisition.report_gaps(report(*args, **kwargs))["votes"]
 
     def test_votes_with_a_stamp_and_a_scan_that_reached_its_end_have_no_gap(self) -> None:
-        for end in ("date_passed", "list_end"):
-            self.assertIsNone(self.gap(roll_call_scan_end=end))
+        self.assertIsNone(self.gap(roll_call_scan_end="date_passed"))
 
     def test_each_missing_proof_has_its_own_reason(self) -> None:
         cases = (
@@ -43,6 +42,7 @@ class VoteGapTests(unittest.TestCase):
             ({"acquisition_state": "complete", "acquired_at": None}, {}, GapReason.NO_ACQUIRED_AT),
             (None, {"unmatched_roll_call_vote_count": 2}, GapReason.VOTES_WITHOUT_ITEM),
             (None, {"roll_call_scan_end": "not_scanned"}, GapReason.NO_SCAN_END),
+            (None, {"roll_call_scan_end": "no_entries"}, GapReason.NO_SCAN_END),
         )
         for votes, summary, reason in cases:
             with self.subTest(reason):

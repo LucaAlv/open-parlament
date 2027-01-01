@@ -525,9 +525,9 @@ BACKFILL_SLEEP_SECONDS = 2.0
 
 
 # A backfill's roll-call scan budget, in list pages of ten votes. It is a cap,
-# not a cost: each sitting's scan stops at the first entry older than its date
-# (or at the list end), and the pages are shared build-wide, so the deepest
-# target sitting decides how many are read. On 2026-10-19 the list reached 2013
+# not a cost: each sitting's scan stops at the first entry older than its date,
+# and the pages are shared build-wide, so the deepest target sitting decides
+# how many are read. On 2026-10-19 the list reached 2013
 # at offset 720 (page 72), the start of WP 18; 200 leaves room for years of
 # new votes. A smaller budget never marks a sitting structural for good:
 # _structural_gap retries it once the budget is larger than the one used.
@@ -3888,7 +3888,7 @@ def _keep_prior_scan_end(report: dict[str, Any], existing_report: dict[str, Any]
     """Votes reused from the cache keep the evidence their scan recorded.
 
     validation_summary.roll_call_scan_end says how the roll-call scan ended
-    (date_passed / list_end). A build that does not scan writes "not_scanned"
+    (``acquisition.COMPLETE_SCAN_END``). A build that does not scan writes "not_scanned"
     for itself, which must not erase what the reused votes were verified by.
     A report cached before the field existed has none, and stays unverified.
     """
@@ -4076,10 +4076,12 @@ def keep_cached_dossier_when_votes_failed(
         raise dip.DipError(
             f"Roll-call scan failed ({', '.join(sorted(transient))}); keeping the cached dossier with its votes."
         )
-    # A scan that reads as complete but attaches no vote at all to a sitting whose
+    # A scan that passed the date but attaches no vote at all to a sitting whose
     # cache holds some is more likely a shortened or stale list page than a
-    # sitting that lost its votes: keep the cached dossier and say so.
-    if fresh.get("acquisition_state") == "complete" and not int(fresh.get("records") or 0):
+    # sitting that lost its votes, whether it reads as complete or, by DIP's
+    # record or the list's age, as source_stale: keep the cached dossier and say so.
+    passed_the_date = fresh.get("acquisition_state") == "complete" or "source_stale" in (fresh.get("failure_reasons") or ())
+    if passed_the_date and not int(fresh.get("records") or 0):
         raise dip.DipError(
             "Roll-call scan attached no vote although the cached dossier holds some; keeping the cached dossier."
         )

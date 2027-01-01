@@ -425,6 +425,21 @@ class PersistReportTests(unittest.TestCase):
             finally:
                 conn.close()
 
+    # Value: protects=two members of one vote that resolve to one person stop the build instead of losing a Stimme; fails_when=the second row replaces the first (two "Max Meier"/SPD with different profile links stored one row); why_new=the write was an upsert; seam=persist_report
+    def test_two_members_of_a_vote_that_resolve_to_one_person_are_refused(self) -> None:
+        report = json.loads((FIXTURES / "report.json").read_text(encoding="utf-8"))
+        vote = report["agenda_items"][0]["votes"][0]
+        vote["members"] = [
+            {"name": "Max Meier", "faction": "SPD", "vote": choice, "profile_url": f"https://www.bundestag.de/abgeordnete/{number}"}
+            for choice, number in (("yes", 1), ("no", 2))]
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = pulse_store.connect(Path(tmp) / "pulse.sqlite")
+            try:
+                with self.assertRaisesRegex(pulse_store.VoteMemberCollisionError, rf"vote {vote['id']} .*Max Meier.*Max Meier"):
+                    pulse_store.persist_report(conn, report)
+            finally:
+                conn.close()
+
     # Value: protects=MPs whose member cards link back to the Abstimmung keep one vote_members row each, so every group's rows add up to its vote_fractions counts;
     #   fails_when=the Abstimmung URL serves as a profile identity and folds them into one mp, the last row written keeping its party and Stimme (63 rows in 22 groups of 11 votes on the reference store, TODOS Completed), or a Stimme is stored with the wrong vote or group, or a group's vote_fractions row goes missing;
     #   why_new=found while keying the Abweichler dedupe on identity (2026-10-22); the per-group check is the symptom of the TODOS entry; seam=derive.vote_member_identity

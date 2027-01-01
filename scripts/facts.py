@@ -19,7 +19,7 @@ The rule (plan D5/D10/D12/D20/D21/D24,
   sitting's XML was parsed). Every sitting DIP lists for the period must be
   there: periods are judged against the DIP catalog, not against the store, so
   a sitting whose dossier failed or was never built makes its period
-  incomplete. Incomplete periods yield no observation and never enter anyone's
+  incomplete, and a period still running is never complete. Incomplete periods yield no observation and never enter anyone's
   history.
 * The percentile is the share of *prior* observations the value strictly beats
   in the metric's direction (max: greater, min: smaller). Prior means strictly
@@ -1784,9 +1784,9 @@ def compute(
     ``force_all`` replays the rule with the all-coverage baseline everywhere
     (the A0 wp-vs-all comparison) and ``floor`` moves the publication floor;
     neither applies in a real build. ``today`` (defaults to the real date)
-    gates month completeness: the still-running calendar month never counts
-    as complete no matter how complete its sittings-so-far are, since a
-    sitting later in the same month can still change its winner.
+    gates completeness: the still-running week or month never counts as
+    complete no matter how complete its sittings-so-far are, since a later
+    sitting of the same period can still change its winner.
 
     ``catalog`` is what DIP lists. Periods are enumerated from it as well as
     from the store, so a week or month with no persisted sitting is still a
@@ -1818,7 +1818,8 @@ def compute(
         history: list[tuple[Any, float]] = []
         for period in periods:
             complete = catalog_known and week_is_complete(period, completeness, metric["coverage"])
-            if period.period_kind == "month" and period.key >= (today.year, today.month):
+            # A later sitting of a running period could still take the first place.
+            if period.key >= ((today.year, today.month) if period.period_kind == "month" else tuple(today.isocalendar()[:2])):
                 complete = False
             row: dict[str, Any] = {
                 "metric_id": metric["id"],

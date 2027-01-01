@@ -453,7 +453,6 @@ class ParsedProtocolTests(unittest.TestCase):
             {"id": "5805", "datum": "2026-09-25"},
             parsed,
             person_limit=0,
-            vote_scan_pages=0,
         )
         speakers = enrichment["agenda_items"][0]["xml_speakers"]
         self.assertEqual([speaker["unattributed_char_count"] for speaker in speakers], [0, 0, 0])

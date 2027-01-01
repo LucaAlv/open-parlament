@@ -257,7 +257,7 @@ class VorgangDrucksachenCacheTests(unittest.TestCase):
         with mock.patch("sys.stderr"):
             return dip.enrich_with_api(
                 self.client, {"id": number, "dokumentnummer": number, "wahlperiode": wahlperiode, "datum": "2025-12-10"},
-                self.parsed, person_limit=0, vote_scan_pages=0, vorgang_drucksachen_cache=cache,
+                self.parsed, person_limit=0, vorgang_drucksachen_cache=cache,
             )
 
     # Value: protects=a Vorgang's Drucksachen are fetched once per cache, and a cached Vorgang

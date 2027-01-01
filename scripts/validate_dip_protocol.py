@@ -147,15 +147,33 @@ class RollCallCandidateFetch:
     parsed_entry_count: int
     selector_warning: bool
     # How the scan ended: "date_passed" (an entry older than the sitting was
-    # seen), "list_end" (the list ran out), "budget_exhausted" (all
-    # --vote-scan-pages used with neither: older votes may still be listed
-    # beyond the window) or "not_scanned". Only the first two prove that every
-    # candidate of the sitting's date was seen.
+    # seen), "no_entries" (a page held none: changed markup or a maintenance
+    # page; the list reaches back before WP 18, so no scan ends it),
+    # "budget_exhausted" (all --vote-scan-pages used without either: older votes
+    # may still be listed beyond the window), "failed" or "not_scanned". Only the
+    # first proves that every candidate of the sitting's date was seen.
     scan_end: str = "not_scanned"
     pages_fetched: int = 0
     pages_from_cache: int = 0
     #: Date of the newest entry on the first page; None when there was none.
     newest_entry_date: str | None = None
+
+
+@dataclass(frozen=True)
+class SittingVotes:
+    """What bundestag.de gave of one sitting's namentliche Abstimmungen
+    (``fetch_sitting_votes``), as plain data: everything after the fetch (links,
+    interpretation, ``vote_acquisition``) works on it without a request. The
+    default is a sitting whose votes nobody asked for."""
+    #: The list pages the scan was allowed to read; 0 when none was asked for.
+    scan_pages: int = 0
+    scan: RollCallCandidateFetch = field(default_factory=lambda: RollCallCandidateFetch([], False, 0, False))
+    #: Vote id -> the vote with its Fraktionen, members and result.
+    details: Mapping[str, dict[str, Any]] = field(default_factory=dict)
+    #: (vote id, error) for each listed vote whose pages could not be fetched.
+    detail_errors: tuple[tuple[str, DipError], ...] = ()
+    #: Why the list itself could not be read, or None.
+    list_error: DipError | None = None
 
 
 def load_local_env(path: Path | None = None) -> None:
@@ -371,11 +389,13 @@ class ApiClient:
 
 
 ROLL_CALL_OUTAGE_KEY = "__outage__"
-#: After a network failure the rest of the build skips roll-call fetches for
-#: this long, then tries again (the site may have recovered).
+#: After a network failure the rest of the build skips fetches of the roll-call
+#: list, or of the Namenslisten page, for this long, then tries again (the site
+#: may have recovered).
 ROLL_CALL_OUTAGE_COOLDOWN_SECONDS = 300
 #: A sitting this recent with no candidate, on a list whose newest entry is
-#: older than the sitting, may just be ahead of the list.
+#: older than the sitting, may just be ahead of the list, unless its whole
+#: Protokoll names no namentliche Abstimmung (``vote_acquisition``).
 ROLL_CALL_LIST_LAG_DAYS = 14
 #: The roll-call list pages one sitting's scan may read unless told otherwise.
 DEFAULT_VOTE_SCAN_PAGES = 30
@@ -4486,6 +4506,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
         "sitting_contributions": sitting_contributions,
         "sitting_withheld_contributions": sitting_withheld_contributions,
         "vote_recommendations": parse_vote_recommendations(root),
+        "names_roll_call_vote": names_roll_call_vote(root),
         "xml_protocol": {
             "wahlperiode": root.attrib.get("wahlperiode"),
             "sitzung_nr": root.attrib.get("sitzung-nr"),
@@ -4983,6 +5004,19 @@ def chair_paragraph_texts(root: ET.Element) -> list[tuple[str, str]]:
             else:
                 continued = False
     return paragraphs
+
+
+#: "namentliche Schlussabstimmung", "namentlich über … abgestimmt", "stimmen wir namentlich ab". Wide on
+#: purpose, a page mark in between included: only the absence is read as a proof.
+_ROLL_CALL_WORDS_RE = re.compile(r"\bnamentlich\w*(?:\W.{0,120}?ab(?:ge|zu)?stimm| ab\b)", re.IGNORECASE)
+
+
+def names_roll_call_vote(root: ET.Element) -> bool:
+    """Whether the Protokoll speaks of a namentliche Abstimmung anywhere. A whole one
+    that never does had none: on 2026-12-31 all 314 sittings with votes said it, and
+    439 of the 499 without did not. The words alone prove no vote: a speaker can
+    mention an earlier one. A first edition may stop before the vote (E16)."""
+    return _ROLL_CALL_WORDS_RE.search(" ".join(" ".join(root.itertext()).split())) is not None
 
 
 def parse_vote_recommendations(root: ET.Element) -> list[dict[str, Any]]:
@@ -5646,16 +5680,24 @@ def parse_namenslisten_page(html_text: str) -> list[dict[str, str | None]]:
 
 
 # The Namenslisten list is the same page for every vote, so one build process
-# fetches it once. A failed fetch is not memoized: the next vote retries.
+# fetches it once. A failed fetch is not memoized: the next vote retries, but
+# after an outage (network or server) only once the cooldown has passed, or each
+# vote would wait out the same timeouts.
 _namenslisten_entries: list[dict[str, str | None]] | None = None
+_namenslisten_outage_at: float | None = None
 
 
 def namenslisten_entries() -> list[dict[str, str | None]]:
-    global _namenslisten_entries
+    global _namenslisten_entries, _namenslisten_outage_at
     if _namenslisten_entries is None:
+        if _namenslisten_outage_at is not None and time.monotonic() - _namenslisten_outage_at < ROLL_CALL_OUTAGE_COOLDOWN_SECONDS:
+            return []
+        _namenslisten_outage_at = None
         try:
             html_text = fetch_html(namenslisten_list_url())
-        except DipError:
+        except DipError as exc:
+            if getattr(exc, "transient", False):
+                _namenslisten_outage_at = time.monotonic()
             return []
         entries = parse_namenslisten_page(html_text)
         raw_rows = len(namenslisten_blocks(html_text))
@@ -5678,21 +5720,12 @@ def title_match_key(value: str | None) -> str:
     return re.sub(r"[^0-9a-zA-Z]+", "", value or "").lower()
 
 
-def find_roll_call_xlsx_url(
-    date: str | None, title: str | None, namenslisten: list[dict[str, str | None]]
-) -> str | None:
-    """Match a vote to its XLSX export by (date, normalized title): the two
-    bundestag.de pages hyphenate the same title slightly differently, so
-    matching compares letters and digits only. No match, or more than one
-    distinct XLSX for the same key, returns None - never guess a URL.
-    """
-    matches = roll_call_xlsx_matches(date, title, namenslisten)
-    return next(iter(matches)) if len(matches) == 1 else None
-
-
 def roll_call_xlsx_matches(
     date: str | None, title: str | None, namenslisten: list[dict[str, str | None]]
 ) -> set[str | None]:
+    """The XLSX exports listed under a vote's date and title. The two bundestag.de
+    pages hyphenate one title slightly differently, so only letters and digits
+    are compared. More than one means nobody can say which is the vote's."""
     target_title = title_match_key(title)
     if not date or not target_title:
         return set()
@@ -5860,7 +5893,7 @@ def fetch_roll_call_vote_candidates(
                 raise
             pages_fetched += 1
             # An empty page is not remembered: it may be a maintenance page,
-            # and every later sitting of the build would reuse it as the end.
+            # and every later sitting of the build would stop at it.
             if page_cache is not None and parse_roll_call_list_page(html_text):
                 page_cache[url] = html_text
         if html_text.strip():
@@ -5871,9 +5904,11 @@ def fetch_roll_call_vote_candidates(
             newest_entry_date = max(first_dates) if first_dates else None
         parsed_entry_count += len(page_entries)
         if not page_entries:
-            scan_end = "list_end"
+            scan_end = "no_entries"
             break
-        candidates.extend(entry for entry in page_entries if entry.get("date") == target_date)
+        # The list shifts by an entry when a vote is added between two requests: the last one of a page returns on the next.
+        seen = {entry["id"] for entry in candidates}
+        candidates.extend(entry for entry in page_entries if entry.get("date") == target_date and entry["id"] not in seen)
         dated = [entry.get("date") for entry in page_entries if entry.get("date")]
         if dated and min(dated) < target_date:
             scan_end = "date_passed"
@@ -5882,9 +5917,9 @@ def fetch_roll_call_vote_candidates(
         candidates=candidates,
         list_html_seen=list_html_seen,
         parsed_entry_count=parsed_entry_count,
-        # A blank page 1 is as unverifiable as a page whose markup changed: it
-        # must not read as "the list is empty, so this sitting had no votes".
-        selector_warning=parsed_entry_count == 0,
+        # A blank page is as unverifiable as one whose markup changed: it must
+        # not read as "the list ends here, so this sitting had no more votes".
+        selector_warning=scan_end == "no_entries",
         scan_end=scan_end,
         pages_fetched=pages_fetched,
         pages_from_cache=pages_from_cache,
@@ -6044,12 +6079,132 @@ def fetch_roll_call_vote_detail(vote: dict[str, Any]) -> dict[str, Any]:
     return enriched_vote
 
 
+def fetch_sitting_votes(
+    protocol: dict[str, Any],
+    scan_pages: int,
+    roll_call_list_id: str | None = None,
+    *,
+    page_cache: dict[str, str] | None = None,
+    progress: Callable[[str], None] | None = None,
+) -> SittingVotes:
+    """Every namentliche Abstimmung the list on bundestag.de has for the date of
+    ``protocol``, with its details: the one place that asks bundestag.de for a
+    sitting's votes. A failed request is recorded, not raised: it is a gap in the
+    votes, not a reason to lose the sitting. Each vote is fetched independently,
+    so one unavailable page does not cost the votes after it."""
+    if scan_pages <= 0:
+        return SittingVotes()
+    sitting = protocol.get("dokumentnummer") or protocol["id"]
+    try:
+        scan = fetch_roll_call_vote_candidates(
+            protocol.get("datum"), scan_pages, roll_call_list_id, include_diagnostics=True, page_cache=page_cache)
+    except DipError as exc:
+        print(f"warning: roll-call list unavailable for {sitting}: {exc}", file=sys.stderr)
+        return SittingVotes(scan_pages, RollCallCandidateFetch([], False, 0, False, scan_end="failed"), list_error=exc)
+    assert isinstance(scan, RollCallCandidateFetch)
+    if progress:
+        progress(f"Found {len(scan.candidates)} roll-call vote candidate(s).")
+        progress(
+            f"Roll-call scan ended by {scan.scan_end}: "
+            f"{scan.pages_fetched} list page(s) fetched, "
+            f"{scan.pages_from_cache} reused from this build."
+        )
+    details: dict[str, dict[str, Any]] = {}
+    detail_errors: list[tuple[str, DipError]] = []
+    for candidate in {derive.vote_identity(candidate): candidate for candidate in scan.candidates}.values():
+        vote_id = str(candidate["id"])
+        try:
+            details[vote_id] = fetch_roll_call_vote_detail(candidate)
+        except DipError as exc:
+            detail_errors.append((vote_id, exc))
+            print(f"warning: roll-call vote {vote_id} details unavailable for {sitting}: {exc}", file=sys.stderr)
+    if progress:
+        # Every fetched vote costs two requests (detail page, member list); the
+        # Namenslisten page is one more per build, shared by all sittings.
+        progress(f"Roll-call details: {len(details)} vote(s) fetched ({2 * len(details)} requests).")
+    return SittingVotes(scan_pages, scan, details, tuple(detail_errors))
+
+
 def _days_since(day: str) -> int | None:
     """Whole days from an ISO date to today (UTC); None for a date that does not exist."""
     try:
         return (datetime.now(timezone.utc).date() - date.fromisoformat(day)).days
     except ValueError:
         return None
+
+
+def vote_acquisition(
+    votes: SittingVotes, sitting_date: str | None, *, protocol_names_one: bool = True, dip_records_one: bool = False,
+) -> publication.DomainFacts:
+    """How complete the votes of a sitting are, from how their fetch went.
+
+    Complete needs full evidence: the scan passed the sitting's date and no
+    request failed. When the list shows no vote on that date, two other sources
+    judge that: ``protocol_names_one`` (``names_roll_call_vote``; False proves
+    there was none, so a first edition counts as True) and ``dip_records_one`` (``dip_records_roll_call_vote``; True
+    says the list lacks it). A vote on no TOP is no gap:
+    ``sitting_votes`` keeps it."""
+    records = len(votes.details)
+    if votes.scan_pages <= 0:
+        return publication.DomainFacts(
+            domain="votes",
+            acquisition_state=publication.AcquisitionState.NOT_REQUESTED,
+            source="bundestag-roll-call",
+            records=0,
+        )
+    scan = votes.scan
+    attempted_at = utc_now()
+    failure_reasons: list[str] = []
+    if scan.selector_warning:
+        failure_reasons.append("source_changed")
+    if votes.list_error is not None or votes.detail_errors:
+        failure_reasons.append("source_unavailable")
+    if scan.scan_end == "budget_exhausted":
+        failure_reasons.append("scan_budget_exhausted")
+    if not scan.candidates and votes.list_error is None and scan.scan_end == "date_passed":
+        # A recent sitting on a list whose newest entry is older than the
+        # sitting: the list may simply not have caught up.
+        target_day = iso_date(sitting_date)
+        age = _days_since(target_day) if target_day else None
+        may_lag = (bool(scan.newest_entry_date and target_day and scan.newest_entry_date < target_day)
+                   and age is not None and 0 <= age <= ROLL_CALL_LIST_LAG_DAYS)
+        if dip_records_one or (may_lag and protocol_names_one):
+            failure_reasons.append("source_stale")
+    if failure_reasons:
+        return publication.DomainFacts(
+            domain="votes",
+            acquisition_state=(
+                publication.AcquisitionState.PARTIAL
+                if records or failure_reasons == ["source_stale"]
+                else publication.AcquisitionState.FAILED
+            ),
+            source="bundestag-roll-call",
+            records=records,
+            rejected=1 if scan.selector_warning else 0,
+            failure_reasons=tuple(failure_reasons),
+            acquired_at=attempted_at if records else None,
+            attempted_at=attempted_at,
+            attempted=True,
+        )
+    # A verified zero-vote sitting is stamped too: acquired_at says the list
+    # was read past the date, not that a vote exists.
+    return publication.DomainFacts(
+        domain="votes",
+        acquisition_state=publication.AcquisitionState.COMPLETE,
+        source="bundestag-roll-call",
+        records=records,
+        acquired_at=attempted_at,
+        attempted_at=attempted_at,
+        attempted=True,
+    )
+
+
+def dip_records_roll_call_vote(positions: list[dict[str, Any]]) -> bool:
+    """Whether DIP records a namentliche Abstimmung among the sitting's Beschlussfassungen.
+    On 2026-12-30 it did for each of the 314 sittings with votes and for no other."""
+    recorded = (position.get("beschlussfassung") for position in positions)
+    return any(isinstance(decision, dict) and decision.get("abstimmungsart") == "Namentliche Abstimmung"
+               for decisions in recorded if isinstance(decisions, list) for decision in decisions)
 
 
 def configured_summary_provider(args: argparse.Namespace) -> str:
@@ -7054,14 +7209,14 @@ def enrich_with_api(
     protocol: dict[str, Any],
     parsed_xml: dict[str, Any],
     person_limit: int,
-    vote_scan_pages: int = DEFAULT_VOTE_SCAN_PAGES,
-    roll_call_list_id: str | None = None,
+    votes: SittingVotes = SittingVotes(),
     progress: Callable[[str], None] | None = None,
-    roll_call_page_cache: dict[str, str] | None = None,
     person_cache: dict[str, dict[str, Any]] | None = None,
     vorgang_drucksachen_cache: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """``person_cache`` maps a DIP person id to its /person record for the whole
+    """``votes`` is what bundestag.de gave of the sitting's votes
+    (``fetch_sitting_votes``); nothing here asks for more.
+    ``person_cache`` maps a DIP person id to its /person record for the whole
     build, so a person seen in an earlier sitting costs no request (D5). Only
     successful fetches are cached; a failed one is tried again next sitting.
     ``vorgang_drucksachen_cache`` maps a Vorgang id to its Drucksache positions
@@ -7075,34 +7230,6 @@ def enrich_with_api(
     activities = client.list_all("/aktivitaet", {"f.plenarprotokoll": protocol_id})
     if progress:
         progress(f"Fetched {len(activities)} parliamentary activity record(s).")
-    # A failed roll-call fetch is a vote acquisition failure, not a reason to
-    # lose the whole dossier: the first error stops further vote requests and
-    # the state below records it.
-    vote_fetch_error: DipError | None = None
-    try:
-        roll_call_fetch = fetch_roll_call_vote_candidates(
-            protocol.get("datum"),
-            vote_scan_pages,
-            roll_call_list_id,
-            include_diagnostics=True,
-            page_cache=roll_call_page_cache,
-        )
-    except DipError as exc:
-        vote_fetch_error = exc
-        roll_call_fetch = RollCallCandidateFetch([], False, 0, False, scan_end="failed")
-        print(f"warning: roll-call list unavailable for {protocol.get('dokumentnummer') or protocol_id}: {exc}", file=sys.stderr)
-    assert isinstance(roll_call_fetch, RollCallCandidateFetch)
-    roll_call_candidates = roll_call_fetch.candidates
-    if progress:
-        progress(f"Found {len(roll_call_candidates)} roll-call vote candidate(s).")
-        if vote_scan_pages > 0:
-            progress(
-                f"Roll-call scan ended by {roll_call_fetch.scan_end}: "
-                f"{roll_call_fetch.pages_fetched} list page(s) fetched, "
-                f"{roll_call_fetch.pages_from_cache} reused from this build."
-            )
-    roll_call_cache: dict[str, dict[str, Any]] = {}
-
     linked_drucksachen_by_vorgang: dict[str, dict[str, Any]] = (
         vorgang_drucksachen_cache if vorgang_drucksachen_cache is not None else {}
     )
@@ -7176,36 +7303,20 @@ def enrich_with_api(
     # applied (a stale one stops the run; one whose vote this scan did not list
     # waits for the placement after cached votes are carried forward). A
     # candidate whose details then fail still counts as matched.
+    roll_call_candidates = votes.scan.candidates
     candidate_by_id = {derive.vote_identity(candidate): candidate for candidate in roll_call_candidates}
     candidate_tops, _reviews = vote_links.apply_reviews(
         protocol.get("dokumentnummer"), enriched_tops, vote_links.top_links(enriched_tops, candidate_by_id.values()),
         listed_only=True)
 
-    # Fetch every candidate independently: one unavailable detail must not
-    # prevent later candidates in the sitting from being preserved.
-    vote_fetch_errors: list[tuple[str, DipError]] = []
-    for candidate in candidate_by_id.values():
-        vote_id = str(candidate["id"])
-        try:
-            roll_call_cache[vote_id] = fetch_roll_call_vote_detail(candidate)
-        except DipError as exc:
-            vote_fetch_errors.append((vote_id, exc))
-            if vote_fetch_error is None:
-                vote_fetch_error = exc
-            print(
-                f"warning: roll-call vote {vote_id} details unavailable for {protocol.get('dokumentnummer') or protocol_id}: {exc}",
-                file=sys.stderr,
-            )
-            continue
-    for vote in roll_call_cache.values():
-        vote["protocol_id"] = protocol_id
+    fetched_votes = [{**vote, "protocol_id": protocol_id} for vote in votes.details.values()]
     # One rule run: the placement of the fetched votes is the candidates' links,
     # which also drive the warnings below (a fetched vote keeps its candidate's
     # title, description and numbers).
     placed = vote_links.attribute_votes({
         "agenda_items": enriched_tops,
         "api_records": {"roll_call_vote_candidates": roll_call_candidates,
-                        "matched_roll_call_votes": list(roll_call_cache.values())},
+                        "matched_roll_call_votes": fetched_votes},
     }, placed=candidate_tops)
     sitting_votes = placed.get("sitting_votes", [])
 
@@ -7213,18 +7324,18 @@ def enrich_with_api(
     # and the chair's announcements. A shared vote may have several TOP links;
     # no later TOP can erase evidence. A replay runs the same step.
     interpret_sitting_votes(enriched_tops, sitting_votes, parsed_xml.get("vote_recommendations"), positions)
-    if roll_call_fetch.scan_end == "budget_exhausted":
+    if votes.scan.scan_end == "budget_exhausted":
         message = (
             f"warning: [{protocol.get('dokumentnummer') or protocol_id}] roll-call scan used all "
-            f"{vote_scan_pages} list page(s) without reaching {protocol.get('datum')}; older votes may be missing. "
+            f"{votes.scan_pages} list page(s) without reaching {protocol.get('datum')}; older votes may be missing. "
             "Fix: raise --vote-scan-pages."
         )
         warnings.append(
-            f"Die Suche in der Liste der namentlichen Abstimmungen endete nach {vote_scan_pages} Seiten, "
+            f"Die Suche in der Liste der namentlichen Abstimmungen endete nach {votes.scan_pages} Seiten, "
             "bevor sie das Sitzungsdatum passierte; Abstimmungen können fehlen."
         )
         print(message, file=sys.stderr)
-    if roll_call_fetch.selector_warning:
+    if votes.scan.selector_warning:
         warnings.append(ROLL_CALL_LIST_PARSE_WARNING)
         print(f"warning: {ROLL_CALL_LIST_PARSE_WARNING}", file=sys.stderr)
     if person_fetch_errors:
@@ -7246,10 +7357,10 @@ def enrich_with_api(
         "persons": person_records,
         "person_fetch_errors": person_fetch_errors,
         "roll_call_vote_candidates": roll_call_candidates,
-        "matched_roll_call_votes": list(roll_call_cache.values()),
+        "matched_roll_call_votes": fetched_votes,
         "sitting_votes": sitting_votes,
         "roll_call_vote_detail_fetch_errors": [
-            {"vote_id": vote_id, "error": str(error)} for vote_id, error in vote_fetch_errors
+            {"vote_id": vote_id, "error": str(error)} for vote_id, error in votes.detail_errors
         ],
     }
     # Last among the warnings, as on a replay (reparse_report_xml, then this).
@@ -7257,13 +7368,6 @@ def enrich_with_api(
                 "api_records": api_records, "warnings": warnings}
     unmatched_candidates = restate_unmatched_votes(restated)
     warnings = restated["warnings"]
-    if progress and vote_scan_pages > 0:
-        # Every fetched vote costs two requests (detail page, member list); the
-        # Namenslisten page is one more per build, shared by all sittings.
-        progress(
-            f"Roll-call details: {len(roll_call_cache)} vote(s) fetched "
-            f"({2 * len(roll_call_cache)} requests), {len(unmatched_candidates)} candidate(s) matched no TOP."
-        )
     for candidate in unmatched_candidates:
         print(
             f"warning: [{protocol.get('dokumentnummer') or protocol_id}] roll-call vote {candidate['id']} "
@@ -7271,71 +7375,6 @@ def enrich_with_api(
             "matched no TOP",
             file=sys.stderr,
         )
-
-    vote_records = len(roll_call_cache)
-    if vote_scan_pages <= 0:
-        vote_facts = publication.DomainFacts(
-            domain="votes",
-            acquisition_state=publication.AcquisitionState.NOT_REQUESTED,
-            source="bundestag-roll-call",
-            records=0,
-        )
-    else:
-        attempted_at = utc_now()
-        # A complete acquisition needs full evidence: the scan reached the end
-        # of the list or passed the sitting's date, and no request failed.
-        # TOP attribution is optional because sitting_votes preserves the vote.
-        # or failed (none), with the reason named. Unmatched candidates are also
-        # logged above and counted in api_totals.
-        failure_reasons: list[str] = []
-        if roll_call_fetch.selector_warning:
-            failure_reasons.append("source_changed")
-        if vote_fetch_error is not None:
-            failure_reasons.append("source_unavailable")
-        if roll_call_fetch.scan_end == "budget_exhausted":
-            failure_reasons.append("scan_budget_exhausted")
-        # A recent sitting with no candidate on a list whose newest entry is
-        # older than the sitting: the list may simply not have caught up.
-        target_day = iso_date(protocol.get("datum"))
-        if (
-            not roll_call_candidates
-            and vote_fetch_error is None
-            and roll_call_fetch.scan_end == "date_passed"
-            and roll_call_fetch.newest_entry_date
-            and target_day
-            and roll_call_fetch.newest_entry_date < target_day
-            and _days_since(target_day) is not None
-            and 0 <= _days_since(target_day) <= ROLL_CALL_LIST_LAG_DAYS
-        ):
-            failure_reasons.append("source_stale")
-        if failure_reasons:
-            vote_facts = publication.DomainFacts(
-                domain="votes",
-                acquisition_state=(
-                    publication.AcquisitionState.PARTIAL
-                    if vote_records or failure_reasons == ["source_stale"]
-                    else publication.AcquisitionState.FAILED
-                ),
-                source="bundestag-roll-call",
-                records=vote_records,
-                rejected=1 if roll_call_fetch.selector_warning else 0,
-                failure_reasons=tuple(failure_reasons),
-                acquired_at=attempted_at if vote_records else None,
-                attempted_at=attempted_at,
-                attempted=True,
-            )
-        else:
-            # A verified zero-vote sitting is stamped too: acquired_at says
-            # the list was read to the end of the date, not that a vote exists.
-            vote_facts = publication.DomainFacts(
-                domain="votes",
-                acquisition_state=publication.AcquisitionState.COMPLETE,
-                source="bundestag-roll-call",
-                records=vote_records,
-                acquired_at=attempted_at,
-                attempted_at=attempted_at,
-                attempted=True,
-            )
 
     return {
         "api_totals": {
@@ -7350,11 +7389,11 @@ def enrich_with_api(
                 and (person_limit <= 0 or len(person_records) >= len(unique_person_ids))
             ),
             "roll_call_vote_candidate_count": len(roll_call_candidates),
-            "matched_roll_call_vote_count": len(roll_call_cache),
+            "matched_roll_call_vote_count": len(fetched_votes),
             **restated["validation_summary"],
-            "roll_call_vote_detail_fetch_error_count": len(vote_fetch_errors),
-            "roll_call_scan_end": roll_call_fetch.scan_end,
-            "roll_call_scan_pages": vote_scan_pages,
+            "roll_call_vote_detail_fetch_error_count": len(votes.detail_errors),
+            "roll_call_scan_end": votes.scan.scan_end,
+            "roll_call_scan_pages": votes.scan_pages,
             "contribution_dip_mismatches": kind_mismatches,
         },
         "sampled_people": [compact_person(person) for person in person_records],
@@ -7362,7 +7401,10 @@ def enrich_with_api(
         "agenda_items": enriched_tops,
         "sitting_votes": sitting_votes,
         "warnings": warnings,
-        "acquisition": {"votes": vote_facts.as_dict()},
+        "acquisition": {"votes": vote_acquisition(
+            votes, protocol.get("datum"),
+            protocol_names_one=parsed_xml.get("names_roll_call_vote", True) or bool(parsed_xml.get("first_edition")),
+            dip_records_one=dip_records_roll_call_vote(positions)).as_dict()},
     }
 
 
@@ -7451,10 +7493,14 @@ def build_report(
         protocol,
         parsed_xml,
         args.person_limit,
-        getattr(args, "vote_scan_pages", DEFAULT_VOTE_SCAN_PAGES),
-        getattr(args, "roll_call_list_id", None),
+        fetch_sitting_votes(
+            protocol,
+            getattr(args, "vote_scan_pages", DEFAULT_VOTE_SCAN_PAGES),
+            getattr(args, "roll_call_list_id", None),
+            page_cache=getattr(args, "roll_call_page_cache", None),
+            progress=progress,
+        ),
         progress=progress,
-        roll_call_page_cache=getattr(args, "roll_call_page_cache", None),
         person_cache=getattr(args, "person_cache", None),
         vorgang_drucksachen_cache=getattr(args, "vorgang_drucksachen_cache", None),
     )

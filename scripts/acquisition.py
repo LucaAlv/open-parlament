@@ -20,8 +20,8 @@ STORED_COMPONENTS = (*COMPONENTS, "profiles")
 STORED_GAPS = tuple(reason for reason in GapReason
                     if reason not in {GapReason.NOT_PERSISTED, GapReason.NO_REPORT, GapReason.DATE_CHANGED})
 
-#: How a roll-call scan may end for its votes to count as verified.
-COMPLETE_SCAN_ENDS = ("date_passed", "list_end")
+#: How a roll-call scan ends when its votes count as verified: it passed the sitting's date.
+COMPLETE_SCAN_END = "date_passed"
 
 #: A sitting time as ``sitting_clock`` reads it, "09:00" or "9:00".
 _SITTING_TIME = re.compile(r"[0-9]{1,2}:[0-5][0-9]")
@@ -111,7 +111,7 @@ def _votes_gap(votes: Mapping[str, Any] | None, summary: Mapping[str, Any]) -> G
         return Gap(GapReason.NO_ACQUIRED_AT, state)
     if summary.get("unmatched_roll_call_vote_count"):
         return Gap(GapReason.VOTES_WITHOUT_ITEM, state)
-    if summary.get("roll_call_scan_end") not in COMPLETE_SCAN_ENDS:
+    if summary.get("roll_call_scan_end") != COMPLETE_SCAN_END:
         # A stamp from before scans recorded how they ended was also given to
         # scans that ran out of pages.
         return Gap(GapReason.NO_SCAN_END, state)
