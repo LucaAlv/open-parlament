@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.20.0] - 2026-12-31
+
+Four kinds of typesetting error in the Bundestag's files no longer reach the data. 3,211 words and names had a space after their hyphen ("SPD- Fraktion"), so a search missed them. Jens Spahn's speech in sitting 18/11 is in the data now: the file prints "Klein- Schmeink" for the member who asks a question in it, so the program could not tell who was speaking. There are 61,788 speeches (61,787 before), 46,748 contributions that are no speeches (46,743), and 97 withheld units (98), still in 70 sittings. The wording of 1,236 speeches and 330 contributions changes. All speeches together have 292,123,268 characters (292,113,751). No vote moves, no link from a vote to an agenda item, and no policy field.
+
+### Fixed
+
+- **Words divided after their hyphen are whole,** 3,211 of them, 3,074 in the 18th Wahlperiode: "CDU/CSU- Fraktion" is "CDU/CSU-Fraktion", "Winkelmeier- Becker" is "Winkelmeier-Becker". "Bundes- und Landesebene" stays as it is. In 12 notes on applause and calls the hyphen was a dash between two notes, and is one now.
+- **The space after a punctuation mark is back in the 20th and 21st Wahlperiode too,** in 77 places ("1.Der Bundesrat"), and in one more of the 19th. Names like "Table.Media" stay as they are.
+- **Jens Spahn's speech in 18/11 is no longer withheld.** The CDU/CSU has 16,906 speeches (16,905 before). Of the withheld units, 66 would be a speech (67), and they hold 163 turns of other speakers (165). The speech brings two questions by Maria Klein-Schmeink with it.
+- **Eight speeches no longer end with words of the chair.** The file prints the chair's name there as an ordinary paragraph. The speeches are 78 to 303 characters shorter: one each in 19/87, 19/135, 19/173, 19/193, 20/25 and 21/14, two in 20/188. A question in 18/123 loses 43 characters.
+- **Question 10 of the question time in 19/13, by Ingrid Nestle, is a contribution of its own.** It stood in the answer before it. There are 10,036 questions of a question time (10,035 before).
+- **Two questions Petra Pau asked as a member, while someone else was in the chair, are in the data:** in 18/113 to Lars Castellucci, and in 18/96 to the government. They were taken for words of the chair. With them there are 3,672 Zwischenfragen (3,669 before) and 7,931 questions to the government (7,930).
+- **Six questions now name who asked them,** in 18/19, 18/22 (two), 18/105, 18/108 and 18/114. 93 contributions are left without a person (99 before).
+- **24 agenda items carry the number the chair calls.** The file gives a garbled name ("Tagesordnu" in 18/88) or none. 11 speeches handed in in writing, in 19/189, 20/36 and 20/54, now belong to their item, so 1,191 contributions are left without one (1,202 before). One item of 19/161 has no number yet: its number waits for two records from DIP, the Bundestag's documentation system.
+
+### Changed
+
+- **40 of the 1,964 weekly and monthly facts change their value,** by a few characters. None changes its winner or its rank.
+- **Some ids are new.** The 24 renamed agenda items have a new `agenda_items.id`. In the question time of 19/13, the 76 contributions after question 10 move up by one place, and each takes the id the next one had.
+- **One speech in 18/39 takes its page from the XML file again,** not from the PDF. The page is the same, and 858 speeches have theirs from the PDF (859 before).
+- **The licence files and the codebook name the third correction.** No licence term changes.
+- **The list of errors in the official sources has three new entries:** divided words (E31), names of the chair printed as a paragraph (E32) and garbled agenda items (E33).
+
+An offline rebuild with `--offline --repersist` brings these changes to an existing store.
+
 ## [0.50.20.0] - 2026-12-30
 
 Nothing changes yet for readers of the data or the site. A planned page for each of the 742 roll-call votes has seven cases without an agreed wording, and in each of them the page could say something false. A document now lists them for a decision. No figure moves.

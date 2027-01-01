@@ -1848,6 +1848,28 @@ def sitting_chairs(tags: list[ET.Element]) -> set[str]:
     return {match.group("name") for match in (_NAME_TAG_CHAIR_NAME.match(name_tag(name)) for name in tags) if match}
 
 
+def mark_chair_paragraphs(root: ET.Element) -> None:
+    """The XML prints eleven labels of the chair as an ordinary paragraph (19/87
+    ``<p klasse="O">Vizepräsidentin Petra Pau:</p>``; also klasse ``J`` or none).
+    Each is renamed ``<name>``, so what follows is the chair's and not the Redner's.
+    Such a label is the presidium role, the name of someone whom another label of
+    this sitting shows in the chair, and a colon, nothing else: 20/161 introduces a
+    quotation with "Vizepräsident hier im Hohen Haus, wörtlich:". A label in a paragraph
+    of a quotation (klasse ``Z``) is quoted. Runs before anything counts the labels
+    (``name_tags``)."""
+    verlauf = root.find("sitzungsverlauf")
+    if verlauf is None:
+        return
+    chairs = sitting_chairs([element for element in verlauf.iter()
+                             if (element.tag == "name" and len(element) == 0) or label_paragraph(element)])
+    for paragraph in verlauf.iter("p"):
+        if (len(paragraph) or label_paragraph(paragraph) or paragraph.get("klasse") == protocol_text.KLASSE_ZITAT
+                or not elem_text(paragraph).endswith(":")):
+            continue
+        if (named := sitting_chairs([paragraph])) and named <= chairs:
+            paragraph.tag = "name"
+
+
 def closing_bracket(text: str) -> tuple[str, str] | None:
     """``text`` that ends in a bracket, split as (what stands before the bracket, what
     it holds), each without its outer whitespace: "Kühn ( Tübingen)" is ("Kühn",
@@ -2334,6 +2356,40 @@ def mark_presidium_fraktionsreden(root: ET.Element) -> None:
             name = redner.find("name")
             if redner_key(redner) == own and name is not None and name.find("rolle") is not None:
                 name.remove(name.find("rolle"))
+
+
+_CHANGE_OF_CHAIR = re.compile(r"Sitzungsleitung|Sitzungsvorsitz|\bVorsitz\b|\bPräsidium\b")
+
+
+def mark_presidium_askers(root: ET.Element) -> None:
+    """ADR 0004 (18/113, 18/96): a Vizepräsident(in) printed with a ``<fraktion>`` at a
+    marker inside another person's ``<rede>`` asks as an MdB when the person in the chair
+    has just given them the floor ("Frau Pau."): the ``<name>`` of somebody else stands
+    between the turn before and theirs, and the words under it hold their surname and
+    announce no change of chair ("Frau Pau übernimmt jetzt die Sitzungsleitung"). The
+    presidium ``<rolle>`` is removed, as from a Fraktionsrede. Any other such marker is
+    the chair's: they preside (18/82 Pau), or take over the chair, which the XML can leave
+    unprinted (18/60 Singhammer), so that the last chair names somebody else proves nothing."""
+    for rede in root.iterfind("sitzungsverlauf//rede"):
+        own = redner_key(rede.find("./p[@klasse='redner']/redner"))
+        chair, words = "", ""
+        for child in rede:
+            if child.tag == "name":
+                chair, words = name_tag(child), ""
+            elif child.tag == "p" and child.get("klasse") != protocol_text.KLASSE_REDNER:
+                words += " " + elem_text(child)
+            elif child.tag == "p":
+                redner = child.find("redner")
+                name = redner.find("name") if redner is not None else None
+                role = name.find("rolle") if name is not None else None
+                last = child_text(name, "nachname") if name is not None else ""
+                if (chair and last and role is not None and redner_key(redner) not in (own, None) and child_text(name, "fraktion")
+                        and VIZEPRAESIDIUM_ROLE.fullmatch(re.sub(r"\s+", "", child_text(role, "rolle_lang")))
+                        and NAME_TAG_CHAIR_ROLE.match(chair) and not same_chair(chair, last)
+                        and re.search(rf"(?<![\w-]){re.escape(last)}(?![\w-])", words)
+                        and not _CHANGE_OF_CHAIR.search(words)):
+                    name.remove(role)
+                chair, words = "", ""
 
 
 def mark_presidium_markers_outside_reden(root: ET.Element) -> None:
@@ -4003,6 +4059,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     unwrap_quotes(root)
     loose_keys = loose_marker_keys(root)
     mark_stage_direction_names(root)
+    mark_chair_paragraphs(root)
     sitting = f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}"
     # Read before any rule moves a <rede>: the notice of a first edition and the file's last Rede (E16).
     first_edition = protocol_cut.first_edition_notice(root)
@@ -4061,6 +4118,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     name_diagnostics, name_ansprachen = mark_name_speakers(root, name_entries, split_parts)
     opening_diagnostics = adopt_opening_debate(root, loose_keys, loose_entries, matched_loose, rid_pages)
     mark_presidium_fraktionsreden(root)
+    mark_presidium_askers(root)
     mark_presidium_markers_outside_reden(root)
     try:
         asker_candidates = speech_kinds.asker_candidates(root.iter("redner"))
@@ -6836,6 +6894,12 @@ def replay_identity(item: dict[str, Any]) -> str:
     return f"section {item['section_rede_id']}" if item.get("top_source") == "section" else source_label(item)
 
 
+def heading_words(item: dict[str, Any]) -> str:
+    """An item's heading as its letters and digits alone. A cached report holds the heading as the rules
+    of its day read it, and a rule for lost spaces or divided compounds changes nothing else in it."""
+    return re.sub(r"[\W_]+", "", clean_text(item.get("heading") or ""))
+
+
 def replay_top_map(report: dict[str, Any], parsed_xml: dict[str, Any]) -> dict[int, dict[str, Any]]:
     """Prove one-to-one source association before changing enrichment fields."""
     old = report.get("agenda_items") or []
@@ -6851,7 +6915,7 @@ def replay_top_map(report: dict[str, Any], parsed_xml: dict[str, Any]) -> dict[i
         top_id = replay_identity(item)
         candidates = [t for t in remaining if replay_identity(t) == top_id]
         if len(candidates) > 1 or not top_id:
-            same_heading = [t for t in candidates if clean_text(t.get("heading") or "") == clean_text(item.get("heading") or "")]
+            same_heading = [t for t in candidates if heading_words(t) == heading_words(item)]
             if len(same_heading) == 1:
                 candidates = same_heading
             else:

@@ -52,6 +52,32 @@ def speeches(parsed):
     return [(s['rede_id'], s['speaker']['xml_redner_id'], s['text']) for s in top(parsed)['speeches']]
 
 
+class ChairParagraphTests(unittest.TestCase):
+    """The chair's label printed as an ordinary paragraph (19/87, 19/135, 20/188): what follows it is the chair's."""
+
+    def _own_words(self, label, klasse=' klasse="O"'):
+        after = f'<p{klasse}>{label}</p><p klasse="J">Nächster Redner ist der Kollege Gast.</p>'
+        parsed = parse(rede('ID1', HOST, SPEECH + '<name>Vizepräsidentin Edelgard Bulmahn: </name><p>Bitte zum Ende.</p>'
+                            + HOST + '<p>Vielen Dank.</p>' + after))
+        return speeches(parsed)[0][2].split('\n', 1)[1]
+
+    def test_the_label_and_the_words_after_it_leave_the_rede(self):
+        for klasse in (' klasse="O"', ' klasse="J"', ''):
+            with self.subTest(klasse):
+                self.assertEqual(self._own_words('Vizepräsidentin Edelgard Bulmahn:', klasse), 'Vielen Dank.')
+
+    def test_only_the_whole_label_of_someone_who_chairs_the_sitting_is_one(self):
+        for words in ('Vizepräsident hier im Hohen Haus, wörtlich:',  # 20/161
+                      'Vizepräsidentin Erika Probe:', 'Vizepräsidentin Edelgard Bulmahn hat gesagt:',
+                      'Vizepräsidentin Edelgard Bulmahn: Danke', 'Vizepräsidentin Edelgard Bulmahn',
+                      'Und ich darf, Herr Präsident, mit Ihrer Erlaubnis zitieren:'):  # 19/173
+            with self.subTest(words):
+                self.assertEqual(self._own_words(words), f'Vielen Dank.\n{words}\nNächster Redner ist der Kollege Gast.')
+
+    def test_a_label_inside_a_quotation_stays_with_the_speaker(self):
+        self.assertIn('Vizepräsidentin Edelgard Bulmahn:', self._own_words('Vizepräsidentin Edelgard Bulmahn:', ' klasse="Z"'))
+
+
 class RedeTests(unittest.TestCase):
     def test_a_listed_rede_inside_another_splits_off_as_the_named_speakers_rede(self):
         body = rede('ID1', HOST, SPEECH + CHAIR + '<p>Jetzt hat die Kollegin Sylvia Pantel das Wort.</p>'

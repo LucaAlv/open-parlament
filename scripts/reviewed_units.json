@@ -8379,17 +8379,6 @@
     },
     {
       "sitting": "18/39",
-      "rede_id": "ID1803906300:2",
-      "redner_id": "11003888",
-      "kind": "page",
-      "page": "3406A",
-      "printed": "",
-      "source": "pdf",
-      "dip": "3406A",
-      "reason": "split off another person's <rede>, and the Inhaltsverzeichnis has no entry that is surely its own; the PDF prints the speaker's label there and lists the same place"
-    },
-    {
-      "sitting": "18/39",
       "rede_id": "ID1803909000",
       "redner_id": "11004350",
       "kind": "page",
@@ -18918,6 +18907,222 @@
       "kind": "section",
       "reason": "the chair calls Einzelplan 05 before this Rede, and the Inhaltsverzeichnis lists it there; the XML gives the section the top-id \"Einzelplan\" without a number (docs/source-errors.md E25)",
       "item": "Einzelplan 05",
+      "begins": ""
+    },
+    {
+      "sitting": "18/88",
+      "rede_id": "ID1808801700",
+      "redner_id": "11002742",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnu\"; the chair calls Tagesordnungspunkt 4 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 4",
+      "begins": ""
+    },
+    {
+      "sitting": "18/142",
+      "rede_id": "ID1814200100",
+      "redner_id": "11004092",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt 1NEU\"; the chair calls Tagesordnungspunkt 1 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 1",
+      "begins": ""
+    },
+    {
+      "sitting": "18/142",
+      "rede_id": "ID1814203200",
+      "redner_id": "11003493",
+      "kind": "section",
+      "reason": "the XML names this item \"Zusatzpunkt 2NEU\"; the chair calls Zusatzpunkt 2 (docs/source-errors.md E33)",
+      "item": "Zusatzpunkt 2",
+      "begins": ""
+    },
+    {
+      "sitting": "18/156",
+      "rede_id": "ID1815600100",
+      "redner_id": "11004105",
+      "kind": "section",
+      "reason": "the XML names this item \"Zusatzpunkt 5Tagesordnungspunkt\"; the chair calls Zusatzpunkt 5 (docs/source-errors.md E33)",
+      "item": "Zusatzpunkt 5",
+      "begins": ""
+    },
+    {
+      "sitting": "19/67",
+      "rede_id": "ID196710000",
+      "redner_id": "11003586",
+      "kind": "section",
+      "reason": "the XML names this item \"Zusatzpunkt Aktuelle\"; the chair calls Zusatzpunkt 1 (docs/source-errors.md E33)",
+      "item": "Zusatzpunkt 1",
+      "begins": ""
+    },
+    {
+      "sitting": "19/76",
+      "rede_id": "ID197607100",
+      "redner_id": "11004809",
+      "kind": "section",
+      "reason": "the XML names this item \"Zusatzpunkt Aktuelle\"; the chair calls Zusatzpunkt 1 (docs/source-errors.md E33)",
+      "item": "Zusatzpunkt 1",
+      "begins": ""
+    },
+    {
+      "sitting": "19/122",
+      "rede_id": "ID1912206900",
+      "redner_id": "999990071",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 27 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 27",
+      "begins": ""
+    },
+    {
+      "sitting": "19/166",
+      "rede_id": "ID1916607200",
+      "redner_id": "11004270",
+      "kind": "section",
+      "reason": "the XML names this item \"Zusatzpunkt ZP 13\"; the chair calls Zusatzpunkt 13 (docs/source-errors.md E33)",
+      "item": "Zusatzpunkt 13",
+      "begins": ""
+    },
+    {
+      "sitting": "19/170",
+      "rede_id": "ID1917013800",
+      "redner_id": "11004262",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 15 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 15",
+      "begins": ""
+    },
+    {
+      "sitting": "19/172",
+      "rede_id": "ID1917200100",
+      "redner_id": "11003231",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 1 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 1",
+      "begins": ""
+    },
+    {
+      "sitting": "19/189",
+      "rede_id": "ID1918914900",
+      "redner_id": "11004845",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 24 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 24",
+      "begins": ""
+    },
+    {
+      "sitting": "19/218",
+      "rede_id": "ID1921806700",
+      "redner_id": "11004836",
+      "kind": "section",
+      "reason": "the XML names this item \"Zusatzpunktpunkt 34\"; the chair calls Zusatzpunkt 34 (docs/source-errors.md E33)",
+      "item": "Zusatzpunkt 34",
+      "begins": ""
+    },
+    {
+      "sitting": "20/36",
+      "rede_id": "ID203607000",
+      "redner_id": "11004802",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt TOP 3\"; the chair calls Tagesordnungspunkt 3 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 3",
+      "begins": ""
+    },
+    {
+      "sitting": "20/36",
+      "rede_id": "ID203610200",
+      "redner_id": "11005006",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt TOP 5\"; the chair calls Tagesordnungspunkt 5 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 5",
+      "begins": ""
+    },
+    {
+      "sitting": "20/54",
+      "rede_id": "ID205417000",
+      "redner_id": "11005083",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 25 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 25",
+      "begins": ""
+    },
+    {
+      "sitting": "20/188",
+      "rede_id": "ID2018800100",
+      "redner_id": "11004179",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 7 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 7",
+      "begins": ""
+    },
+    {
+      "sitting": "20/189",
+      "rede_id": "ID2018900100",
+      "redner_id": "11003142",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 32 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 32",
+      "begins": ""
+    },
+    {
+      "sitting": "20/191",
+      "rede_id": "ID2019100100",
+      "redner_id": "11005095",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 7 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 7",
+      "begins": ""
+    },
+    {
+      "sitting": "20/194",
+      "rede_id": "ID2019402300",
+      "redner_id": "11005131",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 8 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 8",
+      "begins": ""
+    },
+    {
+      "sitting": "21/42",
+      "rede_id": "ID214206400",
+      "redner_id": "11005569",
+      "kind": "section",
+      "reason": "the XML names this item \"Einzelplan 1.7\"; the chair calls Tagesordnungspunkt I.7, \"hier: Einzelplan 17\" (docs/source-errors.md E33)",
+      "item": "Einzelplan I.7",
+      "begins": ""
+    },
+    {
+      "sitting": "21/53",
+      "rede_id": "ID215300100",
+      "redner_id": "11004006",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 6 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 6",
+      "begins": ""
+    },
+    {
+      "sitting": "21/57",
+      "rede_id": "ID215703100",
+      "redner_id": "11003638",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 11 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 11",
+      "begins": ""
+    },
+    {
+      "sitting": "21/99",
+      "rede_id": "ID219909900",
+      "redner_id": "11004672",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 13 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 13",
+      "begins": ""
+    },
+    {
+      "sitting": "21/114",
+      "rede_id": "ID2111411200",
+      "redner_id": "11005493",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 6 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 6",
       "begins": ""
     }
   ]
