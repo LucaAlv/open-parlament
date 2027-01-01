@@ -2541,7 +2541,7 @@ def persist_vorgang_state(conn: sqlite3.Connection, vorgang_cache: dict[str, Any
     Verkündung and Inkrafttreten, from the cached answer (its ``stand``) or, where that
     is no newer, from the previous store's (``known``), with a warning. A Vorgang
     without either keeps NULL in every field, the day included: its state is unknown.
-    One the cache has no record of keeps its ``LABELS`` the same way."""
+    One the cache has no record of, or an empty one, keeps its ``LABELS`` the same way."""
     records = (vorgang_cache or {}).get("vorgaenge") or {}
     conn.execute("DELETE FROM proceeding_promulgations")
     conn.execute("DELETE FROM proceeding_effective_dates")
@@ -2551,9 +2551,11 @@ def persist_vorgang_state(conn: sqlite3.Connection, vorgang_cache: dict[str, Any
         stand = _newest_state(cached, known.states.get(proceeding_id) or {})
         # An answer without any field, known as such, is nothing to keep.
         carried = stand is not cached and any(value for name, value in stand.items() if name != "abgerufen")
-        if proceeding_id not in records and proceeding_id in known.labels:
+        record = records.get(proceeding_id) or {}
+        # DIP leaves a Vorgang out of an answer: its record is there, and empty.
+        if proceeding_id in known.labels and not any(record.get(name) for name in ("titel", "vorgangstyp", "sachgebiet", "abstract")):
             held = conn.execute(f"SELECT {', '.join(LABELS)} FROM proceedings WHERE id = ?", (proceeding_id,)).fetchone()
-            filled = [now if now is not None else before for now, before in zip(held, known.labels[proceeding_id])]
+            filled = [now if now not in (None, "[]") or before is None else before for now, before in zip(held, known.labels[proceeding_id])]
             if filled != list(held):
                 conn.execute(f"UPDATE proceedings SET {', '.join(f'{column} = ?' for column in LABELS)} WHERE id = ?", (*filled, proceeding_id))
                 carried = True

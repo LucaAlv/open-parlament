@@ -2979,7 +2979,8 @@ class ExportDistributionDataTests(unittest.TestCase):
                 ("p2", "900", "3. Beratung", "5802", (105, 105), (("Annahme in Ausschussfassung", "Namentliche Abstimmung", "9105A"), ("Annahme einer Entschließung", None, "95C"))),
                 ("p3", "900", "2. Beratung", "5802", (99, 105), (("Annahme in Ausschussfassung", None, "104B"), ("Ablehnung des Änderungsantrags", None, "100A"))),
                 ("p5", "900", "Geschäftsordnungsantrag", "5802", (99, 99), (("Annahme Geschäftsordnungsantrag", None, "100C"),)),
-                ("p4", "901", "Beratung", "5801", (91, 91), ()),
+                # The page of the second decision lies before the Beratung: it follows the first.
+                ("p6", "901", "Beratung", "5802", (100, 105), (("Ablehnung des Änderungsantrags", None, "103A"), ("Annahme in Ausschussfassung", None, "3A"))),
             ):
                 conn.execute("INSERT INTO proceeding_positions(id, proceeding_id, position_type, page_start, page_end, protocol_id, created_at, updated_at) "
                              "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (key, vorgang, kind, *map(str, pages), protocol, now, now))
@@ -2994,7 +2995,8 @@ class ExportDistributionDataTests(unittest.TestCase):
             ("20", "Gesetzgebung", "Rentengesetz", "Verkündet", "2024-06-01", "Bundesregierung; Bundesrat", "20/900; 77/24 (BR)", "2024-05-22",
              "2. Beratung: Ablehnung des Änderungsantrags; Geschäftsordnungsantrag: Annahme Geschäftsordnungsantrag; 2. Beratung: Annahme in Ausschussfassung; "
              "3. Beratung: Annahme in Ausschussfassung (Namentliche Abstimmung); 3. Beratung: Annahme einer Entschließung", "v1 v2", "900"),
-            ("20", "Antrag", "Mehr Züge", "", "2024-06-01", "", "", "", "", "", "901"),
+            ("20", "Antrag", "Mehr Züge", "", "2024-06-01", "", "", "2024-05-22",
+             "Beratung: Ablehnung des Änderungsantrags; Beratung: Annahme in Ausschussfassung", "", "901"),
             ("", "Entschließungsantrag BT", "Entschließung", "", "", "", "", "", "", "", "902"),
         ])
 

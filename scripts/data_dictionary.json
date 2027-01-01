@@ -2764,7 +2764,7 @@
           "license": "eigene-auswertung"
         },
         "last_decisions": {
-          "meaning": "Alle Beschlüsse dieses Tages, jeweils mit der Beratung, geordnet nach der Seite des Protokolls, die DIP nennt; liegt sie vor der Beratung oder nach der Sitzung, zählt der Anfang der Beratung. Das kann auch nur eine Überweisung an die Ausschüsse sein. Ein Beschluss kann einen Änderungsantrag betreffen und nicht den Vorgang selbst. DIP trägt Beschlüsse zum Teil erst nach dem Abruf der Sitzung nach; dann ist status weiter als diese Spalte.",
+          "meaning": "Alle Beschlüsse dieses Tages, jeweils mit der Beratung, geordnet nach der Seite des Protokolls, die DIP nennt; liegt sie vor der Beratung oder nach der Sitzung, folgt der Beschluss dem, den DIP vor ihm nennt, oder steht am Anfang der Beratung. Das kann auch nur eine Überweisung an die Ausschüsse sein. Ein Beschluss kann einen Änderungsantrag betreffen und nicht den Vorgang selbst. DIP trägt Beschlüsse zum Teil erst nach dem Abruf der Sitzung nach; dann ist status weiter als diese Spalte.",
           "unit": "Beratung: Beschluss, mehrere durch Semikolon getrennt, eine besondere Abstimmungsart in Klammern; NULL, wenn DIP keinen Beschluss nennt.",
           "source": "position_decisions.tenor und vote_method, proceeding_positions.position_type.",
           "license": "eigene-auswertung-uebernommene-quelldaten"

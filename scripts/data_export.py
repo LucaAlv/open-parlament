@@ -859,8 +859,8 @@ def _write_proceeding_overview(conn: sqlite3.Connection) -> None:
     """Create ``proceeding_overview`` on the distribution copy: one row per motion or
     bill. The last decisions are all those of the latest day with one, in the order of
     the print: a Gesetz often has its 2. and 3. Beratung on one day. DIP names the page
-    of each; one before its Beratung or after the sitting is a typing error, and the
-    place where the Beratung begins stands in."""
+    of each; one before its Beratung or after the sitting is a typing error. That
+    decision follows the one DIP lists before it, or stands where the Beratung begins."""
     conn.execute(
         "CREATE TABLE proceeding_overview (wahlperiode INTEGER, proceeding_type TEXT NOT NULL, title TEXT, status TEXT, status_as_of TEXT, "
         "initiators TEXT, documents TEXT, last_decision_date TEXT, last_decisions TEXT, roll_call_votes TEXT, "
@@ -881,9 +881,11 @@ def _write_proceeding_overview(conn: sqlite3.Connection) -> None:
             "CAST(d.page AS INTEGER) AS page, LTRIM(d.page, '0123456789') AS quadrant, sitting.last_page FROM position_decisions d "
             "JOIN proceeding_positions pp ON pp.id = d.proceeding_position_id JOIN protocols p ON p.id = pp.protocol_id "
             "JOIN sitting ON sitting.protocol_id = pp.protocol_id WHERE d.tenor IS NOT NULL), "
-            "placed AS (SELECT *, COALESCE((page, quadrant) >= (begins, begins_quadrant) AND page <= last_page, 0) AS plausible FROM decision) "
-            "SELECT proceeding_id, date, position_type, tenor, vote_method FROM placed "
-            "ORDER BY date, IIF(plausible, page, begins), IIF(plausible, quadrant, begins_quadrant), position_type, id, rank"):
+            "checked AS (SELECT *, COALESCE((page, quadrant) >= (begins, begins_quadrant) AND page <= last_page, 0) AS plausible FROM decision), "
+            "placed AS (SELECT *, MAX(IIF(plausible, rank, NULL)) OVER (PARTITION BY id ORDER BY rank) AS place_rank FROM checked) "
+            "SELECT d.proceeding_id, d.date, d.position_type, d.tenor, d.vote_method FROM placed d "
+            "LEFT JOIN placed place ON place.id = d.id AND place.rank = d.place_rank "
+            "ORDER BY d.date, COALESCE(place.page, d.begins), COALESCE(place.quadrant, d.begins_quadrant), d.position_type, d.id, d.rank"):
         if decisions.get(proceeding_id, ("",))[0] != day:
             decisions[proceeding_id] = (day, [])
         decisions[proceeding_id][1].append(f"{position_type}: {tenor}" + (f" ({vote_method})" if vote_method else ""))

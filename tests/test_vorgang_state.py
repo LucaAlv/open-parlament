@@ -351,7 +351,7 @@ class StoreTests(unittest.TestCase):
             conn.row_factory = sqlite3.Row
             return dict(conn.execute("SELECT * FROM proceedings WHERE id = '7'").fetchone()), stderr.getvalue()
 
-    # Value: protects=a Vorgang the cache has lost altogether keeps its Sachgebiet and abstract, and one only a linked Drucksache names its title and type, with a warning; fails_when=a replay over a restored older cache empties them, since no guard asks for them; why_new=until 2026-12-31 the guard for states refused such a replay; seam=rebuild_database_from_entries to SQL, its stderr
+    # Value: protects=a Vorgang the cache has lost altogether, or DIP leaves out when asked again, keeps its Sachgebiet and abstract, and one only a linked Drucksache names its title and type, with a warning; fails_when=a replay over a restored older cache empties them, since no guard asks for them; why_new=until 2026-12-31 the guard for states refused such a replay; seam=rebuild_database_from_entries to SQL, its stderr
     def test_a_vorgang_the_cache_lost_keeps_its_labels(self) -> None:
         cache = pf.empty_cache()
         cache["vorgaenge"]["7"] = dip.vorgang_cache_record({**LAW, "id": "7", "abstract": "Mehr saubere Fahrzeuge."}, asked_on=TODAY)
@@ -363,7 +363,8 @@ class StoreTests(unittest.TestCase):
                 entries = _site_store_fixture.persistable([{"report": sitting}])
                 columns = ("title", "proceeding_type", "sachgebiet", "abstract", "status")
                 before, _ = self.rebuilt(path, entries, cache)
-                after, stderr = self.rebuilt(path, entries, pf.empty_cache(), pf.empty_cache())
+                left_out = {**pf.empty_cache(), "vorgaenge": {"7": dip.vorgang_cache_record({}, asked_on=TODAY)}}
+                after, stderr = self.rebuilt(path, entries, pf.empty_cache(), pf.empty_cache(), left_out)
                 self.assertEqual((before["proceeding_type"], before["status"]), ("Gesetzgebung", "Verkündet"))
                 self.assertEqual([after[column] for column in columns], [before[column] for column in columns])
                 self.assertRegex(stderr, r"warning: \[proceedings\] 1 Vorgänge keep ")
