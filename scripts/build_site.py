@@ -7702,8 +7702,11 @@ def output_lock(output_dir: Path) -> Iterator[None]:
     """The one build that writes into ``output_dir``, from its first file to
     ``data/build-finished``, so two builds do not mix their pages. The daily
     update's swap does not take it (TODOS.md, "a swap *while* ``render_site``
-    runs"). The lock lies in the private directory beside the output."""
-    path = registry.private_dir(output_dir / sqlite_open.STORE_RELATIVE) / "build.lock"
+    runs"). The lock lies in the private directory beside the output, found from
+    ``output_dir`` alone: a store that is a symbolic link has its own elsewhere,
+    and a build may put a file in the link's place."""
+    root = output_dir.resolve()
+    path = root.parent / f".{root.name}.private" / "build.lock"
     with contextlib.ExitStack() as held:
         try:
             held.enter_context(registry.exclusive_lock(

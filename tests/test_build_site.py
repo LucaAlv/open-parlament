@@ -4379,6 +4379,25 @@ class BuildClockAndWeekTests(unittest.TestCase):
             with build_site.output_lock(root / "site"):
                 pass  # the lock ends with the build
 
+    # Value: protects=the build lock belongs to the output directory, whatever its store is; fails_when=the store is a symbolic
+    #   link, a replay puts a file in its place, and a second build takes another lock and mixes its pages in, or two
+    #   directories that share a store block each other; why_new=second-model review of PR 420; seam=output_lock
+    def test_the_build_lock_stays_when_a_linked_store_is_replaced(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "shared.sqlite").write_bytes(b"")
+            stores = [root / name / build_site.sqlite_open.STORE_RELATIVE for name in ("site", "other")]
+            for store in stores:
+                store.parent.mkdir(parents=True)
+                store.symlink_to(root / "shared.sqlite")
+            with build_site.output_lock(root / "site"):
+                with build_site.output_lock(root / "other"):
+                    pass
+                (root / "staged").write_bytes(b"new")
+                (root / "staged").replace(stores[0])
+                with self.assertRaisesRegex(build_site.registry.RegistryError, "another build is writing to"), build_site.output_lock(root / "site"):
+                    pass
+
     # Value: protects=a release export cites the commit whose code made it, also when the checkout changes branch while
     #   Python loads that code; fails_when=git is asked for the commit only after the imports, which take about a second;
     #   why_new=TODOS, release pipeline item 16 (a); seam=build_site.py run as a script, with git's answer recorded

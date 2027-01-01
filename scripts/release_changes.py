@@ -145,19 +145,42 @@ def _check_authored(authored: Any) -> dict[str, Any]:
     return checked
 
 
-def _columns(source: dict[str, Any]) -> dict[str, dict[str, tuple[Any, ...]]]:
-    """The tables of a manifest ``code_lists`` has checked: name -> column -> what the schema says of it."""
-    return {table["name"]: {column["name"]: tuple(column.get(field) for field in ("type", "pk", "notnull", "fk")) for column in table["columns"]}
-            for table in source.get("tables") or []}
+def _entries(source: dict[str, Any], field: str, where: str) -> list[dict[str, Any]]:
+    """A list of objects in a manifest, empty where it is absent. Only the manifest being released was checked before."""
+    entries = source.get(field) or []
+    if not isinstance(entries, list) or not all(isinstance(entry, dict) for entry in entries):
+        raise ChangesError(f"{where} gives {field} that are no list of objects")
+    return entries
 
 
-def _file_columns(source: dict[str, Any]) -> dict[str, list[str] | None]:
+def _columns(source: dict[str, Any], where: str) -> dict[str, dict[str, tuple[Any, ...]]]:
+    """The tables of a manifest ``code_lists`` has checked: name -> column -> what the schema says of it.
+    ``fk`` names one target alone, so the foreign keys with their ON DELETE are read from the table's own list."""
+    tables = {}
+    for table in source.get("tables") or []:
+        keys = _entries(table, "foreign_keys", f"{where}, table {table['name']},")
+        tables[table["name"]] = {column["name"]: (*(column.get(field) for field in ("type", "pk", "notnull", "fk")),
+                                                  sorted(str([key.get(part) for part in ("to_table", "to_column", "on_delete")])
+                                                         for key in keys if key.get("from") == column["name"]))
+                                 for column in table["columns"]}
+    return tables
+
+
+def _file_columns(source: dict[str, Any], where: str, tables: dict[str, dict[str, tuple[Any, ...]]]) -> dict[str, list[str] | None]:
     """The files of a release that hold published figures beside its tables: a
-    recipe's result with its columns, every other file with None."""
+    table's CSV and a recipe's result with their columns, every other file with None."""
     files: dict[str, list[str] | None] = {"datenstand.json": None}
-    files.update((entry["name"], None) for entry in source.get("files") or [] if isinstance(entry, dict) and isinstance(entry.get("name"), str))
-    files.update((recipe["file"], recipe["columns"]) for recipe in source.get("recipes") or []
-                 if isinstance(recipe, dict) and recipe.get("file") in files and isinstance(recipe.get("columns"), list))
+    for entry in _entries(source, "files", where):
+        if not isinstance(entry.get("name"), str):
+            raise ChangesError(f"{where} gives files without a name")
+        # ``data_export`` names it <table>-<version>.csv.gz, and a table's name holds no hyphen.
+        files[entry["name"]] = list(tables.get(entry["name"].partition("-")[0], {})) if entry.get("kind") == "table_csv" else None
+    for recipe in _entries(source, "recipes", where):
+        file, columns = recipe.get("file"), recipe.get("columns")
+        if not isinstance(file, str) or not isinstance(columns, list) or not all(isinstance(column, str) for column in columns):
+            raise ChangesError(f"{where} gives recipes without a file name or a list of column names")
+        if file in files:
+            files[file] = columns
     return files
 
 
@@ -168,14 +191,17 @@ def _check_against_manifests(checked: dict[str, Any], manifest: dict[str, Any], 
     its own table, in ``description``: so one entry can tell a rename or several
     columns. Nothing is checked where a manifest lists no tables, which only one
     before CODES_FORMAT may."""
-    now, before = _columns(manifest), _columns(previous_manifest)
+    now, before = _columns(manifest, "the manifest"), _columns(previous_manifest, "the previous manifest")
     if not now or not before:
         return
+    files, old_files = _file_columns(manifest, "the manifest", now), _file_columns(previous_manifest, "the previous manifest", before)
 
     def has(tables: dict[str, dict[str, Any]], table: str, column: str | None) -> bool:
         return table in tables and (column is None or column in tables[table])
 
-    files = _file_columns(manifest)
+    def names(description: str, name: str) -> bool:
+        return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", description) is not None
+
     for index, entry in enumerate(checked["schema_changes"]):
         table, column, change = entry["table"], entry["column"], entry["change"]
         name = table if column is None else f"{table}.{column}"
@@ -196,6 +222,12 @@ def _check_against_manifests(checked: dict[str, Any], manifest: dict[str, Any], 
             problem = "this release still has it"
         elif change == "renamed" and here and there:
             problem = "both releases have it under this name"
+        elif change == "renamed":
+            mine, other = (now, before) if here else (before, now)
+            instead = other.keys() - mine.keys() if column is None else other.get(table, {}).keys() - mine.get(table, {}).keys()
+            if not any(names(entry["description"], candidate) for candidate in instead):
+                problem = (f"its description has to name what the {'previous' if here else 'new'} release has instead, "
+                           + (f"one of {', '.join(sorted(instead))}" if instead else "and that release has nothing this one lacks"))
         elif change in ("meaning", "retyped") and not (here and there):
             problem = "only one of the two releases has it"
         elif change == "retyped" and now[table][column] == before[table][column]:
@@ -205,18 +237,19 @@ def _check_against_manifests(checked: dict[str, Any], manifest: dict[str, Any], 
     for index, entry in enumerate(checked["corrections"]):
         table, column = entry["table"], entry["column"]
         # A row that is gone is named by its whole key: "vote_id, mp_id".
-        in_table = any(all(has(tables, table, name) for name in column.split(", ")) for tables in (now, before))
-        in_file = any(table in held and (held[table] is None or column in held[table]) for held in (_file_columns(manifest), _file_columns(previous_manifest)))
+        parts = column.split(", ")
+        in_table = any(all(has(tables, table, name) for name in parts) for tables in (now, before))
+        in_file = any(table in held and (held[table] is None or column in held[table] or all(name in held[table] for name in parts))
+                      for held in (files, old_files))
         if not (in_table or in_file):
             raise ChangesError(f"changes file: corrections[{index}] names {entry['table']}.{entry['column']}, "
                                "which neither this release nor the previous one has")
 
     def told(table: str, column: str | None) -> bool:
-        name = re.compile(rf"(?<!\w){re.escape(column or table)}(?!\w)")
         if column is None:
-            return any(entry["table"] == table or entry["change"] == "renamed" and entry["column"] is None and name.search(entry["description"])
+            return any(entry["table"] == table or entry["change"] == "renamed" and entry["column"] is None and names(entry["description"], table)
                        for entry in checked["schema_changes"])
-        return any(entry["table"] == table and (entry["column"] == column or name.search(entry["description"]))
+        return any(entry["table"] == table and (entry["column"] == column or names(entry["description"], column))
                    for entry in checked["schema_changes"])
 
     moved: list[tuple[str, str | None]] = [(table, None) for table in sorted(now.keys() ^ before.keys())]

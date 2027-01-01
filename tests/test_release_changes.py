@@ -554,7 +554,7 @@ class StructureTests(unittest.TestCase):
         before, now = {"votes": {**self.VOTES, "old_name": "TEXT"}}, {"votes": {**self.VOTES, "new_name": "TEXT"}}
         self.assemble(before, now, [self.entry("votes", "old_name", "renamed", "heißt jetzt `new_name`")])
         self.assemble(before, now, [self.entry("votes", None, "other", "old_name heißt jetzt new_name")])
-        with self.assertRaisesRegex(rc.ChangesError, "votes.new_name"):  # part of another word is no name
+        with self.assertRaisesRegex(rc.ChangesError, "new_name"):  # part of another word is no name
             self.assemble(before, now, [self.entry("votes", "old_name", "renamed", "heißt jetzt new_name_2")])
 
     # Value: protects=one entry tells the new name of a whole table, and no entry calls a rename what both releases hold under
@@ -564,13 +564,28 @@ class StructureTests(unittest.TestCase):
         before, now = {"votes": self.VOTES, "old_table": {"id": "TEXT"}}, {"votes": self.VOTES, "new_table": {"id": "TEXT"}}
         renamed = self.entry("old_table", None, "renamed", "heißt jetzt `new_table`")
         self.assertEqual(self.assemble(before, now, [renamed])["schema_changes"], [renamed])
-        for label, entry in (("the new name is not told", {**renamed, "description": "heißt jetzt anders"}),
-                             ("only a rename tells of another table", {**renamed, "change": "table-removed"})):
-            with self.subTest(label), self.assertRaisesRegex(rc.ChangesError, "no entry .*new_table$"):
-                self.assemble(before, now, [entry])
+        with self.assertRaisesRegex(rc.ChangesError, "no entry .*new_table$"):  # only a rename tells of another table
+            self.assemble(before, now, [{**renamed, "change": "table-removed"}])
         for table, column in (("votes", None), ("votes", "yes_count")):
             with self.subTest(table=table, column=column), self.assertRaisesRegex(rc.ChangesError, r"schema_changes\[1\].*both releases have it under this name"):
                 self.assemble(before, now, [renamed, self.entry(table, column, "renamed")])
+
+    # Value: protects=CHANGES.md calls a table or column renamed only when its description names one that the other release
+    #   has in its place; fails_when=a dropped column goes out as renamed to a name no release has; why_new=second-model
+    #   review of PR 420: the check refused only a name both releases have; seam=assemble
+    def test_a_rename_names_what_the_other_release_has_instead(self) -> None:
+        wide, slim = {"votes": {**self.VOTES, "old_name": "TEXT"}, "old_table": {"id": "TEXT"}}, {"votes": self.VOTES}
+        gone = [self.entry("votes", "old_name", "removed"), self.entry("old_table", None, "table-removed")]
+        came = [self.entry("votes", "old_name", "added"), self.entry("old_table", None, "table-added")]
+        for before, now, rest in ((wide, slim, gone), (slim, wide, came)):
+            for table, column in (("votes", "old_name"), ("old_table", None)):
+                for description in ("heißt jetzt nowhere", "heißt jetzt yes_count, votes"):  # no such name; names both releases have
+                    with self.subTest(table=table, description=description, gone=rest is gone), \
+                            self.assertRaisesRegex(rc.ChangesError, r"schema_changes\[2\].*does not fit the manifests: its description"):
+                        self.assemble(before, now, [*rest, self.entry(table, column, "renamed", description)])
+        # The entry may stand under the new name as well.
+        self.assemble({"votes": {**self.VOTES, "old_name": "TEXT"}}, {"votes": {**self.VOTES, "new_name": "TEXT"}},
+                      [self.entry("votes", "new_name", "renamed", "hieß old_name")])
 
     # Value: protects=CHANGES.md claims no change to a table or column that neither release has, no addition of one the
     #   previous release had, and no removal of one this release has; fails_when=a typing error in the changes file goes out
@@ -638,6 +653,37 @@ class StructureTests(unittest.TestCase):
             with self.subTest(f"{table}.{column}"), self.assertRaisesRegex(rc.ChangesError, r"corrections\[0\] names"):
                 assemble(table=table, column=column)
 
+    # Value: protects=a correction that names a table by its CSV file is held to the table's columns; fails_when=the typing
+    #   error `yes_counts`, refused for `votes`, goes out under `votes-<version>.csv.gz`; why_new=second-model review of PR
+    #   420: the file took any column; seam=assemble
+    def test_a_correction_may_name_the_csv_of_a_table_but_not_a_column_it_lacks(self) -> None:
+        def assemble(release, column):
+            def release_manifest(version, **extra):
+                return self.with_tables({"votes": self.VOTES}, files=[{"name": f"votes-{version}.csv.gz", "kind": "table_csv"}], **extra)
+            return rc.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest=release_manifest("2026.11.02"),
+                               previous_manifest=release_manifest("2026.11.01", tag="2026.11.01"),
+                               authored={"summary": "Test.", "corrections": [{"table": f"votes-{release}.csv.gz", "key": "k", "column": column, "old": 1, "new": 2, "reason": "r"}]})
+
+        for release in ("2026.11.01", "2026.11.02"):
+            for column in ("yes_count", "result_source, yes_count"):
+                self.assertEqual(assemble(release, column)["corrections"][0]["column"], column)
+            with self.subTest(release), self.assertRaisesRegex(rc.ChangesError, r"corrections\[0\] names votes-.*yes_counts"):
+                assemble(release, "yes_counts")
+
+    # Value: protects=a damaged datenstand.json of the previous release ends in one line that names the field;
+    #   fails_when=a dry run, which reads that file also when its published copy cannot be fetched, ends in a TypeError;
+    #   why_new=second-model review of PR 420; seam=assemble
+    def test_a_damaged_list_of_the_previous_manifest_is_named(self) -> None:
+        files = [{"name": "r.csv", "kind": "recipe_csv"}]
+        for field, value in (("files", 5), ("files", ["r.csv"]), ("files", [{"name": ["r.csv"]}]), ("recipes", 7), ("recipes", ["r1"]),
+                             ("recipes", [{"file": ["r.csv"], "columns": []}]), ("recipes", [{"file": "r.csv", "columns": 1}]),
+                             ("recipes", [{"file": "r.csv", "columns": [["a"]]}]), ("foreign_keys", 5), ("foreign_keys", ["votes.id"])):
+            previous = self.with_tables({"votes": self.VOTES}, tag="2026.11.01", files=files)
+            (previous["tables"][0] if field == "foreign_keys" else previous)[field] = value
+            with self.subTest(field=field, value=value), self.assertRaisesRegex(rc.ChangesError, f"the previous manifest.*{field}"):
+                rc.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest=self.with_tables({"votes": self.VOTES}), previous_manifest=previous,
+                            authored={"summary": "Test.", "corrections": [{"table": "votes", "key": "k", "column": "yes_count", "old": 1, "new": 2, "reason": "r"}]})
+
     # Value: protects=a key, NOT NULL or foreign key that changed is told as docs/data-changelog.md says; fails_when=only the
     #   type is compared; why_new=no test held it; seam=assemble
     def test_a_changed_key_needs_an_entry_too(self) -> None:
@@ -647,6 +693,24 @@ class StructureTests(unittest.TestCase):
             with self.subTest(field), self.assertRaisesRegex(rc.ChangesError, "no entry .*votes.yes_count$"):
                 rc.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest=now, previous_manifest=before,
                             authored={"summary": "Test.", "schema_changes": [self.entry("votes", "result_source", "meaning")]})
+
+    # Value: protects=CHANGES.md tells a foreign key that now does something else when its target row is deleted;
+    #   fails_when=only the target is compared and an entry about another column satisfies the guard; why_new=second-model
+    #   review of PR 420; seam=assemble
+    def test_a_foreign_key_with_another_action_needs_an_entry_too(self) -> None:
+        def release(action, **overrides):
+            held = self.with_tables({"votes": self.VOTES}, **overrides)
+            held["tables"][0]["columns"][1]["fk"] = "persons.id"
+            held["tables"][0]["foreign_keys"] = [{"from": "yes_count", "to_table": "persons", "to_column": "id", "on_delete": action}]
+            return held
+
+        def assemble(*entries):
+            return rc.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest=release("NO ACTION", schema_hash="b" * 64),
+                               previous_manifest=release("CASCADE", tag="2026.11.01"), authored={"summary": "Test.", "schema_changes": list(entries)})
+
+        with self.assertRaisesRegex(rc.ChangesError, "no entry .*votes.yes_count$"):
+            assemble(self.entry("votes", "result_source", "meaning"))
+        assemble(self.entry("votes", "yes_count", "retyped"))
 
 
 class CountDropTests(unittest.TestCase):
