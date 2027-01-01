@@ -90,7 +90,7 @@ Options:
 | 7 | Aktuell (`puls.html`), with the puls votes card that slice 4 lists | move (built 2026-12-25, results under L2), then the slice 4 votes card (built 2026-12-28) and slice 6, then restyle | 4, 5 | Return mode and the vote lead. Adopts `weekly.py` |
 | 8 | Gesetzesvorhaben | move and port (slice 7), restyle | 5 | D10's dump goes in slice 7 |
 | 9 | Quellen und Methode | move and port (slice 8), restyle | 2, 3 | |
-| 10 | Daten, export, Abgeordnete `publication_domains` | slice 9 (the export module), restyle Daten | "One Persons module" plus the Reden module | Release blocks and the CSV control |
+| 10 | Daten, export, Abgeordnete `publication_domains` | slice 9 (the export module), restyle Daten | "One Persons module" (built 2027-01-01 as `scripts/persons.py`) plus the Reden module | Release blocks and the CSV control |
 | 11 | Release-only build | slice 10 | 1–9 | The proof. It compares two builds of the new layer |
 | 12 | Home, two doors | restyle | the first analysis (roadmap Stage 2 item 3) | Analysen pages are new and built on the layer |
 | 13 | Close | one | all | Rest of slice 11: CLI and acquisition leave B, and the old shell, `global_header_styles` and the last inline CSS go. Slice 10's compare runs again on this tip |

@@ -1,6 +1,6 @@
 # One Persons module over the person registry
 
-Plan for the TODOS.md entry of that name, on top of `claude/reden-module-dde794`. Written and reviewed (/plan-eng-review) on 2026-12-31.
+Plan for the TODOS.md entry of that name, on top of `claude/reden-module-dde794`. Written and reviewed (/plan-eng-review) on 2026-12-31, built by 2027-01-01.
 
 ## Before
 
