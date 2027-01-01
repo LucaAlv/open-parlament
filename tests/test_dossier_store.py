@@ -2,6 +2,7 @@
 the warnings of the evaluation and why an item prints a <rede> but counts none."""
 from __future__ import annotations
 
+import re
 import sqlite3
 import tempfile
 import unittest
@@ -58,6 +59,16 @@ class DossierStoreTests(unittest.TestCase):
                          [("77", 1, "Zwei Punkte fehlen."), ("77", 2, "Eine Abstimmung passt nicht.")])
         pulse_store.persist_report(self.conn, {**report(), "warnings": ["Eine Abstimmung passt nicht."]})
         self.assertEqual(self.rows("SELECT rank, text FROM protocol_warnings"), [(1, "Eine Abstimmung passt nicht.")])
+        pulse_store.persist_report(self.conn, {**report(), "warnings": None})
+        self.assertEqual(self.rows("SELECT rank, text FROM protocol_warnings"), [])
+
+    # Value: protects=a Rede whose speaker the Protokoll does not name has no name in the store, as the codebook says; fails_when=an
+    #   empty or made-up name is stored, or the sitting is refused; why_new=every stored Rede of today has a name; seam=persist_report
+    def test_a_rede_without_a_printed_speaker_has_no_name(self) -> None:
+        speech = {"rede_id": "ID210200100", "sequence": 1, "speaker": {"display_name": " ", "role": " "}, "text": "Hallo",
+                  "paragraphs": ["Hallo"], "paragraph_count": 1, "char_count": 5}
+        pulse_store.persist_report(self.conn, report(xml_speakers=[speech]))
+        self.assertEqual(self.rows("SELECT speaker_name, speaker_role FROM speeches"), [(None, None)])
 
     # Value: protects=an item whose <rede> elements are steps of a procedure (ADR 0004) says so instead of "Keine Reden im XML";
     #   fails_when=the store does not tell the two apart; why_new=only the parser's diagnostics in the report knew it; seam=persist_report
@@ -146,11 +157,47 @@ class DossierFromStoreTests(unittest.TestCase):
                 self.assertIn(shown, html)
 
     # Value: protects=an item without a place in the table of contents says "keine Seitenangabe"; fails_when=the empty columns read as a
-    #   page and it prints "None" (614 Dossiers of the baseline); why_new=the reader builds the range; seam=dossier.page
+    #   page and it prints "None" (585 Dossiers of the baseline have such an item); why_new=the reader builds the range; seam=dossier.page
     def test_an_item_without_a_page_says_so(self) -> None:
         html = self.page(report())
         self.assertIn("Tagesordnungspunkt 2 · keine Seitenangabe", html)
         self.assertNotIn("None", html)
+
+    # Value: protects=a Rede whose Inhaltsverzeichnis entry prints no page shows no page; fails_when=the empty column reads as a page and the card
+    #   says "Seite None"; why_new=the reader builds source_page, where the report had none; seam=dossier.page
+    def test_a_rede_without_a_page_names_none(self) -> None:
+        rede = {"rede_id": "ID1", "sequence": 1, "speaker": {"display_name": "Otto Wiese", "fraktion": "SPD"}, "char_count": 5, "paragraph_count": 1,
+                "paragraphs": ["Hallo"], "text": "Hallo", "source_page": None}
+        html = self.page(report(xml_speakers=[rede]))
+        self.assertIn('id="speech-1-ID1"', html)
+        self.assertNotIn("None", html)
+
+    # Value: protects=the figures, page references, Drucksachen and reasons a card or row prints are the stored ones, in their order;
+    #   fails_when=the reader drops or swaps one: text read as removed on request that is only withheld, the Drucksachen of DIP before those
+    #   of the Protokoll; why_new=the land review of 2027-01-01 changed each of them and no test failed; seam=dossier.page
+    def test_figures_reasons_and_the_order_of_the_drucksachen_come_from_the_store(self) -> None:
+        def rede(number: int, chars: int) -> dict[str, Any]:
+            return {"rede_id": f"ID{number}", "sequence": 1, "speaker": {"display_name": "Otto Wiese", "fraktion": "SPD"}, "paragraph_count": 1,
+                    "char_count": chars, "paragraphs": ["Hallo"], "text": "Hallo", "source_page": {"page": 12, "quadrant": "B"}}
+        frage = {"kind": "kurzintervention", "rede_id": "K1", "parent_rede_id": "ID1", "sequence": 1, "char_count": 4, "source_page": {"page": 13},
+                 "speaker": {"display_name": "Ada Acker", "fraktion": "SPD"}, "paragraphs": ["Kurz"], "text": "Kurz"}
+        withheld = {"rede_id": "W1", "sequence": 2, "reason": "reviewed", "reason_detail": "test", "would_be": "beitrag", "source_page": None,
+                    "speaker": {"display_name": "Ida Igel", "fraktion": "SPD"}, "char_count": 5, "word_count": 1, "nested_word_count": 2, "text": "Text.",
+                    "nested_turns": [{"marker": 2, "would_be": "speech", "speaker": {"display_name": "Uwe Uhu", "fraktion": "SPD"},
+                                      "char_count": 9, "word_count": 2, "text": "Zwei Wort"}]}
+        sitting = report(xml_speakers=[rede(1, 30)], xml_speech_count=1, xml_contributions=[frage], xml_withheld=[withheld],
+                         xml_drucksachen=[{"dokumentnummer": "21/9"}, {"dokumentnummer": "21/8"}],
+                         api={"linked_drucksachen": [{"dokumentnummer": "21/5"}, {"dokumentnummer": "21/3"}]})
+        sitting["protocol"]["pdf_url"] = "https://dserver.bundestag.de/btp/21/21002.pdf"
+        sitting["agenda_items"][1].update(xml_speakers=[rede(2, 10)], xml_speech_count=1)
+        html = self.page(sitting)
+        self.assertEqual(re.findall(r"Textumfang <strong>([^<]*)<", html), ["75,0%", "25,0%"])
+        self.assertIn(">Originalprotokoll · S. 13</a>", html)
+        papers = [html.index(f"21/{number}</") for number in (9, 8, 5, 3)]
+        self.assertEqual(papers, sorted(papers))
+        self.assertIn("Ida Igel (SPD): auf der geprüften Liste", html)
+        self.assertIn("1 Einheit und 1 ganze Rede darin", html)
+        self.assertIn("Uwe Uhu (SPD): ganze Rede in dieser Einheit", html)
 
     # Value: protects=a stale or edited cached report cannot put a figure or a name on the page the release does not hold;
     #   fails_when=page() takes its items from ``cached``; why_new=the cached report still comes along for the KI-Zusammenfassungen; seam=dossier.page

@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.32.0] - 2027-01-01
+
+The database and the download now also hold what the page of a sitting prints and only the working files of the build had. That is the name and the office printed with a speech, the layout of a heading, and the notes on what could not be matched. The page of a sitting does not read the new data yet, so it looks the same; the Daten page lists the new tables and columns. No figure moves.
+
+### Added
+
+- **Each speech has the name and the office printed with it** (`speeches.speaker_name` and `speaker_role`; `contributions.speaker_role` for other contributions). For 1,305 of 61,787 speeches the name differs from the one in the person's record, for example "Uli Grötsch" and "Ulrich Grötsch". 3,319 speeches have an office. Name particles such as "von der" are missing in 149 speeches: the data says "Dr. Ursula Leyen". That fault is older and is not fixed yet.
+- **The headings of agenda items are there paragraph by paragraph, as printed,** in the new table `agenda_item_heading_paragraphs` with 65,740 rows. Until now the download had each heading only as one line.
+- **The notes on a sitting are in the new table `protocol_warnings`** with 1,262 rows. They say what could not be matched and what differs from DIP, the Bundestag's documentation system. 534 of them only say that DIP delivered its list in several pages.
+- **A link between an agenda item and a proceeding says what it rests on.** `agenda_item_positions.placed_by_paper` is 1 for the 5,252 links that rest on a printed document number and not on shared pages.
+- **85 agenda items are marked because the Protokoll prints a procedural step there as a speech,** such as an oath or the acceptance of an election (`agenda_items.has_procedural_rede`). Such a step does not count as a speech.
+- **For 34 sittings whose official file breaks off, the data gives the page on which the last speech begins,** and whether the file itself or DIP names that page (`protocols.xml_cut_page`, `xml_cut_page_quadrant`, `xml_cut_place_from`).
+
+### Changed
+
+- **The download has 51 tables (49 before) and export format 55 (52 before).** The database has schema 27 (25 before). An older database has to be rebuilt once with `--offline --repersist`.
+
+### Fixed
+
+- **The methods text gives the right number of links that rest on a printed document number:** 5,252, not 5,265.
+
 ## [0.50.27.0] - 2026-12-31
 
 The site, the published queries and the download now count speeches by one shared rule. Until now the pages showed a number stored with each sitting, while the queries and the download counted the speeches themselves. No figure moves: both ways agree for all 61,787 speeches. The data file of the weekly page loses one field that only repeated another.

@@ -1499,6 +1499,7 @@ class DossierNoteTests(unittest.TestCase):
         self.assertIn("Von DIP genannt, nicht gedruckt (2)", note)
         self.assertIn("<li>Dora Dreher, MdB, Die Linke · S. 104 A</li>", note)
         self.assertIn("<li>Emil Esch, MdB, CDU/CSU · zu Protokoll</li>", note)
+        self.assertLess(note.index("Dora Dreher"), note.index("Emil Esch"))
         self.assertNotIn("speech-card", note)
         self.assertNotIn("<a href=\"../abgeordnete", note)
 
@@ -2604,8 +2605,8 @@ def write_browser_fixture(output: Path) -> None:
     report = dossier_report()
     item = copy.deepcopy(report["agenda_items"][0])
     item.update({"index": max(entry["index"] for entry in report["agenda_items"]) + 1, "top_id": "Zur Geschäftsordnung", "heading": ""})
-    for rede in item["xml_speakers"]:  # a Rede-ID is unique in a sitting
-        rede["rede_id"] += "-label"
+    for rede in item["xml_speakers"]:
+        rede["rede_id"] += "-2"  # the store holds a Rede-ID once per sitting
     report["agenda_items"].append(item)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(store_fixture.dossier(report), encoding="utf-8")

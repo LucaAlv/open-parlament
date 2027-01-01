@@ -229,7 +229,7 @@ class CollectTests(unittest.TestCase):
         current["report"]["protocol"]["id"] = "p1"
         current["report"]["agenda_items"][0]["xml_speakers"] = [
             {"rede_id": "ID / 1", "speaker": {"display_name": "Ada Example", "fraktion": "SPD"}, "char_count": 10},
-            {"rede_id": "ID / 2", "speaker": {"display_name": "Ada Example", "fraktion": "SPD"}, "char_count": 20},
+            {"rede_id": None, "speaker": {"display_name": "Ada Example", "fraktion": "SPD"}, "char_count": 20},
         ]
         older = copy.deepcopy(current)
         older["page_path"] = Path("plenarprotokoll-21-4.html")
@@ -251,7 +251,7 @@ class CollectTests(unittest.TestCase):
                 self.assertIn(f'href="{ref["href"]}"', markup)
                 source = current if ref["protocol_number"] == "21/5" else older
                 self.assertIn(f'id="{ref["href"].split("#")[1]}"', dossier(source["report"]))
-        self.assertTrue(bills[0]["speakers"][0]["speeches"][1]["href"].endswith("#speech-1-ID-2"))
+        self.assertTrue(bills[0]["speakers"][0]["speeches"][1]["href"].endswith("#speech-1-p1-1-2"))
         # A single speech remains one direct link, and unsafe links fail publication.
         single = build.collect_bill_pages([older])[0]
         single_markup = build.render_bill_detail(single)
