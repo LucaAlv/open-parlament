@@ -1107,7 +1107,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
         ),
         "method": (
             "Ein Wort ist eine Folge von Buchstaben und Ziffern, ein Bindestrich trennt, Groß- und Kleinschreibung zählt nicht. „CO 2“, wie es "
-            "Protokolle bis Sommer 2019 drucken, zählt als „CO2“. Ein Muster ist ein "
+            "viele Protokolle bis Sommer 2019 drucken, zählt als „CO2“. Ein Muster ist ein "
             "ganzes Wort oder, mit Stern, ein Wortanfang; es trifft nie im Inneren eines Worts, und eine Ausnahme (term_patterns.excluded = 1) geht vor. "
             "Nur Reden zählen, keine Beiträge oder Zwischenrufe. Der Nenner zählt Wörter wie sitting_coverage, durch Leerraum getrennt. "
             "Der Zeitraum ist das Quartal innerhalb einer Wahlperiode; duenn gilt für ihn, nicht für die einzelne Gruppe. "
@@ -1176,7 +1176,8 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "depends_on": None,
         "caveat": (
             "Eine lange Debatte steht eher oben als eine kurze: Gezählt sind Treffer, nicht ihr Anteil am Gesagten. Genannt sind Debatten, keine "
-            "Redner. Alle Reden hinter einem Wert gibt term_mentions, verbunden mit speeches."
+            "Redner. Alle Reden hinter einem Wert gibt term_mentions, verbunden mit speeches. Bricht eine Protokolldatei vorzeitig ab, "
+            "fehlen die letzten Debatten dieses Tages (r13-fehlende-reden)."
         ),
         "method": (
             "Treffer und Gruppen wie in r14-begriffe-quartal. Die Abschnitte eines unterbrochenen TOPs zählen als eine Debatte, wie in "
@@ -1235,6 +1236,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             {"name": "anteil_an_treffern_prozent", "meaning": "Anteil an allen Treffern der Gruppe zu diesem Thema, Prozent mit einer Nachkommastelle.", "align": "num"},
             {"name": "wortformen", "meaning": "Anzahl der verschiedenen Wortformen des Themas, die die Gruppe sagt.", "align": "num", "hidden": True},
         ),
+        "cut_caveat": True,
         "depends_on": None,
         "caveat": (
             "Wer ein Wort sagt, stimmt ihm nicht zu: Ein Wort der Gegenseite kann oben stehen, weil eine Gruppe ihm widerspricht."

@@ -2806,7 +2806,7 @@
       }
     },
     "speech_words": {
-      "meaning": "Die Wörter jeder Rede, der Nenner für Anteile an term_mentions.",
+      "meaning": "Die Zahl der Wörter jeder Rede, der Nenner für Anteile an term_mentions.",
       "columns": {
         "speech_id": {
           "meaning": "Fremdschlüssel auf die Rede.",

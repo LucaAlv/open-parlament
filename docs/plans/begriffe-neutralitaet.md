@@ -14,18 +14,18 @@ All figures are hits per 10,000 words in the Reden of WP 18 to 21, from the base
 
 | Topic | Hits | Union | SPD | AfD | FDP | Grüne | Linke | Regierung |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Klima | 46,979 | 9.08 | 9.00 | 13.89 | 11.10 | 17.10 | 10.59 | 12.19 |
+| Klima | 46,981 | 9.08 | 9.00 | 13.89 | 11.10 | 17.10 | 10.59 | 12.19 |
 | Migration und Asyl | 50,071 | 10.77 | 9.76 | 18.90 | 11.50 | 10.78 | 12.71 | 13.29 |
 | Kernenergie | 8,504 | 1.51 | 1.94 | 4.29 | 1.03 | 1.96 | 2.51 | 1.51 |
-| Rente | 28,386 | 6.57 | 6.21 | 7.13 | 5.58 | 5.30 | 11.67 | 5.71 |
-| Wohnen und Mieten | 41,259 | 8.40 | 10.20 | 9.92 | 7.34 | 9.80 | 16.28 | 8.27 |
+| Rente | 28,371 | 6.57 | 6.21 | 7.13 | 5.58 | 5.30 | 11.67 | 5.68 |
+| Wohnen und Mieten | 41,005 | 8.32 | 10.12 | 9.90 | 7.28 | 9.76 | 16.26 | 8.21 |
 | Digitalisierung | 29,784 | 7.01 | 7.02 | 6.10 | 10.19 | 6.44 | 4.90 | 10.15 |
 
 A high value means "says these words often". It does not say what for: the AfD's Klima value holds much opposition to climate policy.
 
 ## Klima
 
-**Takes** every word that starts with Klima, plus CO2, Weltklima, Treibhausgas, Erderwärmung, Erderhitzung, Dekarbonisierung, Emissionshandel. "CO 2", as the protocols print it until summer 2019, counts as CO2 (1,772 of its 7,744 hits). **Leaves out** Klimaanlagen and the like.
+**Takes** every word that starts with Klima, plus CO2, Weltklima, Treibhausgas, Erderwärmung, Erderhitzung, Dekarbonisierung, Emissionshandel. "CO 2", as most protocols print it until summer 2019, counts as CO2 (1,774 of its 7,746 hits). **Leaves out** Klimaanlagen and the like.
 
 **Misses** on purpose: Energiewende (4,883), other Emissionen (exhaust, noise, shares), Kohleausstieg (994). They are energy policy, a topic of its own. **Catches too much:** the bare word "Klima" (4,032) also stands for "das gesellschaftliche Klima"; where an adjective next to it says so, that is at least 240 hits.
 
@@ -35,11 +35,11 @@ A high value means "says these words often". It does not say what for: the AfD's
 | Klimawandel | 0.61 | 1.08 | 0.78 | 0.64 | 0.45 | 1.17 | 1.14 |
 | Klimaschutz… | 2.71 | 2.49 | 1.13 | 2.74 | 5.45 | 2.61 | 3.90 |
 | Klimahysterie, -wahn, -ideologie and the like | 0.01 | 0.01 | 0.90 | 0.02 | 0.01 | 0.00 | 0.00 |
-| CO2… | 1.61 | 1.31 | 4.41 | 2.57 | 1.61 | 1.25 | 1.24 |
+| CO2… | 1.61 | 1.31 | 4.41 | 2.57 | 1.62 | 1.25 | 1.24 |
 
 - "Klimakrise" is a word of the Greens, "Klimawandel" is used by all. Either one alone would frame the result. The list holds both.
 - **CO2 is the disputed word.** Without it the AfD falls from 13.89 to 9.48 and from second to third place; the Greens go from 17.10 to 15.49; Linke and FDP swap places, and so do SPD and Union. It is kept, because CO2-Steuer and CO2-Preis are climate policy whoever names them, and leaving it out would hide mostly one side's debate.
-- Without the mocking words the AfD goes from 13.89 to 12.99. No place changes.
+- Without the mocking words (those that start with Klimahysteri…, -wahn, -ideolog…, -panik, -religion, -kleber, -sekte or -diktat) the AfD goes from 13.89 to 12.99. No place changes.
 
 ## Migration und Asyl
 
@@ -72,13 +72,13 @@ Supporters say Kernkraft, opponents say Atomkraft. The list needs both and has b
 
 ## Rente
 
-**Takes** Rente and its compounds by name, Altersvorsorge, Alterssicherung, Altersarmut. **Misses** Riester (502), rarer pensions such as Ghettorente or Solidarrente (a few hundred in all), and Ruhestand (353). "Altersarmut" is used most by Die Linke; without it no place changes.
+**Takes** Rente and its compounds by name, Altersvorsorge, Alterssicherung, Altersarmut. **Leaves out** the Landwirtschaftliche Rentenbank (15), a bank for farming. **Misses** Riester (502), rarer pensions such as Ghettorente or Solidarrente (a few hundred in all), and Ruhestand (353). "Altersarmut" is used most by Die Linke; without it no place changes.
 
 ## Wohnen und Mieten
 
-**Takes** Wohnung, Wohnraum, Wohnungsbau, Wohngeld, Wohneigentum, Miete, Mieter, Vermieter, Mietpreis and the like. **Leaves out** where somebody lives (wohnt, Wohnort, Einwohner). **Catches too much:** "wohnen" is also the verb, as in "Menschen, die dort wohnen" (some 850 of its 3,039 hits are in small letters). **Misses** Bauland and Eigenheim (816), used most by FDP and Union, and Obdachlosigkeit.
+**Takes** Wohnung, Wohnraum, Wohnungsbau, Wohngeld, Wohneigentum, Miete, Mieter, Vermieter, Mietpreis and the like. **Leaves out** where somebody lives (wohnt, Wohnort, Einwohner), and words of criminal and police law: Wohnungseinbruch (231), Wohnungsdurchsuchung (5), Wohnraumüberwachung and Wohnungsüberwachung (18). **Catches too much:** "wohnen" is also the verb, as in "Menschen, die dort wohnen" (some 850 of its 3,039 hits are in small letters). **Misses** Bauland and Eigenheim (816), used most by FDP and Union, and Obdachlosigkeit.
 
-**Vermieter is worth a look:** a list with Mieter alone would count one side of the contract. Without "vermiet…" the AfD goes from third to fourth place, behind the Greens (9.92 against 9.80, then 9.19 against 9.43), and Regierung passes the Union. It is kept.
+**Vermieter is worth a look:** a list with Mieter alone would count one side of the contract. Without "vermiet…" the AfD goes from third to fourth place, behind the Greens (9.90 against 9.76, then 9.17 against 9.39), and Regierung passes the Union. It is kept.
 
 ## Digitalisierung
 

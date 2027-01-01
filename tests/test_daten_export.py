@@ -1901,8 +1901,8 @@ class ExportDistributionDataTests(unittest.TestCase):
         sentence = f"laut DIP 3 von {total} (" + f"{300 / total:.1f}".replace(".", ",") + " %) in der 20. Wahlperiode"
         caveats = {recipe["id"]: recipe["caveat"] or "" for recipe in manifest["recipes"]}
         self.assertEqual({key for key, caveat in caveats.items() if sentence in caveat},
-                         {"r1-meiste-reden", "r2-textanteil-fraktion", "r5-vorgaenge-meiste-reden"})
-        self.assertEqual(daten.render_daten_recipes(manifest, mp_lookup={}, document_numbers=set(), bill_slugs=set()).count(sentence), 3)
+                         {"r1-meiste-reden", "r2-textanteil-fraktion", "r5-vorgaenge-meiste-reden", "r16-begriffe-woerter"})
+        self.assertEqual(daten.render_daten_recipes(manifest, mp_lookup={}, document_numbers=set(), bill_slugs=set()).count(sentence), 4)
         codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text(encoding="utf-8")
         self.assertIn(f"| 20 | SPD | {stored['SPD']} | 1 |", codebook)
         self.assertIn(f"| 20 | alle Reden | 10 | 3 |", codebook)

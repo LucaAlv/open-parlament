@@ -22,9 +22,9 @@ The owner decided on 2026-09-30 for precomputed series instead of a search on th
 
 ## Measured on the baseline before building (61,787 Reden, 42.2 million words, 145 months)
 
-- **Compounds.** `klima*` has 1,490 word forms and 36,052 hits. Forms with a lead word (163 forms, 972 hits) are partly the topic (Weltklima, EU-Klimaziel) and partly not (Geschäftsklimaindex, Betriebsklima).
+- **Compounds.** `klima*` has some 1,400 word forms and 36,000 hits. Forms with a lead word (163 forms, 972 hits) are partly the topic (Weltklima, EU-Klimaziel) and partly not (Geschäftsklimaindex, Betriebsklima).
 - **A stem catches too much:** `flücht*` also takes "flüchtig", "Ausflüchte" and "verflüchtigt" (about 100 hits of 17,192).
-- **Sides use different words.** Per 10,000 words, WP 18 to 21:
+- **Sides use different words.** Per 10,000 words, WP 18 to 21, in a first count that took a hyphenated word as one; the figures of the shipped rule are in `begriffe-neutralitaet.md`:
 
 | Word | Union | SPD | AfD | FDP | Grüne | Linke | BSW | Regierung |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -35,13 +35,13 @@ The owner decided on 2026-09-30 for precomputed series instead of a search on th
 | Geflüchtet* | 0.15 | 0.81 | 0.13 | 0.38 | 1.49 | 1.40 | 0.22 | 0.51 |
 | Massenmigration and the like | 0.01 | 0.01 | 0.98 | 0.01 | 0.01 | 0.01 | 0.00 | 0.01 |
 
-- **Periods.** A group's month has a median of 37,600 words, and 69 of 923 have under 5,000. A group's quarter has a median of 102,652, and 10 of 342 have under 5,000.
+- **Periods.** A group's month has a median of 38,290 words, and 69 of 923 have under 5,000. A group's quarter has a median of 104,308, and 10 of 342 have under 5,000.
 
 ## Big decisions
 
 | | Choice | Runner-up, and why not |
 |---|---|---|
-| D1 What is a word | A run of letters and digits, so CO2 is one, also where older protocols print "CO 2". A hyphen separates, so "EU-Klimaziel" holds "Klimaziel". Case does not count | Words between spaces: "EU-Klimaziel" would need a rule of its own |
+| D1 What is a word | A run of letters and digits, so CO2 is one, also where many older protocols print "CO 2". A hyphen separates, so "EU-Klimaziel" holds "Klimaziel". Case does not count | Words between spaces: "EU-Klimaziel" would need a rule of its own |
 | D2 Matching | A pattern is a whole word or a stem with a star at its end (`klima*`). Lead words are listed (`weltklima*`). A topic has exceptions (`flüchtig*`), and an exception wins | `*klima*` with exceptions: every new compound such as Investitionsklima would slip in unseen |
 | D3 Table | One row per Rede, topic and word form with its count (`term_mentions`) | One count per Rede and topic. Then nobody can see what a list catches or leave a word out |
 | D4 Where | In the export only, built like `sitting_coverage` | In the store: a schema change and a replay for every edit of a list |
