@@ -67,6 +67,22 @@ class WeekFigureTests(unittest.TestCase):
         self.assertEqual({(int(row["jahr"]), int(row["kalenderwoche"])): (row["sitzungen"], row["reden"], row["tagesordnungspunkte"], row["zeichen"]) for row in rows},
                          {week: (stats["sitting_count"], stats["speech_count"], stats["top_count"], stats["total_chars"]) for week, stats in shown.items()})
 
+    # Value: protects=a week of two Wahlperioden is two rows that add up to what puls.html shows, and a Sitzung without a date is in no week;
+    #   fails_when=the query groups by week alone, or a row without year and week appears; why_new=no stored week is of this kind, so the
+    #   comparison with the reference store cannot show it; seam=RECIPES r19 against week_stats
+    def test_the_query_splits_a_week_by_wahlperiode_and_leaves_out_an_undated_sitting(self) -> None:
+        conn = self.store(
+            sitting("20/214", "2025-03-25", item(1, "Tagesordnungspunkt 1", DEBATE, rede(1, "abc"))),
+            sitting("21/1", "2025-03-27", item(1, "Tagesordnungspunkt 1", DEBATE, rede(2, "abcd"), rede(3, "ab"))),
+            sitting("21/2", None, item(1, "Tagesordnungspunkt 1", DEBATE, rede(4, "a"))),
+        )
+        rows = conn.execute(data_recipes.RECIPES_BY_ID["r19-sitzungswochen"]["sql"]).fetchall()
+        self.assertEqual([tuple(row) for row in rows], [(21, "2025", 13, "21/1", "21/1", 1, 2, 1, 6), (20, "2025", 13, "20/214", "20/214", 1, 1, 1, 3)])
+        weeks = render_html.group_entries_by_week([{"report": report} for report in stored_report.sittings(conn)])
+        self.assertEqual(list(weeks), [(2025, 13)])
+        stats = render_html.week_stats((2025, 13), weeks[2025, 13])
+        self.assertEqual((stats["sitting_count"], stats["speech_count"], stats["top_count"], stats["total_chars"]), (2, 3, 2, 9))
+
     # Value: protects=Puls reads every sitting without loading the wording of 61,787 Reden; fails_when=sittings brings the paragraphs
     #   or leaves out a figure; why_new=the Dossier reads one sitting with its wording; seam=stored_report.sittings
     def test_all_sittings_come_by_date_and_without_their_wording(self) -> None:
@@ -79,6 +95,13 @@ class WeekFigureTests(unittest.TestCase):
         self.assertEqual((spoken["char_count"], spoken["group"]), (4, "SPD"))
         self.assertIn("paragraphs", stored_report.sitting(conn, sittings[1]["protocol"]["id"])["agenda_items"][0]["xml_speakers"][0])
 
+    # Value: protects=the links at the top of puls.html name two Sitzungen of one day in the order they took place (18/223, 18/224);
+    #   fails_when=sittings of one day come as they were written, newest first; why_new=the one change on the 278 week pages; seam=stored_report.sittings
+    def test_two_sittings_of_one_day_come_in_their_order(self) -> None:
+        conn = self.store(sitting("18/224", "2017-03-22", item(1, "Tagesordnungspunkt 1", DEBATE)),
+                          sitting("18/223", "2017-03-22", item(1, "Tagesordnungspunkt 1", DEBATE)))
+        self.assertEqual([entry["protocol"]["dokumentnummer"] for entry in stored_report.sittings(conn)], ["18/223", "18/224"])
+
     # Value: protects=what the radar names an item after and traces as "Fortgesetzt": the DIP positions of the item, the mark of those a
     #   printed Drucksache placed, and the place and decided papers of every position of the sitting; fails_when=one of them is lost on the
     #   way through the store; why_new=Puls read them from the cached reports; seam=stored_report.sitting
@@ -90,13 +113,14 @@ class WeekFigureTests(unittest.TestCase):
         raw = {**position("1"), "fundstelle": {"seite": "12", "anfangsseite": 12}, "beschlussfassung": [{"beschlusstenor": "Annahme", "dokumentnummer": "20/7"}]}
         conn = self.store(sitting("20/99", "2024-12-30", item(
             1, "Tagesordnungspunkt 1", DEBATE, rede(1, "abc"),
-            api={"positions": [{**position("1"), "source": {"seite": "12", "anfangsseite": 12}}, {**position("2"), "by_paper": True}], "raw": {"positions": [raw]}})))
+            api={"positions": [{**position("2"), "by_paper": True}, {**position("1"), "source": {"seite": "12", "anfangsseite": 12}}], "raw": {"positions": [raw]}})))
         [stored] = stored_report.sittings(conn)
         positions = stored["agenda_items"][0]["api"]["positions"]
         self.assertEqual([(p["vorgang_id"], p["titel"], p["vorgangstyp"], p["vorgangsposition"], p["by_paper"], [twin["id"] for twin in p["mitberaten"]]) for p in positions],
-                         [("v1", "Gesetz 1", "Gesetzgebung", "2. Beratung", False, ["v9"]), ("v2", "Gesetz 2", "Gesetzgebung", "2. Beratung", True, ["v9"])])
+                         [("v2", "Gesetz 2", "Gesetzgebung", "2. Beratung", True, ["v9"]), ("v1", "Gesetz 1", "Gesetzgebung", "2. Beratung", False, ["v9"])])
         [first] = [p for p in stored["api_records"]["vorgangspositionen"] if p["id"] == "p1"]
-        self.assertEqual((str(first["fundstelle"]["anfangsseite"]), [d["dokumentnummer"] for d in first["beschlussfassung"]]), ("12", ["20/7"]))
+        self.assertEqual((str(first["fundstelle"]["anfangsseite"]), [d["dokumentnummer"] for d in first["beschlussfassung"]], [twin["id"] for twin in first["mitberaten"]]),
+                         ("12", ["20/7"], ["v9"]))
 
     # Value: protects=the second part of a Befragung, printed without a heading (20/209), is a question format on Puls and no topic;
     #   fails_when=only the heading decides; why_new=the report marked it while parsing, the store holds the kinds of its Beiträge; seam=stored_report.sitting
