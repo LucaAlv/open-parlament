@@ -29,7 +29,8 @@
 #      recipes for the Daten page -> ``export_distribution_data``, writing
 #      ``data/exports/datenstand.json`` and ``data/exports/g-<hash>/``.
 #   7. Render the site: the Dossiers under ``protocols/`` -> ``write_report_files``
-#      (before step 6, which links them), every other page -> ``render_site``.
+#      (before step 6, which links them; the shared assets just before), every other
+#      page -> ``render_site``, which then deletes the Dossiers no build writes any more.
 #
 # Which code writes which part of the website:
 #
@@ -1597,16 +1598,6 @@ def write_report_files(
     return entry
 
 
-def prune_dossier_pages(output_dir: Path, entries: list[dict[str, Any]]) -> None:
-    """Remove the Dossiers of sittings this build does not render, such as one
-    excluded since. Only names ``report_paths`` gives go, and none from a build
-    without a single Dossier."""
-    rendered = {entry["page_path"].name for entry in entries}
-    for page in (output_dir / "protocols").glob("plenarprotokoll-*.html") if rendered else ():
-        if page.name not in rendered and re.fullmatch(r"plenarprotokoll-\d+-\d+\.html", page.name):
-            page.unlink()
-
-
 # Load a previously built report for this sitting, if one is on disk. Used both
 # to reuse LLM summaries and to report "Refreshing" vs "Downloading" in the
 # progress log.
@@ -1876,6 +1867,7 @@ def rebuild_cached_detail_pages(
     """
     if cached_entries is None:
         cached_entries = load_existing_detail_entries(output_dir, protocols)
+    render_static.write(output_dir)
     entries = []
     for entry in cached_entries:
         entries.append(
@@ -2016,17 +2008,18 @@ class StoreStamp:
             return None
         return info.st_dev, info.st_ino
 
-    def require_unchanged(self) -> None:
+    def require_unchanged(self, outcome: str = "The build stopped and left the new one as it is.") -> None:
+        """``outcome`` says what this build has done to the site when it stops here."""
         for path, then, now in ((self._database_path, self._store, self._store_now()),
                                 (self._output_dir, self._directory, self._directory_now())):
             if then != now:
                 raise StoreReplacedError(
                     f"{path} was replaced by another process while this build was running, so what the build had read "
-                    "is older. The build stopped and left the new one as it is. Fix: run the same command again.")
+                    f"is older. {outcome} Fix: run the same command again.")
         if new := [number for mark, number in self._marks_now().items() if mark not in self._pending]:
             raise StoreReplacedError(
                 f"the report of {new[0]} was replaced by another process while this build was running, so "
-                "what the build had read is older. The build stopped and left the new one as it is. Fix: run the same command again.")
+                f"what the build had read is older. {outcome} Fix: run the same command again.")
 
     def renew(self) -> None:
         """After this build's own replacement of the store, still under the lock.
@@ -5183,6 +5176,35 @@ def read_acquisitions(database_path: Path) -> dict[str, dict[str, site_store.Acq
         return site_store.acquisitions(conn)
 
 
+def delete_leftover_dossiers(output_dir: Path, database_path: Path, entries: Iterable[Mapping[str, Any]]) -> None:
+    """Delete the Dossiers this build did not write, which would link a pruned stylesheet,
+    and print their names. ``entries`` are the ones it wrote. It deletes nothing where
+    they miss a Sitzung of the store, or where the store is missing or empty, and no file
+    whose name ``report_paths`` would not give, such as a hand-made one. The files of
+    those Sitzungen under ``data/`` stay: an excluded one can be taken back.
+
+    Takes the writer lock where there is a page to delete, so no other build replaces the
+    store or writes a Dossier between the look at the store and the deletion; a lock
+    another writer holds is a RegistryError, as at every write of a build."""
+    written = {entry["page_path"].name for entry in entries}
+
+    def leftovers() -> list[Path]:
+        return sorted(path for path in (output_dir / "protocols").glob("plenarprotokoll-*.html")
+                      if path.name not in written and re.fullmatch(r"plenarprotokoll-\d+-\d+\.html", path.name))
+
+    if not leftovers() or not database_path.exists():
+        return
+    with registry.writer_lock(database_path):
+        leftover = leftovers()  # again: another build may have written or deleted one
+        with contextlib.closing(facts.open_readonly(database_path)) as conn:
+            held = {report_paths(output_dir, normalized_document_number(number))[1].name for (number,) in conn.execute("SELECT document_number FROM protocols")}
+        if not leftover or not held or not held <= written:
+            return
+        for path in leftover:
+            path.unlink()
+    print(f"dossiers: {len(leftover)} deleted, their Sitzungen are not in the store: {', '.join(path.name for path in leftover)}", file=sys.stderr)
+
+
 # Write every page of the site that is not a per-sitting dossier.
 #
 # By the time this runs, all data work is done: `entries` are the built dossiers,
@@ -5226,7 +5248,8 @@ def render_site(
     protocols = sorted(protocols, key=protocol_sort_key, reverse=True)
     today = resolve_today(today)
 
-    # Before the first page that links them; older copies go after the last page.
+    # The Dossiers link them too, so main() has written them before the first one. Again
+    # here, so that these pages have them whoever calls; older copies go after the last page.
     render_static.write(output_dir)
 
     # Every protocol document number this build actually produced a dossier
@@ -5412,10 +5435,10 @@ def render_site(
     )
     if include_dev_view:
         render_specimen.write(output_dir)
+    delete_leftover_dossiers(output_dir, database_path, entries)  # before the stylesheet they link goes
     render_static.prune(output_dir)
-    # Another build may have stored one more sitting since ``entries`` were read and written its Dossier.
-    with stamp.locked() if stamp is not None else contextlib.nullcontext():
-        prune_dossier_pages(output_dir, entries)
+    if stamp is not None:  # another build may have replaced the store since ``entries`` were read: these pages are older
+        stamp.require_unchanged("The pages this build wrote are older than the new one.")
     if not include_dev_view:
         publication.validate_publication_directory(output_dir, export_failure_known=data_export_error is not None)
         publication.mark_build_finished(output_dir)  # the last write: the deploy refuses a page newer than it
@@ -7251,6 +7274,8 @@ def _build(held: contextlib.ExitStack) -> int:
                 finally:
                     store.close()
                 database_page_href = dossier_database_page_href(args, database_path)
+                # Here and not where the folders are created: a refused run writes no file.
+                render_static.write(output_dir)
                 entries = [
                     write_report_files(
                         entry["report"],

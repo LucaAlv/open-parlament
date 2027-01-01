@@ -4417,6 +4417,99 @@ except SystemExit as exc:
         lines = result.stdout.splitlines()
         self.assertEqual([line for line in lines if line.startswith(("asked", "exit"))], [f"asked {script.parents[1]} []", "exit 0"], result.stderr)
 
+    # Value: protects=a Dossier never stands on disk without its stylesheet; fails_when=main() writes the first Dossier before the assets on the offline or the online path, so a build that stops there leaves unstyled pages; why_new=render_site wrote the assets after every Dossier; seam=main with a Dossier writer that fails; no_claim=what the pages link
+    def test_main_writes_the_assets_before_the_first_dossier_offline_and_online(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            entry = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])
+            entry["report"]["protocol"]["id"] = "5799"
+            _site_store_fixture.build_site_store(root / "offline", [entry])
+            for mode in ("offline", "online"):
+                with (
+                    self.subTest(mode=mode),
+                    mock.patch.object(sys, "argv", self._online_argv(root / mode, *(["--offline"] if mode == "offline" else []))),
+                    mock.patch.object(build_site, "fetch_protocols", return_value=[self._catalog_protocol("21/84", "5799", "2026-06-12")]),
+                    mock.patch.object(build_site, "load_cached_protocols", return_value=[{"id": "cached", "datum": "2026-06-12"}]),
+                    mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
+                    mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[entry]),
+                    mock.patch.object(build_site, "write_report_files", side_effect=ZeroDivisionError),
+                    mock.patch.object(sys, "stderr", new_callable=io.StringIO),
+                ):
+                    self.assertRaises(ZeroDivisionError, build_site.main)
+                    names = build_site.render_static.names()
+                    self.assertLessEqual({names.css, names.js, "fonts"}, {path.name for path in (root / mode).glob("assets/*")})
+
+    # Value: protects=an offline render and an online update delete a leftover Dossier, also one that ends with exit 1 because another Sitzung failed, which then still prints its summary; fails_when=the deletion waits for a run without a failure, so the leftover links the pruned stylesheet and the asset check ends the run with a traceback, or a page of the store goes; why_new=the deletion is new and build_demo has no acquisition; seam=main with the fetch mocked, the pages written for real; no_claim=which pages count as leftover (test_render_static)
+    def test_main_deletes_a_leftover_dossier_also_when_a_sitting_failed(self) -> None:
+        catalog = lambda: [self._catalog_protocol("21/84", "5799", "2026-06-12")]  # noqa: E731
+        with tempfile.TemporaryDirectory() as tmp:
+            entry = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])
+            entry["report"]["protocol"]["id"] = "5799"
+
+            def acquire(protocols: list[dict[str, Any]], **_: Any) -> list[dict[str, Any]]:
+                protocols[0]["dossier_failure_reasons"] = reasons
+                return [] if reasons else [entry]
+
+            for mode, reasons, code, flags in (("offline", [], 0, ["--offline"]), ("online", [], 0, []), ("online", ["source_refused"], 1, []),
+                                               ("online", [], 0, ["--exclude-document-number", "18/20", "--exclusion-reason", "source_defect", "--exclusion-detail", "test"])):
+                output_dir = Path(tmp) / f"{mode}-{code}-{len(flags)}"
+                leftover, page = (output_dir / "protocols" / f"plenarprotokoll-{slug}.html" for slug in ("18-20", "21-84"))
+                leftover.parent.mkdir(parents=True)
+                leftover.write_text('<link rel="stylesheet" href="../assets/site.000000000000.css">', encoding="utf-8")
+                (output_dir / "assets").mkdir()
+                (output_dir / "assets" / "site.000000000000.css").write_text("", encoding="utf-8")
+                if mode == "offline":
+                    _site_store_fixture.build_site_store(output_dir, [entry])
+                with (
+                    self.subTest(mode=mode, reasons=reasons, flags=flags),
+                    mock.patch.object(sys, "argv", self._online_argv(output_dir, *flags)),
+                    mock.patch.object(build_site, "fetch_protocols", return_value=[*catalog(), self._catalog_protocol("18/20", "4000", "2014-03-13")]),
+                    mock.patch.object(build_site, "load_cached_protocols", return_value=catalog()),
+                    mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
+                    mock.patch.object(build_site, "build_dossiers_with_progress", side_effect=acquire),
+                    mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
+                    mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+                ):
+                    self.assertEqual(build_site.main(), code, stderr.getvalue())
+                    self.assertEqual((page.exists(), leftover.exists()), (True, False))
+                    self.assertEqual("[summary]" in stderr.getvalue(), bool(reasons or "--exclusion-reason" in flags), stderr.getvalue())
+
+    # Value: protects=a build whose store another build replaced while it wrote its pages ends with exit 1, is not marked finished and says that it wrote older pages; fails_when=the offline or the online path hands render_site no stamp, or the last comparison comes before the prune, so the older pages pass for a finished build, or the message says that the build left everything as it was; why_new=the last comparison stood before render_site; seam=main (argv), the store replaced inside render_static.prune
+    def test_main_fails_when_another_build_replaced_the_store_while_it_rendered(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            entry = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])
+            entry["report"]["protocol"]["id"] = "5799"
+            real = build_site.render_static.prune
+            for mode in ("offline", "online"):
+                output_dir = Path(tmp) / mode
+                if mode == "offline":
+                    _site_store_fixture.build_site_store(output_dir, [entry])
+
+                def prune(directory: Path) -> None:
+                    real(directory)
+                    store = output_dir / build_site.sqlite_open.STORE_RELATIVE  # noqa: B023
+                    other = store.with_name("other.sqlite")
+                    other.write_bytes(store.read_bytes())
+                    other.replace(store)
+
+                with (
+                    self.subTest(mode=mode),
+                    mock.patch.object(sys, "argv", self._online_argv(output_dir, *(["--offline"] if mode == "offline" else []))),
+                    mock.patch.object(build_site, "fetch_protocols", return_value=[self._catalog_protocol("21/84", "5799", "2026-06-12")]),
+                    mock.patch.object(build_site, "load_cached_protocols", return_value=[self._catalog_protocol("21/84", "5799", "2026-06-12")]),
+                    mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
+                    mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[entry]),
+                    mock.patch.object(build_site.render_static, "prune", side_effect=prune),
+                    mock.patch.object(build_site.publication, "mark_build_finished") as finished,
+                    mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
+                    mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+                ):
+                    self.assertEqual(build_site.main(), 1, stderr.getvalue())
+                    self.assertIn("ERROR [store replaced]", stderr.getvalue())
+                    self.assertIn("The pages this build wrote are older than the new one.", stderr.getvalue())
+                    self.assertNotIn("left the new one as it is", stderr.getvalue())
+                    finished.assert_not_called()
+
     def _online_argv(self, output_dir: Path, *extra: str) -> list[str]:
         return ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(output_dir), *extra]
 
@@ -4841,17 +4934,6 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
             code, stderr = self._build(output_dir, "--repersist")
             self.assertEqual(code, 0, stderr)
             self.assertEqual({path.name for path in pages.iterdir()}, built - {"plenarprotokoll-20-998.html"})
-
-    # Value: protects=the Dossiers on disk stay when a build renders none; fails_when=an empty list of entries empties protocols/; why_new=the guard had no test; seam=prune_dossier_pages
-    def test_a_build_without_a_dossier_prunes_none(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            page = Path(tmp) / "protocols" / "plenarprotokoll-20-998.html"
-            page.parent.mkdir()
-            page.write_text("Dossier", encoding="utf-8")
-            build_site.prune_dossier_pages(Path(tmp), [])
-            self.assertTrue(page.exists())
-            build_site.prune_dossier_pages(Path(tmp), [{"page_path": page.with_name("plenarprotokoll-20-999.html")}])
-            self.assertFalse(page.exists())
 
     # Value: protects=a Dossier another build stored and wrote while this one rendered stays, and this one fails; fails_when=the prune goes by entries older than the store, so the new site links a page that is gone and both builds exit 0; why_new=render_site holds no lock; seam=main (argv), a replay with one more sitting inside an offline render
     def test_a_dossier_another_build_wrote_meanwhile_is_not_pruned(self) -> None:
