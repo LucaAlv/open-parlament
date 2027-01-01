@@ -6,6 +6,8 @@ import xml.etree.ElementTree as ET
 
 import _support  # noqa: F401
 import rede_turns
+import speech_kinds
+import validate_dip_protocol as dip
 from rede_turns import CHAIR, OTHER, OWNER, UNPLACED
 
 
@@ -69,6 +71,79 @@ class ReadTests(unittest.TestCase):
 
     def test_a_marker_that_names_no_one_is_unplaced(self):
         self.assertEqual(told(read(OWNERS + '<p klasse="redner">Zuruf:</p><p>A.</p>'))[1], (UNPLACED, 2, "A."))
+
+
+def chair_marker(words):
+    return redner("9", "Pau", first="Petra", fraktion=None, role="Vizepräsidentin") + f"<p>{words}</p>"
+
+
+def rede(number, body):
+    return f'<rede id="ID{number}">{body}</rede>'
+
+
+SPEECH = "<p>Sehr geehrte Frau Präsidentin! Eine Rede zur Sache.</p>"
+GRANT = "Jetzt hat der Kollege Schulz für eine Kurzintervention das Wort."
+
+
+class ChairMarkerReaderTests(unittest.TestCase):
+    """WP 18 and 19 print the chair inside a Rede as a marker: each reader takes its words as the chair's."""
+
+    def labels(self, *reden):
+        top = ET.fromstring(f'<tagesordnungspunkt top-id="T1">{"".join(reden)}</tagesordnungspunkt>')
+        return [(label.kind, label.parent_rede_id) for label in speech_kinds.classify_reden(top, frozenset())]
+
+    def parsed(self, body):
+        return dip.parse_protocol_xml(
+            '<dbtplenarprotokoll wahlperiode="19" sitzung-nr="1"><sitzungsverlauf><tagesordnungspunkt top-id="T1">'
+            f'<p klasse="T_NaS">Klimaschutz</p>{body}</tagesordnungspunkt></sitzungsverlauf></dbtplenarprotokoll>', [])["agenda_items"][0]
+
+    # Value: protects=a Kurzintervention the chair announces in a marker is no Rede (18/85); fails_when=trailing_sitzungsleitung_text
+    #   reads <name> chairs only; why_new=mutation gap; seam=classify_reden
+    def test_the_last_words_of_a_rede_announce_a_kurzintervention(self):
+        self.assertEqual(self.labels(rede(1, OWNERS + SPEECH + chair_marker(GRANT)), rede(2, ASKER + "<p>Danke.</p>")),
+                         [(None, None), (speech_kinds.KURZINTERVENTION, "ID1")])
+        # Words of the chair the Redner speaks after are not the last ones.
+        self.assertEqual(self.labels(rede(1, OWNERS + SPEECH + chair_marker(GRANT) + OWNERS + "<p>Danke.</p>"), rede(2, ASKER + "<p>Danke.</p>")),
+                         [(None, None), (None, None)])
+
+    # Value: protects=the chair's offer inside the Rede before is part of the exchange; fails_when=classify_reden collects the
+    #   words of <name> chairs only; why_new=mutation gap; seam=classify_reden
+    def test_an_offer_inside_the_rede_belongs_to_the_exchange(self):
+        offer = "Herr Schulz, Sie können eine Kurzintervention machen, eine einzige."
+        end = "<name>Präsident X:</name><p>Eine kurze Kurzintervention.</p>"
+        self.assertEqual(self.labels(rede(1, OWNERS + SPEECH + chair_marker(offer) + OWNERS + "<p>Gut.</p>" + end), rede(2, ASKER + "<p>Danke.</p>")),
+                         [(None, None), (speech_kinds.KURZINTERVENTION, "ID1")])
+
+    # Value: protects=an answer printed in the Kurzintervention goes to the Erwiderung; fails_when=chair_evidence of
+    #   parse_protocol_xml reads <name> chairs only; why_new=mutation gap; seam=parse_protocol_xml
+    def test_an_answer_the_chair_asks_for_joins_the_erwiderung(self):
+        question = "Frau Meier, möchten Sie antworten?"
+        item = self.parsed(rede(1, OWNERS + SPEECH + chair_marker(GRANT))
+                           + rede(2, ASKER + "<p>Eine Bemerkung.</p>" + chair_marker(question) + OWNERS + "<p>Ich antworte gern darauf.</p>")
+                           + rede(3, OWNERS + "<p>Das ist falsch.</p>"))
+        self.assertEqual([(d["treatment"], d["evidence"].strip(), d.get("target_rede_id")) for d in item["xml_turn_diagnostics"]
+                          if d["treatment"] == "merged_erwiderung"], [("merged_erwiderung", question, "ID3")])
+
+    # Value: protects=a recommendation the chair reads out after a Rede reaches the votes; fails_when=chair_paragraph_texts reads
+    #   <name> chairs only, or a Redner's words with the chair's; why_new=mutation gap; seam=chair_paragraph_texts
+    def test_what_the_chair_says_in_a_rede_is_chair_text(self):
+        root = ET.fromstring('<dbtplenarprotokoll><sitzungsverlauf><tagesordnungspunkt top-id="T1">'
+                             + rede(1, OWNERS + SPEECH + chair_marker("Wir stimmen ab.") + OWNERS + "<p>Halt!</p>" + chair_marker("Bitte."))
+                             + "</tagesordnungspunkt></sitzungsverlauf></dbtplenarprotokoll>")
+        self.assertEqual(dip.chair_paragraph_texts(root), [("T1", "Wir stimmen ab."), ("T1", "Bitte.")])
+
+    # Value: protects=a Rede printed inside the one before is a Rede wherever its salutation stands; fails_when=split_nested_reden
+    #   looks in the first paragraph under the label only; why_new=mutation gap; seam=split_nested_reden
+    def test_a_rede_inside_another_opens_with_the_first_words_of_its_turn(self):
+        salutation = "Sehr geehrte Frau Präsidentin!"
+        for where, turn in (("in the label's paragraph", redner("2", "Schulz", words=f" {salutation}") + "<p>Zur Sache.</p>"),
+                            ("under the label", ASKER + f"<p>{salutation}</p>"),
+                            ("after an empty paragraph", ASKER + f"<p/><p>{salutation}</p>")):
+            with self.subTest(where):
+                top = ET.fromstring('<tagesordnungspunkt top-id="T1">' + rede(
+                    1, OWNERS + SPEECH + chair_marker("Nächster Redner ist der Kollege Schulz.") + turn) + "</tagesordnungspunkt>")
+                dip.split_nested_reden(top)
+                self.assertEqual([part.get("id") for part in top], ["ID1", "ID1:3"])
 
 
 if __name__ == "__main__":

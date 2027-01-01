@@ -1348,7 +1348,7 @@ Not checked for misprints: seven numbers of WP 17, which the bulk files do not h
 
 ### The label readers still read the `<redner>` tail alone
 
-**What:** `marker_words` reads a marker paragraph across inline elements (label colon in the `<redner>` tail or the tail of an interrupting element), but three readers of the label still take the `<redner>` tail only: `speech_kinds.py:497`, `validate_dip_protocol.py` `_REDNER_LABEL_RE` use (about line 762) and the `partition(":")[0]` at about line 2267. For `Name (<i>SPD</i>): Text` they see `Name (`, so they find no colon or no label match, while `marker_words` returns "Text". No held file is known to print a label this way (not measured). Fix: measure on the 806 held files; if any label holds an inline element, give the three readers one shared label-text helper next to `marker_words`, test first, and report the moved units.
+**What:** `rede_turns.marker_words` reads a marker paragraph across inline elements (label colon in the `<redner>` tail or the tail of an interrupting element), but three readers of the label still take the `<redner>` tail only: `rede_turns.effective_role`, `validate_dip_protocol.py` `_REDNER_LABEL_RE` use (about line 762) and the `partition(":")[0]` at about line 2267. For `Name (<i>SPD</i>): Text` they see `Name (`, so they find no colon or no label match, while `marker_words` returns "Text". No held file is known to print a label this way (not measured). Fix: measure on the 806 held files; if any label holds an inline element, give the three readers one shared label-text helper next to `marker_words`, test first, and report the moved units.
 
 **Why:** A latent disagreement over where a label ends; it would misclassify a marker only for an unusual XML shape.
 
@@ -3868,7 +3868,6 @@ The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied i
 6. **Two edges that are worse than before the change; none of the 813 files reaches them** (judge's review, 2027-01-01):
    - `is_chair` misses a nested marker whose name fields hold the title too (`<vorname>Vizepräsidentin Petra</vorname>`, role "Vizepräsidentin"), because `derive.is_presidium_role` strips the name's words from the role and nothing is left. `presidium_marker` read it as the chair. 19/1 prints this shape, only at the owner of a `<rede>`. Fix: take the title out of the name parts first.
    - `mark_presidium_askers` now reads the role of every marker that is not the owner's, before the `try` in `parse_protocol_xml` that adds the sitting. A "conflicting roles" refusal raised there does not name its sitting.
-7. **No test notices when a chair printed as a marker (WP 18/19) is left out** of `trailing_sitzungsleitung_text` (the text differs from before in eleven Reden, such as `ID1808506000` in 18/85; no Kind does), of the exchange text in `classify_reden`, of `chair_evidence` in `parse_protocol_xml` or of `chair_paragraph_texts`. Nor does one notice when `split_nested_reden` looks for the salutation in the first paragraph only.
 
 **Why:** No figure is wrong. A new rule about who speaks can depend on the order of the passes without a test that says so.
 
