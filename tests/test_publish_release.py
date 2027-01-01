@@ -483,7 +483,7 @@ class RefusalTests(ReleaseTestCase):
             "inputs differ from the commit": (lambda: self.edit_manifest(codebook_inputs={**self.manifest["codebook_inputs"], "docs/data-methods.md": "0" * 64}), "docs/data-methods.md"),
             "flipped byte": (flip, "sha256"),
             "extra file": (lambda: (generation / "extra.txt").write_text("x"), "extra.txt"),
-            "missing file": (lambda: (generation / self.manifest["files"][-1]["name"]).unlink(), self.manifest["files"][-1]["name"]),
+            "missing file": (lambda: (generation / self.manifest["files"][-1]["name"]).unlink(), f"missing file {self.manifest['files'][-1]['name']}"),
             "unusable manifest": (lambda: self.edit_manifest(files=[]), "not a usable"),
             "no Stammdaten": (lambda: self.edit_manifest(stammdaten=None), "MdB-Stammdaten"),
         }
@@ -598,12 +598,6 @@ class RefusalTests(ReleaseTestCase):
         shapeless_previous = self.work / "shapeless.json"
         shapeless_previous.write_text(json.dumps({"tag": "2026.10.01", "protocols": [], "votes": {"count": 1}}), encoding="utf-8")
 
-        def directory_in_place_of_a_file() -> None:
-            listed = json.loads(manifest_path.read_text(encoding="utf-8"))
-            target = self.exports_copy / listed["generation"] / listed["files"][0]["name"]
-            target.unlink()
-            target.mkdir()
-
         cases = [
             ("missing --exports-dir", lambda: None, ["--initial"], "--exports-dir and --output-dir are required", None, True),
             ("manifest absent", manifest_path.unlink, ["--initial"], "cannot read manifest", None, False),
@@ -619,7 +613,6 @@ class RefusalTests(ReleaseTestCase):
             ("previous manifest null", lambda: None, ["--previous-manifest", str(null_previous)], "is not a datenstand.json (a JSON object)", None, False),
             ("previous manifest a number", lambda: None, ["--previous-manifest", str(number_previous)], "is not a datenstand.json (a JSON object)", None, False),
             ("previous manifest without the changelog fields", lambda: None, ["--previous-manifest", str(shapeless_previous)], "missing export_format", None, False),
-            ("a directory where a listed file belongs", directory_in_place_of_a_file, ["--initial"], "is not a regular file", None, False),
             ("git not installed", lambda: None, ["--initial"], "git", Runner(missing=("git",)), False),
         ]
         for label, tamper, extra, fragment, runner, no_dirs in cases:

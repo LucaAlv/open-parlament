@@ -361,7 +361,7 @@ def _source_sha256(database_path: Path, stat: os.stat_result, previous: dict[str
 
 
 def _read_previous_manifest(exports_dir: Path) -> dict[str, Any] | None:
-    manifest_path = exports_dir / "datenstand.json"
+    manifest_path = exports_dir / data_manifest.MANIFEST_NAME
     if not manifest_path.exists():
         return None
     try:
@@ -377,45 +377,22 @@ def _read_previous_manifest(exports_dir: Path) -> dict[str, Any] | None:
 _REUSE_HASHED_KINDS = ("codebook", "guide", "license", "recipe_csv")
 
 
-# F1.1: a manifest is only reusable when it parses, matches the current
-# export format and inputs, passes validate_manifest, and every file it names
-# still exists at the recorded size (and hash, for _REUSE_HASHED_KINDS).
-# Anything else re-exports rather than trusting stale bytes.
+# F1.1: a manifest is only reusable when it matches the current inputs (the
+# export format is one of them), passes validate_manifest, and every file it
+# names still exists at the recorded size (and hash, for _REUSE_HASHED_KINDS).
+# Anything else re-exports rather than trusting stale bytes, a file the manifest
+# does not list included: the store gate and the release refuse such a folder.
 def _manifest_reusable(
-    manifest: dict[str, Any] | None,
-    exports_dir: Path,
-    *,
-    inputs_hash: str,
-    export_format: int,
-    recipes: tuple[dict[str, Any], ...] = data_recipes.RECIPES,
+    manifest: dict[str, Any] | None, exports_dir: Path, *, inputs_hash: str, recipes: tuple[dict[str, Any], ...] = data_recipes.RECIPES
 ) -> bool:
-    if not manifest:
-        return False
-    if manifest.get("export_format") != export_format:
-        return False
-    if manifest.get("inputs_hash") != inputs_hash:
+    if not manifest or manifest.get("inputs_hash") != inputs_hash:
         return False
     try:
-        data_manifest.validate_manifest(manifest, "cached datenstand.json", recipes=recipes)
-    except RuntimeError:
+        data_manifest.validate_manifest(manifest, f"cached {data_manifest.MANIFEST_NAME}", recipes=recipes)
+        problems = data_manifest.file_problems(exports_dir / manifest["generation"], manifest["files"], hashed_kinds=_REUSE_HASHED_KINDS)
+    except (RuntimeError, OSError):
         return False
-    generation = manifest.get("generation")
-    if not generation:
-        return False
-    gen_dir = exports_dir / str(generation)
-    files = manifest.get("files")
-    if not isinstance(files, list) or not files:
-        return False
-    for file_info in files:
-        try:
-            file_path = gen_dir / str(file_info["name"])
-            if file_path.stat().st_size != file_info["bytes"]:
-                return False
-            if file_info.get("kind") in _REUSE_HASHED_KINDS and data_manifest.hash_file(file_path) != file_info["sha256"]:
-                return False
-        except (KeyError, OSError, TypeError):
-            return False
-    return True
+    return not problems
 
 
 def _lock_holder_alive(pid_text: str) -> bool:
@@ -1776,7 +1753,7 @@ def export_distribution_data(
             codebook_sha256=codebook.sha256,
         )
 
-        if not force and _manifest_reusable(previous, exports_dir, inputs_hash=inputs_hash, export_format=data_manifest.EXPORT_FORMAT, recipes=recipes):
+        if not force and _manifest_reusable(previous, exports_dir, inputs_hash=inputs_hash, recipes=recipes):
             print("export: reused data/exports (unchanged)", file=sys.stderr)
             return previous  # type: ignore[return-value]
 
@@ -1813,7 +1790,7 @@ def export_distribution_data(
 
             # Publish only what the site's own validator accepts on the next run.
             data_manifest.validate_manifest(manifest, "new export", subject="the export's new datenstand.json", recipes=recipes)
-            manifest_tmp_path = scratch / "datenstand.json"
+            manifest_tmp_path = scratch / data_manifest.MANIFEST_NAME
             manifest_tmp_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             # A forced re-export of unchanged inputs names the published
             # generation again: set it aside for the two renames, not for the
@@ -1822,7 +1799,7 @@ def export_distribution_data(
                 published.replace(aside)
             gen_dir.replace(published)
             swapped = True
-            manifest_tmp_path.replace(exports_dir / "datenstand.json")
+            manifest_tmp_path.replace(exports_dir / data_manifest.MANIFEST_NAME)
             committed = True
         except sqlite3.Error as exc:
             # backup()/DROP COLUMN/VACUUM INTO fail with sqlite3 errors on a

@@ -1,14 +1,18 @@
 """``datenstand.json``, the manifest of a data release: its format number, the
 files a release holds, and the check every reader of a manifest runs
-(``validate_manifest``)."""
+(``validate_manifest``). Also the one reader of an export on disk: the exports
+directory holds the manifest and beside it the folder of the generation it
+names (``open_export``, ``file_problems``, ``distribution_copy``)."""
 from __future__ import annotations
 
 import hashlib
 import json
 import re
+from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import data_recipes
@@ -310,3 +314,85 @@ def _manifest_inventory_problems(manifest: dict[str, Any], files: list[Any]) -> 
         if set(csv_tables) != expected_tables or len(csv_tables) != len(kinds["table_csv"]) or len(csv_tables) != len(expected_tables):
             problems.append("table_csv inventory does not match tables")
     return problems
+
+
+MANIFEST_NAME = "datenstand.json"
+
+
+@dataclass(frozen=True)
+class FileProblem:
+    """One file of a generation's folder that is not as the manifest lists it."""
+
+    name: str
+    kind: Literal["missing", "extra", "no file", "size", "hash"]
+
+    def __str__(self) -> str:
+        return {
+            "missing": f"missing file {self.name}",
+            "extra": f"extra file {self.name}",
+            "no file": f"{self.name} is not a regular file",
+            "size": f"{self.name} has another size than the manifest lists",
+            "hash": f"{self.name} has another sha256 than the manifest lists",
+        }[self.kind]
+
+
+def file_problems(folder: Path, files: list[dict[str, Any]], *, hashed_kinds: Collection[str] | None = None) -> list[FileProblem]:
+    """How ``folder`` differs from the ``files`` of a validated manifest. Every
+    size is compared; ``hashed_kinds`` limits the hashing to these kinds of file,
+    because reading a full export takes a while."""
+    present = {path.name for path in folder.iterdir()} if folder.is_dir() else set()
+    problems = [FileProblem(name, "extra") for name in sorted(present - {entry["name"] for entry in files})]
+    for entry in files:
+        name, path = entry["name"], folder / entry["name"]
+        if name not in present:
+            problems.append(FileProblem(name, "missing"))
+        elif not path.is_file():
+            problems.append(FileProblem(name, "no file"))
+        elif path.stat().st_size != entry["bytes"]:
+            problems.append(FileProblem(name, "size"))
+        elif (hashed_kinds is None or entry["kind"] in hashed_kinds) and hash_file(path) != entry["sha256"]:
+            problems.append(FileProblem(name, "hash"))
+    return problems
+
+
+@dataclass(frozen=True)
+class Export:
+    """An export on disk whose manifest passed ``validate_manifest``."""
+
+    manifest: dict[str, Any]
+    folder: Path  # of the generation the manifest names
+    manifest_sha256: str  # of the bytes the manifest was parsed from
+
+    def file_problems(self) -> list[FileProblem]:
+        return file_problems(self.folder, self.manifest["files"])
+
+
+def open_export(exports_dir: Path) -> Export:
+    """The export in ``exports_dir``; a RuntimeError says why there is no usable one."""
+    path = exports_dir / MANIFEST_NAME
+    try:
+        raw = path.read_bytes()
+        parsed = json.loads(raw.decode("utf-8"))
+    # ValueError covers JSONDecodeError, UnicodeDecodeError and an integer past
+    # the 4300-digit limit; RecursionError a nesting deeper than the parser's stack.
+    except (OSError, ValueError, RecursionError) as exc:
+        raise RuntimeError(f"cannot read manifest {path}: {exc}") from exc
+    manifest = validate_manifest(parsed, str(path), subject=str(path))
+    return Export(manifest, exports_dir / manifest["generation"], hashlib.sha256(raw).hexdigest())
+
+
+def distribution_copy(exports_dir: Path) -> Path | None:
+    """The SQLite copy an export of any format names, its first file, or None
+    without a readable manifest or file. Its name ends in the export's tag, so
+    it is never guessed."""
+    try:
+        manifest = json.loads((exports_dir / MANIFEST_NAME).read_text(encoding="utf-8"))
+        generation, name = str(manifest["generation"]), str(manifest["files"][0]["name"])
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return None
+    # The manifest is the build's own output, but a name that is not a plain file
+    # name ("../x", "a/b", "") must not lead the read out of the export directory.
+    if any(not part or Path(part).name != part or part in (".", "..") for part in (generation, name)):
+        return None
+    path = exports_dir / generation / name
+    return path if path.is_file() else None

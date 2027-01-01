@@ -58,6 +58,15 @@ The data now names the author and the link of many papers that lacked them. A pa
 
 - **The methods and the codebook in `DATA.md` say where author and link come from,** and when the cell stays empty or keeps an older value.
 
+## [0.50.27.0] - 2026-12-31
+
+For a reader of the site or the data nothing changes. The checks before a data release now all ask for the same thing. The folder of the download must hold exactly the files its list names. No figure moves, and the format of the download stays the same.
+
+### Changed
+
+- **The long check before a release also refuses a file that does not belong to the download.** Before, `scripts/validate_store_gate.py` passed a folder with an extra file, and `scripts/publish_release.py` refused it afterwards. Both now use one reader, in `scripts/data_manifest.py`, and name each file that is missing, extra or changed.
+- **A build that finds such a file writes the download anew,** which removes the file. The hidden `.DS_Store` that the Finder leaves on a Mac is one. Before, the build kept the folder as it was.
+
 ## [0.50.20.0] - 2026-12-30
 
 For a reader of the site or the data almost nothing changes. The code that writes the download now stands in files of its own, apart from the code that builds the site. Six descriptions of columns and one sentence of the methods in `DATA.md` name the new files. No figure moves, and the format of the download stays the same.

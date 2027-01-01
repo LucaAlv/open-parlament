@@ -1089,6 +1089,35 @@ class ExportDistributionDataTests(unittest.TestCase):
                     self.assertNotEqual(rebuilt["generated_at"], manifest["generated_at"])
                     manifest = rebuilt
 
+    # Value: protects=a stray file in the export's folder (a Finder .DS_Store) is gone after the next build, so the store
+    #   gate, whose replay is such a build, does not fail on it after hours; fails_when=the reuse check accepts a file the
+    #   manifest does not list; why_new=the gate refuses such a file; seam=export_distribution_data
+    def test_a_file_the_manifest_does_not_list_triggers_regeneration(self) -> None:
+        manifest = self.export()
+        (self.exports_dir / manifest["generation"] / ".DS_Store").write_bytes(b"x")
+        rebuilt = self.export()
+        self.assertEqual(data_manifest.open_export(self.exports_dir).file_problems(), [])
+        self.assertEqual(self.export(), rebuilt)  # the clean export is reused
+
+    # Value: protects=an unchanged build stays quick: its reuse check reads the small files, not the SQLite copy and the
+    #   table CSVs; fails_when=the reuse check hashes every kind (or, for the small ones, see the test above, too few);
+    #   why_new=nothing pinned that _manifest_reusable passes _REUSE_HASHED_KINDS on; seam=export_distribution_data
+    def test_the_reuse_check_does_not_hash_the_large_files(self) -> None:
+        manifest = self.export()
+        folder = self.exports_dir / manifest["generation"]
+        hashed = []
+        hash_file = data_manifest.hash_file
+
+        def recording(path):
+            if path.parent == folder:
+                hashed.append(path.name)
+            return hash_file(path)
+
+        with mock.patch.object(data_manifest, "hash_file", recording):
+            self.assertEqual(self.export(), manifest)
+        small = {entry["name"] for entry in manifest["files"] if entry["kind"] not in ("sqlite", "table_csv")}
+        self.assertEqual(set(hashed), small)
+
     # Value: protects=an edit to the exporter code re-exports even without a git revision, and the operator licence text cannot add lines to DATA.md; fails_when=EXPORTER_SHA256 leaves the cache key, the licence text is written raw, or an empty one leaves a blank licence line; why_new=commit was the only code identity and None without git, and no test read the empty-licence default; seam=none; no_claim=which edits matter
     def test_exporter_code_and_licence_text_reach_the_codebook_safely(self) -> None:
         first = self.export(commit=None)
