@@ -147,6 +147,7 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
         with mock.patch.object(registry, "sync", side_effect=OSError(5, "Input/output error")):
             with self.assertRaisesRegex(build.DatabaseRebuildError, "Input/output error"):
                 self.rebuild([report(), report(pid="s2")])
+            self.assertEqual(self.staged_leftovers(), [])  # before the next write, whose sweep would hide one
             with self.assertRaisesRegex(OSError, "Input/output error"):
                 build._write_facts_staged(self.db, self.EMPTY_SNAPSHOT)
         self.assertEqual(before, self.db.read_bytes())
@@ -179,6 +180,16 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
         with mock.patch.object(registry.fcntl, "fcntl", side_effect=OSError(errno.EIO, "Input/output error")), \
                 self.assertRaisesRegex(OSError, "Input/output error"):
             registry.sync(path)
+
+    # Value: protects=off macOS the finished store waits for the disk too; fails_when=the plain sync runs only as macOS's fallback; why_new=the staged copy is written without any other sync; seam=sys.platform says linux
+    def test_a_system_other_than_macos_gets_the_plain_sync(self):
+        path = self.root / "file"
+        path.write_bytes(b"x")
+        with mock.patch.object(registry.sys, "platform", "linux"), \
+                mock.patch.object(registry.fcntl, "fcntl", side_effect=AssertionError("macOS only")), \
+                mock.patch.object(registry.os, "fsync", wraps=os.fsync) as fsync:
+            registry.sync(path)
+        fsync.assert_called_once()
 
     # Value: protects=a swap that fails removes the staged copy, which holds the full speech text; fails_when=_replace_store lets the exception pass with the staged copy still in the private directory until the next sweep; why_new=the rebuild path called _replace_store outside any try; seam=Path.replace raises for the staged path
     def test_a_failing_swap_removes_the_staged_copy(self):
