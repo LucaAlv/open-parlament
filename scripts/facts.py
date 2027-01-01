@@ -107,29 +107,6 @@ WITHHELD_BELOW_MIN_VALUE = "below_min_value"
 WITHHELD_NO_TOPIC = "no_topic"
 WITHHELD_BELOW_FLOOR = "below_floor"
 
-# The XML prints one block per part of an interrupted and resumed agenda item.
-# item_parts names for each block (agenda_items.id) the first block of its item.
-# This is derive.resumed_parts in SQL, because a metric's ``sql`` must run as it
-# stands on the release; a test holds the two together. Goes behind WITH RECURSIVE.
-ITEM_PARTS_CTE = (
-    "blocks AS (\n"
-    "  SELECT id, COALESCE(top_id, '') AS label,\n"
-    "         COALESCE(heading, '') = '' OR heading GLOB '*(Fortsetzung der Aussprache)' AS continues,\n"
-    "         LAG(id) OVER (PARTITION BY protocol_id, top_id ORDER BY item_index) AS previous_id,\n"
-    "         FIRST_VALUE(id) OVER (PARTITION BY protocol_id, top_id, heading ORDER BY item_index) AS first_id\n"
-    "  FROM agenda_items\n"
-    "),\n"
-    "earlier_parts AS MATERIALIZED (\n"
-    "  SELECT id, CASE WHEN label = '' THEN NULL WHEN continues THEN previous_id ELSE NULLIF(first_id, id) END AS earlier_id\n"
-    "  FROM blocks\n"
-    "),\n"
-    "item_parts AS (\n"
-    "  SELECT id AS part_id, id AS item_id FROM earlier_parts WHERE earlier_id IS NULL\n"
-    "  UNION ALL\n"
-    "  SELECT ep.id, ip.item_id FROM item_parts ip JOIN earlier_parts ep ON ep.earlier_id = ip.part_id\n"
-    ")"
-)
-
 # The lead proceeding of an agenda item: a Gesetzgebung position first, then the
 # lowest proceeding_positions.id, among all positions stored under the item
 # (agenda_item_positions). A simplified form of topic_identity's rule (it
@@ -155,7 +132,7 @@ LEAD_POSITION_CTE = (
 
 # The same over the positions of all parts of an item (item_id, its first part).
 ITEM_LEAD_POSITION_CTE = (
-    "WITH RECURSIVE " + ITEM_PARTS_CTE + ",\n" + _RANKED_POSITIONS_CTE + ",\n"
+    "WITH RECURSIVE " + derive.ITEM_PARTS_CTE + ",\n" + _RANKED_POSITIONS_CTE + ",\n"
     "lead_position AS (\n"
     "  SELECT ip.item_id, rp.title, MIN(rp.ord) AS ord\n"
     "  FROM ranked_positions rp JOIN item_parts ip ON ip.part_id = rp.agenda_item_id GROUP BY ip.item_id\n"
@@ -175,7 +152,7 @@ ITEM_LEAD_POSITION_CTE = (
 # The parts of a resumed item are one item (item_id, its first part), with the
 # Vorgänge of all of them.
 SINGLE_VORGANG_CTE = (
-    "WITH RECURSIVE " + ITEM_PARTS_CTE + ",\n"
+    "WITH RECURSIVE " + derive.ITEM_PARTS_CTE + ",\n"
     "item_vorgaenge AS (\n"
     "  SELECT ip.item_id, pp.proceeding_id AS vorgang_id,\n"
     "         pp.title AS title, pp.proceeding_type AS proceeding_type\n"

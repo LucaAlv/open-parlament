@@ -1185,7 +1185,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
 
             build_site.render_site(
                 output_dir=output_dir,
-                database_path=output_dir / "data" / "open-parlament.sqlite",
+                database_path=_site_store_fixture.build_site_store(output_dir, _site_store_fixture.persistable([entry])),
                 protocols=[protocol],
                 entries=[entry],
                 abg_mps=[],
@@ -4889,7 +4889,7 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
             self.assertEqual(list((output_dir / "protocols").iterdir()), [])
 
     # Value: protects=a cached report whose date is no longer the store's stops the offline render before any page is written:
-    #   index.html takes its week from the store, puls.html from the reports; fails_when=only the ids are compared, so the
+    #   --week is checked against the reports, index.html and puls.html take their week from the store; fails_when=only the ids are compared, so the
     #   pages name two dates, or --week ends in a traceback; why_new=Codex review of 7b809e51; seam=main (argv)
     def test_offline_render_refuses_a_report_dated_otherwise_than_the_store(self) -> None:
         for extra in ((), ("--week", "2026-28")):

@@ -84,6 +84,30 @@ def resumed_parts(blocks: Iterable[tuple[str | None, str | None]]) -> list[list[
     return joined
 
 
+# ``resumed_parts`` in SQL: item_parts names for each block (agenda_items.id) the
+# first block of its item. A metric's or recipe's ``sql`` must run as it stands on
+# the release, so the rule is written twice; a test holds the two together. Goes
+# behind WITH RECURSIVE.
+ITEM_PARTS_CTE = (
+    "blocks AS (\n"
+    "  SELECT id, COALESCE(top_id, '') AS label,\n"
+    "         COALESCE(heading, '') = '' OR heading GLOB '*(Fortsetzung der Aussprache)' AS continues,\n"
+    "         LAG(id) OVER (PARTITION BY protocol_id, top_id ORDER BY item_index) AS previous_id,\n"
+    "         FIRST_VALUE(id) OVER (PARTITION BY protocol_id, top_id, heading ORDER BY item_index) AS first_id\n"
+    "  FROM agenda_items\n"
+    "),\n"
+    "earlier_parts AS MATERIALIZED (\n"
+    "  SELECT id, CASE WHEN label = '' THEN NULL WHEN continues THEN previous_id ELSE NULLIF(first_id, id) END AS earlier_id\n"
+    "  FROM blocks\n"
+    "),\n"
+    "item_parts AS (\n"
+    "  SELECT id AS part_id, id AS item_id FROM earlier_parts WHERE earlier_id IS NULL\n"
+    "  UNION ALL\n"
+    "  SELECT ep.id, ip.item_id FROM item_parts ip JOIN earlier_parts ep ON ep.earlier_id = ip.part_id\n"
+    ")"
+)
+
+
 def majority_vote(counts: Mapping[str, Any] | None) -> str | None:
     """Mehrheitsvotum of one Zusammenschluss in one namentliche Abstimmung.
 

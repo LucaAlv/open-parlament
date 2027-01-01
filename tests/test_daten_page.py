@@ -151,7 +151,7 @@ class DatenPageTests(unittest.TestCase):
                 self.assertIn(recipe["title"], self.html)
 
     def test_eyebrow_and_lede_count_the_recipes(self) -> None:
-        word = {7: "sieben", 8: "acht", 9: "neun", 10: "zehn", 11: "elf", 12: "zwölf", 13: "dreizehn", 14: "vierzehn", 15: "fünfzehn", 16: "sechzehn", 17: "siebzehn"}[len(data_recipes.RECIPES)]
+        word = {7: "sieben", 8: "acht", 9: "neun", 10: "zehn", 11: "elf", 12: "zwölf", 13: "dreizehn", 14: "vierzehn", 15: "fünfzehn", 16: "sechzehn", 17: "siebzehn", 18: "achtzehn"}[len(data_recipes.RECIPES)]
         self.assertIn(f'<span class="eyebrow">{word.capitalize()} Abfragen</span>', self.html)
         self.assertIn(f"Diese {word} SQL-Abfragen", self.html)
 
@@ -313,7 +313,7 @@ class DatenPageTests(unittest.TestCase):
             with self.subTest(base=base):
                 page = daten.render_database_page(self.manifest, data_base_url=base)
                 artifacts = [file for file in self.manifest["files"] if file["kind"] in ("codebook", "license", "recipe_csv")]
-                self.assertEqual(len(artifacts), 19)
+                self.assertEqual(len(artifacts), 20)
                 for file in artifacts:
                     self.assertIn(f'href="{base}{file["name"]}"', page)
                     self.assertTrue((self.tmp / "exports" / self.manifest["generation"] / file["name"]).is_file())
