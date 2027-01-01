@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [0.50.20.0] - 2026-12-31
 
+For votes on motions that DIP, the Bundestag's documentation system, does not summarise, the site quotes what the motion itself demands. Three motions had no quote because footnotes with web addresses stand between their demands: 21/354, 21/2553 and 21/4750 (votes 988, 1004 and 997). The program can now read all three. Their quotes stay hidden until someone has compared them with the official PDFs, so the site still says "Keine Beschreibung in DIP" there. No figure moves, and no quote changes.
+
+### Changed
+
+- **Footnotes that hold only web addresses no longer stop the quote of a motion.** They are left out when the text proves where they end and which sentence refers to them. In every other case the motion stays without a quote. The number of the reading rule stored beside each of the 106 motions it has read (`documents.forderung_version`) goes from 11 to 12.
+- **The data documentation names one more reason for a missing quote.** The code `no_passage` can now also mean that a quote was found but not yet compared with the official PDF. The description of `documents.forderung_state` says so, and so do those of the tables `documents` and `votes`.
+
+## [0.50.20.0] - 2026-12-31
+
 In a roll-call vote on a committee's recommendation, a Ja can stand for or against the motion. The download marked only one side: `votes.inverted` was 1 where the committee recommended rejection, and empty everywhere else. Now it is 0 where the chair or DIP, the Bundestag's documentation system, shows that the committee recommended acceptance. That holds for 156 of the 742 votes. 113 votes stay 1. 473 are empty (629 before), most of them votes on the motion or bill itself. No result of a vote, no count of members who voted against their group and no value of a Fakt moves.
 
 ### Fixed

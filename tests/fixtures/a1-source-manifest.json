@@ -178,5 +178,29 @@
     "url": "https://search.dip.bundestag.de/api/v1/drucksache-text/276660",
     "source_sha256": "0d6db79ab2a42f0e0b315f8b9f850b67ba88cff52f5957a73ef8be8b02304b7d",
     "editing": "Excerpt of the `text` field of the DIP drucksache-text record 276660 (Drucksache 20/13415), fetched 2026-10-29: lines 38-248 (the operative part's anchor line to the end of demand 1, item list a) to z) and aa) to gg)) plus the date line 341, otherwise unedited; the sha256 is of the whole saved body in UTF-8 (docs/research/b4-local-audit-2026-10-29.csv, dip_sha256). Kept for: a lettered list that runs past z) into aa)."
+  },
+  {
+    "fixture": "antrag-text/dip-2009155.txt",
+    "url": "https://search.dip.bundestag.de/api/v1/drucksache-text/270816",
+    "source_sha256": "6a64677976493bb52fadc29f24bd324a0152541524e32582bc304aff11220b79",
+    "editing": "Unedited `text` field of the DIP drucksache-text record 270816 (Drucksache 20/9155), taken 2026-12-31 from the text cache of the baseline store; the sha256 is of that text in UTF-8. Kept for: a page foot of web addresses whose reference digit stands inside a demand."
+  },
+  {
+    "fixture": "antrag-text/dip-2100354.txt",
+    "url": "https://search.dip.bundestag.de/api/v1/drucksache-text/279720",
+    "source_sha256": "aafec4b35ccbe96c008d0f8aeef4bfb798e9585b89aa97834b38a5d8eeeb44c9",
+    "editing": "Unedited `text` field of the DIP drucksache-text record 279720 (Drucksache 21/354), taken 2026-12-31 from the text cache of the baseline store; the sha256 is of that text in UTF-8. Kept for: a page foot of web addresses inside the operative part."
+  },
+  {
+    "fixture": "antrag-text/dip-2102553.txt",
+    "url": "https://search.dip.bundestag.de/api/v1/drucksache-text/282818",
+    "source_sha256": "7ad605d143cd06d41816d9d9e3c38b367f5224adddad4b606d5d81461fdb6968",
+    "editing": "Unedited `text` field of the DIP drucksache-text record 282818 (Drucksache 21/2553), taken 2026-12-31 from the text cache of the baseline store; the sha256 is of that text in UTF-8. Kept for: a page foot of eight web addresses inside the operative part."
+  },
+  {
+    "fixture": "antrag-text/dip-2104750.txt",
+    "url": "https://search.dip.bundestag.de/api/v1/drucksache-text/285925",
+    "source_sha256": "20108e9bc8a9e2a331ba835e28dcccf2753076903cb0d68fd431891eb6e10ffe",
+    "editing": "Unedited `text` field of the DIP drucksache-text record 285925 (Drucksache 21/4750), taken 2026-12-31 from the text cache of the baseline store; the sha256 is of that text in UTF-8. Kept for: a page foot of web addresses that splits a word of a demand."
   }
 ]

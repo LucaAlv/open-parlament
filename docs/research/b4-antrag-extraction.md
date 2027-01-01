@@ -74,7 +74,7 @@ The quality of the quote depends on the text layer more than on the extractor. A
 | The advance-copy watermark, letter-spaced over three lines: "V" / "orabfassung – w" / "ird durch die lektorierte Fassung ersetzt." | every page of 21/8314, 21/8551, 21/8568, 21/8821 | quoted mid-sentence inside demands | removed wherever it stands |
 | A page-foot footnote inside the operative part: "3 Vgl. Bundestagsdrucksache 21/4996, S. 52 …", splitting the word "beauf-sichtigt" | 21/8385, 21/8551 | quoted inside demand 1 (also from the PDF) | no quote |
 
-The footnote rule fails closed because a footnote cannot be removed with confidence: its reference digit sticks to the word it follows. No accepted passage in the sample has a bare-number line or a digit glued to a word end, so the rule cost no quote beyond the two.
+The footnote rule fails closed because a footnote cannot be removed with confidence: its reference digit sticks to the word it follows. No accepted passage in the sample has a bare-number line or a digit glued to a word end, so the rule cost no quote beyond the two. Since extractor 12 one kind of page foot is left out instead: numbered notes that hold nothing but web addresses ([Run 6](#run-6-page-feet-of-web-addresses-2026-12-31-extractor-11-to-12)).
 
 One anchor form was added: the adverb before the object, "fordert daher die Bundesregierung auf" (18/12797).
 
@@ -240,3 +240,22 @@ Both are in `antrag_text.WITHHELD_QUOTES`, a list by Drucksache number. No extra
 **Correct but not complete:** 19/16151 (vote 649) has a second list of demands under III ("fordert die Bundesregierung des Weiteren auf"). The rule quotes the first operative part only, so the quote is verbatim and leaves III out.
 
 On the reference store this makes 86 quoted documents in 87 votes, and 19 votes without a passage where there were 17.
+
+## Run 6: page feet of web addresses (2026-12-31, extractor 11 to 12)
+
+Extractor 11 refused four texts of the reference store because a page foot stands inside the operative part. The feet hold nothing but numbered web addresses, so what belongs to them can be read off the text: an address has no space, the numbers follow each other, and the block opens after an empty line (`antrag_text._without_address_notes`). The rule leaves such a block out and joins the demand around it, also where the page break split a word ("Doppelbelas-" / "tung", 21/4750). It refuses the passage unless
+
+- the demands certainly go on behind the block: the next numbered or lettered item after a finished clause, or the rest of the word the page break split. Anything else could be the rest of an address, an access date or the date line, so a page foot in the middle of a sentence is refused too;
+- every note left out is referred to in the text before the operative part, so that its digit cannot stand unnoticed in a demand;
+- no digit is left stuck to a word, a percent sign or a year with punctuation, and no line after an empty line opens with a bare number, as a note in prose does.
+
+| Document | Vote | Notes left out | Result |
+|---|---|---|---|
+| 21/354 | 988 | 2, 3 | 4 demands |
+| 21/2553 | 1004 | 1 to 8 | 14 demands |
+| 21/4750 | 997 | 4 to 10 | 4 demands, the first with a) to d) |
+| 20/9155 | | 3 to 5 | still refused: the reference of note 6 stands inside a demand ("Einzelperson,6") |
+
+All 107 cached texts were extracted with both versions: the 89 passages of extractor 11 are unchanged, and the three are added.
+
+**Not checked against the PDF.** The three PDFs were not on disk, and Run 5 found 2 of 28 unseen quotes wrong. The three quotes are therefore in `antrag_text.WITHHELD_QUOTES`, and the votes stay without a passage (`no_passage`, as before). To release them: download [21/354](https://dserver.bundestag.de/btd/21/003/2100354.pdf), [21/2553](https://dserver.bundestag.de/btd/21/025/2102553.pdf) and [21/4750](https://dserver.bundestag.de/btd/21/047/2104750.pdf), compare as in Run 5, remove the entries and bump `EXTRACTOR_VERSION`.
