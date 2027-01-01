@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.20.0] - 2027-01-01
+
+The dataset now reaches the sitting of 18 December 2026 (21/119): the last three sittings of the year, 21/117 to 21/119, are in. Sittings go from 813 to 816, Reden from 61,787 to 62,053, other contributions (Beiträge) from 46,743 to 46,972 and roll-call votes from 742 to 750. All eight new votes are linked to their agenda item, which takes the linked votes from 713 to 721. All of it comes from the three new sittings, and no figure of an older one moves.
+
+### Added
+
+- **The three sittings from 21/117 to 21/119.** They bring 266 Reden, 229 other contributions and eight roll-call votes. The methods text, the README and the list of errors in the official files describe the dataset with them.
+
+### Fixed
+
+- **Katalin Gennburg's answer to Konrad Körner in 21/118 counts as a reply, not as a speech.** Gennburg (Die Linke) answers Körner's short intervention, but first exchanges a few words with the chair, so the rules took the answer for a new speech. DIP, the Bundestag's documentation system, lists it as a reply (Erwiderung), and a reviewed entry now says so. Without the entry, the dataset would count 62,054 Reden instead of 62,053, 6,590 instead of 6,589 of them for Die Linke, and 1,441 Erwiderungen instead of 1,442.
+- **21/118 is listed as a protocol file that stops early.** 45 Reden and 17 Reden zu Protokoll that DIP names after that point are missing from the Bundestag's file, and so from the dataset. There are now 35 such sittings (34 before). The table `unprinted_contributions` lists what they lack: 1,710 entries, up from 1,648.
+
 ## [0.50.19.1] - 2026-12-30
 
 One sentence of the methods text was wrong. It said that the download lacks the decisions behind the share of roll-call votes. The download has had them since 0.50.2.0. No figure moves.
