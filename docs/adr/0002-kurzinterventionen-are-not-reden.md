@@ -79,3 +79,11 @@ WP 18 prints five Erwiderungen inside the `<rede>` of the Kurzintervention they 
 - **Decision:** such an answer is an Erwiderung of its own, with the Rede the Kurzintervention is about as its parent, and the Kurzintervention is stored. It has to be the debated Redner's, called for by name in the chair's words right before it, the last thing anybody but the chair says there, and at least 30 words long; no Erwiderung `<rede>` follows, and the Kurzintervention is not on the reviewed list. DIP types an Erwiderung for exactly these five.
 - **Waiving the answer** ("Nein.", "Ich verzichte, vielen Dank.") is procedural, from a closed list of the words of the six cases (18/11, 19/12, 19/14, 19/20 twice, 19/189).
 - **Not chosen:** every such turn that does not decline is an Erwiderung. It would also take a short "Ja, gerne." or haggling over the time. What fits neither rule stays withheld, for a person to read.
+
+## Amendment, 2026-12-31: an Erklärung printed inside another's Rede
+
+WP 18 prints nine mündliche Erklärungen inside another's `<rede>`. The chair's words split off Groth's in 18/29 (amendment 2026-11-23). No rule split off the other eight: 18/26 Schiewerling, 18/89 Schlecht and Groth, 18/97 Neu, 18/98 Wunderlich, 18/112 Wagenknecht, 18/117 Liebich, 18/118 Nüßlein. The seven Reden around them were withheld.
+
+- **Decision:** each is named in `scripts/reviewed_units.json`, as every mündliche Erklärung is. A `nested_rede` entry splits the `<rede>` at the speaker's marker, an `erklaerung` entry says what the part is, a `page` entry where it begins. The Redner before has finished in all of them. The part has no parent, like any Erklärung, and the Rede before it is stored without it.
+- **Why no wording rule:** none would find a further turn in the 813 files, and before three of the eight the chair does not say Erklärung (18/26 and 18/112 "Erwiderung", 18/89 "Bitte schön, Frau Groth."). It would also decide by where the XML files a turn: the same words before a `<rede>` of its own need an entry.
+- **"Zur direkten Erwiderung nach § 30"** (18/26, 18/112) is an Erklärung zur Aussprache: § 30 is that rule, DIP types it so, and an Erwiderung answers a Kurzintervention or an Erklärung, while these two answer a Rede.

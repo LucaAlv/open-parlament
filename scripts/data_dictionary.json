@@ -195,13 +195,13 @@
         "page_end": {
           "meaning": "Größte Seite, auf der eine native Wortmeldung dieses TOPs beginnt; ohne Seitenbeleg NULL.",
           "unit": "Gedruckte Seitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML: größte Seite der Seitenverweise der Reden dieses TOPs im Inhaltsverzeichnis. Wo die Seite einer Rede aus der amtlichen PDF stammt (scripts/reviewed_units.json, Art page), zählt diese.",
+          "source": "Plenarprotokoll-XML: größte Seite der Seitenverweise der Reden dieses TOPs im Inhaltsverzeichnis. Wo die Seite einer Rede aus der amtlichen PDF stammt (scripts/reviewed_units.json, Art page), zählt diese. Bei je einem TOP in 18/89, 18/98, 18/117 und 18/118 ist es die Seite einer mündlichen Erklärung, die DIP nennt (dieselbe Liste).",
           "license": "dip"
         },
         "page_end_quadrant": {
           "meaning": "Quadrant der letzten Protokollseite des Tagesordnungspunkts, sofern die Quelle ihn angibt.",
           "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL; einmal der Parserrest '4038' (18/45).",
-          "source": "Quadrant der Stelle, die page_end liefert, aus derselben Quelle (Plenarprotokoll-XML oder amtliche PDF).",
+          "source": "Quadrant der Stelle, die page_end liefert, aus derselben Quelle (Plenarprotokoll-XML, amtliche PDF oder DIP).",
           "license": "dip"
         },
         "has_procedural_rede": {
@@ -331,7 +331,7 @@
         "page": {
           "meaning": "Gedruckte Protokollseite der Rede/des Beitrags bzw. Belegstelle.",
           "unit": "Gedruckte Protokollseitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder. Eine Zwischenfrage trägt die Seite der Rede, in der sie steht (siehe speeches.page), eine in einer Kurzintervention gedruckte Erwiderung deren Seite. Bei 26 Beiträgen die amtliche PDF (scripts/reviewed_units.json, Art page). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder. Eine Zwischenfrage trägt die Seite der Rede, in der sie steht (siehe speeches.page), eine in einer Kurzintervention gedruckte Erwiderung deren Seite. Bei 26 Beiträgen die amtliche PDF, bei acht mündlichen Erklärungen DIP (scripts/reviewed_units.json, Art page). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
           "license": "dip"
         },
         "char_count": {

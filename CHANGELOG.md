@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.26.0] - 2027-01-01
+
+Seven speeches are in the data for the first time, and with them eight mündliche Erklärungen, statements a member makes outside the debate. In seven sittings of 2014 and 2015 the Bundestag's file prints such a statement inside the speech before it, and the program held the whole speech back. In sitting 18/112, Volker Kauder's speech and Sahra Wagenknecht's reply to it counted nowhere. The other six speeches are by Katrin Göring-Eckardt (18/26), Thorsten Frei (18/89), Julia Obermeier (18/97), Arnold Vaatz (18/98), Ralph Brinkhaus (18/117) and Eckhardt Rehberg (18/118). The store now holds 61,797 speeches (61,790 before) with 292,186,445 characters (292,132,450), 130 mündliche Erklärungen (122) and 46,772 contributions in all (46,764). 77 units are held back (84), and 140 turns of other people inside such units (150). No vote or person moves.
+
+Six weeks and months show other facts: 2015-03, 2015-04, 2015-W29, 2015-W34, 2015-W51 and 2016-W07. March 2015 had no fact before, because two of its speeches were held back. In 28 more weeks and months the same facts stay in the same order, and at least one printed percentage moves. The largest move is the most active member of May 2015, from 71 % to 62 %.
+
+### Fixed
+
+- **A statement printed inside another member's speech no longer keeps that speech out of the data.** Both are stored, each under its own speaker. The reviewed list names the eight places, and the program stops if the file does not have that person speaking there. DIP, the Bundestag's documentation system, lists a statement of the same person at each of them.
+- **Four agenda items end on the page where their last statement begins.** These are item ZP 4 of 18/89 (8430 D, before 8428 C), item 21 of 18/98 (9373 A, before 9371 D), item 1 of 18/117 (11387 A, before 11385 A) and item 1 of 18/118 (11485 D, before 11484 A). With its new pages, the item of 18/89 is linked to two more DIP records and four more documents, among them the two Entschließungsanträge 18/4141 and 18/4146. That makes 18,883 links from an agenda item to a DIP record (18,881 before) and 77,120 to a document (77,116).
+
+### Changed
+
+- **The comparison with CPP-BT, another collection of Bundestag speeches, counts the seven speeches.** Both collections hold 81,418 speech ids (81,411 before), and CPP-BT alone holds 2,341 (2,348), 71 of them because we hold the unit back (78). Surnames are compared on 81,412 ids (81,405) and parliamentary groups on 71,320 (71,313). The differences found stay 319 and 1. These figures are calculated from the seven speeches, and the comparison itself was not run again.
+- **The codebook names DIP as the source of the pages of these eight statements,** and of the last page of the four agenda items above.
+
+An existing store takes these changes with the online update that 0.50.23.0 needs.
+
 ## [0.50.25.0] - 2027-01-01
 
 Two speeches are in the data for the first time: Matthias Miersch's in sitting 20/11 (13 January 2022) and Christine Lambrecht's in sitting 19/193. When the chair had called the next speaker, that person answered the chair with a short remark, such as "Das freut mich sehr." The Bundestag's file prints the call and the remark inside the speech before, and the program could not place them, so it held that speech back. The store now holds 61,790 speeches (61,788 before) with 292,132,450 characters (292,123,268). 84 units are held back (86), and 150 turns of other people inside such units (152). The number of contributions stays 46,764, and no vote or person moves.

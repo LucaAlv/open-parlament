@@ -2641,6 +2641,24 @@ def toc_block_label(block: ET.Element) -> str:
     return title.rstrip(": ")
 
 
+def mark_nested_reden(root: ET.Element, entries: list[dict[str, str]], sitting: str) -> None:
+    """Mark the label of each turn a ``nested_rede`` entry names, so that ``split_nested_reden``
+    splits there. The entry names the part to be made; markers count from 1 in every part, so the
+    turn of ``ID:3:3`` is the fifth marker of ``ID``. Runs before any split. An entry whose marker
+    the ``<rede>`` does not hold, or that is another person's, is stale and stops the run."""
+    for entry in entries:
+        rid, *markers = entry["rede_id"].split(":")
+        ordinal = sum(map(int, markers)) - len(markers) + 1
+        rede = next((rede for rede in root.findall("./sitzungsverlauf/tagesordnungspunkt/rede") if rede.get("id") == rid), None)
+        turn = next((turn for turn in rede_turns.read(rede) if turn.marker == ordinal), None) if rede is not None else None
+        speaker = derive.first_redner_id(turn.redner.get("id")) if turn is not None and turn.redner is not None else None
+        if speaker != entry["redner_id"]:
+            raise reviewed_units.ReviewedUnitsError(
+                f"scripts/reviewed_units.json: {sitting} {entry['rede_id']} ({entry['kind']}): marker {ordinal} of {rid} is "
+                f"{f'of Redner-ID {speaker}' if speaker else 'not there'}, the entry says {entry['redner_id']}; the entry is stale or misapplied")
+        turn.redner.set("listed_kind", "rede")
+
+
 def split_nested_reden(top: ET.Element, created: set[str] | None = None) -> None:
     """6c: WP 18/19 can print a whole Rede inside the previous ``<rede>``.
 
@@ -2667,8 +2685,8 @@ def split_nested_reden(top: ET.Element, created: set[str] | None = None) -> None
             chairs = before is not None and (before.speaker == rede_turns.CHAIR or owner_chairs and before.speaker == rede_turns.OWNER)
             chair = before.words() if chairs else ""
             last_name = (parse_redner(turn.redner) or {}).get("last_name") or ""
-            # A Rede printed under <name> (ADR 0004 amendment 2026-11-22) is
-            # listed: it splits whatever words give the floor or open it.
+            # A Rede printed under <name> (ADR 0004 amendment 2026-11-22) or named by a
+            # nested_rede entry is listed: it splits whatever words give the floor or open it.
             listed = turn.redner.get("listed_kind") == "rede"
             floor = (chair and last_name and NESTED_REDE_FLOOR.search(chair) and not NESTED_REDE_NOT_FLOOR.search(chair)
                      and re.search(rf"(?<![\w-]){re.escape(last_name)}(?![\w-])", chair))
@@ -4068,6 +4086,8 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
     except ValueError as exc:
         raise ValueError(f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}: {exc}") from exc
     mark_roleless_chairs(root)
+    nested_entries = [entry for entry in sitting_entries if entry["kind"] == reviewed_units.NESTED_REDE]
+    mark_nested_reden(root, nested_entries, sitting)
     move_misfiled_reden(root, page_entries.values(), sitting)
     split_sections(root, [entry for entry in sitting_entries if entry["kind"] == reviewed_units.SECTION], sitting, split_parts)
     restored = restore_cut_headings(root)
@@ -4396,6 +4416,11 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
         raise reviewed_units.ReviewedUnitsError(
             f"scripts/reviewed_units.json: {sitting} lists {', '.join(unmatched)}, which names no Rede of a TOP in "
             "this sitting's XML (an annex Rede or a Fragestunde turn cannot be listed); the entry is stale or misapplied")
+    unsplit = sorted({entry["rede_id"] for entry in nested_entries} - split_parts)
+    if unsplit:
+        raise reviewed_units.ReviewedUnitsError(
+            f"scripts/reviewed_units.json: {sitting} lists {', '.join(unsplit)} (nested_rede), but no <rede> splits there: the turn is "
+            "the Redner's own or the chair's, or the part before it has no entry; the entry is stale or misapplied")
     stale_loose = sorted(set(loose_entries) - matched_loose, key=lambda rid: (rid[0], int(rid[1:])))
     if stale_loose:
         raise reviewed_units.ReviewedUnitsError(
