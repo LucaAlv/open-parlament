@@ -3374,6 +3374,7 @@ The long-term angle of the site (PRODUCT.md, 2026-09-30). The first analysis, Po
 - With a manifest that lacks r14, or whose lists have other topic names, `begriffe._no_rows` says that no Rede can be given a period. Only an older or foreign `--data-manifest` gets there.
 - `main pre` in `site.css` draws a box round the SQL; DESIGN.md ("Code and downloads") wants hairlines above and below only.
 - The topic names in the column heads of "Alle Werte" on `analysen/begriffe.html` are links 20px high; DESIGN.md ("Targets") wants 44px. `tests/analysen_browser_check.js` leaves them out (`periodRows`) until they are fixed. Found by the browser check added on 2027-01-01.
+- A group whose Reden in a quarter hold no stored text has a row in r14 with `je_10000_woerter` NULL. `analyses._rate` gives None for it as for a missing row, so the page says "keine Rede". No row of the baseline is like that (the smallest group has 245 words). `test_rows_without_a_date_a_group_or_words_are_listed` holds today's reading. Found by Greptile on PR 414.
 - A topic page has 570 to 630 KB and about 1,000 links; the debates of the older quarters are most of it.
 
 **Left by the landing review (2026-12-31; no figure on the baseline depends on any):**
