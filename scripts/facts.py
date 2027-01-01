@@ -498,9 +498,9 @@ REGISTRY: tuple[dict[str, Any], ...] = (
         # rows return, each once suppressed by a withheld Beitrag: Friedrich
         # Straetmanns (19/12 ID191202900) in 19/14 ID191410700, 2018-W08, and
         # Volker Münz (19/14 ID191411900) in 19/26 ID192616100, 2018-W16. Both
-        # weeks stay incomplete for speeches, since a withheld unit of any
+        # weeks stayed incomplete for speeches, since a withheld unit of any
         # would_be makes its sitting incomplete (ADR 0005), so no Fakt value
-        # moved; see TODOS.md.
+        # moved then. Speech rule 27 stores both units, and 2018-W08 is complete.
         #
         # v6 (schema 20): a whole Rede of another speaker nested in a withheld
         # unit counts as an earlier Rede of its speaker where the unit's entry

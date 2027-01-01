@@ -521,8 +521,8 @@ def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], 
                         containing = f'<a href="#{esc(anchor)}">Enthaltender Beitrag</a> ({esc(removed)})'
                         break
             if not containing:
-                # A Kurzintervention or Erwiderung is its own <rede> and stays stored when the
-                # Rede it answers is withheld (ADR 0005) or erased (ADR 0007): link to that
+                # A Kurzintervention or Erwiderung is printed outside the Rede it answers and stays
+                # stored when that Rede is withheld (ADR 0005) or erased (ADR 0007): link to that
                 # Rede's name on the line render_top_withheld prints, matched through the id
                 # function. The line gives the reason; the card says only that the Rede is
                 # withheld, or that its text was removed. A withheld unit that would not be a

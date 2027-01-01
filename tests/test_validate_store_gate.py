@@ -538,8 +538,13 @@ class WithheldGateTest(unittest.TestCase):
             self.assertEqual(gate.withheld_also_counted(path), [])
             add_beitrag(conn, "nested:R2:2:1", "R2:2", 93)
             conn.commit()
-            conn.close()
             self.assertEqual(gate.withheld_also_counted(path), ["18/7 R2:2"])
+            # The other way round: the outer R2 is withheld, and the Beitrag stands in its stored part R2:2.
+            conn.execute("DELETE FROM contributions WHERE rede_id = 'nested:R2:3'")
+            conn.execute("UPDATE withheld_units SET rede_id = 'R2'")
+            conn.commit()
+            conn.close()
+            self.assertEqual(gate.withheld_also_counted(path), [])
 
     # Value: protects=a Kurzintervention or Erwiderung that answers a withheld Rede is its own <rede>, stored and counted
     #   by right, so the gate passes it; fails_when=withheld_also_counted reads every parent_rede_id as "nested inside",

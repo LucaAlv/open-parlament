@@ -162,6 +162,12 @@ class SettleTests(unittest.TestCase):
             with self.subTest(why):
                 self.assertEqual(self.answered(**arguments), [(REFUSED, None)])
 
+    def test_an_answer_has_thirty_words_and_an_empty_marker_ends_none(self):
+        self.assertEqual(self.answered(" ".join(["Wort"] * 30)), [(sk.ERWIDERUNG, "R")])
+        self.assertEqual(self.answered(" ".join(["Wort"] * 29)), [(REFUSED, None)])
+        host = [(ASKER, "Sie irren."), (None, "Herr Meier, bitte."), (OWNER, self.ANSWER)]
+        self.assertEqual(self.answered(said=[*host, (ASKER, "")]), [(sk.ERWIDERUNG, "R")])
+
     def test_waiving_the_answer_is_procedural(self):
         for words, chair in (("Nein.", "Frau Kollegin Högl, wollen Sie darauf antworten?"),  # 19/14
                              ("Nein.", "Herr Bundesaußenminister, Sie können antworten, Sie müssen aber nicht."),  # 19/20
@@ -174,7 +180,8 @@ class SettleTests(unittest.TestCase):
                 self.assertEqual(self.answered(words, chair=chair), PROCEDURAL)
         self.assertEqual(self.answered("Wir können das nacheinander machen.", chair="Wollen Sie beide zusammen?",
                                        after=rede("E", sk.ERWIDERUNG, "R")), PROCEDURAL)
-        self.assertEqual(self.answered("Nein.", chair="Ist das wahr?"), [(REFUSED, None)])
+        for chair in ("Ist das wahr?", "Wer möchte darauf antworten?"):  # neither offers the Redner the answer
+            self.assertEqual(self.answered("Nein.", chair=chair), [(REFUSED, None)])
         self.assertEqual(self.answered("Nein.", chair="Herr Klein, wollen Sie antworten?", speaker="7"), [(REFUSED, None)])
         self.assertEqual(self.answered("Nein. " + self.ANSWER, chair="Herr Meier, wollen Sie antworten?"), [(sk.ERWIDERUNG, "R")])
 
