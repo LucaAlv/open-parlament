@@ -2134,7 +2134,7 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 ### Two items of the render plan that steps 3 to 7 left out (2026-12-27)
 
 **What:**
-1. **A release recipe states the week figures.** L4 (bucket 3) wants a recipe on the Daten page that gives Reden, Tagesordnungspunkte and characters per week as `puls.html` shows them. `RECIPES` has thirteen, none about a week.
+1. **A release recipe states the week figures.** L4 (bucket 3) wants a recipe on the Daten page that gives Reden, Tagesordnungspunkte and characters per week as `puls.html` shows them. `RECIPES` has fourteen, none about a week.
 2. **The landing page has one wording for every state of a week.** L4 (bucket 4) deletes "bisher erfasst" and "Woche läuft". Both are still in `scripts/render/pages/home.py`.
 
 **Why:** Without (1) a reader cannot recompute the week's figures with a given query. (2) depends on the day of the build, so the text goes stale when an update is late.
@@ -3078,6 +3078,11 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 - *Sums per year and group* were built and taken out again in review. Joined with the published Stimmen they still show for some members that an absence was not excused, which the Protokoll itself does not say. A limit on small groups does not help, because the members' own number of Stimmen gives it away. A correction to a closed year gives away a single day.
 
 Anyone who picks this up again needs a method that holds against a reader who has all Stimmen of all members, and against two releases of the same year.
+
+**Deferred from the landing review of r17 (2027-01-01).** No stored value reaches the first two; the 742 votes of the baseline hold only `yes`, `no`, `abstain` and `absent`, and no Sitzung lacks a vote.
+- `r17` (`scripts/data_recipes.py`) counts every Stimme other than `absent` as cast. `parse_member_votes` passes an unknown class of bundestag.de through (an ungültige Stimme, say) and `persist_store` writes `unknown` for a blank one; both would raise `mit_stimme`, although the column names Ja, Nein and Enthaltung. Use `vm.vote IN ('yes', 'no', 'abstain')`, with a test.
+- `r17` sees stored votes only. Where `protocol_acquisition` has a fetch gap for `votes`, `abstimmungen` and the share would be too low, or the row missing, and the caveat gives "ohne namentliche Abstimmung" as the only reason. A vote with `protocol_id` NULL drops out the same way. Say so in the caveat, or leave those Sitzungen out.
+- `tests/test_praesenz_export.py` misses four changes to the SQL: a window without `wahlperiode` (its comment claims to catch this; let both members vote in 20/200 and expect 100.0), a mean of shares instead of the ratio of sums, fraktionslose rows let in, and the final order by text. The comment "ten such rows" in the second test is also off: 14 rows change on the baseline.
 
 **Effort:** S
 **Priority:** P3
