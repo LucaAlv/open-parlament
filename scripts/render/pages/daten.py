@@ -69,6 +69,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "person_overview": "Eine Zeile je Person mit Rede, Beitrag, Stimme oder Mandat: Name, letzter Zusammenschluss, Wahlperioden mit Mandat und Zahlen. Der einfachste Einstieg; person_id verbindet sie mit den anderen Tabellen. Nur in der Verteilkopie.",
     "speech_overview": "Eine Zeile je Rede mit Tag, Sitzung, Tagesordnungspunkt, Name, Zusammenschluss und Umfang, ohne den Wortlaut; er steht unter derselben Kennung in speeches. Nur in der Verteilkopie.",
     "vote_member_overview": "Eine Zeile je Person und namentlicher Abstimmung mit Tag, Titel, Name, Zusammenschluss, Stimme und Abweichung. Nur in der Verteilkopie.",
+    "proceeding_overview": "Eine Zeile je Antrag, Entschließungsantrag und Gesetzesvorhaben: Beratungsstand, wer es eingebracht hat, eigene Drucksachen, letzte Beschlüsse und namentliche Abstimmungen. Nur in der Verteilkopie.",
     "datenstand": "Herkunft dieser Verteilkopie: Tag, Exportformat, Lizenz, Schema- und Quell-Prüfsumme. Nur in der Verteilkopie.",
 }
 

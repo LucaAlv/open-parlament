@@ -2394,7 +2394,7 @@ def _rebuild_database_from_entries(
     try:
         pulse_store.initialize(store)
         registry.begin_build(store)
-        known_documents: list[tuple[Any, ...]] = []
+        known = pulse_store.Known()
         if database_path.exists():
             previous = facts.open_readonly(database_path)
             try:
@@ -2409,9 +2409,7 @@ def _rebuild_database_from_entries(
                 if missing:
                     raise DatabaseRebuildError(f"Missing cached evidence for protocols {sorted(missing)}; restore their reports before --offline --repersist")
                 registry.copy_previous(previous, store)
-                # An early store has no such table, so nothing to keep.
-                if set(pulse_store.DOCUMENT_FILLS) <= {row[1] for row in previous.execute("PRAGMA table_info(documents)")}:
-                    known_documents = [tuple(row) for row in previous.execute(f"SELECT id, {', '.join(pulse_store.DOCUMENT_FILLS)} FROM documents")]
+                known = pulse_store.read_known(previous)
             finally:
                 previous.close()
         roster_rows = _read_roster_rows(database_path) if preserve_roster else []
@@ -2502,7 +2500,7 @@ def _rebuild_database_from_entries(
         log_unmatched_same_person(totals)
         # After every report and the roster: an entry's person never depends on sitting order (E16).
         pulse_store.resolve_unprinted_people(store)
-        pulse_store.fill_missing_metadata(store, vorgang_cache, dip_bulk_dir, known_documents)
+        pulse_store.fill_missing_metadata(store, vorgang_cache, dip_bulk_dir, known)
         pulse_store.settle_listed_names(store)
         pulse_store.settle_quoted_documents(store, vorgang_cache)
         store.commit()
@@ -3398,11 +3396,6 @@ def require_vorgang_cache_for_tags(
                 dict(conn.execute("SELECT id, context_state FROM votes WHERE context_state IN ('resolved', 'none')"))
                 if "context_state" in vote_columns else {}
             )
-            # None before schema 23, whose store has no state to lose.
-            known_states = (
-                {row[0] for row in conn.execute("SELECT id FROM proceedings WHERE status_as_of IS NOT NULL")}
-                if "status_as_of" in {row[1] for row in conn.execute("PRAGMA table_info(proceedings)")} else set()
-            )
             # Per vote and Drucksache: a vote quoting two Anträge can lose one text
             # while the other keeps the vote's state at extracted.
             known_passages = (
@@ -3420,13 +3413,6 @@ def require_vorgang_cache_for_tags(
             "Fix: restore read access, release any database lock, or restore a healthy store before replay"
         ) from exc
     cache = vorgang_cache or politikfelder.empty_cache()
-    stateless = {key for key in known_states if not (cache["vorgaenge"].get(key) or {}).get("stand")}
-    if stateless:
-        raise DatabaseRebuildError(
-            f"with the Vorgang cache {politikfelder.cache_path(output_dir)} as it is, {len(stateless)} Vorgänge would lose their state "
-            f"(proceedings.status; examples: {sorted(stateless)[:3]}). "
-            "Fix: run an online update (it refills the cache) or restore the cache file, then re-run"
-        )
     missing_tops: set[str] = set()
     vote_sources: dict[str, str] = {}
     context_states: dict[str, str] = {}

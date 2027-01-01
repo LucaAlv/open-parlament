@@ -120,6 +120,28 @@ class MissingMetadataTests(unittest.TestCase):
         self.assertEqual(self.sources(conn)["20/7"], (pdf("20/7"), ["Bundesregierung"]))
         self.assertRegex(stderr, r"warning: .*\b1 Drucksachen keep .*previous store")
 
+    # Value: protects=a Drucksache of a Vorgang on no Tagesordnungspunkt keeps its link, with number, type and Urheber, when the staged lists are gone, and the run says so; fails_when=proceeding_documents falls by the 11,000 rows the lists alone give without a word; why_new=the carry-over kept cells, no rows; seam=rebuild_database_from_entries to SQL, its stderr
+    def test_a_rebuild_without_the_lists_keeps_the_papers_of_a_vorgang(self) -> None:
+        self.report.setdefault("api_records", {})["vorgangspositionen"] = [{
+            "id": "p900", "vorgang_id": "900", "vorgangstyp": "Antrag", "vorgangsposition": "Beratung", "titel": "Antrag A", "dokumentart": "Plenarprotokoll",
+            "fundstelle": {"dokumentnummer": self.report["protocol"]["dokumentnummer"], "anfangsseite": 1, "endseite": 1}}]
+        papers = "SELECT l.proceeding_id, d.document_number, d.document_type, d.origin_json FROM proceeding_documents l JOIN documents d ON d.id = l.document_id WHERE l.proceeding_id = '900' ORDER BY 2"
+        self.stage(20, listed("20/77", "Antrag A", vorgang_id="900", urheber=["Fraktion der FDP"]))
+        self.stage(20, listed("20/78", "Antrag A", vorgang_id="900", urheber=["Fraktion der FDP"]))
+        filled = self.rebuilt()[0].execute(papers).fetchall()
+        self.assertEqual([row[1] for row in filled], ["20/77", "20/78"])
+        folder = self.output / "data" / "dip-bulk"
+        shutil.rmtree(folder)
+        for _rebuild in range(2):
+            conn, stderr = self.rebuilt()
+            self.assertEqual(conn.execute(papers).fetchall(), filled)
+            self.assertRegex(stderr, r"warning: .*\b2 links .*previous store.*prefetch_dip_bulk\.py")
+        # A list that names the Drucksache says which Vorgänge it belongs to.
+        self.stage(20, listed("20/77", "Antrag A", vorgang_id="901", urheber=["Fraktion der FDP"]))
+        conn, stderr = self.rebuilt()
+        self.assertEqual([row[1] for row in conn.execute(papers)], ["20/78"])
+        self.assertRegex(stderr, r"\b1 links ")
+
     # Value: protects=a store built where nobody ran the bulk prefetch still builds, and the run says why the types stay empty; fails_when=the missing folder raises, or the cells stay empty without a word; why_new=the folder is optional and gitignored; seam=rebuild_database_from_entries, its stderr
     def test_a_missing_folder_warns_and_leaves_the_cells_empty(self) -> None:
         conn, stderr = self.rebuilt()

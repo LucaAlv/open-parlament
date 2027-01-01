@@ -139,7 +139,7 @@ _TABLE_SOURCE_BUNDESTAG = {"votes", "vote_fractions", "vote_members", "vote_docu
 # Ready-made tables for reading without a join, created on the distribution copy.
 # Their rows are stored in reading order, which their CSV keeps: sorted by their
 # hashed key, a table opened in a spreadsheet would look shuffled.
-OVERVIEW_TABLES = frozenset({"person_overview", "speech_overview", "vote_member_overview"})
+OVERVIEW_TABLES = frozenset({"person_overview", "speech_overview", "vote_member_overview", "proceeding_overview"})
 
 # The Politikfeld tables are derived by scripts/politikfelder.py from DIP's
 # Sachgebiet labels (proceedings.sachgebiet, which is raw DIP data and so stays
@@ -846,6 +846,65 @@ def _write_vote_member_overview(conn: sqlite3.Connection) -> None:
         ORDER BY v.date, CAST(v.id AS INTEGER), v.id, o.name, o.person_id
         """
     )
+
+
+#: The Vorgangstypen of ``proceeding_overview``, each with the types a Drucksache of
+#: its own has. A Beschlussempfehlung or an Änderungsantrag to it is none.
+MOTION_DOCUMENT_TYPES: dict[str, tuple[str, ...]] = {
+    "Antrag": ("Antrag",), "Entschließungsantrag BT": ("Entschließungsantrag",), "Gesetzgebung": ("Gesetzentwurf", "Gesetzesantrag"),
+}
+
+
+def _write_proceeding_overview(conn: sqlite3.Connection) -> None:
+    """Create ``proceeding_overview`` on the distribution copy: one row per motion or
+    bill. The last decisions are all those of the latest day with one, in the order of
+    the print: a Gesetz often has its 2. and 3. Beratung on one day. DIP names the page
+    of each; one before its Beratung or after the sitting is a typing error. That
+    decision follows the one DIP lists before it, or stands where the Beratung begins."""
+    conn.execute(
+        "CREATE TABLE proceeding_overview (wahlperiode INTEGER, proceeding_type TEXT NOT NULL, title TEXT, status TEXT, status_as_of TEXT, "
+        "initiators TEXT, documents TEXT, last_decision_date TEXT, last_decisions TEXT, roll_call_votes TEXT, "
+        "proceeding_id TEXT PRIMARY KEY NOT NULL REFERENCES proceedings(id))"
+    )
+    documents: dict[str, list[str]] = {}
+    for proceeding_id, proceeding_type, number, issuer, document_type in conn.execute(
+            "SELECT p.id, p.proceeding_type, d.document_number, d.herausgeber, d.document_type FROM proceeding_documents l "
+            "JOIN proceedings p ON p.id = l.proceeding_id JOIN documents d ON d.id = l.document_id "
+            "ORDER BY d.herausgeber != 'BT', d.date, d.document_number"):
+        if document_type in MOTION_DOCUMENT_TYPES.get(proceeding_type, ()):
+            documents.setdefault(proceeding_id, []).append(number if issuer == "BT" else f"{number} ({issuer})")
+    decisions: dict[str, tuple[str, list[str]]] = {}
+    for proceeding_id, day, position_type, tenor, vote_method in conn.execute(
+            "WITH sitting AS (SELECT protocol_id, MAX(CAST(page_end AS INTEGER)) AS last_page FROM proceeding_positions GROUP BY protocol_id), "
+            "decision AS (SELECT pp.proceeding_id, p.date, pp.position_type, d.tenor, d.vote_method, pp.id, d.rank, "
+            "CAST(pp.page_start AS INTEGER) AS begins, COALESCE(pp.page_start_quadrant, '') AS begins_quadrant, "
+            "CAST(d.page AS INTEGER) AS page, LTRIM(d.page, '0123456789') AS quadrant, sitting.last_page FROM position_decisions d "
+            "JOIN proceeding_positions pp ON pp.id = d.proceeding_position_id JOIN protocols p ON p.id = pp.protocol_id "
+            "JOIN sitting ON sitting.protocol_id = pp.protocol_id WHERE d.tenor IS NOT NULL), "
+            "checked AS (SELECT *, COALESCE((page, quadrant) >= (begins, begins_quadrant) AND page <= last_page, 0) AS plausible FROM decision), "
+            "placed AS (SELECT *, MAX(IIF(plausible, rank, NULL)) OVER (PARTITION BY id ORDER BY rank) AS place_rank FROM checked) "
+            "SELECT d.proceeding_id, d.date, d.position_type, d.tenor, d.vote_method FROM placed d "
+            "LEFT JOIN placed place ON place.id = d.id AND place.rank = d.place_rank "
+            "ORDER BY d.date, COALESCE(place.page, d.begins), COALESCE(place.quadrant, d.begins_quadrant), d.position_type, d.id, d.rank"):
+        if decisions.get(proceeding_id, ("",))[0] != day:
+            decisions[proceeding_id] = (day, [])
+        decisions[proceeding_id][1].append(f"{position_type}: {tenor}" + (f" ({vote_method})" if vote_method else ""))
+    votes: dict[str, list[str]] = {}
+    for proceeding_id, vote_id in conn.execute(
+            "SELECT vp.proceeding_id, v.id FROM vote_proceedings vp JOIN votes v ON v.id = vp.vote_id ORDER BY v.date, CAST(v.id AS INTEGER), v.id"):
+        votes.setdefault(proceeding_id, []).append(vote_id)
+    rows = []
+    for proceeding_id, wahlperiode, proceeding_type, title, status, status_as_of, initiators in conn.execute(
+            f"SELECT id, wahlperiode, proceeding_type, title, status, status_as_of, initiators_json FROM proceedings "
+            f"WHERE proceeding_type IN ({', '.join('?' * len(MOTION_DOCUMENT_TYPES))}) "
+            "ORDER BY wahlperiode IS NULL, wahlperiode, CAST(id AS INTEGER), id", tuple(MOTION_DOCUMENT_TYPES)):
+        day, tenors = decisions.get(proceeding_id, (None, []))
+        rows.append((
+            wahlperiode, proceeding_type, title, status, status_as_of, "; ".join(json.loads(initiators or "[]")) or None,
+            "; ".join(documents.get(proceeding_id, ())) or None, day, "; ".join(tenors) or None,
+            " ".join(votes.get(proceeding_id, ())) or None, proceeding_id,
+        ))
+    conn.executemany(f"INSERT INTO proceeding_overview VALUES ({', '.join('?' * 11)})", rows)
 
 
 #: The ``withheld_units.would_be`` values whose own words N9 counts as withheld
@@ -1892,6 +1951,7 @@ def _run_export(
         _write_person_overview(dist_conn)
         _write_speech_overview(dist_conn)
         _write_vote_member_overview(dist_conn)
+        _write_proceeding_overview(dist_conn)
         violations = dist_conn.execute("PRAGMA foreign_key_check").fetchall()
         if violations:
             raise RuntimeError(f"export: distribution copy has foreign-key violations: {[tuple(row) for row in violations[:3]]}")

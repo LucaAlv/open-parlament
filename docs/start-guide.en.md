@@ -18,6 +18,7 @@ This dataset makes the plenary records of the German Bundestag ready for analysi
 | What was said? | `speeches.text`; `speeches.id` is `speech_overview.speech_id` |
 | How did a member or a parliamentary group vote? | `vote_member_overview`, one row per person and roll-call vote |
 | How did a vote end? | `votes`; `application_result` is the outcome of the motion, `accepted` or `rejected` |
+| What became of a motion or bill? | `proceeding_overview`, one row per motion or bill with its state, its own printed papers, the last decisions and the roll-call votes |
 | How many speeches and votes does a person have? | `person_overview`, one row per person, over all electoral terms together; for a single term, count in `speech_overview` and `vote_member_overview`, there without `vote` = 'absent' (no vote cast) |
 | Which printed paper (Drucksache) was debated? | `documents`, joined to the agenda item through `agenda_item_documents` |
 | Which policy field was it about? | `agenda_item_politikfelder`, per agenda item |
