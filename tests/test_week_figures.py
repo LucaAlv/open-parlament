@@ -42,7 +42,7 @@ class WeekFigureTests(unittest.TestCase):
         return conn
 
     # Value: protects=a reader who runs the published query gets the Reden, Tagesordnungspunkte and characters puls.html shows for a week;
-    #   fails_when=a resumed item counts twice, a week at the turn of the year lands in the wrong year, or an item without a Rede is left out;
+    #   fails_when=a resumed item counts twice, a week at the turn of the year lands in the wrong year, or an item or a Sitzung without a Rede is left out;
     #   why_new=no query stated the week figures; seam=RECIPES r19 against week_stats over stored_report.sittings
     def test_the_published_query_gives_the_week_figures_of_puls(self) -> None:
         conn = self.store(
@@ -51,11 +51,13 @@ class WeekFigureTests(unittest.TestCase):
                     item(2, "Tagesordnungspunkt 2", "Fragestunde"),
                     item(3, "Tagesordnungspunkt 1", DEBATE, rede(4, "a"))),
             sitting("20/101", "2027-01-03", item(1, "Tagesordnungspunkt 1", DEBATE, rede(5, "abcde"))),
+            sitting("20/102", "2027-02-03", item(1, "Tagesordnungspunkt 1", DEBATE)),  # no Rede, as 18/223
         )
         cursor = conn.cursor()
         cursor.row_factory = sqlite3.Row
         rows = [dict(row) for row in cursor.execute(data_recipes.RECIPES_BY_ID["r19-sitzungswochen"]["sql"])]
         self.assertEqual([tuple(row.values()) for row in rows], [
+            (20, "2027", 5, "20/102", "20/102", 1, 0, 1, 0),
             # 3 January 2027 is the Sunday of week 53 of 2026; 30 December 2024 is the Monday of week 1 of 2025.
             (20, "2026", 53, "20/101", "20/101", 1, 1, 1, 5),
             (20, "2025", 1, "20/99", "20/100", 2, 4, 3, 10),

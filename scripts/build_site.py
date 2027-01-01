@@ -893,8 +893,8 @@ def store_coverage_gap(
 ) -> str | None:
     """None when ``entries`` (the cached reports minus the ``excluded`` document
     numbers, the recorded exclusions) and the store's ``protocols`` name the same
-    sittings with the same dates (index.html takes its week from the store, puls.html
-    from the reports); otherwise the refusal, naming up to ``limit`` sittings per case and
+    sittings with the same dates (``--week`` is checked against the reports, index.html
+    and puls.html take their week from the store); otherwise the refusal, naming up to ``limit`` sittings per case and
     the repair. A stored sitting that is excluded is its own case: the record was
     edited by hand (an online run writes it only after its rebuild), and a
     repersist drops the sitting."""
