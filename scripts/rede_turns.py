@@ -3,8 +3,8 @@
 The XML prints a Rede as one flat run of elements: a label, then what its person says,
 until the next label. ``read`` gives that run once, as turns, each with who speaks in
 it. A label is a speaker marker (``<p klasse="redner">``) or the chair's ``<name>``.
-WP 18 and 19 print the chair as a marker too, with a presidium role; ``is_chair`` is
-the one place that says so.
+WP 18 and 19 print the chair as a marker too, with a presidium role; ``is_chair``
+recognises it.
 
 A turn holds the source's elements and does not change; a rule that edits the tree
 (a role removed, a chair found, a Rede split) reads the turns again after it.
