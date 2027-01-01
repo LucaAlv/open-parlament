@@ -184,6 +184,16 @@ class ReplayTests(OldReport):
                 self.assertCountEqual(self.report["warnings"], [*right, "another warning"])
                 self.assertEqual(self.report["validation_summary"], counts)
 
+    def test_a_replay_keeps_the_warnings_of_a_report_that_holds_no_list_of_positions(self):
+        """Without DIP's positions nothing can be matched, so nothing is counted again."""
+        del self.report["api_records"]["vorgangspositionen"]
+        self.report["warnings"] = ["another warning"]
+        self.report["validation_summary"]["tops_with_api_positions"] = 99
+        dip.reparse_report_xml(self.report, self.parsed, self.papers)
+        self.assertIn("another warning", self.report["warnings"])
+        self.assertNotIn(dip.NO_POSITION_WARNING, self.report["warnings"])
+        self.assertEqual(self.report["validation_summary"]["tops_with_api_positions"], 99)
+
     def test_a_position_the_debate_held_stays_as_it_was_stored(self):
         stored = {**self.debate["api"]["positions"][0], "titel": "EUFOR RCA, as DIP named it when the sitting was fetched"}
         self.debate["api"]["positions"] = [stored]
