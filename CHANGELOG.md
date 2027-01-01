@@ -8,7 +8,7 @@ A site can no longer be built from two states of the data. When an update fetche
 
 ### Changed
 
-- **An offline build stops after an update that failed halfway.** The update notes each report it saves in `data/rebuild-pending.txt`, and the rebuild of the database removes the notes. While one is left, a plain `--offline` build writes no page and no download. `--offline --repersist` takes the reports into the database and clears the notes.
+- **An offline build stops after an update that failed halfway.** The update notes each report it saves in `data/rebuild-pending.txt`, and the rebuild of the database removes the notes. While one is left, a plain `--offline` build writes no page and no download. `--offline --repersist` takes the reports into the database and clears the notes. With `--database-path`, rebuilding one database does not hide that another still lacks the reports.
 - **A build also stops when another one saved a newer report while it was running.** Before, it could put the older report back.
 - **A slow answer from the Bundestag's file server ends the requests, not the run.** The file that took over 10 seconds is kept, and the sittings after it are named as not fetched. Before, the file was lost and the run ended in an error without its summary.
 - **An update that DIP cut off now lists the sittings it lost.** DIP is the Bundestag's documentation system. When it gives no list of Members or no proceedings, the update still stops and the database stays as it was.

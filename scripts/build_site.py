@@ -1937,21 +1937,27 @@ class StoreReplacedError(RuntimeError):
     build began to read; what the build read is older than what is there now."""
 
 
-#: In OUTPUT_DIR/data while the store lacks a report an online build has saved.
+#: In OUTPUT_DIR/data while a store lacks a report an online build has saved.
 REBUILD_PENDING_FILENAME = "rebuild-pending.txt"
 
 
 def pending_rebuild(output_dir: Path) -> list[str]:
-    """The lines of ``REBUILD_PENDING_FILENAME``: sitting, time and a mark of its own."""
+    """The lines of ``REBUILD_PENDING_FILENAME``: sitting, time, a mark of its own, the
+    store the report was fetched for (``_store_name``), and each other store rebuilt since."""
     try:
         return (output_dir / "data" / REBUILD_PENDING_FILENAME).read_text(encoding="utf-8", errors="replace").splitlines()
     except (FileNotFoundError, NotADirectoryError):
         return []
 
 
-def rebuild_pending_error(output_dir: Path) -> str | None:
+def _store_name(database_path: Path, output_dir: Path) -> str:
+    """The store as seen from the output directory, so a copy of a site names its own, without a space."""
+    return urllib.parse.quote(os.path.relpath(Path(database_path).resolve(), Path(output_dir).resolve()))
+
+
+def rebuild_pending_error(output_dir: Path, database_path: Path) -> str | None:
     """Why the pages and the export cannot be made from the store and the reports as they are, or None."""
-    lines = pending_rebuild(output_dir)
+    lines = [line for line in pending_rebuild(output_dir) if _store_name(database_path, output_dir) not in line.split(" ")[4:]]
     if not lines:
         return None
     numbers = sorted({line.partition(" ")[0] for line in lines}, key=document_sort_key)
@@ -1979,7 +1985,15 @@ class StoreStamp:
     def __init__(self, database_path: Path, output_dir: Path) -> None:
         self._database_path, self._output_dir = Path(database_path).resolve(), Path(output_dir).resolve()
         self._store, self._directory = self._store_now(), self._directory_now()
-        self._pending = set(pending_rebuild(output_dir))
+        self._pending = self._marks_now()
+        if self._pending:  # the report of the last note may not be saved yet; its writer holds the lock until it is
+            with self._writer_lock():
+                self._store, self._directory = self._store_now(), self._directory_now()
+                self._pending = self._marks_now()
+
+    def _marks_now(self) -> dict[str, str]:
+        """mark -> sitting. Not the whole line: a rebuild of another store adds its name there."""
+        return {" ".join(line.split(" ")[1:3]): line.partition(" ")[0] for line in pending_rebuild(self._output_dir)}
 
     def _store_now(self) -> tuple[int, ...] | None:
         try:
@@ -2002,9 +2016,9 @@ class StoreStamp:
                 raise StoreReplacedError(
                     f"{path} was replaced by another process while this build was running, so what the build had read "
                     "is older. The build stopped and left the new one as it is. Fix: run the same command again.")
-        if new := [line for line in pending_rebuild(self._output_dir) if line not in self._pending]:
+        if new := [number for mark, number in self._marks_now().items() if mark not in self._pending]:
             raise StoreReplacedError(
-                f"the report of {new[0].partition(' ')[0]} was replaced by another process while this build was running, so "
+                f"the report of {new[0]} was replaced by another process while this build was running, so "
                 "what the build had read is older. The build stopped and left the new one as it is. Fix: run the same command again.")
 
     def renew(self) -> None:
@@ -2015,26 +2029,39 @@ class StoreStamp:
     def expect_rebuild(self, document_number: str) -> None:
         """Before a fetched report is saved, under the lock: the store lacks it from
         here until ``rebuilt``, also when the run fails or is killed."""
-        line = f"{document_number} {dip.utc_now()} {os.urandom(8).hex()}"
+        mark = f"{dip.utc_now()} {os.urandom(8).hex()}"
+        line = f"{document_number} {mark} {_store_name(self._database_path, self._output_dir)}"
         dip.write_text_atomic(self._output_dir / "data" / REBUILD_PENDING_FILENAME,
                               "".join(f"{one}\n" for one in [*pending_rebuild(self._output_dir), line]))
-        self._pending.add(line)
+        self._pending[mark] = document_number
 
     def rebuilt(self) -> None:
-        """After the rebuild from all cached reports, in the hold of the lock that compared the stamp."""
-        (self._output_dir / "data" / REBUILD_PENDING_FILENAME).unlink(missing_ok=True)
+        """After the rebuild from all cached reports, in the hold of the lock that compared the
+        stamp. A note made for another store stays for that one and says that this one has the report."""
+        store, path = _store_name(self._database_path, self._output_dir), self._output_dir / "data" / REBUILD_PENDING_FILENAME
+        left = [line if store in line.split(" ")[4:] else f"{line} {store}"
+                for line in pending_rebuild(self._output_dir) if line.split(" ")[3:4] not in ([], [store])]
+        if left:
+            dip.write_text_atomic(path, "".join(f"{line}\n" for line in left))
+        else:
+            path.unlink(missing_ok=True)
 
     @contextlib.contextmanager
     def locked(self) -> Iterator[None]:
         """The writer lock over an unchanged store. Neither blocking nor reentrant:
         no rebuild, facts engine or second ``locked`` inside. A lock directory that
         cannot be used is a RegistryError too, which main prints as one line."""
+        with self._writer_lock():
+            self.require_unchanged()
+            yield
+
+    @contextlib.contextmanager
+    def _writer_lock(self) -> Iterator[None]:
         with contextlib.ExitStack() as held:
             try:
                 held.enter_context(registry.writer_lock(self._database_path))
             except OSError as exc:
                 raise registry.RegistryError(str(exc)) from exc
-            self.require_unchanged()
             yield
 
 
@@ -7946,7 +7973,7 @@ def _build() -> int:
             )
             return 1
         # A missing store has its own refusal below, which names the backup first.
-        if not getattr(args, "repersist", False) and database_path.exists() and (pending := rebuild_pending_error(output_dir)):
+        if not getattr(args, "repersist", False) and database_path.exists() and (pending := rebuild_pending_error(output_dir, database_path)):
             print(f"error: {pending}", file=sys.stderr)
             return 1
 

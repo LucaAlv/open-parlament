@@ -342,6 +342,67 @@ class StoreStampTests(unittest.TestCase):
                 self.assert_pending_until_replayed()
                 self.assertEqual(self.texts(), {"first", "fetched"})
 
+    # Value: protects=a fetched report stays when a build started after its note and before its save; fails_when=that build counts the note among those it found at its start, puts the older report back and clears the note; why_new=the notes were read without the lock that covers the note and the save; seam=main in the two modes that write reports beside a pending note
+    def test_a_build_that_starts_between_the_note_and_the_save_stops(self) -> None:
+        for mode in ("--offline --repersist", "online"):
+            with self.subTest(mode):
+                self.setUp()
+                other = build.StoreStamp(self.database, self.site)
+                with contextlib.ExitStack() as held:
+                    held.enter_context(other.locked())
+                    other.expect_rebuild("21/2")
+
+                    def save():
+                        write_cached(self.site, self.report(2, "fetched"))
+                        held.close()
+
+                    real = build.load_existing_detail_entries
+
+                    def read_then_save(*args, **kwargs):
+                        older = real(*args, **kwargs)
+                        save()
+                        return older
+
+                    with mock.patch.object(build, "load_existing_detail_entries", side_effect=read_then_save) as read:
+                        code, stderr = self.run_main(mode)
+                    if not read.called:
+                        save()
+                self.assertEqual(code, 1, stderr)
+                self.assertIn("fetched", (self.site / "data" / "plenarprotokoll-21-2.json").read_text(encoding="utf-8"))
+                self.assertEqual(self.texts(), {"first"})
+                self.assertEqual(self.run_main("--offline")[0], 1)
+                code, stderr = self.replay_fetched()
+                self.assertEqual(code, 0, stderr)
+                self.assertEqual(self.texts(), {"first", "fetched"})
+
+    # Value: protects=each store that lacks a fetched report refuses a plain render until it was rebuilt itself; fails_when=a replay into a second store clears the note the first still needs, or the second stays refused after its own replay; why_new=the note did not say for which store it was made; seam=main online, then offline with and without --database-path; no_claim=a store that lacks a report whose update finished in another store
+    def test_a_replay_into_another_store_keeps_the_note_for_the_first(self) -> None:
+        second = self.work / "stores" / "second store.sqlite"
+        second.parent.mkdir()
+        shutil.copy(self.database, second)
+        at_second = ("--database-path", str(second))
+        failing = mock.patch.object(build, "rebuild_database_from_entries", side_effect=build.DatabaseRebuildError("boom"))
+        for failed, other in (((), at_second), (at_second, ())):
+            with self.subTest(failed=failed):
+                self.assertEqual(self.run_main("online", *failed, patches=(failing,))[0], 1)
+                build.xml_cache_path(self.site, "21/3").unlink()
+                for store in (failed, other):
+                    code, stderr = self.run_main("--offline", *store)
+                    self.assertEqual(code, 1, stderr)
+                    self.assertIn("an online update saved", stderr)
+                beside = build.StoreStamp(Path(failed[1]) if failed else self.database, self.site)
+                self.assertEqual(self.run_main("--offline --repersist", *other)[0], 0)
+                beside.require_unchanged()  # a build into the first store goes on
+                code, stderr = self.run_main("--offline", *other)
+                self.assertEqual(code, 0, stderr)
+                code, stderr = self.run_main("--offline", *failed)
+                self.assertEqual(code, 1, stderr)
+                self.assertIn("an online update saved", stderr)
+                self.assertEqual(self.run_main("--offline --repersist", *failed)[0], 0)
+                for store in (failed, other):
+                    code, stderr = self.run_main("--offline", *store)
+                    self.assertEqual(code, 0, stderr)
+
     # Value: protects=the update job and the store gate work on a copy of a site whose last update failed; fails_when=the marker comes along and their replay refuses or keeps it, or clears it in the site the copy came from; why_new=both clone the whole data directory; seam=clone_site and _data_clone, then main --offline --repersist; no_claim=the rest of either script
     def test_a_copy_of_a_site_with_a_pending_rebuild_is_replayed_clean(self) -> None:
         failing = mock.patch.object(build, "rebuild_database_from_entries", side_effect=build.DatabaseRebuildError("boom"))

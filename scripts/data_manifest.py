@@ -309,8 +309,8 @@ def _manifest_datenstand_problems(manifest: dict[str, Any]) -> list[str]:
     if not isinstance(cut, dict) or not (
         rows(cut.get("by_sitting"), lambda row: isinstance(row.get("document_number"), str) and re.fullmatch(
             r"[0-9]{1,3}/[0-9]+", row["document_number"]) is not None and "date" in row and (
-            row["date"] is None or _is_date(row["date"])) and "unplaced_reden" in row and (
-            row["unplaced_reden"] is None or counts(row, "unplaced_reden", "reden", "zu_protokoll")))
+            row["date"] is None or _is_date(row["date"])) and (counts(row, "unplaced_reden", "reden", "zu_protokoll") or all(
+            key in row and row[key] is None for key in ("unplaced_reden", "reden", "zu_protokoll"))))
         and rows(cut.get("by_wahlperiode"), lambda row: _is_text(row.get("wp")) and counts(
             row, "sittings", "unindexed", "reden", "unplaced_reden"))
         and rows(cut.get("by_zusammenschluss"), lambda row: _is_text(row.get("wp")) and counts(row, "reden_stored") and (

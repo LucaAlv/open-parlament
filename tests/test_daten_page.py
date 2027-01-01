@@ -397,13 +397,14 @@ class DatenPageTests(unittest.TestCase):
     def test_a_manifest_the_datenstand_cannot_read_is_refused(self) -> None:
         excluded = {"document_number": "18/20", "date": None, "reason": "source_defect", "reason_detail": "Grund"}
         cut_sitting = {"document_number": "19/55", "date": "2018-10-11", "reden": 41, "zu_protokoll": 0, "unplaced_reden": 0}
+        unindexed = {**cut_sitting, "reden": None, "zu_protokoll": None, "unplaced_reden": None}
         cut_period = {"wp": "19", "sittings": 1, "unindexed": 0, "reden": 41, "unplaced_reden": 0}
         cut_group = {"wp": "19", "reden_stored": 5, "reden_missing": 1}
         good = copy.deepcopy(self.manifest)
         good["coverage"]["excluded"] = [excluded]
         good["coverage"]["withheld"]["by_year"] = [{"reden_withheld": 1, "words_withheld": 2, "words_stored": 3}]
         good["coverage"]["cut_protocols"] = {
-            "by_sitting": [cut_sitting, {**cut_sitting, "reden": None, "zu_protokoll": None, "unplaced_reden": None}],
+            "by_sitting": [cut_sitting, unindexed],
             "by_wahlperiode": [cut_period, {**cut_period, "wp": "21", "unindexed": 1}],
             "by_zusammenschluss": [cut_group, {**cut_group, "wp": "21", "reden_missing": None}]}
         good["stammdaten"] = {"stand": "2026-04-29T08:03:03+00:00", "sha256": "0" * 64}
@@ -421,6 +422,9 @@ class DatenPageTests(unittest.TestCase):
             *(("cut_protocols", {**good["coverage"]["cut_protocols"], "by_sitting": [row]}) for row in (
                 {key: value for key, value in cut_sitting.items() if key != "document_number"}, {**cut_sitting, "document_number": "x/55"},
                 {key: value for key, value in cut_sitting.items() if key != "date"}, {**cut_sitting, "date": 5}, {**cut_sitting, "date": "gestern"})),
+            *(("cut_protocols", {**good["coverage"]["cut_protocols"], "by_sitting": [row]}) for row in (
+                *({name: value for name, value in unindexed.items() if name != key} for key in ("reden", "zu_protokoll")),
+                {**unindexed, "reden": "41"}, {**unindexed, "reden": 41})),
             ("cut_protocols", {**good["coverage"]["cut_protocols"], "by_wahlperiode": [{"wp": "19"}]}),
             ("cut_protocols", {**good["coverage"]["cut_protocols"], "by_zusammenschluss": [{**cut_group, "reden_missing": None}]}),
         ]
