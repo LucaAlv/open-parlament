@@ -1580,7 +1580,7 @@ class EraseOneTests(unittest.TestCase):
     #   erase-reviewed pick set passes and the unit keeps its readings; fails_when=the erase entry is built without them
     #   (the erased unit loses its turn readings) or the withhold entry stays beside it (the conflict refusal);
     #   why_new=the pick sets only picked stored units, so the conflict was never reached; seam=check_withhold_one;
-    #   no_claim=the real sittings (run --kind erase on 18/2, 18/83, 19/18)
+    #   no_claim=the real sittings (run --kind erase on 18/83, 19/18)
     def test_a_reviewed_unit_is_erased_with_its_readings(self):
         import check_withhold_one
         held = {**withhold("R2", "102"), "reads_as": "rede", "turns": TURNS}

@@ -195,7 +195,7 @@
         "page_end": {
           "meaning": "Größte Seite, auf der eine native Wortmeldung dieses TOPs beginnt; ohne Seitenbeleg NULL.",
           "unit": "Gedruckte Seitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML: größte Seite der Seitenverweise der Reden dieses TOPs im Inhaltsverzeichnis. Wo die Seite einer Rede aus der amtlichen PDF stammt (scripts/reviewed_units.json, Art page), zählt diese. Bei je einem TOP in 18/89, 18/98, 18/117 und 18/118 ist es die Seite einer mündlichen Erklärung, die DIP nennt (dieselbe Liste).",
+          "source": "Plenarprotokoll-XML: größte Seite der Seitenverweise der Reden dieses TOPs im Inhaltsverzeichnis. Wo die Seite einer Rede aus der amtlichen PDF stammt (scripts/reviewed_units.json, Art page), zählt diese. Bei je einem TOP in 18/3, 18/89, 18/98, 18/117 und 18/118 ist es die Seite einer mündlichen Erklärung oder, in 18/3, einer Rede zur Geschäftsordnung, die DIP nennt (dieselbe Liste).",
           "license": "dip"
         },
         "page_end_quadrant": {
@@ -1631,13 +1631,13 @@
         "page": {
           "meaning": "Gedruckte Protokollseite der Rede/des Beitrags bzw. Belegstelle.",
           "unit": "Gedruckte Protokollseitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen. Bei sieben der 13 zweigeteilt gedruckten Reden der WP 18 DIP (scripts/reviewed_units.json, Art own_words), weil das Inhaltsverzeichnis dort die Stelle der zweiten Hälfte nennt. Bei 858 Reden, für die die XML keine sichere oder eine falsche Stelle druckt (Stand 2026-12-30), die amtliche PDF des Protokolls, nachgelesen in scripts/reviewed_units.json (Art page). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
+          "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen. Bei sieben der 13 zweigeteilt gedruckten Reden der WP 18 DIP (scripts/reviewed_units.json, Art own_words), weil das Inhaltsverzeichnis dort die Stelle der zweiten Hälfte nennt. Bei 858 Reden, für die die XML keine sichere oder eine falsche Stelle druckt (Stand 2026-12-30), die amtliche PDF des Protokolls, nachgelesen in scripts/reviewed_units.json (Art page). Bei sechs Reden zur Geschäftsordnung DIP (ebenda). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
           "license": "dip"
         },
         "page_quadrant": {
           "meaning": "Quadrant der gedruckten Seite, sofern die Quelle ihn angibt.",
           "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL.",
-          "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen. Bei sieben der 13 zweigeteilt gedruckten Reden der WP 18 DIP (scripts/reviewed_units.json, Art own_words), weil das Inhaltsverzeichnis dort die Stelle der zweiten Hälfte nennt. Bei 858 Reden, für die die XML keine sichere oder eine falsche Stelle druckt (Stand 2026-12-30), die amtliche PDF des Protokolls, nachgelesen in scripts/reviewed_units.json (Art page). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
+          "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen. Bei sieben der 13 zweigeteilt gedruckten Reden der WP 18 DIP (scripts/reviewed_units.json, Art own_words), weil das Inhaltsverzeichnis dort die Stelle der zweiten Hälfte nennt. Bei 858 Reden, für die die XML keine sichere oder eine falsche Stelle druckt (Stand 2026-12-30), die amtliche PDF des Protokolls, nachgelesen in scripts/reviewed_units.json (Art page). Bei sechs Reden zur Geschäftsordnung DIP (ebenda). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
           "license": "dip"
         },
         "paragraph_count": {

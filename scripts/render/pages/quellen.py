@@ -118,7 +118,8 @@ SOURCES = (
         "Redetext, Redner, Seitenangaben und die Drucksachen, die unter einem Tagesordnungspunkt verlinkt "
         "oder in seinen Überschriftszeilen gedruckt sind, werden aus dem offiziellen XML-Protokoll gelesen. "
         "Bei sieben der 13 Reden der 18. Wahlperiode, die das XML in zwei Teilen druckt, stammt die Seite aus "
-        "DIP. Bei 858 Reden, für die das XML keine oder eine falsche Seite druckt, stammt sie aus der "
+        "DIP. Bei sechs Reden zur Geschäftsordnung, die das XML in der Rede davor druckt, stammt sie ebenfalls "
+        "aus DIP. Bei 858 Reden, für die das XML keine oder eine falsche Seite druckt, stammt sie aus der "
         "amtlichen PDF des Protokolls.",
         "DIP Plenarprotokoll API",
         "https://search.dip.bundestag.de/api/v1/plenarprotokoll",

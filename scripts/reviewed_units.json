@@ -51,18 +51,6 @@
     },
     {
       "sitting": "18/2",
-      "rede_id": "ID1800202300",
-      "redner_id": "11004010",
-      "kind": "withhold",
-      "reads_as": "rede",
-      "turns": {
-        "2": "rede",
-        "3": "rede"
-      },
-      "reason": "Holds two whole Reden counted as Zwischenfragen: Britta Haßelmann (4,209 chars) and Jan Korte (5,099), nested in Peter Beyer's Rede (a3-wp18-19-round2-result.md:109, N7)"
-    },
-    {
-      "sitting": "18/2",
       "rede_id": "M1",
       "redner_id": "11003848",
       "kind": "loose_rede",
@@ -8104,7 +8092,7 @@
     },
     {
       "sitting": "18/2",
-      "rede_id": "ID1800202300:4",
+      "rede_id": "ID1800202300:2:2:2",
       "redner_id": "11003820",
       "kind": "page",
       "page": "68D",
@@ -19333,6 +19321,114 @@
       "source": "dip",
       "dip": "11485D",
       "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Erklärung at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/2",
+      "rede_id": "ID1800202300:2",
+      "redner_id": "11003764",
+      "kind": "nested_rede",
+      "reason": "Haßelmann's Rede zur Geschäftsordnung (DIP: Zur Geschäftsordnung BT, 66B), printed inside the <rede> of Beyer, who has finished; the chair: \"Dazu hat die Kollegin Haßelmann das Wort zur Geschäftsordnung erbeten\"; read 2026-12-31"
+    },
+    {
+      "sitting": "18/2",
+      "rede_id": "ID1800202300:2",
+      "redner_id": "11003764",
+      "kind": "page",
+      "page": "66B",
+      "printed": "",
+      "source": "dip",
+      "dip": "66B",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Rede at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/2",
+      "rede_id": "ID1800202300:2:2",
+      "redner_id": "11003790",
+      "kind": "nested_rede",
+      "reason": "Korte's Rede zur Geschäftsordnung (DIP: Zur Geschäftsordnung BT, 67C), printed inside the <rede> of Beyer, who has finished; the chair: \"Jetzt hat der Kollege Korte das Wort, danach der Kollege Oppermann\", in the debate zur Geschäftsordnung Haßelmann opens; read 2026-12-31"
+    },
+    {
+      "sitting": "18/2",
+      "rede_id": "ID1800202300:2:2",
+      "redner_id": "11003790",
+      "kind": "page",
+      "page": "67C",
+      "printed": "",
+      "source": "dip",
+      "dip": "67C",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Rede at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/3",
+      "rede_id": "ID1800301600:2",
+      "redner_id": "11003764",
+      "kind": "nested_rede",
+      "reason": "Haßelmann's Rede zur Geschäftsordnung (DIP: Zur Geschäftsordnung BT, 98A), printed inside the <rede> of Bär, who has finished; the chair: \"Zu diesem Antrag hat die Kollegin Haßelmann zur Geschäftsordnung das Wort gewünscht, das ich ihr hiermit erteile\"; read 2026-12-31"
+    },
+    {
+      "sitting": "18/3",
+      "rede_id": "ID1800301600:2",
+      "redner_id": "11003764",
+      "kind": "page",
+      "page": "98A",
+      "printed": "",
+      "source": "dip",
+      "dip": "98A",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Rede at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/3",
+      "rede_id": "ID1800301600:2:2",
+      "redner_id": "11003820",
+      "kind": "nested_rede",
+      "reason": "Oppermann's Rede zur Geschäftsordnung (DIP: Zur Geschäftsordnung BT, 98C), printed inside the <rede> of Bär, who has finished; the chair: \"Thomas Oppermann.\", in the debate zur Geschäftsordnung Haßelmann opens; read 2026-12-31"
+    },
+    {
+      "sitting": "18/3",
+      "rede_id": "ID1800301600:2:2",
+      "redner_id": "11003820",
+      "kind": "page",
+      "page": "98C",
+      "printed": "",
+      "source": "dip",
+      "dip": "98C",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Rede at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/3",
+      "rede_id": "ID1800301600:2:2:2",
+      "redner_id": "11003848",
+      "kind": "nested_rede",
+      "reason": "Sitte's Rede zur Geschäftsordnung (DIP: Zur Geschäftsordnung BT, 99A), printed inside the <rede> of Bär, who has finished; the chair: \"Frau Kollegin Sitte.\", in the debate zur Geschäftsordnung Haßelmann opens; read 2026-12-31"
+    },
+    {
+      "sitting": "18/3",
+      "rede_id": "ID1800301600:2:2:2",
+      "redner_id": "11003848",
+      "kind": "page",
+      "page": "99A",
+      "printed": "",
+      "source": "dip",
+      "dip": "99A",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Rede at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/67",
+      "rede_id": "ID1806700200:2",
+      "redner_id": "11003547",
+      "kind": "nested_rede",
+      "reason": "Hajduk's Rede zur Geschäftsordnung (DIP: Zur Geschäftsordnung BT, 6340C), printed inside the <rede> of Wunderlich, who has finished; the chair: \"Wenn Sie einen Geschäftsordnungsantrag stellen möchten, können Sie das gerne tun\"; she argues for it, so it is no bare motion; read 2026-12-31"
+    },
+    {
+      "sitting": "18/67",
+      "rede_id": "ID1806700200:2",
+      "redner_id": "11003547",
+      "kind": "page",
+      "page": "6340C",
+      "printed": "",
+      "source": "dip",
+      "dip": "6340C",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Rede at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
     }
   ]
 }

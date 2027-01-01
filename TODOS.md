@@ -626,7 +626,7 @@ Latent, found while planning and building items 1 and 4; no held input reaches t
 2. **With it:** run `scripts/compare_cpp_bt.py` and restate the figures in `docs/data-methods.md` (`docs/release-review.md`, steps 4 and 5). Last run 2026-12-17.
 3. **Latent, P3: pass-1 diagnostics of a withheld Rede stay in `xml_turn_diagnostics`.** Only `check_withhold_one.py` reads them and nothing persists them. ADR 0005 D7 records "partly merged into X, rest withheld" there, so keep them, and mark them `withheld` if they ever reach the store or a page.
 
-The parser rounds that shrink the withheld list have an entry of their own ("WP 18/19: nested Geschäftsordnung turns").
+The parser rounds that shrink the withheld list have an entry of their own (the last one: "18/89: Haßelmann's Wortmeldung zur Geschäftsordnung inside Becker's Rede").
 
 **Why:** A citable dataset must say what it lacks, and the gate proves the store does.
 
@@ -1843,12 +1843,12 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 **Priority:** P2 (O13 and H1 are done; the display gaps after the first data release)
 **Depends on:** The owner, for the decisions
 
-### WP 18/19: nested Geschäftsordnung turns (rule 5, a later round)
+### 18/89: Haßelmann's Wortmeldung zur Geschäftsordnung inside Becker's Rede
 
-**What:** Geschäftsordnung statements that WP 18 prints inside another speaker's `<rede>`: 18/2 Haßelmann and Korte, 18/3 Haßelmann, Oppermann and Sitte, 18/67 Hajduk, 18/89 Haßelmann in Becker's `ID1808902100`. The Reden around them are withheld. Each needs `nested_rede` and `page` entries, as the nested Erklärungen have (ADR 0002, second amendment of 2026-12-31); a Wortmeldung zur Geschäftsordnung is a Rede. 18/89 stays withheld: Becker speaks on in it and in the next `<rede>`, and DIP counts one Rede of his.
+**What:** 18/89 `ID1808902100` holds Becker's opening words (596 characters), Haßelmann's Wortmeldung (988) and Becker again; his Rede goes on in `ID1808902200`. It is withheld (`refused_nested_contribution`). DIP lists one Rede of Becker (8441C) and Haßelmann's word (8441D). To store both, `own_words` would have to join Becker's parts across another person's, which `join_own_words` refuses.
 
-**Priority:** P2
-**Depends on:** None. The nested Erwiderungen and Erklärungen are done since 2026-12-31.
+**Priority:** P4
+**Depends on:** None. The other nested Geschäftsordnung turns, Erklärungen and Erwiderungen are done since 2026-12-31 (ADR 0002).
 
 ### A3 pre-landing review: deferred findings (2026-11-01)
 
@@ -4311,7 +4311,8 @@ One line per finished item, giving the version and PR that shipped it, or the da
 - Items 5, 6 and 17 of "Stable agenda ids, position links, filled metadata", the code part of item 12, and item 4 of "Budget debates: what the DIP positions of 2026-12-25 leave open": v0.50.17.0, 2026-12-30, branch `claude/rows-8f1439`. The store, the Politikfelder and the pages read the DIP records of an item's own debate (`vote_links.debated_items`). Item–Drucksache links 76,521 → 76,946, item–position links 18,799 → 18,798, rows of `agenda_item_politikfelder` 14,516 → 14,514 (measured 2026-12-30 with everything before it in main, on the store in which ten sittings were fetched again). Seven positions moved by rule and two by a reviewed list. What is left: items 12 (licence wording), 15, 16, 18 and 19.
 - The nested Erwiderung, the first of the three kinds of "WP 18/19: nested Erwiderung, Erklärung and Geschäftsordnung turns (rule 5, a later round)": v0.50.24.0, 2027-01-01, branch `claude/nested-answers` (ADR 0002, amendment 2026-12-31). Kurzinterventionen 1,576 → 1,587, Erwiderungen 1,434 → 1,439, withheld units 97 → 86. What is left stands under "Answers printed inside a Kurzintervention: what the landing review of 2027-01-01 leaves open".
 - "Join the openers that filled TOP headings leave out", "Heading lines printed in other classes are missing" but for the "Schlussrunde" of 18/31, items 2, 4, 11 and 12 of "TOP headings: small points the fix of 2026-12-23 leaves open", and the two points of "Misfiled debates: what the correction of 2026-12-25 leaves open" on calls in a heading and on 19/161 item 8: v0.50.23.0, 2027-01-01, branch `claude/heading-lines-2` (`docs/source-errors.md` E23 and E33). 1,037 headings change; item–position links 18,836 → 18,881, item–Drucksache links 77,058 → 77,116, rows of `agenda_item_politikfelder` 14,520 → 14,522. What is left stands under "The "Schlussrunde" of 18/31 has no heading" and in the open points of "TOP headings".
-- The nested Erklärung, the second of the three kinds of "WP 18/19: nested Erwiderung, Erklärung and Geschäftsordnung turns (rule 5, a later round)": v0.50.26.0, 2027-01-01, branch `claude/nested-erklaerungen` (ADR 0002, second amendment of 2026-12-31). Reden 61,790 → 61,797, mündliche Erklärungen 122 → 130, withheld units 84 → 77. What is left stands under "`nested_rede` entries: edges no held sitting reaches"; the third kind keeps its entry.
+- The nested Erklärung, the second of the three kinds of "WP 18/19: nested Erwiderung, Erklärung and Geschäftsordnung turns (rule 5, a later round)": v0.50.26.0, 2027-01-01, branch `claude/nested-erklaerungen` (ADR 0002, second amendment of 2026-12-31). Reden 61,790 → 61,797, mündliche Erklärungen 122 → 130, withheld units 84 → 77. What is left stands under "`nested_rede` entries: edges no held sitting reaches".
+- The nested Wortmeldung zur Geschäftsordnung, the last of the three kinds of "WP 18/19: nested Erwiderung, Erklärung and Geschäftsordnung turns (rule 5, a later round)", but for 18/89: v0.50.27.0, 2027-01-01, branch `claude/nested-geschaeftsordnung` (ADR 0002, second amendment of 2026-12-31). Reden 61,797 → 61,806, withheld units 77 → 74. What is left stands under "18/89: Haßelmann's Wortmeldung zur Geschäftsordnung inside Becker's Rede".
 - "20/11: the chair's handover exchange with the next speaker, filed inside the previous `<rede>`": v0.50.25.0, 2027-01-01, branch `claude/handover-exchange` (`docs/source-errors.md` E1); the rule also reads 19/193. Reden 61,788 → 61,790, withheld units 86 → 84. What is left stands in item 5 of "Edges of `nested_turns` that no held sitting reaches".
 - "Decide each nested turn in one place": v0.50.22.0, 2027-01-01, branch `claude/decide-nested-once` (`scripts/nested_turns.py`). What is left stands under "The evidence around a nested turn is gathered in one walk of 250 lines" and "Edges of `nested_turns` that no held sitting reaches".
 - "Read a Tagesordnungspunkt's turns once": the reader and the eight walks it listed, v0.50.21.0, 2027-01-01, branch `claude/read-turns-once` (`scripts/rede_turns.py`). What is left stands under "Rules that edit the protocol tree instead of the turns".

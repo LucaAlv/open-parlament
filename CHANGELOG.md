@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.27.0] - 2027-01-01
+
+Nine speeches are in the data for the first time. In three sittings of 2013 and 2014 the Bundestag's file prints speeches on procedure (zur Geschäftsordnung) inside the speech before them, and the program held all of them back. In sitting 18/2 these are the speeches of Peter Beyer, Britta Haßelmann and Jan Korte, in 18/3 those of Dorothee Bär, Britta Haßelmann, Thomas Oppermann and Petra Sitte, and in 18/67 those of Jörn Wunderlich and Anja Hajduk. The store now holds 61,806 speeches (61,797 before) with 292,226,353 characters (292,186,445). 74 units are held back (77), and 134 turns of other people inside such units (140). The number of contributions stays 46,772, and no vote or person moves.
+
+Ten weeks show other facts: 2014-W39, 2014-W46, 2014-W51, 2015-W03, 2015-W12, 2015-W27, 2015-W34, 2015-W48, 2018-W08 and 2021-W50. Week 46 of 2014 can be compared now because its own sitting is complete. The other nine have one or two more earlier weeks to compare with. Week 3 of 2015 had no fact before. In 29 more weeks the same facts stay in the same order, and at least one printed percentage moves. The largest move is the longest debate of 2014-W48, from 100 % to 93 %.
+
+### Fixed
+
+- **A speech on procedure printed inside another member's speech no longer keeps that speech out of the data.** Both are stored, each under its own speaker. The reviewed list names the six places, and each speech has the page that DIP, the Bundestag's documentation system, gives. One more case stays held back, in 18/89: there the first speaker goes on after the speech on procedure.
+- **Item 3 of sitting 18/3 ends on page 99 A** (96 B before), where its last speech begins. It is linked to one more DIP record, which makes 18,884 links from an agenda item to a DIP record (18,883 before).
+
+### Changed
+
+- **The comparison with CPP-BT, another collection of Bundestag speeches, counts two more speeches.** Both collections hold 81,420 speech ids (81,418 before), and CPP-BT alone holds 2,339 (2,341), 69 of them because we hold the unit back (71). Surnames are compared on 81,414 ids (81,412) and parliamentary groups on 71,322 (71,320). The six speeches on procedure add no id, because CPP-BT has one id for the whole passage. The id in 18/2 was counted before, through a speech by Thomas Oppermann in the same passage. These figures are calculated, and the comparison itself was not run again.
+- **The codebook, the methods and the sources page name DIP as the source of the pages of these six speeches,** and the codebook also of the last page of item 3 of 18/3.
+
+An existing store takes these changes with the online update that 0.50.23.0 needs.
+
 ## [0.50.26.0] - 2027-01-01
 
 Seven speeches are in the data for the first time, and with them eight mündliche Erklärungen, statements a member makes outside the debate. In seven sittings of 2014 and 2015 the Bundestag's file prints such a statement inside the speech before it, and the program held the whole speech back. In sitting 18/112, Volker Kauder's speech and Sahra Wagenknecht's reply to it counted nowhere. The other six speeches are by Katrin Göring-Eckardt (18/26), Thorsten Frei (18/89), Julia Obermeier (18/97), Arnold Vaatz (18/98), Ralph Brinkhaus (18/117) and Eckhardt Rehberg (18/118). The store now holds 61,797 speeches (61,790 before) with 292,186,445 characters (292,132,450), 130 mündliche Erklärungen (122) and 46,772 contributions in all (46,764). 77 units are held back (84), and 140 turns of other people inside such units (150). No vote or person moves.

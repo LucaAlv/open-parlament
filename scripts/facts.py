@@ -488,8 +488,8 @@ REGISTRY: tuple[dict[str, Any], ...] = (
         # unit counts as an earlier Rede of its speaker where the unit's entry
         # reads it as one (withheld_turns.would_be, the same set; owner decision
         # 2026-12-14), at its unit's TOP position. It binds by Redner-ID alone.
-        # This drops Jan Korte's false debut in 2013-W51 (18/6 ID1800600100): his
-        # Rede nested in 18/2 ID1800202300 (marker 3, 2013-11-18) comes first.
+        # Without it Jan Korte had a false debut in 2013-W51 (18/6 ID1800600100) while
+        # his Rede in 18/2 was withheld (stored since 2026-12-31).
         "sql": (
             "WITH speaker AS (\n"
             "  SELECT s.id AS speech_id, NULL AS withheld_id, 0 AS withheld,\n"

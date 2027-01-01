@@ -8,7 +8,6 @@ import unittest
 
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 
-import build_site
 import reviewed_units
 import validate_dip_protocol as dip
 from test_presidium_kinds import entry, redner, rede
@@ -436,6 +435,19 @@ class ReviewedPageTests(unittest.TestCase):
                   for e in entries if e['kind'] == 'page'}
         self.assertEqual({unit: stored.get(unit) for unit in listed_and_printed}, listed_and_printed)
 
+    # Value: protects=the six Wortmeldungen zur Geschäftsordnung printed inside another's <rede> are split off as Reden of
+    #   their own speaker, each at the place DIP and the Inhaltsverzeichnis print; fails_when=an entry is dropped, or a
+    #   place is wrong in `page` and `dip` alike; why_new=the suite stayed green with 6341C for 6340C; seam=reviewed list
+    def test_the_reden_zur_geschaeftsordnung_are_split_off_at_their_places(self):
+        places = {('18/2', 'ID1800202300:2', '11003764'): '66B', ('18/2', 'ID1800202300:2:2', '11003790'): '67C',
+                  ('18/3', 'ID1800301600:2', '11003764'): '98A', ('18/3', 'ID1800301600:2:2', '11003820'): '98C',
+                  ('18/3', 'ID1800301600:2:2:2', '11003848'): '99A', ('18/67', 'ID1806700200:2', '11003547'): '6340C'}
+        listed = {kind: {(sitting, e['rede_id'], e['redner_id']): e for sitting, entries in reviewed_units.load().items()
+                         for e in entries if e['kind'] == kind} for kind in ('nested_rede', 'page', 'erklaerung')}
+        self.assertEqual({unit: listed['page'][unit]['page'] for unit in places if unit in listed['page']}, places)
+        self.assertEqual([unit for unit in places if unit not in listed['nested_rede']], [])
+        self.assertEqual([unit for unit in places if unit in listed['erklaerung']], [])
+
     # Value: protects=two entries of one unit do not name two places, and Oppermann's in 18/2 says what the PDF lists;
     #   fails_when=a reason keeps the place its page entry disproves (19/33: 3125D against 3125C); why_new=two wrong reasons;
     #   seam=reviewed list
@@ -447,7 +459,7 @@ class ReviewedPageTests(unittest.TestCase):
                 if cited and e['rede_id'] in page:
                     with self.subTest(sitting, rede_id=e['rede_id'], kind=e['kind']):
                         self.assertEqual(cited[1], page[e['rede_id']])
-        oppermann, = [e for e in reviewed_units.load()['18/2'] if e['rede_id'] == 'ID1800202300:4']
+        oppermann, = [e for e in reviewed_units.load()['18/2'] if e['rede_id'] == 'ID1800202300:2:2:2']
         self.assertIn('lists the same place', oppermann['reason'])
 
     # Value: protects=a malformed entry stops before any sitting is read, and one Rede can have a page beside another entry;
@@ -487,14 +499,22 @@ class StatedSourceTests(unittest.TestCase):
                                       ('contributions', 'page', f'Bei {beitraege} Beiträgen die amtliche PDF')):
             with self.subTest(table=table, column=column):
                 self.assertIn(stated, tables[table]['columns'][column]['source'])
-        from_dip = sum(e['kind'] == 'page' and e['source'] == 'dip' for entries in reviewed_units.load().values() for e in entries)
-        [stated] = [words for words, count in number.items() if count == from_dip]
-        self.assertIn(f'Bei {stated} mündlichen Erklärungen', methods)
-        self.assertIn(f'bei {stated} mündlichen Erklärungen DIP', tables['contributions']['columns']['page']['source'])
-        # Four of the eight begin later than anything else in their TOP, so page_end is DIP's place there.
+        words = {count: word for word, count in number.items()}
+        from_dip = [(sitting, e['rede_id']) for sitting, entries in reviewed_units.load().items() for e in entries if e['kind'] == 'page' and e['source'] == 'dip']
+        erklaerungen = {(sitting, e['rede_id']) for sitting, entries in reviewed_units.load().items() for e in entries if e['kind'] == 'erklaerung'}
+        given, reden_from_dip = words[len(erklaerungen.intersection(from_dip))], words[len(set(from_dip) - erklaerungen)]
+        self.assertIn(f'Bei {given} mündlichen Erklärungen und {reden_from_dip} Reden zur Geschäftsordnung', methods)
+        self.assertIn(f'bei {given} mündlichen Erklärungen DIP', tables['contributions']['columns']['page']['source'])
+        for column in ('page', 'page_quadrant'):
+            self.assertIn(f'Bei {reden_from_dip} Reden zur Geschäftsordnung DIP', tables['speeches']['columns'][column]['source'])
+        # Four of the eight and Sitte's Rede in 18/3 begin later than anything else in their TOP, so page_end is DIP's place there.
+        self.assertIn('Bei je einem TOP in 18/3, 18/89, 18/98, 18/117 und 18/118', tables['agenda_items']['columns']['page_end']['source'])
         for column in ('page_end', 'page_end_quadrant'):
             with self.subTest(table='agenda_items', column=column):
                 self.assertIn('DIP', tables['agenda_items']['columns'][column]['source'])
+        # The sources page and the list of sources in the methods name them too.
+        self.assertIn(f'Bei {reden_from_dip} Reden zur Geschäftsordnung', quellen.page())
+        self.assertIn(f'**DIP ({reden_from_dip} Reden', methods)
 
 
 
