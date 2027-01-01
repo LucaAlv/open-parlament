@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.20.0] - 2026-12-30
+
+Nothing changes yet for readers of the data or the site. A planned page for each of the 742 roll-call votes has seven cases without an agreed wording, and in each of them the page could say something false. A document now lists them for a decision. No figure moves.
+
+### Added
+
+- **The seven undecided cases of a vote's page, each with a count, the options and a recommendation** (`docs/plans/vote-page-states.md`). One example: on one vote (948) the site does not know whether the committee recommended accepting or rejecting the motion. The page should then say so, because "angenommen" alone would read as the outcome of the motion.
+- **A gap in the vote data is recorded as open work:** votes 397 and 398 lack the committee recommendation they were taken on.
+
 ## [0.50.22.0] - 2026-12-30
 
 From the second data release on, a script can prepare the next one. It compares every value with the last published release and stops when one has changed, until a person has given the reason. So a changed page number or text cannot go out without a line in the changelog of the release. The script is off. It runs only when somebody starts it or sets up its weekly job, and it publishes only when told to. No data release exists yet, and no figure moves.
