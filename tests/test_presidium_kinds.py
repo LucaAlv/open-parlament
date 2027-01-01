@@ -773,11 +773,10 @@ class CensusToolTests(unittest.TestCase):
         self.assertEqual(reviewed_units.PATH, _support.ROOT / 'scripts/reviewed_units.json')
 
 
-STORE_XML = Path('/Users/luca/Projects/poliwatch/.context/site/data/xml')
 CENSUS = _support.ROOT / 'docs' / 'plans' / 'adr-0004-census.tsv'
 
 
-@unittest.skipUnless(STORE_XML.is_dir(), 'reference store XML not present')
+@_support.needs_reference_store
 class CensusReplayTests(unittest.TestCase):
     """T23: every census row of a kept sitting reads as the census proposed under
     the branch parser and the shipped list."""
@@ -789,9 +788,8 @@ class CensusReplayTests(unittest.TestCase):
             by_sitting.setdefault(row['sitting'], []).append(row)
         with _support.shipped_reviewed_units():
             for number, sitting_rows in sorted(by_sitting.items()):
-                wp, nr = number.split('/')
                 with self.subTest(sitting=number):
-                    parsed = dip.parse_protocol_xml((STORE_XML / f'plenarprotokoll-{wp}-{nr}.xml').read_text(encoding='utf-8'))
+                    parsed = dip.parse_protocol_xml(_support.store_xml(number))
                     speeches = {s['rede_id'] for t in parsed['agenda_items'] for s in t['speeches']}
                     procedural = {d['source_rede_id'] for t in parsed['agenda_items'] for d in t['xml_turn_diagnostics']
                                   if d['evidence'].startswith(('procedural (reviewed)', 'Sitzungsleitung (reviewed)'))}

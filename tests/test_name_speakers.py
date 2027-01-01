@@ -318,7 +318,6 @@ class MarkerTests(unittest.TestCase):
                 self.assertTrue(speaker['fraktion'] or dip.derive.sprechrolle(speaker), item['name'])
 
 
-
 KUBICKI = '<name>Vizepräsident Wolfgang Kubicki:</name>'
 BEISPIEL = '<p klasse="N">Vizepräsidentin Dr. Anna Beispiel: </p>'
 ERKLAERUNG = '<p klasse="J_1">Liebe Kolleginnen und Kollegen! Meine persönliche Erklärung.</p>'
@@ -608,22 +607,18 @@ class LoaderTests(unittest.TestCase):
             self.assertEqual(len(reviewed_units.load(path)['18/30']), 4)
 
 
-STORE_XML = Path('/Users/luca/Projects/poliwatch/.context/site/data/xml')
-
-
 def store_root(number):
-    wp, nr = number.split('/')
-    return dip.ET.parse(STORE_XML / f'plenarprotokoll-{wp}-{nr}.xml').getroot()
+    return dip.ET.fromstring(_support.store_xml(number))
 
 
-@unittest.skipUnless(STORE_XML.is_dir(), 'reference store XML not present')
+@_support.needs_reference_store
 class StoreLabelTests(unittest.TestCase):
     # Value: protects=20/196's § 32 Erklärung is stored as printed: her six paragraphs, from the first to the interruption
     #   sentence printed under her label, with her Redner-ID and no Fraktion, before Hoffmann's Erwiderung; fails_when=the wrap
     #   takes the chair's words after it or stops early, or her label binds to the chair; why_new=TODOS item 8; seam=reviewed
     def test_oezoguz_erklaerung_in_20_196(self):
         with _support.shipped_reviewed_units():
-            parsed = dip.parse_protocol_xml((STORE_XML / 'plenarprotokoll-20-196.xml').read_text(encoding='utf-8'))
+            parsed = dip.parse_protocol_xml(_support.store_xml('20/196'))
         [zp1] = [t for t in parsed['agenda_items'] if t['top_id'] == 'Zusatzpunkt 1']
         units = {c['rede_id']: c for c in zp1['contributions']}
         unit, reply = units['N150'], units['ID2019611800']

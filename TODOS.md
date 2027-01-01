@@ -986,7 +986,7 @@ Left by the code review of the rename's PR A (`docs/plans/rename-open-parlament.
 (f) The rename script rewrote old names inside done and struck-through TODOS entries, so a dated record such as "Done 2026-11-12 … `.context/site`" names the directory by its later name. The hand fixes kept only the quoted names. Leave it unless a reader is misled; PR B's D10 allowlist keeps TODOS.md out of the hygiene test.
 (g) Left by the /ship review of PR A (2026-11-29), all below the blocking floor: `docs/pi.md`'s migration block runs `daemon-reload` and starts the timer without checking that the `ExecStart` edit happened (`grep -q 'scripts/build_site.py' /etc/systemd/system/poliwatch-update.service` before `daemon-reload`); neither migration block removes staged copies a crashed pre-rename run left as `bundestag-pulse.sqlite.*.tmp*` or the old writer lock in the private directory, which `build_site._staged_store_path` no longer sweeps because it matches only the current store name (none exist in the reference private directory today; they can hold speech text); ~~the hygiene test's download-recipe exemption applies to every file, not only README.md and `scripts/build_site.py`~~ (gone 2026-11-30: PR B renamed the recipe and dropped the exemption).
 (h) ~~No test reads the rendered default `database_href`.~~ Gone 2026-12-20: the default is `None`, which renders no link.
-(i) The operator migration has run, but three reference-store tests still skip, because their path names the old folder: see "Reference-store tests bound to one laptop path".
+(i) ~~Three reference-store tests skip, because their path names the old folder.~~ Done 2026-12-30: they find the store from any worktree. `test_unreparsed_reference_store_refuses_facts` (`tests/test_facts.py`) still looks only in its own checkout, and passes there for the wrong reason: `tests/_support.py` installs the demo's list of reviewed units, so a store built with the shipped list always looks outdated (checked 2026-12-30: with the shipped lists the same store is current, and the test would skip). Remove it or give it an outdated store it builds itself.
 
 **Priority:** P4
 
@@ -1003,16 +1003,6 @@ Left by the code review of the rename's PR B (standards, spec and review-checkli
 (f) The attribution's author part („Adrian Luca Veh“) is a literal in `scripts/render/pages/quellen.py`, `LICENSE-DATA.md`, `scripts/data_dictionary.json` and the test; `AttributionTests` keeps them equal, so a named constant would only save a place to forget.
 
 **Priority:** P4
-
-### Reference-store tests bound to one laptop path
-
-**What:** `tests/test_annex_texts.py:816`, `tests/test_name_speakers.py:611` and `tests/test_presidium_kinds.py:776` read the reference store's XML at the fixed path `/Users/luca/Projects/poliwatch/.context/site/data/xml` (`.context/dip-pulse-site` before the rename's PR A) and skip with "reference store XML not present" elsewhere. Derive the path from one place (an environment variable, or the main checkout of the repository) so these checks run wherever the store exists.
-
-**Why:** The folder is called open-parlament now, so the path does not exist and these checks skip everywhere, also on the owner's machine. A green run says nothing about the reference store's XML. Found by the eng review of `docs/plans/rename-open-parlament.md` (2026-11-29, D12). Fixing it also lets PR B's hygiene-test allowance for `/Users/luca/Projects/poliwatch/` be dropped.
-
-**Effort:** S
-**Priority:** P2
-**Depends on:** None
 
 ### Apply the v1 surface list
 
@@ -4247,6 +4237,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- "Reference-store tests bound to one laptop path", and the Einzelplan test, which skipped in every linked worktree: v0.50.21.0, 2026-12-30, branch `claude/store-xml-tests`. What is left, one test in `tests/test_facts.py`, stands in point (i) of "Rename PR A: what the code review of 2026-11-29 leaves open".
 - The daily update archives each new version of the MdB-Stammdaten (from "A version of the MdB-Stammdaten nobody fetches is still lost"): v0.50.26.0, 2026-12-31, branch `claude/stammdaten-daily`. What stays open is under that entry.
 - "One module for the link between a namentliche Abstimmung and its Tagesordnungspunkt": v0.50.20.0, 2026-12-31, branch `claude/vote-fetch-module`. `fetch_sitting_votes` asks bundestag.de, `enrich_with_api` takes its result as plain data; `find_roll_call_xlsx_url` is gone.
 - "Persist overwrites a roll-call member row when two members of one vote resolve to one mp": v0.50.20.0, 2026-12-31, same branch. The store refuses such a vote and names both members; no stored vote has one.

@@ -127,11 +127,11 @@ class ClosedListTests(unittest.TestCase):
         for pair in EINZELPLAENE_IN_THE_CACHE:
             self.assertIn(pair, pf.EINZELPLAN_TO_POLITIKFELDER)
 
+    @_support.needs_reference_store
     def test_every_einzelplan_of_the_real_store_is_mapped(self) -> None:
-        data = Path(__file__).resolve().parent.parent / ".context" / "site" / "data"
+        data = _support.REFERENCE_STORE / "data"
         reports = sorted(path for path in data.glob("plenarprotokoll-*.json") if path.name != "plenarprotokoll-catalog.json")
-        if not reports:
-            self.skipTest("no cached store in this checkout")
+        self.assertTrue(reports, data)
         seen = set()
         for path in reports:
             report = json.loads(path.read_text(encoding="utf-8"))
