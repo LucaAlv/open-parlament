@@ -2604,6 +2604,8 @@ def write_browser_fixture(output: Path) -> None:
     report = dossier_report()
     item = copy.deepcopy(report["agenda_items"][0])
     item.update({"index": max(entry["index"] for entry in report["agenda_items"]) + 1, "top_id": "Zur Geschäftsordnung", "heading": ""})
+    for rede in item["xml_speakers"]:  # a Rede-ID is unique in a sitting
+        rede["rede_id"] += "-label"
     report["agenda_items"].append(item)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(store_fixture.dossier(report), encoding="utf-8")

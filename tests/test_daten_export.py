@@ -486,7 +486,8 @@ class ExportDistributionDataTests(unittest.TestCase):
         coded = data_export.coded_columns(dictionary, tables)
         self.assertLessEqual({("votes", "result_source"), ("vote_politikfelder", "politikfeld"), ("withheld_units", "would_be"),
                               ("mps", "aw_match"), ("coverage_exclusions", "reason"), ("speeches", "page_quadrant"),
-                              ("unprinted_contributions", "page_quadrant"), ("withheld_units", "page_quadrant")}, coded)
+                              ("unprinted_contributions", "page_quadrant"), ("withheld_units", "page_quadrant"),
+                              ("agenda_item_heading_paragraphs", "print_class"), ("protocols", "xml_cut_place_from")}, coded)
         self.assertFalse({("votes", "inverted"), ("votes", "title"), ("vote_members", "abweichung")} & coded)
 
     # Value: protects=the second release can name every sitting whose withheld words moved, because the first one's manifest

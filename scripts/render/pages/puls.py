@@ -2,8 +2,8 @@
 a receipt on every row, then the comparison with the sitting week before. Design
 record: docs/designs/puls-wochenradar.md. The rows come from render_html (week_stats,
 week_topic_rows, topic_identity). Every clause that depends on the build clock
-takes ``today``, so the page is reproducible. The votes card reads
-the store; the rest still counts from the reports (A4 slice 6 moves that)."""
+takes ``today``, so the page is reproducible. The figures come
+from the store (``stored_report.sittings``, ``features.votes``)."""
 from __future__ import annotations
 
 import json
@@ -908,8 +908,8 @@ def returning_cut_note(weeks: dict[tuple[int, int], list[dict[str, Any]]], curre
 
 def radar_cut_note(weeks: dict[tuple[int, int], list[dict[str, Any]]], current_week: tuple[int, int]) -> str:
     """The radar's note of the cut sittings of weeks before ``current_week``
-    whose part after the cut DIP has not recorded: the report holds no
-    Aktivitäten or no Vorgangspositionen, so a first call there can be missing
+    whose part after the cut DIP has not recorded: DIP has not indexed the
+    sitting, or the store holds no Vorgangsposition of it, so a first call there can be missing
     from the „Fortgesetzt“ lines, which read DIP's Vorgangspositionen after a
     cut (render_html.positions_after_cut). A single sitting is named with its
     week, several of one week with that week. Empty when there is none."""

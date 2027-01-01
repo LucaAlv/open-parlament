@@ -85,7 +85,7 @@ def tally(reden: Iterable[Counted]) -> Tally:
 @dataclass(frozen=True)
 class Rede:
     """One Rede of the store. ``speaker_name`` and ``speaker_role`` (the office) are
-    as the Protokoll prints them; ``name`` is that of the speaker's record, which
+    those the parser reads for this Rede; ``name`` is that of the speaker's record, which
     can differ."""
 
     id: str

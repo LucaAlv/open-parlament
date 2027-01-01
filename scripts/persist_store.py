@@ -342,7 +342,7 @@ def initialize(conn: sqlite3.Connection) -> None:
           xml_cut INTEGER NOT NULL DEFAULT 0 CHECK (xml_cut IN (0, 1)),
           xml_final_announced TEXT,
           xml_last_rede_id TEXT,
-          -- Where a cut file ends: the place of its last Rede, and whether its
+          -- Where the last Rede of a cut file begins, and whether its
           -- Inhaltsverzeichnis or DIP gives it (protocol_cut). NULL without a place.
           xml_cut_page INTEGER,
           xml_cut_page_quadrant TEXT,
@@ -387,16 +387,16 @@ def initialize(conn: sqlite3.Connection) -> None:
           page_start_quadrant TEXT,
           page_end INTEGER,
           page_end_quadrant TEXT,
-          -- 1 where the item prints a <rede> read as a procedural step or as
-          -- Sitzungsleitung (ADR 0004), which is stored nowhere.
+          -- 1 where the item prints a <rede> the reviewed list reads as a procedural
+          -- step or as Sitzungsleitung (ADR 0004), which is stored nowhere.
           has_procedural_rede INTEGER NOT NULL DEFAULT 0 CHECK (has_procedural_rede IN (0, 1)),
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL,
           UNIQUE(protocol_id, item_index)
         );
 
-        -- The heading of an item as printed: every paragraph with its klasse in
-        -- the XML and its tabs, which are its column in print. agenda_items.heading
+        -- The heading paragraphs of an item as printed, those after a Rede too, each
+        -- with its klasse in the XML and the tabs the XML sets. agenda_items.heading
         -- joins some of them to one line (validate_dip_protocol.heading_lines).
         CREATE TABLE IF NOT EXISTS agenda_item_heading_paragraphs (
           agenda_item_id TEXT NOT NULL REFERENCES agenda_items(id) ON DELETE CASCADE,
@@ -524,8 +524,8 @@ def initialize(conn: sqlite3.Connection) -> None:
           agenda_item_id TEXT NOT NULL REFERENCES agenda_items(id) ON DELETE CASCADE,
           proceeding_position_id TEXT NOT NULL REFERENCES proceeding_positions(id) ON DELETE CASCADE,
           rank INTEGER NOT NULL,
-          -- 1 for those placed by their own Drucksache. Votes, Politikfelder and
-          -- what an item is named after pass over them.
+          -- 1 for those placed by their own Drucksache. Votes and Politikfelder
+          -- pass over them.
           placed_by_paper INTEGER NOT NULL DEFAULT 0 CHECK (placed_by_paper IN (0, 1)),
           PRIMARY KEY (agenda_item_id, proceeding_position_id)
         );
@@ -559,8 +559,8 @@ def initialize(conn: sqlite3.Connection) -> None:
           rede_id TEXT,
           sequence INTEGER NOT NULL,
           mp_id TEXT REFERENCES mps(id) ON DELETE SET NULL,
-          -- As the Protokoll prints them for this Rede; mps.display_name is the
-          -- name of the person's record. The office is <rolle_lang>, else <rolle_kurz>.
+          -- The name the parser reads for this Rede (without a namenszusatz, "von
+          -- der"); mps.display_name is that of the person's record. The office is <rolle_lang>, else <rolle_kurz>.
           speaker_name TEXT,
           speaker_role TEXT,
           page INTEGER,
@@ -895,8 +895,8 @@ def initialize(conn: sqlite3.Connection) -> None:
           PRIMARY KEY (protocol_id, component)
         );
 
-        -- What the evaluation of a sitting could not place or found to disagree
-        -- with DIP, as the Dossier prints it, in its order.
+        -- The notes of a sitting's evaluation, as the Dossier prints them, in its
+        -- order: what it could not place, what disagrees with DIP, how DIP paged.
         CREATE TABLE IF NOT EXISTS protocol_warnings (
           protocol_id TEXT NOT NULL REFERENCES protocols(id) ON DELETE CASCADE,
           rank INTEGER NOT NULL,

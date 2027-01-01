@@ -106,6 +106,17 @@ class WeekFigureTests(unittest.TestCase):
         [stored] = stored_report.sittings(conn)
         self.assertEqual([entry["question_formats"] for entry in stored["agenda_items"]], [[speech_kinds.BEFRAGUNG], [speech_kinds.FRAGESTUNDE], []])
 
+    # Value: protects=the badge "namentlich abgestimmt" of a radar row and has_votes in its feed; fails_when=the reader drops the votes of
+    #   an item, or gives them to its neighbour; why_new=Puls read the votes from the cached reports; seam=stored_report.sittings
+    def test_the_votes_of_an_item_come_from_the_store(self) -> None:
+        vote = {"id": "912", "document_numbers": ["20/7"], "yes": 300, "no": 200, "abstain": 5, "absent": 10, "members": []}
+        conn = self.store(sitting("20/99", "2024-12-30",
+                                  item(1, "Tagesordnungspunkt 1", DEBATE, rede(1, "abc"), xml_drucksachen=[{"dokumentnummer": "20/7"}], votes=[vote]),
+                                  item(2, "Tagesordnungspunkt 2", DEBATE, rede(2, "abc"), xml_drucksachen=[{"dokumentnummer": "20/8"}])))
+        [stored] = stored_report.sittings(conn)
+        radar = render_html.week_topic_rows([{"report": stored, "page_path": Path("x.html")}], {}, total=2, dossier_href_for=lambda entry: "x.html")
+        self.assertEqual({row["item"]["index"]: row["has_votes"] for row in radar["rows"]}, {1: True, 2: False})
+
 
 if __name__ == "__main__":
     unittest.main()

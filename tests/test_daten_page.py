@@ -152,7 +152,7 @@ class DatenPageTests(unittest.TestCase):
                 self.assertIn(recipe["title"], self.html)
 
     def test_eyebrow_and_lede_count_the_recipes(self) -> None:
-        word = {7: "sieben", 8: "acht", 9: "neun", 11: "elf", 12: "zwölf"}[len(data_recipes.RECIPES)]
+        word = {7: "sieben", 8: "acht", 9: "neun", 10: "zehn", 11: "elf", 12: "zwölf"}[len(data_recipes.RECIPES)]
         self.assertIn(f'<span class="eyebrow">{word.capitalize()} Abfragen</span>', self.html)
         self.assertIn(f"Diese {word} SQL-Abfragen", self.html)
 

@@ -39,7 +39,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
    - ~~step 3, the move and restyle of the Abgeordnete pages~~, ~~step 5, the Sitzungen page moved, read from the store and restyled, and the landing page moved and read from the store~~, and the moves of step 6 (Dossier) and step 7 (`puls.html`): v0.50.0.0, 2026-12-27, results in the plan under L2;
    - then each page group as move and port (the A4 slice, strict oracle), then restyle (content oracle), never both in one PR.
 
-   Slice 11 dissolves into the per-page moves and a closing PR. All of it comes before going public. Slice details are in `docs/plans/a4-site-from-release.md`. Schema 23 and export format 46 went to DIP's decisions (`docs/plans/dip-decisions-in-store.md`). Slices 3 (schema 24, export format 51) and 4 (schema 25, export format 52) are built too, 2026-12-28; the next slice takes the numbers after those. Decided: D8 no summaries, D9 no new third-party data, D10 both dumps dropped.
+   Slice 11 dissolves into the per-page moves and a closing PR. All of it comes before going public. Slice details are in `docs/plans/a4-site-from-release.md`. Schema 23 and export format 46 went to DIP's decisions (`docs/plans/dip-decisions-in-store.md`). Slices 3 (schema 24, export format 51) and 4 (schema 25, export format 52) are built too, 2026-12-28. Of slice 5 the store half is built (schema 27, export format 55, 2026-12-31, branch `claude/dossier-store`); the Dossier that reads it follows in `claude/dossier-reads-store`. Decided: D8 no summaries, D9 no new third-party data, D10 both dumps dropped.
 2. ~~"Persist or prove the vote outcome and Abweichler count", before slice 2.~~ **Done in #160 (v0.44.0.0):** schema 13, export format 19.
 3. ~~"Politikfelder over time: which Zusammenschluss emphasises what", the first analysis~~ (done 2026-12-28: `analysen/politikfelder.html`, a page per Politikfeld and the navigation entry; what is left stands under the entry).
 4. Abstimmungen: "B4 extractive fallback: finish validation locally" and the rest of "Abstimmungen for the daily view".
@@ -477,6 +477,18 @@ Paths the check does not cover at all; `xml_contributions` has the same gaps:
 
 **Effort:** S
 **Priority:** P3
+**Depends on:** None
+
+### The store columns for the Dossier (schema 27): what the land review of 2026-12-31 leaves
+
+**What:** points the `/land` review of `claude/dossier-store` (a fresh-eyes subagent, `code-review` at high, Codex) found and the fix-now rule defers. No figure of today's pages is wrong through 2 to 4.
+1. `validate_dip_protocol.parse_redner` joins titel, vorname and nachname and drops `<namenszusatz>`, so the Dossier, `speeches.speaker_name` and `contributions.speaker_name` name "Dr. Ursula Leyen" where the Protokoll prints "Dr. Ursula von der Leyen" (18/100 `ID1810005200`). It reaches 149 of 61,787 Reden (von der Leyen 42, de Maizière 38, Graf Lerchenfeld 18, von Notz 16, van Aken 13, von Marschall 9, Freiherr von Stetten 5, de Vries 5, von der Marwitz 3) and 129 Beiträge. In 43 and 16 of them the XML has no `<namenszusatz>`, only the label printed after `<redner>` names it (18/10 `ID1801002700`). Older than the columns; the codebook now says so. The fix moves Dossier names and can move `mps.display_name` and the evidence a person is bound by, so it needs a replay with `compare_store_values.py` and a page compare. Then correct the codebook entry of `speeches.speaker_name` and `docs/project-documentation.md`. In the same pass: 19/60 `ID196001500` is stored as "Dr. Carsten Sieling, Bürgermeister", the office inside the name.
+2. The facts name an item after its lead position without looking at `agenda_item_positions.placed_by_paper` (`facts._RANKED_POSITIONS_CTE`), while votes and Politikfelder pass over such links (`derive.py`, the filter on `by_paper`). In 954 items the lead is one placed by its paper; 46 of them have Reden. Decide whether the facts should pass over them too. The column now makes that possible.
+3. `validate_store_gate.input_snapshot` runs the current code on the store before its replay, so an input of schema 25 gives `unavailable: no such column: s.speaker_name` and fails `replay_vs_input` with that cause (its docstring says so). Its comparison needs none of the new columns. Until the reference store is upgraded, give the gate an upgraded input, or let `collect_abgeordnete` read a projection without them.
+4. `compare_store_values.py` and `validate_store_gate.py` name none of the new tables and columns, so a later shift in them is not reported.
+
+**Effort:** M (1), S (the rest)
+**Priority:** P1 (1), P3 (the rest)
 **Depends on:** None
 
 ### Store digest and gate/loader edges: what the land review of 2026-12-11 leaves
@@ -1916,11 +1928,29 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 
 **Context:** Found by the outside voice of the A4 eng review (2026-11-01, O7; decision R9 in the plan). Start from the speech-rule check and add one store table or `PRAGMA user_version`-style row for the fingerprint.
 
-**Update 2026-11-03 (A4 slice 1 built):** the gap is now live for `votes/index.html`: `tests/test_politikfelder.py` `test_the_archive_shows_the_persisted_tags_and_the_front_page_the_render_time_cache` pins that an offline render without a repersist keeps the stored tags while puls.html follows the cache. Still latent in practice: no command refreshes the cache without a persist.
+**Update 2026-12-31 (A4 slice 6 built):** the gap is live for `votes/index.html` (since slice 1) and the radar of `puls.html`: `tests/test_politikfelder.py` `test_the_archive_and_puls_show_the_persisted_tags` pins that an offline render without a repersist keeps the stored tags of both. Still latent in practice: no command refreshes the cache without a persist.
 
 **Effort:** S
 **Priority:** P3
 **Depends on:** none (A4 slice 1 is built)
+
+### A4 slice 6 review: deferred findings (2026-12-31)
+
+**What:** What `stored_report.sittings` does not carry over from a report. None of it changes a page today: all 278 week pages were compared.
+1. **The quadrant of a DIP position.** `proceeding_positions` holds `page_start` and no quadrant, so `render_html.positions_after_cut` cannot show that a position on the cut's own page lies after it. Three are stored and lost this way: "Gesetz zur Änderung des Patientenrechtegesetzes", 1. Beratung (21/89, page 11020 D, cut at 11020 B), 700387 (21/96) and 680320 (21/37). At the next reading of that law the radar would miss its "Fortgesetzt: 1. Beratung", and `puls.radar_cut_note` would not say so. Fix: store `anfangsquadrant` in `persist_store.persist_position_records`.
+2. **Positions the store does not keep.** 149 of the 604 after a cut (117 Mündliche Fragen) stand under no item and have no decision or referral. A Vorgang first called there would miss its "Fortgesetzt" too. If all positions of an indexed cut sitting were of this kind, `radar_cut_note` would wrongly say that DIP has not fully recorded it.
+3. **`api.motions_elsewhere`.** `derive.agenda_procedures` leaves out an Entschließungsantrag decided under another item by this key, which the store does not hold. One item differs: 20/42 index 6 (Haushaltsgesetz 2022) has 1 Vorgang from the report and 6 from the store. It has no Rede, so the radar never ranks it. Fix: derive the key in `stored_report.sitting` from the positions of the other items.
+4. **Politikfelder of a resumed item.** `render_html._joined_item` keeps those of the first part. If DIP places the Vorgang at a later part only, the radar row loses its chip and the filter hides the row; tagging at render time read all parts. 0 of the items of 813 Sitzungen differ. Fix: join the Politikfelder of all parts there, without `untagged` where a part has one.
+5. **A text index and a KI-Zusammenfassung.** `build_site.stored_entries` files the summaries under `item["index"]` as written, the store under a number. A cached report with `"index": "3"` would lose its summary on Puls. Fix: `stable_ids.source_index`. No report has a text index or a summary now.
+6. **Speed and wording.** `stored_report._add_spoken` reads all profile addresses once per Sitzung; `sittings` could read them once. `quellen.py` still calls the page "Puls-Seite", which readers know as "Wochenübersicht".
+
+**Why:** 1 and 2 can make a line of the radar go missing without a note, as soon as such a law is debated again. 3 to 5 need input that does not occur yet.
+
+**Context:** Found by the reviews of `claude/puls-reads-store`. The reports, which Puls read before, held all of these.
+
+**Effort:** S each
+**Priority:** P2 (1, 2); P3 for the rest
+**Depends on:** 1 and 2 on a schema change and a repersist
 
 ### A4 slice 1 /ship review: deferred findings (2026-11-04)
 

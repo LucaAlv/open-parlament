@@ -1858,7 +1858,7 @@ class RenderTests(unittest.TestCase):
         # With no tag anywhere there is nothing to filter by, so no filter row.
         self.assertNotIn('data-politikfeld-chip="', _site_store_fixture.archive_page([untagged]))
 
-    # Value: protects=puls.html, its feed and votes/index.html show the Politikfelder the release holds, never those of a cache refreshed
+    # Value: protects=puls.html and votes/index.html show the Politikfelder the release holds, never those of a cache refreshed
     #   after the store was written; fails_when=one of them reads the render-time cache; why_new=until slice 6 the radar read that cache; seam=render_site
     def test_the_archive_and_puls_show_the_persisted_tags(self) -> None:
         report = self.report()
@@ -1898,6 +1898,8 @@ class RenderTests(unittest.TestCase):
         front, archive = pages[False, True]
         self.assertNotIn('data-radar-chip="', front)
         self.assertNotIn('data-politikfeld-chip="', archive)
+        # The item's Vorgang was not fetched when the store was written, which is not "no Politikfeld".
+        self.assertIn("data-politikfelder='[]'", front)
 
     def test_the_radar_has_no_filter_when_nothing_is_tagged(self) -> None:
         self.assertEqual(puls_page.render_radar_filter([{"politikfelder": []}, {"politikfelder": [pf.UNTAGGED]}]), "")

@@ -88,7 +88,7 @@ class RedenTests(unittest.TestCase):
         self.assertNotIn("ID210200500", [row.rede_id for row in rows])
 
     # Value: protects=a stored Rede names its speaker as the Dossier prints them, with their office; fails_when=the store gives the
-    #   name of the person's record ("Uli Grötsch" for a Rede printed under "Ulrich Grötsch", 1,305 Reden), keeps the doubled name of
+    #   name of the person's record ("Ulrich Grötsch" for a Rede printed under "Uli Grötsch"; the two differ on 1,305 Reden), keeps the doubled name of
     #   a merged record, or drops the office; why_new=the name and the office were only in the cached reports; seam=reden.stored
     def test_a_stored_rede_keeps_the_printed_name_and_the_office(self) -> None:
         source = report()
