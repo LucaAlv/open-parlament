@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-31",
+  "version": "2027-01-01",
   "topics": [
     {"id": "klima", "label": "Klima",
      "include": ["klima*", "weltklima*", "waldklima*", "co2*", "treibhausgas*", "treibhauseffekt*", "erderwärm*", "erderhitz*", "erdüberhitz*", "dekarbonis*", "emissionshandel*", "emissionszertifikat*"],
@@ -12,10 +12,10 @@
      "except": []},
     {"id": "rente", "label": "Rente",
      "include": ["rente", "renten*", "rentner*", "aktienrente*", "aktivrente*", "altersrent*", "betriebsrent*", "erwerbsminderungsrent*", "flexirente*", "frühstartrente*", "garantierente*", "grundrente*", "hinterbliebenenrent*", "mindestrente*", "mütterrente*", "ostrent*", "teilrente*", "witwenrent*", "altersarmut*", "alterssicherung*", "altersvorsorge*"],
-     "except": []},
+     "except": ["rentenbank*", "rentenpapier*"]},
     {"id": "wohnen", "label": "Wohnen und Mieten",
      "include": ["wohnen", "wohnens", "wohnung*", "wohnraum*", "wohnbau*", "wohneigentum*", "wohngeld*", "wohngemeinnützigkeit*", "wohngipfel*", "wohnkosten*", "eigentumswohnung*", "sozialwohnung*", "miete", "mieten*", "mieter*", "mietkosten*", "mietmarkt*", "mietpreis*", "mietrecht*", "mietspiegel*", "mietsteiger*", "mietwohn*", "mietwucher*", "indexmiete*", "kaltmiete*", "vergleichsmiete*", "vermiet*"],
-     "except": []},
+     "except": ["wohnungseinbr*", "wohnungsdurchsuchung*"]},
     {"id": "digitalisierung", "label": "Digitalisierung",
      "include": ["digital*", "verwaltungsdigital*", "breitband*", "funkloch*", "funklöch*", "gigabit*", "glasfaser*", "mobilfunk*", "onlinezugang*"],
      "except": []}

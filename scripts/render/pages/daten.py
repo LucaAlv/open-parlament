@@ -71,7 +71,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "vote_member_overview": "Eine Zeile je Person und namentlicher Abstimmung mit Tag, Titel, Name, Zusammenschluss, Stimme und Abweichung. Nur in der Verteilkopie.",
     "term_patterns": "Die Wörterlisten der Begriffe: je Thema die Muster, die zählen, und die Ausnahmen. Nur in der Verteilkopie.",
     "term_mentions": "Wie oft jede Rede ein Wort eines Themas enthält, eine Zeile je Rede, Thema und Wortform. Nur in der Verteilkopie.",
-    "speech_words": "Die Wörter jeder Rede, der Nenner für Anteile an term_mentions. Nur in der Verteilkopie.",
+    "speech_words": "Die Zahl der Wörter jeder Rede, der Nenner für Anteile an term_mentions. Nur in der Verteilkopie.",
     "datenstand": "Herkunft dieser Verteilkopie: Tag, Exportformat, Lizenz, Schema- und Quell-Prüfsumme. Nur in der Verteilkopie.",
 }
 

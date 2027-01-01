@@ -114,6 +114,14 @@ class TermSeriesExport(unittest.TestCase):
         meaning = definitions["wenig_text"]
         self.assertTrue(meaning.startswith("1, wenn woerter_gruppe unter 10.000 liegt:"), meaning)
 
+    # Value: protects=a reader of r15 and r16 learns that Reden are missing where a Protokoll file is cut; fails_when=a count of
+    #   Reden is published as complete; why_new=landing review, 2027-01-01; seam=the published caveats
+    def test_r15_and_r16_say_that_cut_files_leave_reden_out(self) -> None:
+        cut = {"by_wahlperiode": [{"wp": "21", "sittings": 2, "unindexed": 0, "reden": 10, "zu_protokoll": 0, "unplaced_reden": 0}], "by_sitting": [],
+               "by_zusammenschluss": [{"wp": "21", "zusammenschluss": "SPD", "reden_stored": 90, "reden_missing": 10}]}
+        self.assertIn("fehlen die letzten Debatten dieses Tages (r13-fehlende-reden)", data_recipes.recipe_caveat(data_recipes.RECIPES_BY_ID[R15], None))
+        self.assertIn("laut DIP 10 von 100 (10,0 %) in der 21. Wahlperiode", data_recipes.recipe_caveat(data_recipes.RECIPES_BY_ID[R16], None, cut))
+
     # Value: protects=the Daten page says what each new table holds and that the store has none of them; fails_when=a table falls
     #   back to "Persistierte Tabelle"; why_new=landing review, 2026-12-31; seam=the captions of the Daten page
     def test_the_daten_page_describes_the_tables(self) -> None:
