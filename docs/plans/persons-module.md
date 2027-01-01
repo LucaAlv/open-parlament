@@ -62,3 +62,7 @@ On the store of 2026-12-30 this gives the same 1,582 persons as the link map (1,
 | `mp_lookup` | Stays as the pages' link map; TODOS.md records what is left. | Rename it at about 50 call sites while two branches port those pages |
 
 Not included: the thread of `mp_lookup`, `AbgeordneteComponent.after_persist` (goes with "Delete the feature-selection axis"), any schema or export format change.
+
+## Result (2027-01-01)
+
+The store of 2026-12-30 rendered with the code of `claude/reden-module-dde794` (2a309b24) and with this branch (b27caabc): 11,566 files each, every one of the 9,683 pages and 60 CSVs compared. The 50 tables of the published SQLite copy (2,155,314 rows) and the 46 of the build store are equal, and the same 1,582 persons have `has_page`. Eight files differ, by build time, revision, the hashes that follow from them, and the three reworded codebook entries of `mp_canonical`. `with_page` costs the export about 4.6 s of CPU time.
