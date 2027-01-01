@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render the Dossier of one validation JSON, outside a site build.
 
-A Dossier reads its votes from the build store, so this persists the report into
+A Dossier is read from the build store, so this persists the report into
 a temporary store first. What only a build has is missing: the Vorgang texts of
 the DIP cache, and the links to the pages of the site."""
 
