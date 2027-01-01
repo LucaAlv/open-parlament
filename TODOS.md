@@ -3373,8 +3373,7 @@ The long-term angle of the site (PRODUCT.md, 2026-09-30). The first analysis, Po
 - `begriffe._debate` names neither Sitzung nor date, though r15 has both: 115 cells list one title twice ("Einzelplan 16", "Herbst des Klimaschutzes", "Einzelplan 16"), and a debate without a Dossier in the build cannot be found. The Politikfelder row prints both.
 - With a manifest that lacks r14, or whose lists have other topic names, `begriffe._no_rows` says that no Rede can be given a period. Only an older or foreign `--data-manifest` gets there.
 - `main pre` in `site.css` draws a box round the SQL; DESIGN.md ("Code and downloads") wants hairlines above and below only.
-- `write_browser_fixture` in `tests/test_begriffe_pages.py` is called by no browser check, so nothing in CI looks at these pages at phone width.
-- No test notices if the hollow marks, the exceptions of a list or the sentence "Gezählt sind Wörter" on a topic page go missing, or if a page outside `analysen/` links a draft.
+- The topic names in the column heads of "Alle Werte" on `analysen/begriffe.html` are links 20px high; DESIGN.md ("Targets") wants 44px. `tests/analysen_browser_check.js` leaves them out (`periodRows`) until they are fixed. Found by the browser check added on 2027-01-01.
 - A topic page has 570 to 630 KB and about 1,000 links; the debates of the older quarters are most of it.
 
 **Left by the landing review (2026-12-31; no figure on the baseline depends on any):**
@@ -4119,7 +4118,8 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
-- "Diskursanalyse: precomputed term series per Zusammenschluss and month", the word lists, the counts per Rede and the three queries over them: v0.50.37.0, 2027-01-01, branch `claude/begriffe-rezept` (`docs/plans/analysen-begriffe.md`). The pages and what the landing review left stay open in the entry.
+- "Diskursanalyse: precomputed term series per Zusammenschluss and month", the pages as unlinked drafts: v0.50.38.0, 2027-01-01, branch `claude/begriffe-seiten` (`docs/plans/analysen-begriffe.md`). Linking them after the owner's yes, and what the landing review left, stay open in the entry.
+- "Diskursanalyse: precomputed term series per Zusammenschluss and month", the word lists, the counts per Rede and the three queries over them: v0.50.37.0, 2027-01-01, branch `claude/begriffe-rezept` (`docs/plans/analysen-begriffe.md`). What the landing review left stays open in the entry.
 - "One module that counts Reden and Beiträge", for the store writer, the pages, the week radar feed, the facts, the recipes and the export (`scripts/reden.py`): v0.50.27.0, 2026-12-31, branch `claude/reden-module-dde794`. No figure moved. What still counts beside it stays open in the entry of that name.
 - Items 1, 5 and 8 of "Politikfelder over time: which Zusammenschluss emphasises what", the debates behind a value and the query for the missing Reden: v0.50.21.0, 2026-12-31, branch `claude/politikfelder-debatten` (`docs/plans/politikfelder-debatten.md`). What is left stands in the entry.
 - The data export, the recipes, the manifest rules, the member rows, the Daten page and the Quellen page out of `build_site.py` into six modules (part of "Split the dataset from the site"): v0.50.20.0, 2026-12-30, branch `claude/move-export-code-ee730e`. The interface of the export is still the old one; that stays open in the entry's update of 2026-12-30.
