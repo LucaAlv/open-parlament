@@ -1,4 +1,4 @@
-"""The term series in the export: the counts per Rede, and the recipes r14 and r15 over them."""
+"""The term series in the export: the counts per Rede, and the recipes r14, r15 and r16 over them."""
 from __future__ import annotations
 
 import contextlib
@@ -153,6 +153,83 @@ class TermSeriesExport(unittest.TestCase):
         rows = [row for row in self.recipe(R14) if row["thema"] == "Klima" and row["fraktion"] == "SPD"]
         self.assertEqual([(row["wahlperiode"], row["quartal"], row["treffer"], row["duenn"], row["sitzungen"], row["sitzungen_abgebrochen"]) for row in rows][:4],
                          [(21, "2025-Q3", 0, 1, 1, 1), (21, "2025-Q1", 0, 0, 1, 0), (21, None, 0, 0, 1, 0), (20, "2025-Q1", 1, 0, 1, 0)])
+
+    def change_store(self, statement: str, *values) -> None:
+        with contextlib.closing(persist_store.connect(self.db_path)) as conn, conn:
+            conn.execute(statement, values)
+
+    # Value: protects=the published limit of wenig_text: 10,000 words are enough, one fewer is not; fails_when=the limit moves or the
+    #   comparison takes 10,000 in; why_new=the landing review broke it and no test failed; seam=export
+    def test_r14_marks_a_group_under_ten_thousand_words(self) -> None:
+        self.add("20/110", "2023-02-01", ("1", "SPD", "wort " * 10_000), ("1", "AfD", "wort " * 9_999))
+        marks = {(row["fraktion"], row["woerter_gruppe"], row["wenig_text"]) for row in self.recipe(R14) if row["quartal"] == "2023-Q1"}
+        self.assertEqual(marks, {("SPD", 10_000, 0), ("AfD", 9_999, 1)})
+
+    # Value: protects=duenn for an excluded sitting, which marks its own quarter, and every quarter of its Wahlperiode without a date;
+    #   fails_when=the gap marks no quarter, or another one; why_new=r7 has the test for years only; seam=export
+    def test_r14_marks_the_quarter_of_an_excluded_sitting(self) -> None:
+        self.add("20/110", "2023-02-01", ("1", "SPD", "Klima"))
+        self.add("20/111", "2023-05-10", ("1", "SPD", "Klima"))
+        self.add("21/1", "2025-03-25", ("1", "SPD", "Klima"))
+        for day, first, second in (("2023-03-01", 1, 0), ("2023-08-01", 0, 0), (None, 1, 1)):
+            with self.subTest(date=day):
+                with contextlib.closing(persist_store.connect(self.db_path)) as conn, conn:
+                    conn.execute("DELETE FROM coverage_exclusions")
+                    persist_store.persist_coverage_exclusions(conn, b.exclusion_rows([
+                        {"document_number": "20/112", "date": day, "reason": "source_defect", "reason_detail": "Die Datei enthält eine andere Sitzung."}]))
+                marks = {row["quartal"]: (row["duenn"], row["sitzungen_ausgeschlossen"], row["sitzungen"]) for row in self.recipe(R14)}
+                self.assertEqual([marks[quarter] for quarter in ("2023-Q1", "2023-Q2", "2025-Q1")], [(first, first, 1), (second, second, 1), (0, 0, 1)])
+
+    # Value: protects=duenn for withheld words: 2 % is complete, more is thin, compared before rounding; fails_when=the comparison is
+    #   >=, or reads the rounded share; why_new=r7 has the test for years only; seam=export
+    def test_r14_marks_a_quarter_above_two_percent_withheld_words(self) -> None:
+        import test_withholding as tw
+        with contextlib.closing(persist_store.connect(self.db_path)) as conn, conn:
+            persist_store.persist_report(conn, tw.report(tw.dip.parse_protocol_xml(
+                tw.sitting(tw.rede("R1"), tw.rede("R2", "Zwei", tw.REFUSED)), reviewed=[])))
+        for stored, withheld, mark in ((147, 3, (0, 2.0)), (146, 3, (1, 2.01)), (1469, 30, (1, 2.0))):
+            with self.subTest(stored=stored):
+                self.change_store("UPDATE speeches SET text = ? WHERE protocol_id = '18/7'", "wort " * stored)
+                self.change_store("UPDATE withheld_units SET word_count = ?", withheld)
+                self.assertEqual({(row["duenn"], row["zurueckgehalten_prozent"]) for row in self.recipe(R14) if row["wahlperiode"] == 18}, {mark})
+
+    # Value: protects=the hits of a sitting without a date and of a Rede without a group; fails_when=a join compares with = and NULL
+    #   matches nothing, so r14 shows 0 hits and r16 no row; why_new=the landing review broke both joins and no test failed; seam=export
+    def test_hits_without_a_date_or_a_group_are_counted(self) -> None:
+        self.change_store("UPDATE mps SET party_id = NULL WHERE id = ?", self.ids["other_mp"])
+        self.add("21/2", None, ("1", "SPD", "Klima Klima"), ("1", None, "Klima"))
+        self.assertEqual([(row["fraktion"], row["treffer"]) for row in self.recipe(R14) if row["wahlperiode"] == 21 and row["thema"] == "Klima"],
+                         [("SPD", 2), (None, 1)])
+        self.assertEqual([(row["fraktion"], row["wort"], row["treffer"]) for row in self.recipe(R16) if row["wahlperiode"] == 21],
+                         [(None, "klima", 1), ("SPD", "klima", 2)])
+
+    # Value: protects=the order r14's method states; fails_when=a key of ORDER BY is lost or turned; why_new=the landing review
+    #   turned it and no test failed; seam=export
+    def test_r14_stands_in_the_order_its_method_states(self) -> None:
+        self.add("20/110", "2023-02-01", ("1", "SPD", "ein Wort"), ("1", "AfD", "ein Wort"), ("1", "FDP", "drei Worte mehr"))
+        self.add("20/111", "2023-05-10", ("1", "SPD", "ein Wort"))
+        self.add("21/1", "2025-03-25", ("1", "SPD", "ein Wort"))
+        rows = [row for row in self.recipe(R14) if row["quartal"] in ("2023-Q1", "2023-Q2", "2025-Q1")]
+        themes = ["Digitalisierung", "Kernenergie", "Klima", "Migration und Asyl", "Rente", "Wohnen und Mieten"]
+        self.assertEqual([(row["quartal"], row["thema"], row["fraktion"]) for row in rows],
+                         [(quarter, theme, group) for quarter, groups in (("2025-Q1", ["SPD"]), ("2023-Q2", ["SPD"]), ("2023-Q1", ["FDP", "AfD", "SPD"]))
+                          for theme in themes for group in groups])
+
+    # Value: protects=of two debates with as many hits the earlier stands first, and two sittings of one day stand by number, not by
+    #   its text; fails_when=the tie hangs on the store's order; why_new=the landing review broke it and no test failed; seam=export
+    def test_r15_breaks_a_tie_between_sittings_by_day_and_number(self) -> None:
+        for number, day in (("20/111", "2023-02-02"), ("20/110", "2023-02-01"), ("20/99", "2023-02-01")):
+            self.add(number, day, ("1", "SPD", "Klima"))
+        self.assertEqual([(row["rang"], row["sitzung"]) for row in self.recipe(R15)], [(1, "20/99"), (2, "20/110"), (3, "20/111")])
+
+    # Value: protects=a broken list stops the export with its path, and nothing is published; fails_when=the export ships tables without
+    #   the topic, or the error names no file; why_new=terms.parse is tested alone, not through the export; seam=export
+    def test_a_broken_list_stops_the_export_and_names_the_file(self) -> None:
+        broken = dataclasses.replace(data_export._read_codebook_inputs(), terms='{"version": "1", "topics": []}')
+        with mock.patch.object(data_export, "_read_codebook_inputs", return_value=broken), \
+                self.assertRaisesRegex(RuntimeError, r"scripts/term_lists\.json: .*there is no topic"):
+            self.export()
+        self.assertFalse((self.tmp / "exports" / "datenstand.json").exists())
 
     # Value: protects=the debates behind a point are the group's own, a resumed TOP is one debate, and three are listed;
     #   fails_when=another group's debates fill the places, sections of one TOP stand apart, or a tie hangs on the store's

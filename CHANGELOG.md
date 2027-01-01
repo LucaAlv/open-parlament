@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.37.0] - 2027-01-01
+
+The download now shows how often each group in the Bundestag says the words of a topic. Six topics have a published list of words: Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, Digitalisierung. A reader can see which words count, which of them carry a group's value, and count again without a word they dispute. No existing figure moves. The new ones cover 61,787 speeches, for example 46,981 hits for Klima and 8,504 for Kernenergie. There is no page for them yet.
+
+### Added
+
+- **Three tables in the download.** `term_patterns` holds the word lists with their exceptions, `term_mentions` how often each speech says each word of a topic, and `speech_words` the number of words of each speech.
+- **Three published queries** on the Daten page and in the download. `r14-begriffe-quartal` gives the hits per 10,000 words for each group and quarter. `r15-begriffe-debatten` names the three debates with the most hits behind each of these values. `r16-begriffe-woerter` lists the ten words of a topic a group says most in an electoral term.
+- **The rule for what counts** in the methods of `DATA.md`. A word counts from its start, so "Klimaschutz" belongs to Klima and "Geschäftsklimaindex" does not. Older protocols print "CO 2" with a space, and that counts as CO2. The hits show which words a group uses. They do not show what it thinks of them, because whoever rejects a word says it too.
+
+### Changed
+
+- **The data licence names the three new tables** among the project's own work.
+- **The format of the download is 56 (53 before).** No existing table, column or id changes.
+
 ## [0.50.27.0] - 2026-12-31
 
 The site, the published queries and the download now count speeches by one shared rule. Until now the pages showed a number stored with each sitting, while the queries and the download counted the speeches themselves. No figure moves: both ways agree for all 61,787 speeches. The data file of the weekly page loses one field that only repeated another.
