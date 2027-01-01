@@ -13,6 +13,7 @@ import re
 import shlex
 import shutil
 import sqlite3
+import subprocess
 import tempfile
 import traceback
 import unittest
