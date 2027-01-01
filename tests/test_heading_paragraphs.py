@@ -127,11 +127,25 @@ class HeadingParagraphTests(unittest.TestCase):
             with self.subTest(spoken=spoken):
                 item, = fields(opener + title + paper + p("J", spoken) + p("T_fett", "Zweite Beratung"))
                 self.assertEqual(item["heading"], "Beratung des Antrags Titel Zweite Beratung")
-        # A committee's report between two Drucksachen lines, as T_Drs elsewhere (18/130 TOP 19), and a list of a vote.
-        report, = fields(opener + paper + p("O", "Beschlussempfehlung und Bericht des Finanzausschusses (7. Ausschuss)") + paper)
-        self.assertEqual(report["heading"], "Beratung des Antrags")
         names, = fields(opener + p("AL_Namen", "Peter Altmaier") + title)
         self.assertEqual(names["heading"], "Beratung des Antrags Titel")
+
+    def test_a_committees_report_below_a_drucksache_is_part_of_the_heading_in_every_class(self):
+        # 19/42 TOP 27 and 1,829 more print it as T_NaS, 18/130 TOP 19 as O, 19/58 TOP 20 as J, 18/225 TOP 20 as T_Ueberweisung, 18/18 TOP 16 as T_Drs.
+        report = "Beschlussempfehlung und Bericht des Finanzausschusses (7. Ausschuss)"
+        for klasse in ("T_NaS", "O", "J", "T_Ueberweisung", "T_Drs"):
+            with self.subTest(klasse=klasse):
+                item, = fields(p("T_NaS", "Zweite und dritte Beratung des Entwurfs") + p("T_Drs", "Drucksache 18/1") + p(klasse, report)
+                               + p("T_Drs", "Drucksache 18/2") + p("T_Ueberweisung", "Überweisungsvorschlag: Finanzausschuss")
+                               + p("J", "Der Finanzausschuss empfiehlt in seiner Beschlussempfehlung, den Gesetzentwurf anzunehmen."))
+                self.assertEqual(item["heading"], f"Zweite und dritte Beratung des Entwurfs {report}")
+
+    def test_a_stage_direction_in_a_heading_class_is_no_heading(self):
+        # 18/228 TOP 12, 19/45 Einzelplan 14, 19/42 TOP 27 and 19/52 TOP 17 print one as T_NaS; the name of a law or report in brackets stays.
+        for text in ("(Unterbrechung von 17.46 bis 17.53 Uhr)", "(Beifall)", "(Die Parlamentarischen Geschäftsführer der Fraktionen begeben sich zum Präsidium)"):
+            with self.subTest(text=text):
+                item, = fields(p("T_NaS", "Beratung des Antrags") + p("T_NaS", text) + p("T_fett", "(Tätigkeitsbericht für das Jahr 2022)"))
+                self.assertEqual(item["heading"], "Beratung des Antrags (Tätigkeitsbericht für das Jahr 2022)")
 
     def test_a_line_of_a_deeper_class_is_part_of_the_heading(self):
         for klasse in ("T_NaS_NaS", "T_ohne_NaS_NaS", "T_ZP_NaS_NaS", "T_E_fett", "T_NaS_NaS_Strich",
