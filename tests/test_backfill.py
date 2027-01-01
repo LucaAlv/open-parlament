@@ -135,6 +135,11 @@ class RetainedScopeTests(unittest.TestCase):
             self.rebuild_options = kwargs
             return real_rebuild(*args, **kwargs)
 
+        def refresh_cache(_client, entries, *_args, **_kwargs):
+            self.order.append("refresh")
+            self.targets = build.politikfelder.fetch_targets([entry["report"] for entry in entries], build.politikfelder.empty_cache())
+            return {"missing": 0}
+
         # Every run asks for the whole list: the one a run before it cached would be merged with a fresh Wahlperiode.
         (self.output_dir / "data" / build.facts.CATALOG_FILENAME).unlink(missing_ok=True)
         argv = ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(self.output_dir), *extra]
@@ -143,7 +148,7 @@ class RetainedScopeTests(unittest.TestCase):
             mock.patch.object(build, "fetch_protocols", return_value=copy.deepcopy(self.catalog)) as fetch,
             mock.patch.object(build, "build_dossiers_with_progress", return_value=generated) as build_dossiers,
             mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)) as pipeline,
-            mock.patch.object(build, "refresh_vorgang_cache", side_effect=lambda *a, **k: self.order.append("refresh") or {"missing": 0}) as refresh,  # never reach DIP from a test
+            mock.patch.object(build, "refresh_vorgang_cache", side_effect=refresh_cache) as refresh,  # never reach DIP from a test
             mock.patch.object(build, "fetch_roster", side_effect=self.fetch_roster),
             mock.patch.object(build, "rebuild_database_from_entries", side_effect=rebuild),
             mock.patch.object(build, "render_site", return_value=self.output_dir / "index.html") as render_site,
@@ -226,6 +231,7 @@ class RetainedScopeTests(unittest.TestCase):
             "fundstelle": {"anfangsseite": page, "endseite": page, "seite": page}}]}
         kept["validation_summary"].pop("dip_match_version", None)
         self.assertEqual(build.stale_causes(kept), ("matching",))
+        self.assertEqual(build.stale_clauses([{"report": kept}]), ["1 hold DIP records matched with their items by an older rule (1) (21/9)"])
         self.catalog.append(catalog_protocol("21/9", "pp-9", "2026-06-10"))
         write_cached(self.output_dir, kept)
 
@@ -233,9 +239,8 @@ class RetainedScopeTests(unittest.TestCase):
 
         self.assertEqual(code, 0, stderr)
         self.assertEqual(self.order, ["refresh", "rebuild"])
+        self.assertIn("70791", self.targets[0])  # read when DIP is asked, not after the run
         reports = [entry["report"] for entry in self.refresh.call_args.args[1]]
-        ids, _numbers = build.politikfelder.fetch_targets(reports, build.politikfelder.empty_cache())
-        self.assertIn("70791", ids)
         self.assertEqual([build.stale_causes(report) for report in reports], [()] * len(reports))
 
     # Value: protects=a sitting fetched again without its votes keeps the cached ones, and their misread number is corrected before the store takes them; fails_when=the update corrects only the sittings it keeps, so the rebuild refuses the refreshed report and stores nothing, or the cached vote is not carried over; why_new=the test above covers the kept sitting; seam=reuse_existing_dossier_enrichments, then main with build_dossiers_with_progress faked

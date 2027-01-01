@@ -323,15 +323,16 @@ def _decided_before(items: list[Mapping[str, Any]], index: int, position: Mappin
 
 
 def _own_section(items: list[Mapping[str, Any]], index: int, position: Mapping[str, Any]) -> int | None:
-    """The one other section of TOP ``index``, under the same ``top_id``, that a position reaches while it ends before
-    or begins after this one: where a debate is held in parts, only the first section prints its heading (20/11:
-    "Bildung und Forschung", from 581D, under the section that ends on 581C). None where the position reaches TOP
-    ``index`` itself, or no other section, or several."""
+    """The one other section of TOP ``index``, under the same ``top_id`` and without a heading of its own, that a
+    position reaches while it ends before or begins after this one: where a debate is held in parts, only the first
+    section prints its heading (20/11: "Bildung und Forschung", from 581D, under the section that ends on 581C). None
+    where the position reaches TOP ``index`` itself, or no such section, or several."""
     item, name = items[index], items[index].get("top_id")
     if not name or not _side(item, position):
         return None
     reached = [other for other, section in enumerate(items) if other != index and section.get("top_id") == name
-               and (section.get("page_range") or {}).get("start") and not _side({**section, "api": item["api"]}, position)]
+               and not derive.clean_text(section.get("heading")) and (section.get("page_range") or {}).get("start")
+               and not _side({**section, "api": item["api"]}, position)]
     return reached[0] if len(reached) == 1 else None
 
 

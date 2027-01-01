@@ -1424,8 +1424,9 @@ def attach_speaker_profiles(
 
 def budget_drucksachen(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """The Drucksachen the cached reports hold of the budget laws and what DIP says was beraten with them, each
-    Vorgang's from the newest sitting that has any, in the shape of ``dip_cache.stored_vorgaenge``. That cache holds no
-    Vorgang of the newest Wahlperiode, so for its budgets a replay reads here what an online run was told."""
+    Vorgang's from the newest sitting that has any, then those only an earlier sitting holds, which may have been
+    fetched later; in the shape of ``dip_cache.stored_vorgaenge``. That cache holds no Vorgang of the newest
+    Wahlperiode, so for its budgets a replay reads here what an online run was told."""
     found: dict[str, dict[str, Any]] = {}
     for entry in sorted(entries, key=entry_sort_key):
         report = entry["report"]
@@ -1440,7 +1441,9 @@ def budget_drucksachen(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any
                 if str(doc.get("vorgang_id")) in wanted:
                     held.setdefault(str(doc["vorgang_id"]), []).append(doc)
         for vorgang_id, docs in held.items():
-            found[vorgang_id] = {"drucksachen": dip.unique_by(docs, ("vorgang_id", "dokumentnummer", "url"))}
+            numbers = {doc.get("dokumentnummer") for doc in docs}
+            earlier = [doc for doc in found.get(vorgang_id, {}).get("drucksachen", []) if doc.get("dokumentnummer") not in numbers]
+            found[vorgang_id] = {"drucksachen": dip.unique_by([*docs, *earlier], ("vorgang_id", "dokumentnummer", "url"))}
     return found
 
 
@@ -1450,13 +1453,15 @@ def linked_vorgaenge(report: dict[str, Any]) -> set[str]:
 
 
 def staged_drucksachen(output_dir: Path, entries: list[dict[str, Any]], known: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    """The Drucksachen the staged DIP lists give the Gesetze of these reports, and what was beraten with them, where
-    neither ``known`` nor an item of the sitting holds any; in the shape of ``dip_cache.stored_vorgaenge``."""
+    """The Drucksachen the staged DIP lists give the Vorgänge of these reports, and what was beraten with them, where
+    neither ``known`` nor an item of the sitting holds any; in the shape of ``dip_cache.stored_vorgaenge``. The cache
+    leaves out the newest Wahlperiode, so a position such a sitting's item matches only now has its papers from here
+    (21/106 Tagesordnungspunkt 27)."""
     wanted: set[str] = set()
     for entry in entries:
         report = entry["report"]
-        laws = [position for position in (report.get("api_records") or {}).get("vorgangspositionen") or [] if derive.is_gesetzgebung(position)]
-        wanted |= dip.position_vorgang_ids(laws) - linked_vorgaenge(report)
+        positions = (report.get("api_records") or {}).get("vorgangspositionen") or []
+        wanted |= dip.position_vorgang_ids(positions) - linked_vorgaenge(report)
     wanted -= set(known)
     if not wanted:
         return {}
@@ -2864,7 +2869,7 @@ def reparse_cached_xml(
     where the XML exists, keeping the abgeordnetenwatch profiles its speakers
     carry or that ``profiles_from`` (default: ``entries``) holds for them, match the
     sitting's DIP records with its items again (``dip.rematch_dip_records``) with the
-    Drucksachen the DIP cache, ``profiles_from`` or the staged DIP lists hold of the bill, correct
+    Drucksachen the DIP cache, ``profiles_from`` or the staged DIP lists hold of their Vorgänge, correct
     the numbers of votes cached misread (``dip.correct_listed_numbers``), place
     the report's votes under their TOPs again (``vote_links.attribute_votes``,
     after the re-parse, which can add or renumber TOPs), say again which of them

@@ -184,6 +184,12 @@ class PapersOfTheReadingTests(OldReport):
         staged = [{"vorgang_id": "LAW", "dokumentnummer": "18/700"}, {"vorgang_id": "UNRELATED", "dokumentnummer": "18/9"}]
         self.assertEqual(self.replay(*staged), ["18/700", "18/1081"])
 
+    def test_the_staged_lists_give_the_papers_of_every_kind_of_vorgang(self):
+        """21/106 Tagesordnungspunkt 27: four motions of the current Wahlperiode, which the cache leaves out."""
+        self.report["api_records"]["vorgangspositionen"] = [r for r in self.records if r["vorgang_id"] == "Vmission"]
+        self.debate["api"]["linked_drucksachen"] = []
+        self.assertEqual(self.replay({"vorgang_id": "Vmission", "dokumentnummer": "18/1081"}), ["18/1081"])
+
     def test_the_dip_cache_goes_before_the_staged_lists(self):
         staged = {"vorgang_id": "LAW", "dokumentnummer": "18/999"}
         self.assertEqual(self.replay(staged, cached=self.papers), ["18/700", "18/1081"])

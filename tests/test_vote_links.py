@@ -135,6 +135,8 @@ class ItemPositionsTests(unittest.TestCase):
         self.assertEqual(places(first, second, third), [["604760", "604722"], ["604723"], []])
         self.assertEqual(places(first, {**second, "top_id": "Zusatzpunkt 1"}, third)[0], ["604760", "604722", "604723"])
         self.assertEqual(places(first, second, placed(3, name, "597A-597C"))[0], ["604760", "604722", "604723"])
+        # A section with a heading of its own is another debate under the same label, not a part of this one.
+        self.assertEqual(places(first, {**second, "heading": "Wahl der Schriftführer"}, third)[0], ["604760", "604722", "604723"])
 
     # Value: protects=a position before or after its item stays where nothing proves another one; fails_when=the rule reads the pages alone and moves a Geschäftsordnungsantrag off its debate, a bundle's papers off the bundle, or a budget the item itself names; why_new=most positions without overlap are right (19/118, 19/152); seam=vote_links.item_positions
     def test_a_position_outside_its_item_stays_without_proof_of_another(self) -> None:

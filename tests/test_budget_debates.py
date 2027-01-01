@@ -277,6 +277,10 @@ class PapersOfTheBillTests(OldReport):
         self.assertEqual(self.replay(self.sitting("2015-09-11", "18/1", "18/2"), self.sitting("2014-04-11", "18/1"),
                                      self.sitting("2015-11-27")), ["18/1", "18/2"])
 
+    def test_a_paper_only_an_earlier_sitting_holds_is_kept(self):
+        """A sitting fetched again can hold a newer list than a later one: DIP adds papers to a law until it is passed."""
+        self.assertEqual(self.replay(self.sitting("2015-09-11", "18/1"), self.sitting("2014-04-11", "18/1", "18/2")), ["18/1", "18/2"])
+
     def test_the_papers_of_the_finanzplan_come_from_the_other_sitting_too(self):
         other = self.sitting("2015-09-11", "18/1")
         other["report"]["api_records"]["vorgangspositionen"][0]["mitberaten"] = [{"id": "PLAN", "titel": PLAN, "vorgangstyp": "Bericht"}]

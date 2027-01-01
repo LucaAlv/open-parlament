@@ -113,7 +113,7 @@ class PlaceTests(unittest.TestCase):
         self.assertEqual((placed(entry, papers), entry), ({1: ["p1"], 2: ["p2"]}, before))
         self.assertEqual(placed(entry, {}), {1: ["p1"]})
 
-    # Value: protects=a sitting says on every replay that an item got no position by its pages, also when the last build placed one there by its paper; fails_when=the count of the page matching reads the placed positions; why_new=48 of 813 sittings lost the warning on their second replay; seam=match_debates, which each replay runs before the pass
+    # Value: protects=a sitting says on every replay that an item got no position by its pages, also when the last build placed one there by its paper; fails_when=the count of the page matching reads the placed positions; why_new=48 of 813 sittings lost the warning on their second replay; seam=rematch_dip_records, which each replay runs before the pass
     def test_a_second_replay_states_the_same_warnings(self) -> None:
         spoken = {**item(1, "20/1"), "speeches": [rede("Strässer", 105)]}
         entry = report([spoken, item(2, "20/2", reden=0, pages=None)], position("2", step="Beratung", typ="Antrag"),
@@ -129,7 +129,7 @@ class PlaceTests(unittest.TestCase):
         self.assertEqual(states[0][0], [dip.NO_POSITION_WARNING, dip.NO_ACTIVITY_WARNING])
         self.assertEqual(states[1], states[0])
 
-    # Value: protects=a reading whose Reden DIP names is a debated one also where its paper placed it first, so votes and Politikfelder read it; fails_when=the report counts as up to date, or the replay keeps the mark of the paper link; why_new=the pages of 10 readings' Reden still await correction, and a corrected one turns a paper link into a debated reading; seam=match_debates, which each replay runs before the pass
+    # Value: protects=a reading whose Reden DIP names is a debated one also where its paper placed it first, so votes and Politikfelder read it; fails_when=the report counts as up to date, or the replay keeps the mark of the paper link; why_new=the pages of 10 readings' Reden still await correction, and a corrected one turns a paper link into a debated reading; seam=rematch_dip_records, which each replay runs before the pass
     def test_a_reading_with_its_reden_loses_the_mark_of_the_paper_link(self) -> None:
         reading = {**position("1", step="2. Beratung", pages=(100, 110)), "aktivitaet_anzeige": [named("Strässer", 105)]}
         entry = report([{**item(1, "20/1"), "speeches": [rede("Strässer", 107)]}], reading)
