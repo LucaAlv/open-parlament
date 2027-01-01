@@ -24,8 +24,8 @@ SHORT_PERIOD_SITTINGS = 20
 #: Below this many Reden of a group in a period, one debate moves its share by points.
 FEW_REDEN = 100
 
-#: A quarter with fewer Sitzungen is one an election cuts: 1 to 6, while every
-#: other quarter has at least 8 (baseline, 2026-12-30).
+#: A quarter with fewer Sitzungen is one an election cuts (1 to 6) or one that has
+#: only begun; every other quarter has at least 8 (baseline, 2026-12-30).
 SHORT_QUARTER_SITTINGS = 8
 
 BUNDESREGIERUNG = "Bundesregierung"

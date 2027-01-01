@@ -4407,6 +4407,9 @@ def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, s
         begriffe_page.OVERVIEW: begriffe_page.overview(figures, source),
         **{begriffe_page.topic_file(topic): begriffe_page.topic_page(topic, figures, source, places) for topic in lists.topics},
     }
+    for stale_page in directory.glob("begriffe-*.html"):
+        if stale_page.name not in pages:  # a topic cut from the lists
+            stale_page.unlink()
     for name, markup in pages.items():
         (directory / name).write_text(markup, encoding="utf-8")
     return directory / "index.html"

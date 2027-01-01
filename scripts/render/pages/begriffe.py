@@ -12,8 +12,8 @@ from typing import Iterable, Mapping, NamedTuple, Sequence
 import reden
 import terms
 from analyses import SHORT_QUARTER_SITTINGS, Analysis, Debate, Quarter, QuarterDebates, Rate, Series
-from data_recipes import TERM_MINIMUM_WORDS
-from render_html import format_count, format_date, format_int, listed_label_and_title, split_heading
+from data_recipes import TERM_MINIMUM_WORDS, wahlperiode_sql
+from render_html import format_count, format_date, format_int, listed_label_and_title, split_heading, subject_heading
 
 from .. import shell
 from ..common import fraktion_slug, slugify_document_number
@@ -21,10 +21,11 @@ from ..components.charts import FULL, SHORT, SHORT_THIN, THIN, Axis, Line, Panel
 from ..components.lists import Bullets, folded_group, lead, prose
 from ..components.provenance import Reference, gap, reference_slip, source_line
 from ..components.tables import Column, data_table
-from ..markup import Html, Template, href, join
+from ..markup import Html, Template, Url, href, join
 from .politikfelder import Source, stand
 
 RECIPE, DEBATES_RECIPE, WORDS_RECIPE = "r14-begriffe-quartal", "r15-begriffe-debatten", "r16-begriffe-woerter"
+MISSING_RECIPE = "r13-fehlende-reden"
 OVERVIEW = "begriffe.html"
 
 _SECTION = Template("anchor heading body", '<section id="{anchor}"><h2>{heading}</h2>{body}</section>')
@@ -33,7 +34,7 @@ _LINK = Template("target text", '<a href="{target}">{text}</a>')
 _FEW = Template("value", '{value}<span class="few">*</span>')
 _SQL = Template("sql", '<pre tabindex="0" role="region" aria-label="SQL-Abfrage"><code>{sql}</code></pre>')
 
-DRAFT = "Entwurf: Die Wörterlisten sind noch nicht freigegeben. Keine Seite verweist hierher."
+DRAFT = "Entwurf: Die Wörterlisten sind noch nicht freigegeben. Außer diesen Entwürfen verweist keine Seite hierher."
 _WORDS_NOT_VIEWS = "Gezählt sind Wörter, keine Haltungen: Wer ein Wort ablehnt, sagt es auch."
 _UNIT = "Treffer je 10.000 Wörter"
 
@@ -46,6 +47,7 @@ JOIN protocols p ON p.id = s.protocol_id
 JOIN mps m ON m.id = s.mp_id
 LEFT JOIN parties pa ON pa.id = m.party_id
 WHERE t.topic = '{{topic}}'
+  AND {wahlperiode_sql("p")} = 20
   AND substr(p.date, 1, 10) BETWEEN '2024-10-01' AND '2024-12-31'
   AND {reden.GROUP_SQL} = 'SPD'
 ORDER BY p.date, s.sequence, t.word;"""
@@ -66,8 +68,9 @@ def topic_file(topic: terms.Topic) -> str:
     return f"begriffe-{topic.id}.html"
 
 
-def _number(value: float, digits: int = 2) -> str:
-    return f"{value:.{digits}f}".replace(".", ",")
+def _number(value: float) -> str:
+    # The recipe's own two decimals: rounding them again can name another tenth.
+    return f"{value:.2f}".replace(".", ",")
 
 
 def _quarter(quarter: Quarter | QuarterDebates) -> str:
@@ -93,7 +96,7 @@ def _reading(quarter: Quarter, value: Rate | None) -> str:
     limits = [f"nur {format_count(quarter.sittings, 'Sitzung', 'Sitzungen')}"] if quarter.short else []
     if quarter.thin:
         limits.append("unvollständig")
-    return f"{_number(value.rate, 1)} je 10.000" + (f" ({', '.join(limits)})" if limits else "")
+    return f"{_number(value.rate)} je 10.000" + (f" ({', '.join(limits)})" if limits else "")
 
 
 def _line(analysis: Analysis, series: Series) -> Line:
@@ -114,7 +117,7 @@ def _panel(analysis: Analysis, series: Series, *, title: str | Html, what: str, 
     index = analysis.latest(series)
     return Panel(
         title=title, line=_line(analysis, series), ghosts=ghosts,
-        latest=None if index is None else (_number(series.values[index].rate, 1), analysis.periods[index].name or ""),
+        latest=None if index is None else (_number(series.values[index].rate), analysis.periods[index].name or ""),
         readings=[_reading(quarter, value) for quarter, value in zip(analysis.periods, series.values)],
         label=f"Liniendiagramm: {what}. Alle Werte stehen in der Tabelle „{table}“.", colour=colour)
 
@@ -123,15 +126,19 @@ def _key(analysis: Analysis, *, ghosts: bool) -> Html:
     marks = {_mark(quarter) for quarter in analysis.periods}
     shown = [(mark, text) for mark, text in (
         (FULL, "Quartal"), (THIN, "Quartal, von dem Teile fehlen"),
-        (SHORT, f"unter {SHORT_QUARTER_SITTINGS} Sitzungen, um eine Wahl: nicht verbunden"),
+        (SHORT, f"unter {SHORT_QUARTER_SITTINGS} Sitzungen: nicht verbunden"),
         (SHORT_THIN, f"unter {SHORT_QUARTER_SITTINGS} Sitzungen, von denen Teile fehlen: nicht verbunden")) if mark in marks]
     return chart_key([*shown, ("ghost", "die übrigen Linien dieser Seite zum Vergleich")] if ghosts else shown)
+
+
+def _recipe_href(recipe: str) -> Url:
+    return href(f"../database.html#recipe-{recipe}-title")
 
 
 def _source(source: Source, recipe: str) -> Html:
     return source_line(reference_slip(Reference(
         f"{source.label}, Sitzungen {source.first} bis {source.last}, Abfrage {recipe}",
-        href(f"../database.html#recipe-{recipe}-title"), in_words=True)))
+        _recipe_href(recipe), in_words=True)))
 
 
 def _page(*, title: str, body: Html, source: Source | None, back: tuple[str, str]) -> Html:
@@ -178,7 +185,7 @@ def overview(figures: Figures, source: Source | None) -> Html:
         opening,
         prose([
             f"{_WORDS_NOT_VIEWS} Jedes Thema ist eine kurze Liste von Wörtern, die auf seiner Seite steht. "
-            "Die Themen lassen sich nicht der Größe nach vergleichen, denn eine längere Liste trifft öfter.",
+            "Die Themen lassen sich nicht der Größe nach vergleichen, denn die Listen sind verschieden lang und ihre Wörter verschieden häufig.",
         ]),
         _SECTION.render(anchor="anteile", heading="Alle Themen", body=join((
             _key(analysis, ghosts=False), chart,
@@ -186,14 +193,19 @@ def overview(figures: Figures, source: Source | None) -> Html:
                               f"Der Datenexport reicht bis zur Sitzung {source.last} vom {format_date(source.last_day)}."),
             _source(source, RECIPE)))),
         _SECTION.render(anchor="werte", heading="Alle Werte", body=_values(table, analysis, [(pages.get(topic.name, topic.name), topic.plenary) for topic in analysis.topics])),
-        _SECTION.render(anchor="zeitraeume", heading="Zeiträume und Lücken", body=data_table(
+        _SECTION.render(anchor="zeitraeume", heading="Zeiträume und Lücken", body=join((
+            _NOTE.render(text=join(("Wie viele Reden in vorzeitig abbrechenden Protokolldateien fehlen, zählt je Jahr die Abfrage ",
+                                    _LINK.render(target=_recipe_href(MISSING_RECIPE), text=MISSING_RECIPE), "."))),
+            data_table(
             "Zeiträume: ein Quartal innerhalb einer Wahlperiode", [Column("Quartal"), Column("Sitzungen", numeric=True), Column("Was fehlt")],
-            [[_quarter(quarter), quarter.sittings, _missing(quarter)] for quarter in reversed(analysis.periods)])),
+            [[_quarter(quarter), quarter.sittings, prose([_missing(quarter)])] for quarter in reversed(analysis.periods)])))),
         _SECTION.render(anchor="zaehlung", heading="So ist gezählt", body=prose([Bullets((
-            "Ein Wort ist eine Folge von Buchstaben und Ziffern. Ein Bindestrich trennt: „EU-Klimaziel“ enthält „Klimaziel“. Groß- und Kleinschreibung zählt nicht.",
+            "Ein Wort ist eine Folge von Buchstaben und Ziffern. Ein Bindestrich trennt: „EU-Klimaziel“ enthält „Klimaziel“. Groß- und Kleinschreibung zählt nicht. „CO 2“ zählt als „CO2“.",
             "Ein Muster ist ein ganzes Wort oder, mit Stern, ein Wortanfang. Im Inneren eines Worts trifft es nie: „Geschäftsklimaindex“ zählt nicht zum Klima.",
-            "Der Vergleichswert sind alle Wörter der Reden im selben Quartal. Befragungen, Fragestunden, Zwischenfragen, Kurzinterventionen und Zwischenrufe sind nicht gezählt.",
-            "Ein Bericht über ein Thema ohne eines der Wörter zählt nicht. Die Listen erfassen nur, was in ihnen steht.",
+            "Der Vergleichswert sind alle Wörter der Reden im selben Quartal, durch Leerzeichen getrennt gezählt; „EU-Klimaziel“ ist dort ein Wort.",
+            "Fragen und Antworten in Fragestunden und Befragungen, Zwischenfragen, Kurzinterventionen und Zwischenrufe sind nicht gezählt. "
+            "Die einleitenden Worte in einer Befragung der Bundesregierung zählen als Rede der Bundesregierung.",
+            "Eine Rede über ein Thema ohne eines der Wörter zählt nicht. Die Listen erfassen nur, was in ihnen steht.",
         ))])),
     )))
 
@@ -213,8 +225,9 @@ def _missing(quarter: Quarter) -> str:
 
 
 def _debate(debate: Debate, places: Mapping[str, tuple[str, int]]) -> Html:
-    label, title = listed_label_and_title({"top_id": debate.label, "heading": debate.heading})
-    heading = split_heading(debate.heading)
+    subject = subject_heading(debate.heading)
+    label, title = listed_label_and_title({"top_id": debate.label, "heading": subject})
+    heading = split_heading(subject)
     text = heading.subject or title or label or "ohne Titel"
     place = places.get(debate.key)
     name = text if place is None else _LINK.render(
@@ -226,7 +239,7 @@ def _debate(debate: Debate, places: Mapping[str, tuple[str, int]]) -> Html:
 def _debates(quarters: Sequence[QuarterDebates], places: Mapping[str, tuple[str, int]], source: Source) -> Html:
     return _SECTION.render(anchor="debatten", heading="Die Debatten dahinter", body=join((
         _NOTE.render(text="Für jedes Quartal und jede Gruppe die Tagesordnungspunkte, in denen sie die Wörter am häufigsten sagt, höchstens drei. "
-                          "In Klammern stehen die Treffer. Der Titel führt an die Stelle im Dossier der Sitzung."),
+                          "In Klammern stehen die Treffer. Ein Titel mit Link führt an die Stelle im Dossier der Sitzung."),
         *(folded_group(_quarter(quarter), data_table(
             f"Debatten mit den meisten Treffern, {_quarter(quarter)}", [Column("Gruppe"), Column("Tagesordnungspunkte")],
             [[_group(group), prose([Bullets(_debate(debate, places) for debate in found)])] for group, found in quarter.groups]), is_open=index == 0)
@@ -259,13 +272,13 @@ def topic_page(topic: terms.Topic, figures: Figures, source: Source | None, plac
         for index, series in enumerate(shown)))
     words = join(folded_group(f"{wahlperiode}. Wahlperiode", data_table(
         f"Die häufigsten Wörter jeder Gruppe, {wahlperiode}. Wahlperiode", [Column("Gruppe"), Column("Wörter und Treffer")],
-        [[_group(group), ", ".join(f"{word} ({format_int(hits)})" for word, hits in used)] for group, used in groups]), is_open=index == 0)
+        [[_group(group), prose([", ".join(f"{word} ({format_int(hits)})" for word, hits in used)])] for group, used in groups]), is_open=index == 0)
         for index, (wahlperiode, groups) in enumerate(figures.words.get(topic.label, ())))
     return _page(title=topic.label, source=source, back=back, body=join((
         lead(f"Wie oft die Reden jeder Fraktion und Gruppe Wörter zu {topic.label} enthalten."),
         prose([f"{_WORDS_NOT_VIEWS} Ein hoher Wert heißt, dass eine Gruppe diese Wörter oft sagt, nicht, was sie will."]),
         _SECTION.render(anchor="woerter", heading="Wer welches Wort sagt", body=join((
-            _NOTE.render(text="Dieselbe Sache heißt nicht bei allen gleich. Die Liste enthält die Wörter aller Seiten; hier steht, welche davon den Wert einer Gruppe tragen."),
+            _NOTE.render(text="Dieselbe Sache heißt nicht bei allen gleich. Die Liste soll die Wörter aller Seiten enthalten; hier stehen die häufigsten jeder Gruppe, höchstens zehn."),
             words, _source(source, WORDS_RECIPE)))),
         _SECTION.render(anchor="anteile", heading="Quartal für Quartal", body=join((
             _key(analysis, ghosts=True), chart,
@@ -281,6 +294,6 @@ def topic_page(topic: terms.Topic, figures: Figures, source: Source | None, plac
         _SECTION.render(anchor="liste", heading="Die Wörterliste", body=_list(topic, figures.lists_counted)),
         _SECTION.render(anchor="abfrage", heading="Jede einzelne Rede", body=join((
             prose([join(("Die ", _LINK.render(target=href("../database.html"), text="SQLite-Datei"),
-                         " enthält jeden Treffer mit seiner Rede. Diese Abfrage listet alle Reden hinter einem Wert; Zeitraum und Fraktion lassen sich ändern."))]),
+                         " enthält jeden Treffer mit seiner Rede. Diese Abfrage listet alle Reden hinter einem Wert; Wahlperiode, Zeitraum und Fraktion lassen sich ändern."))]),
             _SQL.render(sql=SINGLE_REDEN_SQL.replace("{topic}", topic.id))))),
     )))

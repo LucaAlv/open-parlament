@@ -21,7 +21,7 @@ import data_recipes
 import member_rows
 import persist_store
 import terms
-from render.pages import daten
+from render.pages import begriffe, daten
 
 R14, R15, R16 = "r14-begriffe-quartal", "r15-begriffe-debatten", "r16-begriffe-woerter"
 
@@ -106,6 +106,18 @@ class TermSeriesExport(unittest.TestCase):
         self.assertEqual((rows["Klima", "Bundesregierung"]["treffer"], rows["Klima", "Bundesregierung"]["je_10000_woerter"]), (1, 5000.0))
         self.assertEqual((rows["Rente", "SPD"]["treffer"], rows["Rente", "SPD"]["je_10000_woerter"]), (0, 0.0))
         self.assertEqual({fraktion for _thema, fraktion in rows}, {"SPD", "Bundesregierung"})
+
+    # Value: protects=the query a topic page prints lists the Reden behind one value of r14, no more; fails_when=it takes another
+    #   topic, another group or the other Wahlperiode of a quarter two share; why_new=landing review, 2027-01-01; seam=the
+    #   exported SQLite file
+    def test_the_query_on_the_page_lists_the_reden_behind_one_value(self) -> None:
+        self.add("20/110", "2024-11-06", ("1", "SPD", "Klimaschutz und Klimaschutz und Rente"), ("1", "AfD", "Klimaziel"), ("1", "SPD", "Klimakrise"))
+        self.add("21/910", "2024-12-20", ("1", "SPD", "Klimawandel"))
+        self.add("20/111", "2025-01-15", ("1", "SPD", "Klimawandel"))
+        rows = self.table(begriffe.SINGLE_REDEN_SQL.replace("{topic}", "klima"))
+        self.assertEqual([(row[0], row[3], row[4], row[5]) for row in rows], [("20/110", "klimaschutz", 2, "s-20/110-1"), ("20/110", "klimakrise", 1, "s-20/110-3")])
+        [value] = [row["treffer"] for row in self.recipe(R14) if (row["wahlperiode"], row["quartal"], row["thema"], row["fraktion"]) == (20, "2024-Q4", "Klima", "SPD")]
+        self.assertEqual(sum(row[4] for row in rows), value)
 
     # Value: protects=the published limit of wenig_text; fails_when=the number is printed as 10,000, which reads as ten in German;
     #   why_new=landing review, 2026-12-31; seam=the manifest's column definitions

@@ -186,6 +186,66 @@ class PageTests(unittest.TestCase):
         self.assertNotIn("weltklima*", other)
         self.assertIn("term_patterns", other)
 
+    # Value: protects=every sentence on how the words are counted agrees with the recipes; fails_when=the page denies the opening
+    #   words of a Befragung, hides the CO 2 rule or blames an election for a quarter that has just begun; why_new=landing
+    #   review, 2027-01-01; seam=the written pages
+    def test_the_pages_say_how_the_recipes_count(self) -> None:
+        overview = self.page(manifest(), "begriffe.html")
+        counting = " ".join(self.section(overview, "zaehlung").text().split())
+        self.assertIn("Die einleitenden Worte in einer Befragung der Bundesregierung zählen als Rede der Bundesregierung", counting)
+        self.assertNotIn("Befragungen, Fragestunden", counting)
+        self.assertIn("„CO 2“", counting)
+        self.assertIn("durch Leerzeichen getrennt", counting)
+        self.assertNotIn("längere Liste trifft öfter", overview.text())
+        self.assertNotIn("um eine Wahl", overview.text())
+        self.assertIn("unter 8 Sitzungen: nicht verbunden", " ".join(overview.text().split()))
+        self.assertIn("höchstens zehn", self.section(self.page(manifest()), "woerter").text())
+
+    def test_the_gaps_of_a_quarter_are_named(self) -> None:
+        overview = self.page(manifest(), "begriffe.html")
+        rows = [row for row in self.rows(overview, "zeitraeume") if row[0] in ("2024-Q3 (WP 20)", "2024-Q4 (WP 20)", "2025-Q1 (WP 21)")]
+        self.assertEqual(rows, [["2025-Q1 (WP 21)", "1", "nur 1 Sitzung, einzelne Debatten bestimmen die Werte"],
+                                ["2024-Q4 (WP 20)", "19", "2 Protokolldateien brechen vorzeitig ab"], ["2024-Q3 (WP 20)", "12", "nichts bekannt"]])
+        self.assertIn("../database.html#recipe-r13-fehlende-reden-title", overview.links())
+
+    # Value: protects=a figure reads the same in the chart and in the table; fails_when=r14's two decimals are rounded again, so
+    #   6.254 (6.25 in r14) reads 6,2; why_new=landing review, 2027-01-01; seam=the written page
+    def test_the_chart_gives_the_rate_as_the_table_does(self) -> None:
+        source = manifest()
+        source["recipes"][0]["rows"] = r14(groups={"SPD": (*SPD[:5], (6.25, 50, 80_000))})
+        page = self.page(source)
+        self.assertEqual(self.rows(page, "werte")[0][2], "6,25")
+        self.assertIn("6,25", self.text(page, ".panel-latest"))
+        self.assertIn("6,25 je 10.000", (self.write(source) / "begriffe-klima.html").read_text(encoding="utf-8"))
+
+    def test_a_correction_note_is_no_title_of_a_debate(self) -> None:
+        source = manifest()
+        source["recipes"][1]["rows"] = [r15_row("SPD", 1, "ai-1", 3, ueberschrift="Berichtigung")]
+        text = self.section(self.page(source), "debatten").text()
+        self.assertNotIn("Berichtigung", text)
+        self.assertIn("Tagesordnungspunkt 3", text)
+
+    def test_a_topic_shows_no_words_or_debates_of_another(self) -> None:
+        page = self.page(manifest(), "begriffe-rente.html")
+        self.assertEqual((self.rows(page, "woerter") if self.section(page, "woerter").select("tr") else [], self.section(page, "debatten").select("tr")), ([], []))
+
+    # Value: protects=a topic the owner cuts leaves the site with its list; fails_when=a rebuild into the same folder keeps the
+    #   page and the next upload sends it; why_new=landing review, 2027-01-01; seam=write_analysen_pages
+    def test_a_topic_cut_from_the_lists_loses_its_page(self) -> None:
+        root = self.write(manifest())
+        (root / "begriffe-gestrichen.html").write_text("alt", encoding="utf-8")
+        build_site.write_analysen_pages(root.parent, manifest(), ("SPD",), PLACES)
+        self.assertFalse((root / "begriffe-gestrichen.html").exists())
+        self.assertTrue((root / "begriffe-klima.html").exists())
+        self.assertTrue((root / "politikfelder.html").exists())
+
+    # Value: protects=a long word form wraps inside its cell; fails_when=the words stand as bare text, which the stylesheet's rule
+    #   for lists in cells does not reach, and a phone scrolls sideways; why_new=landing review, 2027-01-01; seam=the written page
+    def test_the_words_take_the_wrapping_of_a_list_in_a_cell(self) -> None:
+        self.assertEqual([len(cell.select(".prose")) for cell in self.section(self.page(manifest()), "woerter").select("td")], [1, 1, 1])
+        gaps = self.section(self.page(manifest(), "begriffe.html"), "zeitraeume").select("td")
+        self.assertEqual([len(cell.select(".prose")) for cell in gaps if cell.attrs.get("class") != "num"][:1], [1])
+
     def test_the_overview_has_a_panel_and_a_column_per_topic(self) -> None:
         page = self.page(manifest(), "begriffe.html")
         labels = "Digitalisierung Kernenergie Klima Migration und Asyl Rente Wohnen und Mieten"

@@ -3369,6 +3369,14 @@ The long-term angle of the site (PRODUCT.md, 2026-09-30). The first analysis, Po
 
 **Counting, tables and recipes done (2026-12-31, branch `claude/begriffe-rezept`, plan `docs/plans/analysen-begriffe.md`):** the lists are `scripts/term_lists.json`, the rule `scripts/terms.py`, the recipes `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`. The period is the quarter, not the month. **Open:** the owner's yes to `docs/plans/begriffe-neutralitaet.md`, before that branch is merged. **Pages done (2026-12-31, branch `claude/begriffe-seiten`):** `analysen/begriffe.html` and one per topic, built and linked from nowhere, each headed "Entwurf". **After the yes:** drop `DRAFT` in `scripts/render/pages/begriffe.py`, add the entry to `analysen.ENTRIES`, and turn round `test_the_pages_are_built_and_no_other_page_leads_to_them`. Not planned for now: series for Beiträge, filters by gender or age.
 
+**Left by the landing review of the pages (2027-01-01; no wrong figure or sentence among them):**
+- `begriffe._debate` names neither Sitzung nor date, though r15 has both: 115 cells list one title twice ("Einzelplan 16", "Herbst des Klimaschutzes", "Einzelplan 16"), and a debate without a Dossier in the build cannot be found. The Politikfelder row prints both.
+- With a manifest that lacks r14, or whose lists have other topic names, `begriffe._no_rows` says that no Rede can be given a period. Only an older or foreign `--data-manifest` gets there.
+- `main pre` in `site.css` draws a box round the SQL; DESIGN.md ("Code and downloads") wants hairlines above and below only.
+- `write_browser_fixture` in `tests/test_begriffe_pages.py` is called by no browser check, so nothing in CI looks at these pages at phone width.
+- No test notices if the hollow marks, the exceptions of a list or the sentence "Gezählt sind Wörter" on a topic page go missing, or if a page outside `analysen/` links a draft.
+- A topic page has 570 to 630 KB and about 1,000 links; the debates of the older quarters are most of it.
+
 **Left by the landing review (2026-12-31; no figure on the baseline depends on any):**
 1. *Reden without a linked person record.* r14, r15 and r16 join `mps` with an inner join, as r1, r7 and r12 do, so a Rede with `mp_id` NULL is in `term_mentions` and in no recipe, although `reden.GROUP_SQL` could name its side. The baseline has no such Rede. Decide it for all recipes at once (`scripts/data_recipes.py`). **P3, S.**
 2. *Two topics with one label.* `terms.parse` accepts them, and r15 partitions by the label, so it would pool their debates. Refuse a double label in `parse`. **P3, S.**
