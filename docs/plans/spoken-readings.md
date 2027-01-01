@@ -1,6 +1,6 @@
 # The reading of a Gesetz every debate was held on
 
-Measured 2026-12-27 on the 813 sittings of the reference store (v0.50.0.0). `validate_dip_protocol.spoken_readings` holds the rule and `match_debates` applies it on every replay, together with the one for budget debates ([budget-debates.md](budget-debates.md)).
+Measured 2026-12-27 on the 813 sittings of the reference store (v0.50.0.0). `validate_dip_protocol.spoken_readings` holds the rule and every replay applies it (`rematch_dip_records`), together with the one for budget debates ([budget-debates.md](budget-debates.md)).
 
 ## What was missing
 
@@ -21,7 +21,7 @@ DIP links Reden and readings in both directions, and the cached reports hold bot
 4. **A vote taken later.** DIP lists it as a second position with the same step (19/154, S. 19191). It lists no Rede, so it stays without an item.
 5. **Not used for** speakers on the agenda, whom DIP lists as "Zur Geschäftsordnung BT", budget debates, which share one step per day, and other Vorgänge than a Gesetz.
 
-A replay only adds, and only to items the rule finds a reading for. The Drucksachen come from another item of the sitting, else from the cache of the Vorgang Drucksachen, else from the staged DIP lists (`build_site.staged_drucksachen`): the cache holds nothing of the current Wahlperiode, and lacks four Vorgänge of closed ones (74562, 255322, 268540, 280940). `build_site.stale_causes` names a report "readings" when an item lacks one.
+Every replay applies the rule, as part of matching the sitting's DIP records again. The Drucksachen come from another item of the sitting, else from the cache of the Vorgang Drucksachen, else from the staged DIP lists (`build_site.staged_drucksachen`): the cache holds nothing of the current Wahlperiode, and lacks four Vorgänge of closed ones (74562, 255322, 268540, 280940). `build_site.stale_causes` names a report "readings" when an item lacks one.
 
 It links the Vorgangsposition to the Tagesordnungspunkt. A Rede still belongs to its item and is attributed to no Vorgang (`CONTEXT.md`).
 
