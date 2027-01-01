@@ -409,7 +409,7 @@ class DatenPageTests(unittest.TestCase):
         good["stammdaten"] = {"stand": "2026-04-29T08:03:03+00:00", "sha256": "0" * 64}
         daten.render_database_page(data_manifest.validate_manifest(good, "good"))
         with tempfile.TemporaryDirectory() as tmp:
-            b.write_analysen_pages(Path(tmp), good, [])
+            b.write_analysen_pages(Path(tmp), good, [], {})
         coverage_cases = [
             ("excluded", None), ("excluded", {"18/20": "x"}), ("excluded", ["18/20"]), ("excluded", [{**excluded, "reason": 5}]),
             ("excluded", [{**excluded, "document_number": " "}]), ("excluded", [{"document_number": "18/20", "reason": "source_defect"}]),

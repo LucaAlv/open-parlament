@@ -4865,7 +4865,9 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
                 if not other:
                     other.append(None)
                     self._cache_second_sitting(output_dir)
-                    other[0] = self._build(output_dir, "--repersist")
+                    # A writer without the build lock, such as the daily update's swap: with it the second build is refused.
+                    with mock.patch.object(build_site, "output_lock", return_value=contextlib.nullcontext()):
+                        other[0] = self._build(output_dir, "--repersist")
 
             with mock.patch.object(build_site.render_static, "prune", side_effect=prune):
                 code, stderr = self._build(output_dir)
