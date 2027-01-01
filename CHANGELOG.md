@@ -204,6 +204,24 @@ Nothing changes for a reader of the site or the data. The report that developers
 
 - **A count of Abweichler that was never measured no longer reads as 0 in the store comparison.** Abweichler are members who voted against the majority of their parliamentary group. `scripts/compare_store_values.py` adds up their number over all votes. If a store had no such count for any vote, the sum was printed as 0, which looked like a measured drop. It now reads `unavailable`. If only some votes lack the count, the sum covers the others, and the next line says how many are missing. No store is known to lack all of them.
 
+## [0.50.30.0] - 2026-12-31
+
+The check that vouches for the redesign now reports differences it passed over before. Among them are a wrong ballot colour, a figure beside the wrong name and text that is newly folded away. It is a tool for development. No page and no download changes, and no figure moves.
+
+### Changed
+
+- **The page comparison reads marks that carry no text.** `scripts/compare_page_content.py` compares the ballot colour beside "Ja" or "Nein", the number of cards and strokes a page draws, and the count behind each part of a vote strip. The member pages alone hold 506,477 such coloured marks, and none was compared until now. A page that draws its first marks is not checked for them. The report counts them as skipped.
+- **It notices a figure that moves to the next item.** This covers list items, terms with their descriptions, and the groups of a fact list. Before, only table cells and rows were compared this way.
+- **It reports text that readers can no longer reach as before:** text folded away in a closed section, and text hidden from screen readers.
+- **It compares how buttons, menus and fields open:** pressed, expanded, chosen, ticked or disabled, and the value behind each option. A sort option that keeps its words but sorts the other way is now a difference.
+- **It reads what the marks of a chart say,** such as complete or with gaps. It still does not compare how high a dot is drawn.
+
+### Fixed
+
+- **An attribute that stands twice on one element is read as a browser reads it:** the first one counts, no longer the last.
+
+`TODOS.md` lists the differences the check still misses.
+
 ## [0.50.23.0] - 2026-12-30
 
 Two checks that vouch for the redesign and for data corrections report more, and one no longer counts from an outdated file. On the 9,683 pages of the reference build, the page comparison reads the same content as before. No figure moves.

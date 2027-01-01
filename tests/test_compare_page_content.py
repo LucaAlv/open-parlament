@@ -16,7 +16,9 @@ from pathlib import Path
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 import build_demo_site as demo
 import compare_page_content as compare
-from render.components.lists import share_line
+from render.components.charts import chart_key
+from render.components.lists import fact_list, share_line, tally
+from render.components.votes import Counts, strip
 
 KINDS = r"text|label|link|data|state|cell|id|style|number"
 
@@ -811,6 +813,242 @@ class StateTests(unittest.TestCase):
         self.assertRegex(out, r"Fraktion class 0 / 2")
 
 
+class MarkTests(unittest.TestCase):
+    """What an element without text says by its colour or its number alone."""
+
+    # Value: protects=the ballot colour of a mark without text (a swatch beside a Stimme, a segment of the vote strip, a
+    #   card of the wall); fails_when=a page prints "Ja" beside a red card and the tool prints no difference;
+    #   why_new=the classes were read only next to cast; seam=main on two page files; no_claim=v-* on an element with text
+    def test_a_ballot_colour_on_a_mark_without_text_is_compared(self) -> None:
+        swatch = '<p class="cast v-ja"><i class="swatch v-ja" aria-hidden="true"></i><span>Ja</span></p>'
+        self.assertEqual(kinds(swatch, swatch.replace("swatch v-ja", "swatch v-nein")), ["state"])
+        self.assertEqual(kinds(swatch, swatch.replace("swatch v-ja", "mark v-ja")), [])
+
+    # Value: protects=the number of cards a wall draws, one difference per run; fails_when=a Fraktion's row draws one Ja
+    #   card fewer than the count beside it, silently, or every later card is reported as moved; why_new=as above;
+    #   seam=as above; no_claim=how the cards are grouped
+    def test_a_run_of_ballot_cards_is_compared_as_its_number(self) -> None:
+        def row(yes: int, no: int) -> str:
+            cards = '<i class="v-ja"></i>' * yes + '<i class="v-nein"></i>' * no
+            return f'<div>SPD <p>40 Ja</p><div class="cards" aria-hidden="true">{cards}</div></div>'
+
+        code, out, _ = compare_pages(row(40, 2), row(39, 2))
+        self.assertEqual((code, len(differences(out))), (1, 1), out)
+        self.assertIn("40 x Stimme yes -> 39 x Stimme yes", out)
+        self.assertEqual(kinds(row(40, 2), row(39, 3)), ["state", "state"])
+        self.assertEqual(kinds(row(40, 2), row(40, 2).replace("><", ">\n<")), [])
+
+    # Value: protects=the number of strokes a tally draws; fails_when=render.components.lists.tally draws one stroke
+    #   fewer than before and the tool prints no difference; why_new=a stroke has neither class nor style; seam=as above;
+    #   no_claim=strokes a page gains when it had none
+    def test_the_strokes_of_a_tally_are_compared_as_their_number(self) -> None:
+        old = str(tally("SPD", 7, "Rede", "Reden"))
+        self.assertEqual(old.count("<i></i>"), 7)
+        code, out, _ = compare_pages(old, old.replace("<i></i>", "", 1))
+        self.assertEqual((code, len(differences(out))), (1, 1), out)
+        self.assertIn("7 x stroke -> 6 x stroke", out)
+        # site.css draws ".ticks i" and nothing else.
+        self.assertIn("7 x stroke -> 6 x stroke", compare_pages(old, old.replace("<i></i>", "<span></span>", 1))[1])
+        # A page that had none gains them without a difference.
+        code, out, _ = compare_pages(re.sub(r'<div class="ticks".*?</div>', "", old), old)
+        self.assertEqual((code, differences(out)), (0, []))
+        self.assertIn("stroke 0 / 7", out)
+
+    # Value: protects=the share of the vote strip each count draws; fails_when=a segment is drawn for 215 No votes beside
+    #   a printed 214, two segments swap their counts, or a restyle that first draws a strip is reported for it;
+    #   why_new=TODOS, "A lone --n"; seam=as above; no_claim=the width in pixels, which site.css gives by flex
+    def test_the_count_a_segment_of_the_vote_strip_draws_is_compared(self) -> None:
+        old = str(strip(Counts(382, 214, 3, 35), direction="direct"))
+        code, out, _ = compare_pages(old, old.replace("--n:214", "--n:215"))
+        self.assertEqual(code, 1)
+        self.assertIn("--n 214 -> --n 215", out)
+        self.assertEqual(set(kinds(old, old.replace("--n:382", "--n:x").replace("--n:214", "--n:382").replace("--n:x", "--n:214"))), {"style", "state"})
+        self.assertEqual(kinds(old, old.replace("--n:214", " --n : 214 ")), [])
+        text = re.sub(r"<i [^>]*></i>", "", old)
+        code, out, _ = compare_pages(text, old)
+        self.assertEqual((code, differences(out)), (0, []))
+        self.assertIn("inline value 0 / 4", out)
+
+    # Value: protects=the port that first draws ballot marks beside the text it had prints no difference;
+    #   fails_when=every swatch of a page ported to the new components is reported as added; why_new=no old page had
+    #   these marks; seam=as above; no_claim=marks a page gains when it already had others
+    def test_marks_only_the_new_page_has_are_skipped_and_counted(self) -> None:
+        code, out, _ = compare_pages("<p>Ja 3</p>", '<p><i class="swatch v-ja"></i>Ja 3</p>')
+        self.assertEqual((code, differences(out)), (0, []))
+        self.assertIn("Stimme mark 0 / 1", out)
+
+    # Value: protects=a mark that says more than its colour, and what stands between two marks; fails_when=a run swallows a
+    #   bar, or a card's data, state, width or hover text, and its change prints no difference; why_new=only runs of bare
+    #   cards were tested; seam=main on two page files; no_claim=a mark that moves past a name
+    def test_a_run_holds_only_bare_marks_that_stand_side_by_side(self) -> None:
+        card = '<i class="v-ja"></i>'
+
+        def row(*marks: str) -> str:
+            return f"<p>SPD {''.join(marks)}</p>"
+
+        def bar(width: int) -> str:
+            return f'<i style="width:{width}%"></i>'
+
+        self.assertEqual(kinds(row(card, bar(5), card), row(card, bar(6), card)), ["style"])
+        for extra, kind in (('data-id="1"', "data"), ("hidden", "state"), ('style="width:5%"', "style"), ('title="Ada"', "state")):
+            with self.subTest(extra):
+                more = card.replace("<i ", f"<i {extra} ")
+                self.assertIn(kind, kinds(row(card, more, card), row(card, card, more)))
+
+    # Value: protects=the reading of a ballot class on text, which only "cast" makes a Stimme, and of an empty "cast", which
+    #   is one Stimme and not two; fails_when=a class on a word is reported as a mark; why_new=no test noticed the edit;
+    #   seam=as above; no_claim=that such a class on text is right
+    def test_a_ballot_class_on_text_or_on_an_empty_cast_is_no_mark(self) -> None:
+        self.assertEqual(kinds('<p class="v-ja">Ja</p>', '<p class="v-nein">Ja</p>'), [])
+        code, out, _ = compare_pages('<p>Ja <i class="cast v-ja"></i></p>', '<p>Ja <i class="cast v-nein"></i></p>')
+        self.assertEqual(code, 1)
+        self.assertIn("Stimme yes -> Stimme no", out)
+        self.assertNotIn("+", " ".join(detail for _, detail in differences(out)))
+
+
+class ListItemTests(unittest.TestCase):
+    # Value: protects=which list item, term or description a figure stands in; fails_when=a figure moves into the next
+    #   item and the tool prints no difference; why_new=TODOS, "Attributes never read": only table cells and rows were
+    #   placed; seam=main on two page files; no_claim=an item whose whole content moves inside one element of its own
+    def test_a_figure_moved_into_the_next_item_is_reported(self) -> None:
+        items = "<ul><li>SPD <b>12</b></li><li><b>13</b> CDU <b>7</b></li></ul>"
+        moved = "<ul><li>SPD <b>12</b> <b>13</b></li><li>CDU <b>7</b></li></ul>"
+        code, out, _ = compare_pages(items, moved)
+        self.assertEqual(code, 1)
+        self.assertEqual({kind for kind, _ in differences(out)}, {"cell"})
+        self.assertIn('list item "SPD 12"', out)
+        terms = "<dl><dt>Ja</dt><dd>1 <b>2</b></dd><dt>Nein</dt><dd>3</dd></dl>"
+        code, out, _ = compare_pages(terms, "<dl><dt>Ja</dt><dd>1</dd><dt><b>2</b> Nein</dt><dd>3</dd></dl>")
+        self.assertEqual({kind for kind, _ in differences(out)}, {"cell"})
+        self.assertIn('description "1 2"', out)
+        self.assertIn('term "Nein"', out)
+
+    # Value: protects=the port of a list to cards from a line per item; fails_when=an item that stands whole in another
+    #   element, or whose words changed in place, is reported as gone; why_new=only failing pairs were tested; seam=main
+    #   on two page files; no_claim=items that lose their element altogether
+    def test_an_item_may_become_a_card_or_change_its_words(self) -> None:
+        items = "<ul><li>SPD <b>12</b></li><li>CDU <b>7</b></li></ul>"
+        cards = "<div><article>SPD <b>12</b></article><section>CDU <b>7</b></section></div>"
+        self.assertEqual(kinds(items, cards), [])
+        self.assertEqual(kinds(items, items.replace("12", "14")), ["text"])
+
+    # Value: protects=which name a figure of a fact list stands with; fails_when=the 5 beside "Reden" moves into the group
+    #   of "Stimmen" and the tool prints no difference; why_new=each dt and dd keeps an element of its own; seam=as above;
+    #   no_claim=a dl without a group around each pair
+    def test_a_figure_moved_into_the_next_group_of_a_fact_list_is_reported(self) -> None:
+        old = str(fact_list([("Reden", "5"), ("Stimmen", "3")]))
+        figure = re.search(r"<dd>5</dd>", old).group()
+        moved = re.sub(r"(</div>\s*<div>)", rf"\1{figure}", old.replace(figure, ""), count=1)
+        self.assertNotEqual(old, moved)
+        code, out, _ = compare_pages(old, moved)
+        self.assertEqual(code, 1)
+        self.assertIn('group "Reden 5"', out)
+
+
+class ElementStateTests(unittest.TestCase):
+    # Value: protects=content folded away in a closed details; fails_when=a restyle closes a group that stood open, or
+    #   folds a figure that stood on the page, and the tool prints no difference; why_new=TODOS, "Attributes never read";
+    #   seam=main on two page files; no_claim=what a script opens
+    def test_content_that_a_closed_details_folds_away_is_reported(self) -> None:
+        shut = "<details><summary>SPD</summary><p>12 Reden</p></details>"
+        self.assertEqual(kinds(shut.replace("<details>", "<details open>"), shut), ["state"])
+        self.assertEqual(kinds(shut, shut.replace("<details>", "<details open>")), ["state"])
+        # To the reader an open group and a plain section are the same.
+        self.assertEqual(kinds(shut.replace("<details>", "<details open>"), "<section><h3>SPD</h3><p>12 Reden</p></section>"), [])
+        # The summary stands on the page: a figure that moves between it and the body appears or vanishes.
+        for body in ("<p>Liste</p>", ""):
+            with self.subTest(body):
+                seen = f"<details><summary>SPD <b>12 Reden</b></summary>{body}</details>"
+                folded = f"<details><summary>SPD</summary><b>12 Reden</b>{body}</details>"
+                self.assertEqual(set(kinds(seen, folded)), {"state"})
+                self.assertEqual(set(kinds(folded, seen)), {"state"})
+        # What stands before the summary (a stretch of its own), or in a second one, is folded too.
+        for body, stretches in (("<p>12 Reden</p><summary>SPD</summary>", 2), ("<summary>SPD</summary><summary>12 Reden</summary>", 1)):
+            with self.subTest(body):
+                self.assertEqual(kinds(f"<details open>{body}</details>", f"<details>{body}</details>"), ["state"] * stretches)
+        bars = '<details><summary>SPD</summary><i style="width:10%"></i></details>'
+        self.assertEqual(kinds(bars, bars.replace("<details>", "<details open>")), ["state"])
+
+    # Value: protects=text a screen reader is told to pass over; fails_when=a restyle puts aria-hidden on a figure, or on
+    #   an element around it, and the tool prints no difference; why_new=as above; seam=as above; no_claim=aria-hidden on
+    #   an element without text (a bar, an icon), which is decoration
+    def test_aria_hidden_on_text_is_reported_and_on_decoration_is_not(self) -> None:
+        old = "<p>SPD <b>12</b><i></i></p>"
+        self.assertEqual(kinds(old, old.replace("<b>", '<b aria-hidden="true">')), ["state"])
+        self.assertEqual(kinds(old, old.replace("<b>", '<b aria-hidden="TRUE">')), ["state"])
+        self.assertEqual(kinds(old, old.replace("<b>", '<b aria-hidden="false">')), [])
+        self.assertEqual(kinds(old, old.replace("<i>", '<i aria-hidden="true">')), [])
+
+    # Value: protects=a page is read as a browser reads it where a tag holds an attribute twice: the first one counts;
+    #   fails_when=a component's own class and a second one from its caller leave a red card that the tool reads as blue;
+    #   why_new=the parser kept the last; seam=as above; no_claim=that the page is valid HTML
+    def test_of_a_repeated_attribute_the_first_counts(self) -> None:
+        old = '<p class="cast v-ja">Ja</p>'
+        self.assertEqual(kinds(old, '<p class="cast v-nein" class="cast v-ja">Ja</p>'), ["state"])
+        self.assertEqual(kinds(old, '<p class="cast v-ja" class="cast v-nein">Ja</p>'), [])
+
+    # Value: protects=the port agents from two more lines on every page that gets the new header; fails_when=an icon or a
+    #   menu that went with its words is reported as unhidden and unfolded beside the text difference that names it;
+    #   why_new=measured on the ports of 22e1e8a9, 95ca142d and 5fb89da8; seam=as above; no_claim=text that partly stays
+    def test_hidden_or_folded_text_that_is_gone_is_a_text_difference_only(self) -> None:
+        old = '<p>Start hier</p><p><span aria-hidden="true">☾</span></p><details><summary>Mehr</summary>Daten</details><p>SPD hat 12 Reden</p>'
+        self.assertEqual(kinds(old, "<p>Start hier</p><p>SPD hat 12 Reden</p>"), ["text"])
+        self.assertEqual(kinds("<p>Start hier</p><p>SPD hat 12 Reden</p>", old), ["text"])
+        self.assertEqual(kinds(old, old.replace("<details>", "<details open>").replace("Start", "Beginn")), ["text", "state"])
+        # A figure that changes and is hidden in one step is both.
+        figure, hidden = "<p>SPD <b>12</b> Reden</p>", '<p>SPD <b aria-hidden="true">13</b> Reden</p>'
+        self.assertEqual(kinds(figure, hidden), ["text", "state"])
+        self.assertEqual(kinds(hidden, hidden.replace("13", "14")), ["text"])
+
+    # Value: protects=which filter stands pressed, which option is chosen and which control is out of use when a page
+    #   opens; fails_when=one of them changes and the tool prints no difference; why_new=as above; seam=as above;
+    #   no_claim=aria-pressed or aria-expanded "false" against no attribute, which read alike
+    def test_the_state_a_control_opens_in_is_compared(self) -> None:
+        def page(first: str, second: str) -> str:
+            return f"<p><button {first}>Alle</button> <button {second}>21</button></p>"
+
+        for state, off in (('aria-pressed="true"', 'aria-pressed="false"'), ('aria-expanded="true"', 'aria-expanded="false"'), ("disabled", "")):
+            with self.subTest(state):
+                self.assertEqual(kinds(page(state, off), page(off, state)), ["state"])
+                self.assertEqual(kinds(page(off, off), page(off, state)), ["state"])
+                self.assertEqual(kinds(page(off, off), page("", "")), [])
+        choice = "<select><option>Neu</option><option selected>Alt</option></select>"
+        self.assertEqual(kinds(choice, choice.replace(" selected", "")), ["state"])
+        self.assertEqual(kinds("<p>a<input checked></p>", "<p>a<input></p>"), ["state"])
+
+    # Value: protects=what an option of the bill search sorts or filters by, and what a field holds; fails_when=the option
+    #   "Zuletzt erfasst" gets the value of "Älteste zuerst" and the tool prints no difference; why_new=as above;
+    #   seam=as above; no_claim=the name of a field
+    def test_the_value_of_an_option_or_field_is_compared(self) -> None:
+        old = '<select><option value="date-desc">Zuletzt</option><option value="2024">2024</option></select>'
+        self.assertEqual(kinds(old, old.replace("date-desc", "date-asc")), ["data"])
+        self.assertEqual(kinds(old, old.replace('"2024"', '"2023"')), ["data"])
+        # Without a value an option stands for its text.
+        self.assertEqual(kinds(old, old.replace(' value="2024"', "")), [])
+        self.assertEqual(kinds(old, old.replace(' value="2024">2024<', ">\n  2024\n<")), [])
+        # The script reads the value as written, and new words beside an old value are a text difference only.
+        self.assertEqual(kinds(old, old.replace('"2024"', '"2024 "')), ["data"])
+        renamed = old.replace(">2024<", ">Jahr 2024<")
+        self.assertEqual(kinds(old, renamed), ["text"])
+        self.assertEqual(compare_pages(old, renamed, "--multiset")[0], 0)
+        self.assertEqual(kinds('<p>Sitzung <input value="21"></p>', '<p>Sitzung <input value="20"></p>'), ["data"])
+
+    # Value: protects=which states go with a text that is gone; fails_when=the page loses a hidden text and the report no
+    #   longer says it was hidden, or a new text that is only folded is reported as no longer aria-hidden;
+    #   why_new=no test noticed the edit; seam=main on two page files; no_claim=the order of the two lines
+    def test_hidden_stays_a_difference_and_folded_and_aria_hidden_count_apart(self) -> None:
+        self.assertEqual(kinds("<p>SPD</p><p hidden>12 Reden</p>", "<p>SPD</p>"), ["text", "state"])
+        both = '<p>SPD</p><details><p aria-hidden="true">12 Reden</p></details>'
+        code, out, _ = compare_pages(both, both.replace("12", "13").replace("Reden", "Worte").replace(' aria-hidden="true"', ""))
+        self.assertEqual(code, 1)
+        self.assertEqual([kind for kind, _ in differences(out)], ["text"])
+        shown = both.replace("<details>", "<section>").replace("</details>", "</section>").replace(' aria-hidden="true"', "")
+        code, out, _ = compare_pages(shown, both.replace("12 Reden", "13 Worte"))
+        self.assertEqual([kind for kind, _ in differences(out)], ["text", "state", "state"])
+        self.assertIn("folded", out)
+        self.assertIn("aria-hidden", out)
+
+
 class IdTests(unittest.TestCase):
     def test_a_lost_id_is_reported(self) -> None:
         self.assertEqual(kinds('<h2 id="top-1">Eins</h2>', "<h2>Eins</h2>"), ["id"])
@@ -855,9 +1093,38 @@ class SkippedTests(unittest.TestCase):
 
     def test_svg_shape_coordinates_are_not_compared_but_text_in_a_chart_is(self) -> None:
         def shape(d, label) -> str:
-            return f'<svg><path d="{d}" data-x="{d}"/><text>{label}</text></svg>'
+            return f'<svg><path d="{d}"/><text>{label}</text></svg>'
         self.assertEqual(kinds(shape("M0 0", "12"), shape("M5 5", "12")), [])
         self.assertEqual(kinds(shape("M0 0", "12"), shape("M0 0", "13")), ["text"])
+
+    # Value: protects=what a chart mark says beside its position: complete, thin or short, its Fraktion, its id;
+    #   fails_when=the dot of a period with missing parts is drawn as complete, or the key shows the wrong mark beside its
+    #   words, and the tool prints no difference; why_new=shapes were skipped whole; seam=main on two page files;
+    #   no_claim=coordinates, so a dot drawn at the wrong height passes
+    def test_what_an_svg_shape_says_beside_its_coordinates_is_compared(self) -> None:
+        def chart(shape: str) -> str:
+            return f'<figure class="f-spd">SPD<svg>{shape}<circle data-mark="full"/></svg></figure>'
+
+        dot = '<circle class="mark thin" cx="3" data-mark="thin" id="a"/>'
+        self.assertEqual(kinds(chart(dot), chart(dot.replace('data-mark="thin"', 'data-mark="full"'))), ["data"])
+        self.assertEqual(kinds(chart(dot), chart(dot.replace(' id="a"', ""))), ["id"])
+        self.assertEqual(kinds(chart(dot.replace("mark", "f-cdu mark", 1)), chart(dot.replace("mark", "f-afd mark", 1))), ["state"])
+        self.assertEqual(kinds(chart(dot), chart(dot.replace('cx="3"', 'cx="4"'))), [])
+        key = str(chart_key([("full", "vollständig"), ("thin", "mit Lücken")]))
+        swapped = str(chart_key([("thin", "vollständig"), ("full", "mit Lücken")]))
+        self.assertEqual(set(kinds(key, swapped)), {"state"})
+        # site.css dashes a ".line.thin", whatever its data-join says.
+        join = '<line class="line thin" data-join="thin"/>'
+        self.assertEqual(kinds(chart(join), chart(join.replace("line thin", "line full"))), ["state"])
+
+    # Value: protects=a lost Fraktion dot beside a chart; fails_when=an element of the chart passes for the dot, or "full" on
+    #   any element reads as a chart mark; why_new=no test noticed the edit; seam=as above; no_claim=a dot redrawn as svg
+    def test_an_element_of_a_chart_is_no_dot_and_full_needs_a_mark(self) -> None:
+        chart = '<svg><use x="3"/></svg>'
+        old = f'<p>SPD<i style="background:#d71920"></i>{chart}</p>'
+        self.assertEqual(kinds(old, f'<p class="f-spd">SPD<i></i>{chart}</p>'), [])
+        self.assertEqual(kinds(old, f'<p class="f-spd">SPD{chart}</p>'), ["state"])
+        self.assertEqual(kinds('<p class="full">12</p>', '<p class="thin">12</p>'), [])
 
 
 NOT_COMPARED = "Not compared: wording, order, place, table cells, labels that are no number, ids, bar widths, states and Fraktion classes"
