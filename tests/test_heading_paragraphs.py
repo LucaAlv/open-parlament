@@ -384,6 +384,35 @@ class HeadingInAnotherSectionTests(unittest.TestCase):
         self.assertEqual([[doc["dokumentnummer"] for doc in item["api"]["linked_drucksachen"]] for item in report["agenda_items"]], [["18/477"], []])
         self.assertEqual(report["protocol"]["uncached_vorgaenge"], ["held"])
 
+    # Value: protects=an item a longer heading gives a Vorgang gets its Drucksachen when the DIP cache holds the Vorgang only at a
+    #   later replay, as one replay with the full cache gives them (19/107 Tagesordnungspunkt 6); fails_when=the later replay sees the
+    #   heading unchanged and drops the note of the missing Vorgang; why_new=only restored headings and moved pages came back; seam=reparse
+    def test_a_vorgang_cached_later_reaches_an_item_whose_heading_changed(self):
+        parsed = dip.parse_protocol_xml(protocol(p("T_NaS", "Vereinbarte Debatte") + REDE.format(inner="")))
+        parsed["agenda_items"][0]["page_range"] = {end: {"page": 1107, "quadrant": "C"} for end in ("start", "end")}
+        report = split_sections.report_of(parsed, [split_sections.position("debate", "Vereinbarte Debatte", 1107)])
+        report["agenda_items"][0]["heading"] = "Debatte"
+        dip.reparse_report_xml(report, parsed, {})
+        self.assertEqual(report["protocol"]["uncached_vorgaenge"], ["Vdebate"])
+        paper = {"dokumentnummer": "18/477", "vorgang_id": "Vdebate"}
+        dip.reparse_report_xml(report, parsed, {"Vdebate": {"drucksachen": [paper]}})
+        self.assertEqual(report["agenda_items"][0]["api"]["linked_drucksachen"], [paper])
+        self.assertNotIn("uncached_vorgaenge", report["protocol"])
+
+    # Value: protects=two sections of one label and one old heading keep their own votes when a rule reads more of the first one's
+    #   heading; fails_when=the heading alone decides, so the first item takes the second section; why_new=the heading rule was
+    #   asked before the Rede-IDs; seam=reparse
+    def test_sections_of_one_label_pair_by_their_reden_before_their_headings(self):
+        parsed = dip.parse_protocol_xml(protocol(
+            p("T_NaS", "Beratung") + p("T_fett", "Erster Antrag") + REDE.format(inner=""),
+            p("T_NaS", "Beratung") + REDE.replace("0100", "0200").format(inner="")).replace("Tagesordnungspunkt 2", "Tagesordnungspunkt 1"))
+        report = split_sections.report_of(parsed)
+        for item, vote in zip(report["agenda_items"], ("first", "second")):
+            item.update(heading="Beratung", heading_paragraphs=item["heading_paragraphs"][:1], votes=[{"id": vote}])
+        dip.reparse_report_xml(report, parsed, {})
+        self.assertEqual([(item["votes"][0]["id"], item["heading"], item["xml_speakers"][0]["rede_id"]) for item in report["agenda_items"]],
+                         [("first", "Beratung Erster Antrag", "ID2190000100"), ("second", "Beratung", "ID2190000200")])
+
     # Value: protects=an item whose heading changed keeps its positions where the report stores no DIP records to match it with;
     #   fails_when=it is matched with nothing, which empties it; why_new=a changed heading alone leads to a match now; seam=reparse
     def test_a_replay_leaves_the_items_of_a_report_without_dip_records_alone(self):

@@ -6547,7 +6547,11 @@ def replay_top_map(report: dict[str, Any], parsed_xml: dict[str, Any]) -> dict[i
     for old_index, item in enumerate(old):
         top_id = replay_identity(item)
         candidates = [t for t in remaining if replay_identity(t) == top_id]
-        if len(candidates) > 1 or not top_id:
+        ids = {u.get("rede_id") for key in ("xml_speakers", "xml_contributions") for u in item.get(key) or [] if u.get("rede_id")}
+        supported = [t for t in candidates if ids & {u.get("rede_id") for key in ("speeches", "contributions") for u in t[key] if u.get("rede_id")}]
+        if len(supported) == 1:
+            candidates = supported  # before the heading, which a changed rule reads otherwise
+        elif len(candidates) > 1 or not top_id:
             same_heading = [t for t in candidates if heading_words(t) == heading_words(item)]
             if not same_heading:  # a rule that reads more of a heading leaves the lines the report holds
                 printed = {heading_words({"heading": line["text"]}) for line in item.get("heading_paragraphs") or []}
@@ -6555,8 +6559,6 @@ def replay_top_map(report: dict[str, Any], parsed_xml: dict[str, Any]) -> dict[i
             if len(same_heading) == 1:
                 candidates = same_heading
             else:
-                ids = {u.get("rede_id") for key in ("xml_speakers", "xml_contributions") for u in item.get(key) or [] if u.get("rede_id")}
-                supported = [t for t in candidates if ids & {u.get("rede_id") for key in ("speeches", "contributions") for u in t[key] if u.get("rede_id")}]
                 candidates = supported
                 if not candidates:
                     # Repeated procedural TOPs may have no rede IDs (21/2).
@@ -6811,7 +6813,7 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
     Reden, Beiträge; see ``xml_top_fields``) with what the current parser reads
     from the sitting's XML, leaving every DIP-derived field
     alone, but for an item that gets back a heading printed outside its section (``restore_cut_headings``)
-    or whose page range a replay moved (19/118; ``pages_moved`` in its ``api`` marks it from then on), and for a sitting whose sections
+    or whose page range or heading a replay changed (19/118, 19/107; ``pages_moved`` or ``heading_changed`` in its ``api`` marks it from then on), and for a sitting whose sections
     the reviewed list splits, renames or joins: when that heading, that range or the entries change, or the DIP cache now
     holds a Vorgang it lacked at the last match, these items get their DIP records again (``rematch_dip_records``, with ``vorgang_drucksachen``, the Vorgänge the
     DIP cache holds). Agenda items pair by validated source TOP identity, including repeated
@@ -6831,16 +6833,15 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
     protocol["xml_header"] = parsed_xml["xml_protocol"]
     dropped = 0
     changed: set[int] = set()
-    pages_moved: list[dict[str, Any]] = []
+    marked: list[tuple[dict[str, Any], str]] = []
     for item in report.get("agenda_items") or []:
         top = by_index.get(item.get("index"))
         if top is not None:
             moved = "page_range" in item and item["page_range"] != top["page_range"]
-            moved_before = (item.get("api") or {}).get("pages_moved")
-            if moved or moved_before:
-                pages_moved.append(item)
-            if (moved or unmatched and (moved_before or top.get("heading_restored"))
-                    or heading_words(item) != heading_words(top)):
+            reworded = heading_words(item) != heading_words(top)
+            marks = [mark for mark, now in (("pages_moved", moved), ("heading_changed", reworded)) if now or (item.get("api") or {}).get(mark)]
+            marked.extend((item, mark) for mark in marks)
+            if moved or reworded or unmatched and (marks or top.get("heading_restored")):
                 changed.add(top["index"])
             for mark in TOP_MARKS:
                 item.pop(mark, None)
@@ -6874,9 +6875,9 @@ def reparse_report_xml(report: dict[str, Any], parsed_xml: dict[str, Any],
         rematch_dip_records(report, pairs, vorgang_drucksachen or {}, changed)
     elif unmatched:
         protocol.pop("uncached_vorgaenge", None)
-    for item in pages_moved:  # a later replay finds the range as it is, and perhaps the Vorgang this one lacked
+    for item, mark in marked:  # a later replay finds the range or the heading as it is, and perhaps the Vorgang this one lacked
         if "api" in item:
-            item["api"]["pages_moved"] = True
+            item["api"][mark] = True
     match_debates(report, pairs, vorgang_drucksachen or {})
     generation = report.get("summary_generation")
     if dropped and isinstance(generation, dict) and "available_top_count" in generation:
