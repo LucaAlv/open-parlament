@@ -11,8 +11,9 @@ from pathlib import Path
 
 
 def read_sources(root: Path) -> dict[str, bytes]:
-    """The bytes of every Python file below ``root``, by its path there."""
-    return {path.relative_to(root).as_posix(): path.read_bytes() for path in root.rglob("*.py")}
+    """The bytes of every Python file below ``root``, by its path there. An
+    editor's lock file, a link to nowhere, is none."""
+    return {path.relative_to(root).as_posix(): path.read_bytes() for path in root.rglob("*.py") if path.is_file()}
 
 
 def _files(name: str, sources: Mapping[str, bytes]) -> Iterator[str]:

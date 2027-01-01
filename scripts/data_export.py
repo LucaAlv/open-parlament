@@ -296,7 +296,8 @@ def _write_accented_names(conn: sqlite3.Connection) -> None:
 
 class StoreUnfit(RuntimeError):
     """The build store itself is wrong, so the pages, which read it too, must not
-    be written either. Every other failure costs the download alone."""
+    be written either, as with ``ExportBusy``, an unreadable registry or a damaged
+    database file. Every other failure costs the download alone."""
 
 
 class ExportBusy(RuntimeError):
@@ -1884,7 +1885,7 @@ def _make_distribution(
     _write_vote_member_overview(conn)
     violations = conn.execute("PRAGMA foreign_key_check").fetchall()
     if violations:
-        raise RuntimeError(f"export: distribution copy has foreign-key violations: {[tuple(row) for row in violations[:3]]}")
+        raise StoreUnfit(f"export: distribution copy has foreign-key violations: {[tuple(row) for row in violations[:3]]}")
     # Only the CREATE statements feed the hash; iter_tables() would also
     # COUNT(*) every table, which the final snapshot pass does once anyway.
     create_statements = sorted(

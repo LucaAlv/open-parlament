@@ -7676,6 +7676,9 @@ def run_data_pipeline(
         except (data_export.StoreUnfit, data_export.ExportBusy, registry.RegistryError):
             raise
         except (RuntimeError, OSError, ValueError, sqlite3.Error) as exc:
+            # A damaged store, which the pages read too; a lock or a full disk is an OperationalError.
+            if type(exc) is sqlite3.DatabaseError:
+                raise
             if tag != "local":
                 raise RuntimeError(f"release {tag} was not exported: {exc}") from exc
             data_export_error = str(exc)

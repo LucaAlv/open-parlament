@@ -48,7 +48,7 @@ offered; the reason goes to stderr, again as the last line; the build exits 1; `
 the deploy and the store gate, refuse the site by a mark the page carries.
 
 It still stops the build when the pages must not be written either: the store is unfit (wrong schema, stale speech
-rules, words of an erased or withheld unit), another build holds the export's lock or the store was replaced, or a
+rules, words of an erased or withheld unit, a broken reference between tables, a damaged file), another build holds the export's lock or the store was replaced, or a
 release was asked for.
 
 ## 3. Checks before the copy

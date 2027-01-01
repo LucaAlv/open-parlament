@@ -52,6 +52,12 @@ class ImportClosureTests(unittest.TestCase):
         (self.root / "pack" / "cousin.py").write_text("# an edit\n")
         self.assertNotEqual(digest(), first)
 
+    # Value: protects=an editor's lock file beside the modules (Emacs: a link ".#name.py" to nowhere) does not end every
+    #   command that imports the exporter; fails_when=the link is read; seam=import_closure.read_sources
+    def test_a_link_to_nowhere_is_no_source(self) -> None:
+        (self.root / ".#entry.py").symlink_to("someone@host.123")
+        self.assertEqual(set(import_closure.read_sources(self.root)), set(TREE))
+
     def test_an_entry_that_is_no_module_is_refused(self) -> None:
         with self.assertRaisesRegex(ValueError, "nowhere"):
             import_closure.closure("nowhere", import_closure.read_sources(self.root))

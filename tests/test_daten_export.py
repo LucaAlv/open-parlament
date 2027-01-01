@@ -968,9 +968,9 @@ class ExportDistributionDataTests(unittest.TestCase):
 
         def export_with(dictionary, message):
             changed = dataclasses.replace(inputs, dictionary=json.dumps(dictionary))
-            # Before the store is copied (the first thing the copy is asked is whether it holds erased words): copying takes minutes.
+            # Before the store is copied, which takes minutes: the store is asked whether it holds erased words, then the copy is.
             with mock.patch.object(data_export, "_read_codebook_inputs", return_value=changed), \
-                    mock.patch.object(pulse_store, "erased_rows_with_text", side_effect=AssertionError("the store was copied first")):
+                    mock.patch.object(pulse_store, "erased_rows_with_text", side_effect=[[], AssertionError("the store was copied first")]):
                 with self.assertRaisesRegex(RuntimeError, message):
                     self.export(force=True)
             self.assertEqual({path.relative_to(self.exports_dir): path.read_bytes() for path in self.exports_dir.rglob("*") if path.is_file()}, before)

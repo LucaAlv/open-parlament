@@ -77,7 +77,7 @@ class FailedExportTests(unittest.TestCase):
         self.assertEqual(code, 0, log)
         publication_state.validate_publication_directory(self.site)
 
-    # Value: protects=a store whose words must not be published, or an output folder another build exports to, stops the
+    # Value: protects=a store that is damaged or whose words must not be published, or an output folder another build exports to, stops the
     #   build before any page is written; fails_when=the refusal counts as a failed export; seam=main()
     def test_an_unfit_store_or_a_second_build_stops_the_run(self) -> None:
         def held_lock():
@@ -86,10 +86,18 @@ class FailedExportTests(unittest.TestCase):
             self.addCleanup((work / ".lock").unlink, missing_ok=True)
             return contextlib.nullcontext()
 
+        def broken_reference():
+            with contextlib.closing(sqlite3.connect(self.site / "data" / "open-parlament.sqlite")) as conn, conn:
+                self.assertNotEqual(conn.execute("UPDATE speeches SET agenda_item_id = 'missing'").rowcount, 0)
+            return contextlib.nullcontext()
+
         cases = {
             "erased units hold text": lambda: mock.patch.object(persist_store, "erased_rows_with_text", return_value=["x"]),
             "Beiträge are also stored as counted": lambda: mock.patch.object(persist_store, "erased_beitraege_also_counted", return_value=["x"]),
             "Reden are also stored as counted": lambda: mock.patch.object(persist_store, "withheld_reden_also_counted", return_value=["x"]),
+            "database disk image is malformed": lambda: mock.patch.object(
+                persist_store, "erased_rows_with_text", side_effect=sqlite3.DatabaseError("database disk image is malformed")),
+            "foreign-key violations": broken_reference,
             "another build holds": held_lock,
         }
         for message, condition in cases.items():
