@@ -1194,6 +1194,10 @@ class ExportDistributionDataTests(unittest.TestCase):
         stuck = subprocess.TimeoutExpired("git", 10)
         with mock.patch.object(b.build_revision, "unwatched_files", side_effect=stuck), self.assertRaisesRegex(RuntimeError, "needs a clean, known build revision"):
             self.export(tag="v-test", commit="abc123def456-unverified")
+        # git was told not to look at a file: the refusal names it and the command that undoes it
+        with mock.patch.object(b.build_revision, "unwatched_files", return_value=["scripts/x y.py"]), self.assertRaisesRegex(
+                RuntimeError, r"got abc123def456-unverified-0123abcd\): git was told not to look for edits in scripts/x y\.py; run git update-index --no-assume-unchanged -- 'scripts/x y\.py'"):
+            self.export(tag="v-test", commit="abc123def456-unverified-0123abcd")
         self.assertFalse(self.exports_dir.exists())
         with mock.patch.object(b.build_revision, "authored_inputs_problem", return_value="not tracked by git: docs/data-methods.md"):
             with self.assertRaisesRegex(RuntimeError, "authored input.*not tracked by git: docs/data-methods.md"):

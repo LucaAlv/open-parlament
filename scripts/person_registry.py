@@ -44,8 +44,8 @@ class RegistryError(ValueError):
     pass
 
 def private_dir(database_path: Path) -> Path:
-    """Where a store's writer lock and staged copies live: never in a published
-    tree. A store in ``OUTPUT/data/`` is published with OUTPUT, so its private
+    """Where a store's writer lock, its site's build lock and staged copies live:
+    never in a published tree. A store in ``OUTPUT/data/`` is published with OUTPUT, so its private
     directory is ``.OUTPUT.private`` beside OUTPUT; any other store gets
     ``.STORE.private`` in its own directory. The ``data`` rule is a path
     convention: any store whose directory is named ``data`` follows it, and a

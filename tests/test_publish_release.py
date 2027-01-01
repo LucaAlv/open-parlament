@@ -619,10 +619,11 @@ class RefusalTests(ReleaseTestCase):
         self.assert_refused(code, stderr, "CHANGES.md:", "changes.json:", "local-path")
         self.assertNotIn("jemand", stderr)
         self.assertEqual(list(self.out.iterdir()), [])
-        for name in ("LICENSE-DATA.md", "DATA.md", "README.de.md"):
+        for name in ("LICENSE-DATA.md", "DATA.md", "README.de.md", "README.en.md", "datenstand.json"):
             with self.subTest(name):
                 shutil.rmtree(self.out, ignore_errors=True)
                 shutil.copytree(self.exports_copy / self.manifest["generation"], self.out)
+                shutil.copyfile(self.exports_copy / "datenstand.json", self.out / "datenstand.json")
                 self.assertIsNone(publish.denied_text_problem(self.out, self.manifest))
                 with (self.out / name).open("a", encoding="utf-8") as text:
                     text.write("\nsiehe file:///tmp/x\n")

@@ -557,6 +557,21 @@ class StructureTests(unittest.TestCase):
         with self.assertRaisesRegex(rc.ChangesError, "votes.new_name"):  # part of another word is no name
             self.assemble(before, now, [self.entry("votes", "old_name", "renamed", "heißt jetzt new_name_2")])
 
+    # Value: protects=one entry tells the new name of a whole table, and no entry calls a rename what both releases hold under
+    #   that name; fails_when=an author has to write a renamed table as a removal and an addition, or a false rename goes out;
+    #   why_new=no test held the rename branches; seam=assemble
+    def test_a_renamed_table_needs_one_entry_and_a_rename_has_to_be_one(self) -> None:
+        before, now = {"votes": self.VOTES, "old_table": {"id": "TEXT"}}, {"votes": self.VOTES, "new_table": {"id": "TEXT"}}
+        renamed = self.entry("old_table", None, "renamed", "heißt jetzt `new_table`")
+        self.assertEqual(self.assemble(before, now, [renamed])["schema_changes"], [renamed])
+        for label, entry in (("the new name is not told", {**renamed, "description": "heißt jetzt anders"}),
+                             ("only a rename tells of another table", {**renamed, "change": "table-removed"})):
+            with self.subTest(label), self.assertRaisesRegex(rc.ChangesError, "no entry .*new_table$"):
+                self.assemble(before, now, [entry])
+        for table, column in (("votes", None), ("votes", "yes_count")):
+            with self.subTest(table=table, column=column), self.assertRaisesRegex(rc.ChangesError, r"schema_changes\[1\].*both releases have it under this name"):
+                self.assemble(before, now, [renamed, self.entry(table, column, "renamed")])
+
     # Value: protects=CHANGES.md claims no change to a table or column that neither release has, no addition of one the
     #   previous release had, and no removal of one this release has; fails_when=a typing error in the changes file goes out
     #   as a statement about the data; why_new=TODOS, release pipeline item 11; seam=assemble
@@ -578,6 +593,16 @@ class StructureTests(unittest.TestCase):
                 self.assemble(before, now, [*named, wrong])
         # A change outside the tables names the file it is in.
         self.assemble(before, now, [*named, self.entry("datenstand.json", None, "other")])
+
+    # Value: protects=a release after one whose manifest lists no tables (before export format 50) is not refused for tables
+    #   nobody can compare; fails_when=every table of the new release counts as added; why_new=no test held it; seam=assemble
+    def test_nothing_is_held_against_a_manifest_without_tables(self) -> None:
+        previous = manifest(tag="2026.11.01", export_format=49)
+        del previous["tables"]
+        named = [self.entry("datenstand.json", None, "other")]
+        changes = rc.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest=self.with_tables({"votes": self.VOTES}),
+                              previous_manifest=previous, authored={"summary": "Test.", "schema_changes": named})
+        self.assertEqual(changes["schema_changes"], named)
 
     # Value: protects=a correction names a table and column a reader can look up, in this release or the one before;
     #   fails_when=`votes.yes_counts` goes out as a correction; why_new=TODOS, release pipeline item 11; seam=assemble
