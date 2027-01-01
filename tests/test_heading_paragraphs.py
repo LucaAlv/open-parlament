@@ -107,6 +107,10 @@ class HeadingParagraphTests(unittest.TestCase):
             # 18/158 TOP 25: two such lines, one after the other
             (p("T_Drs", "Drucksache 18/7560") + p("J", "b) Beratung des Antrags der Abgeordneten") + p("J", "Ergänzung des Auftrages")
              + p("T_Drs", "Drucksache 18/7565"), "b) Beratung des Antrags der Abgeordneten Ergänzung des Auftrages"),
+            # 18/159 TOP 19: the report and its Drucksache are both J
+            (p("T_NaS", "a) – Zweite und dritte Beratung des Entwurfs") + p("T_Drs", "Drucksache 18/7676")
+             + p("J", "– Bericht des Haushaltsausschusses (8. Ausschuss) gemäß § 96 der Geschäftsordnung") + p("J", "Drucksache 18/7677") + p("T_NaS", "b) Beratung des Antrags"),
+             "a) – Zweite und dritte Beratung des Entwurfs – Bericht des Haushaltsausschusses (8. Ausschuss) gemäß § 96 der Geschäftsordnung b) Beratung des Antrags"),
             # 19/101 Zusatzpunkt 4
             (p("O", "Wahlvorschlag der Fraktion der AfD") + p("T_fett", "Wahl eines Stellvertreters"),
              "Wahlvorschlag der Fraktion der AfD Wahl eines Stellvertreters"),

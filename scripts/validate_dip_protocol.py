@@ -764,7 +764,7 @@ _CALL_LINE = re.compile(r"Ich rufe\b.*\bauf\W*")
 #: How a heading line in a class of the spoken text opens (``_heading_in_spoken_class``), after its marker.
 _HEADING_OPENER = re.compile(
     r"(?:[a-z]\)\s*)?(?:–\s*)?(?:(?:(?:Erste|Zweite|Dritte|Zweite und dritte) )?Beratung\b|Vereinbarte Debatte\b"
-    r"|Beschlussempfehlung und Bericht\b|Wahlvorschl(?:ag|äge) der\b|auf Verlangen der Fraktion|zu dem Antrag\b|\(Berichtszeitraum\b)")
+    r"|Beschlussempfehlung und Bericht\b|Bericht des Haushaltsausschusses\b|Wahlvorschl(?:ag|äge) der\b|auf Verlangen der Fraktion|zu dem Antrag\b|\(Berichtszeitraum\b)")
 _SENTENCE_END = (".", ":", "!", "?")
 
 
@@ -6553,16 +6553,16 @@ def replay_top_map(report: dict[str, Any], parsed_xml: dict[str, Any]) -> dict[i
     for old_index, item in enumerate(old):
         top_id = replay_identity(item)
         candidates = [t for t in remaining if replay_identity(t) == top_id]
-        ids = {u.get("rede_id") for key in ("xml_speakers", "xml_contributions") for u in item.get(key) or [] if u.get("rede_id")}
-        supported = [t for t in candidates if ids & {u.get("rede_id") for key in ("speeches", "contributions") for u in t[key] if u.get("rede_id")}]
-        if len(supported) == 1:
-            candidates = supported  # before the heading, which a changed rule reads otherwise
-        elif len(candidates) > 1 or not top_id:
+        if len(candidates) > 1 or not top_id:
+            ids = {u.get("rede_id") for key in ("xml_speakers", "xml_contributions") for u in item.get(key) or [] if u.get("rede_id")}
+            supported = [t for t in candidates if ids & {u.get("rede_id") for key in ("speeches", "contributions") for u in t[key] if u.get("rede_id")}]
             same_heading = [t for t in candidates if heading_words(t) == heading_words(item)]
             if not same_heading:  # a rule that reads more of a heading leaves the lines the report holds
                 printed = {heading_words({"heading": line["text"]}) for line in item.get("heading_paragraphs") or []}
                 same_heading = [t for t in candidates if printed and printed <= {heading_words({"heading": line["text"]}) for line in t["heading_paragraphs"]}]
-            if len(same_heading) == 1:
+            if len(supported) == 1:
+                candidates = supported  # before the heading, which a changed rule reads otherwise
+            elif len(same_heading) == 1:
                 candidates = same_heading
             else:
                 candidates = supported
