@@ -3641,7 +3641,7 @@ The rule in `derive.refile_vote_members` moved 100 Stimmen in 55 roll-calls (202
    - **Done (2026-10-25): “Bericht und Debatte beim Bundestag”** links the whole associated Textarchiv report through the vote’s bounded Debatte association. Repeated copies of one article are allowed; conflicting or missing article IDs omit the link. The nullable scraped `debate_url` survives report replay, schema 7 storage and format 8 export. No editorial body is copied or section-matched; shared articles such as 1005 are valid. Offline replay cannot discover a missing URL; targeted online refresh can.
 2. ~~Topic filter on `votes/index.html`, from the Politikfeld tags.~~ Covered by B3 (done).
 3. ~~The named Abweichler per Fraktion on the vote panel.~~ Done in B4 (`derive.vote_abweichler`; 632 Abweichler in 95 of 217 votes; archive rows carry the count where every group's Einzelstimmen are complete).
-4. ~~The responsible committee, from the Beschlussempfehlung.~~ Done in B4: "Beschlussempfehlung des <Ausschuss> (Drucksache …)" on 190 of 217 panels, recipe `r6-ausschuss`. Mitberatende committees are the follow-up "Mitberatende Ausschüsse on the vote panel".
+4. ~~The responsible committee, from the Beschlussempfehlung.~~ Done in B4: "Beschlussempfehlung des <Ausschuss> (Drucksache …)" on 190 of 217 panels, recipe `r6-ausschuss`. The mitberatende committees are done too (2026-12-31, "Mitberatende Ausschüsse on the vote panel" under Completed).
 
 Done when a vote on the archive can be found by topic and its panel answers "what was decided, who voted how, who broke ranks, where is the source" without leaving the page.
 
@@ -3705,22 +3705,6 @@ Done when a vote on the archive can be found by topic and its panel answers "wha
 **Priority:** P3
 **Depends on:** The owner's decision on the ADR 0002 amendment
 
-### Mitberatende Ausschüsse on the vote panel
-
-**What:** Keep `ueberweisung` (`ausschuss`, `federfuehrung`) from the 1. Beratung positions, which `compact_position` (`scripts/validate_dip_protocol.py`) drops today, and show "mitberatend: …" next to the Beschlussempfehlung line of the vote panel.
-
-**Why:** abgeordnetenwatch lists the committees involved. B4 cites only the committee that issued the Beschlussempfehlung (D14).
-
-**Pros:** Completes the "committees involved" picture; the data is already in the cached raw positions (1,650 `federfuehrung: true` entries).
-
-**Cons:** `ueberweisung` sits on the 1. Beratung, not on the vote's TOP, so it needs a Vorgang-level join, and one more stored table.
-
-**Context:** `api.raw.positions` in the cached reports; B4's `vote_proceedings` gives the vote→Vorgang link (D17).
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** None
-
 ### B4 review findings: lower-priority edges
 
 **What:** Edges the B4 `/ship` adversarial passes found (2026-10-22, Codex and a Claude subagent) and left open; the four that could lose stored data or stop a build were fixed on the B4 branch the same day:
@@ -3766,6 +3750,18 @@ Found by the five-more-todos-3 `/ship` review (2026-10-31: red team, Codex adver
 
 **Effort:** S
 **Priority:** P4
+**Depends on:** None
+
+### Mitberatende Ausschüsse on the vote panel: deferred review findings
+
+**What:** Findings from the review of `claude/mitberatende-ausschuesse` (2026-12-31). None states anything false.
+1. **No gap above the line.** `.vote-context p { margin:0 }` in `scripts/render/pages/dossier.py` is more specific than `.vote-committee { margin:10px 0 0 }`, so "Mitberatende Ausschüsse: …" stands flush under the abstract, where its siblings have 4px. Give the line its own class there.
+2. **Long lists are hard to read.** Vote 773 names 18 committees in one sentence, and committee names hold commas and "und" themselves. Fold or list them from about 8 on (44 votes).
+3. **No line does not say why.** Of the 215 votes without one, some Vorgänge went to a leading committee alone, for others the store holds no referral. The panel does not tell the two apart.
+4. **A referral of the vote's own day never counts.** Right for vote 921, the only case today. A bill referred to co-advising committees, advised on and voted on in one day would lose its line. The pages of `position_decisions` (`page`) could order the two.
+
+**Effort:** S
+**Priority:** P3
 **Depends on:** None
 
 ### Politikfelder: findings deferred from the B3 review
@@ -4261,6 +4257,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- Mitberatende Ausschüsse on the vote panel: v0.50.20.0, 2026-12-31, branch `claude/mitberatende-ausschuesse`. Each Vorgang of "Worum es geht" names the committees that advised on it beside the leading one, as DIP's referrals stood on the day before the vote (`features/votes.py`, `_co_committees`; 527 of 742 votes on the store of 2026-12-30). A lifted referral is left out, and the Haushaltsausschuss that only reports on the cost says „nach § 96 der Geschäftsordnung“ (152 votes).
 - "Vote links: the Vorgang-level side of patterns B and C", pattern B (motions on the agenda): v0.50.20.0, 2026-12-31, branch `claude/vote-link-documents-310711`. An item gets no Drucksache, Vorgang or Politikfeld of a matter that only a Geschäftsordnungsantrag names beside its own (`derive.dealt_twins`). Item–Drucksache links 77,058 → 76,992, rows of `agenda_item_politikfelder` 14,520 → 14,519, no vote link moves. What is left stands in that entry.
 - "E4 /gstack-review: deferred findings (2026-11-05)", item 8's rule on list and chart and part of its release check, the `rank` wording of item 6, and four points of item 11: v0.50.20.0, 2026-12-31, branch `claude/e4-refiling-findings`. A Stimme moves only where a page's list and chart agree on both groups; a tagged export refuses while the seat cross-check files a roll-call as `shift_between_groups`. No figure moved: 157 Stimmen in 87 of 742 roll-calls. What the release check does not see stays open in item 8.
 - The pages of the Gesetze, their list and `data/bills.json` read the store (slice 7 of "Split the dataset from the site", second part of step 8 of `docs/plans/render-layer-and-order.md`): v0.50.35.0, 2027-01-01, branch `claude/bills-from-store`. 13 laws gain a paper and a later date, 10 another latest step, six link the first part of an interrupted debate. The restyle stays open in the plan; what the review left stands in "The port of the Gesetz pages to the store".
