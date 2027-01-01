@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.22.0] - 2027-01-01
+
+Nothing changes for readers of the site or the download. When somebody else speaks inside a speech, the program has to decide what that is: a question, an answer, words of procedure, or part of another speech. It decided this in several places, and two rules stood in the code twice. One module now decides it. No figure moves: all 813 sittings give the same speeches, contributions and votes as before.
+
+### Changed
+
+- **One place decides what another person's words inside a speech are.** The two rules that stood twice are for single cases. In sitting 20/191 the speaker asks the chair to let a colleague answer, and in 20/113 the chair offers one short reply from the floor. Had only one copy of the rule for 20/191 been changed, the speech would have been missing from the data without a message.
+- **The chair's offer of a single short reply counts only for the person it names.** Before, it was enough that the name stood somewhere in the chair's words. No sitting so far is read differently.
+
 ## [0.50.21.0] - 2027-01-01
 
 Nothing changes for readers of the site or the download. The program that reads the Protokolle had eight places that each worked out for themselves who is speaking inside a speech: the speaker, the chair or somebody else. They did not always agree. One module now answers this for all eight. No figure moves: all 813 sittings give the same speeches, contributions and votes as before.

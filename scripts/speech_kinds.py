@@ -917,22 +917,11 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
             # The Erwiderung is the Rede of the Redner the Kurzintervention answered. The
             # Sitzungsleitung's wording is no signal: "Möchten Sie antworten? - Nein" is
             # followed by an unrelated Rede (measured on WP 20/21: 10+ real Reden).
-            delegated_reply = False
-            intervention_exchange = ""
-            if previous_rede is not None:
-                delegation_requested = False
-                for turn in rede_turns.read(previous_rede):
-                    for paragraph in turn.paragraphs():
-                        if turn.speaker == rede_turns.CHAIR:
-                            intervention_exchange += " " + _text(paragraph)
-                        elif turn.key == main_key:
-                            delegation_requested |= bool(names_asker(redner, _text(paragraph)) and re.fullmatch(
-                                r"Darf auch Herr [\wÄÖÜäöüß -]+ antworten\?", _text(paragraph)))
-                delegated_reply = (
-                    previous == KURZINTERVENTION
-                    and names_asker(redner, between)
-                    and re.search(r"Sind Sie einverstanden, dass der Abgeordnete .* antwortet\? [–-] Gut\.", between)
-                    and delegation_requested)
+            exchange = rede_turns.read(previous_rede) if previous_rede is not None else []
+            intervention_exchange = " ".join(turn.words() for turn in exchange if turn.speaker == rede_turns.CHAIR)
+            delegated_reply = previous == KURZINTERVENTION and any(
+                delegates_answer(redner, _text(paragraph), between)
+                for turn in exchange if turn.speaker != rede_turns.CHAIR and turn.key == main_key for paragraph in turn.paragraphs())
             if listed:
                 parent = main_id if listed == KURZINTERVENTION else None
                 if listed == ERWIDERUNG:
@@ -960,8 +949,7 @@ def classify_reden(top: ET.Element, formats: frozenset[str], continuation: bool 
                         f"scripts/reviewed_units.json: {sitting} {top.get('top-id')} {child.get('id')} "
                         f"(Redner-ID {rede_turns.redner_key(redner)}): {answer}, and no entry says what the answer is; {advice}")
                 label = RedeLabel(ERWIDERUNG, main_id)
-            elif (main_id and names_asker(redner, intervention_exchange)
-                  and re.search(r"Herr [^.]+, Sie können eine Kurzintervention machen, eine einzige\.", intervention_exchange)
+            elif (main_id and offers_one_kurzintervention(redner, intervention_exchange)
                   and re.fullmatch(r"\s*Eine kurze Kurzintervention\.", between)):
                 label = RedeLabel(KURZINTERVENTION, main_id)
             elif main_id and announces_kurzintervention(
@@ -1112,6 +1100,24 @@ def names_asker(redner: ET.Element | None, announcement: str) -> bool:
     transcript that did so is right about the person."""
     surname = _last_name(redner)
     return bool(surname) and re.search(rf"(?<![\w-]){re.escape(surname)}(?![\w-])", announcement, re.IGNORECASE) is not None
+
+
+def asks_to_delegate(text: str) -> bool:
+    """The Redner a Kurzintervention is meant for asks that somebody else may answer (20/191)."""
+    return re.fullmatch(r"Darf auch Herr [\wÄÖÜäöüß -]+ antworten\?", text) is not None
+
+
+def delegates_answer(redner: ET.Element | None, request: str, chair: str) -> bool:
+    """Whether ``request`` asks that ``redner`` answers a Kurzintervention and the chair
+    lets them, with nobody against it (20/191)."""
+    return (asks_to_delegate(request) and names_asker(redner, request) and names_asker(redner, chair)
+            and re.search(r"Sind Sie einverstanden, dass der Abgeordnete .* antwortet\? [–-] Gut\.", chair) is not None)
+
+
+def offers_one_kurzintervention(redner: ET.Element | None, chair: str) -> bool:
+    """Whether the chair offers ``redner``, by name, a Kurzintervention, "eine einzige" (20/113)."""
+    offer = re.search(r"(Herr [^.]+), Sie können eine Kurzintervention machen, eine einzige\.", chair)
+    return offer is not None and names_asker(redner, offer[1])
 
 
 def asker_candidates(redners: Any) -> dict[tuple[str, str], dict[str, ET.Element]]:

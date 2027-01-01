@@ -2,7 +2,7 @@
 <!--
   Three real Reden cut from Plenarprotokoll 21/84 (2026-09-25),
   https://dserver.bundestag.de/btp/21/21084.xml, for the tests of
-  validate_dip_protocol.speech_text_and_paragraphs. Element structure and text
+  validate_dip_protocol.speech_segments. Element structure and text
   are the Bundestag's own; only paragraphs in the middle of the two longer
   Reden were dropped to keep the file small:
 

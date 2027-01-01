@@ -28,6 +28,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from html import unescape
@@ -36,6 +37,7 @@ from pathlib import Path
 from typing import Any, Callable, Collection, Iterable, Iterator, Literal, Mapping, NamedTuple
 
 import derive
+import nested_turns
 import publication_state as publication
 import reviewed_units
 import protocol_cut
@@ -1323,13 +1325,6 @@ class SpeechText(NamedTuple):
         return self.text.replace(protocol_text.PARAGRAPH_BREAK, " ")
 
 
-# ponytail: reviewed grant wording only; extend with source-backed regressions.
-NESTED_GRANT_EVIDENCE = re.compile(
-    r"(?P<grant>\bich\s+(?:lasse|gestatte|erlaube)\b.{0,80}\b(?:Zwischenfrage|Frage|Zwischenbemerkung)\b.{0,40}\bzu\b)"
-    r"|(?P<direct>\bich\s+(?:erlaube\s+Zwischenfragen|freue mich auf Ihre Zwischenfrage)\b)"
-    r"|(?P<ack>\b(?:dank\w*|bedanke(?: mich)?)\b.{0,100}\b(?:Zwischenfrage|Frage|Zwischenbemerkung)\b.{0,70}\b(?:zulass\w*|zugelassen haben)\b)",
-    re.IGNORECASE,
-)
 # 6a: a nested MdB turn is a Zwischenfrage/-bemerkung when (1) the Redner's last
 # turn before it is a short consent that followed the chair's offer of a
 # question, or (2) the turn itself opens by thanking for being allowed to ask.
@@ -1342,11 +1337,6 @@ CONSENT_MAX_WORDS = 12
 # With a Frage/Bemerkung word, the chair asks for a (new) question: a new exchange.
 NEW_OFFER_WORDING = re.compile(r"\b(?:darf|dürfen|möchten?|wünscht|will|wollen)\b", re.IGNORECASE)
 CONSENT_REFUSAL = re.compile(r"\b(?:nein|nee|nicht|kein\w*|später)\b", re.IGNORECASE)
-# 6b: the chair gives the floor, with no question asked, to an MdB whose
-# turn says the Redner addressed them.
-ADDRESSED_MEMBER = re.compile(
-    r"\bangesprochen\b|\bSie haben (?:was |etwas )?(?:zu|über) mir gesagt\b|\bSie haben mich\b"
-    r"|\bweil Sie\b[^.!?]{0,40}\bzitiert\b", re.IGNORECASE)
 NESTED_OPENING_THANKS = re.compile(
     r"\b(?:be)?dank\w*[^;–?!]{0,60}\b(?:Zulassen|Zulassung|Möglichkeit)\b[^;–?!]{0,40}\b(?:Zwischen)?(?:Frage|Bemerkung)"
     r"|\b(?:be)?dank\w*[^;–?!]{0,40}\bdass Sie\b[^;–?!]{0,40}\b(?:Zwischen)?(?:Frage|Bemerkung)\s+zulassen\b"
@@ -1359,12 +1349,6 @@ def nested_consent(turn: list[str]) -> bool:
     return 0 < len(text.split()) <= CONSENT_MAX_WORDS and not CONSENT_REFUSAL.search(text)
 
 
-# The elected Präsident's acceptance, answering the chair's question (6d). 18/1
-# prints "Herr Alterspräsident, lieber Kollege Riesenhuber, ich nehme die Wahl
-# gerne an." (ADR 0004 plan, P4): any salutation of the chair, then the words.
-ELECTION_QUESTION = re.compile(r"\bNehmen Sie die Wahl an\?\s*$")
-ELECTION_ACCEPTANCE = re.compile(
-    r"(?:(?:Herr|Frau) (?:Alters)?[Pp]räsident(?:in)?(?:, [^.!?]{1,60})?, )?[Ii]ch nehme die Wahl (?:sehr )?(?:gerne? )?an\.")
 # ADR 0004 plan P4/P5: a short <rede> that reads like an acceptance of an
 # election or an oath answer is a candidate. Listed (kind procedural) it is no
 # Rede; unlisted it refuses its sitting, located, so it is never counted unread.
@@ -2659,7 +2643,7 @@ def split_nested_reden(top: ET.Element, created: set[str] | None = None) -> None
                 break
 
 
-def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: bool = False) -> tuple[SpeechText, list[dict[str, Any]]]:
+def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: bool = False) -> tuple[SpeechText, list[nested_turns.Nested]]:
     """One source walk: own words and separate nested speaker segments.
 
     Marker ordinals count every speaker marker, including resumptions. The
@@ -2670,7 +2654,7 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
     opened = {id(turn.label): turn for turn in rede_turns.read(rede)}
     turn = rede_turns.Turn(rede_turns.OWNER if own else rede_turns.UNPLACED, None, 0, ())
     paragraphs: list[str] = []
-    nested: list[dict[str, Any]] = []
+    nested: list[nested_turns.Nested] = []
     segment = None
     unattributed = 0
     chair_text = ""
@@ -2749,8 +2733,7 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
                     # WP 18/19 prints the chair inside a member's Rede as a
                     # marker with a presidium role (ADR 0004): chair text, kept
                     # as a segment only for its procedural diagnostic.
-                    segment = {"speaker": parse_redner(redner), "marker": turn.marker, "paragraphs": [],
-                               "announcement": "", "sitzungsleitung": True}
+                    segment = nested_turns.Nested(parse_redner(redner), turn.marker, chair=True)
                     nested.append(segment)
                 if speaker == rede_turns.OWNER:
                     preceding_chair_text = chair_text
@@ -2768,15 +2751,14 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
                             chair_text = ""
                         else:
                             grant_context = pending_nested_announcement
-                        segment = {"speaker": candidate, "marker": turn.marker, "paragraphs": [], "prompt": last_text,
-                                   "listed_kind": redner.get("listed_kind"),
-                                   "grant_epoch": grant_epoch, "refused": refused, "exchange": exchange,
-                                   "recipient_mismatch": bool(recipient_mismatch),
-                                   "granted": consent_turn is not None and nested_consent(consent_turn),
-                                   "chair_floor": bool(chair_text.strip()) and not re.search(r"Kurzintervention|Erwiderung", chair_text, re.IGNORECASE),
-                                   "authorized": bool(grant_context) and (not interrupted_request_pending or floor_granted),
-                                   "incomplete_exchange": interrupted_request_pending and not (request_accepted and floor_granted),
-                                   "announcement": " ".join(filter(None, (grant_context, chair_text)))}
+                        segment = nested_turns.Nested(
+                            candidate, turn.marker, announcement=" ".join(filter(None, (grant_context, chair_text))),
+                            prompt=last_text, listed_kind=redner.get("listed_kind"), grant_epoch=grant_epoch, exchange=exchange,
+                            refused=refused, granted=consent_turn is not None and nested_consent(consent_turn),
+                            authorized=bool(grant_context) and (not interrupted_request_pending or floor_granted),
+                            recipient_mismatch=bool(recipient_mismatch),
+                            incomplete_exchange=interrupted_request_pending and not (request_accepted and floor_granted),
+                            chair_floor=bool(chair_text.strip()) and not re.search(r"Kurzintervention|Erwiderung", chair_text, re.IGNORECASE))
                         nested.append(segment)
                         offer_open, consent_turn = False, None
                         if named_in_grant:
@@ -2790,8 +2772,7 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
                         pending_nested_announcement = ""
                         pending_nested_names = None
                 if speaker == rede_turns.OWNER and all_speakers:
-                    segment = {"speaker": parse_redner(redner), "marker": turn.marker, "paragraphs": [],
-                               "announcement": preceding_chair_text, "own": True}
+                    segment = nested_turns.Nested(parse_redner(redner), turn.marker, announcement=preceding_chair_text, own=True)
                     nested.append(segment)
                 chair_text = ""
                 if not inline and segment is None:
@@ -2808,7 +2789,7 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
                 unattributed += len(text)
             elif speaker == rede_turns.CHAIR:
                 if segment is not None:
-                    flow.add(child, text, segment["paragraphs"])
+                    flow.add(child, text, segment.paragraphs)
                 chair_text += " " + text
                 offer_open = offer_open or bool(NESTED_OFFER.search(text))
                 if NAMED_OFFER.search(text) and not NESTED_OFFER.search(chair_text):
@@ -2851,11 +2832,11 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
                 if pending_nested_announcement and re.search(r"\b(?:Herr|Frau)\b|\bWort\b", chair_text):
                     pending_nested_announcement += " " + chair_text
             elif speaker == rede_turns.OWNER:
-                targets = (paragraphs, segment["paragraphs"]) if all_speakers and segment is not None else (paragraphs,)
+                targets = (paragraphs, segment.paragraphs) if all_speakers and segment is not None else (paragraphs,)
                 flow.add(child, text, *targets)
                 if consent_turn is not None:
                     consent_turn.append(text)
-                grant = NESTED_GRANT_EVIDENCE.search(text)
+                grant = nested_turns.GRANT_EVIDENCE.search(text)
                 contextual_no = request_accepted and (
                     re.search(r"\b(?:Hoffnungen nicht enttäuschen|verlängert Ihre Redezeit|das ist abgesprochen)\b", preceding_chair_text, re.IGNORECASE)
                     or re.match(r"^\W*Nein, wir nehmen die Leute ernst\.", text))
@@ -2922,29 +2903,25 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
                         pending_factions |= factions
                     refused = False
             elif segment is not None:
-                flow.add(child, text, segment["paragraphs"])
+                flow.add(child, text, segment.paragraphs)
     granted_key = None
     for nested_segment in nested:
-        text = " ".join(nested_segment["paragraphs"])
-        evidence = NESTED_GRANT_EVIDENCE.search(text)
-        if evidence and evidence.group("ack") and not nested_segment.get("refused") and not speech_kinds.NOT_GRANTED.search(evidence.group("ack")):
-            nested_segment["announcement"] = " ".join(filter(None, (nested_segment["announcement"], evidence.group("ack"))))
-        if "grant_epoch" in nested_segment:
+        text = " ".join(nested_segment.paragraphs)
+        evidence = nested_turns.GRANT_EVIDENCE.search(text)
+        if evidence and evidence.group("ack") and not nested_segment.refused and not speech_kinds.NOT_GRANTED.search(evidence.group("ack")):
+            nested_segment.announcement = " ".join(filter(None, (nested_segment.announcement, evidence.group("ack"))))
+        if not nested_segment.chair and not nested_segment.own:
             # 6a (2): an opening thank-you that is not negated grants, over a carried
             # refusal; the same speaker's next turn continues that grant.
-            speaker_grant = ((nested_segment["speaker"] or {}).get("xml_redner_id"), nested_segment["grant_epoch"])
-            thanks = NESTED_OPENING_THANKS.search(nested_segment["paragraphs"][0][:140]) if nested_segment["paragraphs"] else None
-            if nested_segment["granted"] or (thanks and not speech_kinds.NOT_GRANTED.search(thanks.group())):
-                nested_segment["granted"], granted_key = True, speaker_grant
+            speaker_grant = ((nested_segment.speaker or {}).get("xml_redner_id"), nested_segment.grant_epoch)
+            thanks = NESTED_OPENING_THANKS.search(nested_segment.paragraphs[0][:140]) if nested_segment.paragraphs else None
+            if nested_segment.granted or (thanks and not speech_kinds.NOT_GRANTED.search(thanks.group())):
+                nested_segment.granted, granted_key = True, speaker_grant
             elif speaker_grant[0] and speaker_grant == granted_key:
-                nested_segment["granted"] = True
+                nested_segment.granted = True
             else:
                 granted_key = None
-    return SpeechText(protocol_text.join_paragraphs(paragraphs), paragraphs, unattributed), [s for s in nested if s["paragraphs"]]
-
-
-def speech_text_and_paragraphs(rede: ET.Element) -> SpeechText:
-    return speech_segments(rede)[0]
+    return SpeechText(protocol_text.join_paragraphs(paragraphs), paragraphs, unattributed), [s for s in nested if s.paragraphs]
 
 
 def snippet_of(text: str) -> str:
@@ -3549,7 +3526,7 @@ def word_count(paragraphs: list[str]) -> int:
 
 
 def withheld_record(rid: str, sequence: int, reason: str, detail: str, speaker: dict[str, Any] | None,
-                    page: dict[str, Any] | None, own: "SpeechText", nested: list[dict[str, Any]],
+                    page: dict[str, Any] | None, own: "SpeechText", nested: list[nested_turns.Nested],
                     would_be: str, kind: str | None,
                     readings: tuple[dict[int, tuple[str, str | None]], list[dict[str, Any]]] = ({}, [])) -> dict[str, Any]:
     """A withheld Rede as it stands after pass 1: its speaker's own words
@@ -3569,10 +3546,10 @@ def withheld_record(rid: str, sequence: int, reason: str, detail: str, speaker: 
     by_marker, own_turns = readings
     turns = []
     for segment in nested:
-        text = protocol_text.join_paragraphs(segment["paragraphs"])
-        turn_would_be, turn_kind = by_marker.get(segment["marker"], (None, None))
-        turns.append({"marker": segment["marker"], "speaker": segment["speaker"],
-                      "char_count": len(text), "word_count": word_count(segment["paragraphs"]), "text": text,
+        text = protocol_text.join_paragraphs(segment.paragraphs)
+        turn_would_be, turn_kind = by_marker.get(segment.marker, (None, None))
+        turns.append({"marker": segment.marker, "speaker": segment.speaker,
+                      "char_count": len(text), "word_count": word_count(segment.paragraphs), "text": text,
                       "would_be": turn_would_be, "kind": turn_kind})
     return {
         "rede_id": rid, "sequence": sequence, "reason": reason, "reason_detail": detail,
@@ -3584,7 +3561,7 @@ def withheld_record(rid: str, sequence: int, reason: str, detail: str, speaker: 
     }
 
 
-def turn_readings(entry: dict[str, Any], rede: ET.Element, nested: list[dict[str, Any]], *, sitting: str,
+def turn_readings(entry: dict[str, Any], rede: ET.Element, nested: list[nested_turns.Nested], *, sitting: str,
                   rid: str) -> tuple[dict[int, tuple[str, str | None]], list[dict[str, Any]]]:
     """What a withhold or erase entry's ``turns`` reads in its unit (owner decision
     2026-12-14): the ``would_be`` and Kind of each nested turn, by marker, and the
@@ -3601,17 +3578,17 @@ def turn_readings(entry: dict[str, Any], rede: ET.Element, nested: list[dict[str
         raise reviewed_units.ReviewedUnitsError(f"{where}: turns stands only beside reads_as, which says what the unit is")
     reviewed_units.check_turns(entry[reviewed_units.TURNS], where)
     readings = {int(marker): reading for marker, reading in entry[reviewed_units.TURNS].items()}
-    turns = {segment["marker"]: segment for segment in nested}
+    turns = {segment.marker: segment for segment in nested}
 
-    def name(segment: dict[str, Any]) -> str:
-        speaker = segment.get("speaker") or {}
+    def name(segment: nested_turns.Nested) -> str:
+        speaker = segment.speaker or {}
         return str(speaker.get("display_name") or speaker.get("last_name") or "an unnamed speaker")
 
     for marker, segment in sorted(turns.items()):
         if marker not in readings:
             raise reviewed_units.ReviewedUnitsError(
                 f"{where}: turn {marker} ({name(segment)}) has no reading; turns reads every nested turn of its unit")
-    own_markers = {segment["marker"] for segment in speech_segments(rede, all_speakers=True)[1] if segment.get("own")}
+    own_markers = {segment.marker for segment in speech_segments(rede, all_speakers=True)[1] if segment.own}
     own_turns = []
     for marker, reading in sorted(readings.items()):
         if marker in turns:
@@ -3628,7 +3605,7 @@ def turn_readings(entry: dict[str, Any], rede: ET.Element, nested: list[dict[str
         own_turns.append({"marker": marker, "would_be": turn_would_be, "kind": kind})
     rede_speaker = None
     for marker, segment in sorted(turns.items()):
-        speaker = unit_identity(segment.get("speaker"))
+        speaker = unit_identity(segment.speaker)
         if readings[marker] == "own_words" and (rede_speaker is None or rede_speaker != speaker or not speaker):
             raise reviewed_units.ReviewedUnitsError(
                 f"{where}: turn {marker} is read as own_words, but the Rede before it in the unit is not {name(segment)}'s")
@@ -4098,13 +4075,19 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
         by_id = {rede.get("id"): i for i, rede in enumerate(redes)}
 
         def diagnostic(rid, segment, treatment, evidence, target=None):
-            entry = {"source_rede_id": rid, "marker_ordinal": segment["marker"],
-                     "speaker": segment["speaker"], "text": clean_text(" ".join(segment["paragraphs"])),
+            entry = {"source_rede_id": rid, "marker_ordinal": segment.marker, "speaker": segment.speaker, "text": segment.text,
                      "evidence": evidence, "treatment": treatment}
             if target:
                 entry["target_rede_id"] = target
-                attachments.setdefault(target, []).extend(segment["paragraphs"])
+                attachments.setdefault(target, []).extend(segment.paragraphs)
             diagnostics.append(entry)
+
+        printed = Counter(rede.get("id") for rede in redes)
+        neighbours = [nested_turns.Rede(
+            rede.get("id"), label, rede_turns.owner(rede), own.flat_text,
+            "".join(f" {elem_text(paragraph)}" for turn in rede_turns.read(rede)
+                    if turn.speaker == rede_turns.CHAIR for paragraph in turn.paragraphs()),
+            printed[rede.get("id")] == 1, bool(rede.get("read_unit"))) for rede, label, (own, _) in zip(redes, labels, parsed_turns)]
 
         for i, (rede, label) in enumerate(zip(redes, labels)):
             rid = rede.get("id")
@@ -4132,85 +4115,30 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                 evidence = ("Sitzungsleitung (reviewed): " if label.kind == speech_kinds.SITZUNGSLEITUNG
                             else "procedural (reviewed): ") + (rede.get("reviewed_reason") or "")
                 for turn in speech_segments(rede, all_speakers=True)[1]:
-                    if turn.get("own"):
+                    if turn.own:
                         diagnostic(rid, turn, "procedural", evidence)
-            chair_evidence = "".join(f" {elem_text(paragraph)}" for turn in rede_turns.read(rede)
-                                     if turn.speaker == rede_turns.CHAIR for paragraph in turn.paragraphs())
-            remaining = []
-            resumed_started = False
-            parent_index = by_id.get(label.parent_rede_id)
-            main_key = rede_turns.redner_key(rede_turns.owner(redes[parent_index])) if parent_index is not None else None
-            reply = (i + 1 if i + 1 < len(redes) and labels[i + 1].kind == speech_kinds.ERWIDERUNG
-                     and labels[i + 1].parent_rede_id == label.parent_rede_id
-                     and sum(r.get("id") == redes[i + 1].get("id") for r in redes) == 1 else None)
-            resumed = (i > 0 and (label.kind is None or rede.get("read_unit")) and labels[i - 1].kind is None
-                       and re.search(r"unterbreche den eigenen Redner", own_text.flat_text, re.IGNORECASE)
-                       and re.search(r"\bHerbeirufung\b", own_text.text)
-                       and re.search(r"Sie können weiterreden", chair_evidence)
-                       and sum(r.get("id") == redes[i - 1].get("id") for r in redes) == 1)
+            here, before, after = neighbours[i], neighbours[i - 1] if i else None, neighbours[i + 1] if i + 1 < len(redes) else None
+            resumed = nested_turns.resumes(here, before)
             if resumed:
                 procedural_reden.add(rid)
                 for turn in speech_segments(rede, all_speakers=True)[1]:
-                    if turn.get("own"):
+                    if turn.own:
                         diagnostic(rid, turn, "procedural", "summons request: " + own_text.flat_text)
-            for segment in nested:
-                key = derive.first_redner_id(segment["speaker"].get("xml_redner_id"))
-                text = clean_text(" ".join(segment["paragraphs"]))
-                if segment.get("sitzungsleitung"):
-                    diagnostic(rid, segment, "procedural", "Sitzungsleitung: " + (segment["speaker"].get("role") or ""))
-                    continue
-                if ELECTION_QUESTION.search(segment.get("prompt") or "") and ELECTION_ACCEPTANCE.fullmatch(text):
-                    diagnostic(rid, segment, "procedural", "election acceptance: " + segment["prompt"])
-                    continue
-                short_reply = re.fullmatch(r"(?:Nein\.|Nein, ich antworte nicht\.|Sehr gerne\.|Ja\.)", text)
-                invited = re.search(r"(?:möchten Sie|dürfen.*Sie|Sie dürfen).*?(?:antworten|erwidern)", segment["announcement"], re.IGNORECASE)
-                reply_evidence = re.search(r"(?:antworten|erwidern)", chair_evidence, re.IGNORECASE)
-                next_rede = redes[i + 1] if i + 1 < len(redes) else None
-                next_speaker = rede_turns.owner(next_rede) if next_rede is not None else None
-                unique_next = next_rede is not None and sum(r.get("id") == next_rede.get("id") for r in redes) == 1
-                intervention_negotiation = (
-                    label.kind is None and unique_next and labels[i + 1].kind == speech_kinds.KURZINTERVENTION
-                    and labels[i + 1].parent_rede_id == rid and rede_turns.redner_key(next_speaker) == key
-                    and speech_kinds.names_asker(next_speaker, segment["announcement"])
-                    and re.search(r"Sie können eine Kurzintervention machen, eine einzige", segment["announcement"])
-                    and re.fullmatch(r"Eine einzige\? Ja, warum sollte ich mehrere Kurzinterventionen machen\?", text))
-                delegated_reply = (
-                    label.kind == speech_kinds.KURZINTERVENTION and key == main_key and invited
-                    and reply is not None and unique_next and rede_turns.redner_key(next_speaker) != key
-                    and re.fullmatch(r"Darf auch Herr [\wÄÖÜäöüß -]+ antworten\?", text)
-                    and speech_kinds.names_asker(next_speaker, text)
-                    and speech_kinds.names_asker(next_speaker, chair_evidence)
-                    and re.search(r"Sind Sie einverstanden, dass der Abgeordnete .* antwortet\? [–-] Gut\.", chair_evidence))
-                if intervention_negotiation or delegated_reply:
-                    diagnostic(rid, segment, "procedural", chair_evidence)
-                    continue
-                if label.kind == speech_kinds.KURZINTERVENTION and key == main_key and short_reply and invited:
-                    if text.startswith("Nein") or (reply is not None and rede_turns.redner_key(rede_turns.owner(redes[reply])) == key):
-                        diagnostic(rid, segment, "procedural", segment["announcement"])
-                        continue
-                if (label.kind == speech_kinds.KURZINTERVENTION and key == main_key and reply is not None
-                    and rede_turns.redner_key(rede_turns.owner(redes[reply])) == key and reply_evidence):
-                    diagnostic(rid, segment, "merged_erwiderung", chair_evidence, redes[reply].get("id"))
-                    continue
-                if resumed and key == rede_turns.redner_key(rede_turns.owner(redes[i - 1])):
-                    if text == "Alles gut.":
-                        diagnostic(rid, segment, "procedural", "summons interruption: " + own_text.flat_text)
-                        continue
-                    if re.search(r"Sie können weiterreden", segment["announcement"]) or resumed_started:
-                        resumed_started = True
-                        diagnostic(rid, segment, "merged_rede", chair_evidence, redes[i - 1].get("id"))
-                        continue
-                if (resumed or re.fullmatch(r"Darf auch Herr [\wÄÖÜäöüß -]+ antworten\?", text)
-                    or (label.kind == speech_kinds.KURZINTERVENTION and key == main_key)):
-                    segment["unsupported_reply"] = True
-                remaining.append(segment)
+            parent_index = by_id.get(label.parent_rede_id)
+            remaining = []
+            for settled in nested_turns.settle(here, nested, before=before, after=after,
+                                               main_key=neighbours[parent_index].key if parent_index is not None else None):
+                if settled.treatment == nested_turns.OPEN:
+                    remaining.append(settled.turn)
+                else:
+                    diagnostic(rid, settled.turn, settled.treatment, settled.evidence, settled.target)
             if reviewed_procedural and remaining:
                 # Nothing in a listed Sitzungsleitung or procedural <rede> is stored, so
                 # no other speaker's turn in it may become a Beitrag pointing at it.
                 refused[rid] = LocatedRefusal(
-                    f"{where}: unresolved nested contribution at {rid} marker {remaining[0]['marker']} "
+                    f"{where}: unresolved nested contribution at {rid} marker {remaining[0].marker} "
                     "inside a reviewed procedural <rede>",
-                    rede_id=rid, marker=remaining[0]["marker"], reason="refused_nested_contribution")
+                    rede_id=rid, marker=remaining[0].marker, reason=nested_turns.NO_KIND)
             parsed_turns[i] = (SpeechText("", [], 0) if resumed else own_text, remaining)
 
         for sequence, (rede, label) in enumerate(zip(redes, labels), start=1):
@@ -4222,9 +4150,6 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                 suffix = attachments[rid] if label.kind is None else []
                 merged = prefix + own_text.paragraphs + suffix
                 own_text = SpeechText(protocol_text.join_paragraphs(merged), merged, own_text.unattributed_chars)
-            granted_nested_speaker = None
-            grant_epoch = 0
-            open_exchange = None
             text, paragraphs, unattributed_chars = own_text
             page_ref = entry_pages.get(rid or "") or rid_pages.get(rid or "")
             if page_ref:
@@ -4304,53 +4229,30 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             try:
                 if rid in refused:
                     raise refused[rid]
-                for segment in nested:
-                    if segment["grant_epoch"] != grant_epoch:
-                        granted_nested_speaker = open_exchange = None
-                        grant_epoch = segment["grant_epoch"]
-                    nested_kind = speech_kinds.ZWISCHENFRAGE
-                    side = derive.sprechrolle(segment["speaker"])
-                    speaker_id = (segment["speaker"] or {}).get("xml_redner_id")
-                    announced = (segment.get("authorized") or segment.get("granted") or re.search(r"Zwischenfrage|Zwischenbemerkung", segment["announcement"], re.IGNORECASE)
-                                 or NESTED_GRANT_EVIDENCE.search(segment["announcement"])
-                                 or (segment.get("chair_floor") and ADDRESSED_MEMBER.search(" ".join(segment["paragraphs"])[:300])))
-                    continuation = speaker_id and speaker_id == granted_nested_speaker
-                    if speech_kinds.BEFRAGUNG in top_format.formats:
-                        if not side and not (segment["speaker"] or {}).get("fraktion"):
-                            raise LocatedRefusal(
-                                f"{root.get('wahlperiode')}/{root.get('sitzung-nr')} {top.get('top-id')}: unresolved nested question-format speaker at {rid} marker {segment['marker']}",
-                                rede_id=rid, marker=segment["marker"], reason="refused_nested_question_speaker")
-                        nested_kind = speech_kinds.BEFRAGUNG_ANTWORT if side else speech_kinds.BEFRAGUNG_FRAGE
-                    elif (segment.get("recipient_mismatch") or segment.get("incomplete_exchange") or segment.get("unsupported_reply")
-                          or (segment.get("refused") and not segment.get("granted"))
-                          or side or not (segment["speaker"] or {}).get("fraktion")
-                          or not (any("?" in p for p in segment["paragraphs"])
-                                  or announced or continuation)):
-                        raise LocatedRefusal(
-                            f"{root.get('wahlperiode')}/{root.get('sitzung-nr')} {top.get('top-id')}: unresolved nested contribution at {rid} marker {segment['marker']}",
-                            rede_id=rid, marker=segment["marker"], reason="refused_nested_contribution")
-                    if segment.get("listed_kind") and segment["listed_kind"] != nested_kind:
+                for read in nested_turns.read_open(nested, befragung=speech_kinds.BEFRAGUNG in top_format.formats):
+                    segment = read.turn
+                    if read.treatment == nested_turns.REFUSED:
+                        what = "question-format speaker" if read.reason == nested_turns.NO_SPEAKER else "contribution"
+                        raise LocatedRefusal(f"{where}: unresolved nested {what} at {rid} marker {segment.marker}",
+                                             rede_id=rid, marker=segment.marker, reason=read.reason)
+                    merged = read.treatment == nested_turns.MERGED_ZWISCHENFRAGE
+                    kind = speech_kinds.ZWISCHENFRAGE if merged else read.treatment
+                    if segment.listed_kind and segment.listed_kind != kind:
                         raise reviewed_units.ReviewedUnitsError(
-                            f"scripts/reviewed_units.json: {sitting} {top.get('top-id')}: the speaker printed as <name> at {rid} "
-                            f"marker {segment['marker']} is listed as {segment['listed_kind']}, but the rules read a {nested_kind}")
-                    granted_nested_speaker = speaker_id if nested_kind == speech_kinds.ZWISCHENFRAGE else None
-                    exchange_identity = (speaker_id, segment.get("exchange")) if nested_kind == speech_kinds.ZWISCHENFRAGE else None
-                    if exchange_identity and exchange_identity == open_exchange:
-                        # The same asker again, with no new chair offer since: one
-                        # Zwischenfrage, not one per marker.
+                            f"scripts/reviewed_units.json: {where}: the speaker printed as <name> at {rid} "
+                            f"marker {segment.marker} is listed as {segment.listed_kind}, but the rules read a {kind}")
+                    if merged:
                         first = rede_nested[-1]
                         rede_nested[-1] = contribution_unit(
-                            nested_kind, first["rede_id"], rid, 0, first["speaker"],
-                            first["paragraphs"] + segment["paragraphs"], first["source_page"])
-                        rede_diagnostics.append({"source_rede_id": rid, "marker_ordinal": segment["marker"],
-                                                 "speaker": segment["speaker"], "text": clean_text(" ".join(segment["paragraphs"])),
-                                                 "evidence": "same asker, same exchange", "treatment": "merged_zwischenfrage",
+                            kind, first["rede_id"], rid, 0, first["speaker"],
+                            first["paragraphs"] + segment.paragraphs, first["source_page"])
+                        rede_diagnostics.append({"source_rede_id": rid, "marker_ordinal": segment.marker,
+                                                 "speaker": segment.speaker, "text": segment.text,
+                                                 "evidence": read.evidence, "treatment": read.treatment,
                                                  "target_rede_id": first["rede_id"]})
                         continue
-                    open_exchange = exchange_identity
                     rede_nested.append(contribution_unit(
-                        nested_kind, f"nested:{rid}:{segment['marker']}", rid, 0,
-                        segment["speaker"], segment["paragraphs"], page_ref))
+                        kind, f"nested:{rid}:{segment.marker}", rid, 0, segment.speaker, segment.paragraphs, page_ref))
             except LocatedRefusal as refusal:
                 if erased_beitrag is not None:
                     raise reviewed_units.ReviewedUnitsError(

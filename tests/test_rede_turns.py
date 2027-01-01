@@ -114,6 +114,15 @@ class ChairMarkerReaderTests(unittest.TestCase):
         self.assertEqual(self.labels(rede(1, OWNERS + SPEECH + chair_marker(offer) + OWNERS + "<p>Gut.</p>" + end), rede(2, ASKER + "<p>Danke.</p>")),
                          [(None, None), (speech_kinds.KURZINTERVENTION, "ID1")])
 
+    # Value: protects=the chair's words printed in the marker's own paragraph count like those under it; fails_when=classify_reden
+    #   reads the paragraphs under the marker alone; why_new=read since nested_turns; seam=classify_reden
+    def test_an_offer_on_the_chair_markers_own_line_belongs_to_the_exchange(self):
+        offer = redner("9", "Pau", first="Petra", fraktion=None, role="Vizepräsidentin",
+                       words=" Herr Schulz, Sie können eine Kurzintervention machen, eine einzige.")
+        end = "<name>Präsident X:</name><p>Eine kurze Kurzintervention.</p>"
+        self.assertEqual(self.labels(rede(1, OWNERS + SPEECH + offer + OWNERS + "<p>Gut.</p>" + end), rede(2, ASKER + "<p>Danke.</p>")),
+                         [(None, None), (speech_kinds.KURZINTERVENTION, "ID1")])
+
     # Value: protects=an answer printed in the Kurzintervention goes to the Erwiderung; fails_when=chair_evidence of
     #   parse_protocol_xml reads <name> chairs only; why_new=mutation gap; seam=parse_protocol_xml
     def test_an_answer_the_chair_asks_for_joins_the_erwiderung(self):

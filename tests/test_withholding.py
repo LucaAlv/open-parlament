@@ -128,15 +128,10 @@ class ParserTests(unittest.TestCase):
                 self.assertEqual(dossier_page.withheld_noun([{"would_be": value} for value in values], len(values)), noun)
 
     # Value: protects=the refusal is caught by type, so a withheld Rede is never confused with a refused sitting;
-    #   fails_when=either located site raises a plain ValueError; why_new=new type; seam=none
+    #   fails_when=LocatedRefusal is no ValueError, or a stale list entry passes for one; why_new=new type; seam=none
     def test_located_refusals_are_typed(self):
         self.assertTrue(issubclass(dip.LocatedRefusal, ValueError))
         self.assertFalse(issubclass(reviewed_units.ReviewedUnitsError, ValueError))
-        source = Path(dip.__file__).read_text(encoding="utf-8")
-        # The nested-turn rule, and another speaker's turn in a listed procedural <rede> (ADR 0004).
-        self.assertEqual(source.count('reason="refused_nested_contribution"'), 2)
-        self.assertEqual(source.count('reason="refused_nested_question_speaker"'), 1)
-        self.assertEqual(source.count('reason="unreviewed_presidium"'), 1)
         self.assertTrue(issubclass(dip.UnreviewedUnitError, dip.LocatedRefusal))
 
     # Value: protects=a Rede withheld after it emitted nested units leaves none behind (commit on finish);
