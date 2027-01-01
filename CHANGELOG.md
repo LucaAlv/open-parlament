@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.40.0] - 2027-01-01
+
+The download now answers in one table what became of a motion or bill. Until now this took six tables. `proceeding_overview` has one row for each of 9,435 motions and bills: its state, its own printed papers, the last decisions and the roll-call votes on it. A rebuild of the database also keeps what it knew from DIP, the Bundestag's documentation system, where today's files say nothing or something older. No figure moves.
+
+### Added
+
+- **One row per motion or bill.** In `proceeding_overview` the decisions of the last day stand in the order of the pages DIP names. In 35 rows the state is ahead of the last decision, because DIP adds some decisions after a sitting was fetched. The download format is 57.
+- **The start guides answer "What became of a motion or bill?"** with this table, in German and English.
+
+### Changed
+
+- **A rebuild with a lost or older file of DIP answers goes on and warns.** It keeps the state, title, type, subject area and abstract the previous database held, and prints how many proceedings that concerns. Before, a rebuild without network stopped, and one with network could turn a law from "Verkündet" (promulgated) into "unknown".
+
+### Fixed
+
+- **Links between proceedings and their papers no longer vanish in silence.** Without the stored lists of papers from DIP, about 11,000 links would have gone without a word. They now stay, with a warning. No such loss had happened.
+
 ## [0.50.25.0] - 2026-12-31
 
 The data now names the author and the link of many papers that lacked them. A paper of the Bundestag (Drucksache) that only the printed minutes or a roll call names had no author and often no link, although the parliament's documentation system DIP lists both. Papers without an author fall from 11,178 to 5,629, and papers without a link from 4,372 to 18. The query on which committees stand behind roll-call votes therefore counts 608 votes instead of 603. In the part of it the site prints, one figure moves. The Ausschuss für Gesundheit in the 21st Wahlperiode has 8 votes instead of 7. No vote result, speech or count of deviating votes moves.
