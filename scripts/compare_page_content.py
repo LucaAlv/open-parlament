@@ -83,7 +83,7 @@ says what it did not compare.
 
 Byte-identical pages are counted and not parsed, so the skipped counts cover the
 parsed pages only. Two separate demo builds of the same data differ in one page,
-``sources.html``, by its build clock ("Veröffentlicht: 2026-12-17T21:45:42Z",
+``sources.html``, by its build clock ("Erzeugt: 17.12.2026, 22:45 MEZ",
 once as text and once as ``datetime``): expect those two differences when you
 compare two builds of one commit.
 """
@@ -257,7 +257,8 @@ BADGE_STIMMEN = ("yes", "no", "abstain", "absent")
 CAST_STIMMEN = {"v-ja": "yes", "v-nein": "no", "v-enth": "abstain", "v-abs": "absent"}
 #: Classes that carry a meaning only next to ``week-delta``.
 WEEK_DELTAS = ("up", "down", "flat")
-#: ``status-`` plus each PresentationState value.
+#: ``status-`` plus each PresentationState value: the state of an optional source on ``sources.html`` before its restyle
+#: of 2026-12-31. The page says it in words now and no stylesheet names the classes, but a build to compare with can hold them.
 STATUS_CLASSES = tuple(f"status-{state.value}" for state in publication_state.PresentationState)
 #: Fraktion classes (``f-spd``): compared once the old page has them (D7).
 FRAKTION_CLASS = re.compile(r"^f-[a-z][a-z0-9-]*$")
@@ -292,7 +293,6 @@ MEANING_SELECTORS = (
     + tuple(CAST_STIMMEN)
     + tuple(f"week-delta.{delta}" for delta in WEEK_DELTAS)
     + ("spark-bar.open",)
-    + STATUS_CLASSES
 )
 
 

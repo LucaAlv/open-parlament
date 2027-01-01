@@ -89,7 +89,7 @@ Options:
 | 6a | New per-vote pages | new | slice 4; DESIGN TODO states (a) to (g) settled with the owner | DESIGN.md has a vote's page (verdict, wall, Zitieren line) that does not exist today. A new page is built on the layer from the store, with no oracle. The dossier panel and the vote lead then link to it |
 | 7 | Aktuell (`puls.html`), with the puls votes card that slice 4 lists | move (built 2026-12-25, results under L2), then the slice 4 votes card (built 2026-12-28) and slice 6, then restyle | 4, 5 | Return mode and the vote lead. Adopts `weekly.py` |
 | 8 | Gesetzesvorhaben | move (built 2026-12-30: `bill_rows.py`, `render/pages/bills.py`), port (slice 7), restyle | 5 | D10's dump goes in slice 7 |
-| 9 | Quellen und Methode | move (built 2026-12-30, results under L2) and port (slice 8, built 2026-12-31), then restyle | 2, 3 | |
+| 9 | Quellen und Methode | move (built 2026-12-30, results under L2) and port (slice 8, built 2026-12-31), restyle (built 2026-12-31, results under L2) | 2, 3 | |
 | 10 | Daten, export, Abgeordnete `publication_domains` | slice 9 (the export module), restyle Daten | "One Persons module" (built 2027-01-01 as `scripts/persons.py`) plus the Reden module | Release blocks and the CSV control |
 | 11 | Release-only build | slice 10 | 1–9 | The proof. It compares two builds of the new layer |
 | 12 | Home, two doors | restyle | the first analysis (roadmap Stage 2 item 3) | Analysen pages are new and built on the layer |
@@ -231,6 +231,8 @@ If the kit proves awkward on a real page, L3 is reopened before page two, not af
 **Steps 9 and 10, moves, 2026-12-30.** `sources.html` is `scripts/render/pages/quellen.py`, `database.html` is `scripts/render/pages/daten.py`, and the export is `scripts/data_export.py`. An AST comparison finds every body unchanged, but for the module a name is read from and the helpers that lost their underscore because another module calls them.
 - **Below the pages.** The recipes (`data_recipes.py`) and the manifest rules (`data_manifest.py`) open no store, so the Daten page and `publish_release.py` read them without the build. `collect_abgeordnete` and its helpers are `member_rows.py` beside `site_store.py`, because the export counts the same persons.
 - **`EXPORTER_SHA256`** covers the modules that write the release instead of all of `build_site.py`. With git an edit to a page still writes a new generation, because the key also holds the commit and a hash of the tracked diff. (Since 2026-12-31 the function `exporter_sha256` covers every module the exporter imports, and such an edit writes only the texts anew: `docs/plans/export-gaps.md`.)
+
+**Step 9, result (2026-12-31, `docs/plans/quellen-restyle.md`).** `sources.html` rests on the shared layer. The wording changes are a commit of their own on the old look, as in the pilot. No component was added but `subsection()`, a level below `section()`, which can now hold blocks after its paragraphs. The comparison on the reference store of 2026-12-30 finds `sources.html` as the only page whose content differs.
 
 ## L3. Templating: stdlib helpers or Jinja2
 

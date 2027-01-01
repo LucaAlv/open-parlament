@@ -386,6 +386,25 @@ class TextPageTests(unittest.TestCase):
         self.assertEqual([(link["href"], link.text()) for link in contents.all("a")], [("#wer", "Wer <fragt>"), ("#wann", "Wann")])
         self.assertEqual(contents["role"], "list")  # Safari drops the list otherwise, once its bullets are hidden
 
+    def test_a_section_holds_blocks_after_its_paragraphs(self) -> None:
+        block = lists.fact_list([("Wahlkreis", "Berlin-Mitte")])
+        section = parse(lists.section("x", ["y"], blocks=[block, block], basis=[PAGE])).one("section")
+        self.assertEqual([child["data-component"] for child in section.children[1:]], ["prose", "facts", "facts", "legal-basis"])
+        bare = parse(lists.section("x", [], blocks=[block])).one("section")
+        self.assertEqual([child["data-component"] for child in bare.children[1:]], ["facts"])  # no empty .prose
+        self.assertEqual(
+            lists.section("x", ["y"], anchor="z"),
+            '<section class="text" id="z" data-component="section"><h2>x</h2><div class="prose" data-component="prose"><p>y</p></div></section>')
+
+    def test_a_subsection_is_a_heading_one_level_down_with_its_source_link_last(self) -> None:
+        plain = parse(lists.subsection("Was <zählt>", ["Eins", "Zwei"])).one("section")
+        self.assertEqual((plain.one("h3").text(), [text.text() for text in plain.all("p")], plain.all("a")), ("Was <zählt>", ["Eins", "Zwei"], []))
+        self.assertNotIn("id", plain.attributes)
+        linked = parse(lists.subsection("x", ["y"], anchor="z", link=("Zur <Quelle>", href("https://example.org/")))).one("section")
+        self.assertEqual(linked["id"], "z")
+        last = linked.one(data_component="prose").children[-1]
+        self.assertEqual((last.tag, last.text(), last.one("a")["href"]), ("p", "Zur <Quelle>", "https://example.org/"))
+
     def test_a_legal_basis_names_every_reference(self) -> None:
         line = parse(provenance.legal_basis([PAGE, Reference("§ 1 Beispielordnung")])).one(data_component="legal-basis")
         self.assertEqual(line.text(), f"Rechtsgrundlage: {PAGE.text} · § 1 Beispielordnung")
@@ -478,7 +497,8 @@ def examples() -> dict[str, Html]:
         "tags": lists.tag_list("x", ["y"]), "result count": lists.result_count(1, "x", "y"), "facts": lists.fact_list([("x", "y")]),
         "prose": lists.prose(["x"]), "prose with a list": lists.prose(["x", lists.Bullets(["y"])]), "contents": lists.contents([("x", href("#y"))]),
         "figures": lists.figures([("x", 1, href("#y"))]), "folded group": lists.folded_group("x", lists.lead("y")), "cast": votes.cast("yes"),
-        "section": lists.section("x", ["y"], basis=[PAGE], anchor="z"), "lead": lists.lead("x"), "legal basis": provenance.legal_basis([PAGE, PAGE]), "table": tables.data_table("x", TableTests.COLUMNS, [("SPD", 1)]),
+        "section": lists.section("x", ["y"], basis=[PAGE], anchor="z"), "subsection": lists.subsection("x", ["y"], anchor="z", link=("a", href("#b"))),
+        "section with blocks": lists.section("x", ["y"], blocks=[lists.subsection("x", ["y"])]), "lead": lists.lead("x"), "legal basis": provenance.legal_basis([PAGE, PAGE]), "table": tables.data_table("x", TableTests.COLUMNS, [("SPD", 1)]),
         "wide table": tables.data_table("x", TableTests.COLUMNS, [("SPD", 1)], wide=True),
         "button": controls.button("x"), "primary button": controls.button("x", primary=True),
         "button row": controls.button_row("x", [controls.button("y", pressed=True)]),
@@ -538,6 +558,7 @@ class SharedRuleTests(unittest.TestCase):
             lists.fact_list([(hostile, hostile)]), tables.data_table(hostile, [tables.Column(hostile)], [(hostile,)], wide=True),
             controls.button(hostile, data={"data-x": hostile}), controls.select_field(hostile, hostile, [(hostile, hostile)]), controls.text_field(hostile, hostile, value=hostile),
             lists.lead(hostile), lists.section(hostile, [lists.Bullets([hostile])], basis=[Reference(hostile)], anchor=hostile), lists.contents([(hostile, href("#x"))]),
+            lists.subsection(hostile, [hostile], anchor=hostile, link=(hostile, href("#x"))),
         ]
         for markup in results:
             with self.subTest(markup[:60]):

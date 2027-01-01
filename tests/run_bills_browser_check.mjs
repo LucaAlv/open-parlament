@@ -359,12 +359,12 @@ async function checkComponents(origin, frozenDate) {
 async function checkTextPages(origin) {
   const sizes = [['desktop', 1280, 900], ['phone', 375, 812], ['narrow phone', 320, 640]];
   const themes = [['light', '', 'rgb(255, 255, 255)'], ['dark', '', 'rgb(35, 36, 39)'], ['dark', 'print', 'rgb(255, 255, 255)']];
-  for (const name of ['bundestag', 'impressum', 'datenschutz']) for (const [label, width, height] of sizes) for (const [scheme, media, ground] of themes) {
+  for (const name of ['bundestag', 'impressum', 'datenschutz', 'sources']) for (const [label, width, height] of sizes) for (const [scheme, media, ground] of themes) {
     await ws.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
     await ws.call('Emulation.setEmulatedMedia', { media, features: [{ name: 'prefers-color-scheme', value: scheme }] });
     // By way of about:blank: the check leaves a hash behind, and a new hash alone would not load the page again.
     for (const url of ['about:blank', `${origin}/text/${name}.html`]) { const loaded = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.navigate', { url }); await loaded; }
-    console.log(`PASS ${label} ${media || scheme} text page ${name}: ${JSON.stringify(await ws.evaluate(`(${textPagesCheck})(${JSON.stringify({ ground, print: media === 'print' })})`))}`);
+    console.log(`PASS ${label} ${media || scheme} text page ${name}: ${JSON.stringify(await ws.evaluate(`(${textPagesCheck})(${JSON.stringify({ width, ground, print: media === 'print' })})`))}`);
   }
   await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
 }

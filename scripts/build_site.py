@@ -4694,10 +4694,9 @@ def write_abgeordnete_pages(
 # ---------------------------------------------------------------------------
 # PAGE: sources.html - "Quellen und Methode"
 #
-# The transparency page: which official sources are used, how each visible
-# feature is derived from them, and what is deliberately excluded. Mostly static
-# editorial copy inside the template; the only generated part is the table of
-# sittings produced in this build.
+# Which sources are used, how each visible feature is derived from them, under
+# which terms, and what is left out. Mostly this site's own text; the build fills
+# in the Stand line, the Datenstand and how many Sitzungen have a Dossier.
 # ---------------------------------------------------------------------------
 
 
@@ -5256,7 +5255,6 @@ def render_site(
             newest=rows.newest,
             database_href=database_href,
             database_page_href=database_page_href,
-            features=features,
             publication_manifest=publication_manifest,
             coverage=rows.coverage,
         ),
@@ -5546,7 +5544,7 @@ _LEADING_SCHEME_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):")
 
 
 # --data-base-url only decides where download links point. Absolute only for
-# https://, http:// or a leading /; any other scheme: is a build-time error
+# https://, http:// or a single leading /; any other scheme: is a build-time error
 # (F3.1) rather than a silently broken or unsafe href, and so is anything a
 # browser would read as a different URL than the one named here: a backslash,
 # whitespace or control characters (browsers strip or drop them), a query or a
@@ -5565,14 +5563,17 @@ def resolve_data_base_url(value: str) -> str:
         raise ValueError(f"--data-base-url {shown} contains whitespace or a control character")
     if "?" in value or "#" in value:
         raise ValueError(f"--data-base-url {shown} contains a query or fragment; the download links append a path to the base")
+    # The pages refuse such a link (render.markup.href), and curl cannot open the address the Daten page prints.
+    if value.startswith("//"):
+        raise ValueError(f"--data-base-url {shown} names no scheme; use https://, http://, a single leading / or a relative path")
     scheme = _LEADING_SCHEME_RE.match(value)
     if scheme and not (scheme.group(1).lower() in ("https", "http") and value[scheme.end():].startswith("//")):
         raise ValueError(
             f"--data-base-url {shown} uses an unsupported scheme; use https://, http://, a leading / or a relative path"
         )
-    if scheme or value.startswith("/"):
-        # A host part (also a protocol-relative "//host/") must parse and be
-        # non-empty: datenschutz.html names it as the download host.
+    if scheme:
+        # The host must parse and be non-empty: datenschutz.html names it as the
+        # download host.
         try:
             parsed = urllib.parse.urlsplit(value)
             host = parsed.hostname
@@ -5582,7 +5583,7 @@ def resolve_data_base_url(value: str) -> str:
             # it goes only where the value may show, and the chain drops it too.
             reason = f": {exc}" if not private else ""
             raise ValueError(f"--data-base-url {shown} is not a valid URL{reason}") from None
-        if host is None and (value.startswith("//") or not value.startswith("/")):
+        if host is None:
             raise ValueError(f"--data-base-url {shown} names no host")
         # Every download href would carry them; the value is not echoed.
         if parsed.username is not None or parsed.password is not None:
@@ -5920,7 +5921,7 @@ def parse_args() -> argparse.Namespace:
             "Address of the data release the download links point to (or $OPEN_PARLAMENT_DATA_BASE_URL). "
             "It must end in data-<version>/, the version of --data-manifest or --data-tag; "
             "scripts/publish_release.py prints it. Without it the pages offer no downloads. Absolute only "
-            "for https://, http:// or a leading /. No credentials, query, fragment or whitespace."
+            "for https://, http:// or a single leading /. No credentials, query, fragment or whitespace."
         ),
     )
     parser.add_argument(

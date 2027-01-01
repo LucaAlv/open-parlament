@@ -228,11 +228,10 @@ class ExportHelpersTests(unittest.TestCase):
         self.assertEqual(b.resolve_data_base_url("https://example.org/x"), "https://example.org/x/")
         self.assertEqual(b.resolve_data_base_url("http://example.org/x/"), "http://example.org/x/")
         self.assertEqual(b.resolve_data_base_url("/data/"), "/data/")
-        self.assertEqual(b.resolve_data_base_url("//cdn.example.org/x"), "//cdn.example.org/x/")
         # What a browser reads correctly stays accepted: relative steps, a scheme in
         # capitals, a real or empty port, an IPv6 host, a colon after a path segment.
         for good in ("./data", "../exports/", "https://example.org", "HTTPS://Example.org/x", "https://example.org:8443/x",
-                     "https://example.org:/x", "https://[::1]:8443/x", "//cdn.example.org:80/x", "data/exports:v2"):
+                     "https://example.org:/x", "https://[::1]:8443/x", "data/exports:v2"):
             with self.subTest(good=good):
                 self.assertEqual(b.resolve_data_base_url(good), good if good.endswith("/") else good + "/")
 
@@ -257,6 +256,12 @@ class ExportHelpersTests(unittest.TestCase):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError):
                     b.resolve_data_base_url(bad)
+
+    # Value: protects=a base without a scheme ("//host/") stops the build at the flag; fails_when=it is accepted, and the build ends in a MarkupError while it writes sources.html, whose links refuse it; why_new=Codex review of the restyle of Quellen und Methode; seam=resolve_data_base_url
+    def test_resolve_data_base_url_rejects_a_host_without_a_scheme(self) -> None:
+        for bad in ("//cdn.example.org/data-2026.12.20/", "//cdn.example.org:80/x"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "names no scheme"):
+                b.resolve_data_base_url(bad)
 
     # Value: protects=the credential refusal's promise not to echo the value, in every branch that can see one; fails_when=a message prints the userinfo or host of a refused URL (also when the URL is refused for another reason, such as a query), which would reach CI logs; why_new=TODOS "Impressum/licence branch: deferred /gstack-ship findings" item 12; seam=none; no_claim=other rows, which echo the value on purpose
     def test_resolve_data_base_url_never_echoes_credentials(self) -> None:
@@ -3132,7 +3137,7 @@ class AttributionTests(unittest.TestCase):
         for key, text in cc_by.items():
             with self.subTest(layer=key):
                 self.assertIn(f"CC BY 4.0 ({attribution})", text)
-        sources = quellen.page(features=b.publication_selection())
+        sources = quellen.page()
         self.assertIn(f"Namensnennung „{attribution}“", sources)
 
 
