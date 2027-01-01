@@ -13,6 +13,7 @@ import derive
 import dip_text
 import politikfelder
 import render_html as html
+from render.common import dossier_path
 
 from . import BaseComponent, REGISTRY
 
@@ -440,6 +441,21 @@ def vote_anchor_id(vote: Mapping[str, Any]) -> str:
     share an anchor. A numeric id is unchanged."""
     safe = re.sub(r"[^A-Za-z0-9-]", lambda match: f"_{ord(match.group()):x}_", derive.vote_identity(vote))
     return f"vote-{safe}"
+
+
+def vote_id_sort_key(vote_id: Any) -> tuple[int, str]:
+    # bundestag.de roll-call ids are integers of varying width; compare them
+    # numerically so "10" sorts after "9" on the same date.
+    text = str(vote_id or "")
+    return (int(text), "") if text.isdigit() else (-1, text)
+
+
+def vote_panel_href(vote: Mapping[str, Any], document_number: str | None) -> str | None:
+    """The vote's own panel (D9), on the dossier the build writes for the sitting
+    under the same slug, from a page one directory down."""
+    if not document_number:
+        return None
+    return f"../{dossier_path(document_number)}#{vote_anchor_id(vote)}"
 
 
 _STATUS_COPY = {

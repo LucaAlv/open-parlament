@@ -366,7 +366,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
         "writes parsed reports into the build store; it never renders pages",
     ),
     "pages": (
-        frozenset({"render_html", "sitting_coverage", "features", "render"}),
+        frozenset({"render_html", "sitting_coverage", "bill_rows", "features", "render"}),
         "renders HTML from the rows it is given; it never opens the store writer",
     ),
     "reader": (

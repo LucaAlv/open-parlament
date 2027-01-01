@@ -15,6 +15,14 @@ The dataset now reaches the sitting of 18 December 2026 (21/119): the last three
 - **Katalin Gennburg's answer to Konrad Körner in 21/118 counts as a reply, not as a speech.** Gennburg (Die Linke) answers Körner's short intervention, but first exchanges a few words with the chair, so the rules took the answer for a new speech. DIP, the Bundestag's documentation system, lists it as a reply (Erwiderung), and a reviewed entry now says so. Without the entry, the dataset would count 62,054 Reden instead of 62,053, 6,590 instead of 6,589 of them for Die Linke, and 1,441 Erwiderungen instead of 1,442.
 - **21/118 is listed as a protocol file that stops early.** 45 Reden and 17 Reden zu Protokoll that DIP names after that point are missing from the Bundestag's file, and so from the dataset. There are now 35 such sittings (34 before). The table `unprinted_contributions` lists what they lack: 1,710 entries, up from 1,648.
 
+## [0.50.24.0] - 2026-12-31
+
+For a reader of the site or the data nothing changes. The code behind the pages on bills (Gesetzesvorhaben) now stands in files of its own, apart from the code that builds the site. All 2,420 pages of bills, their list and `data/bills.json` are the same as before, byte for byte. No figure moves.
+
+### Changed
+
+- **The pages on bills have their own files.** About 1,300 lines moved out of `scripts/build_site.py`, which most changes to the project edit. `scripts/bill_rows.py` collects one record per bill, and `scripts/render/pages/bills.py` writes the pages. No function does anything different.
+
 ## [0.50.20.0] - 2026-12-30
 
 For a reader of the site or the data almost nothing changes. The code that writes the download now stands in files of its own, apart from the code that builds the site. Six descriptions of columns and one sentence of the methods in `DATA.md` name the new files. No figure moves, and the format of the download stays the same.
