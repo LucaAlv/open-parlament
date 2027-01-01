@@ -196,6 +196,14 @@ The page of each policy field now names the debates behind its share. For every 
 
 On the page "Ohne Politikfeld", a listed debate can have a policy field in another of its parts, because each part of an interrupted debate keeps its own. The page says so.
 
+## [0.50.31.0] - 2026-12-31
+
+Nothing changes for a reader of the site or the data. The report that developers use to check a data correction no longer shows a missing measurement as a zero. No figure moves.
+
+### Fixed
+
+- **A count of Abweichler that was never measured no longer reads as 0 in the store comparison.** Abweichler are members who voted against the majority of their parliamentary group. `scripts/compare_store_values.py` adds up their number over all votes. If a store had no such count for any vote, the sum was printed as 0, which looked like a measured drop. It now reads `unavailable`. If only some votes lack the count, the sum covers the others, and the next line says how many are missing. No store is known to lack all of them.
+
 ## [0.50.23.0] - 2026-12-30
 
 Two checks that vouch for the redesign and for data corrections report more, and one no longer counts from an outdated file. On the 9,683 pages of the reference build, the page comparison reads the same content as before. No figure moves.
