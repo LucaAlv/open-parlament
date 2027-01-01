@@ -14,6 +14,7 @@ import re
 import shlex
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import time
@@ -1631,7 +1632,9 @@ def export_distribution_data(
     # revision) tracked and equal to that commit.
     if tag != "local":
         if not build_revision.is_release_revision(commit):
-            unwatched = build_revision.unwatched_files(data_manifest.REPO_ROOT) if commit and "-unverified" in commit else []
+            unwatched: list[str] = []
+            with contextlib.suppress(OSError, subprocess.SubprocessError):  # git itself may be why nobody could say
+                unwatched = build_revision.unwatched_files(data_manifest.REPO_ROOT) if commit and "-unverified" in commit else []
             raise RuntimeError(f"export: release {tag} needs a clean, known build revision (got {commit or 'none'})"
                                + (f": {build_revision.unwatched_text(unwatched)}" if unwatched else ""))
         problem = build_revision.authored_inputs_problem(data_manifest.REPO_ROOT, tuple(data_manifest.CODEBOOK_INPUT_FILES.values()))

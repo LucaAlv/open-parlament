@@ -151,6 +151,16 @@ def _columns(source: dict[str, Any]) -> dict[str, dict[str, tuple[Any, ...]]]:
             for table in source.get("tables") or []}
 
 
+def _file_columns(source: dict[str, Any]) -> dict[str, list[str] | None]:
+    """The files of a release that hold published figures beside its tables: a
+    recipe's result with its columns, every other file with None."""
+    files: dict[str, list[str] | None] = {"datenstand.json": None}
+    files.update((entry["name"], None) for entry in source.get("files") or [] if isinstance(entry, dict) and isinstance(entry.get("name"), str))
+    files.update((recipe["file"], recipe["columns"]) for recipe in source.get("recipes") or []
+                 if isinstance(recipe, dict) and recipe.get("file") in files and isinstance(recipe.get("columns"), list))
+    return files
+
+
 def _check_against_manifests(checked: dict[str, Any], manifest: dict[str, Any], previous_manifest: dict[str, Any]) -> None:
     """Refuse an entry of the changes file that does not fit the tables of the
     two releases, and a table or column that came, went or changed its type
@@ -165,7 +175,7 @@ def _check_against_manifests(checked: dict[str, Any], manifest: dict[str, Any], 
     def has(tables: dict[str, dict[str, Any]], table: str, column: str | None) -> bool:
         return table in tables and (column is None or column in tables[table])
 
-    files = {"datenstand.json", *(entry["name"] for entry in manifest.get("files") or [])}
+    files = _file_columns(manifest)
     for index, entry in enumerate(checked["schema_changes"]):
         table, column, change = entry["table"], entry["column"], entry["change"]
         name = table if column is None else f"{table}.{column}"
@@ -193,7 +203,11 @@ def _check_against_manifests(checked: dict[str, Any], manifest: dict[str, Any], 
         if problem:
             raise ChangesError(f"{where} does not fit the manifests: {problem}")
     for index, entry in enumerate(checked["corrections"]):
-        if not any(has(tables, entry["table"], entry["column"]) for tables in (now, before)):
+        table, column = entry["table"], entry["column"]
+        # A row that is gone is named by its whole key: "vote_id, mp_id".
+        in_table = any(all(has(tables, table, name) for name in column.split(", ")) for tables in (now, before))
+        in_file = any(table in held and (held[table] is None or column in held[table]) for held in (_file_columns(manifest), _file_columns(previous_manifest)))
+        if not (in_table or in_file):
             raise ChangesError(f"changes file: corrections[{index}] names {entry['table']}.{entry['column']}, "
                                "which neither this release nor the previous one has")
 

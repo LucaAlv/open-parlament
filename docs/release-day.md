@@ -34,7 +34,7 @@ V="$(scripts/publish_release.sh --next-version)"; R=".context/release-$V"; echo 
 
 **Good:** `git status --short` prints nothing, and the last command prints a version with today's date (`2027.01.15 .context/release-2027.01.15`) and the newest commit of `main`.
 
-**If not:** a line from `git status` is a changed or new file: move it away or commit it through a pull request first. "Python 3.11 or newer is required" means `PYTHON` is not set in this window. If a new terminal window becomes necessary later, set `PYTHON` as above and type the same version by hand (`V=2027.01.15; R=".context/release-$V"`): after midnight `--next-version` prints another one.
+**If not:** "cannot ask origin for its release tags" means GitHub did not answer: check the connection and run both lines again. A line from `git status` is a changed or new file: move it away or commit it through a pull request first. "Python 3.11 or newer is required" means `PYTHON` is not set in this window. If a new terminal window becomes necessary later, set `PYTHON` as above and type the same version by hand (`V=2027.01.15; R=".context/release-$V"`): after midnight `--next-version` prints another one.
 
 ## 2. Bring the store up to date
 

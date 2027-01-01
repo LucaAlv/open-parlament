@@ -125,8 +125,9 @@ def resolve_commit(repo_root: Path) -> str | None:
 
 def unwatched_text(names: Sequence[str]) -> str:
     """What to tell whoever wants to release past ``unwatched_files``."""
-    return (f"git was told not to look for edits in {', '.join(names)}; run "
-            f"{shlex.join(['git', 'update-index', '--no-assume-unchanged', '--no-skip-worktree', *names])} and check git status")
+    # Two commands: given both flags at once, git clears only the first.
+    clear = " && ".join(shlex.join(["git", "update-index", flag, "--", *names]) for flag in ("--no-assume-unchanged", "--no-skip-worktree"))
+    return f"git was told not to look for edits in {', '.join(names)}; run {clear} and check git status"
 
 
 def is_release_revision(commit: str | None) -> bool:

@@ -276,8 +276,9 @@ class AuthoredInputsTests(unittest.TestCase):
                 git(self.repo, "update-index", f"--{flag}", "docs/m.md")
                 problem = rev.authored_inputs_problem(self.repo, self.paths)
                 self.assertIn("docs/m.md", problem)
-                self.assertIn(f"git update-index --no-assume-unchanged --no-skip-worktree docs/m.md", problem)
-                git(self.repo, "update-index", f"--no-{flag}", "docs/m.md")
+                command = re.search(r"; run (.*) and check git status", problem)[1]
+                env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+                subprocess.run(["/bin/sh", "-c", command], cwd=self.repo, env=env, check=True)  # what the message says clears it
                 self.assertIsNone(rev.authored_inputs_problem(self.repo, self.paths))
 
     # Value: protects=a checkout or rebase that only touches an authored input does not block a release the revision calls clean; fails_when=the input check reports stat-dirty files that resolve_commit treats as clean; why_new=plumbing diff-index --name-only does not compare content; seam=authored_inputs_problem; no_claim=content edits

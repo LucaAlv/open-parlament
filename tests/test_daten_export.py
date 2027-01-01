@@ -1190,6 +1190,10 @@ class ExportDistributionDataTests(unittest.TestCase):
         for commit in ("abc123def456-dirty-0123abcd", "abc123def456-unverified", "abc123def456-unverified-0123abcd", "abc123", None):
             with self.subTest(commit=commit), self.assertRaisesRegex(RuntimeError, "needs a clean, known build revision"):
                 self.export(tag="v-test", commit=commit)
+        # git may be what fails: the refusal stays one line
+        stuck = subprocess.TimeoutExpired("git", 10)
+        with mock.patch.object(b.build_revision, "unwatched_files", side_effect=stuck), self.assertRaisesRegex(RuntimeError, "needs a clean, known build revision"):
+            self.export(tag="v-test", commit="abc123def456-unverified")
         self.assertFalse(self.exports_dir.exists())
         with mock.patch.object(b.build_revision, "authored_inputs_problem", return_value="not tracked by git: docs/data-methods.md"):
             with self.assertRaisesRegex(RuntimeError, "authored input.*not tracked by git: docs/data-methods.md"):

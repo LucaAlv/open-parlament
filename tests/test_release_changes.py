@@ -591,6 +591,38 @@ class StructureTests(unittest.TestCase):
             with self.subTest(wrong), self.assertRaisesRegex(rc.ChangesError, r"corrections\[1\] names vote"):
                 self.assemble(before, now, schema, corrections=[fix, {**fix, **wrong}])
 
+    # Value: protects=a correction can say that a row is gone whose key has several columns, and that a figure moved in a
+    #   file beside the tables (a recipe's result, whose SQL was wrong); fails_when=the release is refused until the author
+    #   drops the entry, and CHANGES.md then says that no correction was given; why_new=the check above knew single columns
+    #   of tables alone; seam=assemble
+    def test_a_correction_may_name_a_joined_key_or_a_file_of_the_release(self) -> None:
+        tables = {"votes": self.VOTES, "vote_members": {"vote_id": "TEXT", "mp_id": "TEXT"}}
+
+        def assemble(**fix):
+            recipes = [{"id": "r1-reden", "file": "recipe-r1-reden-2026.11.02.csv", "columns": ["fraktion", "reden"]}]
+            files = [{"name": "recipe-r1-reden-2026.11.02.csv", "kind": "recipe_csv"}, {"name": "DATA.md", "kind": "codebook"}]
+            return rc.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest=self.with_tables(tables, files=files, recipes=recipes),
+                               previous_manifest=self.with_tables(tables, tag="2026.11.01"),
+                               authored={"summary": "Test.", "corrections": [{"key": "k", "old": 1, "new": None, "reason": "r", **fix}]})
+
+        for table, column in (("vote_members", "vote_id, mp_id"), ("recipe-r1-reden-2026.11.02.csv", "reden"), ("DATA.md", "Abdeckung"),
+                              ("datenstand.json", "coverage")):
+            with self.subTest(table):
+                self.assertIn(f"| {table} | k | {column} |", rc.render_markdown(assemble(table=table, column=column)))
+        for table, column in (("vote_members", "vote_id, mp"), ("recipe-r1-reden-2026.11.02.csv", "rede"), ("recipe-r2.csv", "reden")):
+            with self.subTest(f"{table}.{column}"), self.assertRaisesRegex(rc.ChangesError, r"corrections\[0\] names"):
+                assemble(table=table, column=column)
+
+    # Value: protects=a key, NOT NULL or foreign key that changed is told as docs/data-changelog.md says; fails_when=only the
+    #   type is compared; why_new=no test held it; seam=assemble
+    def test_a_changed_key_needs_an_entry_too(self) -> None:
+        for field, value in (("pk", 1), ("notnull", 1), ("fk", "votes.id")):
+            before, now = self.with_tables({"votes": self.VOTES}, tag="2026.11.01"), self.with_tables({"votes": self.VOTES}, schema_hash="b" * 64)
+            now["tables"][0]["columns"][1][field] = value
+            with self.subTest(field), self.assertRaisesRegex(rc.ChangesError, "no entry .*votes.yes_count$"):
+                rc.assemble(version="2026.11.02", released=date(2026, 11, 2), manifest=now, previous_manifest=before,
+                            authored={"summary": "Test.", "schema_changes": [self.entry("votes", "result_source", "meaning")]})
+
 
 class CountDropTests(unittest.TestCase):
     def assemble(self, authored, **now):
@@ -608,6 +640,10 @@ class CountDropTests(unittest.TestCase):
         self.assertEqual(changes["count_drops"], [{"count": "votes", "reason": "Fünf Abstimmungen waren doppelt | erfasst"}])
         self.assertIn("- Namentliche Abstimmungen: 400 → 395. Grund: Fünf Abstimmungen waren doppelt \\| erfasst\n", rc.render_markdown(changes))
         self.assertEqual(self.assemble({})["count_drops"], [])
+        for count, lower in (("protocols", {"protocols": {**manifest()["protocols"], "count": 284}}),
+                             ("vote_members", {"votes": {"count": 400, "members": 249999}}), ("total_rows", {"total_rows": 999})):
+            with self.subTest(count), self.assertRaisesRegex(rc.ChangesError, f"count_drops.*for {count} "):
+                self.assemble({}, **lower)
 
     # Value: protects=no reason is printed for a drop that did not happen, and no count has two; fails_when=a stale entry of
     #   an earlier changes file goes out; why_new=as above; seam=assemble
