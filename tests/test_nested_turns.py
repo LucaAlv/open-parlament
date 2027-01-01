@@ -136,12 +136,13 @@ class SettleTests(unittest.TestCase):
 
     ANSWER = "Frau Kollegin, " + "das trifft so nicht zu, " * 6 + "und das wissen Sie auch."
 
-    def answered(self, answer=ANSWER, *, chair="Herr Meier, bitte.", said=None, after=None, **flags):
-        """What becomes of ``answer``, the debated Redner's, in an MdB's Kurzintervention."""
-        said = said or [(ASKER, "Sie irren."), (None, chair), (OWNER, answer), (None, "Danke.")]
+    def answered(self, answer=ANSWER, *, chair="Herr Meier, bitte.", said=None, after=None, speaker=OWNER, **flags):
+        """What becomes of ``answer``, the debated Redner's unless ``speaker`` is another, in an MdB's Kurzintervention."""
+        said = said or [(ASKER, "Sie irren."), (None, chair), (speaker, answer), (None, "Danke.")]
         kurz = rede("K", sk.KURZINTERVENTION, "R", key=ASKER, chair=chair, turns=printed(*said), **flags)
-        reply = turn(answer, speaker=OWNER, announcement=chair)
-        reply.speaker["last_name"] = "Meier"
+        marker = next(spoken.marker for spoken in kurz.turns if spoken.redner is not None and spoken.words() == answer)
+        reply = turn(answer, speaker=speaker, marker=marker, announcement=chair)
+        reply.speaker["last_name"] = NAMES[speaker]
         [settled] = nested_turns.settle(kurz, [reply], after=after, main_key=OWNER)
         return settled.treatment if settled.treatment != OPEN else [(t.treatment, t.target) for t in nested_turns.read_open([reply])]
 
@@ -154,6 +155,8 @@ class SettleTests(unittest.TestCase):
                                "too short to tell from haggling": {"answer": "Ja, gerne, wenn ich darf."},
                                "the Kurzintervention goes on": {"said": [*host, (ASKER, "Eben nicht.")]},
                                "somebody else speaks too": {"said": [*host, ("7", "Unerhört.")]},
+                               "somebody else speaks before it": {"said": [host[0], ("7", "Unerhört."), *host[1:]]},
+                               "a third person answers": {"speaker": "7", "chair": "Herr Klein, bitte."},
                                "a listed Kurzintervention": {"listed": True},
                                "an Erwiderung follows": {"after": rede("E", sk.ERWIDERUNG, "other")}}.items():
             with self.subTest(why):
@@ -172,6 +175,8 @@ class SettleTests(unittest.TestCase):
         self.assertEqual(self.answered("Wir können das nacheinander machen.", chair="Wollen Sie beide zusammen?",
                                        after=rede("E", sk.ERWIDERUNG, "R")), PROCEDURAL)
         self.assertEqual(self.answered("Nein.", chair="Ist das wahr?"), [(REFUSED, None)])
+        self.assertEqual(self.answered("Nein.", chair="Herr Klein, wollen Sie antworten?", speaker="7"), [(REFUSED, None)])
+        self.assertEqual(self.answered("Nein. " + self.ANSWER, chair="Herr Meier, wollen Sie antworten?"), [(sk.ERWIDERUNG, "R")])
 
     def test_the_interrupted_redner_goes_on_with_their_rede(self):  # 21/43, a Herbeirufung
         before = rede("R1", key=OWNER)
@@ -276,6 +281,11 @@ class StoredAnswerTests(unittest.TestCase):
         answer = (sk.ERWIDERUNG, "nested:K:2", "R", "Meier")
         self.assertEqual(sorted(self.parse([])), sorted([(sk.KURZINTERVENTION, "K", "R", "Hilse"), answer]))
         self.assertEqual(self.parse([{"sitting": "18/7", "rede_id": "K", "redner_id": "12", "kind": "erase", "reason": "Test"}]), [answer])
+
+    def test_an_answer_in_a_listed_kurzintervention_waits_for_an_entry(self):  # ADR 0002
+        listed = [{"sitting": "18/7", "rede_id": "K", "redner_id": "12", "kind": "kurzintervention", "reason": "Test"}]
+        [top] = dip.parse_protocol_xml(self.xml(), reviewed=listed)["agenda_items"]
+        self.assertEqual(([unit["rede_id"] for unit in top["withheld"]], top["contributions"]), (["K"], []))
 
     def test_withholding_or_erasing_any_unit_leaves_the_others_as_the_check_expects(self):
         for check in (check_withhold_one.check_sitting, check_withhold_one.check_sitting_erase):

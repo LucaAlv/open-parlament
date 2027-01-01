@@ -712,6 +712,21 @@ From the N8 review of the 82 restored sittings ([n8-review.md](docs/plans/t4-acq
 **Priority:** P3
 **Depends on:** None
 
+### Answers printed inside a Kurzintervention: what the landing review of 2027-01-01 leaves open
+
+Since speech rule 27 (ADR 0002, amendment of 2026-12-31) five Erwiderungen are read out of the Kurzintervention that prints them. No current figure is wrong for any of these.
+
+1. **Their page is the Kurzintervention's.** 18/21 `nested:ID1802102900:2` (Dagmar Schmidt) is stored and linked with page 1666; the answer is printed on 1667, and DIP says 1667B. The other four are on the right page. `docs/data-methods.md` says so. Fix: read a nested turn's page from the page anchor before it, for Zwischenfragen too, or a `page` entry for this one.
+2. **The comparison with DIP's types skips them.** `speech_kinds.dip_typed_reden` leaves out every `nested:` key, so a nested Erwiderung that DIP types otherwise would not be named. DIP types an Erwiderung for all five.
+3. **18/127 `ID1812705000` is not one of them.** The old entry listed 18/127 as a nested answer; it is the swap a `withhold` entry names (Sorge), and it stays withheld.
+4. **Texts that still describe the time before:** `CONTEXT.md` ("Rede") says the Plenarprotokoll records every Erwiderung as a `<rede>`; the comment on `erste-reden` v5 in `scripts/facts.py` and the one on its test in `tests/test_facts.py` call 19/12 `ID191202900` and 19/14 `ID191411900` withheld, and the first says that 2018-W08 stays incomplete, which ended with rule 27; `docs/source-errors.md` C1 lists 18/20 and 18/127 and not 18/21 and 18/110.
+5. **`nested_turns._ANSWER_OFFERED` is quadratic** in the chair's words before the answer (6.5 s for 20,000 times "Sie"). The longest such passage in the corpus is far shorter.
+6. **No test** withholds `R2` while a Beitrag stands in its split part `R2:2` (the `instr` clause of `persist_store.withheld_reden_also_counted`).
+
+**Effort:** S
+**Priority:** P3 (1 and 2), P4 (the rest)
+**Depends on:** None
+
 ### Keep the raw vote pages and DIP sitting records (check thoroughly first)
 
 **Status: idea, not specced. Do not build it until the checks below are done and the owner has seen their result.**

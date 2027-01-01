@@ -4098,7 +4098,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
             rede.get("id"), label, rede_turns.owner(rede), own.flat_text,
             "".join(f" {elem_text(paragraph)}" for turn in rede_turns.read(rede)
                     if turn.speaker == rede_turns.CHAIR for paragraph in turn.paragraphs()),
-            printed[rede.get("id")] == 1, bool(rede.get("read_unit")), rede.get("reviewed_kind") is not None,
+            printed[rede.get("id")] == 1, bool(rede.get("read_unit")), rede.get("listed_unit") is not None,
             tuple(rede_turns.read(rede))) for rede, label, (own, _) in zip(redes, labels, parsed_turns)]
 
         for i, (rede, label) in enumerate(zip(redes, labels)):
