@@ -10,7 +10,7 @@ Three agenda items no longer list papers of matters that were not debated there.
 
 - **66 links between agenda items and papers are gone:** 76,992 links (77,058 before). The papers from DIP go from 76 to 27 in 19/105 Zusatzpunkt 12, from 12 to 5 in 19/37 Zusatzpunkt 5, and from 28 to 18 in 20/109 Zusatzpunkt 14. Each of these papers still stands at another agenda item. A matter that was also debated at the item keeps its papers there.
 - **Two agenda items have the right policy fields:** 14,519 rows of policy fields (14,520 before). Zusatzpunkt 12 of 19/105 has Staat & Demokratie instead of Soziales, beside Migration and Innere Sicherheit. Zusatzpunkt 5 of 19/37, a debate on the Parteiengesetz, no longer has Energie & Klima.
-- **The shares of topics move by 0.1 points at most.** Energie & Klima in 2018 has 515 speeches and 6.6 % (522 and 6.7 % before). In 2019, Soziales has 1,589 and 19.0 % (1,602 and 19.1 %), and Staat & Demokratie has 928 and 10.6 % (915 and 10.5 %).
+- **The shares of topics move by 0.1 points at most.** Energie & Klima in 2018 has 515 speeches and 6.6 % (522 and 6.7 % before). In 2019, Soziales has 1,589 and still 17.8 % (1,602 before), and Staat & Demokratie has 928 and 10.6 % (915 and 10.5 %).
 - **The fact "Der meistdiskutierte Vorgang des Monats" counts two more debates as debates on one matter:** 19/37 Zusatzpunkt 5 and 18/2 Tagesordnungspunkt 2. No value shown changes.
 
 ### Changed
