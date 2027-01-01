@@ -264,6 +264,13 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([tuple(row) for row in conn.execute("SELECT protocol_id, is_supplement, is_continuation FROM proceeding_positions ORDER BY id")],
                          [(protocol, 1, 0), (protocol, None, 0)])
 
+    # Value: protects=a position gives the quarter of the page where it begins and ends, so a debate on no Tagesordnungspunkt can be cited as the Protokoll does ("S. 27594A–27602D"); fails_when=the store keeps the page alone; why_new=the pages of the Gesetze read the quarters from the reports; seam=persist_report to SQL
+    def test_a_position_keeps_the_quarters_of_its_pages(self) -> None:
+        conn = self.store(lobbyregister_entry()["report"])
+        self.assertEqual([tuple(row) for row in conn.execute(
+            "SELECT id, page_start, page_start_quadrant, page_end, page_end_quadrant FROM proceeding_positions ORDER BY id")],
+            [("589007", "27594", "A", "27602", "D"), ("589008", "27602", "B", "27602", "B"), ("589266", "27672", "D", "27677", "A")])
+
     # Value: protects=a motion is found by the number of its Drucksache, also when no Tagesordnungspunkt lists it, and a Drucksache already stored keeps its values; fails_when=the store links a Vorgang to a Drucksache only through an agenda item (1,342 of 5,864 Anträge had none), or the list rewords a stored title; why_new=proceeding_documents; seam=the staged DIP lists to SQL
     def test_a_vorgang_is_linked_to_its_drucksachen(self) -> None:
         def listed(vorgang_id: str, number: str, kind: str, **fields: Any) -> dict[str, Any]:

@@ -370,9 +370,9 @@
           "license": "dip"
         },
         "url": {
-          "meaning": "URL der Dokumentquelle.",
-          "unit": "Dokument-URL als Text; leerer Text, wenn keine URL bekannt ist.",
-          "source": "DIP-API: url aus dem Vorgangs-/Dokumentdatensatz; für nur im Protokoll-XML oder in einer Abstimmungsliste genannte Drucksachen aus dieser Quelle.",
+          "meaning": "URL der Dokumentquelle. Sagt die DIP-Liste, die ein Neubau liest, dazu nichts, bleibt der Wert des vorigen Stores.",
+          "unit": "Dokument-URL als Text; leerer Text, wenn keine eindeutige URL bekannt ist.",
+          "source": "DIP-API: url aus dem Vorgangs-/Dokumentdatensatz. Für Drucksachen, die nur das Protokoll-XML oder eine Abstimmungsliste nennt, die URL dieser Quelle; nennt sie keine, die der DIP-Dokumentliste, wenn deren Einträge sich einig sind.",
           "license": "dip"
         },
         "document_type": {
@@ -394,9 +394,9 @@
           "license": "dip"
         },
         "origin_json": {
-          "meaning": "JSON-Liste der von DIP ausgewiesenen Urheber des Dokuments.",
-          "unit": "UTF-8-Text mit JSON-Struktur.",
-          "source": "DIP-API: origin_json aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
+          "meaning": "JSON-Liste der von DIP ausgewiesenen Urheber des Dokuments. Sagt die DIP-Liste, die ein Neubau liest, dazu nichts, bleibt der Wert des vorigen Stores.",
+          "unit": "UTF-8-Text mit JSON-Struktur; [], wenn DIP keinen Urheber nennt, keine Antwort zu dieser Drucksache vorliegt oder die Einträge der DIP-Liste verschiedene Urheber nennen.",
+          "source": "DIP-API: urheber aus dem Vorgangs-/Dokumentdatensatz, bei Drucksachen, die nur das Protokoll-XML oder eine Abstimmungsliste nennt, aus der DIP-Dokumentliste; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
         "created_at": {
@@ -886,10 +886,22 @@
           "source": "DIP-API: page_start aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
+        "page_start_quadrant": {
+          "meaning": "Viertel der Seite, in dem die Position beginnt, wie es das Plenarprotokoll druckt: A links oben, B links unten, C rechts oben, D rechts unten.",
+          "unit": "Buchstabe A, B, C oder D; NULL, wenn DIP kein Viertel nennt.",
+          "source": "DIP-API-Feld anfangsquadrant der Fundstelle der Vorgangsposition.",
+          "license": "dip"
+        },
         "page_end": {
           "meaning": "Endseite des Dokumentbereichs laut DIP-Position.",
           "unit": "Gedruckte Seitenzahl als Text aus Ziffern (immer TEXT, nie INTEGER); vor einem Vergleich mit agenda_items.page_start umwandeln.",
           "source": "DIP-API: page_end aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
+          "license": "dip"
+        },
+        "page_end_quadrant": {
+          "meaning": "Viertel der Seite, in dem die Position endet, wie es das Plenarprotokoll druckt: A links oben, B links unten, C rechts oben, D rechts unten.",
+          "unit": "Buchstabe A, B, C oder D; NULL, wenn DIP kein Viertel nennt.",
+          "source": "DIP-API-Feld endquadrant der Fundstelle der Vorgangsposition.",
           "license": "dip"
         },
         "pdf_url": {

@@ -2116,8 +2116,8 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
     drop its correction (TODOS E4 deferred item 1); the flag never hides a
     cached file.
 
-    ``dip_bulk_dir`` holds the staged DIP lists that fill the empty type, date and
-    title of a Drucksache; where they do not name it, the previous store's values
+    ``dip_bulk_dir`` holds the staged DIP lists that fill the empty type, date,
+    title, link and Urheber of a Drucksache; where they do not name it, the previous store's values
     stay (``persist_store.fill_missing_metadata``).
 
     ``stamp`` is the store ``entries`` were read beside: another one in its place
@@ -2410,8 +2410,8 @@ def _rebuild_database_from_entries(
                     raise DatabaseRebuildError(f"Missing cached evidence for protocols {sorted(missing)}; restore their reports before --offline --repersist")
                 registry.copy_previous(previous, store)
                 # An early store has no such table, so nothing to keep.
-                if {"document_type", "date", "title"} <= {row[1] for row in previous.execute("PRAGMA table_info(documents)")}:
-                    known_documents = [tuple(row) for row in previous.execute("SELECT id, document_type, date, title FROM documents")]
+                if set(pulse_store.DOCUMENT_FILLS) <= {row[1] for row in previous.execute("PRAGMA table_info(documents)")}:
+                    known_documents = [tuple(row) for row in previous.execute(f"SELECT id, {', '.join(pulse_store.DOCUMENT_FILLS)} FROM documents")]
             finally:
                 previous.close()
         roster_rows = _read_roster_rows(database_path) if preserve_roster else []
