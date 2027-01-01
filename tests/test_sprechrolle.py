@@ -18,6 +18,7 @@ import data_recipes
 import derive
 import facts
 import persist_store as pulse_store
+import reden
 import render_html as html
 import speech_kinds
 import protocol_cut
@@ -294,8 +295,9 @@ class PersistTests(unittest.TestCase):
         rows = {row["display_name"]: (row["fraktion"], row["sprechrolle"]) for row in conn.execute(sql)}
         self.assertEqual(rows["Friedrich Merz"], (None, "bundesregierung"))
         self.assertEqual(rows["Ada Lovelace"], ("SPD", None))
-        self.assertEqual(html.speaker_party({"fraktion": None, "sprechrolle": "bundesregierung"}), "Bundesregierung")
-        self.assertEqual(html.speaker_party({"fraktion": "SPD", "sprechrolle": None}), "SPD")
+        metric = facts.REGISTRY_BY_ID["laengste-rede"]
+        named = {name: facts._citation(metric, facts.Observation(1.0, None, {"fraktion": side[0], "sprechrolle": side[1]}, 1))["fraktion"] for name, side in rows.items()}
+        self.assertEqual((named["Friedrich Merz"], named["Ada Lovelace"]), ("Bundesregierung", "SPD"))
 
 
 class UnmappedRoleTests(unittest.TestCase):
@@ -366,13 +368,13 @@ class UnmappedRoleTests(unittest.TestCase):
 
 class RenderTests(unittest.TestCase):
     def test_a_stale_cached_speaker_shows_its_side_not_regierung(self) -> None:
-        self.assertEqual(html.speaker_party(MERZ), "Bundesregierung")
-        self.assertEqual(html.speaker_party(SOEDER), "Bundesrat")
-        self.assertEqual(html.speaker_party(EVA), "weitere Sprechrolle")
-        self.assertEqual(html.speaker_party(STAATSSEKRETAER_MDB), "Bundesregierung")
-        self.assertEqual(html.speaker_party(ADA), "SPD")
+        self.assertEqual(reden.group(MERZ), "Bundesregierung")
+        self.assertEqual(reden.group(SOEDER), "Bundesrat")
+        self.assertEqual(reden.group(EVA), "weitere Sprechrolle")
+        self.assertEqual(reden.group(STAATSSEKRETAER_MDB), "Bundesregierung")
+        self.assertEqual(reden.group(ADA), "SPD")
         # A page must render: an unmapped role claims nothing.
-        self.assertEqual(html.speaker_party({"role": "Präsident des Bundesrates"}), "Unbekannt")
+        self.assertEqual(reden.group({"role": "Präsident des Bundesrates"}), "Unbekannt")
 
     def test_the_week_figures_count_the_sides_as_their_own_rows_in_the_denominator(self) -> None:
         item = {

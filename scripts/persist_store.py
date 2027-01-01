@@ -32,13 +32,14 @@ import publication_state as publication
 import vote_links
 import protocol_cut
 import protocol_text
+import reden
 import reviewed_end_times
 import validate_dip_protocol
 from publication_state import AcquisitionState
 from stable_ids import (
     AgendaKey, agenda_keys, agenda_occurrence_id, canonical_dip_person_id, contribution_occurrence_id, key_text,
     document_id, document_issuer, document_number as document_number_canonical,
-    roster_occurrence_id, source_index, speech_occurrence_id, speech_rede_id, stable_key,
+    roster_occurrence_id, source_index, stable_key,
     unprinted_contribution_id, withheld_contribution_id, withheld_occurrence_id, withheld_turn_id,
 )
 
@@ -1827,14 +1828,8 @@ def persist_speeches(
     protocol: dict[str, Any] | None = None,
     printed: dict[str, set[str]] | None = None,
 ) -> None:
-    for position, speech in enumerate(item.get("xml_speakers") or [], start=1):
-        # The Rede's position among the TOP's <rede> elements (D3, ADR 0005),
-        # which a withheld or procedural neighbour leaves in place. Every report
-        # of speech rule 8 carries it; one without it predates rule 8, and its
-        # stored version is refused by require_current_speech_rules downstream.
-        sequence = int(speech.get("sequence") or position)
-        rede_id = speech_rede_id(protocol_id, source_index(item.get("index")), sequence, speech.get("rede_id"))
-        speech_id = speech_occurrence_id(protocol_id, rede_id)
+    for rede in reden.in_report(item, {**(protocol or {}), "id": protocol_id}):
+        speech, rede_id, speech_id = rede.record, rede.rede_id, rede.id
         mp_id, speech_fraktion, sprechrolle = resolve_speaker(
             conn, speech.get("speaker"), now, protocol_id, rede_id, speech_id, protocol, printed=printed
         )
@@ -1852,7 +1847,7 @@ def persist_speeches(
                 speech_id, protocol_id,
                 agenda_item_id,
                 rede_id,
-                sequence,
+                rede.sequence,
                 mp_id,
                 page,
                 quadrant,

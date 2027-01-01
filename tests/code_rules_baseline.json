@@ -203,12 +203,6 @@
       },
       {
         "file": "scripts/member_rows.py",
-        "function": "collect_abgeordnete",
-        "expression": "row['char_count'] or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/member_rows.py",
         "function": "has_abgeordnete_page",
         "expression": "mp.get('contribution_count') or 0",
         "count": 1
@@ -241,12 +235,6 @@
         "file": "scripts/render/pages/daten.py",
         "function": "render_daten_datenstand",
         "expression": "data_manifest.share_percent(held_words, stored_words) or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/render_html.py",
-        "function": "item_stats",
-        "expression": "s.get('char_count') or 0",
         "count": 1
       },
       {

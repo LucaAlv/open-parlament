@@ -105,6 +105,17 @@ For a reader of the site or the data nothing changes. The checks before a data r
 - **The long check before a release also refuses a file that does not belong to the download.** Before, `scripts/validate_store_gate.py` passed a folder with an extra file, and `scripts/publish_release.py` refused it afterwards. Both now use one reader, in `scripts/data_manifest.py`, and name each file that is missing, extra or changed.
 - **A build that finds such a file writes the download anew,** which removes the file. The hidden `.DS_Store` that the Finder leaves on a Mac is one. Before, the build kept the folder as it was.
 
+## [0.50.27.0] - 2026-12-31
+
+The site, the published queries and the download now count speeches by one shared rule. Until now the pages showed a number stored with each sitting, while the queries and the download counted the speeches themselves. No figure moves: both ways agree for all 61,787 speeches. The data file of the weekly page loses one field that only repeated another.
+
+### Changed
+
+- **One rule says which speeches count, and for which side.** It stands in `scripts/reden.py`. Pages, facts, queries and the download read the speeches through it, and a test refuses a new query that goes around it. The pages about bills still add up the stored number, and pages still count the other contributions of a sitting themselves.
+- **A page shows the number of speeches it lists.** The stored number is no longer shown, not even as a fallback. The notes for sittings with a shortened list of speakers are gone, because no sitting has such a list.
+- **`feeds/week-radar.json` has no `attributed_speech_count` any more, and its `schema_version` is 2 (1 before).** The field always equalled `speech_count`, which stays.
+- **The tool that compares two versions of the data names the government and the Bundesrat as the site does,** for example "Bundesregierung" instead of "Sprechrolle bundesregierung".
+
 ## [0.50.20.0] - 2026-12-30
 
 For a reader of the site or the data almost nothing changes. The code that writes the download now stands in files of its own, apart from the code that builds the site. Six descriptions of columns and one sentence of the methods in `DATA.md` name the new files. No figure moves, and the format of the download stays the same.

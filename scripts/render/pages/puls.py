@@ -69,17 +69,6 @@ def render_votes_card(sittings: list[tuple[str, str, SittingVoteCount]], newest_
         </article>"""
 
 
-def _speakers_note(stats: dict[str, Any]) -> str:
-    """" Zuordnung für N von M Reden erfasst." when a week's speaker lists are cut short."""
-    if stats.get("speakers_complete", True):
-        return ""
-    recorded = sum(stats["party_counts"].values())
-    return (
-        f" Zuordnung f&uuml;r {pulse_html.format_int(recorded)} von "
-        f"{pulse_html.format_count(stats['speech_count'], 'Rede', 'Reden')} erfasst."
-    )
-
-
 #: How many weeks the sparkline's coverage line names before "und N weitere".
 COVERAGE_WEEKS_SHOWN = 5
 
@@ -147,8 +136,6 @@ def render_week_comparison_section(
             # are built here straight from the current week's stats.
             metric_cells = []
             for key, label, _kind in pulse_html.WEEK_METRICS:
-                if key == "total_chars" and not current_stats["chars_complete"]:
-                    continue
                 metric_cells.append(
                     f"""
               <div class="week-metric">
@@ -170,7 +157,7 @@ def render_week_comparison_section(
         <article class="week-card">
           <h3>Redeanteil der Fraktionen und Gruppen</h3>
           {pulse_html.render_share_shift(current_stats["party_counts"], None, show_deltas=False)}
-          <p class="week-note">Anteil an allen Reden der Woche.{_speakers_note(current_stats)}</p>
+          <p class="week-note">Anteil an allen Reden der Woche.</p>
           {week_cut_note(weeks[current_week], f"in den Anteilen aus {weekly.week_label(current_week)}", "dieser Woche")}
         </article>{votes_card}
       </div>"""
@@ -288,7 +275,6 @@ def render_week_comparison_section(
             f"gegen&uuml;ber {pulse_html.esc(previous['label'])}."
         )
         spark_note = "Reden je Woche"
-    share_note += _speakers_note(compared_current)
 
     # A cut file shifts every figure and delta of its week, so each side names the
     # sittings its compared figures hold: on a weekday basis, those on the shared
@@ -659,16 +645,9 @@ def render_radar_row(
         f'<div class="radar-bar" aria-hidden="true"><span style="width:{width:.2f}%"></span></div></div>'
     )
 
-    # Exact-width stack over the recorded speeches (item_stats falls back to the
-    # five-entry xml_speakers_first, so the total is the legend's, not the count).
     party_counts = row["party_counts"]
-    stack = pulse_html.render_party_stack(party_counts, row["party_total"], min_width=0.0, class_name="who-stack")
-    if row["party_total"]:
-        legend = " · ".join(f"{pulse_html.PARTY_SHORT.get(party, party)} {count}" for party, count in party_counts.most_common())
-        if not row["speakers_complete"]:
-            legend += f" · Fraktionen nur für die ersten {len(row['speakers'])} Reden bekannt"
-    else:
-        legend = "Fraktionen nicht erfasst"
+    stack = pulse_html.render_party_stack(party_counts, row["speech_count"], min_width=0.0, class_name="who-stack")
+    legend = " · ".join(f"{pulse_html.PARTY_SHORT.get(party, party)} {count}" for party, count in party_counts.most_common())
     who_html = (
         f'<div class="radar-who"><span class="eyebrow">Wer sprach</span><div aria-hidden="true">{stack}</div>'
         f'<p class="radar-legend">{esc(legend)}</p></div>'

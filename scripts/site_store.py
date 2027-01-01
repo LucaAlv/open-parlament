@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 import derive
+import reden
 from publication_state import GapReason
 from stable_ids import document_sort_key, parse_wahlperiode
 
@@ -67,7 +68,7 @@ def sittings(conn: sqlite3.Connection) -> list[StoredSitting]:
     items: dict[str, list[AgendaItem]] = defaultdict(list)
     for protocol_id, top_id, heading, speeches in conn.execute(
         "SELECT ai.protocol_id, ai.top_id, ai.heading, COUNT(s.id) FROM agenda_items ai "
-        "LEFT JOIN speeches s ON s.agenda_item_id = ai.id GROUP BY ai.id ORDER BY ai.protocol_id, ai.item_index"
+        f"LEFT JOIN {reden.REDEN_SQL} ON s.agenda_item_id = ai.id GROUP BY ai.id ORDER BY ai.protocol_id, ai.item_index"
     ):
         items[protocol_id].append(AgendaItem(top_id, heading, speeches))
     documents = dict(conn.execute(

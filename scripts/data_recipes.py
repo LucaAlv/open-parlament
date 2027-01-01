@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from typing import Any, Mapping
 
 import derive
+import reden
 import start_guide
 
 
@@ -67,13 +68,7 @@ _WP_VOTE_MEANING = (
     "Sitzungsnummer als Zahl), deren TOP sie zugeordnet ist, ersatzweise von votes.protocol_id, als Zahl."
 )
 
-# The group r1, r2 and r7 count a Rede for: its Sprechrolle, else the Fraktion at
-# the time of the Rede, else the party of the speaker's record.
-_SPEECH_GROUP_SQL = (
-    "CASE s.sprechrolle WHEN 'bundesregierung' THEN 'Bundesregierung' WHEN 'bundesrat' THEN 'Bundesrat'\n"
-    "                            WHEN 'weitere' THEN 'weitere Sprechrolle'\n"
-    "                            ELSE COALESCE(NULLIF(s.fraktion, ''), pa.name) END"
-)
+# What reden.GROUP_SQL gives r1, r2 and r7.
 _SPEECH_GROUP_MEANING = "Gruppe der Rede: Bundesregierung, Bundesrat oder weitere Sprechrolle nach speeches.sprechrolle, sonst speeches.fraktion, ersatzweise die Partei der Redneraufzeichnung."
 
 # The smallest share of a period's Reden words, in percent, that must be stored
@@ -175,9 +170,9 @@ RECIPES: tuple[dict[str, Any], ...] = (
             REPRESENTATIVE_SQL.rstrip() + ",\n"
             "gruppe AS (\n"
             "  SELECT mc.canonical_id AS mp_id, " + wahlperiode_sql("p") + " AS wahlperiode,\n"
-            "         " + _SPEECH_GROUP_SQL + " AS fraktion,\n"
+            "         " + reden.GROUP_SQL + " AS fraktion,\n"
             "         COUNT(*) AS reden, SUM(s.char_count) AS zeichen\n"
-            "  FROM speeches s\n"
+            "  FROM " + reden.REDEN_SQL + "\n"
             "  JOIN protocols p ON p.id = s.protocol_id\n"
             "  JOIN mps m ON m.id = s.mp_id\n"
             "  LEFT JOIN parties pa ON pa.id = m.party_id\n"
@@ -254,11 +249,11 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "),\n"
             "speech_share AS (\n"
             "  SELECT " + wahlperiode_sql("p") + " AS wahlperiode,\n"
-            "         " + _SPEECH_GROUP_SQL + " AS fraktion,\n"
+            "         " + reden.GROUP_SQL + " AS fraktion,\n"
             "         COUNT(*) AS reden, SUM(s.char_count) AS zeichen,\n"
             "         ROUND(100.0 * SUM(s.char_count) / SUM(SUM(s.char_count)) OVER (PARTITION BY "
             + wahlperiode_sql("p") + "), 1) AS textanteil_prozent\n"
-            "  FROM speeches s\n"
+            "  FROM " + reden.REDEN_SQL + "\n"
             "  JOIN protocols p ON p.id = s.protocol_id\n"
             "  JOIN mps m ON m.id = s.mp_id\n"
             "  LEFT JOIN parties pa ON pa.id = m.party_id\n"
@@ -390,7 +385,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "JOIN proceeding_positions pp ON pp.proceeding_id = pr.id\n"
             "JOIN agenda_item_positions link ON link.proceeding_position_id = pp.id\n"
             "JOIN agenda_items ai ON ai.id = link.agenda_item_id\n"
-            "JOIN speeches s ON s.agenda_item_id = ai.id\n"
+            "JOIN " + reden.REDEN_SQL + " ON s.agenda_item_id = ai.id\n"
             "JOIN protocols p ON p.id = ai.protocol_id\n"
             "GROUP BY pr.id, wahlperiode\n"
             "ORDER BY wahlperiode DESC, reden DESC, sitzungen DESC, pr.id\n"
@@ -465,9 +460,9 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "WITH rede AS (\n"
             "  SELECT " + wahlperiode_sql("p") + " AS wahlperiode,\n"
             "         " + _year_sql("p.date") + " AS jahr,\n"
-            "         " + _SPEECH_GROUP_SQL + " AS fraktion,\n"
+            "         " + reden.GROUP_SQL + " AS fraktion,\n"
             "         s.agenda_item_id, s.char_count AS zeichen\n"
-            "  FROM speeches s\n"
+            "  FROM " + reden.REDEN_SQL + "\n"
             "  JOIN protocols p ON p.id = s.protocol_id\n"
             "  JOIN mps m ON m.id = s.mp_id\n"
             "  LEFT JOIN parties pa ON pa.id = m.party_id\n"

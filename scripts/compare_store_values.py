@@ -54,6 +54,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, NamedTuple, Sequence, TextIO
 
 import facts
+import reden
 import sqlite_open
 import validate_dip_protocol
 
@@ -220,10 +221,7 @@ def _redeanteil_group_sql(store: Store) -> str:
     """The Redeanteil row a speech belongs to. Once the store carries the
     Sprechrolle, a speech by a Bundesregierung/Bundesrat/weitere speaker is its
     own row and not any Fraktion's (ADR 0001)."""
-    fraktion = "COALESCE(NULLIF(s.fraktion, ''), pa.name)"
-    if store.has("speeches", "sprechrolle"):
-        return f"CASE WHEN s.sprechrolle IS NOT NULL THEN 'Sprechrolle ' || s.sprechrolle ELSE {fraktion} END"
-    return fraktion
+    return reden.GROUP_SQL if store.has("speeches", "sprechrolle") else "COALESCE(NULLIF(s.fraktion, ''), pa.name)"
 
 
 def measure(store: Store, *, recipes: bool = True) -> Measured:

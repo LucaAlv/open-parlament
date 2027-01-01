@@ -742,7 +742,7 @@ From the N8 review of the 82 restored sittings ([n8-review.md](docs/plans/t4-acq
 8. **`on_shared_id` knows only `xml:` keys.** An old record keyed `aw:` (a trusted lookup under the shared id) or `profile:` that holds a shared id keeps a dip-only rebind, so a replay differs from a fresh build. None exists in the A3 store. Decide on the record's evidence instead of its key prefix.
 9. ~~Done 2026-11-17~~ (see Completed, "Shared Redner-IDs: loader checks, role words, one record load").
 10. ~~Done 2026-11-17~~ (see Completed, "Shared Redner-IDs: loader checks, role words, one record load").
-11. **The Dossier (`dossier.page`) corrects only `xml_speakers`;** the `xml_speakers_first` fallback of a legacy truncated item still links the raw shared-id speaker. No cached item hits it today.
+11. ~~**The Dossier (`dossier.page`) corrects only `xml_speakers`;** the `xml_speakers_first` fallback of a legacy truncated item still links the raw shared-id speaker.~~ **Settled 2026-12-30:** no page reads that fallback any more (`scripts/reden.py`).
 12. ~~Done in part, v0.46.10.0~~: office words are dropped from the name check (see Completed, "Shared Redner-IDs: loader checks, role words, one record load"). The rest of the printed office phrase still counts: "Redner-ID name check: what the v0.46.10.0 ship review left open", item 1.
 13. **Profile coverage metadata counts raw profiles** (`build_site.py`, the ready/partial counts), including the trusted ones `corrected_speaker` drops for shared ids: off by a few speakers.
 14. ~~Done 2026-11-17~~ (see Completed, "Shared Redner-IDs: loader checks, role words, one record load").
@@ -1535,6 +1535,7 @@ Kept as they are (2026-12-28): `render_daten_recipes` defaults `data_base_url`, 
 **Effort:** M
 **Priority:** P3
 **Depends on:** None
+
 
 ### compare_store_values: review notes on the vote figures and the export copy
 
@@ -3676,6 +3677,16 @@ Found by the five-more-todos-3 `/ship` review (2026-10-31: red team, Codex adver
 **Priority:** P4
 **Depends on:** None
 
+### A replay can leave a report's DIP warnings one replay behind
+
+**What:** `dip.restate_dip_matches` runs only when a replay matched some item's DIP records again, so a warning can lag behind the items it describes. In 19/223 the item "Zur Geschäftsordnung" was adopted with 6 Reden and no DIP-Aktivitäten, and only the next replay added "Mindestens ein XML-TOP mit Reden hatte keine passenden DIP-Aktivitäten im Seitenbereich." (`match_debates`); the sitting list then went from "2 Warnungen bei der Auswertung" to 3. Found 2026-12-31 by comparing two replays of one store; the other 812 sittings agreed. Done when `reparse_report_xml` restates the matches on every replay, or a second replay is shown to change nothing.
+
+**Why:** A replay should give the same pages twice, and until the next one the Dossier lacks a true warning.
+
+**Effort:** S
+**Priority:** P4
+**Depends on:** None
+
 ## Architektur
 
 ### Audit the or-0 baseline
@@ -3798,23 +3809,19 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 **Priority:** P4
 **Depends on:** None
 
-### One module that counts Reden and Beiträge
+### One module that counts Reden and Beiträge: what still counts beside it
 
-**What:** Give the counting of Reden one module. It should own which XML records count as a Rede and which are Beiträge (ADR 0001, ADR 0002), with attribution to Zusammenschluss, Sprechrolle and Person. It returns counted rows or aggregates per period and grouping. Today `derive.py` owns attribution but nobody owns counting. Five places count on their own:
-- `render_html.item_stats` and `week_stats` use the parser's `xml_speech_count` (falling back to `len(speakers)`).
-- Three spots that stood in `build_site.py` until 2026-12-30: the bills tally in `bill_rows.collect_bill_pages`, `speech_count` in `member_rows.collect_abgeordnete`, and Daten recipes r1, r2 and r5 in `data_recipes.py`.
-- `facts.py` has six speech queries.
-- `compare_store_values.py`.
+**What is left:** `scripts/reden.py` counts for the store writer, the pages, the week radar feed, the facts, the recipes and the export (branch `claude/reden-module-dde794`, 2026-12-30), and `SPEECH_TABLE_READERS` in `tests/test_code_rules.py` refuses a new query of its own over `speeches` or `contributions`. These still read a report by themselves:
+- **The bills tally in `bill_rows.collect_bill_pages`:** read `reden.in_report`, or `reden.stored` with A4 slice 7. Then `render_html.speaker_party`, the old name of `reden.group`, goes too.
+- **`vote_links._called_numbers` and `paper_links._follows`** ask `xml_speech_count` whether an item holds a Rede at all. They run in the parse layer, and the parser writes the count from the same list, so no figure depends on it. Two tools read the same count: a parser warning (`validate_dip_protocol.py`) and the review list of `vote_link_review.py`.
+- **Beiträge of a report:** `render_html.contribution_counts` counts them for the Dossier and the question formats on Puls, and `persist_store.persist_contributions` walks `xml_contributions` itself. `reden.beitraege` reads them from the store only; there is no counterpart to `reden.in_report`.
+- **An explicit `char_count: null`** in a report makes `ReportRede.char_count` raise a TypeError, where the old code counted 0. None of the 61,787 Reden has one, and the parser always writes a number.
 
-The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied in render, build and `persist_report`. Done when every page, Kennzahl and recipe reads Reden through this module, and no other module decides what a Rede is.
+**Why:** Until the module, a Puls figure came from a cached count and a Kennzahl from the stored rows. Measured on the store of 2026-12-30, both agree for all 61,787 Reden in 813 sittings, so the copies are a risk for the next change to what counts as a Rede, not a wrong figure today.
 
-**Why:** Puls counts from the report JSON (`xml_speech_count`) and Fakten count the rows `persist_report` inserted from `xml_speakers`, so a published Puls figure and a Fakt can disagree. The next change to what counts as a Rede (Zwischenfrage credit, Zu Protokoll gegebene Reden, roadmap A1) has to be made in five places.
-
-**Context:** Found by the architecture review of 2026-10-03 (origin/main 2801f1c). This is the read path that "Split the dataset from the site: the site builds from a release alone" needs: once renderers read the store, they should read Reden through this module rather than writing new SQL. Recipe r2 hard-codes the Sprechrolle labels and the Zusammenschluss COALESCE instead of using `derive.SPRECHROLLE_LABELS` and `ZUSAMMENSCHLUSS_SQL`, and `compare_store_values._redeanteil_group_sql` is a third copy. Tests can then seed store rows and assert counts through one interface, instead of building a report, a store and a page.
-
-**Effort:** L
+**Effort:** S
 **Priority:** P2
-**Depends on:** None
+**Depends on:** A4 slice 7 (bills)
 
 ### One Persons module over the person registry
 
@@ -4091,6 +4098,7 @@ One line per finished item, giving the version and PR that shipped it, or the da
 - Item 1 of "Stable agenda ids, position links, filled metadata", the empty Urheber and links of the filled Drucksachen: v0.50.25.0, 2026-12-31, branch `claude/drucksachen-links`. Drucksachen without Urheber 11,178 → 5,629, without link 4,372 → 18; r6 603 → 608 votes. `proceeding_positions` also keeps the page quarters. Two latent points stand under that item, and the 16 vote panels in item 13 of the B4 entry.
 - "Code lists in the manifest: what the review of 2026-12-28 leaves open", and items 7, 11, 12 (c), 15 (f) and 16 of "Release pipeline: deferred /ship review findings" as far as a release could state something false: v0.50.42.0, 2027-01-01, branch `claude/release-pipeline-rest`. What is left stands in that entry.
 - "One reader for a Daten export on disk": v0.50.27.0, 2026-12-31, branch `claude/export-reader`. `data_manifest.open_export`, `file_problems` and `distribution_copy` replace the four readers and their hash helpers, so the store gate also refuses an export with a file its manifest does not list. The next build writes such an export anew, so the gate's own replay clears a stray `.DS_Store`.
+- "One module that counts Reden and Beiträge", for the store writer, the pages, the week radar feed, the facts, the recipes and the export (`scripts/reden.py`): v0.50.27.0, 2026-12-31, branch `claude/reden-module-dde794`. No figure moved. What still counts beside it stays open in the entry of that name.
 - The data export, the recipes, the manifest rules, the member rows, the Daten page and the Quellen page out of `build_site.py` into six modules (part of "Split the dataset from the site"): v0.50.20.0, 2026-12-30, branch `claude/move-export-code-ee730e`. The interface of the export is still the old one; that stays open in the entry's update of 2026-12-30.
 - "Gesetze without a Tagesordnungspunkt: what is left open", items 1, 7, 9 and 11 as numbered in v0.50.2.0: v0.50.3.0, 2026-12-30, branch `claude/law-readings-on-items`. A reading still on no item goes to the only one that prints its own paper (`scripts/paper_links.py`); item–position links 13,505 → 18,770, Gesetze without an item 666 → 73, Anträge 1,352 → 154. Votes 299, 300 and 767 name their own Vorgang first, tied decisions of DIP that agree give an outcome, and the section "Beratungen im Plenum" has no introduction when it is empty. What is left stands in that entry.
 - "Gesetze without a Tagesordnungspunkt: what is left open", item 1 for every reading DIP links to a stored Rede, with the later parts of interrupted debates and one entry per interrupted debate on the page of a Gesetz: v0.50.1.0, 2026-12-28, branch `claude/project-research-data-assessment-e44341`. 448 readings got their item; item–position links 13,050 → 13,505, Gesetze without an item 895 → 666 (`docs/plans/spoken-readings.md`). The same version adds `docs/research/research-data-assessment-2026-12.md`. What is left stands in items 1 and 4 to 7 of that entry and in "Debated motions without a Tagesordnungspunkt".
