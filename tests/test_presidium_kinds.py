@@ -11,6 +11,7 @@ from pathlib import Path
 import _support
 import _site_store_fixture as store_fixture
 import derive
+import rede_turns
 import reviewed_units
 import speech_kinds as sk
 import validate_dip_protocol as dip
@@ -152,7 +153,7 @@ class UnreviewedPresidiumTests(unittest.TestCase):
         # T22: "Präsidentin des Bundesrates" is a guest, left to check_sprechrollen.
         for role in ['Präsidentin des Bundesrates', 'Präsident der Assemblée nationale', 'Bundespräsident']:
             with self.subTest(role=role):
-                self.assertFalse(sk.presidium_role(role))
+                self.assertFalse(rede_turns.presidium_role(role))
                 top = top_of(parse(rede('ID1', redner('9', 'Dreyer', role=role, first='Malu'), '<p>Ansprache.</p>'),
                                    wp=18, nr=223))
                 [speech] = top['speeches']
@@ -171,7 +172,7 @@ class UnreviewedPresidiumTests(unittest.TestCase):
                 if name:
                     element = dip.ET.fromstring(f'<redner id="1"><name><titel>{name[0]}</titel><vorname>{name[1]}</vorname>'
                                                 f'<nachname>{name[2]}</nachname></name></redner>')
-                self.assertEqual(sk.presidium_role(role, element), expected)
+                self.assertEqual(rede_turns.presidium_role(role, element), expected)
 
 
 class VizepraesidentTests(unittest.TestCase):

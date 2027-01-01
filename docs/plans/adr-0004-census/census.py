@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import derive  # noqa: E402
-import speech_kinds  # noqa: E402
+import rede_turns  # noqa: E402
 import validate_dip_protocol as v  # noqa: E402
 
 # Group 4: an oath answer or an election acceptance, any wording, in a short turn.
@@ -78,7 +78,7 @@ def speaker_fields(redner):
         return {}
     parsed = v.parse_redner(redner) or {}
     try:
-        role = speech_kinds.effective_role(redner)[0]
+        role = rede_turns.effective_role(redner)[0]
     except ValueError as exc:
         role = f"<role conflict: {exc}>"
     return {"redner_id": derive.first_redner_id(redner.get("id")), "speaker": parsed.get("display_name"),
@@ -156,7 +156,7 @@ def scan(path: Path, stored: bool, conn):
                     prompts[id(child)] = v.clean_text(last_chair)[-300:]
                     trailing = []
                     for t in turns_of(child):
-                        is_chair = t["marker"] is None or (t["marker"] > 1 and v.presidium_marker(t["redner"]))
+                        is_chair = t["marker"] is None or (t["marker"] > 1 and rede_turns.is_chair(t["redner"]))
                         trailing = trailing + [t["text"]] if is_chair else []
                     last_chair = " ".join(trailing)
     annex_presidium = []
@@ -165,7 +165,7 @@ def scan(path: Path, stored: bool, conn):
         if id(rede) in in_verlauf:
             continue
         first = rede.find("./p[@klasse='redner']/redner")
-        if first is not None and v.SITZUNGSLEITUNG_ROLE.fullmatch(norm_role(speaker_fields(first).get("role"))):
+        if first is not None and derive.PRESIDIUM_ROLE.fullmatch(norm_role(speaker_fields(first).get("role"))):
             annex_presidium.append(rede.get("id"))
     today, error = today_outcomes(xml_text)
     store = store_outcomes(conn, sitting) if stored and conn is not None else {}
@@ -198,14 +198,14 @@ def scan(path: Path, stored: bool, conn):
         if not owner_turns:
             continue
         owner = owner_turns[0]["redner"]
-        own_key = v.redner_key(owner)
+        own_key = rede_turns.redner_key(owner)
         sp_after = speaker_fields(owner)
         orig = before_by_id.get(rid, [None])[0]
         sp_before = speaker_fields(orig.find("./p[@klasse='redner']/redner")) if orig is not None else sp_after
         role_before = sp_before.get("role")
-        own_text = v.clean_text(" ".join(t["text"] for t in turns if t["marker"] is not None and v.redner_key(t["redner"]) == own_key))
+        own_text = v.clean_text(" ".join(t["text"] for t in turns if t["marker"] is not None and rede_turns.redner_key(t["redner"]) == own_key))
         groups = []
-        presidium = bool(v.SITZUNGSLEITUNG_ROLE.fullmatch(norm_role(role_before)))
+        presidium = bool(derive.PRESIDIUM_ROLE.fullmatch(norm_role(role_before)))
         if presidium:
             groups.append("1")
         elif role_before and derive.side_of_role(role_before) is None:
@@ -232,17 +232,17 @@ def scan(path: Path, stored: bool, conn):
         # Nested turns.
         previous_chair = ""
         for t in turns:
-            if t["marker"] is None or (t["marker"] > 1 and v.presidium_marker(t["redner"])):
+            if t["marker"] is None or (t["marker"] > 1 and rede_turns.is_chair(t["redner"])):
                 chair_before, previous_chair = previous_chair, t["text"]
             else:
                 chair_before, previous_chair = previous_chair, ""
             if t["marker"] is None or t["marker"] == 1:
                 continue
-            key = v.redner_key(t["redner"])
+            key = rede_turns.redner_key(t["redner"])
             if key == own_key:
                 continue
             ngroups = []
-            pres = v.presidium_marker(t["redner"])
+            pres = rede_turns.is_chair(t["redner"])
             if pres and len(t["text"]) > NESTED_ADDRESS_CHARS:
                 ngroups.append("3")
             if not pres and len(t["text"]) <= SHORT_TURN and (

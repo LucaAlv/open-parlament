@@ -14,6 +14,7 @@ from pathlib import Path
 import _support
 import build_site as site
 import persist_store as store
+import rede_turns
 import speech_kinds
 import validate_dip_protocol as dip
 from _support import FIXTURES
@@ -407,7 +408,7 @@ class MarkerParagraphTests(unittest.TestCase):
     #   element together; why_new=review of the marker-paragraph change found the later element could supply it; seam=none
     def test_marker_words_take_their_colon_from_the_label_not_a_later_element(self) -> None:
         def words(paragraph: str) -> str:
-            return dip.marker_words(ET.fromstring(paragraph))
+            return rede_turns.marker_words(ET.fromstring(paragraph))
 
         redner = '<redner id="1"><name><vorname>V</vorname><nachname>N</nachname></name></redner>'
         self.assertEqual(words(f"<p klasse=\"redner\">{redner}Dr. N <b>Hinweis: Text</b></p>"), "")

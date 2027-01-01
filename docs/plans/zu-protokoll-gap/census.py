@@ -69,6 +69,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts"))
 import protocol_text  # noqa: E402
+import rede_turns  # noqa: E402
 import validate_dip_protocol as dip  # noqa: E402
 
 NOTICE = re.compile(r"gesamte und damit endgültige Stenografische Bericht")
@@ -130,7 +131,7 @@ def annex_counts(root: ET.Element) -> collections.Counter:
             for rede in block.iter("rede"):
                 for marker in rede.findall("p[@klasse='redner']"):
                     counts["markers"] += 1
-                    counts["markers_without_id"] += dip.redner_key(marker.find("redner")) is None
+                    counts["markers_without_id"] += rede_turns.redner_key(marker.find("redner")) is None
         for anchor in block.iter("a"):
             if protocol_text.is_page_anchor(anchor):
                 counts["anchors"] += 1

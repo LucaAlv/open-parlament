@@ -23,6 +23,7 @@ from typing import Any, Iterable, Iterator, NamedTuple
 
 import derive
 import protocol_text
+import rede_turns
 import reviewed_units
 import validate_dip_protocol as dip
 
@@ -369,7 +370,7 @@ def _floor(redner: ET.Element | None, protocol: dict[str, Any]) -> str:
     # The role can carry the name ("Präsident Dr. Max Muster", 19/9), and in 19/14 the name
     # carries the role and a colon ("Vizepräsident Max", "Muster:").
     name = dip.NAME_TAG_CHAIR_ROLE.sub("", speaker["display_name"]).strip(" :")
-    if dip.presidium_marker(redner) or derive.is_presidium_role(role, [name]):
+    if rede_turns.is_chair(redner) or derive.is_presidium_role(role, [name]):
         return CHAIR
     if role:
         side = derive.sprechrolle(speaker, strict=False)

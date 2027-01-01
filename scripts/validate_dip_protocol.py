@@ -40,6 +40,7 @@ import publication_state as publication
 import reviewed_units
 import protocol_cut
 import protocol_text
+import rede_turns
 import speech_kinds
 import vote_links
 from dip_decisions import DipDecision, agreed_on_tie, decisions_on_vote, listed_votes, vote_copies, vote_decisions
@@ -1005,7 +1006,7 @@ def parse_redner(redner: ET.Element | None) -> dict[str, Any] | None:
     first = child_text(name, "vorname")
     last = child_text(name, "nachname")
     fraction = child_text(name, "fraktion") or None
-    role_long, role_short = speech_kinds.effective_role(redner)
+    role_long, role_short = rede_turns.effective_role(redner)
     parts = [part for part in (title, first, last) if part]
     display_name = clean_text(" ".join(parts)) or elem_text(redner)
     if fraction and derive.zusammenschluss(fraction) is None:
@@ -1124,7 +1125,7 @@ def listed_speaker(entry: ET.Element) -> ListedSpeaker | None:
     places = [LISTED_PLACE_RE.search(clean_text("".join(anchor.itertext())))
               for anchor in entry.iter("a") if protocol_text.is_page_anchor(anchor)]
     place = places[0] if len(places) == 1 else None
-    return ListedSpeaker(redner_key(redner), match["name"], match["fraktion"], match["role"],
+    return ListedSpeaker(rede_turns.redner_key(redner), match["name"], match["fraktion"], match["role"],
                          {"page": int(place[1]), "quadrant": place[2]} if place else None)
 
 
@@ -1294,7 +1295,7 @@ def apply_reviewed_pages(redes: list[ET.Element], entries: dict[str, dict[str, s
         matched.add(rid)
         where = f"scripts/reviewed_units.json: {sitting} {rid} ({entry['kind']})"
         redner = rede.find(f"{SPEAKER_MARKER}/redner")
-        owner = redner_key(redner)
+        owner = rede_turns.redner_key(redner)
         if owner != entry["redner_id"]:
             raise reviewed_units.ReviewedUnitsError(
                 f"{where}: the Rede is owned by Redner-ID {owner}, the entry says {entry['redner_id']}; the entry is stale or misapplied")
@@ -1306,12 +1307,6 @@ def apply_reviewed_pages(redes: list[ET.Element], entries: dict[str, dict[str, s
                 "read the place in the PDF again, and drop the entry if the Inhaltsverzeichnis is right")
         page = reviewed_units.PAGE_RE.fullmatch(entry["page"])
         entry_pages[rid] = {"page": int(page.group(1)), "quadrant": page.group(2)}
-
-
-def redner_key(redner: ET.Element | None) -> str | None:
-    """The person a ``<redner id="...">`` names, or None when it names nobody
-    (a merged record's two ids name the first)."""
-    return derive.first_redner_id(redner.attrib.get("id")) if redner is not None else None
 
 
 class SpeechText(NamedTuple):
@@ -1328,12 +1323,6 @@ class SpeechText(NamedTuple):
         return self.text.replace(protocol_text.PARAGRAPH_BREAK, " ")
 
 
-# Whoever a ``<name>`` element introduces is the Sitzungsleitung ("Präsidentin
-# Julia Klöckner:"). WP 18/19 print some other speakers there too; each is
-# listed and rewritten into a speaker marker before this is read
-# (``mark_name_speakers``), and an unlisted one withholds its unit, so a
-# ``<name>`` still read here is the chair's. Compared by identity.
-_SITZUNGSLEITUNG = object()
 # ponytail: reviewed grant wording only; extend with source-backed regressions.
 NESTED_GRANT_EVIDENCE = re.compile(
     r"(?P<grant>\bich\s+(?:lasse|gestatte|erlaube)\b.{0,80}\b(?:Zwischenfrage|Frage|Zwischenbemerkung)\b.{0,40}\bzu\b)"
@@ -1370,8 +1359,6 @@ def nested_consent(turn: list[str]) -> bool:
     return 0 < len(text.split()) <= CONSENT_MAX_WORDS and not CONSENT_REFUSAL.search(text)
 
 
-# Matched against the role with whitespace removed ("Vizepräsident in").
-SITZUNGSLEITUNG_ROLE = speech_kinds.PRESIDIUM_ROLE
 # The elected Präsident's acceptance, answering the chair's question (6d). 18/1
 # prints "Herr Alterspräsident, lieber Kollege Riesenhuber, ich nehme die Wahl
 # gerne an." (ADR 0004 plan, P4): any salutation of the chair, then the words.
@@ -1449,7 +1436,7 @@ def mark_roleless_chairs(root: ET.Element) -> None:
     a plain MdB marker, with no presidium role. Such a marker is Sitzungsleitung
     when its person chairs this sitting (a ``<name>`` chair element ends with
     their first and last name) and their turn is chair text. It is marked
-    ``sitzungsleitung="1"`` in place, so ``presidium_marker`` reads it as 6d.
+    ``sitzungsleitung="1"`` in place, so ``rede_turns.is_chair`` reads it as 6d.
     A Vizepräsident(in) asking as an MdB says no chair text and stays a member.
     """
     verlauf = root.find("sitzungsverlauf")
@@ -1457,29 +1444,19 @@ def mark_roleless_chairs(root: ET.Element) -> None:
         return
     chairs = [elem_text(name) for name in verlauf.iter("name") if name.find("nachname") is None]
     for rede in verlauf.iter("rede"):
-        own = redner_key(rede.find("./p[@klasse='redner']/redner"))
-        children = list(rede)
-        for index, child in enumerate(children):
-            if child.tag != "p" or child.get("klasse") != protocol_text.KLASSE_REDNER:
-                continue
-            redner = child.find("redner")
-            if redner is None or redner_key(redner) in (own, None) or any(speech_kinds.effective_role(redner)):
+        for turn in rede_turns.read(rede):
+            redner = turn.redner
+            if redner is None or turn.speaker != rede_turns.OTHER or any(rede_turns.effective_role(redner)):
                 continue
             full = clean_text(f"{child_text(redner.find('name'), 'vorname') or ''} {child_text(redner.find('name'), 'nachname') or ''}")
             if not any(re.search(rf"(?<![\w-]){re.escape(full)}\s*:?$", chair) for chair in chairs):
                 continue
-            turn = [marker_words(child)]
-            for following in children[index + 1:]:
-                if following.tag == "name" or following.get("klasse") == protocol_text.KLASSE_REDNER:
-                    break
-                if following.tag == "p":
-                    turn.append(elem_text(following))
-            text = " ".join(filter(None, turn))
+            text = turn.words()
             if CHAIR_OFFER.search(text) or (NESTED_REDE_FLOOR.search(text) and not NESTED_REDE_NOT_FLOOR.search(text)):
                 redner.set("sitzungsleitung", "1")
 
 
-# Matched against the role with whitespace removed, as SITZUNGSLEITUNG_ROLE.
+# Matched against the role with whitespace removed ("Vizepräsident in").
 VIZEPRAESIDIUM_ROLE = re.compile(r"Vizepräsident(?:in)?", re.IGNORECASE)
 
 
@@ -1501,7 +1478,7 @@ def mark_reviewed_units(root: ET.Element, entries: list[dict[str, str]]) -> None
         if len(found) != 1:
             raise reviewed_units.ReviewedUnitsError(
                 f"{where}: the Sitzungsverlauf prints this <rede> {len(found)} times, not once; the entry is stale or misapplied")
-        first = found[0].find("./p[@klasse='redner']/redner")
+        first = rede_turns.owner(found[0])
         owner = derive.first_redner_id(first.get("id")) if first is not None else None
         if owner != entry["redner_id"]:
             raise reviewed_units.ReviewedUnitsError(
@@ -1525,12 +1502,12 @@ def mark_listed_units(redes: list[ET.Element], entries: dict[str, dict[str, str]
             continue
         matched.add(entry["rede_id"])
         where = f"scripts/reviewed_units.json: {sitting} {entry['rede_id']} ({entry['kind']})"
-        first = rede.find("./p[@klasse='redner']/redner")
+        first = rede_turns.owner(rede)
         owner = derive.first_redner_id(first.get("id")) if first is not None else None
         if owner != entry["redner_id"]:
             raise reviewed_units.ReviewedUnitsError(
                 f"{where}: owned by Redner-ID {owner}, the entry says {entry['redner_id']}; the entry is stale or misapplied")
-        if rede.get("reviewed_kind") or speech_kinds.presidium_owner(rede):
+        if rede.get("reviewed_kind") or rede_turns.presidium_owner(rede):
             raise reviewed_units.ReviewedUnitsError(f"{where}: a presidium <rede> takes one of ADR 0004's kinds")
         if speech_kinds.BEFRAGUNG in formats and entry["kind"] != speech_kinds.ERKLAERUNG:
             raise reviewed_units.ReviewedUnitsError(f"{where}: a Befragung's question format decides its kinds")
@@ -1567,7 +1544,7 @@ def mark_read_units(redes: list[ET.Element], readings: dict[str, dict[str, Any]]
             continue
         # The owner first, as the later checks make it for an entry without a reading: a unit that
         # changed hands is a stale entry, whatever else it would trip.
-        speaker = parse_redner(rede.find("./p[@klasse='redner']/redner"))
+        speaker = parse_redner(rede_turns.owner(rede))
         if (error := owner_mismatch(entry, sitting, rid, speaker)) is not None:
             raise error
         reading = entry["reads_as"]
@@ -1577,7 +1554,7 @@ def mark_read_units(redes: list[ET.Element], readings: dict[str, dict[str, Any]]
                 f"{', '.join(sorted(WITHHOLD_READING))}")
         moved = (f"; {rid} is built from positions, so it may now name another unit: check its text_sha256 first"
                  if entry["kind"] == reviewed_units.ERASE and reviewed_units.is_positional_key(rid) else "")
-        if rede.get("reviewed_kind") or speech_kinds.presidium_owner(rede):
+        if rede.get("reviewed_kind") or rede_turns.presidium_owner(rede):
             raise reviewed_units.ReviewedUnitsError(
                 f"scripts/reviewed_units.json: {sitting} {rid} is a procedural or presidium unit, so its withhold or erase "
                 f"entry cannot carry reads_as: a presidium unit's kind comes from a presidium entry{moved}")
@@ -1628,19 +1605,19 @@ def join_own_words(top: ET.Element, entries: dict[str, dict[str, str]], matched:
         before = children[index - 1] if index else None
         if before is None or before.tag != "rede":
             raise reviewed_units.ReviewedUnitsError(f"{where}: no <rede> stands directly before it")
-        owners = [redner_key(part.find("./p[@klasse='redner']/redner")) for part in (before, rede)]
+        owners = [rede_turns.redner_key(rede_turns.owner(part)) for part in (before, rede)]
         if owners != [entry["redner_id"]] * 2:
             raise reviewed_units.ReviewedUnitsError(
                 f"{where}: the two <rede> are owned by Redner-ID {owners[0]} and {owners[1]}, the entry says "
                 f"{entry['redner_id']}; the entry is stale or misapplied")
-        if any(part.get("reviewed_kind") or speech_kinds.presidium_owner(part) for part in (before, rede)):
+        if any(part.get("reviewed_kind") or rede_turns.presidium_owner(part) for part in (before, rede)):
             raise reviewed_units.ReviewedUnitsError(f"{where}: a presidium <rede> takes one of ADR 0004's kinds")
         if MADE_UP_REDE_ID_RE.fullmatch(before.get("id") or ""):
             # Neither the kept id (no other dataset has it) nor the rest's would be right without a rule; none is held.
             raise reviewed_units.ReviewedUnitsError(
                 f"{where}: the first part, {before.get('id')}, is a Rede the parser made from a speaker marker; "
                 "a join keeps no made-up id")
-        marker = rede.find("./p[@klasse='redner']/redner")
+        marker = rede_turns.owner(rede)
         split_part = ":" in (before.get("id") or "")
         page = reviewed_units.PAGE_RE.fullmatch(entry["page"])
         if split_part != bool(page):
@@ -1891,7 +1868,7 @@ def name_tag_marker(tag: str, redner_id: str, tail: str | None) -> ET.Element:
     """A speaker marker for a tag printed as ``<name>``, as the source prints one:
     the name fields read from the tag, the tag itself as the label. A role after
     the comma ("Heiko Maas, Bundesminister der Justiz …") stays in the label,
-    where ``speech_kinds.effective_role`` reads printed roles; a Fraktion in
+    where ``rede_turns.effective_role`` reads printed roles; a Fraktion in
     parentheses ends a tag without one. A leading presidium role word
     ("Vizepräsidentin Aydan Özoğuz", a label a reviewed entry names) is dropped
     from the name fields and kept in the label; a title after it stays a title."""
@@ -2032,7 +2009,7 @@ def mark_name_speakers(root: ET.Element, entries: list[dict[str, str]], created:
             continue
         redner_id = entry["redner_id"]
         if kind == "name_own_words":
-            owner = redner_key(host.find("./p[@klasse='redner']/redner"))
+            owner = rede_turns.redner_key(rede_turns.owner(host))
             if owner != redner_id:
                 raise reviewed_units.ReviewedUnitsError(
                     f"scripts/reviewed_units.json: {where}: own words of Redner-ID {redner_id}, "
@@ -2246,7 +2223,7 @@ def mark_loose_markers(top: ET.Element, formats: frozenset[str], keys: dict[int,
         return loose_turn_end(children, index)
 
     def owner_id(rede: ET.Element) -> str | None:
-        first = rede.find("./p[@klasse='redner']/redner")
+        first = rede_turns.owner(rede)
         return first.get("id") if first is not None else None
 
     runs: list[list[tuple[int, ET.Element, dict[str, str]]]] = []
@@ -2345,16 +2322,16 @@ def mark_presidium_fraktionsreden(root: ET.Element) -> None:
     its role for the card.
     """
     for rede in root.iter("rede"):
-        first = rede.find("./p[@klasse='redner']/redner")
+        first = rede_turns.owner(rede)
         if rede.get("reviewed_kind") or first is None or not child_text(first.find("name"), "fraktion"):
             continue
         role = first.find("name/rolle")
         if role is None or not VIZEPRAESIDIUM_ROLE.fullmatch(re.sub(r"\s+", "", child_text(role, "rolle_lang"))):
             continue
-        own = redner_key(first)
+        own = rede_turns.redner_key(first)
         for redner in rede.iter("redner"):
             name = redner.find("name")
-            if redner_key(redner) == own and name is not None and name.find("rolle") is not None:
+            if rede_turns.redner_key(redner) == own and name is not None and name.find("rolle") is not None:
                 name.remove(name.find("rolle"))
 
 
@@ -2371,25 +2348,18 @@ def mark_presidium_askers(root: ET.Element) -> None:
     the chair's: they preside (18/82 Pau), or take over the chair, which the XML can leave
     unprinted (18/60 Singhammer), so that the last chair names somebody else proves nothing."""
     for rede in root.iterfind("sitzungsverlauf//rede"):
-        own = redner_key(rede.find("./p[@klasse='redner']/redner"))
-        chair, words = "", ""
-        for child in rede:
-            if child.tag == "name":
-                chair, words = name_tag(child), ""
-            elif child.tag == "p" and child.get("klasse") != protocol_text.KLASSE_REDNER:
-                words += " " + elem_text(child)
-            elif child.tag == "p":
-                redner = child.find("redner")
-                name = redner.find("name") if redner is not None else None
-                role = name.find("rolle") if name is not None else None
-                last = child_text(name, "nachname") if name is not None else ""
-                if (chair and last and role is not None and redner_key(redner) not in (own, None) and child_text(name, "fraktion")
-                        and VIZEPRAESIDIUM_ROLE.fullmatch(re.sub(r"\s+", "", child_text(role, "rolle_lang")))
-                        and NAME_TAG_CHAIR_ROLE.match(chair) and not same_chair(chair, last)
-                        and re.search(rf"(?<![\w-]){re.escape(last)}(?![\w-])", words)
-                        and not _CHANGE_OF_CHAIR.search(words)):
-                    name.remove(role)
-                chair, words = "", ""
+        turns = rede_turns.read(rede)
+        for before, turn in zip(turns, turns[1:]):
+            name = turn.redner.find("name") if turn.redner is not None else None
+            role = name.find("rolle") if name is not None else None
+            if turn.speaker != rede_turns.CHAIR or before.label is None or before.label.tag != "name" or role is None or not child_text(name, "fraktion"):
+                continue
+            chair, words, last = name_tag(before.label), before.words(), child_text(name, "nachname")
+            if (last and VIZEPRAESIDIUM_ROLE.fullmatch(re.sub(r"\s+", "", child_text(role, "rolle_lang")))
+                    and NAME_TAG_CHAIR_ROLE.match(chair) and not same_chair(chair, last)
+                    and re.search(rf"(?<![\w-]){re.escape(last)}(?![\w-])", words)
+                    and not _CHANGE_OF_CHAIR.search(words)):
+                name.remove(role)
 
 
 def mark_presidium_markers_outside_reden(root: ET.Element) -> None:
@@ -2527,7 +2497,7 @@ def split_sections(root: ET.Element, entries: list[dict[str, str]], sitting: str
         at = next((n for n, child in enumerate(children) if child.tag == "rede" and child.get("id") == rede_id), None)
         if at is None:
             raise reviewed_units.ReviewedUnitsError(f"{where}: no Rede of a TOP has this id; the entry is stale or misapplied")
-        first = children[at].find("./p[@klasse='redner']/redner")
+        first = rede_turns.owner(children[at])
         owner = derive.first_redner_id(first.get("id")) if first is not None else None
         if owner != entry["redner_id"]:
             raise reviewed_units.ReviewedUnitsError(
@@ -2646,12 +2616,6 @@ def toc_block_label(block: ET.Element) -> str:
     return title.rstrip(": ")
 
 
-def presidium_marker(redner: ET.Element | None) -> bool:
-    if redner is not None and redner.get("sitzungsleitung") == "1":
-        return True
-    return redner is not None and bool(SITZUNGSLEITUNG_ROLE.fullmatch(re.sub(r"\s+", "", parse_redner(redner).get("role") or "")))
-
-
 def split_nested_reden(top: ET.Element, created: set[str] | None = None) -> None:
     """6c: WP 18/19 can print a whole Rede inside the previous ``<rede>``.
 
@@ -2667,70 +2631,32 @@ def split_nested_reden(top: ET.Element, created: set[str] | None = None) -> None
         rid = rede.get("id")
         if not rid:
             continue
-        own = redner_key(rede.find("./p[@klasse='redner']/redner"))
         # In a listed Sitzungsleitung <rede> (ADR 0004) the owner's own words
         # are the chair's, so a Rede given the floor there splits off.
         owner_chairs = rede.get("reviewed_kind") == "sitzungsleitung"
-        children = list(rede)
-        marker = 0
-        chair = None
-        for index, child in enumerate(children):
-            if child.tag == "name":
-                chair = ""
+        turns = rede_turns.read(rede)
+        for n, turn in enumerate(turns):
+            if turn.speaker != rede_turns.OTHER:
                 continue
-            if child.tag != "p":
-                continue
-            if child.get("klasse") != protocol_text.KLASSE_REDNER:
-                if chair is not None:
-                    chair += " " + elem_text(child)
-                continue
-            marker += 1
-            redner = child.find("redner")
-            key = redner_key(redner)
-            if (key not in (own, None) and presidium_marker(redner)) or (owner_chairs and key == own):
-                chair = marker_words(child)
-                continue
-            last_name = (parse_redner(redner) or {}).get("last_name") or ""
+            before = turns[n - 1] if n else None
+            chairs = before is not None and (before.speaker == rede_turns.CHAIR or owner_chairs and before.speaker == rede_turns.OWNER)
+            chair = before.words() if chairs else ""
+            last_name = (parse_redner(turn.redner) or {}).get("last_name") or ""
             # A Rede printed under <name> (ADR 0004 amendment 2026-11-22) is
             # listed: it splits whatever words give the floor or open it.
-            listed = key not in (own, None) and redner.get("listed_kind") == "rede"
-            if listed or (key not in (own, None) and chair and last_name and NESTED_REDE_FLOOR.search(chair)
-                          and not NESTED_REDE_NOT_FLOOR.search(chair)
-                          and re.search(rf"(?<![\w-]){re.escape(last_name)}(?![\w-])", chair)):
-                tail = marker_words(child)
-                following = next((c for c in children[index + 1:] if c.tag == "p"), None)
-                opening = tail or (elem_text(following) if following is not None and following.get("klasse") != protocol_text.KLASSE_REDNER else "")
-                if listed or REDE_SALUTATION.match(opening):
-                    split = ET.Element("rede", {"id": f"{rid}:{marker}"})
-                    if created is not None:
-                        created.add(split.get("id"))
-                    for moved in children[index:]:
-                        rede.remove(moved)
-                        split.append(moved)
-                    top.insert(list(top).index(rede) + 1, split)
-                    work.insert(0, split)
-                    break
-            chair = None
-
-
-def marker_words(marker: ET.Element) -> str:
-    """What a speaker-marker paragraph prints after its label's colon: the tail of
-    its ``<redner>`` and everything after it, inline elements (``<sub>``, a link)
-    included. The colon is the first one in text outside those elements (the
-    ``<redner>`` tail, or the tail of an element that interrupts the label, as in
-    ``Name (<i>SPD</i>):``); a colon inside an element is no label colon."""
-    redner = marker.find("redner")
-    if redner is None:
-        return ""
-    # (text, outside): `outside` marks text a label can hold.
-    parts = [(redner.tail or "", True)]
-    for element in list(marker)[list(marker).index(redner) + 1:]:
-        parts.append(("" if protocol_text.is_page_anchor(element) else "".join(protocol_text.printed_parts(element)), False))
-        parts.append((element.tail or "", True))
-    for index, (text, outside) in enumerate(parts):
-        if outside and ":" in text:
-            return clean_text("".join([text.partition(":")[2], *(part for part, _ in parts[index + 1:])]))
-    return ""
+            listed = turn.redner.get("listed_kind") == "rede"
+            floor = (chair and last_name and NESTED_REDE_FLOOR.search(chair) and not NESTED_REDE_NOT_FLOOR.search(chair)
+                     and re.search(rf"(?<![\w-]){re.escape(last_name)}(?![\w-])", chair))
+            if listed or (floor and REDE_SALUTATION.match(turn.words())):
+                split = ET.Element("rede", {"id": f"{rid}:{turn.marker}"})
+                if created is not None:
+                    created.add(split.get("id"))
+                for moved in [element for later in turns[n:] for element in later.printed()]:
+                    rede.remove(moved)
+                    split.append(moved)
+                top.insert(list(top).index(rede) + 1, split)
+                work.insert(0, split)
+                break
 
 
 def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: bool = False) -> tuple[SpeechText, list[dict[str, Any]]]:
@@ -2740,13 +2666,13 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
     announcement field also carries explicit grant/acknowledgement evidence.
     Chair text and comments never become speaker text.
     """
-    own = redner_key(rede.find("./p[@klasse='redner']/redner"))
-    speaker: object = own
+    own = rede_turns.redner_key(rede_turns.owner(rede))
+    opened = {id(turn.label): turn for turn in rede_turns.read(rede)}
+    turn = rede_turns.Turn(rede_turns.OWNER if own else rede_turns.UNPLACED, None, 0, ())
     paragraphs: list[str] = []
     nested: list[dict[str, Any]] = []
     segment = None
     unattributed = 0
-    marker = 0
     chair_text = ""
     pending_nested_announcement = ""
     pending_nested_names = None
@@ -2765,10 +2691,10 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
     exchange = 0  # counts the chair's offers; one asker's turns within one are one Zwischenfrage
     consent_turn: list[str] | None = None  # the Redner's latest turn, if it followed an offer
     candidates = {asker_name(parse_redner(r)["last_name"]): r for r in rede.iter("redner")
-                  if redner_key(r) != own and parse_redner(r).get("last_name")}
+                  if rede_turns.redner_key(r) != own and parse_redner(r).get("last_name")}
 
-    candidate_keys = {name: {redner_key(r) for r in rede.iter("redner")
-                             if redner_key(r) != own and asker_name(parse_redner(r).get("last_name")) == name}
+    candidate_keys = {name: {rede_turns.redner_key(r) for r in rede.iter("redner")
+                             if rede_turns.redner_key(r) != own and asker_name(parse_redner(r).get("last_name")) == name}
                       for name in candidates}
 
     def recipients(context):
@@ -2799,7 +2725,7 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
         names |= {name for name in explicit_names
                   if not any((candidate.endswith(" " + name) or candidate.startswith(name + " ")) or speech_kinds._text(candidates[candidate].find("name/vorname")).casefold() == name
                              for candidate in names)
-                  and name != speech_kinds._last_name(rede.find("./p[@klasse='redner']/redner")).casefold()}
+                  and name != speech_kinds._last_name(rede_turns.owner(rede)).casefold()}
         # A faction attached to a named asker does not grant its other members.
         factions = set()
         for clause in re.split(r"\bund (?:einmal|von|aus)\b", recipient_text, flags=re.IGNORECASE):
@@ -2811,27 +2737,26 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
 
     flow = protocol_text.ParagraphFlow()
     for child in flow.walk(rede):
+        if rede_turns.is_label(child):
+            turn, segment = opened[id(child)], None
+        speaker = turn.speaker
         if child.tag == "name":
-            speaker, segment = _SITZUNGSLEITUNG, None
             chair_text = ""
         elif child.tag == "p":
-            if child.get("klasse") == protocol_text.KLASSE_REDNER:
-                marker += 1
-                redner = child.find("redner")
-                speaker, segment = redner_key(redner), None
-                if speaker not in (own, None) and presidium_marker(redner):
+            if child is turn.label:
+                redner = turn.redner
+                if speaker == rede_turns.CHAIR:
                     # WP 18/19 prints the chair inside a member's Rede as a
                     # marker with a presidium role (ADR 0004): chair text, kept
                     # as a segment only for its procedural diagnostic.
-                    speaker = _SITZUNGSLEITUNG
-                    segment = {"speaker": parse_redner(redner), "marker": marker, "paragraphs": [],
+                    segment = {"speaker": parse_redner(redner), "marker": turn.marker, "paragraphs": [],
                                "announcement": "", "sitzungsleitung": True}
                     nested.append(segment)
-                if speaker == own:
+                if speaker == rede_turns.OWNER:
                     preceding_chair_text = chair_text
                     consent_turn = [] if offer_open else None
-                if speaker != own and speaker is not _SITZUNGSLEITUNG:
-                    if speaker is not None:
+                if speaker in (rede_turns.OTHER, rede_turns.UNPLACED):
+                    if speaker == rede_turns.OTHER:
                         candidate = parse_redner(redner)
                         named_in_grant = (candidate.get("last_name") and pending_nested_names
                                           and asker_name(candidate["last_name"]) in pending_nested_names)
@@ -2843,7 +2768,7 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
                             chair_text = ""
                         else:
                             grant_context = pending_nested_announcement
-                        segment = {"speaker": candidate, "marker": marker, "paragraphs": [], "prompt": last_text,
+                        segment = {"speaker": candidate, "marker": turn.marker, "paragraphs": [], "prompt": last_text,
                                    "listed_kind": redner.get("listed_kind"),
                                    "grant_epoch": grant_epoch, "refused": refused, "exchange": exchange,
                                    "recipient_mismatch": bool(recipient_mismatch),
@@ -2864,8 +2789,8 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
                     else:
                         pending_nested_announcement = ""
                         pending_nested_names = None
-                if speaker == own and all_speakers:
-                    segment = {"speaker": parse_redner(redner), "marker": marker, "paragraphs": [],
+                if speaker == rede_turns.OWNER and all_speakers:
+                    segment = {"speaker": parse_redner(redner), "marker": turn.marker, "paragraphs": [],
                                "announcement": preceding_chair_text, "own": True}
                     nested.append(segment)
                 chair_text = ""
@@ -2873,15 +2798,15 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
                     continue
                 # Written annexes can start the entire first paragraph after
                 # the printed label. Preserve only what follows its colon.
-                text = marker_words(child)
+                text = rede_turns.marker_words(child)
             else:
                 text = elem_text(child)
             if not text:
                 continue
             last_text = text
-            if speaker is None:
+            if speaker == rede_turns.UNPLACED:
                 unattributed += len(text)
-            elif speaker is _SITZUNGSLEITUNG:
+            elif speaker == rede_turns.CHAIR:
                 if segment is not None:
                     flow.add(child, text, segment["paragraphs"])
                 chair_text += " " + text
@@ -2925,7 +2850,7 @@ def speech_segments(rede: ET.Element, *, inline: bool = False, all_speakers: boo
                     floor_granted = True
                 if pending_nested_announcement and re.search(r"\b(?:Herr|Frau)\b|\bWort\b", chair_text):
                     pending_nested_announcement += " " + chair_text
-            elif speaker == own:
+            elif speaker == rede_turns.OWNER:
                 targets = (paragraphs, segment["paragraphs"]) if all_speakers and segment is not None else (paragraphs,)
                 flow.add(child, text, *targets)
                 if consent_turn is not None:
@@ -3248,7 +3173,7 @@ def mark_annex_texts(root: ET.Element, entries: list[dict[str, str]], created: s
         start, how = places[0]
         if how == "marker":
             marker = children[start]
-            if redner_key(marker.find("redner")) != entry["redner_id"]:
+            if rede_turns.redner_key(marker.find("redner")) != entry["redner_id"]:
                 raise reviewed_units.ReviewedUnitsError(
                     f"{where}: the marker carries Redner-ID {marker.find('redner').get('id')}, not {entry['redner_id']}")
             if entry["name"] != entry["label"]:
@@ -3296,14 +3221,14 @@ def mark_annex_texts(root: ET.Element, entries: list[dict[str, str]], created: s
     def split(host: ET.Element, items: list[dict[str, Any]]) -> None:
         for item in sorted(items, key=lambda item: list(host).index(item["start"]), reverse=True):
             item["marker"] = opening_marker(item)
-        owner = host.find("./p[@klasse='redner']/redner")
+        owner = rede_turns.owner(host)
         parent = items[0]["block"]
         for item in sorted(items, key=lambda item: list(host).index(item["marker"]), reverse=True):
             children = list(host)
             start = children.index(item["marker"])
             if start == 0 and owner is item["marker"].find("redner") and item["how"] != "marker":
                 continue  # a <rede> without a marker that the label opens: it keeps its id
-            if owner is None or redner_key(owner) == item["entry"]["redner_id"] or start == 0:
+            if owner is None or rede_turns.redner_key(owner) == item["entry"]["redner_id"] or start == 0:
                 raise reviewed_units.ReviewedUnitsError(
                     f"{item['where']}: the label opens the writer of the <rede> itself; nothing to split")
             ordinal = sum(1 for child in children[:start + 1] if is_marker(child))
@@ -3369,10 +3294,10 @@ def mark_annex_texts(root: ET.Element, entries: list[dict[str, str]], created: s
             sequence += 1
             after_rede = child.get("id") or annex_rede_key(blocks.index(block) + 1, sequence)
             # One writer per person: a merged record's ids name their first
-            # (redner_key). A marker naming nobody is keyed by its raw id, so a
+            # (rede_turns.redner_key). A marker naming nobody is keyed by its raw id, so a
             # missing and an empty id are two writers, and the message can sort.
             redners = [marker.find("redner") for marker in child.findall("p[@klasse='redner']")]
-            ids = {redner_key(redner) or f"no id {redner.get('id')!r}" for redner in redners if redner is not None}
+            ids = {rede_turns.redner_key(redner) or f"no id {redner.get('id')!r}" for redner in redners if redner is not None}
             if not ids and redners:
                 # Every marker paragraph lacks a <redner> element: a marker
                 # without a Redner-ID, not a <rede> without a marker.
@@ -3382,7 +3307,7 @@ def mark_annex_texts(root: ET.Element, entries: list[dict[str, str]], created: s
                     f"{sitting}: annex <rede> {after_rede} holds " + ("no speaker marker" if not ids else
                                                                       f"markers of {len(ids)} Redner-IDs ({', '.join(sorted(ids))})"))
             for redner in redners:
-                if redner_key(redner) is None:
+                if rede_turns.redner_key(redner) is None:
                     raw = redner.get("id") if redner is not None else None
                     raise _marker_without_redner_id(sitting, after_rede, raw)
 
@@ -3457,8 +3382,8 @@ def move_annex_paragraphs(sitting: str, written: list[ET.Element], entries: list
                 f"{where}: after {entry['after']!r} is found {'nowhere' if not afters else f'{len(afters)} times'} "
                 f"in {entry['rede_id']} and the parts split from it")
         unit, after = afters[0]
-        owner = unit.find("./p[@klasse='redner']/redner")
-        if redner_key(owner) != entry["redner_id"]:
+        owner = rede_turns.owner(unit)
+        if rede_turns.redner_key(owner) != entry["redner_id"]:
             raise reviewed_units.ReviewedUnitsError(
                 f"{where}: {unit.get('id')}'s owner carries Redner-ID {owner.get('id') if owner is not None else 'none'}, "
                 f"not {entry['redner_id']}")
@@ -3556,7 +3481,7 @@ def written_contributions(root: ET.Element, agenda_items: list[dict[str, Any]],
             apply_reviewed_pages([child], page_entries or {}, rid_pages, reviewed_page,
                                  set() if matched_pages is None else matched_pages, sitting)
             unit = contribution_unit(speech_kinds.ZU_PROTOKOLL, rid, None, sequence,
-                                     parse_redner(child.find("./p[@klasse='redner']/redner")),
+                                     parse_redner(rede_turns.owner(child)),
                                      own.paragraphs, reviewed_page.get(rid) or rid_pages.get(rid) or annex_pages.get(rid))
             unit["annex_type"] = annex_type
             unit["top_association_evidence"] = association_evidence
@@ -4209,19 +4134,12 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                 for turn in speech_segments(rede, all_speakers=True)[1]:
                     if turn.get("own"):
                         diagnostic(rid, turn, "procedural", evidence)
-            chair_evidence = ""
-            chair = False
-            for child in rede:
-                if child.tag == "name":
-                    chair = True
-                elif child.tag == "p" and child.get("klasse") == protocol_text.KLASSE_REDNER:
-                    chair = False
-                elif chair and child.tag == "p":
-                    chair_evidence += " " + elem_text(child)
+            chair_evidence = "".join(f" {elem_text(paragraph)}" for turn in rede_turns.read(rede)
+                                     if turn.speaker == rede_turns.CHAIR for paragraph in turn.paragraphs())
             remaining = []
             resumed_started = False
             parent_index = by_id.get(label.parent_rede_id)
-            main_key = redner_key(redes[parent_index].find("./p[@klasse='redner']/redner")) if parent_index is not None else None
+            main_key = rede_turns.redner_key(rede_turns.owner(redes[parent_index])) if parent_index is not None else None
             reply = (i + 1 if i + 1 < len(redes) and labels[i + 1].kind == speech_kinds.ERWIDERUNG
                      and labels[i + 1].parent_rede_id == label.parent_rede_id
                      and sum(r.get("id") == redes[i + 1].get("id") for r in redes) == 1 else None)
@@ -4248,17 +4166,17 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                 invited = re.search(r"(?:möchten Sie|dürfen.*Sie|Sie dürfen).*?(?:antworten|erwidern)", segment["announcement"], re.IGNORECASE)
                 reply_evidence = re.search(r"(?:antworten|erwidern)", chair_evidence, re.IGNORECASE)
                 next_rede = redes[i + 1] if i + 1 < len(redes) else None
-                next_speaker = next_rede.find("./p[@klasse='redner']/redner") if next_rede is not None else None
+                next_speaker = rede_turns.owner(next_rede) if next_rede is not None else None
                 unique_next = next_rede is not None and sum(r.get("id") == next_rede.get("id") for r in redes) == 1
                 intervention_negotiation = (
                     label.kind is None and unique_next and labels[i + 1].kind == speech_kinds.KURZINTERVENTION
-                    and labels[i + 1].parent_rede_id == rid and redner_key(next_speaker) == key
+                    and labels[i + 1].parent_rede_id == rid and rede_turns.redner_key(next_speaker) == key
                     and speech_kinds.names_asker(next_speaker, segment["announcement"])
                     and re.search(r"Sie können eine Kurzintervention machen, eine einzige", segment["announcement"])
                     and re.fullmatch(r"Eine einzige\? Ja, warum sollte ich mehrere Kurzinterventionen machen\?", text))
                 delegated_reply = (
                     label.kind == speech_kinds.KURZINTERVENTION and key == main_key and invited
-                    and reply is not None and unique_next and redner_key(next_speaker) != key
+                    and reply is not None and unique_next and rede_turns.redner_key(next_speaker) != key
                     and re.fullmatch(r"Darf auch Herr [\wÄÖÜäöüß -]+ antworten\?", text)
                     and speech_kinds.names_asker(next_speaker, text)
                     and speech_kinds.names_asker(next_speaker, chair_evidence)
@@ -4267,14 +4185,14 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
                     diagnostic(rid, segment, "procedural", chair_evidence)
                     continue
                 if label.kind == speech_kinds.KURZINTERVENTION and key == main_key and short_reply and invited:
-                    if text.startswith("Nein") or (reply is not None and redner_key(redes[reply].find("./p[@klasse='redner']/redner")) == key):
+                    if text.startswith("Nein") or (reply is not None and rede_turns.redner_key(rede_turns.owner(redes[reply])) == key):
                         diagnostic(rid, segment, "procedural", segment["announcement"])
                         continue
                 if (label.kind == speech_kinds.KURZINTERVENTION and key == main_key and reply is not None
-                    and redner_key(redes[reply].find("./p[@klasse='redner']/redner")) == key and reply_evidence):
+                    and rede_turns.redner_key(rede_turns.owner(redes[reply])) == key and reply_evidence):
                     diagnostic(rid, segment, "merged_erwiderung", chair_evidence, redes[reply].get("id"))
                     continue
-                if resumed and key == redner_key(redes[i - 1].find("./p[@klasse='redner']/redner")):
+                if resumed and key == rede_turns.redner_key(rede_turns.owner(redes[i - 1])):
                     if text == "Alles gut.":
                         diagnostic(rid, segment, "procedural", "summons interruption: " + own_text.flat_text)
                         continue
@@ -4297,7 +4215,7 @@ def parse_protocol_xml(xml_text: str, reviewed: list[dict[str, str]] | None = No
 
         for sequence, (rede, label) in enumerate(zip(redes, labels), start=1):
             rid = rede.attrib.get("id")
-            redner = parse_redner(rede.find("./p[@klasse='redner']/redner"))
+            redner = parse_redner(rede_turns.owner(rede))
             own_text, nested = parsed_turns[sequence - 1]
             if rid in attachments:
                 prefix = attachments[rid] if label.kind == speech_kinds.ERWIDERUNG else []
@@ -5048,17 +4966,13 @@ def chair_paragraph_texts(root: ET.Element) -> list[tuple[str, str]]:
                 else:
                     continued = False
             elif child.tag == "rede":
-                chair = False
-                for part in child:
-                    if part.tag == "name":
-                        chair = True
-                    elif part.tag == "p" and part.get("klasse") == protocol_text.KLASSE_REDNER:
-                        chair = False
-                        continued = False
-                    elif chair and part.tag == "p":
-                        append_chair(part, top_id)
-                    elif part.tag == "p":
-                        continued = False
+                for turn in rede_turns.read(child):
+                    if turn.speaker != rede_turns.CHAIR:
+                        # A page anchor before the first label is no speech.
+                        continued = continued and turn.label is None and not turn.paragraphs()
+                        continue
+                    for paragraph in turn.paragraphs():
+                        append_chair(paragraph, top_id)
             else:
                 continued = False
     return paragraphs

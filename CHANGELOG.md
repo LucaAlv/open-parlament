@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.21.0] - 2027-01-01
+
+Nothing changes for readers of the site or the download. The program that reads the Protokolle had eight places that each worked out for themselves who is speaking inside a speech: the speaker, the chair or somebody else. They did not always agree. One module now answers this for all eight. No figure moves: all 813 sittings give the same speeches, contributions and votes as before.
+
+### Changed
+
+- **One rule says who is speaking inside a speech.** In the 18th and 19th Wahlperiode the official files sometimes print the chair like any other speaker. Some of the eight places did not recognise the chair there. One of them looks for the words that announce a Kurzintervention, a short reply from the floor. It missed them in sitting 18/85, where a hand-made entry already gave the right result.
+
 ## [0.50.20.0] - 2026-12-31
 
 Four kinds of typesetting error in the Bundestag's files no longer reach the data. 3,211 words and names had a space after their hyphen ("SPD- Fraktion"), so a search missed them. Jens Spahn's speech in sitting 18/11 is in the data now: the file prints "Klein- Schmeink" for the member who asks a question in it, so the program could not tell who was speaking. There are 61,788 speeches (61,787 before), 46,748 contributions that are no speeches (46,743), and 97 withheld units (98), still in 70 sittings. The wording of 1,236 speeches and 330 contributions changes. All speeches together have 292,123,268 characters (292,113,751). No vote moves, no link from a vote to an agenda item, and no policy field.
