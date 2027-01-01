@@ -6658,7 +6658,7 @@ def render_site(
     delete_leftover_dossiers(output_dir, database_path, entries)  # before the stylesheet they link goes
     render_static.prune(output_dir)
     if stamp is not None:  # another build may have replaced the store since ``entries`` were read: these pages are older
-        stamp.require_unchanged("The pages it wrote are older than the store.")
+        stamp.require_unchanged("The pages this build wrote are older than the new one.")
     if not include_dev_view:
         publication.validate_publication_directory(output_dir)
         publication.mark_build_finished(output_dir)  # the last write: the deploy refuses a page newer than it

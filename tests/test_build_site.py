@@ -4359,7 +4359,7 @@ class BuildClockAndWeekTests(unittest.TestCase):
                 ):
                     self.assertEqual(build_site.main(), 1, stderr.getvalue())
                     self.assertIn("ERROR [store replaced]", stderr.getvalue())
-                    self.assertIn("The pages it wrote are older than the store", stderr.getvalue())
+                    self.assertIn("The pages this build wrote are older than the new one.", stderr.getvalue())
                     self.assertNotIn("left the new one as it is", stderr.getvalue())
                     finished.assert_not_called()
 
