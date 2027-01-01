@@ -496,6 +496,7 @@ class RefusalTests(ReleaseTestCase):
             "inputs differ from the commit": (lambda: self.edit_manifest(codebook_inputs={**self.manifest["codebook_inputs"], "docs/data-methods.md": "0" * 64}), "docs/data-methods.md"),
             "flipped byte": (flip, "sha256"),
             "extra file": (lambda: (generation / "extra.txt").write_text("x"), "extra.txt"),
+            "missing file": (lambda: (generation / self.manifest["files"][-1]["name"]).unlink(), f"missing file {self.manifest['files'][-1]['name']}"),
             "unusable manifest": (lambda: self.edit_manifest(files=[]), "not a usable"),
             "no Stammdaten": (lambda: self.edit_manifest(stammdaten=None), "MdB-Stammdaten"),
         }
