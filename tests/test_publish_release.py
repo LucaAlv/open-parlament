@@ -1684,6 +1684,27 @@ class VoteLinkReviewGateTests(ExportedLinksTestCase):
         self.assertEqual(refusals(heading_starts="TOP 1"), ["20/100 vote v1 T1 #1: the TOP's heading starts 'TOP 1 Haushalt', not 'TOP 1'"])
 
 
+class PrintedNumberLinkTests(ExportedLinksTestCase):
+    """v1 under TOP 1 of 20/100 by the plain match, on a number the protocol prints without a link."""
+
+    @classmethod
+    def prepare_store(cls, conn) -> None:
+        with conn:
+            conn.execute("UPDATE votes SET protocol_id = '5801', top_link_step = 'match' WHERE id = 'v1'")
+            [item] = conn.execute("SELECT agenda_item_id FROM agenda_item_votes WHERE vote_id = 'v1'").fetchone()
+            conn.execute("DELETE FROM agenda_item_documents WHERE agenda_item_id = ?", (item,))
+            conn.execute("DELETE FROM vote_documents WHERE vote_id = 'v1'")
+            [document] = conn.execute("SELECT id FROM documents ORDER BY id LIMIT 1").fetchone()
+            conn.execute("INSERT INTO vote_documents(vote_id, document_id, rank) VALUES ('v1', ?, 1)", (document,))
+            conn.execute("INSERT INTO agenda_item_documents(agenda_item_id, document_id, source, url, rank) VALUES (?, ?, 'xml', NULL, 1)", (item, document))
+
+    # Value: protects=the release refuses an unreviewed link that rests on a printed number alone, read from the exported CSVs; fails_when=the export's document rows are not passed on or an empty url reads as a link; why_new=TODOS item 55; seam=vote_link_review
+    def test_an_unreviewed_link_on_a_printed_number_is_refused(self) -> None:
+        self.assertEqual(self.check_links([])["refusals"],
+                         ["20/100 vote v1 T1 #1: link on a printed Drucksache number alone has no reviewed entry"])
+        self.assertEqual(self.check_links([vote_link_entry()])["refusals"], [])
+
+
 class VoteLinkReviewedReleaseTests(ExportedLinksTestCase):
     """A release whose contested link is reviewed goes out; entries of sittings the export lacks are counted."""
 

@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [0.50.20.0] - 2026-12-31
 
+A data release now stops when a link between a roll-call vote and an agenda item rests only on a printed Drucksache number and nobody has reviewed it. `DATA.md` says that all these links were read one by one. That was true, but no check kept it true. No figure moves: the data has 28 such links, and all of them are reviewed.
+
+### Changed
+
+- **`--publish` asks for a review of every link that rests on a printed number alone.** Such a number stands in the Protokoll without a web link, and neither DIP, the Bundestag's documentation system, nor a linked paper confirms it. A shared number can lead to the wrong debate. The release check looks at 64 votes now (52 before) and refuses none. A dry run names each link that lacks a review. In a budget debate a paper from DIP does not count as confirmation, because DIP lists the papers of the whole budget under every debate.
+- **`DATA.md` names the new condition** beside the two it already had: votes that a later step of the link rule placed, and votes linked to several agenda items.
+
+Two rare kinds of such a link could still pass the check. No link in the data is of either kind.
+
+## [0.50.20.0] - 2026-12-31
+
 The page of a sitting now says which committees advised on a bill or motion that came to a roll-call vote. Until now it named only the committee that wrote the recommendation for the vote. 527 of the 742 roll-call votes have the new line. No figure moves. The download does not change either, because its table `position_referrals` already held the referrals.
 
 ### Added
