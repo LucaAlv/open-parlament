@@ -402,6 +402,12 @@ class CollectTests(unittest.TestCase):
         for order in ((first, last), (last, first)):
             self.assertEqual([bill["title"] for bill in stored_bills(*order)], ["Gesetz zur Sache und zu weiteren Gesetzen"])
 
+    # Value: protects=a Vorgangsposition DIP sends without the id of its Vorgang gets no page and stops no build; fails_when=the slug or the title is asked of no id; why_new=the store allows NULL there; seam=rebuilt store
+    def test_a_position_without_a_vorgang_has_no_page(self) -> None:
+        nameless = {**position("101", "Gesetzgebung", "Gesetz ohne Vorgang", "21/101"), "vorgang_id": None}
+        stored = entry([GESETZ, nameless], DOCS)
+        self.assertEqual(len(stored_bills(stored)), 1)
+
     # Value: protects=the page of a Gesetz names a speaker as the Protokoll of its own debate does, and "Unbekannt" where that names nobody; fails_when=it reads the name of the person's record, which the last stored sitting words (556 Reden show another spelling); why_new=the pages read the report until the port; seam=store to record
     def test_a_speaker_has_the_name_the_protokoll_of_the_debate_prints(self) -> None:
         def sitting(number: str, vorgang_id: str, name: str) -> dict:

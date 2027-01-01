@@ -2252,6 +2252,7 @@ Found by the review of `claude/display-correctness` (2026-12-23). None prints a 
 3. `validate_dip_protocol.law_positions_without_item` has no caller any more.
 4. Five tests in `test_backfill.py` and `test_review_fixes.py` replace `bill_rows.collect_bill_pages`; check whether the data pipeline they run still calls it, since it asks for `bill_slugs` now.
 5. The comment over `test_without_the_staged_lists_the_page_stands` says that the build warns about a law no list names. It warns about Drucksachen without metadata only.
+6. **A wrong link a report no longer gives can stay** (Codex, 2027-01-01; in `persist_store.fill_missing_metadata`, from the change that fills link and Urheber). An empty cell of a Drucksache keeps the value of the previous store, whoever gave it. If a corrected report drops a wrong `url` and no DIP list names the Drucksache, the old link comes back, while a fresh build leaves it empty. No case is known. Fix: keep only values that came from a list.
 
 **Why:** A later change to these rules would pass the suite and still break a page.
 

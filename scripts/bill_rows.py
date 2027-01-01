@@ -89,7 +89,7 @@ BILL_EVENT_ORIGIN_RANK = {"document": 10, "vote": 25, "position": 30}
 def bill_slugs(conn: sqlite3.Connection) -> set[str]:
     """The slugs of ``collect_bill_pages``, without its records."""
     return {bill_slug(row["vorgang_id"])
-            for row in _rows(conn, "SELECT DISTINCT proceeding_id AS vorgang_id, proceeding_type AS vorgangstyp FROM proceeding_positions")
+            for row in _rows(conn, "SELECT DISTINCT proceeding_id AS vorgang_id, proceeding_type AS vorgangstyp FROM proceeding_positions WHERE proceeding_id IS NOT NULL")
             if derive.is_gesetzgebung(row)}
 
 
@@ -158,7 +158,8 @@ def collect_bill_pages(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         protocol = protocols[position["protocol_id"]]
         return protocol["date"] or "", document_sort_key(protocol["document_number"])
 
-    laws = _grouped((position for position in positions.values() if derive.is_gesetzgebung(position)), "vorgang_id")
+    # A position DIP sends without its Vorgang has no id to make a page of.
+    laws = _grouped((position for position in positions.values() if position["vorgang_id"] and derive.is_gesetzgebung(position)), "vorgang_id")
     titles = dict(conn.execute("SELECT id, title FROM proceedings"))
     bills = []
     for vorgang_id, steps in laws.items():
