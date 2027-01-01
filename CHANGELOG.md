@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.23.0] - 2027-01-01
+
+The headings of agenda items are complete. 1,037 of 8,395 lacked a line the Protokoll prints, or held one that is no heading. Item 4 of sitting 21/114 now names the second motion debated under it in full, with the words "ZP 2 Beratung des Antrags …" before its title. The records of DIP, the Bundestag's documentation system, are matched to agenda items by their headings, so 29 items gain records of their own debate. There are 18,881 links from an agenda item to a DIP record (18,836 before), 77,116 to a document (77,058) and 14,522 to a policy field (14,520). None is lost. The store holds 15,063 proceedings (15,058) and 23,948 of their steps in parliament (23,942). No speech, contribution, vote, link from a vote to an agenda item, person or weekly fact moves.
+
+### Fixed
+
+- **Headings have every line the Protokoll prints for them,** in printed order. 925 lacked an opening line or a title that the file marks as part of an additional item (Zusatzpunkt) or of a lower level. 62 lacked a line that it marks as spoken text, such as the title "Klare CO₂-Reduktionen im Flugverkehr schaffen" in 18/215. 20 lacked a title or a committee's report that it marks as the line of a document or of a referral.
+- **48 headings no longer hold lines that are none:** the closing line of the sitting, a correction to an earlier sitting ("Berichtigung"), the chair's call of an item, or a note such as "(Unterbrechung von 17.46 bis 17.53 Uhr)".
+- **Item 1 of 19/113 is named after the budget for 2020 that was debated,** not "Berichtigung".
+- **The item of 19/161 without a number is Tagesordnungspunkt 32,** as the chair calls it. Its `agenda_items.id` is new.
+
+### Changed
+
+- **432 agenda items have no heading (430 before).** An item of 18/112 and one of 21/28 had only a call or a correction as heading.
+- **65 of the 475 reviewed links between votes and agenda items quote the heading as it reads now.** The links are the same.
+- **The list "Meiste Reden" on the page of a sitting names more items by their subject.** 182 items showed a number and the procedure, such as "4. Beratung des Antrags der Abgeordneten …", cut off before the subject; none does now. An item that bundles several is named after the first, without the number of the next, and no longer after the law of a later one. The lists of sittings and persons use the same rule: 54 items with a Rede have a better subject or procedure there, such as "Wahl eines Stellvertreters der Präsidentin" without the "Wahlvorschlag der Fraktion der AfD" before it.
+
+An existing store needs an online update to take these changes. An offline rebuild stops without changing it, because it lacks some records from DIP.
+
 ## [0.50.21.0] - 2027-01-01
 
 Agenda items that were fetched long ago now have the same links to DIP, the Bundestag's documentation system, as items fetched today. Until now an item kept the matches of the day its sitting was fetched, even after its page or heading had been corrected. The debate on the evidence heard by the first committee of inquiry, in sitting 20/210 (Tagesordnungspunkt 10), had no link and no topic, although DIP records it. Every rebuild now matches all DIP records with all agenda items. 44 agenda items gain links or papers, and none loses any. No speech, contribution or vote changes, and every vote keeps its agenda item.

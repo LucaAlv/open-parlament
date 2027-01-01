@@ -87,6 +87,18 @@ def places(*items: dict[str, Any]) -> list[list[str]]:
     return [[position["id"] for position in positions] for positions in vote_links.item_positions(list(items))]
 
 
+class RequestedDebateTests(unittest.TestCase):
+    # Value: protects=the DIP position of an Aktuelle Stunde whose heading prints the rule it was asked for under (18/123);
+    #   fails_when=the words between "Aktuelle Stunde" and its topic part it from DIP's title; why_new=the line is read now; seam=match
+    def test_the_rule_an_aktuelle_stunde_was_asked_for_under_is_no_part_of_its_title(self):
+        heading = ("Aktuelle Stunde auf Verlangen der Fraktion Die Linke gemäß Anlage 5 Nummer 1 Buchstabe b GO-BT "
+                   "zu den Antworten der Bundesregierung auf die Frage 15 auf Drucksache 18/6019")
+        title = ("Aktuelle Stunde zu den Antworten der Bundesregierung auf die Frage 15 auf Drucksache 18/6019 "
+                 "[Thema: In Rüstungsexportberichten nicht erfasste Waffenlieferungen, insbes. an Mexiko im Jahr 2008]")
+        self.assertTrue(vote_links.title_matches(heading, title))
+        self.assertFalse(vote_links.title_matches(heading, title.replace("Frage 15", "Frage 42")))
+
+
 class ItemPositionsTests(unittest.TestCase):
     # Value: protects=a position under two one-page items keeps only the one whose quarter pages it covers; fails_when=whole pages are compared, so the Eidesleistung also lists the Wahl before it (18/4, 20/5); why_new=three wrong links the page rule cannot see; seam=vote_links.item_positions
     def test_two_items_of_one_page_are_told_apart_by_the_quarter_page(self) -> None:
@@ -200,6 +212,8 @@ class ItemPositionsTests(unittest.TestCase):
             [["146006"], []])
         self.assertEqual(places(placed(1, "Tagesordnungspunkt 10", "327D-335C", heading="Befragung der Bundesregierung",
                                        dip=[("507144", "327B-327B", "Erklärung")])), [[]])
+        self.assertEqual(places(placed(1, "Zusatzpunkt 4", "629C-644D", heading="Erste Beratung des von der Fraktion CDU/CSU eingebrachten Entwurfs",
+                                       dip=[("507854", "629A-629A", "Überweisung")])), [[]])
         with self.subTest("a sitting without the item keeps the position"):
             self.assertEqual(places(placed(2, "Zusatzpunkt 1", "13882C-13897B", dip=[("146006", "13875B-13882A", "Befragung")])), [["146006"]])
 

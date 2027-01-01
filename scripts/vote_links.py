@@ -99,11 +99,15 @@ def norm_title(value: str | None) -> str:
     return derive.clean_text(value)
 
 
+#: Who asked for an Aktuelle Stunde under which rule (18/123), printed between those words and its topic; DIP's title has neither.
+_REQUESTED_UNDER_RE = re.compile(r"auf Verlangen der Fraktion(?:en)? .{1,80}? GO-BT\b")
+
+
 def title_matches(heading: str | None, title: str | None) -> bool:
     """Whether a TOP heading or position title and a vote title name the same
     matter: one contains the other, or at least 65% of the vote title's words
     longer than four letters are in the heading."""
-    heading_norm = norm_title(heading)
+    heading_norm = norm_title(_REQUESTED_UNDER_RE.sub("", heading or ""))
     title_norm = norm_title(title)
     if not heading_norm or not title_norm:
         return False
@@ -133,6 +137,7 @@ _DECIDED_ON_RE = re.compile(r"(\d{1,6})\s*([A-D]?)")
 REVIEWED_PLACES: dict[str, str | None] = {
     "146006": "Befragung der Bundesregierung",  # 18/142: its topic is the Bundeswehr mandate debated in the item after it
     "507144": None,  # 19/5: the chair on the Befragung in general, "bevor ich die Befragung der Bundesregierung aufrufe"
+    "507854": None,  # 19/8: a bill goes to another committee, "Jetzt rufe ich die Zusatzpunkte 4 bis 6 auf" comes after it
 }
 _LEADING_MARKS_RE = re.compile(r"\W+")
 _CHAIR_CALL_RE = re.compile(r"\bDrucksachen? ((?:\d{2}/\d+\b(?: ?(?:,|und|sowie) ?)?)+)")
