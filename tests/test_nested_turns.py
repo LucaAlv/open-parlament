@@ -75,6 +75,18 @@ class SettleTests(unittest.TestCase):
         self.assertEqual(told(nested_turns.settle(rede("R"), [haggles], after=after)), [(PROCEDURAL, None)])
         self.assertEqual(told(nested_turns.settle(rede("other"), [haggles], after=after)), [(OPEN, None)])
 
+    # Value: protects=an offer counts only where the chair addresses it to the one who then speaks, as a sentence of its own;
+    #   fails_when=the offer is quoted or meant for somebody else and the next two Reden become Kurzintervention and Erwiderung;
+    #   why_new=sharing the matcher had dropped the address and the sentence end; seam=speech_kinds.offers_one_kurzintervention
+    def test_only_an_offer_addressed_to_the_speaker_counts(self):  # 20/113
+        for chair, offered in (
+                ("Herr Gast, Sie können eine Kurzintervention machen, eine einzige. Mehr lasse ich nicht zu.", True),
+                ("Herr Meier, Sie können eine Kurzintervention machen, eine einzige. Danach spricht Herr Gast.", False),
+                ("Ich sagte: „Sie können eine Kurzintervention machen, eine einzige“, und Herr Gast hat das gehört.", False),
+                ("Herr Gast, Sie können eine Kurzintervention machen, eine einzige, wenn Herr Meier verzichtet.", False)):
+            with self.subTest(chair):
+                self.assertIs(sk.offers_one_kurzintervention(redner(ASKER, "Gast"), chair), offered)
+
     def test_the_interrupted_redner_goes_on_with_their_rede(self):  # 21/43, a Herbeirufung
         before = rede("R1", key=OWNER)
         summons = rede("R2", key="3", words="Ich unterbreche den eigenen Redner und beantrage die Herbeirufung.", chair="Sie können weiterreden.")

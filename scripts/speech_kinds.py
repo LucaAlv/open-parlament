@@ -1102,8 +1102,9 @@ def delegates_answer(redner: ET.Element | None, request: str, chair: str) -> boo
 
 
 def offers_one_kurzintervention(redner: ET.Element | None, chair: str) -> bool:
-    """Whether the chair offers ``redner`` a Kurzintervention, "eine einzige" (20/113)."""
-    return names_asker(redner, chair) and re.search(r"Sie können eine Kurzintervention machen, eine einzige", chair) is not None
+    """Whether the chair offers ``redner``, by name, a Kurzintervention, "eine einzige" (20/113)."""
+    offer = re.search(r"(Herr [^.]+), Sie können eine Kurzintervention machen, eine einzige\.", chair)
+    return offer is not None and names_asker(redner, offer[1])
 
 
 def asker_candidates(redners: Any) -> dict[tuple[str, str], dict[str, ET.Element]]:
