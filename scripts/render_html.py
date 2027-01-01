@@ -1858,8 +1858,9 @@ _HEADING_ACTORS = (
     rf"(?:\s+und\s+(?:der\s+)?{_FRAKTION_NAME})*|Bundesregierung|Bundesrates)"
 )
 _HEADING_BY = (
+    rf"(?:Abgeordneten\s+.+?\s+und\s+weiterer\s+Abgeordneter(?!\s+und\b)|"
     rf"(?:Fraktion(?:en)?(?:\s+der)?\s+|Abgeordneten\s+.+?\s+und\s+der\s+(?:Fraktion(?:\s+der)?\s+)?|"
-    rf"Gruppe\s+)?{_HEADING_ACTORS}"
+    rf"Gruppe\s+)?{_HEADING_ACTORS})"
 )
 
 # "1 a) ", "a) ", "8 ", "– ": the TOP enumeration, stripped before anything else.
@@ -1877,7 +1878,7 @@ _HEADING_SUB_ITEM = re.compile(r"\([^()]*\)|(?P<sub_item>\s[a-z]\)\s)")
 _HEADING_OPENERS: tuple[re.Pattern[str], ...] = (
     # "Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines
     # Gesetzes zur Änderung …" -> "Gesetz zur Änderung …"
-    re.compile(r"^.*?\beingebrachten\s+Entwurfs\s+(?:eines|einer)\s+(?P<rest>\S.+)$"),
+    re.compile(r"^.*?\beingebrachten\s+Entwurfs\s*(?:eines|einer)\s+(?P<rest>\S.+)$"),
     # "Aktuelle Stunde auf Verlangen der Fraktion der CDU/CSU <Thema>"
     re.compile(rf"^Aktuelle\s+Stunde\s+auf\s+Verlangen\s+(?:der|des)\s+{_HEADING_BY}:?\s+(?P<rest>\S.+)$"),
     # "Beratung der Beschlussempfehlung … zu dem Antrag der Fraktion X <Thema>"
@@ -1886,8 +1887,12 @@ _HEADING_OPENERS: tuple[re.Pattern[str], ...] = (
     ),
     # "Beratung des Antrags/der Unterrichtung … der Fraktion X <Thema>"
     re.compile(rf"^Beratung\s+(?:des|der)\s+(?:Großen\s+)?\S+\s+(?:der|des|durch\s+die)\s+{_HEADING_BY}\s+(?P<rest>\S.+)$"),
-    # "Beratung der Beschlussempfehlung des Ausschusses für X (1. Ausschuss) <Thema>"
-    re.compile(r"^Beratung\s+(?:der|des)\s+.+?\(\d{1,2}\.\s*Ausschuss\)\s*(?:[–—-]\s*)?(?P<rest>\S.+)$"),
+    # "Beratung der Beschlussempfehlung des Ausschusses für X (1. Ausschuss) <Thema>"; the Ältestenrat has no number
+    re.compile(r"^Beratung\s+(?:der|des)\s+.+?(?:\(\d{1,2}\.\s*Ausschuss\)|\bÄltestenrate?s\b)\s*(?:[–—-]\s*)?(?P<rest>\S.+)$"),
+    # 19/236 prints this report without "Beratung" and without the committee's number.
+    re.compile(r"^Beschlussempfehlung\s+und\s+Bericht\s+des\s+Ausschusses\s+für\s+Wahlprüfung,\s+Immunität\s+und\s+Geschäftsordnung\s+(?P<rest>[^\s(].+)$"),
+    # "Wahlvorschlag der Fraktion der AfD Wahl eines Stellvertreters …"
+    re.compile(r"^Wahlvorschl(?:ag|äge)\s+.+?\s(?P<rest>Wahl\s+(?:der|des|einer|eines|von)\s.+)$"),
     # "Abgabe einer Regierungserklärung durch den Bundeskanzler: <Thema>"
     re.compile(r"^Abgabe\s+einer\s+Regierungserklärung\s+durch\s+.+?:\s*(?P<rest>\S.+)$"),
 )
@@ -1904,21 +1909,12 @@ def _heading_nominative(match: re.Match[str]) -> str:
 
 
 def strip_heading_boilerplate(heading: Any) -> str:
-    """An agenda heading with its procedural opener removed.
+    """An agenda heading without the item's number and its procedural opener.
 
-    Returns the whitespace-normalised heading unchanged when no rule matches,
-    and "" when there is no heading at all.
+    Returns the rest of the whitespace-normalised heading unchanged when no rule
+    matches, and "" when there is no heading at all.
     """
-    text = " ".join(str(heading or "").split())
-    if not text:
-        return ""
-    for _ in range(4):
-        shorter = _HEADING_ENUMERATION.sub("", text, count=1)
-        if shorter == text:
-            break
-        text = shorter
-    boundary = next((match for match in _HEADING_SUB_ITEM.finditer(text) if match["sub_item"]), None)
-    first_item = text[: boundary.start()] if boundary else text
+    text, first_item = _first_item(heading)
     for index, rule in enumerate(_HEADING_OPENERS):
         match = rule.match(first_item)
         if not match:
@@ -1931,24 +1927,24 @@ def strip_heading_boilerplate(heading: Any) -> str:
 
 
 # What split_heading() needs beyond the openers. The words an item opens with:
-_HEADING_READING = r"(?:(?:Erste|Zweite|Dritte)\s+(?:und\s+dritte\s+)?Beratung\b(?:\s+und\s+dritte\s+Beratung\b)?|Beratung\s+(?:des|der)\b)"
+_HEADING_READING = r"(?:(?:Weitere\s+Überweisung\s+im\s+vereinfachten\s+Verfahren\s+)?(?:Erste|Zweite|Dritte)\s+(?:(?:sowie\s+zweite\s+)?und\s+dritte\s+)?Beratung\b(?:\s+und\s+dritte\s+Beratung\b)?|Beratung\s+(?:des|der)\b)"
 _HEADING_START = (
     rf"(?:{_HEADING_READING}|Abgabe\s+einer\b|"
-    r"Aktuelle\s+Stunde\b|Vereinbarte\s+Debatte\b|Wahl\s+(?:der|des|eines|von)\b)"
+    r"Aktuelle\s+Stunde\b|Vereinbarte\s+Debatte\b|Wahl\s+(?:der|des|eines|von)\b|Wahlvorschl(?:ag|äge)\b)"
 )
 # "ZP 6 ", "12. ", "4. a) ", "III ": an item's number, told from a date or an ordinal by what follows it.
-_HEADING_NUMBER = re.compile(rf"^(?:ZP|Zusatzpunkt|TOP)?\s*(?:\d{{1,3}}|[IVX]{{1,4}})\.?\s*(?=[a-z]{{1,2}}\)|[–—-]\s|{_HEADING_START})|^[a-z]{{1,2}}\)\s*")
+_HEADING_NUMBER = re.compile(rf"^(?:ZP|Zusatzpunkt|TOP)?\s*(?:\d{{1,3}}|[IVX]{{1,4}})\.?\s*(?=[a-z]{{1,2}}\)|[–—-](?:\s|{_HEADING_START})|{_HEADING_START})|^[a-z]{{1,2}}\)\s*")
 # "70 Jahre Volksaufstand": this number belongs to the subject.
 _HEADING_QUANTITY = re.compile(r"^\d{1,3}\s+(?:Jahre?|Tage?|Prozent|Millionen|Milliarden)\b")
 # A further item that no " b) " announces.
 _HEADING_NEXT = re.compile(
-    rf"\s+(?:[–—-]\s*)?(?:(?:ZP\s*)?\d{{1,3}}\s+)?(?={_HEADING_READING})|"
+    rf"\s+(?:[–—-]\s*)?(?:ZP\s*\d{{1,3}}\s*|(?<!Stuttgart\s)\d{{1,3}}\.?\s+)?(?={_HEADING_READING})|"
     rf"\s+[–—-]\s*(?=zu\s+(?:dem|der)\s+(?:Antrag|Unterrichtung)\s+(?:der|des|durch)\b)"
 )
 # "Beratung der Beschlussempfehlung … (18. Ausschuss) – zu dem Antrag …": the first
 # Antrag the report is on. Its dash starts no further item.
 _HEADING_REFERRAL = re.compile(
-    r"^(Beratung\s+der\s+Beschlussempfehlung\b(?:(?!\s[–—-]|\bzu\s+(?:dem|der)\s+\S+\s+(?:der|des|durch)\b).)*)\s[–—-]\s*(?=zu\s+(?:dem|der)\s)"
+    r"^(Beratung\s+der\s+Beschlussempfehlung(?:en)?\b(?:(?!\s[–—-]|\bzu\s+(?:dem|der)\s+\S+\s+(?:der|des|durch)\b).)*)\s[–—-]\s*(?=zu\s+(?:dem|der)\s)"
 )
 # "Beschlussempfehlung und Bericht des … Ausschusses (6. Ausschuss)", the report of
 # the Haushaltsausschuss on what a bill costs, and the corrections the XML prints
@@ -1964,6 +1960,23 @@ _HEADING_COMMITTEE = re.compile(r"(?<=\bBeschlussempfehlung)\s.+?(?=\szu\s+(?:de
 _HEADING_REPORTED = re.compile(r"^(?:Beratung|zu)\s+der\s+Unterrichtung\s+durch\s+(?:die|den)\s+(?:Bundesregierung|Wehrbeauftragten?)(?=\s+\S)")
 # A heading that is itself a report keeps it.
 _HEADING_OWN_REPORT = re.compile(rf"^(?:{_HEADING_START}|Beschlussempfehlung\b|Bericht\b)")
+
+
+def _first_item(heading: Any) -> tuple[str, str]:
+    """A heading without its item's number, and the part of it before a further item."""
+    text = " ".join(str(heading or "").split()).lstrip(". ")
+    for _ in range(4):
+        shorter = _HEADING_NUMBER.sub("", text, count=1)
+        if shorter == text and not _HEADING_QUANTITY.match(text):
+            shorter = _HEADING_ENUMERATION.sub("", text, count=1)
+        if shorter == text:
+            break
+        text = shorter
+    text = _HEADING_REFERRAL.sub(r"\1 ", text)
+    opening = re.match(_HEADING_START, text)
+    further = [match.start() for match in _HEADING_SUB_ITEM.finditer(text) if match["sub_item"]][:1]
+    further += [match.start() for match in _HEADING_NEXT.finditer(text, opening.end() if opening else 1)][:1]
+    return text, text[: min(further)] if further else text
 
 
 class HeadingParts(NamedTuple):
@@ -1991,19 +2004,8 @@ def split_heading(heading: Any) -> HeadingParts:
     print it with the subject, because an Antrag's title is the wording of
     whoever tabled it. The heading of a kind no rule knows is all subject.
     """
-    text = " ".join(str(heading or "").split()).lstrip(". ")
-    for _ in range(4):
-        shorter = _HEADING_NUMBER.sub("", text, count=1)
-        if shorter == text and not _HEADING_QUANTITY.match(text):
-            shorter = _HEADING_ENUMERATION.sub("", text, count=1)
-        if shorter == text:
-            break
-        text = shorter
-    text = _HEADING_REFERRAL.sub(r"\1 ", text)
-    opening = re.match(_HEADING_START, text)
-    further = [match.start() for match in _HEADING_SUB_ITEM.finditer(text) if match["sub_item"]][:1]
-    further += [match.start() for match in _HEADING_NEXT.finditer(text, opening.end() if opening else 1)][:1]
-    subject, procedure = text[: min(further)] if further else text, ""
+    text, subject = _first_item(heading)
+    bundled, procedure = subject != text, ""
     for index, rule in enumerate(_HEADING_OPENERS):
         match = rule.match(subject)
         if match:
@@ -2024,7 +2026,7 @@ def split_heading(heading: Any) -> HeadingParts:
         subject = _HEADING_REPORT.sub("", subject)
     subject = re.sub(r"^hier:\s*|\s*\bZP\s*\d+$", "", subject).strip(" –-,")
     # An item with a procedure and no title of its own: the heading as it stands.
-    return HeadingParts(subject, procedure, bool(further)) if subject else HeadingParts(text, "", False)
+    return HeadingParts(subject, procedure, bundled) if subject else HeadingParts(text, "", False)
 
 
 def listed_label_and_title(item: dict[str, Any]) -> tuple[str, str]:

@@ -1979,6 +1979,73 @@ class AgendaTopicTests(unittest.TestCase):
             "Rente mit 63 sofort abschaffen",
         )
 
+    # Value: protects="Meiste Reden" names an item by its subject; fails_when=the row of a Zusatzpunkt opens with "ZP 2 Beratung des Antrags …"
+    #   and is cut before the subject, or names the law of the item after it; why_new=headings hold the opener of a Zusatzpunkt since 2026-12-31;
+    #   seam=strip_heading_boilerplate
+    def test_an_items_number_is_no_part_of_its_subject(self) -> None:
+        for heading, expected in (
+            # 18/179 ZP 2, 19/98 TOP 4, 20/30 TOP 4, 18/43 TOP VIII
+            ("ZP 2 Beratung des Antrags der Fraktionen der CDU/CSU und SPD Versöhnung, Partnerschaft, Zusammenarbeit",
+             "Versöhnung, Partnerschaft, Zusammenarbeit"),
+            ("4. Beratung des Antrags der Abgeordneten Sandra Weeser, Nicola Beer und der Fraktion der FDP Energiepolitik europäisch denken",
+             "Energiepolitik europäisch denken"),
+            ("4. a) Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines Gesetzes zur Änderung des Grundgesetzes (Artikel 87a) "
+             "b) Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines Gesetzes zur Errichtung eines Sondervermögens",
+             "Gesetz zur Änderung des Grundgesetzes (Artikel 87a)"),
+            ("VIII a) Beratung des von der Bundesregierung eingebrachten Entwurfs eines Achten Gesetzes zur Änderung des Weingesetzes",
+             "Achtes Gesetz zur Änderung des Weingesetzes"),
+            # 20/175 ZP 3, printed without its spaces
+            ("ZP 3–Zweite und dritte Beratung des von der Bundesregierung eingebrachten Entwurfs eines Gesetzes zur Modernisierung des Postrechts "
+             "ZP 4Beratung des Antrags der Fraktion der CDU/CSU Deutschlands Postmärkte der Zukunft", "Gesetz zur Modernisierung des Postrechts"),
+            # A number that is not the item's stays. 18/243 TOP 35
+            ("2. Untersuchungsausschuss", "2. Untersuchungsausschuss"),
+            ("35 Beratung des Antrags der Fraktion DIE LINKE Ausstieg und Umstieg bei dem Bahnprojekt Stuttgart 21 Beratung des Antrags der Fraktion "
+             "DIE LINKE Anderes", "Ausstieg und Umstieg bei dem Bahnprojekt Stuttgart 21"),
+        ):
+            with self.subTest(heading[:30]):
+                self.assertEqual(pulse_html.strip_heading_boilerplate(heading), expected)
+
+    def test_rare_openers_are_no_part_of_the_subject(self) -> None:
+        for place, heading, expected in (
+            ("18/23 TOP 20", "Beratung der Beschlussempfehlungen und Berichte des Ausschusses für Wirtschaft und Energie (9. Ausschuss) "
+             "– zu dem Antrag der Fraktion der SPD Gründungsstandort Deutschland stärken", "Gründungsstandort Deutschland stärken"),
+            ("18/63 TOP 5", "5 a) – Zweite und dritte Beratung des von der Bundesregierung eingebrachten Entwurfseines Gesetzes zur Umsetzung der "
+             "Richtlinie 2014/59/EU", "Gesetz zur Umsetzung der Richtlinie 2014/59/EU"),
+            ("18/121 TOP 1", "ZP 1 Weitere Überweisung im vereinfachten Verfahren Erste Beratung des von der Bundesregierung eingebrachten Entwurfs "
+             "eines Gesetzes zu dem Luftverkehrsabkommen", "Gesetz zu dem Luftverkehrsabkommen"),
+            ("19/153 ZP 19", "ZP 19 – Erste sowie zweite und dritte Beratung des von den Fraktionen der CDU/CSU und SPD eingebrachten Entwurfs eines "
+             "Gesetzes zur Verbesserung des Kurzarbeitergeldes", "Gesetz zur Verbesserung des Kurzarbeitergeldes"),
+            ("19/236 TOP 26", "Beschlussempfehlung und Bericht des Ausschusses für Wahlprüfung, Immunität und Geschäftsordnung Änderung der "
+             "Geschäftsordnung des Deutschen Bundestages", "Änderung der Geschäftsordnung des Deutschen Bundestages"),
+            ("20/152 ZP 2", "ZP 2 Beratung der Beschlussempfehlung und des Berichts des Ältestenrates Anerkennung und Rechtsstellung der Gruppe BSW",
+             "Anerkennung und Rechtsstellung der Gruppe BSW"),
+            ("20/210 ZP 8", "ZP 8 Beratung des Antrags der Abgeordneten Carmen Wegge, Stefan Seidler und weiterer Abgeordneter Antrag auf Entscheidung "
+             "des Deutschen Bundestages", "Antrag auf Entscheidung des Deutschen Bundestages"),
+            ("20/60 TOP 11", "11 Wahlvorschläge der Fraktionen SPD, CDU/CSU und AfD Wahl der Mitglieder des Kuratoriums",
+             "Wahl der Mitglieder des Kuratoriums"),
+            ("21/53 TOP 10", "10 Wahlvorschläge der Fraktionen der CDU/CSU, AfD und SPD sowie der Fraktion BÜNDNIS 90/DIE GRÜNEN Wahl der Mitglieder "
+             "des Verwaltungsrates", "Wahl der Mitglieder des Verwaltungsrates"),
+            ("21/50 TOP 11", "11 Wahlvorschläge der Fraktionen der CDU/CSU, AfD und SPD, der Fraktion BÜNDNIS 90/DIE GRÜNEN und der Fraktion Die "
+             "Linke Wahl der Mitglieder des Kuratoriums", "Wahl der Mitglieder des Kuratoriums"),
+            ("20/185 ZP 7", "ZP 7 Wahlvorschlag der Fraktion der AfD Wahl eines Stellvertreters der Präsidentin",
+             "Wahl eines Stellvertreters der Präsidentin"),
+            ("20/210 ZP 8, had a Fraktion tabled it too", "Beratung des Antrags der Abgeordneten Carmen Wegge und weiterer Abgeordneter und der "
+             "Fraktion der SPD Mehr Zeit", "Mehr Zeit"),
+        ):
+            with self.subTest(place):
+                self.assertEqual(pulse_html.strip_heading_boilerplate(heading), expected)
+
+    def test_the_law_of_the_next_zusatzpunkt_is_not_this_items_subject(self) -> None:
+        # 19/163 ZP 9: an Antrag, then a Gesetzentwurf under its own number.
+        self.assertEqual(
+            pulse_html.strip_heading_boilerplate(
+                "ZP 9 Beratung des Antrags der Abgeordneten Stephan Thomae, Benjamin Strasser und der Fraktion der FDP "
+                "Reform der Nachrichtendienste ZP 10 Erste Beratung des von den Abgeordneten Stephan Thomae und der Fraktion der FDP "
+                "eingebrachten Entwurfs eines Gesetzes zur Stärkung der parlamentarischen Kontrolle der Nachrichtendienste"
+            ),
+            "Reform der Nachrichtendienste",
+        )
+
     # Value: protects=a title is not cut at a letter inside brackets; fails_when="(Artikel 91 b)" is read as the start of sub-item b), so
     #   18/58 names an article that does not exist, or a sub-item after "§ 45" is no longer found; why_new=18/58 and 21/96; seam=none
     def test_a_letter_inside_brackets_starts_no_sub_item(self) -> None:
