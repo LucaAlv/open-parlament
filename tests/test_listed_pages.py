@@ -493,6 +493,10 @@ class StatedSourceTests(unittest.TestCase):
         [stated] = [words for words, count in number.items() if count == from_dip]
         self.assertIn(f'Bei {stated} mündlichen Erklärungen', methods)
         self.assertIn(f'bei {stated} mündlichen Erklärungen DIP', tables['contributions']['columns']['page']['source'])
+        # Four of the eight begin later than anything else in their TOP, so page_end is DIP's place there.
+        for column in ('page_end', 'page_end_quadrant'):
+            with self.subTest(table='agenda_items', column=column):
+                self.assertIn('DIP', tables['agenda_items']['columns'][column]['source'])
 
 
 
