@@ -10,6 +10,11 @@ and how to fix the cause.
 - One count of the Reden: only the modules in SPEECH_TABLE_READERS name the tables
   ``speeches`` and ``contributions`` in SQL; every other query starts from
   ``reden.REDEN_SQL`` or ``reden.BEITRAEGE_SQL``, or reads the rows of ``reden``.
+- One reader of the person registry: only ``person_registry`` and the modules in
+  REGISTRY_TABLE_READERS name ``person_records``, ``person_bindings`` and
+  ``person_aliases`` in SQL.
+- One place for the Personenkennungen: only ``derive`` builds a key that starts with
+  ``aw:``, ``dip:`` or ``xml:``.
 - Import layers: a module imports only groups below its own (LAYERS), and the
   import graph has no cycle beyond KNOWN_CYCLES.
 
@@ -356,17 +361,44 @@ SPEECH_TABLE_READERS = {
     "render.pages.daten": "example code for a reader of the export",
 }
 
+#: Module -> why it may name the registry tables in SQL itself.
+REGISTRY_TABLE_READERS = {
+    "person_registry": "owns the tables",
+    "compare_store_values": "compares two stores, of which one can have an older schema",
+}
+
+_REGISTRY_TABLES = re.compile(r"\b(?:FROM|JOIN|INTO|UPDATE)\s+[\"'`\[]?(?:person_records|person_bindings|person_aliases)\b", re.IGNORECASE)
+
 _SPEECH_TABLES = re.compile(
     r"\b(?:FROM|JOIN)\s+[\"'`\[]?(?:speeches|contributions)\b"
     r"|^\s*(?:speeches|contributions)\s+\w+\s+(?:(?:LEFT|INNER|CROSS)\s+)?(?:JOIN|WHERE)\b",  # a source a query elsewhere puts after its FROM
     re.IGNORECASE)
 
 
-def speech_table_findings(path: Path, tree: ast.Module) -> list[Finding]:
+def table_findings(path: Path, tree: ast.Module, tables: re.Pattern[str]) -> list[Finding]:
     return [
         Finding(relative(path), node.lineno, function, " ".join(match.group().split()))
         for node, text, function in literals(tree)
-        for match in _SPEECH_TABLES.finditer(text)
+        for match in tables.finditer(text)
+    ]
+
+
+def speech_table_findings(path: Path, tree: ast.Module) -> list[Finding]:
+    return table_findings(path, tree, _SPEECH_TABLES)
+
+
+def registry_table_problems(findings: Mapping[str, list[Finding]], readers: Mapping[str, str]) -> list[str]:
+    """As ``speech_table_problems``, for the tables of the person registry."""
+    return [
+        f"{finding.file}:{finding.line} `{finding.text}` in {finding.function}: which record is whose, and which evidence still counts, "
+        "is the registry's to say; a query of its own misses an alias, a stale record or a reviewed correction. Ask scripts/persons.py, "
+        "or a reading function of scripts/person_registry.py (`bindings`, `roster_records`, `former_records`, `moved_keys`, `record_evidence`)."
+        for module, found in sorted(findings.items())
+        if module not in readers
+        for finding in found
+    ] + [
+        f"REGISTRY_TABLE_READERS lists {module}, which no longer names the tables: remove it."
+        for module in sorted(set(readers) - {module for module, found in findings.items() if found})
     ]
 
 
@@ -384,6 +416,26 @@ def speech_table_problems(findings: Mapping[str, list[Finding]], readers: Mappin
         f"SPEECH_TABLE_READERS lists {module}, which no longer names the tables: remove it."
         for module in sorted(set(readers) - {module for module, found in findings.items() if found})
     ]
+
+
+# ---------------------------------------------------------------------------
+# One place for the Personenkennungen
+# ---------------------------------------------------------------------------
+
+_KENNUNG = re.compile(r"(?:aw|dip|xml):\{\}")
+
+
+def kennung_findings(path: Path, tree: ast.Module) -> list[Finding]:
+    """The f-strings that build a Personenkennung."""
+    return [Finding(relative(path), node.lineno, function, text) for node, text, function in literals(tree)
+            if isinstance(node, ast.JoinedStr) and _KENNUNG.match(text)]
+
+
+def kennung_problems(findings: Iterable[Finding]) -> list[str]:
+    return [f"{finding.file}:{finding.line} `{finding.text}` in {finding.function}: a Personenkennung built here can follow its own rule "
+            "for a trusted abgeordnetenwatch id or the form of a DIP id, and then two records of one Person miss each other. "
+            "Use `derive.aw_key`, `derive.dip_key` or `derive.xml_key`, or `person_registry.mp_keys` and `speaker_keys` for all of a record."
+            for finding in findings]
 
 
 def counted_or_zero(findings: Iterable[Finding]) -> Counter[tuple[str, str, str]]:
@@ -417,7 +469,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
         "renders HTML from the rows it is given; it never opens the store writer",
     ),
     "reader": (
-        frozenset({"site_store", "member_rows"}),
+        frozenset({"site_store", "member_rows", "persons"}),
         "reads the store's tables into plain rows for the pages and the export; it never writes and renders nothing",
     ),
     "parse": (
@@ -723,6 +775,20 @@ class SpeechTableRuleTests(RuleTestCase):
         self.assertNoProblems(speech_table_problems(found, SPEECH_TABLE_READERS))
 
 
+class RegistryTableRuleTests(RuleTestCase):
+    # Value: protects=pages, export, build and gate learn from the registry who is who instead of joining its tables; fails_when=a query names person_records, person_bindings or person_aliases outside the listed modules; why_new=five modules read the tables and their evidence_json themselves; seam=none; no_claim=a table name filled into the SQL at run time
+    def test_only_the_registry_names_its_tables(self):
+        found = {name: table_findings(path, parsed(path), _REGISTRY_TABLES) for name, path in script_modules().items()}
+        self.assertNoProblems(registry_table_problems(found, REGISTRY_TABLE_READERS))
+
+
+class PersonenkennungRuleTests(RuleTestCase):
+    # Value: protects=a Personenkennung is built by derive alone; fails_when=another module formats one; why_new=seven functions did, each with its own trusted-aw check; seam=none; no_claim=a key put together with + or read from a file
+    def test_only_derive_builds_a_personenkennung(self):
+        found = [finding for name, path in script_modules().items() if name != "derive" for finding in kennung_findings(path, parsed(path))]
+        self.assertNoProblems(kennung_problems(found))
+
+
 class ImportLayerRuleTests(RuleTestCase):
     # Value: protects=pages never import the store writer, the parser never imports store or pages, and only tools import the build CLI; fails_when=an import goes up a layer or sideways, or a new module is in no group; why_new=module boundaries were convention only; seam=none
     def test_imports_follow_the_layers(self):
@@ -803,6 +869,18 @@ class DetectorTests(unittest.TestCase):
         )
         found = speech_table_findings(ROOT / "probe.py", ast.parse(source))
         self.assertEqual([(1, "FROM speeches"), (2, "join contributions"), (3, 'FROM "speeches'), (6, "contributions s LEFT JOIN")], [(f.line, f.text) for f in found])
+
+    # Value: protects=the detector sees each registry table where a query reads or writes it, and no column, description or other table; fails_when=the pattern drifts; why_new=a detector that finds nothing passes silently; seam=parsed source
+    def test_registry_table_detector(self):
+        source = ("a = 'SELECT 1 FROM person_records'\nb = 'select 1 from mps m left join person_bindings b'\nc = 'UPDATE \"person_aliases\" SET id = 1'\n"
+                  "d = 'INSERT INTO person_records VALUES (1)'\ne = 'person_aliases'\nf = 'SELECT person_records FROM persons'\n")
+        found = table_findings(ROOT / "probe.py", ast.parse(source), _REGISTRY_TABLES)
+        self.assertEqual([1, 2, 3, 4], [f.line for f in found])
+
+    # Value: protects=the detector sees an f-string that starts with a prefix, and no constant, profile key or prefix further in; fails_when=the pattern drifts; why_new=a detector that finds nothing passes silently; seam=parsed source
+    def test_kennung_detector(self):
+        source = "a = f'aw:{x}'\nb = f'dip:{x}:{y}'\nc = 'xml:1'\nd = f'profile:{x}'\ne = f'see xml:{x}'\n"
+        self.assertEqual([(1, "aw:{}"), (2, "dip:{}:{}")], [(f.line, f.text) for f in kennung_findings(ROOT / "probe.py", ast.parse(source))])
 
     # Value: protects=the or-0 detector flags int and float zero and leaves booleans and other defaults alone; fails_when=the zero test drifts; why_new=see above; seam=parsed source
     def test_or_zero_detector(self):

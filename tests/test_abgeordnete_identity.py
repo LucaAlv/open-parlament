@@ -322,8 +322,8 @@ class AbgeordneteIdentityTests(unittest.TestCase):
             now=now,
             display_name="Dr. Erika Beispiel, MdB, SPD",
             party_id=party_id,
-            identity_key=store.mp_identity(dip_person_id="dip-1"),
-            occurrence_id="fixture:" + store.mp_identity(dip_person_id="dip-1"),
+            identity_key=derive.mp_identity(dip_person_id="dip-1"),
+            occurrence_id="fixture:" + derive.mp_identity(dip_person_id="dip-1"),
             dip_person_id="dip-1",
             title="Dr. Erika Beispiel, MdB, SPD",
             birth_year=1980,
@@ -437,7 +437,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
         # Hans Frager only asked: no Reden, but a page and a link target.
         hans = by_name["Hans Frager"]
         self.assertEqual((hans["speech_count"], hans["contribution_counts"]), (0, {"befragung_frage": 1}))
-        self.assertTrue(member_rows.has_abgeordnete_page(hans))
+        self.assertTrue(hans["has_page"])
         self.assertEqual(lookup["xml:xml-9"], hans["id"])
         self.assertNotIn("Stille Fragerin", by_name)
 
@@ -451,8 +451,8 @@ class AbgeordneteIdentityTests(unittest.TestCase):
                 now=now,
                 display_name="Alex Beispiel",
                 party_id=party_id,
-                identity_key=store.mp_identity(dip_person_id=dip_id),
-                occurrence_id="fixture:" + store.mp_identity(dip_person_id=dip_id),
+                identity_key=derive.mp_identity(dip_person_id=dip_id),
+                occurrence_id="fixture:" + derive.mp_identity(dip_person_id=dip_id),
                 dip_person_id=dip_id,
                 is_mdb=True,
             )

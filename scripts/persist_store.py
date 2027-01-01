@@ -1166,31 +1166,6 @@ def speaker_party_name(speaker: dict[str, Any] | None, protocol: dict[str, Any] 
     return derive.speech_zusammenschluss(speaker, protocol)
 
 
-def mp_identity(
-    *,
-    aw_politician_id: Any = None,
-    aw_match: Any = None,
-    dip_person_id: Any = None,
-    xml_redner_id: Any = None,
-    profile_url: Any = None,
-    display_name: Any = None,
-    party_name: Any = None,
-) -> str:
-    # An abgeordnetenwatch id found by searching a name is a guess, not a
-    # Personenkennung: it names the person only when it was looked up by their
-    # Redner-ID (ext_id).
-    if aw_politician_id and aw_match == derive.TRUSTED_AW_MATCH:
-        return f"aw:{aw_politician_id}"
-    dip_person_id = canonical_dip_person_id(dip_person_id)
-    if dip_person_id:
-        return f"dip:{dip_person_id}"
-    if xml_redner_id:
-        return f"xml:{xml_redner_id}"
-    if profile_url:
-        return f"profile:{profile_url}"
-    return f"name-party:{clean(display_name) or 'Unbekannt'}|{clean(party_name) or 'Unbekannt'}"
-
-
 def upsert_mp(
     conn: sqlite3.Connection,
     *,
@@ -1472,7 +1447,7 @@ def persist_sampled_people(conn: sqlite3.Connection, report: dict[str, Any], now
             now=now,
             display_name=display_name,
             party_id=party_id,
-            identity_key=mp_identity(dip_person_id=person.get("id")),
+            identity_key=derive.mp_identity(dip_person_id=person.get("id")),
             dip_person_id=person.get("id"),
             occurrence_id=roster_occurrence_id(person.get("id")),
             title=person.get("titel"),
@@ -1799,7 +1774,7 @@ def resolve_speaker(
         now=now,
         display_name=display_name,
         party_id=party_id,
-        identity_key=mp_identity(
+        identity_key=derive.mp_identity(
             aw_politician_id=aw_politician_id,
             aw_match=profile.get("match"),
             dip_person_id=speaker.get("dip_person_id"),

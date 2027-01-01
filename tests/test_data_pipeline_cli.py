@@ -619,7 +619,7 @@ class RunDataPipelineTests(unittest.TestCase):
         scratch = self.tmp / "scratch-exports"
         with mock.patch.object(b.build_revision, "authored_inputs_problem", return_value=None):
             exported = data_export.export_distribution_data(
-                self.database_path, scratch, mp_lookup=self.lookup, tag="override", commit="0123456789ab"
+                self.database_path, scratch, tag="override", commit="0123456789ab"
             )
         exported.update(changes)
         override_path = self.tmp / "override-manifest.json"

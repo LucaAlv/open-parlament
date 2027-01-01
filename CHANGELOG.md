@@ -105,6 +105,17 @@ For a reader of the site or the data nothing changes. The checks before a data r
 - **The long check before a release also refuses a file that does not belong to the download.** Before, `scripts/validate_store_gate.py` passed a folder with an extra file, and `scripts/publish_release.py` refused it afterwards. Both now use one reader, in `scripts/data_manifest.py`, and name each file that is missing, extra or changed.
 - **A build that finds such a file writes the download anew,** which removes the file. The hidden `.DS_Store` that the Finder leaves on a Mac is one. Before, the build kept the folder as it was.
 
+## [0.50.41.0] - 2027-01-01
+
+Each person record in the download says whether the person has a page on the site (`mp_canonical.has_page`). This answer came from the website's list of links. A build of the data without person pages would have said "no" for everyone. Now one rule gives the answer, and the pages and the download both follow it. No figure moves: the same 1,582 persons have a page before and after.
+
+### Changed
+
+- **The download no longer depends on what the website drew.** `has_page` is read from the data itself: who gave a speech or another contribution, whom DIP, the Bundestag's documentation system, lists or listed as a Member, and who is or was a Member by the roll-call votes and the Bundestag's file on its Members. The rule stands in the new file `scripts/persons.py`.
+- **The description of the table `mp_canonical` now says who has a page.** The texts of its columns `mp_id`, `canonical_id` and `has_page` are new. The format of the download stays the same.
+- **The ids that tell two persons apart are built in one place,** and one file reads the tables that say which record belongs to whom. Two tests refuse code that goes around them. A link that still carries a DIP id replaced by a newer one leads to the page of the newer id, as before.
+- **An old download is reused less often when the code is not under git.** An edit to the rules about persons, or to the reviewed corrections of persons, now forces a new one.
+
 ## [0.50.27.0] - 2026-12-31
 
 The site, the published queries and the download now count speeches by one shared rule. Until now the pages showed a number stored with each sitting, while the queries and the download counted the speeches themselves. No figure moves: both ways agree for all 61,787 speeches. The data file of the weekly page loses one field that only repeated another.

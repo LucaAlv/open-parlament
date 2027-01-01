@@ -1,8 +1,6 @@
 """When an export is reused (docs/plans/export-gaps.md): what its key covers, and what happens when the revision alone moved."""
 from __future__ import annotations
 
-import csv
-import gzip
 import inspect
 import json
 import os
@@ -21,7 +19,6 @@ import data_export
 import data_manifest
 import data_recipes
 import import_closure
-import member_rows
 import persist_store
 import person_registry
 
@@ -59,14 +56,9 @@ class ExportCase(unittest.TestCase):
         self.tmp = Path(tmp.name)
         self.store, self.exports = self.tmp / "store.sqlite", self.tmp / "site" / "exports"
         _daten_fixture.seed_store(self.store)
-        conn = persist_store.connect(self.store)
-        try:
-            self.lookup = member_rows.collect_abgeordnete(conn)[1]
-        finally:
-            conn.close()
 
     def export(self, **changes):
-        return data_export.export_distribution_data(self.store, self.exports, **{"mp_lookup": self.lookup, "commit": None, **changes})
+        return data_export.export_distribution_data(self.store, self.exports, **{"commit": None, **changes})
 
     def folder(self, manifest) -> Path:
         return self.exports / manifest["generation"]
@@ -76,7 +68,6 @@ class CacheKeyTests(ExportCase):
     #: Every argument that shapes a file, with a value that differs from ``export``'s.
     SHAPING = {
         "recipes": data_recipes.RECIPES[:-1],
-        "mp_lookup": {},
         "readiness": {"votes": "ready"},
         "tag": "2026.11.01",
         "license_text": "CC BY 4.0",
@@ -87,7 +78,7 @@ class CacheKeyTests(ExportCase):
     OTHER = {"database_path", "exports_dir", "force"}
 
     # Value: protects=without git, every argument that shapes a file writes a new export when it changes; fails_when=one is
-    #   missing from the key (mp_lookup, which sets mp_canonical.has_page, was) or a new argument is in neither list;
+    #   missing from the key or a new argument is in neither list;
     #   seam=export_distribution_data
     def test_every_argument_that_shapes_a_file_is_in_the_key(self) -> None:
         self.assertEqual(set(inspect.signature(data_export.export_distribution_data).parameters), set(self.SHAPING) | self.OTHER)
@@ -98,13 +89,6 @@ class CacheKeyTests(ExportCase):
                 with mock.patch.object(data_export.build_revision, "authored_inputs_problem", return_value=None), \
                         mock.patch.object(persist_store, "untyped_documents", return_value=[]):
                     self.assertNotEqual(self.export(**changed)["generation"], first["generation"])
-
-    # Value: protects=the order in which the caller lists the persons, and ids it lists twice, write no new export;
-    #   fails_when=the lookup itself is hashed; seam=export_distribution_data
-    def test_the_same_persons_in_another_order_reuse_the_export(self) -> None:
-        first = self.export()
-        turned = {**dict(reversed(self.lookup.items())), "another name": next(iter(self.lookup.values()))}
-        self.assertEqual(self.export(mp_lookup=turned), first)
 
     # Value: protects=without git, an edit to any module the exporter runs forces a new export, and one to the pages or the
     #   build CLI does not; fails_when=the code is a list kept by hand again, or all of scripts/ is hashed;
@@ -126,8 +110,8 @@ class CacheKeyTests(ExportCase):
         for name in ("build_site.py", "render/pages/daten.py", "validate_store_gate.py"):
             with self.subTest(outside=name):
                 self.assertEqual(after_edit(name), seen)
-        for name in ("data_export.py", "data_manifest.py", "data_recipes.py", "member_rows.py", "start_guide.py", "facts.py",
-                     "stable_ids.py", "render/common.py"):
+        for name in ("data_export.py", "data_manifest.py", "data_recipes.py", "member_rows.py", "persons.py", "person_registry.py",
+                     "reden.py", "start_guide.py", "facts.py", "stable_ids.py", "render/common.py"):
             with self.subTest(inside=name):
                 before, seen = seen, after_edit(name)
                 self.assertNotEqual(seen, before)
@@ -276,9 +260,9 @@ class RevisionTests(ExportCase):
     #   not compared as a whole; seam=export_distribution_data
     def test_another_input_beside_the_revision_costs_a_full_export(self) -> None:
         self.export(commit=self.A)
-        self.assertEqual(self.export(commit=self.B, mp_lookup={}), self.export(commit=self.B, mp_lookup={}))
-        with gzip.open(self.folder(self.export(commit=self.B, mp_lookup={})) / "mp_canonical-local.csv.gz", "rt") as file:
-            self.assertEqual({row["has_page"] for row in csv.DictReader(file)}, {"0"})
+        fewer = data_recipes.RECIPES[:-1]
+        self.assertEqual(self.export(commit=self.B, recipes=fewer), self.export(commit=self.B, recipes=fewer))
+        self.assertEqual([recipe["id"] for recipe in self.export(commit=self.B, recipes=fewer)["recipes"]], [recipe["id"] for recipe in fewer])
 
     # Value: protects=a failure while the texts are written leaves the published export and no scratch file;
     #   fails_when=the new texts are written into the published folder; seam=export_distribution_data

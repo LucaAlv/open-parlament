@@ -20,7 +20,7 @@ from render import static
 from render.pages import abgeordnete
 
 
-#: The basis the build gives every person (``member_rows._current_members``).
+#: The basis the build gives every person (``persons.memberships``).
 BASIS = {"source": "roll_call", "wahlperiode": 21, "date": "2026-12-11"}
 
 

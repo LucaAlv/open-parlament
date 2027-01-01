@@ -76,7 +76,7 @@ class RegistryInvariantTests(RegistryFixture, unittest.TestCase):
     def test_a_vote_only_person_has_no_page_and_the_speech_prefix_range_is_tight(self):
         import member_rows
         from stable_ids import vote_member_occurrence_id
-        low, high = member_rows._prefix_range("speech-v1-")
+        low, high = registry._prefix_range("speech-v1-")
         self.assertTrue(low <= "speech-v1-abc" < high)
         self.assertFalse(low <= "vote-member-v1-abc" < high)
         self.assertFalse(low <= "roster-v1-abc" < high)

@@ -27,7 +27,6 @@ import _support  # noqa: F401
 import _daten_fixture
 import build_site as b
 import data_export
-import member_rows
 import data_manifest
 import persist_store as pulse_store
 import publish_release as publish
@@ -182,14 +181,13 @@ class ReleaseTestCase(unittest.TestCase):
             )
             pulse_store.persist_report(conn, tw.report(parsed))
             cls.prepare_store(conn)
-            _mps, lookup = member_rows.collect_abgeordnete(conn)
         finally:
             conn.close()
         cls.exports = cls.root / "exports"
         with mock.patch.object(b.build_revision, "authored_inputs_problem", return_value=None), \
                 mock.patch.object(data_manifest, "REPO_ROOT", cls.repo):
             cls.manifest = data_export.export_distribution_data(
-                db_path, cls.exports, mp_lookup=lookup, readiness=READINESS, tag=VERSION, commit=cls.head[:12], license_text=b.default_license_text()
+                db_path, cls.exports, readiness=READINESS, tag=VERSION, commit=cls.head[:12], license_text=b.default_license_text()
             )
         (protocols,) = [entry["name"] for entry in cls.manifest["files"] if entry["name"].startswith("protocols-")]
         cls.stored = sorted((row["document_number"], row["date"]) for row in publish._csv_rows(cls.exports / cls.manifest["generation"] / protocols))

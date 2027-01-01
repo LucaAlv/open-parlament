@@ -33,6 +33,7 @@ import data_export
 import member_rows
 import data_manifest
 import data_recipes
+import derive
 from render.pages import daten
 import facts
 import persist_store as pulse_store
@@ -324,7 +325,6 @@ class ExportDistributionDataTests(unittest.TestCase):
             finally:
                 conn.close()
         kwargs = dict(
-            mp_lookup=self.lookup,
             readiness=READINESS,
             license_text="",
             commit="abc123",
@@ -2015,14 +2015,10 @@ class ExportDistributionDataTests(unittest.TestCase):
         conn.commit()
         conn.close()
 
-        no_votes_conn = pulse_store.connect(no_votes_db)
-        mps, lookup = member_rows.collect_abgeordnete(no_votes_conn)
-        no_votes_conn.close()
         readiness = {**READINESS, "votes": "unavailable"}
         manifest = data_export.export_distribution_data(
             no_votes_db, self.tmp / "no-votes-exports",
-            mp_lookup=lookup,
-            readiness=readiness, 
+            readiness=readiness,
         )
         r3 = next(r for r in manifest["recipes"] if r["id"] == "r3-abweichler")
         r4 = next(r for r in manifest["recipes"] if r["id"] == "r4-knappste-abstimmungen")
@@ -2059,20 +2055,37 @@ class ExportDistributionDataTests(unittest.TestCase):
         build_conn.close()
         conn.close()
 
-    def test_mp_canonical_covers_every_mps_row_including_the_vote_only_person(self) -> None:
+    def exported_has_page(self) -> dict[str, tuple[str, int]]:
+        """``mp_id`` -> person and ``has_page`` of a fresh export, after checking that
+        its persons with a page are those the page list of the store names."""
         manifest = self.export()
-        gz_path = self.exports_dir / manifest["generation"] / manifest["files"][0]["name"]
         raw_path = self.tmp / "unpacked2.sqlite"
-        with gzip.open(gz_path, "rb") as src, raw_path.open("wb") as dst:
+        with gzip.open(self.exports_dir / manifest["generation"] / manifest["files"][0]["name"], "rb") as src, raw_path.open("wb") as dst:
             dst.write(src.read())
         conn = sqlite3.connect(raw_path)
-        conn.row_factory = sqlite3.Row
-        rows = {row["mp_id"]: (row["canonical_id"], row["has_page"]) for row in conn.execute("SELECT * FROM mp_canonical")}
+        rows = {row[0]: (row[1], row[2]) for row in conn.execute("SELECT mp_id, canonical_id, has_page FROM mp_canonical")}
         conn.close()
+        store = facts.open_readonly(self.db_path)
+        people = member_rows.collect_abgeordnete(store)[0]
+        store.close()
+        self.assertEqual({person for person, has_page in rows.values() if has_page}, {mp["id"] for mp in people if mp["has_page"]})
+        return rows
+
+    def test_mp_canonical_covers_every_mps_row_including_the_vote_only_person(self) -> None:
+        rows = self.exported_has_page()
         self.assertEqual(len(rows), 5)
         self.assertEqual(rows[self.ids["roster_mp"]][0], rows[self.ids["speaker_mp"]][0])
         self.assertEqual(rows[self.ids["vote_only_mp"]][1], 0)
         self.assertEqual(rows[self.ids["roster_mp"]][1], 1)
+
+    # Value: protects=has_page is what the store and the registry say, the same as the Personenseiten: 1 for a person who only voted once a whole roll call proves the Mandat; fails_when=the export needs the renderer's link map again, or applies a rule of its own (who spoke, whom DIP lists); why_new=has_page was read off mp_lookup, so a build without pages exported 0 for everyone; seam=data_export.export_distribution_data
+    def test_has_page_follows_a_mandat_proven_by_a_roll_call_alone(self) -> None:
+        conn = pulse_store.connect(self.db_path)
+        with conn:  # the whole list of v2 is Vera Stimme's one Stimme
+            conn.execute("UPDATE votes SET protocol_id = '5802', yes_count = 0, no_count = 1 WHERE id = 'v2'")
+            conn.execute("UPDATE vote_fractions SET yes_count = 0, no_count = 1, total_count = 1, leading_vote = 'no' WHERE vote_id = 'v2'")
+        conn.close()
+        self.assertEqual(self.exported_has_page()[self.ids["vote_only_mp"]][1], 1)
 
     def test_manifest_file_sha256_matches_the_file_on_disk(self) -> None:
         manifest = self.export()
@@ -2362,7 +2375,7 @@ class ExportDistributionDataTests(unittest.TestCase):
                 conn.close()
                 with self.assertRaisesRegex(RuntimeError, "distribution copy"):
                     data_export.export_distribution_data(
-                        copy, self.tmp / "exports-of-copy", mp_lookup={}, readiness=READINESS,
+                        copy, self.tmp / "exports-of-copy", readiness=READINESS,
                         license_text="", commit="abc123",
                     )
                 copy.unlink()
@@ -3213,13 +3226,13 @@ class RecipeRepresentativeTests(unittest.TestCase):
                     spd = pulse_store.upsert_party(conn, "SPD", now)
                     dip_row = pulse_store.upsert_mp(
                         conn, now=now, display_name="Aydan Özoguz, MdB, SPD", party_id=spd,
-                        identity_key=pulse_store.mp_identity(dip_person_id="1"), dip_person_id="1",
+                        identity_key=derive.mp_identity(dip_person_id="1"), dip_person_id="1",
                         occurrence_id=stable_key("contribution", "c1"))
                     profile_url = "https://example.org/oezoguz"
                     profile_row = pulse_store.upsert_mp(
                         conn, now=now, display_name="Özoguz, Aydan", party_id=spd,
-                        identity_key=pulse_store.mp_identity(profile_url=profile_url),
-                        occurrence_id="fixture:" + pulse_store.mp_identity(profile_url=profile_url), profile_url=profile_url)
+                        identity_key=derive.mp_identity(profile_url=profile_url),
+                        occurrence_id="fixture:" + derive.mp_identity(profile_url=profile_url), profile_url=profile_url)
                     self.assertLess(profile_row, dip_row)
                     persons = [row[0] for row in conn.execute("SELECT person_id FROM mps ORDER BY id")]
                     person_registry.merge(conn, persons)
@@ -3329,7 +3342,7 @@ class AccentedNameTests(unittest.TestCase):
                        VALUES ('ai1', 'p1', 1, 'T1', 'TOP', ?, ?)""", (now, now))
                 sequence = 0
                 for dip_id, titel, printed in self.PERSONS:
-                    identity = pulse_store.mp_identity(dip_person_id=dip_id)
+                    identity = derive.mp_identity(dip_person_id=dip_id)
                     pulse_store.upsert_mp(
                         conn, now=now, display_name=titel, party_id=party, dip_person_id=dip_id, is_mdb=True,
                         identity_key=identity, occurrence_id=f"fixture:dip:{dip_id}")
@@ -3338,7 +3351,7 @@ class AccentedNameTests(unittest.TestCase):
                         sequence += 1
                         speaker = pulse_store.upsert_mp(
                             conn, now=now, display_name=name, party_id=party, xml_redner_id=redner,
-                            identity_key=pulse_store.mp_identity(xml_redner_id=redner),
+                            identity_key=derive.mp_identity(xml_redner_id=redner),
                             occurrence_id=f"fixture:xml:{redner}:{sequence}")
                         conn.execute(
                             """INSERT INTO speeches(id, protocol_id, agenda_item_id, rede_id, sequence, mp_id, page,
@@ -3350,7 +3363,7 @@ class AccentedNameTests(unittest.TestCase):
                 for number, name in enumerate(printed, 1):
                     voter = pulse_store.upsert_mp(
                         conn, now=now, display_name=name, party_id=party, profile_url=url,
-                        identity_key=pulse_store.mp_identity(profile_url=url),
+                        identity_key=derive.mp_identity(profile_url=url),
                         occurrence_id=f"fixture:vote:{dip_id}:{number}")
                     conn.execute("INSERT INTO votes(id, protocol_id, top_link_step, created_at, updated_at) "
                                  "VALUES (?, 'p1', 'none', ?, ?)", (f"vote-{number}", now, now))
@@ -3372,14 +3385,9 @@ class AccentedNameTests(unittest.TestCase):
             conn.close()
 
     def exported(self) -> tuple[dict, sqlite3.Connection]:
-        conn = pulse_store.connect(self.db_path)
-        try:
-            lookup = member_rows.collect_abgeordnete(conn)[1]
-        finally:
-            conn.close()
         exports = self.tmp / "exports"
         manifest = data_export.export_distribution_data(
-            self.db_path, exports, mp_lookup=lookup, readiness={**READINESS, "votes": "unavailable"},
+            self.db_path, exports, readiness={**READINESS, "votes": "unavailable"},
             license_text="", commit="abc123")
         raw = self.tmp / "unpacked.sqlite"
         with gzip.open(exports / manifest["generation"] / manifest["files"][0]["name"], "rb") as src, raw.open("wb") as dst:

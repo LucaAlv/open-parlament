@@ -19,7 +19,6 @@ import _daten_fixture
 import antrag_text
 import build_site as site
 import data_export
-import member_rows
 import persist_store as pulse_store
 import politikfelder
 import reviewed_units
@@ -1064,13 +1063,8 @@ def _export_dir(root: Path, *, protocols_in_manifest: int | None = None, corrupt
     data.mkdir(parents=True)
     db_path = data / "open-parlament.sqlite"
     _daten_fixture.seed_store(db_path)
-    conn = pulse_store.connect(db_path)
-    try:
-        _, lookup = member_rows.collect_abgeordnete(conn)
-    finally:
-        conn.close()
     manifest = data_export.export_distribution_data(
-        db_path, data / "exports", mp_lookup=lookup,
+        db_path, data / "exports",
         readiness={"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"},
         commit="abc123",
     )

@@ -68,7 +68,6 @@ def build_manifest(tmp: Path) -> tuple[dict, dict]:
     manifest = data_export.export_distribution_data(
         db_path,
         tmp / "exports",
-        mp_lookup=lookup,
         readiness=READINESS,
         commit="abc123",
     )

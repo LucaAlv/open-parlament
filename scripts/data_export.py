@@ -37,6 +37,7 @@ import import_closure
 import member_rows
 import persist_store as pulse_store
 import person_registry as registry
+import persons
 import reden
 import release_version
 import reviewed_vote_links
@@ -286,10 +287,9 @@ def _write_accented_names(conn: sqlite3.Connection) -> None:
     representative name another of their rows prints with more accents
     (registry.accented_label). Call it while the column is still empty."""
     names: dict[str, list[str]] = {}
-    for row in conn.execute(
-        "SELECT m.person_id, m.display_name, pr.evidence_json FROM mps m LEFT JOIN person_records pr ON pr.id = m.id"
-    ):
-        names.setdefault(row["person_id"], []).extend(registry.printed_names(dict(row)))
+    evidence = registry.record_evidence(conn)
+    for row in conn.execute("SELECT id, person_id, display_name FROM mps"):
+        names.setdefault(row["person_id"], []).extend(registry.printed_names({**dict(row), **evidence.get(row["id"], {})}))
     shown = conn.execute(data_recipes.REPRESENTATIVE_SQL + "SELECT person_id, display_name FROM representative").fetchall()
     accented = [(label, person_id) for person_id, name in shown
                 if (label := registry.accented_label(name, names[person_id])) is not None]
@@ -341,7 +341,6 @@ def _inputs_hash(
     license_text: str,
     issues_url: str | None = None,
     readiness: dict[str, str] | None = None,
-    has_page_ids: set[str],
     commit: str | None = None,
     codebook_sha256: dict[str, str] | None = None,
 ) -> str:
@@ -359,7 +358,6 @@ def _inputs_hash(
         "libraries": {"python": sys.version, "sqlite": sqlite3.sqlite_version, "zlib": zlib.ZLIB_RUNTIME_VERSION},
         "codebook_sha256": codebook_sha256,
         "person_corrections": registry.corrections()["sha256"],
-        "has_page_ids": sorted(has_page_ids),
         "issues_url": issues_url,
         "readiness": {
             feature_id: (readiness or {}).get(feature_id, "unavailable") for feature_id in ("votes", "aw-profiles", "mp-roster")
@@ -1712,7 +1710,6 @@ def export_distribution_data(
     exports_dir: Path,
     *,
     recipes: tuple[dict[str, Any], ...] = data_recipes.RECIPES,
-    mp_lookup: dict[str, str] | None = None,
     readiness: dict[str, str] | None = None,
     tag: str = "local",
     license_text: str = "",
@@ -1777,7 +1774,6 @@ def export_distribution_data(
             f"data export needs SQLite 3.35+ (found {sqlite3.sqlite_version}); "
             "upgrade Python or run the export on another machine"
         )
-    has_page_ids = set((mp_lookup or {}).values())
     readiness = readiness or {}
 
     exports_dir.mkdir(parents=True, exist_ok=True)
@@ -1810,7 +1806,6 @@ def export_distribution_data(
             license_text=license_text,
             issues_url=issues_url,
             readiness=readiness,
-            has_page_ids=has_page_ids,
             codebook_sha256=codebook.sha256,
         )
         inputs_hash = inputs_hash_at(commit=commit)
@@ -1861,7 +1856,6 @@ def export_distribution_data(
                     gen_dir=gen_dir,
                     scratch_dir=scratch,
                     recipes=recipes,
-                    has_page_ids=has_page_ids,
                     readiness=readiness,
                     tag=tag,
                     license_text=license_text,
@@ -1921,7 +1915,7 @@ def export_distribution_data(
 
 
 def _make_distribution(
-    conn: sqlite3.Connection, *, has_page_ids: set[str], tag: str, license_text: str, source_sha256: str
+    conn: sqlite3.Connection, *, tag: str, license_text: str, source_sha256: str
 ) -> tuple[dict[str, Any], list[dict[str, Any]], int | None, str]:
     """Turn a copy of the build store into the tables an export ships. Returns
     what is counted on the way: the withheld and the excluded coverage, the
@@ -1939,9 +1933,10 @@ def _make_distribution(
     )
     # Read from the copy, not the source: another build may have replaced
     # the store since, and the mapping must match the rows it points at.
+    with_page = persons.with_page(conn)
     mp_rows = [
-        (mp_id, canonical_id, 1 if canonical_id in has_page_ids else 0)
-        for mp_id, canonical_id in conn.execute("SELECT id, person_id FROM mps ORDER BY id")
+        (mp_id, canonical_id, 1 if canonical_id in with_page else 0)
+        for mp_id, canonical_id in sorted(persons.person_of(conn).items())
     ]
     conn.executemany("INSERT INTO mp_canonical(mp_id, canonical_id, has_page) VALUES (?, ?, ?)", mp_rows)
     _write_accented_names(conn)
@@ -1989,7 +1984,7 @@ def _check_dictionary_on_empty_tables(database_path: Path, dictionary_text: str,
         for (statement,) in source_conn.execute(
                 "SELECT sql FROM sqlite_master WHERE type = 'table' AND substr(name, 1, 7) != 'sqlite_'"):
             conn.execute(statement)
-        _make_distribution(conn, has_page_ids=set(), tag="local", license_text="", source_sha256="")
+        _make_distribution(conn, tag="local", license_text="", source_sha256="")
         _check_license_layers(_load_data_dictionary(dictionary_text, iter_tables(conn)))
     finally:
         source_conn.close()
@@ -2028,7 +2023,6 @@ def _run_export(
     gen_dir: Path,
     scratch_dir: Path,
     recipes: tuple[dict[str, Any], ...],
-    has_page_ids: set[str],
     readiness: dict[str, str],
     tag: str,
     license_text: str,
@@ -2076,7 +2070,7 @@ def _run_export(
 
     try:
         withheld_coverage, excluded_coverage, catalog_count, schema_hash = _make_distribution(
-            dist_conn, has_page_ids=has_page_ids, tag=tag, license_text=license_text, source_sha256=source_sha256)
+            dist_conn, tag=tag, license_text=license_text, source_sha256=source_sha256)
         vacuum_target = str(vacuum_path).replace("'", "''")
         dist_conn.execute(f"VACUUM INTO '{vacuum_target}'")
     finally:

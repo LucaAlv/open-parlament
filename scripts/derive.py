@@ -23,7 +23,7 @@ from urllib.parse import urlsplit
 
 import protocol_text
 import publication_state as publication
-from stable_ids import document_issuer, document_number, vote_member_occurrence_id
+from stable_ids import canonical_dip_person_id, document_issuer, document_number, vote_member_occurrence_id
 
 #: The Stimmen a Mehrheitsvotum is chosen among. "nicht abgegeben" (key
 #: "absent") is not a Stimme.
@@ -182,7 +182,7 @@ def is_mdb_funktion(funktion: Any) -> bool:
     DIP's ``funktion`` is the current office only, so an MdB who is also
     Parl. Staatssekretär or Bundesminister does not carry "MdB" here, and it gives
     no Mandat end date: an MdB who left during the Wahlperiode still counts. Who
-    sits today is therefore read elsewhere (``member_rows._current_members``)."""
+    sits today is therefore read elsewhere (``persons.memberships``)."""
     return "MdB" in {str(value).strip() for value in funktion or []}
 
 
@@ -576,6 +576,44 @@ def trusted_aw_id(profile: Mapping[str, Any] | None, match: Any = None) -> int |
     return value if isinstance(value, int) and kind == TRUSTED_AW_MATCH else None
 
 
+def aw_key(aw_id: Any, match: Any) -> str | None:
+    """The key ``aw:<id>`` of a trusted abgeordnetenwatch id (``trusted_aw_id``).
+    This and the next two build every Personenkennung; None where there is none."""
+    trusted = trusted_aw_id({"id": aw_id}, match)
+    return f"aw:{trusted}" if trusted else None
+
+
+def dip_key(dip_person_id: Any) -> str | None:
+    """The key ``dip:<id>`` of a DIP person id, in canonical form."""
+    dip_id = canonical_dip_person_id(dip_person_id)
+    return f"dip:{dip_id}" if dip_id else None
+
+
+def xml_key(redner_id: Any) -> str | None:
+    """The key ``xml:<id>`` of one Redner-ID (``first_redner_id`` of the attribute)."""
+    return f"xml:{redner_id}" if redner_id else None
+
+
+def mp_identity(
+    *,
+    aw_politician_id: Any = None,
+    aw_match: Any = None,
+    dip_person_id: Any = None,
+    xml_redner_id: Any = None,
+    profile_url: Any = None,
+    display_name: Any = None,
+    party_name: Any = None,
+) -> str:
+    """The key a source record is stored under: its best Personenkennung, else its
+    profile URL, else name and Zusammenschluss."""
+    kennung = aw_key(aw_politician_id, aw_match) or dip_key(dip_person_id) or xml_key(xml_redner_id)
+    if kennung:
+        return kennung
+    if profile_url:
+        return f"profile:{profile_url}"
+    return f"name-party:{clean_text(display_name) or 'Unbekannt'}|{clean_text(party_name) or 'Unbekannt'}"
+
+
 def member_profile_url(member: Mapping[str, Any]) -> str | None:
     """A roll-call member's profile URL: the abgeordnetenwatch profile, else the
     member's own link; either only when it names a person (``person_profile_url``).
@@ -620,18 +658,12 @@ def person_profile_url(url: Any) -> str | None:
 
 
 def vote_member_identity(member: Mapping[str, Any]) -> str:
-    """The identity key persist hands ``upsert_mp`` for a roll-call member, built
-    as ``persist_store.mp_identity`` builds it from what a vote row
-    carries: a trusted abgeordnetenwatch id, else the profile URL, else name and
-    Zusammenschluss. Merges the identity registry makes later are not seen here."""
-    aw_id = trusted_aw_id(member.get("abgeordnetenwatch"))
-    if aw_id:
-        return f"aw:{aw_id}"
-    profile_url = member_profile_url(member)
-    if profile_url:
-        return f"profile:{profile_url}"
-    name = clean_text(member.get("name")) or "Unbekannt"
-    return f"name-party:{name}|{zusammenschluss(member.get('faction')) or 'Unbekannt'}"
+    """The identity key persist hands ``upsert_mp`` for a roll-call member
+    (``mp_identity`` of what a vote row carries). Merges the identity registry
+    makes later are not seen here."""
+    return mp_identity(aw_politician_id=trusted_aw_id(member.get("abgeordnetenwatch")), aw_match=TRUSTED_AW_MATCH,
+                       profile_url=member_profile_url(member), display_name=member.get("name"),
+                       party_name=zusammenschluss(member.get("faction")))
 
 
 def item_votes(item: Mapping[str, Any]) -> list[dict[str, Any]]:

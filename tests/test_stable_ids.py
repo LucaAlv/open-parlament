@@ -13,6 +13,7 @@ from unittest import mock
 import _support
 import build_site as build
 import data_export
+import derive
 import member_rows
 import persist_store as store
 import person_registry as registry
@@ -533,7 +534,7 @@ class SourceIdNormalisationTests(unittest.TestCase):
         for missing in (None, '', '  ', 0, '0', True, 7.0):
             self.assertIsNone(roster_occurrence_id(missing), missing)
             self.assertIsNone(canonical_dip_person_id(missing), missing)
-        self.assertEqual(store.mp_identity(dip_person_id=7), 'dip:7')
+        self.assertEqual(derive.mp_identity(dip_person_id=7), 'dip:7')
         conn = sqlite3.connect(':memory:'); conn.row_factory = sqlite3.Row
         conn.execute('PRAGMA foreign_keys = ON'); store.initialize(conn)
         for pid, person_id in (('a', 7), ('b', '7')):

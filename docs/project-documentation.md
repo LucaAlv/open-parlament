@@ -31,7 +31,8 @@ The codebase is intentionally small. There is no package manager or web framewor
     |-- render_dossier.py            # one validation JSON to its Dossier, outside a build
     |-- render_html.py               # helpers the pages share
     |-- persist_store.py   # library; run as a script it refuses
-    |-- person_registry.py
+    |-- person_registry.py           # which source record is which Person; owns the registry tables
+    |-- persons.py                   # what pages, export and facts ask about a Person: the map from record to Person, who sits in the Bundestag, who has a Personenseite
     |-- stable_ids.py
     |-- politikfelder.py
     |-- analyses.py                  # which values of an analysis over time may be drawn and joined (reads recipe r7's rows)
@@ -215,7 +216,7 @@ python3 scripts/build_site.py --document-number 21/87
 
 ### `scripts/data_export.py`, `scripts/data_recipes.py` and `scripts/data_manifest.py`
 
-`data_export.py` writes a data release from the build store: the distribution copy, one CSV per table and recipe, `DATA.md`, the start guides and `datenstand.json` (`export_distribution_data`). `build_site.py` calls it. `data_recipes.py` holds the published SQL queries with their methods and caveats, and `data_manifest.py` the format number, the check of a manifest (`validate_manifest`) and the one reader of an export on disk (`open_export`, `file_problems`, `distribution_copy`). Both open no store, so the Daten page (`scripts/render/pages/daten.py`) and `publish_release.py` read them directly. `import_closure.py` finds the modules whose code an export depends on, for the key that decides whether an export is reused. `scripts/member_rows.py` reads the members back from the store for the Abgeordnete pages and for `person_overview`. `scripts/reden.py` says which Reden and Beiträge count and for which side; the pages, the facts, the recipes and the export read the Reden through it.
+`data_export.py` writes a data release from the build store: the distribution copy, one CSV per table and recipe, `DATA.md`, the start guides and `datenstand.json` (`export_distribution_data`). `build_site.py` calls it. `data_recipes.py` holds the published SQL queries with their methods and caveats, and `data_manifest.py` the format number, the check of a manifest (`validate_manifest`) and the one reader of an export on disk (`open_export`, `file_problems`, `distribution_copy`). Both open no store, so the Daten page (`scripts/render/pages/daten.py`) and `publish_release.py` read them directly. `import_closure.py` finds the modules whose code an export depends on, for the key that decides whether an export is reused. `scripts/member_rows.py` reads the members back from the store for the Abgeordnete pages and for `person_overview`. `scripts/persons.py` says who has a Personenseite, for the pages, their links and `mp_canonical.has_page` alike. `scripts/reden.py` says which Reden and Beiträge count and for which side; the pages, the facts, the recipes and the export read the Reden through it.
 
 ### `scripts/build_demo_site.py` and `scripts/extract_demo_fixture.py`
 

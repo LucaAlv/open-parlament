@@ -129,6 +129,7 @@ import facts
 import politikfelder
 import antrag_text
 import person_registry as registry
+import persons
 import build_revision
 import data_export
 import data_manifest
@@ -2006,11 +2007,8 @@ def _read_roster_rows(database_path: Path) -> list[dict[str, Any]]:
         columns = {row[1] for row in previous.execute("PRAGMA table_info(mps)")}
         if "is_mdb" not in columns:
             return []
-        roster_records = set()
-        if previous.execute("SELECT 1 FROM sqlite_master WHERE name='person_records'").fetchone():
-            for record in previous.execute("SELECT id, evidence_json FROM person_records"):
-                if registry.roster_member(json.loads(record["evidence_json"])):
-                    roster_records.add(record["id"])
+        has_registry = previous.execute("SELECT 1 FROM sqlite_master WHERE name='person_records'").fetchone()
+        roster_records = registry.roster_records(previous) if has_registry else {}
         return [
             dict(row)
             for row in previous.execute(
@@ -2026,7 +2024,7 @@ def _read_roster_rows(database_path: Path) -> list[dict[str, Any]]:
             # dip_successors entry is withdrawn. Only the roster ingest writes
             # person_roles_json, so a row a report merely sampled is none.
             if row["is_mdb"] or row["id"] in roster_records
-            or derive.is_mdb_funktion(member_rows.parse_listish(dict(row).get("person_roles_json")))
+            or derive.is_mdb_funktion(persons.parse_listish(dict(row).get("person_roles_json")))
         ]
     finally:
         previous.close()
@@ -2448,7 +2446,7 @@ def _rebuild_database_from_entries(
                     if not canonical_dip_person_id(row.get("dip_person_id")):
                         continue
                     party_id = pulse_store.upsert_party(store, row.get("party_name"), now)
-                    roles = member_rows.parse_listish(row.get("function"))
+                    roles = persons.parse_listish(row.get("function"))
                     pulse_store.upsert_mp(
                         store,
                         now=now,
@@ -2457,7 +2455,7 @@ def _rebuild_database_from_entries(
                         # Keyed by today's rule, not the stored key: a roster row
                         # written when a name-found abgeordnetenwatch id still named
                         # identity would otherwise fold into a speaker row sharing it.
-                        identity_key=pulse_store.mp_identity(
+                        identity_key=derive.mp_identity(
                             aw_politician_id=row.get("aw_politician_id"),
                             aw_match=row.get("aw_match"),
                             dip_person_id=row.get("dip_person_id"),
@@ -4493,7 +4491,7 @@ def ingest_mdb_roster(
     """Take the MdBs of each legislative period in ``wahlperioden`` from ``persons``
     (``fetch_roster``; None fetches them here) and upsert one is_mdb=1 row per person,
     optionally enriched with abgeordnetenwatch biographical data. It gives each MdB a biography and a
-    page; who sits today is read from the roll calls (_current_members).
+    page; who sits today is read from the roll calls (``persons.memberships``).
 
     A person listed in several periods is one row whose ``wahlperiode`` is the
     JSON list of them, so a WP 18 leaver keeps a roster row and a page.
@@ -4578,7 +4576,7 @@ def ingest_mdb_roster(
                 now=now,
                 display_name=display_name,
                 party_id=party_id,
-                identity_key=pulse_store.mp_identity(
+                identity_key=derive.mp_identity(
                     aw_politician_id=aw_id, aw_match=aw_match, dip_person_id=compact.get("id")
                 ),
                 dip_person_id=compact.get("id"),
@@ -4674,9 +4672,8 @@ def write_abgeordnete_pages(
     # an abgeordnete/ that is a link out of the output tree is refused first.
     if abg_dir.resolve() != output_dir.resolve() / "abgeordnete":
         raise registry.RegistryError(f"{abg_dir} resolves outside {output_dir}; person pages are not written through it")
-    # Detail pages for MdBs and for anyone who actually spoke (so cross-links from
-    # protocol/bill speaker lists never dangle, even for ministers/guests).
-    detail_mps = [mp for mp in mps if member_rows.has_abgeordnete_page(mp)]
+    # Who has a Personenseite is persons.with_page's to say, as for every link to one.
+    detail_mps = [mp for mp in mps if mp["has_page"]]
     expected_pages = {f"{key}.html" for mp in detail_mps for key in [mp["id"]] + mp.get("aliases", [])}
     for stale_page in abg_dir.glob("*.html"):
         if stale_page.name != "index.html" and stale_page.name not in expected_pages:
@@ -6361,7 +6358,6 @@ def run_data_pipeline(
             manifest = data_export.export_distribution_data(
                 database_path,
                 exports_dir,
-                mp_lookup=mp_lookup,
                 readiness=readiness,
                 license_text=license_text,
                 issues_url=issues_url,

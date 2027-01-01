@@ -32,7 +32,7 @@ Line refs: `B` = `scripts/build_dip_pulse_site.py`, `R` = `scripts/render_dip_pu
 | `data/features.json` (`build_publication_manifest` B:11833) | report JSON (`acquisition.*`, `llm_summary`, aw urls) |
 | `abgeordnete/*` | store. `publication_domains` comes from the JSON-derived manifest. |
 | `fakt/*` | store, plus `entries` for gap notes (`completeness_from_entries`, B:10264) |
-| `database.html`, `data/exports/**` | store, plus render artifacts: `mp_lookup` → `has_page`, `readiness`, `catalog_count`, `dossier_count`, `excluded_sittings` |
+| `database.html`, `data/exports/**` | store, plus render artifacts: `mp_lookup` → `has_page` (until 2027-01-01; now `persons.with_page`), `readiness`, `catalog_count`, `dossier_count`, `excluded_sittings` |
 
 These inputs are outside the store and outside the release, and the renderers read them:
 - `data/plenarprotokoll-*.json`
@@ -99,7 +99,7 @@ The old-vs-new diff is a **one-off check per slice**, recorded in this file (pag
 
 ### D5: Render-side read layer (replaced by the Scope record)
 
-No `scripts/site_store.py` in slices 0–1. The archive's store reads live in `scripts/features/votes.py`, next to the archive code, and go through an adapter that feeds the existing rule functions (R5). The store opens through `facts.open_readonly` + `pulse_store.require_current_schema`. A shared reader is extracted when slice 2 brings the second page type. Still true for later slices: Reden counts go through the planned "One module that counts Reden and Beiträge", and persons and links through `collect_abgeordnete` / `mp_lookup` until "One Persons module" lands.
+No `scripts/site_store.py` in slices 0–1. The archive's store reads live in `scripts/features/votes.py`, next to the archive code, and go through an adapter that feeds the existing rule functions (R5). The store opens through `facts.open_readonly` + `pulse_store.require_current_schema`. A shared reader is extracted when slice 2 brings the second page type. Still true for later slices: Reden counts go through the planned "One module that counts Reden and Beiträge", and persons and links through `collect_abgeordnete` / `mp_lookup`; since 2027-01-01 `scripts/persons.py` decides who has a page.
 
 ### D6: Feature-selection axis in slice 1
 
@@ -146,7 +146,7 @@ Sibling TODOs that a slice needs are listed under **Needs**. A slice may not sta
 | 6 | `puls.html` (radar, week comparison, topic rows) | 5 (Reden module, summaries) | none of its own: it adopts `weekly.py` from slice 2 and the position order and position-to-item links from slice 5 (`render-layer-and-order.md` L4) |
 | 7 | Bills pages and `data/bills.json` | 5, D10 | none expected |
 | 8 | `sources.html`, the remaining manifest inputs | 2, 3 | none expected |
-| 9 | Export as its own module `export(store, out_dir) -> manifest`; `has_page` from the store | TODOS "One Persons module", plus the Reden module | `has_page` computed from the registry |
+| 9 | Export as its own module `export(store, out_dir) -> manifest` (open: `readiness` and the keyword arguments); `has_page` from the store (built 2027-01-01, `persons.with_page`) | TODOS "One Persons module", plus the Reden module | none: `has_page` is computed from the registry and the store at export |
 | 10 | Release-only build: `--from-release <file.sqlite[.gz]>` (a proposed flag) | 1–9 | none |
 | 11 | File split: the renderers leave `build_dip_pulse_site.py`. Since 2026-11-10 this is done per page group, before each port, plus a closing PR (`render-layer-and-order.md` L1) | none for the per-page moves; all for the closing PR | none |
 

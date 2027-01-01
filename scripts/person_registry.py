@@ -1,4 +1,10 @@
-"""Durable issued person keys, source records, occurrence bindings and corrections."""
+"""Durable issued person keys, source records, occurrence bindings and corrections.
+
+This module alone names the tables ``person_records``, ``person_bindings`` and
+``person_aliases`` in SQL (tests/test_code_rules.py). ``reconcile`` writes them, and
+``mps.person_id``, the answer copied to each current record. ``bindings``,
+``record_evidence``, ``roster_records``, ``former_records`` and ``moved_keys`` read
+them. What a page, the export or a Fakt asks about a Person stands in ``persons.py``."""
 from __future__ import annotations
 
 import hashlib
@@ -18,11 +24,11 @@ import re
 import sqlite3
 import unicodedata
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 import derive
 import abgeordnetenwatch as aw
-from stable_ids import canonical_dip_person_id, stable_key
+from stable_ids import canonical_dip_person_id, key_prefix, stable_key
 
 CORRECTIONS_PATH = Path(__file__).with_name("person_corrections.json")
 REGISTRY_TABLES = ("persons", "person_aliases", "person_records", "person_bindings")
@@ -239,7 +245,7 @@ def _load_corrections(path: Path) -> dict[str, Any]:
             # source also printed for someone else. Its record keeps the id and the
             # profile; every other owner leaves under an id of their own, so no
             # partition record stands beside the holder's live one.
-            holders = sorted(owner for owner, own_id in own_ids.items() if own_id == f"xml:{xml_id}")
+            holders = sorted(owner for owner, own_id in own_ids.items() if own_id == derive.xml_key(xml_id))
             if len(holders) > 1:
                 raise ValueError(f"Redner-ID {xml_id} names two holders ({', '.join(holders)}); one person holds an id")
             partition["holder"] = holders[0] if holders else None
@@ -466,6 +472,88 @@ def emptied_records(conn: sqlite3.Connection) -> dict[str, str]:
         if len(found) == 1:
             [targets[record["id"]]] = found
     return targets
+
+
+# --- Reading a settled registry ------------------------------------------------
+
+
+class Binding(NamedTuple):
+    record_id: str
+    person_id: str
+
+
+def _prefix_range(prefix: str) -> tuple[str, str]:
+    """Bounds for ``id >= ? AND id < ?``: a prefix match the primary-key index can serve (LIKE cannot)."""
+    return prefix, prefix[:-1] + chr(ord(prefix[-1]) + 1)
+
+
+def bindings(conn: sqlite3.Connection, namespace: str | None = None) -> dict[str, Binding]:
+    """Every bound source occurrence -> its record and its Person, those of an
+    earlier build included; ``namespace`` (``stable_ids.key_prefix``: "speech",
+    "contribution", "roster") gives one kind."""
+    where, bounds = (" WHERE id >= ? AND id < ?", _prefix_range(key_prefix(namespace))) if namespace else ("", ())
+    return {row[0]: Binding(row[1], row[2]) for row in conn.execute(f"SELECT id, record_id, person_id FROM person_bindings{where}", bounds)}
+
+
+def record_evidence(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
+    """Record id -> its ``partition`` and ``evidence_json``, the columns ``mp_keys``
+    and ``printed_names`` read beside those of the ``mps`` row."""
+    return {row[0]: {"partition": row[1], "evidence_json": row[2]}
+            for row in conn.execute("SELECT id, partition, evidence_json FROM person_records")}
+
+
+def person_count(conn: sqlite3.Connection) -> int:
+    """How many Persons hold a record, former ones included."""
+    return conn.execute("SELECT COUNT(DISTINCT person_id) FROM person_records").fetchone()[0]
+
+
+def roster_records(conn: sqlite3.Connection) -> dict[str, str]:
+    """Record id -> Person, for every record that is or was DIP's of an MdB (``roster_member``)."""
+    return {row[0]: row[1] for row in conn.execute("SELECT id, person_id, evidence_json FROM person_records")
+            if roster_member(json.loads(row[2]))}
+
+
+def former_records(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """The records without an ``mps`` row that still speak for a Person, as rows
+    like those of ``mps``, with their ``person_id``.
+
+    Such a record is stale evidence. It speaks only for a person this build has no
+    current record of, or as the biography a stale roster partner pools into its
+    live person; for anyone else the source no longer supports its name, party or
+    link key (docs/stable-ids.md). The emptied record of a shared Redner-ID speaks
+    for nobody: each of its people has a person of their own, and its address
+    redirects where it held one only."""
+    current = dict(conn.execute("SELECT id, person_id FROM mps").fetchall())
+    persons = set(current.values())
+    emptied = emptied_records(conn)
+    former = []
+    for record in conn.execute("SELECT * FROM person_records ORDER BY id"):
+        if record["id"] in current or record["id"] in emptied or on_shared_id(record):
+            continue
+        evidence = json.loads(record["evidence_json"])
+        person_id = resolve(conn, record["person_id"])
+        if person_id not in persons or is_stale_roster_partner(evidence):
+            former.append({**evidence, "id": record["id"], "identity_key": record["identity_key"], "is_mdb": False,
+                           "partition": record["partition"], "person_id": person_id})
+    return former
+
+
+def moved_keys(conn: sqlite3.Connection) -> dict[str, str]:
+    """Every retired or moved person key -> the person its records are on now: first
+    through the durable alias chain, then through the guess that may have moved that
+    survivor's records, or to the reviewed owner an emptied record's occurrences
+    went to."""
+    emptied = emptied_records(conn)
+    current = {resolve(conn, row["home_person_id"]): emptied.get(row["id"], row["person_id"])
+               for row in conn.execute("SELECT id, home_person_id, person_id FROM person_records ORDER BY id")}
+    moved = {}
+    for row in conn.execute("SELECT id FROM person_aliases"):
+        survivor = resolve(conn, row["id"])
+        moved[row["id"]] = current.get(survivor, survivor)
+    for home, person in current.items():
+        if home != person:
+            moved.setdefault(home, person)
+    return moved
 
 
 def redner_id_profile_reaches(speaker: dict[str, Any], protocol_id: Any, rede_id: Any) -> bool:
@@ -911,24 +999,34 @@ def _reviewed_merge_groups(conn: sqlite3.Connection, merges: list[dict[str, Any]
     return out
 
 
-def mp_keys(row: dict[str, Any]) -> list[str]:
+def _personenkennungen(row: Mapping[str, Any]) -> list[str]:
+    """The Personenkennungen of an MP row, for ``mp_keys`` and ``_mp_external_ids``:
+    a trusted abgeordnetenwatch id (``derive.aw_key``), the DIP id, a superseded one
+    as its successor's (``current_dip_person_id``), and every Redner-ID."""
+    keys = [derive.aw_key(row.get("aw_politician_id"), row.get("aw_match")), derive.dip_key(current_dip_person_id(row.get("dip_person_id"))),
+            *(derive.xml_key(xml_id) for xml_id in sorted(_redner_ids(row)))]
+    return [key for key in keys if key]
+
+
+def mp_keys(row: Mapping[str, Any]) -> list[str]:
     """Personenkennungen of an MP row, used to link rows that describe the same
-    person across sources (DIP roster vs. protocol speaker). An abgeordnetenwatch
-    id counts only when it was looked up by the Redner-ID (match kind ext_id); one
-    found by searching a name is a Namensabgleich and links nothing. A re-issued
-    DIP record's id reads as its successor's (``current_dip_person_id``). An id
+    person across sources (DIP roster vs. protocol speaker). The DIP id and the
+    Redner-ID of a record in a reviewed partition carry the partition. An id
     reviewed as one of a person's several (``same_person``) links to the others."""
-    keys: list[str] = []
-    if derive.trusted_aw_id({"id": row.get("aw_politician_id")}, row.get("aw_match")) is not None:
-        keys.append(f"aw:{row['aw_politician_id']}")
-    dip = current_dip_person_id(row.get("dip_person_id"))
-    if dip:
-        keys.append(f"dip:{dip}:{row['partition']}" if row.get("partition") else f"dip:{dip}")
-    for xml_id in sorted(_redner_ids(row)):
-        keys.append(f"xml:{xml_id}:{row['partition']}" if row.get("partition") else f"xml:{xml_id}")
+    partition = row.get("partition")
+    keys = [f"{key}:{partition}" if partition and not key.startswith("aw:") else key for key in _personenkennungen(row)]
     reviewed = same_person()
     keys += sorted({reviewed[key] for key in keys if key in reviewed} - set(keys))
     return keys
+
+
+def speaker_keys(speaker: Mapping[str, Any]) -> list[str]:
+    """The Personenkennungen a report's speaker or roll-call member names, best first:
+    what a page looks their Person up by. A superseded DIP id reads as its successor's."""
+    profile = speaker.get("abgeordnetenwatch") or {}
+    keys = (derive.aw_key(profile.get("id"), profile.get("match")), derive.xml_key(derive.first_redner_id(speaker.get("xml_redner_id"))),
+            derive.dip_key(current_dip_person_id(speaker.get("dip_person_id"))))
+    return [key for key in keys if key]
 
 
 _BUNDESTAG_HOSTS = frozenset({"www.bundestag.de", "bundestag.de"})
@@ -969,12 +1067,9 @@ def _is_web_archive(url: str) -> bool:
 # Wahlperiode; a web-archive link enters nothing.
 def _mp_external_ids(row: dict[str, Any]) -> dict[str, set[str]]:
     ids: dict[str, set[str]] = {"aw": set(), "dip": set(), "xml": set(), "profile": set()}
-    if derive.trusted_aw_id({"id": row.get("aw_politician_id")}, row.get("aw_match")) is not None:
-        ids["aw"].add(str(row["aw_politician_id"]))
-    dip = current_dip_person_id(row.get("dip_person_id"))
-    if dip:
-        ids["dip"].add(dip)
-    ids["xml"].update(_redner_ids(row))
+    for key in _personenkennungen(row):
+        kind, _, value = key.partition(":")
+        ids[kind].add(value)
     if row.get("profile_url"):
         url = str(row["profile_url"])
         number = bundestag_member_number(url)
@@ -1289,8 +1384,8 @@ def unmatched_same_person(rows: list[dict[str, Any]]) -> list[str]:
     """The ids of the ``same_person`` entries that no record holds and that do
     nothing: any but an entry's first, which leads to the MdB-Stammdaten without a
     record of its own. One of them may be mistyped."""
-    held = {f"xml:{xml_id}" for row in rows for xml_id in _redner_ids(row)}
-    held |= {f"dip:{current_dip_person_id(row.get('dip_person_id'))}" for row in rows}
+    held = {derive.xml_key(xml_id) for row in rows for xml_id in _redner_ids(row)}
+    held |= {derive.dip_key(current_dip_person_id(row.get("dip_person_id"))) for row in rows}
     return sorted(own_id for own_id, first in same_person().items() if own_id != first and own_id not in held)
 
 
@@ -1598,7 +1693,7 @@ def match_rows(
         # attribute: it must not rejoin the record that holds the same id.
         if aw_id is None or row.get("partition") or derive.trusted_aw_id({"id": aw_id}, row.get("aw_match")) is not None:
             continue
-        other = first_for_key.get(f"aw:{aw_id}")
+        other = first_for_key.get(derive.aw_key(aw_id, derive.TRUSTED_AW_MATCH))
         if other is None or find(other) == find(row["id"]):
             continue
         # Any printed name in common corroborates: a record may be printed under several.

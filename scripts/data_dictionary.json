@@ -501,19 +501,19 @@
         "mp_id": {
           "meaning": "Fremdschlüssel auf die Personenaufzeichnung in mps, nicht die konsolidierte Personenkennung.",
           "unit": "Kennung der Personenaufzeichnung als Text.",
-          "source": "Projekt-Exportzuordnung: mps-Aufzeichnungen werden auf die vom Personenregister ausgegebenen Personenkennungen abgebildet; Seitenstatus stammt aus der Seitenauswahl dieses Snapshots.",
+          "source": "Projekt-Exportzuordnung: mps-Aufzeichnungen werden auf die vom Personenregister ausgegebenen Personenkennungen abgebildet.",
           "license": "eigene-auswertung"
         },
         "canonical_id": {
           "meaning": "Konsolidierte Personenkennung, der diese Quellpersonenaufzeichnung im Export zugeordnet ist.",
           "unit": "Dauerhafte projektinterne Personenkennung als Text.",
-          "source": "Projekt-Exportzuordnung: mps-Aufzeichnungen werden auf die vom Personenregister ausgegebenen Personenkennungen abgebildet; Seitenstatus stammt aus der Seitenauswahl dieses Snapshots.",
+          "source": "Projekt-Exportzuordnung: mps-Aufzeichnungen werden auf die vom Personenregister ausgegebenen Personenkennungen abgebildet.",
           "license": "eigene-auswertung"
         },
         "has_page": {
-          "meaning": "Ob die konsolidierte Personenkennung in der vom Aufrufer übergebenen Profilseitenmenge steht (1 ja, 0 nein); keine Mandats- oder Vollständigkeitsangabe.",
+          "meaning": "Ob die Person eine Personenseite hat (1 ja, 0 nein). Eine Seite hat, wem eine Rede oder ein Beitrag zugeordnet ist, wen DIP als MdB führt oder in einem früheren Stand führte und wer nach den namentlichen Abstimmungen und den MdB-Stammdaten Mitglied des Bundestages ist oder war. Eine Rede oder ein Beitrag, den ein früherer Stand der Person zuordnete, zählt mit. Keine Mandats- oder Vollständigkeitsangabe.",
           "unit": "0/1-Kennzeichen.",
-          "source": "Projekt-Exportzuordnung: mps-Aufzeichnungen werden auf die vom Personenregister ausgegebenen Personenkennungen abgebildet; Seitenstatus stammt aus der Seitenauswahl dieses Snapshots.",
+          "source": "Projekt-Exportzuordnung: scripts/persons.py (with_page) liest dafür Personenregister, Reden, Beiträge, namentliche Abstimmungen und MdB-Stammdaten dieses Datenbestands.",
           "license": "eigene-auswertung"
         },
         "accented_name": {
