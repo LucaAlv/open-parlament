@@ -3,8 +3,8 @@ by quarter, and one page per topic with every Fraktion beside the others. Every
 figure is a row of the recipes r14 to r16; ``analyses`` decides which may be
 drawn as a line.
 
-No page links these until the owner has approved the word lists
-(docs/plans/begriffe-neutralitaet.md), and each says so (``DRAFT``)."""
+No page links these until the owner has decided that they may be read, and
+each says that it is a draft (``DRAFT``)."""
 from __future__ import annotations
 
 from typing import Iterable, Mapping, NamedTuple, Sequence
@@ -34,7 +34,7 @@ _LINK = Template("target text", '<a href="{target}">{text}</a>')
 _FEW = Template("value", '{value}<span class="few">*</span>')
 _SQL = Template("sql", '<pre tabindex="0" role="region" aria-label="SQL-Abfrage"><code>{sql}</code></pre>')
 
-DRAFT = "Entwurf: Die Wörterlisten sind noch nicht freigegeben. Außer diesen Entwürfen verweist keine Seite hierher."
+DRAFT = "Entwurf: Diese Seiten sind noch nicht freigegeben. Außer diesen Entwürfen verweist keine Seite hierher."
 _WORDS_NOT_VIEWS = "Gezählt sind Wörter, keine Haltungen: Wer ein Wort ablehnt, sagt es auch."
 _UNIT = "Treffer je 10.000 Wörter"
 

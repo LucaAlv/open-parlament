@@ -105,7 +105,7 @@ class PageTests(unittest.TestCase):
         return Page((self.write(source) / name).read_text(encoding="utf-8"))
 
     # Value: protects=the pages are built and nothing leads to them until the owner's yes, and they say so; fails_when=the
-    #   index, a Politikfeld page or the navigation links them; why_new=neutrality gate; seam=write_analysen_pages
+    #   index, a Politikfeld page or the navigation links them; why_new=the pages are drafts; seam=write_analysen_pages
     def test_the_pages_are_built_and_no_other_page_leads_to_them(self) -> None:
         for source in (manifest(), None):
             root = self.write(source)

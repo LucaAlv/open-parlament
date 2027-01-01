@@ -4403,7 +4403,7 @@ def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, s
         **{politikfelder_page.topic_file(name): politikfelder_page.topic_page(
             name, analysis, source, analyses.debates(debates, name), places)
             for name in politikfelder_page.TOPICS},
-        # No page links these before the owner approves the lists.
+        # No page links these before the owner says they may be read.
         begriffe_page.OVERVIEW: begriffe_page.overview(figures, source),
         **{begriffe_page.topic_file(topic): begriffe_page.topic_page(topic, figures, source, places) for topic in lists.topics},
     }
