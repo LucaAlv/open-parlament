@@ -747,10 +747,12 @@ An online build, like `--offline --repersist`, always stages a fresh `data/open-
 - `proceeding_documents` (schema 23: the Drucksachen of a Vorgang, from its TOPs and the lists in `data/dip-bulk/`)
 - `documents`
 - `agenda_item_documents`
+- `agenda_item_heading_paragraphs` (schema 27: the heading paragraphs of an item as printed, one row each with its `klasse` and tabs)
 - `speeches` (Reden only)
 - `contributions` (Beiträge that are no Rede: Zwischenfragen, written submissions, Kurzinterventionen, Erwiderungen, mündliche Erklärungen, questions/answers of a Befragung or Fragestunde, and Ansprachen of the presidium or a guest (a reviewed list names them), typed by `kind`; classified by `scripts/speech_kinds.py`)
 - `sittings` (schema 22: every Plenarprotokoll DIP lists, with or without a Dossier) and `sitting_catalog_stand` (when that list was fetched; empty for a build without the whole list)
 - `protocol_acquisition` (schema 24: per sitting and component (votes, speeches, times, profiles) how its fetch ended and what is still missing; `scripts/acquisition.py` judges it from the cached report)
+- `protocol_warnings` (schema 27: the notes of the evaluation a Dossier prints, in order)
 - `coverage_exclusions` (schema 22: the sittings of `data/coverage-exclusions.json`, kept out whole)
 - `speech_rule_inputs` (the counting-rule version actually persisted for each protocol, and from schema 16 the cut-rule version (`cut_rule_version`); consumers reject missing or stale versions)
 - `unprinted_contributions` (schema 16, E16: what DIP lists in the part of a sitting its cut Protokoll file does not print, as `rede` or `zu_protokoll` rows keyed by protocol and DIP Aktivität, bound to an `mps` row by DIP person where one has it; no text, in no count)
@@ -783,6 +785,7 @@ An online build, like `--offline --repersist`, always stages a fresh `data/open-
 - schema 24 (A4 slice 3) adds `protocol_acquisition`. The facts engine, its replay, the vote panels and the profile note of a Dossier, the vote and profile states in `data/features.json` and the coverage lines of the export read it, not the reports; an offline render refuses a report that records another fetch than the store. `state` says how the fetch ended, `gap` what is still missing: the 23 sittings with a roll-call vote no TOP claims are `complete` with the gap `votes_without_item`
 - schema 25 (A4 slice 4) adds `votes.vote_heading`, `votes.rank`, `votes.passage_metadata_missing`, `vote_proceedings.fetched`, `vote_members.listed_name` and `documents.own_title`. The vote panels of a Dossier and the votes card of Puls read the store, not the reports. `listed_name` is filled in 1,646 of 506,477 rows, 20 people: names a person took on later, titles, and spellings the person's record keeps without an accent
 - schema 26 adds `proceeding_positions.page_start_quadrant` and `page_end_quadrant`, for the pages of a Gesetz, which cite a debate on no Tagesordnungspunkt as "S. 27594A–27602D". The same change fills `documents.url` and `documents.origin_json` from the staged DIP lists (`persist_store.DOCUMENT_FILLS`), as type, date and title already were
+- schema 27 (A4 slice 5) adds what a Dossier prints and only the cached reports held: `speeches.speaker_name`, `speeches.speaker_role` and `contributions.speaker_role` (the name and the office read for each Rede, the name without a `namenszusatz`; on 1,305 of 61,787 Reden it differs from `mps.display_name`), `agenda_items.has_procedural_rede`, `agenda_item_positions.placed_by_paper` (5,252 links that rest on a printed Drucksache, not on pages), the place where the last Rede of a cut file begins (`protocols.xml_cut_page`, `xml_cut_page_quadrant`, `xml_cut_place_from`), and the tables `agenda_item_heading_paragraphs` and `protocol_warnings`
 - `fact_metrics`
 - `facts`
 - `fact_sources`

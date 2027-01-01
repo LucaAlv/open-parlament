@@ -156,7 +156,7 @@ OVERVIEW_TABLES = frozenset({"person_overview", "speech_overview", "vote_member_
 _TABLE_SOURCE_DERIVED = (
     set(registry.REGISTRY_TABLES)
     | {
-        "mp_canonical", "sitting_coverage", "regierungsfraktionen", *OVERVIEW_TABLES, "datenstand", "coverage_exclusions", "protocol_acquisition", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
+        "mp_canonical", "sitting_coverage", "regierungsfraktionen", *OVERVIEW_TABLES, "datenstand", "coverage_exclusions", "protocol_acquisition", "protocol_warnings", "speech_rule_inputs", "agenda_item_politikfelder", "vote_politikfelder",
         "vote_proceedings", "vote_passages",
         # The project's own review of vote links (scripts/reviewed_vote_links.json).
         "vote_link_reviews",
@@ -199,6 +199,7 @@ _COLUMN_SOURCE_DERIVED = {
     # Which TOP a DIP position or a vote belongs to: assigned here, stated by neither source.
     ("agenda_item_positions", "agenda_item_id"),
     ("agenda_item_positions", "rank"),
+    ("agenda_item_positions", "placed_by_paper"),
     ("agenda_item_votes", "agenda_item_id"),
     # What a vote's TOP link rests on (vote_links.top_links).
     ("agenda_item_votes", "basis"),
@@ -222,10 +223,15 @@ _COLUMN_SOURCE_DERIVED = {
     # protocol_cut's verdict over the XML's notice and DIP's Aktivitäten (E16).
     ("protocols", "xml_cut"),
     ("protocols", "xml_cut_unplaced_reden"),
+    ("protocols", "xml_cut_page"),
+    ("protocols", "xml_cut_page_quadrant"),
+    ("protocols", "xml_cut_place_from"),
     ("unprinted_contributions", "kind"),
     # What a withheld unit would be: the parser's label or its withhold entry's
     # reads_as (validate_dip_protocol.would_be), not a DIP field.
     ("withheld_units", "would_be"),
+    # Whether a printed <rede> is a procedural step: the reviewed list's reading (ADR 0004).
+    ("agenda_items", "has_procedural_rede"),
     # What a nested turn of a withheld unit would be: its entry's turns reading.
     ("withheld_turns", "would_be"),
     # Why a unit is withheld, and the detail, are the project's codes and

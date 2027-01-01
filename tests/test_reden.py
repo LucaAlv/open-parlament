@@ -87,6 +87,33 @@ class RedenTests(unittest.TestCase):
         self.assertEqual([(other.item_index, other.kind, other.rede_id) for other in others], [(2, "kurzintervention", "ID210200500")])
         self.assertNotIn("ID210200500", [row.rede_id for row in rows])
 
+    # Value: protects=a stored Rede names its speaker as the Dossier prints them, with their office; fails_when=the store gives the
+    #   name of the person's record ("Ulrich Grötsch" for a Rede printed under "Uli Grötsch"; the two differ on 1,305 Reden), keeps the doubled name of
+    #   a merged record, or drops the office; why_new=the name and the office were only in the cached reports; seam=reden.stored
+    def test_a_stored_rede_keeps_the_printed_name_and_the_office(self) -> None:
+        source = report()
+        first, second = source["agenda_items"]
+        first["xml_speakers"][1]["speaker"]["display_name"] = "Dr. AdaAda EinsEins"
+        second["xml_speakers"].append(rede(3, member("Ada Eins", "SPD", "11000001"), 5, "ID210200600"))
+        first["xml_speakers"][2]["speaker"].update(role=None, role_short="Beauftragter  der Bundesregierung für Wald")
+        rows, _ = self.stored(source)
+        self.assertEqual([(row.speaker_name, row.speaker_role) for row in rows], [
+            ("Mia Minister", "Bundesministerin der Justiz"), ("Dr. Ada Eins", None),
+            ("Bo Zwei", "Beauftragter der Bundesregierung für Wald"), ("Bo Zwei", None), ("Ada Eins", None)])
+
+    # Value: protects=a Beitrag keeps the office it was given in, which the card of an Ansprache prints (ADR 0004), and the name of an
+    #   asker without a person; fails_when=the role of a contribution is not stored; why_new=see above; seam=reden.beitraege
+    def test_a_stored_beitrag_keeps_the_printed_name_and_the_office(self) -> None:
+        source = report()
+        source["agenda_items"][1]["xml_contributions"] += [
+            {"kind": "ansprache", "sequence": 3, "rede_id": "ID210200700", "char_count": 7, "text": "Hallo",
+             "speaker": {"display_name": "Gast Redner", "role": "Präsident der Republik", "xml_redner_id": "11000009"}},
+            {"kind": "fragestunde_frage", "sequence": 4, "rede_id": "ID210200800", "char_count": 7, "text": "Warum?",
+             "speaker": {"display_name": "Nur Name"}}]
+        _, others = self.stored(source)
+        self.assertEqual([(other.speaker_name, other.speaker_role) for other in others],
+                         [("Ada Eins", None), ("Gast Redner", "Präsident der Republik"), ("Nur Name", None)])
+
     # Value: protects=a Beitrag outside every Tagesordnungspunkt is counted; fails_when=beitraege joins the items strictly, which
     #   would lose 1,202 of the 46,743 Beiträge of the store of 2026-12-30; seam=reden.beitraege
     def test_a_beitrag_outside_every_tagesordnungspunkt_is_kept(self) -> None:

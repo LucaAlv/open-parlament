@@ -17,7 +17,7 @@ import itertools
 import re
 import unicodedata
 import xml.etree.ElementTree as ET
-from typing import Any, NamedTuple
+from typing import Any, Mapping, NamedTuple
 
 import derive
 import protocol_text
@@ -677,6 +677,16 @@ def presidium_owner(rede: ET.Element) -> bool:
     """Whether the owner marker of ``rede`` carries a presidium role."""
     redner = _rede_redner(rede)
     return redner is not None and presidium_role(effective_role(redner)[0] or effective_role(redner)[1], redner)
+
+
+#: The parser's evidence on a reviewed procedural or Sitzungsleitung <rede> (ADR 0004).
+_PROCEDURAL_EVIDENCE = ("procedural (reviewed)", "Sitzungsleitung (reviewed)")
+
+
+def has_procedural_rede(item: Mapping[str, Any]) -> bool:
+    """Whether an agenda item of a report prints a <rede> the reviewed list reads as a
+    procedural step or Sitzungsleitung: neither stored nor counted."""
+    return any(str(d.get("evidence") or "").startswith(_PROCEDURAL_EVIDENCE) for d in item.get("xml_turn_diagnostics") or [])
 
 
 def validate_kind(kind: str) -> None:

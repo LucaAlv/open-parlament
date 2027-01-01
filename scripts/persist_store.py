@@ -44,7 +44,7 @@ from stable_ids import (
 )
 
 
-SCHEMA_VERSION = 26
+SCHEMA_VERSION = 27
 UPGRADE_INSTRUCTION = "Run python3 scripts/build_site.py --offline --repersist --output-dir <site-dir> to upgrade the build store."
 
 def require_current_schema(conn):
@@ -119,9 +119,10 @@ def require_current_schema(conn):
         # Schema 15: no mark for a cut Protokoll file and no unprinted_contributions
         # (E16); the cached reports are read again under the cut rule.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
-    if protocols and "xml_cut_unplaced_reden" not in protocols:
+    if protocols and not {"xml_cut_unplaced_reden", "xml_cut_page"} <= protocols:
         # Schema 16: no count of the DIP Reden a cut cannot place, so a floor
-        # and a sitting DIP has not indexed would read as exact counts.
+        # and a sitting DIP has not indexed would read as exact counts. Schema 26: no
+        # place where a cut file ends.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
     withheld = {row[1] for row in conn.execute("PRAGMA table_info(withheld_units)")}
     if withheld and "dip_person_id" not in withheld:
@@ -137,6 +138,13 @@ def require_current_schema(conn):
         # Schema 19: no reading of a nested turn, so erste-reden missed a whole
         # Rede nested in a withheld unit (18/2 Korte); the cached reports are read again.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
+    for table, columns_read in (("speeches", {"speaker_name", "speaker_role"}), ("contributions", {"speaker_role"}),
+                                ("agenda_items", {"has_procedural_rede"}), ("agenda_item_positions", {"placed_by_paper"}), ("agenda_item_heading_paragraphs", {"text"}),
+                                ("protocol_warnings", {"text"})):
+        held = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if protocols and not columns_read <= held:
+            # Schema 26: what a Dossier prints of a Rede, a heading and the evaluation was only in the cached reports.
+            raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
     if protocols and not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sittings'").fetchone():
         # Schema 21: initialize() would add the catalogue and the exclusion record
         # empty, and the site would say that no sitting was left out.
@@ -339,6 +347,11 @@ def initialize(conn: sqlite3.Connection) -> None:
           xml_cut INTEGER NOT NULL DEFAULT 0 CHECK (xml_cut IN (0, 1)),
           xml_final_announced TEXT,
           xml_last_rede_id TEXT,
+          -- Where the last Rede of a cut file begins, and whether its
+          -- Inhaltsverzeichnis or DIP gives it (protocol_cut). NULL without a place.
+          xml_cut_page INTEGER,
+          xml_cut_page_quadrant TEXT,
+          xml_cut_place_from TEXT CHECK (xml_cut_place_from IN ('inhaltsverzeichnis', 'dip')),
           -- How many DIP Reden a cut file's cut cannot place before or after it
           -- (protocol_cut.unplaced): 0 when its count of Reden after the cut is
           -- exact, more when that count is a floor; NULL when DIP has not indexed
@@ -379,9 +392,23 @@ def initialize(conn: sqlite3.Connection) -> None:
           page_start_quadrant TEXT,
           page_end INTEGER,
           page_end_quadrant TEXT,
+          -- 1 where the item prints a <rede> the reviewed list reads as a procedural
+          -- step or as Sitzungsleitung (ADR 0004), which is stored nowhere.
+          has_procedural_rede INTEGER NOT NULL DEFAULT 0 CHECK (has_procedural_rede IN (0, 1)),
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL,
           UNIQUE(protocol_id, item_index)
+        );
+
+        -- The heading paragraphs of an item as printed, those after a Rede too, each
+        -- with its klasse in the XML and the tabs the XML sets. agenda_items.heading
+        -- joins some of them to one line (validate_dip_protocol.heading_lines).
+        CREATE TABLE IF NOT EXISTS agenda_item_heading_paragraphs (
+          agenda_item_id TEXT NOT NULL REFERENCES agenda_items(id) ON DELETE CASCADE,
+          rank INTEGER NOT NULL,
+          print_class TEXT NOT NULL,
+          text TEXT NOT NULL,
+          PRIMARY KEY (agenda_item_id, rank)
         );
 
         CREATE TABLE IF NOT EXISTS proceedings (
@@ -504,6 +531,9 @@ def initialize(conn: sqlite3.Connection) -> None:
           agenda_item_id TEXT NOT NULL REFERENCES agenda_items(id) ON DELETE CASCADE,
           proceeding_position_id TEXT NOT NULL REFERENCES proceeding_positions(id) ON DELETE CASCADE,
           rank INTEGER NOT NULL,
+          -- 1 for those placed by their own Drucksache. Votes and Politikfelder
+          -- pass over them.
+          placed_by_paper INTEGER NOT NULL DEFAULT 0 CHECK (placed_by_paper IN (0, 1)),
           PRIMARY KEY (agenda_item_id, proceeding_position_id)
         );
 
@@ -536,6 +566,10 @@ def initialize(conn: sqlite3.Connection) -> None:
           rede_id TEXT,
           sequence INTEGER NOT NULL,
           mp_id TEXT REFERENCES mps(id) ON DELETE SET NULL,
+          -- The name the parser reads for this Rede (without a namenszusatz, "von
+          -- der"); mps.display_name is that of the person's record. The office is <rolle_lang>, else <rolle_kurz>.
+          speaker_name TEXT,
+          speaker_role TEXT,
           page INTEGER,
           page_quadrant TEXT,
           paragraph_count INTEGER NOT NULL DEFAULT 0,
@@ -661,6 +695,7 @@ def initialize(conn: sqlite3.Connection) -> None:
           sequence INTEGER NOT NULL,
           mp_id TEXT REFERENCES mps(id) ON DELETE SET NULL,
           speaker_name TEXT,
+          speaker_role TEXT,
           fraktion TEXT,
           sprechrolle TEXT,
           page INTEGER,
@@ -865,6 +900,15 @@ def initialize(conn: sqlite3.Connection) -> None:
           acquired_at TEXT,
           attempted_at TEXT,
           PRIMARY KEY (protocol_id, component)
+        );
+
+        -- The notes of a sitting's evaluation, as the Dossier prints them, in its
+        -- order: what it could not place, what disagrees with DIP, how DIP paged.
+        CREATE TABLE IF NOT EXISTS protocol_warnings (
+          protocol_id TEXT NOT NULL REFERENCES protocols(id) ON DELETE CASCADE,
+          rank INTEGER NOT NULL,
+          text TEXT NOT NULL,
+          PRIMARY KEY (protocol_id, rank)
         );
 
         -- Every Plenarprotokoll DIP lists, with or without a Dossier (A4 slice 2).
@@ -1475,9 +1519,9 @@ def persist_agenda_item(
         """
         INSERT INTO agenda_items(
           id, protocol_id, item_index, top_id, heading, page_start, page_start_quadrant,
-          page_end, page_end_quadrant, created_at, updated_at
+          page_end, page_end_quadrant, has_procedural_rede, created_at, updated_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             agenda_id, protocol_id,
@@ -1488,10 +1532,15 @@ def persist_agenda_item(
             start_quadrant,
             end_page,
             end_quadrant,
+            int(speech_kinds.has_procedural_rede(item)),
             now,
             now,
         ),
     )
+    conn.executemany(
+        "INSERT INTO agenda_item_heading_paragraphs(agenda_item_id, rank, print_class, text) VALUES (?, ?, ?, ?)",
+        [(agenda_id, rank, paragraph["klasse"], paragraph["text"])
+         for rank, paragraph in enumerate(item.get("heading_paragraphs") or [], start=1)])
     return agenda_id
 
 
@@ -1696,9 +1745,9 @@ def persist_positions(
         if position_id:
             stored.add(position_id)
             conn.execute(
-                "INSERT INTO agenda_item_positions(agenda_item_id, proceeding_position_id, rank) VALUES (?, ?, ?) "
+                "INSERT INTO agenda_item_positions(agenda_item_id, proceeding_position_id, rank, placed_by_paper) VALUES (?, ?, ?, ?) "
                 "ON CONFLICT(agenda_item_id, proceeding_position_id) DO NOTHING",
-                (agenda_item_id, position_id, rank),
+                (agenda_item_id, position_id, rank, int(bool(position.get("by_paper")))),
             )
     return stored
 
@@ -1812,11 +1861,11 @@ def persist_speeches(
         conn.execute(
             """
             INSERT INTO speeches(
-              id, protocol_id, agenda_item_id, rede_id, sequence, mp_id, page, page_quadrant,
-              paragraph_count, char_count, text, snippet, fraktion,
+              id, protocol_id, agenda_item_id, rede_id, sequence, mp_id, speaker_name, speaker_role,
+              page, page_quadrant, paragraph_count, char_count, text, snippet, fraktion,
               unattributed_char_count, sprechrolle, created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 speech_id, protocol_id,
@@ -1824,6 +1873,8 @@ def persist_speeches(
                 rede_id,
                 rede.sequence,
                 mp_id,
+                clean(derive.undouble(rede.speaker.get("display_name"))),
+                derive.role_text(rede.speaker) or None,
                 page,
                 quadrant,
                 int(speech["paragraph_count"]),
@@ -1875,10 +1926,10 @@ def persist_contributions(
             """
             INSERT INTO contributions(
               id, protocol_id, agenda_item_id, kind, rede_id, parent_rede_id, sequence, mp_id,
-              speaker_name, fraktion, sprechrolle, page, char_count, text,
+              speaker_name, speaker_role, fraktion, sprechrolle, page, char_count, text,
               created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 contribution_id,
@@ -1890,6 +1941,7 @@ def persist_contributions(
                 int(contribution["sequence"]),
                 mp_id,
                 clean(derive.undouble(speaker.get("display_name"))),
+                derive.role_text(speaker) or None,
                 fraktion,
                 sprechrolle,
                 page,
@@ -2715,6 +2767,12 @@ def persist_acquisition(conn: sqlite3.Connection, report: dict[str, Any], protoc
         [(protocol_id, *row) for row in acquisition_rows(report)])
 
 
+def persist_warnings(conn: sqlite3.Connection, report: dict[str, Any], protocol_id: str) -> None:
+    conn.execute("DELETE FROM protocol_warnings WHERE protocol_id = ?", (protocol_id,))
+    conn.executemany("INSERT INTO protocol_warnings(protocol_id, rank, text) VALUES (?, ?, ?)",
+                     [(protocol_id, rank, text) for rank, text in enumerate(report.get("warnings") or [], start=1)])
+
+
 def persist_unprinted(conn: sqlite3.Connection, report: dict[str, Any], protocol_id: str, now: str) -> None:
     """The mark of a cut Protokoll file on ``protocols``, with the count of DIP
     Reden its cut cannot place (NULL where DIP has not indexed the sitting), and
@@ -2726,12 +2784,14 @@ def persist_unprinted(conn: sqlite3.Connection, report: dict[str, Any], protocol
     cut = (report.get("validation_summary") or {}).get("protocol_cut")
     conn.execute("DELETE FROM unprinted_contributions WHERE protocol_id = ?", (protocol_id,))
     conn.execute(
-        "UPDATE protocols SET xml_cut = ?, xml_final_announced = ?, xml_last_rede_id = ?, xml_cut_unplaced_reden = ? "
+        "UPDATE protocols SET xml_cut = ?, xml_final_announced = ?, xml_last_rede_id = ?, xml_cut_unplaced_reden = ?, "
+        "xml_cut_page = ?, xml_cut_page_quadrant = ?, xml_cut_place_from = ? "
         "WHERE id = ?",
         # A cut read under rule 2 has no unplaced_reden: NULL, and the rule-version
         # check (require_current_speech_rules) asks for a replay.
-        (1, clean(cut.get("announced")), clean(cut.get("last_rede_id")), cut.get("unplaced_reden"), protocol_id) if cut
-        else (0, None, None, None, protocol_id),
+        (1, clean(cut.get("announced")), clean(cut.get("last_rede_id")), cut.get("unplaced_reden"),
+         cut.get("page"), clean(cut.get("quadrant")), cut.get("place_from") if cut.get("page") else None, protocol_id) if cut
+        else (0, None, None, None, None, None, None, protocol_id),
     )
     for entry in (cut or {}).get("entries") or []:
         conn.execute(
@@ -2801,6 +2861,7 @@ def persist_report(
                       else reviewed_units.sitting_digest(str(protocol.get("dokumentnummer") or "")),
                       (report.get("validation_summary") or {}).get("cut_rule_version")))
         persist_acquisition(conn, report, protocol_id)
+        persist_warnings(conn, report, protocol_id)
         persist_unprinted(conn, report, protocol_id, now)
         persist_sampled_people(conn, report, now)
         # The names the sitting prints for each speaker, for DIP's activities below.

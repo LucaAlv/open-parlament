@@ -505,7 +505,8 @@ class ExportDistributionDataTests(unittest.TestCase):
         coded = data_export.coded_columns(dictionary, tables)
         self.assertLessEqual({("votes", "result_source"), ("vote_politikfelder", "politikfeld"), ("withheld_units", "would_be"),
                               ("mps", "aw_match"), ("coverage_exclusions", "reason"), ("speeches", "page_quadrant"),
-                              ("unprinted_contributions", "page_quadrant"), ("withheld_units", "page_quadrant")}, coded)
+                              ("unprinted_contributions", "page_quadrant"), ("withheld_units", "page_quadrant"),
+                              ("agenda_item_heading_paragraphs", "print_class"), ("protocols", "xml_cut_place_from")}, coded)
         self.assertFalse({("votes", "inverted"), ("votes", "title"), ("vote_members", "abweichung")} & coded)
         # The closed vocabularies DIP and abgeordnetenwatch assign are codes too ...
         self.assertLessEqual({("proceeding_positions", "position_type"), ("proceeding_positions", "proceeding_type"),
@@ -2274,7 +2275,7 @@ class ExportDistributionDataTests(unittest.TestCase):
     def test_every_csv_named_and_headered(self) -> None:
         manifest = self.export()
         csv_files = [f["name"] for f in manifest["files"] if f["name"].endswith(".csv.gz")]
-        self.assertEqual(len(csv_files), 53)
+        self.assertEqual(len(csv_files), 55)
         for name in (
             "agenda_item_politikfelder-local.csv.gz", "vote_politikfelder-local.csv.gz",
             "vote_proceedings-local.csv.gz", "vote_passages-local.csv.gz",
@@ -2283,7 +2284,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             "vote_link_reviews-local.csv.gz", "sitting_coverage-local.csv.gz", "person_overview-local.csv.gz", "speech_overview-local.csv.gz",
             "vote_member_overview-local.csv.gz", "proceeding_overview-local.csv.gz", "regierungsfraktionen-local.csv.gz",
             "sittings-local.csv.gz", "sitting_catalog_stand-local.csv.gz", "coverage_exclusions-local.csv.gz",
-            "protocol_acquisition-local.csv.gz",
+            "protocol_acquisition-local.csv.gz", "protocol_warnings-local.csv.gz", "agenda_item_heading_paragraphs-local.csv.gz",
         ):
             with self.subTest(name=name):
                 self.assertIn(name, csv_files)
@@ -2978,6 +2979,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         keys = {table["name"]: table["stable_keys"] for table in manifest["tables"]}
         self.assertEqual(keys, {
             "agenda_item_documents": ["agenda_item_id", "document_id", "source"],
+            "agenda_item_heading_paragraphs": ["agenda_item_id", "rank"],
             "agenda_item_politikfelder": ["agenda_item_id", "politikfeld"],
             "agenda_item_positions": ["agenda_item_id", "proceeding_position_id"],
             "agenda_item_votes": ["agenda_item_id", "vote_id"],
@@ -2990,7 +2992,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             "proceeding_documents": ["proceeding_id", "document_id"], "proceeding_overview": ["proceeding_id"], "proceeding_effective_dates": ["proceeding_id", "rank"], "proceeding_promulgations": ["proceeding_id", "rank"],
             "proceeding_positions": ["id"], "proceedings": ["id"], "protocols": ["id"],
             "regierungsfraktionen": ["wahlperiode", "zusammenschluss", "valid_from"],
-            "protocol_acquisition": ["protocol_id", "component"],
+            "protocol_acquisition": ["protocol_id", "component"], "protocol_warnings": ["protocol_id", "rank"],
             "schema_migrations": ["version"], "sitting_catalog_stand": ["fetched_at"], "sitting_coverage": ["document_number"],
             "sittings": ["id"], "speech_overview": ["speech_id"], "speech_words": ["speech_id"],
             "term_mentions": ["speech_id", "topic", "word"], "term_patterns": ["topic", "pattern"], "speech_rule_inputs": ["protocol_id"], "speeches": ["id"],
