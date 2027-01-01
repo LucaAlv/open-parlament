@@ -1950,13 +1950,14 @@ class StoreStamp:
             return None
         return info.st_dev, info.st_ino
 
-    def require_unchanged(self) -> None:
+    def require_unchanged(self, outcome: str = "The build stopped and left the new one as it is.") -> None:
+        """``outcome`` says what this build has done to the site when it stops here."""
         for path, then, now in ((self._database_path, self._store, self._store_now()),
                                 (self._output_dir, self._directory, self._directory_now())):
             if then != now:
                 raise StoreReplacedError(
                     f"{path} was replaced by another process while this build was running, so what the build had read "
-                    "is older. The build stopped and left the new one as it is. Fix: run the same command again.")
+                    f"is older. {outcome} Fix: run the same command again.")
 
     def renew(self) -> None:
         """After this build's own replacement of the store, still under the lock.
@@ -6451,10 +6452,8 @@ def render_site(
     bill_slugs: set[str] | None = None,
     vorgang_cache: dict[str, Any] | None = None,
     operator: dict[str, str] | None = None,
-    delete_leftovers: bool = False,
     stamp: StoreStamp | None = None,
 ) -> Path:
-    # ``delete_leftovers``: this run wrote the Dossiers of ``entries`` and has not failed.
     # Publication is intentionally independent from update-time enrichments.
     # Keep the argument for one release so external callers do not break, but
     # never let a reduced enrichment selection remove visitor-facing pages.
@@ -6656,11 +6655,10 @@ def render_site(
     )
     if include_dev_view:
         render_specimen.write(output_dir)
-    if delete_leftovers:  # before the stylesheet they link goes
-        delete_leftover_dossiers(output_dir, database_path, entries)
+    delete_leftover_dossiers(output_dir, database_path, entries)  # before the stylesheet they link goes
     render_static.prune(output_dir)
     if stamp is not None:  # another build may have replaced the store since ``entries`` were read: these pages are older
-        stamp.require_unchanged()
+        stamp.require_unchanged("The pages it wrote are older than the store.")
     if not include_dev_view:
         publication.validate_publication_directory(output_dir)
         publication.mark_build_finished(output_dir)  # the last write: the deploy refuses a page newer than it
@@ -8119,7 +8117,6 @@ def _build() -> int:
             bill_slugs=bill_slugs,
             vorgang_cache=vorgang_cache,
             operator=operator,
-            delete_leftovers=True,
             stamp=stamp,
         )
         print(f"offline: rendered {len(entries)} cached dossiers", file=sys.stderr)
@@ -8503,10 +8500,6 @@ def _build() -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     stamp.require_unchanged()
-    summary, failing = acquisition_summary_lines(
-        [*detail_protocols, *excluded_protocols],
-        dip_stopped=dip_breaker.last_error if dip_breaker.consecutive >= dip_breaker.limit else None,
-    )
     index_path = render_site(
         output_dir=output_dir,
         database_path=database_path,
@@ -8527,10 +8520,13 @@ def _build() -> int:
         bill_slugs=bill_slugs,
         vorgang_cache=vorgang_cache,
         operator=operator,
-        delete_leftovers=not failing,
         stamp=stamp,
     )
     print(index_path)
+    summary, failing = acquisition_summary_lines(
+        [*detail_protocols, *excluded_protocols],
+        dip_stopped=dip_breaker.last_error if dip_breaker.consecutive >= dip_breaker.limit else None,
+    )
     for line in summary:
         print(line, file=sys.stderr)
     return 1 if failing else 0

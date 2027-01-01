@@ -179,7 +179,7 @@ class LeftoverDossierTests(unittest.TestCase):
         for store, entries in ((database_path, written), (out / "data" / "missing.sqlite", written), (database_path, [])):
             with self.subTest(store=store.name, entries=len(entries)):
                 site.render_site(output_dir=out, database_path=store, protocols=[first["protocol"]], entries=entries,
-                                 abg_mps=[], mp_lookup={}, delete_leftovers=True)
+                                 abg_mps=[], mp_lookup={})
                 self.assertTrue((out / "protocols/plenarprotokoll-21-85.html").exists())
                 self.assertTrue((out / self.LEFTOVER).exists())
 
@@ -191,7 +191,7 @@ class LeftoverDossierTests(unittest.TestCase):
         database_path, _, _, stored = demo.build_demo_store(self.out, [report])
         written = [site.write_report_files(report, self.out, stored=stored[report["protocol"]["id"]])]
         render = lambda: site.render_site(output_dir=self.out, database_path=database_path, protocols=[report["protocol"]],  # noqa: E731
-                                          entries=written, abg_mps=[], mp_lookup={}, delete_leftovers=True)
+                                          entries=written, abg_mps=[], mp_lookup={})
         with registry.writer_lock(database_path), self.assertRaisesRegex(registry.RegistryError, "Another writer"):
             render()
         self.assertTrue((self.out / self.LEFTOVER).exists())

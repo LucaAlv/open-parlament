@@ -204,7 +204,7 @@ The same 265 with every row at 44px: 2,969. So nothing has to be folded for the 
 
 `Stored` gets `newest` and `seat_order`, read once in `StoredDossiers.__init__`.
 
-**Build order (PR 1).** `render_static.write` runs in `render_site`, after the Dossiers. It also runs right before the first Dossier, in both build paths of `build_site.py` and in `build_demo_site.py` (not where the output directories are created: a refused run writes no file). `render_dossier.py` writes the assets beside its output from PR 4 on, when a Dossier links them. A leftover Dossier would link a pruned stylesheet and fail every later build with `missing-asset`. So after the last page a build that wrote the whole store deletes the `protocols/plenarprotokoll-*.html` it did not write and prints their names.
+**Build order (PR 1).** `render_static.write` runs in `render_site`, after the Dossiers. It also runs right before the first Dossier, in both build paths of `build_site.py` and in `build_demo_site.py` (not where the output directories are created: a refused run writes no file). `render_dossier.py` writes the assets beside its output from PR 4 on, when a Dossier links them. A leftover Dossier would link a pruned stylesheet and fail every later build with `missing-asset`. So after the last page a build that wrote the whole store deletes the `protocols/plenarprotokoll-<number>-<number>.html` it did not write and prints their names, also when it ends with exit 1 because a Sitzung was not acquired.
 
 **Branches in flight.**
 

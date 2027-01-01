@@ -185,7 +185,6 @@ def build_demo(
         acquisition_attempted=False,
         include_dev_view=include_dev_view,
         operator=operator,
-        delete_leftovers=True,
     )
     if not include_dev_view:
         publication.validate_publication_directory(output_dir)

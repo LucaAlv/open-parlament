@@ -4292,8 +4292,8 @@ class BuildClockAndWeekTests(unittest.TestCase):
                     names = build_site.render_static.names()
                     self.assertLessEqual({names.css, names.js, "fonts"}, {path.name for path in (root / mode).glob("assets/*")})
 
-    # Value: protects=an offline render and an online update that lost no Sitzung delete a leftover Dossier, an update that ends with exit 1 deletes none, one that leaves out an excluded Sitzung deletes its page; fails_when=either path drops the argument, an update whose Sitzung failed deletes pages, or an exclusion counts as a failure; why_new=the deletion is new and build_demo has no acquisition; seam=main with the fetch mocked, the pages written for real; no_claim=which pages count as leftover (test_render_static)
-    def test_main_deletes_a_leftover_dossier_unless_a_sitting_failed(self) -> None:
+    # Value: protects=an offline render and an online update delete a leftover Dossier, also one that ends with exit 1 because another Sitzung failed, which then still prints its summary; fails_when=the deletion waits for a run without a failure, so the leftover links the pruned stylesheet and the asset check ends the run with a traceback, or a page of the store goes; why_new=the deletion is new and build_demo has no acquisition; seam=main with the fetch mocked, the pages written for real; no_claim=which pages count as leftover (test_render_static)
+    def test_main_deletes_a_leftover_dossier_also_when_a_sitting_failed(self) -> None:
         catalog = lambda: [self._catalog_protocol("21/84", "5799", "2026-06-12")]  # noqa: E731
         with tempfile.TemporaryDirectory() as tmp:
             entry = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])
@@ -4308,7 +4308,9 @@ class BuildClockAndWeekTests(unittest.TestCase):
                 output_dir = Path(tmp) / f"{mode}-{code}-{len(flags)}"
                 leftover, page = (output_dir / "protocols" / f"plenarprotokoll-{slug}.html" for slug in ("18-20", "21-84"))
                 leftover.parent.mkdir(parents=True)
-                leftover.write_text("alt", encoding="utf-8")
+                leftover.write_text('<link rel="stylesheet" href="../assets/site.000000000000.css">', encoding="utf-8")
+                (output_dir / "assets").mkdir()
+                (output_dir / "assets" / "site.000000000000.css").write_text("", encoding="utf-8")
                 if mode == "offline":
                     _site_store_fixture.build_site_store(output_dir, [entry])
                 with (
@@ -4322,9 +4324,10 @@ class BuildClockAndWeekTests(unittest.TestCase):
                     mock.patch.object(sys, "stdout", new_callable=io.StringIO),
                 ):
                     self.assertEqual(build_site.main(), code, stderr.getvalue())
-                    self.assertEqual((page.exists(), leftover.exists()), (True, bool(code)))
+                    self.assertEqual((page.exists(), leftover.exists()), (True, False))
+                    self.assertEqual("[summary]" in stderr.getvalue(), bool(reasons or "--exclusion-reason" in flags), stderr.getvalue())
 
-    # Value: protects=a build whose store another build replaced while it wrote its pages ends with exit 1 and is not marked finished; fails_when=the offline or the online path hands render_site no stamp, or the last comparison comes before the prune, so the older pages pass for a finished build; why_new=the last comparison stood before render_site; seam=main (argv), the store replaced inside render_static.prune
+    # Value: protects=a build whose store another build replaced while it wrote its pages ends with exit 1, is not marked finished and says that it wrote older pages; fails_when=the offline or the online path hands render_site no stamp, or the last comparison comes before the prune, so the older pages pass for a finished build, or the message says that the build left everything as it was; why_new=the last comparison stood before render_site; seam=main (argv), the store replaced inside render_static.prune
     def test_main_fails_when_another_build_replaced_the_store_while_it_rendered(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             entry = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])
@@ -4356,6 +4359,8 @@ class BuildClockAndWeekTests(unittest.TestCase):
                 ):
                     self.assertEqual(build_site.main(), 1, stderr.getvalue())
                     self.assertIn("ERROR [store replaced]", stderr.getvalue())
+                    self.assertIn("The pages it wrote are older than the store", stderr.getvalue())
+                    self.assertNotIn("left the new one as it is", stderr.getvalue())
                     finished.assert_not_called()
 
     def _online_argv(self, output_dir: Path, *extra: str) -> list[str]:
