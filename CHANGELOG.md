@@ -18,7 +18,7 @@ Agenda items that were fetched long ago now have the same links to DIP, the Bund
 
 ### Changed
 
-- **An online update matches the stored sittings again when the matching rule has changed,** and then asks DIP for the proceedings that are missing. Run one before the next offline rebuild. Six agenda items now name proceedings that the local DIP files may lack, and the rebuild refuses to run without them.
+- **An online update matches the stored sittings again when the matching rule has changed,** and then asks DIP for the proceedings that are missing. Run one before the next offline rebuild: `python3 scripts/build_site.py --output-dir .context/site --backfill-incomplete`. `scripts/update_store.py run` does the same only when there is a sitting to fetch. Six agenda items now name proceedings that the local DIP files may lack, and the rebuild refuses to run without them.
 - **The papers of a proceeding of the current Bundestag can come from the stored DIP lists.** Before, this held only for bills. A paper newer than these lists is missing until its sitting is fetched again.
 - **The methods text describes the matching** and the rule for debates held in several sections.
 

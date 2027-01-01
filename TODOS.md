@@ -1221,6 +1221,11 @@ Deferred from the landing review of pattern B (2026-12-31), none a wrong row or 
 6. **A moved position stands first in its new section.** `item_positions` appends while it walks the items, so a position `_own_section` gives a later section would come before that section's own, whatever DIP's order (`rank`, and the lead Vorgang of `derive.agenda_procedures`). The only one today (604723, 20/11) goes to a section without any.
 7. **Six parts of the debate of 20/11 stand under no item:** 604724, 604725, 604728, 604730, 604732 and 604733 (health, labour, family and so on). Their sections print no heading and no Drucksache, so `api_fields` matches nothing; a build from scratch gives the same. `_own_section` moves only what the first section holds by page.
 
+From the Codex and Greptile reviews of `claude/replay-dip-matching` (2027-01-01), none a wrong row or figure today:
+8. **`update_store.py run` does not see a changed matching rule.** `Update.due` asks only whether a sitting is missing, so without one the run ends with "nothing to fetch", the kept reports stay matched by the older rule and the next offline replay refuses for the Vorgänge it lacks. `build_site.py --backfill-incomplete` does the work (README.md, 4c). Let `due` also count reports that are stale for "matching" (`build_site.stale_causes`).
+9. **Newer staged lists can block an offline replay.** A Drucksache that `prefetch_dip_bulk.py` adds to `data/dip-bulk` can give an item a position it did not have. The replay then needs that Vorgang; if it is not cached and the item was known before, the replay refuses and advises an online update, which skips the report because its `dip_match_version` is current. Match the kept reports again before the missing Vorgänge are listed, or store which lists a report was matched with.
+10. **`build_site.budget_drucksachen` compares papers by number alone.** A Drucksache of the Bundesrat with the number of one of the Bundestag would be left out when an earlier sitting holds the one and a later sitting the other. None of the 23,850 pairs of Vorgang and number in the 813 reports has two issuers. Compare issuer and number (`docs/stable-ids.md`).
+
 **Why:** An item whose Protokoll prints a Drucksache without a link lacks the positions that only this number would prove.
 
 **Effort:** M
