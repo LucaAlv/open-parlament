@@ -1553,8 +1553,8 @@ def write_report(report: dict[str, Any], output_dir: Path) -> dict[str, Any]:
     return {"report": report, "report_path": report_path, "page_path": page_path, "slug": slug}
 
 
-# Persist one dossier: the JSON report plus its HTML page. The page itself is
-# rendered by render/pages/dossier.py; mp_lookup lets speaker
+# Write one dossier: the JSON report plus its HTML page. The page itself is
+# rendered from the store by render/pages/dossier.py; mp_lookup lets speaker
 # names in it link to the Abgeordnete profile pages.
 def write_report_files(
     report: dict[str, Any],
@@ -1841,7 +1841,7 @@ def rebuild_cached_detail_pages(
     database_page_href: str | None = None,
     stored: Mapping[str, dossier_page.Stored],
 ) -> list[dict[str, Any]]:
-    """Regenerate dossier HTML from cached JSON reports without API calls.
+    """Regenerate the Dossier of every cached report from the store, without API calls.
 
     Pass `cached_entries` when the caller already loaded them; the reports are
     large enough that a second parse of every file is noticeable.
@@ -8057,8 +8057,8 @@ def _build() -> int:
         except PIPELINE_ERRORS as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
-        # Dossier pages are regenerated from the cached JSON reports, then the
-        # rest of the site is rendered around them.
+        # The Dossiers were written above, from the store; the rest of the site
+        # is rendered around them.
         stamp.require_unchanged()
         index_path = render_site(
             output_dir=output_dir,

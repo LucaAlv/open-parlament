@@ -130,12 +130,12 @@ class DossierStoreTests(unittest.TestCase):
 class DossierFromStoreTests(unittest.TestCase):
     """The page is written from the store: a cached report that says something else changes nothing."""
 
-    def page(self, sitting: dict[str, Any], cached: dict[str, Any] | None = None) -> str:
+    def page(self, sitting: dict[str, Any], cached: dict[str, Any] | None = None, **options: Any) -> str:
         with tempfile.TemporaryDirectory() as tmp:
             [entry] = store_fixture.persistable([{"report": sitting}])
             path = store_fixture.build_site_store(Path(tmp) / "site", [entry])
             [stored] = build_site.StoredDossiers(path).values()
-        return build_site.dossier_page.page(stored, cached=cached)
+        return build_site.dossier_page.page(stored, cached=cached, **options)
 
     # Value: protects=what a Dossier shows is what the release holds: labels, laid-out heading, Drucksachen, notes, Reden with
     #   printed name and office, Beiträge; fails_when=a part of the page reads the cached report again or the reader drops a field;
@@ -198,6 +198,84 @@ class DossierFromStoreTests(unittest.TestCase):
         self.assertIn("Ida Igel (SPD): auf der geprüften Liste", html)
         self.assertIn("1 Einheit und 1 ganze Rede darin", html)
         self.assertIn("Uwe Uhu (SPD): ganze Rede in dieser Einheit", html)
+
+    # Value: protects=a Dossier shows its own sitting only: its Reden, its notes, and the Beiträge and withheld Beiträge no Tagesordnungspunkt holds;
+    #   fails_when=a query of the reader loses its sitting, or what stands outside every item is dropped; why_new=every other test persists one
+    #   sitting alone, so a missing filter showed nowhere; seam=StoredDossiers
+    def test_a_sitting_shows_nothing_of_another_one(self) -> None:
+        def sitting(number: int, name: str) -> dict[str, Any]:
+            speaker = {"display_name": name, "fraktion": "SPD"}
+            rede = {"rede_id": f"ID{number}", "sequence": 1, "speaker": speaker, "char_count": 5, "paragraph_count": 1,
+                    "paragraphs": [f"Rede {name}"], "text": f"Rede {name}", "source_page": {"page": 12}}
+            beitrag = {"kind": "zu_protokoll", "rede_id": f"Z{number}", "sequence": 1, "speaker": speaker, "char_count": 5,
+                       "paragraphs": [f"Beitrag {name}"], "text": f"Beitrag {name}", "source_page": {"page": 13}}
+            return {**report(xml_speakers=[rede], xml_speech_count=1), "warnings": [f"Hinweis {name}"], "xml_contributions": [beitrag],
+                    "protocol": {"id": str(number), "dokumentnummer": f"21/{number}", "datum": "2025-05-14", "titel": f"Protokoll der {number}. Sitzung"}}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = store_fixture.build_site_store(
+                Path(tmp) / "site", store_fixture.persistable([{"report": sitting(2, "Ada Acker")}, {"report": sitting(3, "Uwe Uhu")}]))
+            stored = build_site.StoredDossiers(path)
+            self.assertEqual((len(stored), sorted(stored)), (2, ["2", "3"]))
+            pages = {number: build_site.dossier_page.page(stored[number]) for number in stored}
+            with self.assertRaisesRegex(LookupError, "no sitting 4"):
+                stored["4"]
+        for number, own, other in (("2", "Ada Acker", "Uwe Uhu"), ("3", "Uwe Uhu", "Ada Acker")):
+            with self.subTest(number):
+                for shown in (f"Rede {own}", f"Beitrag {own}", f"Hinweis {own}"):
+                    self.assertIn(shown, pages[number])
+                self.assertNotIn(other, pages[number])
+
+    # Value: protects=the two things only the cached report holds still reach the page: a KI-Zusammenfassung, on its Tagesordnungspunkt and in the
+    #   list of the sitting, and the raw records of the development view; fails_when=page() hands the components the stored item, which has
+    #   neither; why_new=the other tests call the components directly with an item of their own; seam=dossier.page
+    def test_summaries_and_raw_records_come_from_the_cached_report(self) -> None:
+        rede = {"rede_id": "ID1", "sequence": 1, "speaker": {"display_name": "Otto Wiese", "fraktion": "SPD"}, "char_count": 5, "paragraph_count": 1,
+                "paragraphs": ["Hallo"], "text": "Hallo", "source_page": {"page": 12}}
+        sitting = report(xml_speakers=[rede], xml_speech_count=1)
+        raw = report(xml_speakers=[rede], xml_speech_count=1, api={"activities_count": 41},
+                     llm_summary={"text": "Kurz gefasst.", "source_chunks": [{"id": "C1", "rede_id": "ID1"}]})
+        raw["sampled_people"] = [{"nachname": "Stichprobe"}]
+        html = self.page(sitting, cached=raw)
+        self.assertEqual(html.count("<p>Kurz gefasst.</p>"), 2)
+        self.assertNotIn("Kurz gefasst.", self.page(sitting))
+        self.assertNotIn("41 Aktivitäten", html)
+        development = self.page(sitting, cached=raw, include_dev_view=True)
+        self.assertIn("41 Aktivitäten", development)
+        self.assertIn("Stichprobe", development)
+
+    # Value: protects=a speaker whose person has a profile on abgeordnetenwatch.de gets the link to it; fails_when=the reader does not look up the
+    #   person's profile; why_new=the link came from the report, and no Rede of today has a person with a profile; seam=dossier.page
+    def test_the_profile_link_of_a_speaker_comes_from_the_person(self) -> None:
+        url = "https://www.abgeordnetenwatch.de/profile/otto-wiese"
+        speaker = {"display_name": "Otto Wiese", "first_name": "Otto", "last_name": "Wiese", "fraktion": "SPD", "xml_redner_id": "11009998",
+                   "abgeordnetenwatch": {"id": 7, "match": "ext_id", "url": url}}
+        rede = {"rede_id": "ID1", "sequence": 1, "speaker": speaker, "char_count": 5, "paragraph_count": 1, "paragraphs": ["Hallo"], "text": "Hallo"}
+        self.assertIn(f'href="{url}"', self.page(report(xml_speakers=[rede])))
+
+    # Value: protects=the head of the page, the parts of a heading and the withheld texts stand as the store has them: title, dates,
+    #   parts and units in the printed order, a paper of the Bundesrat under its issuer, and a Rede whose Protokoll names no Fraktion under the
+    #   group of its person; fails_when=the reader drops or reorders one, or the page works the group out anew; why_new=each was changed for a
+    #   moment when the PR was opened and no test near the reader failed; seam=dossier.page
+    def test_the_head_the_heading_and_the_groups_come_from_the_store(self) -> None:
+        def rede(number: int, **speaker: Any) -> dict[str, Any]:
+            return {"rede_id": f"ID{number}", "sequence": number, "char_count": 5, "paragraph_count": 1, "paragraphs": ["Hallo"], "text": "Hallo",
+                    "speaker": {"display_name": "Otto Wiese", "first_name": "Otto", "last_name": "Wiese", "xml_redner_id": "11009998", **speaker}}
+        def withheld(number: int, name: str) -> dict[str, Any]:
+            return {"rede_id": f"W{number}", "sequence": number, "reason": "reviewed", "reason_detail": "test", "would_be": "beitrag", "text": "Text.",
+                    "speaker": {"display_name": name, "fraktion": "SPD"}, "char_count": 5, "word_count": 1, "nested_word_count": 0, "nested_turns": []}
+        printed = [{"klasse": "T_fett", "text": "a)\tBeratung des Antrags Waldschutz"},
+                   {"klasse": "T_fett", "text": "b)\tBeratung des Antrags Wiesenschutz"}]
+        sitting = report(heading=" ".join(part["text"].replace("\t", " ") for part in printed), heading_paragraphs=printed, xml_speakers=[rede(1, fraktion="SPD"), rede(2)], xml_speech_count=2,
+                         xml_withheld=[withheld(3, "Ida Igel"), withheld(4, "Uwe Uhu")],
+                         api={"linked_drucksachen": [{"dokumentnummer": "12/25", "herausgeber": "BR"}]})
+        sitting["protocol"]["verteildatum"] = "2025-05-15"
+        html = self.page(sitting)
+        for shown in ("<h1>Protokoll der 2. Sitzung</h1>", "Sitzung vom 2025-05-14 · verteilt am 2025-05-15", ">BR-Drs. 12/25</", "SPD 2"):
+            with self.subTest(shown):
+                self.assertIn(shown, html)
+        self.assertNotIn("Unbekannt", html)
+        self.assertRegex(html, r'<p class="top-subject">Beratung des Antrags Waldschutz</p>.*Beratung des Antrags Wiesenschutz</p>')
+        self.assertLess(html.index("Ida Igel"), html.index("Uwe Uhu"))
 
     # Value: protects=a stale or edited cached report cannot put a figure or a name on the page the release does not hold;
     #   fails_when=page() takes its items from ``cached``; why_new=the cached report still comes along for the KI-Zusammenfassungen; seam=dossier.page

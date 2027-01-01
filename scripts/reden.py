@@ -8,7 +8,8 @@ by different rules. A report's own ``xml_speech_count`` is a copy of the length
 of its list and is never a figure.
 
 ``stored`` and ``beitraege`` read the store, ``in_report`` one agenda item of a
-report on its way there; ``tally`` counts either. A query starts from
+report, or of a stored Sitzung in that shape (``stored_report``); ``tally`` counts
+either. A query starts from
 ``REDEN_SQL`` or ``BEITRAEGE_SQL`` and groups by ``GROUP_SQL``. What still
 counts beside this module stands in TODOS.md, "One module that counts Reden and
 Beiträge".

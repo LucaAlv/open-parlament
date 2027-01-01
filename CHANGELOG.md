@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.36.0] - 2027-01-01
+
+The page of a sitting now shows what the database holds, and the database is also the source of the download. Until now the speeches, headings and notes on it came from the working files of the build. After a failed update, such a page could show speeches the download did not have. No figure moves. Of the 813 pages, 703 are identical to before. The other 110 differ in one invisible character: a label such as "Tagesordnungspunkt 28" now has a normal space where the official file has one that prevents a line break.
+
+### Changed
+
+- **The page of a sitting is built from the database.** That covers the agenda items with their headings, documents and policy fields, the speeches and other contributions with the printed names and offices, the withheld texts, the notes, and the gap of a sitting whose official file breaks off. The votes came from the database before.
+- **The working files still supply two things:** summaries written by an AI, of which there are none, and the view for developers, which no published page has.
+
 ## [0.50.32.0] - 2027-01-01
 
 The database and the download now also hold what the page of a sitting prints and only the working files of the build had. That is the name and the office printed with a speech, the layout of a heading, and the notes on what could not be matched. The page of a sitting does not read the new data yet, so it looks the same; the Daten page lists the new tables and columns. No figure moves.
