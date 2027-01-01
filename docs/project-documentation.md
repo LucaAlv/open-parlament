@@ -739,7 +739,7 @@ scripts/preview_site.sh
 
 ## SQLite Store
 
-An online build, like `--offline --repersist`, always stages a fresh `data/open-parlament.sqlite` from the current detail entries under a writer lock (both in `.OUTPUT.private/` beside the output directory, never published) and swaps it in only when every stage succeeds (a rebuild that fails or is interrupted before the swap, a Ctrl-C included, removes the staged copy, which holds the full speech text); the person registry (below) is carried forward from the previous store, and a store of an older schema needs an explicit `--offline --repersist` ([docs/stable-ids.md](stable-ids.md)). The schema is managed in `persist_store.py` and currently includes:
+An online build, like `--offline --repersist`, always stages a fresh `data/open-parlament.sqlite` from the current detail entries under a writer lock (both in `.OUTPUT.private/` beside the output directory, never published) and swaps it in only when every stage succeeds (a rebuild that fails or is interrupted before the swap, a Ctrl-C included, removes the staged copy, which holds the full speech text). The staged copy is written without waiting for the disk after each transaction; the finished file is synced once before the swap, so a power cut leaves either the old store or the whole new one. The person registry (below) is carried forward from the previous store, and a store of an older schema needs an explicit `--offline --repersist` ([docs/stable-ids.md](stable-ids.md)). The schema is managed in `persist_store.py` and currently includes:
 
 - `schema_migrations`
 - `parties`

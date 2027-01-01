@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.44.0] - 2027-01-01
+
+Building the database anew is a little faster. Each build writes a private copy, which then takes the place of the old database. The program used to wait for the disk after every step of writing that copy. Now it waits once, when the copy is finished. No figure moves.
+
+### Changed
+
+- **A full rebuild from stored files takes slightly less time.** It took 478 seconds instead of 498 with little else running, and 639 instead of 703 beside a test suite. Each time was measured once.
+- **If the disk cannot take the finished copy, the old database stays in place.** The build then stops with an error.
+
 ## [0.50.27.0] - 2027-01-01
 
 Nine speeches are in the data for the first time. In three sittings of 2013 and 2014 the Bundestag's file prints speeches on procedure (zur Geschäftsordnung) inside the speech before them, and the program held all of them back. In sitting 18/2 these are the speeches of Peter Beyer, Britta Haßelmann and Jan Korte, in 18/3 those of Dorothee Bär, Britta Haßelmann, Thomas Oppermann and Petra Sitte, and in 18/67 those of Jörn Wunderlich and Anja Hajduk. The store now holds 61,806 speeches (61,797 before) with 292,226,353 characters (292,186,445). 74 units are held back (77), and 134 turns of other people inside such units (140). The number of contributions stays 46,772, and no vote or person moves.

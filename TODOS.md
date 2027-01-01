@@ -3333,7 +3333,7 @@ Done when no generated page carries `data-operator-missing`. The deploy gate in 
 - A refresh into a scratch copy archives into that copy's private directory, which goes when the copy is deleted.
 - The copy recipes (`cp … mdb-stammdaten.*`) leave the archive behind on purpose, so putting a copy in the store's place must keep the old private directory, as `update_store.py` does, or merge the two archives as the README's scratch recipe says.
 - From the reviews of 2026-12-31, none reached by today's setup (a store on the Mac's own disk):
-  - `person_registry.sync` has no fallback where a file system refuses `F_FULLFSYNC` or the sync of a directory, so on such a volume nothing is archived or refreshed. If only the directory sync after the rename fails, `refresh` says that it keeps the cached file although the new one is in place. SQLite falls back to `fsync`; do the same, and make a failed directory sync a warning. `archive_version` also does not sync the private directory after it makes `stammdaten-versions/`, so a power cut right after the very first archiving can lose the folder.
+  - `person_registry.sync` falls back to `fsync` where a file system refuses `F_FULLFSYNC` (2026-12-31), but not where it refuses the sync of a directory, so on such a volume nothing is archived. If only the directory sync after the rename fails, `refresh` says that it keeps the cached file although the new one is in place. Make a failed directory sync a warning. `archive_version` also does not sync the private directory after it makes `stammdaten-versions/`, so a power cut right after the very first archiving can lose the folder.
   - The 5-minute limit does not cut off a slow header phase or a chunked body (README, `--enrich` table). The download now runs before the DIP check, so a server that drips bytes holds up the daily update without an alert. Put a limit around the whole request.
   - `Update.keep_stammdaten` ends the run when `state.json` cannot be written (full disk) or `osascript` is missing (Linux, after a week of failures; every other `notify` has the same gap).
   - `keep_newest` checks `stammdaten-versions/` for a symlink or foreign owner only when it writes, not before it reads `newest.json`.
@@ -3341,6 +3341,17 @@ Done when no generated page carries `data-operator-missing`. The deploy gate in 
 **Effort:** S
 **Priority:** P3
 **Depends on:** The daily job
+
+### Faster rebuilds: review findings (2027-01-01)
+
+**Context:** a rebuild writes its staged store without waiting for the disk after each transaction, and `build_site._replace_store` syncs the finished file once. None of these changes a row or stops a build on the Mac's own disk.
+
+- `person_registry.sync` falls back to `fsync` only for `ENOTSUP`, `EINVAL` and `ENOTTY`; SQLite, which did this sync for the store before, falls back on any error. A volume that refuses `F_FULLFSYNC` with another code (`EOPNOTSUPP` is its own number on macOS, or `ENOSYS`) would end every rebuild at the swap, with the old store in place. Which file systems do so was not checked. Add the two codes, or fall back on everything but `EIO` and `ENOSPC`.
+- `PRAGMA cache_size` of the staged connection was not measured by itself.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
 
 ### Settle the MdB-Stammdaten redistribution terms (`bundestag-stammdaten` layer)
 
@@ -4254,6 +4265,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- Faster rebuilds (request of 2026-12-31): v0.50.44.0, 2027-01-01, branch `claude/faster-rebuilds`. A rebuild waits for the disk once, before the new store takes the old one's place. The gain is small: a full replay took 478 s instead of 498 s, and 639 s instead of 703 s beside a test suite, one run each. What stays open is under "Faster rebuilds: review findings (2027-01-01)".
 - "Vote links: the Vorgang-level side of patterns B and C", item 1, with the DIP links of the 80 Tagesordnungspunkte whose page range moved ("Reden whose Inhaltsverzeichnis entry prints no page"): v0.50.21.0, 2027-01-01, branch `claude/replay-dip-matching`. Every replay matches the DIP records of every sitting with its items again (`rematch_dip_records`), and an online update does after a change of the rule (`DIP_MATCH_VERSION`). Item–position links 18,836 → 18,876, item–Drucksache links 76,992 → 77,104, rows of `agenda_item_politikfelder` 14,519 → 14,521, no vote link moves. What is left stands in that entry.
 - "Scheduled data-release workflow", the publishing half: v0.50.22.0, 2026-12-30, branch `claude/scheduled-release-job`. `scripts/release_job.py` cuts the next data release and holds it when a published value changed; off until the owner turns it on. What is left stands in that entry.
 - "Reference-store tests bound to one laptop path", and the Einzelplan test, which skipped in every linked worktree: v0.50.21.0, 2026-12-30, branch `claude/store-xml-tests`. What is left, one test in `tests/test_facts.py`, stands in point (i) of "Rename PR A: what the code review of 2026-11-29 leaves open".
