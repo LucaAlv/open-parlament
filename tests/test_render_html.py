@@ -2053,6 +2053,11 @@ class AgendaTopicTests(unittest.TestCase):
             with self.subTest(place):
                 self.assertEqual(pulse_html.strip_heading_boilerplate(heading), expected)
 
+    def test_the_procedure_ends_before_a_fused_article(self) -> None:
+        # 18/63 TOP 5
+        heading = "5 a) – Zweite und dritte Beratung des von der Bundesregierung eingebrachten Entwurfseines Gesetzes zur Umsetzung der Richtlinie"
+        self.assertEqual(pulse_html.split_heading(heading).procedure, "Zweite und dritte Beratung des von der Bundesregierung eingebrachten Entwurfs")
+
     def test_each_wahlvorschlag_is_an_item_of_its_own(self) -> None:
         # 19/156 TOP 11, 20/44 TOP 11
         for heading, subject, procedure in (

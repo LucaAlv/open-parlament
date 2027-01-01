@@ -2013,7 +2013,7 @@ def split_heading(heading: Any) -> HeadingParts:
         if match:
             procedure, subject = subject[: match.start("rest")].strip(), match["rest"].strip()
             if index == 0:
-                procedure = re.sub(r"\s+(?:eines|einer)$", "", procedure)
+                procedure = re.sub(r"\s*(?:eines|einer)$", "", procedure)
                 # "eines … Gesetzes": the number was still open.
                 subject = _HEADING_GENITIVE.sub(_heading_nominative, re.sub(r"^…\s*", "", subject), count=1)
             break
