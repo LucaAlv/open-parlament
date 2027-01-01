@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.25.0] - 2027-01-01
+
+Two speeches are in the data for the first time: Matthias Miersch's in sitting 20/11 (13 January 2022) and Christine Lambrecht's in sitting 19/193. When the chair had called the next speaker, that person answered the chair with a short remark, such as "Das freut mich sehr." The Bundestag's file prints the call and the remark inside the speech before, and the program could not place them, so it held that speech back. The store now holds 61,790 speeches (61,788 before) with 292,132,450 characters (292,123,268). 84 units are held back (86), and 150 turns of other people inside such units (152). The number of contributions stays 46,764, and no vote or person moves.
+
+A week or month with a speech held back is left out of every comparison of speeches and debates. January 2022 and its second week were left out because of Miersch's speech, and take part now. 19 weeks and months show other facts: the months 2022-01, 2022-04, 2022-05, 2022-07, 2022-11, 2023-01 and 2023-04, and the weeks 2022-W02, W08, W11, W12, W14, W19, W22, W38, W45 and W47, 2023-W11 and 2024-W23. January 2022, its second week and January 2023 had no fact before. July 2022 has none any more: its most active member gave 4 speeches, which beats 44 % of the earlier months instead of 50 %, and nothing under 50 % is shown. In 52 more weeks and months the same facts stay in the same order, and at least one printed percentage moves.
+
+### Fixed
+
+- **What the next speaker says to the chair before their own speech no longer keeps the speech before out of the data.** It counts as procedure and is stored neither as a speech nor as a contribution. The program reads it so only where the chair has called that person by name as the next speaker ("Nächster Redner" or "Nächste Rednerin"), the speaker before says nothing more, and the next speech in the file is that person's.
+
+### Changed
+
+- **The comparison with CPP-BT, another collection of Bundestag speeches, counts the two speeches.** Both collections hold 81,411 speech ids (81,409 before), and CPP-BT alone holds 2,348 (2,350). These figures are derived from the measurement of 2026-12-17, not measured again.
+
+An existing store takes these changes with the online update that 0.50.23.0 needs.
+
 ## [0.50.24.0] - 2027-01-01
 
 Eleven Kurzinterventionen, short remarks from the floor after a speech, are in the data for the first time, and with them five answers to them (Erwiderungen). The Bundestag's file prints the reply of the person who gave the speech inside the remark, and the program held back both. In sitting 18/42, Sibylle Pfeiffer's remark to Uwe Kekeritz and the answer counted nowhere. The store now holds 1,587 Kurzinterventionen (1,576 before), 1,439 Erwiderungen (1,434) and 46,764 contributions in all (46,748). 86 units are held back (97), and 152 turns of other people inside such units (163). The number of speeches stays 61,788, and no id changes.
