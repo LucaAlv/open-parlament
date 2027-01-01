@@ -16,7 +16,7 @@ Decided by the owner as N1 B on 2026-11-07. The build's shape was settled in the
 ## The unit
 
 - **The refused part, not the whole source element (D4).** When the parser has split a `<rede>` because another member's Rede is printed inside it, a refusal in a split part `ID…:n` withholds that part. The outer Rede stays stored. Example: 18/10 `ID1801002600:2`.
-- **The whole Rede, with an opening nobody questioned.** No refused marker is a Rede's first. So each withheld Rede includes its speaker's opening, which by itself would have counted. The costliest example is 18/1: the Alterspräsident's opening speech `ID1800100100` is withheld because the one-sentence acceptance of the elected Präsident inside it matches no rule. A withheld host Rede also takes its speaker's own words along when the reviewed list names it for a Rede-shaped Zwischenfrage inside (18/2, 18/83).
+- **The whole Rede, with an opening nobody questioned.** No refused marker is a Rede's first. So each withheld Rede includes its speaker's opening, which by itself would have counted. The costliest example is 18/1: the Alterspräsident's opening speech `ID1800100100` is withheld because the one-sentence acceptance of the elected Präsident inside it matches no rule. A withheld host Rede also takes its speaker's own words along when the reviewed list names it for a Rede-shaped Zwischenfrage inside (18/83; until 2026-12-31 also 18/2).
 - **Own words and other speakers' turns apart.** `withheld_units.text` holds the Redner's own words, formed as `speeches.text` is. The turns of other speakers inside it go to `withheld_turns`, one row per marker, so no word is filed under the wrong name.
 
 ## Moved text (D7)

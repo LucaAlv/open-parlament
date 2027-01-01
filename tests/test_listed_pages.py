@@ -438,6 +438,19 @@ class ReviewedPageTests(unittest.TestCase):
                   for e in entries if e['kind'] == 'page'}
         self.assertEqual({unit: stored.get(unit) for unit in listed_and_printed}, listed_and_printed)
 
+    # Value: protects=the six Wortmeldungen zur Geschäftsordnung printed inside another's <rede> are split off as Reden of
+    #   their own speaker, each at the place DIP and the Inhaltsverzeichnis print; fails_when=an entry is dropped, or a
+    #   place is wrong in `page` and `dip` alike; why_new=the suite stayed green with 6341C for 6340C; seam=reviewed list
+    def test_the_reden_zur_geschaeftsordnung_are_split_off_at_their_places(self):
+        places = {('18/2', 'ID1800202300:2', '11003764'): '66B', ('18/2', 'ID1800202300:2:2', '11003790'): '67C',
+                  ('18/3', 'ID1800301600:2', '11003764'): '98A', ('18/3', 'ID1800301600:2:2', '11003820'): '98C',
+                  ('18/3', 'ID1800301600:2:2:2', '11003848'): '99A', ('18/67', 'ID1806700200:2', '11003547'): '6340C'}
+        listed = {kind: {(sitting, e['rede_id'], e['redner_id']): e for sitting, entries in reviewed_units.load().items()
+                         for e in entries if e['kind'] == kind} for kind in ('nested_rede', 'page', 'erklaerung')}
+        self.assertEqual({unit: listed['page'][unit]['page'] for unit in places if unit in listed['page']}, places)
+        self.assertEqual([unit for unit in places if unit not in listed['nested_rede']], [])
+        self.assertEqual([unit for unit in places if unit in listed['erklaerung']], [])
+
     # Value: protects=two entries of one unit do not name two places, and Oppermann's in 18/2 says what the PDF lists;
     #   fails_when=a reason keeps the place its page entry disproves (19/33: 3125D against 3125C); why_new=two wrong reasons;
     #   seam=reviewed list
@@ -501,6 +514,9 @@ class StatedSourceTests(unittest.TestCase):
         for column in ('page_end', 'page_end_quadrant'):
             with self.subTest(table='agenda_items', column=column):
                 self.assertIn('DIP', tables['agenda_items']['columns'][column]['source'])
+        # The sources page and the list of sources in the methods name them too.
+        self.assertIn(f'Bei {reden_from_dip} Reden zur Geschäftsordnung', build_site.render_sources_page([], features=build_site.publication_selection()))
+        self.assertIn(f'**DIP ({reden_from_dip} Reden', methods)
 
 
 

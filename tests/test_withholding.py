@@ -767,7 +767,7 @@ class NestedTurnReadingTests(unittest.TestCase):
         self.assertEqual(dip.contribution_summary(plain["agenda_items"])["withheld_rede_count"], 1)
 
     # Value: protects=the Dossier counts and names a nested Rede the entry reads, as the gap note and DATA.md count it
-    #   (18/2: one unit, three Reden); fails_when=the line counts units only and says "(1 Rede)" while the sitting
+    #   (18/83 ID1808301300:3: one unit, two Reden); fails_when=the line counts units only and says "(1 Rede)" while the sitting
     #   withholds two; why_new=fresh-eyes review of /land, 2026-12-14; seam=render_top_withheld
     def test_the_dossier_names_a_nested_rede_as_a_withheld_rede(self):
         parsed = dip.parse_protocol_xml(sitting(rede("R1"), nested_unit()),
