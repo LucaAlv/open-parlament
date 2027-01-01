@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.39.0] - 2027-01-01
+
+The week page ("Wochenübersicht") and its feed now show what the database holds, and the database is also the source of the download. Until now both came from the working files of the build. A new query on the Daten page gives the figures of every week, so a reader can check them. For the week of 7 December 2026 it gives 260 speeches and 33 agenda items. No figure moves. Of the 278 week pages, 277 are identical to before. The page of week 12 of 2017 now lists the two sittings of 22 March 2017 in the order they took place, 18/223 before 18/224.
+
+### Added
+
+- **A twelfth query on the Daten page says how much was said in each week with a sitting** (`r19-sitzungswochen`). It gives the sittings, speeches, agenda items and characters of 278 calendar weeks. An agenda item that was interrupted and resumed counts once per sitting. The query always counts the whole week. The comparison of two weeks on the week page sometimes counts only the weekdays both weeks share, and then shows less.
+
+### Changed
+
+- **The week page and its feed are built from the database.** That covers the speeches, the agenda items with their proceedings and policy fields, and the mark for a roll-call vote.
+- **In the feed, some labels have a normal space** where the official file has one that prevents a line break, for example in "Tagesordnungspunkt 32" (field `top_id`). Of the 278 weeks, 32 have such a label.
+- **The download has export format 59 (55 before),** because of the new query and its CSV file. The tables stay the same.
+
 ## [0.50.36.0] - 2027-01-01
 
 The page of a sitting now shows what the database holds, and the database is also the source of the download. Until now the speeches, headings and notes on it came from the working files of the build. After a failed update, such a page could show speeches the download did not have. No figure moves. Of the 813 pages, 703 are identical to before. The other 110 differ in one invisible character: a label such as "Tagesordnungspunkt 28" now has a normal space where the official file has one that prevents a line break.
