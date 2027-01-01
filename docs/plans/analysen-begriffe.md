@@ -41,7 +41,7 @@ The owner decided on 2026-09-30 for precomputed series instead of a search on th
 
 | | Choice | Runner-up, and why not |
 |---|---|---|
-| D1 What is a word | A run of letters and digits, so CO2 is one. A hyphen separates, so "EU-Klimaziel" holds "Klimaziel". Case does not count | Words between spaces: "EU-Klimaziel" would need a rule of its own |
+| D1 What is a word | A run of letters and digits, so CO2 is one, also where older protocols print "CO 2". A hyphen separates, so "EU-Klimaziel" holds "Klimaziel". Case does not count | Words between spaces: "EU-Klimaziel" would need a rule of its own |
 | D2 Matching | A pattern is a whole word or a stem with a star at its end (`klima*`). Lead words are listed (`weltklima*`). A topic has exceptions (`flüchtig*`), and an exception wins | `*klima*` with exceptions: every new compound such as Investitionsklima would slip in unseen |
 | D3 Table | One row per Rede, topic and word form with its count (`term_mentions`) | One count per Rede and topic. Then nobody can see what a list catches or leave a word out |
 | D4 Where | In the export only, built like `sitting_coverage` | In the store: a schema change and a replay for every edit of a list |

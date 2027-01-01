@@ -1660,6 +1660,30 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertEqual([(row["rang"], row["sitzung"]) for row in rows], [(1, "20/99"), (2, "20/203"), (3, "20/204"), (4, "20/205"), (5, "20/206")])
         self.assertEqual({row["tops_im_zeitraum"] for row in rows}, {6})
 
+    # Value: protects=the order at a tie: the earlier day first although its number is higher, then the earlier place in the Sitzung;
+    #   fails_when=datum or position leaves r12's order, and the place hangs on the number or the rows' order in the store;
+    #   why_new=recipe r12, both survived when broken on purpose (2026-12-31); seam=export
+    def test_r12_orders_a_tie_by_date_then_by_place_in_the_sitting(self) -> None:
+        self.add_sitting("20/301", "2025-06-06")
+        self.add_sitting("20/302", "2025-06-05")
+        now = pulse_store.utc_now()
+        with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
+            # Called up first, but stored later and under a key that sorts last.
+            conn.execute("UPDATE agenda_items SET item_index = 2 WHERE id = 'ai-p-20-302'")
+            conn.execute("INSERT INTO agenda_items(id, protocol_id, item_index, top_id, heading, created_at, updated_at)"
+                         " VALUES ('ai-z', 'p-20-302', 1, 'T0', 'TOP 0', ?, ?)", (now, now))
+            conn.execute("INSERT INTO speeches(id, protocol_id, agenda_item_id, rede_id, sequence, mp_id, char_count, text, created_at, updated_at)"
+                         " SELECT 's-first', protocol_id, 'ai-z', 'R-first', 99, mp_id, char_count, 'x', ?, ? FROM speeches WHERE agenda_item_id = 'ai-p-20-302'", (now, now))
+        rows = [row for row in self.recipe_rows("r12-politikfelder-debatten") if row["jahr"] == 2025]
+        self.assertEqual([(row["rang"], row["sitzung"], row["position"]) for row in rows], [(1, "20/302", 1), (2, "20/302", 2), (3, "20/301", 1)])
+
+    # Value: protects=a period whose Reden under a Politikfeld hold no character has no share to explain; fails_when=r12 gives such
+    #   debates a NULL percent, which stops the page; why_new=recipe r12; seam=export
+    def test_r12_leaves_out_a_period_without_text(self) -> None:
+        self.add_sitting("20/301", "2025-06-06")
+        self.change_store("UPDATE speeches SET char_count = 0 WHERE agenda_item_id = 'ai-p-20-301'")
+        self.assertEqual({row["jahr"] for row in self.recipe_rows("r12-politikfelder-debatten")}, {2024})
+
     # Value: protects=the two halves of an election year are two periods, as in r7; fails_when=r12 ranks or totals a calendar
     #   year across Wahlperioden; why_new=recipe r12, both survived when broken on purpose (2026-12-31); seam=export
     def test_r12_keeps_the_two_wahlperioden_of_a_year_apart(self) -> None:

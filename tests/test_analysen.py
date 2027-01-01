@@ -241,6 +241,15 @@ class PageTests(unittest.TestCase):
         self.assertEqual(second.text().count("Tagesordnungspunkt 40"), 1)
         self.assertIn("1 Rede ", second.text())
 
+    def test_only_the_newest_period_of_the_debates_stands_open(self) -> None:
+        section = self.debates(*(fixture.r12_row("Energie & Klima", wahlperiode, jahr, 1, "21/84", 3) for wahlperiode, jahr in ((20, 2024), (21, 2026), (20, 2025))))
+        self.assertEqual(["open" in fold.attrs for fold in section.select("details")], [True, False, False])
+        self.assertIn("2026 (WP 21): der größte von 38 Tagesordnungspunkten", section.select("summary")[0].text())
+
+    def test_the_debates_name_their_own_query(self) -> None:
+        links = self.debates(fixture.r12_row("Energie & Klima", 21, 2026, 1, "21/84", 3)).links()
+        self.assertEqual([link for link in links if "#recipe-" in link], ["../database.html#recipe-r12-politikfelder-debatten-title"])
+
     # Value: protects=a link leads to the debate it names: --data-manifest can name a release in which the item stands at another
     #   place, or that this build does not have; fails_when=the place comes from the export, or such a debate is dropped;
     #   why_new=recipe r12; seam=page

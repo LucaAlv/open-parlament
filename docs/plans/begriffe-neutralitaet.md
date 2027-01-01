@@ -8,13 +8,13 @@ Status: proposal, 2026-12-31. **Nothing of the term series is published before y
 - **The choice of words can turn a result around.** The clearest case is Kernenergie: counted by "Kern…" alone the AfD leads and Die Linke comes sixth of seven, counted by "Atom…" and "AKW" alone Die Linke leads and the AfD comes fifth.
 - **Three words are worth your own look:** CO2 (Klima), Rückführung (Migration), Vermieter (Wohnen).
 
-All figures are hits per 10,000 words in the Reden of WP 18 to 21, from the baseline of 30 December (61,787 Reden, 42.2 million words). BSW is left out of rankings: it has 46,000 words in all.
+All figures are hits per 10,000 words in the Reden of WP 18 to 21, from the baseline of 30 December (61,787 Reden, 42.2 million words). BSW is left out of rankings: it has 46,000 words in all. "Linke" holds the Fraktion and the later Gruppe Die Linke together; the published queries keep them apart.
 
 ## The six lists
 
 | Topic | Hits | Union | SPD | AfD | FDP | Grüne | Linke | Regierung |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Klima | 45,207 | 8.65 | 8.69 | 13.38 | 10.51 | 16.57 | 10.23 | 11.87 |
+| Klima | 46,979 | 9.08 | 9.00 | 13.89 | 11.10 | 17.10 | 10.59 | 12.19 |
 | Migration und Asyl | 50,071 | 10.77 | 9.76 | 18.90 | 11.50 | 10.78 | 12.71 | 13.29 |
 | Kernenergie | 8,504 | 1.51 | 1.94 | 4.29 | 1.03 | 1.96 | 2.51 | 1.51 |
 | Rente | 28,386 | 6.57 | 6.21 | 7.13 | 5.58 | 5.30 | 11.67 | 5.71 |
@@ -25,9 +25,9 @@ A high value means "says these words often". It does not say what for: the AfD's
 
 ## Klima
 
-**Takes** every word that starts with Klima, plus CO2, Weltklima, Treibhausgas, Erderwärmung, Erderhitzung, Dekarbonisierung, Emissionshandel. **Leaves out** Klimaanlagen and the like.
+**Takes** every word that starts with Klima, plus CO2, Weltklima, Treibhausgas, Erderwärmung, Erderhitzung, Dekarbonisierung, Emissionshandel. "CO 2", as the protocols print it until summer 2019, counts as CO2 (1,772 of its 7,744 hits). **Leaves out** Klimaanlagen and the like.
 
-**Misses** on purpose: Energiewende (4,883), other Emissionen (exhaust, noise, shares), Kohleausstieg (994). They are energy policy, a topic of its own. **Catches too much:** the bare word "Klima" (4,032) also stands for "das gesellschaftliche Klima"; where an adjective next to it says so, that is about 150 hits.
+**Misses** on purpose: Energiewende (4,883), other Emissionen (exhaust, noise, shares), Kohleausstieg (994). They are energy policy, a topic of its own. **Catches too much:** the bare word "Klima" (4,032) also stands for "das gesellschaftliche Klima"; where an adjective next to it says so, that is at least 240 hits.
 
 | Word | Union | SPD | AfD | FDP | Grüne | Linke | Regierung |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -35,17 +35,17 @@ A high value means "says these words often". It does not say what for: the AfD's
 | Klimawandel | 0.61 | 1.08 | 0.78 | 0.64 | 0.45 | 1.17 | 1.14 |
 | Klimaschutz… | 2.71 | 2.49 | 1.13 | 2.74 | 5.45 | 2.61 | 3.90 |
 | Klimahysterie, -wahn, -ideologie and the like | 0.01 | 0.01 | 0.90 | 0.02 | 0.01 | 0.00 | 0.00 |
-| CO2… | 1.18 | 1.00 | 3.90 | 1.99 | 1.09 | 0.89 | 0.91 |
+| CO2… | 1.61 | 1.31 | 4.41 | 2.57 | 1.61 | 1.25 | 1.24 |
 
 - "Klimakrise" is a word of the Greens, "Klimawandel" is used by all. Either one alone would frame the result. The list holds both.
-- **CO2 is the disputed word.** Without it the AfD falls from 13.38 to 9.48 and from second to third place; the Greens go from 16.57 to 15.49, and Linke and FDP swap places. It is kept, because CO2-Steuer and CO2-Preis are climate policy whoever names them, and leaving it out would hide mostly one side's debate.
-- Without the mocking words the AfD goes from 13.38 to 12.49. No place changes.
+- **CO2 is the disputed word.** Without it the AfD falls from 13.89 to 9.48 and from second to third place; the Greens go from 17.10 to 15.49; Linke and FDP swap places, and so do SPD and Union. It is kept, because CO2-Steuer and CO2-Preis are climate policy whoever names them, and leaving it out would hide mostly one side's debate.
+- Without the mocking words the AfD goes from 13.89 to 12.99. No place changes.
 
 ## Migration und Asyl
 
 **Takes** Migration, Einwanderung, Zuwanderung, Asyl, Flüchtling, Geflüchtete, Schutzsuchende, Abschiebung, Rückführung, Ausreisepflicht, Bleiberecht, Familiennachzug, Grenzkontrolle and their listed compounds (Fachkräfteeinwanderung, Massenmigration, Remigration).
 
-**Misses:** Ausländer (2,231) and Integration (6,370), which also stand for other subjects, such as European integration; Grenzschutz and Grenzöffnung (612); "illegale" (2,152), an adjective for many things. Ausländer and Grenzöffnung are used most by the AfD, so its value is rather too low than too high. **Catches too much:** "Rückführung" of debts or powers, a small part of 1,028.
+**Misses:** Ausländer (2,231) and Integration (6,370), which also stand for other subjects, such as European integration; Grenzschutz, Grenzsicherung, Grenzöffnung and Grenzschließung (612); "illegale" (2,152), an adjective for many things. Ausländer and Grenzöffnung are used most by the AfD, so its value is rather too low than too high. The participles are missing too: "abgeschoben" (662, beside 2,672 for "Abschieb…") and "zugewandert", "eingewandert" (368). **Catches too much:** "Rückführung" of debts or powers, a small part of 1,028.
 
 | Word | Union | SPD | AfD | FDP | Grüne | Linke | Regierung |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -61,7 +61,7 @@ A high value means "says these words often". It does not say what for: the AfD's
 
 ## Kernenergie
 
-**Takes** Kernkraft, Kernenergie, Atomkraft, Atomenergie, Atomausstieg, Atommüll, Atomstrom, AKW, Endlager, Castor and a few more. **Leaves out** Atomwaffen, Atomabkommen (another subject) and Kernfusion. **Misses** "nuklear" (1,521), which also stands for weapons, and "Laufzeitverlängerung" (203).
+**Takes** Kernkraft, Kernenergie, Atomkraft, Atomenergie, Atomausstieg, Atommüll, Atomstrom, AKW, Endlager, Castor and a few more. **Leaves out** Atomwaffen, Atomabkommen (another subject) and Kernfusion. **Misses** "nuklear" (1,521), which also stands for weapons, and "Laufzeitverlängerung" (203). **Catches too much:** the Internationale Atomenergie-Organisation, which also inspects weapons programmes (about 40).
 
 | Words | Union | SPD | AfD | FDP | Grüne | Linke | Regierung |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -76,7 +76,7 @@ Supporters say Kernkraft, opponents say Atomkraft. The list needs both and has b
 
 ## Wohnen und Mieten
 
-**Takes** Wohnung, Wohnraum, Wohnungsbau, Wohngeld, Wohneigentum, Miete, Mieter, Vermieter, Mietpreis and the like. **Leaves out** where somebody lives (wohnt, Wohnort, Einwohner). **Misses** Bauland and Eigenheim (816), used most by FDP and Union, and Obdachlosigkeit.
+**Takes** Wohnung, Wohnraum, Wohnungsbau, Wohngeld, Wohneigentum, Miete, Mieter, Vermieter, Mietpreis and the like. **Leaves out** where somebody lives (wohnt, Wohnort, Einwohner). **Catches too much:** "wohnen" is also the verb, as in "Menschen, die dort wohnen" (some 850 of its 3,039 hits are in small letters). **Misses** Bauland and Eigenheim (816), used most by FDP and Union, and Obdachlosigkeit.
 
 **Vermieter is worth a look:** a list with Mieter alone would count one side of the contract. Without "vermiet…" the AfD goes from third to fourth place, behind the Greens (9.92 against 9.80, then 9.19 against 9.43), and Regierung passes the Union. It is kept.
 

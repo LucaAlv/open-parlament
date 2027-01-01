@@ -1089,7 +1089,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             {"name": "reden_mit_treffer", "meaning": "Anzahl der Reden der Gruppe im Zeitraum mit mindestens einem Treffer.", "align": "num", "hidden": True},
             {"name": "reden_gruppe", "meaning": "Anzahl aller Reden der Gruppe im Zeitraum.", "align": "num", "hidden": True},
             {"name": "woerter_gruppe", "meaning": "Wörter aller Reden der Gruppe im Zeitraum (speech_words), durch Leerraum getrennt.", "align": "num", "hidden": True},
-            {"name": "wenig_text", "meaning": f"1, wenn woerter_gruppe unter {TERM_MINIMUM_WORDS:,} liegt: Wenige Reden bestimmen dann den Wert. Sonst 0.".replace(",", ".", 1), "align": "num"},
+            {"name": "wenig_text", "meaning": "1, wenn woerter_gruppe unter " + f"{TERM_MINIMUM_WORDS:,}".replace(",", ".") + " liegt: Wenige Reden bestimmen dann den Wert. Sonst 0.", "align": "num"},
             {"name": "duenn", "meaning": (
                 f"1, wenn der Zeitraum dünn belegt ist: mehr als {_WITHHELD_MAXIMUM_PERCENT} % der Wörter seiner Reden sind zurückgehalten "
                 "(ungerundet verglichen), eine seiner Protokolldateien bricht vorzeitig ab oder eine seiner Sitzungen ist ausgeschlossen. Sonst 0."
@@ -1106,7 +1106,8 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "Wort zählt neu, wer es dort mit WHERE ausschließt."
         ),
         "method": (
-            "Ein Wort ist eine Folge von Buchstaben und Ziffern, ein Bindestrich trennt, Groß- und Kleinschreibung zählt nicht. Ein Muster ist ein "
+            "Ein Wort ist eine Folge von Buchstaben und Ziffern, ein Bindestrich trennt, Groß- und Kleinschreibung zählt nicht. „CO 2“, wie es "
+            "Protokolle bis Sommer 2019 drucken, zählt als „CO2“. Ein Muster ist ein "
             "ganzes Wort oder, mit Stern, ein Wortanfang; es trifft nie im Inneren eines Worts, und eine Ausnahme (term_patterns.excluded = 1) geht vor. "
             "Nur Reden zählen, keine Beiträge oder Zwischenrufe. Der Nenner zählt Wörter wie sitting_coverage, durch Leerraum getrennt. "
             "Der Zeitraum ist das Quartal innerhalb einer Wahlperiode; duenn gilt für ihn, nicht für die einzelne Gruppe. "
@@ -1165,8 +1166,8 @@ RECIPES: tuple[dict[str, Any], ...] = (
             {"name": "sitzung", "meaning": "Nummer der Sitzung (protocols.document_number).", "align": "text"},
             {"name": "datum", "meaning": "Tag der Sitzung (protocols.date).", "align": "text", "hidden": True},
             {"name": "position", "meaning": "Platz des TOPs in der Sitzung, ab 1 (agenda_items.item_index); bei einem unterbrochenen TOP der des ersten Abschnitts, in dem die Gruppe ein Wort des Themas sagt.", "align": "num", "hidden": True},
-            {"name": "bezeichnung", "meaning": "Bezeichnung des TOPs im Protokoll (agenda_items.top_id).", "align": "text"},
-            {"name": "ueberschrift", "meaning": "Überschrift des TOPs im Protokoll (agenda_items.heading). Leer, wo das Protokoll keine druckt.", "align": "text", "truncate": 90},
+            {"name": "bezeichnung", "meaning": "Bezeichnung des TOPs im Protokoll (agenda_items.top_id), bei einem unterbrochenen TOP die seines ersten Abschnitts.", "align": "text"},
+            {"name": "ueberschrift", "meaning": "Überschrift des TOPs im Protokoll (agenda_items.heading). Leer, wo das Protokoll keine druckt; bei einem unterbrochenen TOP die seines ersten Abschnitts.", "align": "text", "truncate": 90},
             {"name": "treffer", "meaning": "Treffer in den Reden der Gruppe unter diesem TOP.", "align": "num"},
             {"name": "anteil_an_treffern_prozent", "meaning": "Anteil an allen Treffern der Gruppe zu diesem Thema im Zeitraum, Prozent mit einer Nachkommastelle.", "align": "num"},
             {"name": "tops_mit_treffern", "meaning": "Anzahl der TOPs, in denen die Gruppe im Zeitraum mindestens ein Wort des Themas sagt.", "align": "num", "hidden": True},

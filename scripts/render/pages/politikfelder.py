@@ -1,7 +1,8 @@
 """analysen/politikfelder*.html: how the Reden of the plenary spread over the
 Politikfelder, year by year, and one page per Politikfeld with every Fraktion
-beside the others. Every share is a row of recipe r7-politikfelder-jahre;
-``analyses`` decides which may be drawn as a line."""
+beside the others and the largest debates of each period. Every share is a row
+of recipe r7-politikfelder-jahre, every debate one of r12-politikfelder-debatten;
+``analyses`` decides which share may be drawn as a line."""
 from __future__ import annotations
 
 import re

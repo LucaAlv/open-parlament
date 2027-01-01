@@ -1,6 +1,6 @@
 # Politikfelder: the debates behind a value, and the missing Reden as a query
 
-Status: plan, 2026-12-30. Todo: "Politikfelder over time: which Zusammenschluss emphasises what", left items 1 and 5.
+Status: built 2026-12-30. Todo: "Politikfelder over time: which Zusammenschluss emphasises what", left items 1 and 5.
 
 ## ELI5
 
@@ -34,8 +34,8 @@ A page says that health took up more of the plenary's Reden in 2021 than before.
 
 1. r12 and r13 in the recipe list (after the move of the export by `daten`), with columns, caveat and method; export format raised.
 2. `analyses.py`: `debates(rows)` groups r12 by Politikfeld and period; `missing_reden` reads r13's rows and no longer the manifest's coverage.
-3. Topic page: the section, with a table per period inside one list; the note under "Zeiträume und Lücken" links r13.
-4. `docs/project-documentation.md`, which names the recipes behind the pages. `docs/data-methods.md` names none of them.
+3. Topic page: the section, with one folded list per period; the note under "Zeiträume und Lücken" links r13.
+4. `docs/project-documentation.md`, which names the recipes behind the pages. `docs/data-methods.md` describes r7 alone and stays true.
 
 ## Failures
 
