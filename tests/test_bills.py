@@ -420,6 +420,39 @@ class CollectTests(unittest.TestCase):
         self.assertEqual([[speaker["name"] for speaker in bills[key]["speakers"]] for key in ("100", "101")], [["Ada Example"], ["Dr. Ada Example-Muster"]])
         self.assertEqual(bills["100"]["speakers"][0]["person_id"], bills["101"]["speakers"][0]["person_id"])
 
+    # Value: protects=the name of a speaker on the page of a Gesetz links to the page of that person, by the key the store gives both; fails_when=the record or the renderer loses person_id, so every name is plain text; why_new=the link was found by other keys until the port, and the tests of the page give no lookup; seam=store to page
+    def test_a_speaker_links_to_the_page_of_the_person(self) -> None:
+        sitting = entry([GESETZ], DOCS)
+        sitting["report"]["agenda_items"][0]["xml_speakers"] = [
+            {"rede_id": "ID1", "speaker": {"display_name": "Ada Example", "fraktion": "SPD", "xml_redner_id": "11001234"}, "char_count": 4,
+             "text": "Rede", "paragraphs": ["Rede"], "paragraph_count": 1}]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = build_site_store(Path(tmp) / "site", persistable([sitting]))
+            [bill] = build.read_bills(path)
+            lookup = _site_store_fixture.store_people(path)[1]
+        names = Page(bills_page.render_bill_detail(bill, lookup)).select(".bill-speaker-name")
+        self.assertEqual([(name.text(), name.links()) for name in names], [("Ada Example", [f"../abgeordnete/{lookup[bill['speakers'][0]['person_id']]}.html"])])
+
+    # Value: protects=the decision of the Bundesrat, not a motion of the same day, is the latest step of a Gesetz (307621 and nine more); fails_when=Beschluss loses its rank and ties with the papers of its day, so the lower number leads; why_new=the rule came with the port; seam=store to record
+    def test_the_bundesrats_beschluss_leads_the_motions_of_its_day(self) -> None:
+        papers = [{"vorgang_id": "100", "dokumentnummer": number, "herausgeber": "BR", "drucksachetyp": kind, "datum": "2026-02-20"}
+                  for number, kind in (("70/26", "Antrag"), ("71/26(B)", "Beschluss"), ("72/26", "Gesetzesantrag"))]
+        [bill] = stored_bills(entry([GESETZ], papers))
+        self.assertEqual((bill["latest_date"], bill["latest_step"]), ("2026-02-20", "Beschluss"))
+
+    # Value: protects=a law brought into both houses on one day names the paper of the Bundestag as its first (338317: 21/7300, not 450/26); fails_when=papers of one day stand in the order DIP or the store lists them; why_new=the order came with the port; seam=store to record
+    def test_papers_of_one_day_stand_with_the_bundestags_first(self) -> None:
+        papers = [{"vorgang_id": "100", "dokumentnummer": number, "herausgeber": house, "drucksachetyp": "Gesetzentwurf", "datum": "2026-01-10"}
+                  for number, house in (("450/26", "BR"), ("21/7300", "BT"))]
+        for listed in (papers, papers[::-1]):
+            self.assertEqual(stored_bills(entry([GESETZ], listed))[0]["primary_document"], "21/7300")
+
+    # Value: protects=under "Weitere Vorgänge" a companion names only its papers on the item it shares with the Gesetz; fails_when=every paper of the companion is listed, also one of a later sitting the Gesetz was not debated in; why_new=the store holds all papers of a Vorgang together, the report held those of the item; seam=store to record
+    def test_a_companion_names_only_the_papers_of_the_shared_item(self) -> None:
+        later = [{"vorgang_id": "200", "dokumentnummer": "21/150", "drucksachetyp": "Beschlussempfehlung"}]
+        [bill] = stored_bills(entry([GESETZ, ENTSCHLIESSUNG], DOCS), entry([ENTSCHLIESSUNG], later, "21/9", "2026-02-20"))
+        self.assertEqual([row["documents"] for row in bill["related"]], [["21/101"]])
+
     # Value: protects=a bill page tallies a reviewed occurrence of the shared Redner-ID 11005304 under its reviewed name, as the protocol page does; fails_when=the bill collector reads the raw printed speaker, so the garbled double name gets its own row and links to whichever occurrence came last; why_new=bill tests used clean names only; seam=none
     def test_a_reviewed_occurrence_is_tallied_under_its_reviewed_name(self) -> None:
         bill_entry = entry([GESETZ], DOCS)

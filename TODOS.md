@@ -39,7 +39,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
    - ~~step 3, the move and restyle of the Abgeordnete pages~~, ~~step 5, the Sitzungen page moved, read from the store and restyled, and the landing page moved and read from the store~~, and the moves of step 6 (Dossier) and step 7 (`puls.html`): v0.50.0.0, 2026-12-27, results in the plan under L2;
    - then each page group as move and port (the A4 slice, strict oracle), then restyle (content oracle), never both in one PR.
 
-   Slice 11 dissolves into the per-page moves and a closing PR. All of it comes before going public. Slice details are in `docs/plans/a4-site-from-release.md`. Schema 23 and export format 46 went to DIP's decisions (`docs/plans/dip-decisions-in-store.md`). Slices 3 (schema 24, export format 51) and 4 (schema 25, export format 52) are built too, 2026-12-28. Of slice 5 the store half is built (schema 27, export format 55, v0.50.32.0, branch `claude/dossier-store`); the Dossier that reads it follows in `claude/dossier-reads-store`. Decided: D8 no summaries, D9 no new third-party data, D10 both dumps dropped.
+   Slice 11 dissolves into the per-page moves and a closing PR. All of it comes before going public. Slice details are in `docs/plans/a4-site-from-release.md`. Schema 23 and export format 46 went to DIP's decisions (`docs/plans/dip-decisions-in-store.md`). Slices 3 (schema 24, export format 51) and 4 (schema 25, export format 52) are built too, 2026-12-28. Of slice 5 the store half is built (schema 27, export format 55, v0.50.32.0, branch `claude/dossier-store`); the Dossier that reads it follows in `claude/dossier-reads-store`. Slice 7, the pages of the Gesetze, is built (v0.50.35.0, 2027-01-01). Decided: D8 no summaries, D9 no new third-party data, D10 both dumps dropped.
 2. ~~"Persist or prove the vote outcome and Abweichler count", before slice 2.~~ **Done in #160 (v0.44.0.0):** schema 13, export format 19.
 3. ~~"Politikfelder over time: which Zusammenschluss emphasises what", the first analysis~~ (done 2026-12-28: `analysen/politikfelder.html`, a page per Politikfeld and the navigation entry; what is left stands under the entry).
 4. Abstimmungen: "B4 extractive fallback: finish validation locally" and the rest of "Abstimmungen for the daily view".
@@ -2247,14 +2247,14 @@ Found by the review of `claude/display-correctness` (2026-12-23). None prints a 
 ### The port of the Gesetz pages to the store: what its landing review leaves open (2026-12-31)
 
 **What:** Found by the landing review of `claude/bills-from-store`. No page or figure is wrong today.
-1. **Three rules of `bill_rows.py` and `render/pages/bills.py` have no test that fails without them:** the link from a speaker to the member's page (`person_id` in the lookup), the rank of a Bundesrat "Beschluss" among the steps of one day (`BILL_STEP_RANK`), and that "Weitere Vorgänge" names only papers printed on the shared item (`printed[item_id]` in `related`). Each was removed in a scratch copy and `test_bills` stayed green. The first matters most.
+1. ~~Three rules of `bill_rows.py` and `render/pages/bills.py` have no test that fails without them.~~ Done in v0.50.35.0: the link from a speaker to the page of the person, the rank of a Bundesrat "Beschluss" among the steps of one day, and the papers under "Weitere Vorgänge" each have one in `test_bills.CollectTests`.
 2. **A Rede without a `rede_id` would get a dead link.** The store makes one up (`p1-1-1`), so the page of a Gesetz links `#speech-1-p1-1-1`, while the Dossier, rendered from the report, has `id="speech-1-1"`. All 45,136 links on the replay of 2026-12-31 reach their Rede. It ends when the Dossier reads the store too.
 3. `validate_dip_protocol.law_positions_without_item` has no caller any more.
 4. Five tests in `test_backfill.py` and `test_review_fixes.py` replace `bill_rows.collect_bill_pages`; check whether the data pipeline they run still calls it, since it asks for `bill_slugs` now.
 5. The comment over `test_without_the_staged_lists_the_page_stands` says that the build warns about a law no list names. It warns about Drucksachen without metadata only.
 6. **A wrong link a report no longer gives can stay** (Codex, 2027-01-01; in `persist_store.fill_missing_metadata`, from the change that fills link and Urheber). An empty cell of a Drucksache keeps the value of the previous store, whoever gave it. If a corrected report drops a wrong `url` and no DIP list names the Drucksache, the old link comes back, while a fresh build leaves it empty. No case is known. Fix: keep only values that came from a list.
 
-**Why:** A later change to these rules would pass the suite and still break a page.
+**Why:** Each point is harmless today and would mislead a later change.
 
 **Effort:** S
 **Priority:** P3
@@ -2448,7 +2448,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
    - `agreed_on_tie` counts a decision DIP books under two Vorgänge twice, so one decision could pass for those of two tied votes. Count them without `vorgang` and `vorgang_id`. The rule fires for none of the 742 votes.
    - `politikfelder._names_vorgang` misses an inflected title ("eines Zweiten Gesetzes zur …" for "Zweites Gesetz zur …"), so a rival bill titled "Gesetz zur …" could come first. It reorders three votes today (299, 300, 767), all rightly.
    - `persist_store.persist_positions` lets a reading placed by its paper set `proceedings.title`, although DIP may word an older reading's title differently; one on no item only fills an empty title. No title differs from main's. Pass `on_item=not position.get("by_paper")` for the title.
-   - A plain `--offline` render does not run `paper_links.place`. After a rebuild that swapped the store but stopped before it wrote the reports back, bill pages lack the links the store has, until the next `--offline --repersist`. Running it there as `refile_entries_from` does would in turn contradict a store from before the rule; compare with the store's links instead.
+   - A plain `--offline` render does not run `paper_links.place`. After a rebuild that swapped the store but stopped before it wrote the reports back, the Dossiers lack the links the store has (the pages of the Gesetze read the store since v0.50.35.0), until the next `--offline --repersist`. Running it there as `refile_entries_from` does would in turn contradict a store from before the rule; compare with the store's links instead.
    - Where DIP names Reden for a placed reading that the store does not hold, because the Protokoll file is cut, the page of the Gesetz says "Keine Reden in den erfassten Daten zugeordnet" without its note that some may have been held. No placed reading is such a case: the two whose Reden are not found (19/26, 20/73) only have a wrong page.
 
 **Why:** Law pages and `vote_proceedings` are what a reader uses to follow a Gesetz.
@@ -3769,8 +3769,8 @@ Found by the five-more-todos-3 `/ship` review (2026-10-31: red team, Codex adver
 ### Split the dataset from the site: the site builds from a release alone
 
 **What:** Separate the two halves of the project in the code. On one side: acquisition, the store and the export (the dataset). On the other: the renderers, which read only a store or release. Today `scripts/build_site.py` (15.2k lines, 2026-11-14) holds both, and the renderers do not read from the store. Checked 2026-09-30:
-- **Read from in-memory report JSON (`entries`):** the Dossiers (`protocols/*.html`), `puls.html` and the bills pages. The votes archive reads the store since A4 slice 1 (v0.32.0.0, `votes_archive_rows`).
-- **Read from the store:** only `abgeordnete/*`, `votes/index.html` and `database.html`.
+- **Read from in-memory report JSON (`entries`):** the Dossiers (`protocols/*.html`) and `puls.html`. The votes archive reads the store since A4 slice 1 (v0.32.0.0, `votes_archive_rows`), and the pages of the Gesetze since slice 7 (v0.50.35.0, `bill_rows.py`).
+- **Read from the store:** `abgeordnete/*`, `votes/index.html`, `bills/*` and `database.html`.
 - **In the JSON but not the store:** AI summaries and their receipts; acquisition states (stored since schema 24); validation warnings (stored since schema 27); per-TOP `xml_drucksachen`, `xml_speakers`, `api.positions` and `api.linked_drucksachen` (the store keeps a subset); raw vote payloads; the DIP API dumps shown in the dev view.
 - **The store can't be rebuilt from the JSON alone:** it carries the MP roster over from the previous store.
 
@@ -4138,6 +4138,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- The pages of the Gesetze, their list and `data/bills.json` read the store (slice 7 of "Split the dataset from the site", second part of step 8 of `docs/plans/render-layer-and-order.md`): v0.50.35.0, 2027-01-01, branch `claude/bills-from-store`. 13 laws gain a paper and a later date, 10 another latest step, six link the first part of an interrupted debate. The restyle stays open in the plan; what the review left stands in "The port of the Gesetz pages to the store".
 - What a Dossier prints, in the store and the download (schema 27, export format 55; the store half of slice 5 of "Split the dataset from the site"): v0.50.32.0, 2027-01-01, branch `claude/dossier-store`. No figure moved. The Dossier that reads it follows; what the review left stands in "The store columns for the Dossier (schema 27)".
 - "One module that counts Reden and Beiträge", for the store writer, the pages, the week radar feed, the facts, the recipes and the export (`scripts/reden.py`): v0.50.27.0, 2026-12-31, branch `claude/reden-module-dde794`. No figure moved. What still counts beside it stays open in the entry of that name.
 - Item 1 of "Stable agenda ids, position links, filled metadata", the empty Urheber and links of the filled Drucksachen: v0.50.25.0, 2026-12-31, branch `claude/drucksachen-links`. Drucksachen without Urheber 11,178 → 5,629, without link 4,372 → 18; r6 603 → 608 votes. `proceeding_positions` also keeps the page quarters. Two latent points stand under that item, and the 16 vote panels in item 13 of the B4 entry.
