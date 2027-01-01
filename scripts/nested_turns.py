@@ -1,11 +1,12 @@
 """What becomes of another person's turn inside a Rede.
 
 ``validate_dip_protocol.speech_segments`` gives the turns of a ``<rede>`` that are not its
-Redner's, each with the evidence printed around it (``Nested``). Here each gets exactly
-one ``Treatment``. ``settle`` reads the turns a Rede's neighbours explain: the chair's own
-words, an election's acceptance, an answer that belongs to the next Rede. ``read_open``
-reads the ones it left ``OPEN``: a Zwischenfrage, a turn of a Befragung, or ``REFUSED``
-with a reason, which withholds the Rede (ADR 0005). The parser stores what they say.
+Redner's, each with the evidence printed around it (``Nested``). Here each gets its
+``Treatment``, in two steps. ``settle`` reads the turns a Rede's neighbours explain: the
+chair's own words, an election's acceptance, an answer that belongs to the next Rede.
+``read_open`` reads the ones it left ``OPEN``: a Zwischenfrage, a turn of a Befragung, or
+``REFUSED`` with a reason, which withholds the Rede (ADR 0005), so the turns after it get
+none. The parser stores what they say.
 """
 from __future__ import annotations
 
@@ -78,7 +79,7 @@ class Nested:
     authorized: bool = False
     #: The chair or the Redner gave the floor to somebody else.
     recipient_mismatch: bool = False
-    #: The chair was cut off while asking for it, and nobody gave the floor.
+    #: The chair was cut off while asking for it, and the Redner's consent or the chair's floor is missing.
     incomplete_exchange: bool = False
     #: The chair gave the floor and named no Kurzintervention or Erwiderung.
     chair_floor: bool = False
