@@ -510,7 +510,8 @@ class StatedSourceTests(unittest.TestCase):
         self.assertIn(f'bei {given} mündlichen Erklärungen DIP', tables['contributions']['columns']['page']['source'])
         for column in ('page', 'page_quadrant'):
             self.assertIn(f'Bei {reden_from_dip} Reden zur Geschäftsordnung DIP', tables['speeches']['columns'][column]['source'])
-        # Four of the eight begin later than anything else in their TOP, so page_end is DIP's place there.
+        # Four of the eight and Sitte's Rede in 18/3 begin later than anything else in their TOP, so page_end is DIP's place there.
+        self.assertIn('Bei je einem TOP in 18/3, 18/89, 18/98, 18/117 und 18/118', tables['agenda_items']['columns']['page_end']['source'])
         for column in ('page_end', 'page_end_quadrant'):
             with self.subTest(table='agenda_items', column=column):
                 self.assertIn('DIP', tables['agenda_items']['columns'][column]['source'])
