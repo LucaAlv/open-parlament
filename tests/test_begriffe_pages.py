@@ -253,6 +253,61 @@ class PageTests(unittest.TestCase):
         self.assertEqual(self.text(self.section(page, "werte"), "thead"), f"Quartal {labels}")
         self.assertIn("Gezählt sind Wörter, keine Haltungen", page.text())
 
+    # Value: protects=a quarter with something missing is drawn hollow, a short one as a dash, and the key and the tooltip say so;
+    #   fails_when=an incomplete quarter looks complete; why_new=plan D8; seam=the written page
+    def test_the_marks_and_the_tooltip_tell_an_incomplete_quarter(self) -> None:
+        source = manifest()
+        page = self.page(source)
+        self.assertEqual(page.select('[data-component="panel"]')[0].data("data-mark"), ["full", "thin", "short", "short", "full", "full"])
+        key = " ".join(self.text(page, '[data-component="chart-key"]').split())
+        self.assertIn("Quartal, von dem Teile fehlen", key)
+        self.assertNotIn("Sitzungen, von denen Teile fehlen", key)
+        markup = (self.write(source) / "begriffe-klima.html").read_text(encoding="utf-8")
+        for reading in ("6,00 je 10.000 (unvollständig)", "1,00 je 10.000 (nur 6 Sitzungen)", "nur 9.000 Wörter, Wert in der Tabelle", "keine Rede"):
+            self.assertIn(reading, markup)
+
+    def test_what_a_quarter_lacks_is_named_in_the_right_number(self) -> None:
+        for changes, expected in (
+            ({"sitzungen_abgebrochen": 1}, "1 Protokolldatei bricht vorzeitig ab"),
+            ({"sitzungen_ausgeschlossen": 1}, "1 Sitzung ist ausgeschlossen"),
+            ({"sitzungen_ausgeschlossen": 2, "zurueckgehalten_prozent": 2.5}, "2 Sitzungen sind ausgeschlossen; 2,50 % der Wörter sind zurückgehalten"),
+        ):
+            source = manifest()
+            source["recipes"][0]["rows"] = [{**row, **changes} if row["quartal"] == "2025-Q4" else row for row in source["recipes"][0]["rows"]]
+            with self.subTest(expected):
+                self.assertEqual(self.rows(self.page(source, "begriffe.html"), "zeitraeume")[0], ["2025-Q4 (WP 21)", "22", expected])
+
+    # Value: protects=Sitzungen without a date, Reden of no named group and Reden without stored text; fails_when=one of them stops
+    #   the build or reads as 0; why_new=r14 can give NULL in each; seam=the written page
+    def test_rows_without_a_date_a_group_or_words_are_listed(self) -> None:
+        source = manifest()
+        [first] = [row for row in r14() if (row["quartal"], row["fraktion"]) == ("2025-Q4", "SPD")]
+        source["recipes"][0]["rows"] = [
+            first, {**first, "fraktion": None}, {**first, "quartal": None},
+            {**first, "fraktion": "FDP", "je_10000_woerter": None, "treffer": 0, "woerter_gruppe": 0, "wenig_text": 1}]
+        page = self.page(source)
+        self.assertEqual([cell.text() for cell in self.section(page, "werte").select("th")][:5], ["Quartal", "Ganzes Plenum", "SPD", "FDP", "ohne Angabe"])
+        self.assertEqual(self.rows(page, "werte"), [["2025-Q4 (WP 21)", "9,00", "12,50", "keine", "12,50"], ["ohne Datum (WP 21)", "9,00", "12,50", "keine", "keine"]])
+
+    def test_a_topic_page_says_that_words_are_no_views_and_names_the_exceptions(self) -> None:
+        page = self.page(manifest())
+        self.assertIn("Gezählt sind Wörter, keine Haltungen", page.text())
+        self.assertIn("Ausgenommen sind: klimaanlage*", self.section(page, "liste").text())
+        self.assertNotIn("Ausgenommen", self.section(self.page(manifest(), "begriffe-kernenergie.html"), "liste").text())
+
+    def test_the_query_on_a_topic_page_names_its_own_topic(self) -> None:
+        for topic in terms.parse(terms.PATH.read_text(encoding="utf-8")).topics:
+            self.assertIn(f"t.topic = '{topic.id}'", self.section(self.page(manifest(), f"begriffe-{topic.id}.html"), "abfrage").text())
+
+    # Value: protects=the marks of a chart of 34 quarters do not touch, and the Politikfelder keep theirs; fails_when=the small
+    #   size is lost or given to every chart; why_new=quarters; seam=charts.panels
+    def test_marks_are_small_only_with_many_periods(self) -> None:
+        for count, radius in ((charts.MANY_PERIODS, "3.5"), (charts.MANY_PERIODS + 1, "1.5")):
+            axis = charts.Axis([str(index) for index in range(count)], [(0, "")], (0, 1))
+            line = charts.Line([charts.Point(1.0, charts.FULL)] * count, ())
+            drawn = charts.panels(axis, [charts.Panel(title="x", line=line, ghosts=(), latest=None, readings=["x"] * count, label="x", colour="f-none")])
+            self.assertEqual({node.attrs["r"] for node in Page(str(drawn)).select("circle")}, {radius}, count)
+
     def test_a_scale_holds_rates_beyond_a_hundred(self) -> None:
         self.assertGreaterEqual(charts.steps(260)[-1], 260)
 
