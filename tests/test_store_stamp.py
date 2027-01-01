@@ -305,6 +305,16 @@ class StoreStampTests(unittest.TestCase):
                     self.run_main("online", at="write_report", action=kill, when=when)
                 self.assert_pending_until_replayed()
 
+    # Value: protects=a lost store is named as lost, also after a failed update, so the operator restores the backup before a replay mints new person keys; fails_when=the pending note is read first and sends them to --offline --repersist; why_new=the order of the two refusals had no test; seam=main --offline
+    def test_a_missing_store_is_named_before_a_pending_rebuild(self) -> None:
+        failing = mock.patch.object(build, "rebuild_database_from_entries", side_effect=build.DatabaseRebuildError("boom"))
+        self.assertEqual(self.run_main("online", patches=(failing,))[0], 1)
+        self.database.unlink()
+        code, stderr = self.run_main("--offline")
+        self.assertEqual(code, 1, stderr)
+        self.assertIn("restore it from a backup", stderr)
+        self.assertNotIn("an online update saved", stderr)
+
     # Value: protects=an online run that rebuilt its store leaves the site renderable, also after an earlier one that failed; fails_when=the marker outlives the swap, or a run clears only what it wrote itself; why_new=the marker is new; seam=main online, then --offline
     def test_a_finished_rebuild_leaves_nothing_pending(self) -> None:
         failing = mock.patch.object(build, "rebuild_database_from_entries", side_effect=build.DatabaseRebuildError("boom"))

@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.43.0] - 2027-01-01
+
+A site can no longer be built from two states of the data. When an update fetched sittings and then failed, the next offline build took the new reports and the old database. The page of a sitting could then show a vote that the pages of the Members and the download lacked. Such a build now stops and names the repair. No figure moves, and the format of the download stays the same.
+
+### Changed
+
+- **An offline build stops after an update that failed halfway.** The update notes each report it saves in `data/rebuild-pending.txt`, and the rebuild of the database removes the notes. While one is left, a plain `--offline` build writes no page and no download. `--offline --repersist` takes the reports into the database and clears the notes.
+- **A build also stops when another one saved a newer report while it was running.** Before, it could put the older report back.
+- **A slow answer from the Bundestag's file server ends the requests, not the run.** The file that took over 10 seconds is kept, and the sittings after it are named as not fetched. Before, the file was lost and the run ended in an error without its summary.
+- **An update that DIP cut off now lists the sittings it lost.** DIP is the Bundestag's documentation system. When it gives no list of Members or no proceedings, the update still stops and the database stays as it was.
+
+### Fixed
+
+- **The page of a sitting that was excluded later is removed.** It used to stay on disk, though no page linked to it.
+- **A sitting taken back from the exclusion list is no longer called excluded.** The file `data/features.json` could repeat the old reason for up to seven days.
+- **A damaged description of the download is refused by name.** `--data-manifest` now checks every count, date and list that the pages on the data and the analyses read. Before, such a file could end the build in an error, or a missing list could read as "nothing excluded".
+
 ## [0.50.20.0] - 2026-12-30
 
 For a reader of the site or the data almost nothing changes. The code that writes the download now stands in files of its own, apart from the code that builds the site. Six descriptions of columns and one sentence of the methods in `DATA.md` name the new files. No figure moves, and the format of the download stays the same.

@@ -322,8 +322,8 @@ def counts(site: Path) -> dict[str, int | None]:
 def skipped_sittings(log: str) -> dict[str, str] | None:
     """The sittings a failed build did not acquire, and why, when its log ends with
     the summary that says so (``build_site.acquisition_summary_lines``). None for a
-    build that failed otherwise, also one DIP stopped answering: the sittings after
-    the stop were never tried."""
+    build that failed otherwise, also one that DIP or a slow dserver stopped: the
+    sittings after the stop were never tried."""
     lines = log.splitlines()
     starts = [index for index, line in enumerate(lines) if re.fullmatch(r"\[summary\] \d+ of \d+ sitting\(s\) not acquired:", line)]
     if not starts:

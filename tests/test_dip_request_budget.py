@@ -509,6 +509,15 @@ class DipBreakerTests(unittest.TestCase):
         self.assertTrue(any("DIP stopped answering" in line and "timed out" in line for line in lines), lines)
         self.assertFalse(any("DIP stopped" in line for line in build.acquisition_summary_lines(protocols)[0]))
 
+    # Value: protects=the summary blames dserver only where a sitting was lost to an outage; fails_when=the line stands beside a refused or excluded sitting alone, and the update job reads a finished build as a stopped one;
+    #   why_new=the condition had no test; seam=acquisition_summary_lines
+    def test_the_summary_names_a_slow_dserver_only_beside_an_outage(self) -> None:
+        for reason, named in (("source_unavailable", True), ("source_refused", False), ("excluded", False)):
+            with self.subTest(reason):
+                lines, _ = build.acquisition_summary_lines(
+                    [{"dokumentnummer": "19/237", "dossier_failure_reasons": [reason]}], xml_stopped="x.xml took 11.0 s")
+                self.assertEqual(any("dserver answered too slowly: x.xml took 11.0 s" in line for line in lines), named, lines)
+
     def test_without_a_breaker_nothing_stops(self) -> None:
         client = dip.ApiClient(api_key="k", retries=0)
         opener = mock.Mock(side_effect=TimeoutError("timed out"))

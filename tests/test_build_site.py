@@ -4762,6 +4762,17 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
             self.assertEqual(code, 0, stderr)
             self.assertEqual({path.name for path in pages.iterdir()}, built - {"plenarprotokoll-20-998.html"})
 
+    # Value: protects=the Dossiers on disk stay when a build renders none; fails_when=an empty list of entries empties protocols/; why_new=the guard had no test; seam=prune_dossier_pages
+    def test_a_build_without_a_dossier_prunes_none(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "protocols" / "plenarprotokoll-20-998.html"
+            page.parent.mkdir()
+            page.write_text("Dossier", encoding="utf-8")
+            build_site.prune_dossier_pages(Path(tmp), [])
+            self.assertTrue(page.exists())
+            build_site.prune_dossier_pages(Path(tmp), [{"page_path": page.with_name("plenarprotokoll-20-999.html")}])
+            self.assertFalse(page.exists())
+
     # Value: protects=a Dossier another build stored and wrote while this one rendered stays, and this one fails; fails_when=the prune goes by entries older than the store, so the new site links a page that is gone and both builds exit 0; why_new=render_site holds no lock; seam=main (argv), a replay with one more sitting inside an offline render
     def test_a_dossier_another_build_wrote_meanwhile_is_not_pruned(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

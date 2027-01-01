@@ -413,7 +413,7 @@ class DatenPageTests(unittest.TestCase):
         coverage_cases = [
             ("excluded", None), ("excluded", {"18/20": "x"}), ("excluded", ["18/20"]), ("excluded", [{**excluded, "reason": 5}]),
             ("excluded", [{**excluded, "document_number": " "}]), ("excluded", [{"document_number": "18/20", "reason": "source_defect"}]),
-            ("dossier_count", "813"), ("dossier_count", True), ("catalog_count", "4696"),
+            ("dossier_count", "813"), ("dossier_count", True), ("dossier_count", -1), ("catalog_count", "4696"),
             ("bausteine", ["votes"]), ("bausteine", {"unbekannt": "erfasst"}), ("bausteine", {"votes": 1}),
             ("withheld", None), ("withheld", {"by_year": 5}), ("withheld", {"by_year": [{"reden_withheld": 1}]}),
             ("cut_protocols", []), ("cut_protocols", {**good["coverage"]["cut_protocols"], "by_sitting": [{}]}),
