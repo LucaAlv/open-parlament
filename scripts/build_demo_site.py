@@ -136,7 +136,7 @@ def build_demo_store(
         if gap:
             raise site.DatabaseRebuildError(gap)
         abg_mps, mp_lookup = member_rows.collect_abgeordnete(store)
-        stored = site.stored_dossiers(store)
+        stored = site.StoredDossiers(database_path)
     finally:
         store.close()
     return database_path, abg_mps, mp_lookup, stored

@@ -19,6 +19,8 @@ import protocol_cut
 import build_site as site
 import member_rows
 import facts
+import persist_store
+import render_dossier
 import speech_kinds
 
 #: The build date the fixture's rebuild computes facts for.
@@ -111,14 +113,31 @@ def archive_page(rows: list[dict[str, Any]], newest: Any = None) -> str:
         return Path(written["index_path"]).read_text(encoding="utf-8")
 
 
+def stored_dossier(report: dict[str, Any], *, vorgang_cache: dict[str, Any] | None = None) -> site.dossier_page.Stored:
+    """What a store holds for the Dossier of ``report``, persisted alone. A Rede written by
+    hand need not count its paragraphs, which every parsed one does."""
+    [entry] = persistable([{"report": report}])
+    for item in entry["report"].get("agenda_items") or []:
+        for rede in item.get("xml_speakers") or []:
+            rede.setdefault("paragraph_count", len(rede.get("paragraphs") or []))
+    placed = render_dossier.placed(entry["report"])
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "store.sqlite"
+        with contextlib.closing(persist_store.connect(path)) as conn:
+            persist_store.persist_report(conn, placed, vorgang_cache)
+            persist_store.settle_listed_names(conn)
+        [stored] = site.StoredDossiers(path).values()
+        return stored
+
+
 def dossier(report: dict[str, Any], *, vorgang_cache: dict[str, Any] | None = None, **page: Any) -> str:
     """The Dossier of ``report`` as a build writes it: persisted, then rendered from the store."""
-    with tempfile.TemporaryDirectory() as tmp:
-        [entry] = persistable([{"report": report}])
-        path = build_site_store(Path(tmp) / "site", [entry], vorgang_cache=vorgang_cache)
-        with contextlib.closing(facts.open_readonly(path)) as conn:
-            [stored] = site.stored_dossiers(conn).values()
-    return site.dossier_page.page(entry["report"], vorgang_cache=vorgang_cache, stored=stored, **page)
+    return site.dossier_page.page(stored_dossier(report, vorgang_cache=vorgang_cache), cached=report, **page)
+
+
+def write_report_files(report: dict[str, Any], output_dir: Path, *args: Any, vorgang_cache: dict[str, Any] | None = None, **options: Any) -> dict[str, Any]:
+    """``build_site.write_report_files`` with the sitting of a store that holds ``report`` alone."""
+    return site.write_report_files(report, output_dir, *args, stored=stored_dossier(report, vorgang_cache=vorgang_cache), **options)
 
 
 def vote_counts(entries: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, Any]]:

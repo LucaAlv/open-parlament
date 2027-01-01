@@ -326,7 +326,8 @@ def collect_bill_pages(
                     # The reviewed speaker, as on the protocol page: a shared
                     # Redner-ID's occurrences are tallied under their own person.
                     rede_id = speech_rede_id(protocol.get("id"), source_index(item.get("index")), speech.get("sequence") or sequence, speech.get("rede_id"))
-                    speech_href = f"{protocol_href}#{pulse_html.speech_anchor(item, speech, sequence - 1)}"
+                    anchor = pulse_html.speech_anchor(item, {**speech, "rede_id": rede_id}, sequence - 1)
+                    speech_href = f"{protocol_href}#{anchor}"
                     # Several DIP positions can repeat the same bill's agenda item.
                     seen = seen_speeches.setdefault(key, set())
                     if speech_href in seen:

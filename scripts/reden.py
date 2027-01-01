@@ -8,7 +8,8 @@ by different rules. A report's own ``xml_speech_count`` is a copy of the length
 of its list and is never a figure.
 
 ``stored`` and ``beitraege`` read the store, ``in_report`` one agenda item of a
-report on its way there; ``tally`` counts either. A query starts from
+report, or of a stored Sitzung in that shape (``stored_report``); ``tally`` counts
+either. A query starts from
 ``REDEN_SQL`` or ``BEITRAEGE_SQL`` and groups by ``GROUP_SQL``. What still
 counts beside this module stands in TODOS.md, "One module that counts Reden and
 Beiträge".
@@ -127,34 +128,53 @@ class Beitrag:
     item_index: int | None
     kind: str
     rede_id: str | None
+    #: The Rede or Beitrag it was made in or answers.
+    parent_rede_id: str | None
     sequence: int
     mp_id: str | None
     speaker_name: str | None
     speaker_role: str | None
     fraktion: str | None
     sprechrolle: str | None
+    page: int | None
     char_count: int
 
 
-def stored(conn: sqlite3.Connection) -> list[Rede]:
-    """Every Rede of the store, sitting by sitting in the order of the sitting."""
+def stored(conn: sqlite3.Connection, protocol_id: str | None = None) -> list[Rede]:
+    """Every Rede of the store, or of one Sitzung, sitting by sitting in the order of the sitting."""
     return [Rede(*row) for row in conn.execute(
         "SELECT s.id, s.protocol_id, p.document_number, p.date, s.agenda_item_id, ai.item_index, ai.top_id, ai.heading, s.rede_id, s.sequence, "
         f"s.mp_id, m.person_id, m.display_name, s.speaker_name, s.speaker_role, COALESCE({GROUP_SQL}, '{NO_GROUP}'), s.fraktion, s.sprechrolle, "
         f"s.page, s.page_quadrant, s.char_count, s.snippet FROM {REDEN_SQL} "
         "JOIN protocols p ON p.id = s.protocol_id JOIN agenda_items ai ON ai.id = s.agenda_item_id "
         "LEFT JOIN mps m ON m.id = s.mp_id LEFT JOIN parties pa ON pa.id = m.party_id "
-        "ORDER BY s.protocol_id, ai.item_index, s.sequence")]
+        f"{_of_sitting('s', protocol_id)}ORDER BY s.protocol_id, ai.item_index, s.sequence", _bound(protocol_id))]
 
 
-def beitraege(conn: sqlite3.Connection) -> list[Beitrag]:
-    """Every Beitrag of the store, sitting by sitting in the order of the sitting,
+def beitraege(conn: sqlite3.Connection, protocol_id: str | None = None) -> list[Beitrag]:
+    """Every Beitrag of the store, or of one Sitzung, sitting by sitting in the order of the sitting,
     those outside every Tagesordnungspunkt first."""
     return [Beitrag(*row) for row in conn.execute(
-        "SELECT c.id, c.protocol_id, p.document_number, p.date, c.agenda_item_id, ai.item_index, c.kind, c.rede_id, c.sequence, "
-        f"c.mp_id, c.speaker_name, c.speaker_role, c.fraktion, c.sprechrolle, c.char_count FROM {BEITRAEGE_SQL} "
+        "SELECT c.id, c.protocol_id, p.document_number, p.date, c.agenda_item_id, ai.item_index, c.kind, c.rede_id, c.parent_rede_id, c.sequence, "
+        f"c.mp_id, c.speaker_name, c.speaker_role, c.fraktion, c.sprechrolle, c.page, c.char_count FROM {BEITRAEGE_SQL} "
         "JOIN protocols p ON p.id = c.protocol_id LEFT JOIN agenda_items ai ON ai.id = c.agenda_item_id "
-        "ORDER BY c.protocol_id, ai.item_index, c.sequence, c.id")]
+        f"{_of_sitting('c', protocol_id)}ORDER BY c.protocol_id, ai.item_index, c.sequence, c.id", _bound(protocol_id))]
+
+
+def wording(conn: sqlite3.Connection, protocol_id: str) -> dict[str, str | None]:
+    """Id -> text of every Rede and Beitrag of one Sitzung, a line per printed paragraph."""
+    return dict(conn.execute(
+        f"SELECT s.id, s.text FROM {REDEN_SQL} WHERE s.protocol_id = ? "
+        f"UNION ALL SELECT c.id, c.text FROM {BEITRAEGE_SQL} WHERE c.protocol_id = ?",
+        (protocol_id, protocol_id)))
+
+
+def _of_sitting(alias: str, protocol_id: str | None) -> str:
+    return "" if protocol_id is None else f"WHERE {alias}.protocol_id = ? "
+
+
+def _bound(protocol_id: str | None) -> tuple[str, ...]:
+    return () if protocol_id is None else (protocol_id,)
 
 
 # --- A report -------------------------------------------------------------------
@@ -193,7 +213,8 @@ class ReportRede:
 
     @property
     def group(self) -> str:
-        return group(self.record.get("speaker"), self.protocol)
+        """As the store counts it where the record comes from there (``stored_report``)."""
+        return self.record.get("group") or group(self.record.get("speaker"), self.protocol)
 
     @property
     def char_count(self) -> int:

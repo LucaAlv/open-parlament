@@ -46,6 +46,7 @@ The codebase is intentionally small. There is no package manager or web framewor
     |-- facts.py
     |-- bill_rows.py                 # one record per Gesetzesvorhaben, for the bill pages and data/bills.json
     |-- site_store.py                # the Sitzungen, DIP's list of them and the exclusion record as the store holds them, for the pages and the export
+    |-- stored_report.py             # one Sitzung of the store in the shape of a parsed report, for the Dossier
     |-- weekly.py                    # which week a page shows and which earlier week it is compared with
     |-- sitting_coverage.py          # which Sitzungen of a range have a Dossier, and how the pages word a gap
     |-- dip_cache.py                 # cross-run DIP caches (Vorgang Drucksachen, /person records)
@@ -93,13 +94,13 @@ scripts/validate_dip_protocol.py
   v
 scripts/abgeordnetenwatch.py
   |
-  | writes JSON + HTML detail pages through
-  v
-scripts/render/pages/dossier.py
-  |
-  | optionally rebuilds graph store through (a library; the staged rebuild calls it)
+  | writes the JSON reports, then rebuilds the graph store from them through (a library; the staged rebuild calls it)
   v
 scripts/persist_store.py
+  |
+  | reads each sitting back out of the store and writes its HTML detail page through
+  v
+scripts/render/pages/dossier.py
 ```
 
 The build has two modes:
@@ -152,7 +153,7 @@ When the server is already running, the script only rebuilds files and prints a 
 
 ### `scripts/build_site.py`
 
-Main static-site builder. It coordinates fetching protocols, generating dossier JSON/HTML, rebuilding the SQLite graph store, writing index pages, and collecting bill/MP pages.
+Main static-site builder. It coordinates fetching protocols, generating dossier JSON, rebuilding the SQLite graph store, writing the Dossiers and index pages, and collecting bill/MP pages.
 
 It creates these directories under the output directory:
 
@@ -285,7 +286,7 @@ This is the lowest-level command to use when debugging extraction quality for a 
 
 ### `scripts/render/pages/dossier.py` and `scripts/render_html.py`
 
-`dossier.page()` renders the Dossier of one validation report JSON and what the build store holds for that sitting (`dossier.Stored`: how each fetch ended, and the votes). `build_site.py` calls it for every sitting; `scripts/render_dossier.py` calls it for a single file, which it first persists into a temporary store. That Dossier has no Vorgang texts from the DIP cache and no links to person pages:
+`dossier.page()` renders the Dossier of one sitting from the build store (`dossier.Stored`: the sitting in the shape of a report as `scripts/stored_report.py` reads it, how each fetch ended, and the votes). Of the cached report it takes only what no store holds: the KI-Zusammenfassungen, of which no report has any, and the records of the development view. `build_site.py` calls it for every sitting, one at a time through `StoredDossiers`; `scripts/render_dossier.py` calls it for a single report JSON, which it first persists into a temporary store. That Dossier has no Vorgang texts from the DIP cache and no links to person pages:
 
 ```bash
 python3 scripts/render_dossier.py .context/report.json .context/report.html

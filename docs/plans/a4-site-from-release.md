@@ -142,7 +142,7 @@ Sibling TODOs that a slice needs are listed under **Needs**. A slice may not sta
 | 2 | Built 2026-12-25 (schema 22, format 45; results under L2 of `render-layer-and-order.md`). Catalog table: catalog page, overview, landing, facts' `SittingCatalog`, export `catalog_count`/`dossier_count`, coverage exclusions; extract the shared store reader | 0 | `sittings` (the DIP catalog incl. sittings without a dossier), `coverage_exclusions` |
 | 3 | Built 2026-12-28 (schema 24, format 51; see "Slice 3 result"). Acquisition state: dossier vote-panel status copy, profile notice, completeness of the facts, publication manifest and `readiness`; the single online dossier write (T0.3) | TODOS "Typed completeness gaps", then "Persist per-sitting acquisition state (`protocol_acquisition`)", which this slice implements | `protocol_acquisition` (validation counts and warnings moved to slice 5, with their reader) |
 | 4 | Built 2026-12-28 (schema 25, format 52; see "Slice 4 result"). Dossier vote panels and the puls votes card | 1, 3 | `votes.vote_heading`, `votes.rank`, `vote_members.listed_name`, `documents.own_title`; the member's faction as printed was already `vote_members.listed_party_id` |
-| 5 | Store half built 2026-12-31 (schema 27, format 55; columns in `docs/project-documentation.md`), the Dossier still reads the reports. Dossiers (rest): speeches, Beiträge, Drucksachen, positions, AI summaries | TODOS "One module that counts Reden and Beiträge", D8 | paragraphs, role text, per-item document order, position-to-item links, `summaries` + receipts |
+| 5 | Built 2026-12-31 (schema 27, format 55; see "Slice 5 result"). Dossiers (rest): speeches, Beiträge, Drucksachen, headings, warnings | TODOS "One module that counts Reden and Beiträge", D8 | `speeches.speaker_name`, `speeches.speaker_role`, `contributions.speaker_role`, `agenda_items.has_procedural_rede`, `agenda_item_positions.placed_by_paper`, `protocols.xml_cut_page` with quadrant and source, `agenda_item_heading_paragraphs`, `protocol_warnings` |
 | 6 | `puls.html` (radar, week comparison, topic rows) | 5 (Reden module, summaries) | none of its own: it adopts `weekly.py` from slice 2 and the position order and position-to-item links from slice 5 (`render-layer-and-order.md` L4) |
 | 7 | Bills pages and `data/bills.json` | 5, D10 | none expected |
 | 8 | Built 2026-12-31 (see "Slice 8 result"). `sources.html`, the remaining manifest inputs | 2, 3 | none |
@@ -329,6 +329,15 @@ Needs PR 1 and a demo fixture under the current speech rule (Slice 0 result). Th
 **T1.7 Oracle run (R4, R8, R3)**
 - With the two D3 clones, `diff -ru A/votes B/votes` must show only (a) diffs, each recorded with old and new values; loop on (b).
 - Cross-page agreement (R3): for every vote, the archive row and the dossier panel show the same result badge, Drucksache links and Abweichler figure. A disagreement is fixed in persist or the JSON path, or slice 1 waits.
+
+## Slice 5 result (2026-12-31)
+
+- **Reader.** `scripts/stored_report.py` gives one Sitzung of the store in the shape of a parsed report, with the fields a page reads. `dossier.page` takes it in place of the cached report, which still gives the development view its records and would give the KI-Zusammenfassungen (D8; 0 of 813 reports have any). `build_site.StoredDossiers` reads a sitting when it is asked for, because the wording of all sittings is 292 million characters.
+- **What the store lacked.** Less than the slice map listed: paragraphs, pages, the order and links of the Drucksachen and the position order already agreed with the reports for 61,787 Reden and 46,743 Beiträge. Missing were the name as printed (1,305 Reden differ from the person's record), the office (3,319 Reden, 14 Ansprachen), the paragraphs of a heading (65,740), the notes of the evaluation (1,262), whether an item prints a procedural step as a Rede (85 items), which positions rest on a printed Drucksache (5,252 links, read by slice 6) and where a cut file ends (34 sittings; 19/55 ends on a Beitrag, which has no quadrant).
+- **Pages against the baseline of 2026-12-30.** 703 of 813 Dossiers are byte-identical. The other 110 differ only in the no-break space some item labels carry in the XML ("Tagesordnungspunkt 28"), which the store keeps as a normal space.
+- **Dropped.** `dossier.page` no longer corrects speakers, tags items or moves Drucksachen to the debate they belong to: the store writer has done all three.
+- **Left for slice 8:** the counts `reused` and `rejected` in `data/features.json`. They describe one build run, no Dossier shows them, and the manifest still reads the reports for them.
+- **Left for slice 7:** the links from a Gesetzesvorhaben to its Reden are built from the report (`collect_bill_pages`). They meet the Dossier's anchors: both use the Rede-ID the store writer gives a Rede, also where the Protokoll prints none (no Rede of today).
 
 ## Slice 4 result (2026-12-28)
 

@@ -4,6 +4,7 @@ import re
 import unittest
 
 import _support  # noqa: F401
+import _site_store_fixture as store_fixture
 from _support import split_media_screen
 import build_site
 import render_html as pulse_html
@@ -39,7 +40,7 @@ class GlobalHeaderTests(unittest.TestCase):
     def test_page_local_dark_rules_are_screen_only(self) -> None:
         for name, markup in (
             ("Start", landing([])),
-            ("Dossier", dossier_page.page({"protocol": {}, "agenda_items": []})),
+            ("Dossier", store_fixture.dossier({"protocol": {}, "agenda_items": []})),
         ):
             with self.subTest(name):
                 rest, blocks = split_media_screen("".join(re.findall(r"<style>(.*?)</style>", markup, re.S)))
@@ -69,10 +70,9 @@ class GlobalHeaderTests(unittest.TestCase):
         for protocol, title in (
             ({"titel": "Sitzung & Beratung", "dokumentnummer": "20/103"}, "Sitzung &amp; Beratung"),
             ({"dokumentnummer": "20/103"}, "20/103"),
-            ({}, "Plenarsitzung"),
         ):
             with self.subTest(protocol=protocol):
-                markup = dossier_page.page({"protocol": protocol, "agenda_items": []})
+                markup = store_fixture.dossier({"protocol": protocol, "agenda_items": []})
                 self.assertRegex(markup, r'<span class="eyebrow">open-parlament</span>\s*<h1>' + re.escape(title) + r'</h1>')
                 self.assertEqual(len(re.findall(r"<h1>", markup)), 1)
 

@@ -574,6 +574,24 @@ class CollectAbgeordneteTests(unittest.TestCase):
         self.assertIs(entry, expected_entry)
         self.assertIs(build_report.call_args.kwargs["protocol"], protocol)
 
+    # Value: protects=a fetched report with two Beiträge under one key never takes the place of the cached one, which the rebuild could still read;
+    #   fails_when=fetch_report stops calling refuse_repeated_card_keys; why_new=dossier.page no longer calls it, so this is its only caller; seam=fetch_report
+    def test_a_fetched_report_with_a_repeated_beitrag_key_is_not_cached(self) -> None:
+        protocol = {"id": "5805", "dokumentnummer": "21/87", "fundstelle": {"xml_url": "https://example.test/p.xml"}}
+        beitrag = {"kind": "befragung_frage", "rede_id": "R1", "speaker": {"display_name": "A B", "fraktion": "SPD"}}
+        report = {"protocol": protocol, "agenda_items": [{"index": 1, "xml_contributions": [{**beitrag, "sequence": 1}, {**beitrag, "sequence": 2}]}]}
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(build_site.dip, "build_report", return_value=report),
+            mock.patch.object(build_site, "write_report") as write_report,
+        ):
+            with self.assertRaisesRegex(ValueError, "5805.*'R1'"):
+                build_site.fetch_report(
+                    protocol=protocol, output_dir=Path(tmp), api_key="test-key", sleep=0, person_limit=0, vote_scan_pages=0,
+                    roll_call_list_id=None, summary_mode="off", summary_provider="auto", anthropic_api_key=None, gemini_api_key=None,
+                    summary_model=None, existing_report=None)
+            write_report.assert_not_called()
+
     # Value: protects=the cached XML is replaced only when its report is accepted: a vote scan that fails keeps the cached dossier and the XML it was parsed from together;
     #   fails_when=build_report (or fetch_report) caches the downloaded XML before keep_cached_dossier_when_votes_failed accepts the report, so --offline --repersist pairs revised Reden with the old agenda and votes;
     #   why_new=the cache write sat inside build_report, before any acceptance check; seam=none
@@ -1160,7 +1178,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
             output_dir = self._output_dir(tmp)
             # Written through write_report_files() so the dossier page really
             # exists on disk, the way it does in a production build.
-            entry = build_site.write_report_files(
+            entry = _site_store_fixture.write_report_files(
                 report={"protocol": protocol, "validation_summary": {}, "agenda_items": items},
                 output_dir=output_dir,
             )
@@ -3253,8 +3271,7 @@ class VoteContextPageWiringTests(unittest.TestCase):
         report = entry["report"]
         with tempfile.TemporaryDirectory() as tmp:
             path = _site_store_fixture.build_site_store(Path(tmp) / "site", [entry], vorgang_cache=cache)
-            with contextlib.closing(build_site.facts.open_readonly(path)) as conn:
-                stored = build_site.stored_dossiers(conn)
+            stored = dict(build_site.StoredDossiers(path))
         writers = {
             "write_report_files": lambda out: build_site.write_report_files(report, out, stored=stored[report["protocol"]["id"]]),
             "rebuild_cached_detail_pages": lambda out: build_site.rebuild_cached_detail_pages(
@@ -5616,11 +5633,11 @@ class DossierDatenLinkTests(unittest.TestCase):
             (output_dir / "data").mkdir()
             (output_dir / "protocols").mkdir()
             footer = lambda entry: re.search(r"<footer>.*?</footer>", entry["page_path"].read_text(encoding="utf-8"), re.S).group(0)
-            with_link = build_site.write_report_files(report, output_dir, database_page_href="../database.html")
+            with_link = _site_store_fixture.write_report_files(report, output_dir, database_page_href="../database.html")
             self.assertIn('<a href="../database.html">Daten</a>', footer(with_link))
             # The site-wide header links Daten on every page regardless; only
             # the footer link follows the build's data state.
-            without = build_site.write_report_files(report, output_dir)
+            without = _site_store_fixture.write_report_files(report, output_dir)
             self.assertNotIn("database.html", footer(without))
 
 

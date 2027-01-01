@@ -1682,8 +1682,9 @@ def cut_gap_sentence(
 def report_cut(report: dict[str, Any]) -> dict[str, Any] | None:
     """The report's cut (``validation_summary.protocol_cut``) with its counts:
     ``reden`` and ``zu_protokoll`` DIP lists after it, and ``indexed``, whether
-    the report holds DIP's Aktivitäten at all; ``unplaced_reden`` is the cut's
-    (``protocol_cut.unplaced``). None for a whole sitting."""
+    DIP has the sitting's Aktivitäten at all: only then does the cut say how many
+    it cannot place (``unplaced_reden``, ``protocol_cut.unplaced``). None for a
+    whole sitting."""
     cut = (report.get("validation_summary") or {}).get("protocol_cut")
     if not cut:
         return None
@@ -1692,7 +1693,7 @@ def report_cut(report: dict[str, Any]) -> dict[str, Any] | None:
         **cut,
         "reden": sum(1 for entry in entries if entry.get("kind") == "rede"),
         "zu_protokoll": sum(1 for entry in entries if entry.get("kind") == "zu_protokoll"),
-        "indexed": protocol_cut.dip_indexed(report),
+        "indexed": cut.get("unplaced_reden") is not None,
     }
 
 

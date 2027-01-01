@@ -1209,8 +1209,7 @@ class RepairedReportsTests(unittest.TestCase):
         protocols = build.load_cached_protocols(self.output_dir)
         with contextlib.redirect_stderr(io.StringIO()):
             entries, rebuilt = build.repersist_cached_reports(self.output_dir, self.database, protocols)
-            with contextlib.closing(build.facts.open_readonly(self.database)) as conn:
-                stored = build.stored_dossiers(conn)
+            stored = build.StoredDossiers(self.database)
             build.rebuild_cached_detail_pages(self.output_dir, protocols, cached_entries=entries, stored=stored)
         return entries, rebuilt
 

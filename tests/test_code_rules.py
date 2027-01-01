@@ -469,7 +469,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
         "renders HTML from the rows it is given; it never opens the store writer",
     ),
     "reader": (
-        frozenset({"site_store", "member_rows", "persons"}),
+        frozenset({"site_store", "member_rows", "persons", "stored_report"}),
         "reads the store's tables into plain rows for the pages and the export; it never writes and renders nothing",
     ),
     "parse": (

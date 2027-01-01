@@ -124,6 +124,7 @@ import reviewed_units
 import speech_kinds
 import sqlite_open
 import stammdaten
+import stored_report
 import publication_state as publication
 import facts
 import politikfelder
@@ -1562,8 +1563,8 @@ def write_report(report: dict[str, Any], output_dir: Path) -> dict[str, Any]:
     return {"report": report, "report_path": report_path, "page_path": page_path, "slug": slug}
 
 
-# Persist one dossier: the JSON report plus its HTML page. The page itself is
-# rendered by render/pages/dossier.py; mp_lookup lets speaker
+# Write one dossier: the JSON report plus its HTML page. The page itself is
+# rendered from the store by render/pages/dossier.py; mp_lookup lets speaker
 # names in it link to the Abgeordnete profile pages.
 def write_report_files(
     report: dict[str, Any],
@@ -1571,19 +1572,17 @@ def write_report_files(
     mp_lookup: dict[str, str] | None = None,
     features: Selection | None = None,
     *,
+    stored: dossier_page.Stored,
     include_dev_view: bool = False,
     database_page_href: str | None = None,
-    vorgang_cache: dict[str, Any] | None = None,
-    stored: dossier_page.Stored = dossier_page.Stored(),
 ) -> dict[str, Any]:
     """Cache the report and write its Dossier. ``stored`` is the sitting's part
-    of ``stored_dossiers``."""
+    of ``StoredDossiers``."""
     features = publication_selection()
     rendered = dossier_page.page(
-        report, features=features, mp_lookup=mp_lookup,
+        stored, features=features, mp_lookup=mp_lookup,
         include_dev_view=include_dev_view, database_page_href=database_page_href,
-        vorgang_cache=vorgang_cache,
-        stored=stored,
+        cached=report,
     )
     entry = write_report(report, output_dir)
     dip.write_text_atomic(entry["page_path"], rendered)
@@ -1850,10 +1849,9 @@ def rebuild_cached_detail_pages(
     *,
     include_dev_view: bool = False,
     database_page_href: str | None = None,
-    vorgang_cache: dict[str, Any] | None = None,
-    stored: Mapping[str, dossier_page.Stored] | None = None,
+    stored: Mapping[str, dossier_page.Stored],
 ) -> list[dict[str, Any]]:
-    """Regenerate dossier HTML from cached JSON reports without API calls.
+    """Regenerate the Dossier of every cached report from the store, without API calls.
 
     Pass `cached_entries` when the caller already loaded them; the reports are
     large enough that a second parse of every file is noticeable.
@@ -1870,8 +1868,7 @@ def rebuild_cached_detail_pages(
                 features,
                 include_dev_view=include_dev_view,
                 database_page_href=database_page_href,
-                vorgang_cache=vorgang_cache,
-                stored=(stored or {}).get(stored_protocol_id(entry["report"]), dossier_page.Stored()),
+                stored=stored[stored_protocol_id(entry["report"])],
             )
         )
     return entries
@@ -4785,7 +4782,7 @@ def build_publication_manifest(
     ``failures`` holds why a run fetched no Dossier for one: this run, or an
     earlier one that left it in the cached catalog; no store records it.
     ``entries`` give what the store has no count of (``counted``) and the
-    summaries, until the Dossier's own port (A4 slice 5)."""
+    summaries, which no store holds (A4, D8)."""
     now = _publication_timestamp()
     selected = set(enrichments.ids if enrichments is not None else ())
     reports = [entry.get("report") or {} for entry in entries]
@@ -4826,7 +4823,7 @@ def build_publication_manifest(
         return {key: sum(int(one.get(key, 0)) for one in facts_of) for key in ("reused", "rejected")}
 
     def summaries_domain() -> publication.DomainFacts:
-        """Read from the reports until the Dossier's own port (A4 slice 5)."""
+        """Read from the reports, because no store holds the KI-Zusammenfassungen (A4, D8)."""
         raw_facts = [fact for report in reports if (fact := (report.get("acquisition") or {}).get("summaries"))]
         if not raw_facts:
             requested = summary_mode != "off"
@@ -5047,15 +5044,29 @@ def read_sitting_rows(database_path: Path, today: date) -> SittingRows:
             votes_feature.sitting_vote_counts(conn), tuple(site_store.seat_order(conn)), site_store.agenda_places(conn))
 
 
-def stored_dossiers(conn: sqlite3.Connection) -> dict[str, dossier_page.Stored]:
-    """Protocol id -> what the store holds for its Dossier, for every stored sitting."""
-    votes, acquisitions = votes_feature.stored_sitting_votes(conn), site_store.acquisitions(conn)
-    return {
-        protocol_id: dossier_page.Stored(
-            {component: row.shown_state for component, row in acquisitions.get(protocol_id, {}).items()},
-            votes.get(protocol_id, votes_feature.SittingVotes()))
-        for (protocol_id,) in conn.execute("SELECT id FROM protocols")
-    }
+class StoredDossiers(Mapping[str, dossier_page.Stored]):
+    """Protocol id -> what the store holds for its Dossier. A sitting is read when it is
+    asked for: the wording of all of them is too large to hold at once."""
+
+    def __init__(self, database_path: Path) -> None:
+        self._path = database_path
+        with contextlib.closing(facts.open_readonly(database_path)) as conn:
+            self._votes, self._acquisitions = votes_feature.stored_sitting_votes(conn), site_store.acquisitions(conn)
+            self._ids = [protocol_id for (protocol_id,) in conn.execute("SELECT id FROM protocols")]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._ids)
+
+    def __len__(self) -> int:
+        return len(self._ids)
+
+    def __getitem__(self, protocol_id: str) -> dossier_page.Stored:
+        with contextlib.closing(facts.open_readonly(self._path)) as conn:
+            sitting = stored_report.sitting(conn, protocol_id)
+        return dossier_page.Stored(
+            sitting,
+            {component: row.shown_state for component, row in self._acquisitions.get(protocol_id, {}).items()},
+            self._votes.get(protocol_id, votes_feature.SittingVotes()))
 
 
 def read_acquisitions(database_path: Path) -> dict[str, dict[str, site_store.Acquired]]:
@@ -6719,7 +6730,7 @@ def _build(held: contextlib.ExitStack) -> int:
             if coverage_gap:
                 print(f"error: {coverage_gap} {CONCURRENT_UPDATE_NOTE}", file=sys.stderr)
                 return 1
-            stored = stored_dossiers(store)
+            stored = StoredDossiers(database_path)
             if "mp-pages" in features:
                 component_context = {
                     "selection": features,
@@ -6748,7 +6759,6 @@ def _build(held: contextlib.ExitStack) -> int:
                 cached_entries=cached_entries,
                 include_dev_view=args.include_dev_view,
                 database_page_href=dossier_database_page_href(args, database_path),
-                vorgang_cache=vorgang_cache,
                 stored=stored,
             )
         log_politikfelder_summary(database_path, vorgang_cache)
@@ -6772,8 +6782,8 @@ def _build(held: contextlib.ExitStack) -> int:
         except PIPELINE_ERRORS as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
-        # Dossier pages are regenerated from the cached JSON reports, then the
-        # rest of the site is rendered around them.
+        # The Dossiers were written above, from the store; the rest of the site
+        # is rendered around them.
         stamp.require_unchanged()
         index_path = render_site(
             output_dir=output_dir,
@@ -7104,7 +7114,7 @@ def _build(held: contextlib.ExitStack) -> int:
                     if coverage_gap:
                         print(f"error: {coverage_gap}", file=sys.stderr)
                         return 1
-                    stored = stored_dossiers(store)
+                    stored = StoredDossiers(database_path)
                     if "mp-pages" in features:
                         abg_mps, mp_lookup = member_rows.collect_abgeordnete(store)
                 finally:
@@ -7118,7 +7128,6 @@ def _build(held: contextlib.ExitStack) -> int:
                         features,
                         include_dev_view=args.include_dev_view,
                         database_page_href=database_page_href,
-                        vorgang_cache=vorgang_cache,
                         stored=stored[stored_protocol_id(entry["report"])],
                     )
                     for entry in entries

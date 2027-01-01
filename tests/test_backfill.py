@@ -27,6 +27,7 @@ from unittest import mock
 
 import _facts_fixture
 import _support
+import _site_store_fixture as store_fixture
 import protocol_cut
 import build_site as build
 import data_export
@@ -91,7 +92,7 @@ COMPLETE_VOTES = {"acquisition_state": "complete", "acquired_at": STAMP, "failur
 
 
 def write_cached(output_dir: Path, report: dict) -> dict:
-    return build.write_report_files(report, output_dir, {}, None)
+    return store_fixture.write_report_files(report, output_dir, {}, None)
 
 
 class RetainedScopeTests(unittest.TestCase):
@@ -1058,7 +1059,7 @@ class BackfillSelectionTests(unittest.TestCase):
                     mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
                     mock.patch.object(build, "render_site", return_value=output_dir / "index.html"),
                     mock.patch.object(member_rows, "collect_abgeordnete", return_value=([], {})),
-                    mock.patch.object(build, "stored_dossiers", return_value=defaultdict(build.dossier_page.Stored)),
+                    mock.patch.object(build, "StoredDossiers", return_value=defaultdict(lambda: build.dossier_page.Stored({"protocol": {"dokumentnummer": "21/1"}}))),
                     mock.patch.object(build.facts, "open_readonly"),
                     mock.patch.object(build.pulse_store, "require_current_schema"),
                     mock.patch.object(build.pulse_store, "require_build_store"),
@@ -1160,7 +1161,7 @@ class BackfillSelectionTests(unittest.TestCase):
             mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None), side_effect=pipeline_effect),
             mock.patch.object(build, "render_site", side_effect=render),
             mock.patch.object(member_rows, "collect_abgeordnete", return_value=([], {})),
-            mock.patch.object(build, "stored_dossiers", return_value=defaultdict(build.dossier_page.Stored)),  # the store is mocked out
+            mock.patch.object(build, "StoredDossiers", return_value=defaultdict(lambda: build.dossier_page.Stored({"protocol": {"dokumentnummer": "21/1"}}))),  # the store is mocked out
             mock.patch.object(build.facts, "open_readonly"),
             mock.patch.object(build.pulse_store, "require_current_schema"),
             mock.patch.object(build.pulse_store, "require_build_store"),
