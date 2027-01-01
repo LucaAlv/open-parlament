@@ -3482,18 +3482,6 @@ Since v0.30.0.0 every export carries `LICENSE-DATA.md`, so `--publish` is reacha
 **Priority:** P3
 **Depends on:** None
 
-### The release job's draft does not ask for a count that fell
-
-**What:** `scripts/release_job.py` (PR 383) writes a file to fill in when a published value changed. The release script (branch `claude/release-pipeline-rest`) also wants a reason under `count_drops` for each of `protocols`, `votes`, `vote_members` and `total_rows` that fell. The draft does not list them, so after a lost row a person fills in the file and is refused once more.
-
-**How:** Needs both branches, so whichever merges second adds it. In `release_changes.py`, take the reading of the four counts out of `_check_count_drops` into `fallen_counts(previous, current)`. In `release_job.py`, hold the release when a count fell and the changes file does not explain it, name the count in the report, and let `corrections_to_fill_in` write `{"count": name, "reason": ""}` for it. The tested patch, with its test, is in the text of both PRs under "Merging with PR 383" and "Merging with the stricter release checks".
-
-**Why:** Nothing false is published without it, and an ordinary week is not affected. It saves the person a second round.
-
-**Effort:** S
-**Priority:** P2
-**Depends on:** both PRs merged
-
 ### Public data changelog per release
 
 **Done in v0.26.0.0 (#123):** each release carries `CHANGES.md` and `changes.json` ([format](docs/data-changelog.md)). They are derived from the previous and current manifests plus an authored file (summary, schema changes, coverage added, corrections with old and new value). A schema change without authored `schema_changes` refuses the release.

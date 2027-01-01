@@ -260,15 +260,21 @@ def _check_against_manifests(checked: dict[str, Any], manifest: dict[str, Any], 
         raise ChangesError(f"the changes file has no entry under schema_changes for what came, went or changed its type: {', '.join(untold)}")
 
 
-def _check_count_drops(checked: dict[str, Any], coverage: dict[str, dict[str, Any]]) -> None:
+def fallen_counts(previous: dict[str, Any], current: dict[str, Any]) -> dict[str, dict[str, int]]:
+    """The counts a release has to explain, because the new manifest holds less than the previous one."""
+    counts = {"protocols": _delta(previous, current, "protocols", "count"), "votes": _delta(previous, current, "votes", "count"),
+              "vote_members": _delta(previous, current, "votes", "members"), "total_rows": _delta(previous, current, "total_rows")}
+    return {name: counts[name] for name in DROP_COUNTS if type(counts[name]["old"]) is int and type(counts[name]["new"]) is int
+            and counts[name]["new"] < counts[name]["old"]}
+
+
+def _check_count_drops(checked: dict[str, Any], coverage: dict[str, dict[str, Any]], fallen: dict[str, dict[str, int]]) -> None:
     """Every count that fell has its reason, and no other has one."""
-    fallen = {name for name in DROP_COUNTS if type(coverage[name]["old"]) is int and type(coverage[name]["new"]) is int
-              and coverage[name]["new"] < coverage[name]["old"]}
     named = {entry["count"] for entry in checked["count_drops"]}
-    if missing := [name for name in DROP_COUNTS if name in fallen - named]:
+    if missing := [name for name in DROP_COUNTS if name in fallen and name not in named]:
         raise ChangesError("this release holds less than the previous one; give the reason under count_drops in the changes file for "
                            + ", ".join(f"{name} ({coverage[name]['old']} to {coverage[name]['new']})" for name in missing))
-    if extra := [name for name in DROP_COUNTS if name in named - fallen]:
+    if extra := [name for name in DROP_COUNTS if name in named and name not in fallen]:
         raise ChangesError(f"changes file: count_drops explains {', '.join(extra)}, which did not fall")
 
 
@@ -619,7 +625,7 @@ def assemble(
         "vote_members": _delta(previous_manifest, manifest, "votes", "members"),
         "total_rows": _delta(previous_manifest, manifest, "total_rows"),
     }
-    _check_count_drops(checked, coverage)
+    _check_count_drops(checked, coverage, fallen_counts(previous_manifest, manifest) if previous_manifest is not None else {})
     return {
         "changes_format": CHANGES_FORMAT,
         "version": version,

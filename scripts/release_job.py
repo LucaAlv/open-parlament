@@ -313,8 +313,10 @@ class Release:
             print(f"[release-job] the store holds nothing new since release {key['previous']}")
             return 0
         figures, moved = found.unnamed(authored)
-        if figures or moved:
-            return self.hold(version, key, self.ask(version, key["previous"], found, figures, moved, first=authored is None), retry=False)
+        explained = {entry["count"] for entry in authored["count_drops"]} if authored else set()
+        fallen = {name: count for name, count in release_changes.fallen_counts(previous, manifest).items() if name not in explained}
+        if figures or moved or fallen:
+            return self.hold(version, key, self.ask(version, key["previous"], found, figures, moved, fallen, first=authored is None), retry=False)
         if changes is None:
             changes = self.root / f"changes-{version}.json"
             write_json(changes, drafted_changes(found))
@@ -338,13 +340,14 @@ class Release:
         self.tools.notify(f"The data release {version} is ready. Nothing was published. See {self.root / 'report.md'}")
         return 0
 
-    def ask(self, version: str, previous: str, found: Comparison, figures: list[compare_store_values.Move], moved: list[export_moves.Move], *, first: bool) -> str:
+    def ask(self, version: str, previous: str, found: Comparison, figures: list[compare_store_values.Move], moved: list[export_moves.Move],
+            fallen: dict[str, dict[str, int]], *, first: bool) -> str:
         """Write every changed value nobody has named into a file to fill in, and say what to do with it."""
         path = self.root / (f"corrections-{version}.json" if first else f"unnamed-{version}.json")
         if path.exists():  # it may hold a person's words
             path.replace(path.with_suffix(".old.json"))
-        write_json(path, corrections_to_fill_in(found, figures, moved))
-        names = [str(move) for move in (*figures, *moved)]
+        write_json(path, corrections_to_fill_in(found, figures, moved, fallen))
+        names = [*(f"{name}: {count['old']} to {count['new']}" for name, count in fallen.items()), *(str(move) for move in (*figures, *moved))]
         shown = "\n".join(f"- {name}" for name in names[:SHOWN_MOVES]) + (f"\n- and {len(names) - SHOWN_MOVES} more" if len(names) > SHOWN_MOVES else "")
         todo = (f"{path} names each of them. Fill in the summary and every reason (docs/data-changelog.md)" if first else
                 f"The changes file does not name them. {path} does: take its entries over, with a reason each,")
@@ -398,12 +401,15 @@ def drafted_changes(found: Comparison) -> dict[str, Any]:
     return {**draft, "notes": notes} if notes else draft
 
 
-def corrections_to_fill_in(found: Comparison, figures: list[compare_store_values.Move], moved: list[export_moves.Move]) -> dict[str, Any]:
+def corrections_to_fill_in(found: Comparison, figures: list[compare_store_values.Move], moved: list[export_moves.Move],
+                           fallen: dict[str, dict[str, int]]) -> dict[str, Any]:
     """The same file for a release that changes published values. The release script refuses it until a person has written
     the summary and every reason."""
     draft = drafted_changes(found)
     if figures:
         draft["notes"] = [*draft.get("notes", []), f"Geänderte Kennzahlen: {', '.join(map(in_german, figures))}."]
+    if fallen:
+        draft["count_drops"] = [{"count": name, "reason": ""} for name in fallen]
     return {**draft, "summary": "", "corrections": [move.correction() for move in moved]}
 
 

@@ -96,6 +96,11 @@ class FakeTools(release_job.Tools):
         return command[command.index(name) + 1]
 
 
+def count(store: Path, table: str) -> int:
+    with contextlib.closing(persist_store.connect(store)) as conn:
+        return conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+
+
 def write_export(directory: Path, store: Path, version: str) -> None:
     generation = directory / "g-1"
     generation.mkdir(parents=True, exist_ok=True)
@@ -103,6 +108,7 @@ def write_export(directory: Path, store: Path, version: str) -> None:
     (generation / name).write_bytes(gzip.compress(store.read_bytes()))
     (directory / "datenstand.json").write_text(json.dumps(
         {"tag": version, "generation": "g-1", "source_sha256": digest(store),
+         "protocols": {"count": count(store, "protocols")}, "votes": {"count": 0, "members": 0}, "total_rows": count(store, "speeches"),
          "files": [{"name": name, "kind": "sqlite", "sha256": digest(generation / name)}]}), encoding="utf-8")
 
 
@@ -206,6 +212,23 @@ class ReleaseJobTests(unittest.TestCase):
             code, output = self.main("run", "--publish", "--changes", str(changes))
             self.assertEqual(code, 0, output)
             self.assertEqual(self.tools.option("release", "--changes"), str(changes))
+
+    # Value: protects=the draft asks for everything the release script asks for; fails_when=a person fills in the draft after a lost
+    #   row and the release script refuses it for a count that fell; why_new=count_drops came with the stricter release checks;
+    #   seam=as above
+    def test_the_draft_names_every_count_that_fell(self) -> None:
+        self.publish_a_release({**GROWN, "21/110": [("R1", "SPD", 100, None), ("R9", "SPD", 50, None)]})
+        code, output = self.main("run")
+        self.assertEqual(code, release_job.HELD, output)
+        draft = json.loads((self.root / "corrections-2027.01.18.json").read_text(encoding="utf-8"))
+        self.assertEqual(draft["count_drops"], [{"count": "total_rows", "reason": ""}])
+        self.assertIn("total_rows: 4 to 3", (self.root / "report.md").read_text(encoding="utf-8"))
+        filled = {**draft, "summary": "Korrigiert: 21/110.", "corrections": [{**entry, "reason": "Doppelt."} for entry in draft["corrections"]]}
+        changes = self.work / "changes.json"
+        for drops, expected in (([], release_job.HELD), ([{"count": "total_rows", "reason": "Eine Rede war doppelt."}], 0)):
+            changes.write_text(json.dumps({**filled, "count_drops": drops}), encoding="utf-8")
+            code, output = self.main("run", "--changes", str(changes))
+            self.assertEqual(code, expected, output)
 
     # Value: protects=a sitting that gained a Rede goes out only when the changes file speaks of it; fails_when=an added Rede,
     #   which no correction entry can name, passes unseen; why_new=as above; seam=as above
