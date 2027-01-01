@@ -3895,7 +3895,6 @@ The "corrected speaker, `rede_id`, `occurrence_id` of a Rede" recipe is copied i
    - **A granted question is taken too.** "Nächster Redner: … Hilse. Sie möchten vorher eine Zwischenfrage stellen? Bitte." makes Hilse's question procedural. Fix: leave a turn open that was granted, authorized or announced as a question or Kurzintervention, or that has a `listed_kind`.
    - **The name may stand anywhere after the call.** "Nächster Redner ist Karsten Klein. – Herr Hilse, Sie wollten noch etwas sagen?" counts as a call of Hilse. Fix: end the call at its sentence, without ending it at "Dr.".
    - **Two people without a Redner-ID count as one** (read in the code, not run): `None` equals `None` in the comparison of the keys. Fix: no key, no handover.
-   - **Not pinned by a test:** the form "Nächste Rednerin", which neither sitting prints, and the whole way from a sitting's XML to the stored Rede.
 6. **Wording:** the `source` text of the Beiträge in `scripts/data_dictionary.json` and a line of `docs/architecture.html` say that `speech_kinds.py` classifies the Art; the kind of a turn inside a Rede was decided in the parser and is now decided in `nested_turns.py`.
 
 **Why:** A new sitting can print any of these forms; then a turn is stored under the wrong kind or its Rede is withheld.

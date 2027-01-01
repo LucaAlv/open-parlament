@@ -199,6 +199,11 @@ class SettleTests(unittest.TestCase):
         self.assertEqual(self.handed_over((None, self.CALL), said, (None, "Jetzt erteile ich Ihnen das Wort.")), PROCEDURAL)  # 20/11
         self.assertEqual(self.handed_over((None, self.CALL), (None, "Würden Sie bitte die Maske wegnehmen?"), said), PROCEDURAL)  # 19/193
 
+    def test_a_rednerin_is_called_and_may_say_more_than_one_thing(self):  # neither sitting prints this
+        said = (ASKER, "Das freut mich sehr.")
+        call = "Nächste Rednerin: für die AfD-Fraktion Karla Hilse."
+        self.assertEqual(self.handed_over((None, call), said, (None, "Bitte."), (ASKER, "Danke.")), PROCEDURAL)
+
     def test_a_question_of_whoever_speaks_next_stays_a_question(self):
         said = (ASKER, "Das freut mich sehr.")
         for why, turns, options in (
@@ -329,6 +334,31 @@ class StoredAnswerTests(unittest.TestCase):
                 rounds = check(self.xml(), [])
                 self.assertTrue(rounds)
                 self.assertEqual({name: result["problems"] for name, result in rounds.items() if result["problems"]}, {})
+
+
+class StoredHandoverTests(unittest.TestCase):
+    # Value: protects=a Rede that prints the handover to the next Redner is stored without their words, and they stand in
+    #   no Beitrag; fails_when=the parser hands settle no following Rede or drops the diagnostic; why_new=the rule was
+    #   tested on built turns only; seam=validate_dip_protocol.parse_protocol_xml
+    def test_both_reden_are_stored_and_the_handover_is_procedural(self):  # 20/11, Miersch and Hilse
+        def marker(key, last, party):
+            return f'<p klasse="redner"><redner id="{key}"><name><vorname>A</vorname><nachname>{last}</nachname><fraktion>{party}</fraktion></name></redner></p>'
+
+        def parse(call):
+            [top] = dip.parse_protocol_xml(f"""<dbtplenarprotokoll wahlperiode="20" sitzung-nr="7"><sitzungsverlauf>
+<tagesordnungspunkt top-id="T1"><p klasse="T_NaS">Beratung</p>
+<rede id="R1">{marker("11", "Miersch", "SPD")}<p klasse="J">Vielen Dank.</p><name>Präsidentin Bärbel Bas:</name><p>{call}</p>
+{marker("12", "Hilse", "AfD")}<p klasse="J">Das freut mich sehr.</p><name>Präsidentin Bärbel Bas:</name><p>Jetzt erteile ich Ihnen das Wort.</p></rede>
+<rede id="R2">{marker("12", "Hilse", "AfD")}<p klasse="J">Meine Rede.</p></rede>
+</tagesordnungspunkt></sitzungsverlauf><anlagen/></dbtplenarprotokoll>""", reviewed=[])["agenda_items"]
+            return top
+
+        top = parse("Nächster Redner: für die AfD-Fraktion Karsten Hilse.")
+        self.assertEqual([(rede["rede_id"], rede["text"]) for rede in top["speeches"]], [("R1", "Vielen Dank."), ("R2", "Meine Rede.")])
+        self.assertEqual((top["withheld"], top["contributions"]), ([], []))
+        self.assertEqual([(d["source_rede_id"], d["treatment"], d["text"]) for d in top["xml_turn_diagnostics"]],
+                         [("R1", PROCEDURAL, "Das freut mich sehr.")])
+        self.assertEqual([unit["rede_id"] for unit in parse("Herr Hilse, bitte.")["withheld"]], ["R1"])
 
 
 if __name__ == "__main__":
