@@ -9,11 +9,11 @@ Seven draft pages show how often each group in the Bundestag says the words of a
 ### Added
 
 - **An overview of the six topics,** `analysen/begriffe.html`. It draws the hits per 10,000 words of the whole plenary for each quarter, lists what is missing from a quarter, and says how the words are counted.
-- **A page for each topic.** It starts with the words each group says most, because groups use different words for the same thing. Then come a chart for each group, the debates with the most hits with links to the sitting, all values, the word list, and a query that lists every single speech behind a value.
+- **A page for each topic.** It starts with the words each group says most, because groups use different words for the same thing. Then come a chart for each group, the debates with the most hits with links to the sitting, all values, the word list, and a query that lists every single speech behind a value, also those with none of the words, so that its rows give the value.
 
 ### Changed
 
-- **Charts can show quarters.** With more than 25 periods the marks are smaller, so they do not touch. The charts of the policy fields look as before.
+- **Charts can show quarters.** With more than 25 periods the marks are smaller, so they overlap less. The charts of the policy fields look as before.
 
 ## [0.50.37.0] - 2027-01-01
 

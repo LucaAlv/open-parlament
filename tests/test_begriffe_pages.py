@@ -297,9 +297,9 @@ class PageTests(unittest.TestCase):
 
     def test_the_query_on_a_topic_page_names_its_own_topic(self) -> None:
         for topic in terms.parse(terms.PATH.read_text(encoding="utf-8")).topics:
-            self.assertIn(f"t.topic = '{topic.id}'", self.section(self.page(manifest(), f"begriffe-{topic.id}.html"), "abfrage").text())
+            self.assertIn(f"label = '{topic.label}'", self.section(self.page(manifest(), f"begriffe-{topic.id}.html"), "abfrage").text())
 
-    # Value: protects=the marks of a chart of 34 quarters do not touch, and the Politikfelder keep theirs; fails_when=the small
+    # Value: protects=the marks of a chart of quarters are small, and the Politikfelder keep theirs; fails_when=the small
     #   size is lost or given to every chart; why_new=quarters; seam=charts.panels
     def test_marks_are_small_only_with_many_periods(self) -> None:
         for count, radius in ((charts.MANY_PERIODS, "3.5"), (charts.MANY_PERIODS + 1, "1.5")):

@@ -38,19 +38,25 @@ DRAFT = "Entwurf: Diese Seiten sind noch nicht freigegeben. Außer diesen Entwü
 _WORDS_NOT_VIEWS = "Gezählt sind Wörter, keine Haltungen: Wer ein Wort ablehnt, sagt es auch."
 _UNIT = "Treffer je 10.000 Wörter"
 
-#: Every Rede behind one point of a chart, for the downloaded database.
-SINGLE_REDEN_SQL = f"""SELECT p.document_number AS sitzung, p.date AS datum, m.display_name AS name,
-       t.word AS wort, t.hits AS treffer, s.id AS rede
-FROM term_mentions t
-JOIN {reden.REDEN_SQL} ON s.id = t.speech_id
+def single_reden_sql(label: str) -> str:
+    """Every Rede behind one point of a chart, for the downloaded database: also
+    those without a hit, whose words are in the rate. The topic goes by the label
+    r14 prints, since an export counted by other lists can have other ids."""
+    return f"""SELECT p.document_number AS sitzung, p.date AS datum, m.display_name AS name,
+       COALESCE(SUM(t.hits), 0) AS treffer, w.words AS woerter,
+       GROUP_CONCAT(t.word || ' (' || t.hits || ')', ', ') AS gezaehlt, s.id AS rede
+FROM {reden.REDEN_SQL}
 JOIN protocols p ON p.id = s.protocol_id
 JOIN mps m ON m.id = s.mp_id
 LEFT JOIN parties pa ON pa.id = m.party_id
-WHERE t.topic = '{{topic}}'
-  AND {wahlperiode_sql("p")} = 20
+JOIN speech_words w ON w.speech_id = s.id
+LEFT JOIN term_mentions t ON t.speech_id = s.id
+  AND t.topic = (SELECT topic FROM term_patterns WHERE label = '{label.replace("'", "''")}')
+WHERE {wahlperiode_sql("p")} = 20
   AND substr(p.date, 1, 10) BETWEEN '2024-10-01' AND '2024-12-31'
   AND {reden.GROUP_SQL} = 'SPD'
-ORDER BY p.date, s.sequence, t.word;"""
+GROUP BY s.id
+ORDER BY p.date, s.sequence;"""
 
 
 class Figures(NamedTuple):
@@ -294,6 +300,6 @@ def topic_page(topic: terms.Topic, figures: Figures, source: Source | None, plac
         _SECTION.render(anchor="liste", heading="Die Wörterliste", body=_list(topic, figures.lists_counted)),
         _SECTION.render(anchor="abfrage", heading="Jede einzelne Rede", body=join((
             prose([join(("Die ", _LINK.render(target=href("../database.html"), text="SQLite-Datei"),
-                         " enthält jeden Treffer mit seiner Rede. Diese Abfrage listet alle Reden hinter einem Wert; Wahlperiode, Zeitraum und Fraktion lassen sich ändern."))]),
-            _SQL.render(sql=SINGLE_REDEN_SQL.replace("{topic}", topic.id))))),
+                         " enthält jeden Treffer mit seiner Rede. Diese Abfrage listet alle Reden hinter einem Wert, auch die ohne Treffer: Die Summe der Treffer, geteilt durch die Summe der Wörter, mal 10.000 ergibt den Wert. Wahlperiode, Zeitraum und Fraktion lassen sich ändern."))]),
+            _SQL.render(sql=single_reden_sql(topic.label))))),
     )))
