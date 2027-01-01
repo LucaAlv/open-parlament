@@ -4,6 +4,7 @@ engine, the Dossier and the publication manifest read back."""
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import io
 import json
 import tempfile
@@ -165,7 +166,7 @@ class FetchReportTests(unittest.TestCase):
 
 class DossierStateTests(unittest.TestCase):
     def page(self, **states) -> str:
-        return dossier_page.page(report("21/1", "1"), stored=dossier_page.Stored(states))
+        return dossier_page.page(dataclasses.replace(store_fixture.stored_dossier(report("21/1", "1")), acquisition=states))
 
     # Value: protects=a Dossier never says "keine Abstimmung" of votes nobody fetched; fails_when=the page reads the report, or an unknown state falls through to the copy of a complete one;
     #   why_new=an absent state read as complete; seam=dossier.page
@@ -192,7 +193,8 @@ class DossierStateTests(unittest.TestCase):
                 with contextlib.closing(pulse_store.connect(Path(tmp) / "store.sqlite")) as conn:
                     pulse_store.persist_report(conn, report("21/1", "1"))
                     conn.execute("UPDATE protocol_acquisition SET state = 'complete', gap = ? WHERE component = 'votes'", (gap,))
-                    [stored] = build.stored_dossiers(conn).values()
+                    conn.commit()
+                    [stored] = build.StoredDossiers(Path(tmp) / "store.sqlite").values()
                 page = build.write_report_files(report("21/1", "1"), Path(tmp), stored=stored)["page_path"].read_text(encoding="utf-8")
                 self.assertIn("Abstimmungsdaten sind unvollständig.", page)
                 self.assertNotIn("keine namentliche Abstimmung verzeichnet", page)
@@ -246,8 +248,7 @@ class ManifestStateTests(unittest.TestCase):
         reports[1]["acquisition"]["votes"] = {"acquisition_state": "partial", "attempted_at": STAMP, "records": 1, "rejected": 2}
         with tempfile.TemporaryDirectory() as tmp:
             votes = build.build_publication_manifest(
-                root=Path(tmp), protocols=[one["protocol"] for one in reports],
-                entries=[{"report": one, "report_path": Path(tmp) / "r.json", "page_path": Path(tmp) / "p.html"} for one in reports],
+                listed=("21/2", "21/1"), dossiers=("21/2", "21/1"), entries=[{"report": one} for one in reports],
                 abg_mps=[], bill_count=0, acquired={"votes": self.rows(("complete", None), ("partial", "partial_fetch"))}, vote_count=4,
                 enrichments=EnrichmentSelection(frozenset()), summary_mode="off", acquisition_attempted=False, development_output=False,
             )["domains"]["votes"]

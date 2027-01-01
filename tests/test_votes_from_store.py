@@ -75,7 +75,7 @@ class VotePanelFromStoreTests(unittest.TestCase):
         for item in bare["agenda_items"]:
             item.pop("votes")
         bare.pop("sitting_votes", None)
-        return dossier_page.page(bare, stored=dossier_page.Stored({"votes": "complete"}, votes))
+        return dossier_page.page(dossier_page.Stored(store_fixture.stored_dossier(bare).sitting, {"votes": "complete"}, votes))
 
     # Value: protects=the wording the roll-call page prints over a vote names its subject on the panel; fails_when=the heading is not stored, so a split ballot reads like the whole Vorlage; why_new=vote_heading was not in the store; seam=stored_sitting_votes over a rebuilt store
     def test_the_printed_heading_names_the_subject(self) -> None:
@@ -112,7 +112,7 @@ class VotePanelFromStoreTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, contextlib.closing(persist_store.connect(Path(tmp) / "store.sqlite")) as conn:
             persist_store.persist_report(conn, report)
             votes = votes_feature.stored_sitting_votes(conn)["p-21/82"]
-        text = dossier_page.page(report, stored=dossier_page.Stored({"votes": "complete"}, votes))
+        text = dossier_page.page(dossier_page.Stored(store_fixture.stored_dossier(report).sitting, {"votes": "complete"}, votes))
         self.assertIn("Kamann, Uwe bei AfD (dort fraktionslos)", text)
         self.assertEqual(votes.report["agenda_items"][0]["votes"][0]["fractions"],
                          [{"name": "AfD", "counts": {"yes": 0, "no": 2, "abstain": 0, "absent": 0}, "total": 2}])
@@ -125,8 +125,8 @@ class VotePanelFromStoreTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, contextlib.closing(persist_store.connect(Path(tmp) / "store.sqlite")) as conn:
             persist_store.persist_report(conn, report)
             votes = votes_feature.stored_sitting_votes(conn)["p-21/82"]
-        text = dossier_page.page(report, mp_lookup={derive.vote_member_key("7", moved): "uwe-kamann"},
-                                 stored=dossier_page.Stored({"votes": "complete"}, votes))
+        text = dossier_page.page(dossier_page.Stored(store_fixture.stored_dossier(report).sitting, {"votes": "complete"}, votes),
+                                 mp_lookup={derive.vote_member_key("7", moved): "uwe-kamann"})
         self.assertIn('<a href="../abgeordnete/uwe-kamann.html">Kamann, Uwe</a>', text)
         self.assertIn('<a href="https://www.bundestag.de/abgeordnete/biografien/X/person-4">Dorn, Di</a>', text)
 
@@ -163,6 +163,42 @@ class VotePanelFromStoreTests(unittest.TestCase):
         for shown in ("Erhöhung des Wohngelds", "Wohngeld · DIP", "Beschlussempfehlung des Finanzausschusses", pdf("21/2")):
             self.assertIn(shown, text)
 
+
+    # Value: protects=the reader sees which committees advised on the vote's Vorgang beside the leading one, as the referrals stood before the day of the vote; fails_when=the leading or a relieved committee is listed, a committee stands twice, one that joined later is missing, or a referral of the vote's own day or later counts; why_new=the panel named only the committee of the Beschlussempfehlung; seam=stored_sitting_votes over a rebuilt store
+    def test_the_committees_that_advised_too_are_named(self) -> None:
+        def referred(number: str, day: str, *rows: tuple) -> dict:
+            """A sitting whose one position refers Vorgang 900: (Ausschuss, federführend, Überweisungsart)."""
+            position = {"id": "pos-" + number, "vorgang_id": "900", "titel": "Wohngeld", "vorgangstyp": "Antrag", "ueberweisung": [
+                {"ausschuss": name, "federfuehrung": lead, **({"ueberweisungsart": kind} if kind else {})} for name, lead, kind in rows]}
+            item = top(1)
+            item["api"].update(positions=[position], raw={"positions": [position]})
+            report = sitting(item, number=number)
+            report["protocol"]["datum"] = day
+            return report
+
+        cache = politikfelder.empty_cache()
+        cache["vorgaenge"]["900"] = {"id": "900", "titel": "Wohngeld", "abstract": "Erhöhung", "sachgebiet": [], "vorgangstyp": "Antrag"}
+        cache["dokumentnummern"]["21/1"] = ["900"]
+        voted = sitting(top(1, roll_call("7", "21/1"), numbers=("21/1",)))
+        first = referred("21/70", "2026-05-01", ("Innenausschuss", True, None), ("Haushaltsausschuss", False, "gemäß § 96 Geschäftsordnung BT"),
+                         ("Rechtsausschuss", False, None), ("Sportausschuss", False, None))
+        changed = referred("21/71", "2026-05-20", ("Finanzausschuss", True, "nachträgliche Überweisung"), ("Innenausschuss", False, "Aufhebung der Überweisung"),
+                           ("Sportausschuss", False, "Aufhebung der Überweisung"), ("Rechtsausschuss", False, None),
+                           ("Verkehrsausschuss", False, "nachträgliche Überweisung"))
+        later = referred("21/90", "2026-07-01", ("Hauptausschuss", False, None))
+        line = "Mitberatende Ausschüsse: Haushaltsausschuss (nach § 96 der Geschäftsordnung), Rechtsausschuss und Verkehrsausschuss<"
+        self.assertIn(line, self.page(voted, changed, first, later, vorgang_cache=cache))
+        # The § 96 report beside an ordinary referral is one committee; a single one reads in the singular.
+        both = referred("21/70", "2026-05-01", ("Finanzausschuss", True, None), ("Haushaltsausschuss", False, "gemäß § 96 Geschäftsordnung BT"),
+                        ("Haushaltsausschuss", False, None))
+        self.assertIn("Mitberatender Ausschuss: Haushaltsausschuss<", self.page(voted, both, vorgang_cache=cache))
+        for none in ([], [referred("21/70", "2026-05-01", ("Finanzausschuss", True, None))]):
+            self.assertNotIn("Mitberatend", self.page(voted, *none, vorgang_cache=cache))
+        # A motion to skip the committees is voted on before the plenum refers the bill the same day (vote 921, 2024-06-13).
+        self.assertNotIn("Mitberatend", self.page(voted, referred("21/84", "2026-06-10", ("Sportausschuss", False, None)), vorgang_cache=cache))
+        # The lead moves from one committee to the other: each counts in its last role.
+        swapped = referred("21/71", "2026-05-20", ("Haushaltsausschuss", True, "nachträgliche Überweisung"), ("Finanzausschuss", False, "nachträgliche Überweisung"))
+        self.assertIn("Mitberatender Ausschuss: Finanzausschuss<", self.page(voted, both, swapped, vorgang_cache=cache))
 
     # Value: protects=a described Vorhaben reads in DIP's paragraphs and a quoted Antrag under the title and Fraktion the Drucksache itself carries; fails_when=the stored abstract runs together, or DIP's edited title of the Vorgangsposition stands in for the Drucksache's; why_new=both came from the DIP caches; seam=stored_sitting_votes over a rebuilt store
     def test_wordings_of_dip_stay_as_the_source_has_them(self) -> None:
@@ -231,6 +267,24 @@ class VotePanelFromStoreTests(unittest.TestCase):
         block = self.blocks(self.page(sitting(top(1, roll_call("7", "21/3"), numbers=("21/3",))), vorgang_cache=cache), "7")["DIP-Vorgang 901"]
         self.assertIn("Vorgang nicht abgerufen", block)
         self.assertNotIn("Keine Beschreibung in DIP", block)
+
+    # Value: protects=each Vorgang of a vote names its own co-advising committees, also where DIP has no abstract or was not asked for the Vorgang; fails_when=the committees of one Vorgang stand under another, the line hangs on the abstract, or a committee whose role DIP leaves open is called mitberatend; why_new=the first test has one described Vorgang; seam=stored_sitting_votes over a rebuilt store
+    def test_each_vorgang_names_its_own_advising_committees(self) -> None:
+        referrals = {"901": [("Umwelt & Klima", False), ("Finanzausschuss", None)], "902": [("Agrarausschuss", False), ("Sportausschuss", False)]}
+        positions = [{"id": "pos-" + vorgang, "vorgang_id": vorgang, "titel": "Klima", "vorgangstyp": "Antrag", "ueberweisung": [
+            {"ausschuss": name, **({} if lead is None else {"federfuehrung": lead})} for name, lead in rows]} for vorgang, rows in referrals.items()]
+        item = top(1)
+        item["api"].update(positions=positions, raw={"positions": positions})
+        earlier = sitting(item, number="21/70")
+        earlier["protocol"]["datum"] = "2026-05-01"
+        numbers = ("21/3", "21/4")
+        voted = sitting(top(1, roll_call("7", *numbers), numbers=numbers))
+        cache = self.quoted_cache()
+        del cache["vorgaenge"]["902"]
+        shown = self.blocks(self.page(voted, earlier, vorgang_cache=cache), "7")
+        lines = {label: re.findall("Mitberatende[^<]*", block) for label, block in shown.items()}
+        self.assertEqual(lines, {"Klima · DIP": ["Mitberatender Ausschuss: Umwelt &amp; Klima"],
+                                 "DIP-Vorgang 902": ["Mitberatende Ausschüsse: Agrarausschuss und Sportausschuss"]})
 
     # Value: protects="Antragstext nicht abgerufen" stands under the Vorgänge whose Antrag may be missing and no other; fails_when=the note is guessed from passage_state, which one quoted Antrag turns to extracted and one missing text to not_fetched; why_new=the panel reads the stored state; seam=stored_sitting_votes over a rebuilt store
     def test_the_note_on_a_missing_antrag_stands_where_it_is_due(self) -> None:

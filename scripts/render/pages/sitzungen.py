@@ -7,12 +7,13 @@ from typing import Any, Mapping, Sequence
 import derive
 import sitting_coverage
 from derive import V1_FIRST_WAHLPERIODE
-from render_html import HeadingParts, format_count, format_date, format_int, listed_label_and_title, safe_href, split_heading
+from render_html import HeadingParts, format_count, format_date, format_int, listed_label_and_title, safe_href, split_heading, subject_heading
 from site_store import AgendaItem, Listed, StoredSitting
 from sitting_coverage import EXCLUSION_REASONS
+from stable_ids import protocol_wahlperiode
 
 from .. import shell
-from ..common import dossier_path, protocol_wahlperiode
+from ..common import dossier_path
 from ..components.controls import button, button_row, search_field
 from ..components.lists import Row, folded_group, period_heading, prose, result_count, rows
 from ..components.provenance import Reference, gap, origin_line
@@ -190,10 +191,8 @@ def _topics(sitting: StoredSitting) -> Html:
 
 def _topic(item: AgendaItem) -> HeadingParts:
     """What the item is about and what it was on for. The Dossier gives its
-    heading in full. "Berichtigung" is a note the XML prints after the sitting,
-    not a subject."""
-    heading = None if (item.heading or "").strip() == "Berichtigung" else item.heading
-    _, title = listed_label_and_title({"top_id": item.top_id, "heading": heading})
+    heading in full."""
+    _, title = listed_label_and_title({"top_id": item.top_id, "heading": subject_heading(item.heading)})
     return split_heading(title)
 
 

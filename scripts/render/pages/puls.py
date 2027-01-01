@@ -2,8 +2,8 @@
 a receipt on every row, then the comparison with the sitting week before. Design
 record: docs/designs/puls-wochenradar.md. The rows come from render_html (week_stats,
 week_topic_rows, topic_identity). Every clause that depends on the build clock
-takes ``today``, so the page is reproducible. The votes card reads
-the store; the rest still counts from the reports (A4 slice 6 moves that)."""
+takes ``today``, so the page is reproducible. The figures come
+from the store (``stored_report.sittings``, ``features.votes``)."""
 from __future__ import annotations
 
 import json
@@ -15,7 +15,6 @@ from typing import Any, Mapping
 
 import derive
 import politikfelder
-import protocol_cut
 import render_html as pulse_html
 import sitting_coverage
 import sitzungskalender
@@ -67,17 +66,6 @@ def render_votes_card(sittings: list[tuple[str, str, SittingVoteCount]], newest_
           <h3>Namentliche Abstimmungen</h3>
           {body}
         </article>"""
-
-
-def _speakers_note(stats: dict[str, Any]) -> str:
-    """" Zuordnung für N von M Reden erfasst." when a week's speaker lists are cut short."""
-    if stats.get("speakers_complete", True):
-        return ""
-    recorded = sum(stats["party_counts"].values())
-    return (
-        f" Zuordnung f&uuml;r {pulse_html.format_int(recorded)} von "
-        f"{pulse_html.format_count(stats['speech_count'], 'Rede', 'Reden')} erfasst."
-    )
 
 
 #: How many weeks the sparkline's coverage line names before "und N weitere".
@@ -147,8 +135,6 @@ def render_week_comparison_section(
             # are built here straight from the current week's stats.
             metric_cells = []
             for key, label, _kind in pulse_html.WEEK_METRICS:
-                if key == "total_chars" and not current_stats["chars_complete"]:
-                    continue
                 metric_cells.append(
                     f"""
               <div class="week-metric">
@@ -170,7 +156,7 @@ def render_week_comparison_section(
         <article class="week-card">
           <h3>Redeanteil der Fraktionen und Gruppen</h3>
           {pulse_html.render_share_shift(current_stats["party_counts"], None, show_deltas=False)}
-          <p class="week-note">Anteil an allen Reden der Woche.{_speakers_note(current_stats)}</p>
+          <p class="week-note">Anteil an allen Reden der Woche.</p>
           {week_cut_note(weeks[current_week], f"in den Anteilen aus {weekly.week_label(current_week)}", "dieser Woche")}
         </article>{votes_card}
       </div>"""
@@ -288,7 +274,6 @@ def render_week_comparison_section(
             f"gegen&uuml;ber {pulse_html.esc(previous['label'])}."
         )
         spark_note = "Reden je Woche"
-    share_note += _speakers_note(compared_current)
 
     # A cut file shifts every figure and delta of its week, so each side names the
     # sittings its compared figures hold: on a weekday basis, those on the shared
@@ -659,16 +644,9 @@ def render_radar_row(
         f'<div class="radar-bar" aria-hidden="true"><span style="width:{width:.2f}%"></span></div></div>'
     )
 
-    # Exact-width stack over the recorded speeches (item_stats falls back to the
-    # five-entry xml_speakers_first, so the total is the legend's, not the count).
     party_counts = row["party_counts"]
-    stack = pulse_html.render_party_stack(party_counts, row["party_total"], min_width=0.0, class_name="who-stack")
-    if row["party_total"]:
-        legend = " · ".join(f"{pulse_html.PARTY_SHORT.get(party, party)} {count}" for party, count in party_counts.most_common())
-        if not row["speakers_complete"]:
-            legend += f" · Fraktionen nur für die ersten {len(row['speakers'])} Reden bekannt"
-    else:
-        legend = "Fraktionen nicht erfasst"
+    stack = pulse_html.render_party_stack(party_counts, row["speech_count"], min_width=0.0, class_name="who-stack")
+    legend = " · ".join(f"{pulse_html.PARTY_SHORT.get(party, party)} {count}" for party, count in party_counts.most_common())
     who_html = (
         f'<div class="radar-who"><span class="eyebrow">Wer sprach</span><div aria-hidden="true">{stack}</div>'
         f'<p class="radar-legend">{esc(legend)}</p></div>'
@@ -930,8 +908,8 @@ def returning_cut_note(weeks: dict[tuple[int, int], list[dict[str, Any]]], curre
 
 def radar_cut_note(weeks: dict[tuple[int, int], list[dict[str, Any]]], current_week: tuple[int, int]) -> str:
     """The radar's note of the cut sittings of weeks before ``current_week``
-    whose part after the cut DIP has not recorded: the report holds no
-    Aktivitäten or no Vorgangspositionen, so a first call there can be missing
+    whose part after the cut DIP has not recorded: DIP has not indexed the
+    sitting, or the store holds no Vorgangsposition of it, so a first call there can be missing
     from the „Fortgesetzt“ lines, which read DIP's Vorgangspositionen after a
     cut (render_html.positions_after_cut). A single sitting is named with its
     week, several of one week with that week. Empty when there is none."""
@@ -941,10 +919,11 @@ def radar_cut_note(weeks: dict[tuple[int, int], list[dict[str, Any]]], current_w
             continue
         for entry in weeks[week]:
             report = entry.get("report") or {}
-            if not pulse_html.report_cut(report):
+            cut = pulse_html.report_cut(report)
+            if cut is None:
                 continue
             positions = (report.get("api_records") or {}).get("vorgangspositionen") or []
-            if not protocol_cut.dip_indexed(report) or not any(isinstance(p, dict) for p in positions):
+            if not cut["indexed"] or not any(isinstance(p, dict) for p in positions):
                 missing.setdefault(sitting_label(entry), week)
     if not missing:
         return ""
@@ -968,12 +947,12 @@ def page(
     *,
     today: date | datetime | None = None,
     week: tuple[int, int] | None = None,
-    vorgang_cache: dict[str, Any] | None = None,
     sitzungskalender_cache: dict[str, Any] | None = None,
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
     vote_counts: Mapping[str, SittingVoteCount] | None = None,
 ) -> str:
-    """``vote_counts``: ``features.votes.sitting_vote_counts`` of the store."""
+    """``entries``: the Sitzungen of the store as ``stored_report.sittings`` gives them, each
+    with its ``page_path``. ``vote_counts``: ``features.votes.sitting_vote_counts``."""
     features = features or publication_selection()
     today = resolve_today(today)
     selected_week, weeks = select_pulse_week(entries, week)
@@ -1003,7 +982,6 @@ def page(
     radar = pulse_html.week_topic_rows(
         week_entries, pulse_html.vorgang_occurrences(weeks, selected_week, after_cut=True),
         total=stats["speech_count"], dossier_href_for=dossier_href,
-        vorgang_cache=vorgang_cache,
     )
     pdf_urls = {entry.get("page_path"): entry_protocol(entry).get("pdf_url") for entry in week_entries}
 

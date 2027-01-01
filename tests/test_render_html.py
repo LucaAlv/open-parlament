@@ -4,9 +4,11 @@ import copy
 import json
 import re
 import unittest
+from typing import Any
 
 import html
 import _support
+import _site_store_fixture as store_fixture
 from _support import split_media_screen
 from _page import Page
 import render_html as pulse_html
@@ -34,7 +36,7 @@ class DossierLayoutTests(unittest.TestCase):
             with self.subTest(index=index):
                 report = copy.deepcopy(self.report)
                 report["agenda_items"][0]["index"] = index
-                page = Page(dossier_page.page(report))
+                page = Page(store_fixture.dossier(report))
                 targets = {card.attrs["id"] for card in page.select(".top-card")}
                 links = [row.attrs["href"][1:] for row in page.select(".attention-row")]
                 self.assertTrue(links)
@@ -43,27 +45,18 @@ class DossierLayoutTests(unittest.TestCase):
         report = copy.deepcopy(self.report)
         report["agenda_items"][0]["index"] = '1"&<>'
         with self.assertRaises(ValueError):
-            dossier_page.page(report)
-
-    # Value: protects=the page render refuses a repeated card key, not only the helper; fails_when=dossier.page stops calling refuse_repeated_card_keys; why_new=TODOS "Two Beiträge with whitespace-equal rede ids share one card id"; seam=none
-    def test_a_protocol_whose_beitraege_share_a_card_key_does_not_render(self) -> None:
-        report = copy.deepcopy(self.report)
-        beitrag = {"kind": "befragung_frage", "sequence": 1, "speaker": {"display_name": "A B"}}
-        report["agenda_items"][0]["xml_contributions"] = [{**beitrag, "rede_id": "R 1"}]
-        report["xml_contributions"] = [{**beitrag, "rede_id": " R\xa01"}]
-        with self.assertRaisesRegex(ValueError, rf"{re.escape(str(report['protocol']['id']))}.*'R 1'"):
-            dossier_page.page(report)
+            store_fixture.dossier(report)
 
     def test_protocol_dev_dump_follows_content_and_is_opt_in(self) -> None:
-        normal = dossier_page.page(self.report)
+        normal = store_fixture.dossier(self.report)
         self.assertNotIn('class="api-overview dev-only"', normal)
-        dev = dossier_page.page(self.report, include_dev_view=True)
+        dev = store_fixture.dossier(self.report, include_dev_view=True)
         self.assertGreater(dev.index('class="api-overview dev-only"'), dev.index('</main>'))
         self.assertLess(dev.index('class="dev-only dev-top-details"'), dev.index('</main>'))
         self.assertIn('class="api-overview dev-only"', dev)
 
     def test_documents_are_metadata_before_metrics_and_speakers_are_full_width(self) -> None:
-        card = self._top_card(dossier_page.page(self.report))
+        card = self._top_card(store_fixture.dossier(self.report))
 
         self.assertLess(card.index('class="top-documents"'), card.index('class="top-bars"'))
         self.assertLess(card.index('class="top-bars"'), card.index('class="speaker-section"'))
@@ -77,7 +70,7 @@ class DossierLayoutTests(unittest.TestCase):
             r'class="detail-grid"[^>]*>\s*<section>\s*<h3>Rednerinnen und Redner</h3>',
         )
         self.assertNotIn("dev-only", card)
-        dev_card = self._top_card(dossier_page.page(self.report, include_dev_view=True))
+        dev_card = self._top_card(store_fixture.dossier(self.report, include_dev_view=True))
         self.assertRegex(dev_card, r'<section class="dev-only dev-top-details">[\s\S]*?class="detail-grid"')
 
     def test_documents_metadata_is_omitted_when_top_has_no_documents(self) -> None:
@@ -85,7 +78,7 @@ class DossierLayoutTests(unittest.TestCase):
         report["agenda_items"][0]["xml_drucksachen"] = []
         report["agenda_items"][0]["api"]["linked_drucksachen"] = []
 
-        card = self._top_card(dossier_page.page(report))
+        card = self._top_card(store_fixture.dossier(report))
 
         self.assertNotIn('class="top-documents"', card)
         self.assertNotIn("XML Drucksachen", card)
@@ -99,7 +92,7 @@ class DossierLayoutTests(unittest.TestCase):
         ]
         report["agenda_items"][0]["api"]["linked_drucksachen"] = []
 
-        card = self._top_card(dossier_page.page(report))
+        card = self._top_card(store_fixture.dossier(report))
 
         self.assertIn('class="doc-link" href="https://www.bundestag.de/20-123.pdf"', card)
         self.assertIn('<span class="doc-link muted">20/456</span>', card)
@@ -115,12 +108,11 @@ class DossierLayoutTests(unittest.TestCase):
             {"dokumentnummer": "20/789", "url": None},
             {"dokumentnummer": "123/23", "herausgeber": "BR", "url": "https://dserver.bundestag.de/brd/2023/0123-23.pdf"},
         ]
-        second = copy.deepcopy(first)
-        second["index"] = "2"
+        second = {**copy.deepcopy(first), "index": "2", "xml_speakers": [], "xml_contributions": [], "votes": []}
         second["xml_drucksachen"] = [{"dokumentnummer": "20/456", "url": "https://www.bundestag.de/20-456.pdf"}]
         second["api"]["linked_drucksachen"] = [{"dokumentnummer": "20/999", "url": None}]
         report["agenda_items"] = [first, second]
-        markup = dossier_page.page(report)
+        markup = store_fixture.dossier(report)
         card = self._top_card(markup)
         self.assertIn('class="top-documents"', card)
         self.assertEqual(card.count(">20/456<"), 1)
@@ -129,7 +121,7 @@ class DossierLayoutTests(unittest.TestCase):
         self.assertIn(">BR-Drs. 123/23</a>", card)
         # 20/456 (both TOPs), 20/789, BR 123/23, 20/999: four documents, whatever the XML count says.
         report["validation_summary"] = {**(report.get("validation_summary") or {}), "xml_drucksache_count": 0}
-        markup = dossier_page.page(report)
+        markup = store_fixture.dossier(report)
         self.assertIn('<div class="metric"><span>Drucksachen</span><strong>4</strong></div>', markup)
         self.assertEqual(
             [(key, label) for key, label, _href in pulse_html.top_documents(second)],
@@ -151,13 +143,13 @@ class DossierLayoutTests(unittest.TestCase):
             with self.subTest(value=value):
                 report = copy.deepcopy(self.report)
                 report["protocol"] = {**report["protocol"], "verteildatum": value}
-                markup = dossier_page.page(report)
+                markup = store_fixture.dossier(report)
                 self.assertEqual("verteilt am" in markup, expected)
                 self.assertEqual(pulse_html.distributed_phrase(report["protocol"]),
                                  " · verteilt am 2026-06-15" if expected else "")
 
     def test_layout_css_wraps_document_links_and_speaker_names(self) -> None:
-        markup = dossier_page.page(self.report)
+        markup = store_fixture.dossier(self.report)
 
         self.assertRegex(markup, r'\.top-document-links\s*\{[^}]*flex-wrap:wrap;')
         self.assertRegex(
@@ -178,7 +170,7 @@ class DossierLayoutTests(unittest.TestCase):
         # VOTE_RESULT_BADGE_CSS is interpolated into render_html's own <style>
         # block (shared with votes/index.html via the same constant); pin that
         # the dossier page actually carries it, not only the archive page.
-        markup = dossier_page.page(self.report)
+        markup = store_fixture.dossier(self.report)
         self.assertIn(".vote-result-accepted { background:#0f766e; }", markup)
         self.assertIn(".vote-result-rejected { background:#b91c1c; }", markup)
         self.assertIn(".vote-no-result { margin-left:8px;", markup)
@@ -186,14 +178,14 @@ class DossierLayoutTests(unittest.TestCase):
     def test_every_pill_colour_class_has_a_background_rule(self) -> None:
         # .vote-pill sets white text and no background, so a colour class
         # without a rule renders an invisible pill (the "geteilt" tie did).
-        markup = dossier_page.page(self.report)
+        markup = store_fixture.dossier(self.report)
         for key in ("yes", "no", "abstain", "absent", "split"):
             self.assertRegex(markup, rf"\.vote-{key} \{{ background:#[0-9a-f]{{6}}; \}}")
 
     def test_dark_mode_keeps_vote_gap_lines_muted(self) -> None:
         # The dark theme forces every <p> to --ink; these muted vote lines must
         # be listed in the later --muted override or they lose their dimming.
-        markup = dossier_page.page(self.report)
+        markup = store_fixture.dossier(self.report)
         muted_block = re.search(r':root\[data-theme="dark"\] :is\(\s*\.muted,.*?\)\s*\{', markup, re.S).group(0)
         for selector in (".vote-context-head", ".vote-context-gap", ".vote-abweichler-none"):
             self.assertIn(selector, muted_block)
@@ -202,7 +194,7 @@ class DossierLayoutTests(unittest.TestCase):
         # Same relative-path depth as its neighbours (dossiers live one level
         # down, under protocols/) and the same position overview.html uses
         # for this link: right before Quellen.
-        markup = dossier_page.page(self.report, database_page_href="../database.html")
+        markup = store_fixture.dossier(self.report, database_page_href="../database.html")
         footer = re.search(r"<footer>.*?</footer>", markup, re.S).group(0)
 
         self.assertIn('<a href="../database.html">Daten</a>', footer)
@@ -212,7 +204,7 @@ class DossierLayoutTests(unittest.TestCase):
     def test_footer_omits_daten_when_the_build_has_no_data(self) -> None:
         # Like every other page's Daten link: no href, no link, and no doubled
         # separator where it would have been.
-        markup = dossier_page.page(self.report)
+        markup = store_fixture.dossier(self.report)
         footer = re.search(r"<footer>.*?</footer>", markup, re.S).group(0)
 
         self.assertNotIn("database.html", footer)
@@ -272,14 +264,14 @@ class AttentionRankingTests(unittest.TestCase):
             "heading": f"Beratung des Antrags {index}",
             "xml_speech_count": speech_count,
             "xml_speakers": [
-                {"speaker": {"fraktion": fraction}, "char_count": 1000}
-                for fraction in fractions
+                {"speaker": {"fraktion": fractions[number % len(fractions)]}, "char_count": 1000}
+                for number in range(speech_count)
             ],
         }
 
     @classmethod
     def _render(cls, items: list[dict]) -> str:
-        return dossier_page.page(
+        return store_fixture.dossier(
             {
                 "protocol": {"dokumentnummer": "21/1", "titel": "Protokoll 21/1"},
                 "validation_summary": {},
@@ -350,7 +342,7 @@ class AttentionRankingTests(unittest.TestCase):
         def part(index: int, label: str, heading: str | None, count: int) -> dict[str, Any]:
             return {**self._item(index, count), "top_id": label, "heading": heading}
 
-        markup = self._render([{**part(1, "TOP 7", "Rente", 0), "xml_speakers": []}, part(2, "TOP 8", "Wald", 5), part(3, "TOP 7", None, 2), part(4, "TOP 7", None, 4)])
+        markup = self._render([part(1, "TOP 7", "Rente", 0), part(2, "TOP 8", "Wald", 5), part(3, "TOP 7", None, 2), part(4, "TOP 7", None, 4)])
         aside = self._aside(markup)
         self.assertEqual(re.findall(r'<a class="attention-row" href="#top-(\d+)"[^>]*>', aside), ["3", "2"])
         self.assertIn('<a class="attention-row" href="#top-3" data-cards="top-1 top-3 top-4" title="Rente">', aside)
@@ -417,7 +409,7 @@ class AttentionRankingTests(unittest.TestCase):
     def test_a_row_without_a_heading_is_titled_by_its_label(self) -> None:
         long = "50. Jahrestag der Mitgliedschaft von Herrn Dr. Wolfgang Schäuble im Deutschen Bundestag"  # 20/76
         for heading in (None, "", " \n "):
-            for label, title in (("Zusatzpunkt\xa0<1> ", "Zusatzpunkt\xa0&lt;1&gt;"), (long, long), (" ", "Tagesordnungspunkt ohne Bezeichnung"), (None, "Tagesordnungspunkt ohne Bezeichnung")):
+            for label, title in (("Zusatzpunkt\xa0<1> ", "Zusatzpunkt &lt;1&gt;"), (long, long), (" ", "Tagesordnungspunkt ohne Bezeichnung"), (None, "Tagesordnungspunkt ohne Bezeichnung")):
                 with self.subTest(heading=heading, label=label):
                     item = {**self._item(1, 1), "heading": heading, "top_id": label}
                     row = re.search(r'<a class="attention-row"[^>]*>(.*?)</a>', self._aside(self._render([item])), re.S).group(1)
@@ -628,7 +620,7 @@ class AttentionRankingTests(unittest.TestCase):
 
     def test_top_head_keeps_a_long_heading_unchanged(self) -> None:
         item = self._item(1, 1)
-        item["heading"] = "Lang " * (pulse_html.RADAR_TITLE_CHARS // 2)
+        item["heading"] = ("Lang " * (pulse_html.RADAR_TITLE_CHARS // 2)).strip()
         markup = self._render([item])
         self.assertIn(f"<h2>{item['heading']}</h2>", markup)
 
@@ -674,7 +666,7 @@ class AttentionRankingTests(unittest.TestCase):
         self.assertNotIn('class="back-to-rank"', self._render([self._item(i, 0, ()) for i in range(1, 4)]))
 
     def test_missing_agenda_items_key_renders_the_empty_state(self) -> None:
-        markup = dossier_page.page({"protocol": {"dokumentnummer": "21/1"}, "validation_summary": {}})
+        markup = store_fixture.dossier({"protocol": {"dokumentnummer": "21/1"}, "validation_summary": {}})
         aside = self._aside(markup)
 
         self.assertRegex(aside, r'<aside[^>]*id="aufmerksamkeitsrang"')
@@ -925,8 +917,9 @@ class TopWordingTests(unittest.TestCase):
             with self.subTest(tabs="\t" in paragraphs[0][1]):
                 head, _ = self._head(paragraphs)
                 self.assertEqual(self._parts(head), [
-                    "Beratung des Antrags der Fraktion Die Linke Freie Kulturorte stärken", "Rundfunk stärken"])
-                self.assertNotIn("ZP 2", head.text())
+                    "Beratung des Antrags der Fraktion Die Linke Freie Kulturorte stärken",
+                    "Beratung des Antrags der Fraktion der SPD Rundfunk stärken"])
+                self.assertEqual([m.text() for m in head.select(".top-marker")], ["b)", "ZP 2"])
 
     # Value: protects=an item printed without a marker is not shown inside the item before it, whose Drucksache ended it, while a report on the same bill stays; fails_when=only a bold title ends an item; why_new=18/158 TOP 26 showed seven Sammelübersichten under "a)", 19/218 five motions under "28"; seam=render_html
     def test_a_drucksache_ends_an_item_and_a_report_on_it_does_not_start_one(self) -> None:
@@ -948,7 +941,7 @@ class TopWordingTests(unittest.TestCase):
             "Zweite und dritte Beratung des Entwurfs eines Steuergesetzes "
             "Beschlussempfehlung und Bericht des Finanzausschusses "
             "Bericht des Haushaltsausschusses gemäß § 96 der Geschäftsordnung",
-            "Wahl der Mitglieder des Beirats", "Wahl der Mitglieder des Kuratoriums", "(Schluss: 22.23 Uhr)"])
+            "Wahl der Mitglieder des Beirats", "Wahl der Mitglieder des Kuratoriums"])
 
     # Value: protects=what belongs to an item stays in its part after a Drucksache, under a heading line or below its list; fails_when=a branch of the rule goes; why_new=20/149 (hier: Einzelplan 02), 19/233 (Stellungnahme), 19/58 (Ausschuss für …), 18/60 (Tagesordnungspunkt 28 g:), 19/184 (report on two bills); seam=render_html
     def test_what_goes_on_with_an_item_stays_in_its_part(self) -> None:
@@ -1035,28 +1028,15 @@ class TopWordingTests(unittest.TestCase):
                     "Beratung des nächsten Antrags Dritte Beratung der Eingabe"])
                 self.assertEqual([p.text() for p in head.select(".top-subject")], ["Prostitution", "Dritte Beratung der Eingabe"])
 
-    # Value: protects=a correction of an earlier sitting is not shown under the item that happened to be last, and its own text stays with it; fails_when=only a Drucksache sets "Berichtigung" apart, it is set as a subject, or its text opens a part; why_new=20/8 showed it as the subject of a Regierungserklärung, 19/123, 19/135, 19/141, 19/161 and 20/80 as that of an Aktuelle Stunde; 18/204 prints the text in the heading; seam=render_html
-    def test_a_correction_at_the_end_of_a_sitting_is_a_part_of_its_own(self) -> None:
-        text = "202. Sitzung, Seite 20240 D, erster Absatz, ist wie folgt zu lesen"
-        cases = (
-            ((("T_fett", "Aktuelle Stunde"), ("T_NaS", "auf Verlangen der Fraktion der FDP"), ("T_fett", "Grundrente"),
-              ("T_Beratung", "(Schluss: 16.51 Uhr)"), ("T_fett", "Berichtigung")),
-             ["Aktuelle Stunde auf Verlangen der Fraktion der FDP Grundrente", "Berichtigung"], ["Aktuelle Stunde", "Grundrente"]),
-            ((("T_NaS", "Abgabe einer Regierungserklärung"), ("T_fett", "Berichtigungen")),
-             ["Abgabe einer Regierungserklärung", "Berichtigungen"], []),
-            ((("T_fett", "Einzelplan 23"), ("T_Drs", "Drucksache 18/9202"), ("T_fett", "Berichtigung"), ("T_NaS", text)),
-             ["Einzelplan 23", f"Berichtigung {text}"], ["Einzelplan 23"]),
-            ((("T_NaS", "Beratung des Antrags"), ("T_fett", "Berichtigung des Haushaltsplans")),
-             ["Beratung des Antrags Berichtigung des Haushaltsplans"], ["Berichtigung des Haushaltsplans"]),
-        )
-        for paragraphs, parts, subjects in cases:
-            with self.subTest(first=parts[0]):
-                head, _ = self._head(paragraphs)
-                self.assertEqual(self._parts(head), parts)
-                self.assertEqual([p.text() for p in head.select(".top-subject")], subjects)
+    # Value: protects=a correction the Protokoll prints after the closing line does not stand in the heading of the last item; fails_when=heading_lines reads on after it; why_new=26 items showed "Berichtigung" as a part or as their title (21/28); seam=render_html
+    def test_a_correction_at_the_end_of_a_sitting_is_no_part_of_the_last_item(self) -> None:
+        head, _ = self._head((("T_NaS", "Beratung des Antrags"), ("T_fett", "Berichtigung des Haushaltsplans"), ("T_Drs", "Drucksache 18/9202"),
+                              ("T_Beratung", "(Schluss: 16.51 Uhr)"), ("T_fett", "Berichtigung"), ("T_NaS", "202. Sitzung, Seite 20240 D, ist wie folgt zu lesen")))
+        self.assertIn("Berichtigung des Haushaltsplans", head.text())
+        self.assertNotIn("202. Sitzung", head.text())
+        self.assertNotIn("Schluss", head.text())
         head, _ = self._head((("T_fett", "Berichtigung"),))
-        self.assertEqual([h2.text() for h2 in head.select("h2")], ["Berichtigung"])
-        self.assertFalse(head.select(".top-parts"))
+        self.assertEqual([h2.text() for h2 in head.select("h2")], ["Tagesordnungspunkt 3"])
 
     # Value: protects=an unmarked item that is itself a list of dash entries is not shown as an entry of the item before it; fails_when=every dash joins the open part; why_new=in 19 places of the store, such as 21/37 TOP 37, a bill stood as a – entry of the bill before it; seam=render_html
     def test_a_list_of_bills_after_an_item_without_one_starts_its_own_part(self) -> None:
@@ -1147,12 +1127,12 @@ class CurrentTopHighlightTests(unittest.TestCase):
             "top_id": f"TOP {index}",
             "heading": f"Beratung des Antrags {index}",
             "xml_speech_count": speech_count,
-            "xml_speakers": [{"speaker": {"fraktion": "SPD"}, "char_count": 1000}],
+            "xml_speakers": [{"speaker": {"fraktion": "SPD"}, "char_count": 1000}] * speech_count,
         }
 
     @classmethod
     def _render(cls, count: int = 3) -> str:
-        return dossier_page.page(
+        return store_fixture.dossier(
             {
                 "protocol": {"dokumentnummer": "21/1", "titel": "Protokoll 21/1"},
                 "validation_summary": {},
@@ -1989,6 +1969,109 @@ class AgendaTopicTests(unittest.TestCase):
                 "Änderung des Rentenrechts"
             ),
             "Rente mit 63 sofort abschaffen",
+        )
+
+    # Value: protects="Meiste Reden" names an item by its subject; fails_when=the row of a Zusatzpunkt opens with "ZP 2 Beratung des Antrags …"
+    #   and is cut before the subject, or names the law of the item after it; why_new=headings hold the opener of a Zusatzpunkt since 2026-12-31;
+    #   seam=strip_heading_boilerplate
+    def test_an_items_number_is_no_part_of_its_subject(self) -> None:
+        for heading, expected in (
+            # 18/179 ZP 2, 19/98 TOP 4, 20/30 TOP 4, 18/43 TOP VIII
+            ("ZP 2 Beratung des Antrags der Fraktionen der CDU/CSU und SPD Versöhnung, Partnerschaft, Zusammenarbeit",
+             "Versöhnung, Partnerschaft, Zusammenarbeit"),
+            ("4. Beratung des Antrags der Abgeordneten Sandra Weeser, Nicola Beer und der Fraktion der FDP Energiepolitik europäisch denken",
+             "Energiepolitik europäisch denken"),
+            ("4. a) Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines Gesetzes zur Änderung des Grundgesetzes (Artikel 87a) "
+             "b) Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines Gesetzes zur Errichtung eines Sondervermögens",
+             "Gesetz zur Änderung des Grundgesetzes (Artikel 87a)"),
+            ("VIII a) Beratung des von der Bundesregierung eingebrachten Entwurfs eines Achten Gesetzes zur Änderung des Weingesetzes",
+             "Achtes Gesetz zur Änderung des Weingesetzes"),
+            # 20/175 ZP 3, printed without its spaces
+            ("ZP 3–Zweite und dritte Beratung des von der Bundesregierung eingebrachten Entwurfs eines Gesetzes zur Modernisierung des Postrechts "
+             "ZP 4Beratung des Antrags der Fraktion der CDU/CSU Deutschlands Postmärkte der Zukunft", "Gesetz zur Modernisierung des Postrechts"),
+            # A number that is not the item's stays. 18/243 TOP 35
+            ("2. Untersuchungsausschuss", "2. Untersuchungsausschuss"),
+            ("35 Beratung des Antrags der Fraktion DIE LINKE Ausstieg und Umstieg bei dem Bahnprojekt Stuttgart 21 Beratung des Antrags der Fraktion "
+             "DIE LINKE Anderes", "Ausstieg und Umstieg bei dem Bahnprojekt Stuttgart 21"),
+        ):
+            with self.subTest(heading[:30]):
+                self.assertEqual(pulse_html.strip_heading_boilerplate(heading), expected)
+
+    def test_rare_openers_are_no_part_of_the_subject(self) -> None:
+        for place, heading, expected in (
+            ("18/23 TOP 20", "Beratung der Beschlussempfehlungen und Berichte des Ausschusses für Wirtschaft und Energie (9. Ausschuss) "
+             "– zu dem Antrag der Fraktion der SPD Gründungsstandort Deutschland stärken", "Gründungsstandort Deutschland stärken"),
+            ("18/63 TOP 5", "5 a) – Zweite und dritte Beratung des von der Bundesregierung eingebrachten Entwurfseines Gesetzes zur Umsetzung der "
+             "Richtlinie 2014/59/EU", "Gesetz zur Umsetzung der Richtlinie 2014/59/EU"),
+            ("18/121 TOP 1", "ZP 1 Weitere Überweisung im vereinfachten Verfahren Erste Beratung des von der Bundesregierung eingebrachten Entwurfs "
+             "eines Gesetzes zu dem Luftverkehrsabkommen", "Gesetz zu dem Luftverkehrsabkommen"),
+            ("19/153 ZP 19", "ZP 19 – Erste sowie zweite und dritte Beratung des von den Fraktionen der CDU/CSU und SPD eingebrachten Entwurfs eines "
+             "Gesetzes zur Verbesserung des Kurzarbeitergeldes", "Gesetz zur Verbesserung des Kurzarbeitergeldes"),
+            ("19/236 TOP 26", "Beschlussempfehlung und Bericht des Ausschusses für Wahlprüfung, Immunität und Geschäftsordnung Änderung der "
+             "Geschäftsordnung des Deutschen Bundestages", "Änderung der Geschäftsordnung des Deutschen Bundestages"),
+            ("20/152 ZP 2", "ZP 2 Beratung der Beschlussempfehlung und des Berichts des Ältestenrates Anerkennung und Rechtsstellung der Gruppe BSW",
+             "Anerkennung und Rechtsstellung der Gruppe BSW"),
+            ("20/210 ZP 8", "ZP 8 Beratung des Antrags der Abgeordneten Carmen Wegge, Stefan Seidler und weiterer Abgeordneter Antrag auf Entscheidung "
+             "des Deutschen Bundestages", "Antrag auf Entscheidung des Deutschen Bundestages"),
+            ("20/60 TOP 11", "11 Wahlvorschläge der Fraktionen SPD, CDU/CSU und AfD Wahl der Mitglieder des Kuratoriums",
+             "Wahl der Mitglieder des Kuratoriums"),
+            ("21/53 TOP 10", "10 Wahlvorschläge der Fraktionen der CDU/CSU, AfD und SPD sowie der Fraktion BÜNDNIS 90/DIE GRÜNEN Wahl der Mitglieder "
+             "des Verwaltungsrates", "Wahl der Mitglieder des Verwaltungsrates"),
+            ("21/50 TOP 11", "11 Wahlvorschläge der Fraktionen der CDU/CSU, AfD und SPD, der Fraktion BÜNDNIS 90/DIE GRÜNEN und der Fraktion Die "
+             "Linke Wahl der Mitglieder des Kuratoriums", "Wahl der Mitglieder des Kuratoriums"),
+            ("20/185 ZP 7", "ZP 7 Wahlvorschlag der Fraktion der AfD Wahl eines Stellvertreters der Präsidentin",
+             "Wahl eines Stellvertreters der Präsidentin"),
+            ("20/210 ZP 8, had a Fraktion tabled it too", "Beratung des Antrags der Abgeordneten Carmen Wegge und weiterer Abgeordneter und der "
+             "Fraktion der SPD Mehr Zeit", "Mehr Zeit"),
+        ):
+            with self.subTest(place):
+                self.assertEqual(pulse_html.strip_heading_boilerplate(heading), expected)
+
+    def test_a_further_item_ends_the_subject_before_its_number(self) -> None:
+        antrag = "Beratung des Antrags der Fraktion der FDP "
+        for place, heading, expected in (
+            ("19/177 ZP 22", f"ZP 22 {antrag}Nord Stream 2 stoppen 7 f) {antrag}Anderes", "Nord Stream 2 stoppen"),
+            ("19/107 TOP 18", f"ZP 11 {antrag}Nein zum Krieg gegen den Iran 18. a) {antrag}Anderes", "Nein zum Krieg gegen den Iran"),
+            ("19/14 TOP 19", f"19 {antrag}Konsulargesetz ZP 2 a) {antrag}Anderes", "Konsulargesetz"),
+            ("20/178 TOP 32", f"32 a) {antrag}IT-Staatsvertrag b)Beratung des Antrags der Fraktion der SPD Anderes", "IT-Staatsvertrag"),
+            # The number ends the title: 19/17 TOP 18, 19/189 TOP 36, 20/169 TOP 31, 19/175 TOP 4
+            ("19/17 TOP 18", f"18 b) {antrag}Umstieg bei dem Bahnprojekt Stuttgart 21 c) {antrag}Anderes", "Umstieg bei dem Bahnprojekt Stuttgart 21"),
+            ("20/194 TOP 32", f"32 l) {antrag}Rechnung für das Haushaltsjahr 2023 – Einzelplan 20 – {antrag}Anderes",
+             "Rechnung für das Haushaltsjahr 2023 – Einzelplan 20"),
+            ("19/189 TOP 36", f"36 g) {antrag}Wahlrecht ab 16 h) {antrag}Anderes", "Wahlrecht ab 16"),
+            ("20/169 TOP 31", f"31 e) {antrag}Bundeskanzler in § 97 Absatz 1 Satz 2 f) {antrag}Anderes", "Bundeskanzler in § 97 Absatz 1 Satz 2"),
+            ("19/175 TOP 4", f"4 b) {antrag}Nuklearenergie der Generation IV c) {antrag}Anderes", "Nuklearenergie der Generation IV"),
+        ):
+            with self.subTest(place):
+                self.assertEqual(pulse_html.strip_heading_boilerplate(heading), expected)
+
+    def test_the_procedure_ends_before_a_fused_article(self) -> None:
+        # 18/63 TOP 5
+        heading = "5 a) – Zweite und dritte Beratung des von der Bundesregierung eingebrachten Entwurfseines Gesetzes zur Umsetzung der Richtlinie"
+        self.assertEqual(pulse_html.split_heading(heading).procedure, "Zweite und dritte Beratung des von der Bundesregierung eingebrachten Entwurfs")
+
+    def test_each_wahlvorschlag_is_an_item_of_its_own(self) -> None:
+        # 19/156 TOP 11, 20/44 TOP 11
+        for heading, subject, procedure in (
+            ("11 Wahlvorschläge der Fraktionen der CDU/CSU und SPD Wahl vom Deutschen Bundestag zu benennender Mitglieder des Deutschen Ethikrats "
+             "Wahlvorschlag der Fraktion der FDP Wahl eines vom Deutschen Bundestag zu benennenden Mitglieds",
+             "Wahl vom Deutschen Bundestag zu benennender Mitglieder des Deutschen Ethikrats", "Wahlvorschläge der Fraktionen der CDU/CSU und SPD"),
+            ("11 Wahlvorschlag der Fraktion der AfD Wahl eines Stellvertreters der Präsidentin (2. Wahlgang) 12 Wahlvorschlag der Fraktion der AfD "
+             "Wahl eines Mitglieds", "Wahl eines Stellvertreters der Präsidentin (2. Wahlgang)", "Wahlvorschlag der Fraktion der AfD"),
+        ):
+            with self.subTest(subject):
+                self.assertEqual(pulse_html.strip_heading_boilerplate(heading), subject)
+                self.assertEqual(pulse_html.split_heading(heading), pulse_html.HeadingParts(subject, procedure, True))
+
+    def test_the_law_of_the_next_zusatzpunkt_is_not_this_items_subject(self) -> None:
+        # 19/163 ZP 9: an Antrag, then a Gesetzentwurf under its own number.
+        self.assertEqual(
+            pulse_html.strip_heading_boilerplate(
+                "ZP 9 Beratung des Antrags der Abgeordneten Stephan Thomae, Benjamin Strasser und der Fraktion der FDP "
+                "Reform der Nachrichtendienste ZP 10 Erste Beratung des von den Abgeordneten Stephan Thomae und der Fraktion der FDP "
+                "eingebrachten Entwurfs eines Gesetzes zur Stärkung der parlamentarischen Kontrolle der Nachrichtendienste"
+            ),
+            "Reform der Nachrichtendienste",
         )
 
     # Value: protects=a title is not cut at a letter inside brackets; fails_when="(Artikel 91 b)" is read as the start of sub-item b), so

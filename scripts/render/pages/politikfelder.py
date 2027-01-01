@@ -1,25 +1,28 @@
 """analysen/politikfelder*.html: how the Reden of the plenary spread over the
 Politikfelder, year by year, and one page per Politikfeld with every Fraktion
-beside the others. Every share is a row of recipe r7-politikfelder-jahre;
-``analyses`` decides which may be drawn as a line."""
+beside the others and the largest debates of each period. Every share is a row
+of recipe r7-politikfelder-jahre, every debate one of r12-politikfelder-debatten;
+``analyses`` decides which share may be drawn as a line."""
 from __future__ import annotations
 
 import re
 from typing import Iterable, Mapping, NamedTuple, Sequence
 
 import politikfelder
-from analyses import FEW_REDEN, SHORT_PERIOD_SITTINGS, Analysis, Period, Series, Topic, Value
-from render_html import format_count, format_date, format_int
+from analyses import FEW_REDEN, SHORT_PERIOD_SITTINGS, Analysis, Debate, Period, PeriodDebates, Series, Topic, Value
+from render_html import format_count, format_date, format_int, listed_label_and_title, split_heading, subject_heading
 
 from .. import shell
-from ..common import fraktion_slug
+from ..common import fraktion_slug, slugify_document_number
 from ..components.charts import FULL, SHORT, SHORT_THIN, THIN, Axis, Line, Panel, Point, chart_key, mark_icon, panels, steps
-from ..components.lists import Bullets, lead, prose
+from ..components.lists import Bullets, Row, folded_group, lead, prose, rows as listed
 from ..components.provenance import Reference, gap, reference_slip, source_line
 from ..components.tables import Column, data_table
-from ..markup import Html, Template, href, join
+from ..markup import Html, Template, Url, href, join
 
 RECIPE = "r7-politikfelder-jahre"
+DEBATES_RECIPE = "r12-politikfelder-debatten"
+MISSING_RECIPE = "r13-fehlende-reden"
 OVERVIEW = "politikfelder.html"
 #: Every topic with a page, those without a Rede included, so no link breaks.
 TOPICS = (*sorted(politikfelder.POLITIKFELDER), politikfelder.UNTAGGED)
@@ -255,9 +258,13 @@ def _no_rows(source: Source | None) -> Html:
     )
 
 
-def _source(source: Source) -> Html:
+def _recipe_href(recipe: str) -> Url:
+    return href(f"../database.html#recipe-{recipe}-title")
+
+
+def _source(source: Source, recipe: str = RECIPE) -> Html:
     return source_line(reference_slip(Reference(
-        f"{source.label}, Sitzungen {source.first} bis {source.last}, Abfrage {RECIPE}", href(f"../database.html#recipe-{RECIPE}-title"), in_words=True)))
+        f"{source.label}, Sitzungen {source.first} bis {source.last}, Abfrage {recipe}", _recipe_href(recipe), in_words=True)))
 
 
 def _newest_note(analysis: Analysis, source: Source) -> Html:
@@ -276,13 +283,55 @@ def _newest_note(analysis: Analysis, source: Source) -> Html:
 
 
 def _periods_table(analysis: Analysis) -> Html:
-    return join((_NOTE.render(text=(
-        "Wie viele Reden in vorzeitig abbrechenden Protokolldateien fehlen, steht nicht in der Abfrage, sondern im Datenexport: "
-        "Es sind die Zeilen der Tabelle unprinted_contributions mit kind = 'rede'.")), data_table(
+    note = join(("Wie viele Reden in vorzeitig abbrechenden Protokolldateien fehlen, zählt die Abfrage ",
+                 _LINK.render(target=_recipe_href(MISSING_RECIPE), text=MISSING_RECIPE), "."))
+    return join((_NOTE.render(text=note), data_table(
         "Zeiträume: ein Kalenderjahr innerhalb einer Wahlperiode",
         [Column("Zeitraum"), Column("Sitzungen", numeric=True), Column("Was fehlt")],
         [[_period_name(period), period.sittings, missing(period)] for period in reversed(analysis.periods)],
     )))
+
+
+# ---------------------------------------------------------------------------
+# The debates behind a value
+# ---------------------------------------------------------------------------
+
+
+def _debate_row(debate: Debate, places: Mapping[str, tuple[str, int]]) -> Row:
+    """``places`` (``site_store.agenda_places``) holds the Tagesordnungspunkte of
+    this build. The rows can come from a release with others, or with the same
+    ones at other places."""
+    subject = subject_heading(debate.heading)
+    heading = split_heading(subject)
+    label, title = listed_label_and_title({"top_id": debate.label, "heading": subject})
+    place = places.get(debate.key)
+    return Row(
+        date=debate.date,
+        title=heading.subject or title,
+        target=None if place is None else href(f"../protocols/plenarprotokoll-{slugify_document_number(place[0])}.html#top-{place[1]}"),
+        details=_NOTE.render(text=" · ".join(part for part in (
+            f"{_share(debate.percent)} %", format_count(debate.reden, "Rede", "Reden"), f"Sitzung {debate.sitting}", label, heading.context) if part)),
+    )
+
+
+def _debates_title(period: PeriodDebates) -> str:
+    name = f"{'ohne Datum' if period.year is None else period.year} (WP {period.wahlperiode})"
+    shown = len(period.debates)
+    if shown == period.total:
+        return f"{name}: {format_count(shown, 'Tagesordnungspunkt', 'Tagesordnungspunkte')}"
+    return f"{name}: {'der größte' if shown == 1 else f'die {shown} größten'} von {format_int(period.total)} Tagesordnungspunkten"
+
+
+def _debates(name: str, periods: Sequence[PeriodDebates], places: Mapping[str, tuple[str, int]], source: Source) -> Html:
+    return _SECTION.render(anchor="debatten", heading="Die größten Debatten", body=join((
+        _NOTE.render(text=(
+            f"Die Tagesordnungspunkte{', die ganz oder in einem Abschnitt kein Politikfeld haben, mit dem meisten Text in diesem Teil' if name == politikfelder.UNTAGGED else f' mit dem meisten Text zu {topic_label(name)}'}, "
+            f"für jeden Zeitraum, in dem es solche Reden gab. Der Prozentwert ist ihr Anteil am Text aller Reden, die in diesem Zeitraum "
+            f"{'unter „Ohne Politikfeld“ stehen' if name == politikfelder.UNTAGGED else 'zu diesem Politikfeld zählen'}, gleich wer sie hielt. "
+            "Der Titel führt an die Stelle im Dossier der Sitzung.")),
+        *(folded_group(_debates_title(period), listed((_debate_row(debate, places) for debate in period.debates), level=4), is_open=index == 0)
+          for index, period in enumerate(periods)),
+        _source(source, DEBATES_RECIPE))))
 
 
 def overview(analysis: Analysis | None, source: Source | None) -> Html:
@@ -372,8 +421,9 @@ def _contents(name: str) -> str:
     return f"Dazu zählen die DIP-Sachgebiete {', '.join(labels[:-1])} und {labels[-1]}."
 
 
-def topic_page(name: str, analysis: Analysis | None, source: Source | None) -> Html:
-    """analysen/politikfelder-<slug>.html"""
+def topic_page(name: str, analysis: Analysis | None, source: Source | None, debates: Sequence[PeriodDebates],
+               places: Mapping[str, tuple[str, int]]) -> Html:
+    """analysen/politikfelder-<slug>.html. ``places`` as ``_debate_row`` reads them."""
     label = topic_label(name)
     topic = None if analysis is None else analysis.topic(name)
     back = ("Politikfelder im Plenum", f"analysen/{OVERVIEW}")
@@ -383,10 +433,10 @@ def topic_page(name: str, analysis: Analysis | None, source: Source | None) -> H
         return _page(title=label, heading=label, source=source, back=back, body=gap(
             "Keine Reden zu diesem Politikfeld", "Kein Tagesordnungspunkt in diesem Datenexport hat dieses Politikfeld.",
             way_back=("Zu den anderen Politikfeldern", href(OVERVIEW))))
-    return _page(title=label, heading=label, source=source, back=back, body=_topic_body(topic, label, analysis, source))
+    return _page(title=label, heading=label, source=source, back=back, body=_topic_body(topic, label, analysis, source, _debates(topic.name, debates, places, source)))
 
 
-def _topic_body(topic: Topic, label: str, analysis: Analysis, source: Source) -> Html:
+def _topic_body(topic: Topic, label: str, analysis: Analysis, source: Source, debates: Html) -> Html:
     table = f"Anteil von {label} an den Reden jeder Gruppe in Prozent"
     shown = (topic.plenary, *topic.panels)
     lines = [_line(analysis, series) for series in shown]
@@ -417,6 +467,7 @@ def _topic_body(topic: Topic, label: str, analysis: Analysis, source: Source) ->
                 "Senkrechte Linien trennen die Wahlperioden. Wer für die Bundesregierung spricht, auch als Staatssekretärin oder Staatssekretär, zählt dort und nicht bei der eigenen Fraktion. "
                 f"Jahre, in denen eine Gruppe unter {FEW_REDEN} Reden hielt, stehen nur in der Tabelle.")),
             _source(source)))),
+        debates,
         _SECTION.render(anchor="werte", heading="Alle Werte", body=join((
             data_table(table, _columns("Gruppe", analysis), rows(_share_cells), wide=True),
             _NOTE.render(text=f"* unter {FEW_REDEN} Reden der Gruppe in diesem Zeitraum; eine einzelne Debatte verschiebt den Anteil um Punkte. "

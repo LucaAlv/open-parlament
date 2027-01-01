@@ -32,7 +32,7 @@ Line refs: `B` = `scripts/build_dip_pulse_site.py`, `R` = `scripts/render_dip_pu
 | `data/features.json` (`build_publication_manifest` B:11833) | report JSON (`acquisition.*`, `llm_summary`, aw urls) |
 | `abgeordnete/*` | store. `publication_domains` comes from the JSON-derived manifest. |
 | `fakt/*` | store, plus `entries` for gap notes (`completeness_from_entries`, B:10264) |
-| `database.html`, `data/exports/**` | store, plus render artifacts: `mp_lookup` → `has_page`, `readiness`, `catalog_count`, `dossier_count`, `excluded_sittings` |
+| `database.html`, `data/exports/**` | store, plus render artifacts: `mp_lookup` → `has_page` (until 2027-01-01; now `persons.with_page`), `readiness`, `catalog_count`, `dossier_count`, `excluded_sittings` |
 
 These inputs are outside the store and outside the release, and the renderers read them:
 - `data/plenarprotokoll-*.json`
@@ -99,7 +99,7 @@ The old-vs-new diff is a **one-off check per slice**, recorded in this file (pag
 
 ### D5: Render-side read layer (replaced by the Scope record)
 
-No `scripts/site_store.py` in slices 0–1. The archive's store reads live in `scripts/features/votes.py`, next to the archive code, and go through an adapter that feeds the existing rule functions (R5). The store opens through `facts.open_readonly` + `pulse_store.require_current_schema`. A shared reader is extracted when slice 2 brings the second page type. Still true for later slices: Reden counts go through the planned "One module that counts Reden and Beiträge", and persons and links through `collect_abgeordnete` / `mp_lookup` until "One Persons module" lands.
+No `scripts/site_store.py` in slices 0–1. The archive's store reads live in `scripts/features/votes.py`, next to the archive code, and go through an adapter that feeds the existing rule functions (R5). The store opens through `facts.open_readonly` + `pulse_store.require_current_schema`. A shared reader is extracted when slice 2 brings the second page type. Still true for later slices: Reden counts go through the planned "One module that counts Reden and Beiträge", and persons and links through `collect_abgeordnete` / `mp_lookup`; since 2027-01-01 `scripts/persons.py` decides who has a page.
 
 ### D6: Feature-selection axis in slice 1
 
@@ -142,11 +142,11 @@ Sibling TODOs that a slice needs are listed under **Needs**. A slice may not sta
 | 2 | Built 2026-12-25 (schema 22, format 45; results under L2 of `render-layer-and-order.md`). Catalog table: catalog page, overview, landing, facts' `SittingCatalog`, export `catalog_count`/`dossier_count`, coverage exclusions; extract the shared store reader | 0 | `sittings` (the DIP catalog incl. sittings without a dossier), `coverage_exclusions` |
 | 3 | Built 2026-12-28 (schema 24, format 51; see "Slice 3 result"). Acquisition state: dossier vote-panel status copy, profile notice, completeness of the facts, publication manifest and `readiness`; the single online dossier write (T0.3) | TODOS "Typed completeness gaps", then "Persist per-sitting acquisition state (`protocol_acquisition`)", which this slice implements | `protocol_acquisition` (validation counts and warnings moved to slice 5, with their reader) |
 | 4 | Built 2026-12-28 (schema 25, format 52; see "Slice 4 result"). Dossier vote panels and the puls votes card | 1, 3 | `votes.vote_heading`, `votes.rank`, `vote_members.listed_name`, `documents.own_title`; the member's faction as printed was already `vote_members.listed_party_id` |
-| 5 | Dossiers (rest): speeches, Beiträge, Drucksachen, positions, AI summaries | TODOS "One module that counts Reden and Beiträge", D8 | paragraphs, role text, per-item document order, position-to-item links, `summaries` + receipts |
-| 6 | `puls.html` (radar, week comparison, topic rows) | 5 (Reden module, summaries) | none of its own: it adopts `weekly.py` from slice 2 and the position order and position-to-item links from slice 5 (`render-layer-and-order.md` L4) |
-| 7 | Bills pages and `data/bills.json` | 5, D10 | none expected |
-| 8 | `sources.html`, the remaining manifest inputs | 2, 3 | none expected |
-| 9 | Export as its own module `export(store, out_dir) -> manifest`; `has_page` from the store | TODOS "One Persons module", plus the Reden module | `has_page` computed from the registry |
+| 5 | Built 2026-12-31 (schema 27, format 55; see "Slice 5 result"). Dossiers (rest): speeches, Beiträge, Drucksachen, headings, warnings | TODOS "One module that counts Reden and Beiträge", D8 | `speeches.speaker_name`, `speeches.speaker_role`, `contributions.speaker_role`, `agenda_items.has_procedural_rede`, `agenda_item_positions.placed_by_paper`, `protocols.xml_cut_page` with quadrant and source, `agenda_item_heading_paragraphs`, `protocol_warnings` |
+| 6 | Built 2026-12-31 (see "Slice 6 result"). `puls.html` (radar, week comparison, topic rows) and the week radar feed | 5 (Reden module, summaries) | none of its own: it reads the position order and position-to-item links of slice 5; one index, on `proceeding_positions(protocol_id)` |
+| 7 | Built 2026-12-30 (needs schema 27; see "Slice 7 result"). Bills pages and `data/bills.json` | D10, 5 | `proceeding_positions.page_start_quadrant`, `page_end_quadrant` |
+| 8 | Built 2026-12-31 (see "Slice 8 result"). `sources.html`, the remaining manifest inputs | 2, 3 | none |
+| 9 | Export as its own module `export(store, out_dir) -> manifest` (open: `readiness` and the keyword arguments); `has_page` from the store (built 2027-01-01, `persons.with_page`) | TODOS "One Persons module", plus the Reden module | none: `has_page` is computed from the registry and the store at export |
 | 10 | Release-only build: `--from-release <file.sqlite[.gz]>` (a proposed flag) | 1–9 | none |
 | 11 | File split: the renderers leave `build_dip_pulse_site.py`. Since 2026-11-10 this is done per page group, before each port, plus a closing PR (`render-layer-and-order.md` L1) | none for the per-page moves; all for the closing PR | none |
 
@@ -330,6 +330,36 @@ Needs PR 1 and a demo fixture under the current speech rule (Slice 0 result). Th
 - With the two D3 clones, `diff -ru A/votes B/votes` must show only (a) diffs, each recorded with old and new values; loop on (b).
 - Cross-page agreement (R3): for every vote, the archive row and the dossier panel show the same result badge, Drucksache links and Abweichler figure. A disagreement is fixed in persist or the JSON path, or slice 1 waits.
 
+## Slice 7 result (2026-12-30)
+
+`bill_rows.collect_bill_pages(conn)` reads every Gesetz from the store: `proceeding_positions` with its decisions and referrals, `agenda_item_positions`, `proceeding_documents`, `speeches` and the linked votes. No report JSON and no staged DIP list is read while the pages are written. Pages and store cannot disagree on which Tagesordnungspunkt a step stands on, because both read the same rows.
+
+- **The Drucksachen of a Gesetz are those of `proceeding_documents`**, on a Tagesordnungspunkt or not. Before, a law with a Tagesordnungspunkt showed the papers its items link, and only a law without one asked the DIP lists.
+- **A paper stands without a title in the Verlauf.** `documents.title` is the title of one of the Vorgänge a paper belongs to, so on the page of another law it would name the wrong one.
+- **A speaker has the name the Protokoll prints** (`speeches.speaker_name`, slice 5, read through `reden.stored`), "Unbekannt" where it names nobody.
+- **A Gesetz goes by its newest title.** `proceedings.title` was that of the oldest sitting, because the sittings are written newest first. One Vorgang had another title: 340166, renamed by the committee.
+- **An interrupted debate is linked at its first part**, no longer at the part DIP's pages reach (19/181, 20/26, 20/52, 20/120, 21/29, 21/94).
+- **`data/bills.json` lost its raw DIP positions** and the ids nothing on the page uses. The records name a person by `person_id`.
+- **The data pages** ask for the names of the law pages alone (`bill_rows.bill_slugs`).
+- **Compared with the baseline of 2026-12-30:** the same 2,421 files. 1,383 are byte-identical and 1,004 differ only in order or white space (papers of one day stand by number now). Of the other 34, 13 gain a Bundesrat paper `proceeding_documents` holds and the report did not, 10 name another step of the same day as the newest, 6 link the first part of an interrupted debate, 2 only lose a stray space in a bracket, 2 (338365, 340166) drop the former title at a paper and with it the second copy of a paper, and the index follows them.
+- **What a reader sees move.** The 13 papers are later Unterrichtungen of the Bundesregierung to the Bundesrat, so "Zuletzt erfasst" of these laws moves to their day (272951: 26.03.2021 → 19.04.2024). On the 10 laws, a Bundesrat "Beschluss" now leads the motions of its day (`BILL_STEP_RANK`). In `data/bills.json`, `primary_document` changes on 24 laws brought into both houses on one day (306348: a day apart), from the Bundesrat's paper to the Bundestag's (338317: 450/26 → 21/7300); no page prints that field.
+
+## Slice 6 result (2026-12-31)
+
+- **Reader.** `stored_report.sittings` gives every Sitzung of the store without the wording of its Reden, now with the DIP positions of each item, all positions of the sitting with their place and decisions, the votes and the question formats. `puls.page` and `week_radar_feed.write` take these in place of the cached reports, and neither gets the Vorgang cache any more: the Politikfelder of the radar are the stored ones.
+- **Pages, all 278 weeks, against what the base's `render_site` hands Puls.** No figure moves and 277 pages are byte-identical. KW 12/2017 lists the two Sitzungen of 22 March 2017 as 18/223, 18/224 and no longer the other way round. The feed also loses the no-break space of some item labels. (The first comparison of this slice read the reports without `vote_links.debated_report`, which `render_site` has applied since v0.50.17.0, and so showed 21 weeks with moved counts. The site never showed those old values.)
+- **Not stored, without effect today:** 149 of the 604 Vorgangspositionen after a cut (117 of them Mündliche Fragen), and the quadrant of a position, without which three more on the cut's own page do not count as after it. None starts a "Fortgesetzt" line today. TODOS.md, "A4 slice 6 review: deferred findings", has these. The question format of the one item without a heading (20/209) follows from the kinds of its Beiträge.
+- **Recipe.** `r19-sitzungswochen` gives the week figures. It equals the whole-week figures of Puls in all 278 weeks. The Wochenpuls shows less where it compares only the shared weekdays of two weeks (KW 48/2026 on the page of KW 50: 264 Reden against 362).
+
+## Slice 5 result (2026-12-31)
+
+- **Reader.** `scripts/stored_report.py` gives one Sitzung of the store in the shape of a parsed report, with the fields a page reads. `dossier.page` takes it in place of the cached report, which still gives the development view its records and would give the KI-Zusammenfassungen (D8; 0 of 813 reports have any). `build_site.StoredDossiers` reads a sitting when it is asked for, because the wording of all sittings is 292 million characters.
+- **What the store lacked.** Less than the slice map listed: paragraphs, pages, the order and links of the Drucksachen and the position order already agreed with the reports for 61,787 Reden and 46,743 Beiträge. Missing were the name as printed (1,305 Reden differ from the person's record), the office (3,319 Reden, 14 Ansprachen), the paragraphs of a heading (65,740), the notes of the evaluation (1,262), whether an item prints a procedural step as a Rede (85 items), which positions rest on a printed Drucksache (5,252 links, read by slice 6) and where a cut file ends (34 sittings; 19/55 ends on a Beitrag, which has no quadrant).
+- **Pages against the baseline of 2026-12-30.** 703 of 813 Dossiers are byte-identical. The other 110 differ only in the no-break space some item labels carry in the XML ("Tagesordnungspunkt 28"), which the store keeps as a normal space.
+- **Dropped.** `dossier.page` no longer corrects speakers, tags items or moves Drucksachen to the debate they belong to: the store writer has done all three.
+- **Left for slice 8:** the counts `reused` and `rejected` in `data/features.json`. They describe one build run, no Dossier shows them, and the manifest still reads the reports for them.
+- **Left for slice 7:** the links from a Gesetzesvorhaben to its Reden are built from the report (`collect_bill_pages`). They meet the Dossier's anchors: both use the Rede-ID the store writer gives a Rede, also where the Protokoll prints none (no Rede of today).
+
 ## Slice 4 result (2026-12-28)
 
 The vote panels of a Dossier and the votes card of Puls read `features.votes.stored_sitting_votes` and `sitting_vote_counts`. Compared on the baseline store with the new columns filled in: all 556 vote sections of the 314 sittings with a vote are byte-identical to the ones `main` renders from the reports.
@@ -350,6 +380,14 @@ The vote panels of a Dossier and the votes card of Puls read `features.votes.sto
 - **`readiness`** goes by how the fetches ended. It compared votes with agenda items, so 742 votes over 8,395 item rows read "teilweise erfasst" although every scan was complete, and it counted 2,149 links to bundestag.de as abgeordnetenwatch profiles. The Daten page now says "erfasst" for the votes and "nicht erfasst" for the profiles.
 - **An offline render refuses** a cached report that records another fetch than the store (`acquisition_gap`), which an update leaves when its rebuild fails.
 - **Left for slice 5:** the counts `reused` and `rejected` in `data/features.json`, which the table does not hold, the AI summaries' state (the manifest still reads it from the reports; 0 of 813 have any) and the report warnings with the validation counts.
+
+## Slice 8 result (2026-12-31)
+
+`sources.html` (`quellen.page`) takes the newest Sitzung, the coverage and the publication manifest, and no report. In `data/features.json` the domains `catalog` and `dossiers` come from the store: the listed Plenarprotokolle (`site_store.listed_numbers`), those with a Dossier, and those kept out whole.
+
+- **Not from the store:** why a run could not fetch a Dossier (`failures`), because the store does not record it. The online run writes the reason into `data/plenarprotokoll-catalog.json`, so a later offline render still shows it, as before this slice (TODOS "Exclusion record (D2)", (e)).
+- **Order:** Sitzungen of one day stand by number, the higher first, as on the Sitzungen page. Before, DIP's id decided; three pairs of Wahlperioden 10 to 15 swap places in `data/features.json`.
+- **Left for slice 5:** the counts `reused` and `rejected`, and the summaries. Left for slice 7: the number of Gesetzesvorhaben. Left for slice 10: the acquisition times of `catalog`, `dossiers` and `roster`, which an offline render takes from the previous `data/features.json`.
 
 ## Slice 1 result (2026-11-03)
 

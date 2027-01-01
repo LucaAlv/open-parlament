@@ -822,10 +822,10 @@
   "warnings": [],
   "validation_summary": {
     "xml_top_count": 1,
-    "speech_kinds_version": 25,
+    "speech_kinds_version": 28,
     "vote_inputs_version": 2,
-    "heading_paragraphs_version": 4,
-    "vote_outcome_version": 1,
+    "heading_paragraphs_version": 5,
+    "vote_outcome_version": 2,
     "xml_drucksache_count": 2,
     "tops_with_xml_drucksachen": 1,
     "xml_speech_count": 14,

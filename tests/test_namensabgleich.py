@@ -9,11 +9,13 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import _support  # noqa: F401
 import protocol_cut
-import person_registry
+import person_registry as registry
 import build_site as build
+import member_rows
 import derive
 import persist_store as pulse_store
 import render_html as html
@@ -30,10 +32,19 @@ class TrustedIdTests(unittest.TestCase):
         self.assertIsNone(derive.trusted_aw_id(None))
 
     def test_the_identity_key_uses_an_aw_id_only_when_it_is_trusted(self) -> None:
-        self.assertEqual(pulse_store.mp_identity(aw_politician_id=5, aw_match="ext_id", xml_redner_id="1"), "aw:5")
-        self.assertEqual(pulse_store.mp_identity(aw_politician_id=5, aw_match="name", xml_redner_id="1"), "xml:1")
-        self.assertEqual(pulse_store.mp_identity(aw_politician_id=5, xml_redner_id="1"), "xml:1")
-        self.assertEqual(pulse_store.mp_identity(aw_politician_id=5, aw_match="name", dip_person_id="d"), "dip:d")
+        self.assertEqual(derive.mp_identity(aw_politician_id=5, aw_match="ext_id", xml_redner_id="1"), "aw:5")
+        self.assertEqual(derive.mp_identity(aw_politician_id=5, aw_match="name", xml_redner_id="1"), "xml:1")
+        self.assertEqual(derive.mp_identity(aw_politician_id=5, xml_redner_id="1"), "xml:1")
+        self.assertEqual(derive.mp_identity(aw_politician_id=5, aw_match="name", dip_person_id="d"), "dip:d")
+
+    # Value: protects=a page link, a stored identity and a match of two records read a Personenkennung alike: an abgeordnetenwatch id only when trusted, a DIP id in one form, a superseded one as its successor's, the first of two Redner-IDs; fails_when=one of them builds a key by its own rule; why_new=the keys were built in seven functions; seam=person_registry.speaker_keys
+    def test_the_link_keys_of_a_speaker(self) -> None:
+        speaker = {"abgeordnetenwatch": {"id": 5, "match": "ext_id"}, "xml_redner_id": "11 99", "dip_person_id": " 07 "}
+        self.assertEqual(registry.speaker_keys(speaker), ["aw:5", "xml:11", "dip:7"])
+        self.assertEqual(registry.speaker_keys({**speaker, "abgeordnetenwatch": {"id": 5, "match": "name"}}), ["xml:11", "dip:7"])
+        self.assertEqual(registry.speaker_keys({"display_name": "Gast"}), [])
+        with mock.patch.object(registry, "dip_successors", return_value={"7": "9"}):
+            self.assertEqual(registry.speaker_keys(speaker), ["aw:5", "xml:11", "dip:9"])
 
 
 class ZusammenfuehrungTests(unittest.TestCase):
@@ -56,7 +67,7 @@ class ZusammenfuehrungTests(unittest.TestCase):
         its Redner-ID even when it carries a trusted aw id (which would name the
         same identity as another record's), to give the join something to do;
         ``page`` gives it a page."""
-        identity = "xml:" + xml_id if separate else pulse_store.mp_identity(aw_politician_id=aw, aw_match=match, xml_redner_id=xml_id)
+        identity = "xml:" + xml_id if separate else derive.mp_identity(aw_politician_id=aw, aw_match=match, xml_redner_id=xml_id)
         return pulse_store.upsert_mp(
             self.conn, now=self.now, display_name=name, party_id=self.party(party), identity_key=identity, occurrence_id="fixture:" + identity,
             xml_redner_id=xml_id, aw_politician_id=aw, aw_match=match, is_mdb=page,
@@ -67,15 +78,15 @@ class ZusammenfuehrungTests(unittest.TestCase):
         separate: bool = False,
     ) -> int:
         """A DIP person (roster side)."""
-        identity = "dip:" + dip_id if separate else pulse_store.mp_identity(aw_politician_id=aw, aw_match=match, dip_person_id=dip_id)
+        identity = "dip:" + dip_id if separate else derive.mp_identity(aw_politician_id=aw, aw_match=match, dip_person_id=dip_id)
         return pulse_store.upsert_mp(
             self.conn, now=self.now, display_name=name, party_id=self.party(party), identity_key=identity, occurrence_id="fixture:" + identity,
             dip_person_id=dip_id, aw_politician_id=aw, aw_match=match, is_mdb=True,
         )
 
     def collect(self):
-        totals = person_registry.reconcile(self.conn)
-        mps, lookup = build.collect_abgeordnete(self.conn)
+        totals = registry.reconcile(self.conn)
+        mps, lookup = member_rows.collect_abgeordnete(self.conn)
         canonical = {row["id"]: row["person_id"] for row in self.conn.execute("SELECT id, person_id FROM mps")}
         stats = {f"merges_{kind}": totals[kind] for kind in ("ext_id", "corroborated_name", "unique_name")}
         stats.update(buckets_split_namesakes=totals["buckets_split_namesakes"], buckets_split_3plus=totals["buckets_split_3plus"])
@@ -247,7 +258,7 @@ class ZusammenfuehrungTests(unittest.TestCase):
     def test_a_trusted_id_shared_by_two_persons_links_no_page(self) -> None:
         a = self.speaker("Ada Lovelace", "11", aw=5, match="ext_id", separate=True, page=True)
         b = self.speaker("Bea Babbage", "22", aw=5, match="ext_id", separate=True, page=True)
-        mps, lookup = build.collect_abgeordnete(self.conn)  # no reconcile: two persons keep the id
+        mps, lookup = member_rows.collect_abgeordnete(self.conn)  # no reconcile: two persons keep the id
         canonical = {row["id"]: row["person_id"] for row in self.conn.execute("SELECT id, person_id FROM mps")}
         self.assertNotEqual(canonical[a], canonical[b])
         self.assertEqual(len(mps), 2)
@@ -307,7 +318,7 @@ class PersonMetricsTests(unittest.TestCase):
                 self.assertEqual(len(conn.execute(sql).fetchall()), 2)
                 # ...with an explicit persisted merge they are one Person.
                 persons = [row["person_id"] for row in conn.execute("SELECT person_id FROM mps")]
-                person_registry.merge(conn, persons)
+                registry.merge(conn, persons)
                 facts.ensure_canonical(conn)
                 rows = conn.execute(sql).fetchall()
                 self.assertEqual([row["rede_id"] for row in rows], ["R1"])
@@ -446,7 +457,7 @@ class PersistTests(unittest.TestCase):
             conn = pulse_store.connect(database)
             try:
                 rows = {row["identity_key"]: dict(row) for row in conn.execute("SELECT * FROM mps")}
-                _, _ = build.collect_abgeordnete(conn)
+                _, _ = member_rows.collect_abgeordnete(conn)
                 canonical = {row["id"]: row["person_id"] for row in conn.execute("SELECT id, person_id FROM mps")}
                 roster, speaker = rows["dip:steffi"], rows["xml:11005518"]
                 self.assertIsNone(roster["xml_redner_id"])

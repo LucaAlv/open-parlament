@@ -8,6 +8,7 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
 import sys
 from collections import Counter
 from datetime import date, datetime, timedelta
@@ -25,6 +26,11 @@ from _page import Page
 from _render_page import parse as parse_page
 from _sittings import landing, listed, overview, sitting
 import build_site
+import data_export
+import member_rows
+import data_recipes
+import derive
+from render.pages import daten
 import facts
 import persist_store as pulse_store
 import person_registry
@@ -39,6 +45,7 @@ import protocol_cut
 import vote_links
 from site_store import Listed
 from sitting_coverage import SittingCoverage
+from render.pages import quellen
 
 
 
@@ -567,6 +574,24 @@ class CollectAbgeordneteTests(unittest.TestCase):
         self.assertIs(entry, expected_entry)
         self.assertIs(build_report.call_args.kwargs["protocol"], protocol)
 
+    # Value: protects=a fetched report with two Beiträge under one key never takes the place of the cached one, which the rebuild could still read;
+    #   fails_when=fetch_report stops calling refuse_repeated_card_keys; why_new=dossier.page no longer calls it, so this is its only caller; seam=fetch_report
+    def test_a_fetched_report_with_a_repeated_beitrag_key_is_not_cached(self) -> None:
+        protocol = {"id": "5805", "dokumentnummer": "21/87", "fundstelle": {"xml_url": "https://example.test/p.xml"}}
+        beitrag = {"kind": "befragung_frage", "rede_id": "R1", "speaker": {"display_name": "A B", "fraktion": "SPD"}}
+        report = {"protocol": protocol, "agenda_items": [{"index": 1, "xml_contributions": [{**beitrag, "sequence": 1}, {**beitrag, "sequence": 2}]}]}
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(build_site.dip, "build_report", return_value=report),
+            mock.patch.object(build_site, "write_report") as write_report,
+        ):
+            with self.assertRaisesRegex(ValueError, "5805.*'R1'"):
+                build_site.fetch_report(
+                    protocol=protocol, output_dir=Path(tmp), api_key="test-key", sleep=0, person_limit=0, vote_scan_pages=0,
+                    roll_call_list_id=None, summary_mode="off", summary_provider="auto", anthropic_api_key=None, gemini_api_key=None,
+                    summary_model=None, existing_report=None)
+            write_report.assert_not_called()
+
     # Value: protects=the cached XML is replaced only when its report is accepted: a vote scan that fails keeps the cached dossier and the XML it was parsed from together;
     #   fails_when=build_report (or fetch_report) caches the downloaded XML before keep_cached_dossier_when_votes_failed accepts the report, so --offline --repersist pairs revised Reden with the old agenda and votes;
     #   why_new=the cache write sat inside build_report, before any acceptance check; seam=none
@@ -749,8 +774,8 @@ class CollectAbgeordneteTests(unittest.TestCase):
                         now=now,
                         display_name="Ada Lovelace, MdB, SPD",
                         party_id=party_id,
-                        identity_key=pulse_store.mp_identity(dip_person_id="dip-ada"),
-                        occurrence_id="fixture:" + pulse_store.mp_identity(dip_person_id="dip-ada"),
+                        identity_key=derive.mp_identity(dip_person_id="dip-ada"),
+                        occurrence_id="fixture:" + derive.mp_identity(dip_person_id="dip-ada"),
                         dip_person_id="dip-ada",
                         aw_politician_id=77,
                         aw_match="ext_id",
@@ -762,8 +787,8 @@ class CollectAbgeordneteTests(unittest.TestCase):
                         now=now,
                         display_name="Ada Lovelace",
                         party_id=party_id,
-                        identity_key=pulse_store.mp_identity(xml_redner_id="11001"),
-                        occurrence_id="fixture:" + pulse_store.mp_identity(xml_redner_id="11001"),
+                        identity_key=derive.mp_identity(xml_redner_id="11001"),
+                        occurrence_id="fixture:" + derive.mp_identity(xml_redner_id="11001"),
                         xml_redner_id="11001",
                         aw_politician_id=77,
                         aw_match="ext_id",
@@ -796,7 +821,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
                     )
 
                 person_registry.reconcile(conn)
-                mps, lookup = build_site.collect_abgeordnete(conn)
+                mps, lookup = member_rows.collect_abgeordnete(conn)
 
                 self.assertEqual(len(mps), 1)
                 mp = mps[0]
@@ -853,11 +878,11 @@ class CitationLabelTests(unittest.TestCase):
         manifest = {"generation": "g-0123456789ab",
                     "recipes": [{"id": "r5-vorgaenge-meiste-reden", "title": "Test", "sql": "SELECT ...", "rows": [row],
                                  "file": "recipe-r5-vorgaenge-meiste-reden-local.csv"}]}
-        markup = build_site.render_daten_recipes(manifest, mp_lookup={}, document_numbers={"21/84"}, bill_slugs=set())
+        markup = daten.render_daten_recipes(manifest, mp_lookup={}, document_numbers={"21/84"}, bill_slugs=set())
         self.assertIn("<td>BT-PlPr. 21/84</td>", markup)
         self.assertEqual(row["erste_drucksache"], "21/84")
         # Title and SQL are this build's, never the manifest's text.
-        local = build_site.RECIPES_BY_ID["r5-vorgaenge-meiste-reden"]
+        local = data_recipes.RECIPES_BY_ID["r5-vorgaenge-meiste-reden"]
         self.assertIn(f">{local['title']}</h3>", markup)
         self.assertNotIn("SELECT ...", markup)
         self.assertNotIn(">Test</h3>", markup)
@@ -1153,14 +1178,14 @@ class CurrentPulseOrderTests(unittest.TestCase):
             output_dir = self._output_dir(tmp)
             # Written through write_report_files() so the dossier page really
             # exists on disk, the way it does in a production build.
-            entry = build_site.write_report_files(
+            entry = _site_store_fixture.write_report_files(
                 report={"protocol": protocol, "validation_summary": {}, "agenda_items": items},
                 output_dir=output_dir,
             )
 
             build_site.render_site(
                 output_dir=output_dir,
-                database_path=output_dir / "data" / "open-parlament.sqlite",
+                database_path=_site_store_fixture.build_site_store(output_dir, _site_store_fixture.persistable([entry])),
                 protocols=[protocol],
                 entries=[entry],
                 abg_mps=[],
@@ -1239,6 +1264,31 @@ class CurrentPulseOrderTests(unittest.TestCase):
                 today=date(2026, 9, 15),
             )
             self.assertEqual(path.read_text(encoding="utf-8"), '{"authoritative": true, "protocols": []}')
+
+    # Value: protects=data/features.json takes DIP's list, the Dossiers and the exclusions from the store, sittings of one day
+    #   stand by number, and the Quellen page names the store's newest Sitzung; fails_when=render_site hands on the caller's protocols,
+    #   drops the exclusions or this run's failures, DIP's id decides the order, or the Stand line names no or another Sitzung; why_new=the
+    #   manifest's own test passes hand-made numbers (A4 slice 8); seam=render_site, data/features.json and sources.html
+    def test_the_written_manifest_lists_the_sittings_of_the_store(self) -> None:
+        listed_protocols = [self._protocol("21/84", "5", "2026-06-12"), self._protocol("21/83", "9", "2026-06-12"),
+                            self._protocol("21/82", "1", "2026-06-12"), self._protocol("18/20", "3", "2014-03-13")]
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = self._output_dir(tmp)
+            entries = _site_store_fixture.persistable([self._entry(output_dir, listed_protocols[0])])
+            store = _site_store_fixture.build_site_store(
+                output_dir, entries, catalog=_site_store_fixture.dip_list(listed_protocols[::-1]),
+                exclusions=build_site.exclusion_rows([{"document_number": "18/20", "date": "2014-03-13", "reason": "source_defect", "reason_detail": "D"}]))
+            build_site.render_site(
+                output_dir=output_dir, database_path=store, entries=entries, abg_mps=[], mp_lookup={}, today=date(2026, 9, 15),
+                protocols=[{**listed_protocols[2], "dossier_failure_reasons": ["source_unavailable"]}])
+            domains = json.loads((output_dir / "data" / "features.json").read_text(encoding="utf-8"))["domains"]
+            (stand,) = Page((output_dir / "sources.html").read_text(encoding="utf-8")).select('[data-component="stand"]')
+        self.assertEqual(stand.text(), "lokaler Build · neueste Sitzung 21/84 vom 12.06.2026")
+        self.assertEqual(
+            [(item["document_number"], item["presentation_state"], item["failure_reasons"]) for item in domains["dossiers"]["items"]],
+            [("21/84", "ready", []), ("21/83", "not_requested", []), ("21/82", "unavailable", ["source_unavailable"]),
+             ("18/20", "unavailable", ["excluded"])])
+        self.assertEqual((domains["catalog"]["records"], domains["dossiers"]["records"]), (4, 1))
 
     def test_entry_sort_key_tolerates_incomplete_reports(self) -> None:
         # A truncated or hand-edited dossier JSON must sort last, not crash the build.
@@ -1462,8 +1512,8 @@ class CurrentPulseOrderTests(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as tmp:
             cached = build_site.build_publication_manifest(
-                root=Path(tmp),
-                protocols=[self._protocol("21/84", "5799", "2026-06-12")],
+                listed=("21/84",),
+                dossiers=(),
                 entries=[],
                 abg_mps=[{"is_mdb": True}],
                 bill_count=0,
@@ -1479,8 +1529,8 @@ class CurrentPulseOrderTests(unittest.TestCase):
             self.assertEqual(cached["domains"]["roster"]["acquired_at"], previous_time)
 
             failed = build_site.build_publication_manifest(
-                root=Path(tmp),
-                protocols=[self._protocol("21/84", "5799", "2026-06-12")],
+                listed=("21/84",),
+                dossiers=(),
                 entries=[],
                 abg_mps=[],
                 bill_count=0,
@@ -1493,6 +1543,23 @@ class CurrentPulseOrderTests(unittest.TestCase):
             )
             self.assertEqual(failed["domains"]["roster"]["acquisition_state"], "failed")
             self.assertEqual(failed["domains"]["roster"]["failure_reasons"], ["empty_required_dataset"])
+
+    # Value: protects=the manifest's list of Sitzungen says of each what the store holds: a Dossier, kept out whole, or none
+    #   yet, and what this run tried and failed to fetch; fails_when=a stored sitting reads as not requested, an excluded
+    #   one loses its reason or shows an older failure instead, or a failed fetch hides behind "not requested"; why_new=the list came from the catalog file
+    #   and the reports (A4 slice 8); seam=build_publication_manifest
+    def test_the_manifest_lists_every_sitting_with_what_the_store_holds(self) -> None:
+        domains = build_site.build_publication_manifest(
+            listed=("21/4", "21/3", "21/2", "18/20"), dossiers=("21/3",), entries=[], excluded=("18/20",),
+            failures={"21/2": ("source_unavailable",), "18/20": ("source_unavailable",)},
+            abg_mps=[], bill_count=0, acquired={}, vote_count=0, enrichments=None, summary_mode="off", acquisition_attempted=False, development_output=False,
+        )["domains"]
+        self.assertEqual(
+            [(item["document_number"], item["presentation_state"], item["failure_reasons"], item["page_path"]) for item in domains["dossiers"]["items"]],
+            [("21/4", "not_requested", [], None), ("21/3", "ready", [], "protocols/plenarprotokoll-21-3.html"),
+             ("21/2", "unavailable", ["source_unavailable"], None), ("18/20", "unavailable", ["excluded"], None)])
+        self.assertEqual([item["report_path"] for item in domains["dossiers"]["items"]], [None, "data/plenarprotokoll-21-3.json", None, None])
+        self.assertEqual((domains["catalog"]["records"], domains["dossiers"]["records"]), (4, 1))
 
 
 class PeriodOrderTests(unittest.TestCase):
@@ -2133,28 +2200,6 @@ class SittingWeekComparisonTests(unittest.TestCase):
         self.assertIsNone(comparison["basis"])
         self.assertTrue(all(m["delta_percent"] is None for m in comparison["metrics"]))
 
-    def test_no_shared_weekday_keeps_complete_current_text_without_incomplete_previous_text(self) -> None:
-        current_entry = self._entry("2026-06-10", "21/82", [self._item(1, [("SPD", 200)])])
-        truncated = self._entry("2026-05-21", "21/80", [self._item(1, [("SPD", 100)])])
-        item = truncated["report"]["agenda_items"][0]
-        item["xml_speakers_first"] = item.pop("xml_speakers")
-        previous_entry = self._entry("2026-05-22", "21/81", [self._item(1, [("SPD", 100)])])
-        current = pulse_html.week_stats((2026, 24), [current_entry])
-        previous = pulse_html.week_stats((2026, 21), [truncated, previous_entry])
-
-        comparison = pulse_html.week_comparison(current, previous)
-        self.assertIsNone(comparison["basis"])
-        chars = next(m for m in comparison["metrics"] if m["key"] == "total_chars")
-        self.assertEqual(chars["current"], 200.0)
-        self.assertIsNone(chars["previous"])
-        self.assertIsNone(chars["delta_percent"])
-
-        band = re.search(r'<section class="week-compare".*?</section>', self._render([current_entry, truncated, previous_entry]), re.S).group()
-        text_metric = re.search(r'<div class="week-metric">\s*<span>Redetext \(Zeichen\)</span>(.*?)</div>', band, re.S).group(1)
-        self.assertIn("<strong>200</strong>", text_metric)
-        self.assertIn('<span class="week-delta flat">n/a</span>', text_metric)
-        self.assertNotIn("KW 21/2026:", text_metric)
-
     def test_zero_prior_metric_keeps_its_unavailable_delta(self) -> None:
         entries = [
             self._entry("2026-06-10", "21/82", [self._item(1, [("SPD", 100)])]),
@@ -2231,42 +2276,6 @@ class SittingWeekComparisonTests(unittest.TestCase):
         # Without deltas there is nothing to net: only this week's rows.
         current_only = pulse_html.render_share_shift(current, previous, show_deltas=False)
         self.assertEqual(re.findall(r'<span class="week-label">(.*?)</span>', current_only), ["SPD"])
-
-    def test_unmatched_truncated_sitting_does_not_hide_matched_text_metric(self) -> None:
-        truncated = self._entry("2026-05-21", "21/80", [self._item(1, [("SPD", 100)])])
-        item = truncated["report"]["agenda_items"][0]
-        item["xml_speakers_first"] = item.pop("xml_speakers")
-        current = pulse_html.week_stats(
-            (2026, 24), [self._entry("2026-06-10", "21/82", [self._item(1, [("SPD", 200)])])]
-        )
-        previous = pulse_html.week_stats(
-            (2026, 21), [
-                self._entry("2026-05-20", "21/79", [self._item(1, [("SPD", 100)])]),
-                truncated,
-            ]
-        )
-        self.assertFalse(previous["chars_complete"])
-        comparison = pulse_html.week_comparison(current, previous)
-        chars = next(m for m in comparison["metrics"] if m["key"] == "total_chars")
-        self.assertEqual((chars["current"], chars["previous"]), (200.0, 100.0))
-
-    def test_truncated_dossier_drops_the_text_metric(self) -> None:
-        # item_stats() falls back to xml_speakers_first, which carries no text, so
-        # a character total from such a sitting would be short. Better no metric
-        # than a wrong one.
-        truncated = self._entry("2026-06-10", "21/82", [self._item(1, [("SPD", 100)])])
-        item = truncated["report"]["agenda_items"][0]
-        item["xml_speakers_first"] = item.pop("xml_speakers")
-
-        stats = pulse_html.week_stats((2026, 24), [truncated])
-        self.assertFalse(stats["chars_complete"])
-        self.assertEqual(stats["speech_count"], 1)
-
-        whole = pulse_html.week_stats(
-            (2026, 21), [self._entry("2026-05-20", "21/79", [self._item(1, [("SPD", 100)])])]
-        )
-        comparison = pulse_html.week_comparison(stats, whole)
-        self.assertNotIn("total_chars", [m["key"] for m in comparison["metrics"]])
 
     def test_week_span_measures_whole_weeks(self) -> None:
         self.assertEqual(weekly.week_span((2026, 21), (2026, 24)), 3)
@@ -2473,30 +2482,30 @@ class SittingWeekComparisonTests(unittest.TestCase):
 
     # Value: protects=the sources page links the explainer, and the Vorgangstyp glossary links its section on Vorlagen; fails_when=a link or the anchor it names is dropped; why_new=split from the explainer's own test when that page moved to render/pages; seam=none
     def test_sources_page_links_the_explainer_and_its_section_on_vorlagen(self) -> None:
-        sources = build_site.render_sources_page([], features=default_selection())
+        sources = quellen.page()
         self.assertIn('<a href="bundestag.html">So arbeitet der Bundestag</a>', sources)
         self.assertIn('<a href="bundestag.html#vorlagen">So arbeitet der Bundestag</a>', sources)
 
     def test_sources_page_explains_speech_ranking_and_text_share(self) -> None:
-        markup = build_site.render_sources_page([], features=default_selection())
+        markup = quellen.page()
 
         self.assertIn(
-            '<strong>Meiste Reden</strong><span>'
+            'Meiste Reden '
             'Tagesordnungspunkte nach Anzahl der extrahierten Reden sortiert. '
             'Die Balken zeigen Redeanteil und Textanteil an der gesamten Sitzung. '
-            'Beiträge, die keine Reden sind, gehen nicht ein.</span>',
-            markup,
+            'Beiträge, die keine Reden sind, gehen nicht ein.',
+            Page(markup).text(),
         )
         self.assertNotIn("Aufmerksamkeitsranking", markup)
 
-    # Value: protects=the Quellen page says in both places where a TOP's Drucksachen come from; fails_when=one of them names only linked Drucksachen while most come from print; why_new=the card was restated and the list item was not; seam=render_sources_page
+    # Value: protects=the Quellen page says in both places where a TOP's Drucksachen come from; fails_when=one of them names only linked Drucksachen while most come from print; why_new=the card was restated and the list item was not; seam=quellen.page
     def test_sources_page_says_twice_that_printed_drucksachen_count(self) -> None:
-        markup = build_site.render_sources_page([], features=default_selection())
+        markup = quellen.page()
         self.assertEqual(markup.count("unter einem Tagesordnungspunkt verlinkt oder in seinen Überschriftszeilen gedruckt sind"), 2)
 
     # Value: protects=the pages that describe Dossiers call them "Dossier", not a name on CONTEXT.md's avoid list; fails_when=Sitzungsseite, Sitzungsdossier or Protokoll-Dossier returns to the Methodik or the overview, or the component list labels them otherwise; why_new=both pages and the component list used avoided names; seam=none; no_claim=pages that render no Dossier description
     def test_dossier_pages_say_dossier_not_an_avoided_name(self) -> None:
-        sources = build_site.render_sources_page([], features=default_selection())
+        sources = quellen.page()
         archive = overview([], listed=listed([sitting("21/84")]))
         self.assertIn("Dossier", sources)
         self.assertIn("<h1>Sitzungen</h1>", archive)
@@ -2506,14 +2515,14 @@ class SittingWeekComparisonTests(unittest.TestCase):
         self.assertEqual(next(c for c in COMPONENTS if c.id == "dossiers").label, "Dossiers")
 
     def test_sources_page_has_a_glossary_entry_per_vorgangstyp(self) -> None:
-        markup = build_site.render_sources_page([], features=default_selection())
+        markup = quellen.page()
 
         self.assertIn('id="vorgangstypen"', markup)
         self.assertIn("Vorgangstypen im Debattenprofil", markup)
         self.assertIn("je Kalenderwoche jeden Tagesordnungspunkt einmal pro vorkommendem Vorgangstyp", markup)
         for kind, entry in pulse_html.VORGANGSTYP_GLOSSARY.items():
-            self.assertIn(f'<li id="vorgangstyp-{entry["slug"]}"><strong>{pulse_html.esc(kind)}</strong>', markup)
-        self.assertIn(".method-list li:target", markup)
+            (part,) = Page(markup).select(f'[id="vorgangstyp-{entry["slug"]}"]')
+            self.assertEqual(part.text(), f"{kind} {entry['lang']}")
 
 
 class WeekRadarDataTests(unittest.TestCase):
@@ -2573,27 +2582,6 @@ class WeekRadarDataTests(unittest.TestCase):
         self.assertEqual([r["vorgang_id"] for r in direct], ["B"])
         self.assertEqual(direct, via_index)
 
-    def test_week_stats_coverage_flags(self) -> None:
-        complete = self._entry("2026-06-10", "21/82", [self._item(1, [("SPD", 100), ("CDU/CSU", 100)])])
-        self.assertTrue(pulse_html.week_stats((2026, 24), [complete])["speakers_complete"])
-        self.assertTrue(pulse_html.week_stats((2026, 24), [complete])["chars_complete"])
-
-        truncated_item = self._item(1, [("SPD", 100)] * 5)
-        truncated_item["xml_speech_count"] = 40
-        truncated_item["xml_speakers_first"] = truncated_item.pop("xml_speakers")
-        truncated = self._entry("2026-06-11", "21/83", [truncated_item])
-        stats = pulse_html.week_stats((2026, 24), [truncated])
-        self.assertEqual(stats["speech_count"], 40)  # pregate-literal: EXPORT_FORMAT=40 a number of Reden, not the export format
-        self.assertFalse(stats["speakers_complete"])
-        self.assertFalse(stats["chars_complete"])
-
-        bare_item = {"index": 1, "top_id": "TOP 1", "heading": "x", "xml_speech_count": 12, "api": {"positions": []}}
-        stats = pulse_html.week_stats((2026, 24), [self._entry("2026-06-12", "21/84", [bare_item])])
-        self.assertEqual(stats["speech_count"], 12)
-        self.assertFalse(stats["speakers_complete"])
-        self.assertFalse(stats["chars_complete"])  # speeches without any speaker array are incomplete text
-
-
 class WeekTopicRowsTests(unittest.TestCase):
     """week_topic_rows / topic_row on a three-sitting week (build order §6)."""
 
@@ -2652,7 +2640,7 @@ class WeekTopicRowsTests(unittest.TestCase):
         ])
         radar, stats = self._radar([entry], rank_limit=2, hard_cap=2)
         first, second = radar["rows"]
-        self.assertEqual((first["speech_count"], first["party_counts"], first["speakers_complete"]), (5, {"SPD": 2, "AfD": 3}, True))
+        self.assertEqual((first["speech_count"], first["party_counts"]), (5, {"SPD": 2, "AfD": 3}))
         self.assertEqual((first["identity"]["lead_title"], first["identity"]["vorgang_ids"], first["heading"]), ("Rentengesetz", ["R1", "R2"], "Rente"))
         self.assertEqual((first["index"], first["has_votes"]), (3, True))  # the debate starts at the first part with a Rede
         self.assertAlmostEqual(first["share"], 5 / stats["speech_count"] * 100)
@@ -2780,22 +2768,17 @@ class WeekTopicRowsTests(unittest.TestCase):
         for row in radar["rows"]:
             self.assertEqual(row["trace"]["first"]["label"], "KW 21/2026")
 
-    def test_row_carries_coverage_summary_and_vote_flags(self) -> None:
+    def test_row_carries_summary_and_vote_flags(self) -> None:
         item = self._item(1, [("SPD", 100)] * 5, [self._pos("A", "Antrag A")])
-        item["xml_speech_count"] = 40  # pregate-literal: EXPORT_FORMAT=40 a number of Reden, not the export format
-        item["xml_speakers_first"] = item.pop("xml_speakers")
         item["llm_summary"] = {"text": "Text", "source_chunks": [{"id": "C1"}]}
         item["votes"] = [{"id": "v1"}]
         no_chunks = self._item(2, [("SPD", 100)] * 2, [self._pos("B", "Antrag B")])
         no_chunks["llm_summary"] = {"text": "Text ohne Belege"}
         radar, _ = self._radar([self._entry("2026-06-10", "21/82", [item, no_chunks])])
         row, other = radar["rows"]
-        self.assertFalse(row["speakers_complete"])
-        self.assertEqual(row["party_total"], 5)
-        self.assertEqual(row["speech_count"], 40)  # pregate-literal: EXPORT_FORMAT=40 a number of Reden, not the export format
+        self.assertEqual(row["speech_count"], 5)
         self.assertEqual(row["summary"]["text"], "Text")
         self.assertTrue(row["has_votes"])
-        self.assertTrue(other["speakers_complete"])
         self.assertIsNone(other["summary"])
         self.assertFalse(other["has_votes"])
 
@@ -3288,8 +3271,7 @@ class VoteContextPageWiringTests(unittest.TestCase):
         report = entry["report"]
         with tempfile.TemporaryDirectory() as tmp:
             path = _site_store_fixture.build_site_store(Path(tmp) / "site", [entry], vorgang_cache=cache)
-            with contextlib.closing(build_site.facts.open_readonly(path)) as conn:
-                stored = build_site.stored_dossiers(conn)
+            stored = dict(build_site.StoredDossiers(path))
         writers = {
             "write_report_files": lambda out: build_site.write_report_files(report, out, stored=stored[report["protocol"]["id"]]),
             "rebuild_cached_detail_pages": lambda out: build_site.rebuild_cached_detail_pages(
@@ -3640,7 +3622,7 @@ class VotesArchiveTests(unittest.TestCase):
         self.assertEqual([row["vote"]["id"] for row in rows], ["10", "9"])
 
     def test_collect_sorts_same_date_non_numeric_ids_lexically_descending(self) -> None:
-        # _vote_id_sort_key's non-digit branch ((-1, text)) is only ever hit
+        # vote_id_sort_key's non-digit branch ((-1, text)) is only ever hit
         # by legacy records predating the roll-call id field; two of them
         # sharing a date is the only case that actually compares two "-1"
         # tuples against each other instead of against a numeric id.
@@ -3782,26 +3764,26 @@ class VotesArchiveTests(unittest.TestCase):
         self.assertEqual(page.select("[data-row]")[0].attrs["data-month"], "Juni 2026")
 
     def test_outcome_columns_are_labelled_derived_in_the_data_dictionary(self) -> None:
-        self.assertEqual(build_site.column_source("votes", "result_raw"), "derived")
-        self.assertEqual(build_site.column_source("votes", "result_source"), "derived")
-        self.assertEqual(build_site.column_source("votes", "inverted"), "derived")
-        self.assertEqual(build_site.column_source("votes", "inversion_source"), "derived")
-        self.assertEqual(build_site.column_source("votes", "inversion_excerpt"), "derived")
-        self.assertEqual(build_site.column_source("votes", "xlsx_url"), "bundestag.de")
+        self.assertEqual(data_export.column_source("votes", "result_raw"), "derived")
+        self.assertEqual(data_export.column_source("votes", "result_source"), "derived")
+        self.assertEqual(data_export.column_source("votes", "inverted"), "derived")
+        self.assertEqual(data_export.column_source("votes", "inversion_source"), "derived")
+        self.assertEqual(data_export.column_source("votes", "inversion_excerpt"), "derived")
+        self.assertEqual(data_export.column_source("votes", "xlsx_url"), "bundestag.de")
 
     # Value: protects=the Daten dictionary labels the Politikfeld tables derived and keeps the raw Sachgebiet list as DIP data; fails_when=a tag table drops out of _TABLE_SOURCE_DERIVED, so derived tags are captioned as DIP data; why_new=the export test checks table names and keys, not provenance; seam=none
     def test_politikfeld_columns_are_labelled_derived_and_sachgebiet_stays_dip(self) -> None:
         for table in ("agenda_item_politikfelder", "vote_politikfelder"):
             for column in ("politikfeld", "rank", "source"):
-                self.assertEqual(build_site.column_source(table, column), "derived", (table, column))
-        self.assertEqual(build_site.column_source("proceedings", "sachgebiet"), "dip")
+                self.assertEqual(data_export.column_source(table, column), "derived", (table, column))
+        self.assertEqual(data_export.column_source("proceedings", "sachgebiet"), "dip")
 
     # Value: protects=withheld_units.would_be, the project's own reading of what a withheld unit would be (the parser's
     #   label or a withhold entry's reads_as), is labelled derived and licensed as eigene Auswertung, as contributions.kind
     #   is; fails_when=the column falls back to the table's dip tag and the mixed layer, so the export captions a
     #   classification DIP never supplies as source data; why_new=schema 19 adds the column; seam=none
     def test_withheld_would_be_is_labelled_derived(self) -> None:
-        self.assertEqual(build_site.column_source("withheld_units", "would_be"), "derived")
+        self.assertEqual(data_export.column_source("withheld_units", "would_be"), "derived")
         dictionary = json.loads((_support.SCRIPTS / "data_dictionary.json").read_text(encoding="utf-8"))
         self.assertEqual(dictionary["tables"]["withheld_units"]["columns"]["would_be"]["license"], "eigene-auswertung")
 
@@ -3822,7 +3804,7 @@ class VotesArchiveTests(unittest.TestCase):
         }
         for (table, column), layer in layers.items():
             with self.subTest(table=table, column=column):
-                self.assertEqual(build_site.column_source(table, column), "derived")
+                self.assertEqual(data_export.column_source(table, column), "derived")
                 self.assertEqual(dictionary[table]["columns"][column]["license"], layer)
 
     # Value: protects=withheld_contributions.kind, the parser's Kind of an erased Beitrag, is labelled derived and
@@ -3830,7 +3812,7 @@ class VotesArchiveTests(unittest.TestCase):
     #   falls back to the table's dip tag and the mixed layer, so the export captions the project's classification as
     #   DIP data; why_new=TODOS.md "Withheld reasons are licensed as mixed source data"; seam=none
     def test_withheld_contribution_kind_is_labelled_derived(self) -> None:
-        self.assertEqual(build_site.column_source("withheld_contributions", "kind"), "derived")
+        self.assertEqual(data_export.column_source("withheld_contributions", "kind"), "derived")
         dictionary = json.loads((_support.SCRIPTS / "data_dictionary.json").read_text(encoding="utf-8"))["tables"]
         self.assertEqual(dictionary["withheld_contributions"]["columns"]["kind"]["license"], "eigene-auswertung")
 
@@ -3839,7 +3821,7 @@ class VotesArchiveTests(unittest.TestCase):
     #   fails_when=the caption calls every erased unit a Rede ("eine auf Verlangen entfernte Rede", "ist die Rede
     #   gelöscht"); why_new=TODOS.md "reads_as: what the review of 2026-11-30 leaves open", item 8; seam=none
     def test_withheld_units_caption_does_not_call_every_erased_unit_a_rede(self) -> None:
-        caption = build_site.DATABASE_TABLE_DESCRIPTIONS["withheld_units"]
+        caption = daten.DATABASE_TABLE_DESCRIPTIONS["withheld_units"]
         self.assertNotIn("entfernte Rede", caption)
         self.assertNotIn("ist die Rede gelöscht", caption)
         self.assertIn("Beitrag", caption)
@@ -3858,16 +3840,16 @@ class VotesArchiveTests(unittest.TestCase):
             for text in texts:
                 for phrase in false_phrases:
                     self.assertNotIn(phrase, text, f"{table}: {text[:60]}")
-        self.assertNotIn("entfernten Rede", build_site.DATABASE_TABLE_DESCRIPTIONS["withheld_turns"])
-        self.assertNotIn("zurückgehaltenen Rede", build_site.DATABASE_TABLE_DESCRIPTIONS["withheld_turns"])
+        self.assertNotIn("entfernten Rede", daten.DATABASE_TABLE_DESCRIPTIONS["withheld_turns"])
+        self.assertNotIn("zurückgehaltenen Rede", daten.DATABASE_TABLE_DESCRIPTIONS["withheld_turns"])
         self.assertNotIn("zurückgehaltene Rede", dictionary["contributions"]["columns"]["parent_rede_id"]["meaning"])
 
     # Value: protects=the Daten dictionary labels B4's vote context by origin: the vote→Vorgang selection and its state are derived, the sanitised abstract stays DIP text; fails_when=vote_proceedings or votes.context_state fall to the table defaults (dip, bundestag.de), so a derived selection is captioned as source data; why_new=schema 6 adds them; seam=none
     def test_vote_context_columns_are_labelled_by_origin(self) -> None:
         for column in ("vote_id", "proceeding_id", "rank"):
-            self.assertEqual(build_site.column_source("vote_proceedings", column), "derived", column)
-        self.assertEqual(build_site.column_source("votes", "context_state"), "derived")
-        self.assertEqual(build_site.column_source("proceedings", "abstract"), "dip")
+            self.assertEqual(data_export.column_source("vote_proceedings", column), "derived", column)
+        self.assertEqual(data_export.column_source("votes", "context_state"), "derived")
+        self.assertEqual(data_export.column_source("proceedings", "abstract"), "dip")
 
     # Value: protects=the link between a Tagesordnungspunkt and a DIP position or a vote is labelled as this project's assignment, which neither DIP nor bundestag.de states; fails_when=the columns fall to their table's tag, so datenstand.json names DIP as the source of an assignment the table's own description says DIP does not make; why_new=TODOS.md "Stable agenda ids", item 12; seam=none
     def test_assigned_agenda_items_are_labelled_derived(self) -> None:
@@ -3878,8 +3860,8 @@ class VotesArchiveTests(unittest.TestCase):
             ("agenda_item_votes", "agenda_item_id", "derived"), ("agenda_item_votes", "vote_id", "bundestag.de"),
         ):
             with self.subTest(table=table, column=column):
-                self.assertEqual(build_site.column_source(table, column), source)
-                self.assertIn(source, build_site.LICENSE_LAYER_SOURCES[dictionary[table]["columns"][column]["license"]])
+                self.assertEqual(data_export.column_source(table, column), source)
+                self.assertIn(source, data_export.LICENSE_LAYER_SOURCES[dictionary[table]["columns"][column]["license"]])
 
     # Value: protects=the Daten dictionary labels C1's seat tables by origin: the Stammdaten fields as bundestag.de, the interval bounds cut by the rules and the counted seats as derived; fails_when=a seat table drops out of _TABLE_SOURCE_BUNDESTAG/_TABLE_SOURCE_DERIVED (falling back to dip) or valid_from/valid_until lose their override, so a cut stretch is captioned as copied source data; why_new=schema 9 adds them; seam=none
     def test_seat_count_columns_are_labelled_by_origin(self) -> None:
@@ -3893,7 +3875,7 @@ class VotesArchiveTests(unittest.TestCase):
         }
         for table, columns in expected.items():
             for column, source in columns.items():
-                self.assertEqual(build_site.column_source(table, column), source, (table, column))
+                self.assertEqual(data_export.column_source(table, column), source, (table, column))
 
     def test_month_label_out_of_range_month_is_unknown_not_wrapped(self) -> None:
         self.assertEqual(build_site._month_label("2026-00-10"), "Unbekanntes Datum")
@@ -4332,6 +4314,202 @@ class BuildClockAndWeekTests(unittest.TestCase):
                     # The pipeline compares the commit main read first with the one at the export (release item 15 (d)).
                     self.assertEqual(pipeline.call_args.kwargs["args"].start_commit, "c" * 12)
 
+    # Value: protects=an online build whose export failed exits 1 and names the reason last, though no sitting was lost;
+    #   fails_when=only the offline build reports it, so a scheduled update takes the build for a good one; seam=main with
+    #   run_data_pipeline and render_site mocked
+    def test_an_online_build_whose_export_failed_exits_1(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            entry = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])
+            entry["report"]["protocol"]["id"] = "5799"
+            with (
+                mock.patch.object(sys, "argv", self._online_argv(Path(tmp))),
+                mock.patch.object(build_site, "fetch_protocols", return_value=[self._catalog_protocol("21/84", "5799", "2026-06-12")]),
+                mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[entry]),
+                mock.patch.object(build_site, "run_data_pipeline", return_value=(None, "disk full", frozenset(), None)),
+                mock.patch.object(build_site, "render_site", return_value=Path(tmp) / "index.html") as render,
+                mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
+                mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+            ):
+                self.assertEqual(build_site.main(), 1)
+            render.assert_called_once()
+            self.assertIn("disk full", stderr.getvalue().strip().splitlines()[-1])
+
+    # Value: protects=the pages of one output directory come from one build: a second one that starts before the first has
+    #   written its last page is refused and touches nothing; fails_when=two builds write side by side and the one that ends
+    #   marks the site finished although the other stopped after replacing some pages; why_new=TODOS, release pipeline item
+    #   16 (b); seam=main, started again from inside the first one's render
+    def test_a_second_build_into_the_same_directory_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            entry = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])
+            entry["report"]["protocol"]["id"] = "5799"
+            codes: list[tuple[str, int, str]] = []
+
+            def run(output: Path, render: Any) -> tuple[int, str]:
+                with (
+                    mock.patch.object(sys, "argv", self._online_argv(output)),
+                    # Not fetch_protocols alone: a directory that has a catalog refreshes it by another request.
+                    mock.patch.object(build_site, "fetch_catalog", return_value=([self._catalog_protocol("21/84", "5799", "2026-06-12")], "2026-06-12T00:00:00Z")),
+                    mock.patch.object(build_site.dip.ApiClient, "get_json", side_effect=AssertionError("a test asks DIP nothing")),
+                    mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[entry]),
+                    mock.patch.object(build_site, "run_data_pipeline", return_value=(None, None, frozenset(), None)),
+                    mock.patch.object(build_site, "render_site", side_effect=render),
+                    mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
+                    mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+                ):
+                    return build_site.main(), stderr.getvalue()
+
+            def finish(**_kwargs: Any) -> Path:
+                return root / "index.html"
+
+            def start_others(**_kwargs: Any) -> Path:
+                for label, output in (("same", root / "site"), ("same, spelled otherwise", root / "x" / ".." / "site"), ("another", root / "other")):
+                    codes.append((label, *run(output, finish)))
+                return root / "index.html"
+
+            (root / "x").mkdir()
+            code, stderr = run(root / "site", start_others)
+            self.assertEqual(code, 0, stderr)
+            self.assertEqual([(label, code) for label, code, _ in codes], [("same", 1), ("same, spelled otherwise", 1), ("another", 0)])
+            self.assertIn("another build is writing to", codes[0][2])
+            with build_site.output_lock(root / "site"):
+                pass  # the lock ends with the build
+
+    # Value: protects=the build lock belongs to the output directory, whatever its store is; fails_when=the store is a symbolic
+    #   link, a replay puts a file in its place, and a second build takes another lock and mixes its pages in, or two
+    #   directories that share a store block each other; why_new=second-model review of PR 420; seam=output_lock
+    def test_the_build_lock_stays_when_a_linked_store_is_replaced(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "shared.sqlite").write_bytes(b"")
+            stores = [root / name / build_site.sqlite_open.STORE_RELATIVE for name in ("site", "other")]
+            for store in stores:
+                store.parent.mkdir(parents=True)
+                store.symlink_to(root / "shared.sqlite")
+            with build_site.output_lock(root / "site"):
+                with build_site.output_lock(root / "other"):
+                    pass
+                (root / "staged").write_bytes(b"new")
+                (root / "staged").replace(stores[0])
+                with self.assertRaisesRegex(build_site.registry.RegistryError, "another build is writing to"), build_site.output_lock(root / "site"):
+                    pass
+
+    # Value: protects=a release export cites the commit whose code made it, also when the checkout changes branch while
+    #   Python loads that code; fails_when=git is asked for the commit only after the imports, which take about a second;
+    #   why_new=TODOS, release pipeline item 16 (a); seam=build_site.py run as a script, with git's answer recorded
+    def test_the_script_asks_for_its_commit_before_it_loads_the_code(self) -> None:
+        script = Path(build_site.__file__).resolve()
+        program = f"""
+import runpy, sys
+sys.path.insert(0, {str(script.parent)!r})
+import build_revision
+def ask(root):
+    print("asked", str(root), sorted(name for name in ("analyses", "persist_store", "data_export", "render.shell") if name in sys.modules))
+    return "c" * 12
+build_revision.resolve_commit = ask
+sys.argv = ["build_site.py", "--list-capabilities"]
+try:
+    runpy.run_path({str(script)!r}, run_name="__main__")
+except SystemExit as exc:
+    print("exit", exc.code)
+"""
+        result = subprocess.run([sys.executable, "-c", program], capture_output=True, text=True)
+        lines = result.stdout.splitlines()
+        self.assertEqual([line for line in lines if line.startswith(("asked", "exit"))], [f"asked {script.parents[1]} []", "exit 0"], result.stderr)
+
+    # Value: protects=a Dossier never stands on disk without its stylesheet; fails_when=main() writes the first Dossier before the assets on the offline or the online path, so a build that stops there leaves unstyled pages; why_new=render_site wrote the assets after every Dossier; seam=main with a Dossier writer that fails; no_claim=what the pages link
+    def test_main_writes_the_assets_before_the_first_dossier_offline_and_online(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            entry = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])
+            entry["report"]["protocol"]["id"] = "5799"
+            _site_store_fixture.build_site_store(root / "offline", [entry])
+            for mode in ("offline", "online"):
+                with (
+                    self.subTest(mode=mode),
+                    mock.patch.object(sys, "argv", self._online_argv(root / mode, *(["--offline"] if mode == "offline" else []))),
+                    mock.patch.object(build_site, "fetch_protocols", return_value=[self._catalog_protocol("21/84", "5799", "2026-06-12")]),
+                    mock.patch.object(build_site, "load_cached_protocols", return_value=[{"id": "cached", "datum": "2026-06-12"}]),
+                    mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
+                    mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[entry]),
+                    mock.patch.object(build_site, "write_report_files", side_effect=ZeroDivisionError),
+                    mock.patch.object(sys, "stderr", new_callable=io.StringIO),
+                ):
+                    self.assertRaises(ZeroDivisionError, build_site.main)
+                    names = build_site.render_static.names()
+                    self.assertLessEqual({names.css, names.js, "fonts"}, {path.name for path in (root / mode).glob("assets/*")})
+
+    # Value: protects=an offline render and an online update delete a leftover Dossier, also one that ends with exit 1 because another Sitzung failed, which then still prints its summary; fails_when=the deletion waits for a run without a failure, so the leftover links the pruned stylesheet and the asset check ends the run with a traceback, or a page of the store goes; why_new=the deletion is new and build_demo has no acquisition; seam=main with the fetch mocked, the pages written for real; no_claim=which pages count as leftover (test_render_static)
+    def test_main_deletes_a_leftover_dossier_also_when_a_sitting_failed(self) -> None:
+        catalog = lambda: [self._catalog_protocol("21/84", "5799", "2026-06-12")]  # noqa: E731
+        with tempfile.TemporaryDirectory() as tmp:
+            entry = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])
+            entry["report"]["protocol"]["id"] = "5799"
+
+            def acquire(protocols: list[dict[str, Any]], **_: Any) -> list[dict[str, Any]]:
+                protocols[0]["dossier_failure_reasons"] = reasons
+                return [] if reasons else [entry]
+
+            for mode, reasons, code, flags in (("offline", [], 0, ["--offline"]), ("online", [], 0, []), ("online", ["source_refused"], 1, []),
+                                               ("online", [], 0, ["--exclude-document-number", "18/20", "--exclusion-reason", "source_defect", "--exclusion-detail", "test"])):
+                output_dir = Path(tmp) / f"{mode}-{code}-{len(flags)}"
+                leftover, page = (output_dir / "protocols" / f"plenarprotokoll-{slug}.html" for slug in ("18-20", "21-84"))
+                leftover.parent.mkdir(parents=True)
+                leftover.write_text('<link rel="stylesheet" href="../assets/site.000000000000.css">', encoding="utf-8")
+                (output_dir / "assets").mkdir()
+                (output_dir / "assets" / "site.000000000000.css").write_text("", encoding="utf-8")
+                if mode == "offline":
+                    _site_store_fixture.build_site_store(output_dir, [entry])
+                with (
+                    self.subTest(mode=mode, reasons=reasons, flags=flags),
+                    mock.patch.object(sys, "argv", self._online_argv(output_dir, *flags)),
+                    mock.patch.object(build_site, "fetch_protocols", return_value=[*catalog(), self._catalog_protocol("18/20", "4000", "2014-03-13")]),
+                    mock.patch.object(build_site, "load_cached_protocols", return_value=catalog()),
+                    mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
+                    mock.patch.object(build_site, "build_dossiers_with_progress", side_effect=acquire),
+                    mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
+                    mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+                ):
+                    self.assertEqual(build_site.main(), code, stderr.getvalue())
+                    self.assertEqual((page.exists(), leftover.exists()), (True, False))
+                    self.assertEqual("[summary]" in stderr.getvalue(), bool(reasons or "--exclusion-reason" in flags), stderr.getvalue())
+
+    # Value: protects=a build whose store another build replaced while it wrote its pages ends with exit 1, is not marked finished and says that it wrote older pages; fails_when=the offline or the online path hands render_site no stamp, or the last comparison comes before the prune, so the older pages pass for a finished build, or the message says that the build left everything as it was; why_new=the last comparison stood before render_site; seam=main (argv), the store replaced inside render_static.prune
+    def test_main_fails_when_another_build_replaced_the_store_while_it_rendered(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            entry = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])
+            entry["report"]["protocol"]["id"] = "5799"
+            real = build_site.render_static.prune
+            for mode in ("offline", "online"):
+                output_dir = Path(tmp) / mode
+                if mode == "offline":
+                    _site_store_fixture.build_site_store(output_dir, [entry])
+
+                def prune(directory: Path) -> None:
+                    real(directory)
+                    store = output_dir / build_site.sqlite_open.STORE_RELATIVE  # noqa: B023
+                    other = store.with_name("other.sqlite")
+                    other.write_bytes(store.read_bytes())
+                    other.replace(store)
+
+                with (
+                    self.subTest(mode=mode),
+                    mock.patch.object(sys, "argv", self._online_argv(output_dir, *(["--offline"] if mode == "offline" else []))),
+                    mock.patch.object(build_site, "fetch_protocols", return_value=[self._catalog_protocol("21/84", "5799", "2026-06-12")]),
+                    mock.patch.object(build_site, "load_cached_protocols", return_value=[self._catalog_protocol("21/84", "5799", "2026-06-12")]),
+                    mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
+                    mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[entry]),
+                    mock.patch.object(build_site.render_static, "prune", side_effect=prune),
+                    mock.patch.object(build_site.publication, "mark_build_finished") as finished,
+                    mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
+                    mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+                ):
+                    self.assertEqual(build_site.main(), 1, stderr.getvalue())
+                    self.assertIn("ERROR [store replaced]", stderr.getvalue())
+                    self.assertIn("The pages this build wrote are older than the new one.", stderr.getvalue())
+                    self.assertNotIn("left the new one as it is", stderr.getvalue())
+                    finished.assert_not_called()
+
     def _online_argv(self, output_dir: Path, *extra: str) -> list[str]:
         return ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(output_dir), *extra]
 
@@ -4664,7 +4842,7 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
                     mock.patch.object(build_site.facts, "open_readonly", side_effect=capture),
                     self.assertRaisesRegex(RuntimeError, "distribution copy"),
                 ):
-                    build_site.open_checked_store(store)
+                    data_export.open_checked_store(store)
                 self.assertEqual(len(opened), 1)
                 with self.assertRaises(sqlite3.ProgrammingError):
                     opened[0].execute("SELECT 1")
@@ -4737,6 +4915,65 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
         (output_dir / "data" / "plenarprotokoll-20-998.json").write_text(json.dumps(report), encoding="utf-8")
         return report
 
+    # Value: protects=the page of a sitting excluded since leaves protocols/ with the next render, and nothing else does; fails_when=the page stays on disk unlinked, a file the build did not write goes too, or a refused run prunes; why_new=every other page folder is pruned; seam=main (argv), offline
+    def test_the_page_of_a_sitting_excluded_since_is_pruned(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = self._seed(tmp)
+            self._cache_second_sitting(output_dir)
+            self.assertEqual(self._build(output_dir, "--repersist")[0], 0)
+            pages = output_dir / "protocols"
+            for name in ("notizen.html", "plenarprotokoll-entwurf.html"):
+                (pages / name).write_text("eigene Datei", encoding="utf-8")
+            built = {path.name for path in pages.iterdir()}
+            self.assertIn("plenarprotokoll-20-998.html", built)
+            (output_dir / "data" / "coverage-exclusions.json").write_text(json.dumps({"exclusions": [
+                {"document_number": "20/998", "date": "2024-05-16", "reason": "source_defect", "reason_detail": "test"}]}), encoding="utf-8")
+            code, stderr = self._build(output_dir)  # the store still holds the sitting
+            self.assertEqual(code, 1, stderr)
+            self.assertEqual({path.name for path in pages.iterdir()}, built)
+            code, stderr = self._build(output_dir, "--repersist")
+            self.assertEqual(code, 0, stderr)
+            self.assertEqual({path.name for path in pages.iterdir()}, built - {"plenarprotokoll-20-998.html"})
+
+    # Value: protects=a Dossier another build stored and wrote while this one rendered stays, and this one fails; fails_when=the prune goes by entries older than the store, so the new site links a page that is gone and both builds exit 0; why_new=render_site holds no lock; seam=main (argv), a replay with one more sitting inside an offline render
+    def test_a_dossier_another_build_wrote_meanwhile_is_not_pruned(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = self._seed(tmp)
+            self.assertEqual(self._build(output_dir, "--repersist")[0], 0)
+            real, page, other = build_site.render_static.prune, output_dir / "protocols" / "plenarprotokoll-20-998.html", []
+
+            def prune(directory):
+                real(directory)
+                if not other:
+                    other.append(None)
+                    self._cache_second_sitting(output_dir)
+                    # A writer without the build lock, such as the daily update's swap: with it the second build is refused.
+                    with mock.patch.object(build_site, "output_lock", return_value=contextlib.nullcontext()):
+                        other[0] = self._build(output_dir, "--repersist")
+
+            with mock.patch.object(build_site.render_static, "prune", side_effect=prune):
+                code, stderr = self._build(output_dir)
+            self.assertEqual(other[0][0], 0, other[0][1])
+            self.assertEqual(code, 1, stderr)
+            self.assertIn("ERROR [store replaced]", stderr)
+            self.assertTrue(page.exists())
+
+    # Value: protects=the publication manifest calls a sitting excluded when the store's exclusion record does; fails_when=an offline render repeats what an earlier run noted in the cached catalog, so a sitting taken back stays "excluded", or loses the sitting the record names; why_new=the reasons were read back from the catalog file; seam=main (argv), offline, data/features.json
+    def test_the_manifest_takes_exclusions_from_the_record_not_the_cached_catalog(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = self._seed(tmp)
+            catalog = [{"id": "pp-taken-back", "dokumentnummer": "20/997", "datum": "2024-05-15", "dossier_failure_reasons": ["excluded"]},
+                       {"id": "pp-excluded", "dokumentnummer": "20/996", "datum": "2024-05-14"}]
+            (output_dir / "data" / "plenarprotokoll-catalog.json").write_text(json.dumps(
+                {"authoritative": True, "fetched_at": "2026-01-01T06:00:00Z", "protocols": catalog}), encoding="utf-8")
+            (output_dir / "data" / "coverage-exclusions.json").write_text(json.dumps({"exclusions": [
+                {"document_number": "20/996", "date": "2024-05-14", "reason": "source_defect", "reason_detail": "test"}]}), encoding="utf-8")
+            code, stderr = self._build(output_dir, "--repersist")
+            self.assertEqual(code, 0, stderr)
+            manifest = json.loads((output_dir / "data" / "features.json").read_text(encoding="utf-8"))
+            self.assertEqual({item["document_number"]: (item["presentation_state"], item["failure_reasons"]) for item in manifest["domains"]["dossiers"]["items"]},
+                             {"20/999": ("ready", []), "20/997": ("not_requested", []), "20/996": ("unavailable", ["excluded"])})
+
     # Value: protects=F7 (A4): an offline render with no store file exits 1 naming the repair and writes no page; fails_when=main renders the site without the store it reads, or dies with sqlite's "unable to open database file" traceback; why_new=--no-persist used to make a store-less render legal; seam=none
     def test_offline_render_without_a_store_names_the_repair_and_writes_nothing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -4804,7 +5041,7 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
             self.assertEqual(list((output_dir / "protocols").iterdir()), [])
 
     # Value: protects=a cached report whose date is no longer the store's stops the offline render before any page is written:
-    #   index.html takes its week from the store, puls.html from the reports; fails_when=only the ids are compared, so the
+    #   --week is checked against the reports, index.html and puls.html take their week from the store; fails_when=only the ids are compared, so the
     #   pages name two dates, or --week ends in a traceback; why_new=Codex review of 7b809e51; seam=main (argv)
     def test_offline_render_refuses_a_report_dated_otherwise_than_the_store(self) -> None:
         for extra in ((), ("--week", "2026-28")):
@@ -4981,34 +5218,24 @@ class StoreCoverageGapTests(unittest.TestCase):
 class SourceLinkGuardTests(unittest.TestCase):
     """The rows of overview.html only link to allowlisted https sources."""
 
-    def _pages(self, xml_url: str, pdf_url: str) -> tuple[str, str]:
-        protocol = dict(CurrentPulseOrderTests._protocol("21/84", "5799", "2026-06-12"), xml_url=xml_url, pdf_url=pdf_url)
-        with tempfile.TemporaryDirectory() as tmp:
-            entry = CurrentPulseOrderTests._entry(CurrentPulseOrderTests._output_dir(tmp), protocol)
-            sources = build_site.render_sources_page([entry], features=default_selection())
-        return overview([sitting("21/84", xml_url=xml_url, pdf_url=pdf_url)]), sources
+    def _page(self, xml_url: str, pdf_url: str) -> str:
+        return overview([sitting("21/84", xml_url=xml_url, pdf_url=pdf_url)])
 
     def test_unsafe_protocol_urls_are_omitted(self) -> None:
-        archive, sources = self._pages("javascript:alert(1)", "data:text/html,x")
-        for markup in (archive, sources):
-            self.assertNotIn("javascript:", markup)
-            self.assertNotIn("data:text", markup)
-            self.assertNotIn('href=""', markup)
+        archive = self._page("javascript:alert(1)", "data:text/html,x")
+        self.assertNotIn("javascript:", archive)
+        self.assertNotIn("data:text", archive)
+        self.assertNotIn('href=""', archive)
 
-    # Value: protects=a sitting in the overview links only to its Dossier and the Bundestag's own XML and PDF; fails_when=a link to the cached report, which holds withheld speech text, or to the whole dataset comes back, or the Methodik still says a Dossier links the report; why_new=1,626 links led into data/, which is never uploaded; seam=render_overview, render_sources_page; no_claim=the page header and footer
+    # Value: protects=a sitting in the overview links only to its Dossier and the Bundestag's own XML and PDF; fails_when=a link to the cached report, which holds withheld speech text, or to the whole dataset comes back, or the Methodik still says a Dossier links the report; why_new=1,626 links led into data/, which is never uploaded; seam=render_overview, quellen.page; no_claim=the page header and footer
     def test_a_sitting_links_to_nothing_in_data(self) -> None:
-        archive, sources = self._pages("https://dserver.bundestag.de/btp/21/21084.xml", "https://dserver.bundestag.de/btp/21/21084.pdf")
+        archive = self._page("https://dserver.bundestag.de/btp/21/21084.xml", "https://dserver.bundestag.de/btp/21/21084.pdf")
         (row,) = Page(archive).select("li[data-sitting]")
         self.assertEqual([(link.attrs["href"], link.text()) for link in row.select("a")], [
             ("protocols/plenarprotokoll-21-84.html", "Sitzung 21/84"),
             ("https://dserver.bundestag.de/btp/21/21084.pdf", "PDF"), ("https://dserver.bundestag.de/btp/21/21084.xml", "XML")])
         self.assertNotIn('href="data/', archive)
-        self.assertNotIn("Zwischenbericht", sources)
-
-    def test_the_sources_page_lists_no_sitting(self) -> None:
-        _, sources = self._pages("https://dserver.bundestag.de/btp/21/21084.xml", "https://dserver.bundestag.de/btp/21/21084.pdf")
-        # The sources page lists no sitting since Stage 2 step 0.
-        self.assertNotIn("21084", sources)
+        self.assertNotIn("Zwischenbericht", quellen.page())
 
 
 class WeekRadarPageTests(unittest.TestCase):
@@ -5067,7 +5294,7 @@ class WeekRadarPageTests(unittest.TestCase):
         thu["report"]["agenda_items"][0]["xml_speakers"][0]["rede_id"] = "R1"
         fri = self._entry("2026-06-12", "21/84", [
             self._item(1, [("AfD", 100)] * 3, [self._pos("F1", "Freitag drei")]),
-            dict(self._item(2, [("Die Linke", 100)]), xml_speech_count=2),
+            self._item(2, [("Die Linke", 100)] * 2),
         ])
         older = self._entry("2026-05-21", "21/80", [
             self._item(1, [("SPD", 100)] * 2, [self._pos("A2", "Zukunftsinvestitionen statt Kürzungen", "Antrag", "1. Beratung")]),
@@ -5297,25 +5524,12 @@ class WeekRadarPageTests(unittest.TestCase):
         )
         self.assertEqual(sum("radar-trace" in row for row in rows), 1)
 
-    def test_who_stack_legend_short_names_and_truncation_suffix(self) -> None:
+    def test_who_stack_legend_short_names(self) -> None:
         rows = self._rows(self._section(self._render(), "radar"))
         self.assertIn('<p class="radar-legend">CDU/CSU 3 · Grüne 2 · AfD 2</p>', rows[0])
         stack = re.search(r'<div aria-hidden="true"><div class="who-stack">(.*?)</div></div>', rows[0]).group(1)
         self.assertEqual(re.findall(r'width:([\d.]+)%', stack), ["42.86", "28.57", "28.57"])
         self.assertIn('title="BÜNDNIS 90/DIE GRÜNEN: 2"', stack)
-        # Five speeches, two recorded speakers: the stack spans the two recorded
-        # ones and the legend says so (item_stats' xml_speakers_first fallback).
-        entries = [self._entry("2026-06-12", "21/84", [dict(self._item(1, [("Die Linke", 100), ("SPD", 100)]), xml_speech_count=5)])]
-        truncated = self._rows(self._section(self._render(entries), "radar"))[0]
-        self.assertIn("<strong>5 Reden</strong>", truncated)
-        self.assertIn('<p class="radar-legend">Linke 1 · SPD 1 · Fraktionen nur für die ersten 2 Reden bekannt</p>', truncated)
-        self.assertEqual(re.findall(r'width:([\d.]+)%', truncated.split("who-stack")[1]), ["50.00", "50.00"])
-
-    def test_who_stack_without_any_recorded_fraktion(self) -> None:
-        entries = [self._entry("2026-06-12", "21/84", [dict(self._item(1, []), xml_speech_count=4)])]
-        row = self._rows(self._section(self._render(entries), "radar"))[0]
-        self.assertIn('<div class="who-stack empty"></div>', row)
-        self.assertIn('<p class="radar-legend">Fraktionen nicht erfasst</p>', row)
 
     def test_summary_block_is_unconditional_and_receipts_point_at_the_dossier(self) -> None:
         with_summaries = self._rows(self._section(self._render(), "radar"))[0]
@@ -5443,12 +5657,12 @@ class WeekRadarPageTests(unittest.TestCase):
         self.assertIn('id="abstimmungen"', self._section(self._render(), "week-compare"))
 
     def test_no_comparison_state_renders_the_current_week_without_deltas(self) -> None:
-        entries = [self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100), ("AfD", 100)]), dict(self._item(2, []), xml_speech_count=3)])]
+        entries = [self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100), ("AfD", 100)]), self._item(2, [("SPD", 100), ("AfD", 100), ("CDU/CSU", 100)])])]
         band = self._section(self._render(entries), "week-compare")
         self.assertIn('<h2 id="wochenvergleich-h2">Noch keine Vergleichswoche</h2>', band)
         self.assertIn("<h3>Wochenpuls</h3>", band)
         self.assertIn("<h3>Redeanteil der Fraktionen und Gruppen</h3>", band)
-        self.assertEqual(re.findall(r"<span>(Reden|Tagesordnungspunkte|Redetext \(Zeichen\))</span>", band), ["Reden", "Tagesordnungspunkte"])
+        self.assertEqual(re.findall(r"<span>(Reden|Tagesordnungspunkte|Redetext \(Zeichen\))</span>", band), ["Reden", "Tagesordnungspunkte", "Redetext (Zeichen)"])
         metrics = re.search(r'<div class="week-metrics">(.*?)</div>\s*<p class="week-note">', band, re.S).group(1)
         self.assertNotIn('class="week-delta', band)
         self.assertNotIn('class="week-metric-foot"', band)
@@ -5457,9 +5671,9 @@ class WeekRadarPageTests(unittest.TestCase):
         self.assertNotIn("<em>", metrics)
         self.assertNotIn("week-spark", band)
         self.assertNotIn("Debattenprofil", band)
-        self.assertIn("Anteil an allen Reden der Woche. Zuordnung f&uuml;r 2 von 5 Reden erfasst.", band)
+        self.assertIn("Anteil an allen Reden der Woche.", band)
         self.assertIn('<li class="week-row">', band)
-        self.assertEqual(band.count("<strong>50,0%</strong>"), 2)
+        self.assertEqual((band.count("<strong>40,0%</strong>"), band.count("<strong>20,0%</strong>")), (2, 1))
 
     def test_weekday_comparison_shows_deltas_and_subset_note(self) -> None:
         entries = self._week()
@@ -5525,13 +5739,7 @@ class WeekRadarPageTests(unittest.TestCase):
 
 class ContributionsOnAbgeordnetePagesTests(unittest.TestCase):
     """A Person's Beiträge (Kurzintervention, Frage, Antwort ...) are shown beside the
-    Reden, never in them, and are reason enough for a page."""
-
-    def test_a_person_who_only_contributed_gets_a_page(self) -> None:
-        self.assertTrue(build_site.has_abgeordnete_page({"contribution_count": 3}))
-        self.assertTrue(build_site.has_abgeordnete_page({"speech_count": 1}))
-        self.assertTrue(build_site.has_abgeordnete_page({"is_mdb": True}))
-        self.assertFalse(build_site.has_abgeordnete_page({"speech_count": 0, "contribution_count": 0}))
+    Reden, never in them."""
 
     def test_the_panel_lists_kinds_and_stays_out_of_reden(self) -> None:
         mp = {"speech_count": 4, "contribution_counts": {"kurzintervention": 2, "befragung_frage": 40}}  # pregate-literal: EXPORT_FORMAT=40 a number of Fragen, not the export format
@@ -5577,11 +5785,11 @@ class DossierDatenLinkTests(unittest.TestCase):
             (output_dir / "data").mkdir()
             (output_dir / "protocols").mkdir()
             footer = lambda entry: re.search(r"<footer>.*?</footer>", entry["page_path"].read_text(encoding="utf-8"), re.S).group(0)
-            with_link = build_site.write_report_files(report, output_dir, database_page_href="../database.html")
+            with_link = _site_store_fixture.write_report_files(report, output_dir, database_page_href="../database.html")
             self.assertIn('<a href="../database.html">Daten</a>', footer(with_link))
             # The site-wide header links Daten on every page regardless; only
             # the footer link follows the build's data state.
-            without = build_site.write_report_files(report, output_dir)
+            without = _site_store_fixture.write_report_files(report, output_dir)
             self.assertNotIn("database.html", footer(without))
 
 
@@ -5716,8 +5924,8 @@ class SittingCoveragePagesTests(unittest.TestCase):
         protocols = [CurrentPulseOrderTests._protocol(number, number, day) for number, day in dossiers.items()]
         gap = CurrentPulseOrderTests._protocol("21/114", "21/114", "2026-12-09")
         bill = {**browser_fixture_bills()[0], "protocol_refs": [{"protocol_number": "21/115"}]}
-        person = {"id": "p1", "name": "Ada Example", "speech_count": 1, "speeches": [{"document_number": "21/115"}]}
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(build_site, "collect_bill_pages", return_value=[bill]):
+        person = {"id": "p1", "has_page": True, "name": "Ada Example", "speech_count": 1, "speeches": [{"document_number": "21/115"}]}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(build_site.bill_rows, "collect_bill_pages", return_value=[bill]):
             output_dir = CurrentPulseOrderTests._output_dir(tmp)
             entries = [CurrentPulseOrderTests._entry(output_dir, p) for p in protocols]
             _site_store_fixture.build_site_store(
@@ -5739,7 +5947,7 @@ class SittingCoveragePagesTests(unittest.TestCase):
 
 class MethodikCoverageTests(unittest.TestCase):
     RULE = (
-        "<li><strong>Nur Sitzungen mit Dossier</strong><span>Ein Dossier ist unsere Auswertung einer Sitzung auf Grundlage "
+        "Nur Sitzungen mit Dossier Ein Dossier ist unsere Auswertung einer Sitzung auf Grundlage "
         "ihres Plenarprotokolls. Zahlen zu Reden, Tagesordnungspunkten und Abstimmungen umfassen nur Sitzungen mit Dossier. "
         "Eine Sitzung ohne Dossier zählt nicht als null, sie fehlt. "
     )
@@ -5759,9 +5967,11 @@ class MethodikCoverageTests(unittest.TestCase):
             ("no coverage", {}, "Wie viele Sitzungen fehlen, ist für diesen Build nicht bekannt."),
         ):
             with self.subTest(name):
-                markup = build_site.render_sources_page([], features=default_selection(), **kwargs)
-                self.assertIn(f"{self.RULE}{tail}</span></li>", markup)
-                self.assertLess(markup.index("Nur Sitzungen mit Dossier</strong>"), markup.index("Was als Rede zählt</strong>"))
+                rules = Page(quellen.page(**kwargs)).select('[data-component="subsection"]')
+                texts = [rule.text() for rule in rules]
+                titles = [rule.select("h3")[0].text() for rule in rules]
+                self.assertEqual(texts[titles.index("Nur Sitzungen mit Dossier")], f"{self.RULE}{tail}")
+                self.assertLess(titles.index("Nur Sitzungen mit Dossier"), titles.index("Was als Rede zählt"))
 
     # Value: protects=the catalogue's day is the one in Berlin; fails_when=the UTC day of fetched_at is shown; why_new=fetched_at is stored in UTC, so a fetch after midnight would read as the day before; seam=none
     def test_catalogue_day_is_the_one_in_berlin(self) -> None:

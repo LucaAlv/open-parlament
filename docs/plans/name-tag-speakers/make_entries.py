@@ -17,6 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts"))
+import rede_turns  # noqa: E402
 import validate_dip_protocol as dip  # noqa: E402
 
 TSV = ROOT / "docs/plans/name-tag-speakers.tsv"
@@ -85,7 +86,7 @@ def main(store):
             rede = next(r for r in root.iter("rede") if r.get("id") == row["rede_id"])
             if not any(dip.name_tag(el) == row["name_tag"] for el in rede.iter("name") if len(el) == 0):
                 raise SystemExit(f"{sitting} {row['rede_id']}: no <name> {row['name_tag']!r}")
-            owner = dip.redner_key(rede.find("./p[@klasse='redner']/redner"))
+            owner = rede_turns.redner_key(rede.find("./p[@klasse='redner']/redner"))
             entries.append({"sitting": sitting, "rede_id": row["rede_id"], "redner_id": redner_id(row, owner),
                             "kind": f"name_{'procedural' if row['kind'] == 'oath_answer' else row['kind']}",
                             "reason": f"{REASONS[row['kind']]} (name-tag-speakers.tsv entry {row['entry']})", "name": row["name_tag"]})

@@ -35,7 +35,7 @@ import sitzungskalender
 import validate_dip_protocol as dip
 import weekly
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 FEEDS_DIR = "feeds"
 JSON_NAME = "week-radar.json"
 RSS_NAME = "week-radar.xml"
@@ -46,7 +46,7 @@ CHANNEL_DESCRIPTION = "Die Tagesordnungspunkte mit den meisten Reden je Woche mi
 WEEKS_BACK = 12
 ITEM_TITLE_CHARS = 90
 STABILITY = (
-    "Fields are only added within schema_version 1; a rename, removal or meaning change raises "
+    "Fields are only added within schema_version 2; a rename, removal or meaning change raises "
     "schema_version. Links are relative to the site root. Weeks are newest first. "
     "In speeches_by_group, sprechrolle holds the release's codes (bundesregierung, bundesrat, weitere); "
     "a Rede in a Sprechrolle is counted on that side only, so a row need not equal "
@@ -129,7 +129,6 @@ def _row_payload(row: dict[str, Any]) -> dict[str, Any]:
         "speech_count": int(row["speech_count"]),
         "share_percent": _share(row["share"]),
         "speeches_by_group": speeches_by_group(row["party_counts"]),
-        "attributed_speech_count": int(row["party_total"]),
         "trace": trace,
         "has_votes": bool(row["has_votes"]),
     }
@@ -141,13 +140,11 @@ def _week_payload(
     occurrences: dict[str, list[dict[str, Any]]],
     *,
     today: date,
-    vorgang_cache: dict[str, Any] | None,
     dossier_href_for: Callable[[dict[str, Any]], str],
 ) -> dict[str, Any]:
     stats = pulse_html.week_stats(week, week_entries)
     radar = pulse_html.week_topic_rows(
         week_entries, occurrences, total=stats["speech_count"], dossier_href_for=dossier_href_for,
-        vorgang_cache=vorgang_cache,
     )
     monday = date.fromisocalendar(week[0], week[1], 1)
     sunday = monday + timedelta(days=6)
@@ -193,12 +190,11 @@ def build_payload(
     *,
     today: date,
     week: tuple[int, int] | None,
-    vorgang_cache: dict[str, Any] | None,
     dossier_href_for: Callable[[dict[str, Any]], str],
     weeks_back: int = WEEKS_BACK,
     site_url: str | None = None,
 ) -> dict[str, Any]:
-    """Schema 1: the selected week and the weeks before it, newest first.
+    """Schema 2: the selected week and the weeks before it, newest first.
 
     The selected week is `week`, else the newest, exactly like select_pulse_week,
     so a --week build stays frozen. Nothing from a row (item, stats, Counter) is
@@ -224,7 +220,7 @@ def build_payload(
     shown = [key for key in sorted(weeks) if key <= selected][-weeks_back:]
     payload["weeks"] = [
         _week_payload(
-            key, weeks[key], occurrences, today=today, vorgang_cache=vorgang_cache, dossier_href_for=dossier_href_for
+            key, weeks[key], occurrences, today=today, dossier_href_for=dossier_href_for
         )
         for key in reversed(shown)
     ]
@@ -383,7 +379,6 @@ def write(
     *,
     today: date,
     week: tuple[int, int] | None,
-    vorgang_cache: dict[str, Any] | None,
     dossier_href_for: Callable[[dict[str, Any]], str],
 ) -> None:
     """Write feeds/week-radar.json always; feeds/week-radar.xml only with a valid site URL.
@@ -394,7 +389,7 @@ def write(
     configured = os.environ.get(SITE_URL_ENV)
     site_url = configured if valid_site_url(configured) else None
     payload = build_payload(
-        entries, today=today, week=week, vorgang_cache=vorgang_cache, dossier_href_for=dossier_href_for,
+        entries, today=today, week=week, dossier_href_for=dossier_href_for,
         site_url=site_url,
     )
     feeds = output_dir / FEEDS_DIR

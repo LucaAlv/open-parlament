@@ -10,6 +10,7 @@ import sqlite3
 import tempfile
 import time
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest import mock
 
@@ -199,9 +200,9 @@ class LegalPagesTests(unittest.TestCase):
             with self.subTest(label):
                 self.assertIn(f"{expected}.", datenschutz.page(operator, data_base_url=None))
 
-    # Value: protects=the Datenschutz page names the download host for an absolute and a protocol-relative --data-base-url, and none for a site path; fails_when=a "//host/" base, whose downloads leave the site, is treated as same-server; why_new=red-team review of this branch; seam=datenschutz.page; no_claim=the Daten page links
+    # Value: protects=the Datenschutz page names the download host for an absolute --data-base-url, and none for a site path; fails_when=a base whose downloads leave the site is treated as same-server; why_new=red-team review of this branch; seam=datenschutz.page; no_claim=the Daten page links
     def test_datenschutz_names_the_download_host_of_a_remote_base(self) -> None:
-        for base, host in (("https://cdn.example.net/x/", "cdn.example.net"), ("//cdn.example.net/x/", "cdn.example.net"), ("data/exports/", None)):
+        for base, host in (("https://cdn.example.net/x/", "cdn.example.net"), ("data/exports/", None)):
             with self.subTest(base=base):
                 page = datenschutz.page(None, data_base_url=base)
                 if host:
@@ -216,7 +217,7 @@ class LegalPagesTests(unittest.TestCase):
         self.assertNotIn("bundestag.de und abgeordnetenwatch.de", persons)
         self.assertIn("Wahlkreis, Bundesland, Geburtsjahr, Beruf und Geschlecht von abgeordnetenwatch.de", persons)
         self.assertIn("MdB-Stammdaten des Bundestages", persons)
-        layers = self.pages["sources.html"].split('id="lizenz"')[1].split("</table>")[0]
+        layers = self.pages["sources.html"].split('id="lizenz"')[1].split("</section>")[0]
         self.assertIn("MdB-Stammdaten", layers)
         self.assertIn("keine Lizenz zur Weiterverbreitung", layers)
         self.assertNotIn("in jedem Download", self.pages["sources.html"])
@@ -318,6 +319,8 @@ class LegalPagesTests(unittest.TestCase):
 
         def normalise(markup: str) -> str:
             markup = LEGAL_SPAN_RE.sub("", markup)
+            # sources.html writes its build time in words too, and a minute can pass between the two builds.
+            markup = re.sub(r"(Erzeugt: <time [^>]*>)[^<]*", r"\1", markup)
             return re.sub(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[+-]\d{2}:\d{2}|Z)?", "<time>", markup)
 
         for relative, markup in self.pages.items():
@@ -387,6 +390,10 @@ class DemoSiteTests(unittest.TestCase):
             linked = set(re.findall(r'href="\.\./abgeordnete/(person-[^"]+\.html)"', dossier))
             self.assertTrue(linked)
             self.assertLessEqual(linked, set(pages))
+            # The analysis pages link a Tagesordnungspunkt by these places: each is an anchor of its Dossier, and none is missing.
+            places = site.read_sitting_rows(database, date(2026, 6, 13)).agenda_places
+            self.assertEqual(sorted(places.values()), [("21/84", int(number)) for number in re.findall(r'id="top-(\d+)"', dossier)])
+            self.assertTrue(places)
 
     # Value: protects=the committed fixture's rule stamp and counts are what its own Reden and Beiträge give, so the version was not stamped onto counts made under an older rule; fails_when=the fixture's validation_summary says rule 6 while its xml_speakers or xml_contributions disagree with the counts, or the stamp is missing; why_new=the old fixture had no stamp and the store refused it; seam=the fixture file; no_claim=that the fixture equals a fresh parse of the XML (re-run scripts/extract_demo_fixture.py for that)
     def test_fixture_counts_follow_its_own_reden_and_beitraege(self) -> None:
@@ -425,6 +432,18 @@ class DemoSiteTests(unittest.TestCase):
             fixture = root / "old.json"
             fixture.write_text(json.dumps(report), encoding="utf-8")
             with self.assertRaisesRegex(demo.DemoFixtureError, r"before the current heading paragraphs"):
+                demo.build_demo(root / "site", fixture)
+
+    # Value: protects=a fixture whose DIP records were matched by an older rule is refused with a message naming the cause; fails_when=build_demo_store has no reason for the "matching" cause and ends in a KeyError; why_new=stale_causes gained a cause and the demo keeps its own list of them; seam=build_demo
+    def test_a_fixture_matched_by_an_older_rule_is_refused_by_cause(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = json.loads(demo.DEFAULT_FIXTURE.read_text(encoding="utf-8"))
+            report["api_records"] = {"aktivitaeten": [], "vorgangspositionen": []}
+            report["validation_summary"].pop("dip_match_version", None)
+            fixture = root / "old.json"
+            fixture.write_text(json.dumps(report), encoding="utf-8")
+            with self.assertRaisesRegex(demo.DemoFixtureError, r"matched with its items by an older rule"):
                 demo.build_demo(root / "site", fixture)
 
     # Value: protects=a fixture that holds a vote's Drucksache number as misread ("20/20/123" as 20/20, E24) is refused with a message naming the cause; fails_when=build_demo_store has no reason for the "numbers" cause and ends in a KeyError; why_new=stale_causes gained a cause and the demo keeps its own list of them; seam=build_demo

@@ -31,8 +31,8 @@ KINDS = {
 
 #: How a Ja reads. "direct": for the motion. "inverted": against it. "direct"
 #: needs evidence, such as a vote on the Vorlage itself
-#: (``derive.abstimmungsgegenstand``): the store writes ``votes.inverted`` as 1
-#: or NULL and never 0, and NULL also covers "not known".
+#: (``derive.abstimmungsgegenstand``): ``votes.inverted`` is 0 for an established
+#: recommendation to accept, and NULL also covers "not known".
 DIRECTIONS = ("direct", "inverted")
 
 

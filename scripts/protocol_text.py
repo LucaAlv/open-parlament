@@ -1,5 +1,5 @@
-"""How the parser reads text out of the Plenarprotokoll XML: the soft hyphens and
-lost spaces of the files (``read_protocol``), the one whitespace rule, the
+"""How the parser reads text out of the Plenarprotokoll XML: the soft hyphens,
+lost spaces and divided compounds of the files (``read_protocol``), the one whitespace rule, the
 paragraph join, the walk that collects ``<p>`` texts into printed paragraphs, the ``klasse`` values those readers compare, and the reader that
 skips page anchors.
 
@@ -69,22 +69,25 @@ _SOFT_HYPHEN_RULES = (
     (re.compile(SOFT_HYPHEN), ""),
 )
 
-#: The Wahlperioden whose files lost spaces after a mark (most in 18/1 to 18/117).
-#: Read place by place 2026-12-28. The files of WP 20 and 21 are read as they stand:
-#: many such places there are names ("Table.Media", "Smarte.Land.Regionen"), and nobody
-#: has read them one by one (TODOS "Lost spaces in WP 20 and 21").
-_LOST_SPACES = frozenset({"18", "19"})
-#: What the rule below would divide in WP 18 and 19 and must not: names, abbreviations,
+#: What the rule below would divide and must not, read place by place in the files of
+#: WP 18 and 19 (2026-12-28) and of WP 20 and 21 (2026-12-30): names, abbreviations,
 #: a comma set as an opening quote ("zum,Supergrundrecht’"), the label of a TOP's
 #: referrals, which the print sets on a line of its own, and the rest of two addresses
 #: the file divides with spaces.
-_NO_LOST_SPACE = ("Belltower.News", "Beta.Bund", "Content.Outlook", "Covid.Ex", "DTEC.Bw", "Deutscher.Soldat",
-                  "Ext.Orga", "Fam.Asyl", "Frei.Wild", "Kontext:Wochenzeitung", "Land.Digital", "PharmNet.Bund",
+_NO_LOST_SPACE = ("Belltower.News", "Beta.Bund", "Blickpunkt:Film", "Content.Outlook", "Covid.Ex", "DTEC.Bw", "Deutscher.Soldat",
+                  "Ext.Orga", "Fam.Asyl", "Frei.Wild", "Kontext:Wochenzeitung", "Land.Digital", "Logbuch:Netzpolitik",
+                  "PharmNet.Bund",
                   "Pro!Afrika", "VorOrt.Vernetzt.Verbunden", "Wein.Schöner.Land", "zum,Supergrundrecht",
-                  "Überweisungsvorschlag:", "brandgefaehrlich,waermedaemmung", "nennen;art1459")
+                  "Überweisungsvorschlag:", "brandgefaehrlich,waermedaemmung", "iga.Report", "nennen;art1459")
+#: From WP 20 on, a dot between two words with a capital belongs to a name ("Table.Media",
+#: "Smarte.Land.Regionen"), as at each of the 18 such places in the files of WP 20 and 21;
+#: "Abg.Sebastian" and "II.Zu" are none. In WP 18 and 19 most such places lost a space
+#: ("GmbH.Diese"). A lost space left as it is does less harm than a name cut in two.
+_DOTTED_NAME = re.compile(r"(?<![\w.])(?!Abg\.|[IVX]+\.)[A-ZÄÖÜ][\w-]*\.[A-ZÄÖÜ]")
+_LOST_SPACES_IN_DOTTED_RUNS = frozenset({"18", "19"})
 #: Whitespace-free runs that are an address and no wording. The number of a Drucksache
-#: ("18/3183") is none.
-_ADDRESS = re.compile(r"www\.|https?:|(?<!\d)/|/(?!\d)|[@_=\\]|\.(?:html?|pdf|de|com|org|net|eu)\b", re.IGNORECASE)
+#: ("18/3183") and the slash of "CDU/CSU" are none.
+_ADDRESS = re.compile(r"www\.|https?:|(?<!\d)(?<!CDU)/|(?<!CDU)/(?!\d)|/(?!\d|CSU)|[@_=\\]|\.(?:html?|pdf|de|com|org|net|eu)\b", re.IGNORECASE)
 _WORD_END = rf"(?:(?<=[^\W_]{{2}})|(?<=[^\W_]{{2}}-)|(?<=[)\]]))"
 _LOST_SPACE = re.compile(
     f"{_WORD_END}([.!?:;,][“«)]?)(?=[A-ZÄÖÜ]{_SMALL})"  # "ist.Dort", "beenden“.Ich", "GmbH.Diese", "[SPD]:Man"
@@ -98,34 +101,59 @@ _LOST_SPACE = re.compile(
     f"|(?<=–)([,;:.])(?={_LETTER}|„)")  # "–,dass"
 
 
-def _with_lost_spaces(run: str) -> str:
-    if _ADDRESS.search(run) or any(name in run for name in _NO_LOST_SPACE):
+def _with_lost_spaces(run: str, dotted_names: bool) -> str:
+    if _ADDRESS.search(run) or any(name in run for name in _NO_LOST_SPACE) or (dotted_names and _DOTTED_NAME.search(run)):
         return run
     return _LOST_SPACE.sub(lambda mark: f"{mark[0]} ", run)
 
 
+#: A compound or name the file divides after its hyphen: "SPD- Fraktion", "Winkelmeier- Becker",
+#: some 3,200 places, nearly all in WP 18, read by their forms 2026-12-30. Not one: a hyphen that
+#: ends the first of two joined words ("Bundes- und", in 18/33 "Lese- Und"), a word the speaker
+#: breaks off (20/122, 20/48), "§ 356 -neu- KAGB" (18/143), "Abg- Gereon" for "Abg." (21/39) and two lines of a table head (19/208).
+_DIVIDED_COMPOUND = re.compile(
+    r"(?<=\w)([-‑])(?!\s+Und\b|(?<=\bGen-)\s+Ich\b|(?<=Kommerz-)\s+Kommerz|(?<=-neu-)|(?<=\bAbg-)|(?<=Entscheidungen-)\s+Gesamt)"
+    r"\s+(?=[A-ZÄÖÜ])")
+_DIVIDED_BUENDNIS = re.compile(r"(?<=BÜND)-\s+(?=NIS)")
+#: The dash between two notes of a <kommentar>, set as a hyphen (12 places, 19/120 to 21/67):
+#: "(Beifall bei der SPD- Ulli Nissen [SPD]: Super!)". What follows opens a note.
+_NOTE_DASH = re.compile(
+    r"\b(SPD|FDP|AfD|BSW|CDU/CSU|GRÜNEN?|LINKEN?|Linken?)-\s+(?=(?:Weiterer? |Weitere )?(?:Zuruf|Gegenruf|Beifall|Heiterkeit|Lachen|Widerspruch)"
+    r"|(?!Fraktion|Bundestagsfraktion|Abgeordnet)[A-ZÄÖÜ][^\[\]:–]{3,60}(?:\s\[[^\]]+\])?\s"
+    r"\[(?:SPD|FDP|AfD|BSW|CDU/CSU|BÜNDNIS\s90/DIE\sGRÜNEN|DIE\sLINKE|Die\sLinke|fraktionslos)\])")
+
+
+def _with_whole_compounds(text: str, note: bool) -> str:
+    if note:
+        text = _NOTE_DASH.sub(r"\1 – ", text)
+    return _DIVIDED_COMPOUND.sub(r"\1", _DIVIDED_BUENDNIS.sub("", text))
+
+
 def read_protocol(xml_text: str | bytes) -> ET.Element:
     """The root of a Plenarprotokoll XML, its text as the protocol prints it: soft
-    hyphens read (``_SOFT_HYPHEN_RULES``) and, in WP 18 and 19, the spaces the file
-    lost after a mark put back. The parser, the count of Zwischenrufe and the store
-    gate start here, so a word is the same in a Rede, a Zwischenruf and a heading. Attributes and the file stay as they
-    are, so its checksum does."""
+    hyphens read (``_SOFT_HYPHEN_RULES``), the spaces the file lost after a mark put
+    back, and the compounds it divides after their hyphen whole. The parser, the count
+    of Zwischenrufe and the store gate start here, so a word is the same in a Rede, a
+    Zwischenruf and a heading. Attributes and the file stay as they are, so its
+    checksum does."""
     root = ET.fromstring(xml_text)
-    lost_spaces = root.get("wahlperiode") in _LOST_SPACES
+    dotted_names = root.get("wahlperiode") not in _LOST_SPACES_IN_DOTTED_RUNS
 
-    def printed(text: str) -> str:
+    def printed(text: str, note: bool) -> str:
         if SOFT_HYPHEN in text:
             for rule, replacement in _SOFT_HYPHEN_RULES:
                 text = rule.sub(replacement, text)
-        if lost_spaces and _LOST_SPACE.search(text):
-            text = re.sub(r"\S+", lambda run: _with_lost_spaces(run[0]), text)
+        if _LOST_SPACE.search(text):
+            text = re.sub(r"\S+", lambda run: _with_lost_spaces(run[0], dotted_names), text)
+        if _DIVIDED_COMPOUND.search(text):
+            text = _with_whole_compounds(text, note)
         return text
 
     for element in root.iter():
         if element.text:
-            element.text = printed(element.text)
+            element.text = printed(element.text, element.tag == "kommentar")
         if element.tail:
-            element.tail = printed(element.tail)
+            element.tail = printed(element.tail, False)
     return root
 
 

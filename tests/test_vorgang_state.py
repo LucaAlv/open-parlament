@@ -7,6 +7,7 @@ import contextlib
 import copy
 import io
 import json
+import sqlite3
 import tempfile
 import unittest
 from datetime import date
@@ -15,8 +16,10 @@ from typing import Any
 from unittest import mock
 
 import _support  # noqa: F401
+import _site_store_fixture
 from _law_positions_fixture import LOBBYREGISTER, lobbyregister_entry
 import build_site as build
+import data_recipes
 import dip_vorgaenge
 import persist_store as pulse_store
 import politikfelder as pf
@@ -263,6 +266,13 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([tuple(row) for row in conn.execute("SELECT protocol_id, is_supplement, is_continuation FROM proceeding_positions ORDER BY id")],
                          [(protocol, 1, 0), (protocol, None, 0)])
 
+    # Value: protects=a position gives the quarter of the page where it begins and ends, so a debate on no Tagesordnungspunkt can be cited as the Protokoll does ("S. 27594A–27602D"); fails_when=the store keeps the page alone; why_new=the pages of the Gesetze read the quarters from the reports; seam=persist_report to SQL
+    def test_a_position_keeps_the_quarters_of_its_pages(self) -> None:
+        conn = self.store(lobbyregister_entry()["report"])
+        self.assertEqual([tuple(row) for row in conn.execute(
+            "SELECT id, page_start, page_start_quadrant, page_end, page_end_quadrant FROM proceeding_positions ORDER BY id")],
+            [("589007", "27594", "A", "27602", "D"), ("589008", "27602", "B", "27602", "B"), ("589266", "27672", "D", "27677", "A")])
+
     # Value: protects=a motion is found by the number of its Drucksache, also when no Tagesordnungspunkt lists it, and a Drucksache already stored keeps its values; fails_when=the store links a Vorgang to a Drucksache only through an agenda item (1,342 of 5,864 Anträge had none), or the list rewords a stored title; why_new=proceeding_documents; seam=the staged DIP lists to SQL
     def test_a_vorgang_is_linked_to_its_drucksachen(self) -> None:
         def listed(vorgang_id: str, number: str, kind: str, **fields: Any) -> dict[str, Any]:
@@ -296,8 +306,85 @@ class StoreTests(unittest.TestCase):
             "SELECT link.proceeding_id, d.document_number FROM proceeding_documents link JOIN documents d ON d.id = link.document_id ORDER BY 1")],
             [("1", "19/300"), ("2", "19/300")])
 
-    # Value: protects=a replay with a cache that has lost its states stops instead of turning known states into unknown ones; fails_when=an old cache file beside a newer store empties proceedings.status without a word; why_new=the guard looked at tags and vote contexts only; seam=require_vorgang_cache_for_tags with a store file
-    def test_a_replay_that_would_lose_known_states_is_refused(self) -> None:
+    # Value: protects=a rebuild keeps the state, initiators, promulgation and effective dates the previous store knew, with the day DIP gave them, where the cache has no answer, an older one, or one that left the Vorgang out, and says so; a newer answer replaces them, also one that withdraws a state; fails_when=a lost or restored cache file turns "Verkündet" into unknown or back into "Überwiesen" without a word; why_new=only an offline replay asked, and only whether the cache had any state; seam=rebuild_database_from_entries to SQL, its stderr
+    def test_a_known_state_is_kept_until_dip_gives_a_newer_one(self) -> None:
+        law = {**LAW, "id": "7"}
+        known = ("Verkündet", "2026-12-28", 20, "2024-06-14", '["Bundesregierung"]', "BGBl I 2024, Nr. 193", "2024-06-14")
+
+        def cached(record: dict[str, Any] | None, day: date) -> dict[str, Any]:
+            cache = pf.empty_cache()
+            cache["vorgaenge"] = {"7": {"sachgebiet": ["Recht"]} if record is None else dip.vorgang_cache_record(record, asked_on=day)}
+            return cache
+
+        later, earlier = date(2027, 1, 4), date(2026, 6, 1)
+        for name, cache, expected, warned in (
+            ("no answer", cached(None, TODAY), known, True),
+            ("an older answer", cached({**law, "beratungsstand": "Überwiesen", "verkuendung": [], "inkrafttreten": []}, earlier), known, True),
+            ("left out of a newer answer", cached({}, later), known, True),
+            ("the same answer", cached(law, TODAY), known, False),
+            ("a newer answer", cached({**law, "beratungsstand": None, "verkuendung": [], "inkrafttreten": []}, later),
+             (None, "2027-01-04", 20, "2024-06-14", '["Bundesregierung"]', None, None), False),
+        ):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "site" / "data" / "store.sqlite"
+                entries = _site_store_fixture.persistable([{"report": self.sitting(position("7", "Gesetzgebung"))}])
+                for given in (cached(law, TODAY), cache, cache):  # twice: a kept state is kept again
+                    stderr = io.StringIO()
+                    with contextlib.redirect_stderr(stderr):
+                        build.rebuild_database_from_entries(path, entries, vorgang_cache=given, today=TODAY)
+                    with contextlib.closing(sqlite3.connect(path)) as conn:
+                        row = conn.execute(
+                            "SELECT p.status, p.status_as_of, p.wahlperiode, p.last_document_date, p.initiators_json, v.citation, e.date FROM proceedings p "
+                            "LEFT JOIN proceeding_promulgations v ON v.proceeding_id = p.id LEFT JOIN proceeding_effective_dates e ON e.proceeding_id = p.id "
+                            "WHERE p.id = '7'").fetchone()
+                self.assertEqual(row, expected)
+                (self.assertRegex if warned else self.assertNotRegex)(stderr.getvalue(), r"warning: \[proceedings\] 1 Vorgänge keep the state")
+
+    def rebuilt(self, path: Path, entries: list[dict[str, Any]], *caches: dict[str, Any]) -> tuple[dict[str, Any], str]:
+        """Vorgang 7 after one rebuild per cache, and what the last one printed."""
+        stderr = io.StringIO()
+        for cache in caches:
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                build.rebuild_database_from_entries(path, entries, vorgang_cache=cache, today=TODAY)
+        with contextlib.closing(sqlite3.connect(path)) as conn:
+            conn.row_factory = sqlite3.Row
+            return dict(conn.execute("SELECT * FROM proceedings WHERE id = '7'").fetchone()), stderr.getvalue()
+
+    # Value: protects=a Vorgang the cache has lost altogether, or DIP leaves out when asked again, keeps its Sachgebiet and abstract, and one only a linked Drucksache names its title and type, with a warning; fails_when=a replay over a restored older cache empties them, since no guard asks for them; why_new=until 2026-12-31 the guard for states refused such a replay; seam=rebuild_database_from_entries to SQL, its stderr
+    def test_a_vorgang_the_cache_lost_keeps_its_labels(self) -> None:
+        cache = pf.empty_cache()
+        cache["vorgaenge"]["7"] = dip.vorgang_cache_record({**LAW, "id": "7", "abstract": "Mehr saubere Fahrzeuge."}, asked_on=TODAY)
+        linked = self.sitting()
+        linked["agenda_items"][0]["api"]["linked_drucksachen"] = [{"vorgang_id": "7", "dokumentnummer": "21/9"}]
+        for name, sitting in (("a position", self.sitting(position("7", "Gesetzgebung"))), ("a linked Drucksache", linked)):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "site" / "data" / "store.sqlite"
+                entries = _site_store_fixture.persistable([{"report": sitting}])
+                columns = ("title", "proceeding_type", "sachgebiet", "abstract", "status")
+                before, _ = self.rebuilt(path, entries, cache)
+                left_out = {**pf.empty_cache(), "vorgaenge": {"7": dip.vorgang_cache_record({}, asked_on=TODAY)}}
+                after, stderr = self.rebuilt(path, entries, pf.empty_cache(), pf.empty_cache(), left_out)
+                self.assertEqual((before["proceeding_type"], before["status"]), ("Gesetzgebung", "Verkündet"))
+                self.assertEqual([after[column] for column in columns], [before[column] for column in columns])
+                self.assertRegex(stderr, r"warning: \[proceedings\] 1 Vorgänge keep ")
+
+    # Value: protects=status_as_of names the last day DIP was asked, also when it left the Vorgang out twice, and an empty answer never hides a state; fails_when=the first empty answer stays for good, or beats the older state of a restored cache; why_new=the previous store's empty answer won over every other; seam=rebuild_database_from_entries to SQL
+    def test_an_empty_known_answer_is_never_kept(self) -> None:
+        def cached(record: dict[str, Any], day: date) -> dict[str, Any]:
+            return {**pf.empty_cache(), "vorgaenge": {"7": dip.vorgang_cache_record(record, asked_on=day)}}
+        entries = _site_store_fixture.persistable([{"report": self.sitting(position("7", "Gesetzgebung"))}])
+        for name, then, expected in (
+            ("left out again", cached({}, date(2027, 1, 4)), (None, "2027-01-04")),
+            ("an older state", cached({**LAW, "id": "7"}, date(2026, 6, 1)), ("Verkündet", "2026-06-01")),
+        ):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                row, stderr = self.rebuilt(Path(tmp) / "site" / "data" / "store.sqlite", entries, cached({}, TODAY), then)
+                self.assertEqual((row["status"], row["status_as_of"]), expected)
+                self.assertNotIn("[proceedings]", stderr)
+
+    # Value: protects=a replay over a cache without states goes on, because the rebuild keeps them; fails_when=the guard for Politikfelder refuses a store that would lose nothing; why_new=the guard stopped every such replay until 2026-12-31; seam=require_vorgang_cache_for_tags with a store file
+    def test_a_replay_over_a_cache_without_states_is_not_refused(self) -> None:
         cache = pf.empty_cache()
         cache["vorgaenge"]["7"] = dip.vorgang_cache_record({**LAW, "id": "7"}, asked_on=TODAY)
         entry = self.sitting(position("7"))
@@ -308,10 +395,8 @@ class StoreTests(unittest.TestCase):
             pulse_store.fill_missing_metadata(conn, cache, None)
             conn.commit()
             conn.close()
-            build.require_vorgang_cache_for_tags(path, cache, Path(tmp), [{"report": entry}])
             older = {**cache, "vorgaenge": {"7": {key: value for key, value in cache["vorgaenge"]["7"].items() if key != "stand"}}}
-            with self.assertRaisesRegex(build.DatabaseRebuildError, "1 Vorgänge would lose their state"):
-                build.require_vorgang_cache_for_tags(path, older, Path(tmp), [{"report": entry}])
+            build.require_vorgang_cache_for_tags(path, older, Path(tmp), [{"report": entry}])
 
     # Value: protects=a store from before the decisions is refused with the command that rebuilds it; fails_when=initialize() adds the tables empty and stamps the new version, so every motion reads as undecided; why_new=schema 23; seam=require_current_schema
     def test_a_store_without_the_decisions_is_refused(self) -> None:
@@ -332,7 +417,7 @@ class StoreTests(unittest.TestCase):
         ], 1)}
         conn = self.store(self.sitting(*(position(str(number)) for number in range(1, 5)), position("6"),
                                        position("5", "Petition", beschlussfassung=[{"beschlusstenor": "Annahme"}])), cache=cache)
-        rows = [tuple(row) for row in conn.execute(build.RECIPES_BY_ID["r11-ausgang"]["sql"])]
+        rows = [tuple(row) for row in conn.execute(data_recipes.RECIPES_BY_ID["r11-ausgang"]["sql"])]
         self.assertEqual(rows, [
             (19, "Antrag", "Fraktion der FDP", "Abgelehnt", 2, 66.7, 3),
             (19, "Antrag", "Fraktion der FDP", None, 1, 33.3, 3),

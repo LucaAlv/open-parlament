@@ -58,7 +58,7 @@ Bigger outcome (recommended off): measure emphasis where groups do choose, such 
 
 ## Implementation plan
 
-The page has to answer two questions with figures that already exist, and keep a hurried reader from concluding more than they support. The one idea: the pages print the rows of r7 and nothing else, and one small module decides which of them may be drawn as a line. Added are that module, a chart component, two page modules and a few lines of script. Nothing can be deleted except the shell's `analysen` flag.
+The page has to answer two questions with figures that already exist, and keep a hurried reader from concluding more than they support. The one idea: the pages print the rows of r7 and nothing else (since 2026-12-30 also those of r12 and r13, `politikfelder-debatten.md`), and one small module decides which of them may be drawn as a line. Added are that module, a chart component, two page modules and a few lines of script. Nothing can be deleted except the shell's `analysen` flag.
 
 ### Files and steps
 

@@ -404,9 +404,22 @@ class SectionEntryTests(unittest.TestCase):
         read = [*BORDERS_18_30, *BORDERS_18_26, *BORDERS_19_143, *BORDERS_19_4]
         self.assertEqual([labels[entry["sitting"], entry["rede_id"]] for entry in read], [entry["item"] for entry in read])
         for entry in shipped:
-            if entry["item"].startswith("Einzelplan"):
+            # "Einzelplan I.7" (21/42) is a place in the agenda, not the number of a budget plan.
+            if entry["item"].startswith("Einzelplan") and not entry["item"].startswith("Einzelplan I."):
                 self.assertIn((entry["sitting"].split("/")[0], entry["item"].removeprefix("Einzelplan ")),
                               politikfelder.EINZELPLAN_TO_POLITIKFELDER, entry["sitting"])
+
+    def test_the_shipped_list_gives_each_item_with_a_garbled_name_the_number_the_chair_calls(self):
+        """docs/source-errors.md E33; read a second time from each chair's call, 2026-12-31."""
+        shipped = {(entry["sitting"], entry["item"]) for entries in reviewed_units.load().values() for entry in entries
+                   if entry["kind"] == "section" and "E33" in entry["reason"]}
+        called = {"Tagesordnungspunkt": {"18/88": "4", "18/142": "1", "19/122": "27", "19/161": "32", "19/170": "15", "19/172": "1", "19/189": "24", "20/36": "3 5",
+                                         "20/54": "25", "20/188": "7", "20/189": "32", "20/191": "7", "20/194": "8", "21/53": "6", "21/57": "11",
+                                         "21/99": "13", "21/114": "6"},
+                  "Zusatzpunkt": {"18/142": "2", "18/156": "5", "19/67": "1", "19/76": "1", "19/166": "13", "19/218": "34"},
+                  "Einzelplan": {"21/42": "I.7"}}
+        self.assertEqual(shipped, {(sitting, f"{kind} {number}") for kind, sittings in called.items()
+                                   for sitting, numbers in sittings.items() for number in numbers.split()})
 
     def test_a_malformed_section_entry_stops_the_run(self):
         good = BORDERS_18_30[2]

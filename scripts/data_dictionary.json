@@ -29,7 +29,7 @@
           "license": "eigene-metadaten-zuordnung"
         },
         "source": {
-          "meaning": "Herkunft der Dokumentverknüpfung: xml für eine Drucksache, die das Protokoll unter dem Tagesordnungspunkt verlinkt oder in dessen Überschriftszeilen als Text druckt (sieben gelistete Druckfehler sind berichtigt; docs/data-methods.md), api für DIP-verknüpfte Drucksache.",
+          "meaning": "Herkunft der Dokumentverknüpfung: xml für eine Drucksache, die das Protokoll unter dem Tagesordnungspunkt verlinkt oder in dessen Überschriftszeilen als Text druckt (sieben gelistete Druckfehler sind berichtigt; docs/data-methods.md), api für eine Drucksache eines DIP-Vorgangs, den der Tagesordnungspunkt behandelt (ohne Vorgänge, die nur ein Geschäftsordnungsantrag mitnennt).",
           "unit": "Textcode xml oder api.",
           "source": "Projektseitig zusammengestellte Verknüpfung: DIP-Dokument-/Vorgangsreferenz mit dem aus Protokoll-XML gelesenen Tagesordnungspunkt.",
           "license": "eigene-metadaten-zuordnung"
@@ -66,7 +66,7 @@
         "agenda_item_id": {
           "meaning": "Kennung eines Tagesordnungspunkts, unter dem diese Vorgangsposition behandelt wurde.",
           "unit": "Projektkennung des Tagesordnungspunkts als Text.",
-          "source": "Projektschlüssel des zugeordneten Tagesordnungspunkts (agenda_items.id): über die Protokollseiten und den Titel oder eine Drucksache, bei der Beratung eines Gesetzes auch über die Reden, die DIP dazu nennt, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt, und bei einer Beratung, die so keinen Punkt erhält, über die eigene Drucksache des Vorgangs, wenn nur ein Punkt sie druckt; keine DIP-Angabe.",
+          "source": "Projektschlüssel des zugeordneten Tagesordnungspunkts (agenda_items.id): über die Protokollseiten und den Titel oder eine Drucksache, bei der Beratung eines Gesetzes, Antrags, Entschließungsantrags oder Berichts auch über die Reden, die DIP dazu nennt, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt, und bei einer Beratung, die so keinen Punkt erhält, über die eigene Drucksache des Vorgangs, wenn nur ein Punkt sie druckt; keine DIP-Angabe.",
           "license": "eigene-metadaten-zuordnung"
         },
         "proceeding_position_id": {
@@ -79,6 +79,12 @@
           "meaning": "Stelle der Vorgangsposition unter denen dieses Tagesordnungspunkts, in der Reihenfolge der DIP-Antwort; Beratungen, die erst über die eigene Drucksache des Vorgangs zugeordnet sind, folgen auf die übrigen.",
           "unit": "Ganzzahliger Rang ab 1, aufsteigend.",
           "source": "Projektseitig zusammengestellte Verknüpfung: DIP-Vorgangsposition mit dem aus Protokoll-XML gelesenen Tagesordnungspunkt.",
+          "license": "eigene-metadaten-zuordnung"
+        },
+        "placed_by_paper": {
+          "meaning": "1, wenn die Position nicht über die Seiten zugeordnet ist, sondern weil allein dieser Tagesordnungspunkt die Drucksache ihres Vorgangs druckt; 0 sonst. Das betrifft vor allem dritte Beratungen und Beratungen ohne Aussprache. Die Zuordnung der Abstimmungen und die Politikfelder lassen diese Zeilen aus.",
+          "unit": "0 oder 1.",
+          "source": "scripts/paper_links.py: gedruckte Drucksachennummern des Tagesordnungspunkts, verglichen mit der eigenen Vorlage des Vorgangs.",
           "license": "eigene-metadaten-zuordnung"
         }
       }
@@ -163,9 +169,9 @@
           "license": "dip"
         },
         "top_id": {
-          "meaning": "Im Protokoll geführte TOP-Kennung des Tagesordnungspunkts; wo das Protokoll Reden ohne Tagesordnungspunkt oder unter einem falschen druckt, die Bezeichnung aus dem Inhaltsverzeichnis oder der geprüften Liste (docs/data-methods.md, „Begriffe und Zählgrenzen“).",
+          "meaning": "Im Protokoll geführte TOP-Kennung des Tagesordnungspunkts; wo das Protokoll Reden ohne Tagesordnungspunkt, unter einem falschen oder unter einem verstümmelten Namen druckt, die Bezeichnung aus dem Inhaltsverzeichnis oder der geprüften Liste (docs/data-methods.md, „Begriffe und Zählgrenzen“).",
           "unit": "Protokollbezeichnung des TOP als Text, z. B. 'Tagesordnungspunkt 32', 'Zusatzpunkt 16' oder 'Einzelplan 02'; nicht NULL, die Nummer kann fehlen ('Tagesordnungspunkt', 'Zur Geschäftsordnung').",
-          "source": "Plenarprotokoll-XML: TOP-Verweis aus Überschrift/Referenz; für Debatten, die die XML unter einem anderen Tagesordnungspunkt führt, scripts/reviewed_units.json (Art section).",
+          "source": "Plenarprotokoll-XML: TOP-Verweis aus Überschrift/Referenz; für Debatten, die die XML unter einem anderen Tagesordnungspunkt oder einem verstümmelten Namen führt, scripts/reviewed_units.json (Art section).",
           "license": "dip"
         },
         "heading": {
@@ -189,14 +195,20 @@
         "page_end": {
           "meaning": "Größte Seite, auf der eine native Wortmeldung dieses TOPs beginnt; ohne Seitenbeleg NULL.",
           "unit": "Gedruckte Seitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML: größte Seite der Seitenverweise der Reden dieses TOPs im Inhaltsverzeichnis. Wo die Seite einer Rede aus der amtlichen PDF stammt (scripts/reviewed_units.json, Art page), zählt diese.",
+          "source": "Plenarprotokoll-XML: größte Seite der Seitenverweise der Reden dieses TOPs im Inhaltsverzeichnis. Wo die Seite einer Rede aus der amtlichen PDF stammt (scripts/reviewed_units.json, Art page), zählt diese. Bei je einem TOP in 18/3, 18/89, 18/98, 18/117 und 18/118 ist es die Seite einer mündlichen Erklärung oder, in 18/3, einer Rede zur Geschäftsordnung, die DIP nennt (dieselbe Liste).",
           "license": "dip"
         },
         "page_end_quadrant": {
           "meaning": "Quadrant der letzten Protokollseite des Tagesordnungspunkts, sofern die Quelle ihn angibt.",
           "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL; einmal der Parserrest '4038' (18/45).",
-          "source": "Quadrant der Stelle, die page_end liefert, aus derselben Quelle (Plenarprotokoll-XML oder amtliche PDF).",
+          "source": "Quadrant der Stelle, die page_end liefert, aus derselben Quelle (Plenarprotokoll-XML, amtliche PDF oder DIP).",
           "license": "dip"
+        },
+        "has_procedural_rede": {
+          "meaning": "1, wenn das Protokoll unter diesem Tagesordnungspunkt etwas als Rede druckt, das ein Verfahrensschritt oder Sitzungsleitung ist (Wahlvorschlag, Annahme einer Wahl, Eid) und deshalb weder gespeichert noch gezählt ist (docs/adr/0004). Damit lässt sich „keine Rede gehalten“ von „nichts davon zählt als Rede“ unterscheiden. Erfasst sind nur Einheiten der geprüften Liste, nicht ein Verfahrensschritt, den das Programm selbst erkennt (21/43, ID214301700).",
+          "unit": "0 oder 1.",
+          "source": "Von Hand geprüfte Liste (scripts/reviewed_units.json), angewandt in scripts/validate_dip_protocol.py.",
+          "license": "eigene-auswertung"
         },
         "created_at": {
           "meaning": "Zeitpunkt, zu dem die Datensätze der zugehörigen Sitzung zuletzt neu geschrieben wurden: jede erneute Speicherung der Sitzung (Abruf, Regelversion, Neuaufbau) löscht sie und legt sie neu an, daher gleich updated_at; ein --repersist ohne Inhaltsänderung behält den bisherigen Store samt Zeitpunkten; vom Projekt erzeugter UTC-Zeitstempel, kein Quellzeitpunkt und kein Zeitpunkt der ersten Erfassung.",
@@ -209,6 +221,35 @@
           "unit": "Projektgenerierter UTC-Zeitstempel als ISO-Text.",
           "source": "Lokale Projektbuchhaltung: agenda_items.updated_at wird beim Anlegen/Aktualisieren im Store gesetzt und stammt nicht aus einer externen Quelle.",
           "license": "eigene-metadaten"
+        }
+      }
+    },
+    "agenda_item_heading_paragraphs": {
+      "meaning": "Die Überschriftenabsätze eines Tagesordnungspunkts, wie das Protokoll sie druckt, einer je Zeile: Titel, Unterpunkte, Drucksachenzeilen und Überweisungsvorschläge, auch solche nach einer Rede; beim letzten Punkt einer Sitzung oft auch deren Schluss („(Schluss: 14:08 Uhr)“). agenda_items.heading fasst die Titelabsätze zu einer Zeile zusammen. Ohne Zeile, wo das Protokoll keinen solchen Absatz druckt.",
+      "columns": {
+        "agenda_item_id": {
+          "meaning": "Kennung des Tagesordnungspunkts.",
+          "unit": "Projektkennung des Tagesordnungspunkts als Text.",
+          "source": "Projektschlüssel des Tagesordnungspunkts (agenda_items.id).",
+          "license": "eigene-metadaten-zuordnung"
+        },
+        "rank": {
+          "meaning": "Stelle des Absatzes in der Überschrift, ab 1.",
+          "unit": "Ordnungszahl als Ganzzahl.",
+          "source": "Reihenfolge im Plenarprotokoll-XML.",
+          "license": "eigene-metadaten-zuordnung"
+        },
+        "print_class": {
+          "meaning": "Auszeichnung des Absatzes im XML (Attribut klasse; top-titel für das Element dieses Namens), etwa T_fett für einen fett gedruckten Gegenstand, T_NaS für den Anfang eines Punkts und T_Drs für eine Drucksachenzeile.",
+          "unit": "Textcode, wie ihn das XML vergibt.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py.",
+          "license": "dip"
+        },
+        "text": {
+          "meaning": "Wortlaut des Absatzes. Tabulatoren sind erhalten, wo das XML sie setzt, fast nur in den Wahlperioden 20 und 21: Dort zeigt ihre Zahl am Anfang die Einrückung, an der Unterpunkte und ihre Einträge zu erkennen sind.",
+          "unit": "Text wie gedruckt, mit den Tabulatoren des XML.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py.",
+          "license": "dip"
         }
       }
     },
@@ -246,7 +287,7 @@
           "license": "dip"
         },
         "parent_rede_id": {
-          "meaning": "Kennung der Rede/des Beitrags, in dessen Zusammenhang dieser Beitrag steht. Kann eine zurückgehaltene Einheit (meist eine Rede) nennen; sie steht dann in withheld_units.",
+          "meaning": "Kennung der Rede/des Beitrags, in dessen Zusammenhang dieser Beitrag steht: bei einem eingebetteten Beitrag (nested:…) die Einheit, in der er gedruckt ist, bei Kurzintervention und Erwiderung die Rede, um die es geht, auch wenn die Erwiderung in der Kurzintervention gedruckt ist. Kann eine zurückgehaltene Einheit (meist eine Rede) nennen; sie steht dann in withheld_units.",
           "unit": "Protokollinterne Kennung der zugehörigen Rede als Text.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder.",
           "license": "eigene-auswertung"
@@ -269,6 +310,12 @@
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder.",
           "license": "dip"
         },
+        "speaker_role": {
+          "meaning": "Amt oder Funktion, in der die Person hier spricht, wie im Protokoll gedruckt (rolle_lang, ersatzweise rolle_kurz), etwa „Bundesministerin der Justiz“; Leerraum normalisiert. NULL, wenn das Protokoll keine nennt, wie bei den meisten Abgeordneten. Für welche Seite das Amt zählt, steht in sprechrolle.",
+          "unit": "Text wie gedruckt oder NULL.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py.",
+          "license": "dip"
+        },
         "fraktion": {
           "meaning": "Im Protokoll genannter Zusammenschluss für diese Rede/diesen Beitrag, in der Schreibweise von parties.name vereinheitlicht (WP 20 ab 2023-12-06 „Gruppe Die Linke“ statt „Die Linke“); NULL, wenn das Protokoll keinen nennt (Rolle ohne Zusammenschluss), der Datensatz zwei Namen verschmilzt oder die Person keine Redner-ID hat, etwa bei einer von der Sitzungsleitung vorgelesenen Frage.",
           "unit": "Protokollierter Zusammenschlussname als Text oder NULL.",
@@ -284,7 +331,7 @@
         "page": {
           "meaning": "Gedruckte Protokollseite der Rede/des Beitrags bzw. Belegstelle.",
           "unit": "Gedruckte Protokollseitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder. Eine Zwischenfrage trägt die Seite der Rede, in der sie steht (siehe speeches.page). Bei 26 Beiträgen die amtliche PDF (scripts/reviewed_units.json, Art page). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder. Eine Zwischenfrage trägt die Seite der Rede, in der sie steht (siehe speeches.page), eine in einer Kurzintervention gedruckte Erwiderung deren Seite. Bei 26 Beiträgen die amtliche PDF, bei acht mündlichen Erklärungen DIP (scripts/reviewed_units.json, Art page). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
           "license": "dip"
         },
         "char_count": {
@@ -325,7 +372,7 @@
         "export_format": {
           "meaning": "Ganzzahlige Version des Exportformats, mit der diese Distribution erzeugt wurde.",
           "unit": "Formatversionsnummer als Ganzzahl.",
-          "source": "Konstante des Exportformats in scripts/build_site.py.",
+          "source": "Konstante des Exportformats in scripts/data_manifest.py.",
           "license": "eigene-auswertung"
         },
         "license": {
@@ -370,14 +417,14 @@
           "license": "dip"
         },
         "url": {
-          "meaning": "URL der Dokumentquelle.",
-          "unit": "Dokument-URL als Text; leerer Text, wenn keine URL bekannt ist.",
-          "source": "DIP-API: url aus dem Vorgangs-/Dokumentdatensatz; für nur im Protokoll-XML oder in einer Abstimmungsliste genannte Drucksachen aus dieser Quelle.",
+          "meaning": "URL der Dokumentquelle. Sagt die DIP-Liste, die ein Neubau liest, dazu nichts, bleibt der Wert des vorigen Stores.",
+          "unit": "Dokument-URL als Text; leerer Text, wenn keine eindeutige URL bekannt ist.",
+          "source": "DIP-API: url aus dem Vorgangs-/Dokumentdatensatz. Für Drucksachen, die nur das Protokoll-XML oder eine Abstimmungsliste nennt, die URL dieser Quelle; nennt sie keine, die der DIP-Dokumentliste, wenn deren Einträge sich einig sind.",
           "license": "dip"
         },
         "document_type": {
           "meaning": "Drucksachentyp laut DIP, etwa Antrag, Gesetzentwurf oder Beschlussempfehlung; NULL, wo weder die DIP-Angaben zu einer Sitzung noch die DIP-Liste der Drucksachen einen eindeutigen Typ nennen. Sagt die DIP-Liste, die ein Neubau liest, dazu nichts, bleibt der Wert des vorigen Stores.",
-          "unit": "DIP-Drucksachentyp als Text.",
+          "unit": "DIP-Drucksachentyp als Textcode oder NULL.",
           "source": "DIP-API: document_type aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
@@ -394,9 +441,9 @@
           "license": "dip"
         },
         "origin_json": {
-          "meaning": "JSON-Liste der von DIP ausgewiesenen Urheber des Dokuments.",
-          "unit": "UTF-8-Text mit JSON-Struktur.",
-          "source": "DIP-API: origin_json aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
+          "meaning": "JSON-Liste der von DIP ausgewiesenen Urheber des Dokuments. Sagt die DIP-Liste, die ein Neubau liest, dazu nichts, bleibt der Wert des vorigen Stores.",
+          "unit": "UTF-8-Text mit JSON-Struktur; [], wenn DIP keinen Urheber nennt, keine Antwort zu dieser Drucksache vorliegt oder die Einträge der DIP-Liste verschiedene Urheber nennen.",
+          "source": "DIP-API: urheber aus dem Vorgangs-/Dokumentdatensatz, bei Drucksachen, die nur das Protokoll-XML oder eine Abstimmungsliste nennt, aus der DIP-Dokumentliste; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
         "created_at": {
@@ -424,7 +471,7 @@
           "license": "eigene-auswertung-uebernommene-quelldaten"
         },
         "forderung_state": {
-          "meaning": "Ergebnis der Forderungsteil-Suche für dieses Dokument: extracted (gefunden), no_passage (Text gelesen, keiner gefunden, leerer Text oder Zitat zurückgehalten, weil es vom amtlichen PDF abweicht), not_fetched (Text nicht im Cache).",
+          "meaning": "Ergebnis der Forderungsteil-Suche für dieses Dokument: extracted (gefunden), no_passage (Text gelesen, keiner gefunden, leerer Text oder Zitat zurückgehalten, weil es vom amtlichen PDF abweicht oder noch nicht mit ihm verglichen ist), not_fetched (Text nicht im Cache).",
           "unit": "Textcode extracted, no_passage oder not_fetched; NULL für nie geprüfte Dokumente.",
           "source": "scripts/antrag_text.py: Forderungsteil aus dem DIP-Volltext (drucksache-text) von Antrag- und Entschließungsantrag-Drucksachen, gelesen für Abstimmungen, deren Vorgang keine DIP-Zusammenfassung hat; geschrieben von scripts/persist_store.py.",
           "license": "eigene-auswertung"
@@ -501,19 +548,19 @@
         "mp_id": {
           "meaning": "Fremdschlüssel auf die Personenaufzeichnung in mps, nicht die konsolidierte Personenkennung.",
           "unit": "Kennung der Personenaufzeichnung als Text.",
-          "source": "Projekt-Exportzuordnung: mps-Aufzeichnungen werden auf die vom Personenregister ausgegebenen Personenkennungen abgebildet; Seitenstatus stammt aus der Seitenauswahl dieses Snapshots.",
+          "source": "Projekt-Exportzuordnung: mps-Aufzeichnungen werden auf die vom Personenregister ausgegebenen Personenkennungen abgebildet.",
           "license": "eigene-auswertung"
         },
         "canonical_id": {
           "meaning": "Konsolidierte Personenkennung, der diese Quellpersonenaufzeichnung im Export zugeordnet ist.",
           "unit": "Dauerhafte projektinterne Personenkennung als Text.",
-          "source": "Projekt-Exportzuordnung: mps-Aufzeichnungen werden auf die vom Personenregister ausgegebenen Personenkennungen abgebildet; Seitenstatus stammt aus der Seitenauswahl dieses Snapshots.",
+          "source": "Projekt-Exportzuordnung: mps-Aufzeichnungen werden auf die vom Personenregister ausgegebenen Personenkennungen abgebildet.",
           "license": "eigene-auswertung"
         },
         "has_page": {
-          "meaning": "Ob die konsolidierte Personenkennung in der vom Aufrufer übergebenen Profilseitenmenge steht (1 ja, 0 nein); keine Mandats- oder Vollständigkeitsangabe.",
+          "meaning": "Ob die Person eine Personenseite hat (1 ja, 0 nein). Eine Seite hat, wem eine Rede oder ein Beitrag zugeordnet ist, wen DIP als MdB führt oder in einem früheren Stand führte und wer nach den namentlichen Abstimmungen und den MdB-Stammdaten Mitglied des Bundestages ist oder war. Eine Rede oder ein Beitrag, den ein früherer Stand der Person zuordnete, zählt mit. Keine Mandats- oder Vollständigkeitsangabe.",
           "unit": "0/1-Kennzeichen.",
-          "source": "Projekt-Exportzuordnung: mps-Aufzeichnungen werden auf die vom Personenregister ausgegebenen Personenkennungen abgebildet; Seitenstatus stammt aus der Seitenauswahl dieses Snapshots.",
+          "source": "Projekt-Exportzuordnung: scripts/persons.py (with_page) liest dafür Personenregister, Reden, Beiträge, namentliche Abstimmungen und MdB-Stammdaten dieses Datenbestands.",
           "license": "eigene-auswertung"
         },
         "accented_name": {
@@ -601,7 +648,7 @@
         },
         "gender": {
           "meaning": "Geschlechtsangabe laut abgeordnetenwatch-Profil.",
-          "unit": "Abgeordnetenwatch-Profilwert als Text oder NULL.",
+          "unit": "Abgeordnetenwatch-Profilwert als Textcode oder NULL.",
           "source": "abgeordnetenwatch.de-Profil/API: gender als Profildatum; bei geteilten oder mehrdeutigen Identitäten gelten die dokumentierten Registerregeln.",
           "license": "abgeordnetenwatch"
         },
@@ -846,7 +893,7 @@
         },
         "proceeding_type": {
           "meaning": "DIP-Klassifikation der Art des Vorgangs.",
-          "unit": "DIP-Vorgangsart als Text oder NULL.",
+          "unit": "DIP-Vorgangsart als Textcode oder NULL.",
           "source": "DIP-API: proceeding_type aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
@@ -858,7 +905,7 @@
         },
         "document_kind": {
           "meaning": "DIP-Aktivitäts- oder Dokumentart der Position.",
-          "unit": "DIP-Dokument-/Aktivitätsart als Text oder NULL.",
+          "unit": "DIP-Dokument-/Aktivitätsart als Textcode oder NULL.",
           "source": "DIP-API: document_kind aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
@@ -886,10 +933,22 @@
           "source": "DIP-API: page_start aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
+        "page_start_quadrant": {
+          "meaning": "Viertel der Seite, in dem die Position beginnt, wie es das Plenarprotokoll druckt: A links oben, B links unten, C rechts oben, D rechts unten.",
+          "unit": "Buchstabe A, B, C oder D; NULL, wenn DIP kein Viertel nennt.",
+          "source": "DIP-API-Feld anfangsquadrant der Fundstelle der Vorgangsposition.",
+          "license": "dip"
+        },
         "page_end": {
           "meaning": "Endseite des Dokumentbereichs laut DIP-Position.",
           "unit": "Gedruckte Seitenzahl als Text aus Ziffern (immer TEXT, nie INTEGER); vor einem Vergleich mit agenda_items.page_start umwandeln.",
           "source": "DIP-API: page_end aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
+          "license": "dip"
+        },
+        "page_end_quadrant": {
+          "meaning": "Viertel der Seite, in dem die Position endet, wie es das Plenarprotokoll druckt: A links oben, B links unten, C rechts oben, D rechts unten.",
+          "unit": "Buchstabe A, B, C oder D; NULL, wenn DIP kein Viertel nennt.",
+          "source": "DIP-API-Feld endquadrant der Fundstelle der Vorgangsposition.",
           "license": "dip"
         },
         "pdf_url": {
@@ -971,13 +1030,13 @@
         },
         "vote_method": {
           "meaning": "Art der Abstimmung, wenn DIP eine nennt: „Namentliche Abstimmung“, „Geheime Wahl“, „Verhältniswahl“ oder „Hammelsprung“. NULL, wenn DIP keine nennt; das ist die Regel und belegt keine Abstimmung durch Handzeichen.",
-          "unit": "Abstimmungsart als Text oder NULL.",
+          "unit": "DIP-Abstimmungsart als Textcode oder NULL.",
           "source": "DIP-API-Feld abstimmungsart eines Eintrags in beschlussfassung der Vorgangsposition; Leerraum bereinigt, sonst unverändert.",
           "license": "dip"
         },
         "majority": {
           "meaning": "Besondere Mehrheit, wenn DIP eine nennt: „Absolute Mehrheit“ oder „Zweidrittelmehrheit“. NULL, wenn DIP keine nennt.",
-          "unit": "Mehrheit als Text oder NULL.",
+          "unit": "DIP-Mehrheitsangabe als Textcode oder NULL.",
           "source": "DIP-API-Feld mehrheit eines Eintrags in beschlussfassung der Vorgangsposition; Leerraum bereinigt, sonst unverändert.",
           "license": "dip"
         },
@@ -1036,7 +1095,7 @@
         },
         "referral_type": {
           "meaning": "Besondere Art der Überweisung, wenn DIP eine nennt, etwa „gemäß § 96 Geschäftsordnung BT“, „nachträgliche Überweisung“ oder „Aufhebung der Überweisung“: Diese nimmt eine Überweisung zurück.",
-          "unit": "Überweisungsart als Text oder NULL, wenn DIP keine nennt.",
+          "unit": "DIP-Überweisungsart als Textcode oder NULL, wenn DIP keine nennt.",
           "source": "DIP-API-Feld ueberweisungsart eines Eintrags in ueberweisung der Vorgangsposition; Leerraum bereinigt, sonst unverändert.",
           "license": "dip"
         }
@@ -1059,7 +1118,7 @@
         },
         "proceeding_type": {
           "meaning": "DIP-Klassifikation der Art des Vorgangs.",
-          "unit": "DIP-Vorgangstyp als Text oder NULL.",
+          "unit": "DIP-Vorgangstyp als Textcode oder NULL.",
           "source": "DIP-API: proceeding_type aus dem Vorgangs-/Dokumentdatensatz; Textbereinigung bzw. Beziehungen werden projektseitig nach der Methodenbeschreibung erstellt.",
           "license": "dip"
         },
@@ -1083,7 +1142,7 @@
         },
         "status": {
           "meaning": "Wo der Vorgang am Tag status_as_of stand oder wie er endete, in DIPs Worten, etwa „Angenommen“, „Abgelehnt“, „Überwiesen“, „Verkündet“ oder „Erledigt durch Ablauf der Wahlperiode“. NULL heißt unbekannt, nie abgelehnt: Entweder ist der Vorgang nicht abgefragt (status_as_of NULL), oder DIP nennt keinen Stand (status_as_of gesetzt), wie bei einer Aktuellen Stunde.",
-          "unit": "Beratungsstand als Text oder NULL.",
+          "unit": "DIP-Beratungsstand als Textcode oder NULL.",
           "source": "DIP-API-Feld beratungsstand des Vorgangs; Leerraum bereinigt, sonst unverändert.",
           "license": "dip"
         },
@@ -1153,7 +1212,7 @@
         },
         "kind": {
           "meaning": "Was verkündet wurde, in DIPs Worten, etwa „Gesetz“, „Bekanntmachung“ oder „Berichtigung“.",
-          "unit": "Text oder NULL.",
+          "unit": "DIP-Verkündungsart als Textcode oder NULL.",
           "source": "DIP-API-Feld einleitungstext eines Eintrags in verkuendung des Vorgangs; Leerraum bereinigt, sonst unverändert.",
           "license": "dip"
         },
@@ -1281,6 +1340,24 @@
           "source": "scripts/protocol_cut.py: Hinweis „Der gesamte und damit endgültige Stenografische Bericht … wird am … veröffentlicht“ im Plenarprotokoll-XML, geprüft gegen die DIP-Aktivitäten der Sitzung; geschrieben von scripts/persist_store.py.",
           "license": "eigene-auswertung-uebernommene-quelldaten"
         },
+        "xml_cut_page": {
+          "meaning": "Seite, auf der die letzte Rede einer abgebrochenen Protokolldatei beginnt (xml_last_rede_id); der Text der Datei kann auf der nächsten Seite weitergehen. NULL ohne Abbruch und wo sich keine Seite feststellen lässt.",
+          "unit": "Seitenzahl des Plenarprotokolls als Ganzzahl oder NULL.",
+          "source": "scripts/protocol_cut.py: Seite der letzten Rede im Inhaltsverzeichnis des Plenarprotokoll-XML oder, wo es keine nennt, der einzigen DIP-Aktivität „Rede“ derselben Person; geschrieben von scripts/persist_store.py.",
+          "license": "eigene-auswertung"
+        },
+        "xml_cut_page_quadrant": {
+          "meaning": "Seitenviertel zu xml_cut_page, sofern die Quelle es angibt.",
+          "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL.",
+          "source": "scripts/protocol_cut.py: Seite der letzten Rede im Inhaltsverzeichnis des Plenarprotokoll-XML oder, wo es keine nennt, der einzigen DIP-Aktivität „Rede“ derselben Person; geschrieben von scripts/persist_store.py.",
+          "license": "eigene-auswertung"
+        },
+        "xml_cut_place_from": {
+          "meaning": "Woher xml_cut_page stammt: inhaltsverzeichnis (aus der Protokolldatei selbst) oder dip (aus der DIP-Aktivität, weil das Inhaltsverzeichnis der Datei keine Seiten nennt).",
+          "unit": "inhaltsverzeichnis, dip oder NULL.",
+          "source": "Festlegung in scripts/protocol_cut.py; geschrieben von scripts/persist_store.py.",
+          "license": "eigene-auswertung"
+        },
         "xml_cut_unplaced_reden": {
           "meaning": "Bei einer abgebrochenen Protokolldatei die Zahl der DIP-Reden, die sich weder vor noch hinter die letzte gedruckte Rede legen lassen: die an ihrer Stelle (in ihrem Seitenviertel oder, wo ein Viertel fehlt, auf ihrer Seite) ohne die eine des letzten Redners, die diese Rede selbst ist, und die ohne Seite. 0: die Zahl der Reden nach dem Abbruch in unprinted_contributions ist genau; mehr: sie ist eine Untergrenze. NULL, wenn DIP die Sitzung noch nicht erfasst hat (die Zahl ist offen), und ohne Abbruch.",
           "unit": "Ganzzahl ab 0 oder NULL.",
@@ -1330,13 +1407,13 @@
         "wahlperiode": {
           "meaning": "Wahlperiode, in der die Bundesregierung gebildet wurde und für die die Zeile gilt.",
           "unit": "Nummer der Wahlperiode als Ganzzahl (ab 18).",
-          "source": "Von Hand gepflegte Liste (scripts/build_site.py, REGIERUNGSFRAKTIONEN).",
+          "source": "Von Hand gepflegte Liste (scripts/data_recipes.py, REGIERUNGSFRAKTIONEN).",
           "license": "eigene-auswertung"
         },
         "zusammenschluss": {
           "meaning": "Name der Regierungsfraktion, geschrieben wie parties.name und die Spalte zusammenschluss der Übersichtstabellen.",
           "unit": "Name der Fraktion als Text.",
-          "source": "Von Hand gepflegte Liste (scripts/build_site.py, REGIERUNGSFRAKTIONEN).",
+          "source": "Von Hand gepflegte Liste (scripts/data_recipes.py, REGIERUNGSFRAKTIONEN).",
           "license": "eigene-auswertung"
         },
         "valid_from": {
@@ -1354,7 +1431,7 @@
         "source_url": {
           "meaning": "Seite des Bundestages, die den Beginn des Zeitraums belegt: die Vereidigung der Bundesregierung oder die Entlassung der Ministerinnen und Minister einer Fraktion.",
           "unit": "URL als Text.",
-          "source": "Von Hand gepflegte Liste (scripts/build_site.py, REGIERUNGSFRAKTIONEN).",
+          "source": "Von Hand gepflegte Liste (scripts/data_recipes.py, REGIERUNGSFRAKTIONEN).",
           "license": "eigene-auswertung"
         }
       }
@@ -1383,13 +1460,13 @@
         "words_stored": {
           "meaning": "Wörter der gespeicherten Reden (speeches.text) dieser Sitzung, als durch Leerraum getrennte Tokens; 0 ohne gespeicherte Rede, NULL bei einer ausgeschlossenen Sitzung.",
           "unit": "Anzahl Wörter als Ganzzahl oder NULL.",
-          "source": "Beim Export gezählt (scripts/build_site.py, _withheld_coverage), mit derselben Zählung wie coverage.withheld in datenstand.json.",
+          "source": "Beim Export gezählt (scripts/data_export.py, _withheld_coverage), mit derselben Zählung wie coverage.withheld in datenstand.json.",
           "license": "eigene-auswertung"
         },
         "words_withheld": {
           "meaning": "Zurückgehaltene eigene Wörter, die zu Reden gehören würden: aus withheld_units und withheld_turns, wo would_be speech, unreviewed oder own_words ist. 0, wenn nichts davon zurückgehalten ist, NULL bei einer ausgeschlossenen Sitzung.",
           "unit": "Anzahl Wörter als Ganzzahl oder NULL.",
-          "source": "Beim Export summiert (scripts/build_site.py, _withheld_coverage), mit derselben Regel wie coverage.withheld in datenstand.json.",
+          "source": "Beim Export summiert (scripts/data_export.py, _withheld_coverage), mit derselben Regel wie coverage.withheld in datenstand.json.",
           "license": "eigene-auswertung"
         },
         "excluded": {
@@ -1539,16 +1616,28 @@
           "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen.",
           "license": "dip"
         },
+        "speaker_name": {
+          "meaning": "Name des Redners aus der Rednerangabe dieser Rede: Titel, Vorname und Nachname; doppelt gedruckte Namensteile sind einmal geschrieben. Namenszusätze wie „von der“, „de“ oder „Graf“, die das XML in einem eigenen Feld führt oder nur im gedruckten Text nennt, fehlen („Dr. Ursula Leyen“). Wo das XML zwei Personen in einem Eintrag vermengt, steht der Name, den das Protokoll dahinter druckt, oder eine geprüfte Korrektur (scripts/person_corrections.json). Er kann von mps.display_name abweichen, dem Namen der Personenaufzeichnung („Uli Grötsch“ und „Ulrich Grötsch“). NULL, wenn das Protokoll keinen Redner nennt.",
+          "unit": "Anzeigename als Text oder NULL.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py.",
+          "license": "dip"
+        },
+        "speaker_role": {
+          "meaning": "Amt oder Funktion, in der die Person hier spricht, wie im Protokoll gedruckt (rolle_lang, ersatzweise rolle_kurz), etwa „Bundesministerin der Justiz“; Leerraum normalisiert. NULL, wenn das Protokoll keine nennt, wie bei den meisten Abgeordneten. Für welche Seite das Amt zählt, steht in sprechrolle.",
+          "unit": "Text wie gedruckt oder NULL.",
+          "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py.",
+          "license": "dip"
+        },
         "page": {
           "meaning": "Gedruckte Protokollseite der Rede/des Beitrags bzw. Belegstelle.",
           "unit": "Gedruckte Protokollseitenzahl als Ganzzahl oder NULL.",
-          "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen. Bei sieben der 13 zweigeteilt gedruckten Reden der WP 18 DIP (scripts/reviewed_units.json, Art own_words), weil das Inhaltsverzeichnis dort die Stelle der zweiten Hälfte nennt. Bei 859 Reden, für die die XML keine sichere oder eine falsche Stelle druckt (Stand 2026-12-28), die amtliche PDF des Protokolls, nachgelesen in scripts/reviewed_units.json (Art page). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
+          "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen. Bei sieben der 13 zweigeteilt gedruckten Reden der WP 18 DIP (scripts/reviewed_units.json, Art own_words), weil das Inhaltsverzeichnis dort die Stelle der zweiten Hälfte nennt. Bei 858 Reden, für die die XML keine sichere oder eine falsche Stelle druckt (Stand 2026-12-30), die amtliche PDF des Protokolls, nachgelesen in scripts/reviewed_units.json (Art page). Bei sechs Reden zur Geschäftsordnung DIP (ebenda). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
           "license": "dip"
         },
         "page_quadrant": {
           "meaning": "Quadrant der gedruckten Seite, sofern die Quelle ihn angibt.",
           "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL.",
-          "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen. Bei sieben der 13 zweigeteilt gedruckten Reden der WP 18 DIP (scripts/reviewed_units.json, Art own_words), weil das Inhaltsverzeichnis dort die Stelle der zweiten Hälfte nennt. Bei 859 Reden, für die die XML keine sichere oder eine falsche Stelle druckt (Stand 2026-12-28), die amtliche PDF des Protokolls, nachgelesen in scripts/reviewed_units.json (Art page). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
+          "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen. Bei sieben der 13 zweigeteilt gedruckten Reden der WP 18 DIP (scripts/reviewed_units.json, Art own_words), weil das Inhaltsverzeichnis dort die Stelle der zweiten Hälfte nennt. Bei 858 Reden, für die die XML keine sichere oder eine falsche Stelle druckt (Stand 2026-12-30), die amtliche PDF des Protokolls, nachgelesen in scripts/reviewed_units.json (Art page). Bei sechs Reden zur Geschäftsordnung DIP (ebenda). Andere Stellen, die das Inhaltsverzeichnis falsch druckt, stehen so im Bestand (docs/data-methods.md, „Seite einer Rede“).",
           "license": "dip"
         },
         "paragraph_count": {
@@ -1564,7 +1653,7 @@
           "license": "dip"
         },
         "text": {
-          "meaning": "Redewortlaut; Whitespace innerhalb eines Absatzes normalisiert, Wortlaut und Satzzeichen nicht redigiert. Berichtigt sind nur zwei Satzfehler der XML-Dateien in den Wahlperioden 18 und 19: unsichtbare Trennstriche (entfernt, oder als Bindestrich geschrieben, wo sie für einen stehen) und fehlende Leerzeichen nach einem Satzzeichen. Zwischen zwei Absätzen steht genau ein Zeilenumbruch (\\n), sonst enthält der Text keinen. Absätze sind die gedruckten: Wo das Protokoll einen Absatz für Beifall oder einen Zwischenruf unterbricht und danach ohne Einzug fortsetzt (klasse O im XML), läuft er weiter. Ein vorgelesenes Blockzitat (klasse Z) gehört zum Text und ist ein eigener Absatz. Nur die eigenen Worte des Redners: Beifall, Zwischenrufe und Bemerkungen der Sitzungsleitung, die das Protokoll innerhalb der Rede als eigenes Element druckt, sind nicht enthalten; Beiträge anderer Redner stehen in contributions. Ausnahme: eine Reaktion wie „(Beifall …)“, ein Zuruf oder ein Zwischenruf, die das Protokoll innerhalb eines Absatzes des Redners druckt, bleibt im Text; LICENSE-DATA.md nennt die betroffenen Reden (18 im Stand vom 2026-11-22).",
+          "meaning": "Redewortlaut; Whitespace innerhalb eines Absatzes normalisiert, Wortlaut und Satzzeichen nicht redigiert. Berichtigt sind nur drei Satzfehler der XML-Dateien: unsichtbare Trennstriche (entfernt, oder als Bindestrich geschrieben, wo sie für einen stehen), fehlende Leerzeichen nach einem Satzzeichen und ein Leerzeichen nach dem Bindestrich eines zusammengesetzten Wortes („SPD- Fraktion“). Zwischen zwei Absätzen steht genau ein Zeilenumbruch (\\n), sonst enthält der Text keinen. Absätze sind die gedruckten: Wo das Protokoll einen Absatz für Beifall oder einen Zwischenruf unterbricht und danach ohne Einzug fortsetzt (klasse O im XML), läuft er weiter. Ein vorgelesenes Blockzitat (klasse Z) gehört zum Text und ist ein eigener Absatz. Nur die eigenen Worte des Redners: Beifall, Zwischenrufe und Bemerkungen der Sitzungsleitung, die das Protokoll innerhalb der Rede als eigenes Element druckt, sind nicht enthalten; Beiträge anderer Redner stehen in contributions. Ausnahme: eine Reaktion wie „(Beifall …)“, ein Zuruf oder ein Zwischenruf, die das Protokoll innerhalb eines Absatzes des Redners druckt, bleibt im Text; LICENSE-DATA.md nennt die betroffenen Reden (18 im Stand vom 2026-11-22).",
           "unit": "Normalisierter Redewortlaut als Text oder NULL.",
           "source": "Plenarprotokoll-XML: Redner-/Rede- und Absatzdaten werden von scripts/validate_dip_protocol.py gelesen; Text und Zeichenmaß folgen der dokumentierten Normalisierung, Sprechrolle und nicht zugeschriebene Zeichen sind Projektableitungen.",
           "license": "dip"
@@ -1682,7 +1771,7 @@
           "license": "eigene-auswertung"
         },
         "rank": {
-          "meaning": "Reihenfolge, in der die Abstimmungsquelle die Zusammenschlüsse nennt (erste Nennung nach Zusammenführung gleichnamiger Schreibweisen).",
+          "meaning": "Reihenfolge, in der die Abstimmungsquelle die Zusammenschlüsse nennt (erste Nennung nach Zusammenführung gleichnamiger Schreibweisen); ein Zusammenschluss, den erst eine nach den MdB-Stammdaten umgeordnete Stimme hinzufügt, steht am Ende.",
           "unit": "Ganzzahliger Rang ab 1, aufsteigend.",
           "source": "bundestag.de, Detailseite der namentlichen Abstimmung: Ja, Nein, Enthaltung und nicht abgegeben je Fraktion oder Gruppe aus den Diagrammwerten der Seite; die Stimme eines Mitglieds, das die MdB-Stammdaten am Abstimmungstag einem anderen Zusammenschluss zuweisen, zählt dort (scripts/derive.py, filed_fractions).",
           "license": "bundestag-abstimmungen"
@@ -1929,27 +2018,27 @@
           "license": "eigene-auswertung"
         },
         "inverted": {
-          "meaning": "1, wenn die Projektregel feststellt, dass die Beschlussempfehlung die Ablehnung des zugrunde liegenden Antrags empfiehlt; NULL, wenn sie das nicht feststellt (kein Beleg, Abstimmung über die Vorlage selbst oder widersprüchliche Evidenz). Der Wert 0 wird nicht geschrieben.",
-          "unit": "1 oder NULL; NULL heißt nicht festgestellt, nicht bestätigt nicht umgekehrt.",
+          "meaning": "Richtung einer Abstimmung über eine Beschlussempfehlung: 1, wenn belegt ist, dass sie die Ablehnung des zugrunde liegenden Antrags empfiehlt (ein Ja steht dann gegen den Antrag); 0, wenn belegt ist, dass sie die Annahme der Vorlage empfiehlt; NULL bei einer Abstimmung über die Vorlage selbst, ohne Beleg oder bei widersprüchlichen Belegen. NULL steht auch, wenn die Empfehlung keine Vorlage zur Annahme oder Ablehnung empfiehlt, etwa bei Wahleinsprüchen oder einem Vermittlungsvorschlag.",
+          "unit": "1, 0 oder NULL; NULL heißt nicht festgestellt oder keine Beschlussempfehlung, nicht bestätigt nicht umgekehrt.",
           "source": "Projektableitung aus der Ansage der Sitzungsleitung im Plenarprotokoll, den Bundestags-Abstimmungsseiten, den verknüpften DIP-Drucksachen und der in DIP verzeichneten Beschlussfassung; siehe inversion_source.",
           "license": "eigene-auswertung"
         },
         "inversion_source": {
-          "meaning": "Art der Quelle/Evidenz, mit der die Ablehnungsempfehlung festgestellt wurde: bundestag-protocol (Ansage der Sitzungsleitung), bundestag-roll-call (Wortlaut der Abstimmungsseite), bundestag-dip (DIP-Drucksachentitel), bundestag-dip-beschlussfassung (in DIP verzeichnete Beschlussfassung, per Stimmenzahlen und Drucksache der Abstimmung zugeordnet).",
-          "unit": "Evidenztyp der Umkehrung als Textcode oder NULL.",
+          "meaning": "Art der Quelle/Evidenz, mit der die Richtung der Empfehlung (inverted = 1 oder 0) festgestellt wurde: bundestag-protocol (Ansage der Sitzungsleitung), bundestag-roll-call (Wortlaut der Abstimmungsseite), bundestag-dip (DIP-Drucksachentitel), bundestag-dip-beschlussfassung (in DIP verzeichnete Beschlussfassung, per Stimmenzahlen und Drucksache der Abstimmung zugeordnet; nennt die Abstimmungsliste keine Drucksache, allein über Stimmenzahlen, die in der Sitzung nur einmal vorkommen). Für inverted = 0 kommen nur bundestag-protocol und bundestag-dip-beschlussfassung vor.",
+          "unit": "Evidenztyp der Richtung als Textcode oder NULL.",
           "source": "Projektableitung aus der Ansage der Sitzungsleitung im Plenarprotokoll, den Bundestags-Abstimmungsseiten, den verknüpften DIP-Drucksachen und der in DIP verzeichneten Beschlussfassung; siehe genaue Feldbedeutung.",
           "license": "eigene-auswertung"
         },
         "inversion_excerpt": {
-          "meaning": "Quellenausschnitt, der die erkannte Ablehnungsempfehlung belegt.",
-          "unit": "Belegausschnitt als Text oder NULL: bei Protokollbeleg die Klausel der Ansage (Leerraum normalisiert, auf 300 Zeichen mit „…“ gekürzt), bei DIP-Beschlussfassung die Drucksache und die Bemerkung zum Abstimmungsergebnis, sonst der ganze Titel, die Beschreibung oder der DIP-Drucksachentitel, der die Ablehnungsempfehlung enthält.",
+          "meaning": "Quellenausschnitt, der die erkannte Richtung der Empfehlung belegt.",
+          "unit": "Belegausschnitt als Text oder NULL: bei Protokollbeleg die Klausel der Ansage (Leerraum normalisiert, auf 300 Zeichen mit „…“ gekürzt), bei DIP-Beschlussfassung die Drucksache und die Bemerkung zum Abstimmungsergebnis, bei einer Empfehlung zur Annahme dazu der Beschlusstenor, sonst der ganze Titel, die Beschreibung oder der DIP-Drucksachentitel, der die Ablehnungsempfehlung enthält.",
           "source": "Projektableitung aus der Ansage der Sitzungsleitung im Plenarprotokoll, den Bundestags-Abstimmungsseiten, den verknüpften DIP-Drucksachen und der in DIP verzeichneten Beschlussfassung; siehe genaue Feldbedeutung.",
           "license": "eigene-auswertung"
         },
         "application_result": {
-          "meaning": "Ausgang des Antrags: result_raw, umgekehrt, wo die Abstimmung über eine Beschlussempfehlung lief, die die Ablehnung des Antrags empfiehlt (inverted = 1) und result_scope nicht application ist. NULL, wo result_raw NULL ist.",
+          "meaning": "Ausgang des Antrags: result_raw, umgekehrt, wo die Abstimmung über eine Beschlussempfehlung lief, die die Ablehnung des Antrags empfiehlt (inverted = 1) und result_scope nicht application ist. NULL, wo result_raw NULL ist oder eine solche Empfehlung keine Mehrheit fand und das Ergebnis nicht aus DIP stammt (result_source ist nicht dip).",
           "unit": "Ergebniscodes accepted/rejected als Text oder NULL.",
-          "source": "Beim Speichern aus result_raw, inverted und result_scope berechnet (scripts/derive.py, vote_outcome); dieselbe Funktion bestimmt das Ergebnisfeld der Abstimmungsseiten.",
+          "source": "Beim Speichern aus result_raw, inverted, result_scope und result_source berechnet (scripts/derive.py, vote_outcome); dieselbe Funktion bestimmt das Ergebnisfeld der Abstimmungsseiten.",
           "license": "eigene-auswertung"
         },
         "abweichler_count": {
@@ -2568,7 +2657,7 @@
           "license": "eigene-auswertung-uebernommene-quelldaten"
         },
         "top_id": {
-          "meaning": "Bezeichnung des Tagesordnungspunkts, wie das Plenarprotokoll sie druckt.",
+          "meaning": "Bezeichnung des Tagesordnungspunkts wie in agenda_items.top_id: die des Plenarprotokolls, wo es keine falsche oder verstümmelte druckt.",
           "unit": "Text, z. B. Tagesordnungspunkt 3 oder Einzelplan 12, oder NULL.",
           "source": "agenda_items.top_id.",
           "license": "eigene-auswertung-uebernommene-quelldaten"
@@ -2657,8 +2746,8 @@
           "license": "eigene-auswertung-uebernommene-quelldaten"
         },
         "inverted": {
-          "meaning": "1, wenn über eine Beschlussempfehlung abgestimmt wurde, die den Antrag ablehnt: Ein Ja ist dann eine Stimme gegen den Antrag. NULL, wenn das nicht festgestellt ist; das ist keine Bestätigung des Gegenteils.",
-          "unit": "1 oder NULL.",
+          "meaning": "1, wenn über eine Beschlussempfehlung abgestimmt wurde, die den Antrag ablehnt: Ein Ja ist dann eine Stimme gegen den Antrag. 0, wenn belegt ist, dass die Beschlussempfehlung die Annahme der Vorlage empfiehlt. NULL bei einer Abstimmung über die Vorlage selbst oder wenn die Richtung nicht festgestellt ist; das ist keine Bestätigung des Gegenteils.",
+          "unit": "1, 0 oder NULL.",
           "source": "votes.inverted; Beleg in votes.inversion_source.",
           "license": "eigene-auswertung"
         },
@@ -2697,6 +2786,77 @@
           "unit": "Dauerhafte projektinterne Personenkennung als Text.",
           "source": "mps.person_id.",
           "license": "eigene-auswertung"
+        }
+      }
+    },
+    "proceeding_overview": {
+      "meaning": "Eine Zeile je Antrag, Entschließungsantrag und Gesetzesvorhaben, soweit eine gespeicherte Sitzung sie nennt: wie weit das Verfahren ist, wer es eingebracht hat und was zuletzt beschlossen wurde. Geordnet nach Wahlperiode und Kennung.",
+      "columns": {
+        "wahlperiode": {
+          "meaning": "Wahlperiode, der DIP den Vorgang zuordnet.",
+          "unit": "Nummer der Wahlperiode als Ganzzahl oder NULL.",
+          "source": "proceedings.wahlperiode.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "proceeding_type": {
+          "meaning": "Art des Vorgangs: Antrag, Entschließungsantrag BT oder Gesetzgebung.",
+          "unit": "Vorgangstyp aus DIP als Text.",
+          "source": "proceedings.proceeding_type.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "title": {
+          "meaning": "Titel des Vorgangs.",
+          "unit": "Titel als Text.",
+          "source": "proceedings.title.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "status": {
+          "meaning": "Beratungsstand, wie DIP ihn an dem Tag in status_as_of nannte. NULL heißt nicht „abgelehnt“: Mit Tag nennt DIP keinen Stand, ohne Tag liegt keine Antwort vor.",
+          "unit": "Beratungsstand aus DIP als Text oder NULL.",
+          "source": "proceedings.status.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "status_as_of": {
+          "meaning": "Tag, an dem DIP nach dem Beratungsstand gefragt wurde.",
+          "unit": "Datum als ISO-Text JJJJ-MM-TT oder NULL.",
+          "source": "proceedings.status_as_of.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "initiators": {
+          "meaning": "Wer den Vorgang eingebracht hat; mehrere durch Semikolon getrennt.",
+          "unit": "Namen als Text oder NULL, wenn DIP keinen nennt oder keine Antwort vorliegt.",
+          "source": "proceedings.initiators_json.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "documents": {
+          "meaning": "Nummern der eigenen Drucksachen des Vorgangs, also des Antrags oder Gesetzentwurfs selbst, nicht der Beschlussempfehlung oder der Änderungsanträge dazu. Ein Gesetzentwurf hat oft zwei: eine Drucksache des Bundestages und eine des Bundesrates.",
+          "unit": "Drucksachennummern, durch Semikolon getrennt, die des Bundesrates mit dem Zusatz (BR); NULL, wenn keine bekannt ist.",
+          "source": "proceeding_documents mit documents.document_type Antrag, Entschließungsantrag, Gesetzentwurf oder Gesetzesantrag.",
+          "license": "eigene-auswertung"
+        },
+        "last_decision_date": {
+          "meaning": "Letzter Sitzungstag, für den DIP einen Beschluss des Bundestages zu diesem Vorgang nennt.",
+          "unit": "Datum als ISO-Text JJJJ-MM-TT oder NULL.",
+          "source": "protocols.date der Position in proceeding_positions.",
+          "license": "eigene-auswertung"
+        },
+        "last_decisions": {
+          "meaning": "Alle Beschlüsse dieses Tages, jeweils mit der Beratung, geordnet nach der Seite des Protokolls, die DIP nennt; liegt sie vor der Beratung oder nach der Sitzung, folgt der Beschluss dem, den DIP vor ihm nennt, oder steht am Anfang der Beratung. Das kann auch nur eine Überweisung an die Ausschüsse sein. Ein Beschluss kann einen Änderungsantrag betreffen und nicht den Vorgang selbst. DIP trägt Beschlüsse zum Teil erst nach dem Abruf der Sitzung nach; dann ist status weiter als diese Spalte.",
+          "unit": "Beratung: Beschluss, mehrere durch Semikolon getrennt, eine besondere Abstimmungsart in Klammern; NULL, wenn DIP keinen Beschluss nennt.",
+          "source": "position_decisions.tenor und vote_method, proceeding_positions.position_type.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
+        },
+        "roll_call_votes": {
+          "meaning": "Namentliche Abstimmungen, die diesem Vorgang zugeordnet sind. Eine davon kann einen Änderungsantrag betreffen.",
+          "unit": "Kennungen der Abstimmungen (votes.id), durch Leerzeichen getrennt, oder NULL.",
+          "source": "vote_proceedings.",
+          "license": "eigene-auswertung"
+        },
+        "proceeding_id": {
+          "meaning": "Kennung des Vorgangs in DIP, der Schlüssel zu proceedings.",
+          "unit": "DIP-Vorgangskennung als Text (Verweis auf proceedings.id).",
+          "source": "proceedings.id.",
+          "license": "eigene-auswertung-uebernommene-quelldaten"
         }
       }
     },
@@ -2743,6 +2903,104 @@
           "meaning": "Zeitpunkt des letzten Abrufversuchs; NULL ohne Versuch, bei speeches und times immer.",
           "unit": "Zeitpunkt als ISO-Text in UTC oder NULL.",
           "source": "Bericht des Abrufs der Sitzung in der Build-Eingabe.",
+          "license": "eigene-auswertung"
+        }
+      }
+    },
+    "term_patterns": {
+      "meaning": "Die Wörterlisten, nach denen term_mentions zählt: je Thema die Muster, die zählen, und die Ausnahmen.",
+      "columns": {
+        "topic": {
+          "meaning": "Kennung des Themas.",
+          "unit": "Text aus Kleinbuchstaben, z. B. klima.",
+          "source": "scripts/term_lists.json: von Hand geprüfte Wörterlisten, keine Modellklassifikation.",
+          "license": "eigene-auswertung"
+        },
+        "label": {
+          "meaning": "Name des Themas.",
+          "unit": "Text, z. B. Migration und Asyl.",
+          "source": "scripts/term_lists.json: von Hand geprüfte Wörterlisten, keine Modellklassifikation.",
+          "license": "eigene-auswertung"
+        },
+        "pattern": {
+          "meaning": "Ein ganzes Wort oder, mit Stern am Ende, ein Wortanfang, in Kleinbuchstaben. Ein Muster trifft nie im Inneren eines Worts.",
+          "unit": "Text, z. B. klima*.",
+          "source": "scripts/term_lists.json: von Hand geprüfte Wörterlisten, keine Modellklassifikation.",
+          "license": "eigene-auswertung"
+        },
+        "excluded": {
+          "meaning": "1 für eine Ausnahme: Ein Wort, das sie trifft, zählt nicht, auch wenn ein anderes Muster es trifft. Sonst 0.",
+          "unit": "0 oder 1.",
+          "source": "scripts/term_lists.json: von Hand geprüfte Wörterlisten, keine Modellklassifikation.",
+          "license": "eigene-auswertung"
+        }
+      }
+    },
+    "term_mentions": {
+      "meaning": "Wie oft jede Rede ein Wort eines Themas enthält, eine Zeile je Rede, Thema und Wortform. Reden ohne Treffer haben keine Zeile.",
+      "columns": {
+        "speech_id": {
+          "meaning": "Fremdschlüssel auf die Rede.",
+          "unit": "Projektkennung der Rede als Text.",
+          "source": "speeches.id.",
+          "license": "eigene-auswertung"
+        },
+        "topic": {
+          "meaning": "Thema (term_patterns.topic). Ein Wort kann zu mehreren Themen zählen.",
+          "unit": "Text aus Kleinbuchstaben, z. B. klima.",
+          "source": "scripts/terms.py über speeches.text mit den Mustern aus term_patterns.",
+          "license": "eigene-auswertung"
+        },
+        "word": {
+          "meaning": "Die Wortform in Kleinbuchstaben. Ein Bindestrich trennt Wörter: EU-Klimaziel steht hier als klimaziel. Das getrennt gedruckte „CO 2“ älterer Protokolle steht hier als co2.",
+          "unit": "Text, z. B. klimaschutz.",
+          "source": "scripts/terms.py über speeches.text mit den Mustern aus term_patterns.",
+          "license": "eigene-auswertung"
+        },
+        "hits": {
+          "meaning": "Wie oft die Rede diese Wortform enthält.",
+          "unit": "Anzahl als Ganzzahl ab 1.",
+          "source": "scripts/terms.py über speeches.text mit den Mustern aus term_patterns.",
+          "license": "eigene-auswertung"
+        }
+      }
+    },
+    "speech_words": {
+      "meaning": "Die Zahl der Wörter jeder Rede, der Nenner für Anteile an term_mentions.",
+      "columns": {
+        "speech_id": {
+          "meaning": "Fremdschlüssel auf die Rede.",
+          "unit": "Projektkennung der Rede als Text.",
+          "source": "speeches.id.",
+          "license": "eigene-auswertung"
+        },
+        "words": {
+          "meaning": "Wörter in speeches.text, durch Leerraum getrennt wie in sitting_coverage.words_stored; 0 ohne gespeicherten Text.",
+          "unit": "Anzahl Wörter als Ganzzahl.",
+          "source": "Beim Export aus speeches.text gezählt.",
+          "license": "eigene-auswertung"
+        }
+      }
+    },
+    "protocol_warnings": {
+      "meaning": "Hinweise der Auswertung zu einer Sitzung, wie das Dossier sie zeigt: was sich nicht zuordnen ließ, was von DIP abweicht und wenn DIP mehr als eine Seite Aktivitäten lieferte. Ohne Zeile, wenn es keinen gibt.",
+      "columns": {
+        "protocol_id": {
+          "meaning": "Kennung des Plenarprotokolls der Sitzung, für die der Hinweis gilt.",
+          "unit": "DIP-Protokollkennung als Text.",
+          "source": "DIP-API-Protokollkennung des übergeordneten Sitzungsdatensatzes (protocols.id).",
+          "license": "eigene-auswertung"
+        },
+        "rank": {
+          "meaning": "Stelle des Hinweises im Dossier, ab 1.",
+          "unit": "Ordnungszahl als Ganzzahl.",
+          "source": "Festlegung dieses Projekts.",
+          "license": "eigene-auswertung"
+        },
+        "text": {
+          "meaning": "Wortlaut des Hinweises.",
+          "unit": "Deutscher Satz als Text.",
+          "source": "Auswertung in scripts/validate_dip_protocol.py.",
           "license": "eigene-auswertung"
         }
       }

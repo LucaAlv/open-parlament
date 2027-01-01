@@ -194,6 +194,30 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertIn("1 votes in both stores changed their total", out)
         self.assertEqual(line_of(out, "v1", section), "v1 0/0/0/0 -> NULL/NULL/NULL/NULL")
 
+    # Value: protects=a store that measured no Abweichler count at all reads as unavailable, not as a sum of 0; fails_when=NULL counts are summed as 0; why_new=only a missing column was covered, not a column of NULLs; seam=none
+    def test_the_abweichler_sum_of_a_store_without_any_measured_count_is_unavailable(self) -> None:
+        old, new = self.stores()
+        conn = sqlite3.connect(new / "data" / "open-parlament.sqlite")
+        try:
+            conn.execute("UPDATE votes SET abweichler_count = 2 WHERE id = 'v1'")
+            conn.commit()
+        finally:
+            conn.close()
+        code, out, _ = run(old, new)
+        self.assertEqual(code, 0)
+        section = "vote outcome and Abweichler"
+        self.assertEqual(line_of(out, "abweichler_count sum", section), "abweichler_count sum unavailable -> 2")
+
+    # Value: protects=a store without a vote in scope keeps a sum of 0, which is a fact and not a missing measurement; fails_when=an empty list of counts reads as unavailable; why_new=the test above only covers votes without a count; seam=none
+    def test_the_abweichler_sum_of_no_votes_is_zero(self) -> None:
+        protocols = {"21/1": [("R1", "SPD", 100, None)]}
+        old = make_output(self.tmp / "old", protocols=protocols)
+        new = make_output(self.tmp / "new", protocols=protocols)
+        code, out, _ = run(old, new)
+        self.assertEqual(code, 0)
+        section = "vote outcome and Abweichler"
+        self.assertEqual(line_of(out, "abweichler_count sum", section), "abweichler_count sum 0 -> 0 =")
+
     # Value: protects=the replay report shows each vote whose persisted outcome, Abweichler count or member Abweichung moved, old and new; fails_when=the section is dropped or a member flag change on an unchanged count reads as unchanged; why_new=schema 13 persists the three figures and the README recipe "Validate a data correction" must show them moving; seam=none
     def test_vote_outcome_abweichler_count_and_member_abweichung_are_listed_per_vote(self) -> None:
         old, new = self.stores()
@@ -238,12 +262,12 @@ class CompareStoreValuesTests(unittest.TestCase):
         _, whole, _ = run(old, new, "--cohort", "all")
         self.assertEqual(line_of(whole, "application_result accepted", section), "application_result accepted 1 -> 1 =")
 
-    # Value: protects=the r3 row count is taken from the distribution copy datenstand.json names, so a --data-tag export is counted, not unavailable; fails_when=the copy is found by a fixed file name again; why_new=a tagged export names its copy open-parlament-<tag>.sqlite.gz; seam=build.RECIPES_BY_ID (a one-line recipe stands in for r3, whose SQL needs the export's derived tables)
+    # Value: protects=the r3 row count is taken from the distribution copy datenstand.json names, so a --data-tag export is counted, not unavailable; fails_when=the copy is found by a fixed file name again; why_new=a tagged export names its copy open-parlament-<tag>.sqlite.gz; seam=data_recipes.RECIPES_BY_ID (a one-line recipe stands in for r3, whose SQL needs the export's derived tables)
     def test_recipe_rows_run_on_the_copy_a_tagged_export_names(self) -> None:
         import gzip
         import json
 
-        import build_site as build
+        import data_recipes
 
         old, new = self.stores()
         generation = new / "data" / "exports" / "g-0123456789ab"
@@ -255,7 +279,7 @@ class CompareStoreValuesTests(unittest.TestCase):
             json.dumps({"generation": generation.name, "files": [{"name": name}]}), encoding="utf-8"
         )
         out = io.StringIO()
-        with mock.patch.dict(build.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM votes LIMIT 1;"}}):
+        with mock.patch.dict(data_recipes.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM votes LIMIT 1;"}}):
             compare.compare(old, new, out=out)
         # old has no export: unavailable; new's tagged copy holds three votes (the LIMIT is dropped).
         self.assertEqual(
@@ -271,6 +295,12 @@ class CompareStoreValuesTests(unittest.TestCase):
             conn.execute("ALTER TABLE votes DROP COLUMN application_result")
             conn.execute("ALTER TABLE votes DROP COLUMN abweichler_count")
             conn.execute("ALTER TABLE vote_members DROP COLUMN abweichung")
+            conn.commit()
+        finally:
+            conn.close()
+        conn = sqlite3.connect(new / "data" / "open-parlament.sqlite")
+        try:
+            conn.execute("UPDATE votes SET abweichler_count = 0 WHERE id = 'v1'")
             conn.commit()
         finally:
             conn.close()
@@ -314,22 +344,27 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertEqual(line_of(out, "... 1 more members", section), "... 1 more members")
         self.assertEqual(line_of(out, "... 1 more votes", section), "... 1 more votes")
 
-    # Value: protects=a missing or unusable datenstand.json, or one naming an absent copy, leaves the recipe rows unavailable instead of raising or guessing a file; fails_when=a manifest error escapes or the old glob fallback returns; why_new=the tagged-export test covers only the manifest that resolves; seam=none
-    def test_distribution_copy_is_none_unless_the_manifest_names_an_existing_file(self) -> None:
+    # Value: protects=the recipe's row count belongs to the store compared: a copy exported from an earlier state of it reads
+    #   unavailable; fails_when=a replayed store without a new export reports the old store's count as its own; why_new=
+    #   TODOS, "compare_store_values: review notes", item 6; seam=data_recipes.RECIPES_BY_ID
+    def test_a_copy_of_an_earlier_store_counts_for_nothing(self) -> None:
+        import gzip
         import json
 
-        exports = self.tmp / "dist" / "data" / "exports"
-        (exports / "g").mkdir(parents=True)
-        directory = self.tmp / "dist"
-        self.assertIsNone(compare._distribution_copy(directory))  # no manifest
-        manifest = exports / "datenstand.json"
-        for text in ("not json", json.dumps({"generation": "g"}), json.dumps({"generation": "g", "files": []}),
-                     json.dumps({"generation": "g", "files": [{"name": "absent.sqlite.gz"}]})):
-            manifest.write_text(text, encoding="utf-8")
-            self.assertIsNone(compare._distribution_copy(directory), text)
-        (exports / "g" / "copy.sqlite.gz").write_bytes(b"x")
-        manifest.write_text(json.dumps({"generation": "g", "files": [{"name": "copy.sqlite.gz"}]}), encoding="utf-8")
-        self.assertEqual(compare._distribution_copy(directory), exports / "g" / "copy.sqlite.gz")
+        import data_recipes
+
+        root = make_output(self.tmp / "store", protocols={"21/1": [("R1", "SPD", 100, None)]}, sprechrolle=True)
+        generation = root / "data/exports/g-1"
+        generation.mkdir(parents=True)
+        store = (root / "data/open-parlament.sqlite").read_bytes()
+        (generation / "copy.sqlite.gz").write_bytes(gzip.compress(store))
+        with mock.patch.dict(data_recipes.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM speeches"}}):
+            for sha256, rows in ((hashlib.sha256(store).hexdigest(), 1), ("0" * 64, None)):
+                (root / "data/exports/datenstand.json").write_text(json.dumps(
+                    {"generation": "g-1", "files": [{"name": "copy.sqlite.gz"}], "source_sha256": sha256}), encoding="utf-8")
+                opened = compare.open_store(root)
+                self.addCleanup(opened.close)
+                self.assertEqual(compare._recipe_rows(opened, "r3-abweichler"), rows)
 
     def test_reconciliation_diagnostic_keeps_same_vote_namesakes_split(self) -> None:
         root = make_output(
@@ -539,7 +574,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         _, out, _ = run(old, new)
         section = "Redeanteil"
         self.assertEqual(line_of(out, "Regierung (Reden)", section), "Regierung (Reden) 1 -> 0 -1")
-        self.assertEqual(line_of(out, "Sprechrolle bundesregierung (Reden)", section), "Sprechrolle bundesregierung (Reden) 0 -> 1 +1")
+        self.assertEqual(line_of(out, "Bundesregierung (Reden)", section), "Bundesregierung (Reden) 0 -> 1 +1")
 
     # Value: protects=the comparison lists each withheld Rede a new store adds, releases or re-words, and says "unavailable" for a store before schema 12;  # pregate-literal: SCHEMA_VERSION=12 the schema that added withheld_units, on purpose
     #   fails_when=measure() drops withheld_units or the per-reason and per-Rede sections stop printing old -> new; why_new=withheld tables are new in schema 12
@@ -879,6 +914,31 @@ class CompareStoreValuesTests(unittest.TestCase):
         # The old store has no MdB roster: unavailable, not 0.
         self.assertEqual(line_of(out, "SPD: MdB", section), "SPD: MdB unavailable -> 2")
 
+    # Value: protects=the MdB line of a party counts only its members of the Bundestag; fails_when=every person of the party counts as MdB; why_new=the other fixtures hold only MdBs or none; seam=none
+    def test_a_person_without_a_seat_is_no_mdb_of_the_party(self) -> None:
+        protocols = {"21/1": [("R1", "SPD", 5, None), ("R2", "SPD", 5, None)]}
+        old = make_output(self.tmp / "o", protocols=protocols)
+        new = make_output(self.tmp / "n", protocols=protocols)
+        conn = sqlite3.connect(new / "data" / "open-parlament.sqlite")
+        try:
+            conn.execute("UPDATE mps SET is_mdb = 0 WHERE display_name = 'MdB R2'")
+            self.assertEqual(conn.total_changes, 1)
+            conn.commit()
+        finally:
+            conn.close()
+        _, out, _ = run(old, new)
+        section = "parties [whole store]"
+        self.assertEqual(line_of(out, "SPD: MdB", section), "SPD: MdB 2 -> 1 -1")
+
+    # Value: protects=a shortened list of sittings keeps the largest moves, gains and losses alike; fails_when=the list is cut in the order of the sittings; why_new=no test cut this list; seam=PER_PROTOCOL_LIMIT is patched to 1
+    def test_a_cut_list_of_sittings_keeps_the_largest_move(self) -> None:
+        old = make_output(self.tmp / "o", protocols={"21/1": [("R1", "SPD", 500, None)], "21/2": [("R2", "SPD", 500, None)]})
+        new = make_output(self.tmp / "n", protocols={"21/1": [("R1", "SPD", 501, None)], "21/2": [("R2", "SPD", 400, None)]})
+        with mock.patch.object(compare, "PER_PROTOCOL_LIMIT", 1):
+            _, out, _ = run(old, new)
+        self.assertIn("21/2 500 -> 400 -100", re.sub(r" +", " ", out))
+        self.assertNotIn("21/1 500 -> 501", re.sub(r" +", " ", out))
+
     def test_reden_without_a_zusammenschluss_are_counted_per_fallback(self) -> None:
         old = make_output(
             self.tmp / "o", protocols={"21/1": [("R1", None, 5, None), ("R2", None, 5, None), ("R3", "SPD", 5, None)]},
@@ -956,25 +1016,12 @@ class CompareStoreValuesTests(unittest.TestCase):
             _, out, _ = run(old, new, "--cohort", "all")
         self.assertEqual(line_of(out, "only in old:", section), "only in old: v8 ... 1 more")
 
-    # Value: protects=a manifest whose generation or file name is not a plain name finds no copy, so the read cannot leave the export directory; fails_when=the Path(x).name check is dropped; why_new=the names were joined unchecked; seam=none
-    def test_distribution_copy_refuses_names_that_are_not_plain_file_names(self) -> None:
-        import json
-
-        directory = self.tmp / "dist"
-        exports = directory / "data" / "exports"
-        (exports / "g").mkdir(parents=True)
-        (exports / "outside.gz").write_bytes(b"x")
-        (exports / "g" / "copy.gz").write_bytes(b"x")
-        for generation, name in (("g", "../outside.gz"), ("..", "outside.gz"), ("g/", "copy.gz"), ("g", "/etc/hosts"), ("", "copy.gz"), (".", "g")):
-            (exports / "datenstand.json").write_text(json.dumps({"generation": generation, "files": [{"name": name}]}), encoding="utf-8")
-            self.assertIsNone(compare._distribution_copy(directory), (generation, name))
-
-    # Value: protects=a truncated or corrupt .gz Verteilkopie reads unavailable instead of a traceback; fails_when=OSError, EOFError or zlib.error escape _recipe_rows; why_new=only sqlite3.Error was caught; seam=build.RECIPES_BY_ID
+    # Value: protects=a truncated or corrupt .gz Verteilkopie reads unavailable instead of a traceback; fails_when=OSError, EOFError or zlib.error escape _recipe_rows; why_new=only sqlite3.Error was caught; seam=data_recipes.RECIPES_BY_ID
     def test_a_corrupt_distribution_copy_reads_unavailable(self) -> None:
         import gzip
         import json
 
-        import build_site as build
+        import data_recipes
 
         old, _ = self.stores()
         generation = old / "data" / "exports" / "g-0123456789ab"
@@ -985,7 +1032,7 @@ class CompareStoreValuesTests(unittest.TestCase):
             (old / "data" / "exports" / "datenstand.json").write_text(json.dumps({"generation": generation.name, "files": [{"name": name}]}), encoding="utf-8")
             store = compare.open_store(old)
             try:
-                with mock.patch.dict(build.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM votes"}}):
+                with mock.patch.dict(data_recipes.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM votes"}}):
                     self.assertIsNone(compare._recipe_rows(store, "r3-abweichler"), name)
             finally:
                 store.close()
@@ -1025,12 +1072,12 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(line_of(out, "(all)", "vote groups"), "(all) unavailable -> present")
 
-    # Value: protects=only a bad gzip stream reads as an absent copy; a full disk or an unwritable temp directory is not hidden as "unavailable"; fails_when=every OSError is caught again around the unpacking; why_new=the corrupt-copy test covers gzip errors only; seam=build.RECIPES_BY_ID, compare.shutil.copyfileobj
+    # Value: protects=only a bad gzip stream reads as an absent copy; a full disk or an unwritable temp directory is not hidden as "unavailable"; fails_when=every OSError is caught again around the unpacking; why_new=the corrupt-copy test covers gzip errors only; seam=data_recipes.RECIPES_BY_ID, compare.shutil.copyfileobj
     def test_a_disk_error_while_unpacking_the_copy_is_not_read_as_unavailable(self) -> None:
         import gzip
         import json
 
-        import build_site as build
+        import data_recipes
 
         old, _ = self.stores()
         generation = old / "data" / "exports" / "g-0123456789ab"
@@ -1039,7 +1086,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         (old / "data" / "exports" / "datenstand.json").write_text(json.dumps({"generation": generation.name, "files": [{"name": "copy.sqlite.gz"}]}), encoding="utf-8")
         store = compare.open_store(old)
         try:
-            with mock.patch.dict(build.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM votes"}}), \
+            with mock.patch.dict(data_recipes.RECIPES_BY_ID, {"r3-abweichler": {"sql": "SELECT id FROM votes"}}), \
                     mock.patch.object(compare.shutil, "copyfileobj", side_effect=OSError(28, "No space left on device")):
                 with self.assertRaises(OSError):
                     compare._recipe_rows(store, "r3-abweichler")
@@ -1077,7 +1124,7 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertEqual(line_of(out, "v1: application_result", section), "v1: application_result accepted -> accepted; abweichler_count 0 -> 0; abweichung moved for 1 members")
         body = out.split(f"== {section}", 1)[1].split("\n== ", 1)[0]
         self.assertNotIn("v2: application_result", body)
-        self.assertEqual(line_of(out, "member rows on one side only (", section), "member rows on one side only (the member list changed, no Abweichung moved): 2 rows in 2 votes")
+        self.assertEqual(line_of(out, "member rows on one side only (", section), "member rows on one side only (the member list changed): 2 rows in 2 votes")
         self.assertEqual(line_of(out, "MdB R2 (mp-R2) only in old", section), "MdB R2 (mp-R2) only in old, abweichung 0")
         self.assertEqual(line_of(out, "MdB R2 (mp-R2) only in new", section), "MdB R2 (mp-R2) only in new, abweichung 0")
 

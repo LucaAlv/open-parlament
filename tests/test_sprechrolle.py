@@ -14,9 +14,11 @@ from pathlib import Path
 
 import _support  # noqa: F401
 import build_site as build
+import data_recipes
 import derive
 import facts
 import persist_store as pulse_store
+import reden
 import render_html as html
 import speech_kinds
 import protocol_cut
@@ -269,7 +271,7 @@ class PersistTests(unittest.TestCase):
 
     def test_the_textanteil_recipe_gives_the_sides_their_own_rows_and_the_shares_sum_to_100(self) -> None:
         conn = self.store(report("21/1", MERZ, GESUNDHEIT, SOEDER, EVA, ADA, STAATSSEKRETAER_MDB))
-        recipe = next(r for r in build.RECIPES if r["id"] == "r2-textanteil-fraktion")
+        recipe = next(r for r in data_recipes.RECIPES if r["id"] == "r2-textanteil-fraktion")
         sql = recipe["sql"].rstrip().removesuffix("LIMIT 5;")
         rows = {row["fraktion"]: (row["reden"], row["textanteil_prozent"]) for row in conn.execute(sql)}
         self.assertEqual(set(rows), {"Bundesregierung", "Bundesrat", "weitere Sprechrolle", "SPD"})
@@ -282,7 +284,7 @@ class PersistTests(unittest.TestCase):
         adam = {"xml_redner_id": "7", "display_name": "Adam Riese", "fraktion": "SPD"}
         cdu = {"xml_redner_id": "8", "display_name": "Carl Christ", "fraktion": "CDU/CSU"}
         conn = self.store(report("21/1", ADA, adam, SOEDER, cdu))
-        recipe = build.RECIPES_BY_ID["r2-textanteil-fraktion"]
+        recipe = data_recipes.RECIPES_BY_ID["r2-textanteil-fraktion"]
         self.assertEqual(recipe["title"], "Textanteil je Fraktion oder Gruppe")
         rows = [(row["fraktion"], row["reden"], row["textanteil_prozent"]) for row in conn.execute(recipe["sql"])]
         self.assertEqual(rows, [("CDU/CSU", 1, 40.0), ("Bundesrat", 1, 30.0), ("SPD", 2, 30.0)])
@@ -293,8 +295,9 @@ class PersistTests(unittest.TestCase):
         rows = {row["display_name"]: (row["fraktion"], row["sprechrolle"]) for row in conn.execute(sql)}
         self.assertEqual(rows["Friedrich Merz"], (None, "bundesregierung"))
         self.assertEqual(rows["Ada Lovelace"], ("SPD", None))
-        self.assertEqual(html.speaker_party({"fraktion": None, "sprechrolle": "bundesregierung"}), "Bundesregierung")
-        self.assertEqual(html.speaker_party({"fraktion": "SPD", "sprechrolle": None}), "SPD")
+        metric = facts.REGISTRY_BY_ID["laengste-rede"]
+        named = {name: facts._citation(metric, facts.Observation(1.0, None, {"fraktion": side[0], "sprechrolle": side[1]}, 1))["fraktion"] for name, side in rows.items()}
+        self.assertEqual((named["Friedrich Merz"], named["Ada Lovelace"]), ("Bundesregierung", "SPD"))
 
 
 class UnmappedRoleTests(unittest.TestCase):
@@ -365,13 +368,13 @@ class UnmappedRoleTests(unittest.TestCase):
 
 class RenderTests(unittest.TestCase):
     def test_a_stale_cached_speaker_shows_its_side_not_regierung(self) -> None:
-        self.assertEqual(html.speaker_party(MERZ), "Bundesregierung")
-        self.assertEqual(html.speaker_party(SOEDER), "Bundesrat")
-        self.assertEqual(html.speaker_party(EVA), "weitere Sprechrolle")
-        self.assertEqual(html.speaker_party(STAATSSEKRETAER_MDB), "Bundesregierung")
-        self.assertEqual(html.speaker_party(ADA), "SPD")
+        self.assertEqual(reden.group(MERZ), "Bundesregierung")
+        self.assertEqual(reden.group(SOEDER), "Bundesrat")
+        self.assertEqual(reden.group(EVA), "weitere Sprechrolle")
+        self.assertEqual(reden.group(STAATSSEKRETAER_MDB), "Bundesregierung")
+        self.assertEqual(reden.group(ADA), "SPD")
         # A page must render: an unmapped role claims nothing.
-        self.assertEqual(html.speaker_party({"role": "Präsident des Bundesrates"}), "Unbekannt")
+        self.assertEqual(reden.group({"role": "Präsident des Bundesrates"}), "Unbekannt")
 
     def test_the_week_figures_count_the_sides_as_their_own_rows_in_the_denominator(self) -> None:
         item = {

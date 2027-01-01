@@ -74,9 +74,9 @@ class RegistryInvariantTests(RegistryFixture, unittest.TestCase):
 
     # Value: protects=a person bound only to roll-call vote-member occurrences, and never a speaker or MdB, gets no page; fails_when=_prefix_range loses its upper bound or the prefix, so the vote-member keys that sort after speech-v1- count as speeches; why_new=no test had a vote-only person who is not an MdB; seam=none
     def test_a_vote_only_person_has_no_page_and_the_speech_prefix_range_is_tight(self):
-        import build_site as build
+        import member_rows
         from stable_ids import vote_member_occurrence_id
-        low, high = build._prefix_range("speech-v1-")
+        low, high = registry._prefix_range("speech-v1-")
         self.assertTrue(low <= "speech-v1-abc" < high)
         self.assertFalse(low <= "vote-member-v1-abc" < high)
         self.assertFalse(low <= "roster-v1-abc" < high)
@@ -84,12 +84,12 @@ class RegistryInvariantTests(RegistryFixture, unittest.TestCase):
         self.up(conn, vote_member_occurrence_id("v1", "Vera Vote", "SPD"), "name-party:Vera Vote|SPD", "Vera Vote", party="SPD")
         self.up(conn, speech("s"), "xml:1", "Sam Speaker", xml="1", party="SPD")
         registry.reconcile(conn)
-        pages, _lookup = build.collect_abgeordnete(conn)
+        pages, _lookup = member_rows.collect_abgeordnete(conn)
         self.assertEqual({mp["name"]: mp["has_page"] for mp in pages}, {"Vera Vote": False, "Sam Speaker": True})
 
     # Value: protects=a person known only from roll calls has no page and no link, now and after its rows left the store; a roster-only former MdB whose rows left the store keeps a page as a former member; fails_when=collect_abgeordnete adds historical records without the page-eligibility filter, or links persons that have no page; why_new=A.2 test follow-ups: page eligibility of persons with no current mps row (vote-only history, a vanished roster row) was never asserted; seam=next_build carries the registry into a store without mps rows
     def test_historical_page_eligibility_for_vote_only_and_roster_only_persons(self):
-        import build_site as build
+        import member_rows
         first = self.open_store()
         vera = self.vote_up(first, "v1", "Vera Vote", "SPD", "https://www.bundestag.de/abgeordnete/vera")
         rita = self.up(first, roster_occurrence_id("5"), "dip:5", "Rita Roster", dip="5", mdb=True, party="SPD")
@@ -99,14 +99,14 @@ class RegistryInvariantTests(RegistryFixture, unittest.TestCase):
         registry.reconcile(first)
         first.commit()
         persons = self.person_of_records(first)
-        pages, lookup = build.collect_abgeordnete(first)
+        pages, lookup = member_rows.collect_abgeordnete(first)
         self.assertEqual({mp["name"]: mp["has_page"] for mp in pages}, {"Vera Vote": False, "Vic Vote": False, "Rita Roster": True})
         self.assertNotIn(persons[vera], lookup.values())
         self.assertNotIn(persons[vic], lookup.values())
         self.assertNotIn("aw:77", lookup)
         second = self.next_build(first)
         registry.reconcile(second)
-        pages, lookup = build.collect_abgeordnete(second)
+        pages, lookup = member_rows.collect_abgeordnete(second)
         self.assertEqual([(mp["id"], mp["name"], mp["has_page"], mp["is_mdb"]) for mp in pages],
                          [(persons[rita], "Rita Roster", True, False)])
         self.assertNotIn(persons[vera], lookup.values())

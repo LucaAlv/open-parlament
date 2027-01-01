@@ -10,9 +10,11 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from render_html import format_date
-from stable_ids import parse_wahlperiode
 
 from .markup import Html, Template, href
+
+# The attribution name LICENSE-DATA.md uses; PRODUCT.md has not settled the product name.
+ATTRIBUTION_NAME = "open-parlament"
 
 #: The product's name in a sentence. It never breaks at its hyphen (DESIGN.md Header).
 PRODUCT = Template("", '<span class="product">open-parlament</span>').render()
@@ -80,12 +82,6 @@ def slugify_document_number(document_number: str) -> str:
     return value.strip("-").lower()
 
 
-def protocol_wahlperiode(document_number: Any) -> str:
-    """"21/94" -> "21"; "unbekannt" for a number that names no Wahlperiode."""
-    wahlperiode = parse_wahlperiode(document_number)
-    return "unbekannt" if wahlperiode is None else str(wahlperiode)
-
-
 def day_html(day: str) -> str:
     """An ISO day as a German date in its <time>."""
     return f'<time datetime="{day}">{format_date(day)}</time>'
@@ -119,3 +115,16 @@ def entry_protocol(entry: dict[str, Any]) -> dict[str, Any]:
 
 def dossier_href(entry: dict[str, Any]) -> str:
     return f"protocols/{Path(entry['page_path']).name}"
+
+
+# Return the first of the given values that is non-empty after stripping.
+def first_value(*values: Any) -> str:
+    for value in values:
+        if value is not None and str(value).strip():
+            return str(value).strip()
+    return ""
+
+
+def bill_slug(vorgang_id: str) -> str:
+    """File name of a Gesetz page without its suffix: "bill-315678"."""
+    return f"bill-{slugify_document_number(vorgang_id)}"

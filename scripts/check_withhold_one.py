@@ -64,6 +64,7 @@ from typing import Any
 import derive
 import reviewed_units
 import speech_kinds
+import stable_ids
 import validate_dip_protocol as dip
 
 PICK_SETS = ("middle", "exchange-kurzintervention", "exchange-erwiderung", "resumed-target", "resumed", "joined-target")
@@ -149,8 +150,7 @@ def compare(base: dict[str, Any], forced: dict[str, Any], withheld: dict[int, st
                          if str(c.get("rede_id") or "").startswith("nested:") or c["kind"] == speech_kinds.ZU_PROTOKOLL}
         nested_after = {c["rede_id"]: c for c in other["contributions"]
                         if str(c.get("rede_id") or "").startswith("nested:") or c["kind"] == speech_kinds.ZU_PROTOKOLL}
-        nested_expected = {key: unit for key, unit in nested_before.items() if not (rid and unit.get("parent_rede_id") == rid
-                                                                                  and str(key).startswith("nested:"))}
+        nested_expected = {key: unit for key, unit in nested_before.items() if not (rid and stable_ids.printed_in(key) == rid)}
         if set(nested_expected) != set(nested_after):
             problems.append(f"{label}: nested/Zu-Protokoll ids {sorted(set(nested_expected) ^ set(nested_after))[:5]} differ")
         for key in set(nested_expected) & set(nested_after):
@@ -317,7 +317,7 @@ def compare_erased(base: dict[str, Any], forced: dict[str, Any], erased: dict[in
         problems += _unit_diff(label, {s["rede_id"]: s for s in top["speeches"] if s["rede_id"] != key},
                                {s["rede_id"]: s for s in other["speeches"]})
         inside = {c["rede_id"] for c in top["contributions"]
-                  if rede and c.get("parent_rede_id") == key and str(c.get("rede_id") or "").startswith("nested:")}
+                  if rede and stable_ids.printed_in(c.get("rede_id")) == key}
         # Another speaker's turn withheld with an erased Beitrag is stored as its own Beitrag again (D6).
         released = {f"nested:{key}:{turn['marker']}" for turn in before["nested_turns"]} if beitrag else set()
         problems += _unit_diff(label, {dip.erase_key(index, c): _placed(c) for c in top["contributions"]

@@ -49,6 +49,15 @@ class SittingVotePersistenceTests(unittest.TestCase):
         )
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM votes").fetchone()[0], 1)
 
+    # Value: protects=a recommendation to accept reaches the store as 0, an unknown direction as NULL; fails_when=persist writes False as NULL or 1, so the 156 established votes read as unknown or against the Antrag; why_new=0 was never written before; seam=persist_report
+    def test_the_three_directions_are_stored_apart(self):
+        vote = self.report["agenda_items"][0]["votes"][0]
+        for direction, stored in ((True, 1), (False, 0), (None, None)):
+            with self.subTest(direction):
+                vote["inverted"] = direction
+                pulse_store.persist_report(self.conn, self.report)
+                self.assertEqual(self.conn.execute("SELECT inverted FROM votes WHERE id = ?", (vote["id"],)).fetchone()[0], stored)
+
     def test_debate_url_is_nullable_and_legacy_duplicates_do_not_erase_it(self):
         vote = self.report["agenda_items"][0]["votes"][0]
         vote["debate_url"] = "https://www.bundestag.de/dokumente/textarchiv/2024/kw11-debatte-123456"

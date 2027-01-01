@@ -22,8 +22,9 @@ Two modes, chosen with ``--cohort``:
 
 Quantities that only exist store-wide (row counts, parties, the stored facts,
 generated pages) are labelled ``[whole store]`` in both modes. A quantity with
-no evidence in a store (a column the older schema does not have, a page
-directory that was not built) prints ``unavailable``, never 0.
+no evidence in a store (a column the older schema does not have, an Abweichler
+count that no compared vote has, a page directory that was not built, an export
+of another state of the store) prints ``unavailable``, never 0.
 
 The script only reads: both databases are opened with ``mode=ro`` and no
 migration runs.
@@ -41,6 +42,7 @@ if __name__ == "__main__":
 
 import argparse
 import gzip
+import hashlib
 import json
 import re
 import shutil
@@ -54,6 +56,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, NamedTuple, Sequence, TextIO
 
 import facts
+import reden
 import sqlite_open
 import validate_dip_protocol
 
@@ -220,10 +223,7 @@ def _redeanteil_group_sql(store: Store) -> str:
     """The Redeanteil row a speech belongs to. Once the store carries the
     Sprechrolle, a speech by a Bundesregierung/Bundesrat/weitere speaker is its
     own row and not any Fraktion's (ADR 0001)."""
-    fraktion = "COALESCE(NULLIF(s.fraktion, ''), pa.name)"
-    if store.has("speeches", "sprechrolle"):
-        return f"CASE WHEN s.sprechrolle IS NOT NULL THEN 'Sprechrolle ' || s.sprechrolle ELSE {fraktion} END"
-    return fraktion
+    return reden.GROUP_SQL if store.has("speeches", "sprechrolle") else "COALESCE(NULLIF(s.fraktion, ''), pa.name)"
 
 
 def measure(store: Store, *, recipes: bool = True) -> Measured:
@@ -239,7 +239,7 @@ def measure(store: Store, *, recipes: bool = True) -> Measured:
 
     if store.has("speeches", "char_count") and store.has("protocols", "document_number"):
         measured.chars_by_protocol = {
-            str(number): int(chars or 0)
+            str(number): int(chars)
             for number, chars in conn.execute(
                 "SELECT p.document_number, SUM(s.char_count) FROM speeches s "
                 "JOIN protocols p ON p.id = s.protocol_id GROUP BY p.document_number"
@@ -396,9 +396,9 @@ def measure(store: Store, *, recipes: bool = True) -> Measured:
 
     if store.has("parties", "id", "name") and store.has("mps", "party_id", "is_mdb"):
         measured.parties = {
-            str(name): {"mps": int(mps), "mdb": int(mdb or 0), "reden": 0}
+            str(name): {"mps": int(mps), "mdb": int(mdb), "reden": 0}
             for name, mps, mdb in conn.execute(
-                "SELECT pa.name, COUNT(m.id), SUM(m.is_mdb = 1) FROM parties pa "
+                "SELECT pa.name, COUNT(m.id), COUNT(CASE WHEN m.is_mdb = 1 THEN 1 END) FROM parties pa "
                 "LEFT JOIN mps m ON m.party_id = pa.id GROUP BY pa.id"
             )
         }
@@ -503,35 +503,28 @@ def _zusammenfuehrung(store: Store) -> dict[str, int] | None:
         conn.row_factory = None
 
 
-def _distribution_copy(directory: Path) -> Path | None:
-    """The store's Verteilkopie as its export's ``datenstand.json`` names it:
-    the first file of the manifest's generation (the export reads it the same
-    way). Its name ends in the export's tag, ``local`` or a ``--data-tag``
-    version, so it is never guessed. None without a readable manifest or file."""
-    exports = directory / "data" / "exports"
-    try:
-        manifest = json.loads((exports / "datenstand.json").read_text(encoding="utf-8"))
-        generation, name = str(manifest["generation"]), str(manifest["files"][0]["name"])
-    except (OSError, ValueError, KeyError, IndexError, TypeError):
-        return None
-    # The manifest is the build's own output, but a name that is not a plain file
-    # name ("../x", "a/b", "") must not lead the read out of the export directory.
-    if any(not part or Path(part).name != part or part in (".", "..") for part in (generation, name)):
-        return None
-    path = exports / generation / name
-    return path if path.is_file() else None
+def _exported_from(directory: Path) -> str | None:
+    """The SHA-256 of the store the export was made from, as its manifest says."""
+    return json.loads((directory / "data" / "exports" / "datenstand.json").read_text(encoding="utf-8")).get("source_sha256")
+
+
+def _sha256(path: Path) -> str:
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
 def _recipe_rows(store: Store, recipe_id: str) -> int | None:
     """Row count of a Daten recipe (without its LIMIT) run on the store's own
     Verteilkopie, the copy that carries the derived ``mp_canonical`` table. The
     SQL is the recipe as this tree defines it."""
-    copy = _distribution_copy(store.directory)
-    if copy is None:
-        return None
-    import build_site as build
+    import data_manifest
+    import data_recipes
 
-    recipe = build.RECIPES_BY_ID.get(recipe_id)
+    copy = data_manifest.distribution_copy(store.directory / "data" / "exports")
+    if copy is None or _exported_from(store.directory) not in (None, _sha256(store.directory / sqlite_open.STORE_RELATIVE)):
+        return None  # no copy, or one of an earlier state of this store
+
+    recipe = data_recipes.RECIPES_BY_ID.get(recipe_id)
     if recipe is None:
         return None
     sql = re.sub(r"\s+LIMIT\s+\d+\s*;?\s*$", "", str(recipe["sql"]).strip(), flags=re.IGNORECASE)
@@ -622,7 +615,8 @@ def _compare_maps(
     if only_changed:
         rows = [row for row in rows if row[1] != row[2]]
     if limit is not None and len(rows) > limit:
-        rows.sort(key=lambda row: -abs((row[2] or 0) - (row[1] or 0)))
+        # Against a side without evidence the other side's figure is the whole move.
+        rows.sort(key=lambda row: -abs((0 if row[2] is None else row[2]) - (0 if row[1] is None else row[1])))
         rest = len(rows) - limit
         rows = rows[:limit]
     else:
@@ -1138,11 +1132,19 @@ def _vote_figure_rows(report: Report, old: Measured, new: Measured, scope: set[s
     def outcomes(figures: dict[str, tuple[Any, Any]] | None) -> dict[str, int] | None:
         return None if figures is None else dict(Counter(f"application_result {result or 'NULL'}" for result, _ in figures.values()))
 
+    def measured_sum(figures: dict[str, tuple[Any, Any]] | None) -> int | None:
+        """The sum over the votes with a count; None when there are votes and none
+        of them has one. The next row says how many have none."""
+        if figures is None:
+            return None
+        counts = [count for _, count in figures.values() if count is not None]
+        return sum(counts) if counts or not figures else None
+
     _compare_maps(report, outcomes(old_figures), outcomes(new_figures))
     report.row(
         "abweichler_count sum",
-        None if old_figures is None else sum(count or 0 for _, count in old_figures.values()),
-        None if new_figures is None else sum(count or 0 for _, count in new_figures.values()),
+        measured_sum(old_figures),
+        measured_sum(new_figures),
     )
     report.row(
         "votes with a NULL abweichler_count",
@@ -1202,7 +1204,7 @@ def _vote_figure_rows(report: Report, old: Measured, new: Measured, scope: set[s
     if listed_only:
         rows = sum(len(rows) for _vote, rows in listed_only)
         report.line(
-            f"member rows on one side only (the member list changed, no Abweichung moved): "
+            f"member rows on one side only (the member list changed): "
             f"{rows} rows in {len(listed_only)} votes"
         )
         for vote_id, rows_of_vote in listed_only[:LIST_LIMIT]:

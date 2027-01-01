@@ -1,0 +1,23 @@
+{
+  "version": "2027-01-01",
+  "topics": [
+    {"id": "klima", "label": "Klima",
+     "include": ["klima*", "weltklima*", "waldklima*", "co2*", "treibhausgas*", "treibhauseffekt*", "erderwärm*", "erderhitz*", "erdüberhitz*", "dekarbonis*", "emissionshandel*", "emissionszertifikat*"],
+     "except": ["klimaanlage*", "klimatisier*", "klimagerät*", "klimatechnik*"]},
+    {"id": "migration", "label": "Migration und Asyl",
+     "include": ["migra*", "arbeitsmigra*", "armutsmigra*", "erwerbsmigra*", "fluchtmigra*", "massenmigra*", "remigra*", "sekundärmigra*", "wirtschaftsmigra*", "einwander*", "fachkräfteeinwander*", "masseneinwander*", "zuwander*", "armutszuwander*", "fachkräftezuwander*", "massenzuwander*", "immigra*", "massenimmigra*", "asyl*", "flüchtling*", "binnenflüchtling*", "bürgerkriegsflüchtling*", "klimaflüchtling*", "kontingentflüchtling*", "kriegsflüchtling*", "wirtschaftsflüchtling*", "geflüchtet*", "schutzsuchend*", "abschieb*", "rückführ*", "ausreisepflicht*", "bleiberecht*", "familiennachzug*", "grenzkontroll*"],
+     "except": []},
+    {"id": "kernenergie", "label": "Kernenergie",
+     "include": ["kernkraft*", "kernenerg*", "kernreaktor*", "atomkraft*", "atomenerg*", "atomausstieg*", "atommüll*", "atomstrom*", "atomgesetz*", "atomreaktor*", "atommeiler*", "atomlobby*", "atomindustr*", "atomkonzern*", "atomaufsicht*", "atomanlage*", "atompolitik*", "atomwirtschaft*", "atomtransport*", "akw*", "castor*", "endlager*"],
+     "except": []},
+    {"id": "rente", "label": "Rente",
+     "include": ["rente", "renten*", "rentner*", "aktienrente*", "aktivrente*", "altersrent*", "betriebsrent*", "erwerbsminderungsrent*", "flexirente*", "frühstartrente*", "garantierente*", "grundrente*", "hinterbliebenenrent*", "mindestrente*", "mütterrente*", "ostrent*", "teilrente*", "witwenrent*", "altersarmut*", "alterssicherung*", "altersvorsorge*"],
+     "except": ["rentenbank*"]},
+    {"id": "wohnen", "label": "Wohnen und Mieten",
+     "include": ["wohnen", "wohnens", "wohnung*", "wohnraum*", "wohnbau*", "wohneigentum*", "wohngeld*", "wohngemeinnützigkeit*", "wohngipfel*", "wohnkosten*", "eigentumswohnung*", "sozialwohnung*", "miete", "mieten*", "mieter*", "mietkosten*", "mietmarkt*", "mietpreis*", "mietrecht*", "mietspiegel*", "mietsteiger*", "mietwohn*", "mietwucher*", "indexmiete*", "kaltmiete*", "vergleichsmiete*", "vermiet*"],
+     "except": ["wohnungseinbr*", "wohnungsdurchsuchung*", "wohnraumüberwach*", "wohnungsüberwach*"]},
+    {"id": "digitalisierung", "label": "Digitalisierung",
+     "include": ["digital*", "verwaltungsdigital*", "breitband*", "funkloch*", "funklöch*", "gigabit*", "glasfaser*", "mobilfunk*", "onlinezugang*"],
+     "except": []}
+  ]
+}

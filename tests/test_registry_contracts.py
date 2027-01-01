@@ -20,9 +20,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 import _support  # noqa: F401
+import _site_store_fixture as store_fixture
 import build_site as build
+import member_rows
 import persist_store as store
 import person_registry as registry
+import render_html as html
 from render.pages import abgeordnete
 from render.pages import dossier as dossier_page
 from _registry_fixture import RegistryFixture
@@ -199,7 +202,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         self.assertEqual(bindings[stable_key("roster", "dip-7")], person)
         with sqlite3.connect(self.db) as conn:
             conn.row_factory = sqlite3.Row
-            mps, lookup = build.collect_abgeordnete(conn)
+            mps, lookup = member_rows.collect_abgeordnete(conn)
         adas = [mp for mp in mps if mp["name"] == "Ada Example"]
         self.assertEqual(len(adas), 1)
         self.assertEqual((adas[0]["id"], adas[0]["speech_count"], adas[0]["wahlperioden"]), (person, 1, [21]))
@@ -215,8 +218,8 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
     def pages(self):
         with sqlite3.connect(self.db) as conn:
             conn.row_factory = sqlite3.Row
-            mps, lookup = build.collect_abgeordnete(conn)
-        return [mp for mp in mps if build.has_abgeordnete_page(mp)], lookup
+            mps, lookup = member_rows.collect_abgeordnete(conn)
+        return [mp for mp in mps if mp["has_page"]], lookup
 
     def renamed_speaker_report(self):
         """One Redner-ID printed under an earlier and a current name; the sitting's
@@ -290,7 +293,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
                 adas = [page for page in pages if page["name"].startswith("Ada")]
                 self.assertEqual([(page["name"], page["speech_count"], page["roster_wahlperioden"]) for page in adas],
                                  [("Ada Current", 2, [21])])
-                self.assertEqual(lookup["dip:7"], adas[0]["id"])
+                self.assertEqual(html.mp_page_href({"dip_person_id": "7"}, lookup, ""), f"{adas[0]['id']}.html")
                 self.assertEqual(lookup["dip:9"], adas[0]["id"])
 
     # Value: protects=an MdB printed under a provisional and a final Redner-ID and listed by DIP
@@ -444,21 +447,13 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
                 self.rebuild([report()])
                 self.assertEqual({m["dip_person_id"]: m["is_mdb"] for m in self.rows("mps") if m["dip_person_id"]}, {"7": 1, "9": 1})
 
-    # Value: protects=a speaker link that carries a superseded DIP id reaches the successor's page
-    #   under every key mp_keys gives the successor, a partitioned dip:<id>:<partition> key included;
-    #   fails_when=collect_abgeordnete aliases only the plain dip:<successor> key, or aliases a successor
-    #   with no page (a dip:<old> key that links nowhere); why_new=the /ship
-    #   adversarial review of 2026-11-14 (item h); seam=none; no_claim=whether a superseded id ever
-    #   sits in a partition (neither 8054 nor 7406 does)
-    def test_a_superseded_dip_id_is_aliased_under_every_successor_key(self):
+    # Value: protects=a speaker link that carries a superseded DIP id reaches the successor's page, and none where the
+    #   successor has none; fails_when=speaker_keys builds the key of the id as printed; why_new=the /ship adversarial
+    #   review of 2026-11-14 (item h); seam=render_html.mp_page_href
+    def test_a_superseded_dip_id_links_to_the_successors_page(self):
         with self.correction_file({"dip_successors": [successor("7", "9")]}):
-            pageless = {"dip:90": "page-ninety"}
-            build.alias_superseded_dip_keys(pageless)
-            self.assertEqual(pageless, {"dip:90": "page-ninety"})
-            lookup = {"dip:9:ada": "page-ada", "dip:9": "page-nine", "dip:90": "page-ninety", "dip:90:bea": "page-bea"}
-            build.alias_superseded_dip_keys(lookup)
-        self.assertEqual(lookup, {"dip:9:ada": "page-ada", "dip:9": "page-nine", "dip:90": "page-ninety", "dip:90:bea": "page-bea",
-                                  "dip:7:ada": "page-ada", "dip:7": "page-nine"})
+            self.assertEqual(html.mp_page_href({"dip_person_id": "7"}, {"dip:9": "page-nine", "dip:90": "page-ninety"}), "abgeordnete/page-nine.html")
+            self.assertIsNone(html.mp_page_href({"dip_person_id": "7"}, {"dip:90": "page-ninety"}))
 
     # Value: protects=land_office_wahlperioden reads wahlperiode_nummer only as a list of real ints and
     #   cuts nothing on a role it cannot read, so a malformed DIP record neither aborts the roster
@@ -573,7 +568,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         def pages():
             with sqlite3.connect(self.db) as conn:
                 conn.row_factory = sqlite3.Row
-                mps, _lookup = build.collect_abgeordnete(conn)
+                mps, _lookup = member_rows.collect_abgeordnete(conn)
             return {mp["name"]: mp for mp in mps}, abgeordnete.index_page(mps)
 
         self.rebuild([report()], preserve_roster=False,
@@ -792,7 +787,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         self.rebuild([r], preserve_roster=False)
         with sqlite3.connect(self.db) as conn:
             conn.row_factory = sqlite3.Row
-            mps, _ = build.collect_abgeordnete(conn)
+            mps, _ = member_rows.collect_abgeordnete(conn)
         by_name = {mp["name"]: mp for mp in mps}
         self.assertEqual(by_name["Bea Minister"]["sprechrollen"], ["Bundesregierung"])
         self.assertFalse(by_name["Bea Minister"]["mandat_in_protocols"])  # her Rede counts for the Bundesregierung
@@ -819,7 +814,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         import render_html as render
         reviewed = report("5570", names=("Garbled Name",), rede_ids={"Garbled Name": "ID2010305900"})
         reviewed["agenda_items"][0]["xml_speakers"][0]["speaker"]["xml_redner_id"] = "11005304"
-        markup = dossier_page.page(reviewed)
+        markup = store_fixture.dossier(reviewed)
         self.assertIn("Alexander Föhr", markup)
         self.assertNotIn("Garbled Name", markup)
 
@@ -831,10 +826,10 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         pristine = json.dumps(reviewed, sort_keys=True)
         for folder in ("data", "protocols"):
             (self.root / folder).mkdir(exist_ok=True)
-        first = build.write_report_files(reviewed, self.root, {})
+        first = store_fixture.write_report_files(reviewed, self.root, {})
         written = first["report_path"].read_text(encoding="utf-8")
         self.assertIn("Dirk-Ulrich Mende", first["page_path"].read_text(encoding="utf-8"))  # the page shows the review
-        build.write_report_files(reviewed, self.root, {})
+        store_fixture.write_report_files(reviewed, self.root, {})
         self.assertEqual(json.dumps(reviewed, sort_keys=True), pristine)
         self.assertEqual(first["report_path"].read_text(encoding="utf-8"), written)
         self.assertIn("Garbled Name", written)
@@ -999,11 +994,11 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         """Every other address that leads to a Personenseite -> the names of the records on that page."""
         with contextlib.closing(sqlite3.connect(self.db)) as conn:
             conn.row_factory = sqlite3.Row
-            mps, _lookup = build.collect_abgeordnete(conn)
+            mps, _lookup = member_rows.collect_abgeordnete(conn)
         names = {}
         for row in self.rows("mps"):
             names.setdefault(row["person_id"], set()).add(row["display_name"])
-        return {alias: names[mp["id"]] for mp in mps if build.has_abgeordnete_page(mp) for alias in mp["aliases"]}
+        return {alias: names[mp["id"]] for mp in mps if mp["has_page"] for alias in mp["aliases"]}
 
     def person_named(self, name):
         [person] = {m["person_id"] for m in self.rows("mps") if m["display_name"] == name}
@@ -1378,7 +1373,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
             conn.commit()
         with contextlib.closing(store.connect(self.db)) as conn:
             with self.assertRaisesRegex(registry.RegistryError, "Invalid person key"):
-                build.collect_abgeordnete(conn)
+                member_rows.collect_abgeordnete(conn)
 
 
     # Value: protects=a name guess about one record moves its whole person, so a reviewed merge is never torn apart; fails_when=the guess pass assigns single records so the merged partner is left on a different person than the record it was merged with; why_new=guesses were only tested on single-record persons; seam=none
@@ -1401,7 +1396,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         registry.reconcile(conn)
         conn.commit()
         homes = {row[0] for row in conn.execute("SELECT home_person_id FROM person_records")}
-        mps, _ = build.collect_abgeordnete(conn)
+        mps, _ = member_rows.collect_abgeordnete(conn)
         (mp,) = [m for m in mps if m["has_page"]]
         (loser,) = homes - {mp["id"]}
         self.assertIn(loser, mp["aliases"])
@@ -1444,7 +1439,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
             conn.commit()
         with contextlib.closing(store.connect(self.db)) as conn:
             with self.assertRaisesRegex(registry.RegistryError, "Invalid person key"):
-                build.collect_abgeordnete(conn)
+                member_rows.collect_abgeordnete(conn)
         # Value: protects=collect_abgeordnete never writes index.html as a person, folds case collisions and lets a redirect overwrite no live page; fails_when=the reserved-name, casefold or page_ids guard is removed; why_new=only an unsafe-character key was tested; seam=none
         def edited(damage, names=("Ada Example",)):
             self.db.unlink()
@@ -1478,13 +1473,13 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
                 edited(damage)
                 with contextlib.closing(store.connect(self.db)) as conn:
                     with self.assertRaisesRegex(registry.RegistryError, diagnostic):
-                        build.collect_abgeordnete(conn)
+                        member_rows.collect_abgeordnete(conn)
         with self.subTest("an alias keyed like a live page"):
             def retire_ada_into_bea(conn, ada, bea):
                 conn.execute("INSERT INTO person_aliases VALUES (?, ?)", (ada, bea))
             ada, bea = edited(retire_ada_into_bea, names=("Ada Example", "Bea Example"))
             with contextlib.closing(store.connect(self.db)) as conn:
-                mps, _ = build.collect_abgeordnete(conn)
+                mps, _ = member_rows.collect_abgeordnete(conn)
             self.assertEqual({mp["id"] for mp in mps if mp["has_page"]}, {ada, bea})
             self.assertTrue(all(ada not in mp["aliases"] for mp in mps))
 
@@ -1524,7 +1519,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         conn.commit()
         retired = {row[0] for row in conn.execute("SELECT id FROM person_aliases")}
         self.assertEqual(len(retired), 1)
-        mps, _ = build.collect_abgeordnete(conn)
+        mps, _ = member_rows.collect_abgeordnete(conn)
         (mp,) = [m for m in mps if m["has_page"]]
         homes = {row[0] for row in conn.execute("SELECT home_person_id FROM person_records")}
         self.assertEqual(set(mp["aliases"]), homes - {mp["id"]})
@@ -1576,12 +1571,12 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         first = self.open_store("first.sqlite")
         self.up(first, "roster:5", "dip:5", "Ada Example", dip="5", mdb=True, party="SPD")
         registry.reconcile(first)
-        mps, _ = build.collect_abgeordnete(first)
+        mps, _ = member_rows.collect_abgeordnete(first)
         self.assertEqual([(m["name"], m["has_page"]) for m in mps], [("Ada Example", True)])
         second = self.next_build(first)
         self.up(second, "roster:5", "dip:5", "Ada Example", dip="5", mdb=False, party="SPD")
         registry.reconcile(second)
-        mps, _ = build.collect_abgeordnete(second)
+        mps, _ = member_rows.collect_abgeordnete(second)
         (mp,) = mps
         self.assertFalse(mp["is_mdb"])
         self.assertEqual(mp["speech_count"], 0)
@@ -1633,7 +1628,7 @@ class RegistryContractTests(RegistryFixture, unittest.TestCase):
         self.up(second, stable_key("speech", "p1", "r1"), "xml:1", "Ada Example", xml="1", aw=7, match="ext_id", party="SPD")
         registry.reconcile(second)
         self.assertIsNone(second.execute("SELECT 1 FROM mps WHERE id = ?", (stale,)).fetchone())
-        mps, lookup = build.collect_abgeordnete(second)
+        mps, lookup = member_rows.collect_abgeordnete(second)
         (mp,) = mps
         self.assertEqual((mp["name"], mp["party"]), ("Ada Example", "SPD"))
         self.assertNotIn("xml:0", lookup)
@@ -1854,7 +1849,7 @@ class WriterRobustnessTests(RegistryFixture, unittest.TestCase):
         self.up(conn, "roster:5", "dip:5", "Max Muster", dip="5", mdb=True, party="CDU/CSU")
         registry.reconcile(conn)
         conn.commit()
-        mps, _ = build.collect_abgeordnete(conn)
+        mps, _ = member_rows.collect_abgeordnete(conn)
         (mp,) = [m for m in mps if m["has_page"]]
         (alias,) = mp["aliases"]
         site = self.root / "site"

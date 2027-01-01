@@ -23,7 +23,7 @@ from urllib.parse import urlsplit
 
 import protocol_text
 import publication_state as publication
-from stable_ids import document_issuer, document_number, vote_member_occurrence_id
+from stable_ids import canonical_dip_person_id, document_issuer, document_number, vote_member_occurrence_id
 
 #: The Stimmen a Mehrheitsvotum is chosen among. "nicht abgegeben" (key
 #: "absent") is not a Stimme.
@@ -82,6 +82,30 @@ def resumed_parts(blocks: Iterable[tuple[str | None, str | None]]) -> list[list[
         of_heading.setdefault((label, heading), parts)
         newest[label] = parts
     return joined
+
+
+# ``resumed_parts`` in SQL: item_parts names for each block (agenda_items.id) the
+# first block of its item. A metric's or recipe's ``sql`` must run as it stands on
+# the release, so the rule is written twice; a test holds the two together. Goes
+# behind WITH RECURSIVE.
+ITEM_PARTS_CTE = (
+    "blocks AS (\n"
+    "  SELECT id, COALESCE(top_id, '') AS label,\n"
+    "         COALESCE(heading, '') = '' OR heading GLOB '*(Fortsetzung der Aussprache)' AS continues,\n"
+    "         LAG(id) OVER (PARTITION BY protocol_id, top_id ORDER BY item_index) AS previous_id,\n"
+    "         FIRST_VALUE(id) OVER (PARTITION BY protocol_id, top_id, heading ORDER BY item_index) AS first_id\n"
+    "  FROM agenda_items\n"
+    "),\n"
+    "earlier_parts AS MATERIALIZED (\n"
+    "  SELECT id, CASE WHEN label = '' THEN NULL WHEN continues THEN previous_id ELSE NULLIF(first_id, id) END AS earlier_id\n"
+    "  FROM blocks\n"
+    "),\n"
+    "item_parts AS (\n"
+    "  SELECT id AS part_id, id AS item_id FROM earlier_parts WHERE earlier_id IS NULL\n"
+    "  UNION ALL\n"
+    "  SELECT ep.id, ip.item_id FROM item_parts ip JOIN earlier_parts ep ON ep.earlier_id = ip.part_id\n"
+    ")"
+)
 
 
 def majority_vote(counts: Mapping[str, Any] | None) -> str | None:
@@ -182,7 +206,7 @@ def is_mdb_funktion(funktion: Any) -> bool:
     DIP's ``funktion`` is the current office only, so an MdB who is also
     Parl. Staatssekretär or Bundesminister does not carry "MdB" here, and it gives
     no Mandat end date: an MdB who left during the Wahlperiode still counts. Who
-    sits today is therefore read elsewhere (``build_site._current_members``)."""
+    sits today is therefore read elsewhere (``persons.memberships``)."""
     return "MdB" in {str(value).strip() for value in funktion or []}
 
 
@@ -576,6 +600,44 @@ def trusted_aw_id(profile: Mapping[str, Any] | None, match: Any = None) -> int |
     return value if isinstance(value, int) and kind == TRUSTED_AW_MATCH else None
 
 
+def aw_key(aw_id: Any, match: Any) -> str | None:
+    """The key ``aw:<id>`` of a trusted abgeordnetenwatch id (``trusted_aw_id``).
+    This and the next two build every Personenkennung; None where there is none."""
+    trusted = trusted_aw_id({"id": aw_id}, match)
+    return f"aw:{trusted}" if trusted else None
+
+
+def dip_key(dip_person_id: Any) -> str | None:
+    """The key ``dip:<id>`` of a DIP person id, in canonical form."""
+    dip_id = canonical_dip_person_id(dip_person_id)
+    return f"dip:{dip_id}" if dip_id else None
+
+
+def xml_key(redner_id: Any) -> str | None:
+    """The key ``xml:<id>`` of one Redner-ID (``first_redner_id`` of the attribute)."""
+    return f"xml:{redner_id}" if redner_id else None
+
+
+def mp_identity(
+    *,
+    aw_politician_id: Any = None,
+    aw_match: Any = None,
+    dip_person_id: Any = None,
+    xml_redner_id: Any = None,
+    profile_url: Any = None,
+    display_name: Any = None,
+    party_name: Any = None,
+) -> str:
+    """The key a source record is stored under: its best Personenkennung, else its
+    profile URL, else name and Zusammenschluss."""
+    kennung = aw_key(aw_politician_id, aw_match) or dip_key(dip_person_id) or xml_key(xml_redner_id)
+    if kennung:
+        return kennung
+    if profile_url:
+        return f"profile:{profile_url}"
+    return f"name-party:{clean_text(display_name) or 'Unbekannt'}|{clean_text(party_name) or 'Unbekannt'}"
+
+
 def member_profile_url(member: Mapping[str, Any]) -> str | None:
     """A roll-call member's profile URL: the abgeordnetenwatch profile, else the
     member's own link; either only when it names a person (``person_profile_url``).
@@ -620,18 +682,12 @@ def person_profile_url(url: Any) -> str | None:
 
 
 def vote_member_identity(member: Mapping[str, Any]) -> str:
-    """The identity key persist hands ``upsert_mp`` for a roll-call member, built
-    as ``persist_store.mp_identity`` builds it from what a vote row
-    carries: a trusted abgeordnetenwatch id, else the profile URL, else name and
-    Zusammenschluss. Merges the identity registry makes later are not seen here."""
-    aw_id = trusted_aw_id(member.get("abgeordnetenwatch"))
-    if aw_id:
-        return f"aw:{aw_id}"
-    profile_url = member_profile_url(member)
-    if profile_url:
-        return f"profile:{profile_url}"
-    name = clean_text(member.get("name")) or "Unbekannt"
-    return f"name-party:{name}|{zusammenschluss(member.get('faction')) or 'Unbekannt'}"
+    """The identity key persist hands ``upsert_mp`` for a roll-call member
+    (``mp_identity`` of what a vote row carries). Merges the identity registry
+    makes later are not seen here."""
+    return mp_identity(aw_politician_id=trusted_aw_id(member.get("abgeordnetenwatch")), aw_match=TRUSTED_AW_MATCH,
+                       profile_url=member_profile_url(member), display_name=member.get("name"),
+                       party_name=zusammenschluss(member.get("faction")))
 
 
 def item_votes(item: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -702,12 +758,28 @@ def matched_positions(item: Mapping[str, Any]) -> list[dict[str, Any]]:
     return [position for position in (item.get("api") or {}).get("positions") or [] if not position.get("by_paper")]
 
 
+#: How DIP words the position of a motion on the agenda or the procedure, before what it aims at
+#: ("Geschäftsordnungsantrag auf Aufsetzung auf die TO"). "Beratung über Bericht gemäß § 62 Abs. 2
+#: Geschäftsordnung BT" is a debate on the matter itself.
+PROCEDURAL_MOTIONS = ("Geschäftsordnungsantrag", "Antrag zur Geschäftsordnung")
+
+
+def dealt_twins(position: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """The Vorgänge a DIP position says were beraten with its own: its ``mitberaten`` list, but none for a
+    motion on the agenda (``PROCEDURAL_MOTIONS``). Such a motion names every matter it wants on or off the agenda,
+    and the item it stands under deals with its own alone (20/109: the Eisenbahngesetz under the debate on rents)."""
+    if clean_text(position.get("vorgangsposition")).startswith(PROCEDURAL_MOTIONS):
+        return []
+    return list(position.get("mitberaten") or [])
+
+
 def agenda_procedures(item: Mapping[str, Any]) -> tuple[list[dict[str, str]], dict[str, str] | None]:
     """The DIP procedures of one agenda item, and the lead among them.
 
     Procedures come from ``matched_positions`` in DIP order, then from each position's
     ``mitberaten`` twins (they carry id, titel, vorgangstyp and vorgangsposition;
-    in 40 TOPs of the archive the only Gesetzgebung procedure is a twin). Dedup is
+    in 40 TOPs of the archive the only Gesetzgebung procedure is a twin), but for
+    those a motion on the agenda names (``dealt_twins``). Dedup is
     first-seen by id; titles are whitespace-normalised. A twin decided under
     another item (``api.motions_elsewhere``, ``vote_links.debated_items``) is none.
 
@@ -735,7 +807,7 @@ def agenda_procedures(item: Mapping[str, Any]) -> tuple[list[dict[str, str]], di
     for position in positions:
         add(position, position.get("vorgang_id"))
     for position in positions:
-        for twin in position.get("mitberaten") or []:
+        for twin in dealt_twins(position):
             if str(twin.get("id")) not in elsewhere:
                 add(twin, twin.get("id"))
 
@@ -912,9 +984,9 @@ def vote_abweichler(vote: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
 
     A member listed twice (the same identity key the store binds on,
     ``vote_member_identity``) counts once, with the last row's Stimme and
-    Zusammenschluss, as vote_members keeps one row per vote and MP; a duplicate
-    standing in for a missing member then fails the count. Merges the identity
-    registry makes later are not seen here.
+    Zusammenschluss; a duplicate standing in for a missing member then fails the
+    count. The store refuses such a vote (``persist_store.VoteMemberCollisionError``).
+    Merges the identity registry makes later are not seen here.
     """
     latest = {vote_member_identity(member): member for member in vote.get("members") or []}
     members_by_group: dict[str, list[Mapping[str, Any]]] = {}
@@ -1080,7 +1152,8 @@ def vote_outcome(vote: Mapping[str, Any]) -> str | None:
     if result not in {"accepted", "rejected"}:
         return None
     if vote.get("inverted") and vote.get("result_scope") != "application":
-        return "rejected" if result == "accepted" else "accepted"
+        # A recommendation to reject that failed leaves the Antrag undecided, unless the result is from DIP, which records what became of it.
+        return "rejected" if result == "accepted" else "accepted" if vote.get("result_source") == "dip" else None
     return result
 
 
@@ -1425,9 +1498,10 @@ def refile_vote_members(vote: Mapping[str, Any], wahlperiode: int | None, source
     page does with ``refiled_to`` (docs/source-errors.md E4), after clearing any
     mark an earlier run left: the mark is always worked out from what the page
     printed. Without ``source`` no member is marked. Returns False for a vote left
-    as the page has it because its fraction rows can't absorb the moves (no row to
-    take a Stimme from, or a Stimme that is no count), which says the page's rows
-    and member list disagree, else True."""
+    as the page has it because the page contradicts itself on a group of a move:
+    its row does not count exactly the members the list names under it (no row, a
+    Stimme that is no count, or a chart that already holds the Stimme where the
+    Stammdaten put it). Else True."""
     members = vote.get("members") or []
     for member in members:
         member.pop("refiled_to", None)
@@ -1443,12 +1517,12 @@ def refile_vote_members(vote: Mapping[str, Any], wahlperiode: int | None, source
             moves.append((member, listed, group))
     if not moves:
         return True
-    left = {row["name"]: Counter(row["counts"]) for row in merge_fractions(vote.get("fractions"))}
-    for member, listed, _group in moves:
-        stimme = member.get("vote")
-        if stimme not in VOTE_COUNT_KEYS or left.get(listed, Counter())[stimme] < 1:
-            return False
-        left[listed][stimme] -= 1
+    counted = {row["name"]: Counter(row["counts"]) for row in merge_fractions(vote.get("fractions"))}
+    named: dict[str, Counter] = {}
+    for member in members:
+        named.setdefault(zusammenschluss(member.get("faction")) or "Unbekannt", Counter())[member.get("vote")] += 1
+    if any(counted.get(group, Counter()) != named.get(group, Counter()) for move in moves for group in move[1:]):
+        return False
     for member, _listed, group in moves:
         member["refiled_to"] = group
     return True

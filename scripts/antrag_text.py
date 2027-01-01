@@ -36,7 +36,7 @@ import politikfelder
 #: Bump when a change to ``extract_forderung`` or ``WITHHELD_QUOTES`` can change a
 #: stored passage; a store persisted by another version is refused until it is
 #: re-persisted.
-EXTRACTOR_VERSION = 11
+EXTRACTOR_VERSION = 12
 #: Where the Drucksache cache sits in the in-memory Vorgang cache.
 CACHE_NAMESPACE = "drucksachen"
 CACHE_FILENAME = "dip-drucksache-text-cache.json.gz"
@@ -48,12 +48,16 @@ MAX_TEXT_CHARS = 400_000
 #: A passage outside these bounds is a misread, not a quote.
 MIN_PASSAGE_CHARS = 40
 MAX_PASSAGE_CHARS = 20_000
-#: Quotes a check against the official PDF found not to be verbatim, by Drucksache
-#: number, with the reason. The rule finds a passage in their DIP text; it is stored
-#: and shown as ``no_passage``. Remove an entry only after comparing the quote again.
+#: Quotes a check against the official PDF found not to be verbatim, or that still
+#: wait for that check, by Drucksache number, with the reason. The rule finds a
+#: passage in their DIP text; it is stored and shown as ``no_passage``. Remove an entry
+#: only after comparing the quote with the PDF.
 WITHHELD_QUOTES: Mapping[str, str] = {
     "21/7020": "2026-12-25: the footnote at the foot of the page, a URL marked with an asterisk, stands inside demand 2",
     "21/9156": "2026-12-25: DIP's text is the advance copy; the edited PDF words and punctuates the demands differently",
+    "21/354": "2026-12-31: quoted since extractor 12 (page foot of web addresses left out), not yet compared with the PDF",
+    "21/2553": "2026-12-31: quoted since extractor 12 (page foot of web addresses left out), not yet compared with the PDF",
+    "21/4750": "2026-12-31: quoted since extractor 12 (page foot of web addresses left out), not yet compared with the PDF",
 }
 
 #: The state of one document's passage (``documents.forderung_state``).
@@ -64,7 +68,7 @@ DocumentState = Literal["extracted", "no_passage", "not_fetched"]
 DOCUMENT_STATES: tuple[str, ...] = get_args(DocumentState)
 #: The state of a vote's passages (``votes.passage_state``): ``extracted``, at
 #: least one is shown; ``no_passage``, every candidate was read and none has a
-#: passage; ``not_fetched``, a candidate's metadata or text is missing;
+#: passage that may be shown; ``not_fetched``, a candidate's metadata or text is missing;
 #: ``not_applicable``, every Vorgang the vote is about has an abstract, or none of
 #: the vote's Drucksachen is an Antrag of such a Vorgang.
 PassageState = Literal["extracted", "no_passage", "not_fetched", "not_applicable"]
@@ -229,7 +233,8 @@ def _successor(label: str) -> str:
 
 
 class _Uncertain(Exception):
-    """A line-end hyphen that may be the word's own: the passage is not quoted."""
+    """A line-end hyphen that may be the word's own, or a page foot that cannot be told
+    from the demands: the passage is not quoted."""
 
 
 _WORD = re.compile(r"[\wÄÖÜäöüß-]+")
@@ -381,11 +386,93 @@ _WATERMARK = re.compile(_spaced("Vorabfassung") + r"\s*[–-]\s*" + _spaced("wir
 # A footnote at a page foot: its number, then its text, which cites ("3 Vgl.
 # Bundestagsdrucksache 21/4996, S. 52 …", 21/8385). Inside the operative part it
 # splits a demand, often a word, and its reference digits stick to the words they
-# follow; neither can be undone with confidence, so such a passage is not quoted.
+# follow; but for web addresses (``_without_address_notes``) neither can be undone
+# with confidence, so such a passage is not quoted.
 _FOOTNOTE = re.compile(
     r"^[ \t]*\d{1,3}[ \t]+(?:Vgl\.|vgl\.|Siehe|siehe|Ebd|ebd|Quelle|https?://|www\.|BT-Drs|Bundestagsdrucksache|Drucksache|Dazu|dazu)",
     re.MULTILINE,
 )
+
+
+# One kind of page foot can be undone: numbered notes that are nothing but web addresses
+# ("2 www.verfassungsschutz.de/…", 21/354). An address has no space, so a line shows
+# whether it opens the next note or may be the wrapped rest of an address (one word,
+# after a line-end hyphen or itself ending in a slash).
+_ADDRESS = r"(?:www\.|https?://)\S+"
+_ADDRESS_NOTE = re.compile(rf"^[ \t]*(\d{{1,3}})[ \t]+{_ADDRESS}(?:[ \t]+{_ADDRESS})*[ \t]*$")
+# The rest of a word the page break split ("tung, um die Mobilitäts- und Heizkosten",
+# 21/4750): plain words, with no digit, bracket or sign of an address or an access date.
+_REST_OF_A_WORD = re.compile(r"[a-zäöüß]+[,;:]?(?: [^\s\d()/_=%#@]+)+")
+# A page foot whose notes are no web addresses: a bare number after an empty line.
+_NUMBER_AFTER_A_GAP = re.compile(r"\n[ \t]*\n[ \t]*\d{1,3}[ \t]+\S")
+# The digits of a note's reference, stuck to the word, the percent sign or the year before
+# them ("Lingen“1", "werden.4, 5").
+_REFERENCE = re.compile(
+    r"(?:[^\W\d_]|%|\b(?:19|20)\d\d(?=[.,;:]))[.,;:!?)\]“”\"»’‘]*(\d{1,3}(?:,[ \t]*\d{1,3})*)(?![\w-])")
+
+
+def _is_address_rest(line: str, previous: str) -> bool:
+    """Whether ``line`` can be the wrapped rest of the address on ``previous``."""
+    if previous.rstrip().endswith("-") and re.fullmatch(rf"\s*\S+;[ \t]+{_ADDRESS}[ \t]*", line):
+        return True  # with a second address after it (21/354)
+    return len(line.split()) == 1 and not _ends_clause(line) and (
+        previous.rstrip().endswith("-") or line.rstrip().endswith("/"))
+
+
+def _demand_goes_on(before: str, after: str) -> bool:
+    """Whether ``after``, the first line behind a page foot, is certainly the demands'
+    own text and nothing of theirs can have gone with the foot: the next list item
+    after a finished clause, or the rest of the word ``before`` breaks off in. Any
+    other line may be the rest of an address, an access date or the date line."""
+    if _ends_clause(before):
+        item = _ITEM.match(after)
+        return bool(item and (item.group(1) or item.group(2)))
+    return before.endswith("-") and bool(_REST_OF_A_WORD.fullmatch(after))
+
+
+def _without_address_notes(body: str, before: str) -> str:
+    """``body`` without the page feet that hold only numbered web addresses;
+    ``before`` is the text that precedes it.
+
+    Such a block opens after an empty line and its numbers follow each other. Where
+    none is found, ``body`` comes back as it is and ``_FOOTNOTE`` decides. Once one is
+    removed nothing else would refuse the passage, so it is refused here
+    (``_Uncertain``) unless the demands certainly go on behind the block
+    (``_demand_goes_on``), every note removed is referred to before the operative
+    part, and neither a reference digit nor another note is left in it."""
+    lines = body.split("\n")
+    kept: list[str] = []
+    notes: list[int] = []
+    at = 0
+    while at < len(lines):
+        match = _ADDRESS_NOTE.match(lines[at])
+        if not match or not kept or kept[-1].strip():
+            kept.append(lines[at])
+            at += 1
+            continue
+        notes.append(int(match.group(1)))
+        at += 1
+        while at < len(lines):
+            match = _ADDRESS_NOTE.match(lines[at])
+            if match and int(match.group(1)) == notes[-1] + 1:
+                notes.append(int(match.group(1)))
+            elif match or not _is_address_rest(lines[at], lines[at - 1]):
+                break
+            at += 1
+        above = next((line for line in reversed(kept) if line.strip()), "")
+        below = next((line for line in lines[at:] if line.strip()), None)
+        if below is not None and not _demand_goes_on(above.rstrip(), " ".join(below.split())):
+            raise _Uncertain("the page foot may go on")
+    if not notes:
+        return body
+    text = "\n".join(kept)
+    if _REFERENCE.search(text) or _NUMBER_AFTER_A_GAP.search(text):
+        raise _Uncertain("a reference digit or a note is left")
+    prose = re.sub(_ADDRESS, "", before)
+    referred = {int(number) for match in _REFERENCE.finditer(prose) for number in re.findall(r"\d+", match.group(1))}
+    if not referred.issuperset(notes):
+        raise _Uncertain("a note whose reference may stand in the demands")
+    return text
 
 
 # DIP's text can drop the hyphen of a truncated compound at a line end and glue the
@@ -407,9 +494,10 @@ def _extract(text: str) -> Forderung | None:
     if anchor is None:
         return None
     body = text[anchor.start(1): _end_of(text, anchor.end())]
-    if _FOOTNOTE.search(body) or _GLUED_ODER.search(body):
-        return None
     try:
+        body = _without_address_notes(body, text[: anchor.start(1)])
+        if _FOOTNOTE.search(body) or _GLUED_ODER.search(body):
+            return None
         paragraphs = _paragraphs(body, _lexicon(text))
     except _Uncertain:
         return None

@@ -87,6 +87,18 @@ def places(*items: dict[str, Any]) -> list[list[str]]:
     return [[position["id"] for position in positions] for positions in vote_links.item_positions(list(items))]
 
 
+class RequestedDebateTests(unittest.TestCase):
+    # Value: protects=the DIP position of an Aktuelle Stunde whose heading prints the rule it was asked for under (18/123);
+    #   fails_when=the words between "Aktuelle Stunde" and its topic part it from DIP's title; why_new=the line is read now; seam=match
+    def test_the_rule_an_aktuelle_stunde_was_asked_for_under_is_no_part_of_its_title(self):
+        heading = ("Aktuelle Stunde auf Verlangen der Fraktion Die Linke gemäß Anlage 5 Nummer 1 Buchstabe b GO-BT "
+                   "zu den Antworten der Bundesregierung auf die Frage 15 auf Drucksache 18/6019")
+        title = ("Aktuelle Stunde zu den Antworten der Bundesregierung auf die Frage 15 auf Drucksache 18/6019 "
+                 "[Thema: In Rüstungsexportberichten nicht erfasste Waffenlieferungen, insbes. an Mexiko im Jahr 2008]")
+        self.assertTrue(vote_links.title_matches(heading, title))
+        self.assertFalse(vote_links.title_matches(heading, title.replace("Frage 15", "Frage 42")))
+
+
 class ItemPositionsTests(unittest.TestCase):
     # Value: protects=a position under two one-page items keeps only the one whose quarter pages it covers; fails_when=whole pages are compared, so the Eidesleistung also lists the Wahl before it (18/4, 20/5); why_new=three wrong links the page rule cannot see; seam=vote_links.item_positions
     def test_two_items_of_one_page_are_told_apart_by_the_quarter_page(self) -> None:
@@ -125,6 +137,21 @@ class ItemPositionsTests(unittest.TestCase):
             placed(7, "Tagesordnungspunkt 32", None, printed=["19/14383"]),
             placed(8, "Tagesordnungspunkt 5", "14937D-14945A", printed=["19/13827"],
                    dip=[("548514", "14937A-14937A", "Beratung", "", "19/14383")])), [["548514"], []])
+
+    # Value: protects=the part of a debate stands under the section of its Tagesordnungspunkt it was held in; fails_when=only the first section prints the heading and keeps the next part, which begins after it ended (20/11: "Bildung und Forschung", 581D); why_new=matching every sitting again gave 20/11 such a position; seam=vote_links.item_positions
+    def test_a_part_of_a_debate_goes_to_the_section_of_its_item_it_was_held_in(self) -> None:
+        name = "Tagesordnungspunkt 2"
+        first = placed(1, name, "561D-581C", heading="Vereinbarte Debatte", dip=[
+            ("604760", "561D-694D", "Aussprache"), ("604722", "561D-581D", "Aussprache"), ("604723", "581D-597C", "Aussprache")])
+        second, third = placed(2, name, "581D-596D"), placed(3, name, "599C-615D")
+        self.assertEqual(places(first, second, third), [["604760", "604722"], ["604723"], []])
+        self.assertEqual(places(first, {**second, "top_id": "Zusatzpunkt 1"}, third)[0], ["604760", "604722", "604723"])
+        self.assertEqual(places(first, second, placed(3, name, "597A-597C"))[0], ["604760", "604722", "604723"])
+        # A section with a heading of its own is another debate under the same label, not a part of this one.
+        self.assertEqual(places(first, {**second, "heading": "Wahl der Schriftführer"}, third)[0], ["604760", "604722", "604723"])
+        # A section without pages is none the position reaches, and sections without a label are not parts of one item.
+        self.assertEqual(places(first, second, placed(3, name, None)), [["604760", "604722"], ["604723"], []])
+        self.assertEqual(places({**first, "top_id": ""}, {**second, "top_id": ""})[0], ["604760", "604722", "604723"])
 
     # Value: protects=a position before or after its item stays where nothing proves another one; fails_when=the rule reads the pages alone and moves a Geschäftsordnungsantrag off its debate, a bundle's papers off the bundle, or a budget the item itself names; why_new=most positions without overlap are right (19/118, 19/152); seam=vote_links.item_positions
     def test_a_position_outside_its_item_stays_without_proof_of_another(self) -> None:
@@ -185,6 +212,8 @@ class ItemPositionsTests(unittest.TestCase):
             [["146006"], []])
         self.assertEqual(places(placed(1, "Tagesordnungspunkt 10", "327D-335C", heading="Befragung der Bundesregierung",
                                        dip=[("507144", "327B-327B", "Erklärung")])), [[]])
+        self.assertEqual(places(placed(1, "Zusatzpunkt 4", "629C-644D", heading="Erste Beratung des von der Fraktion CDU/CSU eingebrachten Entwurfs",
+                                       dip=[("507854", "629A-629A", "Überweisung")])), [[]])
         with self.subTest("a sitting without the item keeps the position"):
             self.assertEqual(places(placed(2, "Zusatzpunkt 1", "13882C-13897B", dip=[("146006", "13875B-13882A", "Befragung")])), [["146006"]])
 
@@ -729,6 +758,19 @@ class PathsTests(unittest.TestCase):
                 self.assertEqual(report["agenda_items"][0]["votes"][0]["document_numbers"], [meant, "19/1701"])
                 self.assertNotIn("numbers", build.stale_causes(report))
 
+    # Value: protects=vote 611 names the Antrag 19/9956 the list prints as "19//9956", read online or replayed; fails_when=a number with a doubled slash is dropped, so the vote's Drucksachen lack it and DIP's decision on it proves no direction; why_new=E24 covered a doubled Wahlperiode and a wrong number, not a number the pattern does not see; seam=none
+    def test_a_number_printed_with_a_doubled_slash_is_read(self) -> None:
+        listed = (Path(__file__).parent / "fixtures" / "roll_call_list.html").read_text(encoding="utf-8").replace("20/123 und 20/456.", "19//9956 und 19/10722.")
+        numbers = dip.parse_roll_call_list_page(listed)[0]["document_numbers"]
+        self.assertLessEqual({"19/9956", "19/10722"}, set(numbers))
+        report = fixture_report()
+        report["agenda_items"][0]["votes"][0].update(
+            topic="", title="", document_numbers=["19/10722"], description="UNIFIL (Drucksachen 19//9956 und 19/10722)")
+        self.assertIn("numbers", build.stale_causes(report))
+        dip.correct_listed_numbers(report)
+        self.assertEqual(report["agenda_items"][0]["votes"][0]["document_numbers"], ["19/10722", "19/9956"])
+        self.assertNotIn("numbers", build.stale_causes(report))
+
     # Value: protects=the offline warning names the misread vote number and its sitting as the reason a report is stale; fails_when=stale_clauses has no text for the "numbers" cause, so the warning gives no reason; why_new=stale_causes gained a cause and stale_clauses keeps its own list; seam=none
     def test_a_misread_number_is_named_in_the_stale_warning(self) -> None:
         report = fixture_report()
@@ -1007,7 +1049,7 @@ class PersistBasisTests(unittest.TestCase):
                     pulse_store.require_current_schema(conn)
             finally:
                 conn.close()
-        self.assertEqual(pulse_store.SCHEMA_VERSION, 25)
+        self.assertEqual(pulse_store.SCHEMA_VERSION, 27)
 
     def test_persist_refuses_a_placement_the_rule_does_not_make(self) -> None:
         built = fixture_report()

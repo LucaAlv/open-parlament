@@ -824,7 +824,7 @@ class ErsteRedenTests(StoreCase):
     # Value: protects=v5: a withheld unit known not to be a Rede (a Beitrag, a Rede zu Protokoll, a procedural unit, the
     #   rest of another Rede) leaves its speaker's debut, while an undecided one (unreviewed) still drops it as a withheld
     #   Rede does (ADR 0005: drop a debut rather than post a false one); fails_when=the withheld branch counts every
-    #   withheld unit (Straetmanns 19/12, Münz 19/14 lose their debut to a withheld Beitrag) or drops the unreviewed
+    #   withheld unit (Straetmanns 19/12, Münz 19/14 lost their debut to a Beitrag withheld until rule 27) or drops the unreviewed
     #   ones, or a value of validate_dip_protocol.WOULD_BE_VALUES is placed on neither side (a new Rede-like status
     #   joins the list unseen and posts a debut the unit precedes); why_new=erste-reden's withheld filter is an allow-list
     #   (TODOS.md, 2026-12-07); seam=the metric SQL
@@ -847,7 +847,7 @@ class ErsteRedenTests(StoreCase):
 
     # Value: protects=v6: a whole Rede of another speaker nested in a withheld unit, which the unit's entry reads as one
     #   (withheld_turns.would_be speech), counts as an earlier Rede of that speaker, so it drops a later false debut
-    #   (Korte, 18/2 ID1800202300 marker 3, 2013-W51); a turn read otherwise or not read leaves it (owner decision
+    #   (Korte, 18/2, 2013-W51, while his Rede there was withheld); a turn read otherwise or not read leaves it (owner decision
     #   2026-12-14); fails_when=erste-reden reads withheld_units alone; why_new=TODOS.md "A withheld unit's nested Reden
     #   and Beiträge count nowhere"; seam=the metric SQL
     def test_a_nested_rede_in_a_withheld_unit_counts_as_a_first_rede_of_its_speaker(self) -> None:
@@ -1283,7 +1283,7 @@ class MeistdiskutierterVorgangTests(StoreCase):
         self.assertEqual((row["value"], row["citation"]["title"]), (2, "Waldgesetz"))
 
     # Value: protects=the parts rule of the published SQL is derive.resumed_parts, block by block; fails_when=one of the two changes alone;
-    #   why_new=a fact's SQL must run on its own, so the rule is written twice; seam=facts.ITEM_PARTS_CTE
+    #   why_new=a fact's SQL must run on its own, so the rule is written twice; seam=derive.ITEM_PARTS_CTE
     def test_item_parts_in_sql_match_derive(self) -> None:
         end = "(Fortsetzung der Aussprache)"
         blocks = [("TOP 1", "A"), ("TOP 1", ""), ("TOP 1", "B"), ("TOP 1", None), ("TOP 1", "A"), ("TOP 1", f"B {end}"), ("TOP 1", "C"),
@@ -1293,7 +1293,7 @@ class MeistdiskutierterVorgangTests(StoreCase):
                           "speeches": []} for number, day, rows in (("21/1", "2025-06-03", blocks), ("21/2", "2025-06-04", blocks[1:5]))])
         want = {part_id: item_ids[parts[0]] for number, rows in (("21/1", blocks), ("21/2", blocks[1:5]))
                 for item_ids in (ids["agenda_item_ids"][number],) for parts in derive.resumed_parts(rows) for part_id in (item_ids[p] for p in parts)}
-        got = dict(self.conn.execute("WITH RECURSIVE " + facts.ITEM_PARTS_CTE + " SELECT part_id, item_id FROM item_parts").fetchall())
+        got = dict(self.conn.execute("WITH RECURSIVE " + derive.ITEM_PARTS_CTE + " SELECT part_id, item_id FROM item_parts").fetchall())
         self.assertEqual(got, want)
 
     # Value: protects=a mitberaten twin makes an item bundled, as derive.agenda_procedures counts it; fails_when=the Vorgang set is read from proceeding_positions alone; why_new=40 archive TOPs carry their only Gesetzgebung as a twin; seam=none
@@ -1339,8 +1339,8 @@ class MeistdiskutierterVorgangTests(StoreCase):
 
         ea = "Entschließungsantrag BT"
 
-        def position(pid, vorgang, twins=(), typ="Antrag"):
-            return {"id": pid, "vorgang_id": vorgang, "vorgangsposition": "Beratung", "vorgangstyp": typ,
+        def position(pid, vorgang, twins=(), typ="Antrag", step: str | None = "Beratung"):
+            return {"id": pid, "vorgang_id": vorgang, "vorgangsposition": step, "vorgangstyp": typ,
                     "titel": f"Vorgang {vorgang}", "source": {}, "mitberaten": list(twins)}
 
         twin = {"id": 4711, "titel": "Gesetz T", "vorgangstyp": "Gesetzgebung", "vorgangsposition": "Beratung"}
@@ -1355,6 +1355,11 @@ class MeistdiskutierterVorgangTests(StoreCase):
             "an Entschließungsantrag twin": ("v1", [position("p1", "v1", [{**twin, "id": 815, "vorgangstyp": ea}])]),
             "only an Entschließungsantrag": ("e1", [position("p1", "e1", typ=ea)]),
             "two Entschließungsanträge": (None, [position("p1", "e1", typ=ea), position("p2", "e2", typ=ea)]),
+            "a twin only a motion on the agenda names": ("v1", [position("p1", "v1", [twin], step="Geschäftsordnungsantrag auf Aufsetzung auf die TO"), position("p2", "v1")]),
+            "a twin only an Antrag zur Geschäftsordnung names": ("v1", [position("p1", "v1", [twin], step="Antrag zur Geschäftsordnung")]),
+            "a twin of a motion on the agenda and of the debate": (None, [position("p1", "v1", [twin], step="Geschäftsordnungsantrag"), position("p2", "v1", [twin])]),
+            "a twin of a report under the Geschäftsordnung": (None, [position("p1", "v1", [twin], step="Beratung über Bericht gemäß § 62 Abs. 2 Geschäftsordnung BT")]),
+            "a twin of a position without a step": (None, [position("p1", "v1", [twin], step=None)]),
             "two Vorgänge and an Entschließungsantrag": (None, [position("p1", "v1"), position("p2", "v2"), position("p3", "e1", typ=ea)]),
         }
         for label, (debated, positions) in variants.items():
@@ -1793,6 +1798,17 @@ class CompletenessTests(StoreCase):
         # A month that has actually closed by "today" is unaffected.
         self.assertEqual(rows[-2]["period_key"], "2020-06")
         self.assertEqual(rows[-2]["complete"], 1)
+
+    # Value: protects=a week still running publishes no figure, because a later sitting of it could still take the first place; fails_when=only months are held back, so a build on Thursday publishes the week from Wednesday's sitting alone; why_new=the rule covered months; seam=compute_facts(today=...)
+    def test_the_ongoing_week_is_never_complete_however_complete_its_sittings_are(self) -> None:
+        specs = week_specs(7)
+        self.seed(specs)
+        last = facts.date.fromisoformat(specs[-1]["date"])
+        sunday = last + timedelta(days=7 - last.isoweekday())
+        for today, complete in ((last, 0), (sunday, 0), (sunday + timedelta(days=1), 1)):
+            with self.subTest(today=today.isoformat()):
+                rows = self.rows_for(self.compute(today=today), LAENGSTE)
+                self.assertEqual((rows[-1]["complete"], rows[-2]["complete"]), (complete, 1))
 
 
 # ---------------------------------------------------------------------------

@@ -17,6 +17,7 @@ from unittest import mock
 import _support  # noqa: F401
 import antrag_text
 import build_site as build
+from render.pages import daten
 import persist_store as pulse_store
 import politikfelder
 import speech_kinds
@@ -255,6 +256,102 @@ class DipTextTests(unittest.TestCase):
         self.assertIsNotNone(forderung)
         self.assertEqual(forderung.demands, ("1. das Gesetz zu ändern; die Mittel zu erhöhen;", "2. zu berichten."))
 
+    # Value: protects=a page foot of numbered web addresses inside the operative part is left out and the demands around it stay whole, the word it splits included; fails_when=an address, its wrapped rest or its number stays in a demand, or a demand line goes with it; why_new=extractor 11 refused the three texts; seam=extract_forderung
+    def test_a_page_foot_of_web_addresses_is_left_out(self) -> None:
+        for name, count, index, demand in (
+            ("dip-2100354.txt", 4, 2,
+             "3. sich innerhalb der Europäischen Union dafür einzusetzen, dass der Import von Kernbrennstoffen aus Russland "
+             "schnellstmöglich verboten wird, und gemeinsam mit den EU-Partnern beschleunigt daran zu arbeiten, die in einigen "
+             "Mitgliedstaaten bestehenden Abhängigkeiten auf diesem Gebiet bis zu dieser Frist zu überwinden;"),
+            ("dip-2102553.txt", 14, 0,
+             "1. sämtliche Apothekenvergütungen um den Faktor 1,25 erhöht werden und anschließend laufend entsprechend der "
+             "jeweils aktuellen Inflationsrate angepasst werden;"),
+            ("dip-2104750.txt", 8, 4,
+             "d) die sofortige Aussetzung der nationalen CO2-Bepreisung im Rahmen des Brennstoffemissionshandelsgesetzes (BEHG) "
+             "für Benzin, Diesel und alle Heizstoffe und mittelbar die vollständige Abschaffung dieser Doppelbelastung, um die "
+             "Mobilitäts- und Heizkosten nachhaltig zu senken und zu einer gesamtwirtschaftlichen Erholung beizutragen;"),
+        ):
+            with self.subTest(name):
+                forderung = antrag_text.extract_forderung(real_text(name))
+                self.assertIsNotNone(forderung)
+                self.assertEqual(len(forderung.demands), count)
+                self.assertEqual(forderung.demands[index], demand)
+                self.assertNotRegex(forderung.text(), r"www\.|https?:|\.html")
+        text = real_text("dip-2100354.txt")
+        two = text.replace("\n2 www.", "\n2 https://www.a.de/uran.html www.")
+        self.assertNotEqual(two, text)
+        self.assertEqual(antrag_text.extract_forderung(two), antrag_text.extract_forderung(text), "two addresses on one line")
+
+    # Value: protects=a footnote whose reference digit sticks to a word of a demand gives no quote ("Einzelperson,6" in 20/9155); fails_when=the page foot goes and the digit stays in the quote; why_new=the page foot alone is now removable; seam=extract_forderung
+    def test_a_page_foot_that_leaves_a_reference_digit_gives_no_quote(self) -> None:
+        self.assertIn("Einzelperson,6", real_text("dip-2009155.txt"))
+        self.assertIsNone(antrag_text.extract_forderung(real_text("dip-2009155.txt")))
+        text = real_text("dip-2100354.txt")
+        # The digit of note 2 moves from the reasons into a demand, or a digit whose note stands elsewhere is added.
+        moved = text.replace("Ukraine.2", "Ukraine.")
+        for name, changed in (
+            ("after a word", text.replace("zu\nüberwinden;", "zu\nüberwinden;2")),
+            ("after a year", moved.replace("bis zu dieser Frist zu", "bis 20302 zu")),
+            ("after a year and a comma", text.replace("bis zu dieser Frist zu", "bis 2030,6 zu")),
+            ("after a percent sign", text.replace("bis zu dieser Frist zu", "um 50 %6 zu")),
+            ("after a bracketed number", moved.replace("bis zu dieser Frist zu", "bis zu dieser Frist (Artikel 5)2 zu")),
+            ("set apart", moved.replace("bis zu dieser Frist zu", "bis zu dieser Frist 2 zu")),
+            ("set apart, its number in an address of the reasons",
+             text.replace("Ukraine.2", "Ukraine (www.a.de/bericht2).").replace("bis zu dieser Frist zu", "bis zu dieser Frist 2 zu")),
+        ):
+            with self.subTest(name):
+                self.assertNotIn(changed, (text, moved))
+                self.assertIsNone(antrag_text.extract_forderung(changed))
+
+    # Value: protects=a page foot that is not only numbered web addresses, or whose end cannot be told from the demand, gives no quote; fails_when=the rest of an address, an access date or a note in prose is quoted as part of a demand; why_new=review of extractor 12: each row was quoted; seam=extract_forderung
+    def test_a_page_foot_that_is_more_than_addresses_gives_no_quote(self) -> None:
+        text = real_text("dip-2100354.txt")
+        end = "Lingen-importiert-tonnenweise-Uran-aus-Russland-article25466287.html"
+        self.assertEqual(text.count(end), 1)
+        rows = [("no empty line before it", text.replace("überwinden;  \n \n2 www", "überwinden;  \n2 www")),
+                ("a note that names its source", text.replace("3 www.spiegel.de/", "3 Bericht des Spiegel, www.spiegel.de/")),
+                ("a number out of order", text.replace("3 www.spiegel.de/", "5 www.spiegel.de/"))]
+        rows += [(rest, text.replace(end, rest)) for rest in (
+            "Lingen/\narticle25466287.html", "Lingen_\narticle25466287", "Lingen-article25466287.html.",
+            "Lingen.html, www.n-tv.de/\nindex.html", "Lingen.html Zugriff am 25.04.2025", "Lingen.html\nZugriff am 25.04.2025",
+            "Lingen.html\nabgerufen am 3. Juni 2025.", "Lingen.html\n4 Bericht der Kommission", "Lingen.html\n6 Bericht der Kommission")]
+        rows.append(("a note in prose at the next page foot",
+                     text.replace("um den Ausstieg Deutschlands aus der\n", "um den Ausstieg Deutschlands aus der\n \n4 Bericht der Kommission\n")))
+        split = real_text("dip-2104750.txt")
+        self.assertEqual(split.count("\naushaltskunden/\n"), 1)
+        rows += [(rest, split.replace("\naushaltskunden/\n", f"\n{rest}\n")) for rest in (
+            "aushaltskunden", "aushaltskunden.html", "aushaltskunden (abgerufen am 3. Juni 2025)")]
+        for name, changed in rows:
+            with self.subTest(name):
+                self.assertNotIn(changed, (text, split))
+                self.assertIsNone(antrag_text.extract_forderung(changed))
+
+    # Value: protects=no word of a demand goes with a page foot ("nicht", "Schülerinnen/"); fails_when=a one-word line after an address counts as its rest while the demand above is unfinished; why_new=review of extractor 12: the word vanished from the quote; seam=extract_forderung
+    def test_a_word_after_a_page_foot_is_not_dropped(self) -> None:
+        text = real_text("dip-2100354.txt")
+        block = text[text.index("2 www.verfassungsschutz"): text.index("4. ein Gesetz")]
+        for name, foot, word in (("after a hyphen", "2 www.a.de/foo-\n", "nicht"), ("with a slash", "2 www.a.de/foo.html\n", "Schülerinnen/"),
+                                 ("in the middle of a sentence", "2 www.a.de/foo.html\n", "ohne weitere Verzögerung")):
+            with self.subTest(name):
+                changed = text.replace(block, "").replace("bis zu dieser Frist zu\n", f"bis zu dieser Frist\n \n{foot}{word}\nzu\n")
+                self.assertIn(word, changed)
+                self.assertIsNone(antrag_text.extract_forderung(changed))
+
+    # Value: protects=a page foot between the last demand and the end of the operative part never lets the quote run on into the date line, the reasons or the next section; fails_when=the end is looked for while the foot still stands before it and the foot is then removed; why_new=review of extractor 12: the signatures and the reasons were quoted; seam=extract_forderung
+    def test_a_page_foot_before_the_end_does_not_extend_the_quote(self) -> None:
+        text = real_text("dip-2100354.txt")
+        block = text[text.index("2 www.verfassungsschutz"): text.index("4. ein Gesetz")]
+        for following in ("Berlin, den 3. Juni 2025\nKatharina Dröge und Fraktion\nBegründung\nUran finanziert den Krieg.",
+                          "Begründung\nUran finanziert den Krieg.",
+                          "III. Der Deutsche Bundestag stellt fest, dass Uran den Krieg finanziert."):
+            with self.subTest(following[:10]):
+                changed = text.replace(block, "")
+                changed = changed[: changed.index("Berlin, den 3. Juni 2025")] + " \n" + block + following
+                forderung = antrag_text.extract_forderung(changed)
+                self.assertNotIn("Uran finanziert", forderung.text() if forderung else "")
+                self.assertNotIn("Uran den Krieg", forderung.text() if forderung else "")
+                self.assertNotIn("Berlin", forderung.text() if forderung else "")
+
     # Value: protects=a footnote that a page break put inside the operative part gives no quote; fails_when=the footnote text is quoted inside a demand; why_new=found in DIP text of 21/8385; seam=none
     def test_a_footnote_inside_the_passage_gives_no_quote(self) -> None:
         self.assertIn("3 Vgl. Bundestagsdrucksache 21/4996", real_text("dip-2108385.txt"))
@@ -367,9 +464,9 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(answer(cache(texte={})).state, "not_fetched")
         self.assertEqual(answer(cache(texte={"D1": {"text": "Nur Feststellungen."}})).state, "no_passage")
 
-    # Value: protects=the two quotes the check against the PDF of 2026-12-25 found wrong are not shown as verbatim, though the rule finds a passage in their DIP text; fails_when=vote_passages ignores WITHHELD_QUOTES or an entry goes; why_new=reviewed withholding; seam=none
-    def test_a_quote_the_pdf_disproves_is_withheld(self) -> None:
-        for number in ("21/7020", "21/9156"):
+    # Value: protects=the two quotes the check against the PDF of 2026-12-25 found wrong, and the three no PDF has confirmed yet, are not shown as verbatim, though the rule finds a passage in their DIP text; fails_when=vote_passages ignores WITHHELD_QUOTES or an entry goes; why_new=reviewed withholding; seam=none
+    def test_a_quote_the_pdf_disproves_or_has_not_confirmed_is_withheld(self) -> None:
+        for number in ("21/7020", "21/9156", "21/354", "21/2553", "21/4750"):
             with self.subTest(number):
                 known = cache(nummern={number: [drucksache(number=number, typ="Entschließungsantrag")]})
                 context = politikfelder.report_vote_vorgaenge(report(), known)["12345"]
@@ -516,13 +613,15 @@ class PersistTests(unittest.TestCase):
         self.assertEqual([tuple(r) for r in conn.execute("SELECT vote_id, proceeding_id, rank FROM vote_passages")], [("12345", "vorgang-1", 1)])
         self.assertEqual(conn.execute("SELECT passage_state FROM votes").fetchone()[0], "extracted")
 
-    # Value: protects=a store persisted by another extractor version is refused before facts, export or render; fails_when=the version check goes; why_new=EXTRACTOR_VERSION; seam=none
+    # Value: protects=a store persisted by another extractor version, the last one included, is refused before facts, export or render; fails_when=the version check goes or EXTRACTOR_VERSION goes back to 11; why_new=EXTRACTOR_VERSION; seam=none
     def test_a_stale_extractor_version_is_refused(self) -> None:
         conn, _path = self.persisted(cache())
         conn.execute("UPDATE speech_rule_inputs SET version = ?, cut_rule_version = ?", (speech_kinds.VERSION, pulse_store.protocol_cut.CUT_RULE_VERSION))
-        conn.execute("UPDATE documents SET forderung_version = 0 WHERE forderung_state IS NOT NULL")
-        with self.assertRaisesRegex(RuntimeError, "Stale persisted Antrag passages"):
-            pulse_store.require_current_speech_rules(conn)
+        for version in (0, 11):
+            with self.subTest(version):
+                conn.execute("UPDATE documents SET forderung_version = ? WHERE forderung_state IS NOT NULL", (version,))
+                with self.assertRaisesRegex(RuntimeError, "Stale persisted Antrag passages"):
+                    pulse_store.require_current_speech_rules(conn)
 
     # Value: protects=a replay with a lost text cache is refused instead of dropping known quotes, while DIP adding an abstract later is allowed; fails_when=the guard ignores passage_state or also refuses extracted → not_applicable; why_new=R6; seam=none
     def test_the_replay_guard_keeps_known_passages(self) -> None:
@@ -628,13 +727,13 @@ class PanelTests(unittest.TestCase):
 
 
 class DescriptionTests(unittest.TestCase):
-    # Value: protects=the data page does not say that a motion has no demands where its quote is withheld (votes 1015 and 1039); fails_when=the text of no_passage in the description of documents or votes names only the missing passage; why_new=WITHHELD_QUOTES gave no_passage a second reason; seam=none
+    # Value: protects=the data page does not say that a motion has no demands where its quote is withheld, because the PDF disproves it (votes 1015 and 1039) or nobody has compared it yet (988, 997 and 1004); fails_when=the text of no_passage in the description of documents or votes names only the missing passage or one of the two reasons; why_new=WITHHELD_QUOTES gave no_passage more reasons; seam=none
     def test_the_data_page_says_that_no_passage_can_be_a_withheld_quote(self) -> None:
         for table in ("documents", "votes"):
             with self.subTest(table):
-                _chips, rows, _ = build.render_daten_schema({"tables": [{"name": table, "rows": 1, "columns": [], "sql": "", "foreign_keys": [], "indexes": []}]})
+                _chips, rows, _ = daten.render_daten_schema({"tables": [{"name": table, "rows": 1, "columns": [], "sql": "", "foreign_keys": [], "indexes": []}]})
                 before, _, _ = rows.partition("(no_passage)")
-                self.assertRegex(before.rpartition("(extracted")[2], "zurückgehalten ist, weil (er|es) vom amtlichen PDF abweicht")
+                self.assertRegex(before.rpartition("(extracted")[2], "zurückgehalten ist, weil (er|es) vom amtlichen PDF abweicht oder noch nicht mit ihm verglichen ist")
 
 
 if __name__ == "__main__":

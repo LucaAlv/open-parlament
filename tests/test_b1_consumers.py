@@ -8,6 +8,8 @@ import _support  # noqa: F401
 import _site_store_fixture
 import person_registry
 import build_site as build
+import member_rows
+import data_recipes
 import derive
 import facts
 import persist_store as pulse_store
@@ -116,10 +118,10 @@ class SittingVoteConsumerTests(unittest.TestCase):
         for metric_id in ("knappste-abstimmung", "meiste-abweichler"):
             sql = next(metric["sql"] for metric in facts.REGISTRY if metric["id"] == metric_id)
             self.assertEqual(conn.execute(sql).fetchone()["id"], str(vote["id"]))
-        r4 = next(recipe["sql"] for recipe in build.RECIPES if recipe["id"] == "r4-knappste-abstimmungen")
+        r4 = next(recipe["sql"] for recipe in data_recipes.RECIPES if recipe["id"] == "r4-knappste-abstimmungen")
         self.assertEqual(conn.execute(r4).fetchone()["document_number"], report["protocol"]["dokumentnummer"])
         person_registry.reconcile(conn)
-        mps, _ = build.collect_abgeordnete(conn)
+        mps, _ = member_rows.collect_abgeordnete(conn)
         histories = [entry for mp in mps for entry in mp.get("votes", [])]
         self.assertTrue(any(str(entry.get("vote_id")) == str(vote["id"]) for entry in histories))
 

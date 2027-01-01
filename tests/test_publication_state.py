@@ -218,6 +218,12 @@ class PublicationStateContractTests(unittest.TestCase):
             (generation / "README.en.md").write_text("See /Users/example/open-parlament.\n", encoding="utf-8")
             self.assertIn("data/exports/g-0123456789ab/README.en.md:1: local-path", publication.validate_public_output(root))
             (generation / "README.en.md").unlink()
+            (generation / "LICENSE-DATA.md").write_text("Siehe /Users/example/open-parlament.\n", encoding="utf-8")
+            self.assertEqual(
+                publication.validate_public_output(root),
+                ["data/exports/g-0123456789ab/DATA.md:3: local-path", "data/exports/g-0123456789ab/LICENSE-DATA.md:1: local-path"],
+            )
+            (generation / "LICENSE-DATA.md").unlink()
             (generation / "DATA.md").write_bytes(b"\xff\xfe")
             self.assertEqual(
                 publication.validate_public_output(root), ["data/exports/g-0123456789ab/DATA.md: undecodable-text"]

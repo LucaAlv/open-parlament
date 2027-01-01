@@ -27,12 +27,16 @@ from unittest import mock
 
 import _facts_fixture
 import _support
+import _site_store_fixture as store_fixture
 import protocol_cut
 import build_site as build
+import data_export
+import member_rows
 import facts
 import persist_store as pulse_store
 import reviewed_end_times
 import speech_kinds
+import update_store
 from test_facts import StoreCase, week_specs
 from publication_state import AcquisitionState, Gap, GapReason
 
@@ -89,7 +93,7 @@ COMPLETE_VOTES = {"acquisition_state": "complete", "acquired_at": STAMP, "failur
 
 
 def write_cached(output_dir: Path, report: dict) -> dict:
-    return build.write_report_files(report, output_dir, {}, None)
+    return store_fixture.write_report_files(report, output_dir, {}, None)
 
 
 class RetainedScopeTests(unittest.TestCase):
@@ -135,6 +139,11 @@ class RetainedScopeTests(unittest.TestCase):
             self.rebuild_options = kwargs
             return real_rebuild(*args, **kwargs)
 
+        def refresh_cache(_client, entries, *_args, **_kwargs):
+            self.order.append("refresh")
+            self.targets = build.politikfelder.fetch_targets([entry["report"] for entry in entries], build.politikfelder.empty_cache())
+            return {"missing": 0}
+
         # Every run asks for the whole list: the one a run before it cached would be merged with a fresh Wahlperiode.
         (self.output_dir / "data" / build.facts.CATALOG_FILENAME).unlink(missing_ok=True)
         argv = ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(self.output_dir), *extra]
@@ -143,7 +152,7 @@ class RetainedScopeTests(unittest.TestCase):
             mock.patch.object(build, "fetch_protocols", return_value=copy.deepcopy(self.catalog)) as fetch,
             mock.patch.object(build, "build_dossiers_with_progress", return_value=generated) as build_dossiers,
             mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)) as pipeline,
-            mock.patch.object(build, "refresh_vorgang_cache", side_effect=lambda *a, **k: self.order.append("refresh") or {"missing": 0}) as refresh,  # never reach DIP from a test
+            mock.patch.object(build, "refresh_vorgang_cache", side_effect=refresh_cache) as refresh,  # never reach DIP from a test
             mock.patch.object(build, "fetch_roster", side_effect=self.fetch_roster),
             mock.patch.object(build, "rebuild_database_from_entries", side_effect=rebuild),
             mock.patch.object(build, "render_site", return_value=self.output_dir / "index.html") as render_site,
@@ -199,6 +208,83 @@ class RetainedScopeTests(unittest.TestCase):
         finally:
             conn.close()
         self.assertEqual(stored, [("20/123",)])
+
+    # Value: protects=an online update matches a kept sitting's DIP records by the current rule and asks DIP for a Vorgang only that finds, so the next replay does not refuse the store; fails_when=a report matched by an older rule counts as current, or is re-read only after DIP was asked; why_new=no test follows the matching from a kept report to the list of Vorgänge to fetch; seam=build_site.main, politikfelder.fetch_targets
+    def test_an_update_asks_for_the_vorgang_the_current_matching_finds(self) -> None:
+        def p(klasse: str, text: str) -> str:
+            return f'<p klasse="{klasse}">{text}</p>'
+
+        xml = ('<dbtplenarprotokoll wahlperiode="21" sitzung-nr="9"><vorspann><inhaltsverzeichnis><ivz-block><ivz-eintrag>'
+               '<ivz-eintrag-inhalt>Erika Muster (SPD)</ivz-eintrag-inhalt><xref ref-type="rede" rid="ID210900100" pnr="100" div="A">'
+               '<a href="S100" typ="druckseitennummer"><seite>100</seite> <seitenbereich>A</seitenbereich></a></xref>'
+               '</ivz-eintrag></ivz-block></inhaltsverzeichnis></vorspann><sitzungsverlauf><tagesordnungspunkt top-id="Zusatzpunkt 2">'
+               + p("T_fett", "Haltung zur Lage der Milchbauern")
+               + '<rede id="ID210900100"><p klasse="redner"><redner id="11000001"><name><vorname>Erika</vorname><nachname>Muster</nachname>'
+               '<fraktion>SPD</fraktion></name></redner>Erika Muster (SPD):</p>' + p("J_1", "Meine Damen und Herren!") + "</rede>"
+               "</tagesordnungspunkt></sitzungsverlauf></dbtplenarprotokoll>")
+        xml_path = build.xml_cache_path(self.output_dir, "21/9")
+        xml_path.parent.mkdir(parents=True, exist_ok=True)
+        xml_path.write_text(xml, encoding="utf-8")
+        [top] = build.dip.parse_protocol_xml(xml)["agenda_items"]
+        page = top["page_range"]["start"]["page"]
+        kept = report_for(9, acquisition=COMPLETE_VOTES, day="2026-06-10")
+        kept["protocol"].pop("xml_sha256", None)
+        kept["agenda_items"] = [{"index": top["index"], **build.dip.xml_top_fields(top), "api": build.dip.no_api_fields(), "votes": []}]
+        kept["api_records"] = {"aktivitaeten": [], "vorgangspositionen": [{
+            "id": "7", "vorgang_id": "70791", "vorgangstyp": "Aktuelle Stunde", "titel": "Haltung zur Lage der Milchbauern",
+            "fundstelle": {"anfangsseite": page, "endseite": page, "seite": page}}]}
+        kept["validation_summary"].pop("dip_match_version", None)
+        self.assertEqual(build.stale_causes(kept), ("matching",))
+        self.assertEqual(build.stale_clauses([{"report": kept}]), ["1 hold DIP records matched with their items by an older rule (1) (21/9)"])
+        self.catalog.append(catalog_protocol("21/9", "pp-9", "2026-06-10"))
+        write_cached(self.output_dir, kept)
+
+        code, *_rest, stderr = self.run_main("--document-number", "21/2", generated=[write_cached(self.output_dir, report_for(2, acquisition=COMPLETE_VOTES))])
+
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(self.order, ["refresh", "rebuild"])
+        self.assertIn("70791", self.targets[0])  # read when DIP is asked, not after the run
+        reports = [entry["report"] for entry in self.refresh.call_args.args[1]]
+        self.assertEqual([build.stale_causes(report) for report in reports], [()] * len(reports))
+
+    # Value: protects=an online update asks DIP for the Vorgang a re-read heading gives an item of a kept sitting (18/142 Zusatzpunkt 2),
+    #   before it writes the store; fails_when=the rule changes without its version, or the re-read comes after the requests: the
+    #   next replay then refuses the store for a lost Politikfeld; why_new=20 such Vorgänge on 2026-12-31; seam=main, DIP mocked
+    def test_an_update_asks_for_the_vorgang_a_re_read_heading_finds(self) -> None:
+        def p(klasse: str, text: str) -> str:
+            return f'<p klasse="{klasse}">{text}</p>'
+
+        xml = ('<dbtplenarprotokoll wahlperiode="21" sitzung-nr="9"><vorspann><inhaltsverzeichnis><ivz-block><ivz-eintrag>'
+               '<ivz-eintrag-inhalt>Erika Muster (SPD)</ivz-eintrag-inhalt><xref ref-type="rede" rid="ID210900100" pnr="100" div="A">'
+               '<a href="S100" typ="druckseitennummer"><seite>100</seite> <seitenbereich>A</seitenbereich></a></xref>'
+               '</ivz-eintrag></ivz-block></inhaltsverzeichnis></vorspann><sitzungsverlauf><tagesordnungspunkt top-id="Zusatzpunkt 2">'
+               + p("T_fett", "Aktuelle Stunde") + p("O", "auf Verlangen der Fraktion der SPD") + p("T_fett", "Haltung zur Lage der Milchbauern")
+               + '<rede id="ID210900100"><p klasse="redner"><redner id="11000001"><name><vorname>Erika</vorname><nachname>Muster</nachname>'
+               '<fraktion>SPD</fraktion></name></redner>Erika Muster (SPD):</p>' + p("J_1", "Meine Damen und Herren!") + "</rede>"
+               "</tagesordnungspunkt></sitzungsverlauf></dbtplenarprotokoll>")
+        xml_path = build.xml_cache_path(self.output_dir, "21/9")
+        xml_path.parent.mkdir(parents=True, exist_ok=True)
+        xml_path.write_text(xml, encoding="utf-8")
+        [top] = build.dip.parse_protocol_xml(xml)["agenda_items"]
+        page = top["page_range"]["start"]["page"]
+        kept = report_for(9, acquisition=COMPLETE_VOTES, day="2026-06-10")
+        kept["protocol"].pop("xml_sha256", None)
+        kept["agenda_items"] = [{"index": top["index"], **build.dip.xml_top_fields(top), "heading": "Aktuelle Stunde", "heading_paragraphs": [],
+                                 "api": build.dip.no_api_fields(), "votes": []}]
+        kept["api_records"] = {"aktivitaeten": [], "vorgangspositionen": [{
+            "id": "7", "vorgang_id": "70791", "vorgangstyp": "Aktuelle Stunde", "titel": "Aktuelle Stunde Haltung zur Lage der Milchbauern",
+            "fundstelle": {"anfangsseite": page, "endseite": page, "seite": page}}]}
+        kept["validation_summary"]["heading_paragraphs_version"] = build.dip.HEADING_PARAGRAPHS_VERSION - 1
+        self.catalog.append(catalog_protocol("21/9", "pp-9", "2026-06-10"))
+        write_cached(self.output_dir, kept)
+
+        code, *_rest, stderr = self.run_main("--document-number", "21/2", generated=[write_cached(self.output_dir, report_for(2, acquisition=COMPLETE_VOTES))])
+
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(self.order, ["refresh", "rebuild"])
+        ids, _numbers = build.politikfelder.fetch_targets(
+            [entry["report"] for entry in self.refresh.call_args.args[1]], build.politikfelder.empty_cache())
+        self.assertIn("70791", ids)
 
     # Value: protects=a sitting fetched again without its votes keeps the cached ones, and their misread number is corrected before the store takes them; fails_when=the update corrects only the sittings it keeps, so the rebuild refuses the refreshed report and stores nothing, or the cached vote is not carried over; why_new=the test above covers the kept sitting; seam=reuse_existing_dossier_enrichments, then main with build_dossiers_with_progress faked
     def test_an_update_corrects_a_misread_vote_number_of_a_refreshed_sitting(self) -> None:
@@ -486,6 +572,7 @@ class SilentDipTests(unittest.TestCase):
         RetainedScopeTests.setUp(self)
         self.catalog[:0] = [catalog_protocol("21/5", "pp-5", "2026-06-15"), catalog_protocol("21/4", "pp-4", "2026-06-14")]
         self.asked: list[str] = []
+        self.before_answer = lambda _url: None
 
     def run_main(self, *, silent: tuple[str, ...] = (), failure=TimeoutError("timed out"), vorgaenge: bool = False) -> int:
         """The update's build; DIP does not answer for the sittings and the person lists ("WP 20") in
@@ -498,6 +585,7 @@ class SilentDipTests(unittest.TestCase):
 
         def build_report(args, protocol):
             number = protocol["dokumentnummer"]
+            self.before_answer(protocol["fundstelle"]["xml_url"])
             args.xml_sink["text"] = "<new/>"
             return answer(number, report_for(int(number.partition("/")[2]), acquisition=COMPLETE_VOTES))
 
@@ -561,6 +649,47 @@ class SilentDipTests(unittest.TestCase):
                 self.assertLess(self.asked.index("WP 21"), self.asked.index("vorgang"))
                 self.assertIn("previous store is untouched", self.stderr.getvalue())
                 self.assertEqual(self.stored(), before)
+
+    # Value: protects=an update that DIP cut off for good still names the sittings it lost, and the update job reads it as a stopped build; fails_when=
+    #   the roster or the Vorgänge stop the build before the [summary], or the summary passes for a build that only skipped sittings;
+    #   why_new=both exits stood before the only place that prints it; seam=main, DIP's answers are faked at the socket
+    def test_a_build_without_the_roster_or_the_vorgaenge_still_prints_its_summary(self) -> None:
+        before = self.database.read_bytes()
+        for what, silent, stopped_by in (("roster", ("21/4", "WP 18"), "Abgeordnetenkader could not be fetched"),
+                                         ("Vorgänge", ("21/4", "vorgang", "vorgangsposition"), "DIP did not answer for")):
+            with self.subTest(what):
+                code = self.run_main(silent=silent, vorgaenge=what == "Vorgänge")
+                stderr = self.stderr.getvalue()
+                self.assertEqual(code, 1, stderr)
+                self.assertIn("sitting(s) not acquired:\n  source_unavailable: 21/4\n", stderr)
+                self.assertLess(stderr.index("sitting(s) not acquired"), stderr.index(stopped_by))
+                self.assertIsNone(update_store.skipped_sittings(stderr))
+                self.assertEqual(self.database.read_bytes(), before)
+
+    # Value: protects=a slow dserver ends an update with what it has: the slow sitting is stored, the next is not asked for, and the summary says why; fails_when=
+    #   the slow file is lost, the run ends in a traceback, or the update job takes it for a build that only skipped sittings;
+    #   why_new=nothing in main caught the pacer's stop; seam=main with the real pacer, dserver's answer is faked
+    def test_a_slow_dserver_ends_the_run_with_its_summary(self) -> None:
+        clock = [0.0]
+
+        def slow(_url):
+            clock[0] += 11
+            return "<new/>"
+
+        real, pacer = build.dip.XmlPacer, []
+        def paced():
+            pacer.append(real(clock=lambda: clock[0], sleep=lambda _seconds: None))
+            return pacer[0]
+        self.before_answer = lambda url: pacer[0].fetch(url)
+        with mock.patch.object(build.dip, "XmlPacer", side_effect=paced), mock.patch.object(build.dip, "fetch_text", side_effect=slow) as asked:
+            code = self.run_main()
+        stderr = self.stderr.getvalue()
+        self.assertEqual(code, 1, stderr)
+        asked.assert_called_once_with("https://example.test/pp-5.xml")
+        self.assertEqual(self.stored(), {"21/1", "21/2", "21/3", "21/5"})
+        self.assertIn("[summary] 1 of 2 sitting(s) not acquired:\n  source_unavailable: 21/4\n", stderr)
+        self.assertIn("pp-5.xml took 11.0 s", stderr[stderr.index("[summary]"):])
+        self.assertIsNone(update_store.skipped_sittings(stderr))
 
     # Value: protects=an update stores its sittings when DIP goes silent while it gives the states of about 15,000 Vorgänge; fails_when=
     #   a state DIP did not give counts as a missing Vorgang, so the first fill of the states blocks every new sitting;
@@ -1055,8 +1184,8 @@ class BackfillSelectionTests(unittest.TestCase):
                     mock.patch.object(build, "rebuild_database_from_entries") as rebuild,
                     mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
                     mock.patch.object(build, "render_site", return_value=output_dir / "index.html"),
-                    mock.patch.object(build, "collect_abgeordnete", return_value=([], {})),
-                    mock.patch.object(build, "stored_dossiers", return_value=defaultdict(build.dossier_page.Stored)),
+                    mock.patch.object(member_rows, "collect_abgeordnete", return_value=([], {})),
+                    mock.patch.object(build, "StoredDossiers", return_value=defaultdict(lambda: build.dossier_page.Stored({"protocol": {"dokumentnummer": "21/1"}}))),
                     mock.patch.object(build.facts, "open_readonly"),
                     mock.patch.object(build.pulse_store, "require_current_schema"),
                     mock.patch.object(build.pulse_store, "require_build_store"),
@@ -1157,8 +1286,8 @@ class BackfillSelectionTests(unittest.TestCase):
             mock.patch.object(build, "rebuild_database_from_entries", side_effect=rebuild) as rebuild_mock,
             mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None), side_effect=pipeline_effect),
             mock.patch.object(build, "render_site", side_effect=render),
-            mock.patch.object(build, "collect_abgeordnete", return_value=([], {})),
-            mock.patch.object(build, "stored_dossiers", return_value=defaultdict(build.dossier_page.Stored)),  # the store is mocked out
+            mock.patch.object(member_rows, "collect_abgeordnete", return_value=([], {})),
+            mock.patch.object(build, "StoredDossiers", return_value=defaultdict(lambda: build.dossier_page.Stored({"protocol": {"dokumentnummer": "21/1"}}))),  # the store is mocked out
             mock.patch.object(build.facts, "open_readonly"),
             mock.patch.object(build.pulse_store, "require_current_schema"),
             mock.patch.object(build.pulse_store, "require_build_store"),
@@ -1371,7 +1500,7 @@ class BackfillSelectionTests(unittest.TestCase):
 
         def page(index: int) -> list[dict]:
             # Ten entries a page, one day apart, newest first from 2026-01-01.
-            return [{"date": (date(2026, 1, 1).toordinal() - (index * 10 + n)), "title": f"v{index}-{n}"}
+            return [{"date": (date(2026, 1, 1).toordinal() - (index * 10 + n)), "id": f"{index}-{n}", "title": f"v{index}-{n}"}
                     for n in range(10)]
 
         fetched: list[int] = []
@@ -1530,8 +1659,8 @@ class IncompleteReportTests(StoreCase):
                                data_license=None, data_issues_url=None, force_export=False)
         seeded = self.seed(week_specs(3))
         with (
-            mock.patch.object(build, "export_distribution_data", return_value={}),
-            mock.patch.object(build, "collect_bill_pages", return_value=[]),
+            mock.patch.object(data_export, "export_distribution_data", return_value={}),
+            mock.patch.object(build.bill_rows, "collect_bill_pages", return_value=[]),
             mock.patch.object(build, "derive_feature_readiness", return_value={}),
             mock.patch.object(build, "run_facts_engine", return_value={}),
             mock.patch.object(build, "format_incomplete_report", return_value=[]) as fmt,
@@ -1554,8 +1683,8 @@ class IncompleteReportTests(StoreCase):
             with (
                 self.subTest(tag=tag, start=start),
                 mock.patch.object(build, "resolve_commit", return_value="b" * 12),
-                mock.patch.object(build, "export_distribution_data", return_value={}) as export,
-                mock.patch.object(build, "collect_bill_pages", return_value=[]),
+                mock.patch.object(data_export, "export_distribution_data", return_value={}) as export,
+                mock.patch.object(build.bill_rows, "collect_bill_pages", return_value=[]),
                 mock.patch.object(build, "derive_feature_readiness", return_value={}),
                 mock.patch.object(build, "run_facts_engine", return_value={}),
                 mock.patch.object(build, "format_incomplete_report", return_value=[]),
@@ -1580,8 +1709,8 @@ class IncompleteReportTests(StoreCase):
         for handed in ({"incomplete_periods": [], "sitting_gaps": {}}, {}, None):
             with (
                 self.subTest(handed=handed),
-                mock.patch.object(build, "export_distribution_data", return_value={}),
-                mock.patch.object(build, "collect_bill_pages", return_value=[]),
+                mock.patch.object(data_export, "export_distribution_data", return_value={}),
+                mock.patch.object(build.bill_rows, "collect_bill_pages", return_value=[]),
                 mock.patch.object(build, "derive_feature_readiness", return_value={}),
                 mock.patch.object(build, "run_facts_engine", return_value=computed) as engine,
                 mock.patch.object(build, "format_incomplete_report", return_value=[]) as fmt,
@@ -1626,8 +1755,8 @@ class IncompleteReportTests(StoreCase):
         stderr = io.StringIO()
         listed = self.seeded["catalog_sittings"] + [{"document_number": "21/50", "date": "2025-02-12"}]
         with (
-            mock.patch.object(build, "export_distribution_data", return_value={}),
-            mock.patch.object(build, "collect_bill_pages", return_value=[]),
+            mock.patch.object(data_export, "export_distribution_data", return_value={}),
+            mock.patch.object(build.bill_rows, "collect_bill_pages", return_value=[]),
             mock.patch.object(build, "derive_feature_readiness", return_value={}),
             mock.patch.object(sys, "stderr", stderr),
         ):

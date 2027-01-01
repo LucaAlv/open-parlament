@@ -51,18 +51,6 @@
     },
     {
       "sitting": "18/2",
-      "rede_id": "ID1800202300",
-      "redner_id": "11004010",
-      "kind": "withhold",
-      "reads_as": "rede",
-      "turns": {
-        "2": "rede",
-        "3": "rede"
-      },
-      "reason": "Holds two whole Reden counted as Zwischenfragen: Britta Haßelmann (4,209 chars) and Jan Korte (5,099), nested in Peter Beyer's Rede (a3-wp18-19-round2-result.md:109, N7)"
-    },
-    {
-      "sitting": "18/2",
       "rede_id": "M1",
       "redner_id": "11003848",
       "kind": "loose_rede",
@@ -8096,8 +8084,15 @@
       "reason": "DIP lists Erwiderung (p. 14544C); read 2026-12-17"
     },
     {
+      "sitting": "21/118",
+      "rede_id": "ID2111811300",
+      "redner_id": "11005466",
+      "kind": "erwiderung",
+      "reason": "DIP lists Erwiderung (p. 14996C); read 2026-12-31"
+    },
+    {
       "sitting": "18/2",
-      "rede_id": "ID1800202300:4",
+      "rede_id": "ID1800202300:2:2:2",
       "redner_id": "11003820",
       "kind": "page",
       "page": "68D",
@@ -8368,17 +8363,6 @@
       "printed": "",
       "source": "pdf",
       "dip": "3008D",
-      "reason": "split off another person's <rede>, and the Inhaltsverzeichnis has no entry that is surely its own; the PDF prints the speaker's label there and lists the same place"
-    },
-    {
-      "sitting": "18/39",
-      "rede_id": "ID1803906300:2",
-      "redner_id": "11003888",
-      "kind": "page",
-      "page": "3406A",
-      "printed": "",
-      "source": "pdf",
-      "dip": "3406A",
       "reason": "split off another person's <rede>, and the Inhaltsverzeichnis has no entry that is surely its own; the PDF prints the speaker's label there and lists the same place"
     },
     {
@@ -18912,6 +18896,539 @@
       "reason": "the chair calls Einzelplan 05 before this Rede, and the Inhaltsverzeichnis lists it there; the XML gives the section the top-id \"Einzelplan\" without a number (docs/source-errors.md E25)",
       "item": "Einzelplan 05",
       "begins": ""
+    },
+    {
+      "sitting": "18/88",
+      "rede_id": "ID1808801700",
+      "redner_id": "11002742",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnu\"; the chair calls Tagesordnungspunkt 4 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 4",
+      "begins": ""
+    },
+    {
+      "sitting": "18/142",
+      "rede_id": "ID1814200100",
+      "redner_id": "11004092",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt 1NEU\"; the chair calls Tagesordnungspunkt 1 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 1",
+      "begins": ""
+    },
+    {
+      "sitting": "18/142",
+      "rede_id": "ID1814203200",
+      "redner_id": "11003493",
+      "kind": "section",
+      "reason": "the XML names this item \"Zusatzpunkt 2NEU\"; the chair calls Zusatzpunkt 2 (docs/source-errors.md E33)",
+      "item": "Zusatzpunkt 2",
+      "begins": ""
+    },
+    {
+      "sitting": "18/156",
+      "rede_id": "ID1815600100",
+      "redner_id": "11004105",
+      "kind": "section",
+      "reason": "the XML names this item \"Zusatzpunkt 5Tagesordnungspunkt\"; the chair calls Zusatzpunkt 5 (docs/source-errors.md E33)",
+      "item": "Zusatzpunkt 5",
+      "begins": ""
+    },
+    {
+      "sitting": "19/67",
+      "rede_id": "ID196710000",
+      "redner_id": "11003586",
+      "kind": "section",
+      "reason": "the XML names this item \"Zusatzpunkt Aktuelle\"; the chair calls Zusatzpunkt 1 (docs/source-errors.md E33)",
+      "item": "Zusatzpunkt 1",
+      "begins": ""
+    },
+    {
+      "sitting": "19/76",
+      "rede_id": "ID197607100",
+      "redner_id": "11004809",
+      "kind": "section",
+      "reason": "the XML names this item \"Zusatzpunkt Aktuelle\"; the chair calls Zusatzpunkt 1 (docs/source-errors.md E33)",
+      "item": "Zusatzpunkt 1",
+      "begins": ""
+    },
+    {
+      "sitting": "19/122",
+      "rede_id": "ID1912206900",
+      "redner_id": "999990071",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 27 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 27",
+      "begins": ""
+    },
+    {
+      "sitting": "19/161",
+      "rede_id": "ID1916108100",
+      "redner_id": "11004844",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 32 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 32",
+      "begins": ""
+    },
+    {
+      "sitting": "19/166",
+      "rede_id": "ID1916607200",
+      "redner_id": "11004270",
+      "kind": "section",
+      "reason": "the XML names this item \"Zusatzpunkt ZP 13\"; the chair calls Zusatzpunkt 13 (docs/source-errors.md E33)",
+      "item": "Zusatzpunkt 13",
+      "begins": ""
+    },
+    {
+      "sitting": "19/170",
+      "rede_id": "ID1917013800",
+      "redner_id": "11004262",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 15 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 15",
+      "begins": ""
+    },
+    {
+      "sitting": "19/172",
+      "rede_id": "ID1917200100",
+      "redner_id": "11003231",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 1 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 1",
+      "begins": ""
+    },
+    {
+      "sitting": "19/189",
+      "rede_id": "ID1918914900",
+      "redner_id": "11004845",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 24 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 24",
+      "begins": ""
+    },
+    {
+      "sitting": "19/218",
+      "rede_id": "ID1921806700",
+      "redner_id": "11004836",
+      "kind": "section",
+      "reason": "the XML names this item \"Zusatzpunktpunkt 34\"; the chair calls Zusatzpunkt 34 (docs/source-errors.md E33)",
+      "item": "Zusatzpunkt 34",
+      "begins": ""
+    },
+    {
+      "sitting": "20/36",
+      "rede_id": "ID203607000",
+      "redner_id": "11004802",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt TOP 3\"; the chair calls Tagesordnungspunkt 3 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 3",
+      "begins": ""
+    },
+    {
+      "sitting": "20/36",
+      "rede_id": "ID203610200",
+      "redner_id": "11005006",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt TOP 5\"; the chair calls Tagesordnungspunkt 5 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 5",
+      "begins": ""
+    },
+    {
+      "sitting": "20/54",
+      "rede_id": "ID205417000",
+      "redner_id": "11005083",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 25 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 25",
+      "begins": ""
+    },
+    {
+      "sitting": "20/188",
+      "rede_id": "ID2018800100",
+      "redner_id": "11004179",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 7 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 7",
+      "begins": ""
+    },
+    {
+      "sitting": "20/189",
+      "rede_id": "ID2018900100",
+      "redner_id": "11003142",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 32 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 32",
+      "begins": ""
+    },
+    {
+      "sitting": "20/191",
+      "rede_id": "ID2019100100",
+      "redner_id": "11005095",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 7 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 7",
+      "begins": ""
+    },
+    {
+      "sitting": "20/194",
+      "rede_id": "ID2019402300",
+      "redner_id": "11005131",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 8 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 8",
+      "begins": ""
+    },
+    {
+      "sitting": "21/42",
+      "rede_id": "ID214206400",
+      "redner_id": "11005569",
+      "kind": "section",
+      "reason": "the XML names this item \"Einzelplan 1.7\"; the chair calls Tagesordnungspunkt I.7, \"hier: Einzelplan 17\" (docs/source-errors.md E33)",
+      "item": "Einzelplan I.7",
+      "begins": ""
+    },
+    {
+      "sitting": "21/53",
+      "rede_id": "ID215300100",
+      "redner_id": "11004006",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 6 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 6",
+      "begins": ""
+    },
+    {
+      "sitting": "21/57",
+      "rede_id": "ID215703100",
+      "redner_id": "11003638",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 11 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 11",
+      "begins": ""
+    },
+    {
+      "sitting": "21/99",
+      "rede_id": "ID219909900",
+      "redner_id": "11004672",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 13 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 13",
+      "begins": ""
+    },
+    {
+      "sitting": "21/114",
+      "rede_id": "ID2111411200",
+      "redner_id": "11005493",
+      "kind": "section",
+      "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 6 (docs/source-errors.md E33)",
+      "item": "Tagesordnungspunkt 6",
+      "begins": ""
+    },
+    {
+      "sitting": "18/26",
+      "rede_id": "ID1802600400:2",
+      "redner_id": "11003839",
+      "kind": "nested_rede",
+      "reason": "Schiewerling's mündliche Erklärung (§ 30 GO), printed inside the <rede> of Göring-Eckardt, who has finished; the chair: \"Zu einer direkten Erwiderung nach § 30 unserer Geschäftsordnung erhält der Kollege Schiewerling das Wort\"; read 2026-12-31"
+    },
+    {
+      "sitting": "18/26",
+      "rede_id": "ID1802600400:2",
+      "redner_id": "11003839",
+      "kind": "erklaerung",
+      "reason": "the chair gives the floor for it, and DIP lists an Erklärung nach § 30 (2009B); read 2026-12-31"
+    },
+    {
+      "sitting": "18/26",
+      "rede_id": "ID1802600400:2",
+      "redner_id": "11003839",
+      "kind": "page",
+      "page": "2009B",
+      "printed": "",
+      "source": "dip",
+      "dip": "2009B",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Erklärung at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/89",
+      "rede_id": "ID1808901500:3",
+      "redner_id": "11004144",
+      "kind": "nested_rede",
+      "reason": "Schlecht's mündliche Erklärung (§ 31 GO), printed inside the <rede> of Frei, who has finished; the chair: \"zwei Wünsche auf Abgabe einer mündlichen Erklärung zur Abstimmung … Zunächst der Kollege Michael Schlecht\"; read 2026-12-31"
+    },
+    {
+      "sitting": "18/89",
+      "rede_id": "ID1808901500:3",
+      "redner_id": "11004144",
+      "kind": "erklaerung",
+      "reason": "the chair gives the floor for it, and DIP lists an Erklärung nach § 31 (8430A); read 2026-12-31"
+    },
+    {
+      "sitting": "18/89",
+      "rede_id": "ID1808901500:3",
+      "redner_id": "11004144",
+      "kind": "page",
+      "page": "8430A",
+      "printed": "",
+      "source": "dip",
+      "dip": "8430A",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Erklärung at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/89",
+      "rede_id": "ID1808901500:3:3",
+      "redner_id": "11004047",
+      "kind": "nested_rede",
+      "reason": "Groth's mündliche Erklärung (§ 31 GO), printed inside the <rede> of Frei, who has finished; the chair: \"dann die Kollegin Groth\", the second of the two mündliche Erklärungen zur Abstimmung the chair announces; read 2026-12-31"
+    },
+    {
+      "sitting": "18/89",
+      "rede_id": "ID1808901500:3:3",
+      "redner_id": "11004047",
+      "kind": "erklaerung",
+      "reason": "the chair gives the floor for it, and DIP lists an Erklärung nach § 31 (8430D); read 2026-12-31"
+    },
+    {
+      "sitting": "18/89",
+      "rede_id": "ID1808901500:3:3",
+      "redner_id": "11004047",
+      "kind": "page",
+      "page": "8430D",
+      "printed": "",
+      "source": "dip",
+      "dip": "8430D",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Erklärung at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/97",
+      "rede_id": "ID1809705600:2",
+      "redner_id": "11004361",
+      "kind": "nested_rede",
+      "reason": "Neu's mündliche Erklärung (§ 30 GO), printed inside the <rede> of Obermeier, who has finished; the chair: \"das Wort nach § 30 unserer Geschäftsordnung zu einer Erklärung zur Aussprache\"; read 2026-12-31"
+    },
+    {
+      "sitting": "18/97",
+      "rede_id": "ID1809705600:2",
+      "redner_id": "11004361",
+      "kind": "erklaerung",
+      "reason": "the chair gives the floor for it, and DIP lists an Erklärung nach § 30 (9229D); read 2026-12-31"
+    },
+    {
+      "sitting": "18/97",
+      "rede_id": "ID1809705600:2",
+      "redner_id": "11004361",
+      "kind": "page",
+      "page": "9229D",
+      "printed": "",
+      "source": "dip",
+      "dip": "9229D",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Erklärung at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/98",
+      "rede_id": "ID1809802700:2",
+      "redner_id": "11003867",
+      "kind": "nested_rede",
+      "reason": "Wunderlich's mündliche Erklärung (§ 31 GO), printed inside the <rede> of Vaatz, who has finished; the chair: \"hat die Fraktion Die Linke die Gelegenheit zu einer Erklärung … Bitte schön, Herr Wunderlich\"; read 2026-12-31"
+    },
+    {
+      "sitting": "18/98",
+      "rede_id": "ID1809802700:2",
+      "redner_id": "11003867",
+      "kind": "erklaerung",
+      "reason": "the chair gives the floor for it, and DIP lists an Erklärung nach § 31 (9373A); read 2026-12-31"
+    },
+    {
+      "sitting": "18/98",
+      "rede_id": "ID1809802700:2",
+      "redner_id": "11003867",
+      "kind": "page",
+      "page": "9373A",
+      "printed": "",
+      "source": "dip",
+      "dip": "9373A",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Erklärung at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/112",
+      "rede_id": "ID1811200600:2",
+      "redner_id": "11004183",
+      "kind": "nested_rede",
+      "reason": "Wagenknecht's mündliche Erklärung (§ 30 GO), printed inside the <rede> of Kauder, who has finished; the chair: \"Zur direkten Erwiderung erhält jetzt die Kollegin Wagenknecht nach § 30 unserer Geschäftsordnung das Wort\"; read 2026-12-31"
+    },
+    {
+      "sitting": "18/112",
+      "rede_id": "ID1811200600:2",
+      "redner_id": "11004183",
+      "kind": "erklaerung",
+      "reason": "the chair gives the floor for it, and DIP lists an Erklärung nach § 30 (10704D); read 2026-12-31"
+    },
+    {
+      "sitting": "18/112",
+      "rede_id": "ID1811200600:2",
+      "redner_id": "11004183",
+      "kind": "page",
+      "page": "10704D",
+      "printed": "",
+      "source": "dip",
+      "dip": "10704D",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Erklärung at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/117",
+      "rede_id": "ID1811702000:2",
+      "redner_id": "11004093",
+      "kind": "nested_rede",
+      "reason": "Liebich's mündliche Erklärung (§ 31 GO), printed inside the <rede> of Brinkhaus, who has finished; the chair: \"Der Kollege Liebich hat jetzt Gelegenheit zur Abgabe einer persönlichen Erklärung\"; read 2026-12-31"
+    },
+    {
+      "sitting": "18/117",
+      "rede_id": "ID1811702000:2",
+      "redner_id": "11004093",
+      "kind": "erklaerung",
+      "reason": "the chair gives the floor for it, and DIP lists an Erklärung nach § 31 (11387A); read 2026-12-31"
+    },
+    {
+      "sitting": "18/117",
+      "rede_id": "ID1811702000:2",
+      "redner_id": "11004093",
+      "kind": "page",
+      "page": "11387A",
+      "printed": "",
+      "source": "dip",
+      "dip": "11387A",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Erklärung at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/118",
+      "rede_id": "ID1811801700:2",
+      "redner_id": "11003602",
+      "kind": "nested_rede",
+      "reason": "Nüßlein's mündliche Erklärung (§ 30 GO), printed inside the <rede> of Rehberg, who has finished; the chair: \"Zu einer persönlichen Erklärung zur Aussprache erhält jetzt der Kollege Nüßlein das Wort\"; read 2026-12-31"
+    },
+    {
+      "sitting": "18/118",
+      "rede_id": "ID1811801700:2",
+      "redner_id": "11003602",
+      "kind": "erklaerung",
+      "reason": "the chair gives the floor for it, and DIP lists an Erklärung nach § 30 (11485D); read 2026-12-31"
+    },
+    {
+      "sitting": "18/118",
+      "rede_id": "ID1811801700:2",
+      "redner_id": "11003602",
+      "kind": "page",
+      "page": "11485D",
+      "printed": "",
+      "source": "dip",
+      "dip": "11485D",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Erklärung at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/2",
+      "rede_id": "ID1800202300:2",
+      "redner_id": "11003764",
+      "kind": "nested_rede",
+      "reason": "Haßelmann's Rede zur Geschäftsordnung (DIP: Zur Geschäftsordnung BT, 66B), printed inside the <rede> of Beyer, who has finished; the chair: \"Dazu hat die Kollegin Haßelmann das Wort zur Geschäftsordnung erbeten\"; read 2026-12-31"
+    },
+    {
+      "sitting": "18/2",
+      "rede_id": "ID1800202300:2",
+      "redner_id": "11003764",
+      "kind": "page",
+      "page": "66B",
+      "printed": "",
+      "source": "dip",
+      "dip": "66B",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Rede at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/2",
+      "rede_id": "ID1800202300:2:2",
+      "redner_id": "11003790",
+      "kind": "nested_rede",
+      "reason": "Korte's Rede zur Geschäftsordnung (DIP: Zur Geschäftsordnung BT, 67C), printed inside the <rede> of Beyer, who has finished; the chair: \"Jetzt hat der Kollege Korte das Wort, danach der Kollege Oppermann\", in the debate zur Geschäftsordnung Haßelmann opens; read 2026-12-31"
+    },
+    {
+      "sitting": "18/2",
+      "rede_id": "ID1800202300:2:2",
+      "redner_id": "11003790",
+      "kind": "page",
+      "page": "67C",
+      "printed": "",
+      "source": "dip",
+      "dip": "67C",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Rede at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/3",
+      "rede_id": "ID1800301600:2",
+      "redner_id": "11003764",
+      "kind": "nested_rede",
+      "reason": "Haßelmann's Rede zur Geschäftsordnung (DIP: Zur Geschäftsordnung BT, 98A), printed inside the <rede> of Bär, who has finished; the chair: \"Zu diesem Antrag hat die Kollegin Haßelmann zur Geschäftsordnung das Wort gewünscht, das ich ihr hiermit erteile\"; read 2026-12-31"
+    },
+    {
+      "sitting": "18/3",
+      "rede_id": "ID1800301600:2",
+      "redner_id": "11003764",
+      "kind": "page",
+      "page": "98A",
+      "printed": "",
+      "source": "dip",
+      "dip": "98A",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Rede at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/3",
+      "rede_id": "ID1800301600:2:2",
+      "redner_id": "11003820",
+      "kind": "nested_rede",
+      "reason": "Oppermann's Rede zur Geschäftsordnung (DIP: Zur Geschäftsordnung BT, 98C), printed inside the <rede> of Bär, who has finished; the chair: \"Thomas Oppermann.\", in the debate zur Geschäftsordnung Haßelmann opens; read 2026-12-31"
+    },
+    {
+      "sitting": "18/3",
+      "rede_id": "ID1800301600:2:2",
+      "redner_id": "11003820",
+      "kind": "page",
+      "page": "98C",
+      "printed": "",
+      "source": "dip",
+      "dip": "98C",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Rede at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/3",
+      "rede_id": "ID1800301600:2:2:2",
+      "redner_id": "11003848",
+      "kind": "nested_rede",
+      "reason": "Sitte's Rede zur Geschäftsordnung (DIP: Zur Geschäftsordnung BT, 99A), printed inside the <rede> of Bär, who has finished; the chair: \"Frau Kollegin Sitte.\", in the debate zur Geschäftsordnung Haßelmann opens; read 2026-12-31"
+    },
+    {
+      "sitting": "18/3",
+      "rede_id": "ID1800301600:2:2:2",
+      "redner_id": "11003848",
+      "kind": "page",
+      "page": "99A",
+      "printed": "",
+      "source": "dip",
+      "dip": "99A",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Rede at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
+    },
+    {
+      "sitting": "18/67",
+      "rede_id": "ID1806700200:2",
+      "redner_id": "11003547",
+      "kind": "nested_rede",
+      "reason": "Hajduk's Rede zur Geschäftsordnung (DIP: Zur Geschäftsordnung BT, 6340C), printed inside the <rede> of Wunderlich, who has finished; the chair: \"Wenn Sie einen Geschäftsordnungsantrag stellen möchten, können Sie das gerne tun\"; she argues for it, so it is no bare motion; read 2026-12-31"
+    },
+    {
+      "sitting": "18/67",
+      "rede_id": "ID1806700200:2",
+      "redner_id": "11003547",
+      "kind": "page",
+      "page": "6340C",
+      "printed": "",
+      "source": "dip",
+      "dip": "6340C",
+      "reason": "split off another person's <rede>; the Inhaltsverzeichnis lists the Rede at the same place, without a Redner-ID or Rede-ID, which the parser does not match"
     }
   ]
 }

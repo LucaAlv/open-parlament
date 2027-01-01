@@ -129,12 +129,13 @@ class RollCallScrapingTests(unittest.TestCase):
         stderr = StringIO()
         with patch.object(dip, "fetch_html", return_value="<html><main>changed</main></html>"):
             with patch("sys.stderr", stderr):
+                protocol = {"id": "protocol-1", "datum": "2026-07-01"}
                 enrichment = dip.enrich_with_api(
                     FakeClient(),  # type: ignore[arg-type]
-                    {"id": "protocol-1", "datum": "2026-07-01"},
+                    protocol,
                     {"agenda_items": []},
                     person_limit=0,
-                    vote_scan_pages=1,
+                    votes=dip.fetch_sitting_votes(protocol, 1),
                 )
 
         self.assertIn(dip.ROLL_CALL_LIST_PARSE_WARNING, enrichment["warnings"])
@@ -515,8 +516,9 @@ class OfficialVoteBlockTests(unittest.TestCase):
                 return ""
             return "" if "namensliste.form" in url else page
 
-        dip._namenslisten_entries = None
+        dip._namenslisten_entries = dip._namenslisten_outage_at = None
         self.addCleanup(setattr, dip, "_namenslisten_entries", None)
+        self.addCleanup(setattr, dip, "_namenslisten_outage_at", None)
         with patch.object(dip, "fetch_html", side_effect=fake_fetch_html), patch("sys.stderr", StringIO()):
             vote = dip.fetch_roll_call_vote_detail(listing)
 
@@ -564,7 +566,6 @@ class NamenslistenMatchingTests(unittest.TestCase):
             {"date": "2026-06-11", "title": "Antrag-A", "xlsx_url": "https://www.bundestag.de/resource/blob/1/x.xlsx"},
         ]
         self.assertEqual(len(dip.roll_call_xlsx_matches("2026-06-11", "Antrag A", entries)), 2)
-        self.assertIsNone(dip.find_roll_call_xlsx_url("2026-06-11", "Antrag A", entries))
 
     def test_row_with_an_off_host_xlsx_link_keeps_no_url(self) -> None:
         html = (
@@ -597,37 +598,37 @@ class NamenslistenMatchingTests(unittest.TestCase):
         self.assertEqual(dip.parse_namenslisten_page(html), [])
 
     def test_exact_title_matches(self) -> None:
-        url = dip.find_roll_call_xlsx_url("2026-06-11", "Bundeswehreinsatz in Kosovo (KFOR)", self.entries)
-        self.assertEqual(url, "https://www.bundestag.de/resource/blob/1184016/20260611_3_xls.xlsx")
+        urls = dip.roll_call_xlsx_matches("2026-06-11", "Bundeswehreinsatz in Kosovo (KFOR)", self.entries)
+        self.assertEqual(urls, {"https://www.bundestag.de/resource/blob/1184016/20260611_3_xls.xlsx"})
 
     def test_hyphenation_difference_still_matches(self) -> None:
         # bundestag.de hyphenates "Jahresemissionsgesamtmengen-Verordnung"
         # differently on this page than on the roll-call candidate list.
-        url = dip.find_roll_call_xlsx_url(
+        urls = dip.roll_call_xlsx_matches(
             "2026-06-11", "Jahresemissionsgesamtmengen-Verordnung 2031-2040", self.entries
         )
-        self.assertEqual(url, "https://www.bundestag.de/resource/blob/1184018/20260611_4_xls.xlsx")
+        self.assertEqual(urls, {"https://www.bundestag.de/resource/blob/1184018/20260611_4_xls.xlsx"})
 
-    def test_no_match_returns_none_never_a_guess(self) -> None:
-        self.assertIsNone(dip.find_roll_call_xlsx_url("2026-06-11", "Something else entirely", self.entries))
-        self.assertIsNone(dip.find_roll_call_xlsx_url("2026-01-01", "Bundeswehreinsatz in Kosovo (KFOR)", self.entries))
+    def test_no_match_is_empty_never_a_guess(self) -> None:
+        self.assertEqual(dip.roll_call_xlsx_matches("2026-06-11", "Something else entirely", self.entries), set())
+        self.assertEqual(dip.roll_call_xlsx_matches("2026-01-01", "Bundeswehreinsatz in Kosovo (KFOR)", self.entries), set())
 
-    def test_missing_date_or_title_returns_none_before_matching(self) -> None:
-        self.assertIsNone(dip.find_roll_call_xlsx_url(None, "Bundeswehreinsatz in Kosovo (KFOR)", self.entries))
-        self.assertIsNone(dip.find_roll_call_xlsx_url("2026-06-11", None, self.entries))
-        self.assertIsNone(dip.find_roll_call_xlsx_url("2026-06-11", "", self.entries))
+    def test_a_missing_date_or_title_matches_nothing(self) -> None:
+        self.assertEqual(dip.roll_call_xlsx_matches(None, "Bundeswehreinsatz in Kosovo (KFOR)", self.entries), set())
+        self.assertEqual(dip.roll_call_xlsx_matches("2026-06-11", None, self.entries), set())
+        self.assertEqual(dip.roll_call_xlsx_matches("2026-06-11", "", self.entries), set())
 
     def test_umlaut_title_matches_after_entity_decoding(self) -> None:
-        url = dip.find_roll_call_xlsx_url(
+        urls = dip.roll_call_xlsx_matches(
             "2026-06-12", "Gesetzentwurf zur Verhinderung missbräuchlicher Anerkennungen der Vaterschaft", self.entries
         )
-        self.assertEqual(url, "https://www.bundestag.de/resource/blob/1184528/20260612_1_xls.xlsx")
+        self.assertEqual(urls, {"https://www.bundestag.de/resource/blob/1184528/20260612_1_xls.xlsx"})
 
-    def test_ambiguous_match_with_two_distinct_xlsx_urls_returns_none(self) -> None:
-        # Same (date, normalized title) key, two different XLSX exports - never
-        # guess which one is right.
+    def test_two_files_under_one_key_are_both_returned(self) -> None:
+        # Same (date, normalized title) key, two different XLSX exports: the
+        # caller links a file only when there is exactly one.
         entries = self.entries + [{"date": "2026-06-11", "title": "Bundeswehreinsatz in Kosovo (KFOR)", "xlsx_url": "https://www.bundestag.de/resource/blob/9/other.xlsx"}]
-        self.assertIsNone(dip.find_roll_call_xlsx_url("2026-06-11", "Bundeswehreinsatz in Kosovo (KFOR)", entries))
+        self.assertEqual(len(dip.roll_call_xlsx_matches("2026-06-11", "Bundeswehreinsatz in Kosovo (KFOR)", entries)), 2)
 
 
 class NamenslistenRowBoundaryTests(unittest.TestCase):
@@ -668,8 +669,9 @@ class NamenslistenRowBoundaryTests(unittest.TestCase):
 class FetchRollCallVoteDetailTests(unittest.TestCase):
     def setUp(self) -> None:
         # namenslisten_entries() memoizes per process; each test brings its own page.
-        dip._namenslisten_entries = None
+        dip._namenslisten_entries = dip._namenslisten_outage_at = None
         self.addCleanup(setattr, dip, "_namenslisten_entries", None)
+        self.addCleanup(setattr, dip, "_namenslisten_outage_at", None)
 
     def test_wires_official_result_and_xlsx_url_onto_the_vote(self) -> None:
         beschluss_html = (FIXTURES_DIR / "roll_call_detail_beschluss.html").read_text(encoding="utf-8")
@@ -772,6 +774,17 @@ class FetchRollCallVoteDetailTests(unittest.TestCase):
         with patch.object(dip, "fetch_html", side_effect=dip.DipError("Failed to fetch HTML: timed out")):
             self.assertEqual(dip.namenslisten_entries(), [])
         with patch.object(dip, "fetch_html", return_value=self._namenslisten_row(1)):
+            self.assertEqual(len(dip.namenslisten_entries()), 1)
+
+    # Value: protects=an outage of the Namenslisten page costs one round of timeouts, not one per vote, and the page is asked again after the cooldown; fails_when=every vote retries it (about 3 minutes each); why_new=the roll-call list has such a cooldown, this page had none; seam=none
+    def test_an_outage_of_the_namenslisten_page_is_not_waited_out_for_every_vote(self) -> None:
+        outage = dip.DipError("Failed to fetch HTML: timed out")
+        outage.transient = True
+        with patch.object(dip, "fetch_html", side_effect=outage) as fetch, patch.object(dip.time, "monotonic", return_value=1000.0) as clock:
+            self.assertEqual([dip.namenslisten_entries() for _ in range(3)], [[], [], []])
+            self.assertEqual(fetch.call_count, 1)
+            clock.return_value += dip.ROLL_CALL_OUTAGE_COOLDOWN_SECONDS
+            fetch.side_effect, fetch.return_value = None, self._namenslisten_row(1)
             self.assertEqual(len(dip.namenslisten_entries()), 1)
 
     def test_namenslisten_list_is_fetched_once_for_several_votes(self) -> None:

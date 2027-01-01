@@ -19,7 +19,7 @@ The rule (plan D5/D10/D12/D20/D21/D24,
   sitting's XML was parsed). Every sitting DIP lists for the period must be
   there: periods are judged against the DIP catalog, not against the store, so
   a sitting whose dossier failed or was never built makes its period
-  incomplete. Incomplete periods yield no observation and never enter anyone's
+  incomplete, and a period still running is never complete. Incomplete periods yield no observation and never enter anyone's
   history.
 * The percentile is the share of *prior* observations the value strictly beats
   in the metric's direction (max: greater, min: smaller). Prior means strictly
@@ -60,13 +60,15 @@ from xml.sax.saxutils import escape
 
 import acquisition
 import derive
+import persons
+import reden
 import speech_kinds
 import sqlite_open
 import validate_dip_protocol
 from publication_state import AcquisitionState, Gap, GapReason
 from stable_ids import SYNTHETIC_REDE_ID_SEPARATOR, document_sort_key, parse_wahlperiode, protocol_key, stable_key
 from persist_store import require_current_schema, require_current_speech_rules
-from render_html import agenda_topic, format_int, speaker_party
+from render_html import agenda_topic, format_int
 from weekly import iso_week_key
 
 
@@ -105,29 +107,6 @@ WITHHELD_BELOW_MIN_VALUE = "below_min_value"
 WITHHELD_NO_TOPIC = "no_topic"
 WITHHELD_BELOW_FLOOR = "below_floor"
 
-# The XML prints one block per part of an interrupted and resumed agenda item.
-# item_parts names for each block (agenda_items.id) the first block of its item.
-# This is derive.resumed_parts in SQL, because a metric's ``sql`` must run as it
-# stands on the release; a test holds the two together. Goes behind WITH RECURSIVE.
-ITEM_PARTS_CTE = (
-    "blocks AS (\n"
-    "  SELECT id, COALESCE(top_id, '') AS label,\n"
-    "         COALESCE(heading, '') = '' OR heading GLOB '*(Fortsetzung der Aussprache)' AS continues,\n"
-    "         LAG(id) OVER (PARTITION BY protocol_id, top_id ORDER BY item_index) AS previous_id,\n"
-    "         FIRST_VALUE(id) OVER (PARTITION BY protocol_id, top_id, heading ORDER BY item_index) AS first_id\n"
-    "  FROM agenda_items\n"
-    "),\n"
-    "earlier_parts AS MATERIALIZED (\n"
-    "  SELECT id, CASE WHEN label = '' THEN NULL WHEN continues THEN previous_id ELSE NULLIF(first_id, id) END AS earlier_id\n"
-    "  FROM blocks\n"
-    "),\n"
-    "item_parts AS (\n"
-    "  SELECT id AS part_id, id AS item_id FROM earlier_parts WHERE earlier_id IS NULL\n"
-    "  UNION ALL\n"
-    "  SELECT ep.id, ip.item_id FROM item_parts ip JOIN earlier_parts ep ON ep.earlier_id = ip.part_id\n"
-    ")"
-)
-
 # The lead proceeding of an agenda item: a Gesetzgebung position first, then the
 # lowest proceeding_positions.id, among all positions stored under the item
 # (agenda_item_positions). A simplified form of topic_identity's rule (it
@@ -153,7 +132,7 @@ LEAD_POSITION_CTE = (
 
 # The same over the positions of all parts of an item (item_id, its first part).
 ITEM_LEAD_POSITION_CTE = (
-    "WITH RECURSIVE " + ITEM_PARTS_CTE + ",\n" + _RANKED_POSITIONS_CTE + ",\n"
+    "WITH RECURSIVE " + derive.ITEM_PARTS_CTE + ",\n" + _RANKED_POSITIONS_CTE + ",\n"
     "lead_position AS (\n"
     "  SELECT ip.item_id, rp.title, MIN(rp.ord) AS ord\n"
     "  FROM ranked_positions rp JOIN item_parts ip ON ip.part_id = rp.agenda_item_id GROUP BY ip.item_id\n"
@@ -172,8 +151,10 @@ ITEM_LEAD_POSITION_CTE = (
 # passes over those of paper_links.
 # The parts of a resumed item are one item (item_id, its first part), with the
 # Vorgänge of all of them.
+# A motion on the agenda gives none of its twins (derive.dealt_twins).
+_PROCEDURAL_MOTION_SQL = " OR ".join(f"COALESCE(pp.position_type, '') GLOB '{words}*'" for words in derive.PROCEDURAL_MOTIONS)
 SINGLE_VORGANG_CTE = (
-    "WITH RECURSIVE " + ITEM_PARTS_CTE + ",\n"
+    "WITH RECURSIVE " + derive.ITEM_PARTS_CTE + ",\n"
     "item_vorgaenge AS (\n"
     "  SELECT ip.item_id, pp.proceeding_id AS vorgang_id,\n"
     "         pp.title AS title, pp.proceeding_type AS proceeding_type\n"
@@ -187,6 +168,7 @@ SINGLE_VORGANG_CTE = (
     "       JOIN item_parts ip ON ip.part_id = link.agenda_item_id,\n"
     "       json_each(pp.mitberaten_json) twin\n"
     "  WHERE TRIM(COALESCE(CAST(json_extract(twin.value, '$.id') AS TEXT), '')) <> ''\n"
+    f"    AND NOT ({_PROCEDURAL_MOTION_SQL})\n"
     "),\n"
     "item_counts AS (\n"
     "  SELECT item_id,\n"
@@ -252,7 +234,7 @@ _MALFORMED_NUMBER = (
     "AND p.document_number NOT GLOB '*/*/*' THEN 0 ELSE 1 END"
 )
 
-# The registry mirrors RECIPES (build_site.py). ``sql`` lists every
+# The registry mirrors RECIPES (data_recipes.py). ``sql`` lists every
 # candidate row with the protocol it belongs to; ``compute`` groups the rows
 # into periods and applies ``direction`` (or ``aggregation`` "count", which
 # observes how many rows the period has). ``coverage`` names the completeness
@@ -372,7 +354,7 @@ REGISTRY: tuple[dict[str, Any], ...] = (
             "FROM item_parts ip\n"
             "JOIN agenda_items ai ON ai.id = ip.part_id\n"
             "JOIN agenda_items item ON item.id = ip.item_id\n"
-            "JOIN speeches s ON s.agenda_item_id = ai.id\n"
+            f"JOIN {reden.REDEN_SQL} ON s.agenda_item_id = ai.id\n"
             "JOIN protocols p ON p.id = ai.protocol_id\n"
             "LEFT JOIN lead_position lp ON lp.item_id = ip.item_id\n"
             "GROUP BY ip.item_id\n"
@@ -406,7 +388,7 @@ REGISTRY: tuple[dict[str, Any], ...] = (
             f"       {derive.ZUSAMMENSCHLUSS_SQL} AS fraktion, s.sprechrolle AS sprechrolle,\n"
             "       ai.heading, lp.title AS proceeding_title,\n"
             "       p.id AS protocol_id, p.document_number, p.pdf_url\n"
-            "FROM speeches s\n"
+            f"FROM {reden.REDEN_SQL}\n"
             "JOIN mps m ON m.id = s.mp_id\n"
             "LEFT JOIN parties pa ON pa.id = m.party_id\n"
             "JOIN protocols p ON p.id = s.protocol_id\n"
@@ -498,16 +480,16 @@ REGISTRY: tuple[dict[str, Any], ...] = (
         # rows return, each once suppressed by a withheld Beitrag: Friedrich
         # Straetmanns (19/12 ID191202900) in 19/14 ID191410700, 2018-W08, and
         # Volker Münz (19/14 ID191411900) in 19/26 ID192616100, 2018-W16. Both
-        # weeks stay incomplete for speeches, since a withheld unit of any
+        # weeks stayed incomplete for speeches, since a withheld unit of any
         # would_be makes its sitting incomplete (ADR 0005), so no Fakt value
-        # moved; see TODOS.md.
+        # moved then. Speech rule 27 stores both units, and 2018-W08 is complete.
         #
         # v6 (schema 20): a whole Rede of another speaker nested in a withheld
         # unit counts as an earlier Rede of its speaker where the unit's entry
         # reads it as one (withheld_turns.would_be, the same set; owner decision
         # 2026-12-14), at its unit's TOP position. It binds by Redner-ID alone.
-        # This drops Jan Korte's false debut in 2013-W51 (18/6 ID1800600100): his
-        # Rede nested in 18/2 ID1800202300 (marker 3, 2013-11-18) comes first.
+        # Without it Jan Korte had a false debut in 2013-W51 (18/6 ID1800600100) while
+        # his Rede in 18/2 was withheld (stored since 2026-12-31).
         "sql": (
             "WITH speaker AS (\n"
             "  SELECT s.id AS speech_id, NULL AS withheld_id, 0 AS withheld,\n"
@@ -515,7 +497,7 @@ REGISTRY: tuple[dict[str, Any], ...] = (
             f"         {_MALFORMED_NUMBER} AS malformed_number,\n"
             "         ai.item_index AS item_index, s.sequence AS sequence,\n"
             "         'p#' || mc.canonical_id AS person_key\n"
-            "  FROM speeches s\n"
+            f"  FROM {reden.REDEN_SQL}\n"
             "  JOIN mps m ON m.id = s.mp_id\n"
             "  JOIN mp_canonical mc ON mc.mp_id = m.id\n"
             "  JOIN protocols p ON p.id = s.protocol_id\n"
@@ -586,7 +568,7 @@ REGISTRY: tuple[dict[str, Any], ...] = (
             f"       {derive.ZUSAMMENSCHLUSS_SQL} AS fraktion, s.sprechrolle AS sprechrolle,\n"
             "       p.id AS protocol_id, p.document_number, p.pdf_url\n"
             "FROM first_speech fs\n"
-            "JOIN speeches s ON s.id = fs.speech_id\n"
+            f"JOIN {reden.REDEN_SQL} ON s.id = fs.speech_id\n"
             "JOIN mps m ON m.id = s.mp_id\n"
             "LEFT JOIN parties pa ON pa.id = m.party_id\n"
             "JOIN protocols p ON p.id = s.protocol_id"
@@ -641,7 +623,7 @@ MONTHLY_REGISTRY: tuple[dict[str, Any], ...] = (
             "       NULL AS denominator, m.display_name,\n"
             f"       {derive.ZUSAMMENSCHLUSS_SQL} AS fraktion, s.sprechrolle AS sprechrolle,\n"
             "       p.id AS protocol_id, p.document_number, p.pdf_url\n"
-            "FROM speeches s\n"
+            f"FROM {reden.REDEN_SQL}\n"
             "JOIN mps m ON m.id = s.mp_id\n"
             "JOIN mp_canonical mc ON mc.mp_id = m.id\n"
             "LEFT JOIN parties pa ON pa.id = m.party_id\n"
@@ -665,8 +647,9 @@ MONTHLY_REGISTRY: tuple[dict[str, Any], ...] = (
         # (2026-12-23): every item keeps all its positions, so an Einzelplan debated
         # with Haushaltsgesetz and Finanzplan is bundled wherever DIP lists both.
         # Version 5 (2026-12-26): the Reden of a resumed item's parts without a
-        # DIP position count for its Vorgang too.
-        "version": 5,
+        # DIP position count for its Vorgang too. Version 6 (2026-12-30): a Vorgang
+        # that only a motion on the agenda names does not make an item bundled.
+        "version": 6,
         "title": "Der meistdiskutierte Vorgang des Monats",
         "unit": "Reden",
         "direction": "max",
@@ -691,7 +674,7 @@ MONTHLY_REGISTRY: tuple[dict[str, Any], ...] = (
             "FROM single_vorgang sv\n"
             "JOIN item_parts ip ON ip.item_id = sv.item_id\n"
             "JOIN agenda_items ai ON ai.id = ip.part_id\n"
-            "JOIN speeches s ON s.agenda_item_id = ai.id\n"
+            f"JOIN {reden.REDEN_SQL} ON s.agenda_item_id = ai.id\n"
             "JOIN protocols p ON p.id = ai.protocol_id\n"
             "WHERE sv.title IS NOT NULL\n"
             "GROUP BY sv.proceeding_id, p.id"
@@ -1326,15 +1309,9 @@ def _id_sort_key(value: Any) -> tuple[int, Any]:
 
 
 def ensure_canonical(conn: sqlite3.Connection) -> None:
-    """Materialize the persisted source-record -> person map for metric SQL."""
+    """Give metric SQL the map from source record to person (``mp_canonical``)."""
     require_current_schema(conn)
-    assignments = dict(conn.execute("SELECT id, person_id FROM mps"))
-    if conn.execute("SELECT 1 FROM sqlite_temp_master WHERE type='table' AND name='mp_canonical'").fetchone():
-        if dict(conn.execute("SELECT mp_id, canonical_id FROM temp.mp_canonical")) == assignments:
-            return
-    conn.execute("DROP TABLE IF EXISTS temp.mp_canonical")
-    conn.execute("CREATE TEMP TABLE mp_canonical (mp_id TEXT PRIMARY KEY NOT NULL, canonical_id TEXT NOT NULL)")
-    conn.executemany("INSERT INTO mp_canonical VALUES (?, ?)", sorted(assignments.items()))
+    persons.create_canonical_view(conn)
 
 
 def candidate_rows(conn: sqlite3.Connection, metric: Mapping[str, Any]) -> dict[str, list[dict[str, Any]]]:
@@ -1741,7 +1718,7 @@ def _citation(metric: Mapping[str, Any], observation: Observation) -> dict[str, 
             {
                 "rede_id": row.get("rede_id"),
                 "display_name": row.get("display_name"),
-                "fraktion": speaker_party({"fraktion": row.get("fraktion"), "sprechrolle": row.get("sprechrolle")}),
+                "fraktion": reden.group({"fraktion": row.get("fraktion"), "sprechrolle": row.get("sprechrolle")}),
                 "topic": agenda_topic(row.get("proceeding_title"), row.get("heading")),
             }
         )
@@ -1807,9 +1784,9 @@ def compute(
     ``force_all`` replays the rule with the all-coverage baseline everywhere
     (the A0 wp-vs-all comparison) and ``floor`` moves the publication floor;
     neither applies in a real build. ``today`` (defaults to the real date)
-    gates month completeness: the still-running calendar month never counts
-    as complete no matter how complete its sittings-so-far are, since a
-    sitting later in the same month can still change its winner.
+    gates completeness: the still-running week or month never counts as
+    complete no matter how complete its sittings-so-far are, since a later
+    sitting of the same period can still change its winner.
 
     ``catalog`` is what DIP lists. Periods are enumerated from it as well as
     from the store, so a week or month with no persisted sitting is still a
@@ -1841,7 +1818,8 @@ def compute(
         history: list[tuple[Any, float]] = []
         for period in periods:
             complete = catalog_known and week_is_complete(period, completeness, metric["coverage"])
-            if period.period_kind == "month" and period.key >= (today.year, today.month):
+            # A later sitting of a running period could still take the first place.
+            if period.key >= ((today.year, today.month) if period.period_kind == "month" else tuple(today.isocalendar()[:2])):
                 complete = False
             row: dict[str, Any] = {
                 "metric_id": metric["id"],

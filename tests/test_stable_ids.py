@@ -11,7 +11,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 import _support
+import _site_store_fixture as store_fixture
 import build_site as build
+import data_export
+import derive
+import member_rows
 import persist_store as store
 import person_registry as registry
 from render.pages import dossier as dossier_page
@@ -88,6 +92,15 @@ class StableIDsTests(unittest.TestCase):
                 for blank in (None,'',' \xa0 '):
                     self.assertEqual(function('18/7',blank),stable_key(ns,'18/7',None))
                 self.assertEqual(function(None,'R 1'),stable_key(ns,'None','R 1'))
+
+    # Value: protects=a nested Beitrag's key names the unit that prints it, also where that is a split part R:2;
+    #   fails_when=the key is cut at its first colon, and a Beitrag of R:2 reads as one of R; why_new=printed_in replaces
+    #   parent_rede_id, which an Erwiderung printed in a Kurzintervention (18/42) points elsewhere; seam=none
+    def test_a_nested_key_names_the_unit_that_prints_it(self):
+        from stable_ids import printed_in
+        for key,unit in (('nested:R:3','R'),('nested:R:2:3','R:2'),('nested:M4:2','M4'),('R:2',None),('',None),(None,None)):
+            with self.subTest(key):
+                self.assertEqual(printed_in(key),unit)
 
     # Value: protects=the store's clean(), the rede-id helper and the DIP person id read a source key by one whitespace rule, so a page anchor and its stored row id cannot drift apart through a copy of the rule; fails_when=one of the copies stops reading NBSP as a space, collapsing runs or reading blank as None; why_new=TODOS "The key whitespace rule is hand-copied four times"; seam=none
     def test_one_key_rule_backs_clean_the_rede_id_and_the_dip_person_id(self):
@@ -194,7 +207,7 @@ class StableIDsTests(unittest.TestCase):
         self.assertEqual(self.rows('persons'),before);self.assertEqual(self.rows('person_bindings'),bindings)
         conn=facts.open_readonly(self.db)
         try:
-            mps,lookup=build.collect_abgeordnete(conn)
+            mps,lookup=member_rows.collect_abgeordnete(conn)
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM mps').fetchone()[0],0)
             build.write_abgeordnete_pages(self.root,mps)
             self.assertTrue((self.root/'abgeordnete'/f'{before[0]["id"]}.html').exists())
@@ -213,7 +226,7 @@ class StableIDsTests(unittest.TestCase):
         self.assertEqual(self.rows('person_aliases'),[{'id':people[1]['id'],'person_id':people[0]['id']}])
         conn=store.connect(self.db)
         try:
-            mps,_=build.collect_abgeordnete(conn);build.write_abgeordnete_pages(self.root,mps)
+            mps,_=member_rows.collect_abgeordnete(conn);build.write_abgeordnete_pages(self.root,mps)
         finally:conn.close()
         redirect=self.root/'abgeordnete'/f'{people[1]["id"]}.html'
         self.assertIn(f'{people[0]["id"]}.html',redirect.read_text())
@@ -276,17 +289,17 @@ class StableIDsTests(unittest.TestCase):
         for s in r['agenda_items'][0]['xml_speakers']:
             s['speaker'].update(xml_redner_id='11005304',abgeordnetenwatch={'id':123,'match':'ext_id'})
         self.rebuild([r]);conn=store.connect(self.db)
-        try:mps,lookup=build.collect_abgeordnete(conn)
+        try:mps,lookup=member_rows.collect_abgeordnete(conn)
         finally:conn.close()
         self.assertEqual(len(mps),2);self.assertEqual(len({m['person_id'] for m in self.rows('mps')}),2)
-        markup=dossier_page.page(r,mp_lookup=lookup)
+        markup=store_fixture.dossier(r,mp_lookup=lookup)
         for mp in mps:self.assertIn(f'../abgeordnete/{mp["id"]}.html',markup)
 
     def test_repeat_replay_keeps_semantic_store_and_export_generation(self):
         r=report();self.rebuild([r],keep_if_unchanged=True);before=self.db.stat().st_mtime_ns
-        first=build.export_distribution_data(self.db,self.root/'exports')
+        first=data_export.export_distribution_data(self.db,self.root/'exports')
         self.assertFalse(self.rebuild([r],keep_if_unchanged=True).replaced);self.assertEqual(before,self.db.stat().st_mtime_ns)
-        second=build.export_distribution_data(self.db,self.root/'exports')
+        second=data_export.export_distribution_data(self.db,self.root/'exports')
         self.assertEqual(first['generation'],second['generation'])
         for table in second['tables']:
             self.assertTrue(any(c['pk'] for c in table['columns']),table['name'])
@@ -320,7 +333,7 @@ class StableIDsTests(unittest.TestCase):
         conn=facts.open_readonly(self.db)
         try:
             with mock.patch.object(registry,'reconcile',side_effect=AssertionError('renderer must not reconcile')):
-                mps,_=build.collect_abgeordnete(conn)
+                mps,_=member_rows.collect_abgeordnete(conn)
             self.assertEqual(len(mps),1)
             assignments=dict(conn.execute('SELECT id,person_id FROM mps'))
             facts.ensure_canonical(conn)
@@ -339,7 +352,7 @@ class StableIDsTests(unittest.TestCase):
             conn.execute("INSERT INTO protocols VALUES ('s1','21/1')")  # pregate-literal: VERSION=21 the Wahlperiode, not the speech rule
         before=db.read_bytes();cmd=[sys.executable,str(_support.ROOT/'scripts/build_site.py'),'--offline','--output-dir',str(site)]
         plain=subprocess.run(cmd,capture_output=True,text=True);self.assertEqual(plain.returncode,1);self.assertIn(store.UPGRADE_INSTRUCTION,plain.stderr);self.assertEqual(db.read_bytes(),before)
-        with self.assertRaisesRegex(RuntimeError,'--offline --repersist'):build.export_distribution_data(db,site/'exports')
+        with self.assertRaisesRegex(RuntimeError,'--offline --repersist'):data_export.export_distribution_data(db,site/'exports')
         upgraded=subprocess.run(cmd+['--repersist'],capture_output=True,text=True);self.assertEqual(upgraded.returncode,0,upgraded.stderr)
         with sqlite3.connect(db) as conn:
             self.assertEqual(conn.execute('PRAGMA foreign_key_check').fetchall(),[])
@@ -531,7 +544,7 @@ class SourceIdNormalisationTests(unittest.TestCase):
         for missing in (None, '', '  ', 0, '0', True, 7.0):
             self.assertIsNone(roster_occurrence_id(missing), missing)
             self.assertIsNone(canonical_dip_person_id(missing), missing)
-        self.assertEqual(store.mp_identity(dip_person_id=7), 'dip:7')
+        self.assertEqual(derive.mp_identity(dip_person_id=7), 'dip:7')
         conn = sqlite3.connect(':memory:'); conn.row_factory = sqlite3.Row
         conn.execute('PRAGMA foreign_keys = ON'); store.initialize(conn)
         for pid, person_id in (('a', 7), ('b', '7')):
@@ -566,7 +579,7 @@ class SourceIdNormalisationTests(unittest.TestCase):
             # The renderer finds each stored occurrence: a person link per speech.
             lookup = {row[0]: f'person-{n}' for n, row in enumerate(conn.execute('SELECT id FROM speeches ORDER BY id'))}
             conn.close()
-            markup = dossier_page.page(r, mp_lookup=lookup)
+            markup = store_fixture.dossier(r, mp_lookup=lookup)
             self.assertIn('id="top-1"', markup)
             for person in lookup.values():
                 self.assertIn(f'../abgeordnete/{person}.html', markup)

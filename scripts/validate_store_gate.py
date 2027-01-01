@@ -29,13 +29,13 @@ checks, in order:
 4. A link audit over the rendered pages: every local ``href``/``src`` names an
    existing file, and every ``#fragment`` an existing id in it.
 5. The export: ``data/exports/datenstand.json`` passes the manifest validator,
-   every listed file exists with its size and checksum, and the protocol and
-   vote counts match the store; ``--validate-publication`` passes.
+   its folder holds exactly the listed files with their size and checksum, and
+   the protocol and vote counts match the store; ``--validate-publication`` passes.
 6. The reviewed vote links (``scripts/reviewed_vote_links.json``): every entry
    of a sitting the store holds still holds (right links made, wrong ones not,
    keys matching by heading and first page). The release condition over the
-   store (every contested vote reviewed, docs/plans/vote-pr-c.md section 5) is
-   reported, not failed: it stops ``--publish``, never a build.
+   store (every contested vote and every link on a printed number alone reviewed,
+   docs/plans/vote-pr-c.md section 5) is reported, not failed: it stops ``--publish``, never a build.
 7. The Kinds (ADR 0002, amendment 2026-11-23): no stored unit has another Kind
    in DIP unless the reviewed list names it, and every sitting is one DIP has
    indexed (``speech_kinds.dip_typed_reden``, which a tagged export refuses
@@ -110,15 +110,17 @@ SCRIPTS = Path(__file__).resolve().parent
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 import build_revision  # noqa: E402  diff-guard-ok: scripts/ is put on sys.path just above
+import data_manifest  # noqa: E402
 from dip_cache import PERSON_FILENAME  # noqa: E402
 import persist_store  # noqa: E402
+import person_registry as registry  # noqa: E402
 import protocol_cut  # noqa: E402
 import protocol_text  # noqa: E402
 import reviewed_end_times  # noqa: E402
 import reviewed_units  # noqa: E402
 import reviewed_vote_links  # noqa: E402
 from sqlite_open import STORE_RELATIVE, open_readonly  # noqa: E402
-from stable_ids import canonical_dip_person_id, key_prefix  # noqa: E402
+from stable_ids import canonical_dip_person_id  # noqa: E402
 import validate_dip_protocol  # noqa: E402  diff-guard-ok: follows the sys.path insert, as the imports above
 BUILD = SCRIPTS / "build_site.py"
 # The figures of the last combined A1/A2 run (docs/plans/a1-scratch-validation.json,
@@ -132,7 +134,7 @@ _ID = re.compile(r'\bid\s*=\s*"([^"]*)"')
 def binding_ids(database_path: Path) -> set[str]:
     conn = open_readonly(database_path)
     try:
-        return {row[0] for row in conn.execute("SELECT id FROM person_bindings")}
+        return set(registry.bindings(conn))
     finally:
         conn.close()
 
@@ -146,7 +148,7 @@ def grouping_fingerprint(database_path: Path, *, only: set[str] | None = None) -
     conn = open_readonly(database_path)
     try:
         groups: dict[str, list[str]] = {}
-        for binding_id, person_id in conn.execute("SELECT id, person_id FROM person_bindings"):
+        for binding_id, (_record, person_id) in registry.bindings(conn).items():
             if only is None or binding_id in only:
                 groups.setdefault(person_id, []).append(binding_id)
     finally:
@@ -165,12 +167,10 @@ def dip_person_occurrences(database_path: Path) -> set[tuple[str, int]]:
     of the store's current records, each with its record's ``mps.is_mdb``: which
     DIP persons the build saw and which of them the roster listed as MdBs. A
     record of this build has an ``mps`` row; a retired one keeps only its binding."""
-    prefix = key_prefix("roster")
     conn = open_readonly(database_path)
     try:
-        return {(row[0], int(row[1])) for row in conn.execute(
-            "SELECT b.id, m.is_mdb FROM person_bindings b JOIN mps m ON m.id = b.record_id WHERE substr(b.id, 1, ?) = ?",
-            (len(prefix), prefix))}
+        is_mdb = dict(conn.execute("SELECT id, is_mdb FROM mps").fetchall())
+        return {(occurrence, int(is_mdb[record])) for occurrence, (record, _person) in registry.bindings(conn, "roster").items() if record in is_mdb}
     finally:
         conn.close()
 
@@ -185,20 +185,20 @@ def person_pages(database_path: Path, *, only: set[str] | None = None) -> dict[s
     person id), so two stores compare person by person whatever keys they minted.
     ``only`` keys each person on those of its bindings (as ``grouping_fingerprint``
     restricts them); a person holding none of them keys on all of its own."""
-    import build_site as site
+    import member_rows
 
     conn = open_readonly(database_path)
     conn.row_factory = sqlite3.Row
     try:
         bindings: dict[str, list[str]] = {}
-        for binding_id, person_id in conn.execute("SELECT id, person_id FROM person_bindings"):
+        for binding_id, (_record, person_id) in registry.bindings(conn).items():
             bindings.setdefault(person_id, []).append(binding_id)
-        mps, _lookup = site.collect_abgeordnete(conn)
+        mps, _lookup = member_rows.collect_abgeordnete(conn)
     finally:
         conn.close()
     pages: dict[str, dict[str, Any]] = {}
     for mp in mps:
-        if site.has_abgeordnete_page(mp):
+        if mp["has_page"]:
             own = bindings.get(mp["id"], [mp["id"]])
             kept = [binding for binding in own if only is None or binding in only]
             pages[_group_key(kept or own)] = {
@@ -264,34 +264,16 @@ def audit_links(site_dir: Path) -> dict[str, Any]:
     return {"pages": pages, "links": links, "broken": broken}
 
 
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def check_export(output_dir: Path) -> dict[str, Any]:
     """The export the Daten page publishes matches the store: the manifest passes
-    the Daten validator, each listed file has its size and checksum, and the
-    protocol and vote counts are the store's."""
-    import build_site as site
-
-    exports = Path(output_dir) / "data" / "exports"
-    manifest_path = exports / "datenstand.json"
+    the Daten validator, its folder holds exactly the listed files with their size
+    and checksum, and the protocol and vote counts are the store's."""
     try:
-        manifest = site.validate_manifest(json.loads(manifest_path.read_text(encoding="utf-8")), str(manifest_path))
-    except (OSError, ValueError, RuntimeError) as exc:
+        export = data_manifest.open_export(Path(output_dir) / "data" / "exports")
+    except RuntimeError as exc:
         return {"problems": [str(exc)]}
-    problems: list[str] = []
-    generation = exports / manifest["generation"]
-    for entry in manifest["files"]:
-        path = generation / entry["name"]
-        if not path.is_file():
-            problems.append(f"{entry['name']}: listed in the manifest, missing in {generation.name}")
-        elif path.stat().st_size != entry["bytes"] or _sha256(path) != entry["sha256"]:
-            problems.append(f"{entry['name']}: size or sha256 differs from the manifest")
+    manifest = export.manifest
+    problems = [f"{export.folder.name}: {problem}" for problem in export.file_problems()]
     conn = open_readonly(Path(output_dir) / STORE_RELATIVE)
     try:
         store = {
@@ -348,7 +330,7 @@ def store_counts(database_path: Path) -> dict[str, Any]:
         has_state = "status_as_of" in {row[1] for row in conn.execute("PRAGMA table_info(proceedings)")}
         counts["proceedings_without_state"] = (conn.execute("SELECT COUNT(*) FROM proceedings WHERE status_as_of IS NULL").fetchone()[0]
                                                if has_state else None)
-        counts["persons"] = conn.execute("SELECT COUNT(DISTINCT person_id) FROM person_records").fetchone()[0]
+        counts["persons"] = registry.person_count(conn)
         # Schema 10 stores a total the source did not give as NULL, not 0.
         counts["votes_without_total"] = conn.execute(
             "SELECT COUNT(*) FROM votes WHERE yes_count IS NULL OR no_count IS NULL OR abstain_count IS NULL OR absent_count IS NULL"
@@ -874,7 +856,7 @@ def withheld_would_be_check(output_dir: Path, database_path: Path) -> dict[str, 
 
 def _store_identity(database_path: Path) -> dict[str, Any]:
     status = database_path.stat()
-    return {"sha256": _sha256(database_path), "bytes": status.st_size, "mtime_ns": status.st_mtime_ns, "inode": status.st_ino}
+    return {"sha256": data_manifest.hash_file(database_path), "bytes": status.st_size, "mtime_ns": status.st_mtime_ns, "inode": status.st_ino}
 
 
 def _run(command: list[str], log_path: Path) -> dict[str, Any]:
@@ -1015,7 +997,6 @@ def _data_clone(source: Path, target: Path) -> Path:
     ValueError, before cloning, when the source store was built with a file
     (``mdb_stammdaten_stand``) and the source caches no file with that sha256,
     and when the source caches the file and the clone ends up without it."""
-    import person_registry as registry
     import stammdaten
 
     _require_disjoint_paths(source, target)

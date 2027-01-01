@@ -61,8 +61,8 @@ def seed_store(path: Path) -> dict[str, Any]:
                 now=now,
                 display_name="Ada Lovelace, MdB, SPD",
                 party_id=party_spd,
-                identity_key=pulse_store.mp_identity(dip_person_id="ada"),
-                occurrence_id="fixture:" + pulse_store.mp_identity(dip_person_id="ada"),
+                identity_key=derive.mp_identity(dip_person_id="ada"),
+                occurrence_id="fixture:" + derive.mp_identity(dip_person_id="ada"),
                 dip_person_id="ada",
                 aw_politician_id=77,
                 is_mdb=True,
@@ -72,8 +72,8 @@ def seed_store(path: Path) -> dict[str, Any]:
                 now=now,
                 display_name="Ada Lovelace",
                 party_id=party_spd,
-                identity_key=pulse_store.mp_identity(xml_redner_id="11001"),
-                occurrence_id="fixture:" + pulse_store.mp_identity(xml_redner_id="11001"),
+                identity_key=derive.mp_identity(xml_redner_id="11001"),
+                occurrence_id="fixture:" + derive.mp_identity(xml_redner_id="11001"),
                 xml_redner_id="11001",
                 aw_politician_id=77,
             )
@@ -83,8 +83,8 @@ def seed_store(path: Path) -> dict[str, Any]:
                 now=now,
                 display_name="Karl Marx, MdB, CDU/CSU",
                 party_id=party_cdu,
-                identity_key=pulse_store.mp_identity(dip_person_id="karl"),
-                occurrence_id="fixture:" + pulse_store.mp_identity(dip_person_id="karl"),
+                identity_key=derive.mp_identity(dip_person_id="karl"),
+                occurrence_id="fixture:" + derive.mp_identity(dip_person_id="karl"),
                 dip_person_id="karl",
                 is_mdb=True,
             )
@@ -97,8 +97,8 @@ def seed_store(path: Path) -> dict[str, Any]:
                 now=now,
                 display_name="Vera Stimme",
                 party_id=party_cdu,
-                identity_key=pulse_store.mp_identity(profile_url="https://example.test/vera"),
-                occurrence_id="fixture:" + pulse_store.mp_identity(profile_url="https://example.test/vera"),
+                identity_key=derive.mp_identity(profile_url="https://example.test/vera"),
+                occurrence_id="fixture:" + derive.mp_identity(profile_url="https://example.test/vera"),
                 profile_url="https://example.test/vera",
                 is_mdb=False,
             )
@@ -111,8 +111,8 @@ def seed_store(path: Path) -> dict[str, Any]:
                 now=now,
                 display_name="Petra Wechsel, MdB, CDU/CSU",
                 party_id=party_cdu,
-                identity_key=pulse_store.mp_identity(dip_person_id="petra"),
-                occurrence_id="fixture:" + pulse_store.mp_identity(dip_person_id="petra"),
+                identity_key=derive.mp_identity(dip_person_id="petra"),
+                occurrence_id="fixture:" + derive.mp_identity(dip_person_id="petra"),
                 dip_person_id="petra",
                 is_mdb=True,
             )
@@ -173,7 +173,7 @@ def seed_store(path: Path) -> dict[str, Any]:
                 ("5801", agenda_item_1, "R1", 1, speaker_mp, 240, "Redetext eins", None),
                 ("5801", agenda_item_1, None, 2, other_mp, 100, "-beginnt mit Bindestrich", None),
                 ("5801", agenda_item_1, "R3", 3, None, 80, "Rede ohne Redner", None),
-                ("5801", agenda_item_1, "R4", 4, other_mp, 150, "Redetext vier", None),
+                ("5801", agenda_item_1, "R4", 4, other_mp, 150, "Rente vier", None),  # a word of the term series (r15, r16)
                 ("5802", agenda_item_2, "R5", 1, speaker_mp, 90, "Redetext fünf", None),
                 ("5802", agenda_item_2, "R6", 2, other_mp, 60, "Redetext sechs", None),
                 ("5802", agenda_item_2, "R7", 3, switcher_mp, 70, "Redetext sieben", "SPD"),
@@ -251,6 +251,7 @@ def seed_store(path: Path) -> dict[str, Any]:
                 """,
                 (party_cdu,),
             )
+            conn.execute("UPDATE votes SET protocol_id = '5801' WHERE id = 'v1'")  # r17 counts per Sitzung
             # A known result and whole group sums, as r10 needs them.
             conn.execute("UPDATE votes SET result_raw = 'accepted', result_scope = 'proposition', abweichler_count = 1")
             # speaker_mp (SPD) votes 'no' while their Fraktion's leading vote is

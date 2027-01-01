@@ -10,6 +10,7 @@ from pathlib import Path
 
 import _support  # noqa: F401
 import build_site as b
+import data_manifest
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -21,7 +22,7 @@ def _git(*args: str) -> subprocess.CompletedProcess:
 class RepoHygieneTests(unittest.TestCase):
     # Value: protects=the authored codebook inputs are checked out with LF on every machine, so the exported LICENSE-DATA.md (LF-normalised) is byte-identical to the file the release commit holds; fails_when=a codebook input loses its eol=lf attribute in .gitattributes; why_new=a CRLF checkout made the shipped LICENSE-DATA.md differ from "the one that commit holds" (TODOS "Impressum/licence branch: deferred /gstack-review findings" item 10); seam=git check-attr
     def test_codebook_inputs_are_checked_out_with_lf(self) -> None:
-        for path in b.CODEBOOK_INPUT_FILES.values():
+        for path in data_manifest.CODEBOOK_INPUT_FILES.values():
             with self.subTest(path=path):
                 result = _git("check-attr", "eol", "--", path)
                 self.assertEqual(0, result.returncode, result.stderr)
@@ -114,11 +115,11 @@ class RepoHygieneTests(unittest.TestCase):
         german = (ROOT / "LICENSE-DATA.de.md").read_text(encoding="utf-8")
         self.assertIn(f"\n> {b.default_license_text()}\n", german)
 
-    # Value: protects=no live tracked file names the project, a module, test, doc, env var, output directory, build store, export asset, sessionStorage key or User-Agent by a pre-rename name, so a reader meets one name (open-parlament) and an agent who follows a path lands on a file that exists; fails_when=a doc, script or test reintroduces poliwatch, Bundestag-Puls/Pulse or a bundestag-pulse key, or the rename missed a file; why_new=nothing scanned names (docs/plans/rename-open-parlament.md, PR A narrow, PR B widened per review D2 with the D10 allowlist); seam=git grep over tracked files; no_claim=the machine names the plan keeps: the laptop folder and gstack slug as literal path prefixes, the Raspberry Pi's hostname and paths in docs/pi.md (D8)
+    # Value: protects=no live tracked file names the project, a module, test, doc, env var, output directory, build store, export asset, sessionStorage key or User-Agent by a pre-rename name, so a reader meets one name (open-parlament) and an agent who follows a path lands on a file that exists; fails_when=a doc, script or test reintroduces poliwatch, Bundestag-Puls/Pulse or a bundestag-pulse key, or the rename missed a file; why_new=nothing scanned names (docs/plans/rename-open-parlament.md, PR A narrow, PR B widened per review D2 with the D10 allowlist); seam=git grep over tracked files; no_claim=the machine names the plan keeps: the gstack slug as a literal path prefix, the Raspberry Pi's hostname and paths in docs/pi.md (D8)
     def test_no_live_file_carries_a_pre_rename_name(self) -> None:
         old = re.compile(r"(?i)poliwatch|bundestag[-_ ]?puls|dip[-_]pulse")
-        # Folders on this laptop and in gstack that keep their names (owner question 4, the gstack slug; D10).
-        machine_paths = re.compile(r"/Users/luca/Projects/poliwatch/|~/\.gstack/projects/LucaAlv-poliwatch/")
+        # The gstack folder that keeps its name (the gstack slug; D10).
+        machine_paths = re.compile(r"~/\.gstack/projects/LucaAlv-poliwatch/")
         historical = (
             "CHANGELOG.md", "docs/plans/", "docs/designs/", "docs/research/", "docs/release-reviews/",
             "docs/audit-remediation-plan.md", "docs/legal/clinic-2026-11/",

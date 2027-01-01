@@ -12,6 +12,7 @@ from pathlib import Path
 
 import _support
 import build_site
+import data_export
 import vote_links
 import reviewed_vote_links as reviewed
 from reviewed_vote_links import ReviewedVoteLinksError, Sitting
@@ -124,10 +125,10 @@ class FileTests(unittest.TestCase):
 
     def test_the_shipped_file_holds_the_review(self) -> None:
         entries = reviewed.load()
-        self.assertEqual(len(entries), 475)
+        self.assertEqual(len(entries), 476)
         self.assertEqual(collections.Counter((e.verdict, e.pattern) for e in entries),
-                         {("right", "-"): 419, ("wrong", "-"): 1, ("wrong", "A"): 46, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
-        self.assertEqual(collections.Counter(e.source for e in entries), {"sheet 2026-11-21": 408, "sheet 2026-12-17": 8, "sheet 2026-12-23": 32, "plan vote-pr-c": 20,
+                         {("right", "-"): 420, ("wrong", "-"): 1, ("wrong", "A"): 46, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
+        self.assertEqual(collections.Counter(e.source for e in entries), {"sheet 2026-11-21": 408, "sheet 2026-12-17": 8, "sheet 2026-12-23": 32, "sheet 2026-12-31": 1, "plan vote-pr-c": 20,
                                                                     "source-errors E23": 2, "source-errors E24": 1, "source-errors E25": 4})
         self.assertEqual(reviewed.load(), reviewed.parse(reviewed.dump(entries)))
 
@@ -191,7 +192,7 @@ class ProblemsTests(unittest.TestCase):
             with self.subTest(blank=blank):
                 with self.assertRaisesRegex(ValueError, "agenda item a has no item_index"):
                     reviewed.sittings_of_rows([("p1", "21/45")], [("a", "p1", blank, "Tagesordnungspunkt I", "Zweite Beratung", "4900"),
-                                                                ("b", "p1", "1", "Tagesordnungspunkt II", "Dritte", "5000")], [], [])
+                                                                ("b", "p1", "1", "Tagesordnungspunkt II", "Dritte", "5000")], [], [], [], [], [])
 
     # Value: protects=a stale drop or flag in the store fails the store gate and the release like a stale verdict (plan section 4: "the store gate and the release refuse for any entry"); fails_when=a made dropped link, a lost or re-noted flag, or a review the file no longer names passes; why_new=vote PR C2; seam=none
     def test_each_way_a_drop_or_flag_stops_holding_is_named(self) -> None:
@@ -230,7 +231,7 @@ class ProblemsTests(unittest.TestCase):
             [("980", "p1", "match"), ("981", "p1", "none")],
             [("b", "980", "Aufruf unklar"), ("a", "980", "")],
             [("980", "21/45", "Tagesordnungspunkt II", "1", "flag", "Aufruf unklar", "2026-11-22"),
-             ("981", "21/45", "Tagesordnungspunkt I", "1", "drop", "gehört nicht dazu", "2026-11-21")])
+             ("981", "21/45", "Tagesordnungspunkt I", "1", "drop", "gehört nicht dazu", "2026-11-21")], [], [])
         made = sittings["21/45"]
         self.assertEqual(made.notes, {("980", 1): "Aufruf unklar"})
         self.assertEqual(made.reviews, {("21/45", "980", "Tagesordnungspunkt II", 1): ("flag", "Aufruf unklar", "2026-11-22"),
@@ -257,6 +258,45 @@ class GateTests(unittest.TestCase):
         self.assertEqual(len(two["refusals"]), 2)
         plain = reviewed.gate([], {"21/45": sitting({("982", 0)}, {"982": "match"})})
         self.assertEqual((plain["refusals"], plain["contested"]), ([], 0))
+
+    # Value: protects=the sentence of DATA.md that every link only a printed, unlinked Drucksache number makes was reviewed one by one; fails_when=a heading read anew links a vote by such a number and the release goes out without an entry; why_new=TODOS item 55, the gate asked only for later steps and several TOPs; seam=sittings_of_rows and gate
+    def test_a_link_only_a_printed_number_makes_needs_an_entry(self) -> None:
+        def refusals(*documents, top: str = "Tagesordnungspunkt 7", heading: str = "Beratung des Antrags", entries=()) -> list[str]:
+            sittings = reviewed.sittings_of_rows(
+                [("p1", "21/45")], [("a", "p1", "0", top, heading, "4900")], [("980", "p1", "match")], [("a", "980", "")], [],
+                [("a", *document) for document in documents], [("980", "BT-21/10"), ("980", "BT-21/11")])
+            result = reviewed.gate(entries, sittings)
+            self.assertEqual(result["contested"], 1 if result["refusals"] or entries else 0)
+            return result["refusals"]
+
+        printed, linked, dip = ("BT-21/10", "xml", ""), ("BT-21/11", "xml", "https://dserver.bundestag.de/btd/21/000/2100011.pdf"), ("BT-21/10", "api", "https://x")
+        refused = ["21/45 vote 980 Tagesordnungspunkt 7 #1: link on a printed Drucksache number alone has no reviewed entry"]
+        self.assertEqual(refusals(printed), refused)
+        self.assertEqual(refusals(printed, ("BT-21/99", "api", "https://x"), ("BT-21/98", "xml", "https://x")), refused, "papers the vote does not name prove nothing")
+        self.assertEqual(refusals(printed, linked), [])
+        self.assertEqual(refusals(printed, dip), [])
+        self.assertEqual(refusals(), [], "a link by title")
+        # In a budget debate the rule passes over the papers DIP lists for the whole day (20/42, vote 779).
+        for place in ({"top": "Einzelplan 11"}, {"heading": "a) hier: Einzelplan 04 Bundeskanzler und Bundeskanzleramt"},
+                      {"heading": "Beratung der Einzelpläne 04 und 05"}):
+            with self.subTest(place):
+                self.assertEqual(len(refusals(printed, dip, **place)), 1)
+        entry = self.entries({"top_id": "Tagesordnungspunkt 7", "heading_starts": "Beratung des Antrags", "page_start": 4900})
+        self.assertEqual(refusals(printed, entries=entry), [])
+
+    # Value: protects=the refusal says why a link needs its entry; fails_when=_settled_by_a_printed_number drops one of its conditions; why_new=TODOS item 57; seam=gate
+    def test_a_printed_number_is_named_only_where_it_alone_asks_for_the_entry(self) -> None:
+        def refusals(links: set, step: str) -> list[str]:
+            made = sitting(links, {"980": step})
+            made.printed_only = set(links)
+            return reviewed.gate([], {"21/45": made})["refusals"]
+
+        where = "21/45 vote 980 Tagesordnungspunkt II #1: "
+        self.assertEqual(refusals({("980", 1)}, "match"), [where + "link on a printed Drucksache number alone has no reviewed entry"])
+        self.assertEqual(refusals({("980", 1)}, "einzelplan"), [where + "contested link (einzelplan, 1 TOP(s)) has no reviewed entry"])
+        self.assertEqual(refusals({("980", 0), ("980", 1)}, "match"),
+                         ["21/45 vote 980 Tagesordnungspunkt I #1: contested link (match, 2 TOP(s)) has no reviewed entry",
+                          where + "contested link (match, 2 TOP(s)) has no reviewed entry"])
 
     def test_a_reviewed_contested_vote_passes_and_a_wrong_or_stale_entry_is_refused(self) -> None:
         state = {"21/45": sitting({("980", 1)}, {"980": "narrowed"})}
@@ -427,93 +467,102 @@ class ReviewParagraphTests(unittest.TestCase):
     """What DATA.md says about who reviewed the links must match the entries."""
 
     def test_the_paragraph_names_the_agent_readers_not_a_hand_review(self) -> None:
-        import build_site as b
+        import data_export
 
         entries = reviewed.load()
         # The sheet's verdicts were read by agents (vote-links-review-summary.md, "Outcome of passes 1 and 2").
         self.assertTrue(all("Sonnet" in entry.reviewer for entry in entries if entry.source == "sheet 2026-11-21"))
-        text = b.vote_link_review_paragraph(entries)
+        text = data_export.vote_link_review_paragraph(entries)
         self.assertNotIn("von Hand", text)
         self.assertIn("KI-Agenten", text)
 
     # Value: protects=DATA.md states the sample's size, verdicts and reader as they were and the links reviewed for later sittings apart; fails_when=a later batch is counted into the Sonnet sample; why_new=the 2026-12-17 batch made it say 416 sampled links; seam=none
     def test_the_paragraph_keeps_later_sittings_out_of_the_sample(self) -> None:
-        import build_site as b
+        import data_export
 
         later = [entry for entry in reviewed.load()
                  if entry.source not in ("sheet 2026-11-21", "plan vote-pr-c", "sheet 2026-12-23")]
         self.assertTrue(all(entry.reviewer.startswith("Claude Opus") for entry in later))
-        text = b.vote_link_review_paragraph(reviewed.load())
+        text = data_export.vote_link_review_paragraph(reviewed.load())
         self.assertIn("408 Verknüpfungen einer Stichprobe", text)
         self.assertIn("gelesen von KI-Agenten (Claude Sonnet): 356 richtig, 52 falsch.", text)
         self.assertIn("(A 43, B 2, C 2, D 5;", text)
         self.assertIn("Für später hinzugekommene Sitzungen wurden 8 Verknüpfungen ebenso geprüft, gelesen von einem KI-Agenten "
                       "(Claude Opus): 6 richtig, 2 falsch; die Regel stellt 2 davon nicht mehr her.", text)
         sample = [entry for entry in reviewed.load() if entry.source != "sheet 2026-12-17"]
-        self.assertNotIn("später hinzugekommene", b.vote_link_review_paragraph(sample))
+        self.assertNotIn("später hinzugekommene", data_export.vote_link_review_paragraph(sample))
 
     # Value: protects=DATA.md does not file a link a restored heading made in an old sitting (18/30, vote 261) under the later sittings; fails_when=its source counts as a later sheet or as nothing; why_new=docs/source-errors.md E23; seam=none
     def test_the_paragraph_names_the_links_of_restored_headings_apart(self) -> None:
-        import build_site as b
+        import data_export
 
         restored = [raw(source="source-errors E23", reviewer="Claude Opus 5.6 (one reader, 2026-12-23)")]
-        text = b.vote_link_review_paragraph(reviewed.check({"entries": restored}))
+        text = data_export.vote_link_review_paragraph(reviewed.check({"entries": restored}))
         self.assertIn("Als der Parser die Überschriften las, die einige Protokolle an ungewöhnlicher Stelle drucken, wurde 1 neue "
                       "Verknüpfung geprüft, gelesen von einem KI-Agenten (Claude Opus): 1 richtig, 0 falsch.", text)
         self.assertNotIn("später hinzugekommene", text)
-        two = b.vote_link_review_paragraph(reviewed.check({"entries": [*restored, raw(vote_id="981", source="source-errors E23")]}))
+        two = data_export.vote_link_review_paragraph(reviewed.check({"entries": [*restored, raw(vote_id="981", source="source-errors E23")]}))
         self.assertIn("wurden 2 neue Verknüpfungen geprüft, gelesen von einem KI-Agenten (Claude Opus): 2 richtig, 0 falsch.", two)
-        self.assertNotIn("Überschriften", b.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
+        self.assertNotIn("Überschriften", data_export.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
 
     # Value: protects=DATA.md gives the links a split section made (18/212, vote 450) their own cause; fails_when=they count as links of restored headings or of later sittings; why_new=docs/source-errors.md E25; seam=none
     def test_the_paragraph_names_the_links_of_split_sections_apart(self) -> None:
-        import build_site as b
+        import data_export
 
         split = [raw(source="source-errors E25", reviewer="Claude Opus 5.6 (one reader, 2026-12-25)")]
-        text = b.vote_link_review_paragraph(reviewed.check({"entries": split}))
+        text = data_export.vote_link_review_paragraph(reviewed.check({"entries": split}))
         self.assertIn("Als der Parser Abschnitte teilte, in denen die XML mehrere Debatten unter einem Tagesordnungspunkt führt, wurde "
                       "1 neue Verknüpfung geprüft, gelesen von einem KI-Agenten (Claude Opus): 1 richtig, 0 falsch.", text)
         self.assertNotIn("später hinzugekommene", text)
         self.assertNotIn("Überschriften", text)
-        self.assertNotIn("Abschnitte teilte", b.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
+        self.assertNotIn("Abschnitte teilte", data_export.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
 
     # Value: protects=DATA.md says that the link a corrected Drucksache number made (19/234, vote 746) was reviewed, and why it is new; fails_when=its source is refused, counted as a restored heading or a later sheet, or left out; why_new=docs/source-errors.md E24; seam=none
     def test_the_paragraph_names_the_link_of_a_corrected_number_apart(self) -> None:
-        import build_site as b
+        import data_export
 
-        text = b.vote_link_review_paragraph(reviewed.load())
+        text = data_export.vote_link_review_paragraph(reviewed.load())
         self.assertIn("Als die Drucksachennummer einer Abstimmung berichtigt war, die bundestag.de mit doppelter Wahlperiode "
                       "druckt, wurde 1 neue Verknüpfung geprüft, gelesen von einem KI-Agenten (Claude Opus): 1 richtig, 0 falsch.", text)
         self.assertIn("wurden 2 neue Verknüpfungen geprüft", text)
         self.assertIn("Für später hinzugekommene Sitzungen wurden 8 Verknüpfungen", text)
-        self.assertNotIn("doppelter Wahlperiode", b.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
+        self.assertNotIn("doppelter Wahlperiode", data_export.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
+
+    # Value: protects=DATA.md says why the second link of an old vote (19/5, vote 495) was reviewed; fails_when=its sheet counts into the sample or as a later sitting, or is left out; why_new=docs/plans/spoken-readings.md, "Motions and reports"; seam=none
+    def test_the_paragraph_names_the_link_of_a_debated_motion_apart(self) -> None:
+        import data_export
+
+        text = data_export.vote_link_review_paragraph(reviewed.load())
+        self.assertIn("Als die Regel einen Antrag auch dem Tagesordnungspunkt zuordnete, unter dem laut DIP zu ihm gesprochen wurde, "
+                      "wurde 1 neue Verknüpfung geprüft, gelesen von einem KI-Agenten (Claude Opus): 1 richtig, 0 falsch.", text)
+        self.assertNotIn("zu ihm gesprochen", data_export.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
 
     # Value: protects=DATA.md says why the links of the printed Drucksachen were reviewed and that they are not links of later sittings; fails_when=their sheet is counted as later sittings or left out; why_new=the 2026-12-23 sheet; seam=none
     def test_the_paragraph_tells_the_printed_drucksachen_from_later_sittings(self) -> None:
-        import build_site as b
+        import data_export
 
-        text = b.vote_link_review_paragraph(reviewed.load())
+        text = data_export.vote_link_review_paragraph(reviewed.load())
         self.assertIn("Als die Regel auch die im Protokoll nur gedruckten Drucksachen las, wurden 32 Verknüpfungen früherer Sitzungen "
                       "geprüft, die sie neu herstellte oder für die eine Prüfung noch fehlte; ein KI-Agent (Claude Opus) las die "
                       "Belege, die Projektleitung bestätigte die Urteile: 30 richtig, 2 falsch.", text)
         self.assertIn("Als Einzelfall ist 1 Verknüpfung entfernt, als nicht sicher geprüft sind 0 markiert", text)
         without = [entry for entry in reviewed.load() if entry.source != "sheet 2026-12-23"]
-        self.assertNotIn("gedruckten Drucksachen", b.vote_link_review_paragraph(without))
+        self.assertNotIn("gedruckten Drucksachen", data_export.vote_link_review_paragraph(without))
 
     # Value: protects=DATA.md counts the one-off drops and flags from the entries, and says nothing of them while none acts; fails_when=the paragraph omits acting entries or names them when there are none; why_new=vote PR C2; seam=none
     def test_the_paragraph_counts_drops_and_flags_only_when_there_are_some(self) -> None:
-        import build_site as b
+        import data_export
 
         quiet = [entry for entry in reviewed.load() if entry.action not in ("drop", "flag")]
-        self.assertNotIn("Einzelfall", b.vote_link_review_paragraph(quiet))
+        self.assertNotIn("Einzelfall", data_export.vote_link_review_paragraph(quiet))
         acting = reviewed.check({"entries": [raw(verdict="wrong", action="drop", note="nicht dazu"),
                                              raw(vote_id="981", action="flag", note="unsicher")]})
         self.assertIn("Als Einzelfall ist 1 Verknüpfung entfernt, als nicht sicher geprüft ist 1 markiert",
-                      b.vote_link_review_paragraph(acting))
+                      data_export.vote_link_review_paragraph(acting))
 
     # Value: protects=the counts of drops and flags agree with their noun and verb in German (TODOS item 45); fails_when=one drop reads "sind 1 Verknüpfungen"; why_new=item 45; seam=none
     def test_the_paragraph_inflects_the_drop_and_flag_counts(self) -> None:
-        import build_site as b
+        import data_export
 
         def drop(vote_id): return raw(vote_id=vote_id, verdict="wrong", action="drop", note="nicht dazu")
         def flag(vote_id): return raw(vote_id=vote_id, action="flag", note="unsicher")
@@ -525,7 +574,7 @@ class ReviewParagraphTests(unittest.TestCase):
         )
         for fields, expected in cases:
             with self.subTest(expected=expected):
-                self.assertIn(expected, b.vote_link_review_paragraph(reviewed.check({"entries": fields})))
+                self.assertIn(expected, data_export.vote_link_review_paragraph(reviewed.check({"entries": fields})))
 
 
 if __name__ == "__main__":

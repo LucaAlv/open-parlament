@@ -14,6 +14,8 @@ from pathlib import Path
 
 import _support
 import build_site as build
+import sitting_coverage
+import data_export
 import check_withhold_one
 import persist_store as store
 import publish_release as publish
@@ -126,15 +128,10 @@ class ParserTests(unittest.TestCase):
                 self.assertEqual(dossier_page.withheld_noun([{"would_be": value} for value in values], len(values)), noun)
 
     # Value: protects=the refusal is caught by type, so a withheld Rede is never confused with a refused sitting;
-    #   fails_when=either located site raises a plain ValueError; why_new=new type; seam=none
+    #   fails_when=LocatedRefusal is no ValueError, or a stale list entry passes for one; why_new=new type; seam=none
     def test_located_refusals_are_typed(self):
         self.assertTrue(issubclass(dip.LocatedRefusal, ValueError))
         self.assertFalse(issubclass(reviewed_units.ReviewedUnitsError, ValueError))
-        source = Path(dip.__file__).read_text(encoding="utf-8")
-        # The nested-turn rule, and another speaker's turn in a listed procedural <rede> (ADR 0004).
-        self.assertEqual(source.count('reason="refused_nested_contribution"'), 2)
-        self.assertEqual(source.count('reason="refused_nested_question_speaker"'), 1)
-        self.assertEqual(source.count('reason="unreviewed_presidium"'), 1)
         self.assertTrue(issubclass(dip.UnreviewedUnitError, dip.LocatedRefusal))
 
     # Value: protects=a Rede withheld after it emitted nested units leaves none behind (commit on finish);
@@ -163,7 +160,7 @@ class ParserTests(unittest.TestCase):
         self.assertEqual([s["rede_id"] for s in top["speeches"]], ["M1", "N4", "M6", "ID1801002600"])
         [held] = top["withheld"]
         self.assertEqual((held["rede_id"], held["sequence"], held["reason"]), ("ID1801002600:2", 5, "refused_nested_contribution"))
-        self.assertEqual((held["word_count"], held["nested_word_count"]), (609, 123))
+        self.assertEqual((held["word_count"], held["nested_word_count"]), (608, 123))
         # The part is the main speaker's text after the split; the Kurzintervention inside it stays apart.
         self.assertEqual(held["speaker"]["last_name"], "Bartz")
         self.assertEqual([(t["marker"], t["speaker"]["last_name"]) for t in held["nested_turns"]], [(4, "Liebich")])
@@ -608,7 +605,7 @@ class ReviewedListTests(unittest.TestCase):
         record = _support.ROOT / "docs/plans/coverage-gate-pr2/coverage-exclusions.json"
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "data").mkdir()
-            (Path(tmp) / "data" / build.COVERAGE_EXCLUSIONS_FILENAME).write_bytes(record.read_bytes())
+            (Path(tmp) / "data" / sitting_coverage.COVERAGE_EXCLUSIONS_FILENAME).write_bytes(record.read_bytes())
             entries = build.load_coverage_exclusions(Path(tmp))
         self.assertEqual(len(entries), 86)
         by_reason = {}
@@ -625,9 +622,9 @@ class ReviewedListTests(unittest.TestCase):
         entries = reviewed_units.load(_support.ROOT / "scripts/reviewed_units.json")
         withhold = {number: [e for e in units if e["kind"] == reviewed_units.WITHHOLD] for number, units in entries.items()}
         self.assertEqual(sorted(number for number, units in withhold.items() if units),
-                         ["18/127", "18/158", "18/159", "18/160", "18/2", "18/83", "19/18", "19/25", "21/106"])
-        # 18/29's entry became an erklaerung on 2026-11-23 (ADR 0002).
-        self.assertEqual(sum(len(v) for v in withhold.values()), 23)
+                         ["18/127", "18/158", "18/159", "18/160", "18/83", "19/18", "19/25", "21/106"])
+        # 18/29's entry became an erklaerung on 2026-11-23, 18/2's Reden are split since 2026-12-31 (ADR 0002).
+        self.assertEqual(sum(len(v) for v in withhold.values()), 22)
         # N8 (the review of the restored sittings, 2026-11-15): 18/158's Zwischenfragen printed as their own <rede>,
         # and the two Redner continuations printed after them; 19/18's unsplit Dröge Rede. 2026-12-09 (TODOS
         # "reads_as" item 2): nine more swaps, an asker's Zwischenfrage withheld by refusal as its own unit with the
@@ -648,25 +645,24 @@ class ReviewedListTests(unittest.TestCase):
         for key in swaps:
             self.assertEqual(listed[key]["reads_as"], "zwischenfrage", key)
             self.assertTrue(listed[key]["reason"].startswith("Swap:"), key)
-        # Each states the reading it was reviewed for: the four that hold whole Reden of their owner are Reden;
+        # Each states the reading it was reviewed for: the three that hold whole Reden of their owner are Reden;
         # 18/158's and 19/25's Zwischenfragen printed as a <rede> are Zwischenfragen, and 18/158's two continuations
         # are the rest of a stored Rede (TODOS "A unit withheld by the reviewed list keeps the parser's reading").
         readings = {}
         for units in withhold.values():
             for unit in units:
                 readings.setdefault(unit["reads_as"], []).append(unit["rede_id"])
-        self.assertEqual({reading: len(ids) for reading, ids in readings.items()}, {"rede": 4, "zwischenfrage": 17, "own_words": 2})
+        self.assertEqual({reading: len(ids) for reading, ids in readings.items()}, {"rede": 3, "zwischenfrage": 17, "own_words": 2})
         self.assertEqual(sorted(readings["own_words"]), ["ID1815821800", "ID1815822200"])
         # Generated by /gstack-ship test coverage audit, 2026-12-14.
-        # Value: protects=the four shipped turn readings (owner decision 2026-12-14) that make 18/2, 18/83 and 19/18 print
-        #   26, 52 and 57 Reden, clear 18/83's Kind warning and drop Korte's false 2013-W51 debut; fails_when=an edit drops
+        # Value: protects=the three shipped turn readings (owner decision 2026-12-14) that make 18/83 and 19/18 print
+        #   52 and 57 Reden and clear 18/83's Kind warning; fails_when=an edit drops
         #   or changes a turns reading, e.g. by following the erase/withhold conflict message that omits turns (TODOS
         #   "Withheld Reden and nested readings" item 10); why_new=item 12: deleting turns left the suite green;
         #   seam=none; no_claim=that each reading fits its sitting's XML (only turn_readings on the real XML checks that)
         self.assertEqual({(number, e["rede_id"]): e["turns"] for number, units in withhold.items() for e in units
                           if reviewed_units.TURNS in e},
-                         {("18/2", "ID1800202300"): {"2": "rede", "3": "rede"},
-                          ("18/83", "ID1808301300:3"): {"2": "rede"},
+                         {("18/83", "ID1808301300:3"): {"2": "rede"},
                           ("18/83", "ID1808302100:2:2:2"): {"3": "zwischenfrage", "6": "zwischenfrage",
                                                             "8": "kurzintervention", "9": "erwiderung"},
                           ("19/18", "ID191802600"): {"3": "zwischenfrage", "6": "zwischenfrage", "8": "rede",
@@ -773,7 +769,7 @@ class NestedTurnReadingTests(unittest.TestCase):
         self.assertEqual(dip.contribution_summary(plain["agenda_items"])["withheld_rede_count"], 1)
 
     # Value: protects=the Dossier counts and names a nested Rede the entry reads, as the gap note and DATA.md count it
-    #   (18/2: one unit, three Reden); fails_when=the line counts units only and says "(1 Rede)" while the sitting
+    #   (18/83 ID1808301300:3: one unit, two Reden); fails_when=the line counts units only and says "(1 Rede)" while the sitting
     #   withholds two; why_new=fresh-eyes review of /land, 2026-12-14; seam=render_top_withheld
     def test_the_dossier_names_a_nested_rede_as_a_withheld_rede(self):
         parsed = dip.parse_protocol_xml(sitting(rede("R1"), nested_unit()),
@@ -857,7 +853,7 @@ class NestedTurnReadingTests(unittest.TestCase):
     # Value: protects=an erase entry with reads_as and turns stands in for the withhold entry it replaces (D1): the erased
     #   record keeps every turn reading, so the nested Rede still counts as withheld and printed; turns without reads_as
     #   is refused, from the file and from a handed list; fails_when=the erase path stops passing the entry to
-    #   turn_readings, so erasing 18/2 ID1800202300 drops Korte's nested Rede (false 2013-W51 debut returns), or
+    #   turn_readings, so erasing such a unit drops the nested Rede (a false debut returns), or
     #   _check_erase refuses or ignores turns; why_new=TODOS "Withheld Reden and nested readings" item 12 (an erase entry
     #   with turns end to end); seam=none; no_claim=persist and erste-reden of an erased unit (synthetic XML, parser only)
     def test_an_erase_entry_keeps_its_turn_readings(self):
@@ -1029,7 +1025,7 @@ class StoreTests(unittest.TestCase):
         filed["protocol"]["datum"] = "2024-11-01"
         store.persist_report(conn, filed)
         self.assertEqual(conn.execute("SELECT fraktion FROM speeches").fetchone()[0], "Gruppe Die Linke")
-        [row] = build._withheld_coverage(conn)["by_fraktion"]
+        [row] = data_export._withheld_coverage(conn)["by_fraktion"]
         self.assertEqual((row["fraktion"], row["words_withheld"], row["words_stored"], row["share"]), ("Gruppe Die Linke", 3, 3, 0.5))
 
     # Value: protects=N9 counts a withheld unit as a withheld Rede only where it would be stored as one (speech,
@@ -1048,7 +1044,7 @@ class StoreTests(unittest.TestCase):
         self.addCleanup(conn.close)
         store.persist_report(conn, report(dip.parse_protocol_xml(xml, reviewed=[entry(rid) for rid in units])))
         conn.executemany("UPDATE withheld_units SET would_be = ? WHERE rede_id = ?", [(v, k) for k, v in units.items()])
-        coverage = build._withheld_coverage(conn)
+        coverage = data_export._withheld_coverage(conn)
         [year] = coverage["by_year"]
         # Each unit holds three words ("Rede von NameR2."); R1 is the stored Rede.
         self.assertEqual((year["reden_stored"], year["words_stored"], year["reden_withheld"], year["words_withheld"]),
@@ -1073,7 +1069,7 @@ class StoreTests(unittest.TestCase):
         self.addCleanup(conn.close)
         reviewed = [read_turns({"2": "rede", "3": "kurzintervention", "4": "own_words"})]
         store.persist_report(conn, report(dip.parse_protocol_xml(sitting(rede("R1"), unit), reviewed=reviewed)))
-        coverage = build._withheld_coverage(conn)
+        coverage = data_export._withheld_coverage(conn)
         [year] = coverage["by_year"]
         # R2's own words (3) and Gast's two turns (5 + 3); Dritt's Kurzintervention (2) is no Rede.
         self.assertEqual((year["reden_withheld"], year["words_withheld"]), (2, 11))

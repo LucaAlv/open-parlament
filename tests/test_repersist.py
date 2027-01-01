@@ -20,6 +20,8 @@ from unittest import mock
 import _support  # noqa: F401
 import protocol_cut
 import build_site as build
+import sitting_coverage
+import data_export
 import derive
 import facts
 import persist_store as pulse_store
@@ -176,7 +178,7 @@ class ReparseCachedXmlTests(unittest.TestCase):
             fresh = dip.enrich_with_api(
                 FakeClient(),  # type: ignore[arg-type]
                 {"id": "5709", "dokumentnummer": "21/6", "datum": "2025-05-14"},
-                parsed, person_limit=0, vote_scan_pages=0,
+                parsed, person_limit=0,
             )
         dip_side = {"index", "api", "votes"}
         source_identity = {"top_id"}
@@ -495,7 +497,7 @@ class ReparseCachedXmlTests(unittest.TestCase):
         (self.output_dir / "data" / "plenarprotokoll-21-7.json").write_text(json.dumps(report), encoding="utf-8")
         record = {"exclusions": [{"document_number": "21/7", "date": "2025-05-15", "reason": "source_defect", "reason_detail": "test fixture",  # pregate-literal: SCHEMA_VERSION=21 the Wahlperiode of 21/7, not the schema
                                   "recorded_at": "2026-10-22T00:00:00Z"}]}
-        (self.output_dir / "data" / build.COVERAGE_EXCLUSIONS_FILENAME).write_text(json.dumps(record), encoding="utf-8")
+        (self.output_dir / "data" / sitting_coverage.COVERAGE_EXCLUSIONS_FILENAME).write_text(json.dumps(record), encoding="utf-8")
 
     # Value (D2): protects=a sitting on the exclusion record stays out of the store when an
     # offline repersist re-reads the cache it was written to before it was listed;
@@ -612,7 +614,7 @@ class RepersistTests(unittest.TestCase):
         self.assertEqual(self.count("protocols"), 2)
         record = {"exclusions": [{"document_number": "21/84", "date": "2025-01-01", "reason": "source_defect", "reason_detail": "test fixture",  # pregate-literal: SCHEMA_VERSION=21 the Wahlperiode of 21/84, not the schema
                                   "recorded_at": "2026-11-01T00:00:00Z"}]}  # pregate-literal: SCHEMA_VERSION=11 a recorded_at date (2026-11-01), not the schema
-        (self.output_dir / "data" / build.COVERAGE_EXCLUSIONS_FILENAME).write_text(json.dumps(record), encoding="utf-8")
+        (self.output_dir / "data" / sitting_coverage.COVERAGE_EXCLUSIONS_FILENAME).write_text(json.dumps(record), encoding="utf-8")
         entries, rebuilt = self.repersist()
         self.assertTrue(rebuilt.replaced)
         self.assertEqual([e["report"]["protocol"]["dokumentnummer"] for e in entries], ["20/999"])
@@ -636,7 +638,7 @@ class RepersistTests(unittest.TestCase):
         reparse = build.reparse_cached_xml
 
         def edited_meanwhile(*args, **kwargs):
-            (self.output_dir / "data" / build.COVERAGE_EXCLUSIONS_FILENAME).write_text(json.dumps(record), encoding="utf-8")
+            (self.output_dir / "data" / sitting_coverage.COVERAGE_EXCLUSIONS_FILENAME).write_text(json.dumps(record), encoding="utf-8")
             return reparse(*args, **kwargs)
 
         with mock.patch.object(build, "reparse_cached_xml", side_effect=edited_meanwhile):
@@ -993,7 +995,7 @@ class RepersistTests(unittest.TestCase):
         conn.row_factory = sqlite3.Row
         try:
             self.assertEqual(conn.execute("SELECT count(*) FROM sqlite_master WHERE name = 'sqlite_stat1'").fetchone()[0], 1)
-            self.assertEqual([table["name"] for table in build.iter_tables(conn)], ["keyed"])
+            self.assertEqual([table["name"] for table in data_export.iter_tables(conn)], ["keyed"])
         finally:
             conn.close()
         self.assertEqual(build._content_digests(path), plain)
@@ -1120,6 +1122,16 @@ class RepersistTests(unittest.TestCase):
         self.assertEqual(code, 2, err)
         self.assertIn("--without-stammdaten", err)
         self.assertEqual(self.database.read_bytes() if self.database.exists() else None, before)
+
+    # Value: protects=an operator who adds --without-stammdaten to a plain --offline render, which rebuilds no store,
+    #   hears that the flag does nothing there; fails_when=it is accepted and ignored (checklist class 9);
+    #   why_new=TODOS E4 /gstack-review item 11; seam=main
+    def test_without_stammdaten_is_refused_where_no_store_is_rebuilt(self) -> None:
+        code, err = self.run_main("--without-stammdaten")
+        self.assertEqual(code, 2, err)
+        self.assertIn("--offline renders the store as it is", err)
+        self.assertIn("--repersist", err)
+        self.render.assert_not_called()
 
     # Value: protects=a plain --offline render refuses, before any page is rendered, when the cached
     #   MdB-Stammdaten file is not the one the store was built with (another sha256, no file for a store built
@@ -1387,7 +1399,7 @@ class RepersistTests(unittest.TestCase):
         self.assertEqual(old, sha(self.database))
         # The export names the upgrade too, not the dictionary entries the old store lacks tables for.
         with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
-            build.export_distribution_data(database_path=self.database, exports_dir=self.output_dir / "exports")
+            data_export.export_distribution_data(database_path=self.database, exports_dir=self.output_dir / "exports")
         self.assertEqual(old, sha(self.database))
 
         _, rebuilt = self.repersist()
@@ -1418,14 +1430,14 @@ class RepersistTests(unittest.TestCase):
             build.rebuild_database_from_entries(self.database, entries, vorgang_cache={"version": 1, "vorgaenge": {}, "dokumentnummern": {}})
         self.assertEqual(old, sha(self.database))
         with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
-            build.export_distribution_data(database_path=self.database, exports_dir=self.output_dir / "exports")
+            data_export.export_distribution_data(database_path=self.database, exports_dir=self.output_dir / "exports")
         self.assertEqual(old, sha(self.database))
 
         _, rebuilt = self.repersist()
         self.assertTrue(rebuilt.replaced)
         conn = sqlite3.connect(self.database)
         try:
-            self.assertEqual(conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 25)
+            self.assertEqual(conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 27)
             self.assertGreater(conn.execute("SELECT COUNT(*) FROM vote_fractions").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM vote_fractions WHERE rank < 1").fetchone()[0], 0)
         finally:

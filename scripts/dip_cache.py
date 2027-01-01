@@ -99,22 +99,25 @@ def listed_wahlperioden(bulk_dir: Path, *, complete: bool = False) -> set[int]:
             if folder.name[2:].isdigit() and bulk_chunks(folder) and (not complete or (folder / "vorgaenge.json").is_file())}
 
 
-def bulk_drucksache_values(bulk_dir: Path, wanted: Collection[str]) -> dict[str, dict[str, set[str]]]:
+def bulk_drucksache_values(bulk_dir: Path, wanted: Collection[str]) -> dict[str, dict[str, set[Any]]]:
     """What the staged lists say about the Drucksachen with the ``documents`` ids
-    ``wanted``: per id every distinct ``drucksachetyp``, ``datum`` and ``titel``.
+    ``wanted``: per id every distinct ``drucksachetyp``, ``datum``, ``titel`` and
+    ``url``, and every distinct tuple of ``urheber``.
     A Drucksache has one position per Vorgang that cites it, and DIP can word its
     title after the Vorgang, so a set may hold several."""
-    found: dict[str, dict[str, set[str]]] = {}
+    found: dict[str, dict[str, set[Any]]] = {}
     for drucksache in _bulk_drucksachen(bulk_dir):
         issuer = document_issuer(drucksache.get("herausgeber"), drucksache.get("url"))
         number = document_number(drucksache.get("dokumentnummer"), issuer)
         key = document_id(issuer, number) if number else None
         if key in wanted:
-            values = found.setdefault(key, {"drucksachetyp": set(), "datum": set(), "titel": set()})
-            for field_name, seen in values.items():
+            values = found.setdefault(key, {"drucksachetyp": set(), "datum": set(), "titel": set(), "url": set(), "urheber": set()})
+            for field_name in ("drucksachetyp", "datum", "titel", "url"):
                 text = key_text(drucksache.get(field_name))
                 if text:
-                    seen.add(text)
+                    values[field_name].add(text)
+            if drucksache.get("urheber"):
+                values["urheber"].add(tuple(drucksache["urheber"]))
     return found
 
 

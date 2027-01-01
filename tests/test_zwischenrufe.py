@@ -329,6 +329,15 @@ class FloorTests(unittest.TestCase):
         """ADR 0004: a ``<rede>`` owned by one and printed with a Fraktion is that Fraktion's."""
         self.assertEqual(self.floors(rede("ID1", marker(fraktion="DIE LINKE", role="Vizepräsidentin"), note("Beifall"))), ["Die Linke"])
 
+    def test_a_vice_president_whom_the_chair_gives_the_floor_inside_a_rede(self):
+        """ADR 0004 amendment 2026-12-30 (18/113): the notes in her question are beside her Fraktion's words, not the chair's."""
+        asker = marker("Beispiel", fraktion="DIE LINKE", role="Vizepräsidentin", rid="11000002")
+        def floors(words: str) -> list[str]:
+            return self.floors(rede("ID1", marker(fraktion="SPD"), "<p>Ja.</p>", f"<name>Vizepräsidentin Kim Probe:</name><p>{words}</p>",
+                                    asker, "<p>Warum?</p>", note("Beifall")))
+        self.assertEqual(floors("Frau Beispiel."), ["Die Linke"])
+        self.assertEqual(floors("Frau Beispiel übernimmt jetzt den Vorsitz."), ["Sitzungsleitung"])
+
     def test_a_vice_president_a_reviewed_entry_reads_as_a_speaker(self):
         """20/196: her own Erklärung stands under her presidium label while another chairs (ADR 0004). The file prints no
         Fraktion there, so it names no side; the chair she is not."""

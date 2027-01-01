@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 import derive
+import reden
 from publication_state import GapReason
 from stable_ids import document_sort_key, parse_wahlperiode
 
@@ -67,7 +68,7 @@ def sittings(conn: sqlite3.Connection) -> list[StoredSitting]:
     items: dict[str, list[AgendaItem]] = defaultdict(list)
     for protocol_id, top_id, heading, speeches in conn.execute(
         "SELECT ai.protocol_id, ai.top_id, ai.heading, COUNT(s.id) FROM agenda_items ai "
-        "LEFT JOIN speeches s ON s.agenda_item_id = ai.id GROUP BY ai.id ORDER BY ai.protocol_id, ai.item_index"
+        f"LEFT JOIN {reden.REDEN_SQL} ON s.agenda_item_id = ai.id GROUP BY ai.id ORDER BY ai.protocol_id, ai.item_index"
     ):
         items[protocol_id].append(AgendaItem(top_id, heading, speeches))
     documents = dict(conn.execute(
@@ -78,6 +79,13 @@ def sittings(conn: sqlite3.Connection) -> list[StoredSitting]:
                       documents.get(protocol_id, 0), tuple(items.get(protocol_id, ())))
         for protocol_id, number, day, title, distributed, pdf_url, xml_url in conn.execute(
             "SELECT id, document_number, date, title, verteildatum, pdf_url, xml_url FROM protocols"))
+
+
+def agenda_places(conn: sqlite3.Connection) -> dict[str, tuple[str, int]]:
+    """The key of each Tagesordnungspunkt -> its Sitzung and its place in it,
+    the ``#top-<n>`` of the Dossier."""
+    return {key: (number, index) for key, number, index in conn.execute(
+        "SELECT ai.id, p.document_number, ai.item_index FROM agenda_items ai JOIN protocols p ON p.id = ai.protocol_id")}
 
 
 _LISTED_PROTOCOLS = (
@@ -91,6 +99,13 @@ def listed_protocols(conn: sqlite3.Connection) -> int | None:
     if conn.execute("SELECT 1 FROM sitting_catalog_stand").fetchone() is None:
         return None
     return len(conn.execute(_LISTED_PROTOCOLS).fetchall())
+
+
+def listed_numbers(conn: sqlite3.Connection) -> list[str]:
+    """The document numbers of the Plenarprotokolle ``listed_protocols`` counts,
+    newest first; without a whole list, of those with a Dossier."""
+    rows = [row for row in conn.execute(_LISTED_PROTOCOLS) if row[0]]
+    return [number for number, _day in sorted(rows, key=lambda row: ((row[1] or "")[:10], document_sort_key(row[0])), reverse=True)]
 
 
 def listed_sittings(conn: sqlite3.Connection) -> Listed:

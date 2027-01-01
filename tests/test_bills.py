@@ -4,31 +4,32 @@ the Vorgang's DIP Vorgangstyp decides, not a keyword in its title."""
 from __future__ import annotations
 
 import argparse
-import contextlib
 import copy
-import io
 import json
 import re
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Callable
 
 import _support  # noqa: F401
 from _law_positions_fixture import LOBBYREGISTER, lobbyregister_entry  # in "tests/_law_positions_fixture.py"
 from _page import Page
-from _site_store_fixture import build_site_store, persistable
+import _site_store_fixture
+from _site_store_fixture import build_site_store, bulk_folder, dossier, persistable
+import bill_rows
 import build_site as build
+from render.pages import daten
 import derive
 import paper_links
 import persist_store as pulse_store
 import render_html as html
-from render.pages import dossier as dossier_page
+from render.pages import bills as bills_page
 from render.pages import puls as puls_page
 import validate_dip_protocol as validator
 from features.bills import COMPONENT as BILLS_COMPONENT
-from features.votes import LinkedVotes
-from stable_ids import speech_occurrence_id, synthetic_rede_id
+from render.pages import quellen
 
 
 def position(vorgang_id: str, typ: str, title: str, number: str) -> dict:
@@ -38,11 +39,13 @@ def position(vorgang_id: str, typ: str, title: str, number: str) -> dict:
         "vorgangstyp": typ,
         "vorgangsposition": "1. Beratung",
         "titel": title,
-        "source": {"dokumentnummer": number},
+        "drucksache": number,
     }
 
 
 def entry(positions: list[dict], docs: list[dict], number: str = "21/5", date: str = "2026-01-15") -> dict:
+    # As DIP gives a step of a Vorgang: with an id of its own, and printed in the Protokoll.
+    positions = [dict(listed, id=f"{listed['id']}-{number}", dokumentart="Plenarprotokoll", source={"dokumentnummer": number}) for listed in positions]
     return {
         "report": {
             "protocol": {"dokumentnummer": number, "datum": date, "titel": "Plenarprotokoll"},
@@ -58,6 +61,17 @@ def entry(positions: list[dict], docs: list[dict], number: str = "21/5", date: s
         },
         "page_path": Path(f"plenarprotokoll-{number.replace('/', '-')}.html"),
     }
+
+
+def stored_bills(*entries: dict, **staged) -> list[dict]:
+    """The bills of a store built from these sittings (``_site_store_fixture.bills``).
+    A Rede in this file states only what a bill page shows; the rest is filled in."""
+    entries = copy.deepcopy(entries)
+    for sitting in entries:
+        for item in sitting["report"]["agenda_items"]:
+            for speech in item.get("xml_speakers") or []:
+                speech.update({"text": "Rede", "paragraphs": ["Rede"], "paragraph_count": 1, **speech})
+    return _site_store_fixture.bills(*entries, **staged)
 
 
 GESETZ = position("100", "Gesetzgebung", "Entwurf eines Gesetzes zur Sache", "21/100")
@@ -78,11 +92,11 @@ def browser_fixture_bills() -> list[dict]:
     for i in range(41):
         year = (2022, 2024, 2026)[i % 3]
         rows.append({
-            "id": f"browser-{i:02}", "slug": f"browser-{i:02}", "type": "Gesetzgebung",
+            "slug": f"browser-{i:02}",
             "title": f"Gesetzesvorhaben {i:02}", "latest_date": f"{year}-06-{(i % 27) + 1:02}",
             "latest_step": "Erste Beratung", "documents": [{"dokumentnummer": f"21/{500+i}"}],
             "protocol_refs": [], "votes": [], "events": [], "speakers": [], "related": [],
-            "introduced_by": [], "primary_document": f"21/{500+i}", "vorgang_id": str(500+i),
+            "introduced_by": [], "primary_document": f"21/{500+i}", "vorgang_id": f"browser-{i:02}",
         })
     rows[0]["documents"].append({"dokumentnummer": "21/9876"})
     for row in rows[:21]:
@@ -98,7 +112,7 @@ def browser_fixture_bills() -> list[dict]:
 def write_browser_fixture(directory: Path) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     bills = browser_fixture_bills()
-    (directory / "index.html").write_text(build.render_bills_index(bills), encoding="utf-8")
+    (directory / "index.html").write_text(bills_page.render_bills_index(bills), encoding="utf-8")
     detail_bill = dict(bills[0])
     detail_bill.update({
         "latest_date": "2026-06-01",
@@ -140,8 +154,8 @@ def write_browser_fixture(directory: Path) -> None:
              "protocol_number": "21/1", "protocol_date": "2026-06-01", "source_page": {"page": 123, "quadrant": "A"}}
             for sequence in range(index + 1)
         ]
-    (directory / "detail.html").write_text(build.render_bill_detail(detail_bill, {}), encoding="utf-8")
-    (directory / "empty.html").write_text(build.render_bills_index([]), encoding="utf-8")
+    (directory / "detail.html").write_text(bills_page.render_bill_detail(detail_bill, {}), encoding="utf-8")
+    (directory / "empty.html").write_text(bills_page.render_bills_index([]), encoding="utf-8")
     report = entry([], [], number="21/1")["report"]
     report["agenda_items"][0].update(
         index=4, top_id="TOP 4", xml_speech_count=2,
@@ -154,7 +168,7 @@ def write_browser_fixture(directory: Path) -> None:
     )
     protocols = directory.parent / "protocols"
     protocols.mkdir(exist_ok=True)
-    (protocols / "plenarprotokoll-21-1.html").write_text(dossier_page.page(report), encoding="utf-8")
+    (protocols / "plenarprotokoll-21-1.html").write_text(dossier(report), encoding="utf-8")
 
 
 class PredicateTests(unittest.TestCase):
@@ -196,23 +210,24 @@ class CollectTests(unittest.TestCase):
         cases = [
             ({"herausgeber": "BT", "dokumentnummer": "21/100"}, "BT-Drs. 21/100"),
             ({"herausgeber": "BR", "dokumentnummer": "21/100"}, "BR-Drs. 21/100"),
-            ({"dokumentnummer": "557/25(B)"}, "BR-Drs. 557/25(B)"),
             ({"dokumentnummer": "300/25", "url": "https://dserver.bundestag.de/brd/2025/0300-25.pdf"}, "BR-Drs. 300/25"),
             ({"dokumentnummer": "21/100", "url": "https://dserver.bundestag.de/btd/21/001/2100100.pdf"}, "BT-Drs. 21/100"),
             ({"herausgeber": "BT", "dokumentnummer": "PlPr 21/1", "drucksachetyp": "Plenarprotokoll"}, "BT-PlPr. 21/1"),
             ({"herausgeber": "BR", "dokumentnummer": "1050", "drucksachetyp": "Plenarprotokoll"}, "BR-PlPr. 1050"),
             ({"herausgeber": "BT", "dokumentnummer": "557/25(B)", "url": "https://dserver.bundestag.de/brd/2025/0557-25.pdf"}, "BT-Drs. 557/25(B)"),
-            ({"dokumentnummer": "21/100"}, "Drucksache 21/100 (Kammer nicht erfasst)"),
-            ({"dokumentnummer": "21/100", "url": "https://dip.bundestag.de/x?next=/brd/"}, "Drucksache 21/100 (Kammer nicht erfasst)"),
         ]
+        # The store keeps no Drucksache without its Herausgeber; the label says so where a record has none.
+        for doc, expected in (({"dokumentnummer": "557/25(B)"}, "BR-Drs. 557/25(B)"),
+                              ({"dokumentnummer": "21/100"}, "Drucksache 21/100 (Kammer nicht erfasst)"),
+                              ({"dokumentnummer": "21/100", "url": "https://dip.bundestag.de/x?next=/brd/"}, "Drucksache 21/100 (Kammer nicht erfasst)")):
+            self.assertEqual(bill_rows._document_citation(doc), expected)
         for doc, expected in cases:
             with self.subTest(expected=expected):
                 doc = dict(doc, vorgang_id="100")
-                source_position = dict(GESETZ, source={"dokumentnummer": doc["dokumentnummer"]})
                 original = copy.deepcopy(doc)
-                bill = build.collect_bill_pages([entry([source_position], [doc])])[0]
+                bill = stored_bills(entry([GESETZ], [doc]))[0]
                 event = next(event for event in bill["events"] if event["source"] == expected)
-                markup = build.render_bill_detail(bill)
+                markup = bills_page.render_bill_detail(bill)
                 self.assertIn(html.esc(expected), markup)
                 if doc.get("url"):
                     self.assertIn(f'href="{html.esc(doc["url"])}">{html.esc(expected)}</a>', markup)
@@ -227,15 +242,17 @@ class CollectTests(unittest.TestCase):
         current["report"]["protocol"]["id"] = "p1"
         current["report"]["agenda_items"][0]["xml_speakers"] = [
             {"rede_id": "ID / 1", "speaker": {"display_name": "Ada Example", "fraktion": "SPD"}, "char_count": 10},
-            {"rede_id": None, "speaker": {"display_name": "Ada Example", "fraktion": "SPD"}, "char_count": 20},
+            {"rede_id": "ID / 1:2", "speaker": {"display_name": "Ada Example", "fraktion": "SPD"}, "char_count": 20},
         ]
         older = copy.deepcopy(current)
+        for listed in older["report"]["agenda_items"][0]["api"]["positions"]:
+            listed.update(id=f"{listed['id']}-older", source={"dokumentnummer": "21/4"})
         older["page_path"] = Path("plenarprotokoll-21-4.html")
         older["report"]["protocol"].update(id="p0", dokumentnummer="21/4", datum="2026-01-10")
         older["report"]["agenda_items"][0]["xml_speakers"] = [
             {"rede_id": "ID / 1", "speaker": {"display_name": "Ada Example", "fraktion": "SPD"}, "char_count": 5},
         ]
-        bills = build.collect_bill_pages([older, current])
+        bills = stored_bills(older, current)
         self.assertEqual(len(bills), 2)
         for bill in bills:
             speaker = bill["speakers"][0]
@@ -243,32 +260,33 @@ class CollectTests(unittest.TestCase):
             refs = speaker["speeches"]
             self.assertEqual([ref["protocol_date"] for ref in refs], ["2026-01-15", "2026-01-15", "2026-01-10"])
             self.assertEqual(len({ref["href"] for ref in refs}), 3)
-            markup = build.render_bill_detail(bill)
+            markup = bills_page.render_bill_detail(bill)
             self.assertIn("3 Reden ansehen", markup)
             for ref in refs:
                 self.assertIn(f'href="{ref["href"]}"', markup)
                 source = current if ref["protocol_number"] == "21/5" else older
-                self.assertIn(f'id="{ref["href"].split("#")[1]}"', dossier_page.page(source["report"]))
-        self.assertTrue(bills[0]["speakers"][0]["speeches"][1]["href"].endswith("#speech-1-2"))
+                self.assertIn(f'id="{ref["href"].split("#")[1]}"', dossier(source["report"]))
+        self.assertTrue(bills[0]["speakers"][0]["speeches"][1]["href"].endswith("#speech-1-ID-1-2"))
         # A single speech remains one direct link, and unsafe links fail publication.
-        single = build.collect_bill_pages([older])[0]
-        single_markup = build.render_bill_detail(single)
+        single = stored_bills(older)[0]
+        single_markup = bills_page.render_bill_detail(single)
         self.assertIn("Rede lesen", single_markup)
         self.assertIn("BT-PlPr. 21/4", single_markup)
         self.assertNotIn('class="bill-speaker-speeches"', single_markup)
         single["speakers"][0]["speeches"][0]["href"] = "javascript:alert(1)"
         with self.assertRaises(build.publication.PublicationStateError):
-            build.render_bill_detail(single)
+            bills_page.render_bill_detail(single)
 
     # Value: protects=on a date tie the procedurally latest step is the bill's latest step whatever the insertion order: the sitting's Beratung over a Drucksache filed that day, the final Beratung over a same-day vote or Entschließungsantrag, a Gesetzesbeschluss over the 2. Beratung, and an unlisted Vorgangsposition over a same-day Drucksache; fails_when=the tie-break falls back to insertion order (documents first), so a Gesetzentwurf or Entschließungsantrag dated on the sitting day is shown as the latest step; why_new=the existing tie test dates its draft before the sitting, so the TODO's case was never exercised; seam=none; no_claim=the real DIP vocabulary beyond these kinds (measured on the cache separately)
     def test_same_day_ties_rank_by_procedural_step(self) -> None:
-        vote = {"id": "v1", "date": "2026-01-15", "title": "Gesetz zur Sache", "protocol_number": "21/5", "application_result": None}
-        voted = LinkedVotes({"v1": vote}, {"100": ["v1"]}, {})
+        def voted(sitting: dict) -> list[dict]:
+            sitting["report"]["agenda_items"][0]["votes"] = [vote_on("701", "Gesetz zur Sache", "21/100", date="2026-01-15")]
+            return stored_bills(sitting, vorgang_cache=vorgang_cache({"21/100": ["100"]}))
 
-        def latest(vorgangsposition: str, doc_type: str, votes: LinkedVotes = LinkedVotes()) -> str:
+        def latest(vorgangsposition: str, doc_type: str, collect: Callable[[dict], list[dict]] = stored_bills) -> str:
             pos = dict(GESETZ, vorgangsposition=vorgangsposition)
             doc = {"vorgang_id": "100", "dokumentnummer": "21/100", "drucksachetyp": doc_type, "datum": "2026-01-15"}
-            bill = build.collect_bill_pages([entry([pos], [doc])], votes=votes)[0]
+            bill = collect(entry([pos], [doc]))[0]
             self.assertEqual(bill["latest_date"], "2026-01-15")
             return bill["latest_step"]
 
@@ -283,17 +301,15 @@ class CollectTests(unittest.TestCase):
         pos = dict(GESETZ, vorgangsposition="3. Beratung")
         docs = [
             {"vorgang_id": "100", "dokumentnummer": "21/100", "drucksachetyp": "Gesetzentwurf", "datum": "2026-01-15"},
-            {"vorgang_id": "100", "dokumentnummer": "PlPr 21/5", "drucksachetyp": "Plenarprotokoll", "datum": "2026-01-15"},
         ]
-        kinds = [event["kind"] for event in build.collect_bill_pages([entry([pos], docs)], votes=voted)[0]["events"]]
+        kinds = [event["kind"] for event in voted(entry([pos], docs))[0]["events"]]
         self.assertEqual(kinds, ["3. Beratung", "Namentliche Abstimmung", "Gesetzentwurf", "Plenarprotokoll"])
 
     # Value: protects=a same-day Plenarprotokoll document never becomes the latest step, and the published order matches the overview script's default (newest first, then German title order with numbers in numeric order); fails_when=date ties keep insertion order or titles sort Z-A/codepoint-wise, so the list reshuffles when the script runs; why_new=no collect test had same-date events or same-date bills; seam=none; no_claim=Intl.Collator parity beyond accents, case and digit runs
     def test_same_day_ties_pick_the_step_and_order_titles_like_the_overview_script(self) -> None:
-        protocol_doc = {"vorgang_id": "100", "dokumentnummer": "PlPr 21/5", "drucksachetyp": "Plenarprotokoll", "datum": "2026-01-15"}
         draft = dict(DOCS[0], datum="2026-01-02")
-        first = entry([GESETZ], [draft, protocol_doc])
-        bill = build.collect_bill_pages([first])[0]
+        first = entry([GESETZ], [draft])
+        bill = stored_bills(first)[0]
         self.assertEqual((bill["latest_date"], bill["latest_step"]), ("2026-01-15", "1. Beratung"))
         self.assertEqual(bill["events"][0]["kind"], "1. Beratung")
         titles = ["Zollgesetz", "Gesetz 10", "Änderungsgesetz", "Gesetz 2", "Abgabengesetz", "Gesetz 2²"]
@@ -303,21 +319,21 @@ class CollectTests(unittest.TestCase):
         older = entry([position("700", "Gesetzgebung", "Aaa älter", "21/700")], [
             {"vorgang_id": "700", "dokumentnummer": "21/700", "drucksachetyp": "Gesetzentwurf"}
         ], number="21/4", date="2026-01-10")
-        ordered = [b["title"] for b in build.collect_bill_pages([older, same_day])]
+        ordered = [b["title"] for b in stored_bills(older, same_day)]
         self.assertEqual(ordered, ["Abgabengesetz", "Änderungsgesetz", "Gesetz 2", "Gesetz 2²", "Gesetz 10", "Zollgesetz", "Aaa älter"])
         # The overview script breaks date ties by this published rank, not by its own collation.
-        ranks = re.findall(r'data-rank="(\d+)"', build.render_bills_index(build.collect_bill_pages([older, same_day])))
+        ranks = re.findall(r'data-rank="(\d+)"', bills_page.render_bills_index(stored_bills(older, same_day)))
         self.assertEqual(ranks, [str(i) for i in range(len(ordered))])
 
     # Value: protects=odd source data cannot crash or silently merge bill records: a very long digit run in a title, and two sittings whose reports lack a protocol id, each keep their own Plenarstelle; fails_when=the title key goes back to int() or the dedupe keys on protocol id; why_new=the order and dedupe tests used well-formed ids and short numbers; seam=none
     def test_long_digit_titles_and_id_less_sittings_neither_crash_nor_merge(self) -> None:
         long_number = "9" * 5000
-        self.assertLess(build._title_sort_key("Gesetz 10"), build._title_sort_key(f"Gesetz {long_number}"))
-        self.assertLess(build._title_sort_key("Gesetz 2"), build._title_sort_key("Gesetz 010"))
+        self.assertLess(bill_rows._title_sort_key("Gesetz 10"), bill_rows._title_sort_key(f"Gesetz {long_number}"))
+        self.assertLess(bill_rows._title_sort_key("Gesetz 2"), bill_rows._title_sort_key("Gesetz 010"))
         first, second = entry([GESETZ], DOCS), entry([GESETZ], DOCS, number="21/6", date="2026-01-20")
         for sitting in (first, second):
             sitting["report"]["protocol"].pop("id", None)
-        bill = build.collect_bill_pages([first, second])[0]
+        bill = stored_bills(first, second)[0]
         self.assertEqual(len(bill["protocol_refs"]), 2)
 
     # Value: protects=an interrupted debate is one Beratung im Plenum and one step of the Verlauf, with the Reden of both parts (21/21 Tagesordnungspunkt 7: 6 and 9 Reden, the label of the later part printed with a no-break space and no heading); fails_when=each part that holds the reading counts as a debate, or the raw label tells the two steps apart; why_new=only since every debated reading has its item do both parts hold it; seam=none; no_claim=a later part the XML labels otherwise (20/175 Zusatzpunkte 3 and 4)
@@ -325,36 +341,37 @@ class CollectTests(unittest.TestCase):
         def part(index: int, top_id: str, heading: str | None, reden: int) -> dict:
             speeches = [{"rede_id": f"ID{index}{n}", "speaker": {"display_name": f"Person {index}{n}"}, "char_count": 10} for n in range(reden)]
             return {"index": index, "top_id": top_id, "heading": heading, "xml_speech_count": reden, "xml_speakers": speeches,
-                    "api": {"positions": [GESETZ], "linked_drucksachen": DOCS[:1]}}
+                    "api": entry([GESETZ], DOCS[:1])["report"]["agenda_items"][0]["api"]}
 
         sitting = entry([], [])
         vote_between = {"index": 2, "top_id": "Zusatzpunkt 1", "heading": "Wahl", "xml_speech_count": 0, "api": {"positions": [], "linked_drucksachen": []}}
         sitting["report"]["agenda_items"] = [part(1, "Tagesordnungspunkt 7", "Erste Beratung", 6), vote_between, part(3, "Tagesordnungspunkt\xa07", None, 9)]
-        [bill] = build.collect_bill_pages([sitting])
+        [bill] = stored_bills(sitting)
         self.assertEqual([(ref["href"][-6:], ref["speech_count"]) for ref in bill["protocol_refs"]], [("#top-1", 15)])
         self.assertEqual([event["source"] for event in bill["events"] if event["kind"] == "1. Beratung"], ["BT-PlPr. 21/5 · Tagesordnungspunkt 7"])
         self.assertEqual(sum(speaker["speech_count"] for speaker in bill["speakers"]), 15)
-        self.assertIn("1 Beratung im Plenum", Page(build.render_bills_index([bill])).text())
+        self.assertIn("1 Beratung im Plenum", Page(bills_page.render_bills_index([bill])).text())
         # The no-break space can stand in the label of the first part too.
         sitting["report"]["agenda_items"][0]["top_id"] = "Tagesordnungspunkt\xa07"
-        [bill] = build.collect_bill_pages([sitting])
+        [bill] = stored_bills(sitting)
         self.assertEqual([event["source"] for event in bill["events"] if event["kind"] == "1. Beratung"], ["BT-PlPr. 21/5 · Tagesordnungspunkt 7"])
         # Two debates of one label, each with a heading of its own, as in a budget week, stay two.
         sitting["report"]["agenda_items"][2]["heading"] = "Einzelplan 09"
-        self.assertEqual([ref["speech_count"] for ref in build.collect_bill_pages([sitting])[0]["protocol_refs"]], [6, 9])
+        self.assertEqual([ref["speech_count"] for ref in stored_bills(sitting)[0]["protocol_refs"]], [6, 9])
 
     # Value: protects=an item that holds two steps of one Gesetz (zweite und dritte Beratung) counts its Reden once; fails_when=every step adds the Reden of its item to the Beratung; why_new=the Reden of a Beratung are summed over the parts of an item since 2026-12-28; seam=none
     def test_two_steps_of_a_gesetz_on_one_item_count_its_reden_once(self) -> None:
         steps = [dict(GESETZ, id=f"pos-{step}", vorgangsposition=f"{step}. Beratung") for step in (2, 3)]
         sitting = entry(steps, DOCS[:1])
-        sitting["report"]["agenda_items"][0]["xml_speech_count"] = 4
-        [bill] = build.collect_bill_pages([sitting])
+        sitting["report"]["agenda_items"][0]["xml_speakers"] = [
+            {"rede_id": f"ID{n}", "speaker": {"display_name": f"Person {n}"}, "char_count": 10} for n in range(4)]
+        [bill] = stored_bills(sitting)
         self.assertEqual([ref["speech_count"] for ref in bill["protocol_refs"]], [4])
         self.assertEqual({event["kind"] for event in bill["events"]} & {"2. Beratung", "3. Beratung"}, {"2. Beratung", "3. Beratung"})
 
     def test_search_metadata_folds_accents_and_sharp_s(self) -> None:
         bills = browser_fixture_bills()[:4]
-        markup = build.render_bills_index(bills)
+        markup = bills_page.render_bills_index(bills)
         rows = Page(markup).select("[data-bill-row]")
         self.assertEqual([row.attrs["data-search"] for row in rows], [
             "gesetzesvorhaben 00 21/500 21/9876 21/cohort",
@@ -366,39 +383,74 @@ class CollectTests(unittest.TestCase):
             self.assertEqual(row.attrs["data-title"], bill["title"])
             self.assertIn(bill["title"], [heading.text() for heading in row.select("h2")])
 
-    # Value: protects=a bill page's speaker occurrence key equals the key the store bound, also for a speech with no rede_id; fails_when=the collector hashes the missing rede_id instead of the synthetic <protocol>:<item>:<sequence> id the store uses; why_new=no test collected bill pages from a speech without a rede_id; seam=none
-    def test_a_speaker_without_a_rede_id_gets_the_synthetic_occurrence_key(self) -> None:
-        bill_entry = entry([GESETZ], DOCS)
-        bill_entry["report"]["protocol"]["id"] = "p1"
-        bill_entry["report"]["agenda_items"][0]["xml_speakers"] = [
-            {"rede_id": None, "speaker": {"display_name": "Ada Example", "fraktion": "SPD"}, "char_count": 10},
-            {"rede_id": "IDREAL", "speaker": {"display_name": "Bea Beispiel", "fraktion": "SPD"}, "char_count": 10},
-        ]
-        speakers = {row["name"]: row["occurrence_id"] for row in build.collect_bill_pages([bill_entry])[0]["speakers"]}
-        self.assertEqual(speakers["Ada Example"], speech_occurrence_id("p1", synthetic_rede_id("p1", 1, 1)))
-        self.assertEqual(speakers["Bea Beispiel"], speech_occurrence_id("p1", "IDREAL"))
-
-    # Value: protects=an agenda index written as "01" gives the bill tally the occurrence key the store mints (synthetic rede id p1:1:1); fails_when=the collector formats the raw index ("p1:01:1") so the speaker loses its person link; why_new=only int indexes reached the collector before; seam=none
-    def test_a_text_index_gives_the_stored_occurrence_key(self) -> None:
-        bill_entry = entry([GESETZ], DOCS)
-        bill_entry["report"]["protocol"]["id"] = "p1"
-        bill_entry["report"]["agenda_items"][0]["index"] = "01"
-        bill_entry["report"]["agenda_items"][0]["xml_speakers"] = [
-            {"rede_id": None, "speaker": {"display_name": "Ada Example", "fraktion": "SPD"}, "char_count": 10},
-        ]
-        (row,) = build.collect_bill_pages([bill_entry])[0]["speakers"]
-        self.assertEqual(row["occurrence_id"], speech_occurrence_id("p1", synthetic_rede_id("p1", 1, 1)))
-
-    # Value: protects=an agenda index written as "03" links the bill's TOP to the anchor the protocol page renders (top-3) and matches the same item across builds; fails_when=a consumer formats the raw index ("#top-03", "index:03"), leaving a dangling anchor and a missed cache hit; why_new=the sibling test pins the occurrence key only; seam=none
+    # Value: protects=an agenda index written as "03" links the bill's TOP to the anchor the protocol page renders (top-3) and matches the same item across builds; fails_when=a consumer formats the raw index ("#top-03", "index:03"), leaving a dangling anchor and a missed cache hit; why_new=only int indexes reached the page; seam=none
     def test_a_text_index_links_the_rendered_anchor_and_the_cache_key(self) -> None:
         bill_entry = entry([GESETZ], DOCS)
         bill_entry["report"]["agenda_items"][0]["index"] = "03"
-        (bill,) = build.collect_bill_pages([bill_entry])
+        (bill,) = stored_bills(bill_entry)
         self.assertTrue(all(ref["href"].endswith("#top-3") for ref in bill["protocol_refs"]), bill["protocol_refs"])
         self.assertTrue(bill["protocol_refs"])
         self.assertEqual(build.agenda_item_reuse_keys({"top_id": "TOP 1", "index": " 03 "}),
                          build.agenda_item_reuse_keys({"top_id": "TOP 1", "index": 3}))
         self.assertEqual(build.agenda_item_reuse_keys({"index": "03"}), ["index:3"])
+
+    # Value: protects=a Gesetz a committee renamed goes by its newest title (340166 lost "sowie zur Änderung weiterer Gesetze"); fails_when=the title of the sitting stored last wins, which is the oldest; why_new=the report-built page took the newest reading; seam=store to record
+    def test_a_renamed_gesetz_goes_by_the_title_of_its_newest_sitting(self) -> None:
+        first = entry([position("100", "Gesetzgebung", "Gesetz zur Sache", "21/100")], [], "21/5", "2026-01-15")
+        last = entry([position("100", "Gesetzgebung", "Gesetz zur Sache und zu weiteren Gesetzen", "21/100")], [], "21/9", "2026-02-20")
+        for order in ((first, last), (last, first)):
+            self.assertEqual([bill["title"] for bill in stored_bills(*order)], ["Gesetz zur Sache und zu weiteren Gesetzen"])
+
+    # Value: protects=a Vorgangsposition DIP sends without the id of its Vorgang gets no page and stops no build; fails_when=the slug or the title is asked of no id; why_new=the store allows NULL there; seam=rebuilt store
+    def test_a_position_without_a_vorgang_has_no_page(self) -> None:
+        nameless = {**position("101", "Gesetzgebung", "Gesetz ohne Vorgang", "21/101"), "vorgang_id": None}
+        stored = entry([GESETZ, nameless], DOCS)
+        self.assertEqual(len(stored_bills(stored)), 1)
+
+    # Value: protects=the page of a Gesetz names a speaker as the Protokoll of its own debate does, and "Unbekannt" where that names nobody; fails_when=it reads the name of the person's record, which the last stored sitting words (556 Reden show another spelling); why_new=the pages read the report until the port; seam=store to record
+    def test_a_speaker_has_the_name_the_protokoll_of_the_debate_prints(self) -> None:
+        def sitting(number: str, vorgang_id: str, name: str) -> dict:
+            made = entry([position(vorgang_id, "Gesetzgebung", f"Gesetz {vorgang_id}", number)], [], number, "2024-05-02")
+            made["report"]["agenda_items"][0]["xml_speakers"] = [
+                {"rede_id": f"ID{vorgang_id}", "speaker": {"display_name": name, "fraktion": "SPD", "xml_redner_id": "11001234"}, "char_count": 10}]
+            return made
+
+        bills = {bill["vorgang_id"]: bill for bill in stored_bills(sitting("20/10", "100", "Ada Example"), sitting("20/11", "101", "Dr. Ada Example-Muster"))}
+        self.assertEqual([[speaker["name"] for speaker in bills[key]["speakers"]] for key in ("100", "101")], [["Ada Example"], ["Dr. Ada Example-Muster"]])
+        self.assertEqual(bills["100"]["speakers"][0]["person_id"], bills["101"]["speakers"][0]["person_id"])
+
+    # Value: protects=the name of a speaker on the page of a Gesetz links to the page of that person, by the key the store gives both; fails_when=the record or the renderer loses person_id, so every name is plain text; why_new=the link was found by other keys until the port, and the tests of the page give no lookup; seam=store to page
+    def test_a_speaker_links_to_the_page_of_the_person(self) -> None:
+        sitting = entry([GESETZ], DOCS)
+        sitting["report"]["agenda_items"][0]["xml_speakers"] = [
+            {"rede_id": "ID1", "speaker": {"display_name": "Ada Example", "fraktion": "SPD", "xml_redner_id": "11001234"}, "char_count": 4,
+             "text": "Rede", "paragraphs": ["Rede"], "paragraph_count": 1}]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = build_site_store(Path(tmp) / "site", persistable([sitting]))
+            [bill] = build.read_bills(path)
+            lookup = _site_store_fixture.store_people(path)[1]
+        names = Page(bills_page.render_bill_detail(bill, lookup)).select(".bill-speaker-name")
+        self.assertEqual([(name.text(), name.links()) for name in names], [("Ada Example", [f"../abgeordnete/{lookup[bill['speakers'][0]['person_id']]}.html"])])
+
+    # Value: protects=the decision of the Bundesrat, not a motion of the same day, is the latest step of a Gesetz (307621 and nine more); fails_when=Beschluss loses its rank and ties with the papers of its day, so the lower number leads; why_new=the rule came with the port; seam=store to record
+    def test_the_bundesrats_beschluss_leads_the_motions_of_its_day(self) -> None:
+        papers = [{"vorgang_id": "100", "dokumentnummer": number, "herausgeber": "BR", "drucksachetyp": kind, "datum": "2026-02-20"}
+                  for number, kind in (("70/26", "Antrag"), ("71/26(B)", "Beschluss"), ("72/26", "Gesetzesantrag"))]
+        [bill] = stored_bills(entry([GESETZ], papers))
+        self.assertEqual((bill["latest_date"], bill["latest_step"]), ("2026-02-20", "Beschluss"))
+
+    # Value: protects=a law brought into both houses on one day names the paper of the Bundestag as its first (338317: 21/7300, not 450/26); fails_when=papers of one day stand in the order DIP or the store lists them; why_new=the order came with the port; seam=store to record
+    def test_papers_of_one_day_stand_with_the_bundestags_first(self) -> None:
+        papers = [{"vorgang_id": "100", "dokumentnummer": number, "herausgeber": house, "drucksachetyp": "Gesetzentwurf", "datum": "2026-01-10"}
+                  for number, house in (("450/26", "BR"), ("21/7300", "BT"))]
+        for listed in (papers, papers[::-1]):
+            self.assertEqual(stored_bills(entry([GESETZ], listed))[0]["primary_document"], "21/7300")
+
+    # Value: protects=under "Weitere Vorgänge" a companion names only its papers on the item it shares with the Gesetz; fails_when=every paper of the companion is listed, also one of a later sitting the Gesetz was not debated in; why_new=the store holds all papers of a Vorgang together, the report held those of the item; seam=store to record
+    def test_a_companion_names_only_the_papers_of_the_shared_item(self) -> None:
+        later = [{"vorgang_id": "200", "dokumentnummer": "21/150", "drucksachetyp": "Beschlussempfehlung"}]
+        [bill] = stored_bills(entry([GESETZ, ENTSCHLIESSUNG], DOCS), entry([ENTSCHLIESSUNG], later, "21/9", "2026-02-20"))
+        self.assertEqual([row["documents"] for row in bill["related"]], [["21/101"]])
 
     # Value: protects=a bill page tallies a reviewed occurrence of the shared Redner-ID 11005304 under its reviewed name, as the protocol page does; fails_when=the bill collector reads the raw printed speaker, so the garbled double name gets its own row and links to whichever occurrence came last; why_new=bill tests used clean names only; seam=none
     def test_a_reviewed_occurrence_is_tallied_under_its_reviewed_name(self) -> None:
@@ -409,10 +461,8 @@ class CollectTests(unittest.TestCase):
             {"rede_id": "ID209407600", "speaker": {"display_name": garbled, "fraktion": "SPD", "xml_redner_id": "11005304"}, "char_count": 10},
             {"rede_id": "ID209400000", "speaker": {"display_name": "Alexander Föhr", "fraktion": "CDU/CSU", "xml_redner_id": "11005304"}, "char_count": 10},
         ]
-        speakers = {row["name"]: row["occurrence_id"] for row in build.collect_bill_pages([bill_entry])[0]["speakers"]}
-        self.assertEqual(speakers, {"Dirk-Ulrich Mende": speech_occurrence_id("5560", "ID209407600"),
-                                    "Alexander Föhr": speech_occurrence_id("5560", "ID209400000")})
-
+        speakers = {row["name"]: [ref["href"].split("-")[-1] for ref in row["speeches"]] for row in stored_bills(bill_entry)[0]["speakers"]}
+        self.assertEqual(speakers, {"Dirk-Ulrich Mende": ["ID209407600"], "Alexander Föhr": ["ID209400000"]})
 
     # Value: protects=two persons who share a display name and party keep their own bill-page row, count and link; fails_when=the tally is keyed by name+party only, so their speeches are summed and linked to whichever spoke last; why_new=bill tests had one person per name; seam=none
     def test_namesakes_of_one_party_keep_their_own_rows(self) -> None:
@@ -422,31 +472,27 @@ class CollectTests(unittest.TestCase):
             {"rede_id": rede_id, "speaker": {"display_name": "Max Müller", "fraktion": "SPD", "xml_redner_id": xml}, "char_count": 10}
             for rede_id, xml in (("ID1", "1"), ("ID2", "2"), ("ID3", "1"))
         ]
-        lookup = {speech_occurrence_id("p1", "ID1"): "max-a", speech_occurrence_id("p1", "ID3"): "max-a",
-                  speech_occurrence_id("p1", "ID2"): "max-b"}
-        speakers = build.collect_bill_pages([bill_entry], lookup)[0]["speakers"]
-        rows = sorted((lookup[row["occurrence_id"]], row["speech_count"]) for row in speakers)
-        self.assertEqual(rows, [("max-a", 2), ("max-b", 1)])
+        speakers = stored_bills(bill_entry)[0]["speakers"]
+        self.assertEqual([[ref["href"][-3:] for ref in row["speeches"]] for row in speakers], [["ID1", "ID3"], ["ID2"]])
+        self.assertEqual(len({row["person_id"] for row in speakers}), 2)
 
     def test_one_gesetzgebung_is_one_page_and_its_companions_are_listed_on_it(self) -> None:
-        bills = build.collect_bill_pages([entry([GESETZ, ENTSCHLIESSUNG, ANTRAG, VERORDNUNG, WAHL], DOCS)])
+        bills = stored_bills(entry([GESETZ, ENTSCHLIESSUNG, ANTRAG, VERORDNUNG, WAHL], DOCS))
         self.assertEqual([bill["vorgang_id"] for bill in bills], ["100"])
         related = {row["vorgang_id"]: row for row in bills[0]["related"]}
         self.assertEqual(set(related), {"200", "300", "400", "500"})
         self.assertEqual(related["200"]["type"], "Entschließungsantrag")
-        self.assertEqual([doc["dokumentnummer"] for doc in related["200"]["documents"]], ["21/101"])
+        self.assertEqual(related["200"]["documents"], ["21/101"])
         # A companion is not part of the Gesetzgebung's own documents.
-        self.assertEqual({doc["dokumentnummer"] for doc in bills[0]["documents"]}, {"21/100"})
+        self.assertEqual({doc["dokumentnummer"] for doc in bills[0]["documents"]}, {"21/100", "21/5"})
 
     def test_an_item_without_a_gesetzgebung_yields_no_page(self) -> None:
-        self.assertEqual(build.collect_bill_pages([entry([ENTSCHLIESSUNG, ANTRAG, VERORDNUNG, WAHL], DOCS)]), [])
+        self.assertEqual(stored_bills(entry([ENTSCHLIESSUNG, ANTRAG, VERORDNUNG, WAHL], DOCS)), [])
 
     def test_the_same_gesetzgebung_over_two_sittings_stays_one_bill_with_one_companion_row(self) -> None:
-        bills = build.collect_bill_pages(
-            [
-                entry([GESETZ, ENTSCHLIESSUNG], DOCS, "21/5", "2026-01-15"),
-                entry([GESETZ, ENTSCHLIESSUNG], DOCS, "21/6", "2026-01-16"),
-            ]
+        bills = stored_bills(
+            entry([GESETZ, ENTSCHLIESSUNG], DOCS, "21/5", "2026-01-15"),
+            entry([GESETZ, ENTSCHLIESSUNG], DOCS, "21/6", "2026-01-16"),
         )
         self.assertEqual(len(bills), 1)
         self.assertEqual([row["vorgang_id"] for row in bills[0]["related"]], ["200"])
@@ -456,9 +502,9 @@ class NeighbourItemTests(unittest.TestCase):
     # Value: protects=a decision stands under the Tagesordnungspunkt it was debated at, and a law's Reden, votes and Beratungen come from that one only; fails_when=the report's own list is read, which names a position under the next debate too when that begins on the page where the position ends (21/112: Einzelplan 06 ends and 07 begins on p. 14153; 21/110: the Haushaltsbegleitgesetz, 08 and 24 on p. 13928); why_new=49 decisions on five budget laws stood under the neighbouring Einzelplan too, and 338366 counted 69 Reden where the store has 51; seam=none
     def test_a_decision_stands_under_its_own_einzelplan_only(self) -> None:
         def budget(number: str, start: int, end: int, vorgang_id: str = "338317") -> tuple[dict, dict]:
-            listed = {**position(vorgang_id, "Gesetzgebung", f"Gesetz {vorgang_id}", "21/112"), "id": f"p{number}", "vorgangsposition": "2. Beratung (Einzelpläne)"}
+            listed = {**position(vorgang_id, "Gesetzgebung", f"Gesetz {vorgang_id}", "21/112"), "id": f"p{number}", "vorgangsposition": "2. Beratung (Einzelpläne)", "dokumentart": "Plenarprotokoll"}
             listed["source"] = {"dokumentnummer": "21/112", "anfangsseite": start, "endseite": end}
-            return listed, {"id": f"p{number}", "vorgang_id": vorgang_id, "beschlussfassung": [
+            return listed, {"id": f"p{number}", "vorgang_id": vorgang_id, "vorgangstyp": "Gesetzgebung", "beschlussfassung": [
                 {"beschlusstenor": "Annahme in Ausschussfassung", "abstimm_ergebnis_bemerkung": f"damit Annahme Epl {number}", "seite": str(end)}]}
 
         def item(index: int, number: str, start: int, end: int, *positions: dict) -> dict:
@@ -473,10 +519,10 @@ class NeighbourItemTests(unittest.TestCase):
         sitting["report"]["agenda_items"] = [item(2, "06", 14131, 14152, ep06, beside), item(3, "07", 14153, 14172, ep06, ep07, beside)]
         sitting["report"]["api_records"] = {"vorgangspositionen": [raw06, raw07, raw_beside]}
         sitting["report"]["protocol"]["id"] = "5900"
-        votes = LinkedVotes({"1": {"id": "1", "date": "2026-11-26", "title": "Einzelplan 07", "protocol_number": "21/112", "application_result": None}}, {}, {("5900", 3): ["1"]})
-        bills = {bill["vorgang_id"]: bill for bill in build.collect_bill_pages([sitting], votes=votes)}
+        sitting["report"]["agenda_items"][1]["votes"] = [vote_on("1", "Einzelplan 07", "21/7307", date="2026-11-26")]
+        bills = {bill["vorgang_id"]: bill for bill in stored_bills(sitting)}
 
-        verlauf = Page(build.render_bill_detail(bills["338317"])).select('section[id="verlauf"]')[0]
+        verlauf = Page(bills_page.render_bill_detail(bills["338317"])).select('section[id="verlauf"]')[0]
         rows = [re.sub(r"\s+", " ", row.text()).strip() for row in verlauf.select("li")]
         self.assertEqual(sorted(row for row in rows if "Annahme" in row), [
             f"2. Beratung (Einzelpläne) Beschluss laut DIP: Annahme in Ausschussfassung, damit Annahme Epl {number}, S. {page} BT-PlPr. 21/112 · Einzelplan {number}"
@@ -487,6 +533,19 @@ class NeighbourItemTests(unittest.TestCase):
         self.assertEqual(bills["338366"]["other_votes"], [])
 
 
+def vote_on(vote_id: str, title: str, *numbers: str, date: str, description: str = "", result: str | None = None, source: str | None = None) -> dict:
+    """A roll-call vote on the Drucksachen ``numbers``, as a report holds it."""
+    return {"id": vote_id, "date": date, "title": title, "description": description, "document_numbers": list(numbers),
+            "detail_url": f"https://www.bundestag.de/parlament/plenum/abstimmung/abstimmung?id={vote_id}",
+            "result_raw": result, "result_source": source, "result_scope": "proposition",
+            "total": {"yes": 10, "no": 5, "abstain": 0, "absent": 0}, "fractions": [], "members": []}
+
+
+def vorgang_cache(numbers: dict[str, list[str]]) -> dict:
+    """A Vorgang cache that names the Vorgänge of these Drucksachen and nothing else."""
+    return {"version": 1, "vorgaenge": {}, "dokumentnummern": numbers}
+
+
 def rival_bills_sitting() -> tuple[dict, dict]:
     """``(entry, Vorgang cache)`` of one TOP with two rival Gesetzentwürfe and an
     Antrag. Vote 703 is on an Änderungsantrag to the first: its only Drucksache is
@@ -494,16 +553,13 @@ def rival_bills_sitting() -> tuple[dict, dict]:
     laws = [position("9001", "Gesetzgebung", "Gesetz zur Sache (Regierung)", "20/101"),
             position("9002", "Gesetzgebung", "Gesetz zur Sache (Opposition)", "20/102"),
             position("9003", "Antrag", "Antrag zur Sache", "20/104")]
-    docs = [{"vorgang_id": law["vorgang_id"], "dokumentnummer": law["source"]["dokumentnummer"], "herausgeber": "BT"} for law in laws]
+    docs = [{"vorgang_id": law["vorgang_id"], "dokumentnummer": law["drucksache"], "herausgeber": "BT"} for law in laws]
     sitting = entry(laws, docs, number="20/500", date="2023-05-10")
     item = sitting["report"]["agenda_items"][0]
     item["heading"] = "Zweite und dritte Beratung des Gesetzes zur Sache"
     item["xml_drucksachen"] = [{"dokumentnummer": number} for number in ("20/101", "20/102", "20/104", "20/110")]
     item["votes"] = [
-        {"id": vote_id, "date": "2023-05-10", "title": title, "description": description, "document_numbers": numbers,
-         "detail_url": f"https://www.bundestag.de/parlament/plenum/abstimmung/abstimmung?id={vote_id}",
-         "result_raw": result, "result_source": source, "result_scope": "proposition",
-         "total": {"yes": 10, "no": 5, "abstain": 0, "absent": 0}, "fractions": [], "members": []}
+        vote_on(vote_id, title, *numbers, date="2023-05-10", description=description, result=result, source=source)
         for vote_id, title, description, numbers, result, source in (
             ("701", "Gesetz der Regierung", "Gesetzentwurf der Bundesregierung", ["20/101"], "accepted", "official"),
             ("702", "Gesetz der Opposition", "Gesetzentwurf der Fraktion X", ["20/102"], "rejected", "derived"),
@@ -513,19 +569,18 @@ def rival_bills_sitting() -> tuple[dict, dict]:
     ]
     numbers = {"20/101": ["9001"], "20/102": ["9002"], "20/104": ["9003"], "20/110": ["9001"]}
     [sitting] = persistable([sitting])
-    return sitting, {"version": 1, "vorgaenge": {}, "dokumentnummern": numbers}
+    return sitting, vorgang_cache(numbers)
 
 
 class VoteListTests(unittest.TestCase):
-    def bills(self) -> dict[str, dict]:
-        with tempfile.TemporaryDirectory() as tmp:
-            sitting, cache = rival_bills_sitting()
-            path = build_site_store(Path(tmp) / "site", [sitting], vorgang_cache=cache)
-            return {bill["vorgang_id"]: bill for bill in build.collect_bill_pages([sitting], votes=build.read_law_votes(path))}
+    @classmethod
+    def setUpClass(cls) -> None:
+        sitting, cache = rival_bills_sitting()
+        cls.bills = {bill["vorgang_id"]: bill for bill in stored_bills(sitting, vorgang_cache=cache)}
 
     # Value: protects=a law page's main vote list is vote_proceedings for its Vorgang: a rival bill's vote on the same TOP is not in it, a vote whose Drucksache no Vorgangsposition of the TOP names is, and every other vote of the TOP stands in the second list; fails_when=the list is matched by Drucksache numbers of the TOP again; why_new=104 of 398 law-vote pairs on the pages belonged to another Vorgang and 50 were missing; seam=none
     def test_the_main_list_holds_the_votes_the_store_links_to_the_law(self) -> None:
-        bills = self.bills()
+        bills = self.bills
         self.assertEqual([vote["id"] for vote in bills["9001"]["votes"]], ["703", "701"])
         self.assertEqual([vote["id"] for vote in bills["9001"]["other_votes"]], ["704", "702"])
         self.assertEqual([vote["id"] for vote in bills["9002"]["votes"]], ["702"])
@@ -538,9 +593,7 @@ class VoteListTests(unittest.TestCase):
         for vote in sitting["report"]["agenda_items"][0]["votes"]:
             if vote["id"] in ("701", "702"):
                 vote["document_numbers"].append("20/109")
-        with tempfile.TemporaryDirectory() as tmp:
-            path = build_site_store(Path(tmp) / "site", [sitting], vorgang_cache=cache)
-            bills = {bill["vorgang_id"]: bill for bill in build.collect_bill_pages([sitting], votes=build.read_law_votes(path))}
+        bills = {bill["vorgang_id"]: bill for bill in stored_bills(sitting, vorgang_cache=cache)}
         self.assertEqual([(vote["id"], vote["application_result"]) for vote in bills["9002"]["votes"]], [("702", "rejected")])
         self.assertIn("701", [vote["id"] for vote in bills["9002"]["other_votes"]])
         self.assertEqual([vote["id"] for vote in bills["9001"]["votes"]], ["703", "701"])
@@ -554,27 +607,31 @@ class VoteListTests(unittest.TestCase):
             {"id": f"pos-{vorgang_id}", "vorgang_id": vorgang_id, "vorgangstyp": kind, "titel": f"{kind} zum Zweiten Gesetz zur Sache",
              "mitberaten": [{"id": law["vorgang_id"], "vorgangstyp": law["vorgangstyp"], "titel": law["titel"]} for law in laws]}
             for vorgang_id, kind in (("9101", derive.ENTSCHLIESSUNGSANTRAG), ("9102", derive.ENTSCHLIESSUNGSANTRAG), ("9103", "Antrag"))]}
-        stored = {vote_id: {"id": vote_id, "date": "2023-05-10", "title": title, "protocol_number": "20/500", "application_result": None}
-                  for vote_id, title in (("801", "Zur Sache (Entschließungsantrag A)"), ("802", "Zur Sache (Entschließungsantrag B)"), ("803", "Gesetz der Opposition"), ("804", "Zur Sache (Antrag)"))}
-        votes = LinkedVotes(stored, {"9101": ["801"], "9102": ["802"], "9103": ["804"], "9002": ["803"]}, {("5900", 1): ["801", "803"], ("5900", 2): ["802"]})
-        bills = {bill["vorgang_id"]: bill for bill in build.collect_bill_pages([sitting], votes=votes)}
+        first, second = sitting["report"]["agenda_items"][0], {"index": 2, "top_id": "TOP 2", "heading": "Weitere Abstimmungen", "xml_speech_count": 0, "api": {"positions": [], "linked_drucksachen": []}}
+        sitting["report"]["agenda_items"].append(second)
+        for item, vote_id, title, number in ((first, "801", "Zur Sache (Entschließungsantrag A)", "20/201"), (second, "802", "Zur Sache (Entschließungsantrag B)", "20/202"),
+                                             (first, "803", "Gesetz der Opposition", "20/102"), (second, "804", "Zur Sache (Antrag)", "20/203")):
+            item.setdefault("xml_drucksachen", []).append({"dokumentnummer": number})
+            item.setdefault("votes", []).append(vote_on(vote_id, title, number, date="2023-05-10"))
+        cache = vorgang_cache({"20/201": ["9101"], "20/202": ["9102"], "20/203": ["9103"], "20/102": ["9002"]})
+        bills = {bill["vorgang_id"]: bill for bill in stored_bills(sitting, vorgang_cache=cache)}
         lists = {law: [[vote["id"] for vote in bill[field]] for field in ("votes", "entschliessung_votes", "other_votes")] for law, bill in bills.items()}
         self.assertEqual(lists, {"9001": [[], ["802", "801"], ["803"]], "9002": [["803"], [], ["801"]]})
         self.assertNotIn("Namentliche Abstimmung", [event["kind"] for event in bills["9001"]["events"]])
 
-        section = Page(build.render_bill_detail(bills["9001"])).select('section[id="abstimmungen"]')[0]
+        section = Page(bills_page.render_bill_detail(bills["9001"])).select('section[id="abstimmungen"]')[0]
         self.assertEqual([heading.text() for heading in section.select("h3")],
                          ["Abstimmungen über Entschließungsanträge zu diesem Gesetz", "Weitere namentliche Abstimmungen am selben Tagesordnungspunkt"])
         self.assertEqual([vote_list.links() for vote_list in section.select("ul.bill-votes")],
                          [[f"../protocols/plenarprotokoll-20-500.html#vote-{vote_id}" for vote_id in ids] for ids in (("802", "801"), ("803",))])
         self.assertIn("Keine namentliche Abstimmung über dieses Vorhaben selbst in den erfassten Daten verknüpft.", section.text())
         self.assertNotIn("Keine namentliche Abstimmung in den erfassten Daten verknüpft.", section.text())
-        overview = Page(build.render_bills_index([bills["9001"], bills["9002"]])).select("article")
+        overview = Page(bills_page.render_bills_index([bills["9001"], bills["9002"]])).select("article")
         self.assertIn("0 namentliche Abstimmungen · 2 Abstimmungen über Entschließungsanträge dazu", overview[0].text())
         self.assertNotIn("Entschließungsantr", overview[1].text())
-        rival = Page(build.render_bill_detail(bills["9002"])).select('section[id="abstimmungen"]')[0]
+        rival = Page(bills_page.render_bill_detail(bills["9002"])).select('section[id="abstimmungen"]')[0]
         self.assertEqual([heading.text() for heading in rival.select("h3")], ["Weitere namentliche Abstimmungen am selben Tagesordnungspunkt"])
-        only_others = Page(build.render_bill_detail({**bills["9002"], "votes": []})).select('section[id="abstimmungen"]')[0]
+        only_others = Page(bills_page.render_bill_detail({**bills["9002"], "votes": []})).select('section[id="abstimmungen"]')[0]
         self.assertIn("Keine namentliche Abstimmung über dieses Vorhaben selbst in den erfassten Daten verknüpft.", only_others.text())
 
     # Value: protects=a stored vote without a sitting (votes.protocol_id can be NULL) stands in the list without a link; fails_when=the reader drops it and the page crashes on the id vote_proceedings still names; why_new=the store deletes a vote with its sitting's refresh, not with the sitting; seam=none
@@ -586,39 +643,39 @@ class VoteListTests(unittest.TestCase):
             with conn:
                 conn.execute("UPDATE votes SET protocol_id = NULL WHERE id = '701'")
             conn.close()
-            bills = {bill["vorgang_id"]: bill for bill in build.collect_bill_pages([sitting], votes=build.read_law_votes(path))}
-        section = Page(build.render_bill_detail(bills["9001"])).select('section[id="abstimmungen"]')[0]
+            bills = {bill["vorgang_id"]: bill for bill in build.read_bills(path)}
+        section = Page(bills_page.render_bill_detail(bills["9001"])).select('section[id="abstimmungen"]')[0]
         self.assertIn("BT-PlPr. ohne Nummer", section.text())
         self.assertNotIn("../protocols/plenarprotokoll-20-500.html#vote-701", section.links())
         [event] = [event for event in bills["9001"]["events"] if event.get("vote_id") == "701"]
         self.assertEqual((event["source"], event["url"]), ("", None))
 
-    # Value: protects=the build hands the pages the stored votes and the staged DIP lists; fails_when=the component drops votes= or dip_bulk_dir=, and every page says "Keine namentliche Abstimmung" or "Keine Dokumente"; why_new=the page tests call collect_bill_pages themselves; seam=none
-    def test_the_build_component_passes_the_votes_and_the_staged_lists(self) -> None:
+    # Value: protects=the build writes the pages from the store it was given, with its votes and its Drucksachen; fails_when=the component reads the cached reports, or another store; why_new=the page tests call collect_bill_pages themselves; seam=none
+    def test_the_build_component_reads_the_store(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             sitting, cache = rival_bills_sitting()
             site = Path(tmp) / "site"
-            path = build_site_store(site, [sitting], vorgang_cache=cache)
-            bulk_folder(site / "data" / "dip-bulk", {"vorgang_id": LOBBYREGISTER, "dokumentnummer": "19/22179", "herausgeber": "BT", "drucksachetyp": "Gesetzentwurf"})
+            listed = bulk_folder(Path(tmp) / "dip-bulk", {"vorgang_id": LOBBYREGISTER, "dokumentnummer": "19/22179", "herausgeber": "BT", "drucksachetyp": "Gesetzentwurf"})
+            path = build_site_store(site, [sitting, lobbyregister_entry()], vorgang_cache=cache, dip_bulk_dir=listed)
             BILLS_COMPONENT.write_pages(site, {
-                "entries": [sitting, lobbyregister_entry()], "database_path": path, "selection": build.publication_selection(),
-                "coverage": build.sitting_coverage.UNKNOWN, "collect_bill_pages": build.collect_bill_pages,
-                "write_bill_pages": build.write_bill_pages, "read_law_votes": build.read_law_votes,
+                "database_path": path, "selection": build.publication_selection(),
+                "coverage": build.sitting_coverage.UNKNOWN,
+                "read_bills": build.read_bills,
             })
             self.assertIn("#vote-701", (site / "bills" / "bill-9001.html").read_text(encoding="utf-8"))
             self.assertIn("BT-Drs. 19/22179", (site / "bills" / f"bill-{LOBBYREGISTER}.html").read_text(encoding="utf-8"))
 
     # Value: protects=the timeline and the overview count carry the main list only, one entry per vote even where two votes of a day share a title; fails_when=a vote on a rival bill enters the timeline and "Zuletzt erfasst", or the Änderungsantrag and the final vote collapse into one entry; why_new=both used to read the TOP's votes; seam=none
     def test_the_timeline_and_the_count_use_the_main_list_only(self) -> None:
-        bill = self.bills()["9001"]
+        bill = self.bills["9001"]
         events = [event for event in bill["events"] if event["kind"] == "Namentliche Abstimmung"]
         self.assertEqual([event["url"] for event in events],
                          [f"../protocols/plenarprotokoll-20-500.html#vote-{vote_id}" for vote_id in ("703", "701")])
-        self.assertIn("2 namentliche Abstimmungen", Page(build.render_bills_index([bill])).text())
+        self.assertIn("2 namentliche Abstimmungen", Page(bills_page.render_bills_index([bill])).text())
 
     # Value: protects=each row of the vote lists names what was voted on, gives the outcome in words (also when there is none) and links to the vote's panel in the Dossier; fails_when=an Änderungsantrag titled like the law shows a bare "Abgelehnt", a missing outcome is silent, or the link leaves the site; why_new=the page gave title and date only; seam=none
     def test_the_vote_lists_give_subject_outcome_and_the_panel_link(self) -> None:
-        markup = build.render_bill_detail(self.bills()["9001"])
+        markup = bills_page.render_bill_detail(self.bills["9001"])
         section = Page(markup).select('section[id="abstimmungen"]')[0]
         own, other = section.select("ul.bill-votes")
         self.assertEqual(own.links() + other.links(), [f"../protocols/plenarprotokoll-20-500.html#vote-{vote_id}" for vote_id in ("703", "701", "704", "702")])
@@ -630,7 +687,7 @@ class VoteListTests(unittest.TestCase):
             "Gesetz der Opposition Gesetzentwurf der Fraktion X 10.05.2023 · BT-PlPr. 20/500 · Abgelehnt (berechnet)",
         ])
         self.assertIn("Weitere namentliche Abstimmungen am selben Tagesordnungspunkt", section.text())
-        alone = build.render_bill_detail(dict(self.bills()["9001"], other_votes=[]))
+        alone = bills_page.render_bill_detail(dict(self.bills["9001"], other_votes=[]))
         self.assertNotIn("Weitere namentliche Abstimmungen", alone)
 
 
@@ -643,11 +700,11 @@ class SourceDataTests(unittest.TestCase):
         sitting["report"]["protocol"]["id"] = "p1"
         item = sitting["report"]["agenda_items"][0]
         item["xml_speakers"] = [{"rede_id": "ID1", "speaker": {"display_name": "Ada Example"}, "text": "GESPROCHEN", "char_count": 10}]
-        item["xml_withheld"] = [{"rede_id": "ID2", "reason": "test", "text": "ZURUECKGEHALTEN"}]
+        item["xml_withheld"] = [{"rede_id": "ID2", "reason": "test", "reason_detail": "test", "would_be": "speech", "sequence": 2, "char_count": 15, "word_count": 1, "nested_word_count": 0, "text": "ZURUECKGEHALTEN"}]
         item["votes"] = [{"id": "1", "title": "x", "members": [{"name": "EINZELSTIMME", "vote": "yes"}]}]
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "data").mkdir()
-            build.write_bill_pages(Path(tmp), build.collect_bill_pages([sitting]))
+            bills_page.write_bill_pages(Path(tmp), stored_bills(sitting))
             written = {path.name: path.read_text(encoding="utf-8") for path in Path(tmp).rglob("*") if path.is_file()}
         self.assertEqual(set(written), {"bill-100.html", "index.html", "bills.json"})
         for name, text in written.items():
@@ -658,7 +715,7 @@ class SourceDataTests(unittest.TestCase):
     def test_the_verlauf_gives_the_decision_the_committees_and_the_note_of_a_step(self) -> None:
         sitting = entry([GESETZ], DOCS)
         sitting["report"]["api_records"] = {"vorgangspositionen": [dict(
-            GESETZ, abstract="Zusammengeführt mit 21/99",
+            sitting["report"]["agenda_items"][0]["api"]["positions"][0], abstract="Zusammengeführt mit 21/99",
             beschlussfassung=[
                 {"beschlusstenor": "Ablehnung des Änderungsantrags", "abstimmungsart": "Namentliche Abstimmung",
                  "abstimm_ergebnis_bemerkung": "117:482:4", "dokumentnummer": "21/110", "seite": "24003B"},
@@ -672,8 +729,8 @@ class SourceDataTests(unittest.TestCase):
                 {"ausschuss": "Rechtsausschuss", "federfuehrung": False, "ueberweisungsart": "Aufhebung der Überweisung"},
             ],
         ), None, "junk"]}
-        [bill] = build.collect_bill_pages([sitting])
-        timeline = Page(build.render_bill_detail(bill)).select('section[id="verlauf"]')[0]
+        [bill] = stored_bills(sitting)
+        timeline = Page(bills_page.render_bill_detail(bill)).select('section[id="verlauf"]')[0]
         [step] = [row for row in timeline.select("li") if "1. Beratung" in row.text()]
         self.assertEqual([line.text() for line in step.select("p.bill-step-fact")], [
             "Beschluss laut DIP: Ablehnung des Änderungsantrags, Namentliche Abstimmung, 117:482:4 (21/110), S. 24003B",
@@ -685,27 +742,18 @@ class SourceDataTests(unittest.TestCase):
         ])
 
 
-def bulk_folder(root: Path, *drucksachen: dict) -> Path:
-    """A folder of staged DIP lists (``dip_cache.BULK_DIRNAME``) with these Drucksachen."""
-    (root / "wp19").mkdir(parents=True)
-    listed = {"positions": [{"compact": doc} for doc in drucksachen]}
-    (root / "wp19" / "drucksachen-2021.json").write_text(json.dumps(listed), encoding="utf-8")
-    return root
-
-
 class LawWithoutAgendaItemTests(unittest.TestCase):
     def lobbyregister(self, *entries: dict) -> dict:
         draft = {"vorgang_id": LOBBYREGISTER, "dokumentnummer": "19/22179", "drucksachetyp": "Gesetzentwurf", "datum": "2020-09-08",
                  "titel": "Lobbyregistergesetz", "herausgeber": "BT", "url": "https://dserver.bundestag.de/btd/19/221/1922179.pdf",
                  "urheber": ["Fraktion der CDU/CSU", "Fraktion der SPD"]}
-        with tempfile.TemporaryDirectory() as tmp:
-            bills = build.collect_bill_pages(list(entries), dip_bulk_dir=bulk_folder(Path(tmp), draft, dict(draft, vorgang_id="1", dokumentnummer="19/1")))
+        bills = stored_bills(*entries, drucksachen=[draft, dict(draft, vorgang_id="1", dokumentnummer="19/1")])
         return {bill["vorgang_id"]: bill for bill in bills}[LOBBYREGISTER]
 
     # Value: protects=a Gesetz DIP records in a stored sitting has a page also when no Tagesordnungspunkt lists it: title, each reading with date, sitting, pages and decision, a Nachtrag marked as one, and its Drucksachen from the staged DIP lists; fails_when=the page of the Lobbyregistergesetz (266665) is missing or loses one of them; why_new=906 of 2,420 Gesetze had no page; seam=none
     def test_a_law_without_an_agenda_item_has_a_page_with_its_readings(self) -> None:
         bill = self.lobbyregister(lobbyregister_entry())
-        page = Page(build.render_bill_detail(bill))
+        page = Page(bills_page.render_bill_detail(bill))
         self.assertIn("Lobbyregistergesetz - LobbyRG", page.select("h1")[0].text())
         self.assertEqual((bill["latest_date"], bill["latest_step"]), ("2021-03-25", "3. Beratung"))
         rows = page.select('section[id="verlauf"]')[0].select("li")
@@ -715,7 +763,7 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
             ("3. Beratung", [decision, "BT-PlPr. 19/218, S. 27602B"]),
             ("2. Beratung", [decision, "BT-PlPr. 19/218, S. 27594A–27602D"]),
             ("2. Beratung", ["In DIP als Nachtrag geführt", "BT-PlPr. 19/218, S. 27672D–27677A"]),
-            ("Gesetzentwurf", ["Lobbyregistergesetz", "BT-Drs. 19/22179"]),
+            ("Gesetzentwurf", ["BT-Drs. 19/22179"]),
         ])
         self.assertIn("https://dserver.bundestag.de/btp/19/19218.pdf#P.27594", page.links())
         self.assertIn("Fraktion der CDU/CSU, Fraktion der SPD", page.select('section[id="dokumente"]')[0].text())
@@ -723,7 +771,7 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
     # Value: protects=the page names the missing Tagesordnungspunkt as the reason why no Reden stand there, never a count of 0, links the sitting's Dossier, and the overview row says the same; fails_when=a law with nine Reden reads "0 Reden", "Erfasste Personen: 0" or "Keine Reden"; why_new=an unassigned law used to have no page, so no text for it existed; seam=none
     def test_it_says_why_no_reden_are_listed_and_never_counts_zero(self) -> None:
         bill = self.lobbyregister(lobbyregister_entry())
-        markup = build.render_bill_detail(bill)
+        markup = bills_page.render_bill_detail(bill)
         page = Page(markup)
         speakers = page.select('section[id="redner"]')[0].text()
         self.assertIn("kein Tagesordnungspunkt zugeordnet. Reden sind deshalb hier nicht aufgeführt", speakers)
@@ -734,7 +782,7 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
         self.assertEqual(re.sub(r"\s+", " ", row.text()).strip(),
                          "BT-PlPr. 19/218 25.03.2021 · 2. Beratung, 3. Beratung · S. 27594A–27602D · kein Tagesordnungspunkt zugeordnet")
         self.assertEqual(row.links(), ["../protocols/plenarprotokoll-19-218.html"])
-        overview = Page(build.render_bills_index([bill])).select("article")[0].text()
+        overview = Page(bills_page.render_bills_index([bill])).select("article")[0].text()
         self.assertIn("1 Beratung im Plenum · 0 namentliche Abstimmungen · kein Tagesordnungspunkt zugeordnet", overview)
 
     # Value: protects=when a later run assigns the reading to a Tagesordnungspunkt, the page gains the link, the TOP and its Reden with no other change, and a third reading on the pages of the assigned second one is no separate Beratung; fails_when=the law keeps two entries for one debate or the note stays; why_new=the assignment of DIP positions is being extended; seam=none
@@ -743,7 +791,7 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
         report = entry_["report"]
         report["agenda_items"][0]["api"]["positions"] = [validator.compact_position(report["api_records"]["vorgangspositionen"][0])]
         bill = self.lobbyregister(entry_)
-        page = Page(build.render_bill_detail(bill))
+        page = Page(bills_page.render_bill_detail(bill))
         [row] = page.select('section[id="plenarstellen"]')[0].select("li")
         self.assertIn("../protocols/plenarprotokoll-19-218.html#top-7", row.links())
         self.assertIn("Ada Example", page.select('section[id="redner"]')[0].text())
@@ -762,12 +810,12 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
                     for index, (step, start, end) in enumerate(others)]
             report["agenda_items"][0]["api"]["positions"] = [validator.compact_position(raw[0])]
             bill = self.lobbyregister(entry_)
-            return bill, Page(build.render_bill_detail(bill))
+            return bill, Page(bills_page.render_bill_detail(bill))
 
         bill, page = sitting("2. Beratung", ("3. Beratung", 27620, 27621))
         self.assertEqual(len(bill["protocol_refs"]), 1)
         self.assertNotIn("Reden von dort", page.text())
-        self.assertIn("1 Beratung im Plenum", Page(build.render_bills_index([bill])).text())
+        self.assertIn("1 Beratung im Plenum", Page(bills_page.render_bills_index([bill])).text())
         self.assertIn("BT-PlPr. 19/218, S. 27620A–27621D", page.select('section[id="verlauf"]')[0].text())
         # The first reading of the same day is a debate of its own, and so is a
         # Haushaltsgesetz's third beside its Einzelpläne.
@@ -781,7 +829,7 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
     def test_a_law_with_one_unassigned_reading_says_reden_can_be_missing(self) -> None:
         sitting = entry([dict(GESETZ, vorgang_id=LOBBYREGISTER)], DOCS, number="19/174", date="2020-09-11")
         sitting["report"]["agenda_items"][0].update(xml_speech_count=1, xml_speakers=[{"rede_id": "ID1", "speaker": {"display_name": "Bruno Beispiel"}, "char_count": 10}])
-        page = Page(build.render_bill_detail(self.lobbyregister(sitting, lobbyregister_entry())))
+        page = Page(bills_page.render_bill_detail(self.lobbyregister(sitting, lobbyregister_entry())))
         self.assertEqual(len(page.select('section[id="plenarstellen"]')[0].select("li")), 2)
         speakers = page.select('section[id="redner"]')[0].text()
         self.assertIn("Bruno Beispiel", speakers)
@@ -797,20 +845,14 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
         bill = self.lobbyregister(sitting)
         self.assertIn("19/22179", [doc["dokumentnummer"] for doc in bill["documents"]])
         self.assertEqual((bill["primary_document"], bill["introduced_by"]), ("19/22179", ["Fraktion der CDU/CSU", "Fraktion der SPD"]))
-        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()) as stderr:
-            build.collect_bill_pages([sitting], dip_bulk_dir=bulk_folder(Path(tmp), {"vorgang_id": "1", "dokumentnummer": "19/1"}))
-        self.assertRegex(stderr.getvalue(), r"warning: \[bills\] 1 ")
 
-    # Value: protects=a build whose staged DIP lists are missing or do not name a law still writes the pages and says what they lack, and the overview counts no 0 documents for a law that has some; fails_when=the missing folder raises, a half-staged one empties the Drucksachen without a word, or the row says "0 Dokumente"; why_new=the folder is optional, gitignored and staged one month at a time; seam=stderr
-    def test_without_the_staged_lists_the_page_stands_and_the_build_warns(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            for folder in (Path("/nonexistent/dip-bulk"), bulk_folder(Path(tmp) / "dip-bulk", {"vorgang_id": "1", "dokumentnummer": "19/1"})):
-                stderr = io.StringIO()
-                with self.subTest(folder=folder.parent.name), contextlib.redirect_stderr(stderr):
-                    [bill] = build.collect_bill_pages([lobbyregister_entry()], dip_bulk_dir=folder)
-                    self.assertIn("Keine Dokumente in den erfassten Daten verknüpft.", build.render_bill_detail(bill))
-                    self.assertNotIn("0 Dokumente", build.render_bills_index([bill]))
-                    self.assertRegex(stderr.getvalue(), r"warning: \[bills\] 1 .*dip-bulk.*prefetch_dip_bulk\.py")
+    # Value: protects=a law whose Drucksachen no staged DIP list names still has its page, and the overview counts no 0 documents for a law that has some; fails_when=the law without papers is left out, or its row says "0 Dokumente"; why_new=the lists are optional, gitignored and staged one month at a time (the build warns: test_missing_metadata); seam=none
+    def test_without_the_staged_lists_the_page_stands(self) -> None:
+        for listed in ([], [{"vorgang_id": "1", "dokumentnummer": "19/1"}]):
+            with self.subTest(listed=listed):
+                [bill] = stored_bills(lobbyregister_entry(), drucksachen=listed)
+                self.assertIn("Keine Dokumente in den erfassten Daten verknüpft.", bills_page.render_bill_detail(bill))
+                self.assertNotIn("0 Dokumente", bills_page.render_bills_index([bill]))
 
     # Value: protects=a Drucksache whose number DIP corrected between two downloads of the newest month stands once on the law's page; fails_when=the open list of that month, which the prefetch leaves beside the dated one, is read too; why_new=the newest month is staged twice; seam=collect_bill_pages
     def test_a_finished_month_replaces_its_open_list(self) -> None:
@@ -819,16 +861,26 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
                 (Path(tmp) / "wp19").mkdir(exist_ok=True)
                 (Path(tmp) / "wp19" / f"drucksachen-{name}.json").write_text(json.dumps({"positions": [{"compact": {
                     "vorgang_id": LOBBYREGISTER, "dokumentnummer": number, "drucksachetyp": "Gesetzentwurf", "datum": "2020-09-08"}}]}))
-            [bill] = build.collect_bill_pages([lobbyregister_entry()], dip_bulk_dir=Path(tmp))
+            [bill] = build.read_bills(build_site_store(Path(tmp) / "site", [lobbyregister_entry()], dip_bulk_dir=Path(tmp)))
         self.assertEqual([doc["dokumentnummer"] for doc in bill["documents"]], ["19/22179"])
+
+
+class SlugTests(unittest.TestCase):
+    # Value: protects=the names the data pages link to are those of the pages the build writes, a law on no Tagesordnungspunkt among them; fails_when=read_bill_slugs and collect_bill_pages differ on which Vorgang is a Gesetz with a page, so a link is dead or missing; why_new=the export asks for the names alone; seam=none
+    def test_the_slugs_are_those_of_the_pages(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = build_site_store(Path(tmp) / "site", persistable([entry([GESETZ, ENTSCHLIESSUNG, WAHL], DOCS), lobbyregister_entry()]))
+            self.assertEqual(build.read_bill_slugs(path), {"bill-100", f"bill-{LOBBYREGISTER}"})
+            self.assertEqual({bill["slug"] for bill in build.read_bills(path)}, build.read_bill_slugs(path))
+            self.assertEqual(build.read_bill_slugs(Path(tmp) / "none.sqlite"), set())
 
 
 class PageTests(unittest.TestCase):
     # Value: protects=the bill detail page and the empty-archive Puls page each end in the Impressum/Datenschutz links with the prefix of their depth; fails_when=one of these footers loses the legal span (the demo build never renders them, so test_demo_site cannot see it); why_new=test_demo_site checks only the pages the demo builds, and these two footers were asserted nowhere; seam=render_bill_detail, render_pulse_shell; no_claim=other footer text; the Fakt-Woche page (test_facts) and the Daten page (test_daten_page)
     def test_pages_the_demo_does_not_build_still_link_the_legal_pages(self) -> None:
-        bill = build.collect_bill_pages([entry([GESETZ], DOCS)])[0]
+        bill = stored_bills(entry([GESETZ], DOCS))[0]
         pages = (
-            ("bill detail", build.render_bill_detail(bill), 1),
+            ("bill detail", bills_page.render_bill_detail(bill), 1),
             ("empty Puls page", puls_page.render_pulse_shell(build.publication_selection(), "Es wurden noch keine Sitzungen erzeugt."), 0),
         )
         for label, markup, depth in pages:
@@ -839,13 +891,14 @@ class PageTests(unittest.TestCase):
                 self.assertNotRegex(footer, r"\.\s*<span class=\"legal-links\">")
                 self.assertIn(f'<a href="{prefix}datenschutz.html">Datenschutz</a>', footer)
 
-    def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self._tmp.cleanup)
-        self.out = Path(self._tmp.name)
-        (self.out / "data").mkdir()
-        self.bills = build.collect_bill_pages([entry([GESETZ, ENTSCHLIESSUNG, ANTRAG], DOCS)])
-        build.write_bill_pages(self.out, self.bills)
+    @classmethod
+    def setUpClass(cls) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.out = Path(tmp.name)
+        (cls.out / "data").mkdir()
+        cls.bills = stored_bills(entry([GESETZ, ENTSCHLIESSUNG, ANTRAG], DOCS))
+        bills_page.write_bill_pages(cls.out, cls.bills)
 
     def test_the_gesetzgebung_has_a_page_its_companions_do_not(self) -> None:
         pages = sorted(path.name for path in (self.out / "bills").glob("bill-*.html"))
@@ -856,11 +909,11 @@ class PageTests(unittest.TestCase):
         self.assertIn("Entschließung zum Gesetz zur Sache", detail)
         self.assertIn("Entschließungsantrag", detail)
         self.assertIn("21/101", detail)
-        self.assertNotIn(build.bill_slug({"vorgang_id": "200"}), detail)
+        self.assertNotIn(bill_rows.bill_slug("200"), detail)
 
     def test_a_link_to_a_vorgang_without_a_page_is_plain_text(self) -> None:
         slugs = {bill["slug"] for bill in self.bills}
-        link = lambda vorgang: build.resolve_entity_link(  # noqa: E731
+        link = lambda vorgang: daten.resolve_entity_link(  # noqa: E731
             "proceeding", vorgang, mp_lookup={}, document_numbers=set(), bill_slugs=slugs
         )
         self.assertEqual(link("100"), f"bills/{self.bills[0]['slug']}.html")
@@ -888,7 +941,7 @@ class PageTests(unittest.TestCase):
         self.assertIsNone(re.search(r">Gesetze<", header))
 
     def test_generated_overview_is_readable_first_and_has_search_metadata(self) -> None:
-        markup = build.render_bills_index(browser_fixture_bills())
+        markup = bills_page.render_bills_index(browser_fixture_bills())
         page = Page(markup)
         controls = page.select(".bill-controls")
         self.assertEqual(len(controls), 1)
@@ -912,7 +965,7 @@ class PageTests(unittest.TestCase):
             self.assertTrue(page.select(f"[{marker}]"), marker)
 
     def test_generated_empty_publication_offers_only_the_session_recovery(self) -> None:
-        markup = build.render_bills_index([])
+        markup = bills_page.render_bills_index([])
         page = Page(markup)
         self.assertEqual(page.select(".bill-controls"), [])
         for control in ("data-bill-search", "data-bill-year", "data-bill-sort", "data-bill-reset", "data-bill-prev", "data-bill-next"):
@@ -931,7 +984,7 @@ class PageTests(unittest.TestCase):
              "url": "https://dip.bundestag.de/vorgang/1"},
             {"dokumentnummer": "PlPr 21/1", "drucksachetyp": "Plenarprotokoll", "urheber": ["B"]},
         ]
-        markup = build.render_bill_detail(bill, {})
+        markup = bills_page.render_bill_detail(bill, {})
         page = Page(markup)
         ids = [i for i in page.data("id") if i]
         expected = ["verlauf", "plenarstellen", "redner", "abstimmungen", "dokumente", "quellen"]
@@ -961,7 +1014,7 @@ class PageTests(unittest.TestCase):
             bill = browser_fixture_bills()[0]
             bill["protocol_refs"] = [{"protocol_number": number} for number in numbers]
             bill["speakers"] = speakers
-            section = build.render_bill_detail(bill, {}, **kwargs).split('id="redner"')[1].split("</section>")[0]
+            section = bills_page.render_bill_detail(bill, {}, **kwargs).split('id="redner"')[1].split("</section>")[0]
             return section.split("Nach Zahl der erfassten Reden.</p>")[1].split("<p>Angegeben ist")[0].strip()
 
         for speakers in ([speaker], []):
@@ -985,7 +1038,7 @@ class PageTests(unittest.TestCase):
         bill = {**browser_fixture_bills()[0], "without_item": True, "speakers": [], "protocol_refs": [{"protocol_number": "21/115"}]}
 
         def section(coverage) -> str:
-            return build.render_bill_detail(bill, {}, coverage=coverage).split('id="redner"')[1].split("</section>")[0]
+            return bills_page.render_bill_detail(bill, {}, coverage=coverage).split('id="redner"')[1].split("</section>")[0]
 
         self.assertIn("<p>Ausgewertet sind 2 von 3 Sitzungen der 21. Wahlperiode (nur Sitzungen mit Dossier).</p>",
                       section(coverage_of(dossiers, {"21/117": "2026-12-16"})))
@@ -1001,9 +1054,9 @@ class PageTests(unittest.TestCase):
             with self.subTest(count=count):
                 bill = browser_fixture_bills()[0]
                 bill["protocol_refs"] = refs[:count]
-                overview = build.render_bills_index([bill])
+                overview = bills_page.render_bills_index([bill])
                 self.assertIn(f"{count} {label}", Page(overview).text())
-                detail = build.render_bill_detail(bill, {})
+                detail = bills_page.render_bill_detail(bill, {})
                 self.assertIn('<a href="#plenarstellen">Beratungen im Plenum</a>', detail)
                 self.assertIn('id="plenarstellen"><h2>Beratungen im Plenum</h2>', detail)
                 self.assertIn('aria-label="Beratungen im Plenum und Beteiligte"', detail)
@@ -1020,7 +1073,7 @@ class PageTests(unittest.TestCase):
 
     # Value: protects=every glossary link on bill pages lands on an id the sources page really renders; fails_when=a slug/prefix/alias drifts from the sources-page anchor; why_new=only the href string of single terms was asserted, never the target; seam=none; no_claim=tooltip JS and in-browser :target scrolling (static HTML only)
     def test_every_glossary_link_on_bill_pages_resolves_to_a_sources_page_anchor(self) -> None:
-        sources = build.render_sources_page([], features=build.publication_selection())
+        sources = quellen.page()
         source_ids = {i for i in Page(sources).data("id") if i}
         for term, entry in html.PARLIAMENTARY_GLOSSARY.items():
             self.assertIn(f"parlament-{entry['slug']}", source_ids, term)
@@ -1039,7 +1092,7 @@ class PageTests(unittest.TestCase):
             speakers=[{"name": "A", "party": "SPD", "speech_count": 1, "char_count": 1}],
         )
         linked = 0
-        for markup in (build.render_bill_detail(bill, {}), build.render_bills_index([bill])):
+        for markup in (bills_page.render_bill_detail(bill, {}), bills_page.render_bills_index([bill])):
             for element in Page(markup).select("[data-bill-help]"):
                 href = element.attrs["href"]
                 fragment = href.split("#", 1)[1]
@@ -1056,7 +1109,7 @@ class PageTests(unittest.TestCase):
             {"dokumentnummer": "300/25", "drucksachetyp": "Gesetzentwurf", "url": "https://dserver.bundestag.de/brd/2025/0300-25.pdf"},
             {"dokumentnummer": "21/500", "drucksachetyp": "Gesetzentwurf", "url": "https://dserver.bundestag.de/btd/21/005/2100500.pdf"},
         ]
-        documents = build.render_bill_detail(bill, {}).split('id="dokumente"')[1].split('id="quellen"')[0]
+        documents = bills_page.render_bill_detail(bill, {}).split('id="dokumente"')[1].split('id="quellen"')[0]
         items = re.findall(r"<li><strong>(.*?)</strong>", documents)
         self.assertEqual(len(items), 3)
         for item, number in zip(items[:2], ("557/25(B)", "300/25")):
@@ -1066,11 +1119,11 @@ class PageTests(unittest.TestCase):
         self.assertIn(">Drucksache</a>", items[2])
         self.assertNotIn("Bundesrat", items[2])
         self.assertIn("Bundesrat", html.PARLIAMENTARY_GLOSSARY["Stellungnahme"]["kurz"])
-        sources = build.render_sources_page([], features=build.publication_selection())
-        sprechrolle = sources.split('id="parlament-sprechrolle"')[1].split("</li>")[0]
+        sources = quellen.page()
+        sprechrolle = sources.split('id="parlament-sprechrolle"')[1].split("</section>")[0]
         self.assertIn(">Plenarprotokolle, in denen die Rolle erfasst ist</a>", sprechrolle)
         self.assertNotIn("Erläuterung beim Deutschen Bundestag", sprechrolle)
-        drucksache = sources.split('id="parlament-drucksache"')[1].split("</li>")[0]
+        drucksache = sources.split('id="parlament-drucksache"')[1].split("</section>")[0]
         self.assertIn(">Erläuterung beim Deutschen Bundestag</a>", drucksache)
 
     # Value: protects=bill detail tooltips have unique ids paired with aria-describedby, the timeline groups by date with undated last, and unsafe source URLs fail publication; fails_when=ids collide, grouping/ordering regresses, or an off-allowlist/http link is emitted; why_new=detail tests covered speakers and section order only; seam=none; no_claim=visual layout and tooltip behavior in a browser
@@ -1100,7 +1153,7 @@ class PageTests(unittest.TestCase):
             latest_step="Erste Beratung", latest_date="2026-06-01",
             votes=[{"title": "Abstimmung A", "application_result": None, "date": "2026-06-01", "href": "../protocols/plenarprotokoll-21-1.html#vote-100"}],
         )
-        markup = build.render_bill_detail(bill, {})
+        markup = bills_page.render_bill_detail(bill, {})
         page = Page(markup)
         self.assertIn('<ul class="bill-votes"><li><strong><a href="../protocols/plenarprotokoll-21-1.html#vote-100">Abstimmung A</a>', markup)
         self.assertIn(' · <a href="https://dip.bundestag.de/vorgang/100">Quelle öffnen</a>', markup)
@@ -1138,13 +1191,13 @@ class PageTests(unittest.TestCase):
             unsafe = copy.deepcopy(bill)
             unsafe["events"][0]["url"] = bad_url
             with self.assertRaises(build.publication.PublicationStateError, msg=bad_url):
-                build.render_bill_detail(unsafe, {})
+                bills_page.render_bill_detail(unsafe, {})
 
     # Value: protects=the overview offers exactly the years present in the data (newest first), shows undated bills as "Datum nicht erfasst" without a <time>, and escapes titles; fails_when=year options or undated/escaping handling regress; why_new=index tests assert row metadata only; seam=none; no_claim=client-side year filtering (see bills_browser_check.js)
     def test_index_year_options_undated_row_and_title_escaping(self) -> None:
         bills = browser_fixture_bills()
         bills[3]["title"] = 'Gesetz <img src=x onerror="1"> & mehr'
-        markup = build.render_bills_index(bills)
+        markup = bills_page.render_bills_index(bills)
         options = re.findall(r'<option value="(\d{4})">', markup)
         self.assertEqual(options, ["2026", "2024", "2022"])
         self.assertNotIn("<img", markup)
@@ -1161,10 +1214,10 @@ class PageTests(unittest.TestCase):
         bill = browser_fixture_bills()[0]
         bill["related"] = [
             {"title": "Entschließung <script>x</script>", "type": "Entschließungsantrag",
-             "documents": [{"dokumentnummer": "21/101"}, {"dokumentnummer": None}, {"dokumentnummer": "21/102"}]},
+             "documents": ["21/101", "21/102"]},
             {"title": None, "type": "Antrag", "documents": []},
         ]
-        markup = build.render_bill_detail(bill, {})
+        markup = bills_page.render_bill_detail(bill, {})
         self.assertIn("Weitere Vorgänge zu diesem Tagesordnungspunkt", markup)
         self.assertIn("Sie sind nicht automatisch Änderungen dieses Vorhabens.", markup)
         items = re.findall(r'<ul class="bill-related">(.*?)</ul>', markup, flags=re.S)
@@ -1176,14 +1229,14 @@ class PageTests(unittest.TestCase):
         ])
         self.assertNotIn("<script>x", markup)
         bill["related"] = []
-        empty = build.render_bill_detail(bill, {})
+        empty = bills_page.render_bill_detail(bill, {})
         self.assertNotIn("Weitere Vorgänge", empty)
         self.assertNotIn("bill-related", empty.split("<style>")[0] + empty.split("</style>")[1])
 
     # Value: protects=a bill with no events, documents, speakers, debates, votes or title renders readable empty states instead of crashing, and the overview ships its scripts only when it has rows; fails_when=a missing-data fallback or the empty-list guard is removed, or the scripts are emitted for an empty overview; why_new=detail tests always supplied data and the empty-overview test checked controls only; seam=none; no_claim=script behavior (bills_browser_check.js)
     def test_bare_bill_detail_and_empty_overview_degrade_to_readable_states(self) -> None:
         bare = {"id": "bare", "slug": "bill-bare"}
-        markup = build.render_bill_detail(bare, {})
+        markup = bills_page.render_bill_detail(bare, {})
         text = Page(markup).text()
         for message in (
             "Unbenanntes Gesetzesvorhaben", "Datum nicht erfasst", "Erfasster Vorgang",
@@ -1200,20 +1253,20 @@ class PageTests(unittest.TestCase):
             protocol_refs=[{"protocol_number": None, "protocol_date": None, "top_id": None}],
             votes=[{"title": None, "date": None, "application_result": None}],
         )
-        body = build.render_bill_detail(partial, {}).split("</style>")[1]
+        body = bills_page.render_bill_detail(partial, {}).split("</style>")[1]
         self.assertIn("<strong>BT-PlPr. ohne Nummer</strong>", body)
         self.assertIn("nicht erfasst</p>", body)
         self.assertIn("<strong>Namentliche Abstimmung</strong><p>Datum nicht erfasst · BT-PlPr. ohne Nummer · ", body)
         self.assertIn("Kein Ergebnis verfügbar", body)
         self.assertNotIn("<a href=\"None", body)
         # Scripts: only an overview with rows carries them; the empty overview and the detail do not need the list script.
-        script = build.render_bill_script()
-        helper = build.render_bill_help_script()
-        full = build.render_bills_index(browser_fixture_bills()[:2])
-        empty = build.render_bills_index([])
+        script = bills_page.render_bill_script()
+        helper = bills_page.render_bill_help_script()
+        full = bills_page.render_bills_index(browser_fixture_bills()[:2])
+        empty = bills_page.render_bills_index([])
         self.assertEqual((full.count(script), full.count(helper)), (1, 1))
         self.assertEqual((empty.count(script), empty.count(helper)), (0, 0))
-        detail = build.render_bill_detail(partial, {})
+        detail = bills_page.render_bill_detail(partial, {})
         self.assertEqual((detail.count(helper), detail.count(script)), (1, 0))
 
     # Value: protects=each speech link label carries date, session number and source page in a fixed order, speeches ship in data/bills.json with the same shape the page reads; fails_when=source_page is dropped from the collected ref, the label parts reorder, or write_bill_pages stops serialising speakers[].speeches; why_new=the collector test asserted hrefs and counts, never labels or the written bills.json; seam=none; no_claim=how external consumers read bills.json (no consumer in repo)
@@ -1225,11 +1278,11 @@ class PageTests(unittest.TestCase):
              "source_page": {"page": 7, "quadrant": "B"}},
             {"rede_id": "ID2", "speaker": {"display_name": "Ada Example", "fraktion": "SPD"}, "char_count": 20},
         ]
-        bills = build.collect_bill_pages([current])
+        bills = stored_bills(current)
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             (out / "data").mkdir()
-            build.write_bill_pages(out, bills)
+            bills_page.write_bill_pages(out, bills)
             written = json.loads((out / "data" / "bills.json").read_text(encoding="utf-8"))
             page = (out / "bills" / f"{bills[0]['slug']}.html").read_text(encoding="utf-8")
         refs = written[0]["speakers"][0]["speeches"]

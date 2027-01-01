@@ -6,6 +6,7 @@ Kept apart from test_registry_contracts.py on purpose (the same area, another
 branch edits that file)."""
 from __future__ import annotations
 import contextlib
+import errno
 import gzip
 import io
 import json
@@ -13,6 +14,7 @@ import os
 import shutil
 import sqlite3
 import stat
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -20,6 +22,7 @@ from unittest import mock
 import _support  # noqa: F401
 import _daten_fixture
 import build_site as build
+import data_export
 import persist_store as pulse_store
 import person_registry as registry
 import politikfelder
@@ -116,6 +119,78 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
         persist.assert_not_called()
         self.assertEqual(before, self.db.read_bytes())
         self.assertEqual(self.staged_leftovers(), [])
+
+    # Value: protects=a power cut after the swap finds a whole store, although the staged copy is written without a disk sync per transaction; fails_when=the finished file is not synced, or only after it took the store's place; why_new=SQLite synced every transaction itself before; seam=registry.sync and Path.replace are watched, both still run
+    def test_the_finished_store_reaches_the_disk_before_it_takes_the_stores_place(self):
+        self.rebuild([report()])
+        for write in (lambda: self.rebuild([report(), report(pid="s2")]),
+                      lambda: build._write_facts_staged(self.db, self.EMPTY_SNAPSHOT)):
+            calls, real_sync, real_replace = [], registry.sync, Path.replace
+
+            def sync(path):
+                with contextlib.closing(sqlite3.connect(path)) as conn:  # complete by now
+                    calls.append(("sync", build._is_staged_copy(self.db.name, path.name), conn.execute("PRAGMA integrity_check").fetchone()[0]))
+                real_sync(path)
+
+            def replace(path, target):
+                if Path(target) == self.db:
+                    calls.append(("replace", build._is_staged_copy(self.db.name, path.name)))
+                return real_replace(path, target)
+
+            with mock.patch.object(registry, "sync", sync), mock.patch.object(Path, "replace", replace):
+                write()
+            self.assertEqual(calls, [("sync", True, "ok"), ("replace", True)])
+
+    # Value: protects=a disk that cannot take the finished store leaves the previous one in place and no staged copy; fails_when=the error of the one sync is swallowed or raised after the swap; why_new=without a sync per transaction this is where a late write error shows; seam=registry.sync raises
+    def test_a_failing_sync_keeps_the_previous_store(self):
+        self.rebuild([report()])
+        before = self.db.read_bytes()
+        with mock.patch.object(registry, "sync", side_effect=OSError(5, "Input/output error")):
+            with self.assertRaisesRegex(build.DatabaseRebuildError, "Input/output error"):
+                self.rebuild([report(), report(pid="s2")])
+            self.assertEqual(self.staged_leftovers(), [])  # before the next write, whose sweep would hide one
+            with self.assertRaisesRegex(OSError, "Input/output error"):
+                build._write_facts_staged(self.db, self.EMPTY_SNAPSHOT)
+        self.assertEqual(before, self.db.read_bytes())
+        self.assertEqual(self.staged_leftovers(), [])
+
+    # Value: protects=a rebuild's staged copy waits for the disk once, not per transaction, and a transaction can still be rolled back; fails_when=the staged connection keeps SQLite's default sync, or its journal is switched off; why_new=the wait cost 4 to 9 % of a replay (2027-01-01); seam=none
+    def test_the_staged_copy_is_written_without_a_sync_per_transaction(self):
+        seen, real = [], build.pulse_store.persist_report
+
+        def persist(store, *args, **kwargs):
+            seen.append((store.execute("PRAGMA synchronous").fetchone()[0], store.execute("PRAGMA journal_mode").fetchone()[0]))
+            return real(store, *args, **kwargs)
+
+        with mock.patch.object(build.pulse_store, "persist_report", persist):
+            self.rebuild([report()])
+        self.assertEqual(seen, [(0, "memory")])
+        with contextlib.closing(build.pulse_store.connect(self.db)) as conn:  # any other writer waits for the disk as before
+            self.assertEqual((conn.execute("PRAGMA synchronous").fetchone()[0], conn.execute("PRAGMA journal_mode").fetchone()[0]), (2, "delete"))
+
+    # Value: protects=a store on a file system without macOS's full sync (a network share) can still be built, and a real disk error still stops the build; fails_when=the refusal of F_FULLFSYNC ends the build, or every error falls back; why_new=SQLite made this fallback itself; seam=fcntl.fcntl refuses
+    @unittest.skipUnless(sys.platform == "darwin", "F_FULLFSYNC is macOS's")
+    def test_a_file_system_without_a_full_sync_gets_the_plain_one(self):
+        path = self.root / "file"
+        path.write_bytes(b"x")
+        for code in (errno.ENOTSUP, errno.EINVAL, errno.ENOTTY):
+            with self.subTest(code), mock.patch.object(registry.fcntl, "fcntl", side_effect=OSError(code, "refused")), \
+                    mock.patch.object(registry.os, "fsync", wraps=os.fsync) as fsync:
+                registry.sync(path)
+                fsync.assert_called_once()
+        with mock.patch.object(registry.fcntl, "fcntl", side_effect=OSError(errno.EIO, "Input/output error")), \
+                self.assertRaisesRegex(OSError, "Input/output error"):
+            registry.sync(path)
+
+    # Value: protects=off macOS the finished store waits for the disk too; fails_when=the plain sync runs only as macOS's fallback; why_new=the staged copy is written without any other sync; seam=sys.platform says linux
+    def test_a_system_other_than_macos_gets_the_plain_sync(self):
+        path = self.root / "file"
+        path.write_bytes(b"x")
+        with mock.patch.object(registry.sys, "platform", "linux"), \
+                mock.patch.object(registry.fcntl, "fcntl", side_effect=AssertionError("macOS only")), \
+                mock.patch.object(registry.os, "fsync", wraps=os.fsync) as fsync:
+            registry.sync(path)
+        fsync.assert_called_once()
 
     # Value: protects=a swap that fails removes the staged copy, which holds the full speech text; fails_when=_replace_store lets the exception pass with the staged copy still in the private directory until the next sweep; why_new=the rebuild path called _replace_store outside any try; seam=Path.replace raises for the staged path
     def test_a_failing_swap_removes_the_staged_copy(self):
@@ -263,7 +338,7 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
         _daten_fixture.seed_store(db)
         exports_dir = self.output / "data" / "exports"
         exports_dir.mkdir(parents=True)
-        work = build.export_work_dir(exports_dir)
+        work = data_export.export_work_dir(exports_dir)
         self.assertEqual(work.parent, self.private)
         self.private.mkdir(mode=0o700)
         decoy = self.root / "decoy"
@@ -273,7 +348,7 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
         work.symlink_to(decoy)
         with mock.patch.object(build.build_revision, "authored_inputs_problem", return_value=None):
             with self.assertRaisesRegex(PermissionError, "symbolic link"):
-                build.export_distribution_data(db, exports_dir, mp_lookup={}, readiness=READINESS, license_text="", commit="abc123")
+                data_export.export_distribution_data(db, exports_dir, readiness=READINESS, license_text="", commit="abc123")
         self.assertEqual(sorted(p.name for p in decoy.iterdir()), ["file.txt", "sub"])
         self.assertEqual([p.name for p in (decoy / "sub").iterdir()], ["inner.txt"])
 
@@ -313,7 +388,7 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
         self.addCleanup(os.umask, old)
         self.assertFalse(self.private.exists())
         with mock.patch.object(build.build_revision, "authored_inputs_problem", return_value=None):
-            build.export_distribution_data(db, exports_dir, mp_lookup={}, readiness=READINESS, license_text="", commit="abc123")
+            data_export.export_distribution_data(db, exports_dir, readiness=READINESS, license_text="", commit="abc123")
         for directory in (self.private, self.private / "exports"):
             self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700, directory)
 
@@ -351,7 +426,7 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
         _daten_fixture.seed_store(db)
         exports_dir = self.output / "data" / "exports"
         with mock.patch.object(build.build_revision, "authored_inputs_problem", return_value=None):
-            manifest = build.export_distribution_data(db, exports_dir, mp_lookup={}, readiness=READINESS, license_text="", commit="abc123")
+            manifest = data_export.export_distribution_data(db, exports_dir, readiness=READINESS, license_text="", commit="abc123")
         files = [p for p in exports_dir.rglob("*") if p.is_file()]
         self.assertTrue(any(p.name.endswith("-local.csv.gz") for p in files))
         for path in files:
@@ -359,7 +434,7 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
 
     def export(self, db, exports_dir):
         with mock.patch.object(build.build_revision, "authored_inputs_problem", return_value=None):
-            return build.export_distribution_data(db, exports_dir, mp_lookup={}, readiness=READINESS, license_text="", commit="abc123")
+            return data_export.export_distribution_data(db, exports_dir, readiness=READINESS, license_text="", commit="abc123")
 
     # Value: protects=ensure_private_dir repairs group and other read bits too, so file names in a private directory created under umask 022 (or found at 0755) are not listed to other users; fails_when=the repair tests only 0o022, leaving a 0755 directory as it is; why_new=the repair covered write bits only; seam=none
     def test_a_world_readable_private_dir_is_repaired(self):
@@ -399,7 +474,7 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
         _daten_fixture.seed_store(db)
         exports_dir = self.output / "data" / "exports"
         self.private.mkdir(mode=0o700)
-        work = build.export_work_dir(exports_dir)
+        work = data_export.export_work_dir(exports_dir)
         work.symlink_to(self.root / "nowhere")
         with self.assertRaisesRegex(PermissionError, "symbolic link"):
             self.export(db, exports_dir)
@@ -415,7 +490,7 @@ class PrivateStagingTests(RegistryFixture, unittest.TestCase):
         target.mkdir()
         with mock.patch.object(build.os, "fchmod", side_effect=OSError(1, "Operation not permitted")) as fchmod:
             with self.assertRaisesRegex(OSError, "Operation not permitted"):
-                build._write_csv(conn, "t", [{"name": "id", "pk": 1}, {"name": "v", "pk": 0}], target / "t.csv.gz")
+                data_export._write_csv(conn, "t", [{"name": "id", "pk": 1}, {"name": "v", "pk": 0}], target / "t.csv.gz")
         self.assertEqual(list(target.iterdir()), [])
         fd = fchmod.call_args.args[0]
         with self.assertRaises(OSError):  # the fd is closed, not leaked

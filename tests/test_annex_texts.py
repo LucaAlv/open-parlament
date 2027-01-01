@@ -813,8 +813,6 @@ class ListFormatTests(unittest.TestCase):
                 self.assertTrue(speaker['fraktion'] or derive.sprechrolle(speaker), item['name'])
 
 
-STORE_XML = Path('/Users/luca/Projects/poliwatch/.context/site/data/xml')
-
 #: (sitting, unit id, Redner-ID, page DIP gives, start of the text, the <rede> it came out of or None).
 EXPECTED = [
     ('18/17', 'ID1801712700:2', '11004308', 1365, 'Afrika hat im Moment circa 1 Milliarde Einwohner', 'ID1801712700'),
@@ -832,7 +830,7 @@ EXPECTED = [
 ]
 
 
-@unittest.skipUnless(STORE_XML.is_dir(), 'reference store XML not present')
+@_support.needs_reference_store
 class RealSittingTests(unittest.TestCase):
     # Value: protects=the shipped list places all twelve E17 texts in the real XML with writer, id, page and text, and the hosts
     #   no longer hold the other writer's words; fails_when=an entry misses its place, the split ends wrong, or a page is off;
@@ -840,8 +838,7 @@ class RealSittingTests(unittest.TestCase):
     def test_the_twelve_units_of_the_shipped_list(self):
         with _support.shipped_reviewed_units():
             for number in sorted({row[0] for row in EXPECTED}, key=lambda s: int(s.split('/')[1])):
-                wp, nr = number.split('/')
-                parsed = dip.parse_protocol_xml((STORE_XML / f'plenarprotokoll-{wp}-{nr}.xml').read_text(encoding='utf-8'))
+                parsed = dip.parse_protocol_xml(_support.store_xml(number))
                 for _, rid, redner_id, page, start, host in (row for row in EXPECTED if row[0] == number):
                     with self.subTest(number, rid=rid):
                         written_unit = unit(parsed, rid)
@@ -866,7 +863,7 @@ BULLETS = [
 ]
 
 
-@unittest.skipUnless(STORE_XML.is_dir(), 'reference store XML not present')
+@_support.needs_reference_store
 class RealBulletTests(unittest.TestCase):
     # Value: protects=the shipped list puts the 24 loose bullet paragraphs of six written Reden back at the printed place, 549
     #   words in all, and the sittings parse past the new guard; fails_when=a run lands elsewhere, takes a paragraph too many or
@@ -874,8 +871,7 @@ class RealBulletTests(unittest.TestCase):
     def test_the_six_hosts_of_the_shipped_list(self):
         with _support.shipped_reviewed_units():
             for number in sorted({row[0] for row in BULLETS}, key=lambda s: tuple(map(int, s.split('/')))):
-                wp, nr = number.split('/')
-                parsed = dip.parse_protocol_xml((STORE_XML / f'plenarprotokoll-{wp}-{nr}.xml').read_text(encoding='utf-8'))
+                parsed = dip.parse_protocol_xml(_support.store_xml(number))
                 for _, host, held, after, moved, words, first, following in (row for row in BULLETS if row[0] == number):
                     with self.subTest(number, host=host):
                         paragraphs = unit(parsed, host)['text'].split('\n')

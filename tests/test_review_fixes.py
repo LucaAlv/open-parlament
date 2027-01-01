@@ -20,6 +20,7 @@ from unittest import mock
 
 import _facts_fixture
 import build_site as build
+import data_export
 import facts
 import validate_dip_protocol as dip
 from test_facts import StoreCase, week_specs
@@ -151,8 +152,9 @@ class StaleListIsNotAVerifiedZeroVoteSittingTests(unittest.TestCase):
             dip, "fetch_roll_call_vote_detail",
             side_effect=lambda candidate: {**candidate, "fractions": [], "members": [], "result_raw": None, "result_source": None},
         ), mock.patch("sys.stderr", io.StringIO()):
+            protocol = {"id": "p1", "dokumentnummer": "21/90", "datum": date}
             return dip.enrich_with_api(
-                FakeClient(), {"id": "p1", "dokumentnummer": "21/90", "datum": date}, agenda("21/9"), person_limit=0, vote_scan_pages=30
+                FakeClient(), protocol, agenda("21/9"), person_limit=0, votes=dip.fetch_sitting_votes(protocol, 30)
             )
 
     def test_a_recent_sitting_newer_than_the_lists_newest_entry_is_partial_source_stale(self) -> None:
@@ -290,6 +292,24 @@ class ScanResultStandsAsItIsTests(unittest.TestCase):
         one_found = report_with(1, votes_facts("complete", records=1, acquired_at=STAMP, attempted_at=STAMP))
         build.keep_cached_dossier_when_votes_failed(one_found, existing, 30)  # a scan that found something stands
 
+    # Value: protects=cached votes survive a rescan whose list page lacks the sitting's day, whether DIP says a vote is missing or the list may lag; fails_when=such a scan reads as source_stale and the guard lets the empty report replace the dossier (314 of 314 sittings with votes have the DIP ballot); why_new=the guard knew only an empty scan that reads as complete; seam=enrich_with_api -> keep_cached_dossier_when_votes_failed
+    def test_a_scan_the_list_cannot_answer_keeps_the_cached_votes(self) -> None:
+        import datetime as _dt
+        from test_vote_acquisition import agenda
+
+        existing = two_vote_report(votes_facts("complete", records=2, acquired_at=STAMP, attempted_at=STAMP))
+        ballot = {"id": "9", "vorgang_id": "9", "beschlussfassung": [{"abstimmungsart": "Namentliche Abstimmung"}]}
+        recent = (dip.datetime.now(dip.timezone.utc).date() - _dt.timedelta(days=2)).isoformat()
+        scan = dip.RollCallCandidateFetch([], True, 10, False, scan_end="date_passed", newest_entry_date="2020-01-01")
+        for day, positions in (("2023-03-01", [ballot]), (recent, [ballot]), (recent, []), ("2023-03-01", [])):
+            client = mock.Mock()
+            client.list_all.side_effect = lambda path, params, held=positions: list(held) if path == "/vorgangsposition" else []
+            with self.subTest(day=day, ballot=bool(positions)), mock.patch("sys.stderr", io.StringIO()):
+                fresh = dip.enrich_with_api(client, {"id": "p1", "dokumentnummer": "21/90", "datum": day}, agenda("21/1"),
+                                            person_limit=0, votes=dip.SittingVotes(30, scan))
+                with self.assertRaisesRegex(dip.DipError, "keeping the cached dossier"):
+                    build.keep_cached_dossier_when_votes_failed(fresh, existing, 30)
+
     def test_an_impossible_calendar_date_does_not_abort_the_lag_check(self) -> None:
         self.assertIsNone(dip._days_since("2026-02-30"))
         self.assertIsInstance(dip._days_since("2026-02-20"), int)
@@ -409,14 +429,14 @@ class UnmatchedVotesHoldACachedReportBackTests(unittest.TestCase):
 
 
 class RollCallPageCacheTests(unittest.TestCase):
-    def test_an_empty_page_is_never_cached_as_the_end_of_the_list(self) -> None:
+    def test_a_page_without_entries_is_never_cached(self) -> None:
         pages = [list_page(("1", "05.07.2026", "21/1"))]  # page 2 comes back empty
         cache: dict[str, str] = {}
         fake = paged(pages)
         with mock.patch.object(dip, "fetch_html", side_effect=fake):
             first = dip.fetch_roll_call_vote_candidates("2026-07-01", 5, include_diagnostics=True, page_cache=cache)
             second = dip.fetch_roll_call_vote_candidates("2026-07-01", 5, include_diagnostics=True, page_cache=cache)
-        self.assertEqual(first.scan_end, "list_end")
+        self.assertEqual(first.scan_end, "no_entries")
         self.assertEqual(len(cache), 1)
         # The second sitting had to ask for the empty page again instead of reusing it.
         self.assertEqual((second.pages_fetched, second.pages_from_cache), (1, 1))
@@ -520,8 +540,8 @@ class PeriodBoundaryTests(StoreCase):
                                today=facts.date(2026, 7, 1))
         self.seed(week_specs(3))
         with (
-            mock.patch.object(build, "export_distribution_data", return_value={}),
-            mock.patch.object(build, "collect_bill_pages", return_value=[]),
+            mock.patch.object(data_export, "export_distribution_data", return_value={}),
+            mock.patch.object(build.bill_rows, "collect_bill_pages", return_value=[]),
             mock.patch.object(build, "derive_feature_readiness", return_value={}),
             mock.patch.object(build, "run_facts_engine", return_value={}) as engine,
             mock.patch.object(build, "format_incomplete_report", return_value=[]),
