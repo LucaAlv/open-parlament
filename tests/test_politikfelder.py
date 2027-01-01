@@ -1877,12 +1877,15 @@ class RenderTests(unittest.TestCase):
                 store = _site_store_fixture.build_site_store(
                     output_dir, _site_store_fixture.persistable([entry]), vorgang_cache=cache if persisted else None
                 )
+                entry["report"]["agenda_items"][0]["xml_speakers"] = []  # Puls and its feed read the store, not this
                 with contextlib.redirect_stderr(io.StringIO()):
                     build.render_site(
                         output_dir=output_dir, database_path=store,
                         protocols=[report["protocol"]], entries=[entry], abg_mps=[], mp_lookup={}, today=date(2026, 9, 15),
                         vorgang_cache=cache if rendered else None,
                     )
+                feed = json.loads((output_dir / "feeds" / "week-radar.json").read_text(encoding="utf-8"))
+                self.assertEqual([row["speech_count"] for row in feed["weeks"][0]["rows"]], [1, 1])
                 pages[persisted, rendered] = (
                     (output_dir / "puls.html").read_text(encoding="utf-8"),
                     (output_dir / "votes" / "index.html").read_text(encoding="utf-8"),

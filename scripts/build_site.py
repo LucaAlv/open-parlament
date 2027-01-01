@@ -894,8 +894,8 @@ def store_coverage_gap(
 ) -> str | None:
     """None when ``entries`` (the cached reports minus the ``excluded`` document
     numbers, the recorded exclusions) and the store's ``protocols`` name the same
-    sittings with the same dates (index.html takes its week from the store, puls.html
-    from the reports); otherwise the refusal, naming up to ``limit`` sittings per case and
+    sittings with the same dates (``--week`` is checked against the reports, index.html
+    and puls.html take their week from the store); otherwise the refusal, naming up to ``limit`` sittings per case and
     the repair. A stored sitting that is excluded is its own case: the record was
     edited by hand (an online run writes it only after its rebuild), and a
     repersist drops the sitting."""
@@ -4762,7 +4762,8 @@ def collect_bill_pages(
                     # The reviewed speaker, as on the protocol page: a shared
                     # Redner-ID's occurrences are tallied under their own person.
                     rede_id = speech_rede_id(protocol.get("id"), source_index(item.get("index")), speech.get("sequence") or sequence, speech.get("rede_id"))
-                    speech_href = f"{protocol_href}#{pulse_html.speech_anchor(item, speech, sequence - 1)}"
+                    anchor = pulse_html.speech_anchor(item, {**speech, "rede_id": rede_id}, sequence - 1)
+                    speech_href = f"{protocol_href}#{anchor}"
                     # Several DIP positions can repeat the same bill's agenda item.
                     seen = seen_speeches.setdefault(key, set())
                     if speech_href in seen:
@@ -6129,7 +6130,7 @@ def build_publication_manifest(
         return {key: sum(int(one.get(key, 0)) for one in facts_of) for key in ("reused", "rejected")}
 
     def summaries_domain() -> publication.DomainFacts:
-        """Read from the reports until the Dossier's own port (A4 slice 5)."""
+        """Read from the reports, because no store holds the KI-Zusammenfassungen (A4, D8)."""
         raw_facts = [fact for report in reports if (fact := (report.get("acquisition") or {}).get("summaries"))]
         if not raw_facts:
             requested = summary_mode != "off"

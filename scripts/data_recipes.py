@@ -902,8 +902,10 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "depends_on": None,
         "caveat": (
             "Jede Zeile zählt die ganze Kalenderwoche, wie der Kopf der Seite „Wochenübersicht“. Der „Wochenpuls“ dort zählt nur die gemeinsamen "
-            "Wochentage, wenn die beiden verglichenen Wochen verschieden viele Sitzungen haben. Der Datensatz enthält nur Sitzungen mit "
-            "veröffentlichtem Protokoll: Die neueste Woche kann deshalb unvollständig sein. Wochen haben verschieden viele Sitzungstage, und in einer Haushaltswoche stehen "
+            "Wochentage, wenn die beiden verglichenen Wochen verschieden viele Sitzungen und mindestens einen gemeinsamen Sitzungstag haben. "
+            "Der Datensatz enthält nur Sitzungen mit veröffentlichtem Protokoll: Die neueste Woche kann deshalb unvollständig sein. In einer "
+            "älteren Woche fehlt eine Sitzung, die in coverage_exclusions steht. Endet eine Protokolldatei vor dem Ende ihrer Sitzung, fehlen "
+            "auch die Zeichen der fehlenden Reden und die Tagesordnungspunkte, die erst danach aufgerufen wurden. Wochen haben verschieden viele Sitzungstage, und in einer Haushaltswoche stehen "
             "viele Einzelpläne auf der Tagesordnung."
         ),
         "cut_caveat": True,

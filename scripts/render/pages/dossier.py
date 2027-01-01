@@ -1,8 +1,8 @@
-"""protocols/<Sitzung>.html: the Dossier of one Sitzung, its votes and acquisition states
-read from the store (``Stored``), the rest from its report JSON.
+"""protocols/<Sitzung>.html: the Dossier of one Sitzung, read from the store (``Stored``).
 
-It counts the Reden of the report through ``reden`` and the Beiträge itself (A4 slice 5
-moves both into the store).
+The Sitzung comes in the shape of a parsed report (``stored_report``). Its cached report
+gives only what no store holds: the KI-Zusammenfassungen and the records of the
+development view.
 """
 from __future__ import annotations
 
