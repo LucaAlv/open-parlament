@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import csv
+import functools
 import gzip
 import hashlib
 import io
@@ -17,6 +18,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+import zlib
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -30,6 +32,7 @@ import data_recipes
 import derive
 import dip_cache
 import facts
+import import_closure
 import member_rows
 import persist_store as pulse_store
 import person_registry as registry
@@ -258,10 +261,17 @@ LICENSE_LAYER_SOURCES = {
     "eigene-metadaten": {"dip", "bundestag.de"},
     "eigene-metadaten-zuordnung": {"derived", "dip"},
 }
-EXPORTER_SHA256 = hashlib.sha256(
-    b"".join(Path(path).read_bytes() for path in (
-        __file__, data_manifest.__file__, data_recipes.__file__, member_rows.__file__, start_guide.__file__))
-).hexdigest()
+#: The code as this process loaded it: read later, an edit during a long build
+#: would be credited to the code that ran.
+_SOURCES = import_closure.read_sources(Path(__file__).parent)
+
+
+@functools.cache
+def exporter_sha256() -> str:
+    """A hash of this module and every module of scripts/ it imports, directly
+    or not: the code that writes DATA.md, the guides, the CSVs and the copy."""
+    return import_closure.digest("data_export", _SOURCES)
+
 
 # speech_overview.heading stops here; agenda_items.heading runs to 48,000 characters,
 # and a spreadsheet cell holds 32,767.
@@ -284,13 +294,19 @@ def _write_accented_names(conn: sqlite3.Connection) -> None:
     conn.executemany("UPDATE mp_canonical SET accented_name = ? WHERE canonical_id = ?", accented)
 
 
-class DataExportUnavailable(RuntimeError):
-    """The store exists but cannot be exported (e.g. SQLite below 3.35)."""
+class StoreUnfit(RuntimeError):
+    """The build store itself is wrong, so the pages, which read it too, must not
+    be written either, as with ``ExportBusy``, an unreadable registry or a damaged
+    database file. Every other failure costs the download alone."""
 
 
-# Only what the export writes (manifest, CSVs, DATA.md) is hashed: the HTML-only
-# keys (excerpt, and a column's align, hidden, link, truncate) are rendered from RECIPES at site
-# build time, so changing them must not discard a reusable generation.
+class ExportBusy(RuntimeError):
+    """Another build is writing to the same output directory."""
+
+
+# The recipes as the caller passes them. Only what the export writes (manifest,
+# CSVs, DATA.md) is hashed: the HTML-only keys (excerpt, and a column's align,
+# hidden, link, truncate) are rendered from RECIPES at site build time.
 def _recipes_hash(recipes: tuple[dict[str, Any], ...]) -> str:
     payload = [
         {
@@ -309,9 +325,11 @@ def _recipes_hash(recipes: tuple[dict[str, Any], ...]) -> str:
     return hashlib.sha256(data_manifest.canonical_json(payload).encode("utf-8")).hexdigest()
 
 
-# Everything the page renders from the manifest is part of the skip rule, so a
-# changed flag or a grown catalog re-exports instead of serving stale values
-# until --force-export. Coverage is a dict of the three Baustein states.
+# Everything a file of the export is made from (docs/plans/export-gaps.md): the
+# store, the authored inputs, the person corrections, the code, the arguments by
+# value and the libraries whose version the bytes depend on, so a generation's
+# name stands for its bytes. tests/test_export_cache_key.py finds an input that
+# is missing here.
 def _inputs_hash(
     *,
     source_sha256: str,
@@ -321,6 +339,7 @@ def _inputs_hash(
     license_text: str,
     issues_url: str | None = None,
     readiness: dict[str, str] | None = None,
+    has_page_ids: set[str],
     commit: str | None = None,
     codebook_sha256: dict[str, str] | None = None,
 ) -> str:
@@ -334,10 +353,11 @@ def _inputs_hash(
         "tag": tag,
         "license": license_text,
         "commit": commit,
-        # The code that writes DATA.md and the CSVs, so an edit re-exports even
-        # where no git revision is available.
-        "exporter_sha256": EXPORTER_SHA256,
+        "exporter_sha256": exporter_sha256(),
+        "libraries": {"python": sys.version, "sqlite": sqlite3.sqlite_version, "zlib": zlib.ZLIB_RUNTIME_VERSION},
         "codebook_sha256": codebook_sha256,
+        "person_corrections": registry.corrections()["sha256"],
+        "has_page_ids": sorted(has_page_ids),
         "issues_url": issues_url,
         "readiness": {
             feature_id: (readiness or {}).get(feature_id, "unavailable") for feature_id in ("votes", "aw-profiles", "mp-roster")
@@ -366,7 +386,7 @@ def _read_previous_manifest(exports_dir: Path) -> dict[str, Any] | None:
         return None
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+    except (OSError, ValueError, RecursionError):  # as in data_manifest.open_export
         return None
     # Valid JSON that is not an object cannot be reused either: re-export.
     return manifest if isinstance(manifest, dict) else None
@@ -379,17 +399,22 @@ _REUSE_HASHED_KINDS = ("codebook", "guide", "license", "recipe_csv")
 
 # F1.1: a manifest is only reusable when it matches the current inputs (the
 # export format is one of them), passes validate_manifest, and every file it
-# names still exists at the recorded size (and hash, for _REUSE_HASHED_KINDS).
+# names still exists at the recorded size (and hash, for ``hashed_kinds``; None hashes all).
 # Anything else re-exports rather than trusting stale bytes, a file the manifest
 # does not list included: the store gate and the release refuse such a folder.
 def _manifest_reusable(
-    manifest: dict[str, Any] | None, exports_dir: Path, *, inputs_hash: str, recipes: tuple[dict[str, Any], ...] = data_recipes.RECIPES
+    manifest: dict[str, Any] | None,
+    exports_dir: Path,
+    *,
+    inputs_hash: str,
+    recipes: tuple[dict[str, Any], ...] = data_recipes.RECIPES,
+    hashed_kinds: tuple[str, ...] | None = _REUSE_HASHED_KINDS,
 ) -> bool:
     if not manifest or manifest.get("inputs_hash") != inputs_hash:
         return False
     try:
         data_manifest.validate_manifest(manifest, f"cached {data_manifest.MANIFEST_NAME}", recipes=recipes)
-        problems = data_manifest.file_problems(exports_dir / manifest["generation"], manifest["files"], hashed_kinds=_REUSE_HASHED_KINDS)
+        problems = data_manifest.file_problems(exports_dir / manifest["generation"], manifest["files"], hashed_kinds=hashed_kinds)
     except (RuntimeError, OSError):
         return False
     return not problems
@@ -450,7 +475,7 @@ def _export_lock(work_dir: Path):
                 print(f"export: clearing stale {lock_path} (pid {pid_text or '?'} is gone)", file=sys.stderr)
                 lock_path.unlink(missing_ok=True)
                 continue
-            raise RuntimeError(f"error: another build holds {lock_path} (pid {pid_text or '?'})") from None
+            raise ExportBusy(f"another build holds {lock_path} (pid {pid_text or '?'})") from None
     assert fd is not None
     try:
         os.write(fd, str(os.getpid()).encode("utf-8"))
@@ -659,11 +684,6 @@ def _load_data_dictionary(text: str, tables: list[dict[str, Any]]) -> dict[str, 
 # Small, already-computed results; staging protects publication on failure.
 # Same cell conventions and surrogate count as _write_csv.
 def _write_recipe_csv(path: Path, columns: list[str], rows: list[dict[str, Any]]) -> int:
-    # Rows are dicts keyed by output name, so a repeated name would carry one
-    # value twice; refuse it rather than write a column that is not the query's.
-    if len(set(columns)) != len(columns):
-        repeated = sorted({name for name in columns if columns.count(name) > 1})
-        raise RuntimeError(f"export: recipe output repeats the column name {repeated[0]!r}; alias it in the recipe SQL")
     cells = [["" if row[name] is None else _csv_cell_text(row[name]) for name in columns] for row in rows]
     with path.open("w", encoding="utf-8", errors="replace", newline="") as handle:
         writer = csv.writer(handle, lineterminator="\n")
@@ -1083,14 +1103,14 @@ def _held_codes(conn: sqlite3.Connection, table: str, column: str) -> list[str]:
         f"SELECT DISTINCT {sqlite_identifier(column)} FROM {sqlite_identifier(table)}") if code not in (None, ""))
 
 
-def _check_license_layers(manifest_tables: list[dict[str, Any]], dictionary: dict[str, Any]) -> None:
-    for table in manifest_tables:
-        for column in table["columns"]:
-            layer = dictionary[table["name"]]["columns"][column["name"]]["layer"]
-            if column["source"] not in LICENSE_LAYER_SOURCES[layer]:
+def _check_license_layers(dictionary: dict[str, Any]) -> None:
+    for table, entry in dictionary.items():
+        for column, meta in entry["columns"].items():
+            source = column_source(table, column)
+            if source not in LICENSE_LAYER_SOURCES[meta["layer"]]:
                 raise RuntimeError(
-                    f"export: data dictionary licence layer {layer} for {table['name']}.{column['name']} "
-                    f"contradicts its manifest source tag {column['source']}"
+                    f"export: data dictionary licence layer {meta['layer']} for {table}.{column} "
+                    f"contradicts its manifest source tag {source}"
                 )
 
 
@@ -1098,17 +1118,38 @@ def _md_cell(value: Any) -> str:
     return str(value).replace("|", "\\|").replace("\r\n", "<br>").replace("\r", "<br>").replace("\n", "<br>")
 
 
+# A line that opens another block than a paragraph: a quote, list item, table
+# row, HTML or a rule. An indented line may belong to a list item or be code.
+_NO_PARAGRAPH_RE = re.compile(r"\s|[>|<]|[-+*](?:\s|$)|\d{1,9}[.)](?:\s|$)|([-*_])(?:\s*\1){2,}\s*$")
+
+
 # An embedded document's headings move down one level so they nest under the
-# codebook's sections and DATA.md keeps a single H1. Lines inside a fenced
-# code block are code, not headings, and stay as written.
+# codebook's sections and DATA.md keeps a single H1. A heading written with an
+# underline (setext) becomes one with "#". Lines inside a fenced code block are
+# code, not headings, and stay as written.
 def _demote_headings(text: str) -> str:
     lines, fence = [], None
+    start = None  # where the paragraph begins that an underline would turn into a heading
+    fresh = True  # whether a paragraph can begin here: after a blank line, a heading or a fence
     for line in text.rstrip().split("\n"):
         marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)", line)
         # A closing marker is bare; an opening one may name a language.
         if marker and (fence is None or marker[1][0] == fence[0] and len(marker[1]) >= len(fence) and not marker[2].strip()):
-            fence = None if fence else marker.group(1)
+            fence, start, fresh = None if fence else marker.group(1), None, True
         elif fence is None:
+            underline = re.fullmatch(r" {0,3}(=+|-+)\s*", line)
+            if underline and start is not None:
+                title = " ".join(part.strip() for part in lines[start:])
+                lines[start:] = [f"{'##' if underline[1][0] == '=' else '###'} {title}"]
+                start, fresh = None, True
+                continue
+            heading = re.match(r"#{1,6}(?:\s|$)", line)
+            if not line.strip() or heading:
+                start, fresh = None, True
+            elif _NO_PARAGRAPH_RE.match(line) and (start is None or line[0] != " "):
+                start, fresh = None, False
+            elif start is None and fresh:
+                start = len(lines)
             line = re.sub(r"^(#{1,5}) ", r"#\1 ", line)
         lines.append(line)
     return "\n".join(lines)
@@ -1671,11 +1712,6 @@ def export_distribution_data(
     commit: str | None = None,
     force: bool = False,
 ) -> dict[str, Any]:
-    if sqlite3.sqlite_version_info < (3, 35, 0):
-        raise DataExportUnavailable(
-            f"data export needs SQLite 3.35+ (found {sqlite3.sqlite_version}); "
-            "upgrade Python or run the export on another machine"
-        )
     # The tag ends every file name of the generation.
     if not data_manifest.EXPORT_FILE_NAME_RE.fullmatch(tag):
         raise RuntimeError(f"export: tag {tag!r} cannot be part of a file name")
@@ -1689,9 +1725,16 @@ def export_distribution_data(
         if problem:
             raise RuntimeError(f"export: release {tag} needs its authored inputs committed: {problem}")
 
-    source = open_checked_store(database_path)
     try:
-        pulse_store.require_current_speech_rules(source)
+        source = open_checked_store(database_path)
+    except RuntimeError as exc:
+        raise StoreUnfit(str(exc)) from exc
+    try:
+        try:
+            pulse_store.require_current_speech_rules(source)
+        except RuntimeError as exc:
+            raise StoreUnfit(str(exc)) from exc
+        _require_publishable(source)
         # Without the file the seat tables are empty and every Stimme is back under
         # the group its roll-call page lists (E4), while DATA.md describes the correction.
         if tag != "local" and source.execute("SELECT 1 FROM mdb_stammdaten_stand").fetchone() is None:
@@ -1717,6 +1760,11 @@ def export_distribution_data(
             )
     finally:
         source.close()
+    if sqlite3.sqlite_version_info < (3, 35, 0):
+        raise RuntimeError(
+            f"data export needs SQLite 3.35+ (found {sqlite3.sqlite_version}); "
+            "upgrade Python or run the export on another machine"
+        )
     has_page_ids = set((mp_lookup or {}).values())
     readiness = readiness or {}
 
@@ -1741,7 +1789,8 @@ def export_distribution_data(
         _parse_data_dictionary(codebook.dictionary)
         _license_notice(codebook.license)
         recipes_hash = _recipes_hash(recipes)
-        inputs_hash = _inputs_hash(
+        inputs_hash_at = functools.partial(
+            _inputs_hash,
             source_sha256=source_sha256,
             recipes_hash=recipes_hash,
             export_format=data_manifest.EXPORT_FORMAT,
@@ -1749,15 +1798,20 @@ def export_distribution_data(
             license_text=license_text,
             issues_url=issues_url,
             readiness=readiness,
-            commit=commit,
+            has_page_ids=has_page_ids,
             codebook_sha256=codebook.sha256,
         )
+        inputs_hash = inputs_hash_at(commit=commit)
 
         if not force and _manifest_reusable(previous, exports_dir, inputs_hash=inputs_hash, recipes=recipes):
             print("export: reused data/exports (unchanged)", file=sys.stderr)
             return previous  # type: ignore[return-value]
 
-        if previous is not None:
+        # Only the revision moved: the data files stay as they are. Every one is
+        # hashed first, for the new manifest vouches for them.
+        restated = previous if not force and previous is not None and _manifest_reusable(
+            previous, exports_dir, inputs_hash=inputs_hash_at(commit=previous.get("commit")), recipes=recipes, hashed_kinds=None) else None
+        if previous is not None and restated is None:
             print("export: manifest invalid or stale, re-exporting", file=sys.stderr)
 
         started = time.monotonic()
@@ -1769,24 +1823,45 @@ def export_distribution_data(
         aside = scratch / "replaced"
         swapped = committed = False
         try:
-            manifest = _run_export(
-                database_path=database_path,
-                gen_dir=gen_dir,
-                scratch_dir=scratch,
-                recipes=recipes,
-                has_page_ids=has_page_ids,
-                readiness=readiness,
-                tag=tag,
-                license_text=license_text,
-                issues_url=issues_url,
-                commit=commit,
-                source_sha256=source_sha256,
-                source_stat=stat,
-                recipes_hash=recipes_hash,
-                inputs_hash=inputs_hash,
-                generation=generation,
-                codebook=codebook,
-            )
+            if restated is not None:
+                try:
+                    manifest = _restate_revision(
+                        restated,
+                        folder=exports_dir / restated["generation"],
+                        gen_dir=gen_dir,
+                        scratch_dir=scratch,
+                        commit=commit,
+                        source_stat=stat,
+                        inputs_hash=inputs_hash,
+                        generation=generation,
+                        codebook=codebook,
+                    )
+                # validate_manifest does not know every value the texts print, so
+                # a damaged datenstand.json can fail here; the full export heals it.
+                except (LookupError, TypeError, AttributeError, ValueError, RuntimeError) as exc:
+                    print(f"export: datenstand.json does not give the texts ({type(exc).__name__}: {exc}), re-exporting", file=sys.stderr)
+                    restated = None
+                    shutil.rmtree(gen_dir)
+                    gen_dir.mkdir()
+            if restated is None:
+                manifest = _run_export(
+                    database_path=database_path,
+                    gen_dir=gen_dir,
+                    scratch_dir=scratch,
+                    recipes=recipes,
+                    has_page_ids=has_page_ids,
+                    readiness=readiness,
+                    tag=tag,
+                    license_text=license_text,
+                    issues_url=issues_url,
+                    commit=commit,
+                    source_sha256=source_sha256,
+                    source_stat=stat,
+                    recipes_hash=recipes_hash,
+                    inputs_hash=inputs_hash,
+                    generation=generation,
+                    codebook=codebook,
+                )
 
             # Publish only what the site's own validator accepts on the next run.
             data_manifest.validate_manifest(manifest, "new export", subject="the export's new datenstand.json", recipes=recipes)
@@ -1822,12 +1897,115 @@ def export_distribution_data(
 
         sqlite_file = manifest["files"][0]
         elapsed = time.monotonic() - started
+        if restated is not None:
+            print(f"export: data files kept, DATA.md and the start guides written for revision {commit or 'none'} in {elapsed:.1f} s", file=sys.stderr)
+            return manifest
         print(
             f"export: distribution copy {data_manifest.format_size_de(sqlite_file['unpacked_bytes'])} -> "
             f"{data_manifest.format_size_de(sqlite_file['bytes'])} gz in {elapsed:.1f} s",
             file=sys.stderr,
         )
         return manifest
+
+
+def _make_distribution(
+    conn: sqlite3.Connection, *, has_page_ids: set[str], tag: str, license_text: str, source_sha256: str
+) -> tuple[dict[str, Any], list[dict[str, Any]], int | None, str]:
+    """Turn a copy of the build store into the tables an export ships. Returns
+    what is counted on the way: the withheld and the excluded coverage, the
+    number of protocols DIP lists and the hash of the CREATE statements."""
+    # The Fakt der Woche tables stay in the build store (Q5,
+    # docs/plans/v1-scope-review.md). Child tables first; a store the facts
+    # engine never wrote has none. VACUUM INTO below leaves no dropped page.
+    for table in reversed(facts.FACTS_TABLES):
+        conn.execute(f"DROP TABLE IF EXISTS {table}")
+    # Direct exports and older SQLite stores may not have been migrated.
+    if "paragraphs_json" in {row["name"] for row in conn.execute("PRAGMA table_info(speeches)")}:
+        conn.execute("ALTER TABLE speeches DROP COLUMN paragraphs_json")
+    conn.execute(
+        "CREATE TABLE mp_canonical (mp_id TEXT PRIMARY KEY NOT NULL REFERENCES mps(id), canonical_id TEXT NOT NULL REFERENCES persons(id), has_page INTEGER NOT NULL, accented_name TEXT)"
+    )
+    # Read from the copy, not the source: another build may have replaced
+    # the store since, and the mapping must match the rows it points at.
+    mp_rows = [
+        (mp_id, canonical_id, 1 if canonical_id in has_page_ids else 0)
+        for mp_id, canonical_id in conn.execute("SELECT id, person_id FROM mps ORDER BY id")
+    ]
+    conn.executemany("INSERT INTO mp_canonical(mp_id, canonical_id, has_page) VALUES (?, ?, ?)", mp_rows)
+    _write_accented_names(conn)
+    # Counted once, for this table and for the manifest.
+    withheld_coverage = _withheld_coverage(conn)
+    excluded_coverage = site_store.coverage_exclusions(conn)
+    catalog_count = site_store.listed_protocols(conn)
+    _write_sitting_coverage(conn, withheld_coverage.pop("sittings"), excluded_coverage)
+    _write_regierungsfraktionen(conn)
+    _write_person_overview(conn)
+    _write_speech_overview(conn)
+    _write_vote_member_overview(conn)
+    _write_proceeding_overview(conn)
+    violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise StoreUnfit(f"export: distribution copy has foreign-key violations: {[tuple(row) for row in violations[:3]]}")
+    # Only the CREATE statements feed the hash; iter_tables() would also
+    # COUNT(*) every table, which the final snapshot pass does once anyway.
+    create_statements = sorted(
+        str(row[0] or "")
+        for row in conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND substr(name, 1, 7) != 'sqlite_'"
+        )
+    )
+    schema_hash = hashlib.sha256("\n".join(create_statements).encode("utf-8")).hexdigest()
+    conn.execute(
+        "CREATE TABLE datenstand (tag TEXT PRIMARY KEY NOT NULL, export_format INTEGER, license TEXT, schema_hash TEXT, source_sha256 TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO datenstand(tag, export_format, license, schema_hash, source_sha256) VALUES (?, ?, ?, ?, ?)",
+        (tag, data_manifest.EXPORT_FORMAT, license_text, schema_hash, source_sha256),
+    )
+    conn.execute(f"PRAGMA user_version = {int(data_manifest.EXPORT_FORMAT)}")
+    return withheld_coverage, excluded_coverage, catalog_count, schema_hash
+
+
+def _check_dictionary_on_empty_tables(database_path: Path, dictionary_text: str, scratch_dir: Path) -> None:
+    """Every refusal of the data dictionary before the store is copied, which
+    takes minutes: the store's tables without their rows go through the same
+    ``_make_distribution``."""
+    path = scratch_dir / "empty.sqlite"
+    source_conn, conn = sqlite_open.open_readonly(database_path), sqlite_open.create_database(path)
+    try:
+        conn.row_factory = sqlite3.Row
+        for (statement,) in source_conn.execute(
+                "SELECT sql FROM sqlite_master WHERE type = 'table' AND substr(name, 1, 7) != 'sqlite_'"):
+            conn.execute(statement)
+        _make_distribution(conn, has_page_ids=set(), tag="local", license_text="", source_sha256="")
+        _check_license_layers(_load_data_dictionary(dictionary_text, iter_tables(conn)))
+    finally:
+        source_conn.close()
+        conn.close()
+    path.unlink()
+
+
+def _require_publishable(conn: sqlite3.Connection) -> None:
+    """Refuses a store whose words or counts must not be published. The export
+    never runs the store gate, so it reads the gate's own queries: on the store
+    before any step that can fail for a reason of its own, because the pages are
+    rendered after such a failure, and on the copy it will publish."""
+    # An erased unit's words must not ship (ADR 0007).
+    erased_text = pulse_store.erased_rows_with_text(conn)
+    if erased_text:
+        raise StoreUnfit("export: erased units hold text in the build store (ADR 0007): " + "; ".join(erased_text)
+                         + ". Rebuild with --offline --repersist; never publish this store.")
+    # A stored Rede or Beitrag keeps its text, so an erased unit also among them
+    # would ship, and any withheld Rede among them would count (ADR 0005).
+    also_counted = pulse_store.erased_beitraege_also_counted(conn)
+    if also_counted:
+        raise StoreUnfit("export: erased Beiträge are also stored as counted (in speeches or contributions) in the build "
+                         "store (ADR 0007): " + "; ".join(also_counted)
+                         + ". Rebuild with --offline --repersist; never publish this store.")
+    also_counted = pulse_store.withheld_reden_also_counted(conn)
+    if also_counted:
+        raise StoreUnfit("export: withheld Reden are also stored as counted in the build store (ADR 0005, ADR 0007): "
+                         + "; ".join(also_counted) + ". Rebuild with --offline --repersist; never publish this store.")
 
 
 # The part of export_distribution_data that actually writes bytes, split out
@@ -1851,6 +2029,7 @@ def _run_export(
     generation: str,
     codebook: CodebookInputs,
 ) -> dict[str, Any]:
+    _check_dictionary_on_empty_tables(database_path, codebook.dictionary, scratch_dir)
     dist_fd, dist_name = tempfile.mkstemp(dir=scratch_dir, prefix="dist-", suffix=".sqlite")
     os.close(dist_fd)
     dist_path = Path(dist_name)
@@ -1877,78 +2056,15 @@ def _run_export(
     if (after.st_ino, after.st_size, after.st_mtime_ns) != (source_stat.st_ino, source_stat.st_size, source_stat.st_mtime_ns):
         dist_conn.close()
         raise RuntimeError("export: the build store changed while it was copied; re-run the export")
-    # An erased unit's words must not ship (ADR 0007). The export never runs the
-    # store gate, so it reads the gate's own query on the copy it will publish.
-    erased_text = pulse_store.erased_rows_with_text(dist_conn)
-    if erased_text:
+    try:
+        _require_publishable(dist_conn)
+    except StoreUnfit:
         dist_conn.close()
-        raise RuntimeError("export: erased units hold text in the build store (ADR 0007): " + "; ".join(erased_text)
-                           + ". Rebuild with --offline --repersist; never publish this store.")
-    # A stored Rede or Beitrag keeps its text, so an erased unit also among them
-    # would ship, and any withheld Rede among them would count (ADR 0005). The
-    # gate's two queries, on the copy this publishes (TODOS (v)).
-    also_counted = pulse_store.erased_beitraege_also_counted(dist_conn)
-    if also_counted:
-        dist_conn.close()
-        raise RuntimeError("export: erased Beiträge are also stored as counted (in speeches or contributions) in the build "
-                           "store (ADR 0007): " + "; ".join(also_counted)
-                           + ". Rebuild with --offline --repersist; never publish this store.")
-    also_counted = pulse_store.withheld_reden_also_counted(dist_conn)
-    if also_counted:
-        dist_conn.close()
-        raise RuntimeError("export: withheld Reden are also stored as counted in the build store (ADR 0005, ADR 0007): "
-                           + "; ".join(also_counted) + ". Rebuild with --offline --repersist; never publish this store.")
+        raise
 
     try:
-        # The Fakt der Woche tables stay in the build store (Q5,
-        # docs/plans/v1-scope-review.md). Child tables first; a store the facts
-        # engine never wrote has none. VACUUM INTO below leaves no dropped page.
-        for table in reversed(facts.FACTS_TABLES):
-            dist_conn.execute(f"DROP TABLE IF EXISTS {table}")
-        # Direct exports and older SQLite stores may not have been migrated.
-        if "paragraphs_json" in {row["name"] for row in dist_conn.execute("PRAGMA table_info(speeches)")}:
-            dist_conn.execute("ALTER TABLE speeches DROP COLUMN paragraphs_json")
-        dist_conn.execute(
-            "CREATE TABLE mp_canonical (mp_id TEXT PRIMARY KEY NOT NULL REFERENCES mps(id), canonical_id TEXT NOT NULL REFERENCES persons(id), has_page INTEGER NOT NULL, accented_name TEXT)"
-        )
-        # Read from the copy, not the source: another build may have replaced
-        # the store since, and the mapping must match the rows it points at.
-        mp_rows = [
-            (mp_id, canonical_id, 1 if canonical_id in has_page_ids else 0)
-            for mp_id, canonical_id in dist_conn.execute("SELECT id, person_id FROM mps ORDER BY id")
-        ]
-        dist_conn.executemany("INSERT INTO mp_canonical(mp_id, canonical_id, has_page) VALUES (?, ?, ?)", mp_rows)
-        _write_accented_names(dist_conn)
-        # Counted once, for this table and for the manifest.
-        withheld_coverage = _withheld_coverage(dist_conn)
-        excluded_coverage = site_store.coverage_exclusions(dist_conn)
-        catalog_count = site_store.listed_protocols(dist_conn)
-        _write_sitting_coverage(dist_conn, withheld_coverage.pop("sittings"), excluded_coverage)
-        _write_regierungsfraktionen(dist_conn)
-        _write_person_overview(dist_conn)
-        _write_speech_overview(dist_conn)
-        _write_vote_member_overview(dist_conn)
-        _write_proceeding_overview(dist_conn)
-        violations = dist_conn.execute("PRAGMA foreign_key_check").fetchall()
-        if violations:
-            raise RuntimeError(f"export: distribution copy has foreign-key violations: {[tuple(row) for row in violations[:3]]}")
-        # Only the CREATE statements feed the hash; iter_tables() would also
-        # COUNT(*) every table, which the final snapshot pass does once anyway.
-        create_statements = sorted(
-            str(row[0] or "")
-            for row in dist_conn.execute(
-                "SELECT sql FROM sqlite_master WHERE type = 'table' AND substr(name, 1, 7) != 'sqlite_'"
-            )
-        )
-        schema_hash = hashlib.sha256("\n".join(create_statements).encode("utf-8")).hexdigest()
-        dist_conn.execute(
-            "CREATE TABLE datenstand (tag TEXT PRIMARY KEY NOT NULL, export_format INTEGER, license TEXT, schema_hash TEXT, source_sha256 TEXT)"
-        )
-        dist_conn.execute(
-            "INSERT INTO datenstand(tag, export_format, license, schema_hash, source_sha256) VALUES (?, ?, ?, ?, ?)",
-            (tag, data_manifest.EXPORT_FORMAT, license_text, schema_hash, source_sha256),
-        )
-        dist_conn.execute(f"PRAGMA user_version = {int(data_manifest.EXPORT_FORMAT)}")
+        withheld_coverage, excluded_coverage, catalog_count, schema_hash = _make_distribution(
+            dist_conn, has_page_ids=has_page_ids, tag=tag, license_text=license_text, source_sha256=source_sha256)
         vacuum_target = str(vacuum_path).replace("'", "''")
         dist_conn.execute(f"VACUUM INTO '{vacuum_target}'")
     finally:
@@ -1960,6 +2076,7 @@ def _run_export(
     try:
         tables_info = iter_tables(snapshot_conn)
         dictionary = _load_data_dictionary(codebook.dictionary, tables_info)
+        _check_license_layers(dictionary)
         snapshot_conn.create_function(
             "REGEXP", 2, lambda pattern, value: bool(re.search(pattern, value)) if value is not None else False
         )
@@ -2071,7 +2188,6 @@ def _run_export(
             }
             for table in tables_info
         ]
-        _check_license_layers(manifest_tables, dictionary)
 
         stammdaten_row = snapshot_conn.execute("SELECT stand, sha256 FROM mdb_stammdaten_stand").fetchone()
         stammdaten_source = {"stand": stammdaten_row["stand"], "sha256": stammdaten_row["sha256"]} if stammdaten_row else None
@@ -2081,6 +2197,10 @@ def _run_export(
             try:
                 cursor = snapshot_conn.execute(recipe["sql"])
                 columns = [column[0] for column in cursor.description]
+                # Before the rows become dicts, where a repeated name would lose a value.
+                repeated = [name for name, count in Counter(columns).items() if count > 1]
+                if repeated:
+                    raise RuntimeError(f"export: recipe {recipe['id']} repeats the column name {repeated[0]!r}; alias it in the recipe SQL")
                 rows = [dict(row) for row in cursor.fetchall()]
             except sqlite3.Error as exc:
                 raise RuntimeError(f"export: recipe {recipe['id']} failed: {exc}") from exc
@@ -2144,7 +2264,7 @@ def _run_export(
         "store_schema": pulse_store.SCHEMA_VERSION,
         "key_version": KEY_VERSION,
         "codebook_inputs": codebook.sha256,
-        "generated_at": datetime.now(timezone.utc).astimezone().isoformat(),
+        "generated_at": _now(),
         "commit": commit,
         "tag": tag,
         "license": license_text,
@@ -2214,8 +2334,17 @@ def _run_export(
     license_path.write_bytes(codebook.license.encode("utf-8"))
     files.append({"name": license_path.name, "kind": "license", "bytes": license_path.stat().st_size,
                   "sha256": data_manifest.hash_file(license_path)})
-    guides = _render_guides(manifest, codebook, vacuum_path)
+    _write_texts(manifest, dictionary, codebook, vacuum_path, gen_dir)
     vacuum_path.unlink()
+    return manifest
+
+
+def _write_texts(manifest: dict[str, Any], dictionary: dict[str, Any], codebook: CodebookInputs, snapshot_path: Path, gen_dir: Path) -> None:
+    """The files that print the revision and the generation: both start guides,
+    their queries run on ``snapshot_path``, and DATA.md. Each is listed in the
+    manifest, whose other files are already there."""
+    files = manifest["files"]
+    guides = _render_guides(manifest, codebook, snapshot_path)
     for name, text in guides.items():
         guide_path = gen_dir / name
         guide_path.write_text(text, encoding="utf-8")
@@ -2224,6 +2353,44 @@ def _run_export(
     codebook_path.write_text(_render_codebook(manifest, dictionary, codebook, guides["README.de.md"]), encoding="utf-8")
     files.append({"name": codebook_path.name, "kind": "codebook", "bytes": codebook_path.stat().st_size,
                   "sha256": data_manifest.hash_file(codebook_path)})
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).astimezone().isoformat()
+
+
+def _restate_revision(
+    previous: dict[str, Any],
+    *,
+    folder: Path,
+    gen_dir: Path,
+    scratch_dir: Path,
+    commit: str | None,
+    source_stat: os.stat_result,
+    inputs_hash: str,
+    generation: str,
+    codebook: CodebookInputs,
+) -> dict[str, Any]:
+    """The export ``previous`` describes, as another revision with the same
+    inputs would write it: the data files are linked from ``folder``, the files
+    that print the revision are written anew. The caller has checked every file."""
+    manifest = {
+        **previous,
+        "generated_at": _now(),
+        "commit": commit,
+        "source_mtime_ns": source_stat.st_mtime_ns,
+        "source_bytes": source_stat.st_size,
+        "inputs_hash": inputs_hash,
+        "generation": generation,
+        "files": [file for file in previous["files"] if file["kind"] not in ("guide", "codebook")],
+    }
+    for file in manifest["files"]:
+        data_manifest.link_or_copy(folder / file["name"], gen_dir / file["name"])
+    snapshot_path = scratch_dir / "snapshot.sqlite"
+    with gzip.open(folder / manifest["files"][0]["name"], "rb") as packed, snapshot_path.open("wb") as unpacked:
+        shutil.copyfileobj(packed, unpacked, 1024 * 1024)
+    _write_texts(manifest, _load_data_dictionary(codebook.dictionary, manifest["tables"]), codebook, snapshot_path, gen_dir)
+    snapshot_path.unlink()
     return manifest
 
 

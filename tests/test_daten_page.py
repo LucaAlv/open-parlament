@@ -551,9 +551,9 @@ class DatenUnavailablePageTests(unittest.TestCase):
         self.assertIn("keine SQLite-Datei exportiert", html)
         self.assertNotIn("--no-persist", html)
 
-    def test_sqlite_too_old_reason_is_shown_instead_of_the_default(self) -> None:
-        html = daten.render_database_unavailable_page(all_selection(), reason="data export needs SQLite 3.35+ (found 3.30.0)")
-        self.assertIn("SQLite 3.35", html)
+    def test_a_failed_export_is_named_instead_of_the_default(self) -> None:
+        html = daten.render_database_unavailable_page(all_selection(), export_failed=True)
+        self.assertIn("Der Datenexport dieses Builds ist fehlgeschlagen", html)
         self.assertNotIn("keine SQLite-Datei exportiert", html)
 
 

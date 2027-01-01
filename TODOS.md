@@ -1532,28 +1532,18 @@ Left by the v0.46.30.0 /ship review (red team, native adversarial reader; Codex 
 ### Export robustness gaps found by the codebook review
 
 **What:** open, and all latent:
-1. A dictionary that lacks a column of the store is found only after the store copy, because the check needs the finished tables. Checking it against the source schema first would save the copy (many minutes on the full store).
-2. An export `RuntimeError` (dictionary drift, recipe failure, copy failure) stops `main()` with exit 1 after the store was persisted, so no site renders. Decide whether `main()` turns it into `data_export_error`.
-3. The check for a repeated recipe column name runs in `_write_recipe_csv`, after `dict(row)` has collapsed the rows; it belongs at the cursor in `_run_export`.
-4. ~~`_manifest_reusable` takes an `export_format` that `validate_manifest` overrides with the global.~~ (done 2026-12-30: the parameter is gone; the inputs hash holds the format)
-5. `_demote_headings` does not know setext headings. No embedded document has one.
-6. Three functions still parse `datenstand.json` and differ on a hand-damaged one: `data_manifest.open_export` refuses it cleanly, `data_manifest.distribution_copy` raises on 200,000 nested brackets (`RecursionError`) or a 5,000-character file name (`OSError`), and `data_export._read_previous_manifest` raises on the brackets and on an integer of more than 4,300 digits. `distribution_copy` cannot use `open_export`, because it also reads exports of older formats. `readme_coverage.py` reads the manifest by itself, and `publish_release.py` still spells the file name out. (Review of `claude/export-reader`, 2026-12-31.)
+1. to 5. ~~The dictionary check after the copy, a failed export that stops the site, the repeated recipe column, the format parameter, setext headings.~~ Done 2026-12-31 (`docs/plans/export-gaps.md`; 4 on 2026-12-30).
+6. Three functions still parse `datenstand.json` and differ on a hand-damaged one: `data_manifest.open_export` refuses it cleanly, `data_export._read_previous_manifest` takes it for no manifest (since 2026-12-31), `data_manifest.distribution_copy` raises on 200,000 nested brackets (`RecursionError`) or a 5,000-character file name (`OSError`). `distribution_copy` cannot use `open_export`, because it also reads exports of older formats. `readme_coverage.py` reads the manifest by itself, and `publish_release.py` still spells the file name out. (Review of `claude/export-reader`, 2026-12-31.)
 7. `validate_store_gate.check_export` ends in a traceback when the export's folder cannot be read (`PermissionError` from `file_problems`); the release script and the reuse check catch it. (Same review.)
 8. ~~Tests that no longer or never pinned a rule of the export reader, found by mutation: `check_export` with an unusable manifest, a missing file or a same-size change; `verify_export` with a missing file (its `Value:` comment in `test_publish_release.py` still names it); the wording of `FileProblem`; that the reuse check hashes only `_REUSE_HASHED_KINDS`. `tests/test_export_on_disk.py` covers the kinds themselves.~~ (done in v0.50.27.0: each has a test)
+9. When the revision alone moved, `_restate_revision` takes the counts and the coverage from the old `datenstand.json`. One that lost a value costs a full export; one whose count was changed by hand is believed, as the plain reuse always did (Codex: `protocols.count` 2 set to 99999 is printed in the new guides). Rendering the old `DATA.md` again and comparing its hash would find every value that file prints. (Landing review of `claude/export-gaps`, 2026-12-31 and 2027-01-01, as are 10 to 12.)
+10. `_demote_headings` takes three more things followed by `---` for a heading: a table without outer pipes, a link definition, and a paragraph after a blank line inside an HTML comment or `<pre>`. No embedded document has one.
+11. ~~Behaviour no test pinned, found by mutation.~~ (done in v0.50.34.0: each has a test, but for `source_bytes` when the revision alone moved, which cannot change while the store's hash stays)
+12. `scripts/preview_site.sh` runs the build under `set -e`, so a failed export ends it before the server starts, although the pages are written. The same holds for a build that lost a sitting. Serving the pages and exiting 1 at the end would show them.
 
 Kept as they are (2026-12-28): `render_daten_recipes` defaults `data_base_url`, because every caller that needs it passes it; `_recipes_hash` raises a `KeyError` for a recipe without its keys, because the only recipes are `RECIPES`; `_PLACEHOLDER_RE` and the minimum length of 8 refuse a few legitimate short texts, which is cheaper than publishing a placeholder. The question of formula-leading CSV cells is under "CSV formula injection".
 
 **Why:** Deferred by the owner during the codebook /ship (2026-10-30, decisions D4 and D7) and under the CLAUDE.md fix-now-or-defer rule.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** None
-
-### Export cache key: too broad with git, too narrow without
-
-**What:** `EXPORTER_SHA256` hashes the five modules that write the export (`data_export.py`, `data_manifest.py`, `data_recipes.py`, `member_rows.py`, `start_guide.py`; until 2026-12-30 all of `build_site.py`) and `commit` carries a hash of the whole tracked diff, so any edit forces a full ~290 MB re-export (D4); rewrite only DATA.md when only the revision or unrelated code moved. In the other direction, with no git (`resolve_commit()` is `None`) edits to `facts.py` (`wahlperiode`, `FACTS_TABLES`) do not change the key, so a reused generation can be stale. The move of 2026-12-30 added two inputs to that gap: `ATTRIBUTION_NAME` in `render/common.py`, which the citation lines print, and `build_site.py`, which passes in the `mp_lookup` that sets `mp_canonical.has_page`. Done when the key covers exactly what DATA.md and the CSVs are built from, with a test per input.
-
-**Why:** D4 deferred by the owner on 2026-10-30; the narrow direction was found by the run-5 adversarial review (2026-10-31).
 
 **Effort:** M
 **Priority:** P3
@@ -2180,7 +2170,6 @@ Store and build:
 - **`_HEADING_SUB_ITEM` knows no nested brackets:** "(Grundgesetz (GG), Artikel 91 b)" would still be cut, and a bracket never closed hides the next sub-item. No stored heading has either.
 - **"18/20", "18/020" and "18 / 20" are three sittings in the exclusion record,** although two docstrings say "however it is spelled".
 - **`site_store.sittings` reads every speech row** for `COUNT(s.id)`; `COUNT(s.agenda_item_id)` uses the index.
-- **`EXPORTER_SHA256` hashes the five export modules alone** (the list and the rest of the gap: "Export cache key: too broad with git, too narrow without"). Without git an edit in `render/common.py` or `stable_ids.py` can reuse a stale export.
 
 Person pages:
 - **Notes run too wide:** 175 characters on one line at 1280px (Thorsten Frei); DESIGN.md wants about 68. `max-width: var(--measure)` for `.note`.
@@ -4110,6 +4099,7 @@ One line per finished item, giving the version and PR that shipped it, or the da
 - "Gesetzesvorhaben: decisions and committees into the store", with the state, the initiators, the Verkündung and the Drucksachen of a Vorgang (point 1 of its open points): v0.50.2.0, 2026-12-30 (`docs/plans/dip-decisions-in-store.md`). What is left stands under "What became of a motion or bill: what the store still lacks".
 - "The Quellen page says Drucksache numbers come only from links": the card names the heading lines too, v0.50.5.0, 2026-12-28.
 - "Recipe SQL disagrees with the site's own counting rules in edge cases": v0.50.5.0, 2026-12-28. r6 reads the document type as the site does, case included, and its method says that an author stands as DIP writes it (three Drucksachen print two spaces in a name, none of them a Beschlussempfehlung). No speaker record is called "Unbekannt" on the store of that day, so r1 and r2 count no unnamed person. No figure moved.
+- "Export cache key: too broad with git, too narrow without" and items 1, 2, 3 and 5 of "Export robustness gaps found by the codebook review": v0.50.34.0, 2027-01-01, branch `claude/export-gaps` (`docs/plans/export-gaps.md`): the key covers what the files are made from (code by whole modules, so an edit to a module the exporter imports costs an export even where it moves no file), a revision that moves alone rewrites the texts, and a failed export shows on the Daten page, in the exit code and in the publication check. Found on the way: `person_overview` reads `scripts/person_corrections.json`, which no key held.
 - The authored inputs of the export that are wrong by themselves fail before the store is copied, a recipe definition without a column fails, and a code fence ends only on a bare marker (from "Export robustness gaps found by the codebook review"), v0.50.5.0, 2026-12-28.
 - The list "Could not verify" of the codebook audit of 2026-10-31, and `person_records.home_person_id` after a merge (from "Codebook follow-ups"), v0.50.5.0, 2026-12-28: `parties.name` no longer claims parser errors (the build does not accept a protocol that prints a Fraktion it cannot resolve), `vote_members.vote` says that `unknown` does not occur, `contributions.fraktion` names the missing Redner-ID as a reason for NULL, `home_person_id` says how to resolve a retired id. The other points held on the store of that day (0 of 8,395 `top_id` empty, quadrants only A to D, longest abstract 4,937 characters, no vote without a result or a scope).
 - A download a newcomer can use (`docs/plans/download-for-newcomers.md`): start guides in German and English, the size of the two gaps, and the table `regierungsfraktionen`: v0.50.4.0, 2026-12-28. What stays open is under "The roll-call share is a measurement of one day", "Licence files do not name `regierungsfraktionen` (owner)" and "Codebook follow-ups: licence layers and test hygiene", items 9 to 11.

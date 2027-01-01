@@ -4337,6 +4337,26 @@ class BuildClockAndWeekTests(unittest.TestCase):
                     # The pipeline compares the commit main read first with the one at the export (release item 15 (d)).
                     self.assertEqual(pipeline.call_args.kwargs["args"].start_commit, "c" * 12)
 
+    # Value: protects=an online build whose export failed exits 1 and names the reason last, though no sitting was lost;
+    #   fails_when=only the offline build reports it, so a scheduled update takes the build for a good one; seam=main with
+    #   run_data_pipeline and render_site mocked
+    def test_an_online_build_whose_export_failed_exits_1(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            entry = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])
+            entry["report"]["protocol"]["id"] = "5799"
+            with (
+                mock.patch.object(sys, "argv", self._online_argv(Path(tmp))),
+                mock.patch.object(build_site, "fetch_protocols", return_value=[self._catalog_protocol("21/84", "5799", "2026-06-12")]),
+                mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[entry]),
+                mock.patch.object(build_site, "run_data_pipeline", return_value=(None, "disk full", frozenset(), None)),
+                mock.patch.object(build_site, "render_site", return_value=Path(tmp) / "index.html") as render,
+                mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
+                mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+            ):
+                self.assertEqual(build_site.main(), 1)
+            render.assert_called_once()
+            self.assertIn("disk full", stderr.getvalue().strip().splitlines()[-1])
+
     def _online_argv(self, output_dir: Path, *extra: str) -> list[str]:
         return ["build", "--api-key", "k", "--no-abgeordnetenwatch", "--output-dir", str(output_dir), *extra]
 

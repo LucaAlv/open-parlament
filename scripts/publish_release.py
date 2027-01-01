@@ -831,13 +831,6 @@ def verify_export(exports_dir: Path, repo_root: Path) -> tuple[dict[str, Any], s
     return manifest, version, full, export.manifest_sha256
 
 
-def _link_or_copy(source: Path, target: Path) -> None:
-    try:
-        os.link(source, target)  # exports are replaced as a whole, never edited in place
-    except OSError:
-        shutil.copy2(source, target)
-
-
 #: The files a release holds beside those of the export's manifest.
 RELEASE_FILES = ("datenstand.json", "changes.json", "CHANGES.md", "SHA256SUMS")
 
@@ -908,7 +901,7 @@ def build_release_directory(
     try:
         shutil.copyfile(exports_dir / "datenstand.json", staging / "datenstand.json")
         for entry in manifest["files"]:
-            _link_or_copy(exports_dir / manifest["generation"] / entry["name"], staging / entry["name"])
+            data_manifest.link_or_copy(exports_dir / manifest["generation"] / entry["name"], staging / entry["name"])
         problem = staging_problem(staging, manifest, manifest_sha256)
         if problem:
             raise ReleaseError(problem)

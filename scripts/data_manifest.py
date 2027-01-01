@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import shutil
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -81,6 +83,14 @@ def hash_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def link_or_copy(source: Path, target: Path) -> None:
+    """A file of an export under a second name, on the same bytes where the file system can."""
+    try:
+        os.link(source, target)  # exports are replaced as a whole, never edited in place
+    except OSError:
+        shutil.copy2(source, target)
 
 
 def canonical_json(payload: Any) -> str:

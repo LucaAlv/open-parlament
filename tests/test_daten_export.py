@@ -13,8 +13,6 @@ import re
 import shlex
 import shutil
 import sqlite3
-import subprocess
-import sys
 import tempfile
 import traceback
 import unittest
@@ -133,6 +131,23 @@ class ExportHelpersTests(unittest.TestCase):
         self.assertEqual(data_export._demote_headings(text).split("\n"),
                          ["```", "```text", "# Code", "```", "### Teil", "  ~~~sh", "# Code", "   ~~~", "### Teil"])
 
+    # Value: protects=a heading written with an underline moves down a level like any other, so DATA.md keeps one H1 and
+    #   lists the section; fails_when="Titel\n===" stays a level-1 heading; seam=_demote_headings; no_claim=underlined
+    #   headings inside lists and quotes, which CommonMark reads as parts of those
+    def test_heading_demotion_knows_underlined_headings(self) -> None:
+        cases = {
+            "Titel\n===": "## Titel",
+            "Teil\n---\nText": "### Teil\nText",
+            "Text\n\nZwei\n  Zeilen  \n ---  \n": "Text\n\n### Zwei Zeilen",
+            # None of these is a heading: a rule, a list, a quote, a table, code, a rule after a heading.
+            **{same: same for same in ("Text\n\n---\nText", "- Punkt\n---", "1. Punkt\n---", "> Zitat\n---", "| a |\n| --- |\n| b |",
+                                       "```\nTitel\n===\n```", "    Code\n---", "***\n---", "- Punkt\n\n  Absatz\n---", "<!-- x -->\n---", "Text\n--- x", "===")},
+            "## Teil\n---": "### Teil\n---",
+        }
+        for text, expected in cases.items():
+            with self.subTest(text):
+                self.assertEqual(data_export._demote_headings(text), expected)
+
     # Value: protects=documents.id is described as the project key docs/stable-ids.md defines, not a DIP id; fails_when=the dictionary source again calls it a DIP-API id; why_new=the adversarial review found the stale text on 2026-10-30; seam=none; no_claim=other id columns
     def test_documents_id_source_names_the_project_key(self) -> None:
         source = json.loads(authored("dictionary").read_text())["tables"]["documents"]["columns"]["id"]["source"]
@@ -174,14 +189,12 @@ class ExportHelpersTests(unittest.TestCase):
             text = gzip.decompress(path.read_bytes()).decode("utf-8")
             self.assertEqual(text, 'id,v\n1,"a\rb"\n')
 
-    # Value: protects=a BLOB or a repeated recipe output name stops the export instead of writing b'...' text or one value in two columns; fails_when=_csv_cell_text or the duplicate-name check in _write_recipe_csv is removed; why_new=both were silent wrong output, though no stored column or recipe triggers them today; seam=none; no_claim=where main() reports the error
-    def test_recipe_csv_refuses_blobs_and_repeated_column_names(self) -> None:
+    # Value: protects=a BLOB stops the export instead of writing b'...' text; fails_when=_csv_cell_text no longer refuses it; why_new=it was silent wrong output, though no stored column or recipe triggers it today; seam=none; no_claim=where main() reports the error
+    def test_recipe_csv_refuses_blobs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "recipe.csv"
             with self.assertRaisesRegex(RuntimeError, "BLOB"):
                 data_export._write_recipe_csv(path, ["a"], [{"a": b"\x00"}])
-            with self.assertRaisesRegex(RuntimeError, "repeats the column name 'a'"):
-                data_export._write_recipe_csv(path, ["a", "a"], [{"a": 1}])
             # The stored-table writer refuses a BLOB the same way (no b'...' repr in a CSV).
             conn = sqlite3.connect(":memory:")
             conn.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, v BLOB)")
@@ -955,7 +968,9 @@ class ExportDistributionDataTests(unittest.TestCase):
 
         def export_with(dictionary, message):
             changed = dataclasses.replace(inputs, dictionary=json.dumps(dictionary))
-            with mock.patch.object(data_export, "_read_codebook_inputs", return_value=changed):
+            # Before the store is copied, which takes minutes: the store is asked whether it holds erased words, then the copy is.
+            with mock.patch.object(data_export, "_read_codebook_inputs", return_value=changed), \
+                    mock.patch.object(pulse_store, "erased_rows_with_text", side_effect=[[], AssertionError("the store was copied first")]):
                 with self.assertRaisesRegex(RuntimeError, message):
                     self.export(force=True)
             self.assertEqual({path.relative_to(self.exports_dir): path.read_bytes() for path in self.exports_dir.rglob("*") if path.is_file()}, before)
@@ -1118,7 +1133,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         small = {entry["name"] for entry in manifest["files"] if entry["kind"] not in ("sqlite", "table_csv")}
         self.assertEqual(set(hashed), small)
 
-    # Value: protects=an edit to the exporter code re-exports even without a git revision, and the operator licence text cannot add lines to DATA.md; fails_when=EXPORTER_SHA256 leaves the cache key, the licence text is written raw, or an empty one leaves a blank licence line; why_new=commit was the only code identity and None without git, and no test read the empty-licence default; seam=none; no_claim=which edits matter
+    # Value: protects=an edit to the exporter code re-exports even without a git revision, and the operator licence text cannot add lines to DATA.md; fails_when=exporter_sha256 leaves the cache key, the licence text is written raw, or an empty one leaves a blank licence line; why_new=commit was the only code identity and None without git, and no test read the empty-licence default; seam=none; no_claim=which edits matter
     def test_exporter_code_and_licence_text_reach_the_codebook_safely(self) -> None:
         first = self.export(commit=None)
         # No operator licence text (the default): DATA.md says so instead of leaving the line blank.
@@ -1127,7 +1142,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("\n## Quellen, Bedingungen und Transformationen\n", first_codebook)
         self.assertIn("beim bloßen Öffnen per Doppelklick", first_codebook)
         self.assertIn("entschärfen solchen Quelltext nicht", first_codebook)
-        with mock.patch.object(data_export, "EXPORTER_SHA256", "0" * 64):
+        with mock.patch.object(data_export, "exporter_sha256", return_value="0" * 64):
             second = self.export(commit=None)
         self.assertNotEqual(first["generation"], second["generation"])
         manifest = self.export(commit=None, license_text="CC BY 4.0\n## Gefälschter Abschnitt\n")
@@ -1135,23 +1150,12 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): CC BY 4.0 ## Gefälschter Abschnitt.", codebook)
         self.assertNotIn("\n## Gefälschter Abschnitt", codebook)
 
-    # Value: protects=without git, an edit to any of the five modules that write the export forces a new one; fails_when=EXPORTER_SHA256 drops one of them; why_new=the export was one file until 2026-12-30, and the test above replaces the hash instead of the code; seam=a copy of scripts/ read by a fresh interpreter; no_claim=the other inputs of the key
-    def test_an_edit_to_each_export_module_changes_the_exporter_hash(self) -> None:
-        scripts = Path(self.exports_dir).parent / "scripts-copy"
-        shutil.copytree(Path(data_export.__file__).parent, scripts, ignore=shutil.ignore_patterns("__pycache__"))
-
-        def exporter_hash() -> str:
-            return subprocess.run(
-                [sys.executable, "-B", "-c", "import data_export; print(data_export.EXPORTER_SHA256)"],
-                cwd=scripts, check=True, capture_output=True, text=True).stdout.strip()
-
-        seen = [exporter_hash()]
-        for name in ("data_export.py", "data_manifest.py", "data_recipes.py", "member_rows.py", "start_guide.py"):
-            with self.subTest(module=name):
-                with (scripts / name).open("a") as module:
-                    module.write("# an edit\n")
-                seen.append(exporter_hash())
-                self.assertNotEqual(seen[-1], seen[-2])
+    # Value: protects=a recipe whose SQL gives two columns one name is refused by name, not written with one value lost;
+    #   fails_when=the check sees the rows only after they are dicts, or is gone; seam=export_distribution_data
+    def test_a_recipe_that_repeats_a_column_name_is_refused(self) -> None:
+        recipe = {**data_recipes.RECIPES[0], "id": "r99-doppelt", "sql": "SELECT 1 AS a, 2 AS a", "columns": ({"name": "a", "meaning": "Ein Wert."},)}
+        with self.assertRaisesRegex(RuntimeError, "recipe r99-doppelt repeats the column name 'a'"):
+            self.export(recipes=(recipe,))
 
     # Value: protects=DATA.md names both Bundestag sources for which explicit redistribution permission is missing; fails_when=_codebook_sources_and_citation drops either source from the notice; why_new=only the roll-call data was named although the seat tables and Stammdaten-derived rows ship; seam=none; no_claim=the wording of the rest of the paragraph
     def test_codebook_names_both_bundestag_sources_without_explicit_permission(self) -> None:
@@ -1260,8 +1264,9 @@ class ExportDistributionDataTests(unittest.TestCase):
                 raise OSError("disk full")
             return real_write_text(path, *args, **kwargs)
 
-        for writer in ("recipe CSV", "codebook"):
-            for kwargs in ({"force": True}, {"commit": "newrevision"}):
+        # A revision that moves alone writes the codebook anew but no recipe CSV.
+        for writer, changed in (("recipe CSV", {"license_text": "Andere Lizenz"}), ("codebook", {"commit": "newrevision"})):
+            for kwargs in ({"force": True}, changed):
                 failure = (mock.patch.object(data_export, "_write_recipe_csv", side_effect=OSError("disk full"))
                            if writer == "recipe CSV" else mock.patch.object(Path, "write_text", fail_codebook_write))
                 with self.subTest(writer=writer, kwargs=kwargs), failure:
@@ -2540,10 +2545,12 @@ class ExportDistributionDataTests(unittest.TestCase):
 
     def test_corrupt_manifest_triggers_a_reexport(self) -> None:
         self.export()
-        (self.exports_dir / "datenstand.json").write_text("{not json", encoding="utf-8")
-        manifest = self.export()
-        self.assertTrue((self.exports_dir / "datenstand.json").exists())
-        self.assertEqual(json.loads((self.exports_dir / "datenstand.json").read_text())["generation"], manifest["generation"])
+        # The last two are read as JSON until the parser gives up with another error than JSONDecodeError.
+        for damage in ("{not json", "[" * 200_000, '{"n": ' + "9" * 5000 + "}"):
+            with self.subTest(damage[:9]):
+                (self.exports_dir / "datenstand.json").write_text(damage, encoding="utf-8")
+                manifest = self.export()
+                self.assertEqual(json.loads((self.exports_dir / "datenstand.json").read_text())["generation"], manifest["generation"])
 
     def test_missing_named_file_triggers_a_reexport(self) -> None:
         first = self.export()
@@ -3067,9 +3074,9 @@ class ExportDistributionDataTests(unittest.TestCase):
         with contextlib.closing(sqlite3.connect(self.db_path)) as conn:
             self.assertEqual(conn.execute("SELECT person_id FROM mps WHERE id = ?", (a,)).fetchone()[0], person_c)
 
-    def test_old_sqlite_raises_data_export_unavailable(self) -> None:
+    def test_an_old_sqlite_is_refused(self) -> None:
         with mock.patch.object(sqlite3, "sqlite_version_info", (3, 34, 0)):
-            with self.assertRaises(data_export.DataExportUnavailable):
+            with self.assertRaisesRegex(RuntimeError, "needs SQLite 3.35"):
                 self.export()
 
     def test_store_guard_refuses_a_distribution_copy_as_the_build_store(self) -> None:

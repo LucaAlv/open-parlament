@@ -517,6 +517,18 @@ class RefetchTests(UpdateStoreTestCase):
                 self.assertIn("the step update stopped (exit 1)", self.failure())
 
 
+class SkippedSittingsTests(unittest.TestCase):
+    # Value: protects=an update whose data export failed is not taken for one that merely lost sittings DIP did not
+    #   deliver; fails_when=the line report_failed_export prints reads as one more reason of the summary;
+    #   seam=skipped_sittings on the build's own lines
+    def test_a_failed_export_is_no_lost_sitting(self) -> None:
+        summary = "[summary] 1 of 2 sitting(s) not acquired:\n  source_unavailable: 21/1\n"
+        self.assertEqual(update_store.skipped_sittings(summary), {"21/1": "source_unavailable"})
+        with contextlib.redirect_stderr(io.StringIO()) as log:
+            update_store.build_site.report_failed_export("disk full, try again")
+        self.assertIsNone(update_store.skipped_sittings(summary + log.getvalue()))
+
+
 class FailureTests(UpdateStoreTestCase):
     def assert_failed(self, *fragments, now=NOW):
         code, output = self.main("run", now=now)

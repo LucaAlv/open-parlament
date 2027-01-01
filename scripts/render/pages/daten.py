@@ -8,6 +8,7 @@ from typing import Any
 import build_revision
 import data_manifest
 import data_recipes
+import publication_state
 import render_html as pulse_html
 from derive import V1_FIRST_WAHLPERIODE
 from features import Selection, publication_selection
@@ -822,11 +823,16 @@ speeches = pd.read_sql("SELECT * FROM speeches", conn)
 
 
 # Fallback for database.html when there is no manifest to render from. In a
-# build (main) that means export_distribution_data raised DataExportUnavailable
-# (old SQLite), and `reason` names it; only a direct render_site call with no
-# store and no export reaches the default.
-def render_database_unavailable_page(features: Selection, *, reason: str | None = None) -> str:
-    body = reason or (
+# build (main) that means the export failed; only a direct render_site call
+# with no store and no export reaches the default.
+def render_database_unavailable_page(features: Selection, *, export_failed: bool = False) -> str:
+    """The Daten page of a build without an export: none was made, or it failed.
+    A failed one leaves a mark by which the publication check refuses the site;
+    its reason, which may hold paths and SQL, is in the build log alone."""
+    body = (
+        "Der Datenexport dieses Builds ist fehlgeschlagen. Downloads, Datenstand und Rezepte stehen "
+        "deshalb nicht zur Verfügung; ein älterer Export wird hier nicht ersatzweise angeboten."
+    ) if export_failed else (
         "Dieser Build hat keine SQLite-Datei exportiert. Downloads, Datenstand und Rezepte "
         "stehen deshalb nicht zur Verfügung."
     )
@@ -853,7 +859,7 @@ def render_database_unavailable_page(features: Selection, *, reason: str | None 
 <body>
   <div class="shell">
     {pulse_html.render_global_header(active="database")}
-    <main class="panel">
+    <main class="panel"{f" {publication_state.FAILED_EXPORT_MARK}" if export_failed else ""}>
       <span class="eyebrow">Primärquellen</span>
       <h1>Daten nicht erzeugt</h1>
       <p>{body}</p>

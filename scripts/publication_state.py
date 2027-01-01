@@ -537,7 +537,13 @@ def unfinished_build(root: Path, names: Iterable[str]) -> str | None:
     return None
 
 
-def validate_publication_directory(root: Path) -> None:
+#: An attribute of the Daten page's <main> when the build's data export failed.
+FAILED_EXPORT_MARK = "data-export-failed"
+
+
+def validate_publication_directory(root: Path, *, export_failure_known: bool = False) -> None:
+    """Raises PublicationStateError for a site that must not be published.
+    ``export_failure_known`` is for the build that reports a failed export itself."""
     manifest_path = root / "data" / "features.json"
     if not manifest_path.is_file():
         raise PublicationStateError("data/features.json is missing")
@@ -555,6 +561,10 @@ def validate_publication_directory(root: Path) -> None:
     ]
     if missing:
         raise PublicationStateError(f"publication entry points are missing: {', '.join(missing)}")
+    daten_page = root / "database.html"
+    if not export_failure_known and daten_page.is_file() and re.search(
+            rf"<main\b[^>]*\s{FAILED_EXPORT_MARK}\b", daten_page.read_text(encoding="utf-8", errors="replace")):
+        raise PublicationStateError("the data export of this build failed, so database.html offers no download; the build log names the reason")
     findings = validate_public_output(root)
     if findings:
         raise PublicationStateError("public-output validation failed:\n" + "\n".join(findings))
