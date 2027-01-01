@@ -90,13 +90,13 @@ scripts/validate_dip_protocol.py
   v
 scripts/abgeordnetenwatch.py
   |
-  | writes JSON + HTML detail pages through
-  v
-scripts/render/pages/dossier.py
-  |
-  | optionally rebuilds graph store through (a library; the staged rebuild calls it)
+  | writes the JSON reports, then rebuilds the graph store from them through (a library; the staged rebuild calls it)
   v
 scripts/persist_store.py
+  |
+  | reads each sitting back out of the store and writes its HTML detail page through
+  v
+scripts/render/pages/dossier.py
 ```
 
 The build has two modes:
@@ -149,7 +149,7 @@ When the server is already running, the script only rebuilds files and prints a 
 
 ### `scripts/build_site.py`
 
-Main static-site builder. It coordinates fetching protocols, generating dossier JSON/HTML, rebuilding the SQLite graph store, writing index pages, and collecting bill/MP pages.
+Main static-site builder. It coordinates fetching protocols, generating dossier JSON, rebuilding the SQLite graph store, writing the Dossiers and index pages, and collecting bill/MP pages.
 
 It creates these directories under the output directory:
 
