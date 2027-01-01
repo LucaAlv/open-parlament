@@ -154,6 +154,7 @@ class SittingsStoreTests(unittest.TestCase):
         self.addCleanup(conn.close)
         self.assertEqual(site_store.listed_sittings(conn), site_store.Listed(3, "21/3", "2025-05-15"))
         self.assertEqual(site_store.listed_protocols(conn), 4)
+        self.assertEqual(site_store.listed_numbers(conn), ["SDr 2030/01", "21/3", "21/2", "21/1"])
 
     # Added by /gstack-ship test coverage audit.
     # Value: protects=a Sitzung with a Dossier that DIP's list lacks is counted, once, and can be the newest; fails_when=the counts
@@ -165,6 +166,7 @@ class SittingsStoreTests(unittest.TestCase):
         self.addCleanup(conn.close)
         self.assertEqual(site_store.listed_sittings(conn), site_store.Listed(2, "21/2", "2025-05-14"))
         self.assertEqual(site_store.listed_protocols(conn), 2)
+        self.assertEqual(site_store.listed_numbers(conn), ["21/2", "21/1"])
 
     # Added by /gstack-ship test coverage audit.
     # Value: protects=a list the store cannot hold stops the rebuild by name and the old store stays; fails_when=a record without

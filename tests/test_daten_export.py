@@ -3132,7 +3132,7 @@ class AttributionTests(unittest.TestCase):
         for key, text in cc_by.items():
             with self.subTest(layer=key):
                 self.assertIn(f"CC BY 4.0 ({attribution})", text)
-        sources = quellen.render_sources_page([], features=b.publication_selection())
+        sources = quellen.page(features=b.publication_selection())
         self.assertIn(f"Namensnennung „{attribution}“", sources)
 
 

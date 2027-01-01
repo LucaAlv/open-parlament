@@ -165,7 +165,7 @@ from render import specimen as render_specimen
 from render import static as render_static
 from render.markup import href as render_href
 from render.common import (
-    dossier_href, entry_protocol, resolve_today, slugify_document_number,
+    dossier_href, dossier_path, entry_protocol, resolve_today, slugify_document_number,
 )
 from render.pages import abgeordnete, analysen, bundestag, daten, datenschutz, home, impressum, puls, quellen, sitzungen, votes_archive
 from render.pages import politikfelder as politikfelder_page
@@ -4758,8 +4758,8 @@ def domain_acquisition(
 
 def build_publication_manifest(
     *,
-    root: Path,
-    protocols: list[dict[str, Any]],
+    listed: Collection[str],
+    dossiers: Collection[str],
     entries: list[dict[str, Any]],
     abg_mps: list[dict[str, Any]],
     bill_count: int,
@@ -4769,9 +4769,18 @@ def build_publication_manifest(
     summary_mode: str,
     acquisition_attempted: bool,
     development_output: bool,
+    excluded: Collection[str] = (),
+    failures: Mapping[str, Sequence[str]] = {},
     previous_manifest: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Aggregate validated schema-v2 facts after acquisition has finished."""
+    """Aggregate validated schema-v2 facts after acquisition has finished.
+
+    ``listed``, ``dossiers`` and ``excluded`` are document numbers from the store:
+    the Plenarprotokolle DIP lists, those with a Dossier and those kept out whole.
+    ``failures`` holds why a run fetched no Dossier for one: this run, or an
+    earlier one that left it in the cached catalog; no store records it.
+    ``entries`` give what the store has no count of (``counted``) and the
+    summaries, until the Dossier's own port (A4 slice 5)."""
     now = _publication_timestamp()
     selected = set(enrichments.ids if enrichments is not None else ())
     reports = [entry.get("report") or {} for entry in entries]
@@ -4781,32 +4790,16 @@ def build_publication_manifest(
         value = (previous_domains.get(domain) or {}).get(field)
         return str(value) if value else None
     agenda_items = [item for report in reports for item in (report.get("agenda_items") or [])]
-    entry_by_number = {
-        normalized_document_number((entry.get("report") or {}).get("protocol", {}).get("dokumentnummer")): entry
-        for entry in entries
-    }
     dossier_items = []
-    for protocol in protocols:
-        document_number = normalized_document_number(protocol.get("dokumentnummer"))
-        entry = entry_by_number.get(document_number)
-        if entry:
-            dossier_items.append(
-                publication.DossierItem(
-                    document_number=document_number,
-                    presentation_state="ready",
-                    report_path=entry["report_path"].relative_to(root).as_posix(),
-                    page_path=entry["page_path"].relative_to(root).as_posix(),
-                )
-            )
+    for number in listed:
+        reasons = ("excluded",) if number in excluded else tuple(failures.get(number, ()))
+        if number in dossiers:
+            dossier_items.append(publication.DossierItem(
+                document_number=number, presentation_state="ready",
+                report_path=f"data/plenarprotokoll-{slugify_document_number(number)}.json", page_path=dossier_path(number)))
         else:
-            reasons = tuple(protocol.get("dossier_failure_reasons") or ())
-            dossier_items.append(
-                publication.DossierItem(
-                    document_number=document_number,
-                    presentation_state="unavailable" if reasons else "not_requested",
-                    failure_reasons=reasons,
-                )
-            )
+            dossier_items.append(publication.DossierItem(
+                document_number=number, presentation_state="unavailable" if reasons else "not_requested", failure_reasons=reasons))
 
     roster_records = sum(1 for mp in abg_mps if mp.get("is_mdb"))
     summary_records = sum(1 for item in agenda_items if usable_llm_summary(item.get("llm_summary")))
@@ -4877,30 +4870,30 @@ def build_publication_manifest(
             counters={key: total(key) for key in ("eligible", "generated", "omitted", "failed", "fallbacks")},
         )
 
-    catalog_state = publication.AcquisitionState.COMPLETE if protocols else publication.AcquisitionState.FAILED
-    catalog_reasons = () if protocols else ("empty_required_dataset",)
+    catalog_state = publication.AcquisitionState.COMPLETE if listed else publication.AcquisitionState.FAILED
+    catalog_reasons = () if listed else ("empty_required_dataset",)
     version = (data_manifest.REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
     domains = (
         publication.DomainFacts(
             domain="catalog",
             acquisition_state=catalog_state,
             source="bundestag-dip",
-            records=len(protocols),
-            reused=len(protocols) if protocols and not acquisition_attempted else 0,
+            records=len(listed),
+            reused=len(listed) if listed and not acquisition_attempted else 0,
             failure_reasons=catalog_reasons,
-            acquired_at=(now if acquisition_attempted and protocols else previous_time("catalog", "acquired_at")),
+            acquired_at=(now if acquisition_attempted and listed else previous_time("catalog", "acquired_at")),
             attempted_at=now if acquisition_attempted else None,
             attempted=acquisition_attempted,
         ),
         publication.DomainFacts(
             domain="dossiers",
-            acquisition_state=(publication.AcquisitionState.COMPLETE if entries else publication.AcquisitionState.NOT_REQUESTED),
+            acquisition_state=(publication.AcquisitionState.COMPLETE if dossiers else publication.AcquisitionState.NOT_REQUESTED),
             source="bundestag-xml",
-            records=len(entries),
-            reused=len(entries) if not acquisition_attempted else 0,
-            acquired_at=(now if acquisition_attempted and entries else previous_time("dossiers", "acquired_at")),
-            attempted_at=now if acquisition_attempted and entries else None,
-            attempted=acquisition_attempted and bool(entries),
+            records=len(dossiers),
+            reused=len(dossiers) if not acquisition_attempted else 0,
+            acquired_at=(now if acquisition_attempted and dossiers else previous_time("dossiers", "acquired_at")),
+            attempted_at=now if acquisition_attempted and dossiers else None,
+            attempted=acquisition_attempted and bool(dossiers),
             items=tuple(dossier_items),
         ),
         domain_acquisition("votes", "bundestag-roll-call", acquired.get("votes", ()), vote_count, **counted("votes")),
@@ -5013,6 +5006,8 @@ class SittingRows:
     sittings: tuple[site_store.StoredSitting, ...] = ()
     #: DIP's list, None for a store without the whole of it.
     listed: site_store.Listed | None = None
+    #: Every Plenarprotokoll of that list by number, else those with a Dossier (``site_store.listed_numbers``).
+    listed_numbers: tuple[str, ...] = ()
     exclusions: tuple[dict[str, Any], ...] = ()
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN
     #: Component -> how completely each Sitzung is fetched.
@@ -5040,7 +5035,7 @@ def read_sitting_rows(database_path: Path, today: date) -> SittingRows:
         sittings = tuple(site_store.sittings(conn))
         catalog = facts.stored_sitting_catalog(conn)
         return SittingRows(
-            sittings, None if catalog is None else site_store.listed_sittings(conn), tuple(site_store.coverage_exclusions(conn)),
+            sittings, None if catalog is None else site_store.listed_sittings(conn), tuple(site_store.listed_numbers(conn)), tuple(site_store.coverage_exclusions(conn)),
             build_sitting_coverage(sittings, catalog, today), site_store.by_component(site_store.acquisitions(conn)),
             votes_feature.sitting_vote_counts(conn), tuple(site_store.seat_order(conn)))
 
@@ -5095,12 +5090,11 @@ def render_site(
     # Keep the argument for one release so external callers do not break, but
     # never let a reduced enrichment selection remove visitor-facing pages.
     features = publication_selection()
-    # Every page below treats entries[0] and protocols[0] as the current pulse, so
-    # both lists must run newest sitting first. The offline render does not do that
-    # on its own: it walks cached dossiers in glob order, where the slug 20-100
-    # sorts ahead of 21-84 and a 2023 sitting wins the pulse. Sorting protocols is
-    # a guard rather than a fix, because every caller happens to sort already and
-    # the DIP catalog arrives newest-first, but that ordering is undocumented.
+    # The pages still built from the reports need them newest sitting first. The
+    # offline render does not do that on its own: it walks cached dossiers in glob
+    # order, where the slug 20-100 sorts ahead of 21-84 and a 2023 sitting wins the
+    # pulse. ``protocols`` only says why a Dossier could not be fetched; its order
+    # decides nothing, since the lists of Sitzungen come from the store.
     entries = sorted(entries, key=entry_sort_key, reverse=True)
     # The pages say what an item is about as the store does; the caller's entries stay the evidence.
     entries = [{**entry, "report": vote_links.debated_report(entry["report"])} if entry.get("report") else entry for entry in entries]
@@ -5170,8 +5164,13 @@ def render_site(
     # when the corresponding enrichment data has not been acquired yet.
     bill_output = components["bills"].write_pages(output_dir, component_context)
     publication_manifest = build_publication_manifest(
-        root=output_dir,
-        protocols=protocols,
+        listed=rows.listed_numbers,
+        dossiers={sitting.number for sitting in rows.sittings},
+        excluded={row["document_number"] for row in rows.exclusions},
+        failures={
+            normalized_document_number(protocol.get("dokumentnummer")): protocol["dossier_failure_reasons"]
+            for protocol in protocols if protocol.get("dossier_failure_reasons")
+        },
         entries=entries,
         abg_mps=abg_mps,
         bill_count=int(bill_output["count"]),
@@ -5253,8 +5252,8 @@ def render_site(
     )
     bundestag_path.write_text(bundestag.page(), encoding="utf-8")
     sources_path.write_text(
-        quellen.render_sources_page(
-            entries,
+        quellen.page(
+            newest=rows.newest,
             database_href=database_href,
             database_page_href=database_page_href,
             features=features,

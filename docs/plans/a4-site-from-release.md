@@ -145,7 +145,7 @@ Sibling TODOs that a slice needs are listed under **Needs**. A slice may not sta
 | 5 | Dossiers (rest): speeches, Beiträge, Drucksachen, positions, AI summaries | TODOS "One module that counts Reden and Beiträge", D8 | paragraphs, role text, per-item document order, position-to-item links, `summaries` + receipts |
 | 6 | `puls.html` (radar, week comparison, topic rows) | 5 (Reden module, summaries) | none of its own: it adopts `weekly.py` from slice 2 and the position order and position-to-item links from slice 5 (`render-layer-and-order.md` L4) |
 | 7 | Bills pages and `data/bills.json` | 5, D10 | none expected |
-| 8 | `sources.html`, the remaining manifest inputs | 2, 3 | none expected |
+| 8 | Built 2026-12-31 (see "Slice 8 result"). `sources.html`, the remaining manifest inputs | 2, 3 | none |
 | 9 | Export as its own module `export(store, out_dir) -> manifest` (open: `readiness` and the keyword arguments); `has_page` from the store (built 2027-01-01, `persons.with_page`) | TODOS "One Persons module", plus the Reden module | none: `has_page` is computed from the registry and the store at export |
 | 10 | Release-only build: `--from-release <file.sqlite[.gz]>` (a proposed flag) | 1–9 | none |
 | 11 | File split: the renderers leave `build_dip_pulse_site.py`. Since 2026-11-10 this is done per page group, before each port, plus a closing PR (`render-layer-and-order.md` L1) | none for the per-page moves; all for the closing PR | none |
@@ -350,6 +350,14 @@ The vote panels of a Dossier and the votes card of Puls read `features.votes.sto
 - **`readiness`** goes by how the fetches ended. It compared votes with agenda items, so 742 votes over 8,395 item rows read "teilweise erfasst" although every scan was complete, and it counted 2,149 links to bundestag.de as abgeordnetenwatch profiles. The Daten page now says "erfasst" for the votes and "nicht erfasst" for the profiles.
 - **An offline render refuses** a cached report that records another fetch than the store (`acquisition_gap`), which an update leaves when its rebuild fails.
 - **Left for slice 5:** the counts `reused` and `rejected` in `data/features.json`, which the table does not hold, the AI summaries' state (the manifest still reads it from the reports; 0 of 813 have any) and the report warnings with the validation counts.
+
+## Slice 8 result (2026-12-31)
+
+`sources.html` (`quellen.page`) takes the newest Sitzung, the coverage and the publication manifest, and no report. In `data/features.json` the domains `catalog` and `dossiers` come from the store: the listed Plenarprotokolle (`site_store.listed_numbers`), those with a Dossier, and those kept out whole.
+
+- **Not from the store:** why a run could not fetch a Dossier (`failures`), because the store does not record it. The online run writes the reason into `data/plenarprotokoll-catalog.json`, so a later offline render still shows it, as before this slice (TODOS "Exclusion record (D2)", (e)).
+- **Order:** Sitzungen of one day stand by number, the higher first, as on the Sitzungen page. Before, DIP's id decided; three pairs of Wahlperioden 10 to 15 swap places in `data/features.json`.
+- **Left for slice 5:** the counts `reused` and `rejected`, and the summaries. Left for slice 7: the number of Gesetzesvorhaben. Left for slice 10: the acquisition times of `catalog`, `dossiers` and `roster`, which an offline render takes from the previous `data/features.json`.
 
 ## Slice 1 result (2026-11-03)
 

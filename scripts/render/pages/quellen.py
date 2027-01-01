@@ -10,6 +10,7 @@ from derive import V1_FIRST_WAHLPERIODE
 from features import Selection, publication_selection
 
 from ..common import ATTRIBUTION_NAME
+from ..shell import Sitting
 
 
 DIP_TERMS_URL = "https://dip.bundestag.de/documents/nutzungsbedingungen_dip.pdf"
@@ -31,16 +32,18 @@ def coverage_method_text(coverage: sitting_coverage.SittingCoverage) -> str:
     return f"{rule} Laut DIP-Katalog{dated} gibt es ein Dossier für: {figures}."
 
 
-def render_sources_page(
-    entries: list[dict[str, Any]],
+def page(
+    *,
+    newest: Sitting | None = None,
     database_href: str | None = None,
     database_page_href: str | None = None,
     features: Selection | None = None,
     publication_manifest: dict[str, Any] | None = None,
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
 ) -> str:
+    """``newest`` is the newest Sitzung in the store, ``coverage`` its
+    ``build_sitting_coverage``; ``publication_manifest`` is ``data/features.json``."""
     features = features or publication_selection()
-    latest = entries[0]["report"].get("protocol", {}) if entries else {}
     status_manifest = publication_manifest or {}
     status_domains = status_manifest.get("domains") or {}
     status_labels = {
@@ -343,8 +346,8 @@ def render_sources_page(
       </div>
       <div class="latest">
         <span>Zuletzt erzeugt</span>
-        <strong>{pulse_html.esc(latest.get('dokumentnummer', ''))}</strong>
-        <em>{pulse_html.esc(latest.get('datum', ''))}</em>
+        <strong>{pulse_html.esc(newest.number if newest else '')}</strong>
+        <em>{pulse_html.esc(newest.date if newest else '')}</em>
       </div>
     </header>
     <main>
