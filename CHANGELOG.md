@@ -17,7 +17,7 @@ The headings of agenda items are complete. 1,037 of 8,395 lacked a line the Prot
 
 - **432 agenda items have no heading (430 before).** An item of 18/112 and one of 21/28 had only a call or a correction as heading.
 - **65 of the 475 reviewed links between votes and agenda items quote the heading as it reads now.** The links are the same.
-- **The list "Meiste Reden" on the page of a sitting names more items by their subject.** 182 items showed a number and the procedure, such as "4. Beratung des Antrags der Abgeordneten …", cut off before the subject; none does now. An item that bundles several is named after the first, and no longer after the law of a later one. The lists of sittings and persons gain from the same rule: 164 subjects or procedures there read better, such as "Wahl eines Stellvertreters der Präsidentin" without the "Wahlvorschlag der Fraktion der AfD" before it.
+- **The list "Meiste Reden" on the page of a sitting names more items by their subject.** 182 items showed a number and the procedure, such as "4. Beratung des Antrags der Abgeordneten …", cut off before the subject; none does now. An item that bundles several is named after the first, without the number of the next, and no longer after the law of a later one. The lists of sittings and persons use the same rule: 54 items with a Rede have a better subject or procedure there, such as "Wahl eines Stellvertreters der Präsidentin" without the "Wahlvorschlag der Fraktion der AfD" before it.
 
 An existing store needs an online update to take these changes. An offline rebuild stops without changing it, because it lacks some records from DIP.
 

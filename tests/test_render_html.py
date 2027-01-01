@@ -2035,6 +2035,37 @@ class AgendaTopicTests(unittest.TestCase):
             with self.subTest(place):
                 self.assertEqual(pulse_html.strip_heading_boilerplate(heading), expected)
 
+    def test_a_further_item_ends_the_subject_before_its_number(self) -> None:
+        antrag = "Beratung des Antrags der Fraktion der FDP "
+        for place, heading, expected in (
+            ("19/177 ZP 22", f"ZP 22 {antrag}Nord Stream 2 stoppen 7 f) {antrag}Anderes", "Nord Stream 2 stoppen"),
+            ("19/107 TOP 18", f"ZP 11 {antrag}Nein zum Krieg gegen den Iran 18. a) {antrag}Anderes", "Nein zum Krieg gegen den Iran"),
+            ("19/14 TOP 19", f"19 {antrag}Konsulargesetz ZP 2 a) {antrag}Anderes", "Konsulargesetz"),
+            ("20/178 TOP 32", f"32 a) {antrag}IT-Staatsvertrag b)Beratung des Antrags der Fraktion der SPD Anderes", "IT-Staatsvertrag"),
+            # The number ends the title: 19/17 TOP 18, 19/189 TOP 36, 20/169 TOP 31, 19/175 TOP 4
+            ("19/17 TOP 18", f"18 b) {antrag}Umstieg bei dem Bahnprojekt Stuttgart 21 c) {antrag}Anderes", "Umstieg bei dem Bahnprojekt Stuttgart 21"),
+            ("20/194 TOP 32", f"32 l) {antrag}Rechnung für das Haushaltsjahr 2023 – Einzelplan 20 – {antrag}Anderes",
+             "Rechnung für das Haushaltsjahr 2023 – Einzelplan 20"),
+            ("19/189 TOP 36", f"36 g) {antrag}Wahlrecht ab 16 h) {antrag}Anderes", "Wahlrecht ab 16"),
+            ("20/169 TOP 31", f"31 e) {antrag}Bundeskanzler in § 97 Absatz 1 Satz 2 f) {antrag}Anderes", "Bundeskanzler in § 97 Absatz 1 Satz 2"),
+            ("19/175 TOP 4", f"4 b) {antrag}Nuklearenergie der Generation IV c) {antrag}Anderes", "Nuklearenergie der Generation IV"),
+        ):
+            with self.subTest(place):
+                self.assertEqual(pulse_html.strip_heading_boilerplate(heading), expected)
+
+    def test_each_wahlvorschlag_is_an_item_of_its_own(self) -> None:
+        # 19/156 TOP 11, 20/44 TOP 11
+        for heading, subject, procedure in (
+            ("11 Wahlvorschläge der Fraktionen der CDU/CSU und SPD Wahl vom Deutschen Bundestag zu benennender Mitglieder des Deutschen Ethikrats "
+             "Wahlvorschlag der Fraktion der FDP Wahl eines vom Deutschen Bundestag zu benennenden Mitglieds",
+             "Wahl vom Deutschen Bundestag zu benennender Mitglieder des Deutschen Ethikrats", "Wahlvorschläge der Fraktionen der CDU/CSU und SPD"),
+            ("11 Wahlvorschlag der Fraktion der AfD Wahl eines Stellvertreters der Präsidentin (2. Wahlgang) 12 Wahlvorschlag der Fraktion der AfD "
+             "Wahl eines Mitglieds", "Wahl eines Stellvertreters der Präsidentin (2. Wahlgang)", "Wahlvorschlag der Fraktion der AfD"),
+        ):
+            with self.subTest(subject):
+                self.assertEqual(pulse_html.strip_heading_boilerplate(heading), subject)
+                self.assertEqual(pulse_html.split_heading(heading), pulse_html.HeadingParts(subject, procedure, True))
+
     def test_the_law_of_the_next_zusatzpunkt_is_not_this_items_subject(self) -> None:
         # 19/163 ZP 9: an Antrag, then a Gesetzentwurf under its own number.
         self.assertEqual(

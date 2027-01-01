@@ -1844,11 +1844,9 @@ def safe_href(url: Any) -> str | None:
 # the first visible words name a procedure and a Fraktion, never the topic. The
 # rules cut the recognised opener and leave everything else untouched.
 #
-# Known limits, both left to the caller: a heading that bundles sub-items keeps
-# the second item's opener ("… Lebensmittelspenden fördern b) Beratung des
-# Antrags der …"), and the committee tail ("Beschlussempfehlung und Bericht des
-# … Ausschusses") stays on the end. Both are length problems, and the cards and
-# ranking rows truncate anyway.
+# Known limit, left to the caller: the committee tail ("Beschlussempfehlung und
+# Bericht des … Ausschusses") stays on the end. It is a length problem, and the
+# cards and ranking rows truncate anyway.
 _FRAKTION_NAME = (
     r"(?:CDU/\s*CSU|SPD|AfD|BÜNDNIS\s*90/\s*DIE\s*GRÜNEN|FDP|DIE\s*LINKE|Die\s*Linke|"
     r"BSW|Gruppe\s+(?:Die\s+Linke|BSW)|fraktionslos)"
@@ -1873,7 +1871,7 @@ _HEADING_ENUMERATION = re.compile(r"^(?:\d{1,3}\s*[a-z]?\)|\d{1,3}(?=\s)|[a-z]\)
 # instead, silently dropping the first. Bound matching to what precedes this.
 # A bracket is matched whole first, because the letter in "(Artikel 91 b)"
 # starts no sub-item.
-_HEADING_SUB_ITEM = re.compile(r"\([^()]*\)|(?P<sub_item>\s[a-z]\)\s)")
+_HEADING_SUB_ITEM = re.compile(r"\([^()]*\)|(?P<sub_item>\s[a-z]\)(?:\s|(?=[A-ZÄÖÜ])))")
 
 _HEADING_OPENERS: tuple[re.Pattern[str], ...] = (
     # "Erste Beratung des von der Bundesregierung eingebrachten Entwurfs eines
@@ -1892,7 +1890,7 @@ _HEADING_OPENERS: tuple[re.Pattern[str], ...] = (
     # 19/236 prints this report without "Beratung" and without the committee's number.
     re.compile(r"^Beschlussempfehlung\s+und\s+Bericht\s+des\s+Ausschusses\s+für\s+Wahlprüfung,\s+Immunität\s+und\s+Geschäftsordnung\s+(?P<rest>[^\s(].+)$"),
     # "Wahlvorschlag der Fraktion der AfD Wahl eines Stellvertreters …"
-    re.compile(r"^Wahlvorschl(?:ag|äge)\s+.+?\s(?P<rest>Wahl\s+(?:der|des|einer|eines|von)\s.+)$"),
+    re.compile(r"^Wahlvorschl(?:ag|äge)\s+.+?\s(?P<rest>Wahl\s+(?:der|des|einer|eines|von|vom)\s.+)$"),
     # "Abgabe einer Regierungserklärung durch den Bundeskanzler: <Thema>"
     re.compile(r"^Abgabe\s+einer\s+Regierungserklärung\s+durch\s+.+?:\s*(?P<rest>\S.+)$"),
 )
@@ -1930,15 +1928,19 @@ def strip_heading_boilerplate(heading: Any) -> str:
 _HEADING_READING = r"(?:(?:Weitere\s+Überweisung\s+im\s+vereinfachten\s+Verfahren\s+)?(?:Erste|Zweite|Dritte)\s+(?:(?:sowie\s+zweite\s+)?und\s+dritte\s+)?Beratung\b(?:\s+und\s+dritte\s+Beratung\b)?|Beratung\s+(?:des|der)\b)"
 _HEADING_START = (
     rf"(?:{_HEADING_READING}|Abgabe\s+einer\b|"
-    r"Aktuelle\s+Stunde\b|Vereinbarte\s+Debatte\b|Wahl\s+(?:der|des|eines|von)\b|Wahlvorschl(?:ag|äge)\b)"
+    r"Aktuelle\s+Stunde\b|Vereinbarte\s+Debatte\b|Wahl\s+(?:der|des|einer|eines|von|vom)\b|Wahlvorschl(?:ag|äge)\b)"
 )
 # "ZP 6 ", "12. ", "4. a) ", "III ": an item's number, told from a date or an ordinal by what follows it.
 _HEADING_NUMBER = re.compile(rf"^(?:ZP|Zusatzpunkt|TOP)?\s*(?:\d{{1,3}}|[IVX]{{1,4}})\.?\s*(?=[a-z]{{1,2}}\)|[–—-](?:\s|{_HEADING_START})|{_HEADING_START})|^[a-z]{{1,2}}\)\s*")
 # "70 Jahre Volksaufstand": this number belongs to the subject.
 _HEADING_QUANTITY = re.compile(r"^\d{1,3}\s+(?:Jahre?|Tage?|Prozent|Millionen|Milliarden)\b")
+# "Stuttgart 21", "Einzelplan 20", "Absatz 2", "§ 45", "Wahlrecht ab 16": these numbers end a title.
+# Any other before a further item is that item's own.
+_HEADING_NOT_IN_TITLE = r"(?<!Stuttgart\s)(?<!Einzelplan\s)(?<!Absatz\s)(?<!Satz\s)(?<!§\s)(?<!\bab\s)"
+_HEADING_NEXT_NUMBER = re.compile(rf"\s+(?:ZP\s*|{_HEADING_NOT_IN_TITLE})\d{{1,3}}\.?$")
 # A further item that no " b) " announces.
 _HEADING_NEXT = re.compile(
-    rf"\s+(?:[–—-]\s*)?(?:ZP\s*\d{{1,3}}\s*|(?<!Stuttgart\s)\d{{1,3}}\.?\s+)?(?={_HEADING_READING})|"
+    rf"\s+(?:[–—-]\s*)?(?:ZP\s*\d{{1,3}}\s*|{_HEADING_NOT_IN_TITLE}\d{{1,3}}\.?\s+)?(?={_HEADING_READING}|Wahlvorschl(?:ag|äge)\b)|"
     rf"\s+[–—-]\s*(?=zu\s+(?:dem|der)\s+(?:Antrag|Unterrichtung)\s+(?:der|des|durch)\b)"
 )
 # "Beratung der Beschlussempfehlung … (18. Ausschuss) – zu dem Antrag …": the first
@@ -1976,7 +1978,7 @@ def _first_item(heading: Any) -> tuple[str, str]:
     opening = re.match(_HEADING_START, text)
     further = [match.start() for match in _HEADING_SUB_ITEM.finditer(text) if match["sub_item"]][:1]
     further += [match.start() for match in _HEADING_NEXT.finditer(text, opening.end() if opening else 1)][:1]
-    return text, text[: min(further)] if further else text
+    return text, _HEADING_NEXT_NUMBER.sub("", text[: min(further)]) if further else text
 
 
 class HeadingParts(NamedTuple):
