@@ -886,7 +886,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "),\n"
             "je_abschnitt AS (\n"
             "  SELECT s.agenda_item_id, COUNT(*) AS reden, SUM(s.char_count) AS zeichen\n"
-            "  FROM speeches s\n"
+            "  FROM " + reden.REDEN_SQL + "\n"
             "  JOIN mps m ON m.id = s.mp_id\n"
             "  GROUP BY s.agenda_item_id\n"
             "),\n"
