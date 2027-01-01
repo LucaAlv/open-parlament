@@ -1090,19 +1090,19 @@ From the /land review of `claude/soft-hyphens` (2026-12-28), which reads the tex
 
 **Priority:** P2 (1, 2), P3 (the rest)
 
-### Give the agenda items of 18/44 and 18/89 adopted from the Inhaltsverzeichnis their DIP links
+### Give the adopted agenda items without a heading their DIP position
 
-**What:** Offline replay gives an adopted item an empty `api`, because the cached report holds no match for it. The three items of 18/49 have their positions since every budget debate gets them on a replay (`docs/plans/budget-debates.md`). Left is "Zur Geschäftsordnung" (18/44, 3 Reden), whose heading is empty, so a fresh online acquisition would give it activities by page range but no position (`api_fields` falls back to `title_matches(top["heading"], titel)`, which is False for an empty heading). DIP's position is there: "Geschäftsordnungsantrag auf Absetzung von der TO", 3927–3931.
+**What:** An adopted item that has no heading and links no Drucksache gets no DIP position, offline or online, because `api_fields` matches by one of the two. It does have DIP's Aktivitäten, by its pages (checked 2027-01-01 on the replayed reports). Left are:
+- "Zur Geschäftsordnung" (18/44, 3 Reden), adopted from the Inhaltsverzeichnis. DIP's position is there: "Geschäftsordnungsantrag auf Absetzung von der TO", 3927–3931.
+- The 19 first items that `adopt_opening_debate` builds from `<sitzungsbeginn>` (`top_source` `reviewed`).
 
-18/89 "Zusatztagesordnungspunkt 4" has a heading and its Drucksachen 18/4079 and 18/4093 since v0.49.46.0, but no position either. A fresh acquisition should match it by its heading; not tried.
-
-The 19 first items that `adopt_opening_debate` builds from `<sitzungsbeginn>` (2026-12-17, `top_source` `reviewed`, no heading) have the same gap: an empty `api` on offline replay and no title to match by.
+Done: the three items of 18/49 (every budget debate has its positions, `docs/plans/budget-debates.md`), and 18/89 "Zusatztagesordnungspunkt 4", which has its three positions since v0.50.21.0, because a replay matches every item by its heading.
 
 Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay only through the `by_redner_id` fallback (profiles other cached reports resolved), since the old report held no item for them; a fresh build resolves them itself. Not measured how many go without.
 
 **Why:** Until then these items show no Vorgang or Drucksache link. Reden are counted; only the links are missing.
 
-**Context:** Needs a matching rule for an adopted item first (for example `title_matches` against `top_id`, or the page range alone when the item's top_source is `inhaltsverzeichnis`), then re-acquisition: about 26 DIP requests per sitting, with the DIP key. `reparse_report_xml` keeps the items once they are in the report. Offline, `rematch_dip_records` (since 2026-12-25) can match again from `api_records`; today a replay calls it only for split sittings, restored headings and items whose page range changes. Report moved figures.
+**Context:** Needs a matching rule for an item without a heading (for example `title_matches` against `top_id`, or the page range alone when the item's `top_source` is `inhaltsverzeichnis`). Raise `DIP_MATCH_VERSION` with it; every replay then applies it from the stored DIP records, without a new acquisition. Report moved figures.
 
 **Effort:** S
 **Priority:** P2
@@ -1461,7 +1461,7 @@ Not checked for misprints: seven numbers of WP 17, which the bulk files do not h
 2. ~~**`adopt_reden_outside_tops`' "before" scan is cubic.**~~ **Done 2026-11-18:** it tracks the first disallowed element directly.
 3. ~~**One item's run splits into several adopted TOPs.**~~ **Done 2026-11-18:** runs are compared by `toc_block_label`.
 4. ~~**An untitled block beside a titled one gives a confusing refusal.**~~ **Done 2026-11-18:** empty labels are dropped before counting, and the Rede takes the titled block's label.
-5. The three rid → block walks (item 6 of "T4 parser rules for 18/158 and 19/13") were the common cause of 1 and 3, both now closed in place; one helper with one ambiguity rule is still open there. 18/89 is a third sitting with Reden outside a TOP (15, adopted as "Zusatztagesordnungspunkt 4"); `docs/data-methods.md` and `docs/source-errors.md` C7 name it since v0.46.8.0, and "Give the agenda items of 18/44 and 18/89 adopted from the Inhaltsverzeichnis their DIP links" should check whether 18/89's adopted item lacks its DIP links too (it does: it has the two Drucksachen its heading prints since v0.49.46.0, but no DIP position).
+5. The three rid → block walks (item 6 of "T4 parser rules for 18/158 and 19/13") were the common cause of 1 and 3, both now closed in place; one helper with one ambiguity rule is still open there. 18/89 is a third sitting with Reden outside a TOP (15, adopted as "Zusatztagesordnungspunkt 4"); `docs/data-methods.md` and `docs/source-errors.md` C7 name it since v0.46.8.0, and it has its DIP positions since v0.50.21.0.
 6. **A Rede listed twice in one block at two pages still takes the later page, with no refusal** (review of `todo/parser-toc-reconcile`, 2026-11-18). Item 1's refusal compares blocks only; inside one block `parse_toc` writes `rid_pages[rid] = page_ref` per xref, so a block listing Rede X at 100 A and again at 200 B would cite 200 B. Measured 2026-11-18 with a scratch script: none of the 801 cached XMLs lists a rid twice in one block at different `{page, quadrant}`. Fix: the same `setdefault`-and-compare refusal in `parse_toc`'s xref loop (it needs the sitting for the message, or raise a bare message the caller prefixes), with a doctored-18/44 test beside `tests/test_reden_outside_tops.py`'s two-page case. The v0.46.30.0 red team adds a mixed case the cross-block check also misses: block A lists X at P1 then P2 and block B lists X at P2, so P1 is lost without a refusal. The in-block refusal closes both.
 
 Left by the v0.46.30.0 /ship review (red team, native adversarial reader; Codex adversarial and structured were clean). All latent: none occurs in the 801 cached XMLs.
@@ -2047,7 +2047,7 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 
 **Why:** The heading then lacks the opener of a sub-item. 21/114 TOP 4 shows "Öffentlich-rechtlichen Rundfunk … stärken" without "ZP 2 Beratung des Antrags …".
 
-**Context:** Six items have every opener since v0.49.52.0, because they got their first one back from the section before (`restore_cut_headings`: 18/33 TOP 24, 18/46, 18/82, 18/85, 18/89, 18/104). Measured 2026-12-23: 930 headings would change, no vote link and no Politikfeld would move on a replay (votes 350, 351, 648 and 650 have their Tagesordnungspunkt since v0.49.31.0), and an online fetch would change the DIP positions of 132 Tagesordnungspunkte. The change needs a reading of its own, since a joined line can also be a later call. The Dossier entry "Readable Tagesordnungspunkt titles on the Dossier" meets the same openers on the page.
+**Context:** Six items have every opener since v0.49.52.0, because they got their first one back from the section before (`restore_cut_headings`: 18/33 TOP 24, 18/46, 18/82, 18/85, 18/89, 18/104). Measured 2026-12-23: 930 headings would change, no vote link and no Politikfeld would move on a replay (votes 350, 351, 648 and 650 have their Tagesordnungspunkt since v0.49.31.0), and an online fetch would change the DIP positions of 132 Tagesordnungspunkte. Since v0.50.21.0 a replay changes these positions too, so measure the vote links and Politikfelder again. The change needs a reading of its own, since a joined line can also be a later call. The Dossier entry "Readable Tagesordnungspunkt titles on the Dossier" meets the same openers on the page.
 
 **Effort:** M
 **Priority:** P2

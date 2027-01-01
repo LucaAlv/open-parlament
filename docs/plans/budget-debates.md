@@ -33,7 +33,7 @@ A budget debate now holds the bill, and with it all papers of the bill. These pa
 - **20/151, Einzelplan 10 (21 Reden):** DIP's note on that position is empty. The item holds the position by its pages and heading, and the budget bill with it, so its Reden count.
 - **90 items that name an Einzelplan and have no Rede:** they have no pages, so nothing says where they meet DIP's position. 66 are parts of a second reading that were voted on without a debate, or whose debate stands under another item (Einzelplan 01, 02, 03, 32 and 60, or 06 to 08). The other 24 are reports of the Haushaltsausschuss and bills whose heading mentions an Einzelplan. No Rede is missing from a bill's page because of them.
 - **19/180 Tagesordnungspunkt 4 and 21/102 Tagesordnungspunkt 39 (one Rede each):** no budget debates. Their heading mentions an Einzelplan.
-- **21/25, Einzelplan 07:** has its positions, but the Vorgang 325734 (an Entschließungsantrag beraten with it) brings no Drucksachen offline. An online run fetches them.
+- **21/25, Einzelplan 07:** has its positions. The Drucksache of Vorgang 325734 (21/1661, an Entschließungsantrag beraten with it) comes from the staged DIP lists on a replay (`build_site.staged_drucksachen`).
 
 ## Figures that move
 

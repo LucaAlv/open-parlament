@@ -300,8 +300,9 @@ class HeadingInAnotherSectionTests(unittest.TestCase):
         report = split_sections.report_of(parsed, records)
         report["agenda_items"][0].update(heading="", heading_paragraphs=[])
         report["agenda_items"][1]["api"] = dip.no_api_fields()
-        report["protocol"].update(reviewed_digest=parsed.get("reviewed_digest"))
+        report["protocol"].update(reviewed_digest=parsed.get("reviewed_digest"), uncached_vorgaenge=["held"])
         dip.reparse_report_xml(report, parsed, {})
+        self.assertNotIn("uncached_vorgaenge", report["protocol"])  # a note of older replays, which nothing reads any more
         self.assertEqual([[position["id"] for position in item["api"]["positions"]] for item in report["agenda_items"]], [["law"], ["motion"]])
         self.assertEqual(report["validation_summary"]["tops_with_api_positions"], 2)
         once = copy.deepcopy(report)
