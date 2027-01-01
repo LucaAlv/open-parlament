@@ -2777,7 +2777,7 @@ def reparse_cached_xml(
     """Re-read Reden and Beiträge of every cached report from its cached XML,
     where the XML exists, keeping the abgeordnetenwatch profiles its speakers
     carry or that ``profiles_from`` (default: ``entries``) holds for them, give the
-    budget debates and the readings of a Gesetz their DIP positions (``dip.match_debates``) with the
+    budget debates and the readings of a Gesetz, a motion or a report their DIP positions (``dip.match_debates``) with the
     Drucksachen the DIP cache, ``profiles_from`` or the staged DIP lists hold of the bill, correct
     the numbers of votes cached misread (``dip.correct_listed_numbers``), place
     the report's votes under their TOPs again (``vote_links.attribute_votes``,

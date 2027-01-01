@@ -1417,25 +1417,26 @@ VOTE_LINK_SAMPLE_SOURCE = "sheet 2026-11-21"
 #: Plenarprotokoll only prints: links of old sittings, not of sittings added since.
 VOTE_LINK_PRINTED_SOURCE = "sheet 2026-12-23"
 
-#: The sources of the links a corrected source error made in old sittings
-#: (docs/source-errors.md), each with the reason DATA.md gives for them.
-VOTE_LINK_CORRECTED_SOURCES = {
+#: The sources of the links a corrected source error (docs/source-errors.md) or a changed rule
+#: made in old sittings, each with the reason DATA.md gives for them.
+VOTE_LINK_CAUSES = {
     "source-errors E23": "Als der Parser die Überschriften las, die einige Protokolle an ungewöhnlicher Stelle drucken",
     "source-errors E24": "Als die Drucksachennummer einer Abstimmung berichtigt war, die bundestag.de mit doppelter Wahlperiode druckt",
     "source-errors E25": "Als der Parser Abschnitte teilte, in denen die XML mehrere Debatten unter einem Tagesordnungspunkt führt",
+    "sheet 2026-12-31": "Als die Regel einen Antrag auch dem Tagesordnungspunkt zuordnete, unter dem laut DIP zu ihm gesprochen wurde",
 }
 
 
 def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     """The figures of the vote-link review as DATA.md states them: the sample
     reviewed from the sheet, its verdicts, the patterns the rule handles, the
-    links the rule change added, those a corrected source error added
-    (``VOTE_LINK_CORRECTED_SOURCES``), those reviewed for sittings added later and
+    links the rule change added, those a corrected source error or a
+    changed rule added (``VOTE_LINK_CAUSES``), those reviewed for sittings added later and
     those reviewed for the printed Drucksachen, all counted from the entries."""
     sheet = [entry for entry in entries if entry.source == VOTE_LINK_SAMPLE_SOURCE]
     printed = [entry for entry in entries if entry.source == VOTE_LINK_PRINTED_SOURCE]
     later = [entry for entry in entries if entry.source.startswith("sheet ")
-             and entry.source not in (VOTE_LINK_SAMPLE_SOURCE, VOTE_LINK_PRINTED_SOURCE)]
+             and entry.source not in (VOTE_LINK_SAMPLE_SOURCE, VOTE_LINK_PRINTED_SOURCE, *VOTE_LINK_CAUSES)]
     right = sum(1 for entry in sheet if entry.verdict == "right")
     wrong = len(sheet) - right
     by_pattern = Counter(entry.pattern for entry in sheet if entry.action == "rule")
@@ -1452,7 +1453,7 @@ def vote_link_review_paragraph(entries: list[reviewed_vote_links.Entry]) -> str:
     if added:
         text += (f" Die Regeländerung band {added} Verknüpfungen neu, die nicht als Zeile in der Stichprobe standen; "
                  "jede wurde im Protokoll gelesen und ist als richtig geprüft.")
-    for source, reason in VOTE_LINK_CORRECTED_SOURCES.items():
+    for source, reason in VOTE_LINK_CAUSES.items():
         corrected = [entry for entry in entries if entry.source == source]
         if corrected:
             corrected_right = sum(1 for entry in corrected if entry.verdict == "right")

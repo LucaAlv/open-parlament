@@ -53,7 +53,7 @@ class OnlineTests(unittest.TestCase):
     def test_a_motion_debated_under_an_item_that_names_another_subject_is_on_it(self):
         """18/33: Zusatzpunkt 12 prints the Antrag on water; DIP lists its first four speakers on the one on nutrients too."""
         top = item("Zusatztagesordnungspunkt 12", rede("Friedrich Ostendorff", 2849, "A"), heading="Wasserqualität für die Zukunft sichern")
-        for kind in ("Antrag", "Entschließungsantrag BT", "Untersuchungsausschuss", "Bericht, Gutachten, Programm"):
+        for kind in ("Antrag", "Entschließungsantrag BT", "Untersuchungsausschuss", "Bericht, Gutachten, Programm", "Große Anfrage"):
             with self.subTest(kind):
                 record = reading("125145", "Beratung", 2848, 2853, title="Den Umgang mit Nährstoffen an die Umwelt anpassen", vorgangstyp=kind)
                 self.assertEqual(matched(top, [record], [activity("Friedrich Ostendorff", "2849A", ("298723", "Beratung"))]), ["125145"])
