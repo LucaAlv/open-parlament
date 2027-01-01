@@ -45,6 +45,7 @@ import site_store
 import sitting_coverage
 import sqlite_open
 import start_guide
+import terms
 import validate_dip_protocol as dip
 from render.common import ATTRIBUTION_NAME
 from sitting_coverage import EXCLUSION_REASONS
@@ -159,6 +160,8 @@ _TABLE_SOURCE_DERIVED = (
         "vote_proceedings", "vote_passages",
         # The project's own review of vote links (scripts/reviewed_vote_links.json).
         "vote_link_reviews",
+        # The project's own term lists and what they count (scripts/terms.py).
+        "term_patterns", "term_mentions", "speech_words",
         # Counted from mdb_zugehoerigkeiten (derive.party_seats), not read.
         "party_seats",
         # The local store's own schema version counter, not source data.
@@ -585,6 +588,7 @@ class CodebookInputs:
     methods: str
     license: str
     vote_links: str
+    terms: str
     citation: str
     guide_de: str
     guide_en: str
@@ -740,6 +744,40 @@ def _write_sitting_coverage(conn: sqlite3.Connection, sittings: list[dict[str, A
         [(row["document_number"], row["protocol_id"], row["date"], row["words_stored"], row["words_withheld"], 0) for row in sittings]
         + [(row["document_number"], None, row["date"], None, None, 1) for row in excluded],
     )
+
+
+def _write_terms(conn: sqlite3.Connection, lists_text: str) -> None:
+    """Create the tables of the term series on the distribution copy, from the
+    text of the lists the export's cache identity hashed: the patterns, how often
+    each Rede says each word form of a topic, and the words of each Rede, counted
+    as ``sitting_coverage.words_stored``."""
+    try:
+        lists = terms.parse(lists_text)
+    except terms.TermsError as exc:
+        raise RuntimeError(f"export: {data_manifest.CODEBOOK_INPUT_FILES['terms']}: {exc}") from exc
+    conn.execute(
+        "CREATE TABLE term_patterns (topic TEXT NOT NULL, label TEXT NOT NULL, pattern TEXT NOT NULL, "
+        "excluded INTEGER NOT NULL CHECK (excluded IN (0, 1)), PRIMARY KEY (topic, pattern))"
+    )
+    conn.executemany(
+        "INSERT INTO term_patterns(topic, label, pattern, excluded) VALUES (?, ?, ?, ?)",
+        [(topic.id, topic.label, pattern, excluded) for topic in lists.topics
+         for excluded, patterns in ((0, topic.include), (1, topic.without)) for pattern in patterns],
+    )
+    conn.execute(
+        "CREATE TABLE term_mentions (speech_id TEXT NOT NULL REFERENCES speeches(id), topic TEXT NOT NULL, word TEXT NOT NULL, "
+        "hits INTEGER NOT NULL CHECK (hits > 0), PRIMARY KEY (speech_id, topic, word))"
+    )
+    conn.execute("CREATE TABLE speech_words (speech_id TEXT PRIMARY KEY NOT NULL REFERENCES speeches(id), words INTEGER NOT NULL)")
+    mentions, words = [], []
+    for speech_id, text in conn.execute(f"SELECT s.id, s.text FROM {reden.REDEN_SQL} ORDER BY s.id"):
+        words.append((speech_id, len(dip.WORD_RE.findall(text or ""))))
+        mentions += [(speech_id, topic, word, hits) for (topic, word), hits in sorted(lists.count(text or "").items())]
+    # The connection commits each statement on its own.
+    conn.execute("BEGIN")
+    conn.executemany("INSERT INTO speech_words(speech_id, words) VALUES (?, ?)", words)
+    conn.executemany("INSERT INTO term_mentions(speech_id, topic, word, hits) VALUES (?, ?, ?, ?)", mentions)
+    conn.execute("COMMIT")
 
 
 def _write_regierungsfraktionen(conn: sqlite3.Connection) -> None:
@@ -1915,7 +1953,7 @@ def export_distribution_data(
 
 
 def _make_distribution(
-    conn: sqlite3.Connection, *, tag: str, license_text: str, source_sha256: str
+    conn: sqlite3.Connection, *, tag: str, license_text: str, source_sha256: str, terms_text: str
 ) -> tuple[dict[str, Any], list[dict[str, Any]], int | None, str]:
     """Turn a copy of the build store into the tables an export ships. Returns
     what is counted on the way: the withheld and the excluded coverage, the
@@ -1950,6 +1988,7 @@ def _make_distribution(
     _write_speech_overview(conn)
     _write_vote_member_overview(conn)
     _write_proceeding_overview(conn)
+    _write_terms(conn, terms_text)
     violations = conn.execute("PRAGMA foreign_key_check").fetchall()
     if violations:
         raise StoreUnfit(f"export: distribution copy has foreign-key violations: {[tuple(row) for row in violations[:3]]}")
@@ -1973,19 +2012,20 @@ def _make_distribution(
     return withheld_coverage, excluded_coverage, catalog_count, schema_hash
 
 
-def _check_dictionary_on_empty_tables(database_path: Path, dictionary_text: str, scratch_dir: Path) -> None:
+def _check_dictionary_on_empty_tables(database_path: Path, codebook: CodebookInputs, scratch_dir: Path) -> None:
     """Every refusal of the data dictionary before the store is copied, which
     takes minutes: the store's tables without their rows go through the same
     ``_make_distribution``."""
     path = scratch_dir / "empty.sqlite"
     source_conn, conn = sqlite_open.open_readonly(database_path), sqlite_open.create_database(path)
     try:
+        conn.isolation_level = None  # as on the copy: _write_terms opens its own transaction
         conn.row_factory = sqlite3.Row
         for (statement,) in source_conn.execute(
                 "SELECT sql FROM sqlite_master WHERE type = 'table' AND substr(name, 1, 7) != 'sqlite_'"):
             conn.execute(statement)
-        _make_distribution(conn, tag="local", license_text="", source_sha256="")
-        _check_license_layers(_load_data_dictionary(dictionary_text, iter_tables(conn)))
+        _make_distribution(conn, tag="local", license_text="", source_sha256="", terms_text=codebook.terms)
+        _check_license_layers(_load_data_dictionary(codebook.dictionary, iter_tables(conn)))
     finally:
         source_conn.close()
         conn.close()
@@ -2035,7 +2075,7 @@ def _run_export(
     generation: str,
     codebook: CodebookInputs,
 ) -> dict[str, Any]:
-    _check_dictionary_on_empty_tables(database_path, codebook.dictionary, scratch_dir)
+    _check_dictionary_on_empty_tables(database_path, codebook, scratch_dir)
     dist_fd, dist_name = tempfile.mkstemp(dir=scratch_dir, prefix="dist-", suffix=".sqlite")
     os.close(dist_fd)
     dist_path = Path(dist_name)
@@ -2070,7 +2110,7 @@ def _run_export(
 
     try:
         withheld_coverage, excluded_coverage, catalog_count, schema_hash = _make_distribution(
-            dist_conn, tag=tag, license_text=license_text, source_sha256=source_sha256)
+            dist_conn, tag=tag, license_text=license_text, source_sha256=source_sha256, terms_text=codebook.terms)
         vacuum_target = str(vacuum_path).replace("'", "''")
         dist_conn.execute(f"VACUUM INTO '{vacuum_target}'")
     finally:

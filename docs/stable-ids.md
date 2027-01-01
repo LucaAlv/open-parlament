@@ -43,6 +43,9 @@ Plain offline rendering, online updates and direct export reject the old schema 
 | `speech_overview.speech_id` | References `speeches.id`; one row per Rede |
 | `vote_member_overview (vote_id, person_id)` | References `votes.id` and `persons.id`; a person with two Stimmen in one namentliche Abstimmung stops the export |
 | `proceeding_overview (proceeding_id)` | References `proceedings.id`, the DIP id of the Vorgang; motions and bills only |
+| `term_patterns (topic, pattern)` | Natural key: the topic's id in `scripts/term_lists.json` and the pattern; export only |
+| `term_mentions (speech_id, topic, word)` | `speech_id` references `speeches.id`, `topic` is `term_patterns.topic`; export only |
+| `speech_words.speech_id` | References `speeches.id`; one row per Rede; export only |
 | `datenstand.tag` | Release metadata's primary key |
 
 Protocols, proceedings, proceeding positions and votes keep their source IDs. Junction tables keep composite keys made from stable foreign keys: `agenda_item_politikfelder` is keyed by `(agenda_item_id, politikfeld)` and `vote_politikfelder` by `(vote_id, politikfeld)`, where `politikfeld` is one of the 13 labels or `untagged`; `agenda_item_positions` is keyed by `(agenda_item_id, proceeding_position_id)`, `proceeding_documents` by `(proceeding_id, document_id)`, `position_decisions` and `position_referrals` by `(proceeding_position_id, rank)`, `proceeding_promulgations` and `proceeding_effective_dates` by `(proceeding_id, rank)`, `vote_proceedings` is keyed by `(vote_id, proceeding_id)`, and `vote_passages` by `(vote_id, document_id)`. Schema migration versions and metric IDs are natural keys. Every text primary key is explicitly `NOT NULL`. CSV IDs must be read as strings. `source_entity_id` is polymorphic: use `entity_kind` and the citation columns to identify its source table or official reference.

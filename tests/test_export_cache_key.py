@@ -111,7 +111,7 @@ class CacheKeyTests(ExportCase):
             with self.subTest(outside=name):
                 self.assertEqual(after_edit(name), seen)
         for name in ("data_export.py", "data_manifest.py", "data_recipes.py", "member_rows.py", "persons.py", "person_registry.py",
-                     "reden.py", "start_guide.py", "facts.py", "stable_ids.py", "render/common.py"):
+                     "reden.py", "start_guide.py", "terms.py", "facts.py", "stable_ids.py", "render/common.py"):
             with self.subTest(inside=name):
                 before, seen = seen, after_edit(name)
                 self.assertNotEqual(seen, before)
