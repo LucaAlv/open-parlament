@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.22.0] - 2027-01-01
+
+The download now says how many members of each parliamentary group take part in roll-call votes. A new query gives one row per sitting and group. It counts the members whom the votes of that sitting list, and those of them who cast at least one vote. On the data of 30 December it has 1,690 rows, for the 314 sittings with a roll-call vote since 2013. No figure moves.
+
+### Added
+
+- **Who takes part in roll-call votes,** as the query `r17-beteiligung-sitzungen` on the Daten page and as a CSV file in the download. Each row also gives the average over this sitting and up to nine earlier ones of the same electoral term. A person counts once per sitting and group, even where the sources hold several records for them. Members without a group have no row.
+
+### Changed
+
+- **The format of the download is 58 (53 before).** No table, column or id changes. Other open changes hold the numbers between.
+
+A missing vote does not mean that the member was absent, because someone in the chamber may not have voted. The minutes print a list of excused members. The download does not use it, not even as a sum, because sums and the published votes together would say something about single members. The methods text in `DATA.md` says so too.
+
 ## [0.50.21.0] - 2026-12-31
 
 The page of each policy field now names the debates behind its share. For every year it lists up to five agenda items with the most text, and each one links to its place in the Dossier of the sitting. A reader who sees that a field rose can check which debates did it. The number of speeches missing from a year has a published query too. No figure moves: 1,216 speeches are missing in all, 517 of them in 2026, as before.

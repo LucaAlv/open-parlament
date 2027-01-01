@@ -3069,20 +3069,19 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 
 **What:** A page `analysen/praesenz.html` that draws recipe `r17-beteiligung-sitzungen`: per Sitzung with a namentliche Abstimmung, the share of each Fraktion or Gruppe that cast at least one Stimme, with the average of ten Sitzungen, and the value of the whole Wahlperiode beside it. Say on the page that a Stimme is not presence, and that a Sitzung without a namentliche Abstimmung has no point.
 
-**Recipe done (2027-01-01, branch `claude/praesenz-beteiligung`).**
+**Recipe done (v0.50.22.0, 2027-01-01, branch `claude/praesenz-beteiligung`).**
 
 **Decided against (2027-01-01): anything from the Anlage "Entschuldigte Abgeordnete".** The list prints names, sometimes with a mark that says something about a person's health or family. This entry used to ask for a table of the excused and for "entschuldigt" beside a Stimme. Neither is built, and neither are sums:
 
 - *Rows per person* would turn a list printed once per Sitzung into a register over thirteen years. ADR 0003 does not carry that.
 - *Counts per vote or Sitzung* look anonymous, but the download already names everyone whose Stimme was not cast. Where all or none of them are on the list, the count says so about each of them.
-- *Sums per year and group* were built and taken out again in review. Joined with the published Stimmen they still show for some members that an absence was not excused, which the Protokoll itself does not say. A limit on small groups does not help, because the members' own number of Stimmen gives it away. A correction to a closed year gives away a single day.
+- *Sums* were built and taken out again in review. Joined with the published Stimmen they still show for some members that an absence was not excused, which the Protokoll itself does not say. A limit on small groups does not help, because the members' own number of Stimmen gives it away. A later correction to a published sum gives away a single day.
 
-Anyone who picks this up again needs a method that holds against a reader who has all Stimmen of all members, and against two releases of the same year.
+Anyone who picks this up again needs a method that holds against a reader who has all Stimmen of all members, and against two releases that differ by a correction.
 
 **Deferred from the landing review of r17 (2027-01-01).** No stored value reaches the first two; the 742 votes of the baseline hold only `yes`, `no`, `abstain` and `absent`, and no Sitzung lacks a vote.
 - `r17` (`scripts/data_recipes.py`) counts every Stimme other than `absent` as cast. `parse_member_votes` passes an unknown class of bundestag.de through (an ungültige Stimme, say) and `persist_store` writes `unknown` for a blank one; both would raise `mit_stimme`, although the column names Ja, Nein and Enthaltung. Use `vm.vote IN ('yes', 'no', 'abstain')`, with a test.
 - `r17` sees stored votes only. Where `protocol_acquisition` has a fetch gap for `votes`, `abstimmungen` and the share would be too low, or the row missing, and the caveat gives "ohne namentliche Abstimmung" as the only reason. A vote with `protocol_id` NULL drops out the same way. Say so in the caveat, or leave those Sitzungen out.
-- `tests/test_praesenz_export.py` misses four changes to the SQL: a window without `wahlperiode` (its comment claims to catch this; let both members vote in 20/200 and expect 100.0), a mean of shares instead of the ratio of sums, fraktionslose rows let in, and the final order by text. The comment "ten such rows" in the second test is also off: 14 rows change on the baseline.
 
 **Effort:** S
 **Priority:** P3
@@ -4104,6 +4103,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- The recipe of "Präsenz: a page for the participation per Fraktion", who cast a Stimme per Sitzung and Fraktion (`r17-beteiligung-sitzungen`): v0.50.22.0, 2027-01-01, branch `claude/praesenz-beteiligung`. The page is left, and the entry says why nothing from the list of excused members is published.
 - Items 1, 5 and 8 of "Politikfelder over time: which Zusammenschluss emphasises what", the debates behind a value and the query for the missing Reden: v0.50.21.0, 2026-12-31, branch `claude/politikfelder-debatten` (`docs/plans/politikfelder-debatten.md`). What is left stands in the entry.
 - The data export, the recipes, the manifest rules, the member rows, the Daten page and the Quellen page out of `build_site.py` into six modules (part of "Split the dataset from the site"): v0.50.20.0, 2026-12-30, branch `claude/move-export-code-ee730e`. The interface of the export is still the old one; that stays open in the entry's update of 2026-12-30.
 - "Gesetze without a Tagesordnungspunkt: what is left open", items 1, 7, 9 and 11 as numbered in v0.50.2.0: v0.50.3.0, 2026-12-30, branch `claude/law-readings-on-items`. A reading still on no item goes to the only one that prints its own paper (`scripts/paper_links.py`); item–position links 13,505 → 18,770, Gesetze without an item 666 → 73, Anträge 1,352 → 154. Votes 299, 300 and 767 name their own Vorgang first, tied decisions of DIP that agree give an outcome, and the section "Beratungen im Plenum" has no introduction when it is empty. What is left stands in that entry.
