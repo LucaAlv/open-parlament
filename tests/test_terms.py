@@ -79,8 +79,8 @@ class ShippedLists(unittest.TestCase):
             ("klima", "Klimaschutz Klimakrise Klimawandel Klimahysterie CO2-Abgabe Weltklima Erderhitzung", "Geschäftsklimaindex Klimaanlage Emission"),
             ("migration", "Migranten Asylrecht Geflüchtete Flüchtlinge Massenmigration Remigration Zuwanderung", "flüchtig Ausflüchte Grenze Migräne"),
             ("kernenergie", "Kernkraftwerk Atomkraft Atomausstieg AKW Endlager", "Atomwaffen Atomabkommen Kernfusion"),
-            ("rente", "Rente Rentenpaket Rentner Mütterrente Altersarmut", "transparente Referenten Konkurrenten Rentenbank Rentenpapiere"),
-            ("wohnen", "Wohnungsbau Mieterinnen Mietpreisbremse Vermieter Wohneigentum", "Einwohner Wohnort wohnt gewohnt Wohnungseinbruchdiebstahl Wohnungseinbrüche Wohnungsdurchsuchung"),
+            ("rente", "Rente Rentenpaket Rentner Mütterrente Altersarmut", "transparente Referenten Konkurrenten Rentenbank"),
+            ("wohnen", "Wohnungsbau Mieterinnen Mietpreisbremse Vermieter Wohneigentum", "Einwohner Wohnort wohnt gewohnt Wohnungseinbruchdiebstahl Wohnungseinbrüche Wohnungsdurchsuchung Wohnraumüberwachung"),
             ("digitalisierung", "Digitalisierung digitale Breitbandausbau Funklöcher Glasfaser", "Netzausbau Internet"),
         ):
             with self.subTest(topic=topic):

@@ -12,10 +12,10 @@
      "except": []},
     {"id": "rente", "label": "Rente",
      "include": ["rente", "renten*", "rentner*", "aktienrente*", "aktivrente*", "altersrent*", "betriebsrent*", "erwerbsminderungsrent*", "flexirente*", "frühstartrente*", "garantierente*", "grundrente*", "hinterbliebenenrent*", "mindestrente*", "mütterrente*", "ostrent*", "teilrente*", "witwenrent*", "altersarmut*", "alterssicherung*", "altersvorsorge*"],
-     "except": ["rentenbank*", "rentenpapier*"]},
+     "except": ["rentenbank*"]},
     {"id": "wohnen", "label": "Wohnen und Mieten",
      "include": ["wohnen", "wohnens", "wohnung*", "wohnraum*", "wohnbau*", "wohneigentum*", "wohngeld*", "wohngemeinnützigkeit*", "wohngipfel*", "wohnkosten*", "eigentumswohnung*", "sozialwohnung*", "miete", "mieten*", "mieter*", "mietkosten*", "mietmarkt*", "mietpreis*", "mietrecht*", "mietspiegel*", "mietsteiger*", "mietwohn*", "mietwucher*", "indexmiete*", "kaltmiete*", "vergleichsmiete*", "vermiet*"],
-     "except": ["wohnungseinbr*", "wohnungsdurchsuchung*"]},
+     "except": ["wohnungseinbr*", "wohnungsdurchsuchung*", "wohnraumüberwach*", "wohnungsüberwach*"]},
     {"id": "digitalisierung", "label": "Digitalisierung",
      "include": ["digital*", "verwaltungsdigital*", "breitband*", "funkloch*", "funklöch*", "gigabit*", "glasfaser*", "mobilfunk*", "onlinezugang*"],
      "except": []}

@@ -22,7 +22,7 @@ The owner decided on 2026-09-30 for precomputed series instead of a search on th
 
 ## Measured on the baseline before building (61,787 Reden, 42.2 million words, 145 months)
 
-- **Compounds.** `klima*` has 1,490 word forms and 36,052 hits. Forms with a lead word (163 forms, 972 hits) are partly the topic (Weltklima, EU-Klimaziel) and partly not (Geschäftsklimaindex, Betriebsklima).
+- **Compounds.** `klima*` has some 1,400 word forms and 36,000 hits. Forms with a lead word (163 forms, 972 hits) are partly the topic (Weltklima, EU-Klimaziel) and partly not (Geschäftsklimaindex, Betriebsklima).
 - **A stem catches too much:** `flücht*` also takes "flüchtig", "Ausflüchte" and "verflüchtigt" (about 100 hits of 17,192).
 - **Sides use different words.** Per 10,000 words, WP 18 to 21, in a first count that took a hyphenated word as one; the figures of the shipped rule are in `begriffe-neutralitaet.md`:
 
