@@ -311,6 +311,15 @@ class ListedUnitTests(unittest.TestCase):
             with self.subTest(rede_id=rede_id), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, rede_id):
                 parse(text, [entry(rede_id, redner_id, 'nested_rede')])
 
+    # Value: protects=a debate can open with a Rede that only a nested_rede entry splits off; fails_when=mark_nested_reden runs after
+    #   split_sections, which then finds no Rede of that id; why_new=the suite stayed green with the two swapped; seam=reviewed
+    def test_a_debate_can_open_with_a_nested_turn_an_entry_names(self):
+        text = rede('ID1', HIRTE, MAIN + CHAIR + '<p>Wir kommen zum zweiten Punkt. Bitte.</p>' + DEMASI + REMARK)
+        nested = entry('ID1:2', '11000002', 'nested_rede')
+        section = {**entry('ID1:2', '11000002', 'section'), 'item': 'Tagesordnungspunkt 2', 'begins': 'Wir kommen zum zweiten Punkt.'}
+        items = dip.parse_protocol_xml(sitting(text), reviewed=[nested, section])['agenda_items']
+        self.assertEqual([[s['rede_id'] for s in item['speeches']] for item in items], [['ID1'], ['ID1:2']])
+
     # Value: protects=a nested turn's entry stands beside the one that says what it is, once, and names a part; fails_when=the list
     #   refuses the pair, or takes a whole <rede>; why_new=new entry kind; seam=none
     def test_a_nested_turn_and_its_unit_are_two_entries(self):

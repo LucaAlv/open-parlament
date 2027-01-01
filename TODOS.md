@@ -1846,10 +1846,9 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 
 ### `nested_rede` entries: edges no held sitting reaches (2027-01-01)
 
-**What:** Left by the review of the nested Erklärungen (`mark_nested_reden` in `scripts/validate_dip_protocol.py`). All three stop the run or only lack a test; none changes a stored row.
-1. No test holds that `mark_nested_reden` runs before `split_sections`. With the two swapped the suite stays green, but a `section` entry that names a part a `nested_rede` entry makes is then refused ("no Rede of a TOP has this id").
-2. A `<rede>` that also gets a loose marker put in front (`attach: next`) cannot hold a `nested_rede` entry: the markers are counted before `mark_loose_markers` adds one, so the run stops and calls the entry stale.
-3. A marker number of several thousand digits in an entry's `rede_id` ends in a plain `ValueError` from `int()`, not in a `ReviewedUnitsError`. `TURN_MARKER_RE` in `scripts/reviewed_units.py` guards `turns` against this.
+**What:** Left by the review of the nested Erklärungen (`mark_nested_reden` in `scripts/validate_dip_protocol.py`). Both stop the run; neither changes a stored row.
+1. A `<rede>` that also gets a loose marker put in front (`attach: next`) cannot hold a `nested_rede` entry: the markers are counted before `mark_loose_markers` adds one, so the run stops and calls the entry stale.
+2. A marker number of several thousand digits in an entry's `rede_id` ends in a plain `ValueError` from `int()`, not in a `ReviewedUnitsError`. `TURN_MARKER_RE` in `scripts/reviewed_units.py` guards `turns` against this.
 
 **Priority:** P3
 **Depends on:** None
