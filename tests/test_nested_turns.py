@@ -206,6 +206,7 @@ class SettleTests(unittest.TestCase):
                 ("the Redner still speaks", [(None, self.CALL), said, (OWNER, "Aber ich bin nicht fertig.")], {}),
                 ("somebody else speaks", [(None, self.CALL), said, ("7", "Unerhört.")], {}),
                 ("another name", [(None, "Nächster Redner ist Karsten Klein."), said], {}),
+                ("named, not called as the next Redner", [(None, "Herr Hilse, bitte."), said], {}),
                 ("the next Rede is somebody else's", [(None, self.CALL), said], {"after": rede("R2", key="7", last="Hilse")}),
                 ("what follows is no Rede", [(None, self.CALL), said], {"after": rede("R2", sk.KURZINTERVENTION, "R", key=ASKER, last="Hilse")}),
                 ("the id stands twice", [(None, self.CALL), said], {"after": rede("R2", key=ASKER, last="Hilse", unique=False)}),

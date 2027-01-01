@@ -35,7 +35,7 @@ A list of places where an official source file says something wrong or files con
   - Präsidentin Bas: "Jetzt erteile ich Ihnen das Wort für Ihre Rede. – Herzlichen Dank."
   - Hilse's speech follows as its own `<rede id="ID201101000">`.
 - **What it should be:** the exchange belongs before Hilse's `<rede>`, or at its start. It is not part of Miersch's speech.
-- **The same in 19/193:** `<rede id="ID1919306300">` (Christine Lambrecht) goes on with "Nächster Redner: für die AfD-Fraktion Thomas Seitz.", Vizepräsidentin Claudia Roth's request to take a mask off the microphone, and Seitz's "Also, bevor wieder die AfD die Demokratie angreift, nehme ich sie gerne weg, ja."
+- **The same in 19/193:** `<rede id="ID1919306300">` (Christine Lambrecht) goes on with "Nächster Redner: für die AfD-Fraktion Thomas Seitz.", Vizepräsidentin Claudia Roth's "Würden Sie bitte die Maske da wegnehmen und vorne hinlegen? Danke schön, Herr Seitz." and Seitz's "Also, bevor wieder die AfD die Demokratie angreift, nehme ich sie gerne weg, ja."
 - **Effect if uncorrected:** the next speaker's line would count as an interjected question in the Rede before. Until 2026-12-31 both Reden were withheld for it (`refused_nested_contribution`, ADR 0005), and before Reden could be withheld one by one, all of 20/11 was excluded (from 2026-10-28; `docs/plans/a3-phase3.md`, 4.4).
 - **Our side:** `nested_turns.settle` reads the line as part of the handover, no Beitrag: the chair has called the next Redner by name, the Redner of the `<rede>` says nothing more, and the next `<rede>` is that person's. Both Reden count.
 
