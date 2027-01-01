@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.50.44.0] - 2027-01-01
+## [0.50.65.0] - 2027-01-01
 
 Building the database anew is a little faster. Each build writes a private copy, which then takes the place of the old database. The program used to wait for the disk after every step of writing that copy. Now it waits once, when the copy is finished. No figure moves.
 
@@ -11,7 +11,7 @@ Building the database anew is a little faster. Each build writes a private copy,
 - **A full rebuild from stored files takes slightly less time.** It took 478 seconds instead of 498 with little else running, and 639 instead of 703 beside a test suite. Each time was measured once.
 - **If the disk cannot take the finished copy, the old database stays in place.** The build then stops with an error.
 
-## [0.50.27.0] - 2027-01-01
+## [0.50.64.0] - 2027-01-01
 
 Nine speeches are in the data for the first time. In three sittings of 2013 and 2014 the Bundestag's file prints speeches on procedure (zur Geschäftsordnung) inside the speech before them, and the program held all of them back. In sitting 18/2 these are the speeches of Peter Beyer, Britta Haßelmann and Jan Korte, in 18/3 those of Dorothee Bär, Britta Haßelmann, Thomas Oppermann and Petra Sitte, and in 18/67 those of Jörn Wunderlich and Anja Hajduk. The store now holds 61,806 speeches (61,797 before) with 292,226,353 characters (292,186,445). 74 units are held back (77), and 134 turns of other people inside such units (140). The number of contributions stays 46,772, and no vote or person moves.
 
@@ -27,9 +27,9 @@ Ten weeks show other facts: 2014-W39, 2014-W46, 2014-W51, 2015-W03, 2015-W12, 20
 - **The comparison with CPP-BT, another collection of Bundestag speeches, counts two more speeches.** Both collections hold 81,420 speech ids (81,418 before), and CPP-BT alone holds 2,339 (2,341), 69 of them because we hold the unit back (71). Surnames are compared on 81,414 ids (81,412) and parliamentary groups on 71,322 (71,320). The six speeches on procedure add no id, because CPP-BT has one id for the whole passage. The id in 18/2 was counted before, through a speech by Thomas Oppermann in the same passage. These figures are calculated, and the comparison itself was not run again.
 - **The codebook, the methods and the sources page name DIP as the source of the pages of these six speeches,** and the codebook also of the last page of item 3 of 18/3.
 
-An existing store takes these changes with the online update that 0.50.23.0 needs.
+An existing store takes these changes with the online update that 0.50.60.0 needs.
 
-## [0.50.26.0] - 2027-01-01
+## [0.50.63.0] - 2027-01-01
 
 Seven speeches are in the data for the first time, and with them eight mündliche Erklärungen, statements a member makes outside the debate. In seven sittings of 2014 and 2015 the Bundestag's file prints such a statement inside the speech before it, and the program held the whole speech back. In sitting 18/112, Volker Kauder's speech and Sahra Wagenknecht's reply to it counted nowhere. The other six speeches are by Katrin Göring-Eckardt (18/26), Thorsten Frei (18/89), Julia Obermeier (18/97), Arnold Vaatz (18/98), Ralph Brinkhaus (18/117) and Eckhardt Rehberg (18/118). The store now holds 61,797 speeches (61,790 before) with 292,186,445 characters (292,132,450), 130 mündliche Erklärungen (122) and 46,772 contributions in all (46,764). 77 units are held back (84), and 140 turns of other people inside such units (150). No vote or person moves.
 
@@ -45,9 +45,9 @@ Six weeks and months show other facts: 2015-03, 2015-04, 2015-W29, 2015-W34, 201
 - **The comparison with CPP-BT, another collection of Bundestag speeches, counts the seven speeches.** Both collections hold 81,418 speech ids (81,411 before), and CPP-BT alone holds 2,341 (2,348), 71 of them because we hold the unit back (78). Surnames are compared on 81,412 ids (81,405) and parliamentary groups on 71,320 (71,313). The differences found stay 319 and 1. These figures are calculated from the seven speeches, and the comparison itself was not run again.
 - **The codebook names DIP as the source of the pages of these eight statements,** and of the last page of the four agenda items above.
 
-An existing store takes these changes with the online update that 0.50.23.0 needs.
+An existing store takes these changes with the online update that 0.50.60.0 needs.
 
-## [0.50.25.0] - 2027-01-01
+## [0.50.62.0] - 2027-01-01
 
 Two speeches are in the data for the first time: Matthias Miersch's in sitting 20/11 (13 January 2022) and Christine Lambrecht's in sitting 19/193. When the chair had called the next speaker, that person answered the chair with a short remark, such as "Das freut mich sehr." The Bundestag's file prints the call and the remark inside the speech before, and the program could not place them, so it held that speech back. The store now holds 61,790 speeches (61,788 before) with 292,132,450 characters (292,123,268). 84 units are held back (86), and 150 turns of other people inside such units (152). The number of contributions stays 46,764, and no vote or person moves.
 
@@ -61,9 +61,9 @@ A week or month with a speech held back is left out of every comparison of speec
 
 - **The comparison with CPP-BT, another collection of Bundestag speeches, counts the two speeches.** Both collections hold 81,411 speech ids (81,409 before), and CPP-BT alone holds 2,348 (2,350). These figures are derived from the measurement of 2026-12-17, not measured again.
 
-An existing store takes these changes with the online update that 0.50.23.0 needs.
+An existing store takes these changes with the online update that 0.50.60.0 needs.
 
-## [0.50.24.0] - 2027-01-01
+## [0.50.61.0] - 2027-01-01
 
 Eleven Kurzinterventionen, short remarks from the floor after a speech, are in the data for the first time, and with them five answers to them (Erwiderungen). The Bundestag's file prints the reply of the person who gave the speech inside the remark, and the program held back both. In sitting 18/42, Sibylle Pfeiffer's remark to Uwe Kekeritz and the answer counted nowhere. The store now holds 1,587 Kurzinterventionen (1,576 before), 1,439 Erwiderungen (1,434) and 46,764 contributions in all (46,748). 86 units are held back (97), and 152 turns of other people inside such units (163). The number of speeches stays 61,788, and no id changes.
 
@@ -79,9 +79,9 @@ Seven weeks show other weekly facts: 2018-W08, 2018-W11, 2018-W39, 2018-W45, 201
 - **The comparison with CPP-BT, another collection of Bundestag speeches, has 11 more ids in common.** 81,409 ids stand on both sides (81,398 before), and 2,350 stand only in CPP-BT (2,361), 80 of them because we hold the unit back (91). Surnames are compared on 81,403 ids (81,392) and parliamentary groups on 71,312 (71,301). The differences found stay 319 and 1. These numbers follow from the 11 new ids; the comparison itself was not run again.
 - **The column `parent_rede_id` of an answer printed inside a remark names the speech, not the remark.** The codebook says so, and that such an answer carries the page of the remark. For the answer in 18/21 that is 1666, while it is printed on 1667.
 
-An existing store takes these changes with the online update that 0.50.23.0 needs.
+An existing store takes these changes with the online update that 0.50.60.0 needs.
 
-## [0.50.23.0] - 2027-01-01
+## [0.50.60.0] - 2027-01-01
 
 The headings of agenda items are complete. 1,037 of 8,395 lacked a line the Protokoll prints, or held one that is no heading. Item 4 of sitting 21/114 now names the second motion debated under it in full, with the words "ZP 2 Beratung des Antrags …" before its title. The records of DIP, the Bundestag's documentation system, are matched to agenda items by their headings, so 29 items gain records of their own debate. There are 18,881 links from an agenda item to a DIP record (18,836 before), 77,116 to a document (77,058) and 14,522 to a policy field (14,520). None is lost. The store holds 15,063 proceedings (15,058) and 23,948 of their steps in parliament (23,942). No speech, contribution, vote, link from a vote to an agenda item, person or weekly fact moves.
 
@@ -100,7 +100,7 @@ The headings of agenda items are complete. 1,037 of 8,395 lacked a line the Prot
 
 An existing store needs an online update to take these changes. An offline rebuild stops without changing it, because it lacks some records from DIP.
 
-## [0.50.21.0] - 2027-01-01
+## [0.50.59.0] - 2027-01-01
 
 Agenda items that were fetched long ago now have the same links to DIP, the Bundestag's documentation system, as items fetched today. Until now an item kept the matches of the day its sitting was fetched, even after its page or heading had been corrected. The debate on the evidence heard by the first committee of inquiry, in sitting 20/210 (Tagesordnungspunkt 10), had no link and no topic, although DIP records it. Every rebuild now matches all DIP records with all agenda items. 44 agenda items gain links or papers, and none loses any. No speech, contribution or vote changes, and every vote keeps its agenda item.
 
@@ -120,7 +120,7 @@ Agenda items that were fetched long ago now have the same links to DIP, the Bund
 - **The papers of a proceeding of the current Bundestag can come from the stored DIP lists.** Before, this held only for bills. A paper newer than these lists is missing until its sitting is fetched again.
 - **The methods text describes the matching** and the rule for debates held in several sections.
 
-## [0.50.22.0] - 2027-01-01
+## [0.50.58.0] - 2027-01-01
 
 Nothing changes for readers of the site or the download. When somebody else speaks inside a speech, the program has to decide what that is: a question, an answer, words of procedure, or part of another speech. It decided this in several places, and two rules stood in the code twice. One module now decides it. No figure moves: all 813 sittings give the same speeches, contributions and votes as before.
 
@@ -129,7 +129,7 @@ Nothing changes for readers of the site or the download. When somebody else spea
 - **One place decides what another person's words inside a speech are.** The two rules that stood twice are for single cases. In sitting 20/191 the speaker asks the chair to let a colleague answer, and in 20/113 the chair offers one short reply from the floor. Had only one copy of the rule for 20/191 been changed, the speech would have been missing from the data without a message.
 - **The chair's offer of a single short reply counts only for the person it names.** Before, it was enough that the name stood somewhere in the chair's words. No sitting so far is read differently.
 
-## [0.50.21.0] - 2027-01-01
+## [0.50.57.0] - 2027-01-01
 
 Nothing changes for readers of the site or the download. The program that reads the Protokolle had eight places that each worked out for themselves who is speaking inside a speech: the speaker, the chair or somebody else. They did not always agree. One module now answers this for all eight. No figure moves: all 813 sittings give the same speeches, contributions and votes as before.
 
@@ -137,7 +137,7 @@ Nothing changes for readers of the site or the download. The program that reads 
 
 - **One rule says who is speaking inside a speech.** In the 18th and 19th Wahlperiode the official files sometimes print the chair like any other speaker. Some of the eight places did not recognise the chair there. One of them looks for the words that announce a Kurzintervention, a short reply from the floor. It missed them in sitting 18/85, where a hand-made entry already gave the right result.
 
-## [0.50.20.0] - 2026-12-31
+## [0.50.56.0] - 2026-12-31
 
 Four kinds of typesetting error in the Bundestag's files no longer reach the data. 3,211 words and names had a space after their hyphen ("SPD- Fraktion"), so a search missed them. Jens Spahn's speech in sitting 18/11 is in the data now: the file prints "Klein- Schmeink" for the member who asks a question in it, so the program could not tell who was speaking. There are 61,788 speeches (61,787 before), 46,748 contributions that are no speeches (46,743), and 97 withheld units (98), still in 70 sittings. The wording of 1,236 speeches and 330 contributions changes. All speeches together have 292,123,268 characters (292,113,751). No vote moves, no link from a vote to an agenda item, and no policy field.
 
@@ -162,7 +162,7 @@ Four kinds of typesetting error in the Bundestag's files no longer reach the dat
 
 An offline rebuild with `--offline --repersist` brings these changes to an existing store.
 
-## [0.50.20.0] - 2026-12-30
+## [0.50.55.0] - 2026-12-30
 
 Nothing changes yet for readers of the data or the site. A planned page for each of the 742 roll-call votes has seven cases without an agreed wording, and in each of them the page could say something false. A document now lists them for a decision. No figure moves.
 
@@ -171,7 +171,7 @@ Nothing changes yet for readers of the data or the site. A planned page for each
 - **The seven undecided cases of a vote's page, each with a count, the options and a recommendation** (`docs/plans/vote-page-states.md`). One example: on one vote (948) the site does not know whether the committee recommended accepting or rejecting the motion. The page should then say so, because "angenommen" alone would read as the outcome of the motion.
 - **A gap in the vote data is recorded as open work:** votes 397 and 398 lack the committee recommendation they were taken on.
 
-## [0.50.22.0] - 2026-12-30
+## [0.50.54.0] - 2026-12-30
 
 From the second data release on, a script can prepare the next one. It compares every value with the last published release and stops when one has changed, until a person has given the reason. So a changed page number or text cannot go out without a line in the changelog of the release. The script is off. It runs only when somebody starts it or sets up its weekly job, and it publishes only when told to. No data release exists yet, and no figure moves.
 
@@ -187,7 +187,7 @@ From the second data release on, a script can prepare the next one. It compares 
 
 Downloading a published release, publishing and the weekly start have been tested with stand-ins only, because no release exists yet. How often an ordinary week will stop for a person is not known.
 
-## [0.50.21.0] - 2026-12-30
+## [0.50.53.0] - 2026-12-30
 
 Nothing changes for readers of the data or the site. Six tests compare the program that reads the Protokolle with the official files of real sittings. They had been skipped without anyone noticing, and now they run again. All six pass on the data of 30 December. No figure moves.
 
@@ -195,7 +195,7 @@ Nothing changes for readers of the data or the site. Six tests compare the progr
 
 - **The checks against real sittings run again.** Five of them looked for the files under the project's old folder name, and the sixth was skipped in every additional working copy of the repository. They now find the files in the main copy. `OPEN_PARLAMENT_REFERENCE_STORE` can name another place, and a wrong name there fails the run. On a machine without the full data they are skipped, as before.
 
-## [0.50.26.0] - 2026-12-31
+## [0.50.52.0] - 2026-12-31
 
 The Bundestag offers only the newest version of its file on the Members, the MdB-Stammdaten, from which the seat counts are derived. It lists committee seats for the current electoral term only, so a version nobody fetched in time was gone. The daily update now keeps each new version in a private archive. The data still uses the file it was built with. No figure moves.
 
@@ -210,7 +210,7 @@ The Bundestag offers only the newest version of its file on the Members, the MdB
 - **Two refreshes at the same time no longer delete each other's unfinished download.**
 - **`--enrich mdb-stammdaten` no longer replaces a stored file it cannot open.** It warns and leaves the file in place, because no copy of it could be kept.
 
-## [0.50.20.0] - 2026-12-31
+## [0.50.51.0] - 2026-12-31
 
 A sitting's roll-call votes count as completely read only when that is proven. Until now, an empty page of the Bundestag's vote list, such as a maintenance page, passed for the end of the list. Later updates could have missed votes without anyone being told. No vote in the data is missing for this reason, and no figure moves.
 
@@ -229,7 +229,7 @@ A sitting's roll-call votes count as completely read only when that is proven. U
 
 No update has run against the Bundestag's website with this version yet.
 
-## [0.50.20.0] - 2026-12-31
+## [0.50.50.0] - 2026-12-31
 
 For votes on motions that DIP, the Bundestag's documentation system, does not summarise, the site quotes what the motion itself demands. Three motions had no quote because footnotes with web addresses stand between their demands: 21/354, 21/2553 and 21/4750 (votes 988, 1004 and 997). The program can now read all three. Their quotes stay hidden until someone has compared them with the official PDFs, so the site still says "Keine Beschreibung in DIP" there. No figure moves, and no quote changes.
 
@@ -238,7 +238,7 @@ For votes on motions that DIP, the Bundestag's documentation system, does not su
 - **Footnotes that hold only web addresses no longer stop the quote of a motion.** They are left out when the text proves where they end and which sentence refers to them. In every other case the motion stays without a quote. The number of the reading rule stored beside each of the 106 motions it has read (`documents.forderung_version`) goes from 11 to 12.
 - **The data documentation names one more reason for a missing quote.** The code `no_passage` can now also mean that a quote was found but not yet compared with the official PDF. The description of `documents.forderung_state` says so, and so do those of the tables `documents` and `votes`.
 
-## [0.50.20.0] - 2026-12-31
+## [0.50.49.0] - 2026-12-31
 
 In a roll-call vote on a committee's recommendation, a Ja can stand for or against the motion. The download marked only one side: `votes.inverted` was 1 where the committee recommended rejection, and empty everywhere else. Now it is 0 where the chair or DIP, the Bundestag's documentation system, shows that the committee recommended acceptance. That holds for 156 of the 742 votes. 113 votes stay 1. 473 are empty (629 before), most of them votes on the motion or bill itself. No result of a vote, no count of members who voted against their group and no value of a Fakt moves.
 
@@ -255,7 +255,7 @@ In a roll-call vote on a committee's recommendation, a Ja can stand for or again
 - **An online update judges the votes of stored sittings again,** because the rule for them changed. `--offline --repersist` does so too.
 - **The licence texts, start guides, methods text and data dictionary describe both directions.**
 
-## [0.50.20.0] - 2026-12-31
+## [0.50.48.0] - 2026-12-31
 
 A data release now stops when a link between a roll-call vote and an agenda item rests only on a printed Drucksache number and nobody has reviewed it. `DATA.md` says that all these links were read one by one. That was true, but no check kept it true. No figure moves: the data has 28 such links, and all of them are reviewed.
 
@@ -266,7 +266,7 @@ A data release now stops when a link between a roll-call vote and an agenda item
 
 Two rare kinds of such a link could still pass the check. No link in the data is of either kind.
 
-## [0.50.20.0] - 2026-12-31
+## [0.50.47.0] - 2026-12-31
 
 The page of a sitting now says which committees advised on a bill or motion that came to a roll-call vote. Until now it named only the committee that wrote the recommendation for the vote. 527 of the 742 roll-call votes have the new line. No figure moves. The download does not change either, because its table `position_referrals` already held the referrals.
 
@@ -278,7 +278,7 @@ The page of a sitting now says which committees advised on a bill or motion that
 
 The other 215 votes have no such line, and the page does not say why. For 130 of them the data holds no referral, and in 80 cases the matter went to a leading committee alone.
 
-## [0.50.20.0] - 2026-12-31
+## [0.50.46.0] - 2026-12-31
 
 Three agenda items no longer list papers of matters that were not debated there. When the Bundestag argues about putting something on or off the agenda, DIP, its documentation system, names every matter the motion is about. The dataset had filed all of them under the debate that followed. The debate on deportation rules in sitting 19/105 (Zusatzpunkt 12) showed 76 papers from DIP, and 49 of them belong to eleven other matters, such as the Fachkräfteeinwanderungsgesetz. It now shows 27. No speech, contribution or vote changes, and every vote keeps its agenda item.
 
@@ -293,7 +293,7 @@ Three agenda items no longer list papers of matters that were not debated there.
 
 - **The methods text and the data dictionary state the rule** for the papers, proceedings and policy fields of an agenda item.
 
-## [0.50.20.0] - 2026-12-31
+## [0.50.45.0] - 2026-12-31
 
 Some roll-call pages of the Bundestag list a member under a group the member did not belong to that day. The dataset counts such a vote for the right group, using the Bundestag's own file on its members. It now does so only where the page does not contradict itself. A data release also stops if the comparison with the seat counts shows votes under the wrong group. No figure moves: as before, 157 votes in 87 of 742 roll calls count for another group than the page lists.
 
@@ -307,7 +307,7 @@ Some roll-call pages of the Bundestag list a member under a group the member did
 
 - **The description of the order of the groups in a roll call is complete.** The column `rank` follows the page. A group that only gets a row because a vote was moved to it comes last.
 
-## [0.50.35.0] - 2027-01-01
+## [0.50.44.0] - 2027-01-01
 
 The pages on laws (Gesetzesvorhaben) now come from the same database as the download. Until now they came from the working files of the build, and the two disagreed in places. For 13 of the 2,420 laws the database knew a later paper, a report of the Bundesregierung to the Bundesrat. These laws now show one paper more, and "Zuletzt erfasst" shows the day of that report. For the law with the DIP number 272951 that is 19.04.2024 instead of 26.03.2021. DIP is the Bundestag's documentation system. Ten laws show another latest step, and six link an interrupted debate at its first part. No vote, speech or speaker count moves.
 
@@ -338,79 +338,231 @@ The pages on laws (Gesetzesvorhaben) now come from the same database as the down
 - **The history of law 340166 lists each paper once:** 15 entries instead of 19. Four papers stood there twice, once under the law's former title.
 - **The database and the download give law 340166 its current title.** It gains "sowie zur Änderung weiterer Gesetze", the name since the committee changed it. The page showed that title already. No other title in the data changes.
 
-## [0.50.20.0] - 2027-01-01
+## [0.50.43.0] - 2027-01-01
 
-The dataset now reaches the sitting of 18 December 2026 (21/119): the last three sittings of the year, 21/117 to 21/119, are in. Sittings go from 813 to 816, Reden from 61,787 to 62,053, other contributions (Beiträge) from 46,743 to 46,972 and roll-call votes from 742 to 750. All eight new votes are linked to their agenda item, which takes the linked votes from 713 to 721. All of it comes from the three new sittings, and no figure of an older one moves.
-
-### Added
-
-- **The three sittings from 21/117 to 21/119.** They bring 266 Reden, 229 other contributions and eight roll-call votes. The methods text, the README and the list of errors in the official files describe the dataset with them.
-
-### Fixed
-
-- **Katalin Gennburg's answer to Konrad Körner in 21/118 counts as a reply, not as a speech.** Gennburg (Die Linke) answers Körner's short intervention, but first exchanges a few words with the chair, so the rules took the answer for a new speech. DIP, the Bundestag's documentation system, lists it as a reply (Erwiderung), and a reviewed entry now says so. Without the entry, the dataset would count 62,054 Reden instead of 62,053, 6,590 instead of 6,589 of them for Die Linke, and 1,441 Erwiderungen instead of 1,442.
-- **21/118 is listed as a protocol file that stops early.** 45 Reden and 17 Reden zu Protokoll that DIP names after that point are missing from the Bundestag's file, and so from the dataset. There are now 35 such sittings (34 before). The table `unprinted_contributions` lists what they lack: 1,710 entries, up from 1,648.
-
-## [0.50.24.0] - 2026-12-31
-
-For a reader of the site or the data nothing changes. The code behind the pages on bills (Gesetzesvorhaben) now stands in files of its own, apart from the code that builds the site. All 2,420 pages of bills, their list and `data/bills.json` are the same as before, byte for byte. No figure moves.
+Motions and reports now stand on the agenda item where the Bundestag debated them. Until now this held only for bills. In sitting 19/5, six speakers debated the motion on the pay of Members (19/236), but their agenda item named no proceeding, no policy field and no vote. 27 agenda items with 217 speeches now name a proceeding for the first time. The pages of 48 sittings and 174 bills change, and so do four pages of policy fields, the list of votes, the start page, the Puls page, the database page and the page on sources. No speech and no vote is added or lost, and the format of the download stays the same.
 
 ### Changed
 
-- **The pages on bills have their own files.** About 1,300 lines moved out of `scripts/build_site.py`, which most changes to the project edit. `scripts/bill_rows.py` collects one record per bill, and `scripts/render/pages/bills.py` writes the pages. No function does anything different.
+- **A motion or report is linked to the agenda item under which DIP, the Bundestag's documentation system, lists speeches on it.** There are 19,184 links between agenda items and stages of proceedings (18,836 before). Of the 348 new ones, 302 are motions for a resolution, 21 concern committees of inquiry, 7 are reports, 6 are motions and 12 are of other types. Motions for a resolution without an agenda item fall from 396 to 96, other motions from 675 to 673.
+- **60,302 of the 61,787 speeches stand at an agenda item with a proceeding (60,085 before),** on 7,251 agenda items (7,224). 270 of 18,370 linked stages stand at more than one item (262 of 18,030), because some debates were interrupted. The rule that reads the printed paper now makes 5,125 links (5,252), since 127 of them are found by the speeches first.
+- **Three agenda items get their first policy field,** so 1,580 speeches stand at an item without one (1,600 before). Zusatzpunkt 5 of 19/5 and Tagesordnungspunkt 7 of 20/178 get "Staat & Demokratie". Tagesordnungspunkt 14 of 20/169 gets "Wirtschaft & Finanzen". Tagesordnungspunkt 22 of 19/221 lists its two fields in another order. 47 more items keep theirs, with DIP's subject area as the source.
+- **The vote on the motion on Members' pay (vote 495) also stands at the item where it was debated and called.** There are 714 links between agenda items and votes (713 before). It is the only vote at two items, and both links were checked against the Protokoll.
+- **Agenda items have 77,211 links to documents (77,058 before).** The data holds 15,059 proceedings (15,058), 23,944 stages of proceedings (23,942) and 33,192 links between proceedings and papers (33,190). Four papers change their title: 18/2533, 18/2866 and 56/25(B) had none, and 18/419 is now named after the other of its two proceedings.
+- **62 of the 1,964 facts change, 61 of them on the proceeding debated most in a month.** October 2017 and October 2021 get a value of 6 speeches each, too few to be posted, and later months are compared with more months. For May 2022 the most active Member now leads, and for July 2022 a second fact may be posted. The facts cite 3,128 sources (3,126 before).
+
+### Fixed
+
+- **Notices that DIP has no records for an agenda item are right again after a rebuild.** They were written when a sitting was fetched and stayed when links were added later. 17 false notices go and 8 true ones come, on 25 sittings, so there are 658 (667 before).
+
+Government statements, agreed debates, Aktuelle Stunden and addresses are not linked this way yet. The stored DIP records lack 15 of them, so they wait for the next online update.
+
+## [0.50.42.0] - 2027-01-01
+
+The pages of the site look the same as before, and no figure moves. This version prepares the new look of the pages on single sittings. They will share one stylesheet with the rest of the site, so that file now has to be there before the first of these pages, and no old page may stay behind that needs a deleted one.
+
+### Changed
+
+- **The shared stylesheet, script and fonts are written before the first page of a sitting.** Until now they came last. Once those pages use them, a build that stopped halfway would have left pages without any layout.
+- **The page of a sitting that is no longer in the database is deleted.** An example is a sitting that was left out on purpose. The build prints the name of each page it deletes, and the sitting's data files stay. The page of a sitting that the database holds is never deleted, and a build that did not write all of them deletes none.
+
+### Fixed
+
+- **A build says so when another one replaced the database while it wrote the pages.** It now ends with an error and asks for a new run. Before, it reported success although its pages were older than the database.
+
+## [0.50.41.0] - 2027-01-01
+
+A site can no longer be built from two states of the data. When an update fetched sittings and then failed, the next offline build took the new reports and the old database. The page of a sitting could then show a vote that the pages of the Members and the download lacked. Such a build now stops and names the repair. No figure moves, and the format of the download stays the same.
+
+### Changed
+
+- **An offline build stops after an update that failed halfway.** The update notes each report it saves in `data/rebuild-pending.txt`, and the rebuild of the database removes the notes. While one is left, a plain `--offline` build writes no page and no download. `--offline --repersist` takes the reports into the database and clears the notes. With `--database-path`, rebuilding one database does not hide that another still lacks the reports.
+- **A build also stops when another one saved a newer report while it was running.** Before, it could put the older report back.
+- **A slow answer from the Bundestag's file server ends the requests, not the run.** The file that took over 10 seconds is kept, and the sittings after it are named as not fetched. Before, the file was lost and the run ended in an error without its summary.
+- **An update that DIP cut off now lists the sittings it lost.** DIP is the Bundestag's documentation system. When it gives no list of Members or no proceedings, the update still stops and the database stays as it was.
+
+### Fixed
+
+- **The page of a sitting that was excluded later is removed.** It used to stay on disk, though no page linked to it.
+- **A sitting taken back from the exclusion list is no longer called excluded.** The file `data/features.json` could repeat the old reason for up to seven days.
+- **A damaged description of the download is refused by name.** `--data-manifest` now checks every count, date and list that the pages on the data and the analyses read. Before, such a file could end the build in an error, or a missing list could read as "nothing excluded".
 
 ## [0.50.40.0] - 2027-01-01
 
-The download now answers in one table what became of a motion or bill. Until now this took six tables. `proceeding_overview` has one row for each of 9,435 motions and bills: its state, its own printed papers, the last decisions and the roll-call votes on it. A rebuild of the database also keeps what it knew from DIP, the Bundestag's documentation system, where today's files say nothing or something older. No figure moves.
+The week page ("Wochenübersicht") and its feed now show what the database holds, and the database is also the source of the download. Until now both came from the working files of the build. A new query on the Daten page gives the figures of every week, so a reader can check them. For the week of 7 December 2026 it gives 260 speeches and 33 agenda items. No figure moves. Of the 278 week pages, 277 are identical to before. The page of week 12 of 2017 now lists the two sittings of 22 March 2017 in the order they took place, 18/223 before 18/224.
 
 ### Added
 
-- **One row per motion or bill.** In `proceeding_overview` the decisions of the last day stand in the order of the pages DIP names. In 35 rows the state is ahead of the last decision, because DIP adds some decisions after a sitting was fetched. The download format is 57.
-- **The start guides answer "What became of a motion or bill?"** with this table, in German and English.
+- **A twelfth query on the Daten page says how much was said in each week with a sitting** (`r19-sitzungswochen`). It gives the sittings, speeches, agenda items and characters of 278 calendar weeks. An agenda item that was interrupted and resumed counts once per sitting. The query always counts the whole week. The comparison of two weeks on the week page sometimes counts only the weekdays both weeks share, and then shows less.
 
 ### Changed
 
-- **A rebuild with a lost or older file of DIP answers goes on and warns.** It keeps the state, title, type, subject area and abstract the previous database held, and prints how many proceedings that concerns. Before, a rebuild without network stopped, and one with network could turn a law from "Verkündet" (promulgated) into "unknown".
+- **The week page and its feed are built from the database.** That covers the speeches, the agenda items with their proceedings and policy fields, and the mark for a roll-call vote.
+- **In the feed, some labels have a normal space** where the official file has one that prevents a line break, for example in "Tagesordnungspunkt 32" (field `top_id`). Of the 278 weeks, 32 have such a label.
+- **The download has export format 59 (55 before),** because of the new query and its CSV file. The tables stay the same.
 
-### Fixed
+## [0.50.39.0] - 2027-01-01
 
-- **Links between proceedings and their papers no longer vanish in silence.** Without the stored lists of papers from DIP, about 11,000 links would have gone without a word. They now stay, with a warning. No such loss had happened.
+The page of a sitting now shows what the database holds, and the database is also the source of the download. Until now the speeches, headings and notes on it came from the working files of the build. After a failed update, such a page could show speeches the download did not have. No figure moves. Of the 813 pages, 703 are identical to before. The other 110 differ in one invisible character: a label such as "Tagesordnungspunkt 28" now has a normal space where the official file has one that prevents a line break.
 
-## [0.50.25.0] - 2026-12-31
+### Changed
 
-The data now names the author and the link of many papers that lacked them. A paper of the Bundestag (Drucksache) that only the printed minutes or a roll call names had no author and often no link, although the parliament's documentation system DIP lists both. Papers without an author fall from 11,178 to 5,629, and papers without a link from 4,372 to 18. The query on which committees stand behind roll-call votes therefore counts 608 votes instead of 603. In the part of it the site prints, one figure moves. The Ausschuss für Gesundheit in the 21st Wahlperiode has 8 votes instead of 7. No vote result, speech or count of deviating votes moves.
+- **The page of a sitting is built from the database.** That covers the agenda items with their headings, documents and policy fields, the speeches and other contributions with the printed names and offices, the withheld texts, the notes, and the gap of a sitting whose official file breaks off. The votes came from the database before.
+- **The working files still supply two things:** summaries written by an AI, of which there are none, and the view for developers, which no published page has.
+
+## [0.50.38.0] - 2027-01-01
+
+The database and the download now also hold what the page of a sitting prints and only the working files of the build had. That is the name and the office printed with a speech, the layout of a heading, and the notes on what could not be matched. The page of a sitting does not read the new data yet, so it looks the same; the Daten page lists the new tables and columns. No figure moves.
 
 ### Added
 
-- **The quarter of the page where an item of business begins and ends.** The minutes cite a debate as "S. 27594A–27602D". The table `proceeding_positions` now keeps these letters in `page_start_quadrant` and `page_end_quadrant`. The pages of the Gesetze still read them from the cached reports. The download format is 54.
+- **Each speech has the name and the office printed with it** (`speeches.speaker_name` and `speaker_role`; `contributions.speaker_role` for other contributions). For 1,305 of 61,787 speeches the name differs from the one in the person's record, for example "Uli Grötsch" and "Ulrich Grötsch". 3,319 speeches have an office. Name particles such as "von der" are missing in 149 speeches: the data says "Dr. Ursula Leyen". That fault is older and is not fixed yet.
+- **The headings of agenda items are there paragraph by paragraph, as printed,** in the new table `agenda_item_heading_paragraphs` with 65,740 rows. Until now the download had each heading only as one line.
+- **The notes on a sitting are in the new table `protocol_warnings`** with 1,262 rows. They say what could not be matched and what differs from DIP, the Bundestag's documentation system. 534 of them only say that DIP delivered its list in several pages.
+- **A link between an agenda item and a proceeding says what it rests on.** `agenda_item_positions.placed_by_paper` is 1 for the 5,252 links that rest on a printed document number and not on shared pages.
+- **85 agenda items are marked because the Protokoll prints a procedural step there as a speech,** such as an oath or the acceptance of an election (`agenda_items.has_procedural_rede`). Such a step does not count as a speech.
+- **For 34 sittings whose official file breaks off, the data gives the page on which the last speech begins,** and whether the file itself or DIP names that page (`protocols.xml_cut_page`, `xml_cut_page_quadrant`, `xml_cut_place_from`).
 
 ### Changed
 
-- **Empty authors and links are filled from DIP's lists.** This happens only where the entries of the list agree on one value, and a filled cell stays as it is. Most papers still without an author are papers of the Bundesrat for which DIP names none.
-- **The five votes the query now counts** rest on the papers 18/397, 21/2602, 21/2668, 21/6124 and 21/8445.
-- **An older build store has to be rebuilt once** with `--offline --repersist`, because the two new columns come from the cached reports.
+- **The download has 51 tables (49 before) and export format 55 (52 before).** The database has schema 27 (25 before). An older database has to be rebuilt once with `--offline --repersist`.
 
 ### Fixed
 
-- **The methods and the codebook in `DATA.md` say where author and link come from,** and when the cell stays empty or keeps an older value.
+- **The methods text gives the right number of links that rest on a printed document number:** 5,252, not 5,265.
+
+## [0.50.37.0] - 2026-12-31
+
+The check that vouches for the redesign now reports differences it passed over before. Among them are a wrong ballot colour, a figure beside the wrong name and text that is newly folded away. It is a tool for development. No page and no download changes, and no figure moves.
+
+### Changed
+
+- **The page comparison reads marks that carry no text.** `scripts/compare_page_content.py` compares the ballot colour beside "Ja" or "Nein", the number of cards and strokes a page draws, and the count behind each part of a vote strip. The member pages alone hold 506,477 such coloured marks, and none was compared until now. A page that draws its first marks is not checked for them. The report counts them as skipped.
+- **It notices a figure that moves to the next item.** This covers list items, terms with their descriptions, and the groups of a fact list. Before, only table cells and rows were compared this way.
+- **It reports text that readers can no longer reach as before:** text folded away in a closed section, and text hidden from screen readers.
+- **It compares how buttons, menus and fields open:** pressed, expanded, chosen, ticked or disabled, and the value behind each option. A sort option that keeps its words but sorts the other way is now a difference.
+- **It reads what the marks of a chart say,** such as complete or with gaps. It still does not compare how high a dot is drawn.
+
+### Fixed
+
+- **An attribute that stands twice on one element is read as a browser reads it:** the first one counts, no longer the last.
+
+`TODOS.md` lists the differences the check still misses.
+
+## [0.50.36.0] - 2026-12-31
+
+Nothing changes for a reader of the site or the data. The report that developers use to check a data correction no longer shows a missing measurement as a zero. No figure moves.
+
+### Fixed
+
+- **A count of Abweichler that was never measured no longer reads as 0 in the store comparison.** Abweichler are members who voted against the majority of their parliamentary group. `scripts/compare_store_values.py` adds up their number over all votes. If a store had no such count for any vote, the sum was printed as 0, which looked like a measured drop. It now reads `unavailable`. If only some votes lack the count, the sum covers the others, and the next line says how many are missing. No store is known to lack all of them.
+
+## [0.50.35.0] - 2026-12-30
+
+Two checks that vouch for the redesign and for data corrections report more, and one no longer counts from an outdated file. On the 9,683 pages of the reference build, the page comparison reads the same content as before. No figure moves.
+
+### Changed
+
+- **The page comparison understands the bars of the new design.** They are drawn from two numbers, such as 2 of 62, instead of a width written into the page. `scripts/compare_page_content.py` reported such a bar as lost when a page was redesigned, and missed a later change from 2 to 4 of 62. It now reads the two numbers as the percentage that the old pages print.
+- **It reports content that a page hides with inline CSS.** `display:none` and `visibility:hidden` in an element's `style` count as hidden, like the attribute `hidden`. An element that becomes `inert` is reported separately, because readers still see it. `TODOS.md` lists the ways of hiding that the check does not notice yet.
+
+### Fixed
+
+- **The store comparison no longer counts from an outdated export.** `scripts/compare_store_values.py` counts the rows of the recipe `r3-abweichler` on the store's exported copy. If that copy comes from another state of the store, the count now reads `unavailable`.
+- **One heading in its report no longer claims too much.** Above votes whose member list differs between the two stores, it said that no Abweichung had moved. That could be wrong, so it now only says that the member list changed.
 
 ## [0.50.34.0] - 2027-01-01
 
-For a reader of the data nothing changes. Whoever builds the site waits less, because a build writes the download anew only when something its files are made from has changed. And a download that could not be written no longer stops the whole site. No figure moves, and the format of the download stays the same.
+The download now shows how often each group in the Bundestag says the words of a topic. Six topics have a published list of words: Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, Digitalisierung. A reader can see which words count, which of them carry a group's value, and count again without a word they dispute. No existing figure moves. The new ones cover 61,787 speeches, for example 46,981 hits for Klima and 8,504 for Kernenergie. There is no page for them yet.
+
+### Added
+
+- **Three tables in the download.** `term_patterns` holds the word lists with their exceptions, `term_mentions` how often each speech says each word of a topic, and `speech_words` the number of words of each speech.
+- **Three published queries** on the Daten page and in the download. `r14-begriffe-quartal` gives the hits per 10,000 words for each group and quarter. `r15-begriffe-debatten` names the three debates with the most hits behind each of these values. `r16-begriffe-woerter` lists the ten words of a topic a group says most in an electoral term.
+- **The rule for what counts** in the methods of `DATA.md`. A word counts from its start, so "Klimaschutz" belongs to Klima and "Geschäftsklimaindex" does not. Older protocols print "CO 2" with a space, and that counts as CO2. The hits show which words a group uses. They do not show what it thinks of them, because whoever rejects a word says it too.
 
 ### Changed
 
-- **An edit that does not concern the download no longer writes it anew.** Before, any edit did, even one to the wording of a page. On the full data that takes five to seven minutes and 331 MB. Now a new code revision alone rewrites only the texts that print it: `DATA.md`, the two start guides and `datenstand.json`. That takes about 5 seconds. The data files stay as they are, after a check of their checksums.
-- **When the download cannot be written, the pages still are.** The page "Daten" says that the export failed and offers no older one. The build ends with exit code 1 and names the reason in its last line. The site cannot be deployed until a build succeeds. A damaged or outdated database, a second build in the same folder and a data release that fails still stop the build.
+- **The data licence names the three new tables** among the project's own work.
+- **The format of the download is 56 (53 before).** No existing table, column or id changes.
+
+## [0.50.33.0] - 2027-01-01
+
+The download now says how many members of each parliamentary group take part in roll-call votes. A new query gives one row per sitting and group. It counts the members whom the votes of that sitting list, and those of them who cast at least one vote. On the data of 30 December it has 1,690 rows, for the 314 sittings with a roll-call vote since 2013. No figure moves.
+
+### Added
+
+- **Who takes part in roll-call votes,** as the query `r17-beteiligung-sitzungen` on the Daten page and as a CSV file in the download. Each row also gives the average over this sitting and up to nine earlier ones of the same electoral term. A person counts once per sitting and group, even where the sources hold several records for them. Members without a group have no row.
+
+### Changed
+
+- **The format of the download is 58 (53 before).** No table, column or id changes. Other open changes hold the numbers between.
+
+A missing vote does not mean that the member was absent, because someone in the chamber may not have voted. The minutes print a list of excused members. The download does not use it, not even as a sum, because sums and the published votes together would say something about single members. The methods text in `DATA.md` says so too.
+
+## [0.50.32.0] - 2026-12-31
+
+The page of each policy field now names the debates behind its share. For every year it lists up to five agenda items with the most text, and each one links to its place in the Dossier of the sitting. A reader who sees that a field rose can check which debates did it. The number of speeches missing from a year has a published query too. No figure moves: 1,216 speeches are missing in all, 517 of them in 2026, as before.
+
+### Added
+
+- **The largest debates of each year,** on every page under "Politikfelder im Plenum". Each debate shows its date, its sitting, its number of speeches and its part of the year's text on the policy field. The five hold 43 % of that text on average, so the page also says how many agenda items there were in all. A debate that was interrupted and resumed counts once.
+- **Two published queries** on the Daten page and in the download. `r12-politikfelder-debatten` gives the listed debates, 1,069 rows on the data of 30 December. `r13-fehlende-reden` counts, per year, the speeches that are missing because a protocol file stops early. It also marks the years in which more could be missing.
+
+### Changed
+
+- **The analysis pages read the missing speeches from `r13-fehlende-reden`** and link to it. Before, they said that no query held the number.
+- **The format of the download is 53 (52 before).** No table, column or id changes.
+
+On the page "Ohne Politikfeld", a listed debate can have a policy field in another of its parts, because each part of an interrupted debate keeps its own. The page says so.
+
+## [0.50.31.0] - 2026-12-31
+
+The page "Quellen und Methode" has the look of the other finished pages, and what it says about its own age is now true. Until now it gave the day of the newest sitting under "Zuletzt erzeugt", as if the page had been made then. No figure moves, and links to its terms and rules still work.
+
+### Changed
+
+- **The page is easier to find your way in.** A list of contents leads to its seven sections, and each source, rule and term has a heading of its own. The page is now called "Quellen und Methode", as the links to it already said.
+- **Times read as German dates.** For example, the page prints "17.12.2026, 22:45 MEZ" instead of "2026-12-17T21:45:42Z". Where a source was fetched sitting by sitting, the page says that the time is that of the oldest fetch.
+- **The build refuses a download address that starts with `//`,** such as `//host/data/`, in `--data-base-url`. The new page cannot link such an address, so the build would have stopped halfway. Write `https://host/data/` instead.
 
 ### Fixed
 
-- **An old download is no longer reused after a change it depends on.** Without git, an edit to some of the code behind it went unnoticed. The corrections of persons in `scripts/person_corrections.json`, the list of persons with a page, and the versions of Python, SQLite and zlib now count too.
-- **A gap in the descriptions of the columns is found before the database is copied,** not minutes later.
-- **Two mistakes in the sources of the download are caught.** A query that gives two columns the same name is refused by name. And a heading written with an underline moves down a level in `DATA.md` like any other.
-- **A damaged `datenstand.json` leads to a new download,** whatever the damage. Some kinds stopped the build before.
+- **The page says how far its data reach, not a wrong date of making.** The line under the title names the newest sitting. When the page was made stands under "Datenstand", with date and time.
+- **The Bundestag's file on its Members is listed among the sources.** The mandates and memberships on people's pages come from it, but the page named it only in the section on licences.
 
-## [0.50.42.0] - 2027-01-01
+## [0.50.30.0] - 2026-12-31
+
+For a reader nothing changes. The page "Quellen und Methode" reads as before, and no figure moves. The page and the build's status file `data/features.json` now take their list of sittings from the database, no longer from cached downloads. This is one more step towards a site that can be built from a data release alone.
+
+### Changed
+
+- **The Quellen page and the status file no longer depend on cached lists of sittings.** The database holds which sittings the Bundestag lists, which have a page of their own and which are left out on purpose. Why a sitting could not be fetched still comes from the cached list, because the database does not record it.
+- **In the status file, sittings of the same day stand by number, the higher first.** The Sitzungen page already does so. Three pairs swap places: 15/117 and 15/118, 13/2 and 13/3, 10/190 and 10/191.
+
+## [0.50.29.0] - 2027-01-01
+
+Each person record in the download says whether the person has a page on the site (`mp_canonical.has_page`). This answer came from the website's list of links. A build of the data without person pages would have said "no" for everyone. Now one rule gives the answer, and the pages and the download both follow it. No figure moves: the same 1,582 persons have a page before and after.
+
+### Changed
+
+- **The download no longer depends on what the website drew.** `has_page` is read from the data itself: who gave a speech or another contribution, whom DIP, the Bundestag's documentation system, lists or listed as a Member, and who is or was a Member by the roll-call votes and the Bundestag's file on its Members. The rule stands in the new file `scripts/persons.py`.
+- **The description of the table `mp_canonical` now says who has a page.** The texts of its columns `mp_id`, `canonical_id` and `has_page` are new. The format of the download stays the same.
+- **The ids that tell two persons apart are built in one place,** and one file reads the tables that say which record belongs to whom. Two tests refuse code that goes around them. A link that still carries a DIP id replaced by a newer one leads to the page of the newer id, as before.
+- **An old download is reused less often when the code is not under git.** An edit to the rules about persons, or to the reviewed corrections of persons, now forces a new one.
+
+## [0.50.28.0] - 2026-12-31
+
+The site, the published queries and the download now count speeches by one shared rule. Until now the pages showed a number stored with each sitting, while the queries and the download counted the speeches themselves. No figure moves: both ways agree for all 61,787 speeches. The data file of the weekly page loses one field that only repeated another.
+
+### Changed
+
+- **One rule says which speeches count, and for which side.** It stands in `scripts/reden.py`. Pages, facts, queries and the download read the speeches through it, and a test refuses a new query that goes around it. The pages about bills still add up the stored number, and pages still count the other contributions of a sitting themselves.
+- **A page shows the number of speeches it lists.** The stored number is no longer shown, not even as a fallback. The notes for sittings with a shortened list of speakers are gone, because no sitting has such a list.
+- **`feeds/week-radar.json` has no `attributed_speech_count` any more, and its `schema_version` is 2 (1 before).** The field always equalled `speech_count`, which stays.
+- **The tool that compares two versions of the data names the government and the Bundesrat as the site does,** for example "Bundesregierung" instead of "Sprechrolle bundesregierung".
+
+## [0.50.27.0] - 2027-01-01
 
 Nothing changes on the site. The codebook of the download, `DATA.md`, now calls the values of ten more columns codes, such as the kind of a printed paper or the state of a proceeding. The change file of a later data release can then name a value that is new there. The checks before a release are stricter, so that this file says nothing false and leaves less out. No figure moves, and the format of the download stays the same.
 
@@ -432,7 +584,23 @@ Nothing changes on the site. The codebook of the download, `DATA.md`, now calls 
 - **A release export names the commit whose code made it,** also when the checkout changes branch while the program loads. It is refused when git was told not to look for edits in a file.
 - **The daily update runs the store check again the next day when a script was written during the check.** Before, it waited for a decision that nobody could take.
 
-## [0.50.27.0] - 2026-12-31
+## [0.50.26.0] - 2027-01-01
+
+For a reader of the data nothing changes. Whoever builds the site waits less, because a build writes the download anew only when something its files are made from has changed. And a download that could not be written no longer stops the whole site. No figure moves, and the format of the download stays the same.
+
+### Changed
+
+- **An edit that does not concern the download no longer writes it anew.** Before, any edit did, even one to the wording of a page. On the full data that takes five to seven minutes and 331 MB. Now a new code revision alone rewrites only the texts that print it: `DATA.md`, the two start guides and `datenstand.json`. That takes about 5 seconds. The data files stay as they are, after a check of their checksums.
+- **When the download cannot be written, the pages still are.** The page "Daten" says that the export failed and offers no older one. The build ends with exit code 1 and names the reason in its last line. The site cannot be deployed until a build succeeds. A damaged or outdated database, a second build in the same folder and a data release that fails still stop the build.
+
+### Fixed
+
+- **An old download is no longer reused after a change it depends on.** Without git, an edit to some of the code behind it went unnoticed. The corrections of persons in `scripts/person_corrections.json`, the list of persons with a page, and the versions of Python, SQLite and zlib now count too.
+- **A gap in the descriptions of the columns is found before the database is copied,** not minutes later.
+- **Two mistakes in the sources of the download are caught.** A query that gives two columns the same name is refused by name. And a heading written with an underline moves down a level in `DATA.md` like any other.
+- **A damaged `datenstand.json` leads to a new download,** whatever the damage. Some kinds stopped the build before.
+
+## [0.50.25.0] - 2026-12-31
 
 For a reader of the site or the data nothing changes. The checks before a data release now all ask for the same thing. The folder of the download must hold exactly the files its list names. No figure moves, and the format of the download stays the same.
 
@@ -441,231 +609,50 @@ For a reader of the site or the data nothing changes. The checks before a data r
 - **The long check before a release also refuses a file that does not belong to the download.** Before, `scripts/validate_store_gate.py` passed a folder with an extra file, and `scripts/publish_release.py` refused it afterwards. Both now use one reader, in `scripts/data_manifest.py`, and name each file that is missing, extra or changed.
 - **A build that finds such a file writes the download anew,** which removes the file. The hidden `.DS_Store` that the Finder leaves on a Mac is one. Before, the build kept the folder as it was.
 
-## [0.50.41.0] - 2027-01-01
+## [0.50.24.0] - 2027-01-01
 
-Each person record in the download says whether the person has a page on the site (`mp_canonical.has_page`). This answer came from the website's list of links. A build of the data without person pages would have said "no" for everyone. Now one rule gives the answer, and the pages and the download both follow it. No figure moves: the same 1,582 persons have a page before and after.
-
-### Changed
-
-- **The download no longer depends on what the website drew.** `has_page` is read from the data itself: who gave a speech or another contribution, whom DIP, the Bundestag's documentation system, lists or listed as a Member, and who is or was a Member by the roll-call votes and the Bundestag's file on its Members. The rule stands in the new file `scripts/persons.py`.
-- **The description of the table `mp_canonical` now says who has a page.** The texts of its columns `mp_id`, `canonical_id` and `has_page` are new. The format of the download stays the same.
-- **The ids that tell two persons apart are built in one place,** and one file reads the tables that say which record belongs to whom. Two tests refuse code that goes around them. A link that still carries a DIP id replaced by a newer one leads to the page of the newer id, as before.
-- **An old download is reused less often when the code is not under git.** An edit to the rules about persons, or to the reviewed corrections of persons, now forces a new one.
-
-## [0.50.37.0] - 2027-01-01
-
-The download now shows how often each group in the Bundestag says the words of a topic. Six topics have a published list of words: Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, Digitalisierung. A reader can see which words count, which of them carry a group's value, and count again without a word they dispute. No existing figure moves. The new ones cover 61,787 speeches, for example 46,981 hits for Klima and 8,504 for Kernenergie. There is no page for them yet.
+The download now answers in one table what became of a motion or bill. Until now this took six tables. `proceeding_overview` has one row for each of 9,435 motions and bills: its state, its own printed papers, the last decisions and the roll-call votes on it. A rebuild of the database also keeps what it knew from DIP, the Bundestag's documentation system, where today's files say nothing or something older. No figure moves.
 
 ### Added
 
-- **Three tables in the download.** `term_patterns` holds the word lists with their exceptions, `term_mentions` how often each speech says each word of a topic, and `speech_words` the number of words of each speech.
-- **Three published queries** on the Daten page and in the download. `r14-begriffe-quartal` gives the hits per 10,000 words for each group and quarter. `r15-begriffe-debatten` names the three debates with the most hits behind each of these values. `r16-begriffe-woerter` lists the ten words of a topic a group says most in an electoral term.
-- **The rule for what counts** in the methods of `DATA.md`. A word counts from its start, so "Klimaschutz" belongs to Klima and "Geschäftsklimaindex" does not. Older protocols print "CO 2" with a space, and that counts as CO2. The hits show which words a group uses. They do not show what it thinks of them, because whoever rejects a word says it too.
+- **One row per motion or bill.** In `proceeding_overview` the decisions of the last day stand in the order of the pages DIP names. In 35 rows the state is ahead of the last decision, because DIP adds some decisions after a sitting was fetched. The download format is 57.
+- **The start guides answer "What became of a motion or bill?"** with this table, in German and English.
 
 ### Changed
 
-- **The data licence names the three new tables** among the project's own work.
-- **The format of the download is 56 (53 before).** No existing table, column or id changes.
-
-## [0.50.45.0] - 2027-01-01
-
-The pages of the site look the same as before, and no figure moves. This version prepares the new look of the pages on single sittings. They will share one stylesheet with the rest of the site, so that file now has to be there before the first of these pages, and no old page may stay behind that needs a deleted one.
-
-### Changed
-
-- **The shared stylesheet, script and fonts are written before the first page of a sitting.** Until now they came last. Once those pages use them, a build that stopped halfway would have left pages without any layout.
-- **The page of a sitting that is no longer in the database is deleted.** An example is a sitting that was left out on purpose. The build prints the name of each page it deletes, and the sitting's data files stay. The page of a sitting that the database holds is never deleted, and a build that did not write all of them deletes none.
+- **A rebuild with a lost or older file of DIP answers goes on and warns.** It keeps the state, title, type, subject area and abstract the previous database held, and prints how many proceedings that concerns. Before, a rebuild without network stopped, and one with network could turn a law from "Verkündet" (promulgated) into "unknown".
 
 ### Fixed
 
-- **A build says so when another one replaced the database while it wrote the pages.** It now ends with an error and asks for a new run. Before, it reported success although its pages were older than the database.
+- **Links between proceedings and their papers no longer vanish in silence.** Without the stored lists of papers from DIP, about 11,000 links would have gone without a word. They now stay, with a warning. No such loss had happened.
 
-## [0.50.39.0] - 2027-01-01
+## [0.50.23.0] - 2026-12-31
 
-The week page ("Wochenübersicht") and its feed now show what the database holds, and the database is also the source of the download. Until now both came from the working files of the build. A new query on the Daten page gives the figures of every week, so a reader can check them. For the week of 7 December 2026 it gives 260 speeches and 33 agenda items. No figure moves. Of the 278 week pages, 277 are identical to before. The page of week 12 of 2017 now lists the two sittings of 22 March 2017 in the order they took place, 18/223 before 18/224.
+The data now names the author and the link of many papers that lacked them. A paper of the Bundestag (Drucksache) that only the printed minutes or a roll call names had no author and often no link, although the parliament's documentation system DIP lists both. Papers without an author fall from 11,178 to 5,629, and papers without a link from 4,372 to 18. The query on which committees stand behind roll-call votes therefore counts 608 votes instead of 603. In the part of it the site prints, one figure moves. The Ausschuss für Gesundheit in the 21st Wahlperiode has 8 votes instead of 7. No vote result, speech or count of deviating votes moves.
 
 ### Added
 
-- **A twelfth query on the Daten page says how much was said in each week with a sitting** (`r19-sitzungswochen`). It gives the sittings, speeches, agenda items and characters of 278 calendar weeks. An agenda item that was interrupted and resumed counts once per sitting. The query always counts the whole week. The comparison of two weeks on the week page sometimes counts only the weekdays both weeks share, and then shows less.
+- **The quarter of the page where an item of business begins and ends.** The minutes cite a debate as "S. 27594A–27602D". The table `proceeding_positions` now keeps these letters in `page_start_quadrant` and `page_end_quadrant`. The pages of the Gesetze still read them from the cached reports. The download format is 54.
 
 ### Changed
 
-- **The week page and its feed are built from the database.** That covers the speeches, the agenda items with their proceedings and policy fields, and the mark for a roll-call vote.
-- **In the feed, some labels have a normal space** where the official file has one that prevents a line break, for example in "Tagesordnungspunkt 32" (field `top_id`). Of the 278 weeks, 32 have such a label.
-- **The download has export format 59 (55 before),** because of the new query and its CSV file. The tables stay the same.
-
-## [0.50.36.0] - 2027-01-01
-
-The page of a sitting now shows what the database holds, and the database is also the source of the download. Until now the speeches, headings and notes on it came from the working files of the build. After a failed update, such a page could show speeches the download did not have. No figure moves. Of the 813 pages, 703 are identical to before. The other 110 differ in one invisible character: a label such as "Tagesordnungspunkt 28" now has a normal space where the official file has one that prevents a line break.
-
-### Changed
-
-- **The page of a sitting is built from the database.** That covers the agenda items with their headings, documents and policy fields, the speeches and other contributions with the printed names and offices, the withheld texts, the notes, and the gap of a sitting whose official file breaks off. The votes came from the database before.
-- **The working files still supply two things:** summaries written by an AI, of which there are none, and the view for developers, which no published page has.
-
-## [0.50.32.0] - 2027-01-01
-
-The database and the download now also hold what the page of a sitting prints and only the working files of the build had. That is the name and the office printed with a speech, the layout of a heading, and the notes on what could not be matched. The page of a sitting does not read the new data yet, so it looks the same; the Daten page lists the new tables and columns. No figure moves.
-
-### Added
-
-- **Each speech has the name and the office printed with it** (`speeches.speaker_name` and `speaker_role`; `contributions.speaker_role` for other contributions). For 1,305 of 61,787 speeches the name differs from the one in the person's record, for example "Uli Grötsch" and "Ulrich Grötsch". 3,319 speeches have an office. Name particles such as "von der" are missing in 149 speeches: the data says "Dr. Ursula Leyen". That fault is older and is not fixed yet.
-- **The headings of agenda items are there paragraph by paragraph, as printed,** in the new table `agenda_item_heading_paragraphs` with 65,740 rows. Until now the download had each heading only as one line.
-- **The notes on a sitting are in the new table `protocol_warnings`** with 1,262 rows. They say what could not be matched and what differs from DIP, the Bundestag's documentation system. 534 of them only say that DIP delivered its list in several pages.
-- **A link between an agenda item and a proceeding says what it rests on.** `agenda_item_positions.placed_by_paper` is 1 for the 5,252 links that rest on a printed document number and not on shared pages.
-- **85 agenda items are marked because the Protokoll prints a procedural step there as a speech,** such as an oath or the acceptance of an election (`agenda_items.has_procedural_rede`). Such a step does not count as a speech.
-- **For 34 sittings whose official file breaks off, the data gives the page on which the last speech begins,** and whether the file itself or DIP names that page (`protocols.xml_cut_page`, `xml_cut_page_quadrant`, `xml_cut_place_from`).
-
-### Changed
-
-- **The download has 51 tables (49 before) and export format 55 (52 before).** The database has schema 27 (25 before). An older database has to be rebuilt once with `--offline --repersist`.
+- **Empty authors and links are filled from DIP's lists.** This happens only where the entries of the list agree on one value, and a filled cell stays as it is. Most papers still without an author are papers of the Bundesrat for which DIP names none.
+- **The five votes the query now counts** rest on the papers 18/397, 21/2602, 21/2668, 21/6124 and 21/8445.
+- **An older build store has to be rebuilt once** with `--offline --repersist`, because the two new columns come from the cached reports.
 
 ### Fixed
 
-- **The methods text gives the right number of links that rest on a printed document number:** 5,252, not 5,265.
+- **The methods and the codebook in `DATA.md` say where author and link come from,** and when the cell stays empty or keeps an older value.
 
-## [0.50.27.0] - 2026-12-31
+## [0.50.22.0] - 2026-12-31
 
-The site, the published queries and the download now count speeches by one shared rule. Until now the pages showed a number stored with each sitting, while the queries and the download counted the speeches themselves. No figure moves: both ways agree for all 61,787 speeches. The data file of the weekly page loses one field that only repeated another.
-
-### Changed
-
-- **One rule says which speeches count, and for which side.** It stands in `scripts/reden.py`. Pages, facts, queries and the download read the speeches through it, and a test refuses a new query that goes around it. The pages about bills still add up the stored number, and pages still count the other contributions of a sitting themselves.
-- **A page shows the number of speeches it lists.** The stored number is no longer shown, not even as a fallback. The notes for sittings with a shortened list of speakers are gone, because no sitting has such a list.
-- **`feeds/week-radar.json` has no `attributed_speech_count` any more, and its `schema_version` is 2 (1 before).** The field always equalled `speech_count`, which stays.
-- **The tool that compares two versions of the data names the government and the Bundesrat as the site does,** for example "Bundesregierung" instead of "Sprechrolle bundesregierung".
-
-## [0.50.29.0] - 2026-12-31
-
-The page "Quellen und Methode" has the look of the other finished pages, and what it says about its own age is now true. Until now it gave the day of the newest sitting under "Zuletzt erzeugt", as if the page had been made then. No figure moves, and links to its terms and rules still work.
+For a reader of the site or the data nothing changes. The code behind the pages on bills (Gesetzesvorhaben) now stands in files of its own, apart from the code that builds the site. All 2,420 pages of bills, their list and `data/bills.json` are the same as before, byte for byte. No figure moves.
 
 ### Changed
 
-- **The page is easier to find your way in.** A list of contents leads to its seven sections, and each source, rule and term has a heading of its own. The page is now called "Quellen und Methode", as the links to it already said.
-- **Times read as German dates.** For example, the page prints "17.12.2026, 22:45 MEZ" instead of "2026-12-17T21:45:42Z". Where a source was fetched sitting by sitting, the page says that the time is that of the oldest fetch.
-- **The build refuses a download address that starts with `//`,** such as `//host/data/`, in `--data-base-url`. The new page cannot link such an address, so the build would have stopped halfway. Write `https://host/data/` instead.
+- **The pages on bills have their own files.** About 1,300 lines moved out of `scripts/build_site.py`, which most changes to the project edit. `scripts/bill_rows.py` collects one record per bill, and `scripts/render/pages/bills.py` writes the pages. No function does anything different.
 
-### Fixed
-
-- **The page says how far its data reach, not a wrong date of making.** The line under the title names the newest sitting. When the page was made stands under "Datenstand", with date and time.
-- **The Bundestag's file on its Members is listed among the sources.** The mandates and memberships on people's pages come from it, but the page named it only in the section on licences.
-
-## [0.50.28.0] - 2026-12-31
-
-For a reader nothing changes. The page "Quellen und Methode" reads as before, and no figure moves. The page and the build's status file `data/features.json` now take their list of sittings from the database, no longer from cached downloads. This is one more step towards a site that can be built from a data release alone.
-
-### Changed
-
-- **The Quellen page and the status file no longer depend on cached lists of sittings.** The database holds which sittings the Bundestag lists, which have a page of their own and which are left out on purpose. Why a sitting could not be fetched still comes from the cached list, because the database does not record it.
-- **In the status file, sittings of the same day stand by number, the higher first.** The Sitzungen page already does so. Three pairs swap places: 15/117 and 15/118, 13/2 and 13/3, 10/190 and 10/191.
-
-## [0.50.22.0] - 2027-01-01
-
-The download now says how many members of each parliamentary group take part in roll-call votes. A new query gives one row per sitting and group. It counts the members whom the votes of that sitting list, and those of them who cast at least one vote. On the data of 30 December it has 1,690 rows, for the 314 sittings with a roll-call vote since 2013. No figure moves.
-
-### Added
-
-- **Who takes part in roll-call votes,** as the query `r17-beteiligung-sitzungen` on the Daten page and as a CSV file in the download. Each row also gives the average over this sitting and up to nine earlier ones of the same electoral term. A person counts once per sitting and group, even where the sources hold several records for them. Members without a group have no row.
-
-### Changed
-
-- **The format of the download is 58 (53 before).** No table, column or id changes. Other open changes hold the numbers between.
-
-A missing vote does not mean that the member was absent, because someone in the chamber may not have voted. The minutes print a list of excused members. The download does not use it, not even as a sum, because sums and the published votes together would say something about single members. The methods text in `DATA.md` says so too.
-
-## [0.50.21.0] - 2026-12-31
-
-The page of each policy field now names the debates behind its share. For every year it lists up to five agenda items with the most text, and each one links to its place in the Dossier of the sitting. A reader who sees that a field rose can check which debates did it. The number of speeches missing from a year has a published query too. No figure moves: 1,216 speeches are missing in all, 517 of them in 2026, as before.
-
-### Added
-
-- **The largest debates of each year,** on every page under "Politikfelder im Plenum". Each debate shows its date, its sitting, its number of speeches and its part of the year's text on the policy field. The five hold 43 % of that text on average, so the page also says how many agenda items there were in all. A debate that was interrupted and resumed counts once.
-- **Two published queries** on the Daten page and in the download. `r12-politikfelder-debatten` gives the listed debates, 1,069 rows on the data of 30 December. `r13-fehlende-reden` counts, per year, the speeches that are missing because a protocol file stops early. It also marks the years in which more could be missing.
-
-### Changed
-
-- **The analysis pages read the missing speeches from `r13-fehlende-reden`** and link to it. Before, they said that no query held the number.
-- **The format of the download is 53 (52 before).** No table, column or id changes.
-
-On the page "Ohne Politikfeld", a listed debate can have a policy field in another of its parts, because each part of an interrupted debate keeps its own. The page says so.
-
-## [0.50.31.0] - 2026-12-31
-
-Nothing changes for a reader of the site or the data. The report that developers use to check a data correction no longer shows a missing measurement as a zero. No figure moves.
-
-### Fixed
-
-- **A count of Abweichler that was never measured no longer reads as 0 in the store comparison.** Abweichler are members who voted against the majority of their parliamentary group. `scripts/compare_store_values.py` adds up their number over all votes. If a store had no such count for any vote, the sum was printed as 0, which looked like a measured drop. It now reads `unavailable`. If only some votes lack the count, the sum covers the others, and the next line says how many are missing. No store is known to lack all of them.
-
-## [0.50.30.0] - 2026-12-31
-
-The check that vouches for the redesign now reports differences it passed over before. Among them are a wrong ballot colour, a figure beside the wrong name and text that is newly folded away. It is a tool for development. No page and no download changes, and no figure moves.
-
-### Changed
-
-- **The page comparison reads marks that carry no text.** `scripts/compare_page_content.py` compares the ballot colour beside "Ja" or "Nein", the number of cards and strokes a page draws, and the count behind each part of a vote strip. The member pages alone hold 506,477 such coloured marks, and none was compared until now. A page that draws its first marks is not checked for them. The report counts them as skipped.
-- **It notices a figure that moves to the next item.** This covers list items, terms with their descriptions, and the groups of a fact list. Before, only table cells and rows were compared this way.
-- **It reports text that readers can no longer reach as before:** text folded away in a closed section, and text hidden from screen readers.
-- **It compares how buttons, menus and fields open:** pressed, expanded, chosen, ticked or disabled, and the value behind each option. A sort option that keeps its words but sorts the other way is now a difference.
-- **It reads what the marks of a chart say,** such as complete or with gaps. It still does not compare how high a dot is drawn.
-
-### Fixed
-
-- **An attribute that stands twice on one element is read as a browser reads it:** the first one counts, no longer the last.
-
-`TODOS.md` lists the differences the check still misses.
-
-## [0.50.23.0] - 2026-12-30
-
-Two checks that vouch for the redesign and for data corrections report more, and one no longer counts from an outdated file. On the 9,683 pages of the reference build, the page comparison reads the same content as before. No figure moves.
-
-### Changed
-
-- **The page comparison understands the bars of the new design.** They are drawn from two numbers, such as 2 of 62, instead of a width written into the page. `scripts/compare_page_content.py` reported such a bar as lost when a page was redesigned, and missed a later change from 2 to 4 of 62. It now reads the two numbers as the percentage that the old pages print.
-- **It reports content that a page hides with inline CSS.** `display:none` and `visibility:hidden` in an element's `style` count as hidden, like the attribute `hidden`. An element that becomes `inert` is reported separately, because readers still see it. `TODOS.md` lists the ways of hiding that the check does not notice yet.
-
-### Fixed
-
-- **The store comparison no longer counts from an outdated export.** `scripts/compare_store_values.py` counts the rows of the recipe `r3-abweichler` on the store's exported copy. If that copy comes from another state of the store, the count now reads `unavailable`.
-- **One heading in its report no longer claims too much.** Above votes whose member list differs between the two stores, it said that no Abweichung had moved. That could be wrong, so it now only says that the member list changed.
-
-## [0.50.43.0] - 2027-01-01
-
-A site can no longer be built from two states of the data. When an update fetched sittings and then failed, the next offline build took the new reports and the old database. The page of a sitting could then show a vote that the pages of the Members and the download lacked. Such a build now stops and names the repair. No figure moves, and the format of the download stays the same.
-
-### Changed
-
-- **An offline build stops after an update that failed halfway.** The update notes each report it saves in `data/rebuild-pending.txt`, and the rebuild of the database removes the notes. While one is left, a plain `--offline` build writes no page and no download. `--offline --repersist` takes the reports into the database and clears the notes. With `--database-path`, rebuilding one database does not hide that another still lacks the reports.
-- **A build also stops when another one saved a newer report while it was running.** Before, it could put the older report back.
-- **A slow answer from the Bundestag's file server ends the requests, not the run.** The file that took over 10 seconds is kept, and the sittings after it are named as not fetched. Before, the file was lost and the run ended in an error without its summary.
-- **An update that DIP cut off now lists the sittings it lost.** DIP is the Bundestag's documentation system. When it gives no list of Members or no proceedings, the update still stops and the database stays as it was.
-
-### Fixed
-
-- **The page of a sitting that was excluded later is removed.** It used to stay on disk, though no page linked to it.
-- **A sitting taken back from the exclusion list is no longer called excluded.** The file `data/features.json` could repeat the old reason for up to seven days.
-- **A damaged description of the download is refused by name.** `--data-manifest` now checks every count, date and list that the pages on the data and the analyses read. Before, such a file could end the build in an error, or a missing list could read as "nothing excluded".
-
-## [0.50.33.0] - 2027-01-01
-
-Motions and reports now stand on the agenda item where the Bundestag debated them. Until now this held only for bills. In sitting 19/5, six speakers debated the motion on the pay of Members (19/236), but their agenda item named no proceeding, no policy field and no vote. 27 agenda items with 217 speeches now name a proceeding for the first time. The pages of 48 sittings and 174 bills change, and so do four pages of policy fields, the list of votes, the start page, the Puls page, the database page and the page on sources. No speech and no vote is added or lost, and the format of the download stays the same.
-
-### Changed
-
-- **A motion or report is linked to the agenda item under which DIP, the Bundestag's documentation system, lists speeches on it.** There are 19,184 links between agenda items and stages of proceedings (18,836 before). Of the 348 new ones, 302 are motions for a resolution, 21 concern committees of inquiry, 7 are reports, 6 are motions and 12 are of other types. Motions for a resolution without an agenda item fall from 396 to 96, other motions from 675 to 673.
-- **60,302 of the 61,787 speeches stand at an agenda item with a proceeding (60,085 before),** on 7,251 agenda items (7,224). 270 of 18,370 linked stages stand at more than one item (262 of 18,030), because some debates were interrupted. The rule that reads the printed paper now makes 5,125 links (5,252), since 127 of them are found by the speeches first.
-- **Three agenda items get their first policy field,** so 1,580 speeches stand at an item without one (1,600 before). Zusatzpunkt 5 of 19/5 and Tagesordnungspunkt 7 of 20/178 get "Staat & Demokratie". Tagesordnungspunkt 14 of 20/169 gets "Wirtschaft & Finanzen". Tagesordnungspunkt 22 of 19/221 lists its two fields in another order. 47 more items keep theirs, with DIP's subject area as the source.
-- **The vote on the motion on Members' pay (vote 495) also stands at the item where it was debated and called.** There are 714 links between agenda items and votes (713 before). It is the only vote at two items, and both links were checked against the Protokoll.
-- **Agenda items have 77,211 links to documents (77,058 before).** The data holds 15,059 proceedings (15,058), 23,944 stages of proceedings (23,942) and 33,192 links between proceedings and papers (33,190). Four papers change their title: 18/2533, 18/2866 and 56/25(B) had none, and 18/419 is now named after the other of its two proceedings.
-- **62 of the 1,964 facts change, 61 of them on the proceeding debated most in a month.** October 2017 and October 2021 get a value of 6 speeches each, too few to be posted, and later months are compared with more months. For May 2022 the most active Member now leads, and for July 2022 a second fact may be posted. The facts cite 3,128 sources (3,126 before).
-
-### Fixed
-
-- **Notices that DIP has no records for an agenda item are right again after a rebuild.** They were written when a sitting was fetched and stayed when links were added later. 17 false notices go and 8 true ones come, on 25 sittings, so there are 658 (667 before).
-
-Government statements, agreed debates, Aktuelle Stunden and addresses are not linked this way yet. The stored DIP records lack 15 of them, so they wait for the next online update.
-
-## [0.50.20.0] - 2026-12-30
+## [0.50.21.0] - 2026-12-30
 
 For a reader of the site or the data almost nothing changes. The code that writes the download now stands in files of its own, apart from the code that builds the site. Six descriptions of columns and one sentence of the methods in `DATA.md` name the new files. No figure moves, and the format of the download stays the same.
 
@@ -675,6 +662,19 @@ For a reader of the site or the data almost nothing changes. The code that write
 - **An old download is reused by a narrower rule when the code is not under git.** Then only an edit to the five files that write the download forces a new one, no longer any edit to `build_site.py`. Under git any edit still does.
 
 The two licence files still name `scripts/build_site.py` as the script that makes six of the tables. That sentence waits for a decision on the licence wording.
+
+## [0.50.20.0] - 2027-01-01
+
+The dataset now reaches the sitting of 18 December 2026 (21/119): the last three sittings of the year, 21/117 to 21/119, are in. Sittings go from 813 to 816, Reden from 61,787 to 62,053, other contributions (Beiträge) from 46,743 to 46,972 and roll-call votes from 742 to 750. All eight new votes are linked to their agenda item, which takes the linked votes from 713 to 721. All of it comes from the three new sittings, and no figure of an older one moves.
+
+### Added
+
+- **The three sittings from 21/117 to 21/119.** They bring 266 Reden, 229 other contributions and eight roll-call votes. The methods text, the README and the list of errors in the official files describe the dataset with them.
+
+### Fixed
+
+- **Katalin Gennburg's answer to Konrad Körner in 21/118 counts as a reply, not as a speech.** Gennburg (Die Linke) answers Körner's short intervention, but first exchanges a few words with the chair, so the rules took the answer for a new speech. DIP, the Bundestag's documentation system, lists it as a reply (Erwiderung), and a reviewed entry now says so. Without the entry, the dataset would count 62,054 Reden instead of 62,053, 6,590 instead of 6,589 of them for Die Linke, and 1,441 Erwiderungen instead of 1,442.
+- **21/118 is listed as a protocol file that stops early.** 45 Reden and 17 Reden zu Protokoll that DIP names after that point are missing from the Bundestag's file, and so from the dataset. There are now 35 such sittings (34 before). The table `unprinted_contributions` lists what they lack: 1,710 entries, up from 1,648.
 
 ## [0.50.19.1] - 2026-12-30
 
