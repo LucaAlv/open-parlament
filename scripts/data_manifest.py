@@ -253,7 +253,14 @@ def _is_text(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
-# What the Datenstand section and the recipe caveats compute with. Presence of
+def _is_date(value: Any) -> bool:
+    try:
+        return isinstance(value, str) and bool(datetime.fromisoformat(value))
+    except ValueError:
+        return False
+
+
+# What the Datenstand section, the recipe caveats and the Analysen pages compute with. Presence of
 # the older coverage keys is checked above; here a missing key counts as malformed.
 def _manifest_datenstand_problems(manifest: dict[str, Any]) -> list[str]:
     problems = []
@@ -267,6 +274,10 @@ def _manifest_datenstand_problems(manifest: dict[str, Any]) -> list[str]:
     protocols, votes, source = manifest.get("protocols"), manifest.get("votes"), manifest.get("stammdaten")
     if isinstance(protocols, dict) and "count" in protocols and not counts(protocols, "count"):
         problems.append("protocols.count must be a nonnegative integer")
+    # Null in an export without a dated sitting; the Analysen pages then name none.
+    if isinstance(protocols, dict) and not all(key in protocols and (protocols[key] is None or holds(protocols[key])) for key, holds in (
+            ("first", _is_text), ("last", _is_text), ("to", _is_date))):
+        problems.append("protocols.first, protocols.last and protocols.to must be two document numbers and an ISO date, or null")
     if isinstance(votes, dict) and "count" in votes and "members" in votes and not counts(votes, "count", "members"):
         problems.append("votes.count/members must be nonnegative integers")
     if source is not None:
@@ -296,7 +307,9 @@ def _manifest_datenstand_problems(manifest: dict[str, Any]) -> list[str]:
     cut = coverage.get("cut_protocols")
     # DIP has no count for a file it has not indexed: null there, and in the groups of its Wahlperiode.
     if not isinstance(cut, dict) or not (
-        rows(cut.get("by_sitting"), lambda row: "unplaced_reden" in row and (
+        rows(cut.get("by_sitting"), lambda row: isinstance(row.get("document_number"), str) and re.fullmatch(
+            r"[0-9]{1,3}/[0-9]+", row["document_number"]) is not None and "date" in row and (
+            row["date"] is None or _is_date(row["date"])) and "unplaced_reden" in row and (
             row["unplaced_reden"] is None or counts(row, "unplaced_reden", "reden", "zu_protokoll")))
         and rows(cut.get("by_wahlperiode"), lambda row: _is_text(row.get("wp")) and counts(
             row, "sittings", "unindexed", "reden", "unplaced_reden"))

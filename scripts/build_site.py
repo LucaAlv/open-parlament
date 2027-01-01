@@ -6458,6 +6458,7 @@ def render_site(
     bill_slugs: set[str] | None = None,
     vorgang_cache: dict[str, Any] | None = None,
     operator: dict[str, str] | None = None,
+    stamp: StoreStamp | None = None,
 ) -> Path:
     # Publication is intentionally independent from update-time enrichments.
     # Keep the argument for one release so external callers do not break, but
@@ -6661,7 +6662,9 @@ def render_site(
     if include_dev_view:
         render_specimen.write(output_dir)
     render_static.prune(output_dir)
-    prune_dossier_pages(output_dir, entries)
+    # Another build may have stored one more sitting since ``entries`` were read and written its Dossier.
+    with stamp.locked() if stamp is not None else contextlib.nullcontext():
+        prune_dossier_pages(output_dir, entries)
     if not include_dev_view:
         publication.validate_publication_directory(output_dir)
         publication.mark_build_finished(output_dir)  # the last write: the deploy refuses a page newer than it
@@ -8125,6 +8128,7 @@ def _build() -> int:
             bill_slugs=bill_slugs,
             vorgang_cache=vorgang_cache,
             operator=operator,
+            stamp=stamp,
         )
         print(f"offline: rendered {len(entries)} cached dossiers", file=sys.stderr)
         print(index_path)
@@ -8542,6 +8546,7 @@ def _build() -> int:
         bill_slugs=bill_slugs,
         vorgang_cache=vorgang_cache,
         operator=operator,
+        stamp=stamp,
     )
     print(index_path)
     return 1 if print_summary() else 0

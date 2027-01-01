@@ -4762,6 +4762,27 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
             self.assertEqual(code, 0, stderr)
             self.assertEqual({path.name for path in pages.iterdir()}, built - {"plenarprotokoll-20-998.html"})
 
+    # Value: protects=a Dossier another build stored and wrote while this one rendered stays, and this one fails; fails_when=the prune goes by entries older than the store, so the new site links a page that is gone and both builds exit 0; why_new=render_site holds no lock; seam=main (argv), a replay with one more sitting inside an offline render
+    def test_a_dossier_another_build_wrote_meanwhile_is_not_pruned(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output_dir = self._seed(tmp)
+            self.assertEqual(self._build(output_dir, "--repersist")[0], 0)
+            real, page, other = build_site.render_static.prune, output_dir / "protocols" / "plenarprotokoll-20-998.html", []
+
+            def prune(directory):
+                real(directory)
+                if not other:
+                    other.append(None)
+                    self._cache_second_sitting(output_dir)
+                    other[0] = self._build(output_dir, "--repersist")
+
+            with mock.patch.object(build_site.render_static, "prune", side_effect=prune):
+                code, stderr = self._build(output_dir)
+            self.assertEqual(other[0][0], 0, other[0][1])
+            self.assertEqual(code, 1, stderr)
+            self.assertIn("ERROR [store replaced]", stderr)
+            self.assertTrue(page.exists())
+
     # Value: protects=the publication manifest calls a sitting excluded when the store's exclusion record does; fails_when=an offline render repeats what an earlier run noted in the cached catalog, so a sitting taken back stays "excluded", or loses the sitting the record names; why_new=the reasons were read back from the catalog file; seam=main (argv), offline, data/features.json
     def test_the_manifest_takes_exclusions_from_the_record_not_the_cached_catalog(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
