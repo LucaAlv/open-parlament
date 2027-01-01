@@ -59,6 +59,8 @@ The codebase is intentionally small. There is no package manager or web framewor
     |-- build_revision.py            # the build revision an export cites; the release gate
     |-- publish_release.sh    # wrapper for publish_release.py: versioned data release (dry run by default)
     |-- confidential_requests.py     # the "Vertrauliche Anfragen" section of DATA.md and CHANGES.md
+    |-- export_moves.py              # every published value a later export changes, for release_job.py
+    |-- release_job.py               # cut the next main release from the store, held when a person has to decide; off by default (README 4b)
     |-- release_changes.py           # changes.json / CHANGES.md of a release
     |-- release_version.py           # calendar version YYYY.MM.DD[.N] and tag data-<version>
     |-- stammdaten.py                # MdB-Stammdaten (C1): private cache, reader, seat cross-check

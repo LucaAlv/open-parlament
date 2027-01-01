@@ -203,7 +203,7 @@ To iterate on one dossier without touching the rest of a site, build it into its
 
 1. It asks DIP which sittings the store lacks. If there are none, it stops after about 10 seconds.
 2. It clones `.context/site` and fetches the missing sittings into the clone (`--backfill-incomplete`), then DIP's current lists of persons and MdBs, and replays every cached report. The sittings come first because DIP often stops answering after about a hundred requests. Only when the cached person records are older than 30 days does it fetch the lists before them. A clone an older schema wrote is replayed once before the fetch too, because the online build refuses it.
-3. It checks the clone: no figure of a sitting the store already held has moved (counts; the characters, speaker and Fraktion of each Rede and Beitrag; the reason, word count, `would_be`, speaker and Fraktion of each withheld unit and of each turn nested in one; the date, totals and each Stimme of a vote; the date and times of the sitting; not the wording of a text), the store gate passes (`scripts/validate_store_gate.py`), and a release dry run goes through. Once a data release exists, the dry run is left out, because the next one needs a changes file a person writes.
+3. It checks the clone: no figure of a sitting the store already held has moved (counts; the characters, speaker and Fraktion of each Rede and Beitrag; the reason, word count, `would_be`, speaker and Fraktion of each withheld unit and of each turn nested in one; the date, totals and each Stimme of a vote; the date and times of the sitting; not the wording of a text), the store gate passes (`scripts/validate_store_gate.py`), and a release dry run goes through. Once a data release exists, the dry run is left out: `scripts/release_job.py` makes the one of the next release (next section).
 4. If all of that holds, the clone becomes the store. The store before it stays in `.context/store-update/previous`.
 
 It never publishes. `.context/store-update/report.md` says what the last run fetched, how the counts changed and what is left to do before publishing, such as vote links that need a review.
@@ -231,6 +231,28 @@ python3 scripts/update_store.py schedule
 Before it asks DIP, each run also asks the Bundestag for the MdB-Stammdaten, with a conditional GET, and keeps a version it has not seen in `stammdaten-versions/` in the store's private directory. The Bundestag serves only the newest file. The store keeps the file it was built with, so no figure moves; `--enrich mdb-stammdaten` is what takes a new version in. A failed try, or a file that cannot be read, is a warning in the log, and a notification once the tries have failed for a week.
 
 `--at 05:30` picks another time, and `unschedule` removes the job. The job runs the code of `origin/main` from its own checkout in `.context/store-update/code`, so edits and branches in your working checkout never reach the store. It reads only `DIP_API_KEY` from `.env.local`. Its log is `.context/store-update/job.log`, and the log of each step is in `.context/store-update/logs/`. A failed update sends a notification and writes the reason to `.context/store-update/failure.md`. If DIP cannot be reached for the daily check, the notification comes only after three days without a successful check. If DIP fails later, during the fetch, it comes at once, and the next run goes on where that one stopped: it asks only for the sittings that are not finished yet, and only for the count of a person list it already fetched that day.
+
+### Cut the next data release automatically
+
+From the second data release on, `scripts/release_job.py` cuts a main release when the week of the store's newest sitting is over and complete, and the store holds something the newest release does not. It clones the store, takes the store gate receipt of the update that made it (or runs the gate again when the store or the code has changed since), exports the clone, compares the export with the published one, drafts the changes file and makes the dry run of `publish_release.py`.
+
+```bash
+python3 scripts/release_job.py run              # prepares the release and publishes nothing
+```
+
+`.context/release-job/report.md` then holds the one command that publishes it. With `--publish` the job runs that command itself, and a published release cannot be taken back.
+
+**It holds the release and sends a notification** when a published value has changed or the dry run prints a line `--publish would refuse`. It compares every row of the two exports except the tables that only say how a build came about (`UNREAD_TABLES` in `scripts/export_moves.py`). A changed value needs a correction entry in a person's words: `.context/release-job/corrections-<version>.json` lists each one, with the summary and the reasons left to fill in. Run the job again with `--changes <file>`; it still holds a value the file does not name. What goes on after a sitting holds nothing, such as the state of a Vorgang, a member's office or a person's totals (`GOES_ON` and `FILLED_LATER` in the same script); the drafted changes file counts those rows and the rows added to published sittings, votes and Vorgänge in a note. The notification of a hold comes once for each state of the store and the code.
+
+A step that fails sends a notification too and writes the reason to `.context/release-job/failure.md`; the next run tries again. While the daily update is at work, the job waits for it, up to six hours. `.context/release-job/releases/<version>` keeps the store and the gate receipt of each published release; delete it when the release has been reviewed.
+
+**The weekly job (macOS)** is off until you set it up. It runs every Monday at 07:00, after the daily update, with the code of `origin/main`. Without `--publish` it only prepares:
+
+```bash
+python3 scripts/release_job.py schedule --publish
+```
+
+`unschedule` removes it. The daily update (above) has to be set up first, because the weekly job runs from its checkout. After a release went out, build and deploy the site by hand with the command in the job's log.
 
 ### Backfill incomplete sittings
 

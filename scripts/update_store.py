@@ -645,7 +645,7 @@ class Update:
         A build dated in a later month can complete facts of the month before, which rewrites the store."""
         version = self.tools.release_version(self.now.date())
         if version is None:
-            self.notes.append("No release dry run: a data release exists, so the next one needs a changes file a person writes (docs/data-changelog.md).")
+            self.notes.append("No release dry run: a data release exists, and scripts/release_job.py makes the dry run of the next one (README, Cut the next data release automatically).")
             return
         trial, directory = self.root / "release-check", self.root / "release-dry-run"
         shutil.rmtree(directory, ignore_errors=True)

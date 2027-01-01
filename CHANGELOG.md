@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.22.0] - 2026-12-30
+
+From the second data release on, a script can prepare the next one. It compares every value with the last published release and stops when one has changed, until a person has given the reason. So a changed page number or text cannot go out without a line in the changelog of the release. The script is off. It runs only when somebody starts it or sets up its weekly job, and it publishes only when told to. No data release exists yet, and no figure moves.
+
+### Added
+
+- **A command that cuts the next data release:** `scripts/release_job.py run`. When the week of the newest sitting is over and complete, it copies the database, runs the release checks, compares the copy with the published release, drafts the text that says what changed, and makes a dry run. It ends with the one command that publishes the release.
+- **Changed values wait for a person.** The script lists each value that differs from the published one in a file, with the reason left to fill in, and sends a notification. A release goes on only when its changes file names all of them. What normally goes on after a sitting, such as the state of a bill or a member's office, stops nothing and is counted in a note.
+- **A weekly job for the Mac, off until it is set up:** `scripts/release_job.py schedule` prepares a release every Monday at 07:00, and publishes it only with `--publish`. A failed step sends a notification.
+
+### Changed
+
+- **The report of the daily update names the new script** where it said that a person has to write the changes file of the next release.
+
+Downloading a published release, publishing and the weekly start have been tested with stand-ins only, because no release exists yet. How often an ordinary week will stop for a person is not known.
+
 ## [0.50.21.0] - 2026-12-30
 
 Nothing changes for readers of the data or the site. Six tests compare the program that reads the Protokolle with the official files of real sittings. They had been skipped without anyone noticing, and now they run again. All six pass on the data of 30 December. No figure moves.
