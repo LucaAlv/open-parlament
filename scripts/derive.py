@@ -1152,7 +1152,8 @@ def vote_outcome(vote: Mapping[str, Any]) -> str | None:
     if result not in {"accepted", "rejected"}:
         return None
     if vote.get("inverted") and vote.get("result_scope") != "application":
-        return "rejected" if result == "accepted" else "accepted"
+        # A recommendation to reject that failed leaves the Antrag undecided, unless the result is from DIP, which records what became of it.
+        return "rejected" if result == "accepted" else "accepted" if vote.get("result_source") == "dip" else None
     return result
 
 

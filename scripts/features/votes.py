@@ -25,7 +25,7 @@ RESULT_BADGE_LABELS = {"accepted": "Angenommen", "rejected": "Abgelehnt"}
 RESULT_SOURCE_NOTES = {
     "official": "Laut Beschluss auf bundestag.de",
     "dip": "Laut DIP, dem Dokumentations- und Informationssystem für Parlamentsmaterialien",
-    "derived": "Aus den Stimmenzahlen berechnet (Ja gegen Nein), kein amtliches Ergebnis gefunden",
+    "derived": "Aus den Stimmenzahlen berechnet (Ja gegen Nein), kein amtliches Ergebnis eindeutig zugeordnet",
 }
 #: The same in the lead sentence. A result without one of the recorded sources is computed.
 RESULT_SOURCE_LEADS = {"official": "laut Beschluss auf bundestag.de", "dip": "laut DIP"}

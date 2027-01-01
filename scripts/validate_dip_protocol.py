@@ -82,8 +82,9 @@ HEADING_PARAGRAPHS_VERSION = 4
 #: ``dip_decisions`` too). A change that can move one of them bumps this, so an online
 #: build judges the votes of the sittings it keeps again (``build_site.stale_causes``,
 #: cause "outcome"); a replay judges every vote anyway. 1: DIP's recorded decision
-#: comes before a count of Ja and Nein (v0.49.37.0).
-VOTE_OUTCOME_VERSION = 1
+#: comes before a count of Ja and Nein (v0.49.37.0). 2: a recommendation to accept is
+#: recorded too (``inverted`` False).
+VOTE_OUTCOME_VERSION = 2
 SUMMARY_PROMPT_VERSION = "fixed-public-v1"
 # Gemini's default models are reasoning models whose internal "thinking" tokens
 # count against maxOutputTokens. The short JSON answer needs ~150 tokens, but the
@@ -4888,6 +4889,14 @@ _RECOMMENDATION_DOCUMENT_RE = re.compile(
 _DIP_REJECTING_RECOMMENDATION_RE = re.compile(r"Beschlussempfehlung\s+auf\s+Ablehnung", re.I)
 # DIP's Beschlusstenor says what became of the Vorlage.
 _DIP_TENOR_RE = re.compile(r"\s*(Annahme|Zustimmung|Ablehnung|Zurückweisung)\b(?!.*Beschlussempfehlung)", re.I | re.S)
+#: A Beschlusstenor that says the Vorlage a committee reports on was accepted. The committee's version is always one of
+#: such a Vorlage; the other wordings are only where the Vorgang is an Antrag or a Verordnung: in others (Wahlprüfung,
+#: Petition, Immunität) the Beschlussempfehlung itself is the Vorlage (vote 989), and a bare "Annahme" is said of a
+#: Vermittlungsvorschlag.
+_DIP_VORLAGE_ACCEPTED_RE = re.compile(
+    r"\s*(?:(?P<version>Annahme in Ausschussfassung)|Annahme der Vorlage|Zustimmung)\b"
+    r"(?!.*(?:Beschlussempfehlung|Entschließung|Änderungsantr))", re.I | re.S)
+_DIP_VORLAGE_VORGANG_RE = re.compile(r"\b(?:Antrag|Rechtsverordnung)$")
 _DIP_TENOR_OUTCOMES = {"annahme": "accepted", "zustimmung": "accepted", "ablehnung": "rejected", "zurückweisung": "rejected"}
 DIP_DECISION_SOURCE = "bundestag-dip-beschlussfassung"
 # What the chair's announcements say about one vote's recommendation; "none"
@@ -5071,6 +5080,25 @@ def dip_decision_evidence(decisions: list[DipDecision]) -> str | None:
     return f"Drucksache {', '.join(sorted(chosen.numbers))}: {chosen.note}" if chosen.numbers else chosen.note
 
 
+def dip_acceptance_evidence(vote: Mapping[str, Any], decisions: list[DipDecision]) -> str | None:
+    """The excerpt of the DIP decisions that show a ballot on a Beschlussempfehlung was on one to accept, else None: the
+    ballot passed and the Vorlage the committee reports on was accepted by it. Had the recommendation been to reject, the
+    Vorlage had fallen. A tie or a Nein majority proves nothing, and neither does a decision without a Beschlusstenor or
+    one that may speak of the Beschlussempfehlung itself (``_DIP_VORLAGE_ACCEPTED_RE``)."""
+    def vorlage_accepted(decision: DipDecision) -> bool:
+        match = _DIP_VORLAGE_ACCEPTED_RE.match(decision.tenor)
+        return bool(match and (match["version"] or _DIP_VORLAGE_VORGANG_RE.search(decision.vorgang)))
+
+    if (not decisions or derive.abstimmungsgegenstand(vote) != "beschlussempfehlung"
+            or not all(decision.tally[0] > decision.tally[1] for decision in decisions)
+            or any(_DIP_REJECTING_RECOMMENDATION_RE.search(decision.note) for decision in decisions)
+            or not all(map(vorlage_accepted, decisions))):
+        return None
+    chosen = min(decisions, key=lambda decision: (sorted(decision.numbers), decision.note))
+    said = f"{chosen.note} ({chosen.tenor})"
+    return f"Drucksache {', '.join(sorted(chosen.numbers))}: {said}" if chosen.numbers else said
+
+
 def dip_ballot_result(vote: dict[str, Any], decisions: list[DipDecision]) -> str | None:
     """How the ballot ended by the ``decisions`` DIP records on it, None where they do
     not settle it. DIP's Beschlusstenor speaks of the Vorlage, the result of what was
@@ -5160,8 +5188,12 @@ def recommendation_inversion(
     documents: list[dict[str, Any]] | None = None,
     protocol_evidence: tuple[ProtocolDirection, dict[str, Any] | None] | None = None,
     dip_decision: str | None = None,
+    dip_acceptance: str | None = None,
 ) -> tuple[bool | None, str | None, str | None]:
-    """Whether a Ja on this vote rejects an Antrag, with the evidence behind it.
+    """Whether a Ja on this vote rejects an Antrag, with the evidence behind it:
+    True for a Beschlussempfehlung to reject, False for one to accept, None where
+    neither is established or the vote is on the Vorlage itself. False needs the
+    chair's announcement or DIP's decision on the ballot, with nothing against it.
 
     The chair's announcement in the sitting's proceedings leads. Without one,
     vote-specific wording, an unambiguous matched DIP recommendation or a DIP
@@ -5178,12 +5210,19 @@ def recommendation_inversion(
         if text_state == "blocked":
             return None, None, None
         return True, "bundestag-protocol", record["excerpt"]
-    if direction in ("accept", "conflict"):
+    if direction == "conflict":
         return None, None, None
+    if direction == "accept":
+        # A title or a DIP decision that says otherwise leaves the direction open.
+        if record is None or text_state == "reject" or dip_decision is not None:
+            return None, None, None
+        return False, "bundestag-protocol", record["excerpt"]
     if text_state == "reject":
         return True, text_source, text_excerpt
     if dip_decision is not None and text_state != "blocked":
         return True, DIP_DECISION_SOURCE, dip_decision
+    if dip_acceptance is not None:
+        return False, DIP_DECISION_SOURCE, dip_acceptance
     return None, None, None
 
 
@@ -5201,8 +5240,9 @@ def interpret_vote(
     dip_decision: str | None = None,
     dip_decisions: list[DipDecision] | None = None,
     vorgang: str = "",
+    dip_acceptance: str | None = None,
 ) -> None:
-    inverted, source, excerpt = recommendation_inversion(vote, documents, protocol_evidence, dip_decision)
+    inverted, source, excerpt = recommendation_inversion(vote, documents, protocol_evidence, dip_decision, dip_acceptance)
     vote.update(inverted=inverted, inversion_source=source, inversion_excerpt=excerpt)
     decisions = dip_decisions or []
     vote["procedure_type"] = vote_procedure_type(vote, decisions, vorgang)
@@ -5271,7 +5311,7 @@ def interpret_sitting_votes(
     interpreted from it alike.
 
     With ``recommendations`` None (no protocol XML at hand) a protocol-sourced
-    inversion already on a vote is kept rather than cleared. A present XML is
+    direction already on a vote is kept rather than cleared. A present XML is
     the source and decides on its own, also when it announces nothing for a
     vote: the plan's "missing source evidence must not silently clear" means
     a missing XML (docs/plans/fix-vote-interpretation.md, step 4)."""
@@ -5307,9 +5347,9 @@ def interpret_sitting_votes(
             evidence = protocol_recommendation_evidence(representative, recommendations, representatives)
         else:
             # No XML at hand: the announcement it once gave still leads, also over a title.
-            kept = next((c.get("inversion_excerpt") for c in copies
-                         if c.get("inverted") is True and c.get("inversion_source") == "bundestag-protocol"), None)
-            evidence = ("reject", {"excerpt": kept}) if kept is not None else None
+            kept = next(((c["inverted"], c.get("inversion_excerpt")) for c in copies
+                         if c.get("inverted") is not None and c.get("inversion_source") == "bundestag-protocol"), None)
+            evidence = ("reject" if kept[0] else "accept", {"excerpt": kept[1]}) if kept is not None else None
         subjects = {derive.abstimmungsgegenstand(copy) for copy in copies} - {None}
         if len(subjects) > 1:
             evidence = ("conflict", None)
@@ -5319,10 +5359,12 @@ def interpret_sitting_votes(
         holding = [vorgang for vorgang, held in numbers_by_vorgang.items() if numbers and numbers <= held]
         own_decisions, name_the_subject = decisions_on_vote(representative, decisions, representatives)
         dip_decision = dip_decision_evidence(own_decisions) if name_the_subject else None
+        dip_acceptance = dip_acceptance_evidence(representative, own_decisions) if name_the_subject else None
         own_decisions = own_decisions or agreed_on_tie(representative, decisions, representatives)
         interpret_vote(representative, documents=vote_documents, protocol_evidence=evidence,
                        dip_decision=dip_decision, dip_decisions=own_decisions,
-                       vorgang=vorgang_texts.get(holding[0], "") if len(holding) == 1 else "")
+                       vorgang=vorgang_texts.get(holding[0], "") if len(holding) == 1 else "",
+                       dip_acceptance=dip_acceptance)
         _read_contradicted_official_result(representative, dip_decision)
         fields = ("inverted", "inversion_source", "inversion_excerpt", "procedure_type", "result_raw", "result_source", "result_scope")
         for vote in copies:
@@ -5682,6 +5724,8 @@ def roll_call_vote_url(vote_id: str) -> str:
 
 #: A number the list prints with its Wahlperiode twice: vote 746 has "Drucksache 19/19/30398" (docs/source-errors.md, E24).
 _WAHLPERIODE_TWICE_RE = re.compile(r"\b([1-9][0-9])/(?=\1/[0-9])")
+#: A number the list prints with its slash doubled: vote 611 has "19//9956" (E24).
+_SLASH_TWICE_RE = re.compile(r"(?<=\b[1-9][0-9]/)/(?=[0-9])")
 #: Numbers the list misprints, checked against the Protokoll and DIP: (vote id, as printed) -> the Drucksache meant (E24).
 LISTED_MISPRINTS = {
     ("532", "19/1077"): "19/1700",
@@ -5690,14 +5734,16 @@ LISTED_MISPRINTS = {
 
 def _listed_numbers(text: str, vote_id: str) -> set[str]:
     """The Drucksache numbers the text of a vote on the list page means: "19/19/30398" is 19/30398, not 19/19,
-    and a listed misprint (``LISTED_MISPRINTS``) is the number meant."""
+    "19//9956" is 19/9956, and a listed misprint (``LISTED_MISPRINTS``) is the number meant."""
+    text = _WAHLPERIODE_TWICE_RE.sub("", _SLASH_TWICE_RE.sub("", text))
     return {LISTED_MISPRINTS.get((vote_id, number), number)
-            for number in derive.VOTE_DOCUMENT_NUMBER_RE.findall(_WAHLPERIODE_TWICE_RE.sub("", text))}
+            for number in derive.VOTE_DOCUMENT_NUMBER_RE.findall(text)}
 
 
 def _misread_votes(report: dict[str, Any]) -> Iterator[tuple[dict[str, Any], list[str]]]:
     """(vote, the numbers it should have) for every copy of a vote that ``report``
-    holds with "19/19/30398" read as 19/19, or with a number of ``LISTED_MISPRINTS``.
+    holds with "19/19/30398" read as 19/19, without the number printed "19//9956", or with
+    a number of ``LISTED_MISPRINTS``.
     Only the numbers in its topic, title and description are judged; any other it was
     given stays."""
     records = report.get("api_records") or {}
