@@ -1552,6 +1552,11 @@ class WeekRadarHelperTests(unittest.TestCase):
         self.assertEqual(identity["lead_title"], "Nur einer")
         self.assertEqual(pulse_html.type_label(identity), "Antrag · Beratung")
 
+    def test_type_label_prints_a_type_that_is_its_own_position_once(self) -> None:
+        # DIP names an Aktuelle Stunde both in the Vorgangstyp and in the Vorgangsposition.
+        item = self._item([self._position("A1", "Hochwasserschutz", "Aktuelle Stunde", "Aktuelle Stunde")])
+        self.assertEqual(pulse_html.type_label(pulse_html.topic_identity(item)), "Aktuelle Stunde")
+
     def test_mixed_non_gesetzgebung_remainder_uses_the_neutral_noun(self) -> None:
         item = self._item([
             self._position("G1", "Gesetz", "Gesetzgebung", "2. Beratung"),

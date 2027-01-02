@@ -2203,18 +2203,6 @@ Three later runs were not cut off: 72 answered requests on 2026-12-31 from 01:28
 **Priority:** P3
 **Depends on:** None
 
-### The landing page has one wording for every state of a week (2026-12-27)
-
-**What:** L4 (bucket 4) deletes "bisher erfasst" and "Woche läuft". Both are still in `scripts/render/pages/home.py`.
-
-**Why:** The text depends on the day of the build, so it goes stale when an update is late.
-
-**Context:** Deferred from plan: `docs/plans/render-layer-and-order.md`, found by the plan audit of v0.50.0.0; the owner chose to ship without it on 2026-12-27. It fits step 12, the restyle of the landing page. The other item of this entry, a recipe with the week figures, is `r19-sitzungswochen`.
-
-**Effort:** S
-**Priority:** P1 (before the site goes online)
-**Depends on:** step 12
-
 ### What the six reviews of the render branches leave open (2026-12-26)
 
 **What:** One review per branch of steps 3, 5, 6 and 7 (`docs/plans/render-layer-and-order.md`). The correctness defects are fixed; these are left. None moves a figure of the converted pages unless it says so.
@@ -2325,7 +2313,7 @@ Found by the review of `claude/display-correctness` (2026-12-23). None prints a 
 
 **What is left: pinned or old inputs** (found by /land on part 2). No default build of the reference store prints a wrong figure or a false sentence because of these. With `--today` before a stored Dossier's date, a gap later in that week is not named. An offline build long after the last catalogue fetch counts only the Sitzungen listed at the fetch; only the Methodik names that day. `facts.sitting_catalog` drops a listed Sitzung without a usable date, so it would not count as missing (none since WP 18).
 
-**Also seen on 2026-12-23, not fixed:** with an older `--week`, the head of puls.html still links that week's last Protokoll as "Neuestes Protokoll" (`render/pages/puls.py`). "Woche mit Sitzung" still stands elsewhere on puls.html and in `week_radar_feed.CHANNEL_DESCRIPTION`, where only Wochen mit Dossier are counted.
+**Also seen on 2026-12-23, not fixed:** "Woche mit Sitzung" still stands elsewhere on puls.html and in `week_radar_feed.CHANNEL_DESCRIPTION`, where only Wochen mit Dossier are counted.
 
 **Found by the review of `claude/display-correctness` (2026-12-23), not fixed.** No printed figure or sentence on the site is false because of these:
 1. **One sparkline note has no test.** When both compared weeks have the same Sitzungstage, the last `spark_note` in `render_week_comparison_section` (`render/pages/puls.py`) can go back to "Reden je Woche mit Sitzung" and no rendering test fails. Add the case to `test_wochenvergleich_claims_only_sitzungen_mit_dossier`.
@@ -2352,13 +2340,26 @@ The week radar shipped in 0.3.0.0 (#58, 2026-09-18), so the remaining items are 
 **Priority:** P3
 **Depends on:** summary data available
 
+### Aktuell and the start page: states the new wording does not cover (2027-01-02)
+
+**What:** Left by the landing review of `claude/aktuell-wording`. No default build of the reference store prints a false sentence because of 1 to 3.
+1. **A week with only a Sondersitzung is headed "Sitzungswoche".** `CONTEXT.md` keeps that word for weeks the calendar plans. `--week 2025-11` (only 20/213) reads "Ausgewählte Sitzungswoche: KW 11/2025", and a Sondersitzung in a sitzungsfreie week would be headed "Letzte Sitzungswoche" as soon as it is the newest. `DESIGN.md` fixes the heading without this state. Recommended: "Letzte Woche mit Sitzung" where the calendar holds the year and does not list the week, in `week_heading` (`render/pages/puls.py`) and `render/pages/home.py`, and the sentence on the delay left out there.
+2. **Without `data/sitzungskalender.json` an unfinished week looks finished.** An offline build on a Thursday then prints the sentence on the delay and no planned end. `docs/plans/aktuell-restyle.md` accepts this. Recommended: settle it with the release job, which decides whether a running week is released at all.
+3. **"Letzte Sitzungswoche" means the last one with a Dossier.** The store of 2026-12-22 had a newer week without any. Aktuell then says in the line on the calendar how many planned weeks are not evaluated; the start page says nothing. `DESIGN.md` plans the next Sitzungswoche below the week there ("Zuletzt"), so add the same line with that restyle.
+4. **Leftovers without an effect for readers,** for the look of Aktuell (PR 2 of the plan): the comment on the page's anatomy in `puls.page` still lists eyebrow and actions, `.page-actions a` in `render_html.py` matches nothing any more, and `docs/designs/puls-wochenradar.md` (named in the docstring of `puls.py`) still specifies the deleted states and the old sentence on open weeks.
+5. **Decision 6 of the plan misses 14 votes:** those where `derive.abstimmungsgegenstand` and `inverted` are both None. Say what the Vote lead does with them before it is built.
+6. **The Sitzungen page still says "Daten des DIP ergänzen jede Sitzung"** (`DATA_NOTE` in `render/pages/sitzungen.py`). It is not true of the demo, whose one Sitzung comes without a DIP request; Aktuell, the start page and Quellen dropped the sentence on 2027-01-02.
+
+**Effort:** S
+**Priority:** P2 (1 before the site goes online, the rest with the restyles)
+**Depends on:** None
+
 ### Puls outward (batch 7): deferred review findings
 
 **What:** The /gstack-review of `fix/todo-batch-7-puls-outward` and the v0.28.0.0 /ship (2026-11-01) left these:
 1. ~~Verify `data/sitzungskalender.json` against the first real bundestag.de fetch.~~ Verified by the fresh online build (2026-11-12): 43 weeks from 2 files, 22 for 2026, 21 for 2027; the module docstring now records it, and a week listed twice or split into two events is merged per ISO week (done 2026-11-17). Left, decisions: a SUMMARY like "Keine Sitzungswoche" or `STATUS:CANCELLED` still counts as planned; a parse with 10–15 weeks silently replaces a cached 22-week year, so refuse one that loses cached future weeks; a week spanning New Year rejects its whole year, and since 0.46.17.0 the per-ISO-week merge also builds such a week from two events either side of 31 December (both in one ISO week), so key the merge on (calendar year, ISO week) or split the merged week at 31 December when deciding this (ship review of 0.46.17.0, specialist red team and adversarial); two files for one year do not merge (the later file replaces the earlier one's year).
 2. A failed calendar fetch never advances `fetched_at`, so while bundestag.de is down or blocking, every online persisting build retries, at up to about 15 minutes each (5 fetches, 60 s timeout, 2 retries). Record the last attempt and add a total time budget. (A `fetched_at` in the future is now treated as due, 2026-11-17.)
 4. An RSS item is published (fixed GUID, fixed pubDate) for any finished week, even when DIP's Plenarprotokoll lag or an incomplete backfill leaves the week with only some sittings; feed readers never re-fetch an item under an unchanged GUID. Hold the item until the week is complete, or add a completeness field. Decide before `OPEN_PARLAMENT_SITE_URL` is set for a public site.
-5. The gap sentence ("… sind hier noch nicht ausgewertet") is false on a pinned `--week`/`--today` build whose archive does hold later weeks; count only planned weeks with no sitting in the archive, or drop the clause when the week is pinned.
 6. Smaller: the calendar index page and `.ics` files are read without a size cap, and the index goes through stdlib `html.parser` (quadratic on hostile markup before the 2025 patch releases); `urlopen` follows a redirect from bundestag.de to any host, and the host check ignores the port; the cache and feed temp files are a fixed name in the published `data/` and `feeds/`, with no lock; `refresh_if_due` and `render_site` both load a damaged cache, so it warns twice; `CHANNEL_TITLE` repeats the puls.html `<title>` literal (its comment says it is the one place to change); the feed calls `render_html._entry_protocol` (private); `_is_due` uses bare literals for October and the daily retry; `build_payload(weeks_back=)` and `refresh_if_due(max_age_days=)` are parameters no caller sets.
 7. ~~From the 0.46.17.0 ship review: `_cut` separator controls, `_XML_ILLEGAL` surrogates and U+FFFE/U+FFFF, the invalid-URL warning with `repr()` or fully hidden `@` value~~ (done 2026-11-18: spaced, extended, and the warning shows `scheme://host/` with userinfo masked, `ungueltig` when unparseable). Still open from that fix's review: (a) `_XML_ILLEGAL` covers the RSS text only, `write()` first dumps the JSON payload with `ensure_ascii=False` and writes UTF-8, which still raises `UnicodeEncodeError` on a lone surrogate in a title (`'a\ud800b'`); no current input carries one (entries come from the store or cache, sqlite text cannot hold one), fix by sanitising titles when the payload is built or by `ensure_ascii=True`; (b) `_shown_url` masks the host as `***` whenever `@` appears outside the netloc, also for a harmless query (`https://pulse.example.org/?mail=a@b` logs `https://***/`); conservative and leaks nothing, mask only when the netloc itself is the secret if the operator needs the host; (c) from the v0.46.25.0 ship review: the separator spacing sits in `_cut`, which only the item title uses, so the item description (`_item_description`, written through `_xml_text` alone) still glues two words at a `\x0b`, `\x0c` or `\x1c`-`\x1f` in a lead title or sibling title (`Titel\x0bmit` reads `Titelmit`); whether any stored title carries one is not checked; fix by spacing `_SPLIT_SEPARATORS` inside `_xml_text` so both paths share it; (d) `_shown_url` logs an IPv6 host without brackets (`https://::1/`), log line only.
 
@@ -2783,7 +2784,6 @@ Not covered: people without a Mandat in WP 18 to 21 (93 of the 1,582 rows of `pe
 - **Two links on Quellen und Methode open addresses of the DIP API** (found 2026-12-31, restyle of the page). "DIP Plenarprotokoll API" (`https://search.dip.bundestag.de/api/v1/plenarprotokoll`) and "DIP-API-Basis" (`https://search.dip.bundestag.de/api/v1`) need an API key, so a reader likely gets an error. Not checked, because that work made no requests to DIP. Open both without a key; if they show an error, link the DIP API help page that the README names (`SOURCES` in `scripts/render/pages/quellen.py`).
 - **Deferred from the landing review of Quellen und Methode (2026-12-31).** None makes a statement on today's page wrong:
   - **"Ältester Abruf" is the oldest recorded one.** `domain_acquisition` in `scripts/build_site.py` takes the minimum over the fetches that have a time. A Sitzung fetched without one (`no_acquired_at`) could be older; the state then reads "Teilweise verfügbar". No vote row of the store of 2026-12-30 lacks a time. If one appears, write "Ältester bekannter Abruf".
-  - **"DIP-API-Daten ergänzen jede Sitzung" is not true of the demo.** Its one Sitzung comes from a fixture without a DIP request. The sentence stands in `pages/quellen.py`, `pages/home.py` and `pages/puls.py`; change all three together, at the latest when the last two are restyled.
   - **The licence layer on the MdB-Stammdaten speaks as if every store held them** ("Auf den Personenseiten zeigen wir daraus Mandate"). A store without them is a supported build. The source entry above it says "Enthält der Datenstand …" since this review. The layer's wording waits for the owner, together with `LICENSE-DATA.md`.
   - **Two dead rules.** `.method-list strong` and `.method-list li:target` in the dark theme of `scripts/render_html.py` match nothing now, and `tests/test_global_header.py` still asks for the second. Delete the three together.
 - **Deferred from the landing review of step 4 (2026-12-23).** None of these makes a figure, a statement or a link on the three text pages wrong:
@@ -2800,7 +2800,7 @@ Not covered: people without a Mandat in WP 18 to 21 (93 of the 1,582 rows of `pe
 - Preview on real data, every surface at 375 px and in dark mode, with a switch back to the earlier look and a page comparing grounds: `~/.gstack/projects/LucaAlv-poliwatch/designs/design-system-20261104/stimmkarte-v2.html`, generator `build_preview_v2.py` beside it, for values and markup.
 - Known limits are in DESIGN.md under Colors: Fraktion hues fail colour-blind separation, so the rules "always with the name" and "facet, never overlay" are binding. Ja and Nein are close in lightness in dark mode.
 - Nobody outside this project has seen the design. The five-reader test runs after this rollout, just before launch (decision Q16), so keep to `DESIGN.md` "Held Open Until the Reader Test": the ground and the vote wall stay token-only. Beside its tasks, ask what the edged sheet means and what a Ja on the BAföG vote means.
-- Age and overdue are worked out in the browser (`DESIGN.md`, Stand line), which retires `STALE_AFTER_WEEKS`, "Auswertung vom" and the "Woche läuft" state in `render/pages/puls.py`. The due date needs the scheduled workflow's rule; the identifier format needs the release work.
+- Age and overdue are worked out in the browser (`DESIGN.md`, Stand line), which replaces the words that followed the build date (`STALE_AFTER_WEEKS`, "Auswertung vom", "Woche läuft"; gone from `render/pages/puls.py` since 2027-01-02). The due date needs the scheduled workflow's rule; the identifier format needs the release work.
 - The Zitieren line (`DESIGN.md`) needs three things from the release work: which Sitzungen the stable release holds, a comparison of each record against that release (without it, "unverändert" may not be printed), and a page rebuild whenever a release is marked stable. A site build today has none of them.
 - The origin line must name what each sheet's rows were actually read from, so check each renderer's source when applying it. A person page mixes DIP (Funktion, Wahlperioden) and abgeordnetenwatch.de (Geburtsjahr, Beruf, Bundesland, Wahlkreis). The preview's person sheet is too narrow to show this: it has one DIP line, and its Fraktion and Wahlkreis rows need checking.
 - The CSV control lists a release's files, because no single archive exists. One archive per release would make it a direct download; decide that in the release work.
@@ -4267,6 +4267,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- "The landing page has one wording for every state of a week", the same for Aktuell (the words of step 7's restyle), item 5 of "Puls outward" and the sentence on DIP in "Apply DESIGN.md to the site": v0.50.71.0, 2027-01-02, branch `claude/aktuell-wording` (`docs/plans/aktuell-restyle.md`). What is left stands under "Aktuell and the start page: states the new wording does not cover".
 - "Diskursanalyse: precomputed term series per Zusammenschluss and month", the pages as unlinked drafts: v0.50.66.0, 2027-01-02, branch `claude/begriffe-seiten-nach-main` (`docs/plans/analysen-begriffe.md`). Linking them, once the owner says they may be read, and what the landing review left, stay open in the entry.
 - "A replay can leave a report's DIP warnings one replay behind": v0.50.38.0 and v0.50.59.0, 2027-01-01, branches `claude/dossier-store` and `claude/replay-dip-matching`. Every replay matches the DIP records of every sitting again and restates its notices with them.
 - Faster rebuilds (request of 2026-12-31): v0.50.65.0, 2027-01-01, branch `claude/faster-rebuilds`. A rebuild waits for the disk once, before the new store takes the old one's place. The gain is small: a full replay took 478 s instead of 498 s, and 639 s instead of 703 s beside a test suite, one run each. What stays open is under "Faster rebuilds: review findings (2027-01-01)".

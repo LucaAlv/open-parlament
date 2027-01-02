@@ -2082,7 +2082,8 @@ def type_label(identity: dict[str, Any]) -> str:
     the type-neutral "Vorlagen"; the types themselves go into the element's title
     attribute by the caller.
     """
-    parts = [identity.get("lead_type") or "", identity.get("lead_position") or ""]
+    # DIP names some Vorgänge, an Aktuelle Stunde among them, alike in type and position.
+    parts = list(dict.fromkeys([identity.get("lead_type") or "", identity.get("lead_position") or ""]))
     procedures = identity.get("procedures") or []
     others = [p for p in procedures if p is not identity.get("lead")]
     if others:

@@ -2213,8 +2213,8 @@ class RadarCutTraceTests(unittest.TestCase):
         return re.findall(r'<p class="radar-trace">(.*?)</p>', html)
 
     AFTER_CUT = ('Fortgesetzt: 1. Beratung in KW 22/2026 (laut DIP, <a href="protocols/plenarprotokoll-21-78.html'
-                 '#cut-gap-title">nach dem Abbruch der Protokolldatei von Sitzung 21/78</a>) &rarr; 2. Beratung diese '
-                 "Woche")
+                 '#cut-gap-title">nach dem Abbruch der Protokolldatei von Sitzung 21/78</a>) &rarr; 2. Beratung in '
+                 "KW 24/2026")
 
     # Value: protects=a radar row whose Vorgang was first called after an earlier week's cut names that call from
     #   DIP's record, the cut sitting and its dossier's cut section, and the returning card's count stays as it was;
@@ -2270,7 +2270,7 @@ class RadarCutTraceTests(unittest.TestCase):
                                         positions=[stored_position("V", "1. Beratung")],
                                         dip_positions=[dip_position("V", "1. Beratung", 106)])])
         self.assertEqual(traces, ['Fortgesetzt: <a href="protocols/plenarprotokoll-21-78.html#top-1">1. Beratung in '
-                                  "KW 22/2026</a> &rarr; 2. Beratung diese Woche"])
+                                  "KW 22/2026</a> &rarr; 2. Beratung in KW 24/2026"])
 
     # Value: protects=a position whose title names a Tagesordnungspunkt the file prints after the one holding its
     #   last Rede is not called „nach dem Abbruch“ (19/55, TOP 16), while a matching heading before that one changes
@@ -2594,7 +2594,7 @@ class SparklineTableHeaderTests(unittest.TestCase):
         self.assertIn('<details class="spark-table">', html)
         css = re.search(r"<style>(.*?)</style>", html, re.S).group(1)
         blocks = [body for query, body in re.findall(r"@media([^{]*)\{((?:[^{}]*\{[^{}]*\})*)\s*\}", css, re.S)
-                  if "print" in query and ".page-actions" in body]
+                  if "print" in query and ".spark-table" in body]
         self.assertEqual(len(blocks), 1)
         for selector in (".spark-table::details-content", ".spark-table-scroll", ".spark-table summary"):
             self.assertIn(selector, blocks[0])

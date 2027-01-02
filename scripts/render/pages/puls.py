@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -126,7 +126,7 @@ def render_week_comparison_section(
         note = (
             "Für einen Wochenvergleich braucht es zwei Wochen mit Sitzung, die höchstens "
             f"{weekly.MAX_WEEK_GAP} Wochen auseinanderliegen. In den erzeugten Auswertungen "
-            "ist bisher nur eine solche Woche vorhanden."
+            "ist nur eine solche Woche vorhanden."
         )
         cards = ""
         if current_stats is not None:
@@ -420,7 +420,7 @@ def render_pulse_shell(features: Selection, message: str) -> str:
       <p>{pulse_html.esc(message)}</p>
     </header>
     <footer>
-      Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung {pulse_html.render_legal_links(depth=0)}
+      Das XML-Protokoll gilt als maßgeblich {pulse_html.render_legal_links(depth=0)}
     </footer>
   </div>
   {pulse_html.page_scripts(features)}
@@ -429,64 +429,32 @@ def render_pulse_shell(features: Selection, message: str) -> str:
 """
 
 
-#: Past this many ISO weeks the shown week is flagged beside the h1, not only in
-#: the facts line: a gap of up to four weeks is an ordinary sitting break.
-STALE_AFTER_WEEKS = 4
+#: DESIGN.md "Aktuell never promises today": the one sentence on the delay. A week planned to go on
+#: after its newest Sitzung gets sitzungskalender.planned_note instead.
+DELAY_NOTE = (
+    "Eine Sitzung erscheint hier, wenn ihre Sitzungswoche abgeschlossen und das Protokoll veröffentlicht ist, "
+    "üblicherweise bis zu 6 Tage danach."
+)
 
 
-def week_header_facts(
+def week_heading(week: tuple[int, int], *, is_newest: bool) -> str:
+    """The period the page shows. ``is_newest`` is False for a week chosen with --week while a newer
+    one has a Dossier; "Letzte Sitzungswoche" would be false for it."""
+    return f"{'Letzte' if is_newest else 'Ausgewählte'} Sitzungswoche: {weekly.week_label(week)}"
+
+
+def week_facts(
     stats: dict[str, Any],
-    week_entries: list[dict[str, Any]],
+    newest: dict[str, Any],
     week: tuple[int, int],
-    today: date,
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
-    *,
-    is_newest: bool = True,
-) -> dict[str, Any]:
-    """Eyebrow, h1 and the facts sentence of the page header.
+) -> str:
+    """The facts line of the page head, HTML with every date in a <time> element.
 
-    Running iff Monday <= today <= Sunday of the sitting week: the data cannot
-    tell whether a week is over (a stale cache rebuilt offline can hold one
-    sitting of a finished week), so the build clock decides and the clock label
-    is always "Auswertung vom". A past week within one ISO week of today reads
-    "Stand: ..."; anything older leads with its age ("Letzte Woche mit
-    Dossier: vor N Wochen"), and past STALE_AFTER_WEEKS the age moves to a
-    "Nicht aktuell" flag after the h1 (`stale`, the age in weeks, else None).
-    ``is_newest`` is False for a week chosen while a newer one has a Dossier: both
-    phrases would be false for it, so its age reads "Ausgewählte Woche". Returns
-    {"eyebrow", "h1", "facts", "running", "warning", "stale"}; `facts` is HTML
-    with every date in a <time> element. Its count of Sitzungen names those
-    ``coverage`` misses.
+    It holds nothing that depends on the build date: the page is read later than it is built. Its
+    count of Sitzungen names those ``coverage`` misses. The last Protokoll carries DIP's
+    distribution date, else the date of its Sitzung, else its number alone.
     """
-    label = weekly.week_label(week)
-    monday = date.fromisocalendar(week[0], week[1], 1)
-    sunday = monday + timedelta(days=6)
-    running = monday <= today <= sunday
-    warning = None
-    if today < monday:
-        warning = "warning: [puls] Auswertung liegt vor der ausgewählten Woche"
-
-    counts = (
-        f"{pulse_html.format_count(stats['speech_count'], 'Rede', 'Reden')} in "
-        f"{pulse_html.format_count(stats['top_count'], 'Tagesordnungspunkt', 'Tagesordnungspunkten')}"
-    )
-    share = coverage.week(week)
-    sittings = share.sittings(stats["sitting_count"])
-    clock = time_html(today.isoformat(), pulse_html.format_date(today.isoformat()))
-
-    if running:
-        return {
-            "eyebrow": "Wochenübersicht",
-            "h1": f"Was der Bundestag in {label} bisher verhandelt hat",
-            "facts": f"{counts} · Stand {clock}: {sittings}{' erfasst' if share.complete else ''}, Woche l&auml;uft",
-            "running": True,
-            "warning": warning,
-            "stale": None,
-        }
-
-    # Newest protocol of the week: "verteilt am" from DIP's distribution date,
-    # else the sitting date, else the bare document number.
-    newest = week_entries[-1]
     protocol = entry_protocol(newest)
     latest = f"letztes Protokoll {pulse_html.esc(sitting_label(newest))}"
     distributed = pulse_html.format_date(protocol.get("verteildatum"))
@@ -495,36 +463,11 @@ def week_header_facts(
         latest += f" verteilt am {time_html(protocol.get('verteildatum'), distributed)}"
     elif dated:
         latest += f" vom {time_html(protocol.get('datum'), dated)}"
-    clock = f"Auswertung vom {clock}"
-
-    age = weekly.week_span(week, weekly.iso_week_key(today.isoformat())) if today > sunday else 0
-    if age <= 1:
-        return {
-            "eyebrow": "Wochenübersicht",
-            "h1": f"Was der Bundestag in {label} verhandelt hat",
-            "facts": f"{counts} · Stand: {sittings}, {latest} · {clock}",
-            "running": False,
-            "warning": warning,
-            "stale": None,
-        }
-    if age > STALE_AFTER_WEEKS and is_newest:
-        # The flag beside the h1 carries the age; the facts line does not repeat it.
-        return {
-            "eyebrow": "Wochenübersicht",
-            "h1": f"Was der Bundestag in {label} verhandelt hat",
-            "facts": f"{counts} · {sittings}, {latest} · {clock}",
-            "running": False,
-            "warning": warning,
-            "stale": age,
-        }
-    return {
-        "eyebrow": "Wochenübersicht",
-        "h1": f"Was der Bundestag in {label} verhandelt hat",
-        "facts": f"{'Letzte Woche mit Dossier' if is_newest else 'Ausgewählte Woche'}: vor {age} Wochen · {counts} · {sittings}, {latest} · {clock}",
-        "running": False,
-        "warning": warning,
-        "stale": None,
-    }
+    return (
+        f"{pulse_html.format_count(stats['speech_count'], 'Rede', 'Reden')} in "
+        f"{pulse_html.format_count(stats['top_count'], 'Tagesordnungspunkt', 'Tagesordnungspunkten')} · "
+        f"{coverage.week(week).sittings(stats['sitting_count'])}, {latest}"
+    )
 
 
 def render_sitting_chips(week_entries: list[dict[str, Any]]) -> str:
@@ -558,6 +501,7 @@ def render_radar_row(
     row: dict[str, Any],
     position: int,
     *,
+    week: tuple[int, int],
     peak: int,
     features: Selection,
     pdf_url: Any = None,
@@ -616,7 +560,7 @@ def render_radar_row(
         else:
             earlier = esc(earlier)
         current = row["trace"]["current_position"]
-        now = f"{current} diese Woche" if current else "diese Woche"
+        now = f"{current} in {weekly.week_label(week)}" if current else weekly.week_label(week)
         trace_html = f'<p class="radar-trace">Fortgesetzt: {earlier} &rarr; {esc(now)}</p>'
 
     summary_html = ""
@@ -760,6 +704,8 @@ def render_radar_section(
     features: Selection,
     pdf_urls: dict[Any, Any] | None = None,
     cut_note: str = "",
+    *,
+    week: tuple[int, int],
 ) -> str:
     """"Themen der Woche": the ranked rows, the method note, the Außerdem line.
     ``cut_note`` (HTML, radar_cut_note) follows the method note where rows are shown."""
@@ -796,7 +742,7 @@ def render_radar_section(
         peak = rows[0]["speech_count"] if rows else 0
         pdf_urls = pdf_urls or {}
         rows_html = "".join(
-            render_radar_row(row, position, peak=peak, features=features, pdf_url=pdf_urls.get(row["page_path"]))
+            render_radar_row(row, position, week=week, peak=peak, features=features, pdf_url=pdf_urls.get(row["page_path"]))
             for position, row in enumerate(rows, start=1)
         )
         body = f'<p class="week-note radar-method">{esc(method)}</p>'
@@ -992,9 +938,9 @@ def page(
     if earlier:
         comparison = pulse_html.week_comparison(stats, pulse_html.week_stats(earlier, weeks[earlier]))
 
-    header = week_header_facts(stats, week_entries, selected_week, today, coverage, is_newest=selected_week == max(weeks))
-    if header["warning"]:
-        print(header["warning"], file=sys.stderr)
+    newest = week_entries[-1]
+    if today < date.fromisocalendar(*selected_week, 1):
+        print("warning: [puls] Auswertung liegt vor der ausgewählten Woche", file=sys.stderr)
     if not stats["speech_count"]:
         print(
             f"warning: [puls] {weekly.week_label(selected_week)}: keine Reden extrahiert "
@@ -1014,12 +960,6 @@ def page(
         log += f", {len(undated)} Sitzungen ohne gültiges Datum"
     print(log, file=sys.stderr)
 
-    newest_href = pulse_html.esc(dossier_href(week_entries[-1]))
-    stale_flag = (
-        f'<p class="stale-flag">Nicht aktuell: letzte Woche mit Dossier vor {header["stale"]} Wochen</p>'
-        if header["stale"]
-        else ""
-    )
     undated_note = ""
     if undated:
         undated_note = (
@@ -1035,11 +975,13 @@ def page(
     # no planned week from the shown week on, the line, its style and its script are
     # all empty strings and the page is byte-identical to one built without them.
     next_sitting_html = sitzungskalender.render_next_sitting(
-        sitzungskalender.page_weeks(sitzungskalender_cache, selected_week), shown_week=selected_week, today=today
+        sitzungskalender.page_weeks(sitzungskalender_cache, selected_week, weeks), shown_week=selected_week, today=today
     )
+    planned_note = sitzungskalender.planned_note(
+        sitzungskalender_cache, selected_week, date.fromisoformat(str(entry_protocol(newest)["datum"])[:10]))
     next_sitting_css = sitzungskalender.NEXT_SITTING_STYLE if next_sitting_html else ""
     next_sitting_script = sitzungskalender.NEXT_SITTING_SCRIPT if next_sitting_html else ""
-    radar_html = render_radar_section(radar, stats, features, pdf_urls, radar_cut_note(weeks, selected_week))
+    radar_html = render_radar_section(radar, stats, features, pdf_urls, radar_cut_note(weeks, selected_week), week=selected_week)
     week_compare_html = render_week_comparison_section(
         comparison, weeks, selected_week, current_stats=stats, features=features, returning=returning,
         coverage=coverage, vote_counts=vote_counts,
@@ -1063,7 +1005,7 @@ def page(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament · Wochenübersicht</title>
+  <title>open-parlament · Aktuell</title>
   {pulse_html.page_head(features)}
   <style>
     :root {{
@@ -1092,19 +1034,15 @@ def page(
     .shell {{ max-width:1280px; margin:0 auto; padding:26px 22px; }}
     {pulse_html.global_header_styles()}
     .page-header {{
-      display:grid;
-      grid-template-columns:minmax(0,1fr) auto;
-      gap:20px;
-      align-items:start;
       padding-bottom:20px;
       border-bottom:1px solid var(--line);
     }}
     h1 {{ margin:0; font-size:37px; line-height:1.08; font-weight:780; overflow-wrap:anywhere; text-wrap:balance; }}
     h2 {{ margin:0; font-size:18px; line-height:1.25; text-wrap:balance; }}
     p {{ margin:7px 0 0; color:var(--muted); }}
-    .page-actions, .week-chips {{ display:flex; flex-wrap:wrap; gap:9px; justify-content:flex-start; }}
+    .week-chips {{ display:flex; flex-wrap:wrap; gap:9px; justify-content:flex-start; }}
     .week-chips {{ margin-top:12px; }}
-    .page-actions a, .week-chips a, .session-links a {{
+    .week-chips a, .session-links a {{
       display:inline-flex;
       align-items:center;
       justify-content:center;
@@ -1116,9 +1054,7 @@ def page(
       font-weight:700;
       font-size:13px;
     }}
-    .page-actions a {{ border-color:#bdd0ea; background:var(--blue-soft); color:var(--blue); }}
     .week-chips a {{ color:var(--ink); gap:.3em; }}
-    .stale-flag {{ display:inline-block; margin:10px 0 0; padding:3px 9px; border:1px solid var(--amber); border-radius:6px; background:var(--amber-soft); color:var(--amber); font-size:14px; font-weight:650; }}
     .week-facts {{ margin-top:12px; max-width:860px; font-size:15px; line-height:1.5; }}
     .eyebrow {{
       color:var(--muted);
@@ -1438,7 +1374,7 @@ def page(
       a.week-label[data-tip]::after {{ display:none; }}
     }}
     @media (pointer:coarse) {{
-      .page-actions a, .week-chips a, .session-links a, .feature-link {{ min-height:44px; }}
+      .week-chips a, .session-links a, .feature-link {{ min-height:44px; }}
       .radar-filter .chip {{ min-height:44px; }}
       .radar-open a {{ display:inline-block; min-height:44px; padding:12px 0; }}
     }}
@@ -1494,8 +1430,7 @@ def page(
     .session-links {{ display:flex; flex-wrap:wrap; gap:9px; margin-top:16px; }}
     footer {{ padding:24px 0 4px; color:var(--muted); font-size:12px; }}
     @media (max-width: 980px) {{
-      .page-header, .week-grid {{ grid-template-columns:1fr; }}
-      .page-actions {{ justify-content:flex-start; }}
+      .week-grid {{ grid-template-columns:1fr; }}
       .radar-row {{ grid-template-columns:minmax(0,1fr) 200px; }}
       .radar-who {{ grid-column:1 / -1; }}
     }}
@@ -1517,7 +1452,6 @@ def page(
       .week-row .week-bar {{ grid-column:1 / -1; order:3; }}
     }}
     @media print {{
-      .page-actions {{ display:none; }}
       /* An opt-in print rule for a details: the sparkline's table prints open, as the
          chart's values. The Sitzungen page's excluded list and the dossier's cut list
          have their own. A rule for every details was rejected, since it would print
@@ -1535,19 +1469,15 @@ def page(
     {pulse_html.render_global_header(active="pulse")}
     <header class="page-header">
       <div>
-        <span class="eyebrow">{header["eyebrow"]}</span>
-        <h1>{header["h1"]}</h1>{stale_flag}
+        <h1>{week_heading(selected_week, is_newest=selected_week == max(weeks))}</h1>
         <nav class="week-chips" aria-label="Sitzungen dieser Woche">{render_sitting_chips(week_entries)}</nav>
-        <p class="week-facts">{header["facts"]}</p>{undated_note}{next_sitting_html}
+        <p class="week-facts">{week_facts(stats, newest, selected_week, coverage)}</p>{undated_note}{next_sitting_html}
+        <p class="week-note">{planned_note or DELAY_NOTE}</p>
       </div>
-      <nav class="page-actions" aria-label="Seitenaktionen">
-        <a href="#wochenvergleich">Wochenvergleich</a>
-        <a href="{newest_href}">Neuestes Protokoll</a>
-      </nav>
     </header>
 {radar_html}{week_compare_html}
     <footer>
-      Statischer Prototyp. Das XML-Protokoll ist maßgeblich; DIP-API-Daten ergänzen jede Sitzung.{store_note}
+      Das XML-Protokoll gilt als maßgeblich.{store_note}
       <span class="session-links"><a href="overview.html">Sitzungen</a><a href="bills/index.html">Gesetzesvorhaben</a><a href="abgeordnete/index.html">Abgeordnete</a><a href="sources.html">Quellen</a></span> {pulse_html.render_legal_links(depth=0)}
     </footer>
   </div>

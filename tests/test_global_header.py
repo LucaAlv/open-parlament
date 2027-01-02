@@ -90,7 +90,7 @@ class GlobalHeaderTests(unittest.TestCase):
         self.assertNotIn("bills/abgeordnete", markup)
         nav = re.search(r'<nav[^>]*>(.*?)</nav>', markup, re.S).group(1)
         self.assertEqual(nav.count("<a "), 9)
-        for label in ("Wochenübersicht", "Sitzungen", "Gesetzesvorhaben", "Abgeordnete", "Abstimmungen", "Analysen", "Daten", "Quellen", "So arbeitet der Bundestag"):
+        for label in ("Aktuell", "Sitzungen", "Gesetzesvorhaben", "Abgeordnete", "Abstimmungen", "Analysen", "Daten", "Quellen", "So arbeitet der Bundestag"):
             self.assertIn(label, nav)
         for retired in ("api-sitzungen.html", "settings.html", "fakt/", "Fakten", "data-feature"):
             self.assertNotIn(retired, markup)
