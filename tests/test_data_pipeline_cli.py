@@ -770,6 +770,12 @@ class RunDataPipelineTests(unittest.TestCase):
         self.assertEqual(b.read_data_releases(_pipeline_args(), manifest, None), ())
         self.assertEqual(b.read_data_releases(_pipeline_args(), None, base), ())
 
+    def test_a_releases_folder_that_does_not_exist_is_refused_before_the_build(self) -> None:
+        options = {"data_base_url": "https://example.org/data-2026.11.01/", "data_manifest": "x.json"}
+        with self.assertRaisesRegex(ValueError, "--data-releases .*typo is no folder"):
+            b.validate_data_export_options(_pipeline_args(data_releases=str(self.tmp / "typo"), **options))
+        b.validate_data_export_options(_pipeline_args(data_releases=str(self.tmp), **options))
+
     def test_remote_data_manifest_delegates_to_load_remote_manifest(self) -> None:
         remote = json.loads(self._override_manifest(tag="remote").read_text(encoding="utf-8"))
         with mock.patch.object(b, "load_remote_manifest", return_value=remote) as remote_mock:

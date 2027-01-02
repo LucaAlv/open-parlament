@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -76,6 +77,15 @@ class PublishedReleasesTests(unittest.TestCase):
                 self.assertEqual([item.version for item in self.read() if item.reviewed], ["2027.01.10"])
                 with self.assertRaisesRegex(RuntimeError, "stable-2027.02.07.*docs/release-reviews/2027.02.07.md"):
                     self.read(tags=("stable-2027.01.10", "stable-2027.02.07"))
+
+    def test_the_stable_tags_come_from_git(self) -> None:
+        root = Path(self.folder).parent / "checkout"
+        git = ["git", "-C", str(root), "-c", "user.name=x", "-c", "user.email=x@example.org"]
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+        for tag in ("data-2027.01.10", "stable-2027.01.10"):
+            subprocess.run([*git, "tag", tag], check=True)
+        self.assertEqual(published_releases.stable_tags(root), ["stable-2027.01.10"])
 
     def test_the_newest_release_can_be_the_stable_one(self) -> None:
         self.review("2027.03.14", "stable", "2027-03-20")

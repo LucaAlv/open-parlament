@@ -199,7 +199,7 @@ scripts/publish_release.sh --exports-dir "$R/data/exports" --output-dir release 
 4. With the next deploy, not necessarily today, build the site so that its Daten page links to the files of the release (README.md, section 7, "Download links"). The site works without it until then. First fetch what the page says about the release:
 
    ```bash
-   gh release download "data-$V" --pattern changes.json --pattern datenstand.json --dir ".context/published-releases/data-$V"
+   git fetch --tags && gh release download "data-$V" --pattern changes.json --pattern datenstand.json --dir ".context/published-releases/data-$V"
    ```
 
    ```bash

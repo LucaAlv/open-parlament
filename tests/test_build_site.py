@@ -4304,6 +4304,35 @@ class BuildClockAndWeekTests(unittest.TestCase):
                     # The pipeline compares the commit main read first with the one at the export (release item 15 (d)).
                     self.assertEqual(pipeline.call_args.kwargs["args"].start_commit, "c" * 12)
 
+    # Value: protects=a releases folder that lacks a file ends the build in one error line and renders no site around it; fails_when=the folder is read outside main()'s error handling; why_new=both paths ended in a traceback, hidden by the mock in the test above; seam=main with run_data_pipeline and render_site mocked
+    def test_an_incomplete_releases_folder_ends_in_one_error_line(self) -> None:
+        base = "https://github.com/LucaAlv/open-parlament/releases/download/data-2026.11.01/"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "releases").mkdir()
+            entry = self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)])])
+            entry["report"]["protocol"]["id"] = "5799"
+            _site_store_fixture.build_site_store(root / "offline", [entry])
+            for mode in ("offline", "online"):
+                extra = ["--data-manifest", str(root / "datenstand.json"), "--data-base-url", base, "--data-releases", str(root / "releases"), *(["--offline"] if mode == "offline" else [])]
+                with (
+                    self.subTest(mode=mode),
+                    mock.patch.object(sys, "argv", self._online_argv(root / mode, *extra)),
+                    mock.patch.object(build_site, "fetch_protocols", return_value=[self._catalog_protocol("21/84", "5799", "2026-06-12")]),
+                    mock.patch.object(build_site, "load_cached_protocols", return_value=[{"id": "cached", "datum": "2026-06-12"}]),
+                    mock.patch.object(build_site, "load_existing_detail_entries", return_value=[entry]),
+                    mock.patch.object(build_site, "rebuild_cached_detail_pages", return_value=[entry]),
+                    mock.patch.object(build_site, "build_dossiers_with_progress", return_value=[entry]),
+                    mock.patch.object(build_site, "run_data_pipeline", return_value=({"tag": "2026.11.01"}, None, frozenset(), base)),
+                    mock.patch.object(build_site, "render_site", return_value=root / mode / "index.html") as render,
+                    mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr,
+                    mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+                ):
+                    self.assertEqual(build_site.main(), 1)
+                    render.assert_not_called()
+                    last = stderr.getvalue().strip().splitlines()[-1]
+                    self.assertRegex(last, r"^error: --data-releases .* lacks the changes\.json of data-2026\.11\.01")
+
     # Value: protects=an online build whose export failed exits 1 and names the reason last, though no sitting was lost;
     #   fails_when=only the offline build reports it, so a scheduled update takes the build for a good one; seam=main with
     #   run_data_pipeline and render_site mocked

@@ -372,7 +372,7 @@ async function checkTextPages(origin) {
 // Daten in each of its states, at every width and in both themes, and a link from an analysis to one recipe.
 async function checkDaten(origin) {
   const load = async (name) => { for (const url of ['about:blank', `${origin}/${name}`]) { const loaded = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.navigate', { url }); await loaded; } };
-  const states = [['daten', { primary: 1, releases: 2 }], ['daten-main', { primary: 1, releases: 1 }], ['daten-beide', { primary: 1, releases: 2 }], ['daten-lokal', { primary: 0, releases: 0 }], ['daten-fehlt', { primary: 0, releases: 0 }]];
+  const states = [['daten', { primary: 1, releases: 2 }], ['daten-main', { primary: 0, releases: 1 }], ['daten-beide', { primary: 1, releases: 2 }], ['daten-lokal', { primary: 0, releases: 0 }], ['daten-fehlt', { primary: 0, releases: 0 }]];
   for (const [name, expected] of states) for (const width of [320, 375, 761, 1280]) for (const [scheme, ground] of [['light', 'rgb(255, 255, 255)'], ['dark', 'rgb(35, 36, 39)']]) {
     await ws.call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
     await ws.call('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'prefers-color-scheme', value: scheme }] });

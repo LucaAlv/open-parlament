@@ -1,4 +1,4 @@
-// Value: protects=the Daten page in each of its states reads on a phone and a desktop: no sideways scroll with checksums, file names and an open recipe, 44px targets, one filled control where there is a download, the releases side by side from 761px and below each other under it, a citation that wraps, SQL that scrolls in itself; fails_when=a rule of the releases, the code or the changes in site.css is lost; why_new=the page moved to the shared layer; seam=none; no_claim=browser engines other than Chrome/Chromium, or the wording
+// Value: protects=the Daten page in each of its states reads on a phone and a desktop: no sideways scroll with checksums, file names and an open recipe, 44px targets, one filled control where there is a stable release, the releases side by side from 761px and below each other under it, a citation that wraps, SQL that scrolls in itself; fails_when=a rule of the releases, the code or the changes in site.css is lost; why_new=the page moved to the shared layer; seam=none; no_claim=browser engines other than Chrome/Chromium, or the wording
 // Pages: tests/test_daten_page.py --browser-fixture. tests/run_bills_browser_check.mjs sets the viewport and the colour scheme.
 (async function ({ width, ground, primary, releases }) {
   const assert = (condition, message) => { if (!condition) throw new Error(`${location.pathname} at ${width}px: ${message}`); };
@@ -18,7 +18,7 @@
   const shown = all('.release');
   assert(shown.length === releases, `${shown.length} releases, not ${releases}`);
   if (releases) {
-    assert(shown[0].querySelector('.ctl.primary'), 'the filled control is not on the first release');
+    assert(!primary || shown[0].querySelector('.ctl.primary'), 'the filled control is not on the first release');
     const [first, second] = [...document.querySelector('.releases').children].map(box);
     assert(width <= 760 ? second.top >= first.bottom : Math.abs(second.top - first.top) < 1 && second.left >= first.right, 'the two releases do not stand as the width asks');
   }

@@ -213,7 +213,7 @@ def _releases() -> Html:
         for kind, version, sentence in (
             ("stable", "2099.01.01", "Beispiel: von Hand geprüft am 03.01.2099."), ("main", "2099.01.08", "Beispiel: hat jede automatische Prüfung bestanden.")))
     return _section("daten", "Daten", (
-        ("Zwei Stände", releases([release(stable, primary=True), release(main, primary=False)])),
+        ("Zwei Stände", releases([release(stable), release(main)])),
         ("Zitat", citation("Beispiel, Release 2099.01.01, Revision 0123456789ab, letzte gespeicherte Sitzung 99/12 vom 13.11.2098")),
         ("Code, der in sich scrollt", code("\n".join(f"SELECT {number} AS eine_sehr_lange_beispielspalte_{number}, 'ein ebenso langer Beispieltext in einer Zeile' AS text" for number in range(1, 40)), label="Beispielabfrage")),
         ("Änderungen", changes([

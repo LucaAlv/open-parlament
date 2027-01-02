@@ -60,7 +60,7 @@ def stable_tags(root: Path = data_manifest.REPO_ROOT) -> list[str]:
         result = subprocess.run(["git", "tag", "--list", f"{STABLE_PREFIX}*"], cwd=root, env=build_revision.clean_env(),
                                 capture_output=True, text=True, check=True, timeout=30)
     except (OSError, subprocess.SubprocessError) as exc:
-        raise RuntimeError(f"error: cannot read the {STABLE_PREFIX}* tags, which say which release is stable: {exc}") from exc
+        raise RuntimeError(f"cannot read the {STABLE_PREFIX}* tags, which say which release is stable: {exc}") from exc
     return result.stdout.split()
 
 
@@ -72,10 +72,10 @@ def read(
     not complete or a file that is not usable."""
     newest, tags = manifest["tag"], set(stable_tags)
     if not folder.is_dir():
-        raise RuntimeError(f"error: --data-releases {folder} is no folder")
+        raise RuntimeError(f"--data-releases {folder} is no folder")
     later = [name for name in _versions(folder) if release_version.version_key(name) > release_version.version_key(newest)]
     if later:
-        raise RuntimeError(f"error: --data-releases {folder}: release {later[-1]} is newer than {newest}, which this build describes")
+        raise RuntimeError(f"--data-releases {folder}: release {later[-1]} is newer than {newest}, which this build describes")
     releases: list[PublishedRelease] = []
     version: str | None = newest
     while version is not None:
@@ -91,7 +91,7 @@ def read(
         releases.append(PublishedRelease(version, address, changes, own, reviewed))
         version = changes["previous_version"]
     if tags:
-        raise RuntimeError(f"error: tag {sorted(tags)[0]} marks a release as stable that --data-releases {folder} does not know")
+        raise RuntimeError(f"tag {sorted(tags)[0]} marks a release as stable that --data-releases {folder} does not know")
     return tuple(releases)
 
 
@@ -106,14 +106,14 @@ def _load(folder: Path, version: str, name: str, address: str, problem_of: Any) 
     if not path.is_file():
         match = _GITHUB.fullmatch(address)
         fetch = f"gh release download {tag} --repo {match[2] if match else 'OWNER/REPOSITORY'} --pattern {name} --dir {folder / tag}"
-        raise RuntimeError(f"error: --data-releases {folder} lacks the {name} of {tag}; fetch it with: {fetch}")
+        raise RuntimeError(f"--data-releases {folder} lacks the {name} of {tag}; fetch it with: {fetch}")
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise RuntimeError(f"error: {path} cannot be read: {exc}") from exc
+        raise RuntimeError(f"{path} cannot be read: {exc}") from exc
     problem = problem_of(value, version) if isinstance(value, dict) else "it is not a JSON object"
     if problem:
-        raise RuntimeError(f"error: {path} is not usable: {problem}")
+        raise RuntimeError(f"{path} is not usable: {problem}")
     return value
 
 
@@ -170,7 +170,7 @@ def _review_day(reviews: Path, version: str) -> str:
     text = path.read_text(encoding="utf-8") if path.is_file() else ""
     fields = dict(re.findall(r"^- \*\*(Date|Verdict):\*\*[ \t]*(.*?)[ \t]*$", text, re.M))
     if fields.get("Verdict") != "stable":
-        raise RuntimeError(f"error: tag {STABLE_PREFIX}{version} exists, but {shown} has no line \"- **Verdict:** stable\"")
+        raise RuntimeError(f"tag {STABLE_PREFIX}{version} exists, but {shown} has no line \"- **Verdict:** stable\"")
     if not _is_day(fields.get("Date")):
-        raise RuntimeError(f"error: {shown} needs the day of the review as \"- **Date:** YYYY-MM-DD\"")
+        raise RuntimeError(f"{shown} needs the day of the review as \"- **Date:** YYYY-MM-DD\"")
     return fields["Date"]

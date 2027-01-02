@@ -66,7 +66,7 @@ def _sentence(item: PublishedRelease, kind: str, same: bool) -> str:
     return f"{checked} Zurzeit ist er zugleich der stabile." if same else checked
 
 
-def _release(item: PublishedRelease, kind: str, *, same: bool, primary: bool) -> Html:
+def _release(item: PublishedRelease, kind: str, *, same: bool) -> Html:
     files = [
         (entry["kind"], entry["bytes"], parts.File(entry["name"], _file(item, entry["name"]), data_manifest.format_size_de(entry["bytes"])))
         for entry in item.manifest["files"]]
@@ -76,7 +76,7 @@ def _release(item: PublishedRelease, kind: str, *, same: bool, primary: bool) ->
         database=next(file for of, _, file in files if of == "sqlite"),
         checksum=next(entry["sha256"] for entry in item.manifest["files"] if entry["kind"] == "sqlite"),
         tables=[file for _, file in tables], tables_size=data_manifest.format_size_de(sum(size for size, _ in tables)),
-    ), primary=primary)
+    ))
 
 
 def _file(item: PublishedRelease, name: str) -> Any:
@@ -90,27 +90,30 @@ def _stable(releases: Sequence[PublishedRelease]) -> PublishedRelease | None:
 def _releases(manifest: Mapping[str, Any], releases: Sequence[PublishedRelease]) -> Html:
     if not releases:
         tables = sum(entry["kind"] == "table_csv" for entry in manifest["files"])
+        origin = ("Diese Seite kommt aus einem lokalen Build, nicht aus einer Datenveröffentlichung." if manifest["tag"] == "local" else
+                  f"Diese Seite beschreibt Release {manifest['tag']}, aber dieser Build kennt keine Adresse für seine Dateien.")
         return join((
             gap("Keine Dateien zum Herunterladen",
-                "Diese Seite kommt aus einem lokalen Build, nicht aus einer Datenveröffentlichung. Zu jeder Veröffentlichung gehören eine SQLite-Datei mit "
+                f"{origin} Zu jeder Veröffentlichung gehören eine SQLite-Datei mit "
                 f"allen Tabellen, {format_count(tables, 'CSV-Tabelle', 'CSV-Tabellen')} und DATA.md, das jede Tabelle und Spalte beschreibt."),
             prose(["Veröffentlicht wird in zwei Arten. Ein laufender Stand (main) erscheint erst, wenn er alle automatischen Prüfungen bestanden hat. "
                    "Ein stabiler Stand (stable) ist ein laufender Stand, den zusätzlich ein Mensch von Hand geprüft hat. Beide bleiben unverändert abrufbar."]),
         ))
     main, stable = releases[0], _stable(releases)
-    if stable is None:  # the only download comes first
-        return parts.releases((_release(main, "main", same=False, primary=True), gap("Noch kein stabiler Stand", f"{_STABLE_MEANS} Bisher gibt es keinen.")))
+    if stable is None:
+        return parts.releases((_release(main, "main", same=False), gap("Noch kein stabiler Stand", f"{_STABLE_MEANS} Veröffentlicht ist noch keiner.")))
     same = stable is main
     return join((
-        parts.releases((_release(stable, "stable", same=same, primary=True), _release(main, "main", same=same, primary=False))),
+        parts.releases((_release(stable, "stable", same=same), _release(main, "main", same=same))),
         prose([_EXPLAINED_SAME if same else _EXPLAINED]),
     ))
 
 
-def _citation(releases: Sequence[PublishedRelease]) -> Html:
+def _citation(manifest: Mapping[str, Any], releases: Sequence[PublishedRelease]) -> Html:
     if not releases:
+        missing = "Dieser Build gehört zu keiner." if manifest["tag"] == "local" else f"Für Release {manifest['tag']} kennt dieser Build keine Adresse."
         return section("Zitieren", [
-            "Zitiert wird eine Datenveröffentlichung, mit ihrer Version und ihrer Adresse. Dieser Build gehört zu keiner."], anchor="zitieren")
+            f"Zitiert wird eine Datenveröffentlichung, mit ihrer Version und ihrer Adresse. {missing}"], anchor="zitieren")
     cited = _stable(releases) or releases[0]
     note = ("Für eine einzelne Abstimmung oder Sitzung die Nummer des Plenarprotokolls davorsetzen, etwa „Plenarprotokoll 21/84“."
             + (" Ist eine Sitzung noch nicht im stabilen Stand, den laufenden Stand mit seinem Datum zitieren." if cited is not releases[0] else "")
@@ -121,7 +124,7 @@ def _citation(releases: Sequence[PublishedRelease]) -> Html:
 
 def _correction(entry: Mapping[str, Any]) -> str:
     old, new = release_changes.correction_values(entry["old"], entry["new"])
-    return f"{entry['table']}.{entry['column']}, {entry['key']}: bisher {old}, jetzt {new}. {entry['reason']}"
+    return f"{entry['table']}.{entry['column']}, {entry['key']}: alter Wert {old}, neuer Wert {new}. {entry['reason']}"
 
 
 def _change(item: PublishedRelease) -> parts.Change:
@@ -135,8 +138,8 @@ def _change(item: PublishedRelease) -> parts.Change:
 
 
 def _changes(releases: Sequence[PublishedRelease]) -> Html:
-    text = "Was jede Veröffentlichung geändert hat. Eine Korrektur nennt den bisherigen und den neuen Wert."
-    return section("Änderungen", [text if releases else "Zu jeder Veröffentlichung steht hier, was sie geändert hat, bei einer Korrektur mit dem bisherigen und dem neuen Wert."],
+    text = "Was jede Veröffentlichung geändert hat. Eine Korrektur nennt den alten und den neuen Wert."
+    return section("Änderungen", [text if releases else "Hier steht, was jede Datenveröffentlichung geändert hat. Dieser Build enthält keine solche Liste."],
                    blocks=[parts.changes(_change(item) for item in releases)] if releases else (), anchor="aenderungen")
 
 
@@ -152,7 +155,7 @@ def _coverage_by_year(manifest: Mapping[str, Any]) -> Html:
     # "unbekannt" sorts behind the years, so it stands first: it is not a year gone by.
     years = sorted({*held, *left_out}, reverse=True)
     return data_table(
-        "Sitzungen je Jahr", [Column("Jahr"), Column("Erfasst", numeric=True), Column("Nicht erfasst", numeric=True)],
+        "Sitzungen je Jahr", [Column("Jahr"), Column("Erfasst", numeric=True), Column("Ausgeschlossen", numeric=True)],
         [("ohne Datum" if year == "unbekannt" else year, held.get(year, 0), left_out[year]) for year in years])
 
 
@@ -188,7 +191,7 @@ def coverage_facts(manifest: Mapping[str, Any]) -> Html:
          f"{format_int(coverage['dossier_count'])} erfasst. Wie viele Protokolle DIP führt, ist für diesen Stand nicht bekannt"),
     ]
     if excluded:
-        facts.append(("Nicht erfasst", "; ".join(
+        facts.append(("Ausgeschlossen", "; ".join(
             f"{row['document_number']} ({EXCLUSION_REASONS.get(row['reason'], row['reason'])}: {row['reason_detail']})" for row in excluded)))
     held_rows = coverage["withheld"]["by_year"]
     held = sum(row["reden_withheld"] for row in held_rows)
@@ -214,9 +217,9 @@ def coverage_facts(manifest: Mapping[str, Any]) -> Html:
     return fact_list(facts)
 
 
-def _coverage(manifest: Mapping[str, Any]) -> Html:
+def _coverage(manifest: Mapping[str, Any], release: PublishedRelease | None) -> Html:
     return section(
-        "Abdeckung je Jahr", [], blocks=(
+        "Abdeckung je Jahr", [f"Die Sitzungen des laufenden Stands {release.version}."] if release else [], blocks=(
             _coverage_by_year(manifest),
             _NOTE.render(text=Template("sittings", "Warum eine Sitzung fehlt, steht bei den {sittings}.").render(sittings=link("overview.html", "Sitzungen"))),
             coverage_facts(manifest),
@@ -369,11 +372,11 @@ def page(
         lead("Der Datensatz hinter dieser Website: Reden, Tagesordnungspunkte, Vorgänge und namentliche Abstimmungen des Bundestages "
              f"ab der {V1_FIRST_WAHLPERIODE}. Wahlperiode, als SQLite-Datei und als CSV."),
         _releases(manifest, releases),
-        _citation(releases),
-        _coverage(manifest),
+        _citation(manifest, releases),
+        _coverage(manifest, release),
         _changes(releases),
         section("Rezepte", [f"{count.capitalize()} SQL-Abfragen, die bei jedem Export gegen den Datensatz laufen, mit ihrem Ergebnis."
-                            + (" Wer sie auf der SQLite-Datei ausführt, bekommt dieselben Zeilen." if release else "")],
+                            + (f" Wer sie auf der SQLite-Datei des laufenden Stands {release.version} ausführt, bekommt dieselben Zeilen." if release else "")],
                 blocks=[recipes(manifest, mp_lookup=mp_lookup or {}, document_numbers=set(document_numbers), bill_slugs=set(bill_slugs), release=release)],
                 anchor="rezepte"),
         _codebook(manifest, release),

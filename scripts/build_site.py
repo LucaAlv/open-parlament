@@ -41,7 +41,7 @@
 #   bundestag.html       ``render/pages/bundestag.py``     how the Bundestag works (GG, GOBT)
 #   impressum.html       ``render/pages/impressum.py``     who runs the site (ADR 0003 D4)
 #   datenschutz.html     ``render/pages/datenschutz.py``   what is processed on a visit
-#   database.html        ``render/pages/daten.py``   Daten: downloads, Datenstand, Rezepte, Schema
+#   database.html        ``render/pages/daten.py``   Daten: releases, citation, coverage, changes, recipes
 #   protocols/*.html     ``render/pages/dossier.py``   per-sitting dossier
 #   bills/index.html     ``render/pages/bills.py``     Gesetzesvorhaben list with search
 #   bills/bill-*.html    ``render/pages/bills.py``     one legislative procedure
@@ -6393,6 +6393,8 @@ def resolve_data_releases(args: argparse.Namespace) -> Path:
             "--data-base-url needs --data-releases (or $OPEN_PARLAMENT_DATA_RELEASES), the folder with the changes.json of every release: "
             "without it the Daten page cannot say what changed or whether a stable release exists (README.md, section 7)"
         )
+    if not Path(folder).is_dir():
+        raise ValueError(f"--data-releases {folder} is no folder")
     return Path(folder)
 
 
@@ -6954,6 +6956,7 @@ def _build(held: contextlib.ExitStack) -> int:
                 facts_report=rebuilt_facts,
                 stamp=stamp,
             )
+            data_releases = read_data_releases(args, manifest, data_base_url)
         except PIPELINE_ERRORS as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
@@ -6976,7 +6979,7 @@ def _build(held: contextlib.ExitStack) -> int:
             week=pulse_week,
             manifest=manifest,
             data_base_url=data_base_url,
-            data_releases=read_data_releases(args, manifest, data_base_url),
+            data_releases=data_releases,
             data_export_error=data_export_error,
             bill_slugs=bill_slugs,
             vorgang_cache=vorgang_cache,
@@ -7376,6 +7379,7 @@ def _build(held: contextlib.ExitStack) -> int:
             facts_report=rebuilt_facts,
             stamp=stamp,
         )
+        data_releases = read_data_releases(args, manifest, data_base_url)
     except PIPELINE_ERRORS as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -7396,7 +7400,7 @@ def _build(held: contextlib.ExitStack) -> int:
         week=pulse_week,
         manifest=manifest,
         data_base_url=data_base_url,
-        data_releases=read_data_releases(args, manifest, data_base_url),
+        data_releases=data_releases,
         data_export_error=data_export_error,
         bill_slugs=bill_slugs,
         vorgang_cache=vorgang_cache,

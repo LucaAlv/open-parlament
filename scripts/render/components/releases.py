@@ -52,11 +52,12 @@ def csv_control(label: str, files: Iterable[File]) -> Html:
     return _CSV.render(label=label, files=join(_FILE.render(target=file.target, name=file.name, size=file.size) for file in files))
 
 
-def release(item: Release, *, primary: bool) -> Html:
-    """One release. ``primary`` is the page's one main action."""
+def release(item: Release) -> Html:
+    """One release. The stable one's download is the page's one main action,
+    because citations should name it; the main one's never is."""
     return _RELEASE.render(
         anchor=f"{item.kind}-{item.version}", heading=HEADINGS[item.kind], kind=item.kind, version=item.version, sentence=item.sentence,
-        state=attrs({"class": "ctl primary" if primary else "ctl"}), target=item.database.target, size=item.database.size,
+        state=attrs({"class": "ctl primary" if item.kind == "stable" else "ctl"}), target=item.database.target, size=item.database.size,
         csv=csv_control(f"{len(item.tables)} CSV-Dateien, {item.tables_size}", item.tables), checksum=item.checksum,
     )
 

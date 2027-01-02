@@ -106,9 +106,10 @@ class DatenPageTests(unittest.TestCase):
         self.assertIn(f"https://github.com/LucaAlv/open-parlament/releases/tag/data-{OLDER}", citation)
         self.assertNotIn(TAG, citation)
 
-    def test_main_alone_is_the_main_download_and_the_cited_release(self) -> None:
+    def test_main_alone_keeps_the_outline_control_and_is_the_cited_release(self) -> None:
         page = self.page(published(self.manifest))
-        self.assertEqual(self.primary(page), [f"{RELEASE}open-parlament-{TAG}.sqlite.gz"])
+        self.assertEqual(self.primary(page), [])  # the primary control is stable's (DESIGN.md, "Daten.")
+        self.assertIn(f'<a class="ctl" href="{RELEASE}open-parlament-{TAG}.sqlite.gz"', page)
         self.assertLess(page.index(f'id="main-{TAG}"'), page.index("Noch kein stabiler Stand"))
         self.assertNotIn("Von Hand geprüft am", page)
         self.assertIn(f"releases/tag/data-{TAG}", part(page, "zitieren"))
@@ -134,6 +135,27 @@ class DatenPageTests(unittest.TestCase):
         self.assertEqual(page.count('<details class="fold" id="recipe-'), len(data_recipes.RECIPES))
         self.assertIn('href="sources.html#lizenz"', page)
 
+    # Value: protects=the reviewer of a candidate (--data-tag without an address) is not told that the named release is a local build; fails_when=the texts ask only whether releases are listed; why_new=the Stand line said "Release X" above "lokaler Build"; seam=daten.page; no_claim=wording
+    def test_a_release_without_an_address_is_not_called_a_local_build(self) -> None:
+        page = self.page(manifest=self.manifest)
+        self.assertNotIn("lokale", page)
+        self.assertNotIn("gehört zu keiner", page)
+        self.assertEqual(text_of(page).count(f"Release {TAG}"), 3)  # Stand line, releases, citation
+        self.assertNotIn("herunterladen (", page)
+
+    def test_the_sections_follow_the_order_of_design_md(self) -> None:
+        page = self.page(published(self.manifest, stable=OLDER))
+        marks = ['class="stand"', 'class="lead"', 'class="releases"', "Der laufende Stand enthält", 'id="zitieren"', 'id="abdeckung"', 'id="aenderungen"', 'id="rezepte"', 'id="schema"']
+        places = [page.index(mark) for mark in marks]
+        self.assertEqual(places, sorted(places))
+
+    # Value: protects=with an older stable first, the reader learns that coverage and recipe rows are the newer release's; fails_when=the page promises the same rows from any SQLite file it offers; why_new=the page holds two files since the restyle; seam=daten.page; no_claim=wording
+    def test_coverage_and_recipe_rows_name_the_release_they_come_from(self) -> None:
+        page = self.page(published(self.manifest, stable=OLDER))
+        for anchor in ("abdeckung", "rezepte"):
+            self.assertIn(f"laufenden Stands {TAG}", text_of(part(page, anchor)))
+            self.assertNotIn("laufenden Stands", part(self.page(), anchor))
+
     def test_no_state_names_a_doi(self) -> None:
         for releases in ((), published(self.manifest), published(self.manifest, stable=OLDER)):
             self.assertNotIn("DOI", self.page(releases))
@@ -157,14 +179,14 @@ class DatenPageTests(unittest.TestCase):
         self.assertEqual(re.findall(r'<span class="rel-kind">(\w+)</span>', section), ["main", "stable"])
         self.assertIn('<time datetime="2026-12-20">20.12.2026</time>', section)
         shown = text_of(section)
-        self.assertIn("speeches.word_count, ID21100001: bisher 312, jetzt 310. Ein Zwischenruf zählte mit.", shown)
-        self.assertIn("bisher 1 (Text), jetzt 1 (Zahl)", shown)
-        self.assertIn("bisher leer, jetzt a|b <i>.", shown)
+        self.assertIn("speeches.word_count, ID21100001: alter Wert 312, neuer Wert 310. Ein Zwischenruf zählte mit.", shown)
+        self.assertIn("alter Wert 1 (Text), neuer Wert 1 (Zahl)", shown)
+        self.assertIn("alter Wert leer, neuer Wert a|b <i>.", shown)
         self.assertIn(f'href="https://github.com/LucaAlv/open-parlament/releases/tag/data-{TAG}"', section)
         for count, left_out in ((10, None), (11, "1 weitere Korrektur in CHANGES.md"), (1210, "1.200 weitere Korrekturen in CHANGES.md")):
             with self.subTest(count=count):
                 shown = text_of(part(self.page(published(self.manifest, corrections=[correction(n) for n in range(count)])), "aenderungen"))
-                self.assertEqual(shown.count("bisher 312"), 10)
+                self.assertEqual(shown.count("alter Wert 312"), 10)
                 self.assertEqual("weitere Korrektur" in shown, left_out is not None)
                 self.assertIn(left_out or "", shown)
 
@@ -190,8 +212,10 @@ class DatenPageTests(unittest.TestCase):
                                             {"document_number": "18/86", "date": None, **reason}]
         section = part(self.page(manifest=manifest), "abdeckung")
         rows = [re.findall(r"<t[hd][^>]*>([^<]*)</t[hd]>", row) for row in re.findall(r"<tr ?>(.*?)</tr>", section, re.S)]
-        self.assertEqual(rows, [["Jahr", "Erfasst", "Nicht erfasst"], ["ohne Datum", "1", "1"], ["2024", "60", "1"], ["2015", "0", "1"], ["2013", "7", "0"]])
+        self.assertEqual(rows, [["Jahr", "Erfasst", "Ausgeschlossen"], ["ohne Datum", "1", "1"], ["2024", "60", "1"], ["2015", "0", "1"], ["2013", "7", "0"]])
         self.assertIn('href="overview.html"', section)
+        # A sitting DIP lists and the store lacks is not excluded, so no zero may say that none is missing.
+        self.assertNotIn("Nicht erfasst", section)
 
     # Value: protects=a reader who sees a suffixed revision is told what it means, and a bare one carries no such note; fails_when=-dirty-/-unverified revisions render without an explanation or a clean one gets one; why_new=the suffix was explained only in DATA.md; seam=daten.page; no_claim=wording
     def test_a_suffixed_revision_is_explained_next_to_the_commit(self) -> None:
@@ -250,7 +274,8 @@ class DatenPageTests(unittest.TestCase):
 
     def test_recipe_results_link_their_csv_and_read_as_text(self) -> None:
         page = self.page(published(self.manifest))
-        self.assertEqual(page.count("Ergebnis als CSV"), len(data_recipes.RECIPES))
+        for item in self.manifest["recipes"]:
+            self.assertIn(f'href="{RELEASE}{item["file"]}">Ergebnis als CSV', recipe(page, item["id"]))
         self.assertIn("BT-PlPr. 20/100", recipe(page, "r5-vorgaenge-meiste-reden"))
         self.assertNotIn(">None<", page)
         empty = copy.deepcopy(self.local)

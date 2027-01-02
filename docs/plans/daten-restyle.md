@@ -24,7 +24,7 @@ Before the first release none of these files has an address (DATA.md is not in t
 | State | Releases | Citation | Changes |
 |---|---|---|---|
 | No release yet (today) | One gap in the place of the downloads: what will come and that nothing can be downloaded. Main and stable are explained in the future tense | Gap: there is no fixed version to cite yet | "Noch keine" |
-| Main only (the first releases) | Main takes the primary control, because it is the only download; stable's place says that none has been reviewed by hand yet | Cites main | Rows |
+| Main only (the first releases) | Main keeps its outline control (`DESIGN.md`); a gap behind it says that none has been reviewed by hand yet | Cites main | Rows |
 | Main and an older stable | Stable first and primary, with its review date; main outlined | Cites stable | Rows |
 | Main only, and a record says "stable" but the tag is missing | As "Main only": the promotion is not done | Cites main | Rows |
 | The newest main is the stable one | Both blocks, and the sentence says they are the same | Cites stable | Rows |
@@ -70,4 +70,4 @@ The Zitieren line on other pages (needs the per-record comparison with stable), 
 
 ## Review, 2027-01-02
 
-One pass over product, design, engineering and developer experience. Decided without the owner: stable needs the record and the tag; releases are fetched from GitHub, not read from the release script's folders; the folder is required with an address; at most 10 corrections per release on the page; no DOI yet; main takes the primary control while it is the only download. The last two depart from `DESIGN.md` ("Daten."), so its text and decisions table change in the same PR.
+One pass over product, design, engineering and developer experience. Decided without the owner: stable needs the record and the tag; releases are fetched from GitHub, not read from the release script's folders; the folder is required with an address; at most 10 corrections per release on the page; no DOI yet, which `DESIGN.md` ("Daten.") now says. Main's download keeps the outline control while it is the only one: the primary control belongs to stable (`DESIGN.md`), and changing that is the user's decision.
