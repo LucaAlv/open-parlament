@@ -215,10 +215,13 @@ class LegalPagesTests(unittest.TestCase):
         persons = self.pages["datenschutz.html"].split("<h2>Personen in den Daten</h2>")[1].split("</section>")[0]
         self.assertIn("namentlicher Abstimmungen auf bundestag.de", persons)
         self.assertNotIn("bundestag.de und abgeordnetenwatch.de", persons)
-        self.assertIn("Wahlkreis, Bundesland, Geburtsjahr, Beruf und Geschlecht von abgeordnetenwatch.de", persons)
-        self.assertIn("MdB-Stammdaten des Bundestages", persons)
+        self.assertIn("Geburtsjahr, Geschlecht, Beruf, Wahlkreis und Landesliste aus den MdB-Stammdaten des Bundestages", persons)
+        self.assertIn("Links zu Profilen auf abgeordnetenwatch.de", persons)
         layers = self.pages["sources.html"].split('id="lizenz"')[1].split("</section>")[0]
         self.assertIn("MdB-Stammdaten", layers)
+        # No field about a person is credited to abgeordnetenwatch.de (schema 28), and the page says which ones the Bundestag's file gives.
+        self.assertIn("MdB-Stammdaten: Mitgliedschaften, Wahlkreis und Landesliste, Geburtsjahr, Geschlecht, Beruf und Stand der Datei", layers)
+        self.assertIn("abgeordnetenwatch.de: Profil-ID und Profil-Link", layers)
         self.assertIn("keine Lizenz zur Weiterverbreitung", layers)
         self.assertNotIn("in jedem Download", self.pages["sources.html"])
         self.assertIn("<code>LICENSE-DATA.md</code> liegt jedem Export bei", self.pages["sources.html"])

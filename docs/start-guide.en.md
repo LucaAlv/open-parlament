@@ -24,6 +24,7 @@ This dataset makes the plenary records of the German Bundestag ready for analysi
 | Which policy field was it about? | `agenda_item_politikfelder`, per agenda item |
 | Interposed questions, question time, speeches submitted in writing | `contributions`; the `person_id` is in `mps`, joined on `mp_id` = `mps.id` |
 | How many seats did a group hold on a given day? | `party_seats`; `party_id` is `parties.id`. A row holds from `valid_from` until before `valid_until`; if that is empty, it still holds. Filter by `wahlperiode` too: on the day the terms change, rows of both apply |
+| How old is a member, which gender, profession, constituency? | `mdb_angaben`, one row per member, and `mdb_mandate`, one per member and electoral term; `mdb_id` is in `person_overview` too, there with gender and year of birth. Someone elected from a state list (`mandatsart` = 'Landesliste') did not win the constituency named |
 | Which groups were governing on a given day? | `regierungsfraktionen`; match `wahlperiode` as well when joining |
 
 Always join people on `person_id`. Speeches and votes of the same person carry different `mp_id` values; joining on those returns nothing and reports no error.
