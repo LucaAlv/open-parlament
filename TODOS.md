@@ -2280,6 +2280,7 @@ Found by the review of `claude/display-correctness` (2026-12-23). None prints a 
 4. ~~Five tests in `test_backfill.py` and `test_review_fixes.py` replace `bill_rows.collect_bill_pages` for nothing.~~ Done 2027-01-02: they pass without it.
 5. ~~The comment over `test_without_the_staged_lists_the_page_stands` names the wrong warning.~~ Done 2027-01-02.
 6. **A wrong link a report no longer gives can stay** (Codex, 2027-01-01; in `persist_store.fill_missing_metadata`, from the change that fills link and Urheber). An empty cell of a Drucksache keeps the value of the previous store, whoever gave it. If a corrected report drops a wrong `url` and no DIP list names the Drucksache, the old link comes back, while a fresh build leaves it empty. No case is known. Fix: keep only values that came from a list.
+7. **A step without a page would lose its PDF link** (Codex, 2027-01-02; `bill_rows.collect_bill_pages`). If DIP gives a position no page and no Tagesordnungspunkt lists it, the Verlauf links the Dossier and not the Protokoll PDF. No stored position lacks a page (0 of 24,084).
 
 **Why:** Each point is harmless today and would mislead a later change.
 

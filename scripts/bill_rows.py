@@ -326,12 +326,14 @@ class StepPart(NamedTuple):
 
 
 def _step_source(citation: str, page: str, parts: list[StepPart]) -> dict[str, Any]:
-    """What a step of one day names as its source. A single place is that source;
-    several stand with the parts, and the Dossier of the day is the source."""
-    if len(parts) > 1 or len(parts[0].places) != 1:
+    """What a step of one day names as its source: the one place all its parts share,
+    else the Dossier of the day, and each part keeps its own places."""
+    places = {part.places for part in parts}
+    if len(places) > 1 or len(parts[0].places) != 1:
         return {"source": citation, "url": page, "parts": tuple(parts)}
     [place] = parts[0].places
-    return {"source": f"{citation}{', ' if place.label.startswith('S. ') else ' · '}{place.label}", "url": place.href, "parts": (StepPart((), parts[0].details),)}
+    return {"source": f"{citation}{', ' if place.label.startswith('S. ') else ' · '}{place.label}", "url": place.href,
+            "parts": tuple(part._replace(places=()) for part in parts)}
 
 
 def position_details(position: Mapping[str, Any], decisions: Iterable[Mapping[str, Any]], referrals: Iterable[Mapping[str, Any]]) -> tuple[Detail, ...]:
