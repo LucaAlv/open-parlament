@@ -1006,6 +1006,15 @@ class CurrentPulseOrderTests(unittest.TestCase):
                 self.assertEqual("noch nicht vollständig abgerufen" in page.text(), unfinished)
                 self.assertIn("neueste Sitzung 21/84", page.one("p", class_="stand").text())
 
+    # Value: protects=the built puls.html names who spoke in the order of the seats in the store; fails_when=render_site stops handing the page that order, so the names fall back to another one; why_new=leaving the argument out passed every test (2027-01-02); seam=build_site.render_site
+    def test_render_site_hands_the_page_the_order_of_the_seats(self) -> None:
+        item = self._agenda_item(1, 3, ("AfD", "CDU/CSU", "SPD"))
+        for order in (["SPD", "AfD", "CDU/CSU"], ["CDU/CSU", "SPD", "AfD"]):
+            with self.subTest(order), mock.patch.object(build_site.site_store, "seat_order", return_value=order):
+                page = parse_page(self._render_pulse([(self._protocol("21/84", "5799", "2026-06-12"), [item])]))
+                names = [entry.text() for entry in page.one("section", id="themen").one(data_component="fraktion-counts").all("li")]
+                self.assertEqual(names, [f"{name} 1" for name in order])
+
     def test_render_site_puts_newest_sitting_first(self) -> None:
         # Cached dossiers reach render_site in glob order, where the slug "20-100"
         # sorts before "21-84" even though its sitting is three years older.
@@ -5313,6 +5322,14 @@ class WeekRadarPageTests(unittest.TestCase):
             "namentlich abgestimmt",
         ])
 
+    # Value: protects=the count behind the titles that fit under a leading title is the number of titles not shown; fails_when=the leading title or the shown ones are counted among the rest; why_new=a mutation of the count passed every test (2027-01-02); seam=puls.page
+    def test_titles_beyond_the_limit_under_a_lead_title_are_counted(self) -> None:
+        twins = [(f"B{number}", f"Begleitantrag {number}", "Antrag", "Beratung") for number in range(1, 6)]
+        entries = [self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)], [self._pos("G1", "Gesetz zur Sache", "Gesetzgebung", "1. Beratung", twins=twins)])])]
+        row, = self._topics(entries)
+        self.assertEqual(row.one("h3").text(), "Gesetz zur Sache")
+        self.assertEqual(row.all("p", class_="note")[1].text(), "mit: Begleitantrag 1 · Begleitantrag 2 · Begleitantrag 3 · und 2 weitere")
+
     def test_an_equal_weight_row_is_headed_by_its_kind_and_lists_titles_alike(self) -> None:
         row = self._topics()[1]
         self.assertEqual(row.one("h3").text(), "Antrag · Beratung · 4 Anträge gemeinsam")
@@ -5496,6 +5513,14 @@ class WeekRadarPageTests(unittest.TestCase):
         self.assertEqual([(row.one("time")["datetime"], row.one("h4").text()) for row in part.all("li", class_="vrow")],
                          [("2026-06-12", "Antrag V6"), ("2026-06-12", "Antrag V7"), ("2026-06-11", "Antrag V1"), ("2026-06-11", "Antrag V2"), ("2026-06-11", "Antrag V3")])
         self.assertIn("Angezeigt sind die 5 zuletzt fortgesetzten.", part.text())
+
+    # Value: protects=a returning Vorgang names its first call, then its latest, each linked to its own Dossier; fails_when=the two links change places; why_new=a mutation of the order passed every test (2027-01-02); seam=puls.page
+    def test_a_returning_vorgang_links_its_first_call_before_its_latest(self) -> None:
+        part = block(self._part("wochenvergleich"), "Wieder auf der Tagesordnung")
+        row, = part.all("li", class_="vrow")
+        self.assertEqual(row.one("p", class_="note").text(), "Antrag · 1. Beratung in KW 21/2026 → Beratung in KW 24/2026")
+        self.assertEqual([link["href"] for link in row.one("p", class_="note").all("a")],
+                         ["protocols/plenarprotokoll-21-80.html#top-1", "protocols/plenarprotokoll-21-83.html#top-2"])
 
     def test_equal_sitting_counts_compare_whole_weeks(self) -> None:
         entries = self._week()

@@ -468,7 +468,7 @@ The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponen
 | Footer | `.site-foot`, `.prov`, `.foot-nav` | ground | `note`, `--target`, `--hair` | Carries the provenance key |
 | Door | `.doors`, `.door`, `.door-what`, `.door-lead` | ground | `heading-2`, `body`, `name`, `--hair` | **Not built yet.** Home only; one column up to 760px |
 | Door panels | `.sparks`, `.spark` | ground | 2px `--c`, 24px high, `figure-small` | **Not built yet.** 3 columns at every width; name and value as text |
-| Vote lead | `.vote-lead`, `.vote-lead-label`, `.vote-lead-verdict`, `.vote-lead-title` | ground | `figure-row` in D-DIN, `note`, `figure-small`, `--target` | Home and Aktuell; max 44rem; the strip brings its counts |
+| Vote lead | `.vote-lead`, `.vote-lead-label`, `.vote-lead-verdict`, `.vote-lead-title` | ground | `figure-row` in D-DIN, `note`, `figure-small`, `--target` | Aktuell, Home not built yet; max 44rem; the strip brings its counts |
 | Slip | `.slip`, `.slip.tight` | slip | `--slip`, `--edge`, `--s5`; tight `--s2 --s3`; `--s3` up to 760px | `box-shadow: 0 0 0 1px var(--edge)` |
 | Source line | `.faden`, `.sourced`, `details.beleg` | ground to slip | 1px by `--s5`, `--edge` | Summary keeps a marker |
 | Origin line | `.origin`, `.lab` | slip | `note`, `reference`, `--ink`, `--target` | First in the slip; one per source; `.ref.words` in `body` where the source is named in words |

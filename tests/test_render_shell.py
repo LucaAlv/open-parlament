@@ -147,6 +147,11 @@ class ThemeTests(unittest.TestCase):
         self.assertTrue(control["aria-label"].startswith("Dunkel"))
         self.assertNotIn("aria-pressed", control.attributes)
 
+    # Value: protects=no text from a page's data is ever read as markup by the shared script, the calendar line's included; fails_when=site.js builds an element from a string; why_new=the calendar line's script moved into site.js and nothing held it to text (2027-01-02); seam=source text
+    def test_the_shared_script_builds_no_markup_from_strings(self) -> None:
+        script = (_support.SCRIPTS / "render" / "assets" / "site.js").read_text(encoding="utf-8")
+        self.assertNotRegex(script, r"\b(?:innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b")
+
     def test_old_and_new_toggle_share_the_stored_choice(self) -> None:
         script = (_support.SCRIPTS / "render" / "assets" / "site.js").read_text(encoding="utf-8")
         keys = storage_keys(script)
