@@ -103,6 +103,15 @@ class DoorTests(unittest.TestCase):
         self.assertIn("eigenen Reden, 2026 bis 2027.", note(local, fixture.PERIODS[3:]))
         self.assertIn("eigenen Reden, 2027.", note(local, fixture.PERIODS[5:]))
         self.assertNotIn("fehlen Teile", note(local, fixture.PERIODS[4:]))
+        # The first Sitzungen of 2028 are in the export, but a year is shown from 20 Sitzungen on.
+        early, newer = local._replace(last="21/142", last_day="2028-01-14"), "Neuere Sitzungen sind noch nicht gezeigt: Ein Jahr zählt ab 20 Sitzungen einer Wahlperiode."
+        self.assertIn(newer, note(early))
+        self.assertNotIn("reichen bis", note(early))
+        self.assertIn(f"{newer} Stand der Zahlen: Release 2028.01.15.", note(early._replace(label="Release 2028.01.15", local=False)))
+        # An election year: the old Wahlperiode is shown, the new one has 7 Sitzungen in the same year.
+        rows = fixture.r7_rows((fixture.period(20, 2025), fixture.period(21, 2025, sitzungen=7)), {"Soziales": {"SPD": [(10.0, 500), (9.0, 500)]}}, {"Soziales": [10.0, 9.0]})
+        elected = home([], analysis=analyses.politikfelder(rows, ORDER), analysis_source=local._replace(last="21/7", last_day="2025-06-05"))
+        self.assertIn(newer, elected.one(data_component="doors").all("p", class_="note")[-1].text())
 
     # Value: protects=a small store says why the question has no answer; fails_when=it denies figures that the analysis page shows; why_new=landing review, 2027-01-02; seam=home.page
     def test_without_a_year_of_enough_sitzungen_the_door_says_so(self) -> None:

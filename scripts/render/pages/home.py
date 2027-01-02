@@ -66,7 +66,12 @@ def _analysis_lead(analysis: Analysis | None, source: politikfelder.Source | Non
     ]
     if source is not None:
         # The newest year can still be running, and the figures can come from a release older than the store.
-        sentences.append(f"Die Zahlen reichen bis zur Sitzung {source.last} vom {format_date(source.last_day)}{'' if source.local else f' ({source.label})'}.")
+        if newest == len(analysis.periods) - 1 and source.last_day[:4] == str(newest_year):
+            sentences.append(f"Die Zahlen reichen bis zur Sitzung {source.last} vom {format_date(source.last_day)}{'' if source.local else f' ({source.label})'}.")
+        else:
+            sentences.append(f"Neuere Sitzungen sind noch nicht gezeigt: Ein Jahr zählt ab {SHORT_PERIOD_SITTINGS} Sitzungen einer Wahlperiode.")
+            if not source.local:
+                sentences.append(f"Stand der Zahlen: {source.label}.")
     if any(period.thin for period in analysis.periods):
         sentences.append("Von einigen Jahren fehlen Teile; die Analyse nennt sie.")
     return join((
