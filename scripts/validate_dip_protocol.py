@@ -5463,7 +5463,8 @@ def _official_vote_text(
     out in the sitting (1-3 off ours per side).
 
     Without a unique document match the vote's own Ja/Nein counts are the only
-    way to find its sentence, and they must match exactly and once.
+    way to find its sentence, and they must match exactly and once. A vote that
+    lacks one of the two counts gets None, whatever its documents.
 
     The outcome must follow the tally directly: on the same
     line before the next "Gesamt", or on the next line of the same paragraph

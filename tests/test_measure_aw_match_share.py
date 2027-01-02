@@ -321,6 +321,24 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual([row["redner_id"] for row in receipt["m3"]["name_rule"]], ["11000007"])
         self.assertIsNone(receipt["m3"]["several_politicians"])
 
+    # Value: protects=an online run over a kept answer without the number of politicians prints "unknown" and still takes the
+    #   hand review's verdicts; fails_when=the unknown list is counted or walked and the run ends in a traceback;
+    #   why_new=the list was never None before; seam=measure_aw_match_share.main
+    def test_a_kept_answer_without_the_number_of_politicians_is_printed_as_unknown(self) -> None:
+        fixture = Fixture(self.root)
+        fixture.run()
+        answers = fixture.cache.with_name(fixture.cache.name + ".answers.json")
+        kept = json.loads(answers.read_text(encoding="utf-8"))
+        kept["answers"]["11000007"]["candidates"] = None
+        answers.write_text(json.dumps(kept), encoding="utf-8")
+        verdicts = self.root / "verdicts.json"
+        verdicts.write_text(json.dumps({"11000007": "another person"}), encoding="utf-8")
+        code, receipt, _ = fixture.run("--verdicts", str(verdicts))
+        self.assertEqual(code, 0)
+        self.assertIsNone(receipt["m3"]["several_politicians"])
+        self.assertIn("several_politicians unknown", fixture.stdout.getvalue())
+        self.assertEqual(receipt["m3"]["name_rule"][0]["verdict"], "another person")
+
     def test_a_failure_is_not_a_miss_and_a_rerun_asks_only_the_rest(self) -> None:
         fixture = Fixture(self.root)
         code, receipt, _ = fixture.run(fail={"11000006"})

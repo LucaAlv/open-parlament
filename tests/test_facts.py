@@ -341,6 +341,16 @@ class SittingMonthTests(StoreCase):
 # ---------------------------------------------------------------------------
 
 
+class VoteCitationTests(unittest.TestCase):
+    # Value: protects=the citation of a vote says which count is unknown; fails_when=a missing Ja or Nein count reads as 0;
+    #   why_new=both were read with `or 0`; seam=facts._citation
+    def test_a_count_the_row_does_not_hold_is_none_not_zero(self) -> None:
+        metric = facts.REGISTRY_BY_ID["meiste-abweichler"]
+        for row, expected in (({}, (None, None)), ({"yes_count": 300, "no_count": None}, (300, None)), ({"yes_count": 0, "no_count": 5}, (0, 5))):
+            citation = facts._citation(metric, facts.Observation(1.0, None, row, 1))
+            self.assertEqual((citation["yes_count"], citation["no_count"]), expected, row)
+
+
 class KnappsteAbstimmungTests(StoreCase):
     def test_observation_and_receipt(self) -> None:
         seeded = self.seed(

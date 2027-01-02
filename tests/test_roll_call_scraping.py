@@ -270,10 +270,10 @@ class OfficialVoteResultTests(unittest.TestCase):
     #   count is read as 0 and matches a block with "Nein: 0"; why_new=the count was read with `or 0`; seam=fetch_roll_call_vote_detail
     def test_a_missing_count_matches_no_tally(self) -> None:
         section = self._section("<p>Gesamt: 300 Ja: 300 Nein: 0<br/>Antrag angenommen</p>")
-        for no, expected in ((0, ("accepted", "official")), (None, (None, None))):
-            with self.subTest(no=no), patch.object(dip, "fetch_html", side_effect=[section, ""]), \
+        for yes, no, expected in ((300, 0, ("accepted", "official")), (300, None, (None, None)), (None, 0, (None, None))):
+            with self.subTest(yes=yes, no=no), patch.object(dip, "fetch_html", side_effect=[section, ""]), \
                     patch.object(dip, "namenslisten_entries", return_value=[]):
-                vote = dip.fetch_roll_call_vote_detail({"id": "1", "title": "Antrag zur Rente", "total": {"yes": 300, "no": no}})
+                vote = dip.fetch_roll_call_vote_detail({"id": "1", "title": "Antrag zur Rente", "total": {"yes": yes, "no": no}})
                 self.assertEqual((vote["result_raw"], vote["result_source"]), expected)
 
     def test_negation_behind_an_entity_or_markup_is_still_refused(self) -> None:
