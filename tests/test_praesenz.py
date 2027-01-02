@@ -124,7 +124,7 @@ class PageTests(unittest.TestCase):
 
     def test_the_page_says_first_what_a_stimme_is_not(self) -> None:
         text = self.page(manifest(rows())).text()
-        for sentence in ("Eine Stimme ist keine Anwesenheit", "Sitzungen ohne namentliche Abstimmung haben keinen Punkt"):
+        for sentence in ("Eine Stimme ist keine Anwesenheit", "Sitzungen ohne namentliche Abstimmung haben keinen Punkt", "nicht abgerufen werden konnten"):
             self.assertLess(text.index(sentence), text.index("Sitzung für Sitzung"))
 
     def test_each_group_has_a_panel_with_its_whole_wahlperiode(self) -> None:
@@ -139,17 +139,38 @@ class PageTests(unittest.TestCase):
         periods = json.loads(page.select("[data-periods]")[0].attrs["data-periods"])
         readings = [json.loads(panel.attrs["data-readings"]) for panel in page.select("figure")]
         self.assertEqual(periods[-4:], ["12.02.2024", "06.05.2026", "08.07.2026", "Sitzung 21/10"])
-        self.assertEqual(readings[2][8:13], ["75,0 %", "75,0 %, Schnitt 80,0 %", "75,0 %, Schnitt 81,0 %", "75,0 %, Schnitt 82,0 %", "nicht im Bundestag"])
+        self.assertEqual(readings[2][8:13], ["75,0 %", "75,0 %, Schnitt 80,0 %", "75,0 %, Schnitt 81,0 %", "75,0 %, Schnitt 82,0 %", "keine unter diesem Namen"])
 
     def test_the_tables_hold_every_value(self) -> None:
         page = self.page(manifest(rows()))
-        terms, newest, older = page.select("table")
+        terms, newest, older, averages = page.select("table")
         cells = lambda table: [[cell.text() for cell in [*row.select("th"), *row.select("td")]] for row in table.select("tbody")[0].select("tr")]
         self.assertEqual(cells(terms), [["SPD", "91,1", "80,0"], ["Gruppe BSW", "36,7", "keine"], ["FDP", "keine", "75,0"]])
         self.assertEqual(cells(newest), [
             ["21/10", "ohne Datum", "1", "98,3", "0,0"], ["21/9", "08.07.2026", "4", "100,0", "100,0"], ["21/3", "06.05.2026", "1", "75,0", "10,0"]])
         self.assertEqual(len(cells(older)), 12)
+        # WP 21 has no tenth Sitzung yet, so only WP 20 has averages.
+        self.assertEqual(cells(averages), [["20/12", "12.02.2024", "80,0", "82,0"], ["20/11", "11.02.2024", "80,0", "81,0"], ["20/10", "10.02.2024", "80,0", "80,0"]])
         self.assertEqual([link for link in newest.links() if "plenarprotokoll" in link], ["../protocols/plenarprotokoll-21-3.html"])
+
+    def test_a_group_that_came_later_has_no_average_yet(self) -> None:
+        found = []
+        for number in range(1, 12):
+            found += r17(20, number, {"SPD": (160, 200, 80.0), **({"Gruppe BSW": (5, 10, 50.0)} if number > 10 else {})})
+        text = self.page(manifest(found)).select("table")[-1].select("tbody")[0].text()
+        self.assertIn("noch keiner", text)
+
+    def test_the_newest_wahlperiode_is_not_called_whole(self) -> None:
+        text = self.page(manifest(rows())).text()
+        self.assertNotIn("ganze", text.lower())
+        self.assertIn("WP 21 bis zur Sitzung 21/10", text)
+
+    def test_more_votes_are_said_to_help_only_where_they_did(self) -> None:
+        found = r17(21, 1, {"SPD": (9, 10, 90.0)}) + r17(21, 2, {"SPD": (8, 10, 85.0)}, votes=3)
+        self.assertNotIn("Mehr Abstimmungen", self.page(manifest(found)).text())
+
+    def test_the_page_says_that_votes_can_be_missing(self) -> None:
+        self.assertIn("nicht abgerufen werden konnten", self.page(manifest(rows())).text())
 
     def test_the_page_says_how_small_groups_and_many_votes_move_a_share(self) -> None:
         text = self.page(manifest(rows())).text()

@@ -30,7 +30,8 @@ _SECTION = Template("anchor heading body", '<section id="{anchor}"><h2>{heading}
 _NOTE = Template("text", '<p class="note">{text}</p>')
 _LINK = Template("target text", '<a href="{target}">{text}</a>')
 
-_ABSENT = "nicht im Bundestag"
+#: Not "not in the Bundestag": Die Linke sat there as a Fraktion, then as a Gruppe with a panel of its own.
+_ABSENT = "keine unter diesem Namen"
 
 
 def _share(value: float) -> str:
@@ -72,7 +73,7 @@ def _panel(analysis: Beteiligung, group: GroupTurnout, curve: Curve, ghosts: Seq
         beside="" if averages[-1] is None else f"letzte {AVERAGE_SITTINGS} Sitzungen: {_share(averages[-1])} %",
         readings=[_reading(value) for value in group.values],
         label=f"Diagramm: Anteil der Mitglieder mit mindestens einer Stimme, {group.name}, je Sitzung und im Schnitt von {AVERAGE_SITTINGS} Sitzungen. "
-              "Alle Anteile stehen in den Tabellen unter „Jede Sitzung“.",
+              "Alle Werte stehen in den Tabellen unter „Jede Sitzung“.",
         colour=f"f-{fraktion_slug(group.name)}",
         dots=[None if value is None else value.share for value in group.values])
 
@@ -88,21 +89,28 @@ def _chart(analysis: Beteiligung) -> Html:
         for index, group in enumerate(analysis.groups)))
 
 
+def _until(analysis: Beteiligung) -> str:
+    """How far the newest Wahlperiode is counted: the rows do not say whether it has ended."""
+    newest = analysis.sittings[-1]
+    return f"WP {newest.wahlperiode} bis zur Sitzung {newest.number}"
+
+
 def _terms(analysis: Beteiligung) -> Html:
     wahlperioden = sorted({sitting.wahlperiode for sitting in analysis.sittings}, reverse=True)
     return data_table(
-        "Anteil der Mitglieder mit Stimme in Prozent, über alle Sitzungen einer Wahlperiode",
+        f"Anteil der Mitglieder mit Stimme in Prozent, über alle Sitzungen einer Wahlperiode mit namentlicher Abstimmung, {_until(analysis)}",
         [Column("Fraktion oder Gruppe"), *(Column(f"WP {wahlperiode}", numeric=True) for wahlperiode in wahlperioden)],
         [[group.name, *(_share(group.terms[wahlperiode].share) if wahlperiode in group.terms else "keine" for wahlperiode in wahlperioden)] for group in analysis.groups],
         wide=True)
 
 
 def _sittings(analysis: Beteiligung, dossiers: Collection[str]) -> Html:
-    """One table per Wahlperiode, the newest Sitzung first."""
+    """A table of the shares per Wahlperiode, the newest Sitzung first, and one of the averages once it has any."""
     parts = []
     for order, wahlperiode in enumerate(sorted({sitting.wahlperiode for sitting in analysis.sittings}, reverse=True)):
         groups = [group for group in analysis.groups if wahlperiode in group.terms]
-        rows = []
+        rows: list[list[str | int | Html]] = []
+        averages: list[list[str | int | Html]] = []
         for index in reversed(range(len(analysis.sittings))):
             sitting = analysis.sittings[index]
             if sitting.wahlperiode != wahlperiode:
@@ -110,12 +118,20 @@ def _sittings(analysis: Beteiligung, dossiers: Collection[str]) -> Html:
             number: str | Html = sitting.number
             if sitting.number in dossiers:
                 number = _LINK.render(target=href(f"../protocols/plenarprotokoll-{slugify_document_number(sitting.number)}.html"), text=sitting.number)
-            shares = [group.values[index] for group in groups]
-            rows.append([number, format_date(sitting.date) or "ohne Datum", sitting.votes, *("keine" if value is None else _share(value.share) for value in shares)])
+            values = [group.values[index] for group in groups]
+            date = format_date(sitting.date) or "ohne Datum"
+            rows.append([number, date, sitting.votes, *("keine" if value is None else _share(value.share) for value in values)])
+            if any(value is not None and value.average is not None for value in values):
+                averages.append([number, date, *(
+                    "keine" if value is None else "noch keiner" if value.average is None else _share(value.average) for value in values)])
         parts.append(folded_group(f"{wahlperiode}. Wahlperiode, {len(rows)} Sitzungen", data_table(
             f"Anteil der Mitglieder mit Stimme in Prozent, {wahlperiode}. Wahlperiode",
             [Column("Sitzung"), Column("Datum"), Column("Abstimmungen", numeric=True), *(Column(group.name, numeric=True) for group in groups)], rows, wide=True),
             is_open=order == 0))
+        if averages:
+            parts.append(folded_group(f"{wahlperiode}. Wahlperiode, Schnitt von {AVERAGE_SITTINGS} Sitzungen", data_table(
+                f"Schnitt dieser und der {AVERAGE_SITTINGS - 1} Sitzungen davor in Prozent, {wahlperiode}. Wahlperiode",
+                [Column("Sitzung"), Column("Datum"), *(Column(group.name, numeric=True) for group in groups)], averages, wide=True)))
     return join(parts)
 
 
@@ -140,10 +156,11 @@ def page(analysis: Beteiligung | None, source: Source | None, dossiers: Collecti
             "Jede Person zählt je Sitzung einmal, mit ihrer ersten wie mit ihrer zehnten Stimme. Als Stimme zählen Ja, Nein und Enthaltung.",
             "Geteilt wird durch alle Mitglieder, die eine namentliche Abstimmung der Sitzung aufführt. Fraktionslose Abgeordnete sind nicht dargestellt.",
             f"Der Schnitt teilt die Summe der Mitglieder mit Stimme durch die Summe der Mitglieder, über {AVERAGE_SITTINGS} Sitzungen mit namentlicher Abstimmung. "
-            f"Er beginnt mit der zehnten solchen Sitzung einer Wahlperiode. Der Wert einer ganzen Wahlperiode ist ebenso gerechnet.",
+            f"Er beginnt mit der zehnten solchen Sitzung einer Wahlperiode. Der Wert einer Wahlperiode ist ebenso gerechnet, {_until(analysis)}.",
+            "Gezählt sind die gespeicherten Abstimmungen. Fehlt eine, weil sie nicht abgerufen werden konnte, kann der Anteil der Sitzung zu niedrig sein.",
             _smallest(analysis),
         ]
-        if analysis.by_votes is not None:
+        if analysis.by_votes is not None and analysis.by_votes[1] > analysis.by_votes[0]:
             one, several = analysis.by_votes
             counted.append(
                 f"Mehr Abstimmungen geben mehr Gelegenheit: In Sitzungen mit einer namentlichen Abstimmung gaben {_share(one)} % der Mitglieder eine Stimme ab, "
@@ -155,21 +172,22 @@ def page(analysis: Beteiligung | None, source: Source | None, dossiers: Collecti
             opening,
             prose([
                 "Eine Stimme ist keine Anwesenheit: Wer keine abgab, kann im Saal gewesen sein, und wer eine abgab, danach gegangen. "
-                "Sitzungen ohne namentliche Abstimmung haben keinen Punkt.",
+                "Sitzungen ohne namentliche Abstimmung haben keinen Punkt, ebenso Sitzungen, deren Abstimmungen nicht abgerufen werden konnten.",
                 "Warum jemand nicht abgestimmt hat, steht nicht in diesen Zahlen. Gründe können zum Beispiel Krankheit, Mutterschutz oder eine Dienstreise sein.",
             ]),
             _SECTION.render(anchor="anteile", heading="Sitzung für Sitzung", body=join((
                 chart_key([(DOTS, "eine Sitzung"), (CURVE, f"Schnitt von {AVERAGE_SITTINGS} Sitzungen"), ("ghost", "Schnitt der anderen Fraktionen und Gruppen")]),
                 _chart(analysis),
-                _NOTE.render(text="Neben jedem Namen steht der Wert der ganzen Wahlperiode (WP), der letzten, in der es die Fraktion oder Gruppe gab. "
+                _NOTE.render(text="Neben jedem Namen steht der Wert der Wahlperiode (WP), der letzten, in der es die Fraktion oder Gruppe gab. "
                                   "Die Skala zeigt Prozent der Mitglieder. Senkrechte Linien trennen die Wahlperioden. "
                                   f"Der Datenexport reicht bis zur Sitzung {source.last} vom {format_date(source.last_day)}."),
                 source_line(reference_slip(Reference(
                     f"{source.label}, Sitzungen {source.first} bis {source.last}, Abfrage {RECIPE}", href(f"../database.html#recipe-{RECIPE}-title"), in_words=True)))))),
-            _SECTION.render(anchor="wahlperioden", heading="Ganze Wahlperioden", body=join((
-                _terms(analysis), _NOTE.render(text="„keine“: In dieser Wahlperiode gab es die Fraktion oder Gruppe im Bundestag nicht.")))),
+            _SECTION.render(anchor="wahlperioden", heading="Die Wahlperioden im Vergleich", body=join((
+                _terms(analysis), _NOTE.render(text="„keine“: In dieser Wahlperiode gab es keine Fraktion oder Gruppe dieses Namens.")))),
             _SECTION.render(anchor="werte", heading="Jede Sitzung", body=join((
-                _sittings(analysis, dossiers), _NOTE.render(text="„keine“: Die Fraktion oder Gruppe gab es am Tag der Sitzung nicht.")))),
+                _sittings(analysis, dossiers), _NOTE.render(text="„keine“: Am Tag der Sitzung gab es keine Fraktion oder Gruppe dieses Namens. "
+                                                                 f"„noch keiner“: Sie hatte in der Wahlperiode noch keine {AVERAGE_SITTINGS} solchen Sitzungen.")))),
             _SECTION.render(anchor="zaehlung", heading="So ist gezählt", body=prose([Bullets(counted)])),
         ))
     return shell.page(title=f"open-parlament · {TITLE}", heading=TITLE, body=body, depth=1, active="analysen",

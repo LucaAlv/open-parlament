@@ -4,9 +4,9 @@ Built on 2027-01-02, branch `claude/praesenz-page`. Todo: "Präsenz: a page for 
 
 ## What the page shows
 
-For each Sitzung with a namentliche Abstimmung, the share of each Fraktion or Gruppe that cast at least one Stimme. A panel per Fraktion holds the single Sitzungen as dots, the average of ten Sitzungen as a line, and the value of the whole Wahlperiode beside the name. Two tables hold the same: the whole Wahlperioden, and every Sitzung with a link to its Dossier.
+For each Sitzung with a namentliche Abstimmung, the share of each Fraktion or Gruppe that cast at least one Stimme. A panel per Fraktion holds the single Sitzungen as dots, the average of ten Sitzungen as a line, and the value of the Wahlperiode beside the name. The tables hold the same: the Wahlperioden, every Sitzung with a link to its Dossier, and the averages.
 
-On the baseline of 2027-01-02: 316 Sitzungen, 1,700 rows, WP 18 to 21. The whole Wahlperiode lies between 71.4 % (Gruppe BSW, WP 20) and 96.5 % (CDU/CSU, WP 21).
+On the baseline of 2027-01-02: 316 Sitzungen, 1,700 rows, WP 18 to 21. The value of a Wahlperiode lies between 71.4 % (Gruppe BSW, WP 20) and 96.5 % (CDU/CSU, WP 21).
 
 ## Decisions
 
@@ -17,7 +17,8 @@ On the baseline of 2027-01-02: 316 Sitzungen, 1,700 rows, WP 18 to 21. The whole
 | The line starts with the tenth Sitzung of a Wahlperiode | From the first: there the average is the single Sitzung, and the line would jump |
 | The scale runs from 0 to 100 % | From 50 %: differences of a few points would look large, and 8 of the 1,700 values lie below |
 | One path per chart, dots behind it | A mark and a segment per value: about 20,000 elements |
-| The page says that more votes raise the share (89.3 % with one vote, 92.8 % with three or more) | A figure per vote: another question, and the recipe would change |
+| The averages have tables of their own, folded | A second figure in each cell of the shares: 14 figures a row in WP 20 |
+| The page says that more votes raise the share (89.3 % with one vote, 92.8 % with three or more), and only where they do | A figure per vote: another question, and the recipe would change |
 
 ## Decided against: anything from the Anlage "Entschuldigte Abgeordnete" (2027-01-01)
 
