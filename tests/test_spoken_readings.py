@@ -27,9 +27,9 @@ def item(top_id, *reden, heading="", **fields):
             "page_range": {"start": places[0] if places else None, "end": places[-1] if places else None}, **fields}
 
 
-def reading(number, label, first, last, vorgang_id="298723", title=HEATING, **fields):
+def reading(number, label, first, last, first_quadrant=None, last_quadrant=None, vorgang_id="298723", title=HEATING, **fields):
     return {"id": number, "vorgang_id": vorgang_id, "titel": title, "vorgangstyp": "Gesetzgebung", "vorgangsposition": label,
-            "fundstelle": {"anfangsseite": first, "endseite": last, "seite": first}, **fields}
+            "fundstelle": {"anfangsseite": first, "endseite": last, "seite": first, "anfangsquadrant": first_quadrant, "endquadrant": last_quadrant}, **fields}
 
 
 def activity(name, place, *readings, kind="Rede"):
@@ -58,13 +58,33 @@ class OnlineTests(unittest.TestCase):
                 record = reading("125145", "Beratung", 2848, 2853, title="Den Umgang mit Nährstoffen an die Umwelt anpassen", vorgangstyp=kind)
                 self.assertEqual(matched(top, [record], [activity("Friedrich Ostendorff", "2849A", ("298723", "Beratung"))]), ["125145"])
 
-    def test_a_debate_on_no_motion_is_left_to_its_pages_and_title(self):
-        """19/23: the Vorgang "Regierungsprogramm" is in no cache, so its Politikfeld would read as not fetched."""
-        top = item("Tagesordnungspunkt 3", rede("Dr. Angela Merkel", 1954, "B"), heading="Fortsetzung der Aussprache")
+    def test_a_debate_on_no_motion_is_on_the_item_of_its_reden(self):
+        """19/23: the Aussprache goes on under an item that prints no heading."""
+        top = item("Tagesordnungspunkt 3", rede("Dr. Christian Lindner", 1981, "C"), rede("Anja Hajduk", 1994, "D"))
         for kind in ("Regierungserklärung", "Vereinbarte Debatte", "Aktuelle Stunde", "Ansprache/Erklärung/Mitteilung"):
             with self.subTest(kind):
-                record = reading("1", "Aussprache", 1954, 1980, title="Regierungsprogramm", vorgangstyp=kind)
-                self.assertEqual(matched(top, [record], [activity("Dr. Angela Merkel", "1954B", ("298723", "Aussprache"))]), [])
+                record = reading("1", "Aussprache", 1981, 1995, "C", "D", title="Regierungsprogramm", vorgangstyp=kind)
+                self.assertEqual(matched(top, [record], [activity("Dr. Christian Lindner", "1981C", ("298723", "Aussprache"))]), ["1"])
+
+    def test_the_block_before_or_after_is_not_the_debate_of_an_item(self):
+        """19/23: DIP has a position for every block of the Regierungserklärung, all with one label, and two meet in a
+        quarter page. 18/11: an item that holds several blocks has the position of each."""
+        speaker = activity("Kai Whittaker", "2020A", ("298723", "Aussprache"))
+        top = item("Tagesordnungspunkt 3", rede("Dr. Christian Lindner", 2015, "B"), rede("Kai Whittaker", 2020, "A"), rede("Anja Hajduk", 2031, "A"))
+        opening = activity("Dr. Christian Lindner", "2015B", ("298723", "Aussprache"))
+        records = [reading(number, "Aussprache", *pages, title="Regierungsprogramm", vorgangstyp="Regierungserklärung") for number, *pages in (
+            ("before", 1997, 2015, "C", "B"), ("first", 2015, 2020, "B", "A"), ("second", 2020, 2031, "A", "D"), ("after", 2031, 2046, "A", "B"))]
+        closing = activity("Anja Hajduk", "2031A", ("298723", "Aussprache"))
+        self.assertEqual(matched(top, records, [opening, speaker, closing]), ["first", "second"])
+
+    def test_an_address_within_a_debate_is_not_what_the_item_debates(self):
+        """18/215: the farewell to the foreign minister stands inside the debate on a mission of the Bundeswehr;
+        20/76: the honour for Wolfgang Schäuble is an item of its own."""
+        farewell = [reading("1", "Ansprache", 21522, 21522, "C", "D", vorgangstyp="Ansprache/Erklärung/Mitteilung")]
+        named = [activity("Dr. Frank-Walter Steinmeier", "21522C", ("298723", "Ansprache"))]
+        debate = item("Tagesordnungspunkt 6", rede("Niels Annen", 21520, "B"), rede("Dr. Frank-Walter Steinmeier", 21522, "C"), rede("Jan van Aken", 21531, "A"))
+        self.assertEqual(matched(debate, farewell, named), [])
+        self.assertEqual(matched(item("Verabschiedung", rede("Dr. Frank-Walter Steinmeier", 21522, "C")), farewell, named), ["1"])
 
     def test_a_rede_of_the_next_debate_on_the_same_page_does_not_bring_its_reading(self):
         top = item("Tagesordnungspunkt 5", rede("Jens Spahn", 13170, "A"), rede("Lisa Badum", 13175, "A"))

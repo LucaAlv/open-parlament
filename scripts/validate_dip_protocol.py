@@ -4596,19 +4596,44 @@ def named_steps(activities: list[dict[str, Any]]) -> dict[tuple[int, str, str], 
     return named
 
 
-#: Debates nothing is decided on. ``spoken_positions`` finds their items too, but the
-#: Vorgang cache holds no answer for 15 of these Vorgänge, so an offline replay would lose the
-#: Politikfelder of those items (TODOS.md, "Debates on no motion").
-DEBATES_ON_NO_MOTION = frozenset({"Regierungserklärung", "Vereinbarte Debatte", "Aktuelle Stunde", "Ansprache/Erklärung/Mitteilung"})
+#: DIP's Vorgangstyp of a debate nothing is decided on.
+ADDRESS = "Ansprache/Erklärung/Mitteilung"
+DEBATES_ON_NO_MOTION = frozenset({"Regierungserklärung", "Vereinbarte Debatte", "Aktuelle Stunde", ADDRESS})
+
+
+def quarter_span(start: dict[str, Any] | None, end: dict[str, Any] | None) -> tuple[tuple[int, int], tuple[int, int]] | None:
+    """Where a passage begins and ends, as page and quarter page in reading order. A missing quarter counts as the
+    first of the page where it begins and the last where it ends."""
+    pages = [page_number((place or {}).get("page")) for place in (start, end)]
+    quarters = [QUADRANT_ORDER.get((place or {}).get("quadrant") or "", last) for place, last in ((start, 1), (end, 4))]
+    return None if None in pages else ((pages[0], quarters[0]), (pages[1], quarters[1]))
+
+
+def holds_the_debate_of(position: dict[str, Any], top: dict[str, Any]) -> bool:
+    """Whether a position on no motion is the debate of an item that holds one of its Reden. DIP has one for every block
+    of a Regierungserklärung, all with one label: the block before or after shares the quarter page where it meets the
+    item (19/23). An address is an item's debate only when it holds the whole item: one within another debate is a
+    passage of it (18/215)."""
+    fundstelle, pages = position.get("fundstelle") or {}, position_pages(position)
+    reden = quarter_span(*((top.get("page_range") or {}).get(key) for key in ("start", "end")))
+    if pages is None or reden is None:
+        return False
+    first, last = quarter_span({"page": pages[0], "quadrant": fundstelle.get("anfangsquadrant")},
+                               {"page": pages[1], "quadrant": fundstelle.get("endquadrant")})
+    if position.get("vorgangstyp") == ADDRESS:
+        return first <= reden[0] and reden[1] <= last
+    before = first < reden[0] and last <= reden[0]
+    after = first > reden[0] and first >= reden[1] and last > reden[1]
+    return not before and not after
 
 
 def spoken_readings(top: dict[str, Any], positions: list[dict[str, Any]],
                     named: dict[tuple[int, str, str], set[tuple[str, Any]]]) -> list[dict[str, Any]]:
-    """The readings of a Gesetz, a motion or a report debated under an item (``spoken_positions``), not the
-    ``DEBATES_ON_NO_MOTION``. The debates of a budget share one label and often a page: ``budget_debate_positions``
-    tells them apart."""
-    readings = [position for position in positions
-                if position.get("vorgangstyp") not in DEBATES_ON_NO_MOTION and not noted_budget_debates(position)]
+    """The positions debated under an item (``spoken_positions``): the readings of a Gesetz, a motion or a report, and
+    the ``DEBATES_ON_NO_MOTION`` that are its own (``holds_the_debate_of``). The debates of a budget share one label
+    and often a page: ``budget_debate_positions`` tells them apart."""
+    readings = [position for position in positions if not noted_budget_debates(position)
+                and (position.get("vorgangstyp") not in DEBATES_ON_NO_MOTION or holds_the_debate_of(position, top))]
     return spoken_positions(top, readings, named)
 
 
