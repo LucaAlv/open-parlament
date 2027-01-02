@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.83.0] - 2027-01-02
+
+The page of a sitting (Dossier) has the new design that the votes, the members' pages and the list of sittings already use. What a source prints now stands on a sheet that names this source. What this site works out, such as shares, rankings and majorities, stands outside the sheets, so nobody takes it for the record. All 816 pages change. Every address that another page links to still works. No figure moves.
+
+### Changed
+
+- **The list "Meiste Reden" is the first section of the page.** It shows every agenda item with its share of the speeches, also on phones. It used to be a box beside the text, and on phones most of its rows were folded away. The share of the spoken text stands at each agenda item.
+- **Speeches and other contributions are rows that open.** A link to a speech opens it and scrolls to it.
+- **Document numbers (Drucksachen) stand in tight columns,** all of them visible. The line below them names the source that gave them: the minutes (Protokoll), the parliament's database DIP, or both.
+- **A vote shows each answer as a colour and a word.** Everyone who voted against the majority of their group is listed by name. Where this site counts a member under another group than the Bundestag's page does, the sheet with the single votes says so.
+- **Notes on the data stand in a section of their own** at the end of the page.
+- **On phones the page is taller than before,** because no row of "Meiste Reden" is folded. Sitting 21/84 is 26,889 pixels high at a width of 375, and it was 23,020.
+
+### Fixed
+
+- **A speech whose text is missing in our data now says so.** This concerns one speech, in sitting 19/2. The page used to tell readers to rebuild the data.
+
 ## [0.50.82.0] - 2027-01-02
 
 The page of a sitting (Dossier) is getting a new design, and its building blocks are now ready. Readers see no difference yet, because no page of the site uses them. Only the developers' specimen page shows them. No figure moves.

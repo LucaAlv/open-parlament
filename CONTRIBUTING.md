@@ -19,7 +19,8 @@ Runs the fixture-based test suite without network access. See [First-time setup 
 The browser checks require Node 22 or newer and Chrome or Chromium 131 or newer
 (the print checks need `::details-content`); CI uses
 Node 24. They generate local fixtures and run in a temporary headless browser
-profile, checking repeated speech-link keyboard activation, recipe copy,
+profile, checking a dossier (light, dark and print, from 320px to 1280px, without JavaScript,
+by keyboard, and links into its closed Reden), recipe copy,
 responsive week-comparison layouts (including the Wochenpuls chart's table,
 „Verlauf als Tabelle“, at 320px, 375px and in print), the week radar filter, the votes archive filter (also without JavaScript and in print), the Sitzungen page's Wahlperiode filter, search and list of excluded sittings, printing from the dark theme on the Puls, a dossier with a cut protocol file, a Gesetzesvorhaben page and Daten (the colours match a print from the light theme, and the dossier's closed list „Von DIP genannt, nicht gedruckt“ prints its rows), Daten's scrolling regions and code blocks by keyboard at 375px, the search and the phone layout of the Abgeordnete list, a Personenseite (light, dark and print, from 320px to 1280px), the "Nächste Sitzungswoche" line of `puls.html` for several reader dates, bill-search matching and URL/history, and the shared render layer's components on `dev/komponenten.html` (widths from 320px to 1280px, both themes and the theme switch, the data age, keyboard focus, forced colours, print and reduced motion):
 
