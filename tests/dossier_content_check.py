@@ -44,7 +44,7 @@ KINDS = {"yes": ("Ja",), "no": ("Nein",), "abstain": ("Enthaltung", "Enthaltunge
 #: The classes of a ``<p>`` that holds the page's own words: where a text is from, a remark, a name, links. Every other one is printed text.
 OWN_WORDS = {"origin", "note", "frak-large", "speech-after"}
 #: What the page says where the Protokoll prints no text for a unit.
-NO_TEXT = "Das Protokoll druckt zu dieser Rede keinen Text."
+NO_TEXT = "Der Text dieser Rede fehlt in unseren Daten. Maßgeblich ist das Protokoll."
 #: From this length on, a paragraph is looked for on the whole page. A shorter one ("Ja.") may stand there for another reason.
 LONG = 40
 
@@ -240,14 +240,16 @@ def _votes(conn: sqlite3.Connection, protocol_id: str, place: Any) -> list[str]:
             counts = {kind: group[f"{kind}_count"] for kind in KINDS if group[f"{kind}_count"]}
             if not any(says(text_of(node, titles=True), counts) for node in own):
                 found.append(f"{what}: the counts of {group['name']} are missing")
-        printed, group = Counter[tuple[str, str, str]](), ""
+        printed, group = Counter[tuple[str, str, str, str]](), ""
         for node in walk(panel):
             group = joined(text_of(node)) if node.tag == "h5" else group
-            if node.tag == "li" and group and (one := stimme(text_of(node))):
-                printed[group, *one] += 1
-        cast = Counter((joined(party or "Unbekannt"), joined(name), kind) for party, name, kind in conn.execute(
-            "SELECT pa.name, COALESCE(m.listed_name, mp.display_name), m.vote FROM vote_members m LEFT JOIN mps mp ON mp.id = m.mp_id "
-            "LEFT JOIN parties pa ON pa.id = m.party_id WHERE m.vote_id = ?", (vote["id"],)))
+            # A Stimme the site moved says which Fraktion the Bundestag's page gives: "Kamann, Uwe (dort fraktionslos) Ja".
+            row = re.fullmatch(r"(.*?)(?: \(dort ([^()]*)\))?( [^()]*)", words(text_of(node))) if node.tag == "li" and group else None
+            if row and (one := stimme(row[1] + row[3])):
+                printed[group, *one, joined(row[2] or "")] += 1
+        cast = Counter((joined(party or "Unbekannt"), joined(name), kind, joined(listed or "")) for party, name, kind, listed in conn.execute(
+            "SELECT pa.name, COALESCE(m.listed_name, mp.display_name), m.vote, lp.name FROM vote_members m LEFT JOIN mps mp ON mp.id = m.mp_id "
+            "LEFT JOIN parties pa ON pa.id = m.party_id LEFT JOIN parties lp ON lp.id = m.listed_party_id WHERE m.vote_id = ?", (vote["id"],)))
         for said, some in (("are missing", cast - printed), ("too many", printed - cast)):
             if some:
                 found.append(f"{what}: {sum(some.values())} Stimmen {said}, such as {next(iter(some))}")

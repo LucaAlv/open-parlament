@@ -137,6 +137,34 @@ class DossierWordingTests(unittest.TestCase):
         self.assertIn("Cron, Carla Enthaltung", self.text)
 
 
+    # Value: protects=the slip with an item's wording claims no page: the stored range begins at the first Rede, the heading can stand
+    #   pages before it (21/50 TOP 9: heading on S. 5883, first Rede on S. 5884); fails_when=it cites the range's start; seam=dossier.page
+    def test_the_wording_of_an_item_cites_the_protokoll_without_a_page(self) -> None:
+        [item] = self.page.select('section[id="top-1"]')
+        [sheet] = [slip for slip in item.select("div.slip") if slip.select("div.top-parts")]
+        self.assertEqual(sheet.select("p.origin")[0].text(), "Quelle: Plenarprotokoll 21/5")
+
+    # Value: protects=what this site works out about a vote never reads as the Bundestag's record; fails_when=the Mehrheitsvotum, the
+    #   Abweichler, "berechnet" or the meaning of a Ja moves onto a slip; why_new=plan section 7, no test noticed the move; seam=dossier.page
+    def test_what_is_worked_out_about_a_vote_stands_outside_the_slips(self) -> None:
+        sitting = fixture.sitting()
+        sitting["agenda_items"][0]["votes"] = [fixture.vote(inverted=True, result_raw="accepted", result_source="derived")]
+        [panel] = dossier(sitting).select("section.vote")
+        sheets = " ".join(slip.text() for slip in panel.select("div.slip"))
+        for said in ("Mehrheit:", "hier: gegen den Antrag", "Abgestimmt wurde über die Empfehlung", "berechnet"):
+            with self.subTest(said=said):
+                self.assertIn(said, panel.text())
+                self.assertNotIn(said, sheets)
+        self.assertIn("2 Ja", sheets)
+
+    # Value: protects=the list of speakers says who spoke as what, and where; fails_when=the Fraktion stands in place of an office, or the
+    #   page is lost; why_new=plan section 7, only the links were tested; seam=dossier.page
+    def test_a_speaker_row_names_fraktion_or_office_and_page(self) -> None:
+        rows = [row.text() for row in self.page.select('section[id="top-1"]')[0].select(".speakers")[0].select("li")]
+        self.assertEqual(rows, ["Otto Wiese SPD S. 101 B", "Nina Tann CDU/CSU S. 104 A", "Gast Redner Ansprache S. 106",
+                                "Eva Wald Bundesministerin für Wald S. 107 C"])
+
+
 class DossierPlacesTests(unittest.TestCase):
     """What stands where: the Ansprachen among the Reden, an answer to a Rede inside it, the Zwischenfragen before."""
 

@@ -211,6 +211,7 @@ _DEPARTED = Template("label names", '<div class="departed"><p class="note">{labe
 _NAME = Template("name", "<li>{name}</li>")
 _MEMBER_GROUP = Template("name rows", '<section class="member-group"><h5>{name}</h5><ul role="list">{rows}</ul></section>')
 _MEMBER = Template("name vote", "<li>{name} {vote}</li>")
+_MOVED = Template("name listed", "<span>{name} (dort {listed})</span>")
 
 
 def _name(vote: Mapping[str, Any], member: Mapping[str, Any], panel: VotePanelContext) -> str | Html:
@@ -269,15 +270,21 @@ def _departed_note(vote: Mapping[str, Any], departed: Mapping[str, Any]) -> Html
     return _NOTE.render(text=votes_feature.ABWEICHLER_NONE) if count == 0 else ""
 
 
+def _member_name(vote: Mapping[str, Any], member: Mapping[str, Any], panel: VotePanelContext) -> str | Html:
+    name, listed = _name(vote, member, panel), member.get("listed_faction")
+    return _MOVED.render(name=name, listed=listed) if listed else name
+
+
 def _members(vote: Mapping[str, Any], page: Reference, panel: VotePanelContext) -> Html:
-    """Every Stimme as the Bundestag's page names it. What a Ja meant on an inverted vote is
-    said on the ground above, not here."""
+    """Every Stimme of the Bundestag's page under the Fraktion it counts for here. Where that page
+    lists the member elsewhere, the row says where. What a Ja meant on an inverted vote is said
+    on the ground above, not here."""
     groups: dict[str, list[Mapping[str, Any]]] = {}
     for member in vote.get("members") or []:
         groups.setdefault(str(member.get("faction") or "Unbekannt"), []).append(member)
     sections = [
         _MEMBER_GROUP.render(name=name, rows=join(
-            _MEMBER.render(name=_name(vote, member, panel), vote=cast(member["vote"]) if member.get("vote") in KINDS else str(member.get("vote") or ""))
+            _MEMBER.render(name=_member_name(vote, member, panel), vote=cast(member["vote"]) if member.get("vote") in KINDS else str(member.get("vote") or ""))
             for member in sorted(groups[name], key=lambda member: str(member.get("name") or ""))))
         for name in derive.in_seat_order(groups, panel.seat_order)
     ]

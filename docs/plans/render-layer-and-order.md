@@ -228,6 +228,7 @@ If the kit proves awkward on a real page, L3 is reopened before page two, not af
 
 **Step 6, restyle, 2027-01-02.** The Dossier prints with the kit (`render/pages/dossier.py`, the votes in `_dossier_votes.py`) and is out of `NOT_RESTYLED`. The plan is `docs/plans/dossier-restyle.md`.
 - **Check.** `tests/dossier_content_check.py` reads all 816 Dossiers against the store and against the old pages: every Rede and Beitrag whole and in order, its speaker, page, Rede and id, every Drucksache, every Stimme under its Fraktion, and every id and link of the old page. Nothing is missing but the id `attention-list`, which only the old script used.
+- **Against the plan.** The slip with an item's wording names the Protokoll without a page, because the stored range begins at the first Rede (found in the land review: 1,463 of 5,774 slips gave a later page than DIP does).
 - **Not in the plan.** DIP's description of a Vorgang stands on a slip, because DIP wrote it. The page no longer calls the KI-Zusammenfassungen.
 - **Limit missed.** On phones the page is taller than before (`TODOS.md`, "The restyled Dossier: ideas and limits").
 

@@ -670,7 +670,9 @@ class WeekRadarHelperTests(unittest.TestCase):
                 item = {"index": 1, "heading": "Aktuelle Stunde",
                         "xml_speakers": [{"rede_id": "R1", "sequence": 1, "speaker": {"display_name": "A B"}, **record}]}
                 markup = _dossier_fixture.spoken(item)[1]
-                self.assertIn("Das Protokoll druckt zu dieser Rede keinen Text.", markup)
+                # 19/2, Altmaier: the Protokoll prints his Rede, the file gives its text to nobody (source-errors.md, E2).
+                self.assertIn("Der Text dieser Rede fehlt in unseren Daten. Maßgeblich ist das Protokoll.", markup)
+                self.assertNotIn("keinen Text", markup)
                 self.assertNotIn("Absatz.", markup)
 
     # Value: protects=a Beitrag's card never shows its whole wording as one paragraph; fails_when=the text fallback
