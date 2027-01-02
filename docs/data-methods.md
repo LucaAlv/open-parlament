@@ -231,6 +231,18 @@ Vor dem ersten Tag, den die Tabelle für eine Wahlperiode nennt, war eine Bundes
 
 Eine Stimme ist keine Anwesenheit: Wer keine abgab, kann im Saal gewesen sein. Das Protokoll führt in einer Anlage auf, wer entschuldigt war. Diese Liste wertet der Download nicht aus, auch nicht als Summe, weil sich aus Summen und den veröffentlichten Stimmen auf einzelne Abgeordnete schließen lässt.
 
+## Beifall, Lachen und Zurufe
+
+`reactions` zählt je Sitzung, wie oft das Protokoll in Klammern Beifall, Heiterkeit, Lachen, Widerspruch, Zurufe und Unruhe vermerkt, und bei welcher Fraktion oder Gruppe. `reaction_notes` zählt alle Vermerke einer Sitzung je Art, jeden einmal. `r21-reaktionen` fasst beides je Wahlperiode zusammen.
+
+**Gezählt sind Vermerke, nicht Personen.** „Zurufe von der AfD“ ist ein Vermerk, wie viele auch riefen. Steht in einer Klammer mehr als ein Vermerk, zählt jeder; „Heiterkeit und Beifall bei der SPD“ sind zwei. Nennt ein Vermerk mehrere Fraktionen, zählt er bei jeder einmal. Die Zeilen verschiedener Seiten lassen sich deshalb nicht addieren; wie viele Vermerke es waren, steht in `reaction_notes`.
+
+**Was fehlt, und warum.** Der Datensatz nennt nicht, wer rief und was gerufen wurde. Er nennt auch nicht, in welcher Rede der Vermerk steht und wer gerade das Wort hatte. In vielen Sitzungen sprach für eine Seite nur eine Person, etwa die einzige fraktionslose Abgeordnete oder das einzige Mitglied des Bundesrates; eine Zahl je Seite wäre dort eine Zahl über diese Person. Aus demselben Grund stehen alle, die keiner Fraktion oder Gruppe angehören, zusammen in der Zeile „ohne Fraktion oder Gruppe“, mit der Bundesregierung, dem Bundesrat, der Sitzungsleitung, der Tribüne, dem ganzen Haus und den Vermerken, die niemanden nennen. Wer den Wortlaut braucht, findet ihn im Protokoll.
+
+**Was nicht als Reaktion zählt** steht nur in `reaction_notes`: andere Vermerke (`keine_reaktion`, etwa „Glocke der Präsidentin“), Vermerke, die die Auswertung nicht ganz versteht (`unlesbar`; sie rät nicht), Vermerke in zurückgehaltenen Reden (`zurueckgehalten`) und in Anlagen (`anlage`).
+
+**Grenzen.** Der Stenografische Dienst entscheidet, was er vermerkt. Ob er es über die Jahre gleich tut, ist nicht geprüft; ein Unterschied zwischen zwei Wahlperioden kann daher auch an den Vermerken liegen. Endet eine Protokolldatei vor dem Ende ihrer Sitzung, fehlen die Vermerke danach.
+
 ## Abdeckung und bekannte Grenzen
 
 `DATA.md` weist beobachtete Protokolle, Sitzungsdaten, Reden, Beiträge und Abstimmungen je Wahlperiode ausschließlich aus der exportierten SQLite-Datei aus. Diese beobachtete Abdeckung ist von DIP-Katalogzahlen, gebauten Dossiers und Beschaffungs-/Periodenvollständigkeit getrennt. Welche Sitzungen DIP führt, steht in `sittings`, wenn `sitting_catalog_stand` eine Zeile hat; wie vollständig jede gespeicherte Sitzung abgerufen ist, steht in `protocol_acquisition`. Wo Sollzahlen oder ein Abrufnachweis fehlen, ist Vollständigkeit **unbekannt**; dass zu einer Sitzung keine Abstimmung gespeichert ist, bedeutet nur dann, dass bundestag.de keine namentliche nennt, wenn dort für `votes` kein `gap` steht. Kein Zeitraum ab WP 18 bis heute darf allein aus dem Export als vollständig gelten. Bei leerem Store ist Abdeckung ausdrücklich leer.
