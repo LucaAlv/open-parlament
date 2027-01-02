@@ -4450,13 +4450,13 @@ def write_votes_archive_page(output_dir: Path, rows: list[dict[str, Any]], newes
 
 
 def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, seat_order: Sequence[str],
-                         places: Mapping[str, tuple[str, int]]) -> tuple[Path, analyses.Analysis | None]:
+                         places: Mapping[str, tuple[str, int]]) -> tuple[analyses.Analysis | None, politikfelder_page.Source | None]:
     """Write ``analysen/``: the index, the Politikfelder overview and a page per
     Politikfeld, and the same for the topics of the term lists. The figures are rows of the recipes in ``manifest``, the export
     the Daten page shows, so both say the same. Without them every page is still
     written and says what is missing. ``places`` holds the
     Tagesordnungspunkte with a Dossier here (``site_store.agenda_places``).
-    Returns the index, and the analysis for the start page."""
+    Returns the analysis and the export it was read from, for the start page."""
     source = None
     recipes: dict[str, Any] = {}
     if manifest is not None:
@@ -4495,7 +4495,7 @@ def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, s
             stale_page.unlink()
     for name, markup in pages.items():
         (directory / name).write_text(markup, encoding="utf-8")
-    return directory / "index.html", analysis
+    return analysis, source
 
 
 # ---------------------------------------------------------------------------
@@ -5387,7 +5387,7 @@ def render_site(
     archive = votes_archive_rows(database_path)
     votes_output = write_votes_archive_page(output_dir, archive, rows.newest)
     print(f"abstimmungen: {votes_output['count']} im Archiv", file=sys.stderr)
-    _, analysis = write_analysen_pages(output_dir, manifest, rows.seat_order, rows.agenda_places)
+    analysis, analysis_source = write_analysen_pages(output_dir, manifest, rows.seat_order, rows.agenda_places)
     # Pages the site no longer builds: an output directory rendered before the
     # cut still holds them, and a rebuild must leave the same tree a fresh one does.
     shutil.rmtree(output_dir / "fakt", ignore_errors=True)
@@ -5418,6 +5418,7 @@ def render_site(
             sitzungskalender_cache=calendar,
             newest_vote=newest_vote,
             analysis=analysis,
+            analysis_source=analysis_source,
             newest=rows.newest,
             database_page_href=database_page_href,
             downloads=database_href is not None,

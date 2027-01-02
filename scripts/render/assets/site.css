@@ -729,8 +729,9 @@ main pre { max-width: 100%; padding: var(--s3); overflow: auto; border: 1px soli
 .vote-lead-title .official { font: inherit; letter-spacing: inherit; -webkit-line-clamp: 2; line-clamp: 2; }
 
 /* The start page: two doors, the lines behind the second, the latest rows */
-.doors { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5) var(--s8); }
-.door { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); align-content: start; padding-top: var(--s2); border-top: 1px solid var(--hair); }
+/* One column is tight, so that the heading of the second door stands on the first screen of a 375 x 667 phone. */
+.doors { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4) var(--s8); }
+.door { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); align-content: start; padding-top: var(--s2); border-top: 1px solid var(--hair); }
 .door h2 > a, .door-lead > a { display: inline-flex; align-items: center; min-height: var(--target); }
 .door .vote-lead { gap: var(--s2); }
 .sparks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); margin: 0; padding: 0; list-style: none; }
@@ -739,7 +740,7 @@ main pre { max-width: 100%; padding: var(--s3); overflow: auto; border: 1px soli
 .spark svg { display: block; width: 100%; height: 24px; border-bottom: 1px solid var(--hair); }
 .spark line { stroke: var(--c); stroke-width: 2px; vector-effect: non-scaling-stroke; }
 .spark-value { font: var(--t-figure-small); letter-spacing: var(--ls-figure-small); }
-@media (min-width: 761px) { .doors { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 761px) { .doors { grid-template-columns: repeat(2, minmax(0, 1fr)); } .door { gap: var(--s2); } }
 
 /* Aktuell: the next planned week, a topic with who spoke, the comparison */
 .next-sitting a { display: inline-block; padding-block: 11px; margin-block: -11px; }

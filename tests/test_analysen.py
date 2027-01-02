@@ -12,6 +12,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 from typing import Any, Sequence
+from unittest import mock
 
 import _support  # noqa: F401  diff-guard-ok: puts scripts/ on sys.path
 import _analysen_fixture as fixture
@@ -436,8 +437,15 @@ class AgreesWithTheRecipeTests(unittest.TestCase):
                     order = tuple(site_store.seat_order(conn))
                 self.assertTrue(order)
                 self.assertEqual(build_site.read_sitting_rows(store, date(2026, 12, 28)).seat_order, order)
-                build_site.render_site(output_dir=Path(tmp), database_path=store, protocols=[], entries=[], abg_mps=[], mp_lookup={},
-                                       manifest=exported, today=date(2026, 12, 28))
+                with mock.patch.object(build_site.home, "page", wraps=build_site.home.page) as start_page:
+                    build_site.render_site(output_dir=Path(tmp), database_path=store, protocols=[], entries=[], abg_mps=[], mp_lookup={},
+                                           manifest=exported, today=date(2026, 12, 28))
+            # The start page gets the same analysis, its export, the newest vote and the newest Sitzung.
+            given = start_page.call_args.kwargs
+            self.assertTrue(given["analysis"].topics)
+            self.assertEqual(given["analysis_source"].last, exported["protocols"]["last"])
+            self.assertEqual(given["newest"].number, exported["protocols"]["last"])
+            self.assertEqual(given["newest_vote"], build_site.votes_feature.newest_vote(build_site.votes_archive_rows(store)))
             pages = {path.name: Page(path.read_text(encoding="utf-8")) for path in (Path(tmp) / "analysen").iterdir()}
         rows = next(recipe["rows"] for recipe in exported["recipes"] if recipe["id"] == "r7-politikfelder-jahre")
         self.assertTrue(rows)

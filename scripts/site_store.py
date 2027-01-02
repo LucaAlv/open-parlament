@@ -37,6 +37,8 @@ class StoredSitting:
     xml_url: str | None
     document_count: int
     items: tuple[AgendaItem, ...]
+    #: The Protokoll file stops partway (``protocols.xml_cut``), so the counts below stop there too.
+    cut: bool = False
 
     @property
     def item_count(self) -> int:
@@ -76,9 +78,9 @@ def sittings(conn: sqlite3.Connection) -> list[StoredSitting]:
         "JOIN agenda_items ai ON ai.id = d.agenda_item_id GROUP BY ai.protocol_id"))
     return newest_first(
         StoredSitting(protocol_id, number, (day or "")[:10] or None, title, distributed, pdf_url, xml_url,
-                      documents.get(protocol_id, 0), tuple(items.get(protocol_id, ())))
-        for protocol_id, number, day, title, distributed, pdf_url, xml_url in conn.execute(
-            "SELECT id, document_number, date, title, verteildatum, pdf_url, xml_url FROM protocols"))
+                      documents.get(protocol_id, 0), tuple(items.get(protocol_id, ())), cut=cut == 1)
+        for protocol_id, number, day, title, distributed, pdf_url, xml_url, cut in conn.execute(
+            "SELECT id, document_number, date, title, verteildatum, pdf_url, xml_url, xml_cut FROM protocols"))
 
 
 def agenda_places(conn: sqlite3.Connection) -> dict[str, tuple[str, int]]:

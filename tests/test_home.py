@@ -14,6 +14,7 @@ import test_build_site as page_tests
 from _render_page import Element, parse
 from _sittings import landing, sitting
 from render import static
+from render.pages.politikfelder import Source
 from render.components import charts
 from render.components.doors import Spark, sparks
 from render.shell import Sitting
@@ -77,7 +78,49 @@ class DoorTests(unittest.TestCase):
                          [[("12.5", "12.0", "37.5", "1.0")], [("12.5", "23.0", "37.5", "12.0")]])
 
 
+    # Value: protects=the field is the one with the largest share of the newest year with enough Sitzungen, compared within that one year; fails_when=the smallest or first field is taken, or a field without a Rede in that year wins with an older value; why_new=the shared fixture holds one field, so any choice passed; seam=home.page
+    def test_the_fields_are_compared_within_the_newest_year(self) -> None:
+        def lead(**plenary: list[float | None]) -> str:
+            shares = {name: {"SPD": [None if value is None else (value, 500) for value in values]} for name, values in plenary.items()}
+            rows = fixture.r7_rows((fixture.period(21, 2026), fixture.period(21, 2027)), shares, plenary)
+            return home([], analysis=analyses.politikfelder(rows, ORDER)).one("h3", class_="door-lead").text()
+        self.assertIn("Anteil von Soziales", lead(Inneres=[20.0, 9.0], Soziales=[10.0, 15.0], Verkehr=[5.0, 7.0]))
+        self.assertIn("Anteil von Soziales", lead(Inneres=[40.0, None], Soziales=[10.0, 15.0]))
+
+    # Value: protects=the note under the lines is true: the years it names are the years drawn, it says how far the figures reach and from which release they are, and that parts are missing; fails_when=a short first year that no line shows opens the range, a running year reads as a whole one, or figures of a release stand under the newest Sitzung of the local store without a word; why_new=landing review, 2027-01-02: "2013 bis 2026" over lines from 2014; seam=home.page
+    def test_the_note_names_the_years_drawn_and_how_far_the_figures_reach(self) -> None:
+        def note(source: Source | None, periods: Any = fixture.PERIODS) -> str:
+            rows = [row for row in fixture.rows() if (row["wahlperiode"], row["jahr"]) in {(p["wahlperiode"], p["jahr"]) for p in periods}]
+            door = home([sitting("21/141", "2027-07-02")], analysis=analyses.politikfelder(rows, ORDER), analysis_source=source)
+            return door.one(data_component="doors").all("p", class_="note")[-1].text()
+        local = Source("lokaler Export", "20/80", "21/140", "2027-06-30", local=True)
+        text = note(local)
+        self.assertIn("Textlänge der eigenen Reden, 2023 bis 2027.", text)
+        self.assertIn("Die Zahlen reichen bis zur Sitzung 21/140 vom 30.06.2027.", text)
+        self.assertIn("Von einigen Jahren fehlen Teile", text)
+        self.assertIn("bis zur Sitzung 21/140 vom 30.06.2027 (Release 2027.07.01).", note(local._replace(label="Release 2027.07.01", local=False)))
+        # 2025 has 7 Sitzungen in this Wahlperiode, so no line starts there.
+        self.assertIn("eigenen Reden, 2026 bis 2027.", note(local, fixture.PERIODS[3:]))
+        self.assertIn("eigenen Reden, 2027.", note(local, fixture.PERIODS[5:]))
+        self.assertNotIn("fehlen Teile", note(local, fixture.PERIODS[4:]))
+
+    # Value: protects=a small store says why the question has no answer; fails_when=it denies figures that the analysis page shows; why_new=landing review, 2027-01-02; seam=home.page
+    def test_without_a_year_of_enough_sitzungen_the_door_says_so(self) -> None:
+        rows = [row for row in fixture.rows() if (row["wahlperiode"], row["jahr"]) == (21, 2025)]
+        door = home([], analysis=analyses.politikfelder(rows, ORDER)).one(data_component="doors").all("section", class_="door")[1]
+        self.assertIn("mindestens 20 Sitzungen", door.text())
+        self.assertNotIn("keine Zahlen", door.text().lower())
+        self.assertEqual(door.one("div", class_="gap").one("a")["href"], "analysen/politikfelder.html")
+
+
 class LatestTests(unittest.TestCase):
+    # Value: protects=the counts of a Sitzung whose Protokolldatei stops early are marked as such; fails_when=they stand there as those of the whole Sitzung; why_new=landing review, 2027-01-02: 21/118 read "147 Reden", 62 later ones were missing; seam=home.page
+    def test_a_cut_protokoll_marks_its_counts(self) -> None:
+        note = "Die Protokolldatei endet vorzeitig; was danach kam, ist nicht mitgezählt."
+        for cut in (True, False):
+            with self.subTest(cut=cut):
+                self.assertEqual(note in latest(home([sitting("21/118", items=[("1", "x", 2)], cut=cut)]))[1], cut)
+
     def test_the_week_and_the_sitting_stand_with_their_date_first(self) -> None:
         page = home([sitting("21/70", "2026-05-20"), sitting("21/83", "2026-06-11"), sitting("21/84", items=[("1", "x", 2), ("2", "y", 1)])],
                     coverage=coverage_of({"21/83": "2026-06-11", "21/84": "2026-06-12"}, {}), newest=Sitting("21/84", "2026-06-12"))
@@ -95,8 +138,8 @@ class LatestTests(unittest.TestCase):
                 page = home([sitting("21/85", day)])
                 [row] = latest(page)
                 self.assertIn("Letzte Sitzung: 21/85", row)
-                self.assertNotIn("Sitzungswoche", page.one(id="zuletzt").text())
-                self.assertIn("1 Sitzung ohne Datum nicht berücksichtigt.", page.text())
+                self.assertNotIn("Sitzungswoche:", page.one(id="zuletzt").text())
+                self.assertIn("1 Sitzung ohne Datum zählt zu keiner Sitzungswoche.", page.text())
                 with self.assertRaises(ValueError):
                     landing([sitting("21/85", day)], week=(2026, 1))
 
@@ -104,7 +147,7 @@ class LatestTests(unittest.TestCase):
         rows = [sitting("21/100", "2027-01-01"), sitting("21/101", None)]
         page = home(rows, coverage=coverage_of({"21/100": "2027-01-01"}, {}))
         self.assertIn("Letzte Sitzungswoche: KW 53/2026 1 Sitzung · 1. Januar 2027", latest(page)[0])
-        self.assertIn("1 Sitzung ohne Datum nicht berücksichtigt.", page.text())
+        self.assertIn("1 Sitzung ohne Datum zählt zu keiner Sitzungswoche.", page.text())
 
     # Value: protects=the start page's week line names the week's missing Sitzungen; fails_when=an incomplete week, or a build without a catalogue, prints the bare count, or a gap in another week reaches the line; why_new=TODOS "Sitzungen without a Dossier" part 3; seam=home.page
     def test_the_week_names_its_missing_sitzungen(self) -> None:
