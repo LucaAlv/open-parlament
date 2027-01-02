@@ -92,6 +92,7 @@
     "scripts/week_radar_feed.py": ["tests/test_week_radar_feed.py"],
     "tests/fixtures/sitzungskalender/*": ["tests/test_sitzungskalender.py"],
     "tests/next_sitting_browser_check.js": ["tests/test_sitzungskalender.py"],
+    "tests/vote_page_browser_check.js": ["tests/test_vote_page.py"],
     "tests/votes_archive_browser_check.js": ["tests/test_politikfelder.py"],
     "tests/votes_archive_browser_fixture.py": ["tests/test_politikfelder.py"],
     "tests/sittings_browser_check.js": ["tests/test_build_site.py"],

@@ -300,7 +300,7 @@ def _papers(entry: votes_feature.StoredVotePage, bill_slugs: Collection[str]) ->
         facts.append((document.get("drucksachetyp") or "Drucksache", _linked(raw, _external(document.get("url"), "bundestag-dip"))))
     committees = derive.vote_committees(vote, report)
     if committees:
-        facts.append(("Empfehlung", dip_text.join_with_und([_committee(row["urheber"]) for row in committees])))
+        facts.append(("Ausschuss", dip_text.join_with_und([_committee(row["urheber"]) for row in committees])))
     for vorgang_id in entry.context.vorgang_ids:
         slug = bill_slug(vorgang_id)
         if slug in bill_slugs:

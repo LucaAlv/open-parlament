@@ -2,6 +2,7 @@
 (docs/plans/vote-pages.md)."""
 from __future__ import annotations
 
+import sys
 import tempfile
 import unittest
 from collections import Counter
@@ -14,6 +15,7 @@ from _page import Element, Page
 
 import build_site
 import derive
+from render import static
 from render.common import vote_path
 from render.shell import Sitting
 
@@ -231,5 +233,19 @@ class PageTests(unittest.TestCase):
             self.assertEqual(build_site.write_vote_pages(Path(tmp) / "none", Path(tmp) / "missing.sqlite", newest=None, mp_lookup={}, bill_slugs=set()), 0)
 
 
+def write_browser_fixture(output: Path) -> None:
+    """votes/abstimmung-990.html (inverted), -991.html (a Beschlussempfehlung whose direction no source states)
+    and -992.html (a Gesetzentwurf), for tests/vote_page_browser_check.js."""
+    plain = {"vote_heading": "Bundeswehreinsatz im Südsudan", "inverted": None, "inversion_source": None, "inversion_excerpt": None}
+    votes = [report_vote(), report_vote("991", **plain), report_vote("992", **plain, description="Gesetzentwurf der Bundesregierung")]
+    store = _site_store_fixture.build_site_store(output, _site_store_fixture.persistable([entry(*votes)]))
+    _, lookup = _site_store_fixture.store_people(store)
+    static.write(output)
+    build_site.write_vote_pages(output, store, newest=Sitting("21/50", "2025-12-19"), mp_lookup=lookup, bill_slugs=set())
+
+
 if __name__ == "__main__":
-    unittest.main()
+    if sys.argv[1:2] == ["--browser-fixture"]:
+        write_browser_fixture(Path(sys.argv[2]))
+    else:
+        unittest.main()

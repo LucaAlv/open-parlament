@@ -7,10 +7,10 @@ Step 6a of `docs/plans/render-layer-and-order.md`. Look: `DESIGN.md` (Verdict, V
 One page per vote, in this order:
 
 1. **Head.** Back link to Abstimmungen, the vote's heading on bundestag.de as `h1`, the Stand line.
-2. **Verdict**, on the ground: the outcome in `display`, the official title whole, date and Sitzung, what a Ja meant, and where the result comes from.
+2. **Verdict**, on the ground: the outcome in `display`, date and Sitzung, what a Ja meant, and where the result comes from.
 3. **The sheet** (`#stimmen`): first the sentence the direction rests on, under its own origin line, then bundestag.de's totals, one card per member by Fraktion, the key, and every name as text with a link to the person.
 4. **Who departed from their Fraktion** (`#anders-gestimmt`), on the ground, because this site works it out.
-5. **Worum es geht** (`#worum-es-geht`): DIP's abstract of each Vorgang, or the quoted demands of the Antrag.
+5. **Worum es geht** (`#worum-es-geht`): the official title whole, then DIP's abstract of each Vorgang, or the quoted demands of the Antrag.
 6. **Unterlagen** (`#unterlagen`): Drucksachen, committee, Vorgang, Gesetzesvorhaben, the Sitzung's Dossier, the Bundestag's list and report.
 
 ## Implementation plan
@@ -69,7 +69,7 @@ The result's source always follows: "laut Beschluss auf bundestag.de", "laut DIP
 
 ### Not in this PR
 
-Strips on the archive's rows; links from Dossier, Aktuell, person and bill pages (other agents' files today); the Vote lead.
+Strips on the archive's rows; links from the Dossier, Aktuell, person and bill pages (other agents' files today); the Vote lead.
 
 ### What can fail
 
@@ -100,7 +100,12 @@ Nothing today: no page is published. After the first upload the address and the 
 
 ### What's still uncertain
 
-- Whether the totals reach the first screen at 375 by 667 px with a heading, a verdict, a title of up to 500 characters and the sentence on the direction. Measured on the built pages; if not, the long title is what gives way, not the sentence.
+- Settled: the totals did not reach the first screen at 375 by 667 px with the official title above them, so the title moved below. They now start at a median of 651 px on votes that aren't inverted, and at 1,110 px on inverted ones, where the sentence and its source come first.
 - DIP's note on a ballot is stored as this site puts it together ("Drucksache 18/857: 469:118:2 (Annahme der Vorlage)"). The origin line says "DIP, Beschlussfassung" and the text is not set as a quotation.
 
 ## Review record
+
+One read by gpt-6.1-sol, 2027-01-02, two points:
+
+- F1: fixed: the archive's rows link the new pages through `vote_path`, and a test checks that the file each row links exists.
+- F2: fixed: the archive names the Sitzungen whose votes are not fully fetched, also when the list is empty, and the excluded ones. Today that is 18/20 alone.

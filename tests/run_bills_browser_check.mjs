@@ -15,6 +15,7 @@ const check = fs.readFileSync(path.join(__dirname, 'bills_browser_check.js'), 'u
 const recipeCheck = fs.readFileSync(path.join(__dirname, 'recipe_copy_browser_check.js'), 'utf8');
 const weekCheck = fs.readFileSync(path.join(__dirname, 'week_comparison_browser_check.js'), 'utf8');
 const radarCheck = fs.readFileSync(path.join(__dirname, 'radar_browser_check.js'), 'utf8');
+const votePageCheck = fs.readFileSync(path.join(__dirname, 'vote_page_browser_check.js'), 'utf8');
 const votesArchiveCheck = fs.readFileSync(path.join(__dirname, 'votes_archive_browser_check.js'), 'utf8');
 const textPagesCheck = fs.readFileSync(path.join(__dirname, 'text_pages_browser_check.js'), 'utf8');
 const sittingsCheck = fs.readFileSync(path.join(__dirname, 'sittings_browser_check.js'), 'utf8');
@@ -411,6 +412,8 @@ async function main() {
   if (radarFixture.status !== 0) throw new Error(`radar fixture generation failed (${py}): ${radarFixture.error?.message || radarFixture.stderr || radarFixture.stdout}`);
   const votesArchiveFixture = spawnSync(py, [path.join(__dirname, 'votes_archive_browser_fixture.py'), path.join(publicDir, 'archive')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (votesArchiveFixture.status !== 0) throw new Error(`votes archive fixture generation failed (${py}): ${votesArchiveFixture.error?.message || votesArchiveFixture.stderr || votesArchiveFixture.stdout}`);
+  const votePageFixture = spawnSync(py, [path.join(__dirname, 'test_vote_page.py'), '--browser-fixture', path.join(publicDir, 'vote')], { cwd: root, encoding: 'utf8', timeout: 30000 });
+  if (votePageFixture.status !== 0) throw new Error(`vote page fixture generation failed (${py}): ${votePageFixture.error?.message || votePageFixture.stderr || votePageFixture.stdout}`);
   const textPagesFixture = spawnSync(py, [path.join(__dirname, 'text_pages_browser_fixture.py'), path.join(publicDir, 'text')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (textPagesFixture.status !== 0) throw new Error(`text pages fixture generation failed (${py}): ${textPagesFixture.error?.message || textPagesFixture.stderr || textPagesFixture.stdout}`);
   const sittingsFixture = spawnSync(py, [path.join(__dirname, 'sittings_browser_fixture.py'), path.join(publicDir, 'sittings')], { cwd: root, encoding: 'utf8', timeout: 30000 });
@@ -562,6 +565,11 @@ async function main() {
         const loaded = ws.waitEvent('Page.loadEventFired');
         await ws.call('Page.navigate', { url: origin + '/archive/votes/index.html' + query }); await loaded;
         console.log(`PASS ${label} ${scheme} votes archive ${name}: ${JSON.stringify(await ws.evaluate(`(${votesArchiveCheck})(${JSON.stringify(options)})`))}`);
+      }
+      for (const [id, options] of [['990', { verdict: 'Antrag abgelehnt', inverted: true }], ['991', { verdict: 'Beschlussempfehlung angenommen' }], ['992', { verdict: 'Angenommen', countsFirst: true }]]) {
+        const loaded = ws.waitEvent('Page.loadEventFired');
+        await ws.call('Page.navigate', { url: `${origin}/vote/votes/abstimmung-${id}.html` }); await loaded;
+        console.log(`PASS ${label} ${scheme} vote page ${id}: ${JSON.stringify(await ws.evaluate(`(${votePageCheck})(${JSON.stringify({ ...options, ground, members: 13 })})`))}`);
       }
       for (const [name, disabled, media] of [['without JavaScript', true, ''], ['print', false, 'print']]) {
         await ws.call('Emulation.setScriptExecutionDisabled', { value: disabled });
