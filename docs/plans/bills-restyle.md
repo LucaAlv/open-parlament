@@ -68,13 +68,13 @@ Code is `scripts/render/pages/bills.py` unless a file is named. W is the pull re
 ## 2. Wording (pull request W)
 
 In `bill_rows.py`, so `data/bills.json` changes with the page:
-1. One event per step, title and day. What DIP gives under it are its `parts`: one per position, each with `places` (`label`, `href`) and `details` (`label`, `values`). A step with a single place names it in `source`, as before. With several, `source` is the Protokoll and links the Dossier. Two parts of an interrupted item are one place.
+1. One event per step, title and day. What DIP gives under it are its `parts`: one per position, each with `places` (`label`, `href`) and `details` (`label`, `values`). A step whose parts share a single place names it in `source`, as before. With several, `source` is the Protokoll and links the Dossier. Two parts of an interrupted item are one place.
 2. No "Plenarprotokoll" event. Each of the 4,344 has a step on the same day from the same Protokoll, and none is the latest step [m]. `BILL_STEP_RANK` loses the kind.
 3. The labels of `details`: "Beschluss laut DIP" ("Beschlüsse laut DIP" for several), "Ausschüsse laut DIP", "Vermerk in DIP", and without values "In DIP als Nachtrag geführt" and "In DIP als Fortsetzung geführt".
 4. Pages with a space before the quadrant and "bis" in a range.
 5. `introduced_by` goes: nothing else reads it.
 
-Check, done on 2027-01-02 over all 2,425 pages: `compare_page_content.py --multiset` finds no number and no link target that is gone from a page; counts fall where an entry was repeated. 207 links are new, each to the Dossier of a day with several places.
+Check, done on 2027-01-02 over all 2,425 pages: `compare_page_content.py --multiset` finds no number and no link target that is gone from a page; counts fall where an entry was repeated. 202 links are new, each to the Dossier of a day with several places.
 
 ## 3. Look (pull request L)
 

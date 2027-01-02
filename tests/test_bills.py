@@ -562,6 +562,19 @@ class OneStepOneEntryTests(unittest.TestCase):
             "Einzelplan 06 Vermerk in DIP: Epl 06", "Einzelplan 07 Vermerk in DIP: Epl 07", "S. 14180 Vermerk in DIP: Epl 32"])
         self.assertEqual(verlauf.text().count("BT-PlPr. 21/112"), 2)
 
+    # Value: protects=two positions on one Tagesordnungspunkt keep the link to it, in the Verlauf and at the top of the page; fails-when=several parts alone send the reader to the top of the sitting; why-this-layer=the record names the source of a step (72364: both parts on Tagesordnungspunkt 30)
+    def test_two_parts_on_one_item_link_that_item(self) -> None:
+        def listed(number: str, note: str) -> dict:
+            return {**GESETZ, "id": f"p{number}", "vorgangsposition": "1. Beratung", "abstract": note}
+        sitting = entry([listed("1", "Teil A"), listed("2", "Teil B")], DOCS)
+        report = sitting["report"]
+        report["api_records"] = {"vorgangspositionen": [dict(part) for part in report["agenda_items"][0]["api"]["positions"]]}
+        [bill] = stored_bills(sitting)
+        [step] = [event for event in bill["events"] if event["kind"] == "1. Beratung"]
+        self.assertRegex(step["url"], r"#top-\d+$")
+        self.assertRegex(step["source"], r"^BT-PlPr\. 21/5 · \S")
+        self.assertEqual([(part.places, [detail.values for detail in part.details]) for part in step["parts"]], [((), [("Teil A",)]), ((), [("Teil B",)])])
+
     # Value: protects=pages no stored PDF belongs to stand on the page as text; fails-when=the build stops over one such step, or the page range is dropped; why-this-layer=pdf_url is nullable in the store and no stored sitting lacks it today
     def test_pages_without_a_stored_pdf_are_named_without_a_link(self) -> None:
         bill = self.budget_day()
