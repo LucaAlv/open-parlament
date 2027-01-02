@@ -20,7 +20,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
    - The processing record and the DPIA assessment ("ADR 0003 legal questions: what the research leaves to do"; ADR 0003, amendment 2026-12-14, condition 3).
    - The confidential form and the test e-mail, seen from a second GitHub account ("Contribution governance: the half that needs the domain").
    - The licence wording for the pages taken from the PDF ("Reden whose Inhaltsverzeichnis entry prints no page", item 11).
-   - One rule the first release fixes: "The export format stays the same when a column gets a new code". "A nested reading changed to or from `own_words` moves the withheld word share without a changelog line" can wait for the second release, unless its option (b) is wanted.
+   - ~~One rule the first release fixes: when the export format number goes up.~~ **Done 2027-01-02:** docs/release-policy.md, "What a release fixes". "A nested reading changed to or from `own_words` moves the withheld word share without a changelog line" can wait for the second release, unless its option (b) is wanted.
    - Not holding up the release: has the Bundestag answered the e-mail of 2026-11-21 ("Settle the roll-call source for redistribution")? Nothing is on record.
 4. **The day of the release:**
    - "Coverage gate before the first data release": the gate and the CPP-BT comparison on the final store.
@@ -158,19 +158,14 @@ Found by `code-review high main` and the `/ship` review (Codex, red team, native
 **Priority:** P3
 **Depends on:** None
 
-### The export format stays the same when a column gets a new code
+### A changed meaning alone leaves the export format number as it is
 
-**What:** Decide when `export_format` goes up. `docs/project-documentation.md` says it is bumped whenever the transformation, provenance or authored metadata changes. v0.49.37.0 added the code `dip` to `votes.result_source`, and v0.49.28.0 and v0.49.31.0 changed the data dictionary, all without a bump. Formats 18 and 22 were bumped for a new code. The options:
-- **(a) A program could trip over it (recommended):** bump for a new, renamed or dropped table, column, code, file or manifest key and for a changed unit or key. Do not bump for a reworded description or for corrected values, which `CHANGES.md` names. `docs/project-documentation.md` gets that sentence.
-- **(b) Every change, as the document says today:** every reworded codebook sentence takes a number, and since the release script refuses a new number without a `schema_changes` entry, one has to be written each time.
-- **(c) The shape alone:** a new code takes no number. `CHANGES.md` names it either way (below).
+**What:** `docs/release-policy.md`, "What a release fixes", raises the number for a changed shape, code, type, unit, key or CSV layout. A column that keeps all of these but counts something else gets only a `schema_changes` entry of the kind `meaning`, which `CHANGES.md` prints. Decide whether it should raise the number too. Then `release_changes.assemble` can refuse a `meaning` entry without a new number, and the comment "A change of meaning moves no manifest field" in `scripts/release_changes.py` and the test `test_a_change_of_meaning_renders_no_empty_manifest_sentence` change with it.
 
-**Built, and right under every option (v0.50.8.0, 2026-12-28, export format 50):** the manifest lists the codes each coded column holds, and `CHANGES.md` and `changes.json` name each code that newly or no longer occurs (`release_changes.code_changes`). The first release records them, so the second can name them.
-
-**Why:** Someone who reads only the number cannot tell that a column holds a value it did not have before. Nothing is published yet, so no reader is affected. Found by the documentation audit of v0.49.37.0.
+**Why:** A program that checks only the number runs on and returns counts that cannot be compared with those of the release before. Found by the review of `claude/export-format-rule` (2027-01-02); option (a) of the decided entry does not name this case.
 
 **Effort:** S
-**Priority:** P1 (one decision, before the first release fixes what the number means)
+**Priority:** P3
 **Depends on:** None
 
 ### Withheld Reden and nested readings: what the build of 2026-12-14 leaves open
@@ -4267,6 +4262,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- "The export format stays the same when a column gets a new code": option (a), v0.50.70.1, 2027-01-02, branch `claude/export-format-rule`. The number goes up for a change a program could trip over, a new code included, and stays for a reworded description or a corrected value (`docs/release-policy.md`).
 - "Diskursanalyse: precomputed term series per Zusammenschluss and month", the pages as unlinked drafts: v0.50.66.0, 2027-01-02, branch `claude/begriffe-seiten-nach-main` (`docs/plans/analysen-begriffe.md`). Linking them, once the owner says they may be read, and what the landing review left, stay open in the entry.
 - "A replay can leave a report's DIP warnings one replay behind": v0.50.38.0 and v0.50.59.0, 2027-01-01, branches `claude/dossier-store` and `claude/replay-dip-matching`. Every replay matches the DIP records of every sitting again and restates its notices with them.
 - Faster rebuilds (request of 2026-12-31): v0.50.65.0, 2027-01-01, branch `claude/faster-rebuilds`. A rebuild waits for the disk once, before the new store takes the old one's place. The gain is small: a full replay took 478 s instead of 498 s, and 639 s instead of 703 s beside a test suite, one run each. What stays open is under "Faster rebuilds: review findings (2027-01-01)".

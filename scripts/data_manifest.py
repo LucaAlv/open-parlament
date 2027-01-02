@@ -34,6 +34,7 @@ def format_size_de(num_bytes: int) -> str:
     return f"{num_bytes} B"
 
 
+#: When it goes up: docs/release-policy.md, "What a release fixes".
 EXPORT_FORMAT = 59
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
