@@ -2,7 +2,9 @@
 
 DIP writes no abstract for most opposition Anträge, so a vote on one has no
 "Worum es geht". Its Drucksache says it in the Antrag's own words: the part that
-opens "Der (Deutsche) Bundestag fordert die Bundesregierung auf". A Drucksache
+opens "Der (Deutsche) Bundestag fordert die Bundesregierung auf" or, where none
+does, a later section that opens "Der Deutsche Bundestag möge beschließen," before
+a numbered list (``_RESOLUTION``). A Drucksache
 is an amtliches Werk (§ 5 UrhG), so the vote panel quotes that part verbatim,
 with its source, where the Vorgang has no abstract (plan
 docs/plans/b4-extractive-antrag.md).
@@ -36,7 +38,7 @@ import politikfelder
 #: Bump when a change to ``extract_forderung`` or ``WITHHELD_QUOTES`` can change a
 #: stored passage; a store persisted by another version is refused until it is
 #: re-persisted.
-EXTRACTOR_VERSION = 12
+EXTRACTOR_VERSION = 13
 #: Where the Drucksache cache sits in the in-memory Vorgang cache.
 CACHE_NAMESPACE = "drucksachen"
 CACHE_FILENAME = "dip-drucksache-text-cache.json.gz"
@@ -55,6 +57,7 @@ MAX_PASSAGE_CHARS = 20_000
 WITHHELD_QUOTES: Mapping[str, str] = {
     "21/7020": "2026-12-25: the footnote at the foot of the page, a URL marked with an asterisk, stands inside demand 2",
     "21/9156": "2026-12-25: DIP's text is the advance copy; the edited PDF words and punctuates the demands differently",
+    "20/10055": "2027-01-02: quoted since extractor 13 (\"möge beschließen,\"), not yet compared with the PDF",
     "21/354": "2026-12-31: quoted since extractor 12 (page foot of web addresses left out), not yet compared with the PDF",
     "21/2553": "2026-12-31: quoted since extractor 12 (page foot of web addresses left out), not yet compared with the PDF",
     "21/4750": "2026-12-31: quoted since extractor 12 (page foot of web addresses left out), not yet compared with the PDF",
@@ -189,6 +192,20 @@ _ANCHOR = re.compile(
     + _words("Bundestag", "fordert") + r"[ \t\n]+" + _ADVERB
     + _words("die", "Bundesregierung")
     + r"[ \t\n]+(?:" + _ADVERB + r"(?:dazu[ \t\n]+)?auf\b|" + _ADVERB + _INTERPOSED + r"))"
+)
+# A later section that resolves instead of asking the Bundesregierung (20/10055): "II. Der Deutsche Bundestag möge
+# beschließen," and a numbered list. Without the section number it is the formula that opens the whole Antrag. Item 1
+# goes on with the sentence, so it opens in lower case; a capital may open a heading ("1. Einsetzung einer gemeinsamen
+# Kommission", 19/7424) or a finding. Read only where ``_ANCHOR`` finds nothing and no section asks (``_ASKS``).
+_RESOLUTION = re.compile(
+    r"(?:^|\n)[ \t]*(?:II|III|IV|V)\.[ \t]+(" + _words("Der") + r"[ \t\n]+(?:" + _words("Deutsche") + r"[ \t\n]+)?"
+    + _words("Bundestag", "möge", "beschließen") + r")[,:][ \t]*\n\s*1\.[ \t]+[a-zäöüß]"
+)
+# A section that asks in words ``_ANCHOR`` does not know ("fordert die Bundesregierung des Weiteren auf", 19/16151).
+# A quote of the resolving section would leave those demands out without saying so.
+_ASKS = re.compile(
+    r"(?:^|\n)[ \t]*(?:[IVX]{1,4}\.[ \t]*)?(?:" + _words("Der") + r"[ \t\n]+(?:" + _words("Deutsche") + r"[ \t\n]+)?"
+    + _words("Bundestag", "fordert") + r"|" + _words("Die", "Bundesregierung", "wird") + r"[ \t\n]+" + _ADVERB + _words("aufgefordert") + r")\b"
 )
 # Where the operative part may end: the date line, the Begründung, or the next
 # section ("III. Der Bundestag …" or "III." on its own line). A candidate counts
@@ -491,9 +508,11 @@ def _extract(text: str) -> Forderung | None:
     # A soft hyphen marks where a word may break: at a line end the word goes on.
     text = re.sub("\u00ad[ \t]*\n[ \t]*", "", text).replace("\u00ad", "")
     anchor = _ANCHOR.search(text)
+    if anchor is None and not _ASKS.search(text):
+        anchor = _RESOLUTION.search(text)
     if anchor is None:
         return None
-    body = text[anchor.start(1): _end_of(text, anchor.end())]
+    body = text[anchor.start(1): _end_of(text, anchor.end(1))]
     try:
         body = _without_address_notes(body, text[: anchor.start(1)])
         if _FOOTNOTE.search(body) or _GLUED_ODER.search(body):

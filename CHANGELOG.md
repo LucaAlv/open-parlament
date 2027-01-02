@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.80.0] - 2027-01-02
+
+The vote of 20 March 2024 on tax relief for agricultural diesel (907, Antrag 20/10055) shows no demands, because this Antrag words them as "Der Deutsche Bundestag möge beschließen," and the program read only "fordert die Bundesregierung auf". The program now finds its three demands. Readers do not see them yet, because the quote stays hidden until someone has compared it with the official PDF. No figure moves, and no quote on the site changes.
+
+### Added
+
+- **A second way to word demands is read.** Where no section of an Antrag says "fordert die Bundesregierung auf", a later section that opens with "möge beschließen" before a numbered list counts as its demands. If another section asks the government for something in words the program cannot read, it quotes nothing, because half of the demands would look like all of them.
+
+### Changed
+
+- **A database built before this version has to be rebuilt** with `--offline --repersist` before pages or exports are made from it, because the version of the program that reads the demands goes from 12 to 13. All 97 quotes it found before stay the same.
+
 ## [0.50.66.0] - 2027-01-02
 
 Seven draft pages show how often each group in the Bundestag says the words of a topic. One page gives an overview. Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, and Digitalisierung each have a page of their own. All seven are headed "Entwurf". No other page and no menu links them yet, but a site upload includes them, so anyone who guesses an address can open one. No figure moves. Every value on the pages is a row of the queries `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`.
