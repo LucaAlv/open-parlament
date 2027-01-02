@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.84.0] - 2027-01-02
+
+The start page now has two equal doors. "Aktuell" shows the newest roll-call vote. "Analysen" asks how large one policy area is in the speeches of each group, and draws a small line per group. Below them stand the latest sitting week, the latest sitting, the next planned sitting week and the dataset. Until now the page listed every area of the site a second time and showed neither a vote nor an analysis. No figure moves.
+
+### Added
+
+- **The newest roll-call vote stands on the start page,** with its date, its result, its title and the votes cast.
+- **One question from the analyses, with a line for each group.** It takes the policy area with the largest share of all speeches in the newest year with at least 20 sittings, so it is not a topic of our choice. A note names the years drawn and the sitting up to which the figures reach.
+- **The next planned sitting week,** and how many planned weeks are not evaluated yet. Before, only Aktuell said this.
+- **A sitting whose protocol file breaks off says so beside its counts.** For 21/118 the page shows 147 speeches and says that the later ones are not counted.
+
+### Changed
+
+- **The start page has the new design** and is readable from 320px up.
+- **The list of all areas is gone,** because the navigation at the top of every page is that list.
+
 ## [0.50.82.0] - 2027-01-02
 
 Aktuell, the page on the last sitting week, has the new design. It now starts with the next planned sitting week and the newest roll-call vote, which the page did not show before. The topics with the most speeches follow, then the sittings, then the comparison with the sitting week before. The page is readable from 320px up, without tables that scroll sideways on a phone. No figure moves.
