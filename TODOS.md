@@ -3191,14 +3191,20 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 **Why:** Speech text no longer includes `<kommentar>` (`speech_segments`, `scripts/validate_dip_protocol.py`, since the Rede-text fix; 6 of 34,771 stored Reden contain "(Beifall bei", checked 2026-09-30), so the signal is dropped entirely rather than typed and counted. It is the data behind the long-term question "who interrupts the debate most" (PRODUCT.md). Plenarwatch's Zwischenrufe tracker is their most-shared page.
 
 **What the counts will not answer (dataset review of 2026-12-25).** Two decisions to take before the table is built, since each changes its shape:
-- **The key (weighed 2027-01-02, `docs/plans/zwischenrufe.md`, section 5): sitting, who reacted and Art, with neither the speech nor who had the floor.** A `speech_id` names the speaker. Who had the floor often does too: in all 39 sittings of WP 21 in which fraktionslose Abgeordnete spoke, only one did. Leaving it out means nobody can ask who is heckled or applauded.
+- **The key (weighed 2027-01-02, `docs/plans/zwischenrufe.md`, section 5): sitting, who reacted and Art, with neither the speech nor who had the floor.** A `speech_id` names the speaker. Who had the floor often does too: in all 45 sittings of WP 21 in which fraktionslose Abgeordnete had the floor, only one did. Leaving it out means nobody can ask who is heckled or applauded.
 - **The wording and the caller.** `count_sitting` drops both on purpose. Research on tone needs the words of a Zwischenruf and the printed name, and would have to go back to the XML through `rede_id`. Either publish them as a table of their own, after the same privacy check, or say in `docs/data-methods.md` that they are left out and why.
 
 **Context:** Element name per the Bundestag DTD `dbtplenarprotokoll.dtd` (`kommentar` inside `rede`). The reader is built (`scripts/zwischenrufe.py`, v0.49.45.0, census in `docs/plans/zwischenrufe.md`); no table, export or page uses it yet. Fraktion attribution is a regex over a small closed vocabulary ("bei der", "bei Abgeordneten der", "des Abg."), keep an `unattributed` bucket rather than guessing.
 
 **Reader built 2026-12-24, its six review points closed 2027-01-02 (v0.50.70.0):** `scripts/zwischenrufe.py` reads the notes of a sitting into counts, `docs/plans/zwischenrufe.md` holds the census, its limits and what the wiring needs. No table, export, recipe or page uses it yet.
 
-**Found on the way:** the store holds the Rede `ID215802800` (21/58) under the Fraktion of the Bundesministerin, because the file prints her office only from her second marker on. The reader counts its notes for the Bundesregierung, as the print says there. Check whether `split_nested_reden` or `derive.sprechrolle` should carry the office back to the first marker.
+**Found on the way:** the store holds `ID215802800` (21/58), the answer of a Bundesministerin in the Regierungsbefragung, as a question (`befragung_frage`) of her Fraktion, because the file prints her office only from her second marker on. Side and kind are both wrong. The reader counts its notes for the Bundesregierung, as the print says there. Check whether the classification of Befragung turns (`scripts/speech_kinds.py`) should read the office from any marker of the same person in the `<rede>`, as `zwischenrufe._offices` does.
+
+**Left by the second review of the reader (2027-01-02); no cached file and none of the 74 withheld units reaches these:**
+- A withheld `<rede>` does not take the notes the parser moves into it from outside: loose markers attached to it (19/62 `ID196201100`, 19/201 `ID1920103000`, 19/114, 19/233, 20/17, 20/97, 20/106, 20/115) and `own_words` joins (18/98 `ID1809801100`, 18/11, 18/21, 18/26, 18/42, 18/63, 18/70, 18/88, 18/110). Withholding one of these 21 units would let those notes be counted. Nothing of their words could get out, only numbers.
+- `_GESTURE_AFTER` keeps a group or an Art out of a gesture, but not an office, a bench, the house or "Abg.": "(Beifall bei der SPD, des ganzen Hauses anhaltend)" reads as SPD alone.
+- An erased Beitrag stands in `withheld_contributions`, which the recipe in section 6 of the plan does not ask, so its notes are counted. 0 rows today. Decide with the first one.
+- Tests to add: a person with two offices in one `<rede>`, a presidium member with a second office, and how far a withheld unit outside a `<rede>` reaches past a further label.
 
 **Effort:** L
 **Priority:** P2 (raised 2026-09-30: long-term angle, PRODUCT.md)

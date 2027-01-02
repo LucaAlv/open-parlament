@@ -23,7 +23,7 @@ First step of the TODOS.md entry "Zwischenrufe: parse `<kommentar>` and count re
 
 Two leftover buckets take the rest. `keine_reaktion` opens like neither a reaction nor a call. Nearly all of these 2,971 notes are stage directions ("Schluss: 15.01 Uhr", "Glocke der Präsidentin", "Die Abgeordneten erheben sich"); about 50 are headings and references ("Dritte Beratung"), words of the speaker printed in brackets, or a piece of a broken note. `unlesbar` opens like a reaction or a call but does not read to its end; it gets no Zusammenschluss, because a guess would be wrong for some.
 
-**What leaves the module.** `count_sitting` returns numbers keyed by closed lists of Arten and sides. A key outside the lists raises an error, so no name and no wording can get out in the result (`ClosedListTests`). That does not cover the text of an error the shared parser raises on a malformed file (section 5).
+**What leaves the module.** `count_sitting` returns numbers keyed by closed lists of Arten and sides. A key outside the lists raises an error, so no name and no wording can get out in the result (`ClosedListTests`). An error says the number of the sitting, the kind of the error and, for a withheld unit the file lacks, its ID: the rules shared with the parser quote what the file prints, so their text stops here (`CountError`).
 
 ## 2. Census
 
@@ -177,7 +177,7 @@ The comparisons were made by AI agents, the one that wrote the module and the on
 - **A misprint that reads well is taken as printed.** 21/115 prints "Beifall bei der FDP" though the FDP had no seats in WP 21.
 - **A call with an addressee can be meant for the speaker.** The module does not compare the two. In at least 18 of the 7,998 notes under `zuruf_an_andere` they are the same: 15 name the Abgeordnete who has the floor, 2 say "an den Redner gewandt" just after the chair spoke, and 1 turns to the Präsidentin while she speaks.
 - **A few lost breaks.** In 200,000 comments, 10 look like two notes read as one, for example where the dash is printed "–." or "?-".
-- **A member of the Bundesregierung printed with a Fraktion tag** instead of the office counts for the Fraktion. The note does not say which was meant. For the floor the office counts through the whole `<rede>`, wherever the file prints it (since 2027-01-02). That moved one note each in 20/165 and 21/55, so the tables above are off by these two. In 21/58 the store holds the Rede of a Bundesministerin under her Fraktion, and the module counts its note for the Bundesregierung.
+- **A member of the Bundesregierung printed with a Fraktion tag** instead of the office counts for the Fraktion. The note does not say which was meant. For the floor the office counts through the whole `<rede>`, wherever the file prints it (since 2027-01-02). That moved one note each in 20/165 and 21/55, so the tables above are off by these two. In 21/58 the store holds an answer of a Bundesministerin in the Regierungsbefragung (`ID215802800`) as a question of her Fraktion, and the module counts its note for the Bundesregierung.
 - **Notes in withheld units are not counted.** 1,987 notes stand in the 99 withheld units of 71 sittings. A `<rede>` that holds a withheld part is set apart whole, so some notes of its other speakers go with it. Most are in WP 18 (1,367).
 - **94 notes have a floor "ohne Angabe"**, where the file names a speaker but no side the project knows (a guest's Ansprache counts for none, ADR 0004): 55 in the sitting of the Bundespräsident's oath (18/223: 25 the Bundespräsident, 13 his predecessor, 17 the Präsidentin des Bundesrates), 19 the Präsident of the Assemblée nationale (19/9), 18 a guest who sang and spoke (18/64), and 2 a Vizepräsidentin who spoke for herself while another chaired, printed with no Fraktion (20/196).
 
@@ -190,7 +190,7 @@ Decisions first:
 3. **The key.** See below.
 4. **Whether `zuruf_an_andere` stays apart** from the other calls, and whether a call addressed to the speaker belongs in it. Added into the calls, it would raise them by 1.7% to 2.9%, depending on the Wahlperiode.
 
-**The key, weighed on 2027-01-02 with the 816 sittings of the baseline.** Recommended: sitting, who reacted and Art. That is scope B of the privacy check of 2026-12-28.
+**The key, weighed on 2027-01-02 with the 816 sittings of the baseline.** Recommended: sitting, who reacted and Art. That is the middle one of three scopes the privacy check of 2026-12-28 weighed: counts per side, without callers, words or Rede.
 
 | Key | What a user could ask | Why not |
 |---|---|---|
@@ -198,15 +198,16 @@ Decisions first:
 | Sitting and who had the floor | which side is heckled by which | It looks anonymous and often is not: `speeches` names who spoke. Table below |
 | **Sitting, who reacted, Art** | how often each group claps, laughs or calls out | Nothing about the person who spoke |
 
-In how many sittings did only one person speak for a side? There the floor names that person:
+In how many sittings did only one person have the floor for a side, with a Rede or a Beitrag? There the floor names that person:
 
 | Side | WP 18 | WP 19 | WP 20 | WP 21 |
 |---|---:|---:|---:|---:|
-| fraktionslos | 2 of 2 | 60 of 98 | 74 of 161 | 39 of 39 |
-| Gruppe BSW | | | 22 of 57 | |
+| fraktionslos | 2 of 2 | 65 of 103 | 69 of 172 | 45 of 45 |
+| weitere Sprechrolle | 8 of 8 | 7 of 7 | 4 of 4 | 2 of 2 |
+| Gruppe BSW | | | 19 of 57 | |
 | Bundesrat | 19 of 21 | 28 of 29 | 37 of 44 | 11 of 12 |
-| Bundesregierung | 39 of 239 | 31 of 233 | 26 of 205 | 5 of 116 |
-| Die Linke | 5 of 236 | 20 of 235 | 7 of 141 | 2 of 119 |
+| Bundesregierung | 13 of 240 | 18 of 233 | 21 of 205 | 4 of 116 |
+| Die Linke | 1 of 242 | 3 of 238 | 6 of 141 | 2 of 119 |
 
 Then: one table keyed by sitting, who reacted and Art, with everyone outside the Fraktionen and Gruppen in one row; a second one, or a marked row, for notes without the double count, because the first adds up to more than the notes; the notes set apart and left over per sitting; and one recipe with notes per Zusammenschluss and Wahlperiode, absolute, per seat and per 10,000 words. Seats change within a Wahlperiode (`party_seats`). The text beside it must say that notes are not people and that the way of noting may have changed.
 

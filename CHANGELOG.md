@@ -8,8 +8,9 @@ The reader of interjections and applause (`scripts/zwischenrufe.py`) is ready to
 
 ### Fixed
 
-- **An error of the reader names the sitting and no text of the file.** The old message could hold a printed name.
+- **An error of the reader names the sitting and no text of the file.** The old message could hold a printed name, also one raised by the rules the reader shares with the parser.
 - **Speeches that are held back outside the usual markup no longer stop a whole sitting.** The notes after such a speech are set apart, up to the next one the file marks.
+- **The reader numbers the printed speaker labels as the parser does.** Ten sittings were numbered differently. None of them has a speech that is held back under such a number, so no count was wrong.
 - **A minister keeps the office through the whole speech.** The file sometimes prints the name again without it. Two notes move from a parliamentary group to the government, one in sitting 20/165 and one in 21/55.
 - **Two readings that no file has needed so far.** A gesture after several groups no longer hides them, and "Buh-Rufe" counts like "Buhrufe".
 
