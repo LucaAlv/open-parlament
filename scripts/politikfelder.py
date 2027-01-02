@@ -56,6 +56,7 @@ SOURCES: tuple[str, ...] = (
     "sachgebiet",
     "drucksache",
     "einzelplan",
+    "themenbereich",
     "top",
     "untagged",
     "not_fetched",
@@ -212,6 +213,44 @@ EINZELPLAN_TO_POLITIKFELDER: dict[tuple[str, str], tuple[str, ...]] = {
 #: A dotted outline number ("Einzelplan 1.7" as the top_id of an Einzelplan 17 item)
 #: is not an Einzelplan.
 _EINZELPLAN_RE = re.compile(r"\bEinzelplan\s+(\d{1,2})\b(?!\.\d)")
+
+#: The blocks of the Aussprache after an election, by DIP's note on the position ("Themenbereiche Recht und
+#: Verbraucherschutz"). Each is the remit of a ministry and has the Politikfelder of its Einzelplan
+#: (``EINZELPLAN_TO_POLITIKFELDER``). The block of the Bundeskanzleramt in 20/11 names three matters, and each
+#: counts as the DIP Sachgebiet does. The Generalaussprache is on no single field and is not here. Every note
+#: of 18/10 to 18/12, 19/22 to 19/24, 20/10 to 20/12 and 21/3 to 21/5 is listed (2027-01-02).
+THEMENBEREICH_TO_POLITIKFELDER: dict[str, tuple[str, ...]] = {
+    "Arbeit und Soziales": ("Soziales",),
+    "Außen, Europa und Menschenrechte": ("Außenpolitik",),
+    "Bildung und Forschung": ("Bildung",),
+    "Bildung, Familie, Frauen, Senioren und Jugend": ("Bildung", "Soziales"),
+    "Digitales und Staatsmodernisierung": ("Digitales", "Staat & Demokratie"),
+    "Digitales und Verkehr": ("Verkehr", "Digitales"),
+    "Ernährung und Landwirtschaft": _WIRTSCHAFT,
+    "Familie, Senioren, Frauen und Jugend": ("Soziales",),
+    "Finanzen und Haushalt": _WIRTSCHAFT,
+    "Forschung, Technologie und Raumfahrt": ("Bildung",),
+    "Gesundheit": ("Gesundheit",),
+    "Innen": ("Innere Sicherheit", "Migration"),
+    "Innen und Heimat": ("Innere Sicherheit", "Migration"),
+    "Innen, Bau und Heimat": ("Innere Sicherheit", "Migration", "Soziales"),
+    "Landwirtschaft, Ernährung und Heimat": _WIRTSCHAFT,
+    "Ostdeutschland, Integration und Kultur (Bundeskanzleramt)": ("Migration", "Bildung", "Staat & Demokratie"),
+    "Recht": ("Justiz",),
+    "Recht und Verbraucherschutz": ("Justiz",),
+    "Umwelt, Klimaschutz, Naturschutz und nukleare Sicherheit": ("Energie & Klima",),
+    "Umwelt, Naturschutz und nukleare Sicherheit": ("Energie & Klima",),
+    "Umwelt, Naturschutz, Bau und Reaktorsicherheit": ("Energie & Klima", "Soziales"),
+    "Umwelt, Naturschutz, nukleare Sicherheit und Verbraucherschutz": ("Energie & Klima",),
+    "Verkehr": ("Verkehr",),
+    "Verkehr und digitale Infrastruktur": ("Verkehr", "Digitales"),
+    "Verteidigung": ("Verteidigung",),
+    "Wirtschaft und Energie": ("Wirtschaft & Finanzen", "Energie & Klima"),
+    "Wirtschaft und Klimaschutz": ("Wirtschaft & Finanzen", "Energie & Klima"),
+    "Wirtschaftliche Zusammenarbeit und Entwicklung": ("Außenpolitik",),
+    "Wohnen, Stadtentwicklung und Bauwesen": ("Soziales",),
+    "Wohnen, Stadtentwicklung, Bauwesen und Kommunen": ("Soziales",),
+}
 
 Tagging = tuple[list[str], str]
 
@@ -501,6 +540,25 @@ def _einzelplan_tags(item: Mapping[str, Any], wahlperiode: str) -> tuple[list[st
     return tags[:MAX_TAGS], unknown
 
 
+def _themenbereich(note: Any) -> str | None:
+    """The remit a DIP note names: "Gesundheit" for "Themenbereich Gesundheit"."""
+    match = re.match(r"Themenbereiche?\s+(.+)", derive.clean_text(note))
+    return match[1] if match else None
+
+
+def _themenbereich_tags(item: Mapping[str, Any]) -> list[str]:
+    """The Politikfelder of the blocks DIP notes on the item's positions. The note is only on the raw positions."""
+    positions = ((item.get("api") or {}).get("raw") or {}).get("positions") or []
+    fields = [field for position in positions
+              for field in THEMENBEREICH_TO_POLITIKFELDER.get(_themenbereich(position.get("abstract")) or "", ())]
+    return list(dict.fromkeys(fields))[:MAX_TAGS]
+
+
+def unknown_themenbereiche(notes: Iterable[Any]) -> set[str]:
+    """The remits in DIP's notes that ``THEMENBEREICH_TO_POLITIKFELDER`` does not know: a new government's."""
+    return {remit for note in notes if (remit := _themenbereich(note)) and remit not in THEMENBEREICH_TO_POLITIKFELDER}
+
+
 def agenda_item_vorgang_ids(item: Mapping[str, Any]) -> list[str]:
     """The item's Vorgang ids, the lead procedure first."""
     procedures, lead = derive.agenda_procedures(item)
@@ -547,13 +605,17 @@ def tags_for_agenda_item(item: Mapping[str, Any], cache: Mapping[str, Any], *, w
     The order is sachgebiet (its Vorgänge), drucksache (the Drucksache numbers
     it names), einzelplan (its heading or ``top_id``), then untagged; a TOP that
     starts with an Einzelplan takes that first, since its Vorgänge and Drucksachen
-    are those of the whole budget (``names_einzelplan_first``). A rule that finds no
+    are those of the whole budget (``names_einzelplan_first``). A block of the Aussprache
+    after an election takes the remit DIP notes on it (themenbereich): its Vorgang is that of the
+    whole Regierungserklärung. A rule that finds no
     field falls through to the next, so a Vorgang DIP has not yet given a
     Sachgebiet does not end the search. When nothing yields a tag and a needed
     cache entry is missing, the source is ``not_fetched`` instead of ``untagged``.
     """
     if names_einzelplan_first(item) and (tags := _einzelplan_tags(item, wahlperiode)[0]):
         return tags, "einzelplan"
+    if tags := _themenbereich_tags(item):
+        return tags, "themenbereich"
     missing = False
     ids = agenda_item_vorgang_ids(item)
     tags, ids_missing = _from_vorgaenge(ids, cache)

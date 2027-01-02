@@ -151,6 +151,40 @@ class AgendaItemTests(unittest.TestCase):
     def tags(self, agenda_item: dict[str, Any], cache: dict[str, Any], wahlperiode: str = "21"):
         return pf.tags_for_agenda_item(agenda_item, cache, wahlperiode=wahlperiode)
 
+    def block(self, *notes: str | None) -> dict[str, Any]:
+        """An item with DIP positions on no motion, each with DIP's note."""
+        positions = [{"id": str(n), "vorgang_id": "r", "vorgangstyp": "Regierungserklärung", "titel": "Regierungsprogramm", "abstract": note}
+                     for n, note in enumerate(notes)]
+        block = item(heading="", positions=tuple({**p, "abstract": None} for p in positions))
+        block["api"]["raw"] = {"positions": positions, "activities": []}
+        return block
+
+    # Value: protects=a block of the Aussprache after an election has the Politikfelder of the ministry DIP names for it; fails_when=the note is not read, or read otherwise than the ministry's Einzelplan
+    def test_a_block_of_the_aussprache_has_the_fields_of_the_themenbereich_dip_notes(self) -> None:
+        cache = cache_of({"r": vorgang()})
+        whole_day = "Rednerlisten s. Themenbereiche der Aussprache"
+        for note, fields in {
+            "Themenbereich Gesundheit": ["Gesundheit"],
+            "Themenbereiche Recht und Verbraucherschutz": ["Justiz"],
+            "Themenbereiche Innen, Bau und Heimat": ["Innere Sicherheit", "Migration", "Soziales"],
+            "Themenbereiche Ostdeutschland, Integration und Kultur (Bundeskanzleramt)": ["Migration", "Bildung", "Staat & Demokratie"],
+        }.items():
+            with self.subTest(note):
+                self.assertEqual(self.tags(self.block(whole_day, note), cache), (fields, "themenbereich"))
+        for note in (None, whole_day, "Generalaussprache (einschl. Kultur und Medien)"):
+            with self.subTest(note):
+                self.assertEqual(self.tags(self.block(note), cache), ([pf.UNTAGGED], "untagged"))
+        # The Vorgang is that of the whole Regierungserklärung, so its Sachgebiet says less than the note.
+        filed = cache_of({"r": vorgang("Wirtschaft")})
+        self.assertEqual(self.tags(self.block("Themenbereich Gesundheit"), filed), (["Gesundheit"], "themenbereich"))
+        self.assertEqual(self.tags(self.block(whole_day), filed), (["Wirtschaft & Finanzen"], "sachgebiet"))
+
+    # Value: protects=the next post-election debate is not left untagged in silence; fails_when=a Themenbereich outside the table gives no warning
+    def test_a_themenbereich_outside_the_table_is_reported(self) -> None:
+        note = "Themenbereiche Raumfahrt und Fischerei"
+        self.assertEqual(self.tags(self.block(note), cache_of({"r": vorgang()})), ([pf.UNTAGGED], "untagged"))
+        self.assertEqual(pf.unknown_themenbereiche([note, "Themenbereich Verteidigung", "Generalaussprache", None]), {"Raumfahrt und Fischerei"})
+
     def test_lead_vorgang_comes_first_and_the_rest_by_frequency(self) -> None:
         cache = cache_of(
             {
@@ -1788,6 +1822,8 @@ class SummaryTests(unittest.TestCase):
             report["agenda_items"][0]["api"]["positions"] = [position("v1", "Gesetzgebung")]
             cache = cache_of({"v1": vorgang("Gesundheit", "Neues Gebiet")})
             pulse_store.persist_report(conn, report, cache)
+            with conn:
+                conn.execute("UPDATE proceeding_positions SET abstract = 'Themenbereiche Raumfahrt und Fischerei'")
             conn.close()
             err = io.StringIO()
             with contextlib.redirect_stderr(err):
@@ -1798,6 +1834,7 @@ class SummaryTests(unittest.TestCase):
         self.assertIn("politikfelder: Abstimmungen: 1 top", lines)
         self.assertEqual(sum(line.startswith("politikfelder: TOPs") for line in lines), 1)  # the absent store printed nothing
         self.assertTrue(any("'Neues Gebiet'" in line and "does not know" in line for line in lines), lines)
+        self.assertTrue(any("'Raumfahrt und Fischerei'" in line and "does not know" in line for line in lines), lines)
         self.assertFalse(any("not_fetched" in line for line in lines))
 
 

@@ -99,6 +99,20 @@ class SchemaGuardTests(unittest.TestCase):
                     pulse_store.require_current_schema(conn)
 
 
+    # Value: protects=a store whose tags cannot say "themenbereich" is refused with the repersist instruction, not by a failed CHECK halfway through an update; fails_when=require_current_schema does not ask for the source; why_new=schema 29; seam=req
+    def test_a_store_that_refuses_the_source_themenbereich_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = pulse_store.connect(Path(tmp) / "store.sqlite")
+            self.addCleanup(conn.close)
+            pulse_store.initialize(conn)
+            pulse_store.require_current_schema(conn)
+            sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'agenda_item_politikfelder'").fetchone()[0]
+            conn.execute("DROP TABLE agenda_item_politikfelder")
+            conn.execute(sql.replace("'themenbereich', ", ""))
+            with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
+                pulse_store.require_current_schema(conn)
+
+
 def _context_cache(numbers: dict, vorgaenge: dict) -> dict:
     return {"version": 1, "vorgaenge": vorgaenge, "dokumentnummern": numbers}
 

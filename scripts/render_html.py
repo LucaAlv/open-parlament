@@ -2171,9 +2171,9 @@ def resumed_items_joined(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _joined_item(parts: list[dict[str, Any]]) -> dict[str, Any]:
     """The parts of one agenda item as one: named by the first, with the Reden,
-    Beiträge, votes, Drucksachen and DIP positions of all. ``index`` is that of the
-    first part with a Rede (else a Beitrag), where its debate starts in the
-    Dossier. A KI-Zusammenfassung covers one part, so it stays only where no other
+    Beiträge, votes, Drucksachen, DIP positions and Politikfelder of all (``untagged``
+    only where no part has one). ``index`` is that of the first part with a Rede
+    (else a Beitrag), where its debate starts in the Dossier. A KI-Zusammenfassung covers one part, so it stays only where no other
     part has a Rede."""
     speaking = [part for part in parts if part.get("xml_speakers")]
     start = (speaking or [part for part in parts if part.get("xml_contributions")] or parts)[0]
@@ -2182,8 +2182,10 @@ def _joined_item(parts: list[dict[str, Any]]) -> dict[str, Any]:
         return [value for record in records for value in record.get(key) or []]
 
     apis = [part.get("api") or {} for part in parts]
+    tags = list(dict.fromkeys(all_of("politikfelder")))
     return {
         **parts[0],
+        "politikfelder": [tag for tag in tags if tag != politikfelder.UNTAGGED] or tags,
         "index": start.get("index"),
         **{key: all_of(key) for key in ("xml_speakers", "xml_contributions", "xml_drucksachen", "votes")},
         "api": {**apis[0], **{key: all_of(key, apis) for key in ("positions", "linked_drucksachen")}},

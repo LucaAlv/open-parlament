@@ -3423,7 +3423,7 @@ def log_seat_crosscheck(database_path: Path) -> None:
 def log_politikfelder_summary(database_path: Path, cache: dict[str, Any]) -> None:
     """One line per build, on every path: how many TOPs and votes the store tags by
     source, how many of them are ``not_fetched`` (a cache miss: run an online update),
-    and any Sachgebiet label DIP now uses that the mapping does not know."""
+    and any Sachgebiet label or Themenbereich DIP now uses that the mapping does not know."""
     unknown = politikfelder.unknown_sachgebiete(cache)
     if unknown:
         print(
@@ -3434,6 +3434,7 @@ def log_politikfelder_summary(database_path: Path, cache: dict[str, Any]) -> Non
     try:
         conn = sqlite_open.open_readonly(database_path)
         try:
+            notes = [row[0] for row in conn.execute("SELECT DISTINCT abstract FROM proceeding_positions WHERE abstract LIKE 'Themenbereich%'")]
             counts = {
                 kind: dict(conn.execute(f"SELECT source, COUNT(DISTINCT {key}) FROM {table} GROUP BY source"))
                 for kind, table, key in (
@@ -3446,6 +3447,12 @@ def log_politikfelder_summary(database_path: Path, cache: dict[str, Any]) -> Non
     except sqlite3.Error as exc:
         print(f"note: [politikfelder] no summary, the store could not be read: {exc}", file=sys.stderr)
         return
+    if unknown_remits := politikfelder.unknown_themenbereiche(notes):
+        print(
+            f"warning: [politikfelder] Themenbereiche the mapping does not know, skipped: {sorted(unknown_remits)}. "
+            "Fix: map them in THEMENBEREICH_TO_POLITIKFELDER.",
+            file=sys.stderr,
+        )
     for kind, by_source in counts.items():
         listed = ", ".join(f"{n} {source}" for source, n in sorted(by_source.items(), key=lambda item: -item[1]))
         print(f"politikfelder: {kind}: {listed or 'none'}", file=sys.stderr)

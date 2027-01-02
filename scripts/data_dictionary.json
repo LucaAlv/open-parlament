@@ -101,7 +101,7 @@
         "politikfeld": {
           "meaning": "Eines der 13 festen Politikfelder oder der explizite Marker untagged; höchstens drei geordnete Zuordnungen pro Objekt.",
           "unit": "Politikfeld-Label als Text oder untagged.",
-          "source": "scripts/politikfelder.py: feste Regel aus DIP-Sachgebiet, Drucksachen und Einzelplan; ein Punkt, der mit einem Einzelplan beginnt, erhält zuerst dessen Politikfelder; keine Modellklassifikation.",
+          "source": "scripts/politikfelder.py: feste Regel aus DIP-Sachgebiet, Drucksachen und Einzelplan; ein Punkt, der mit einem Einzelplan beginnt, erhält zuerst dessen Politikfelder, ein Block der Aussprache nach einer Wahl die des Themenbereichs, den DIP zur Position vermerkt; keine Modellklassifikation.",
           "license": "eigene-auswertung"
         },
         "rank": {
@@ -112,8 +112,8 @@
         },
         "source": {
           "meaning": "Erste erfolgreiche Stufe der festen Zuordnungsregel; not_fetched signalisiert fehlenden DIP-Kontext, untagged keinen passenden Tag. einzelplan_unknown: Einzelplan ohne Eintrag in der festen Regel, Politikfeld untagged.",
-          "unit": "Textcode sachgebiet, drucksache, einzelplan, einzelplan_unknown (Einzelplan, den die feste Regel nicht kennt), top, not_fetched oder untagged; je Tabelle nur anwendbare Stufen.",
-          "source": "scripts/politikfelder.py: bei einem Punkt, der mit einem Einzelplan beginnt, zuerst der WP-spezifische Einzelplan; sonst der Reihe nach DIP-Sachgebiete verknüpfter Vorgänge, Drucksachen, Einzelplan.",
+          "unit": "Textcode sachgebiet, drucksache, einzelplan, themenbereich, einzelplan_unknown (Einzelplan, den die feste Regel nicht kennt), top, not_fetched oder untagged; je Tabelle nur anwendbare Stufen.",
+          "source": "scripts/politikfelder.py: bei einem Punkt, der mit einem Einzelplan beginnt, zuerst der WP-spezifische Einzelplan; bei einem Block der Aussprache nach einer Wahl der Themenbereich aus DIPs Vermerk (THEMENBEREICH_TO_POLITIKFELDER); sonst der Reihe nach DIP-Sachgebiete verknüpfter Vorgänge, Drucksachen, Einzelplan.",
           "license": "eigene-metadaten-zuordnung"
         }
       }
