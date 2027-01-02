@@ -18,6 +18,7 @@ import data_manifest
 import data_recipes
 import member_rows
 import persist_store as pulse_store
+import publish_release
 import publication_state
 from published_releases import PublishedRelease
 from render import static
@@ -164,7 +165,8 @@ class DatenPageTests(unittest.TestCase):
     def test_every_file_of_the_release_is_linked_flat_with_its_size(self) -> None:
         page = self.page(published(self.manifest))
         links = set(re.findall(r'href="(https://github\.com/[^"]*/releases/download/[^"]*)"', page))
-        self.assertEqual(links, {RELEASE + file["name"] for file in self.manifest["files"]})
+        self.assertEqual(links, {RELEASE + name for name in (*publish_release.RELEASE_FILES, *(file["name"] for file in self.manifest["files"]))})
+        self.assertIn(f'<a href="{RELEASE}SHA256SUMS">', re.search(r'<article class="release".*?</article>', page, re.S).group(0))
         database, *_ = self.manifest["files"]
         self.assertIn(f"<code>{database['sha256']}</code>", page)
         self.assertIn(f"herunterladen ({data_manifest.format_size_de(database['bytes'])})", page)

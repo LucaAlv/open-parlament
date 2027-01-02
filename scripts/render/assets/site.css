@@ -735,7 +735,7 @@ a.ctl { display: inline-flex; align-items: center; text-decoration: none; }
 .csv[open] > summary::before { clip-path: polygon(0 15%, 100% 15%, 50% 100%); }
 .files { margin: var(--s2) 0 0; padding: 0; list-style: none; font: var(--t-note); letter-spacing: var(--ls-note); }
 .files li { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s4); border-bottom: 1px solid var(--hair); }
-.files a { display: inline-flex; align-items: center; min-height: var(--target); overflow-wrap: anywhere; }
+.files a, .checksum a { display: inline-flex; align-items: center; min-height: var(--target); overflow-wrap: anywhere; }
 .files span { color: var(--ink-2); }
 .checksum { font: var(--t-note); letter-spacing: var(--ls-note); }
 .checksum span { display: block; color: var(--ink-2); }
