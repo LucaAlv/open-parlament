@@ -209,7 +209,7 @@ def _releases() -> Html:
     target = href("#daten")
     files = [File(f"beispiel_{number}-2099.01.0{number}.csv.gz", target, f"{number},0 MB") for number in range(1, 4)]
     stable, main = (
-        Release(kind, version, sentence, files[0], "0123456789abcdef" * 4, files, "6,0 MB")
+        Release(kind, version, sentence, files[0], "0123456789abcdef" * 4, files[0]._replace(name="SHA256SUMS"), files, "6,0 MB")
         for kind, version, sentence in (
             ("stable", "2099.01.01", "Beispiel: von Hand geprüft am 03.01.2099."), ("main", "2099.01.08", "Beispiel: hat jede automatische Prüfung bestanden.")))
     return _section("daten", "Daten", (

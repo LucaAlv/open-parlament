@@ -75,6 +75,7 @@ def _release(item: PublishedRelease, kind: str, *, same: bool) -> Html:
         kind=kind, version=item.version, sentence=_sentence(item, kind, same),
         database=next(file for of, _, file in files if of == "sqlite"),
         checksum=next(entry["sha256"] for entry in item.manifest["files"] if entry["kind"] == "sqlite"),
+        checksums=parts.File("SHA256SUMS", _file(item, "SHA256SUMS")),
         tables=[file for _, file in tables], tables_size=data_manifest.format_size_de(sum(size for size, _ in tables)),
     ))
 
@@ -344,6 +345,10 @@ def _codebook(manifest: Mapping[str, Any], release: PublishedRelease | None) -> 
         items.append(Template("file", "{file}: jede Tabelle und Spalte, die Methoden und die bekannten Grenzen").render(
             file=_LINK.render(target=_file(release, codebook), text=codebook)))
         items += [_LINK.render(target=_file(release, name), text=label) for (name, _, _), label in guides]
+        names = ("CHANGES.md", "changes.json", "datenstand.json")
+        changes, for_programs, state = (_LINK.render(target=_file(release, name), text=name) for name in names)
+        items.append(Template("changes data", "{changes}: was diese Veröffentlichung geändert hat, für Programme als {data}").render(changes=changes, data=for_programs))
+        items.append(Template("state", "{state}: Stand, Abdeckung und Dateiliste für Programme").render(state=state))
     items.append(_licence(manifest, release))
     items += [item for item in (_issues_link(manifest),) if item is not None]
     return section("Schema und Codebook", [text, Bullets(items)], anchor="schema")

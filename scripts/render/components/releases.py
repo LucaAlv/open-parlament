@@ -13,8 +13,8 @@ from .lists import day
 class File(NamedTuple):
     name: str
     target: Url
-    #: As a reader reads it, "264,6 MB".
-    size: str
+    #: As a reader reads it, "264,6 MB"; empty where none is printed.
+    size: str = ""
 
 
 class Release(NamedTuple):
@@ -25,6 +25,8 @@ class Release(NamedTuple):
     sentence: str
     database: File
     checksum: str
+    #: The file with the checksum of every file of the release.
+    checksums: File
     tables: Sequence[File]
     tables_size: str
 
@@ -33,11 +35,12 @@ HEADINGS = {"stable": "Stabiler Stand", "main": "Laufender Stand"}
 
 _RELEASES = Template("items", '<div class="releases" data-component="releases">{items}</div>')
 _RELEASE = Template(
-    "anchor heading kind version sentence state target size csv checksum",
+    "anchor heading kind version sentence state target size csv checksum sums sums_name",
     '<article class="release" id="{anchor}" data-component="release"><h2>{heading} <span class="rel-kind">{kind}</span></h2>'
     '<p class="rel-id">{version}</p><p class="rel-text">{sentence}</p>'
     '<p><a {state} href="{target}">SQLite herunterladen ({size})</a></p>{csv}'
-    '<p class="checksum"><span>SHA-256 der SQLite-Datei</span> <code>{checksum}</code></p></article>',
+    '<p class="checksum"><span>SHA-256 der SQLite-Datei</span> <code>{checksum}</code></p>'
+    '<p class="checksum">Prüfsummen aller Dateien: <a href="{sums}">{sums_name}</a></p></article>',
 )
 _CSV = Template(
     "label files",
@@ -59,6 +62,7 @@ def release(item: Release) -> Html:
         anchor=f"{item.kind}-{item.version}", heading=HEADINGS[item.kind], kind=item.kind, version=item.version, sentence=item.sentence,
         state=attrs({"class": "ctl primary" if item.kind == "stable" else "ctl"}), target=item.database.target, size=item.database.size,
         csv=csv_control(f"{len(item.tables)} CSV-Dateien, {item.tables_size}", item.tables), checksum=item.checksum,
+        sums=item.checksums.target, sums_name=item.checksums.name,
     )
 
 

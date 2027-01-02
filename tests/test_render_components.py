@@ -480,7 +480,7 @@ class ControlTests(unittest.TestCase):
 
 def data_release(kind: str = "main", text: str = "x", files: int = 2) -> releases.Release:
     file = releases.File(text, href("https://example.org/x"), "1 MB")
-    return releases.Release(kind, text, text, file, text, [file] * files, text)
+    return releases.Release(kind, text, text, file, text, file, [file] * files, text)
 
 
 class ReleaseTests(unittest.TestCase):
@@ -491,6 +491,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(stable.one(class_="rel-id").text(hidden=False), "2026.08.04")
         self.assertEqual(stable.one("summary").text(hidden=False), "2 CSV-Dateien, 2026.08.04")
         self.assertEqual(len(stable.all("li")), 2)
+        self.assertEqual(stable.all(class_="checksum")[1].text(hidden=False), "Prüfsummen aller Dateien: 2026.08.04")
         self.assertEqual(len([a for a in stable.all("a") if "primary" in a.classes]), 1)
         main = parse(releases.release(data_release()))
         self.assertEqual([a for a in main.all("a") if "primary" in a.classes], [])
