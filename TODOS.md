@@ -3784,28 +3784,6 @@ Found by the five-more-todos-3 `/ship` review (2026-10-31: red team, Codex adver
 **Priority:** P3
 **Depends on:** B3
 
-### Politikfelder for the Aussprachen on a Regierungserklärung, from the chair's words
-
-**What:** Tag the blocks of the big Aussprachen after an election (18/10 to 18/12, 19/22 to 19/24, 20/10 to 20/12, 21/3 to 21/5) from the words the chair calls them with: "Wir kommen nun zum Themenbereich Gesundheit." No model is needed. Decide first how a Rede gets the tag: in at least 18/11, 18/12 and 21/4 one stored section holds several blocks (up to 97 Reden), so a tag per Tagesordnungspunkt cannot say it. Either the parser splits a section where the chair calls the next block, or the tag hangs on the Rede. The list of calls is short enough to review by hand, like `scripts/reviewed_vote_links.json`.
-
-**Why:** Measured on the store of 2026-12-30: 1,019 Tagesordnungspunkte are `untagged`, with 1,600 of 61,787 Reden. 42 sections of these twelve sittings hold 839 of them, more than half, and they are the debates in which every Fraktion speaks to every field. The rest is mostly rightly untagged:
-
-| Kind, by words in the heading or label | TOPs | Reden |
-|---|---:|---:|
-| Fragestunde, Befragung, Wahlen, Eidesleistung | 650 | 287 |
-| Geschäftsordnung | 96 | 185 |
-| Regierungserklärung, Vereinbarte Debatte, sections without a heading of their own | 79 | 968 |
-| Aktuelle Stunde | 6 | 66 |
-| Other: lists without Aussprache with a dozen Vorgänge or more, Petitionen, more Geschäftsordnung | 188 | 94 |
-
-**What was ruled out:** this entry used to ask for a model over 103 headings that name a Gesetz or Antrag, and 31 others. A heading match against the stored Vorgang titles reaches 30 items with 86 Reden, but most of those are lists of many Vorgänge, or a generic title such as "Vereinbarte Debatte zur Politik der Bundesregierung". So neither a title match nor a model is worth building, and the data-licence question on model-written tags falls away with it.
-
-**Done when** each block of the twelve sittings carries the Politikfelder the chair names, with a `source` of its own, r7 and r12 count them, and the old and new shares per Fraktion are in the PR.
-
-**Effort:** M
-**Priority:** P2
-**Depends on:** None
-
 ### Three build errors point to README anchors that do not exist
 
 `scripts/build_site.py` ends three errors with `README.md#operator-controls` (twice) or `README.md#developer-output`. No heading of the README makes these anchors: both subjects now stand in section 5, "Public presentation and operator controls". The text of the errors is right, only the pointer leads nowhere. Name the section instead, or point to the anchor GitHub makes. Found 2026-12-24 by the documentation audit of `claude/lost-headings`; older than that branch.
@@ -4228,6 +4206,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- "Politikfelder for the Aussprachen on a Regierungserklärung, from the chair's words": v0.50.71.0, 2027-01-02, branch `claude/rows-aussprache-blocks`. Each block of the twelve sittings after an election has an item of its own (21 `section` entries in `scripts/reviewed_units.json`), and its Politikfelder come from the note DIP gives the block (source `themenbereich`, `politikfelder.THEMENBEREICH_TO_POLITIKFELDER`), which says what the chair says. The Generalaussprache stays untagged.
 - "Give the adopted agenda items without a heading their DIP position", "Debates on no motion", and items 3 and 4 of "Vote links: the Vorgang-level side of patterns B and C": v0.50.70.0, 2027-01-02, branch `claude/rows-item-positions`. `spoken_readings` takes Regierungserklärungen, Vereinbarte Debatten, Aktuelle Stunden and Ansprachen, each block of an Aussprache at its own item (`holds_the_debate_of`), and `agenda_motions` gives an item "Zur Geschäftsordnung" the motion DIP names for its speakers (`docs/plans/spoken-readings.md`, "Debates on no motion and on the agenda").
 - "A replay can leave a report's DIP warnings one replay behind": v0.50.38.0 and v0.50.59.0, 2027-01-01, branches `claude/dossier-store` and `claude/replay-dip-matching`. Every replay matches the DIP records of every sitting again and restates its notices with them.
 - Faster rebuilds (request of 2026-12-31): v0.50.65.0, 2027-01-01, branch `claude/faster-rebuilds`. A rebuild waits for the disk once, before the new store takes the old one's place. The gain is small: a full replay took 478 s instead of 498 s, and 639 s instead of 703 s beside a test suite, one run each. What stays open is under "Faster rebuilds: review findings (2027-01-01)".
