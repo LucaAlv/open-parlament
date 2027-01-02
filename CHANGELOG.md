@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.66.1] - 2027-01-02
+
+Some Protokoll files of the Bundestag break off before the sitting ends. For the missing part, the page Aktuell reads in DIP, the Bundestag's documentation system, what was called there. It now also recognises what was called on the very page where a file breaks off. That makes 477 entries instead of 474. No figure moves, and every week shows the same as before.
+
+### Fixed
+
+- **Aktuell no longer misses a debate called on the page where a file breaks off.** It compared page numbers alone and now compares the quarter of the page too. One of the three entries is the 1. Beratung of the law that changes the Patientenrechtegesetz: sitting 21/89 called it on page 11020, quarter D, and the file breaks off in quarter B. The line "Fortgesetzt: 1. Beratung" would have been missing at the next debate of that law. The other two are a 3. Beratung each, in the sittings 21/37 and 21/96.
+
 ## [0.50.66.0] - 2027-01-02
 
 Seven draft pages show how often each group in the Bundestag says the words of a topic. One page gives an overview. Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, and Digitalisierung each have a page of their own. All seven are headed "Entwurf". No other page and no menu links them yet, but a site upload includes them, so anyone who guesses an address can open one. No figure moves. Every value on the pages is a row of the queries `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`.
