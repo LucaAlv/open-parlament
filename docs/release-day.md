@@ -209,3 +209,18 @@ scripts/publish_release.sh --exports-dir "$R/data/exports" --output-dir release 
    Good: the build ends with exit code 0 and the second command prints nothing. Put the path of your own operator file into the first. The operator file holds the name, address and hosting details for Impressum and Datenschutz (`docs/project-documentation.md`, "Operator file"). Without it the build succeeds too, but it writes „Angabe folgt.“ into both pages, and the deploy refuses the site. The same goes for every later build of `.context/site`, so build it right before the deploy.
 
    The dry run printed this command after "once published, build the site with:", but with `--output-dir "$R"` and without the operator file. Leave `--output-dir` out: `$R` stays as the gate checked it, and the deploy sends `.context/site`.
+5. Open the issues for readers and contributors. `docs/release-day-issues/README.md` says what to check first and holds the milestones. `DATA.md` links the label `data-quality`, so do this the same day:
+
+   ```bash
+   gh label create data-quality --description "A published figure, row or label that is wrong or missing" --color D93F0B
+   ```
+
+   ```bash
+   for f in docs/release-day-issues/data-quality/*.md; do tail -n +3 "$f" | gh issue create --title "$(sed -n '1s/^# //p' "$f")" --label data-quality --body-file - || break; done
+   ```
+
+   ```bash
+   for f in docs/release-day-issues/contributor/*.md; do tail -n +3 "$f" | gh issue create --title "$(sed -n '1s/^# //p' "$f")" --label "good first issue" --body-file - || break; done
+   ```
+
+   Good: one link for each file. If a loop stops, open only the files after the last link. Then put `→ #NN` in place of the `TODOS.md` entries they cover.

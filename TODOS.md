@@ -27,7 +27,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
    - Write the figures of "Covered range (v1)" in README.md from the refreshed reference store: `python3 scripts/readme_coverage.py --exports-dir .context/site/data/exports --write`, and commit it before the gate, because a commit after the gate asks for a new run. After the gate, run it with `--check` on the release's own export (`.context/release-<version>/data/exports`). A test holds the text to the facts in its marker; only `--check` holds the facts to an export.
    - "Write the release script": the first `--publish`. By condition 1 of the amendment it is a main release without a DOI.
    - "Main and stable releases": the first review record and the swap of the `CLAUDE.md` section.
-   - "Public repository: follow-ups": the `data-quality` issues, the roadmap milestones and a few contributor issues.
+   - "Public repository: follow-ups": the `data-quality` issues, the roadmap milestones and a few contributor issues: texts written 2027-01-02, to open on the day.
 
 **Stage 2: the public site.** Daily view plus one analysis.
 1. "Split the dataset from the site" (A4), "Apply DESIGN.md to the site" and "Apply the v1 surface list", in the order of `docs/plans/render-layer-and-order.md` (decided 2026-11-10):
@@ -1042,6 +1042,7 @@ Left by the code review of the rename's PR B (standards, spec and review-checkli
 - ~~The owner turns on secret scanning and push protection (Settings → Code security), and "Block command line pushes that expose my email".~~ **Done by the owner on 2026-11-21:** secret scanning and push protection read `enabled` in the repository API (checked 2026-11-21); the account's "Block command line pushes that expose my email" is on, by the owner's word (the API does not show it). The commit history stays as it is (decided 2026-11-14); this repo's `user.email` is the GitHub noreply address.
 - One sentence in the roll-call e-mail ("Settle the roll-call source for redistribution"): are test excerpts of the roll-call pages in a public code repository covered (`tests/fixtures/roll_call_detail_*.html`, `member_votes.html`, `namenslisten_list.html`, `roll_call_1002.json`, and named Stimmen in `docs/plans/e4-refiled-votes-old-new.tsv`)? **Asked in the owner's e-mail of 2026-11-21** (question 3), answer awaited.
 - GitHub issues for readers and contributors, on the day of the first `--publish` (owner decision, 2026-11-26). TODOS.md stays the agents' working backlog: the gstack skills write to it, a PR strikes its entry with the fix, and agents read it offline. No wholesale move, because most entries are written for the owner and agents (`.context/` stores, versions, plan docs) and would make a noisy tracker. On release day:
+  The texts are written (2027-01-02, `docs/release-day-issues/`: 11 `data-quality` issues, 6 for contributors, 3 milestones); `docs/release-day.md`, step 11, opens them.
   1. Every open item that leaves a published figure wrong or incomplete becomes an issue labelled `data-quality`, written for someone citing the data, and DATA.md links the label. The TODOS.md entry becomes `→ #NN`.
   2. The roadmap becomes milestones or one pinned tracking issue.
   3. A few self-contained issues for outside help, written for a stranger, `good first issue` where it fits.

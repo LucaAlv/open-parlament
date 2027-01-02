@@ -935,6 +935,8 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertNotIn("{'", codebook)
         self.assertIn("Aliasauflösung: `canonical_id` verweist auf `persons.id`", codebook)
         self.assertIn("Aliasauflösung: entfällt", codebook)
+        # Every source record is issued a key of its own, and most keep none of their own once the records of a person are joined.
+        self.assertIn("Aktuelle Personen sind nur die Zeilen, deren `id` in `person_records.person_id` steht", codebook)
         self.assertIn("Sitzung mit Dossier", codebook)
         self.assertIn("docs/adr/0001-count-speeches-by-sprechrolle.md", codebook)
         self.assertIn("keine Lizenz zur Weiterverbreitung", payload["licenses"]["bundestag-stammdaten"])
