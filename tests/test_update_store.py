@@ -24,6 +24,7 @@ import dip_cache
 import person_registry
 import update_store
 from test_compare_store_values import make_output
+from test_stammdaten import FakeResponse, whole_bundestag_zip
 
 NOW = datetime(2026, 12, 17, 4, 0, tzinfo=timezone.utc)
 OLD = {"21/108": [("R1", "SPD", 100, None)], "21/109": [("R2", "SPD", 50, None)]}
@@ -47,6 +48,14 @@ class FakeTools(update_store.Tools):
         self.log_text: dict[str, str] = {}
         self.receipt = {"checks": {"replay_exit_0": True, "all_passed": True}}
         self.before = {}
+        self.stammdaten: list[Path] = []
+        self.stammdaten_fails = None
+
+    def keep_stammdaten(self, site, cache):
+        self.stammdaten.append(site)
+        if self.stammdaten_fails:
+            raise self.stammdaten_fails
+        return False
 
     def missing_sittings(self, site, cache):
         if isinstance(self.missing, Exception):
@@ -128,6 +137,62 @@ class UpdateStoreTestCase(unittest.TestCase):
 
 
 class RunTests(UpdateStoreTestCase):
+    # Value: protects=every daily run asks for the MdB-Stammdaten, also when DIP is silent or has nothing new, and a Bundestag
+    #   outage neither stops the update nor stays silent for good; fails_when=the archive waits for a new sitting, a failure
+    #   ends the run, or a week of failures says nothing; why_new=TODOS, "A version of the MdB-Stammdaten nobody fetches is
+    #   still lost"; seam=main with the download faked
+    def test_every_run_keeps_the_newest_stammdaten(self) -> None:
+        self.tools.missing = update_store.Missing(new=[], again=[], waiting=[])
+        code, output = self.main("run")
+        self.assertEqual(code, 0, output)
+        self.assertNotIn("downloaded", output)  # the archive holds the newest version already
+        self.assertEqual(self.tools.stammdaten, [self.site])
+        self.tools.stammdaten_fails = update_store.build_site.stammdaten.StammdatenError("timed out")
+        for day, notices in ((1, 0), (7, 0), (8, 1), (9, 1)):
+            with self.subTest(day=day):
+                code, output = self.main("run", now=NOW + timedelta(days=day))
+                self.assertEqual((code, len(self.tools.notices)), (0, notices), output)
+                self.assertIn("timed out", output)
+        self.tools.stammdaten_fails = None
+        self.main("run", now=NOW + timedelta(days=10))
+        self.tools.stammdaten_fails = OSError("disk full")
+        self.assertEqual(self.main("run", now=NOW + timedelta(days=11))[0], 0)
+        self.assertEqual(len(self.tools.notices), 1)
+        self.tools.missing = update_store.DipUnreachable("DIP is silent")
+        self.main("run", now=NOW + timedelta(days=12))
+        self.assertEqual(len(self.tools.stammdaten), 8)
+        with self.subTest("a second week of failures is announced again"):
+            self.main("run", now=NOW + timedelta(days=18))
+            self.assertEqual(sum("Stammdaten" in notice for notice in self.tools.notices), 2)
+
+    # Value: protects=a week without a version is announced until the owner has seen it, and certificates that cannot be read
+    #   do not stop the update; fails_when=a notification the system refused counts as given, or an UpdateError of the step
+    #   ends the run; why_new=review of claude/stammdaten-daily, 2026-12-31; seam=main with the download faked
+    def test_a_stammdaten_notice_nobody_saw_comes_again(self) -> None:
+        self.tools.missing = update_store.Missing(new=[], again=[], waiting=[])
+        self.tools.stammdaten_fails = update_store.UpdateError("no certificates")
+        for day, shown, notices in ((0, True, 0), (7, False, 1), (8, True, 2), (9, True, 2)):
+            with self.subTest(day=day):
+                self.tools.notification_shown = shown
+                code, output = self.main("run", now=NOW + timedelta(days=day))
+                self.assertEqual((code, len(self.tools.notices)), (0, notices), output)
+
+    # Value: protects=the daily run really asks the Bundestag and archives beside the store it keeps, whose own file stays;
+    #   fails_when=the step is not wired to stammdaten.keep_newest or gets another store; why_new=the test above replaces the
+    #   step; seam=main with the server faked
+    def test_a_run_archives_the_served_stammdaten_beside_the_store(self) -> None:
+        self.tools.missing = update_store.Missing(new=[], again=[], waiting=[])
+        self.tools.keep_stammdaten = lambda site, cache: update_store.Tools.keep_stammdaten(self.tools, site, cache)
+        body = whole_bundestag_zip(self.work / "served.zip")
+        with mock.patch.dict(os.environ, SSL_CERT_FILE="given"), \
+                mock.patch("urllib.request.OpenerDirector.open", side_effect=lambda request, timeout=None: FakeResponse(body, '"new"')):
+            code, output = self.main("run")
+        self.assertEqual(code, 0, output)
+        self.assertIn("downloaded", output)
+        private = update_store.private_dir(self.site)
+        self.assertEqual([path.read_bytes() for path in (private / "stammdaten-versions").glob("*.zip")], [body])
+        self.assertEqual((private / "mdb-stammdaten.zip").read_text(), "Stand 1")
+
     # Value: protects=new sittings reach the store you use only after every check ran on a copy; fails_when=a step is skipped, runs on the store itself, or the checked copy is not the one swapped in; why_new=the steps were run by hand; seam=main with DIP, the build, the gate and the release script faked; no_claim=what those scripts do
     def test_a_clean_update_replaces_the_store_and_keeps_the_previous_one(self) -> None:
         for step in ("update", "replay", "gate", "export", "release"):
@@ -381,6 +446,25 @@ class RefetchTests(UpdateStoreTestCase):
         self.assertEqual(self.main("run", now=NOW + timedelta(days=1))[0], update_store.HELD)
         self.assertIn("still waits for a decision", self.main("run", now=NOW + timedelta(days=2))[1])
 
+    # Value: protects=a gate that failed because a file under scripts/ was written during its run is run again the next day;
+    #   fails_when=the update waits for a decision nobody can take, since the file is the old one again and no input of the
+    #   question changed; why_new=TODOS, release pipeline item 15 (f); seam=main on two days
+    def test_a_gate_whose_code_moved_is_run_again_the_next_day(self) -> None:
+        self.tools.exit_codes["gate"] = 1
+        for label, checks in (("alone", {}), ("beside a failure the mixed code may have caused", {"cut_protocols_hold": False})):
+            with self.subTest(label):
+                self.setUp()
+                self.tools.exit_codes["gate"] = 1
+                self.tools.receipt = {"checks": {**checks, "code_unchanged_during_run": False, "all_passed": False}}
+                code, output = self.main("run")
+                self.assertEqual(code, 2)
+                self.assertIn("The next run checks it again", output)
+                self.tools.exit_codes.clear()
+                self.tools.receipt = {"checks": {"code_unchanged_during_run": True, "all_passed": True}}
+                self.tools.commands.clear()
+                self.assertEqual(self.main("run", now=NOW + timedelta(days=1))[0], 0)
+                self.assertIn("gate", self.tools.steps())
+
     # Value: protects=an update that was held or stopped after such a file could not be fetched is made up for the next day, also when the run between them could not even make its copy; fails_when=the file counts as tried although no update ended, so the runs say "nothing to fetch" for a week; why_new=two conditions that guessed it from other notes were wrong (review, 2026-12-19); seam=main on four days, the replay or the gate stopped, then the copy made anew while a build holds the lock
     def test_an_unfinished_update_is_tried_again_the_next_day(self) -> None:
         for held in (False, True):
@@ -515,6 +599,18 @@ class RefetchTests(UpdateStoreTestCase):
                 self.assertEqual(code, 2, output)
                 self.assertEqual(self.sittings(), sorted(OLD))
                 self.assertIn("the step update stopped (exit 1)", self.failure())
+
+
+class SkippedSittingsTests(unittest.TestCase):
+    # Value: protects=an update whose data export failed is not taken for one that merely lost sittings DIP did not
+    #   deliver; fails_when=the line report_failed_export prints reads as one more reason of the summary;
+    #   seam=skipped_sittings on the build's own lines
+    def test_a_failed_export_is_no_lost_sitting(self) -> None:
+        summary = "[summary] 1 of 2 sitting(s) not acquired:\n  source_unavailable: 21/1\n"
+        self.assertEqual(update_store.skipped_sittings(summary), {"21/1": "source_unavailable"})
+        with contextlib.redirect_stderr(io.StringIO()) as log:
+            update_store.build_site.report_failed_export("disk full, try again")
+        self.assertIsNone(update_store.skipped_sittings(summary + log.getvalue()))
 
 
 class FailureTests(UpdateStoreTestCase):

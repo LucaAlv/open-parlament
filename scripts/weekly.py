@@ -1,7 +1,7 @@
 """Sitting weeks: which week a Sitzung falls in, which week a page shows, and
 which earlier one it may be compared with (docs/plans/render-layer-and-order.md,
-L4). The landing page takes its rows from the store; puls.html and the feed still
-bring report entries and use the same rules on their weeks."""
+L4). The landing page takes its rows from the store; puls.html and the feed bring the
+Sitzungen of the store as entries and use the same rules on their weeks."""
 from __future__ import annotations
 
 from datetime import date

@@ -2,8 +2,8 @@
 a receipt on every row, then the comparison with the sitting week before. Design
 record: docs/designs/puls-wochenradar.md. The rows come from render_html (week_stats,
 week_topic_rows, topic_identity). Every clause that depends on the build clock
-takes ``today``, so the page is reproducible. The votes card reads
-the store; the rest still counts from the reports (A4 slice 6 moves that)."""
+takes ``today``, so the page is reproducible. The figures come
+from the store (``stored_report.sittings``, ``features.votes``)."""
 from __future__ import annotations
 
 import json
@@ -15,7 +15,6 @@ from typing import Any, Mapping
 
 import derive
 import politikfelder
-import protocol_cut
 import render_html as pulse_html
 import sitting_coverage
 import sitzungskalender
@@ -909,8 +908,8 @@ def returning_cut_note(weeks: dict[tuple[int, int], list[dict[str, Any]]], curre
 
 def radar_cut_note(weeks: dict[tuple[int, int], list[dict[str, Any]]], current_week: tuple[int, int]) -> str:
     """The radar's note of the cut sittings of weeks before ``current_week``
-    whose part after the cut DIP has not recorded: the report holds no
-    Aktivitäten or no Vorgangspositionen, so a first call there can be missing
+    whose part after the cut DIP has not recorded: DIP has not indexed the
+    sitting, or the store holds no Vorgangsposition of it, so a first call there can be missing
     from the „Fortgesetzt“ lines, which read DIP's Vorgangspositionen after a
     cut (render_html.positions_after_cut). A single sitting is named with its
     week, several of one week with that week. Empty when there is none."""
@@ -920,10 +919,11 @@ def radar_cut_note(weeks: dict[tuple[int, int], list[dict[str, Any]]], current_w
             continue
         for entry in weeks[week]:
             report = entry.get("report") or {}
-            if not pulse_html.report_cut(report):
+            cut = pulse_html.report_cut(report)
+            if cut is None:
                 continue
             positions = (report.get("api_records") or {}).get("vorgangspositionen") or []
-            if not protocol_cut.dip_indexed(report) or not any(isinstance(p, dict) for p in positions):
+            if not cut["indexed"] or not any(isinstance(p, dict) for p in positions):
                 missing.setdefault(sitting_label(entry), week)
     if not missing:
         return ""
@@ -947,12 +947,12 @@ def page(
     *,
     today: date | datetime | None = None,
     week: tuple[int, int] | None = None,
-    vorgang_cache: dict[str, Any] | None = None,
     sitzungskalender_cache: dict[str, Any] | None = None,
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
     vote_counts: Mapping[str, SittingVoteCount] | None = None,
 ) -> str:
-    """``vote_counts``: ``features.votes.sitting_vote_counts`` of the store."""
+    """``entries``: the Sitzungen of the store as ``stored_report.sittings`` gives them, each
+    with its ``page_path``. ``vote_counts``: ``features.votes.sitting_vote_counts``."""
     features = features or publication_selection()
     today = resolve_today(today)
     selected_week, weeks = select_pulse_week(entries, week)
@@ -982,7 +982,6 @@ def page(
     radar = pulse_html.week_topic_rows(
         week_entries, pulse_html.vorgang_occurrences(weeks, selected_week, after_cut=True),
         total=stats["speech_count"], dossier_href_for=dossier_href,
-        vorgang_cache=vorgang_cache,
     )
     pdf_urls = {entry.get("page_path"): entry_protocol(entry).get("pdf_url") for entry in week_entries}
 

@@ -13,6 +13,7 @@ import json
 import logging
 import sqlite3
 import sys
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Collection, Iterable, Mapping
@@ -43,7 +44,7 @@ from stable_ids import (
 )
 
 
-SCHEMA_VERSION = 25
+SCHEMA_VERSION = 27
 UPGRADE_INSTRUCTION = "Run python3 scripts/build_site.py --offline --repersist --output-dir <site-dir> to upgrade the build store."
 
 def require_current_schema(conn):
@@ -76,6 +77,10 @@ def require_current_schema(conn):
     if votes and not {"vote_heading", "rank", "passage_metadata_missing"} <= votes:
         # Schema 24: no printed heading, name or list order of a vote, and no word on
         # what was not fetched; they are only in the cached reports and DIP answers.
+        raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
+    positions = {row[1] for row in conn.execute("PRAGMA table_info(proceeding_positions)")}
+    if positions and "page_start_quadrant" not in positions:
+        # Schema 25: a position without the quarters of its pages; only the cached reports hold them.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
     item_votes = {row[1] for row in conn.execute("PRAGMA table_info(agenda_item_votes)")}
     if item_votes and "basis" not in item_votes:
@@ -114,9 +119,10 @@ def require_current_schema(conn):
         # Schema 15: no mark for a cut Protokoll file and no unprinted_contributions
         # (E16); the cached reports are read again under the cut rule.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
-    if protocols and "xml_cut_unplaced_reden" not in protocols:
+    if protocols and not {"xml_cut_unplaced_reden", "xml_cut_page"} <= protocols:
         # Schema 16: no count of the DIP Reden a cut cannot place, so a floor
-        # and a sitting DIP has not indexed would read as exact counts.
+        # and a sitting DIP has not indexed would read as exact counts. Schema 26: no
+        # place where a cut file ends.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
     withheld = {row[1] for row in conn.execute("PRAGMA table_info(withheld_units)")}
     if withheld and "dip_person_id" not in withheld:
@@ -132,6 +138,13 @@ def require_current_schema(conn):
         # Schema 19: no reading of a nested turn, so erste-reden missed a whole
         # Rede nested in a withheld unit (18/2 Korte); the cached reports are read again.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
+    for table, columns_read in (("speeches", {"speaker_name", "speaker_role"}), ("contributions", {"speaker_role"}),
+                                ("agenda_items", {"has_procedural_rede"}), ("agenda_item_positions", {"placed_by_paper"}), ("agenda_item_heading_paragraphs", {"text"}),
+                                ("protocol_warnings", {"text"})):
+        held = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if protocols and not columns_read <= held:
+            # Schema 26: what a Dossier prints of a Rede, a heading and the evaluation was only in the cached reports.
+            raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
     if protocols and not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sittings'").fetchone():
         # Schema 21: initialize() would add the catalogue and the exclusion record
         # empty, and the site would say that no sitting was left out.
@@ -334,6 +347,11 @@ def initialize(conn: sqlite3.Connection) -> None:
           xml_cut INTEGER NOT NULL DEFAULT 0 CHECK (xml_cut IN (0, 1)),
           xml_final_announced TEXT,
           xml_last_rede_id TEXT,
+          -- Where the last Rede of a cut file begins, and whether its
+          -- Inhaltsverzeichnis or DIP gives it (protocol_cut). NULL without a place.
+          xml_cut_page INTEGER,
+          xml_cut_page_quadrant TEXT,
+          xml_cut_place_from TEXT CHECK (xml_cut_place_from IN ('inhaltsverzeichnis', 'dip')),
           -- How many DIP Reden a cut file's cut cannot place before or after it
           -- (protocol_cut.unplaced): 0 when its count of Reden after the cut is
           -- exact, more when that count is a floor; NULL when DIP has not indexed
@@ -374,9 +392,23 @@ def initialize(conn: sqlite3.Connection) -> None:
           page_start_quadrant TEXT,
           page_end INTEGER,
           page_end_quadrant TEXT,
+          -- 1 where the item prints a <rede> the reviewed list reads as a procedural
+          -- step or as Sitzungsleitung (ADR 0004), which is stored nowhere.
+          has_procedural_rede INTEGER NOT NULL DEFAULT 0 CHECK (has_procedural_rede IN (0, 1)),
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL,
           UNIQUE(protocol_id, item_index)
+        );
+
+        -- The heading paragraphs of an item as printed, those after a Rede too, each
+        -- with its klasse in the XML and the tabs the XML sets. agenda_items.heading
+        -- joins some of them to one line (validate_dip_protocol.heading_lines).
+        CREATE TABLE IF NOT EXISTS agenda_item_heading_paragraphs (
+          agenda_item_id TEXT NOT NULL REFERENCES agenda_items(id) ON DELETE CASCADE,
+          rank INTEGER NOT NULL,
+          print_class TEXT NOT NULL,
+          text TEXT NOT NULL,
+          PRIMARY KEY (agenda_item_id, rank)
         );
 
         CREATE TABLE IF NOT EXISTS proceedings (
@@ -428,7 +460,9 @@ def initialize(conn: sqlite3.Connection) -> None:
           document_number TEXT,
           page TEXT,
           page_start TEXT,
+          page_start_quadrant TEXT,
           page_end TEXT,
+          page_end_quadrant TEXT,
           pdf_url TEXT,
           xml_url TEXT,
           mitberaten_json TEXT NOT NULL DEFAULT '[]',
@@ -497,6 +531,9 @@ def initialize(conn: sqlite3.Connection) -> None:
           agenda_item_id TEXT NOT NULL REFERENCES agenda_items(id) ON DELETE CASCADE,
           proceeding_position_id TEXT NOT NULL REFERENCES proceeding_positions(id) ON DELETE CASCADE,
           rank INTEGER NOT NULL,
+          -- 1 for those placed by their own Drucksache. Votes and Politikfelder
+          -- pass over them.
+          placed_by_paper INTEGER NOT NULL DEFAULT 0 CHECK (placed_by_paper IN (0, 1)),
           PRIMARY KEY (agenda_item_id, proceeding_position_id)
         );
 
@@ -529,6 +566,10 @@ def initialize(conn: sqlite3.Connection) -> None:
           rede_id TEXT,
           sequence INTEGER NOT NULL,
           mp_id TEXT REFERENCES mps(id) ON DELETE SET NULL,
+          -- The name the parser reads for this Rede (without a namenszusatz, "von
+          -- der"); mps.display_name is that of the person's record. The office is <rolle_lang>, else <rolle_kurz>.
+          speaker_name TEXT,
+          speaker_role TEXT,
           page INTEGER,
           page_quadrant TEXT,
           paragraph_count INTEGER NOT NULL DEFAULT 0,
@@ -654,6 +695,7 @@ def initialize(conn: sqlite3.Connection) -> None:
           sequence INTEGER NOT NULL,
           mp_id TEXT REFERENCES mps(id) ON DELETE SET NULL,
           speaker_name TEXT,
+          speaker_role TEXT,
           fraktion TEXT,
           sprechrolle TEXT,
           page INTEGER,
@@ -790,7 +832,8 @@ def initialize(conn: sqlite3.Connection) -> None:
           absent_count INTEGER NOT NULL DEFAULT 0,
           total_count INTEGER NOT NULL DEFAULT 0,
           leading_vote TEXT,
-          -- First-seen order of derive.merge_fractions, the order the source lists them.
+          -- First-seen order of derive.merge_fractions, the order the source lists them;
+          -- a group only a re-filed Stimme adds comes last (derive.filed_fractions).
           rank INTEGER NOT NULL,
           PRIMARY KEY (vote_id, party_id)
         );
@@ -860,6 +903,15 @@ def initialize(conn: sqlite3.Connection) -> None:
           PRIMARY KEY (protocol_id, component)
         );
 
+        -- The notes of a sitting's evaluation, as the Dossier prints them, in its
+        -- order: what it could not place, what disagrees with DIP, how DIP paged.
+        CREATE TABLE IF NOT EXISTS protocol_warnings (
+          protocol_id TEXT NOT NULL REFERENCES protocols(id) ON DELETE CASCADE,
+          rank INTEGER NOT NULL,
+          text TEXT NOT NULL,
+          PRIMARY KEY (protocol_id, rank)
+        );
+
         -- Every Plenarprotokoll DIP lists, with or without a Dossier (A4 slice 2).
         -- id is DIP's id, the key of protocols too. An entry whose number or date
         -- names no sitting stays as DIP gives it. Empty without a whole list.
@@ -886,6 +938,7 @@ def initialize(conn: sqlite3.Connection) -> None:
         );
 
         CREATE INDEX IF NOT EXISTS idx_agenda_items_protocol ON agenda_items(protocol_id);
+        CREATE INDEX IF NOT EXISTS idx_proceeding_positions_protocol ON proceeding_positions(protocol_id);
         CREATE INDEX IF NOT EXISTS idx_mps_person ON mps(person_id);
         CREATE INDEX IF NOT EXISTS idx_speeches_mp ON speeches(mp_id);
         CREATE INDEX IF NOT EXISTS idx_speeches_agenda_item ON speeches(agenda_item_id);
@@ -1157,31 +1210,6 @@ def speaker_party_name(speaker: dict[str, Any] | None, protocol: dict[str, Any] 
     # Bundesrat, weitere Sprechrolle) belongs to none: the Rede counts for its
     # side (speeches.sprechrolle), and there is no "Regierung" row.
     return derive.speech_zusammenschluss(speaker, protocol)
-
-
-def mp_identity(
-    *,
-    aw_politician_id: Any = None,
-    aw_match: Any = None,
-    dip_person_id: Any = None,
-    xml_redner_id: Any = None,
-    profile_url: Any = None,
-    display_name: Any = None,
-    party_name: Any = None,
-) -> str:
-    # An abgeordnetenwatch id found by searching a name is a guess, not a
-    # Personenkennung: it names the person only when it was looked up by their
-    # Redner-ID (ext_id).
-    if aw_politician_id and aw_match == derive.TRUSTED_AW_MATCH:
-        return f"aw:{aw_politician_id}"
-    dip_person_id = canonical_dip_person_id(dip_person_id)
-    if dip_person_id:
-        return f"dip:{dip_person_id}"
-    if xml_redner_id:
-        return f"xml:{xml_redner_id}"
-    if profile_url:
-        return f"profile:{profile_url}"
-    return f"name-party:{clean(display_name) or 'Unbekannt'}|{clean(party_name) or 'Unbekannt'}"
 
 
 def upsert_mp(
@@ -1465,7 +1493,7 @@ def persist_sampled_people(conn: sqlite3.Connection, report: dict[str, Any], now
             now=now,
             display_name=display_name,
             party_id=party_id,
-            identity_key=mp_identity(dip_person_id=person.get("id")),
+            identity_key=derive.mp_identity(dip_person_id=person.get("id")),
             dip_person_id=person.get("id"),
             occurrence_id=roster_occurrence_id(person.get("id")),
             title=person.get("titel"),
@@ -1493,9 +1521,9 @@ def persist_agenda_item(
         """
         INSERT INTO agenda_items(
           id, protocol_id, item_index, top_id, heading, page_start, page_start_quadrant,
-          page_end, page_end_quadrant, created_at, updated_at
+          page_end, page_end_quadrant, has_procedural_rede, created_at, updated_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             agenda_id, protocol_id,
@@ -1506,10 +1534,15 @@ def persist_agenda_item(
             start_quadrant,
             end_page,
             end_quadrant,
+            int(speech_kinds.has_procedural_rede(item)),
             now,
             now,
         ),
     )
+    conn.executemany(
+        "INSERT INTO agenda_item_heading_paragraphs(agenda_item_id, rank, print_class, text) VALUES (?, ?, ?, ?)",
+        [(agenda_id, rank, paragraph["klasse"], paragraph["text"])
+         for rank, paragraph in enumerate(item.get("heading_paragraphs") or [], start=1)])
     return agenda_id
 
 
@@ -1714,16 +1747,16 @@ def persist_positions(
         if position_id:
             stored.add(position_id)
             conn.execute(
-                "INSERT INTO agenda_item_positions(agenda_item_id, proceeding_position_id, rank) VALUES (?, ?, ?) "
+                "INSERT INTO agenda_item_positions(agenda_item_id, proceeding_position_id, rank, placed_by_paper) VALUES (?, ?, ?, ?) "
                 "ON CONFLICT(agenda_item_id, proceeding_position_id) DO NOTHING",
-                (agenda_item_id, position_id, rank),
+                (agenda_item_id, position_id, rank, int(bool(position.get("by_paper")))),
             )
     return stored
 
 
 def persist_position_records(conn: sqlite3.Connection, report: Mapping[str, Any], protocol_id: str, position_ids: Collection[str]) -> None:
     """Write what DIP records on the positions ``position_ids`` of the sitting: the
-    decisions, the referrals, the note and whether one adds to another step. Read from the raw records, because the copy
+    decisions, the referrals, the note, the quarters of its pages and whether one adds to another step. Read from the raw records, because the copy
     of a position under a Tagesordnungspunkt (``compact_position``) holds none of them."""
     raw_lists = [((item.get("api") or {}).get("raw") or {}).get("positions") for item in report.get("agenda_items") or []]
     raw = {clean(position.get("id")): position
@@ -1740,8 +1773,11 @@ def persist_position_records(conn: sqlite3.Connection, report: Mapping[str, Any]
 
     for position_id in position_ids:
         position = raw.get(position_id) or {}
-        conn.execute("UPDATE proceeding_positions SET abstract = ?, protocol_id = ?, is_supplement = ?, is_continuation = ? WHERE id = ?",
-                     (clean(position.get("abstract")), protocol_id, flag(position, "nachtrag"), flag(position, "fortsetzung"), position_id))
+        printed = position.get("fundstelle") or {}
+        conn.execute("UPDATE proceeding_positions SET abstract = ?, protocol_id = ?, is_supplement = ?, is_continuation = ?, "
+                     "page_start_quadrant = ?, page_end_quadrant = ? WHERE id = ?",
+                     (clean(position.get("abstract")), protocol_id, flag(position, "nachtrag"), flag(position, "fortsetzung"),
+                      clean(printed.get("anfangsquadrant")), clean(printed.get("endquadrant")), position_id))
         conn.execute("DELETE FROM position_decisions WHERE proceeding_position_id = ?", (position_id,))
         conn.executemany(
             "INSERT INTO position_decisions(proceeding_position_id, rank, tenor, vote_method, majority, note, document_numbers, page) "
@@ -1789,7 +1825,7 @@ def resolve_speaker(
         now=now,
         display_name=display_name,
         party_id=party_id,
-        identity_key=mp_identity(
+        identity_key=derive.mp_identity(
             aw_politician_id=aw_politician_id,
             aw_match=profile.get("match"),
             dip_person_id=speaker.get("dip_person_id"),
@@ -1827,11 +1863,11 @@ def persist_speeches(
         conn.execute(
             """
             INSERT INTO speeches(
-              id, protocol_id, agenda_item_id, rede_id, sequence, mp_id, page, page_quadrant,
-              paragraph_count, char_count, text, snippet, fraktion,
+              id, protocol_id, agenda_item_id, rede_id, sequence, mp_id, speaker_name, speaker_role,
+              page, page_quadrant, paragraph_count, char_count, text, snippet, fraktion,
               unattributed_char_count, sprechrolle, created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 speech_id, protocol_id,
@@ -1839,6 +1875,8 @@ def persist_speeches(
                 rede_id,
                 rede.sequence,
                 mp_id,
+                clean(derive.undouble(rede.speaker.get("display_name"))),
+                derive.role_text(rede.speaker) or None,
                 page,
                 quadrant,
                 int(speech["paragraph_count"]),
@@ -1890,10 +1928,10 @@ def persist_contributions(
             """
             INSERT INTO contributions(
               id, protocol_id, agenda_item_id, kind, rede_id, parent_rede_id, sequence, mp_id,
-              speaker_name, fraktion, sprechrolle, page, char_count, text,
+              speaker_name, speaker_role, fraktion, sprechrolle, page, char_count, text,
               created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 contribution_id,
@@ -1905,6 +1943,7 @@ def persist_contributions(
                 int(contribution["sequence"]),
                 mp_id,
                 clean(derive.undouble(speaker.get("display_name"))),
+                derive.role_text(speaker) or None,
                 fraktion,
                 sprechrolle,
                 page,
@@ -2037,20 +2076,20 @@ def erased_beitraege_also_counted(conn: sqlite3.Connection, limit: int = 5) -> l
 
 def withheld_reden_also_counted(conn: sqlite3.Connection, limit: int = 5) -> list[str]:
     """Up to ``limit`` withheld Reden, erased or not, whose rede_id is also a
-    stored Rede or Beitrag of the same sitting, or that a stored Beitrag names as
-    its parent (a nested Beitrag inside it), as "<protocol> <rede_id>". A
+    stored Rede or Beitrag of the same sitting, or that prints a stored Beitrag
+    (``stable_ids.printed_in``), as "<protocol> <rede_id>". A
     withheld Rede is outside every count (ADR 0005), and an erased one's words
-    must not ship (ADR 0007). Only a nested Beitrag (``nested:…``) is inside its
-    parent: a Kurzintervention or Erwiderung is its own ``<rede>`` whose
-    parent_rede_id names the Rede it answers, and it stays counted when that Rede
-    is withheld. The parent is compared exactly: when only a split part ``R:n``
+    must not ship (ADR 0007). parent_rede_id does not say what is inside: that of a
+    Kurzintervention or Erwiderung names the Rede it answers, and it stays counted
+    when that Rede is withheld. The key is compared exactly: when only a split part ``R:n``
     is withheld, the outer ``R`` stays stored (D4) and may have Beiträge. The
     store gate fails on any, and the export refuses to write a distribution copy."""
     return [f"{protocol_id} {rede_id}" for protocol_id, rede_id in conn.execute(
         "SELECT w.protocol_id, w.rede_id FROM withheld_units w WHERE EXISTS (SELECT 1 FROM speeches s "
         "WHERE s.protocol_id = w.protocol_id AND s.rede_id = w.rede_id) OR EXISTS (SELECT 1 FROM contributions c "
         "WHERE c.protocol_id = w.protocol_id AND (c.rede_id = w.rede_id "
-        "OR (c.parent_rede_id = w.rede_id AND substr(c.rede_id, 1, 7) = 'nested:'))) "
+        "OR (substr(c.rede_id, 1, length(w.rede_id) + 8) = 'nested:' || w.rede_id || ':' "
+        "AND instr(substr(c.rede_id, length(w.rede_id) + 9), ':') = 0))) "
         f"ORDER BY w.protocol_id, w.rede_id LIMIT {int(limit)}")]
 
 
@@ -2141,6 +2180,10 @@ def _stored_total(total: Mapping[str, Any]) -> tuple[int | None, int | None, int
     if all(count == 0 for count in counts):
         return (None, None, None, None)
     return counts
+
+
+class VoteMemberCollisionError(ValueError):
+    """Two members of one vote resolved to one person, so one Stimme would be lost."""
 
 
 def persist_vote(
@@ -2305,6 +2348,8 @@ def persist_vote(
             ),
         )
 
+    stored: dict[str, str] = {}  # person record -> the member of this vote it stands for
+
     for member in vote.get("members") or []:
         listed_party_id = party(derive.zusammenschluss(member.get("faction")) or "Unbekannt")
         party_id = party(derive.member_group(member))
@@ -2326,16 +2371,19 @@ def persist_vote(
             aw_politician_id=aw_politician_id,
             aw_match=profile.get("match"),
         )
+        listed = f"{clean(member.get('name'))} ({clean(member.get('faction'))}, {profile_url or 'no profile link'})"
+        if mp_id in stored:
+            # Never overwritten: 63 rows of 11 votes were lost that way (v0.21.0.0). No stored
+            # vote has such a pair (2026-12-31: 506,477 member rows of 742 votes, none shared).
+            raise VoteMemberCollisionError(
+                f"vote {vote_id} lists two members that resolve to one person: {stored[mp_id]} and {listed}. "
+                "Fix: if they are two people of one name, the occurrence id must tell them apart "
+                "(derive.vote_member_key); if the page lists one member twice, correct the cached report")
+        stored[mp_id] = listed
         conn.execute(
             """
             INSERT INTO vote_members(vote_id, mp_id, party_id, listed_party_id, listed_name, vote, abweichung)
             VALUES (?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(vote_id, mp_id) DO UPDATE SET
-              party_id = excluded.party_id,
-              listed_party_id = excluded.listed_party_id,
-              listed_name = excluded.listed_name,
-              vote = excluded.vote,
-              abweichung = excluded.abweichung
             """,
             (vote_id, mp_id, party_id, listed_party_id if member.get("refiled_to") else None,
              clean(member.get("name")), clean(member.get("vote")) or "unknown", abweichungen[derive.vote_member_identity(member)]),
@@ -2460,40 +2508,119 @@ def persist_vote_context(
         conn.execute("UPDATE votes SET context_state = ? WHERE id = ?", (context.state, vote_id))
 
 
-def persist_vorgang_state(conn: sqlite3.Connection, vorgang_cache: dict[str, Any] | None) -> None:
+@dataclass(frozen=True)
+class Known:
+    """What the store before a rebuild knows from DIP and the rebuild could lose with a
+    cache or list on disk. One rule for all of it: it counts where today's sources say
+    nothing, or for a state something older, and the run says how much it kept."""
+
+    #: The Drucksachen: id and the columns of ``DOCUMENT_FILLS``.
+    documents: tuple[tuple[Any, ...], ...] = ()
+    #: Vorgang id -> its state, in the shape of the Vorgang cache's ``stand``.
+    states: Mapping[str, dict[str, Any]] = field(default_factory=dict)
+    #: Vorgang id -> its ``LABELS``.
+    labels: Mapping[str, tuple[str | None, ...]] = field(default_factory=dict)
+    #: (Vorgang id, Drucksache id, issuer, number) of the links the DIP lists gave: one
+    #: a Tagesordnungspunkt gives comes back with its report.
+    papers: tuple[tuple[str, str, str, str], ...] = ()
+
+
+def read_known(conn: sqlite3.Connection) -> Known:
+    """``Known`` of a store; an early one lacks a table or column and knows nothing of it."""
+    columns = {table: {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+               for table in ("documents", "proceedings", "proceeding_documents", "agenda_item_documents")}
+    documents = tuple(conn.execute(f"SELECT id, {', '.join(DOCUMENT_FILLS)} FROM documents")) if set(DOCUMENT_FILLS) <= columns["documents"] else ()
+    papers = tuple(conn.execute(
+        "SELECT link.proceeding_id, d.id, d.herausgeber, d.document_number FROM "
+        "(SELECT proceeding_id, document_id FROM proceeding_documents "
+        "EXCEPT SELECT proceeding_id, document_id FROM agenda_item_documents WHERE source = 'api') link "
+        "JOIN documents d ON d.id = link.document_id ORDER BY 1, 2")) if columns["proceeding_documents"] and "source" in columns["agenda_item_documents"] else ()
+    labels = {key: tuple(values) for key, *values in conn.execute(f"SELECT id, {', '.join(LABELS)} FROM proceedings")} if set(LABELS) <= columns["proceedings"] else {}
+    states: dict[str, dict[str, Any]] = {}
+    if "status_as_of" in columns["proceedings"]:
+        for key, wahlperiode, status, as_of, last_date, initiators in conn.execute(
+                "SELECT id, wahlperiode, status, status_as_of, last_document_date, initiators_json FROM proceedings WHERE status_as_of IS NOT NULL"):
+            states[key] = {"abgerufen": as_of, "beratungsstand": status, "initiative": json.loads(initiators or "[]"), "datum": last_date,
+                           "wahlperiode": wahlperiode, "verkuendung": [], "inkrafttreten": []}
+        for table, name, names in (("proceeding_promulgations", "verkuendung", PROMULGATION_FIELDS), ("proceeding_effective_dates", "inkrafttreten", EFFECTIVE_FIELDS)):
+            for key, *values in conn.execute(f"SELECT proceeding_id, {', '.join(names)} FROM {table} ORDER BY proceeding_id, rank"):
+                if key in states:
+                    states[key][name].append(dict(zip(names.values(), values)))
+    return Known(documents, states, labels, papers)
+
+
+#: The columns of ``proceedings`` a Vorgang can owe to its record in the Vorgang cache,
+#: beside its state.
+LABELS = ("title", "proceeding_type", "sachgebiet", "abstract")
+
+#: The columns of ``proceeding_promulgations`` and ``proceeding_effective_dates`` with
+#: DIP's name for each.
+PROMULGATION_FIELDS = {"kind": "einleitungstext", "signed_on": "ausfertigungsdatum", "promulgated_on": "verkuendungsdatum",
+                       "citation": "fundstelle", "pdf_url": "pdf_url"}
+EFFECTIVE_FIELDS = {"date": "datum", "note": "erlaeuterung"}
+
+
+def _newest_state(cached: Mapping[str, Any], known: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The newer of DIP's cached answer and the ``known`` one, the cached at a tie. One
+    that only says the Vorgang was left out counts when the other says no more."""
+    def rank(stand: Mapping[str, Any]) -> tuple[bool, str]:
+        return any(value for name, value in stand.items() if name != "abgerufen"), str(stand.get("abgerufen") or "")
+
+    return max(cached, known, key=rank)
+
+
+def persist_vorgang_state(conn: sqlite3.Connection, vorgang_cache: dict[str, Any] | None, known: Known = Known()) -> None:
     """Write where every stored Vorgang stands, who brought it in, and a Gesetz's
-    Verkündung and Inkrafttreten, from the cached answer (its ``stand``). A Vorgang
-    without one keeps NULL in every field, the day included: its state is unknown."""
+    Verkündung and Inkrafttreten, from the cached answer (its ``stand``) or, where that
+    is no newer, from the previous store's (``known``), with a warning. A Vorgang
+    without either keeps NULL in every field, the day included: its state is unknown.
+    One the cache has no record of, or an empty one, keeps its ``LABELS`` the same way."""
     records = (vorgang_cache or {}).get("vorgaenge") or {}
     conn.execute("DELETE FROM proceeding_promulgations")
     conn.execute("DELETE FROM proceeding_effective_dates")
+    kept = 0
     for (proceeding_id,) in conn.execute("SELECT id FROM proceedings ORDER BY id").fetchall():
-        stand = (records.get(proceeding_id) or {}).get("stand") or {}
+        cached = (records.get(proceeding_id) or {}).get("stand") or {}
+        stand = _newest_state(cached, known.states.get(proceeding_id) or {})
+        # An answer without any field, known as such, is nothing to keep.
+        carried = stand is not cached and any(value for name, value in stand.items() if name != "abgerufen")
+        record = records.get(proceeding_id) or {}
+        # DIP leaves a Vorgang out of an answer: its record is there, and empty.
+        if proceeding_id in known.labels and not any(record.get(name) for name in ("titel", "vorgangstyp", "sachgebiet", "abstract")):
+            held = conn.execute(f"SELECT {', '.join(LABELS)} FROM proceedings WHERE id = ?", (proceeding_id,)).fetchone()
+            filled = [now if now not in (None, "[]") or before is None else before for now, before in zip(held, known.labels[proceeding_id])]
+            if filled != list(held):
+                conn.execute(f"UPDATE proceedings SET {', '.join(f'{column} = ?' for column in LABELS)} WHERE id = ?", (*filled, proceeding_id))
+                carried = True
+        kept += carried
         conn.execute(
             "UPDATE proceedings SET wahlperiode = ?, status = ?, status_as_of = ?, last_document_date = ?, initiators_json = ? WHERE id = ?",
             (stand.get("wahlperiode"), clean(stand.get("beratungsstand")), clean(stand.get("abgerufen")), clean(stand.get("datum")),
              dumps(stand.get("initiative") or []) if stand else None, proceeding_id))
-        conn.executemany(
-            "INSERT INTO proceeding_promulgations(proceeding_id, rank, kind, signed_on, promulgated_on, citation, pdf_url) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            [(proceeding_id, rank, *(clean(entry.get(name)) for name in (
-                "einleitungstext", "ausfertigungsdatum", "verkuendungsdatum", "fundstelle", "pdf_url")))
-             for rank, entry in enumerate(stand.get("verkuendung") or [], 1)])
-        conn.executemany(
-            "INSERT INTO proceeding_effective_dates(proceeding_id, rank, date, note) VALUES (?, ?, ?, ?)",
-            [(proceeding_id, rank, clean(entry.get("datum")), clean(entry.get("erlaeuterung")))
-             for rank, entry in enumerate(stand.get("inkrafttreten") or [], 1)])
+        for table, name, names in (("proceeding_promulgations", "verkuendung", PROMULGATION_FIELDS), ("proceeding_effective_dates", "inkrafttreten", EFFECTIVE_FIELDS)):
+            conn.executemany(
+                f"INSERT INTO {table}(proceeding_id, rank, {', '.join(names)}) VALUES (?, ?, {', '.join('?' * len(names))})",
+                [(proceeding_id, rank, *(clean(entry.get(field_name)) for field_name in names.values()))
+                 for rank, entry in enumerate(stand.get(name) or [], 1)])
+    if kept:
+        print(f"warning: [proceedings] {kept} Vorgänge keep the state, title, type, Sachgebiet or abstract of the previous store, because the Vorgang cache "
+              "has no answer of DIP, an older one, or one that leaves them out. Fix: restore the newest data/dip-vorgang-cache.json; an online update "
+              "asks DIP only for those without an answer, still open or dealt with since", file=sys.stderr)
 
 
-def persist_proceeding_documents(conn: sqlite3.Connection, bulk_dir: Path | None) -> None:
+def persist_proceeding_documents(conn: sqlite3.Connection, bulk_dir: Path | None, known: Iterable[tuple[str, str, str, str]] = ()) -> None:
     """Link every stored Vorgang to the Drucksachen the DIP lists staged in ``bulk_dir``
     give it, beside those of its Tagesordnungspunkte (``persist_agenda_documents``). A
     Drucksache only the lists name is added with its url and Urheber;
-    ``fill_missing_metadata`` gives it the rest."""
+    ``fill_missing_metadata`` gives it the rest. A link the previous store had from the
+    lists (``known``) stays, with a warning, unless a list names that Drucksache: then
+    the list says which Vorgänge it belongs to."""
     if bulk_dir is None:
         return
+    proceedings = {row[0] for row in conn.execute("SELECT id FROM proceedings")}
     stored = {row[0] for row in conn.execute("SELECT id FROM documents")}
     now = utc_now()
-    for proceeding_id, listed in dip_cache.bulk_vorgang_drucksachen(bulk_dir, {row[0] for row in conn.execute("SELECT id FROM proceedings")}).items():
+    for proceeding_id, listed in dip_cache.bulk_vorgang_drucksachen(bulk_dir, proceedings).items():
         for drucksache in listed:
             issuer = document_issuer(drucksache.get("herausgeber"), drucksache.get("url"))
             number = document_number_canonical(drucksache.get("dokumentnummer"), issuer)
@@ -2504,30 +2631,52 @@ def persist_proceeding_documents(conn: sqlite3.Connection, bulk_dir: Path | None
                 upsert_document(conn, now=now, document_number=number, herausgeber=issuer, url=drucksache.get("url"), origin=drucksache.get("urheber"))
                 stored.add(key)
             conn.execute("INSERT OR IGNORE INTO proceeding_documents(proceeding_id, document_id) VALUES (?, ?)", (proceeding_id, key))
+    linked = {tuple(row) for row in conn.execute("SELECT proceeding_id, document_id FROM proceeding_documents")}
+    lost = [paper for paper in known if paper[0] in proceedings and paper[:2] not in linked]
+    named = dip_cache.bulk_drucksache_values(bulk_dir, {paper[1] for paper in lost}) if lost else {}
+    kept = [paper for paper in lost if paper[1] not in named]
+    for proceeding_id, key, issuer, number in kept:
+        if key not in stored:
+            upsert_document(conn, now=now, document_number=number, herausgeber=issuer)
+            stored.add(key)
+        conn.execute("INSERT INTO proceeding_documents(proceeding_id, document_id) VALUES (?, ?)", (proceeding_id, key))
+    if kept:
+        print(f"warning: [documents] {len(kept)} links between a Vorgang and a Drucksache stay as in the previous store, because the lists in "
+              f"{bulk_dir} do not name the Drucksache. Fix: run scripts/prefetch_dip_bulk.py --drucksachen for their Wahlperiode until it stages every month",
+              file=sys.stderr)
+
+
+#: The columns of ``documents`` the staged DIP lists fill, with the lists' name for each.
+#: Empty is NULL, "" for ``url`` and "[]" for ``origin_json``.
+DOCUMENT_FILLS = {"document_type": "drucksachetyp", "date": "datum", "title": "titel", "url": "url", "origin_json": "urheber"}
 
 
 def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any] | None, bulk_dir: Path | None,
-                          previous: Iterable[tuple[str, str | None, str | None, str | None]] = ()) -> None:
+                          known: Known = Known()) -> None:
     """Fill what the sittings' own DIP answers left NULL, once every report is
     persisted, so the result does not depend on their order; a filled cell stays.
 
     - Where every Vorgang stands (``persist_vorgang_state``): rewritten whole.
     - The Drucksachen of a Vorgang no Tagesordnungspunkt lists
       (``persist_proceeding_documents``): the lists in ``bulk_dir``.
+    - The title of a Vorgang: that of its newest position, since DIP renames a Gesetz
+      whose title a committee changes, and only from that reading on.
     - Title and Vorgangstyp of a Vorgang no position names, only a linked
       Drucksache or a roll call: the Vorgang cache.
-    - Type, date and title of a Drucksache only the XML or a roll call names: the
-      DIP lists staged in ``bulk_dir`` (``dip_cache.bulk_drucksache_values``), each
-      only where they agree on one value. ``bulk_dir`` None asks for no fill; a
+    - Type, date, title, link and Urheber (``DOCUMENT_FILLS``) of a Drucksache only
+      the XML or a roll call names: the DIP lists staged in ``bulk_dir``
+      (``dip_cache.bulk_drucksache_values``), each only where they agree on one value. ``bulk_dir`` None asks for no fill; a
       folder that is not there is a warning.
-    - What the lists say nothing about: the Drucksache's (id, type, date, title) in
-      the ``previous`` store, with a warning, so a rebuild whose lists are missing
-      or staged half-way empties no cell an earlier one filled. A value the lists
-      no longer agree on goes.
+    - What these sources say nothing about: what the previous store knew (``known``), with a
+      warning, so a rebuild whose cache or lists are missing or staged half-way empties no
+      cell an earlier one filled. A value the lists no longer agree on goes.
 
     What is left without a type is counted per Wahlperiode."""
-    persist_vorgang_state(conn, vorgang_cache)
-    persist_proceeding_documents(conn, bulk_dir)
+    persist_vorgang_state(conn, vorgang_cache, known)
+    persist_proceeding_documents(conn, bulk_dir, known.papers)
+    newest = dict(conn.execute("SELECT pp.proceeding_id, pp.title FROM proceeding_positions pp JOIN protocols p ON p.id = pp.protocol_id "
+                               "WHERE pp.title IS NOT NULL ORDER BY p.date, CAST(pp.id AS INTEGER)"))
+    conn.executemany("UPDATE proceedings SET title = ?1 WHERE id = ?2 AND title IS NOT ?1", ((title, key) for key, title in newest.items()))
     records = (vorgang_cache or {}).get("vorgaenge") or {}
     for (proceeding_id,) in conn.execute("SELECT id FROM proceedings WHERE title IS NULL OR proceeding_type IS NULL").fetchall():
         record = records.get(proceeding_id) or {}
@@ -2535,29 +2684,38 @@ def fill_missing_metadata(conn: sqlite3.Connection, vorgang_cache: dict[str, Any
                      (clean(record.get("titel")), clean(record.get("vorgangstyp")), proceeding_id))
     if bulk_dir is None:
         return
-    wanted = {row[0] for row in conn.execute("SELECT id FROM documents WHERE document_type IS NULL OR date IS NULL OR title IS NULL")}
-    if not wanted:
+    lacking = {key: held for key, *held in conn.execute(f"SELECT id, {', '.join(DOCUMENT_FILLS)} FROM documents")
+               if any(value in (None, "", "[]") for value in held)}
+    if not lacking:
         return
-    if not bulk_dir.is_dir():
-        print(f"warning: [documents] {len(wanted)} Drucksachen lack a type, date or title and {bulk_dir} is not there to fill them "
+    # Not those without Urheber alone: DIP names none for a Beschluss of the Bundesrat.
+    bare = sum(any(value in (None, "") for value in held) for held in lacking.values())
+    if bare and not bulk_dir.is_dir():
+        print(f"warning: [documents] {bare} Drucksachen lack a type, date, title or link and {bulk_dir} is not there to fill them "
               "from. Fix: run scripts/prefetch_dip_bulk.py --drucksachen per Wahlperiode, or accept the empty cells", file=sys.stderr)
-    listed = dip_cache.bulk_drucksache_values(bulk_dir, wanted)
-    for key, values in listed.items():
-        only = {field: next(iter(seen)) if len(seen) == 1 else None for field, seen in values.items()}
-        conn.execute("UPDATE documents SET document_type = COALESCE(document_type, ?), date = COALESCE(date, ?), title = COALESCE(title, ?) WHERE id = ?",
-                     (only["drucksachetyp"], only["datum"], only["titel"], key))
+    listed = dip_cache.bulk_drucksache_values(bulk_dir, lacking)
+    before = {key: values for key, *values in known.documents if key in lacking}
     kept = 0
-    for key, *known in previous:
-        if key in wanted:
-            said = listed.get(key, {})
-            unsaid = [None if said.get(field) else value for field, value in zip(("drucksachetyp", "datum", "titel"), known)]
-            kept += conn.execute(
-                "UPDATE documents SET document_type = COALESCE(document_type, ?1), date = COALESCE(date, ?2), title = COALESCE(title, ?3) WHERE id = ?4 "
-                "AND (document_type IS NULL AND ?1 IS NOT NULL OR date IS NULL AND ?2 IS NOT NULL OR title IS NULL AND ?3 IS NOT NULL)",
-                (*unsaid, key)).rowcount
+    for key, held in lacking.items():
+        said = listed.get(key, {})
+        filled, carried = list(held), False
+        for index, name in enumerate(DOCUMENT_FILLS.values()):
+            if held[index] not in (None, "", "[]"):
+                continue
+            seen = said.get(name)
+            if seen:
+                if len(seen) == 1:
+                    [value] = seen
+                    filled[index] = dumps(list(value)) if name == "urheber" else value
+            elif key in before and before[key][index] not in (None, "", "[]"):
+                filled[index], carried = before[key][index], True
+        if filled != held:
+            conn.execute(f"UPDATE documents SET {', '.join(f'{column} = ?' for column in DOCUMENT_FILLS)} WHERE id = ?", (*filled, key))
+        kept += carried
     if kept:
-        print(f"warning: [documents] {kept} Drucksachen keep the type, date or title of the previous store, because the lists in {bulk_dir} do not "
-              "name them. Fix: run scripts/prefetch_dip_bulk.py --drucksachen for their Wahlperiode until it stages every month", file=sys.stderr)
+        print(f"warning: [documents] {kept} Drucksachen keep the type, date, title, link or Urheber of the previous store, because the lists in "
+              f"{bulk_dir} do not name them. Fix: run scripts/prefetch_dip_bulk.py --drucksachen for their Wahlperiode until it stages every month",
+              file=sys.stderr)
     untyped = untyped_documents(conn)
     if untyped:
         unlisted = sorted(set(untyped) - dip_cache.listed_wahlperioden(bulk_dir))
@@ -2625,6 +2783,12 @@ def persist_acquisition(conn: sqlite3.Connection, report: dict[str, Any], protoc
         [(protocol_id, *row) for row in acquisition_rows(report)])
 
 
+def persist_warnings(conn: sqlite3.Connection, report: dict[str, Any], protocol_id: str) -> None:
+    conn.execute("DELETE FROM protocol_warnings WHERE protocol_id = ?", (protocol_id,))
+    conn.executemany("INSERT INTO protocol_warnings(protocol_id, rank, text) VALUES (?, ?, ?)",
+                     [(protocol_id, rank, text) for rank, text in enumerate(report.get("warnings") or [], start=1)])
+
+
 def persist_unprinted(conn: sqlite3.Connection, report: dict[str, Any], protocol_id: str, now: str) -> None:
     """The mark of a cut Protokoll file on ``protocols``, with the count of DIP
     Reden its cut cannot place (NULL where DIP has not indexed the sitting), and
@@ -2636,12 +2800,14 @@ def persist_unprinted(conn: sqlite3.Connection, report: dict[str, Any], protocol
     cut = (report.get("validation_summary") or {}).get("protocol_cut")
     conn.execute("DELETE FROM unprinted_contributions WHERE protocol_id = ?", (protocol_id,))
     conn.execute(
-        "UPDATE protocols SET xml_cut = ?, xml_final_announced = ?, xml_last_rede_id = ?, xml_cut_unplaced_reden = ? "
+        "UPDATE protocols SET xml_cut = ?, xml_final_announced = ?, xml_last_rede_id = ?, xml_cut_unplaced_reden = ?, "
+        "xml_cut_page = ?, xml_cut_page_quadrant = ?, xml_cut_place_from = ? "
         "WHERE id = ?",
         # A cut read under rule 2 has no unplaced_reden: NULL, and the rule-version
         # check (require_current_speech_rules) asks for a replay.
-        (1, clean(cut.get("announced")), clean(cut.get("last_rede_id")), cut.get("unplaced_reden"), protocol_id) if cut
-        else (0, None, None, None, protocol_id),
+        (1, clean(cut.get("announced")), clean(cut.get("last_rede_id")), cut.get("unplaced_reden"),
+         cut.get("page"), clean(cut.get("quadrant")), cut.get("place_from") if cut.get("page") else None, protocol_id) if cut
+        else (0, None, None, None, None, None, None, protocol_id),
     )
     for entry in (cut or {}).get("entries") or []:
         conn.execute(
@@ -2711,6 +2877,7 @@ def persist_report(
                       else reviewed_units.sitting_digest(str(protocol.get("dokumentnummer") or "")),
                       (report.get("validation_summary") or {}).get("cut_rule_version")))
         persist_acquisition(conn, report, protocol_id)
+        persist_warnings(conn, report, protocol_id)
         persist_unprinted(conn, report, protocol_id, now)
         persist_sampled_people(conn, report, now)
         # The names the sitting prints for each speaker, for DIP's activities below.

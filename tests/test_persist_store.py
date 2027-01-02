@@ -77,6 +77,27 @@ class SchemaGuardTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
                     pulse_store.require_current_schema(conn)
 
+    # Value: protects=a schema 25 store, whose positions have no page quarters, is refused with the repersist instruction; fails_when=require_current_schema does not ask for the column; why_new=schema 26; seam=require_current_schema
+    def test_a_schema_25_store_without_page_quarters_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = pulse_store.connect(Path(tmp) / "store.sqlite")
+            self.addCleanup(conn.close)
+            pulse_store.initialize(conn)
+            conn.execute("ALTER TABLE proceeding_positions DROP COLUMN page_start_quadrant")
+            with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
+                pulse_store.require_current_schema(conn)
+
+    # Value: protects=a store from before schema 27 is refused with the repersist instruction instead of dying in a page's query; fails_when=require_current_schema does not ask for the printed name and office of a Rede; why_new=the Dossier reads them; seam=require_current_schema
+    def test_a_store_without_the_printed_names_of_the_reden_is_refused(self):
+        for table, column in (("speeches", "speaker_name"), ("speeches", "speaker_role"), ("contributions", "speaker_role")):
+            with self.subTest(f"{table}.{column}"), tempfile.TemporaryDirectory() as tmp:
+                conn = pulse_store.connect(Path(tmp) / "store.sqlite")
+                self.addCleanup(conn.close)
+                pulse_store.initialize(conn)
+                conn.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
+                with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
+                    pulse_store.require_current_schema(conn)
+
 
 def _context_cache(numbers: dict, vorgaenge: dict) -> dict:
     return {"version": 1, "vorgaenge": vorgaenge, "dokumentnummern": numbers}
@@ -401,6 +422,21 @@ class PersistReportTests(unittest.TestCase):
 
                 pulse_store.persist_report(conn, report)
                 self.assertEqual(self._counts(conn), first_counts)
+            finally:
+                conn.close()
+
+    # Value: protects=two members of one vote that resolve to one person stop the build instead of losing a Stimme; fails_when=the second row replaces the first (two "Max Meier"/SPD with different profile links stored one row); why_new=the write was an upsert; seam=persist_report
+    def test_two_members_of_a_vote_that_resolve_to_one_person_are_refused(self) -> None:
+        report = json.loads((FIXTURES / "report.json").read_text(encoding="utf-8"))
+        vote = report["agenda_items"][0]["votes"][0]
+        vote["members"] = [
+            {"name": "Max Meier", "faction": "SPD", "vote": choice, "profile_url": f"https://www.bundestag.de/abgeordnete/{number}"}
+            for choice, number in (("yes", 1), ("no", 2))]
+        with tempfile.TemporaryDirectory() as tmp:
+            conn = pulse_store.connect(Path(tmp) / "pulse.sqlite")
+            try:
+                with self.assertRaisesRegex(pulse_store.VoteMemberCollisionError, rf"vote {vote['id']} .*Max Meier.*Max Meier"):
+                    pulse_store.persist_report(conn, report)
             finally:
                 conn.close()
 

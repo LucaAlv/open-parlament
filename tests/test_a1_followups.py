@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import _support
+import _site_store_fixture as store_fixture
 import _facts_fixture
 import build_site as build
 import data_export
@@ -587,12 +588,12 @@ class ContributionTests(unittest.TestCase):
             self.assertEqual(conn.execute('PRAGMA foreign_key_check').fetchall(), [])
             people, lookup = member_rows.collect_abgeordnete(conn)
             self.assertTrue(any(p['has_page'] for p in people))
-            rendered = dossier_page.page(r, mp_lookup=lookup)
+            rendered = store_fixture.dossier(r, mp_lookup=lookup)
             self.assertIn('Beiträge ohne gesicherte TOP-Zuordnung', rendered)
             self.assertIn('Nahezu täglich', rendered)
             self.assertIn('../abgeordnete/', rendered)
             conn.close()
-            manifest = data_export.export_distribution_data(database_path=path, exports_dir=Path(tmp)/'exports', mp_lookup=lookup)
+            manifest = data_export.export_distribution_data(database_path=path, exports_dir=Path(tmp)/'exports')
             self.assertTrue(manifest)
 
 
@@ -624,8 +625,8 @@ class ReplayAndGuardTests(unittest.TestCase):
             r = report(parsed)
             conn = store.connect(path)
             store.persist_report(conn, r)
-            self.assertEqual(sk.VERSION, 25)
-            self.assertEqual(store.SCHEMA_VERSION, 25)
+            self.assertEqual(sk.VERSION, 28)
+            self.assertEqual(store.SCHEMA_VERSION, 27)
             store.require_current_speech_rules(conn)
             for version in [None, 4]:
                 conn.execute('UPDATE speech_rule_inputs SET version=?', (version,)); conn.commit()
@@ -825,7 +826,7 @@ class AcceptanceFailuresTests(unittest.TestCase):
             people, _lookup = member_rows.collect_abgeordnete(conn)
             conn.close()
         self.assertTrue([i for i,rede in rows if rede] and [i for i,rede in rows if not rede])
-        page = dossier_page.page(r)
+        page = store_fixture.dossier(r)
         cards = set(re.findall(r'<details class="speech-card" id="([^"]+)"',page))
         self.assertEqual({i for i,_rede in rows}-cards,set())
         links = [link for mp in people

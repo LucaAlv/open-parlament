@@ -27,7 +27,6 @@ import _support  # noqa: F401
 import _daten_fixture
 import build_site as b
 import data_export
-import member_rows
 import data_manifest
 import persist_store as pulse_store
 import publish_release as publish
@@ -182,14 +181,13 @@ class ReleaseTestCase(unittest.TestCase):
             )
             pulse_store.persist_report(conn, tw.report(parsed))
             cls.prepare_store(conn)
-            _mps, lookup = member_rows.collect_abgeordnete(conn)
         finally:
             conn.close()
         cls.exports = cls.root / "exports"
         with mock.patch.object(b.build_revision, "authored_inputs_problem", return_value=None), \
                 mock.patch.object(data_manifest, "REPO_ROOT", cls.repo):
             cls.manifest = data_export.export_distribution_data(
-                db_path, cls.exports, mp_lookup=lookup, readiness=READINESS, tag=VERSION, commit=cls.head[:12], license_text=b.default_license_text()
+                db_path, cls.exports, readiness=READINESS, tag=VERSION, commit=cls.head[:12], license_text=b.default_license_text()
             )
         (protocols,) = [entry["name"] for entry in cls.manifest["files"] if entry["name"].startswith("protocols-")]
         cls.stored = sorted((row["document_number"], row["date"]) for row in publish._csv_rows(cls.exports / cls.manifest["generation"] / protocols))
@@ -353,7 +351,7 @@ class DryRunTests(ReleaseTestCase):
         uploaded = words[4 : words.index("--title")]
         self.assertIn(str(release / self.manifest["files"][0]["name"]), uploaded)
         self.assertIn(str(release / "SHA256SUMS"), uploaded)
-        self.assertIn("immutability checks: local tags only (best effort)", stdout)
+        self.assertIn("immutability checks: this clone's tags and origin's; --publish also asks gh for existing releases.", stdout)
         self.assertIn("LICENSE-DATA.md", stdout)
 
     # Value: protects=TODOS "A dry run prints a gh command that skips every --publish gate": the last line of a dry run is
@@ -431,6 +429,19 @@ class DryRunTests(ReleaseTestCase):
             publish.main(["--next-version"], repo_root=self.repo, run=self.runner, today=TODAY)
         self.assertEqual(stdout.getvalue().strip(), f"{VERSION}.2")
 
+    # Value: protects=a version an earlier release took is not handed out again by a clone that never fetched its tag, so no
+    #   gate and export of several hours are built under it; fails_when=only this clone's tags are read, or an origin that
+    #   does not answer reads as "no release yet"; why_new=TODOS, release pipeline item 11; seam=main --next-version
+    def test_next_version_counts_the_tags_origin_holds(self) -> None:
+        for label, runner, code, printed, message in (
+                ("origin holds today's", Runner(remote_tags=[f"data-{VERSION}", "data-2026.10.01", "v0.1"]), 0, f"{VERSION}.2\n", ""),
+                ("origin does not answer", Runner(ls_remote_fails=True), 1, "", "cannot ask origin for its release tags")):
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with self.subTest(label), contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                self.assertEqual(publish.main(["--next-version"], repo_root=self.repo, run=runner, today=TODAY), code)
+                self.assertEqual(stdout.getvalue(), printed)
+                self.assertIn(message, stderr.getvalue())
+
 
 class WrapperTests(unittest.TestCase):
     # Value: protects=the shell wrapper reaches the Python script and passes its arguments through; fails_when=the wrapper is not executable or drops arguments; why_new=the TODO names scripts/publish_release.sh; seam=the wrapper; no_claim=release logic
@@ -483,7 +494,7 @@ class RefusalTests(ReleaseTestCase):
             "inputs differ from the commit": (lambda: self.edit_manifest(codebook_inputs={**self.manifest["codebook_inputs"], "docs/data-methods.md": "0" * 64}), "docs/data-methods.md"),
             "flipped byte": (flip, "sha256"),
             "extra file": (lambda: (generation / "extra.txt").write_text("x"), "extra.txt"),
-            "missing file": (lambda: (generation / self.manifest["files"][-1]["name"]).unlink(), self.manifest["files"][-1]["name"]),
+            "missing file": (lambda: (generation / self.manifest["files"][-1]["name"]).unlink(), f"missing file {self.manifest['files'][-1]['name']}"),
             "unusable manifest": (lambda: self.edit_manifest(files=[]), "not a usable"),
             "no Stammdaten": (lambda: self.edit_manifest(stammdaten=None), "MdB-Stammdaten"),
         }
@@ -576,6 +587,64 @@ class RefusalTests(ReleaseTestCase):
             git(self.repo, "tag", "-d", "data-2026.10.01")
         self.assert_refused(code, stderr, "--initial", "2026.10.01")
 
+    # Value: protects=a dry run calls no release the first one while origin holds a data tag this clone never fetched;
+    #   fails_when=the dry run writes "Erste Veröffentlichung." and only --publish, hours later, refuses; why_new=TODOS,
+    #   release pipeline item 11: the dry run's --initial check saw local tags only; seam=main
+    def test_a_dry_run_of_a_first_release_asks_origin_for_earlier_ones(self) -> None:
+        code, _, stderr = self.run_script("--initial", runner=Runner(remote_tags=["data-2026.10.01"]))
+        self.assert_refused(code, stderr, "--initial, but origin holds the data tags data-2026.10.01", "--previous-manifest", "gh release view")
+
+    # Value: protects=without an answer from the release's repository a dry run still rehearses, and says what it could not
+    #   check; fails_when=it is refused offline, or keeps silent and reads as checked; why_new=as above; seam=main
+    def test_a_dry_run_that_cannot_ask_origin_says_so(self) -> None:
+        for label, runner, note in (
+                ("no answer", Runner(ls_remote_fails=True), "--publish would refuse: cannot ask origin for its release tags"),
+                ("another repository", Runner(origin_url="https://github.com/someone/fork.git"), "--publish would refuse: origin (github.com/someone/fork) is not")):
+            with self.subTest(label):
+                shutil.rmtree(self.out, ignore_errors=True)
+                code, stdout, stderr = self.run_script("--initial", runner=runner)
+                self.assertEqual(code, 0, stderr)
+                self.assertIn(note, stdout)
+                self.assertTrue(step_to_publish(stdout)[0].startswith('to publish, settle every "--publish would refuse" line above'))
+
+    # Value: protects=no text of a release names a path of the machine it was made on; fails_when=the changelog, which only
+    #   the release script writes, or the licence file skips the rules every page and DATA.md pass; why_new=TODOS, release
+    #   pipeline item 11: CHANGES.md, changes.json and LICENSE-DATA.md were not checked; seam=main, denied_text_problem
+    def test_a_text_with_a_local_path_is_refused(self) -> None:
+        changes = self.work / "changes.json"
+        changes.write_text(json.dumps({"summary": "Erste Veröffentlichung.", "notes": ["Bericht: /Users/jemand/report.md"]}), encoding="utf-8")
+        code, _, stderr = self.run_script("--initial", "--changes", str(changes))
+        self.assert_refused(code, stderr, "CHANGES.md:", "changes.json:", "local-path")
+        self.assertNotIn("jemand", stderr)
+        self.assertEqual(list(self.out.iterdir()), [])
+        for name in ("LICENSE-DATA.md", "DATA.md", "README.de.md", "README.en.md", "datenstand.json"):
+            with self.subTest(name):
+                shutil.rmtree(self.out, ignore_errors=True)
+                shutil.copytree(self.exports_copy / self.manifest["generation"], self.out)
+                shutil.copyfile(self.exports_copy / "datenstand.json", self.out / "datenstand.json")
+                self.assertIsNone(publish.denied_text_problem(self.out, self.manifest))
+                with (self.out / name).open("a", encoding="utf-8") as text:
+                    text.write("\nsiehe file:///tmp/x\n")
+                self.assertIn(f"{name}:", publish.denied_text_problem(self.out, self.manifest))
+
+    # Value: protects=the released files are their own: writing into the export afterwards changes no release, and an export
+    #   file that is a link reaches the release as a file; fails_when=the release directory shares the export's inodes or
+    #   copies a link; why_new=TODOS, release pipeline item 7; seam=main
+    def test_a_release_shares_no_file_with_the_export(self) -> None:
+        folder = self.exports_copy / self.manifest["generation"]
+        (folder / "DATA.md").rename(self.work / "DATA.md")
+        (folder / "DATA.md").symlink_to(self.work / "DATA.md")
+        code, _, stderr = self.run_script("--initial")
+        self.assertEqual(code, 0, stderr)
+        release = self.out / f"data-{VERSION}"
+        for path in release.iterdir():
+            self.assertFalse(path.is_symlink(), path)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o644, path)
+        for source in folder.iterdir():
+            with source.open("ab") as handle:
+                handle.write(b"later")
+        for entry in self.manifest["files"]:
+            self.assertEqual(hashlib.sha256((release / entry["name"]).read_bytes()).hexdigest(), entry["sha256"], entry["name"])
 
     # Value: protects=missing arguments, a bad base URL, an unreadable manifest or previous manifest, and a failing git tag listing each refuse with exit 1 and one message, leaving no release directory and running no gh call; fails_when=any of them is read as an empty value, raises a traceback, or lets the release continue; why_new=the existing refusals cover the export's content, not the script's own inputs; seam=main (git tag via a recorded runner); no_claim=message wording beyond the quoted fragment
     def test_unusable_script_inputs_are_refused_cleanly(self) -> None:
@@ -598,12 +667,6 @@ class RefusalTests(ReleaseTestCase):
         shapeless_previous = self.work / "shapeless.json"
         shapeless_previous.write_text(json.dumps({"tag": "2026.10.01", "protocols": [], "votes": {"count": 1}}), encoding="utf-8")
 
-        def directory_in_place_of_a_file() -> None:
-            listed = json.loads(manifest_path.read_text(encoding="utf-8"))
-            target = self.exports_copy / listed["generation"] / listed["files"][0]["name"]
-            target.unlink()
-            target.mkdir()
-
         cases = [
             ("missing --exports-dir", lambda: None, ["--initial"], "--exports-dir and --output-dir are required", None, True),
             ("manifest absent", manifest_path.unlink, ["--initial"], "cannot read manifest", None, False),
@@ -619,7 +682,6 @@ class RefusalTests(ReleaseTestCase):
             ("previous manifest null", lambda: None, ["--previous-manifest", str(null_previous)], "is not a datenstand.json (a JSON object)", None, False),
             ("previous manifest a number", lambda: None, ["--previous-manifest", str(number_previous)], "is not a datenstand.json (a JSON object)", None, False),
             ("previous manifest without the changelog fields", lambda: None, ["--previous-manifest", str(shapeless_previous)], "missing export_format", None, False),
-            ("a directory where a listed file belongs", directory_in_place_of_a_file, ["--initial"], "is not a regular file", None, False),
             ("git not installed", lambda: None, ["--initial"], "git", Runner(missing=("git",)), False),
         ]
         for label, tamper, extra, fragment, runner, no_dirs in cases:
@@ -684,6 +746,32 @@ class RefusalTests(ReleaseTestCase):
                     code, _, stderr = self.run_script("--initial")
                 self.assert_refused(code, stderr, fragment, "export it again")
                 self.assertEqual(list(self.out.iterdir()), [], "no staging directory is left behind")
+
+    # Value: protects=the withheld lists are held against the rows that go out, not against what the export held a moment
+    #   before; fails_when=an export replaced while the lists are read, and put back before the copy, hides a mismatch;
+    #   why_new=TODOS, release pipeline item 12 (c); seam=main with the first read wrapped to swap the file
+    def test_the_withheld_lists_are_checked_on_the_copy_that_goes_out(self) -> None:
+        folder = self.exports_copy / self.manifest["generation"]
+        (name,) = [entry["name"] for entry in self.manifest["files"] if entry["name"].startswith("withheld_units-")]
+        rows = gzip.decompress((folder / name).read_bytes())
+        self.edit_manifest(withheld_reden=[{**unit, "reason": "reviewed"} for unit in self.manifest["withheld_reden"]])
+        real = publish.withheld_export_problem
+        calls = []
+
+        def swapped(manifest, directory):
+            calls.append(directory)
+            if len(calls) > 1:
+                return real(manifest, directory)
+            (folder / name).write_bytes(gzip.compress(rows.replace(b"refused_nested_contribution", b"reviewed")))
+            try:
+                return real(manifest, directory)
+            finally:
+                (folder / name).write_bytes(original)
+
+        original = (folder / name).read_bytes()
+        with mock.patch.object(publish, "withheld_export_problem", side_effect=swapped):
+            code, _, stderr = self.run_script("--initial")
+        self.assert_refused(code, stderr, "withheld_reden does not match the exported withheld_units rows")
 
     # Value: protects=relative --output-dir/--exports-dir run from outside the repository reach gh as absolute paths, and an output path with "#" is refused before anything is written; fails_when=gh (run with cwd=repo_root) is handed a relative asset path that resolves elsewhere, or "#" splits a path into an asset label; why_new=release item 10b (P1), reachable once --publish opens; seam=main from another cwd; no_claim=gh's own path handling (mocked)
     def test_relative_directories_reach_gh_as_absolute_paths_and_a_hash_is_refused(self) -> None:
@@ -1596,6 +1684,27 @@ class VoteLinkReviewGateTests(ExportedLinksTestCase):
         self.assertEqual(refusals(heading_starts="TOP 1"), ["20/100 vote v1 T1 #1: the TOP's heading starts 'TOP 1 Haushalt', not 'TOP 1'"])
 
 
+class PrintedNumberLinkTests(ExportedLinksTestCase):
+    """v1 under TOP 1 of 20/100 by the plain match, on a number the protocol prints without a link."""
+
+    @classmethod
+    def prepare_store(cls, conn) -> None:
+        with conn:
+            conn.execute("UPDATE votes SET protocol_id = '5801', top_link_step = 'match' WHERE id = 'v1'")
+            [item] = conn.execute("SELECT agenda_item_id FROM agenda_item_votes WHERE vote_id = 'v1'").fetchone()
+            conn.execute("DELETE FROM agenda_item_documents WHERE agenda_item_id = ?", (item,))
+            conn.execute("DELETE FROM vote_documents WHERE vote_id = 'v1'")
+            [document] = conn.execute("SELECT id FROM documents ORDER BY id LIMIT 1").fetchone()
+            conn.execute("INSERT INTO vote_documents(vote_id, document_id, rank) VALUES ('v1', ?, 1)", (document,))
+            conn.execute("INSERT INTO agenda_item_documents(agenda_item_id, document_id, source, url, rank) VALUES (?, ?, 'xml', NULL, 1)", (item, document))
+
+    # Value: protects=the release refuses an unreviewed link that rests on a printed number alone, read from the exported CSVs; fails_when=the export's document rows are not passed on or an empty url reads as a link; why_new=TODOS item 55; seam=vote_link_review
+    def test_an_unreviewed_link_on_a_printed_number_is_refused(self) -> None:
+        self.assertEqual(self.check_links([])["refusals"],
+                         ["20/100 vote v1 T1 #1: link on a printed Drucksache number alone has no reviewed entry"])
+        self.assertEqual(self.check_links([vote_link_entry()])["refusals"], [])
+
+
 class VoteLinkReviewedReleaseTests(ExportedLinksTestCase):
     """A release whose contested link is reviewed goes out; entries of sittings the export lacks are counted."""
 
@@ -2070,6 +2179,7 @@ class FollowUpReleaseTests(ReleaseTestCase):
     def test_the_withheld_list_must_match_the_exported_rows(self) -> None:
         git(self.repo, "tag", "-d", "data-2026.10.01")  # these runs are --initial
         self.addCleanup(git, self.repo, "tag", "data-2026.10.01")
+        self.runner = Runner()
         listed = self.manifest["withheld_reden"]
         cases = (
             ("every row removed", [], "only in the export: 18/7 R1, 18/7 R2, 18/7 R3"),
@@ -2518,7 +2628,7 @@ class FollowUpReleaseTests(ReleaseTestCase):
         older = previous_with(export_format=self.manifest["export_format"] - 1, schema_hash="0" * 64)
         code, _, stderr = self.run_script("--previous-manifest", older, "--changes", self.write_changes({"summary": "Formatwechsel."}))
         self.assert_refused(code, stderr, "the schema changed since 2026.10.01", "export_format")
-        changes = {"summary": "Formatwechsel.", "schema_changes": [{"table": "votes", "column": None, "change": "added", "description": "Neue Tabelle."}]}
+        changes = {"summary": "Formatwechsel.", "schema_changes": [{"table": "votes", "column": None, "change": "other", "description": "Neue Tabelle."}]}
         code, _, stderr = self.run_script("--previous-manifest", older, "--changes", self.write_changes(changes))
         self.assertEqual(code, 0, stderr)
         result = json.loads((self.out / f"data-{VERSION}" / "changes.json").read_text(encoding="utf-8"))

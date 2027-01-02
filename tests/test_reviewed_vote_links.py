@@ -125,10 +125,10 @@ class FileTests(unittest.TestCase):
 
     def test_the_shipped_file_holds_the_review(self) -> None:
         entries = reviewed.load()
-        self.assertEqual(len(entries), 475)
+        self.assertEqual(len(entries), 476)
         self.assertEqual(collections.Counter((e.verdict, e.pattern) for e in entries),
-                         {("right", "-"): 419, ("wrong", "-"): 1, ("wrong", "A"): 46, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
-        self.assertEqual(collections.Counter(e.source for e in entries), {"sheet 2026-11-21": 408, "sheet 2026-12-17": 8, "sheet 2026-12-23": 32, "plan vote-pr-c": 20,
+                         {("right", "-"): 420, ("wrong", "-"): 1, ("wrong", "A"): 46, ("wrong", "B"): 2, ("wrong", "C"): 2, ("wrong", "D"): 5})
+        self.assertEqual(collections.Counter(e.source for e in entries), {"sheet 2026-11-21": 408, "sheet 2026-12-17": 8, "sheet 2026-12-23": 32, "sheet 2026-12-31": 1, "plan vote-pr-c": 20,
                                                                     "source-errors E23": 2, "source-errors E24": 1, "source-errors E25": 4})
         self.assertEqual(reviewed.load(), reviewed.parse(reviewed.dump(entries)))
 
@@ -192,7 +192,7 @@ class ProblemsTests(unittest.TestCase):
             with self.subTest(blank=blank):
                 with self.assertRaisesRegex(ValueError, "agenda item a has no item_index"):
                     reviewed.sittings_of_rows([("p1", "21/45")], [("a", "p1", blank, "Tagesordnungspunkt I", "Zweite Beratung", "4900"),
-                                                                ("b", "p1", "1", "Tagesordnungspunkt II", "Dritte", "5000")], [], [])
+                                                                ("b", "p1", "1", "Tagesordnungspunkt II", "Dritte", "5000")], [], [], [], [], [])
 
     # Value: protects=a stale drop or flag in the store fails the store gate and the release like a stale verdict (plan section 4: "the store gate and the release refuse for any entry"); fails_when=a made dropped link, a lost or re-noted flag, or a review the file no longer names passes; why_new=vote PR C2; seam=none
     def test_each_way_a_drop_or_flag_stops_holding_is_named(self) -> None:
@@ -231,7 +231,7 @@ class ProblemsTests(unittest.TestCase):
             [("980", "p1", "match"), ("981", "p1", "none")],
             [("b", "980", "Aufruf unklar"), ("a", "980", "")],
             [("980", "21/45", "Tagesordnungspunkt II", "1", "flag", "Aufruf unklar", "2026-11-22"),
-             ("981", "21/45", "Tagesordnungspunkt I", "1", "drop", "gehört nicht dazu", "2026-11-21")])
+             ("981", "21/45", "Tagesordnungspunkt I", "1", "drop", "gehört nicht dazu", "2026-11-21")], [], [])
         made = sittings["21/45"]
         self.assertEqual(made.notes, {("980", 1): "Aufruf unklar"})
         self.assertEqual(made.reviews, {("21/45", "980", "Tagesordnungspunkt II", 1): ("flag", "Aufruf unklar", "2026-11-22"),
@@ -258,6 +258,45 @@ class GateTests(unittest.TestCase):
         self.assertEqual(len(two["refusals"]), 2)
         plain = reviewed.gate([], {"21/45": sitting({("982", 0)}, {"982": "match"})})
         self.assertEqual((plain["refusals"], plain["contested"]), ([], 0))
+
+    # Value: protects=the sentence of DATA.md that every link only a printed, unlinked Drucksache number makes was reviewed one by one; fails_when=a heading read anew links a vote by such a number and the release goes out without an entry; why_new=TODOS item 55, the gate asked only for later steps and several TOPs; seam=sittings_of_rows and gate
+    def test_a_link_only_a_printed_number_makes_needs_an_entry(self) -> None:
+        def refusals(*documents, top: str = "Tagesordnungspunkt 7", heading: str = "Beratung des Antrags", entries=()) -> list[str]:
+            sittings = reviewed.sittings_of_rows(
+                [("p1", "21/45")], [("a", "p1", "0", top, heading, "4900")], [("980", "p1", "match")], [("a", "980", "")], [],
+                [("a", *document) for document in documents], [("980", "BT-21/10"), ("980", "BT-21/11")])
+            result = reviewed.gate(entries, sittings)
+            self.assertEqual(result["contested"], 1 if result["refusals"] or entries else 0)
+            return result["refusals"]
+
+        printed, linked, dip = ("BT-21/10", "xml", ""), ("BT-21/11", "xml", "https://dserver.bundestag.de/btd/21/000/2100011.pdf"), ("BT-21/10", "api", "https://x")
+        refused = ["21/45 vote 980 Tagesordnungspunkt 7 #1: link on a printed Drucksache number alone has no reviewed entry"]
+        self.assertEqual(refusals(printed), refused)
+        self.assertEqual(refusals(printed, ("BT-21/99", "api", "https://x"), ("BT-21/98", "xml", "https://x")), refused, "papers the vote does not name prove nothing")
+        self.assertEqual(refusals(printed, linked), [])
+        self.assertEqual(refusals(printed, dip), [])
+        self.assertEqual(refusals(), [], "a link by title")
+        # In a budget debate the rule passes over the papers DIP lists for the whole day (20/42, vote 779).
+        for place in ({"top": "Einzelplan 11"}, {"heading": "a) hier: Einzelplan 04 Bundeskanzler und Bundeskanzleramt"},
+                      {"heading": "Beratung der Einzelpläne 04 und 05"}):
+            with self.subTest(place):
+                self.assertEqual(len(refusals(printed, dip, **place)), 1)
+        entry = self.entries({"top_id": "Tagesordnungspunkt 7", "heading_starts": "Beratung des Antrags", "page_start": 4900})
+        self.assertEqual(refusals(printed, entries=entry), [])
+
+    # Value: protects=the refusal says why a link needs its entry; fails_when=_settled_by_a_printed_number drops one of its conditions; why_new=TODOS item 57; seam=gate
+    def test_a_printed_number_is_named_only_where_it_alone_asks_for_the_entry(self) -> None:
+        def refusals(links: set, step: str) -> list[str]:
+            made = sitting(links, {"980": step})
+            made.printed_only = set(links)
+            return reviewed.gate([], {"21/45": made})["refusals"]
+
+        where = "21/45 vote 980 Tagesordnungspunkt II #1: "
+        self.assertEqual(refusals({("980", 1)}, "match"), [where + "link on a printed Drucksache number alone has no reviewed entry"])
+        self.assertEqual(refusals({("980", 1)}, "einzelplan"), [where + "contested link (einzelplan, 1 TOP(s)) has no reviewed entry"])
+        self.assertEqual(refusals({("980", 0), ("980", 1)}, "match"),
+                         ["21/45 vote 980 Tagesordnungspunkt I #1: contested link (match, 2 TOP(s)) has no reviewed entry",
+                          where + "contested link (match, 2 TOP(s)) has no reviewed entry"])
 
     def test_a_reviewed_contested_vote_passes_and_a_wrong_or_stale_entry_is_refused(self) -> None:
         state = {"21/45": sitting({("980", 1)}, {"980": "narrowed"})}
@@ -488,6 +527,15 @@ class ReviewParagraphTests(unittest.TestCase):
         self.assertIn("wurden 2 neue Verknüpfungen geprüft", text)
         self.assertIn("Für später hinzugekommene Sitzungen wurden 8 Verknüpfungen", text)
         self.assertNotIn("doppelter Wahlperiode", data_export.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
+
+    # Value: protects=DATA.md says why the second link of an old vote (19/5, vote 495) was reviewed; fails_when=its sheet counts into the sample or as a later sitting, or is left out; why_new=docs/plans/spoken-readings.md, "Motions and reports"; seam=none
+    def test_the_paragraph_names_the_link_of_a_debated_motion_apart(self) -> None:
+        import data_export
+
+        text = data_export.vote_link_review_paragraph(reviewed.load())
+        self.assertIn("Als die Regel einen Antrag auch dem Tagesordnungspunkt zuordnete, unter dem laut DIP zu ihm gesprochen wurde, "
+                      "wurde 1 neue Verknüpfung geprüft, gelesen von einem KI-Agenten (Claude Opus): 1 richtig, 0 falsch.", text)
+        self.assertNotIn("zu ihm gesprochen", data_export.vote_link_review_paragraph(reviewed.check({"entries": [raw()]})))
 
     # Value: protects=DATA.md says why the links of the printed Drucksachen were reviewed and that they are not links of later sittings; fails_when=their sheet is counted as later sittings or left out; why_new=the 2026-12-23 sheet; seam=none
     def test_the_paragraph_tells_the_printed_drucksachen_from_later_sittings(self) -> None:

@@ -51,6 +51,10 @@ entry with a ``kind``:
   ``item``, the label of the item ``validate_dip_protocol.adopt_opening_debate``
   puts the Reden under, and ``page``, where the Inhaltsverzeichnis and DIP say
   the Rede begins (``28204B``); one sitting's entries name one ``item``.
+- ``nested_rede`` (ADR 0002, amendment 2026-12-31): a turn of another person that the XML
+  prints inside a ``<rede>``, for which the chair gave them the floor in words
+  ``split_nested_reden`` does not read. It names the part the parser makes of it, ``<id>:<marker>``,
+  and splits the ``<rede>`` there. What the part is, if no Rede, and its page are two more entries.
 - ``rede``, ``kurzintervention``, ``erwiderung``, ``erklaerung``,
   ``zu_protokoll`` (ADR 0002, amendment 2026-11-23): what a whole unit is,
   where the wording rules of ``speech_kinds.classify_reden`` would read it as
@@ -225,7 +229,9 @@ PAGE = "page"
 PAGE_SOURCES = frozenset({"pdf", "dip"})
 #: Where a debate begins that the XML files under another one's Tagesordnungspunkt.
 SECTION = "section"
-KINDS = frozenset({WITHHOLD, OWN_WORDS, ERASE, PAGE, SECTION}) | ANNEX_KINDS | PRESIDIUM_KINDS | NAME_KINDS | LOOSE_KINDS | UNIT_KINDS
+#: Another person's turn inside a ``<rede>`` that becomes a unit of its own.
+NESTED_REDE = "nested_rede"
+KINDS = frozenset({WITHHOLD, OWN_WORDS, ERASE, PAGE, SECTION, NESTED_REDE}) | ANNEX_KINDS | PRESIDIUM_KINDS | NAME_KINDS | LOOSE_KINDS | UNIT_KINDS
 ENTRY_KEYS = frozenset({"sitting", "rede_id", "redner_id", "kind", "reason"})
 WITHHOLD_ENTRY_KEYS = ENTRY_KEYS | {"reads_as"}
 #: What each turn of a withheld unit is, by marker (see the module docstring); it
@@ -431,6 +437,9 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
             raise ReviewedUnitsError(f"{label}: a {entry['kind']} entry names a whole source <rede> or N<ordinal>, not {entry['rede_id']!r}")
         if name_kind and entry["name"] != entry["name"].strip(" :"):
             raise ReviewedUnitsError(f"{label}: name {entry['name']!r} is the printed tag without its colon or outer spaces")
+        nested_kind = entry["kind"] == NESTED_REDE
+        if nested_kind and ":" not in entry["rede_id"]:
+            raise ReviewedUnitsError(f"{label}: a {entry['kind']} entry names a part <id>:<marker>, not {entry['rede_id']!r}")
         # One source <rede> can hold several speakers printed as <name>, and
         # carry a reviewed kind or a withhold entry of its own besides. A loose
         # marker's entry says where it goes; what the Rede it opens is, or that
@@ -438,7 +447,7 @@ def _check(data: Any, path: Path) -> dict[str, list[dict[str, str]]]:
         # A zu-Protokoll place can hold several written Reden, one per label.
         key = ((entry["sitting"], entry["rede_id"], entry["name"]) if name_kind
                else (entry["sitting"], entry["rede_id"], "loose marker") if loose_kind
-               else (entry["sitting"], entry["rede_id"], entry["kind"]) if page_kind or section_kind
+               else (entry["sitting"], entry["rede_id"], entry["kind"]) if page_kind or section_kind or nested_kind
                else (entry["sitting"], entry["rede_id"], "annex", entry["label"]) if annex_kind
                else (entry["sitting"], entry["rede_id"], entry["kind"], entry["first"]) if paragraphs_kind
                else (entry["sitting"], entry["rede_id"]))

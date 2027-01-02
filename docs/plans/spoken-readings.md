@@ -1,6 +1,6 @@
-# The reading of a Gesetz every debate was held on
+# The reading of a Gesetz, a motion or a report every debate was held on
 
-Measured 2026-12-27 on the 813 sittings of the reference store (v0.50.0.0). `validate_dip_protocol.spoken_readings` holds the rule and `match_debates` applies it on every replay, together with the one for budget debates ([budget-debates.md](budget-debates.md)).
+Measured 2026-12-27 on the 813 sittings of the reference store (v0.50.0.0). `validate_dip_protocol.spoken_readings` holds the rule and every replay applies it (`rematch_dip_records`), together with the one for budget debates ([budget-debates.md](budget-debates.md)).
 
 ## What was missing
 
@@ -16,12 +16,12 @@ DIP links Reden and readings in both directions, and the cached reports hold bot
 - a reading (`vorgangspositionen`) names its Aktivitäten, with kind, speaker and place.
 
 1. **Which Rede is which.** A record of DIP and a stored Rede are the same where page, quarter page and surname agree. Of DIP's 62,998 records of the kind "Rede", 59,442 fit exactly one item by that, and none fits two.
-2. **Which reading.** An item gets the Gesetzgebung position that lists one of its Reden, or that DIP names for one of them which begins on the position's pages.
+2. **Which reading.** An item gets the position that lists one of its Reden, or that DIP names for one of them which begins on the position's pages.
 3. **Why both directions.** DIP cuts either list after four entries. A debate on more than four Vorgänge needs the reading's own list (26 readings, such as the three on the ESM in 18/63). The later part of an interrupted debate needs the list of the Rede, because the first four speakers all stand in the first part (7 links, such as 21/102 Tagesordnungspunkt 8).
 4. **A vote taken later.** DIP lists it as a second position with the same step (19/154, S. 19191). It lists no Rede, so it stays without an item.
-5. **Not used for** speakers on the agenda, whom DIP lists as "Zur Geschäftsordnung BT", budget debates, which share one step per day, and other Vorgänge than a Gesetz.
+5. **Not used for** speakers on the agenda, whom DIP lists as "Zur Geschäftsordnung BT", budget debates, which share one step per day, and debates on no motion (`DEBATES_ON_NO_MOTION`). Until 2026-12-31 it took the Gesetze only; see "Motions and reports".
 
-A replay only adds, and only to items the rule finds a reading for. The Drucksachen come from another item of the sitting, else from the cache of the Vorgang Drucksachen, else from the staged DIP lists (`build_site.staged_drucksachen`): the cache holds nothing of the current Wahlperiode, and lacks four Vorgänge of closed ones (74562, 255322, 268540, 280940). `build_site.stale_causes` names a report "readings" when an item lacks one.
+Every replay applies the rule, as part of matching the sitting's DIP records again. The Drucksachen come from the cache of the Vorgang Drucksachen, else from what an item of the sitting already held, else from the staged DIP lists (`build_site.staged_drucksachen`): the cache holds nothing of the current Wahlperiode, and lacks four Vorgänge of closed ones (74562, 255322, 268540, 280940). `build_site.stale_causes` names a report "readings" when an item lacks one.
 
 It links the Vorgangsposition to the Tagesordnungspunkt. A Rede still belongs to its item and is attributed to no Vorgang (`CONTEXT.md`).
 
@@ -59,6 +59,33 @@ Both sides are offline rebuilds of one copy of the store on 2026-12-28; old is v
 - **An interrupted debate counts once** on the page of a Gesetz, with the Reden of all its parts: 21/21 Tagesordnungspunkt 7 with 15 Reden (6 before). 20/175 still counts twice, because the XML labels its later part Zusatzpunkt 4 and the first Zusatzpunkt 3 (`TODOS.md`).
 - **Drucksachen of a Vorgang that already had its item:** 563/24 at 19/212 Tagesordnungspunkt 11 (an Unterrichtung of 2024, now the last step on the page of Gesetz 272824) and 21/1661 at 21/25 Einzelplan 07. The staged lists name both.
 - **A second replay** changes none of the 813 reports.
+
+## Motions and reports (2026-12-31)
+
+The rule now takes every Vorgangstyp except Regierungserklärung, Vereinbarte Debatte, Aktuelle Stunde and Ansprache/Erklärung/Mitteilung. Nothing is decided on those, and the Vorgang cache lacks 15 of them, so an offline replay would leave their items without a Politikfeld (`TODOS.md`, "Debates on no motion").
+
+**Rule and page rule.** Counted on the baseline of 2026-12-30: with the rule opened to every Vorgangstyp but the Gesetzgebung, 8,269 of the positions it finds stand on the same item already and 18 on another one (10 of the 18 are debates on no motion, which the rule leaves out). All 18 are later parts of an interrupted debate, so the rule is right there. The two disputed Anträge (18/33, 19/5) go to the item where their speakers spoke.
+
+**New links read one by one:** of 300 new Entschließungsanträge, 294 fit the item by title; the other 6 and 150 links of all other types counted then were read, by an AI model, and are right.
+
+Both sides are offline rebuilds of one copy of the store:
+
+| Figure | Old | New |
+|---|---|---|
+| Links between an item and a position | 18,836 | 19,184 |
+| of the 348 new ones: Entschließungsantrag, Untersuchungsausschuss, report, Antrag, other | | 302, 21, 7, 6, 12 |
+| Entschließungsanträge without an item | 396 | 96 |
+| Reden at an item with any Vorgang, of 61,787 | 60,085 | 60,302 |
+| Reden at an item without a Politikfeld | 1,600 | 1,580 |
+| Rows in `agenda_item_documents` | 77,058 | 77,211 |
+| Positions under more than one item | 262 of 18,030 | 270 of 18,370 |
+| Links `paper_links.place` adds (the rule now finds 127 of them first) | 5,252 | 5,125 |
+
+- **Politikfelder:** three items get their first one (19/5 Zusatzpunkt 5 and 20/178 Tagesordnungspunkt 7: Staat & Demokratie; 20/169 Tagesordnungspunkt 14: Wirtschaft & Finanzen), one has its two in another order (19/221 Tagesordnungspunkt 22). 47 more keep theirs, now from the Sachgebiet DIP gives the Vorgang.
+- **Votes:** one new link. Vote 495 (19/5, Antrag 19/236) stands at Zusatzpunkt 5 a, which prints the motion, and now also at Zusatzpunkt 5, where it was debated and called. It is the only vote at two items; both links are reviewed (`scripts/reviewed_vote_links.json`), which the release gate asks for.
+- **Facts:** 62 of 1,964 change, 61 of them the fact `meistdiskutierter-vorgang` of a month. October 2017 and October 2021 get a value (6 Reden each, on the rules of procedure in 19/1 and 20/1), below the floor for posting, and with them later months are compared with more months. No value of another month moves. Two months read differently: in May 2022 the most active member now leads (`aktivste-abgeordnete`, before `meistdiskutierter-vorgang`, now compared within WP 20 alone), and July 2022 gets a second fact that may be posted.
+- **Notices:** every replay now states again which items have DIP records. 25 notices on 25 sittings change: 17 false ones go, 8 true ones come.
+- **A second replay** finds no reading left to add in any of the 813 reports.
 
 ## What still has no item
 

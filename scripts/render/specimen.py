@@ -14,7 +14,7 @@ from .common import fraktion_slug
 from .components.charts import FULL, SHORT, SHORT_THIN, THIN, Axis, Line, Panel, Point, chart_key, panels
 from .components.controls import button, button_row, search_field, select_field, text_field
 from .components.lists import (
-    Bullets, GroupCount, Row, contents, fact_list, figures, folded_group, fraktion_name, group_counts, lead, official_title, outcome_word, period_heading, prose, result_count, rows, section, share_line,
+    Bullets, GroupCount, Row, contents, fact_list, figures, folded_group, fraktion_name, group_counts, lead, official_title, outcome_word, period_heading, prose, result_count, rows, section, share_line, subsection,
     tag_list, tally,
 )
 from .components.provenance import Part, Reference, beleg, gap, origin_line, reference_slip, slip, source_line
@@ -141,6 +141,14 @@ def _text() -> Html:
             ["Ein Absatz des Beispieltextes, der auf eine Aufzählung führt:", Bullets(["ein Beispielpunkt", "noch ein Beispielpunkt"]), "Ein Absatz danach."],
             basis=[Reference("Art. 1 Beispielgesetz", href("#text")), Reference("§§ 2, 3 Beispielordnung", href("#text")), Reference("§ 4 Beispielordnung")],
             anchor="beispielabschnitt",
+        )),
+        ("Abschnitt mit Unterabschnitten", section(
+            "Beispielbegriffe",
+            ["Ein Absatz, der für alle Begriffe gilt."],
+            blocks=[
+                subsection("Beispielbegriff", ["Was der erste Begriff bedeutet."], link=("Quelle des Beispielbegriffs", href("#text"))),
+                subsection("Noch ein Begriff", ["Was der zweite Begriff bedeutet."]),
+            ],
         )),
     ))
 

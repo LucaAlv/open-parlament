@@ -19,7 +19,6 @@ import _daten_fixture
 import antrag_text
 import build_site as site
 import data_export
-import member_rows
 import persist_store as pulse_store
 import politikfelder
 import reviewed_units
@@ -540,8 +539,13 @@ class WithheldGateTest(unittest.TestCase):
             self.assertEqual(gate.withheld_also_counted(path), [])
             add_beitrag(conn, "nested:R2:2:1", "R2:2", 93)
             conn.commit()
-            conn.close()
             self.assertEqual(gate.withheld_also_counted(path), ["18/7 R2:2"])
+            # The other way round: the outer R2 is withheld, and the Beitrag stands in its stored part R2:2.
+            conn.execute("DELETE FROM contributions WHERE rede_id = 'nested:R2:3'")
+            conn.execute("UPDATE withheld_units SET rede_id = 'R2'")
+            conn.commit()
+            conn.close()
+            self.assertEqual(gate.withheld_also_counted(path), [])
 
     # Value: protects=a Kurzintervention or Erwiderung that answers a withheld Rede is its own <rede>, stored and counted
     #   by right, so the gate passes it; fails_when=withheld_also_counted reads every parent_rede_id as "nested inside",
@@ -551,7 +555,8 @@ class WithheldGateTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = self.persisted_store(tmp)
             conn = sqlite3.connect(path)
-            for kind, rede_id, sequence in (("kurzintervention", "R3", 3), ("erwiderung", "R4", 4)):
+            # The last is printed in the Kurzintervention it answers (18/42), not in the withheld R2.
+            for kind, rede_id, sequence in (("kurzintervention", "R3", 3), ("erwiderung", "R4", 4), ("erwiderung", "nested:R3:2", 5)):
                 conn.execute(
                     "INSERT INTO contributions(id, protocol_id, agenda_item_id, kind, rede_id, parent_rede_id, sequence, "
                     "created_at, updated_at) SELECT ?, protocol_id, agenda_item_id, ?, ?, 'R2', ?, 'x', 'x' "
@@ -1064,13 +1069,8 @@ def _export_dir(root: Path, *, protocols_in_manifest: int | None = None, corrupt
     data.mkdir(parents=True)
     db_path = data / "open-parlament.sqlite"
     _daten_fixture.seed_store(db_path)
-    conn = pulse_store.connect(db_path)
-    try:
-        _, lookup = member_rows.collect_abgeordnete(conn)
-    finally:
-        conn.close()
     manifest = data_export.export_distribution_data(
-        db_path, data / "exports", mp_lookup=lookup,
+        db_path, data / "exports",
         readiness={"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"},
         commit="abc123",
     )
@@ -1098,6 +1098,36 @@ class ExportCheckTest(unittest.TestCase):
         self.assertEqual(len(problems), 2, problems)
         self.assertTrue(any("votes-local.csv.gz" in problem for problem in problems))
         self.assertTrue(any("protocols" in problem for problem in problems))
+
+    # Value: protects=the gate refuses what the release script would refuse: a file the manifest does not list;
+    #   fails_when=check_export looks at listed files only; why_new=the gate passed such an export and the release
+    #   stopped on it after the hours-long gate; seam=check_export(output dir).
+    def test_a_file_the_manifest_does_not_list_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = _export_dir(Path(tmp))
+            (generation,) = (output / "data" / "exports").glob("g-*")
+            (generation / "notes.txt").write_text("x")
+            problems = gate.check_export(output)["problems"]
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("notes.txt", problems[0])
+
+    # Value: protects=the gate names a missing file, a change that keeps the size and a manifest it cannot use, and does
+    #   not raise; fails_when=check_export hashes only some files, skips a missing one, or lets the reader's error out;
+    #   why_new=only a resized and an extra file were pinned; seam=check_export(output dir).
+    def test_a_missing_file_a_same_size_change_and_an_unusable_manifest_are_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = _export_dir(Path(tmp))
+            exports = output / "data" / "exports"
+            (generation,) = exports.glob("g-*")
+            table = generation / "votes-local.csv.gz"
+            content = table.read_bytes()
+            table.write_bytes(content[:-1] + bytes([content[-1] ^ 1]))
+            self.assertEqual(gate.check_export(output)["problems"], [f"{generation.name}: {table.name} has another sha256 than the manifest lists"])
+            table.unlink()
+            self.assertEqual(gate.check_export(output)["problems"], [f"{generation.name}: missing file {table.name}"])
+            (exports / "datenstand.json").write_text("{nope", encoding="utf-8")
+            (problem,) = gate.check_export(output)["problems"]
+            self.assertIn("cannot read manifest", problem)
 
 
 class OrderIndependenceTest(unittest.TestCase):

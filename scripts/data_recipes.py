@@ -1246,6 +1246,124 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "steht das alphabetisch frühere Wort zuerst. Reihenfolge: Wahlperiode absteigend, dann Thema, dann Gruppenname, dann Rang."
         ),
     },
+    {
+        "id": "r17-beteiligung-sitzungen",
+        "title": "Welcher Anteil jeder Fraktion gibt in einer Sitzung mindestens eine namentliche Stimme ab?",
+        "excerpt": 10,
+        "sql": (
+            "WITH mitglied AS (\n"
+            "  SELECT p.id AS sitzung_id, vm.party_id, mc.canonical_id, MAX(vm.vote <> 'absent') AS mit_stimme\n"
+            "  FROM vote_members vm\n"
+            "  JOIN mp_canonical mc ON mc.mp_id = vm.mp_id\n"
+            "  JOIN votes v ON v.id = vm.vote_id\n"
+            "  JOIN protocols p ON p.id = v.protocol_id\n"
+            "  GROUP BY 1, 2, 3\n"
+            "),\n"
+            "abstimmung AS (\n"
+            "  SELECT protocol_id AS sitzung_id, COUNT(*) AS abstimmungen FROM votes GROUP BY 1\n"
+            "),\n"
+            "gruppe AS (\n"
+            "  SELECT " + wahlperiode_sql("p") + " AS wahlperiode, " + sitting_number_sql("p") + " AS nummer,\n"
+            "         p.document_number AS sitzung, p.date AS datum, pa.name AS fraktion, a.abstimmungen,\n"
+            "         COUNT(*) AS mitglieder, SUM(m.mit_stimme) AS mit_stimme\n"
+            "  FROM mitglied m\n"
+            "  JOIN protocols p ON p.id = m.sitzung_id\n"
+            "  JOIN parties pa ON pa.id = m.party_id\n"
+            "  JOIN abstimmung a ON a.sitzung_id = m.sitzung_id\n"
+            "  WHERE pa.name NOT IN ('fraktionslos', 'Unbekannt')\n"
+            "  GROUP BY p.id, pa.id\n"
+            ")\n"
+            "SELECT wahlperiode, sitzung, datum, fraktion, abstimmungen, mitglieder, mit_stimme,\n"
+            "       ROUND(100.0 * mit_stimme / mitglieder, 1) AS anteil_prozent,\n"
+            "       ROUND(100.0 * SUM(mit_stimme) OVER letzte / SUM(mitglieder) OVER letzte, 1) AS schnitt_10_sitzungen_prozent\n"
+            "FROM gruppe\n"
+            "WINDOW letzte AS (PARTITION BY wahlperiode, fraktion ORDER BY nummer ROWS 9 PRECEDING)\n"
+            "ORDER BY wahlperiode DESC, nummer DESC, fraktion;"
+        ),
+        "columns": (
+            {"name": "wahlperiode", "meaning": "Wahlperiode der Sitzung: Präfix der Protokollnummer (protocols.document_number) als Zahl.", "align": "num"},
+            {"name": "sitzung", "meaning": "Nummer der Sitzung (protocols.document_number).", "align": "text"},
+            {"name": "datum", "meaning": "Datum der Sitzung (protocols.date).", "align": "text"},
+            {"name": "fraktion", "meaning": "Fraktion oder Gruppe, für die die Stimmen zählen (vote_members.party_id).", "align": "text"},
+            {"name": "abstimmungen", "meaning": "Anzahl der namentlichen Abstimmungen der Sitzung.", "align": "num"},
+            {"name": "mitglieder", "meaning": "Mitglieder der Gruppe, die eine dieser Abstimmungen aufführt, jedes einmal.", "align": "num"},
+            {"name": "mit_stimme", "meaning": "Davon die mit mindestens einer abgegebenen Stimme: Ja, Nein oder Enthaltung.", "align": "num"},
+            {"name": "anteil_prozent", "meaning": "mit_stimme geteilt durch mitglieder, Prozent mit einer Nachkommastelle.", "align": "num"},
+            {"name": "schnitt_10_sitzungen_prozent", "meaning": (
+                "Dasselbe über diese und die bis zu neun vorigen Sitzungen mit namentlicher Abstimmung in derselben Wahlperiode: "
+                "Summe der Mitglieder mit Stimme geteilt durch Summe der Mitglieder."
+            ), "align": "num"},
+        ),
+        "depends_on": "votes",
+        "caveat": (
+            "Eine Stimme ist keine Anwesenheit: Wer keine abgab, kann im Saal gewesen sein, und wer eine abgab, danach gegangen. "
+            "Sitzungen ohne namentliche Abstimmung haben keine Zeile, denn wer da war, hält das Protokoll nicht fest."
+        ),
+        "method": "Jede Person zählt je Sitzung und Gruppe einmal, auch wenn mehrere Datensätze zu ihr gehören (mp_canonical). Fraktionslose sind nicht aufgeführt. Reihenfolge: Wahlperiode und Sitzung absteigend, dann Gruppenname.",
+    },
+    {
+        # The figures of puls.html (render_html.week_stats). The ISO week is that of
+        # the week's Thursday, spelled out because SQLite knows %G and %V only since 3.46.
+        "id": "r19-sitzungswochen",
+        "title": "Wie viel wurde in jeder Sitzungswoche geredet?",
+        "excerpt": 5,
+        "sql": (
+            "WITH RECURSIVE " + derive.ITEM_PARTS_CTE + ",\n"
+            "rede AS (\n"
+            "  SELECT s.protocol_id, COUNT(*) AS reden, SUM(s.char_count) AS zeichen FROM " + reden.REDEN_SQL + " GROUP BY s.protocol_id\n"
+            "),\n"
+            "punkt AS (\n"
+            "  SELECT ai.protocol_id, COUNT(*) AS punkte\n"
+            "  FROM item_parts ip JOIN agenda_items ai ON ai.id = ip.item_id\n"
+            "  WHERE ip.part_id = ip.item_id GROUP BY ai.protocol_id\n"
+            "),\n"
+            "sitzung AS (\n"
+            "  SELECT " + wahlperiode_sql("p") + " AS wahlperiode, p.document_number, date(p.date, '-3 days', 'weekday 4') AS donnerstag,\n"
+            "         COALESCE(r.reden, 0) AS reden, COALESCE(pu.punkte, 0) AS punkte, COALESCE(r.zeichen, 0) AS zeichen,\n"
+            "         " + sitting_number_sql("p") + " AS nummer\n"
+            "  FROM protocols p LEFT JOIN rede r ON r.protocol_id = p.id LEFT JOIN punkt pu ON pu.protocol_id = p.id\n"
+            "  WHERE p.date IS NOT NULL\n"
+            ")\n"
+            "SELECT wahlperiode, strftime('%Y', donnerstag) AS jahr,\n"
+            "       (CAST(strftime('%j', donnerstag) AS INTEGER) - 1) / 7 + 1 AS kalenderwoche,\n"
+            "       substr(MIN(printf('%09d', nummer) || document_number), 10) AS erste_sitzung,\n"
+            "       substr(MAX(printf('%09d', nummer) || document_number), 10) AS letzte_sitzung,\n"
+            "       COUNT(*) AS sitzungen, SUM(reden) AS reden, SUM(punkte) AS tagesordnungspunkte, SUM(zeichen) AS zeichen\n"
+            "FROM sitzung\n"
+            "GROUP BY wahlperiode, donnerstag\n"
+            "ORDER BY wahlperiode DESC, donnerstag DESC;"
+        ),
+        "columns": (
+            {"name": "wahlperiode", "meaning": "Wahlperiode der Sitzungen: Präfix der Protokollnummer (protocols.document_number) als Zahl.", "align": "num"},
+            # Text, so the page prints the year without a thousands separator.
+            {"name": "jahr", "meaning": "Jahr der Kalenderwoche nach ISO 8601. Um den Jahreswechsel kann es vom Jahr des Sitzungstags abweichen: Der 30.12.2024 liegt in Woche 1 des Jahres 2025.", "align": "text"},
+            {"name": "kalenderwoche", "meaning": "Kalenderwoche nach ISO 8601 (Montag bis Sonntag), in der die Sitzungen lagen (protocols.date).", "align": "num"},
+            {"name": "erste_sitzung", "meaning": "Plenarprotokollnummer der ersten Sitzung der Woche (kleinste Sitzungsnummer als Zahl).", "align": "text"},
+            {"name": "letzte_sitzung", "meaning": "Plenarprotokollnummer der letzten Sitzung der Woche; bei nur einer Sitzung dieselbe wie erste_sitzung.", "align": "text"},
+            {"name": "sitzungen", "meaning": "Anzahl der gespeicherten Sitzungen der Woche.", "align": "num"},
+            {"name": "reden", "meaning": "Anzahl der Reden (speeches) dieser Sitzungen. Fragen, Antworten und andere Beiträge (contributions) sind keine Reden.", "align": "num"},
+            {"name": "tagesordnungspunkte", "meaning": "Anzahl der Tagesordnungspunkte dieser Sitzungen, auch derer ohne Rede. Ein unterbrochener und später fortgesetzter Punkt zählt einmal je Sitzung.", "align": "num"},
+            {"name": "zeichen", "meaning": "Summe von speeches.char_count dieser Reden; Zeichen, keine Zeit.", "align": "num"},
+        ),
+        "depends_on": None,
+        "caveat": (
+            "Jede Zeile zählt die ganze Kalenderwoche, wie der Kopf der Seite „Wochenübersicht“. Der „Wochenpuls“ dort zählt nur die gemeinsamen "
+            "Wochentage, wenn die beiden verglichenen Wochen verschieden viele Sitzungen und mindestens einen gemeinsamen Sitzungstag haben. "
+            "Der Datensatz enthält nur Sitzungen mit veröffentlichtem Protokoll: Die neueste Woche kann deshalb unvollständig sein. In einer "
+            "älteren Woche fehlt eine Sitzung, die in coverage_exclusions steht. Endet eine Protokolldatei vor dem Ende ihrer Sitzung, fehlen "
+            "auch die Zeichen der fehlenden Reden und die Tagesordnungspunkte, die erst danach aufgerufen wurden. Wochen haben verschieden viele Sitzungstage, und in einer Haushaltswoche stehen "
+            "viele Einzelpläne auf der Tagesordnung."
+        ),
+        "cut_caveat": True,
+        "method": (
+            "Jahr und Woche sind die des Donnerstags derselben Kalenderwoche, wie es ISO 8601 festlegt; so läuft die Abfrage auch in älteren "
+            "SQLite-Versionen. Das Protokoll druckt einen unterbrochenen Tagesordnungspunkt in mehreren Teilen. Als ein Punkt "
+            "zählen die Teile einer Sitzung mit derselben Bezeichnung und derselben Überschrift, ebenso ein Teil ohne Überschrift oder "
+            "mit „(Fortsetzung der Aussprache)“ und der letzte Punkt derselben Bezeichnung davor. Sitzungen ohne Datum fehlen. "
+            "Eine Woche mit Sitzungen zweier Wahlperioden hätte zwei Zeilen, die „Wochenübersicht“ zeigt dann ihre Summe. Reihenfolge: Wahlperiode absteigend, "
+            "dann die jüngste Woche zuerst."
+        ),
+    },
 )
 RECIPES_BY_ID = {recipe["id"]: recipe for recipe in RECIPES}
 
@@ -1277,7 +1395,7 @@ def recipe_caveat(recipe: Mapping[str, Any], source: Mapping[str, Any] | None,
     return " ".join(part for part in (caveat, seats) if part)
 
 
-_NUMBER_WORDS = ("null", "eine", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn")
+_NUMBER_WORDS = ("null", "eine", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn")
 
 
 def recipe_count_word() -> str:

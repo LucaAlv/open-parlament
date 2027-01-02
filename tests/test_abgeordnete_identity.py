@@ -138,7 +138,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
             site.rebuild_database_from_entries(db, entries, roster_ingest=roster)
             with closing(store.connect(db)) as conn:
                 mps, lookup = member_rows.collect_abgeordnete(conn)
-                [stored] = site.stored_dossiers(conn).values()
+                [stored] = site.StoredDossiers(db).values()
                 page_id = lookup["xml:xml-1"]
                 self.assertEqual(lookup["dip:dip-1"], page_id)
                 for vote in [item["votes"][0], sitting_vote]:
@@ -151,7 +151,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
                 profile_markup = abgeordnete.person_page(person)
                 self.assertIn(">Profil auf bundestag.de</a>", profile_markup)
                 self.assertNotIn("abgeordnetenwatch.de", profile_markup)
-            markup = dossier_page.page(report, mp_lookup=lookup, stored=stored)
+            markup = dossier_page.page(stored, mp_lookup=lookup)
             rows = re.findall(r'<li class="member-vote-row">(.*?)</li>', markup, re.S)
             self.assertEqual(len(rows), 2)
             for row in rows:
@@ -322,8 +322,8 @@ class AbgeordneteIdentityTests(unittest.TestCase):
             now=now,
             display_name="Dr. Erika Beispiel, MdB, SPD",
             party_id=party_id,
-            identity_key=store.mp_identity(dip_person_id="dip-1"),
-            occurrence_id="fixture:" + store.mp_identity(dip_person_id="dip-1"),
+            identity_key=derive.mp_identity(dip_person_id="dip-1"),
+            occurrence_id="fixture:" + derive.mp_identity(dip_person_id="dip-1"),
             dip_person_id="dip-1",
             title="Dr. Erika Beispiel, MdB, SPD",
             birth_year=1980,
@@ -437,7 +437,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
         # Hans Frager only asked: no Reden, but a page and a link target.
         hans = by_name["Hans Frager"]
         self.assertEqual((hans["speech_count"], hans["contribution_counts"]), (0, {"befragung_frage": 1}))
-        self.assertTrue(member_rows.has_abgeordnete_page(hans))
+        self.assertTrue(hans["has_page"])
         self.assertEqual(lookup["xml:xml-9"], hans["id"])
         self.assertNotIn("Stille Fragerin", by_name)
 
@@ -451,8 +451,8 @@ class AbgeordneteIdentityTests(unittest.TestCase):
                 now=now,
                 display_name="Alex Beispiel",
                 party_id=party_id,
-                identity_key=store.mp_identity(dip_person_id=dip_id),
-                occurrence_id="fixture:" + store.mp_identity(dip_person_id=dip_id),
+                identity_key=derive.mp_identity(dip_person_id=dip_id),
+                occurrence_id="fixture:" + derive.mp_identity(dip_person_id=dip_id),
                 dip_person_id=dip_id,
                 is_mdb=True,
             )

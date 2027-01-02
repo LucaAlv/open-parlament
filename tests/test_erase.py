@@ -11,6 +11,7 @@ from unittest import mock
 from pathlib import Path
 
 import _support  # noqa: F401  (puts scripts/ on the path, installs an empty reviewed list)
+import _site_store_fixture as store_fixture
 import persist_store as store
 import publish_release as publish
 import release_changes
@@ -215,7 +216,7 @@ class ParserTests(unittest.TestCase):
         self.assertIn("ID1801002600", [s["rede_id"] for s in top["speeches"]])
         [held] = top["withheld"]
         self.assertEqual((held["rede_id"], held["reason"], held["text"]), ("ID1801002600:2", "erased", None))
-        self.assertEqual((held["word_count"], held["nested_word_count"]), (609, 123))
+        self.assertEqual((held["word_count"], held["nested_word_count"]), (608, 123))
         self.assertNotIn(refused["text"][100:160], json.dumps(fields(parsed), ensure_ascii=False))
 
     # Value: protects=owner decision D1 (2026-12-06): an erase entry with reads_as stands in for the withhold entry it
@@ -967,7 +968,7 @@ class SiteTests(unittest.TestCase):
         xml = (_support.FIXTURES / "speech-kinds-kurzintervention.xml").read_text(encoding="utf-8")
         base = dip.parse_protocol_xml(xml, reviewed=[])
         [unit] = [c for c in base["agenda_items"][0]["contributions"] if c["rede_id"] == "ID216604700"]
-        page = dossier_page.page(report(dip.parse_protocol_xml(xml, reviewed=[ERASE_MOVED]), "21/66"))
+        page = store_fixture.dossier(report(dip.parse_protocol_xml(xml, reviewed=[ERASE_MOVED]), "21/66"))
         self.assertIn("Auf Verlangen entfernt, nicht mitgezählt (1 Beitrag): Lorenz Gösta Beutin (Die Linke), "
                       "Kurzintervention. Grund in withheld_contributions.", page_text(page))
         self.assertNotIn(html.esc(unit["text"][:60]), page)
@@ -1002,7 +1003,7 @@ class SiteTests(unittest.TestCase):
                f'<p klasse="T_NaS">Haushaltsgesetz 2014</p>{body}</tagesordnungspunkt></sitzungsverlauf></dbtplenarprotokoll>')
         fingerprint = reviewed_units.text_sha256("Ein Lied für den Bundestag.")
         parsed = dip.parse_protocol_xml(xml, reviewed=[GUEST, erase("N2", "", "18/30", text_sha256=fingerprint)])
-        page = dossier_page.page(report(parsed, "18/30"))
+        page = store_fixture.dossier(report(parsed, "18/30"))
         from stable_ids import withheld_contribution_id
         self.assertIn(f'<span id="{withheld_contribution_id("18/30", "N2")}">', page)
         self.assertIn("Beiträge ohne gesicherte TOP-Zuordnung", page)
@@ -1108,7 +1109,8 @@ class SiteTests(unittest.TestCase):
             turn("befragung_antwort", 5, "nested:B1:2", "B1\xa0"),
             turn("zwischenfrage", 6, "nested:R2:1", "R2"),
             turn("befragung_frage", 7, "B2\xa0"),
-            turn("befragung_antwort", 8, "nested:B2:2", "B2")]}
+            turn("befragung_antwort", 8, "nested:B2:2", "B2"),
+            turn("erwiderung", 9, "nested:K1:2", "R1")]}  # 18/42: printed in K1, answers for R1
         cards = dossier_page.render_contribution_details(item, {"id": "21/1"}, None)
         def card(sequence, rede_id):
             start = cards.index(f'id="{contribution_occurrence_id("21/1", None, sequence, rede_id)}"')
@@ -1120,7 +1122,8 @@ class SiteTests(unittest.TestCase):
                                         (3, "K1", f'<a href="#{speech1}">Bezugsrede</a>'),
                                         (5, "nested:B1:2", f'<a href="#{beitrag1}">Enthaltender Beitrag</a>'),
                                         (6, "nested:R2:1", f'<a href="#{speech2}">Enthaltende Rede</a>'),
-                                        (8, "nested:B2:2", f'<a href="#{beitrag2}">Enthaltender Beitrag</a>')):
+                                        (8, "nested:B2:2", f'<a href="#{beitrag2}">Enthaltender Beitrag</a>'),
+                                        (9, "nested:K1:2", f'<a href="#{speech1}">Bezugsrede</a>')):
             with self.subTest(rede_id):
                 self.assertIn(link, card(sequence, rede_id))
         self.assertIn(f'id="{beitrag1}"', cards)
@@ -1170,7 +1173,7 @@ class SiteTests(unittest.TestCase):
     def test_a_dossier_page_links_a_kurzintervention_to_its_withheld_rede(self):
         from stable_ids import withheld_occurrence_id
         xml = (_support.FIXTURES / "speech-kinds-kurzintervention.xml").read_text(encoding="utf-8")
-        page = dossier_page.page(report(dip.parse_protocol_xml(
+        page = store_fixture.dossier(report(dip.parse_protocol_xml(
             xml, reviewed=[withhold("ID216604600", "11004038", "21/66")]), "21/66"))
         anchor = withheld_occurrence_id("21/66", "ID216604600")
         self.assertIn(f'<a href="#{anchor}">Bezugsrede</a>', page)
@@ -1577,7 +1580,7 @@ class EraseOneTests(unittest.TestCase):
     #   erase-reviewed pick set passes and the unit keeps its readings; fails_when=the erase entry is built without them
     #   (the erased unit loses its turn readings) or the withhold entry stays beside it (the conflict refusal);
     #   why_new=the pick sets only picked stored units, so the conflict was never reached; seam=check_withhold_one;
-    #   no_claim=the real sittings (run --kind erase on 18/2, 18/83, 19/18)
+    #   no_claim=the real sittings (run --kind erase on 18/83, 19/18)
     def test_a_reviewed_unit_is_erased_with_its_readings(self):
         import check_withhold_one
         held = {**withhold("R2", "102"), "reads_as": "rede", "turns": TURNS}

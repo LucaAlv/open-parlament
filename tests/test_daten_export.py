@@ -14,7 +14,6 @@ import shlex
 import shutil
 import sqlite3
 import subprocess
-import sys
 import tempfile
 import traceback
 import unittest
@@ -134,6 +133,23 @@ class ExportHelpersTests(unittest.TestCase):
         self.assertEqual(data_export._demote_headings(text).split("\n"),
                          ["```", "```text", "# Code", "```", "### Teil", "  ~~~sh", "# Code", "   ~~~", "### Teil"])
 
+    # Value: protects=a heading written with an underline moves down a level like any other, so DATA.md keeps one H1 and
+    #   lists the section; fails_when="Titel\n===" stays a level-1 heading; seam=_demote_headings; no_claim=underlined
+    #   headings inside lists and quotes, which CommonMark reads as parts of those
+    def test_heading_demotion_knows_underlined_headings(self) -> None:
+        cases = {
+            "Titel\n===": "## Titel",
+            "Teil\n---\nText": "### Teil\nText",
+            "Text\n\nZwei\n  Zeilen  \n ---  \n": "Text\n\n### Zwei Zeilen",
+            # None of these is a heading: a rule, a list, a quote, a table, code, a rule after a heading.
+            **{same: same for same in ("Text\n\n---\nText", "- Punkt\n---", "1. Punkt\n---", "> Zitat\n---", "| a |\n| --- |\n| b |",
+                                       "```\nTitel\n===\n```", "    Code\n---", "***\n---", "- Punkt\n\n  Absatz\n---", "<!-- x -->\n---", "Text\n--- x", "===")},
+            "## Teil\n---": "### Teil\n---",
+        }
+        for text, expected in cases.items():
+            with self.subTest(text):
+                self.assertEqual(data_export._demote_headings(text), expected)
+
     # Value: protects=documents.id is described as the project key docs/stable-ids.md defines, not a DIP id; fails_when=the dictionary source again calls it a DIP-API id; why_new=the adversarial review found the stale text on 2026-10-30; seam=none; no_claim=other id columns
     def test_documents_id_source_names_the_project_key(self) -> None:
         source = json.loads(authored("dictionary").read_text())["tables"]["documents"]["columns"]["id"]["source"]
@@ -175,14 +191,12 @@ class ExportHelpersTests(unittest.TestCase):
             text = gzip.decompress(path.read_bytes()).decode("utf-8")
             self.assertEqual(text, 'id,v\n1,"a\rb"\n')
 
-    # Value: protects=a BLOB or a repeated recipe output name stops the export instead of writing b'...' text or one value in two columns; fails_when=_csv_cell_text or the duplicate-name check in _write_recipe_csv is removed; why_new=both were silent wrong output, though no stored column or recipe triggers them today; seam=none; no_claim=where main() reports the error
-    def test_recipe_csv_refuses_blobs_and_repeated_column_names(self) -> None:
+    # Value: protects=a BLOB stops the export instead of writing b'...' text; fails_when=_csv_cell_text no longer refuses it; why_new=it was silent wrong output, though no stored column or recipe triggers it today; seam=none; no_claim=where main() reports the error
+    def test_recipe_csv_refuses_blobs(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "recipe.csv"
             with self.assertRaisesRegex(RuntimeError, "BLOB"):
                 data_export._write_recipe_csv(path, ["a"], [{"a": b"\x00"}])
-            with self.assertRaisesRegex(RuntimeError, "repeats the column name 'a'"):
-                data_export._write_recipe_csv(path, ["a", "a"], [{"a": 1}])
             # The stored-table writer refuses a BLOB the same way (no b'...' repr in a CSV).
             conn = sqlite3.connect(":memory:")
             conn.execute("CREATE TABLE t (id INTEGER PRIMARY KEY, v BLOB)")
@@ -214,11 +228,10 @@ class ExportHelpersTests(unittest.TestCase):
         self.assertEqual(b.resolve_data_base_url("https://example.org/x"), "https://example.org/x/")
         self.assertEqual(b.resolve_data_base_url("http://example.org/x/"), "http://example.org/x/")
         self.assertEqual(b.resolve_data_base_url("/data/"), "/data/")
-        self.assertEqual(b.resolve_data_base_url("//cdn.example.org/x"), "//cdn.example.org/x/")
         # What a browser reads correctly stays accepted: relative steps, a scheme in
         # capitals, a real or empty port, an IPv6 host, a colon after a path segment.
         for good in ("./data", "../exports/", "https://example.org", "HTTPS://Example.org/x", "https://example.org:8443/x",
-                     "https://example.org:/x", "https://[::1]:8443/x", "//cdn.example.org:80/x", "data/exports:v2"):
+                     "https://example.org:/x", "https://[::1]:8443/x", "data/exports:v2"):
             with self.subTest(good=good):
                 self.assertEqual(b.resolve_data_base_url(good), good if good.endswith("/") else good + "/")
 
@@ -243,6 +256,12 @@ class ExportHelpersTests(unittest.TestCase):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError):
                     b.resolve_data_base_url(bad)
+
+    # Value: protects=a base without a scheme ("//host/") stops the build at the flag; fails_when=it is accepted, and the build ends in a MarkupError while it writes sources.html, whose links refuse it; why_new=Codex review of the restyle of Quellen und Methode; seam=resolve_data_base_url
+    def test_resolve_data_base_url_rejects_a_host_without_a_scheme(self) -> None:
+        for bad in ("//cdn.example.org/data-2026.12.20/", "//cdn.example.org:80/x"):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "names no scheme"):
+                b.resolve_data_base_url(bad)
 
     # Value: protects=the credential refusal's promise not to echo the value, in every branch that can see one; fails_when=a message prints the userinfo or host of a refused URL (also when the URL is refused for another reason, such as a query), which would reach CI logs; why_new=TODOS "Impressum/licence branch: deferred /gstack-ship findings" item 12; seam=none; no_claim=other rows, which echo the value on purpose
     def test_resolve_data_base_url_never_echoes_credentials(self) -> None:
@@ -311,7 +330,6 @@ class ExportDistributionDataTests(unittest.TestCase):
             finally:
                 conn.close()
         kwargs = dict(
-            mp_lookup=self.lookup,
             readiness=READINESS,
             license_text="",
             commit="abc123",
@@ -487,8 +505,16 @@ class ExportDistributionDataTests(unittest.TestCase):
         coded = data_export.coded_columns(dictionary, tables)
         self.assertLessEqual({("votes", "result_source"), ("vote_politikfelder", "politikfeld"), ("withheld_units", "would_be"),
                               ("mps", "aw_match"), ("coverage_exclusions", "reason"), ("speeches", "page_quadrant"),
-                              ("unprinted_contributions", "page_quadrant"), ("withheld_units", "page_quadrant")}, coded)
+                              ("unprinted_contributions", "page_quadrant"), ("withheld_units", "page_quadrant"),
+                              ("agenda_item_heading_paragraphs", "print_class"), ("protocols", "xml_cut_place_from")}, coded)
         self.assertFalse({("votes", "inverted"), ("votes", "title"), ("vote_members", "abweichung")} & coded)
+        # The closed vocabularies DIP and abgeordnetenwatch assign are codes too ...
+        self.assertLessEqual({("proceeding_positions", "position_type"), ("proceeding_positions", "proceeding_type"),
+                              ("proceeding_positions", "document_kind"), ("proceedings", "proceeding_type"), ("proceedings", "status"),
+                              ("proceeding_promulgations", "kind"), ("position_decisions", "vote_method"), ("position_decisions", "majority"),
+                              ("position_referrals", "referral_type"), ("documents", "document_type"), ("mps", "gender")}, coded)
+        # ... names and wordings DIP writes freely are not.
+        self.assertFalse({("position_decisions", "tenor"), ("position_referrals", "committee"), ("votes", "topic")} & coded)
 
     # Value: protects=the second release can name every sitting whose withheld words moved, because the first one's manifest
     #   holds them per sitting: a turn read as own_words adds its words, although no list names the turn; fails_when=
@@ -773,7 +799,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("Mit einem SQL-`LIMIT` enden r1-meiste-reden, r2-textanteil-fraktion, r3-abweichler, "
                       "r4-knappste-abstimmungen, r5-vorgaenge-meiste-reden, r6-ausschuss:", intro)
         self.assertIn("Alle Zeilen ihrer Abfrage enthält die CSV von r7-politikfelder-jahre, r8-gleiches-mehrheitsvotum, "
-                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis, r11-ausgang, r12-politikfelder-debatten, r13-fehlende-reden, r14-begriffe-quartal, r15-begriffe-debatten, r16-begriffe-woerter.", intro)
+                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis, r11-ausgang, r12-politikfelder-debatten, r13-fehlende-reden, r14-begriffe-quartal, r15-begriffe-debatten, r16-begriffe-woerter, r17-beteiligung-sitzungen, r19-sitzungswochen.", intro)
         self.assertNotIn("Alle Abfragen", intro)
         self.assertNotIn("Link-IDs", intro)
 
@@ -956,7 +982,9 @@ class ExportDistributionDataTests(unittest.TestCase):
 
         def export_with(dictionary, message):
             changed = dataclasses.replace(inputs, dictionary=json.dumps(dictionary))
-            with mock.patch.object(data_export, "_read_codebook_inputs", return_value=changed):
+            # Before the store is copied, which takes minutes: the store is asked whether it holds erased words, then the copy is.
+            with mock.patch.object(data_export, "_read_codebook_inputs", return_value=changed), \
+                    mock.patch.object(pulse_store, "erased_rows_with_text", side_effect=[[], AssertionError("the store was copied first")]):
                 with self.assertRaisesRegex(RuntimeError, message):
                     self.export(force=True)
             self.assertEqual({path.relative_to(self.exports_dir): path.read_bytes() for path in self.exports_dir.rglob("*") if path.is_file()}, before)
@@ -1090,7 +1118,36 @@ class ExportDistributionDataTests(unittest.TestCase):
                     self.assertNotEqual(rebuilt["generated_at"], manifest["generated_at"])
                     manifest = rebuilt
 
-    # Value: protects=an edit to the exporter code re-exports even without a git revision, and the operator licence text cannot add lines to DATA.md; fails_when=EXPORTER_SHA256 leaves the cache key, the licence text is written raw, or an empty one leaves a blank licence line; why_new=commit was the only code identity and None without git, and no test read the empty-licence default; seam=none; no_claim=which edits matter
+    # Value: protects=a stray file in the export's folder (a Finder .DS_Store) is gone after the next build, so the store
+    #   gate, whose replay is such a build, does not fail on it after hours; fails_when=the reuse check accepts a file the
+    #   manifest does not list; why_new=the gate refuses such a file; seam=export_distribution_data
+    def test_a_file_the_manifest_does_not_list_triggers_regeneration(self) -> None:
+        manifest = self.export()
+        (self.exports_dir / manifest["generation"] / ".DS_Store").write_bytes(b"x")
+        rebuilt = self.export()
+        self.assertEqual(data_manifest.open_export(self.exports_dir).file_problems(), [])
+        self.assertEqual(self.export(), rebuilt)  # the clean export is reused
+
+    # Value: protects=an unchanged build stays quick: its reuse check reads the small files, not the SQLite copy and the
+    #   table CSVs; fails_when=the reuse check hashes every kind (or, for the small ones, see the test above, too few);
+    #   why_new=nothing pinned that _manifest_reusable passes _REUSE_HASHED_KINDS on; seam=export_distribution_data
+    def test_the_reuse_check_does_not_hash_the_large_files(self) -> None:
+        manifest = self.export()
+        folder = self.exports_dir / manifest["generation"]
+        hashed = []
+        hash_file = data_manifest.hash_file
+
+        def recording(path):
+            if path.parent == folder:
+                hashed.append(path.name)
+            return hash_file(path)
+
+        with mock.patch.object(data_manifest, "hash_file", recording):
+            self.assertEqual(self.export(), manifest)
+        small = {entry["name"] for entry in manifest["files"] if entry["kind"] not in ("sqlite", "table_csv")}
+        self.assertEqual(set(hashed), small)
+
+    # Value: protects=an edit to the exporter code re-exports even without a git revision, and the operator licence text cannot add lines to DATA.md; fails_when=exporter_sha256 leaves the cache key, the licence text is written raw, or an empty one leaves a blank licence line; why_new=commit was the only code identity and None without git, and no test read the empty-licence default; seam=none; no_claim=which edits matter
     def test_exporter_code_and_licence_text_reach_the_codebook_safely(self) -> None:
         first = self.export(commit=None)
         # No operator licence text (the default): DATA.md says so instead of leaving the line blank.
@@ -1099,7 +1156,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("\n## Quellen, Bedingungen und Transformationen\n", first_codebook)
         self.assertIn("beim bloßen Öffnen per Doppelklick", first_codebook)
         self.assertIn("entschärfen solchen Quelltext nicht", first_codebook)
-        with mock.patch.object(data_export, "EXPORTER_SHA256", "0" * 64):
+        with mock.patch.object(data_export, "exporter_sha256", return_value="0" * 64):
             second = self.export(commit=None)
         self.assertNotEqual(first["generation"], second["generation"])
         manifest = self.export(commit=None, license_text="CC BY 4.0\n## Gefälschter Abschnitt\n")
@@ -1107,23 +1164,12 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("Lizenzhinweis (der Kurzstring aus `LICENSE-DATA.md`, sofern `--data-license` oder `$OPEN_PARLAMENT_DATA_LICENSE` keinen anderen setzt): CC BY 4.0 ## Gefälschter Abschnitt.", codebook)
         self.assertNotIn("\n## Gefälschter Abschnitt", codebook)
 
-    # Value: protects=without git, an edit to any of the seven modules that write the export forces a new one; fails_when=EXPORTER_SHA256 drops one of them; why_new=the export was one file until 2026-12-30, and the test above replaces the hash instead of the code; seam=a copy of scripts/ read by a fresh interpreter; no_claim=the other inputs of the key
-    def test_an_edit_to_each_export_module_changes_the_exporter_hash(self) -> None:
-        scripts = Path(self.exports_dir).parent / "scripts-copy"
-        shutil.copytree(Path(data_export.__file__).parent, scripts, ignore=shutil.ignore_patterns("__pycache__"))
-
-        def exporter_hash() -> str:
-            return subprocess.run(
-                [sys.executable, "-B", "-c", "import data_export; print(data_export.EXPORTER_SHA256)"],
-                cwd=scripts, check=True, capture_output=True, text=True).stdout.strip()
-
-        seen = [exporter_hash()]
-        for name in ("data_export.py", "data_manifest.py", "data_recipes.py", "member_rows.py", "reden.py", "start_guide.py", "terms.py"):
-            with self.subTest(module=name):
-                with (scripts / name).open("a") as module:
-                    module.write("# an edit\n")
-                seen.append(exporter_hash())
-                self.assertNotEqual(seen[-1], seen[-2])
+    # Value: protects=a recipe whose SQL gives two columns one name is refused by name, not written with one value lost;
+    #   fails_when=the check sees the rows only after they are dicts, or is gone; seam=export_distribution_data
+    def test_a_recipe_that_repeats_a_column_name_is_refused(self) -> None:
+        recipe = {**data_recipes.RECIPES[0], "id": "r99-doppelt", "sql": "SELECT 1 AS a, 2 AS a", "columns": ({"name": "a", "meaning": "Ein Wert."},)}
+        with self.assertRaisesRegex(RuntimeError, "recipe r99-doppelt repeats the column name 'a'"):
+            self.export(recipes=(recipe,))
 
     # Value: protects=DATA.md names both Bundestag sources for which explicit redistribution permission is missing; fails_when=_codebook_sources_and_citation drops either source from the notice; why_new=only the roll-call data was named although the seat tables and Stammdaten-derived rows ship; seam=none; no_claim=the wording of the rest of the paragraph
     def test_codebook_names_both_bundestag_sources_without_explicit_permission(self) -> None:
@@ -1155,6 +1201,14 @@ class ExportDistributionDataTests(unittest.TestCase):
         for commit in ("abc123def456-dirty-0123abcd", "abc123def456-unverified", "abc123def456-unverified-0123abcd", "abc123", None):
             with self.subTest(commit=commit), self.assertRaisesRegex(RuntimeError, "needs a clean, known build revision"):
                 self.export(tag="v-test", commit=commit)
+        # git may be what fails: the refusal stays one line
+        stuck = subprocess.TimeoutExpired("git", 10)
+        with mock.patch.object(b.build_revision, "unwatched_files", side_effect=stuck), self.assertRaisesRegex(RuntimeError, "needs a clean, known build revision"):
+            self.export(tag="v-test", commit="abc123def456-unverified")
+        # git was told not to look at a file: the refusal names it and the command that undoes it
+        with mock.patch.object(b.build_revision, "unwatched_files", return_value=["scripts/x y.py"]), self.assertRaisesRegex(
+                RuntimeError, r"got abc123def456-unverified-0123abcd\): git was told not to look for edits in scripts/x y\.py; run git update-index --no-assume-unchanged -- 'scripts/x y\.py'"):
+            self.export(tag="v-test", commit="abc123def456-unverified-0123abcd")
         self.assertFalse(self.exports_dir.exists())
         with mock.patch.object(b.build_revision, "authored_inputs_problem", return_value="not tracked by git: docs/data-methods.md"):
             with self.assertRaisesRegex(RuntimeError, "authored input.*not tracked by git: docs/data-methods.md"):
@@ -1232,8 +1286,9 @@ class ExportDistributionDataTests(unittest.TestCase):
                 raise OSError("disk full")
             return real_write_text(path, *args, **kwargs)
 
-        for writer in ("recipe CSV", "codebook"):
-            for kwargs in ({"force": True}, {"commit": "newrevision"}):
+        # A revision that moves alone writes the codebook anew but no recipe CSV.
+        for writer, changed in (("recipe CSV", {"license_text": "Andere Lizenz"}), ("codebook", {"commit": "newrevision"})):
+            for kwargs in ({"force": True}, changed):
                 failure = (mock.patch.object(data_export, "_write_recipe_csv", side_effect=OSError("disk full"))
                            if writer == "recipe CSV" else mock.patch.object(Path, "write_text", fail_codebook_write))
                 with self.subTest(writer=writer, kwargs=kwargs), failure:
@@ -1901,8 +1956,8 @@ class ExportDistributionDataTests(unittest.TestCase):
         sentence = f"laut DIP 3 von {total} (" + f"{300 / total:.1f}".replace(".", ",") + " %) in der 20. Wahlperiode"
         caveats = {recipe["id"]: recipe["caveat"] or "" for recipe in manifest["recipes"]}
         self.assertEqual({key for key, caveat in caveats.items() if sentence in caveat},
-                         {"r1-meiste-reden", "r2-textanteil-fraktion", "r5-vorgaenge-meiste-reden", "r16-begriffe-woerter"})
-        self.assertEqual(daten.render_daten_recipes(manifest, mp_lookup={}, document_numbers=set(), bill_slugs=set()).count(sentence), 4)
+                         {"r1-meiste-reden", "r2-textanteil-fraktion", "r5-vorgaenge-meiste-reden", "r16-begriffe-woerter", "r19-sitzungswochen"})
+        self.assertEqual(daten.render_daten_recipes(manifest, mp_lookup={}, document_numbers=set(), bill_slugs=set()).count(sentence), 5)
         codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text(encoding="utf-8")
         self.assertIn(f"| 20 | SPD | {stored['SPD']} | 1 |", codebook)
         self.assertIn(f"| 20 | alle Reden | 10 | 3 |", codebook)
@@ -2081,14 +2136,10 @@ class ExportDistributionDataTests(unittest.TestCase):
         conn.commit()
         conn.close()
 
-        no_votes_conn = pulse_store.connect(no_votes_db)
-        mps, lookup = member_rows.collect_abgeordnete(no_votes_conn)
-        no_votes_conn.close()
         readiness = {**READINESS, "votes": "unavailable"}
         manifest = data_export.export_distribution_data(
             no_votes_db, self.tmp / "no-votes-exports",
-            mp_lookup=lookup,
-            readiness=readiness, 
+            readiness=readiness,
         )
         r3 = next(r for r in manifest["recipes"] if r["id"] == "r3-abweichler")
         r4 = next(r for r in manifest["recipes"] if r["id"] == "r4-knappste-abstimmungen")
@@ -2125,20 +2176,37 @@ class ExportDistributionDataTests(unittest.TestCase):
         build_conn.close()
         conn.close()
 
-    def test_mp_canonical_covers_every_mps_row_including_the_vote_only_person(self) -> None:
+    def exported_has_page(self) -> dict[str, tuple[str, int]]:
+        """``mp_id`` -> person and ``has_page`` of a fresh export, after checking that
+        its persons with a page are those the page list of the store names."""
         manifest = self.export()
-        gz_path = self.exports_dir / manifest["generation"] / manifest["files"][0]["name"]
         raw_path = self.tmp / "unpacked2.sqlite"
-        with gzip.open(gz_path, "rb") as src, raw_path.open("wb") as dst:
+        with gzip.open(self.exports_dir / manifest["generation"] / manifest["files"][0]["name"], "rb") as src, raw_path.open("wb") as dst:
             dst.write(src.read())
         conn = sqlite3.connect(raw_path)
-        conn.row_factory = sqlite3.Row
-        rows = {row["mp_id"]: (row["canonical_id"], row["has_page"]) for row in conn.execute("SELECT * FROM mp_canonical")}
+        rows = {row[0]: (row[1], row[2]) for row in conn.execute("SELECT mp_id, canonical_id, has_page FROM mp_canonical")}
         conn.close()
+        store = facts.open_readonly(self.db_path)
+        people = member_rows.collect_abgeordnete(store)[0]
+        store.close()
+        self.assertEqual({person for person, has_page in rows.values() if has_page}, {mp["id"] for mp in people if mp["has_page"]})
+        return rows
+
+    def test_mp_canonical_covers_every_mps_row_including_the_vote_only_person(self) -> None:
+        rows = self.exported_has_page()
         self.assertEqual(len(rows), 5)
         self.assertEqual(rows[self.ids["roster_mp"]][0], rows[self.ids["speaker_mp"]][0])
         self.assertEqual(rows[self.ids["vote_only_mp"]][1], 0)
         self.assertEqual(rows[self.ids["roster_mp"]][1], 1)
+
+    # Value: protects=has_page is what the store and the registry say, the same as the Personenseiten: 1 for a person who only voted once a whole roll call proves the Mandat; fails_when=the export needs the renderer's link map again, or applies a rule of its own (who spoke, whom DIP lists); why_new=has_page was read off mp_lookup, so a build without pages exported 0 for everyone; seam=data_export.export_distribution_data
+    def test_has_page_follows_a_mandat_proven_by_a_roll_call_alone(self) -> None:
+        conn = pulse_store.connect(self.db_path)
+        with conn:  # the whole list of v2 is Vera Stimme's one Stimme
+            conn.execute("UPDATE votes SET protocol_id = '5802', yes_count = 0, no_count = 1 WHERE id = 'v2'")
+            conn.execute("UPDATE vote_fractions SET yes_count = 0, no_count = 1, total_count = 1, leading_vote = 'no' WHERE vote_id = 'v2'")
+        conn.close()
+        self.assertEqual(self.exported_has_page()[self.ids["vote_only_mp"]][1], 1)
 
     def test_manifest_file_sha256_matches_the_file_on_disk(self) -> None:
         manifest = self.export()
@@ -2207,16 +2275,16 @@ class ExportDistributionDataTests(unittest.TestCase):
     def test_every_csv_named_and_headered(self) -> None:
         manifest = self.export()
         csv_files = [f["name"] for f in manifest["files"] if f["name"].endswith(".csv.gz")]
-        self.assertEqual(len(csv_files), 52)
+        self.assertEqual(len(csv_files), 55)
         for name in (
             "agenda_item_politikfelder-local.csv.gz", "vote_politikfelder-local.csv.gz",
             "vote_proceedings-local.csv.gz", "vote_passages-local.csv.gz",
             "mdb_zugehoerigkeiten-local.csv.gz", "party_seats-local.csv.gz", "mdb_stammdaten_stand-local.csv.gz",
             "withheld_units-local.csv.gz", "withheld_turns-local.csv.gz", "withheld_contributions-local.csv.gz",
             "vote_link_reviews-local.csv.gz", "sitting_coverage-local.csv.gz", "person_overview-local.csv.gz", "speech_overview-local.csv.gz",
-            "vote_member_overview-local.csv.gz", "regierungsfraktionen-local.csv.gz",
+            "vote_member_overview-local.csv.gz", "proceeding_overview-local.csv.gz", "regierungsfraktionen-local.csv.gz",
             "sittings-local.csv.gz", "sitting_catalog_stand-local.csv.gz", "coverage_exclusions-local.csv.gz",
-            "protocol_acquisition-local.csv.gz",
+            "protocol_acquisition-local.csv.gz", "protocol_warnings-local.csv.gz", "agenda_item_heading_paragraphs-local.csv.gz",
         ):
             with self.subTest(name=name):
                 self.assertIn(name, csv_files)
@@ -2260,7 +2328,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 56)
+        self.assertEqual(manifest["export_format"], 59)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
@@ -2428,7 +2496,7 @@ class ExportDistributionDataTests(unittest.TestCase):
                 conn.close()
                 with self.assertRaisesRegex(RuntimeError, "distribution copy"):
                     data_export.export_distribution_data(
-                        copy, self.tmp / "exports-of-copy", mp_lookup={}, readiness=READINESS,
+                        copy, self.tmp / "exports-of-copy", readiness=READINESS,
                         license_text="", commit="abc123",
                     )
                 copy.unlink()
@@ -2627,10 +2695,12 @@ class ExportDistributionDataTests(unittest.TestCase):
 
     def test_corrupt_manifest_triggers_a_reexport(self) -> None:
         self.export()
-        (self.exports_dir / "datenstand.json").write_text("{not json", encoding="utf-8")
-        manifest = self.export()
-        self.assertTrue((self.exports_dir / "datenstand.json").exists())
-        self.assertEqual(json.loads((self.exports_dir / "datenstand.json").read_text())["generation"], manifest["generation"])
+        # The last two are read as JSON until the parser gives up with another error than JSONDecodeError.
+        for damage in ("{not json", "[" * 200_000, '{"n": ' + "9" * 5000 + "}"):
+            with self.subTest(damage[:9]):
+                (self.exports_dir / "datenstand.json").write_text(damage, encoding="utf-8")
+                manifest = self.export()
+                self.assertEqual(json.loads((self.exports_dir / "datenstand.json").read_text())["generation"], manifest["generation"])
 
     def test_missing_named_file_triggers_a_reexport(self) -> None:
         first = self.export()
@@ -2795,6 +2865,25 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertFalse(self.exports_dir.exists())
         self.assertIsNone(self.export(tag="local", commit=None)["stammdaten"])
 
+    # Value: protects=a release never goes out with a roll-call the seat cross-check calls misfiled, whose Stimmen the
+    #   re-filing left under the page's group while DATA.md says they are corrected; a local export still runs;
+    #   fails_when=a tagged export ignores the cross-check; why_new=TODOS E4 /gstack-review item 8, the refused vote
+    #   was a warning of the build only; seam=export_distribution_data, the cross-check's result is given
+    def test_a_release_refuses_a_roll_call_misfiled_between_groups(self) -> None:
+        conn = pulse_store.connect(self.db_path)
+        try:
+            real = b.stammdaten.crosscheck(conn)
+        finally:
+            conn.close()
+        self.assertEqual([row for row in real.disagreements if row["cause"] == "shift_between_groups"], [])
+        row = {"vote_id": "v1", "cause": "shift_between_groups"}
+        misfiled = dataclasses.replace(real, disagreements=[row, dict(row), {"vote_id": "v2", "cause": "near_stand"}])
+        with mock.patch.object(b.stammdaten, "crosscheck", return_value=misfiled):
+            with self.assertRaisesRegex(RuntimeError, r"release v-test holds 1 roll-call\(s\) with Stimmen shifted between groups.*\(v1\)"):
+                self.export(tag="v-test", commit="abc123def456")
+            self.assertFalse(self.exports_dir.exists())
+            self.export(tag="local", commit=None)
+
     # Value: protects=a release never goes out with the empty Drucksachen types of a build that had no complete DIP
     #   list of a stored Wahlperiode, and the refusal names it; a Wahlperiode no sitting is stored of
     #   and a local export never ask; fails_when=a tagged export of a store with untyped Drucksachen and no
@@ -2909,6 +2998,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         keys = {table["name"]: table["stable_keys"] for table in manifest["tables"]}
         self.assertEqual(keys, {
             "agenda_item_documents": ["agenda_item_id", "document_id", "source"],
+            "agenda_item_heading_paragraphs": ["agenda_item_id", "rank"],
             "agenda_item_politikfelder": ["agenda_item_id", "politikfeld"],
             "agenda_item_positions": ["agenda_item_id", "proceeding_position_id"],
             "agenda_item_votes": ["agenda_item_id", "vote_id"],
@@ -2918,10 +3008,10 @@ class ExportDistributionDataTests(unittest.TestCase):
             "party_seats": ["party_id", "wahlperiode", "valid_from"], "person_aliases": ["id"],
             "person_bindings": ["id"], "person_overview": ["person_id"], "person_records": ["id"], "persons": ["id"],
             "position_decisions": ["proceeding_position_id", "rank"], "position_referrals": ["proceeding_position_id", "rank"],
-            "proceeding_documents": ["proceeding_id", "document_id"], "proceeding_effective_dates": ["proceeding_id", "rank"], "proceeding_promulgations": ["proceeding_id", "rank"],
+            "proceeding_documents": ["proceeding_id", "document_id"], "proceeding_overview": ["proceeding_id"], "proceeding_effective_dates": ["proceeding_id", "rank"], "proceeding_promulgations": ["proceeding_id", "rank"],
             "proceeding_positions": ["id"], "proceedings": ["id"], "protocols": ["id"],
             "regierungsfraktionen": ["wahlperiode", "zusammenschluss", "valid_from"],
-            "protocol_acquisition": ["protocol_id", "component"],
+            "protocol_acquisition": ["protocol_id", "component"], "protocol_warnings": ["protocol_id", "rank"],
             "schema_migrations": ["version"], "sitting_catalog_stand": ["fetched_at"], "sitting_coverage": ["document_number"],
             "sittings": ["id"], "speech_overview": ["speech_id"], "speech_words": ["speech_id"],
             "term_mentions": ["speech_id", "topic", "word"], "term_patterns": ["topic", "pattern"], "speech_rule_inputs": ["protocol_id"], "speeches": ["id"],
@@ -3056,6 +3146,8 @@ class ExportDistributionDataTests(unittest.TestCase):
     def test_vote_member_overview_reads_without_a_join(self) -> None:
         with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
             conn.execute("UPDATE votes SET protocol_id = '5802', inverted = 1 WHERE id = 'v2'")
+            conn.execute("UPDATE votes SET protocol_id = NULL WHERE id = 'v1'")  # a vote without a Sitzung has no Wahlperiode
+            conn.execute("UPDATE votes SET inverted = 0 WHERE id = 'v1'")  # a recommendation to accept is not an empty field
             party = {row["name"]: row["id"] for row in conn.execute("SELECT id, name FROM parties")}
             voter = pulse_store.upsert_mp(conn, now=pulse_store.utc_now(), display_name="Wechsel, Petra", party_id=party["CDU/CSU"],
                                           identity_key="vote:petra", occurrence_id="fixture:vote:petra", is_mdb=False)
@@ -3067,11 +3159,55 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertEqual(list(rows[0]), [
             "date", "wahlperiode", "topic", "title", "inverted", "name", "zusammenschluss", "vote", "abweichung", "vote_id", "person_id"])
         self.assertEqual([tuple(row.values())[:9] for row in rows], [
-            ("2024-05-15", "", "Topic 1", "Erste Abstimmung", "", "Ada Lovelace", "SPD", "no", "1"),
+            ("2024-05-15", "", "Topic 1", "Erste Abstimmung", "0", "Ada Lovelace", "SPD", "no", "1"),
             ("2024-05-22", "20", "Topic 2", "Zweite Abstimmung", "1", "Petra Wechsel", "SPD", "absent", ""),
             ("2024-05-22", "20", "Topic 2", "Zweite Abstimmung", "1", "Vera Stimme", "CDU/CSU", "no", "1"),
         ])
         self.assertEqual((rows[1]["person_id"], rows[1]["vote_id"]), (petra, "v2"))
+
+    # Value: protects=proceeding_overview reads without a join: state with its day, initiators, own Drucksachen of both houses, every decision of the last day that has one by the page it stands on (a page DIP gives outside the Beratung or the sitting does not count), and the namentliche Abstimmungen, for motions and bills only; a Vorgang DIP gave no answer on has no state;
+    #   fails_when=an earlier Überweisung stands as the outcome, one of two Beratungen of a day is lost, the Beschlussempfehlung passes as the bill's own Drucksache, a vote doubles the row, or unknown reads as "no initiators";
+    #   why_new=the answer took six tables; seam=export
+    def test_proceeding_overview_reads_without_a_join(self) -> None:
+        now = pulse_store.utc_now()
+        with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
+            for key, kind, title, wahlperiode, status, as_of, initiators in (
+                ("900", "Gesetzgebung", "Rentengesetz", 20, "Verkündet", "2024-06-01", '["Bundesregierung", "Bundesrat"]'),
+                ("901", "Antrag", "Mehr Züge", 20, None, "2024-06-01", "[]"),
+                ("902", "Entschließungsantrag BT", "Entschließung", None, None, None, None),
+                ("903", "Petition", "Sammelübersicht", 20, "Abgeschlossen", "2024-06-01", "[]"),
+            ):
+                conn.execute("INSERT INTO proceedings(id, title, proceeding_type, wahlperiode, status, status_as_of, initiators_json, created_at, updated_at) "
+                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (key, title, kind, wahlperiode, status, as_of, initiators, now, now))
+            for number, issuer, kind in (("20/900", "BT", "Gesetzentwurf"), ("77/24", "BR", "Gesetzentwurf"), ("20/950", "BT", "Beschlussempfehlung")):
+                document = pulse_store.upsert_document(conn, now=now, document_number=number, herausgeber=issuer, document_type=kind)
+                conn.execute("INSERT INTO proceeding_documents(proceeding_id, document_id) VALUES ('900', ?)", (document,))
+            for key, vorgang, kind, protocol, pages, decisions in (
+                ("p1", "900", "1. Beratung", "5801", (90, 90), (("Überweisung", None, None),)),
+                # DIP lists the final vote first and prints two pages wrong: before the Beratung, and after the sitting.
+                ("p2", "900", "3. Beratung", "5802", (105, 105), (("Annahme in Ausschussfassung", "Namentliche Abstimmung", "9105A"), ("Annahme einer Entschließung", None, "95C"))),
+                ("p3", "900", "2. Beratung", "5802", (99, 105), (("Annahme in Ausschussfassung", None, "104B"), ("Ablehnung des Änderungsantrags", None, "100A"))),
+                ("p5", "900", "Geschäftsordnungsantrag", "5802", (99, 99), (("Annahme Geschäftsordnungsantrag", None, "100C"),)),
+                # The page of the second decision lies before the Beratung: it follows the first.
+                ("p6", "901", "Beratung", "5802", (100, 105), (("Ablehnung des Änderungsantrags", None, "103A"), ("Annahme in Ausschussfassung", None, "3A"))),
+            ):
+                conn.execute("INSERT INTO proceeding_positions(id, proceeding_id, position_type, page_start, page_end, protocol_id, created_at, updated_at) "
+                             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (key, vorgang, kind, *map(str, pages), protocol, now, now))
+                conn.executemany("INSERT INTO position_decisions(proceeding_position_id, rank, tenor, vote_method, page) VALUES (?, ?, ?, ?, ?)",
+                                 [(key, rank, *decision) for rank, decision in enumerate(decisions, 1)])
+            conn.executemany("INSERT INTO vote_proceedings(vote_id, proceeding_id, rank, fetched) VALUES (?, '900', 1, 1)", [("v2",), ("v1",)])
+        rows = [row for row in self.overview(self.export(), "proceeding_overview") if row["proceeding_id"] in {"900", "901", "902", "903"}]
+        self.assertEqual(list(rows[0]), [
+            "wahlperiode", "proceeding_type", "title", "status", "status_as_of", "initiators", "documents",
+            "last_decision_date", "last_decisions", "roll_call_votes", "proceeding_id"])
+        self.assertEqual([tuple(row.values()) for row in rows], [
+            ("20", "Gesetzgebung", "Rentengesetz", "Verkündet", "2024-06-01", "Bundesregierung; Bundesrat", "20/900; 77/24 (BR)", "2024-05-22",
+             "2. Beratung: Ablehnung des Änderungsantrags; Geschäftsordnungsantrag: Annahme Geschäftsordnungsantrag; 2. Beratung: Annahme in Ausschussfassung; "
+             "3. Beratung: Annahme in Ausschussfassung (Namentliche Abstimmung); 3. Beratung: Annahme einer Entschließung", "v1 v2", "900"),
+            ("20", "Antrag", "Mehr Züge", "", "2024-06-01", "", "", "2024-05-22",
+             "Beratung: Ablehnung des Änderungsantrags; Beratung: Annahme in Ausschussfassung", "", "901"),
+            ("", "Entschließungsantrag BT", "Entschließung", "", "", "", "", "", "", "", "902"),
+        ])
 
     # Value: protects=an export in which one person has two Stimmen in one namentliche Abstimmung is refused, since two people were joined, and nothing is published;
     #   fails_when=vote_member_overview loses its key or skips the second row, so one Stimme is counted twice or vanishes; why_new=collect_abgeordnete drops the second Stimme without a word; seam=export
@@ -3111,9 +3247,9 @@ class ExportDistributionDataTests(unittest.TestCase):
         with contextlib.closing(sqlite3.connect(self.db_path)) as conn:
             self.assertEqual(conn.execute("SELECT person_id FROM mps WHERE id = ?", (a,)).fetchone()[0], person_c)
 
-    def test_old_sqlite_raises_data_export_unavailable(self) -> None:
+    def test_an_old_sqlite_is_refused(self) -> None:
         with mock.patch.object(sqlite3, "sqlite_version_info", (3, 34, 0)):
-            with self.assertRaises(data_export.DataExportUnavailable):
+            with self.assertRaisesRegex(RuntimeError, "needs SQLite 3.35"):
                 self.export()
 
     def test_store_guard_refuses_a_distribution_copy_as_the_build_store(self) -> None:
@@ -3140,7 +3276,7 @@ class AttributionTests(unittest.TestCase):
         for key, text in cc_by.items():
             with self.subTest(layer=key):
                 self.assertIn(f"CC BY 4.0 ({attribution})", text)
-        sources = quellen.render_sources_page([], features=b.publication_selection())
+        sources = quellen.page()
         self.assertIn(f"Namensnennung „{attribution}“", sources)
 
 
@@ -3234,13 +3370,13 @@ class RecipeRepresentativeTests(unittest.TestCase):
                     spd = pulse_store.upsert_party(conn, "SPD", now)
                     dip_row = pulse_store.upsert_mp(
                         conn, now=now, display_name="Aydan Özoguz, MdB, SPD", party_id=spd,
-                        identity_key=pulse_store.mp_identity(dip_person_id="1"), dip_person_id="1",
+                        identity_key=derive.mp_identity(dip_person_id="1"), dip_person_id="1",
                         occurrence_id=stable_key("contribution", "c1"))
                     profile_url = "https://example.org/oezoguz"
                     profile_row = pulse_store.upsert_mp(
                         conn, now=now, display_name="Özoguz, Aydan", party_id=spd,
-                        identity_key=pulse_store.mp_identity(profile_url=profile_url),
-                        occurrence_id="fixture:" + pulse_store.mp_identity(profile_url=profile_url), profile_url=profile_url)
+                        identity_key=derive.mp_identity(profile_url=profile_url),
+                        occurrence_id="fixture:" + derive.mp_identity(profile_url=profile_url), profile_url=profile_url)
                     self.assertLess(profile_row, dip_row)
                     persons = [row[0] for row in conn.execute("SELECT person_id FROM mps ORDER BY id")]
                     person_registry.merge(conn, persons)
@@ -3350,7 +3486,7 @@ class AccentedNameTests(unittest.TestCase):
                        VALUES ('ai1', 'p1', 1, 'T1', 'TOP', ?, ?)""", (now, now))
                 sequence = 0
                 for dip_id, titel, printed in self.PERSONS:
-                    identity = pulse_store.mp_identity(dip_person_id=dip_id)
+                    identity = derive.mp_identity(dip_person_id=dip_id)
                     pulse_store.upsert_mp(
                         conn, now=now, display_name=titel, party_id=party, dip_person_id=dip_id, is_mdb=True,
                         identity_key=identity, occurrence_id=f"fixture:dip:{dip_id}")
@@ -3359,7 +3495,7 @@ class AccentedNameTests(unittest.TestCase):
                         sequence += 1
                         speaker = pulse_store.upsert_mp(
                             conn, now=now, display_name=name, party_id=party, xml_redner_id=redner,
-                            identity_key=pulse_store.mp_identity(xml_redner_id=redner),
+                            identity_key=derive.mp_identity(xml_redner_id=redner),
                             occurrence_id=f"fixture:xml:{redner}:{sequence}")
                         conn.execute(
                             """INSERT INTO speeches(id, protocol_id, agenda_item_id, rede_id, sequence, mp_id, page,
@@ -3371,7 +3507,7 @@ class AccentedNameTests(unittest.TestCase):
                 for number, name in enumerate(printed, 1):
                     voter = pulse_store.upsert_mp(
                         conn, now=now, display_name=name, party_id=party, profile_url=url,
-                        identity_key=pulse_store.mp_identity(profile_url=url),
+                        identity_key=derive.mp_identity(profile_url=url),
                         occurrence_id=f"fixture:vote:{dip_id}:{number}")
                     conn.execute("INSERT INTO votes(id, protocol_id, top_link_step, created_at, updated_at) "
                                  "VALUES (?, 'p1', 'none', ?, ?)", (f"vote-{number}", now, now))
@@ -3393,14 +3529,9 @@ class AccentedNameTests(unittest.TestCase):
             conn.close()
 
     def exported(self) -> tuple[dict, sqlite3.Connection]:
-        conn = pulse_store.connect(self.db_path)
-        try:
-            lookup = member_rows.collect_abgeordnete(conn)[1]
-        finally:
-            conn.close()
         exports = self.tmp / "exports"
         manifest = data_export.export_distribution_data(
-            self.db_path, exports, mp_lookup=lookup, readiness={**READINESS, "votes": "unavailable"},
+            self.db_path, exports, readiness={**READINESS, "votes": "unavailable"},
             license_text="", commit="abc123")
         raw = self.tmp / "unpacked.sqlite"
         with gzip.open(exports / manifest["generation"] / manifest["files"][0]["name"], "rb") as src, raw.open("wb") as dst:

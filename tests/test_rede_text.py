@@ -14,6 +14,7 @@ from pathlib import Path
 import _support
 import build_site as site
 import persist_store as store
+import rede_turns
 import speech_kinds
 import validate_dip_protocol as dip
 from _support import FIXTURES
@@ -35,13 +36,17 @@ def old_text(rede: ET.Element) -> str:
     )
 
 
+def own_words(rede: ET.Element) -> dip.SpeechText:
+    return dip.speech_segments(rede)[0]
+
+
 class ZwischenfrageTests(unittest.TestCase):
     """ID218401300, Emmi Zeulner: the Präsidentin asks, Zeulner agrees, the Präsidentin
     lets the asker ask, Johannes Wagner asks, Zeulner answers."""
 
     def setUp(self) -> None:
         self.rede = REDEN["ID218401300"]
-        self.result = dip.speech_text_and_paragraphs(self.rede)
+        self.result = own_words(self.rede)
 
     def test_only_the_redners_paragraphs_are_kept_in_order(self) -> None:
         starts = [
@@ -77,7 +82,7 @@ class ZwischenfrageTests(unittest.TestCase):
 
 class InterjectionTests(unittest.TestCase):
     def test_an_interjection_followed_by_a_resuming_marker(self) -> None:
-        result = dip.speech_text_and_paragraphs(REDEN["ID218400200"])
+        result = own_words(REDEN["ID218400200"])
         self.assertNotIn("Ihre Zeit ist um.", result.text)
         # The Redner resumes under a marker carrying the same id.
         self.assertIn("– und handeln Sie im Interesse Ihres Arbeitgebers", result.text)
@@ -90,12 +95,12 @@ class InterjectionTests(unittest.TestCase):
             ("ID218400400", "Für die Fraktion Die Linke hat nun Frau Abgeordnete Stella Merendino das Wort"),
         ):
             with self.subTest(rede_id):
-                result = dip.speech_text_and_paragraphs(REDEN[rede_id])
+                result = own_words(REDEN[rede_id])
                 self.assertNotIn(closing, result.text)
                 self.assertIn(closing, old_text(REDEN[rede_id]))
 
     def test_every_interjection_of_a_rede_with_several_is_excluded(self) -> None:
-        result = dip.speech_text_and_paragraphs(REDEN["ID218400400"])
+        result = own_words(REDEN["ID218400400"])
         self.assertNotIn("Ihre Redezeit ist abgelaufen", result.text)
         self.assertEqual(
             [paragraph for paragraph in result.paragraphs if paragraph.startswith(("– sondern", "Wir sagen"))],
@@ -117,7 +122,7 @@ def marker(redner_id: str | None) -> str:
 
 class UndeterminableSpeakerTests(unittest.TestCase):
     def test_text_after_a_marker_that_names_nobody_is_attributed_to_nobody(self) -> None:
-        result = dip.speech_text_and_paragraphs(
+        result = own_words(
             rede(
                 marker("100"),
                 '<p klasse="J_1">Eigene Worte.</p>',
@@ -133,14 +138,14 @@ class UndeterminableSpeakerTests(unittest.TestCase):
         self.assertNotIn("Wessen", result.text)
 
     def test_a_rede_that_never_names_its_redner_has_no_counted_text(self) -> None:
-        result = dip.speech_text_and_paragraphs(rede('<p klasse="J_1">Herrenlos.</p>'))
+        result = own_words(rede('<p klasse="J_1">Herrenlos.</p>'))
         self.assertEqual((result.text, result.paragraphs), ("", []))
         self.assertEqual(result.unattributed_chars, len("Herrenlos."))
 
     def test_a_merged_two_id_marker_is_the_first_person(self) -> None:
         # Bundestag XML: id="11005217 999990074" is one person; the Redner keeps
         # the words spoken under either spelling of the id.
-        result = dip.speech_text_and_paragraphs(
+        result = own_words(
             rede(
                 marker("11005217 999990074"),
                 '<p klasse="J_1">Erster Teil.</p>',
@@ -153,7 +158,7 @@ class UndeterminableSpeakerTests(unittest.TestCase):
         self.assertEqual(result.paragraphs, ["Erster Teil.", "Zweiter Teil."])
 
     def test_kommentare_and_empty_paragraphs_are_not_text(self) -> None:
-        result = dip.speech_text_and_paragraphs(
+        result = own_words(
             rede(marker("100"), "<kommentar>(Beifall)</kommentar>", '<p klasse="J"></p>', '<p klasse="J">Text.</p>')
         )
         self.assertEqual(result.paragraphs, ["Text."])
@@ -167,7 +172,7 @@ class PrintedParagraphTests(unittest.TestCase):
     KOMMENTAR = "<kommentar>(Beifall)</kommentar>"
 
     def paragraphs(self, *body: str) -> list[str]:
-        return dip.speech_text_and_paragraphs(rede(marker("100"), *body)).paragraphs
+        return own_words(rede(marker("100"), *body)).paragraphs
 
     # Value: protects=a sentence a Zwischenruf interrupts stays one paragraph, and an indented <p> after it opens one;
     #   fails_when=every <p> is a paragraph (48,440 breaks inside a sentence on 806 sittings); why_new=new rule; seam=none
@@ -208,10 +213,10 @@ class PrintedParagraphTests(unittest.TestCase):
         _own, [turn] = dip.speech_segments(rede(
             marker("100"), '<p klasse="J_1">Rede.</p>', marker("200"), '<p klasse="J_1">Wissen Sie,</p>', self.KOMMENTAR,
             '<p klasse="O">dass das stimmt?</p>', '<p klasse="J">Und warum?</p>'))
-        self.assertEqual(turn["paragraphs"], ["Wissen Sie, dass das stimmt?", "Und warum?"])
+        self.assertEqual(turn.paragraphs, ["Wissen Sie, dass das stimmt?", "Und warum?"])
 
     def test_the_wording_joins_paragraphs_with_one_line_feed(self) -> None:
-        result = dip.speech_text_and_paragraphs(
+        result = own_words(
             rede(marker("100"), '<p klasse="J_1">Erster\n  Absatz.</p>', '<p klasse="J">Zweiter\u00a0Absatz.</p>'))
         self.assertEqual(result.text, "Erster Absatz.\nZweiter Absatz.")
 
@@ -407,7 +412,7 @@ class MarkerParagraphTests(unittest.TestCase):
     #   element together; why_new=review of the marker-paragraph change found the later element could supply it; seam=none
     def test_marker_words_take_their_colon_from_the_label_not_a_later_element(self) -> None:
         def words(paragraph: str) -> str:
-            return dip.marker_words(ET.fromstring(paragraph))
+            return rede_turns.marker_words(ET.fromstring(paragraph))
 
         redner = '<redner id="1"><name><vorname>V</vorname><nachname>N</nachname></name></redner>'
         self.assertEqual(words(f"<p klasse=\"redner\">{redner}Dr. N <b>Hinweis: Text</b></p>"), "")
@@ -453,7 +458,6 @@ class ParsedProtocolTests(unittest.TestCase):
             {"id": "5805", "datum": "2026-09-25"},
             parsed,
             person_limit=0,
-            vote_scan_pages=0,
         )
         speakers = enrichment["agenda_items"][0]["xml_speakers"]
         self.assertEqual([speaker["unattributed_char_count"] for speaker in speakers], [0, 0, 0])

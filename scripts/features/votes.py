@@ -13,6 +13,7 @@ import derive
 import dip_text
 import politikfelder
 import render_html as html
+from render.common import dossier_path
 
 from . import BaseComponent, REGISTRY
 
@@ -24,7 +25,7 @@ RESULT_BADGE_LABELS = {"accepted": "Angenommen", "rejected": "Abgelehnt"}
 RESULT_SOURCE_NOTES = {
     "official": "Laut Beschluss auf bundestag.de",
     "dip": "Laut DIP, dem Dokumentations- und Informationssystem für Parlamentsmaterialien",
-    "derived": "Aus den Stimmenzahlen berechnet (Ja gegen Nein), kein amtliches Ergebnis gefunden",
+    "derived": "Aus den Stimmenzahlen berechnet (Ja gegen Nein), kein amtliches Ergebnis eindeutig zugeordnet",
 }
 #: The same in the lead sentence. A result without one of the recorded sources is computed.
 RESULT_SOURCE_LEADS = {"official": "laut Beschluss auf bundestag.de", "dip": "laut DIP"}
@@ -152,7 +153,7 @@ def render_document_links(
 @dataclass(frozen=True)
 class VotePanelContext:
     """What every vote panel of one dossier page reads besides the TOP itself:
-    the first five fields are those of the sitting's ``SittingVotes``."""
+    all but the lookup and the prefixes are those of the sitting's ``SittingVotes``."""
 
     report: Mapping[str, Any]
     vote_contexts: Mapping[str, politikfelder.VoteContext]
@@ -163,6 +164,7 @@ class VotePanelContext:
     site_prefix: str
     vote_passages: Mapping[str, antrag_text.VotePassages] = field(default_factory=dict)
     link_reviews: Mapping[str, list[Any]] = field(default_factory=dict)
+    co_committees: Mapping[str, Mapping[str, list[str]]] = field(default_factory=dict)
 
 
 def member_name_html(vote: dict[str, Any], member: dict[str, Any], panel: VotePanelContext) -> str:
@@ -366,6 +368,7 @@ def render_vote_context(
     state: politikfelder.ContextState,
     cache: Mapping[str, Any] | None,
     passages: antrag_text.VotePassages | None = None,
+    co_committees: Mapping[str, list[str]] | None = None,
 ) -> str:
     """The "Worum es geht" block: one DIP abstract per Vorgang the vote is about
     (``politikfelder.vote_vorgang_ids``). It describes the Vorhaben, not the vote's
@@ -374,7 +377,10 @@ def render_vote_context(
     also after the known blocks of a partial ``not_fetched`` answer; "Kein einzelner
     DIP-Vorgang ermittelt" for ``none``, which also covers Drucksachen that name a
     bundle of Vorgänge DIP does describe. A Vorgang without an abstract quotes its
-    Antrag instead where ``passages`` has one (``render_passage``)."""
+    Antrag instead where ``passages`` has one (``render_passage``). Under each
+    Vorgang stand the committees that advised on it beside the leading one
+    (``co_committees``): DIP refers the Vorgang, so the line says nothing about
+    the vote's own Vorlage, which can be an Entschließungsantrag to it."""
     records = (cache or {}).get("vorgaenge") or {}
     blocks = []
     if not vorgang_ids:
@@ -406,6 +412,10 @@ def render_vote_context(
                 )
             else:
                 body = f'<p class="vote-context-teaser">{html.esc(teaser)}</p>'
+        advising = (co_committees or {}).get(vorgang_id)
+        if advising:
+            noun = "Mitberatender Ausschuss" if len(advising) == 1 else "Mitberatende Ausschüsse"
+            body += f'<p class="vote-committee">{noun}: {html.esc(dip_text.join_with_und(advising))}</p>'
         blocks.append(f'<div class="vote-context-block"><p class="vote-context-label">{label}</p>{body}</div>')
     # Past the cap the blocks fold, unless the fold would hide a single block. The
     # summary counts the hidden blocks and says nothing else about the Vorgänge.
@@ -440,6 +450,21 @@ def vote_anchor_id(vote: Mapping[str, Any]) -> str:
     share an anchor. A numeric id is unchanged."""
     safe = re.sub(r"[^A-Za-z0-9-]", lambda match: f"_{ord(match.group()):x}_", derive.vote_identity(vote))
     return f"vote-{safe}"
+
+
+def vote_id_sort_key(vote_id: Any) -> tuple[int, str]:
+    # bundestag.de roll-call ids are integers of varying width; compare them
+    # numerically so "10" sorts after "9" on the same date.
+    text = str(vote_id or "")
+    return (int(text), "") if text.isdigit() else (-1, text)
+
+
+def vote_panel_href(vote: Mapping[str, Any], document_number: str | None) -> str | None:
+    """The vote's own panel (D9), on the dossier the build writes for the sitting
+    under the same slug, from a page one directory down."""
+    if not document_number:
+        return None
+    return f"../{dossier_path(document_number)}#{vote_anchor_id(vote)}"
 
 
 _STATUS_COPY = {
@@ -627,7 +652,8 @@ def render_vote_summary(item: dict[str, Any], acquisition_state: str | None, pan
     for vote in votes:
         context = panel.vote_contexts[derive.vote_identity(vote)]
         vote_context_html = render_vote_context(
-            context.vorgang_ids, context.state, panel.vorgang_cache, panel.vote_passages.get(derive.vote_identity(vote))
+            context.vorgang_ids, context.state, panel.vorgang_cache, panel.vote_passages.get(derive.vote_identity(vote)),
+            panel.co_committees.get(derive.vote_identity(vote)),
         )
         abweichler = derive.vote_abweichler(vote)
         # One gap note for the vote when no group has member rows, else one
@@ -839,13 +865,15 @@ class SittingVotes:
     vote id -> the Vorgänge it is about, whose title and abstract
     ``vorgang_cache`` holds if DIP's record was fetched. ``vote_passages``: vote id -> the Anträge quoted for
     it. ``link_reviews``: vote id -> the reviewed drops and flags of its TOP
-    links, which the panel names."""
+    links, which the panel names. ``co_committees``: vote id -> per Vorgang the
+    committees that advised on it beside the leading one (``_co_committees``)."""
 
     report: Mapping[str, Any] = field(default_factory=dict)
     vote_contexts: Mapping[str, politikfelder.VoteContext] = field(default_factory=dict)
     vorgang_cache: Mapping[str, Any] = field(default_factory=dict)
     vote_passages: Mapping[str, antrag_text.VotePassages] = field(default_factory=dict)
     link_reviews: Mapping[str, list[Any]] = field(default_factory=dict)
+    co_committees: Mapping[str, Mapping[str, list[str]]] = field(default_factory=dict)
 
     def item(self, index: int) -> Mapping[str, Any]:
         """The TOP at ``item_index`` ``index``; one without votes where the sitting has none."""
@@ -879,6 +907,44 @@ def _stored_passages(conn: Any, votes: Mapping[str, Any]) -> dict[str, antrag_te
             for vote_id, row in votes.items()}
 
 
+def _co_committees(conn: Any) -> dict[str, dict[str, list[str]]]:
+    """Vote id -> Vorgang id -> its co-advising committees (mitberatend) as of the day
+    before the vote, in the order they were first named. A referral of the same day
+    does not count: vote 921 rejects going on without the committees, and only then
+    was the bill referred. A later step changes an earlier one: a referral that is
+    lifted ("Aufhebung der Überweisung") goes, and the last role of a committee
+    counts. The Haushaltsausschuss that only reports on the cost (§ 96 of the
+    Geschäftsordnung) says so. A Vorgang without one is left out."""
+    referrals: dict[str, list[Any]] = {}
+    for vorgang_id, *row in conn.execute(
+        "SELECT pp.proceeding_id, p.date, r.committee, r.is_lead, r.referral_type FROM position_referrals r "
+        "JOIN proceeding_positions pp ON pp.id = r.proceeding_position_id JOIN protocols p ON p.id = pp.protocol_id "
+        "WHERE r.committee IS NOT NULL AND pp.proceeding_id IN (SELECT proceeding_id FROM vote_proceedings) "
+        "ORDER BY p.date, p.document_number, pp.id, r.rank"
+    ):
+        referrals.setdefault(vorgang_id, []).append(row)
+    result: dict[str, dict[str, list[str]]] = {}
+    for vote_id, day, vorgang_id in conn.execute(
+        "SELECT vp.vote_id, v.date, vp.proceeding_id FROM vote_proceedings vp JOIN votes v ON v.id = vp.vote_id ORDER BY vp.vote_id, vp.rank"
+    ):
+        roles: dict[str, set[str]] = {}
+        for referred, committee, is_lead, kind in referrals.get(vorgang_id, ()):
+            if day and referred >= day:
+                break
+            if kind == "Aufhebung der Überweisung":
+                roles.pop(committee, None)
+            elif is_lead:
+                roles[committee] = {"lead"}
+            elif is_lead == 0:
+                role = "cost" if "§ 96" in (kind or "") else "advising"
+                roles[committee] = (roles.get(committee, set()) - {"lead"}) | {role}
+        names = [committee if "advising" in role else f"{committee} (nach § 96 der Geschäftsordnung)"
+                 for committee, role in roles.items() if "lead" not in role]
+        if names:
+            result.setdefault(vote_id, {})[vorgang_id] = names
+    return result
+
+
 def stored_sitting_votes(conn: Any) -> dict[str, SittingVotes]:
     """Protocol id -> its ``SittingVotes``, for every sitting with a vote."""
     votes, sittings = _vote_dicts(conn), _voting_sittings(conn)
@@ -899,7 +965,7 @@ def stored_sitting_votes(conn: Any) -> dict[str, SittingVotes]:
     contexts = {vote_id: politikfelder.VoteContext([], row["context_state"]) for vote_id, row in states.items()}
     for vote_id, vorgang_id in conn.execute("SELECT vote_id, proceeding_id FROM vote_proceedings ORDER BY vote_id, rank"):
         contexts[vote_id].vorgang_ids.append(vorgang_id)
-    passages = _stored_passages(conn, states)
+    passages, co_committees = _stored_passages(conn, states), _co_committees(conn)
 
     reviews: dict[str, list[_StoredReview]] = {}
     for row in conn.execute("SELECT * FROM vote_link_reviews ORDER BY vote_id, top_id, top_occurrence"):
@@ -913,7 +979,8 @@ def stored_sitting_votes(conn: Any) -> dict[str, SittingVotes]:
         own = [vote_id for vote_id, row in states.items() if row["protocol_id"] == protocol_id]
         result[protocol_id] = SittingVotes(
             report, {vote_id: contexts[vote_id] for vote_id in own}, {"vorgaenge": vorgaenge},
-            {vote_id: passages[vote_id] for vote_id in own}, {vote_id: reviews[vote_id] for vote_id in own if vote_id in reviews})
+            {vote_id: passages[vote_id] for vote_id in own}, {vote_id: reviews[vote_id] for vote_id in own if vote_id in reviews},
+            {vote_id: co_committees[vote_id] for vote_id in own if vote_id in co_committees})
     return result
 
 
@@ -997,6 +1064,7 @@ class VotesComponent(BaseComponent):
             vorgang_cache=votes.vorgang_cache,
             vote_passages=votes.vote_passages,
             link_reviews=votes.link_reviews,
+            co_committees=votes.co_committees,
             mp_lookup=ctx.get("mp_lookup"),
             mp_prefix=ctx.get("mp_prefix", "../abgeordnete/"),
             site_prefix=ctx.get("site_prefix", "../"),

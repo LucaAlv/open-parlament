@@ -29,7 +29,8 @@
 #      recipes for the Daten page -> ``export_distribution_data``, writing
 #      ``data/exports/datenstand.json`` and ``data/exports/g-<hash>/``.
 #   7. Render the site: the Dossiers under ``protocols/`` -> ``write_report_files``
-#      (before step 6, which links them), every other page -> ``render_site``.
+#      (before step 6, which links them; the shared assets just before), every other
+#      page -> ``render_site``, which then deletes the Dossiers no build writes any more.
 #
 # Which code writes which part of the website:
 #
@@ -42,8 +43,8 @@
 #   datenschutz.html     ``render/pages/datenschutz.py``   what is processed on a visit
 #   database.html        ``render/pages/daten.py``   Daten: downloads, Datenstand, Rezepte, Schema
 #   protocols/*.html     ``render/pages/dossier.py``   per-sitting dossier
-#   bills/index.html     ``render_bills_index``      Gesetzesvorhaben list with search
-#   bills/bill-*.html    ``render_bill_detail``      one legislative procedure
+#   bills/index.html     ``render/pages/bills.py``     Gesetzesvorhaben list with search
+#   bills/bill-*.html    ``render/pages/bills.py``     one legislative procedure
 #   abgeordnete/index.html   ``render/pages/abgeordnete.py``   MP roster with filters
 #   abgeordnete/<id>.html    ``render/pages/abgeordnete.py``   one MP profile
 #   data/*.json          raw reports, catalog, bills.json, abgeordnete.json,
@@ -66,6 +67,14 @@ if __name__ == "__main__":
     from python_version_guard import require_supported_python
 
     require_supported_python()
+
+    # Before the imports below load the rest of the code: a checkout that changes
+    # branch from here on is seen by a release export, which compares the commits.
+    from pathlib import Path
+
+    import build_revision
+
+    COMMIT_BEFORE_IMPORTS = build_revision.resolve_commit(Path(__file__).resolve().parents[1])
 
 import argparse
 import contextlib
@@ -99,6 +108,7 @@ from typing import Any, Callable, Collection, Iterable, Iterator, Mapping, Seque
 #   aw          - abgeordnetenwatch.de profile lookup and caching
 #   facts       - the Fakt der Woche metric registry, rule and storage engine
 import analyses
+import bill_rows
 import render_html as pulse_html
 import paper_links
 import persist_store as pulse_store
@@ -115,12 +125,14 @@ import reviewed_units
 import speech_kinds
 import sqlite_open
 import stammdaten
+import stored_report
 import terms
 import publication_state as publication
 import facts
 import politikfelder
 import antrag_text
 import person_registry as registry
+import persons
 import build_revision
 import data_export
 import data_manifest
@@ -138,7 +150,7 @@ from derive import V1_FIRST_WAHLPERIODE
 from publication_state import Gap, GapReason
 from stable_ids import (
     agenda_keys, agenda_occurrence_id, canonical_dip_person_id, document_sort_key,
-    parse_wahlperiode, roster_occurrence_id, source_index, speech_occurrence_id, speech_rede_id,
+    parse_wahlperiode, roster_occurrence_id, source_index, speech_rede_id,
 )
 # Public components are fixed product structure. EnrichmentSelection is the
 # separate operator-controlled set of optional network acquisition jobs.
@@ -156,7 +168,7 @@ from render import specimen as render_specimen
 from render import static as render_static
 from render.markup import href as render_href
 from render.common import (
-    bill_slug, dossier_href, entry_protocol, first_value, resolve_today, slugify_document_number,
+    dossier_href, dossier_path, entry_protocol, resolve_today, slugify_document_number,
 )
 from render.pages import abgeordnete, analysen, bundestag, daten, datenschutz, home, impressum, puls, quellen, sitzungen, votes_archive
 from render.pages import begriffe as begriffe_page
@@ -387,6 +399,12 @@ def _catalog_list(client: dip.ApiClient, params: dict[str, Any]) -> list[dict[st
     return protocols
 
 
+def _as_listed(protocols: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The catalog records without ``dossier_failure_reasons``, which says what one
+    run did with a sitting and not what DIP lists; older cached files carry it."""
+    return [{key: value for key, value in protocol.items() if key != "dossier_failure_reasons"} for protocol in protocols]
+
+
 def catalog_payload(
     protocols: list[dict[str, Any]], *, full_fetched_at: str | None, fetched_at: str | None = None
 ) -> dict[str, Any]:
@@ -396,7 +414,7 @@ def catalog_payload(
     writes the file at its end hands over the time its store carries."""
     fetched_at = fetched_at or dip.utc_now()
     return {"authoritative": True, "fetched_at": fetched_at, "full_fetched_at": full_fetched_at or fetched_at,
-            "protocols": protocols}
+            "protocols": _as_listed(protocols)}
 
 
 def write_sitting_catalog(
@@ -434,7 +452,7 @@ def fetch_catalog(
     full = lambda: (fetch_protocols(client, 0, [], None), stamp)  # noqa: E731
     try:
         payload = json.loads((output_dir / "data" / facts.CATALOG_FILENAME).read_text(encoding="utf-8"))
-        cached = [p for p in payload["protocols"] if isinstance(p, dict)] if payload.get("authoritative") is True else []
+        cached = _as_listed(p for p in payload["protocols"] if isinstance(p, dict)) if payload.get("authoritative") is True else []
         full_fetched_at = str(payload.get("full_fetched_at") or payload.get("fetched_at") or "")
         fetched = datetime.strptime(full_fetched_at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
@@ -509,9 +527,9 @@ BACKFILL_SLEEP_SECONDS = 2.0
 
 
 # A backfill's roll-call scan budget, in list pages of ten votes. It is a cap,
-# not a cost: each sitting's scan stops at the first entry older than its date
-# (or at the list end), and the pages are shared build-wide, so the deepest
-# target sitting decides how many are read. On 2026-10-19 the list reached 2013
+# not a cost: each sitting's scan stops at the first entry older than its date,
+# and the pages are shared build-wide, so the deepest target sitting decides
+# how many are read. On 2026-10-19 the list reached 2013
 # at offset 720 (page 72), the start of WP 18; 200 leaves room for years of
 # new votes. A smaller budget never marks a sitting structural for good:
 # _structural_gap retries it once the budget is larger than the one used.
@@ -894,8 +912,8 @@ def store_coverage_gap(
 ) -> str | None:
     """None when ``entries`` (the cached reports minus the ``excluded`` document
     numbers, the recorded exclusions) and the store's ``protocols`` name the same
-    sittings with the same dates (index.html takes its week from the store, puls.html
-    from the reports); otherwise the refusal, naming up to ``limit`` sittings per case and
+    sittings with the same dates (``--week`` is checked against the reports, index.html
+    and puls.html take their week from the store); otherwise the refusal, naming up to ``limit`` sittings per case and
     the repair. A stored sitting that is excluded is its own case: the record was
     edited by hand (an online run writes it only after its rebuild), and a
     repersist drops the sitting."""
@@ -1062,7 +1080,7 @@ def _in_record_order(entries: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(entries, key=lambda entry: (str(entry.get("date") or ""), entry["document_number"]))
 
 def acquisition_summary_lines(
-    protocols: list[dict[str, Any]], *, dip_stopped: str | None = None
+    protocols: list[dict[str, Any]], *, dip_stopped: str | None = None, xml_stopped: str | None = None
 ) -> tuple[list[str], bool]:
     """The end-of-run summary of the sittings this run tried and did not acquire,
     by reason, and whether any of them should fail the run: every skip does
@@ -1083,6 +1101,8 @@ def acquisition_summary_lines(
             f"  DIP stopped answering ({dip_stopped}); the run asked it nothing more, so the sittings after "
             "the stop were not tried. DIP's block lasts hours: wait before re-running."
         )
+    if xml_stopped and "source_unavailable" in failing:
+        lines.append(f"  dserver answered too slowly: {xml_stopped}.")
     if "source_refused" in failing:
         lines.append(
             "  Fix: source_refused keeps the cached report; the \"Refused\" line of the sitting above says what the build "
@@ -1368,8 +1388,9 @@ def attach_speaker_profiles(
 
 def budget_drucksachen(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """The Drucksachen the cached reports hold of the budget laws and what DIP says was beraten with them, each
-    Vorgang's from the newest sitting that has any, in the shape of ``dip_cache.stored_vorgaenge``. That cache holds no
-    Vorgang of the newest Wahlperiode, so for its budgets a replay reads here what an online run was told."""
+    Vorgang's from the newest sitting that has any, then those only an earlier sitting holds, which may have been
+    fetched later; in the shape of ``dip_cache.stored_vorgaenge``. That cache holds no Vorgang of the newest
+    Wahlperiode, so for its budgets a replay reads here what an online run was told."""
     found: dict[str, dict[str, Any]] = {}
     for entry in sorted(entries, key=entry_sort_key):
         report = entry["report"]
@@ -1384,7 +1405,9 @@ def budget_drucksachen(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any
                 if str(doc.get("vorgang_id")) in wanted:
                     held.setdefault(str(doc["vorgang_id"]), []).append(doc)
         for vorgang_id, docs in held.items():
-            found[vorgang_id] = {"drucksachen": dip.unique_by(docs, ("vorgang_id", "dokumentnummer", "url"))}
+            numbers = {doc.get("dokumentnummer") for doc in docs}
+            earlier = [doc for doc in found.get(vorgang_id, {}).get("drucksachen", []) if doc.get("dokumentnummer") not in numbers]
+            found[vorgang_id] = {"drucksachen": dip.unique_by([*docs, *earlier], ("vorgang_id", "dokumentnummer", "url"))}
     return found
 
 
@@ -1394,13 +1417,15 @@ def linked_vorgaenge(report: dict[str, Any]) -> set[str]:
 
 
 def staged_drucksachen(output_dir: Path, entries: list[dict[str, Any]], known: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
-    """The Drucksachen the staged DIP lists give the Gesetze of these reports, and what was beraten with them, where
-    neither ``known`` nor an item of the sitting holds any; in the shape of ``dip_cache.stored_vorgaenge``."""
+    """The Drucksachen the staged DIP lists give the Vorgänge of these reports, and what was beraten with them, where
+    neither ``known`` nor an item of the sitting holds any; in the shape of ``dip_cache.stored_vorgaenge``. The cache
+    leaves out the newest Wahlperiode, so a position such a sitting's item matches only now has its papers from here
+    (21/106 Tagesordnungspunkt 27)."""
     wanted: set[str] = set()
     for entry in entries:
         report = entry["report"]
-        laws = [position for position in (report.get("api_records") or {}).get("vorgangspositionen") or [] if derive.is_gesetzgebung(position)]
-        wanted |= dip.position_vorgang_ids(laws) - linked_vorgaenge(report)
+        positions = (report.get("api_records") or {}).get("vorgangspositionen") or []
+        wanted |= dip.position_vorgang_ids(positions) - linked_vorgaenge(report)
     wanted -= set(known)
     if not wanted:
         return {}
@@ -1554,8 +1579,8 @@ def write_report(report: dict[str, Any], output_dir: Path) -> dict[str, Any]:
     return {"report": report, "report_path": report_path, "page_path": page_path, "slug": slug}
 
 
-# Persist one dossier: the JSON report plus its HTML page. The page itself is
-# rendered by render/pages/dossier.py; mp_lookup lets speaker
+# Write one dossier: the JSON report plus its HTML page. The page itself is
+# rendered from the store by render/pages/dossier.py; mp_lookup lets speaker
 # names in it link to the Abgeordnete profile pages.
 def write_report_files(
     report: dict[str, Any],
@@ -1563,19 +1588,17 @@ def write_report_files(
     mp_lookup: dict[str, str] | None = None,
     features: Selection | None = None,
     *,
+    stored: dossier_page.Stored,
     include_dev_view: bool = False,
     database_page_href: str | None = None,
-    vorgang_cache: dict[str, Any] | None = None,
-    stored: dossier_page.Stored = dossier_page.Stored(),
 ) -> dict[str, Any]:
     """Cache the report and write its Dossier. ``stored`` is the sitting's part
-    of ``stored_dossiers``."""
+    of ``StoredDossiers``."""
     features = publication_selection()
     rendered = dossier_page.page(
-        report, features=features, mp_lookup=mp_lookup,
+        stored, features=features, mp_lookup=mp_lookup,
         include_dev_view=include_dev_view, database_page_href=database_page_href,
-        vorgang_cache=vorgang_cache,
-        stored=stored,
+        cached=report,
     )
     entry = write_report(report, output_dir)
     dip.write_text_atomic(entry["page_path"], rendered)
@@ -1787,7 +1810,7 @@ def load_cached_protocols(output_dir: Path) -> list[dict[str, Any]]:
         try:
             cached = json.loads(catalog_path.read_text(encoding="utf-8"))
             if isinstance(cached, dict) and isinstance(cached.get("protocols"), list):
-                protocols.extend(item for item in cached["protocols"] if isinstance(item, dict))
+                protocols.extend(_as_listed(item for item in cached["protocols"] if isinstance(item, dict)))
             else:
                 print(
                     f"warning: Ignoring cached protocol catalog {catalog_path}: it predates the catalog format "
@@ -1842,16 +1865,16 @@ def rebuild_cached_detail_pages(
     *,
     include_dev_view: bool = False,
     database_page_href: str | None = None,
-    vorgang_cache: dict[str, Any] | None = None,
-    stored: Mapping[str, dossier_page.Stored] | None = None,
+    stored: Mapping[str, dossier_page.Stored],
 ) -> list[dict[str, Any]]:
-    """Regenerate dossier HTML from cached JSON reports without API calls.
+    """Regenerate the Dossier of every cached report from the store, without API calls.
 
     Pass `cached_entries` when the caller already loaded them; the reports are
     large enough that a second parse of every file is noticeable.
     """
     if cached_entries is None:
         cached_entries = load_existing_detail_entries(output_dir, protocols)
+    render_static.write(output_dir)
     entries = []
     for entry in cached_entries:
         entries.append(
@@ -1862,8 +1885,7 @@ def rebuild_cached_detail_pages(
                 features,
                 include_dev_view=include_dev_view,
                 database_page_href=database_page_href,
-                vorgang_cache=vorgang_cache,
-                stored=(stored or {}).get(stored_protocol_id(entry["report"]), dossier_page.Stored()),
+                stored=stored[stored_protocol_id(entry["report"])],
             )
         )
     return entries
@@ -1921,6 +1943,35 @@ class StoreReplacedError(RuntimeError):
     build began to read; what the build read is older than what is there now."""
 
 
+#: In OUTPUT_DIR/data while a store lacks a report an online build has saved.
+REBUILD_PENDING_FILENAME = "rebuild-pending.txt"
+
+
+def pending_rebuild(output_dir: Path) -> list[str]:
+    """The lines of ``REBUILD_PENDING_FILENAME``: sitting, time, a mark of its own, the
+    store the report was fetched for (``_store_name``), and each other store rebuilt since."""
+    try:
+        return (output_dir / "data" / REBUILD_PENDING_FILENAME).read_text(encoding="utf-8", errors="replace").splitlines()
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+
+
+def _store_name(database_path: Path, output_dir: Path) -> str:
+    """The store as seen from the output directory, so a copy of a site names its own, without a space."""
+    return urllib.parse.quote(os.path.relpath(Path(database_path).resolve(), Path(output_dir).resolve()))
+
+
+def rebuild_pending_error(output_dir: Path, database_path: Path) -> str | None:
+    """Why the pages and the export cannot be made from the store and the reports as they are, or None."""
+    lines = [line for line in pending_rebuild(output_dir) if _store_name(database_path, output_dir) not in line.split(" ")[4:]]
+    if not lines:
+        return None
+    numbers = sorted({line.partition(" ")[0] for line in lines}, key=document_sort_key)
+    return (f"an online update saved the reports of {len(numbers)} sitting(s) ({_first_numbers(numbers, 5)}) and did not rebuild "
+            "the store from them, so the pages would disagree. Fix: run --offline --repersist, which rebuilds the store from the "
+            f"cached reports. {CONCURRENT_UPDATE_NOTE}")
+
+
 class StoreStamp:
     """Which store and output directory a build reads beside.
 
@@ -1930,7 +1981,9 @@ class StoreStamp:
     the store by a rename (``_replace_store``) or exchanges the whole directory
     (``update_store.exchange``), so the file's device, inode, size and mtime, and
     the directory's inode, tell the old from the new. An online build that has saved
-    reports but not yet rebuilt the store changes neither, so it goes unnoticed (TODOS).
+    reports but not yet rebuilt the store changes neither, so it notes each report in
+    ``REBUILD_PENDING_FILENAME`` first: a line there that this build neither found at
+    its start nor wrote is a report it may have read the older version of.
 
     With ``--database-path`` outside the output directory an update of that
     directory holds another lock; there only the comparison protects, not the lock."""
@@ -1938,6 +1991,15 @@ class StoreStamp:
     def __init__(self, database_path: Path, output_dir: Path) -> None:
         self._database_path, self._output_dir = Path(database_path).resolve(), Path(output_dir).resolve()
         self._store, self._directory = self._store_now(), self._directory_now()
+        self._pending = self._marks_now()
+        if self._pending:  # the report of the last note may not be saved yet; its writer holds the lock until it is
+            with self._writer_lock():
+                self._store, self._directory = self._store_now(), self._directory_now()
+                self._pending = self._marks_now()
+
+    def _marks_now(self) -> dict[str, str]:
+        """mark -> sitting. Not the whole line: a rebuild of another store adds its name there."""
+        return {" ".join(line.split(" ")[1:3]): line.partition(" ")[0] for line in pending_rebuild(self._output_dir)}
 
     def _store_now(self) -> tuple[int, ...] | None:
         try:
@@ -1953,30 +2015,60 @@ class StoreStamp:
             return None
         return info.st_dev, info.st_ino
 
-    def require_unchanged(self) -> None:
+    def require_unchanged(self, outcome: str = "The build stopped and left the new one as it is.") -> None:
+        """``outcome`` says what this build has done to the site when it stops here."""
         for path, then, now in ((self._database_path, self._store, self._store_now()),
                                 (self._output_dir, self._directory, self._directory_now())):
             if then != now:
                 raise StoreReplacedError(
                     f"{path} was replaced by another process while this build was running, so what the build had read "
-                    "is older. The build stopped and left the new one as it is. Fix: run the same command again.")
+                    f"is older. {outcome} Fix: run the same command again.")
+        if new := [number for mark, number in self._marks_now().items() if mark not in self._pending]:
+            raise StoreReplacedError(
+                f"the report of {new[0]} was replaced by another process while this build was running, so "
+                f"what the build had read is older. {outcome} Fix: run the same command again.")
 
     def renew(self) -> None:
         """After this build's own replacement of the store, still under the lock.
         The build never replaces the directory, so its stamp stays the first one."""
         self._store = self._store_now()
 
+    def expect_rebuild(self, document_number: str) -> None:
+        """Before a fetched report is saved, under the lock: the store lacks it from
+        here until ``rebuilt``, also when the run fails or is killed."""
+        mark = f"{dip.utc_now()} {os.urandom(8).hex()}"
+        line = f"{document_number} {mark} {_store_name(self._database_path, self._output_dir)}"
+        dip.write_text_atomic(self._output_dir / "data" / REBUILD_PENDING_FILENAME,
+                              "".join(f"{one}\n" for one in [*pending_rebuild(self._output_dir), line]))
+        self._pending[mark] = document_number
+
+    def rebuilt(self) -> None:
+        """After the rebuild from all cached reports, in the hold of the lock that compared the
+        stamp. A note made for another store stays for that one and says that this one has the report."""
+        store, path = _store_name(self._database_path, self._output_dir), self._output_dir / "data" / REBUILD_PENDING_FILENAME
+        left = [line if store in line.split(" ")[4:] else f"{line} {store}"
+                for line in pending_rebuild(self._output_dir) if line.split(" ")[3:4] not in ([], [store])]
+        if left:
+            dip.write_text_atomic(path, "".join(f"{line}\n" for line in left))
+        else:
+            path.unlink(missing_ok=True)
+
     @contextlib.contextmanager
     def locked(self) -> Iterator[None]:
         """The writer lock over an unchanged store. Neither blocking nor reentrant:
         no rebuild, facts engine or second ``locked`` inside. A lock directory that
         cannot be used is a RegistryError too, which main prints as one line."""
+        with self._writer_lock():
+            self.require_unchanged()
+            yield
+
+    @contextlib.contextmanager
+    def _writer_lock(self) -> Iterator[None]:
         with contextlib.ExitStack() as held:
             try:
                 held.enter_context(registry.writer_lock(self._database_path))
             except OSError as exc:
                 raise registry.RegistryError(str(exc)) from exc
-            self.require_unchanged()
             yield
 
 
@@ -1999,11 +2091,8 @@ def _read_roster_rows(database_path: Path) -> list[dict[str, Any]]:
         columns = {row[1] for row in previous.execute("PRAGMA table_info(mps)")}
         if "is_mdb" not in columns:
             return []
-        roster_records = set()
-        if previous.execute("SELECT 1 FROM sqlite_master WHERE name='person_records'").fetchone():
-            for record in previous.execute("SELECT id, evidence_json FROM person_records"):
-                if registry.roster_member(json.loads(record["evidence_json"])):
-                    roster_records.add(record["id"])
+        has_registry = previous.execute("SELECT 1 FROM sqlite_master WHERE name='person_records'").fetchone()
+        roster_records = registry.roster_records(previous) if has_registry else {}
         return [
             dict(row)
             for row in previous.execute(
@@ -2019,7 +2108,7 @@ def _read_roster_rows(database_path: Path) -> list[dict[str, Any]]:
             # dip_successors entry is withdrawn. Only the roster ingest writes
             # person_roles_json, so a row a report merely sampled is none.
             if row["is_mdb"] or row["id"] in roster_records
-            or derive.is_mdb_funktion(member_rows.parse_listish(dict(row).get("person_roles_json")))
+            or derive.is_mdb_funktion(persons.parse_listish(dict(row).get("person_roles_json")))
         ]
     finally:
         previous.close()
@@ -2117,8 +2206,8 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
     drop its correction (TODOS E4 deferred item 1); the flag never hides a
     cached file.
 
-    ``dip_bulk_dir`` holds the staged DIP lists that fill the empty type, date and
-    title of a Drucksache; where they do not name it, the previous store's values
+    ``dip_bulk_dir`` holds the staged DIP lists that fill the empty type, date,
+    title, link and Urheber of a Drucksache; where they do not name it, the previous store's values
     stay (``persist_store.fill_missing_metadata``).
 
     ``stamp`` is the store ``entries`` were read beside: another one in its place
@@ -2137,6 +2226,7 @@ def rebuild_database_from_entries(database_path, entries, *, preserve_roster=Tru
                 without_stammdaten=without_stammdaten, dip_bulk_dir=dip_bulk_dir)
             if stamp is not None:
                 stamp.renew()
+                stamp.rebuilt()
             return rebuilt
     except (registry.RegistryError, sqlite3.Error, OSError, facts.FactsError) as exc:
         raise DatabaseRebuildError(str(exc)) from exc
@@ -2209,7 +2299,7 @@ def refile_entries_from(entries: list[dict[str, Any]], cached: stammdaten.Stammd
     if moved:
         print(f"refile: {len(moved)} Stimmen in {len({vote for vote, _ in moved})} Abstimmungen from the MdB-Stammdaten", file=sys.stderr)
     if refused:
-        print(f"warning: [refile] the fraction rows of {len(set(refused))} votes cannot absorb the moves; the page's groups stay: "
+        print(f"warning: [refile] list and chart of {len(set(refused))} votes disagree on a group of a move; the page's groups stay: "
               f"{', '.join(sorted(set(refused)))}", file=sys.stderr)
 
 
@@ -2288,11 +2378,13 @@ def _staged_store_path(database_path: Path) -> Path:
 
 def _replace_store(database_path: Path, temp_path: Path) -> None:
     """Swap a staged store in; the store keeps the file mode and group it had
-    (mkstemp makes the staged copy private). A failed swap removes the staged
-    copy."""
+    (mkstemp makes the staged copy private). The copy is on the disk before it
+    takes the store's place, so a power cut leaves one whole store or the other.
+    A failed sync or swap removes the staged copy."""
     try:
         _keep_store_group(temp_path, database_path)
         os.chmod(temp_path, stat_module.S_IMODE(database_path.stat().st_mode) if database_path.exists() else 0o644)
+        registry.sync(temp_path)
         temp_path.replace(database_path)
     except BaseException:
         temp_path.unlink(missing_ok=True)
@@ -2389,13 +2481,21 @@ def _rebuild_database_from_entries(
     # staged copy, which holds the full speech text (TODOS (aq)).
     try:
         store = pulse_store.connect(temp_path)
+        # Nobody reads the staged copy after a crash, so it need not outlast one:
+        # no wait for the disk per transaction, which costs most while other
+        # programs write, and no journal file; _replace_store syncs the finished
+        # copy once.
+        # The journal stays on, in memory: a transaction must still roll back.
+        store.execute("PRAGMA synchronous = OFF")
+        store.execute("PRAGMA journal_mode = MEMORY")
+        store.execute("PRAGMA cache_size = -262144")  # KiB; the default is 2 MB
     except BaseException:
         temp_path.unlink(missing_ok=True)
         raise
     try:
         pulse_store.initialize(store)
         registry.begin_build(store)
-        known_documents: list[tuple[Any, ...]] = []
+        known = pulse_store.Known()
         if database_path.exists():
             previous = facts.open_readonly(database_path)
             try:
@@ -2410,9 +2510,7 @@ def _rebuild_database_from_entries(
                 if missing:
                     raise DatabaseRebuildError(f"Missing cached evidence for protocols {sorted(missing)}; restore their reports before --offline --repersist")
                 registry.copy_previous(previous, store)
-                # An early store has no such table, so nothing to keep.
-                if {"document_type", "date", "title"} <= {row[1] for row in previous.execute("PRAGMA table_info(documents)")}:
-                    known_documents = [tuple(row) for row in previous.execute("SELECT id, document_type, date, title FROM documents")]
+                known = pulse_store.read_known(previous)
             finally:
                 previous.close()
         roster_rows = _read_roster_rows(database_path) if preserve_roster else []
@@ -2443,7 +2541,7 @@ def _rebuild_database_from_entries(
                     if not canonical_dip_person_id(row.get("dip_person_id")):
                         continue
                     party_id = pulse_store.upsert_party(store, row.get("party_name"), now)
-                    roles = member_rows.parse_listish(row.get("function"))
+                    roles = persons.parse_listish(row.get("function"))
                     pulse_store.upsert_mp(
                         store,
                         now=now,
@@ -2452,7 +2550,7 @@ def _rebuild_database_from_entries(
                         # Keyed by today's rule, not the stored key: a roster row
                         # written when a name-found abgeordnetenwatch id still named
                         # identity would otherwise fold into a speaker row sharing it.
-                        identity_key=pulse_store.mp_identity(
+                        identity_key=derive.mp_identity(
                             aw_politician_id=row.get("aw_politician_id"),
                             aw_match=row.get("aw_match"),
                             dip_person_id=row.get("dip_person_id"),
@@ -2503,7 +2601,7 @@ def _rebuild_database_from_entries(
         log_unmatched_same_person(totals)
         # After every report and the roster: an entry's person never depends on sitting order (E16).
         pulse_store.resolve_unprinted_people(store)
-        pulse_store.fill_missing_metadata(store, vorgang_cache, dip_bulk_dir, known_documents)
+        pulse_store.fill_missing_metadata(store, vorgang_cache, dip_bulk_dir, known)
         pulse_store.settle_listed_names(store)
         pulse_store.settle_quoted_documents(store, vorgang_cache)
         store.commit()
@@ -2668,9 +2766,10 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
     that marks a first edition cut short (``protocol_cut.CUT_RULE_VERSION``, E16),
     "heading" when its ``heading_paragraphs`` are missing or read another way
     (``dip.HEADING_PARAGRAPHS_VERSION``), "budget" when a budget debate lacks the position DIP notes its
-    Einzelplan on (``dip.lacks_budget_positions``), "readings" when an item lacks the reading of a Gesetz DIP
+    Einzelplan on (``dip.lacks_budget_positions``), "readings" when an item lacks the reading of a Gesetz or motion DIP
     names for one of its Reden (``dip.lacks_spoken_readings``), "outcome" when it holds a vote judged
-    by an older rule (``dip.VOTE_OUTCOME_VERSION``), which needs no XML.
+    by an older rule (``dip.VOTE_OUTCOME_VERSION``), which needs no XML, "matching" when the DIP positions it stores
+    were matched with its items by an older rule (``dip.DIP_MATCH_VERSION``).
     Empty when current."""
     causes = []
     summary = report.get("validation_summary") or {}
@@ -2694,6 +2793,9 @@ def stale_causes(report: dict[str, Any]) -> tuple[str, ...]:
         causes.append("readings")
     if summary.get("vote_outcome_version") != dip.VOTE_OUTCOME_VERSION and vote_links.report_votes(report):
         causes.append("outcome")
+    if (summary.get("dip_match_version") != dip.DIP_MATCH_VERSION
+            and (report.get("api_records") or {}).get("vorgangspositionen") is not None):
+        causes.append("matching")
     return tuple(causes)
 
 
@@ -2729,6 +2831,7 @@ def stale_clauses(stale: list[dict[str, Any]]) -> list[str]:
         ("budget", "lack the DIP position of a budget debate (docs/plans/budget-debates.md)"),
         ("readings", "lack the DIP position of a debated reading (docs/plans/spoken-readings.md)"),
         ("outcome", f"hold votes judged by an older rule for the outcome ({dip.VOTE_OUTCOME_VERSION})"),
+        ("matching", f"hold DIP records matched with their items by an older rule ({dip.DIP_MATCH_VERSION})"),
     ):
         numbers = sorted(_report_number(entry) for entry in stale if cause in stale_causes(entry["report"]))
         if numbers:
@@ -2778,9 +2881,9 @@ def reparse_cached_xml(
 ) -> int:
     """Re-read Reden and Beiträge of every cached report from its cached XML,
     where the XML exists, keeping the abgeordnetenwatch profiles its speakers
-    carry or that ``profiles_from`` (default: ``entries``) holds for them, give the
-    budget debates and the readings of a Gesetz their DIP positions (``dip.match_debates``) with the
-    Drucksachen the DIP cache, ``profiles_from`` or the staged DIP lists hold of the bill, correct
+    carry or that ``profiles_from`` (default: ``entries``) holds for them, match the
+    sitting's DIP records with its items again (``dip.rematch_dip_records``) with the
+    Drucksachen the DIP cache, ``profiles_from`` or the staged DIP lists hold of their Vorgänge, correct
     the numbers of votes cached misread (``dip.correct_listed_numbers``), place
     the report's votes under their TOPs again (``vote_links.attribute_votes``,
     after the re-parse, which can add or renumber TOPs), say again which of them
@@ -3399,11 +3502,6 @@ def require_vorgang_cache_for_tags(
                 dict(conn.execute("SELECT id, context_state FROM votes WHERE context_state IN ('resolved', 'none')"))
                 if "context_state" in vote_columns else {}
             )
-            # None before schema 23, whose store has no state to lose.
-            known_states = (
-                {row[0] for row in conn.execute("SELECT id FROM proceedings WHERE status_as_of IS NOT NULL")}
-                if "status_as_of" in {row[1] for row in conn.execute("PRAGMA table_info(proceedings)")} else set()
-            )
             # Per vote and Drucksache: a vote quoting two Anträge can lose one text
             # while the other keeps the vote's state at extracted.
             known_passages = (
@@ -3421,13 +3519,6 @@ def require_vorgang_cache_for_tags(
             "Fix: restore read access, release any database lock, or restore a healthy store before replay"
         ) from exc
     cache = vorgang_cache or politikfelder.empty_cache()
-    stateless = {key for key in known_states if not (cache["vorgaenge"].get(key) or {}).get("stand")}
-    if stateless:
-        raise DatabaseRebuildError(
-            f"with the Vorgang cache {politikfelder.cache_path(output_dir)} as it is, {len(stateless)} Vorgänge would lose their state "
-            f"(proceedings.status; examples: {sorted(stateless)[:3]}). "
-            "Fix: run an online update (it refills the cache) or restore the cache file, then re-run"
-        )
     missing_tops: set[str] = set()
     vote_sources: dict[str, str] = {}
     context_states: dict[str, str] = {}
@@ -3819,7 +3910,7 @@ def _keep_prior_scan_end(report: dict[str, Any], existing_report: dict[str, Any]
     """Votes reused from the cache keep the evidence their scan recorded.
 
     validation_summary.roll_call_scan_end says how the roll-call scan ended
-    (date_passed / list_end). A build that does not scan writes "not_scanned"
+    (``acquisition.COMPLETE_SCAN_END``). A build that does not scan writes "not_scanned"
     for itself, which must not erase what the reused votes were verified by.
     A report cached before the field existed has none, and stays unverified.
     """
@@ -4007,10 +4098,12 @@ def keep_cached_dossier_when_votes_failed(
         raise dip.DipError(
             f"Roll-call scan failed ({', '.join(sorted(transient))}); keeping the cached dossier with its votes."
         )
-    # A scan that reads as complete but attaches no vote at all to a sitting whose
+    # A scan that passed the date but attaches no vote at all to a sitting whose
     # cache holds some is more likely a shortened or stale list page than a
-    # sitting that lost its votes: keep the cached dossier and say so.
-    if fresh.get("acquisition_state") == "complete" and not int(fresh.get("records") or 0):
+    # sitting that lost its votes, whether it reads as complete or, by DIP's
+    # record or the list's age, as source_stale: keep the cached dossier and say so.
+    passed_the_date = fresh.get("acquisition_state") == "complete" or "source_stale" in (fresh.get("failure_reasons") or ())
+    if passed_the_date and not int(fresh.get("records") or 0):
         raise dip.DipError(
             "Roll-call scan attached no vote although the cached dossier holds some; keeping the cached dossier."
         )
@@ -4161,6 +4254,8 @@ def fetch_report(
     dossier_page.refuse_repeated_card_keys(report, report.get("protocol") or {})
     vote_links.reviewed_links(report)
     with stamp.locked() if stamp is not None else contextlib.nullcontext():
+        if stamp is not None:
+            stamp.expect_rebuild(normalized_document_number(protocol.get("dokumentnummer")))
         if "text" in xml_sink:
             xml_path = xml_cache_path(output_dir, normalized_document_number(protocol.get("dokumentnummer")))
             xml_path.parent.mkdir(parents=True, exist_ok=True)
@@ -4276,32 +4371,21 @@ def _fraction_position(fraction: dict[str, Any], inverted: bool = False) -> str 
     return "yes" if yes > no + abstain else "tie"
 
 
-def _vote_id_sort_key(vote_id: Any) -> tuple[int, str]:
-    # bundestag.de roll-call ids are integers of varying width; compare them
-    # numerically so "10" sorts after "9" on the same date.
-    text = str(vote_id or "")
-    return (int(text), "") if text.isdigit() else (-1, text)
-
-
-def vote_panel_href(vote: Mapping[str, Any], document_number: str | None) -> str | None:
-    """The vote's own panel (D9), on the dossier the build writes for the sitting
-    under the same slug (report_paths), from a page one directory down."""
-    if not document_number:
-        return None
-    _, page_path, _ = report_paths(Path(), document_number)
-    return f"../protocols/{page_path.name}#{votes_feature.vote_anchor_id(vote)}"
-
-
-def read_law_votes(database_path: Path) -> votes_feature.LinkedVotes:
-    """The stored votes for the Gesetzesvorhaben pages; empty without a store file
-    (``main`` refuses an offline render without one)."""
+def read_bills(database_path: Path) -> list[dict[str, Any]]:
+    """The Gesetzesvorhaben of the store (``bill_rows.collect_bill_pages``); none
+    without a store file (``main`` refuses an offline render without one)."""
     if not database_path.exists():
-        return votes_feature.LinkedVotes()
-    conn = facts.open_readonly(database_path)
-    try:
-        return votes_feature.linked_votes(conn)
-    finally:
-        conn.close()
+        return []
+    with contextlib.closing(facts.open_readonly(database_path)) as conn:
+        return bill_rows.collect_bill_pages(conn)
+
+
+def read_bill_slugs(database_path: Path) -> set[str]:
+    """The names of the pages ``read_bills`` gives, for the links to them."""
+    if not database_path.exists():
+        return set()
+    with contextlib.closing(facts.open_readonly(database_path)) as conn:
+        return bill_rows.bill_slugs(conn)
 
 
 def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
@@ -4339,12 +4423,12 @@ def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
             "fraction_positions": fraction_positions,
             "procedure_type": _vote_procedure_type(vote, item, entry.sitting_documents),
             "abweichler": vote["abweichler_count"],
-            "href": vote_panel_href(vote, entry.document_number),
+            "href": votes_feature.vote_panel_href(vote, entry.document_number),
             "month": _month_label(vote.get("date")),
         })
     return sorted(
         rows,
-        key=lambda row: (row["vote"].get("date") or "", _vote_id_sort_key(row["vote"].get("id"))),
+        key=lambda row: (row["vote"].get("date") or "", votes_feature.vote_id_sort_key(row["vote"].get("id"))),
         reverse=True,
     )
 
@@ -4476,1284 +4560,6 @@ def reject_unknown_week(week: tuple[int, int] | None, protocols: list[dict[str, 
 
 
 # ---------------------------------------------------------------------------
-# PAGES: bills/index.html and bills/bill-*.html - "Gesetzesvorhaben"
-#
-# These pages are derived data: nothing is fetched here. collect_bill_pages()
-# walks the dossiers that were already built and reassembles them by legislative
-# procedure (DIP "Vorgang") instead of by sitting, so one bill's documents,
-# plenary appearances, speakers and roll-call votes end up on a single page.
-# Public bill pages are always generated, including an honest empty state.
-# ---------------------------------------------------------------------------
-
-
-# De-duplicate strings while preserving order.
-def unique_values(values: list[Any]) -> list[str]:
-    seen: set[str] = set()
-    result: list[str] = []
-    for value in values:
-        text = str(value).strip() if value is not None else ""
-        if text and text not in seen:
-            seen.add(text)
-            result.append(text)
-    return result
-
-
-# De-duplicate dicts by a tuple of key fields while preserving order. Used to
-# collapse the same document / position / vote seen across several sittings.
-def unique_records(records: list[dict[str, Any]], keys: tuple[str, ...]) -> list[dict[str, Any]]:
-    seen: set[tuple[Any, ...]] = set()
-    result: list[dict[str, Any]] = []
-    for record in records:
-        key = tuple(record.get(k) for k in keys)
-        if key not in seen:
-            seen.add(key)
-            result.append(record)
-    return result
-
-
-# Same-day order of a bill's timeline events, latest step highest. A Drucksache
-# dated on the sitting day is filed before the debate it belongs to, the sitting's
-# Plenarprotokoll only records the day, a roll-call vote happens inside its
-# Beratung, and the Gesetzesbeschluss follows the final Beratung. A kind not
-# listed ranks by where the event came from (BILL_EVENT_ORIGIN_RANK), so an
-# unfamiliar Vorgangsposition still outranks a Drucksache of the same day.
-BILL_STEP_RANK = {
-    "Plenarprotokoll": 0,
-    "Gesetzentwurf": 10,
-    "Antrag": 10,
-    "Unterrichtung": 10,
-    "Stellungnahme": 12,
-    "Entschließungsantrag": 14,
-    "Änderungsantrag": 14,
-    "Beschlussempfehlung": 16,
-    "Beschlussempfehlung und Bericht": 16,
-    "Bericht": 16,
-    "Namentliche Abstimmung": 25,
-    "Feststellung der Tagesordnung": 28,
-    "Protokollerklärung/Begleiterklärung zum Vermittlungsverfahren": 29,
-    "Beratung": 30,
-    "Beratung und Ausschussüberweisung": 30,
-    "Plenarberatung": 30,
-    "1. Beratung": 30,
-    "2. Beratung": 32,
-    "3. Beratung": 34,
-    "Zurückverweisung an die Ausschüsse": 36,
-    "Zurückverweisung an die Ausschüsse in 2./3. Beratung": 36,
-    "Gesetzesbeschluss": 40,
-}
-#: DIP words a Geschäftsordnungsantrag by its aim ("… auf Absetzung von der TO");
-#: every one is dealt with before the Beratung it is about.
-GESCHAEFTSORDNUNG_RANK = 28
-BILL_EVENT_ORIGIN_RANK = {"document": 10, "vote": 25, "position": 30}
-
-
-# The Vorgänge on an agenda item that are not Gesetzgebungen, one row each with
-# the Drucksachen DIP links to it. Sharing an agenda item is all they have in
-# common with a Gesetzgebung there: nothing here says one accompanies another.
-def _related_vorgaenge(positions: list[dict[str, Any]], linked_docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    rows: dict[str, dict[str, Any]] = {}
-    for position in positions:
-        vorgang_id = str(position.get("vorgang_id") or "")
-        if not vorgang_id or derive.is_gesetzgebung(position):
-            continue
-        row = rows.setdefault(
-            vorgang_id,
-            {
-                "vorgang_id": vorgang_id,
-                "type": first_value(position.get("vorgangstyp"), "Vorgang"),
-                "title": first_value(position.get("titel")),
-                "documents": [],
-            },
-        )
-        row["documents"].extend(
-            {"dokumentnummer": doc.get("dokumentnummer"), "drucksachetyp": doc.get("drucksachetyp"), "url": doc.get("url")}
-            for doc in linked_docs
-            if str(doc.get("vorgang_id") or "") == vorgang_id
-        )
-    for row in rows.values():
-        row["documents"] = unique_records(row["documents"], ("dokumentnummer", "url"))
-    return list(rows.values())
-
-
-# Re-index the built dossiers by legislative procedure.
-#
-# Every Gesetzgebung DIP records in one of the sittings gets a record, whether or
-# not a Tagesordnungspunkt lists it.
-#
-# Input: the dossier entries of this build, the stored votes (read_law_votes) and
-# the folder of the staged DIP lists; a caller that needs no vote lists or no
-# Drucksachen leaves them out. Output: one normalised bill record per procedure,
-# sorted newest activity first, ready for render_bills_index and
-# render_bill_detail.
-def collect_bill_pages(
-    detail_entries: list[dict[str, Any]],
-    mp_lookup: dict[str, str] | None = None,
-    votes: votes_feature.LinkedVotes = votes_feature.LinkedVotes(),
-    dip_bulk_dir: Path | None = None,
-) -> list[dict[str, Any]]:
-    bills: dict[str, dict[str, Any]] = {}
-    speaker_counts: dict[str, dict[str, dict[str, Any]]] = {}
-    seen_speeches: dict[str, set[str]] = {}
-    item_votes: dict[str, set[str]] = {}
-    # Vorgang id of a law -> the votes on an Entschließungsantrag to it.
-    entschliessung_votes: dict[str, set[str]] = {}
-    # id(event) -> where it came from, for BILL_EVENT_ORIGIN_RANK; kept out of
-    # the event itself because bills.json publishes the whole record.
-    event_origin: dict[int, str] = {}
-
-    def add_event(bill: dict[str, Any], origin: str, event: dict[str, Any]) -> None:
-        bill["events"].append(event)
-        event_origin[id(event)] = origin
-
-    def step_rank(event: dict[str, Any]) -> int:
-        kind = str(event.get("kind") or "")
-        if kind.startswith("Geschäftsordnungsantrag"):
-            return GESCHAEFTSORDNUNG_RANK
-        rank = BILL_STEP_RANK.get(kind)
-        return rank if rank is not None else BILL_EVENT_ORIGIN_RANK[event_origin[id(event)]]
-
-    def bill_record(key: str, vorgang_id: str, title: str, vorgangstyp: str) -> dict[str, Any]:
-        return bills.setdefault(
-            key,
-            {
-                "id": key,
-                "vorgang_id": vorgang_id,
-                "title": title,
-                "type": vorgangstyp,
-                "primary_document": "",
-                "introduced_by": [],
-                "latest_date": "",
-                "latest_step": "",
-                "protocol_refs": [],
-                "documents": [],
-                "positions": [],
-                "related": [],
-                "events": [],
-                "votes": [],
-                "entschliessung_votes": [],
-                "other_votes": [],
-            },
-        )
-
-    def is_drucksache(doc: Mapping[str, Any]) -> bool:
-        """Whether a document of a Gesetz is a paper, not the page of the Protokoll a reading stands on."""
-        return doc.get("drucksachetyp") != "Plenarprotokoll"
-
-    def add_documents(bill: dict[str, Any], docs: list[dict[str, Any]], fallback_date: str | None, fallback_title: str | None) -> None:
-        bill["documents"].extend(docs)
-        bill["introduced_by"].extend(origin for doc in docs for origin in (doc.get("urheber") or []))
-        if not bill.get("primary_document"):
-            bill["primary_document"] = first_value(*(doc.get("dokumentnummer") for doc in docs if is_drucksache(doc)))
-        for doc in docs:
-            add_event(
-                bill,
-                "document",
-                {
-                    "date": first_value(doc.get("datum"), fallback_date),
-                    "kind": first_value(doc.get("drucksachetyp"), "Drucksache"),
-                    "title": first_value(doc.get("titel"), fallback_title),
-                    "source": _document_citation(doc) if doc.get("dokumentnummer") else "",
-                    "url": doc.get("url"),
-                },
-            )
-
-    # Walk every dossier, every agenda item, every DIP position within it.
-    for entry in detail_entries:
-        report = vote_links.debated_report(entry["report"])
-        protocol = report.get("protocol") or {}
-        protocol_href = f"../protocols/{entry['page_path'].name}"
-        # key -> name and pages of its positions on this sitting's Tagesordnungspunkte.
-        item_steps: dict[str, list[tuple[str, tuple[int, int] | None]]] = {}
-        dip_positions = {
-            str(position.get("id")): position
-            for position in (report.get("api_records") or {}).get("vorgangspositionen") or []
-            if isinstance(position, dict)
-        }
-        for position in dip_positions.values():
-            if position.get("vorgangstyp") == derive.ENTSCHLIESSUNGSANTRAG:
-                for law in derive.entschliessungsantrag_laws(position):
-                    entschliessung_votes.setdefault(law, set()).update(votes.of_vorgang.get(str(position.get("vorgang_id")), []))
-        items = report.get("agenda_items") or []
-        # An interrupted item is one Beratung im Plenum: its later parts add their Reden to the first.
-        first_part = {part: parts[0] for parts in derive.resumed_parts((item.get("top_id"), item.get("heading")) for item in items) for part in parts}
-        debates: dict[tuple[str, int], dict[str, Any]] = {}
-        counted: set[tuple[str, int]] = set()
-        # The store's rule for which item a position was debated at (agenda_item_positions).
-        for number, (item, positions) in enumerate(zip(items, vote_links.item_positions(items))):
-            linked_docs = (item.get("api") or {}).get("linked_drucksachen") or []
-            # What else is on this agenda item next to its Gesetzgebungen:
-            # Entschließungsanträge, Anträge and the like. DIP has no field for the
-            # Gesetzgebung one of them belongs to when an item bundles several
-            # procedures (only the title of an Entschließungsantrag names it), so
-            # each Gesetzgebung page lists them as the other Vorgänge of the same
-            # item, not as its own companions.
-            related = _related_vorgaenge(positions, linked_docs)
-            # A position is one step of a procedure (first reading, committee
-            # report, ...). Collect the documents that belong to this procedure,
-            # adding the position's own source document when DIP did not link it.
-            for position in positions:
-                vorgang_id = str(position.get("vorgang_id") or "")
-                position_docs = [doc for doc in linked_docs if str(doc.get("vorgang_id") or "") == vorgang_id]
-                source = position.get("source") or {}
-                if source.get("dokumentnummer") and not any(
-                    doc.get("dokumentnummer") == source.get("dokumentnummer") for doc in position_docs
-                ):
-                    position_docs.append(
-                        {
-                            "vorgang_id": vorgang_id,
-                            "vorgangsposition_id": position.get("id"),
-                            "vorgangsposition": position.get("vorgangsposition"),
-                            "titel": position.get("titel"),
-                            "dokumentnummer": source.get("dokumentnummer"),
-                            "drucksachetyp": position.get("dokumentart") or position.get("vorgangsposition"),
-                            "datum": protocol.get("datum"),
-                            "url": source.get("pdf_url"),
-                            "urheber": [],
-                        }
-                    )
-                # Skip anything that is not a Gesetzgebung.
-                if not derive.is_gesetzgebung(position):
-                    continue
-
-                # Identity for the bill: the DIP Vorgang id when present, else a
-                # document number, else the title. Records for the same key
-                # collected across several sittings are merged into one bill.
-                fallback_key = first_value(
-                    vorgang_id,
-                    *(doc.get("dokumentnummer") for doc in position_docs),
-                    position.get("titel"),
-                )
-                key = f"vorgang:{fallback_key}"
-                bill = bill_record(
-                    key,
-                    vorgang_id,
-                    first_value(position.get("titel"), item.get("heading"), "Unbenannter Vorgang"),
-                    first_value(position.get("vorgangstyp"), "Gesetzgebung"),
-                )
-                bill["related"].extend(row for row in related if row["vorgang_id"] != vorgang_id)
-                bill["title"] = first_value(bill.get("title"), position.get("titel"), item.get("heading"))
-                bill["type"] = first_value(position.get("vorgangstyp"), bill.get("type"))
-                bill["positions"].append(position)
-                raw_position = dip_positions.get(str(position.get("id")), {})
-                item_steps.setdefault(key, []).append((str(position.get("vorgangsposition") or ""), _page_span(raw_position)))
-
-                # A "Plenarstelle": where in which sitting this bill was debated.
-                # href points at the agenda-item anchor inside the dossier page.
-                ref = debates.get((key, first_part[number]))
-                if ref is None:
-                    ref = debates[key, first_part[number]] = {
-                        "protocol_number": protocol.get("dokumentnummer"),
-                        "protocol_date": protocol.get("datum"),
-                        "protocol_title": protocol.get("titel"),
-                        "top_id": item.get("top_id"),
-                        "heading": item.get("heading"),
-                        "href": f"{protocol_href}#top-{source_index(item.get('index'))}",
-                        "speech_count": 0,
-                    }
-                    bill["protocol_refs"].append(ref)
-                if (key, number) not in counted:
-                    counted.add((key, number))
-                    ref["speech_count"] += item.get("xml_speech_count") or 0
-                # Timeline entries ("Verlauf" on the detail page): one per linked
-                # document, plus one for the plenary debate itself.
-                add_documents(bill, position_docs, protocol.get("datum"), position.get("titel"))
-                add_event(
-                    bill,
-                    "position",
-                    {
-                        "date": protocol.get("datum"),
-                        "kind": first_value(position.get("vorgangsposition"), "Plenarberatung"),
-                        "title": first_value(position.get("titel"), item.get("heading")),
-                        "source": f"BT-PlPr. {protocol.get('dokumentnummer')} · {' '.join(str(ref['top_id']).split())}",
-                        "url": ref["href"],
-                        "details": position_details(raw_position),
-                    }
-                )
-
-                # The item's roll-call votes; which of them are on this bill is
-                # decided below, from the store's vote_proceedings.
-                item_votes.setdefault(key, set()).update(
-                    votes.of_item.get((str(protocol.get("id")), source_index(item.get("index"))), [])
-                )
-
-                # Tally who spoke about this bill and how much, keyed by the
-                # person the store bound the speech to, else by name+party (two
-                # namesakes of one party would otherwise share one row and one
-                # link). External ids are kept so the detail page can link
-                # the speaker to their Abgeordnete profile.
-                speaker_bucket = speaker_counts.setdefault(key, {})
-                for sequence, speech in enumerate(item.get("xml_speakers") or [], start=1):
-                    # The carried source position (rule 8); a hand-built report may lack it.
-                    # The reviewed speaker, as on the protocol page: a shared
-                    # Redner-ID's occurrences are tallied under their own person.
-                    rede_id = speech_rede_id(protocol.get("id"), source_index(item.get("index")), speech.get("sequence") or sequence, speech.get("rede_id"))
-                    speech_href = f"{protocol_href}#{pulse_html.speech_anchor(item, speech, sequence - 1)}"
-                    # Several DIP positions can repeat the same bill's agenda item.
-                    seen = seen_speeches.setdefault(key, set())
-                    if speech_href in seen:
-                        continue
-                    seen.add(speech_href)
-                    speaker = registry.corrected_speaker(speech.get("speaker") or {}, protocol.get("id"), rede_id)
-                    name = derive.speaker_display_name(speaker)
-                    party = pulse_html.speaker_party(speaker, protocol)
-                    occurrence_id = speech_occurrence_id(protocol.get("id"), rede_id)
-                    person_id = (mp_lookup or {}).get(occurrence_id)
-                    speaker_key = f"person:{person_id}" if person_id else f"{name}|{party}"
-                    entry_count = speaker_bucket.setdefault(
-                        speaker_key,
-                        {"name": name, "party": party, "speech_count": 0, "char_count": 0, "speeches": []},
-                    )
-                    entry_count["occurrence_id"] = occurrence_id
-                    entry_count["speech_count"] += 1
-                    entry_count["speeches"].append({
-                        "href": speech_href,
-                        "protocol_number": protocol.get("dokumentnummer"),
-                        "protocol_date": protocol.get("datum"),
-                        "source_page": speech.get("source_page"),
-                    })
-                    entry_count["char_count"] += int(speech.get("char_count") or 0)
-                    # Keep the speaker's external ids so the bill page can link to
-                    # their Abgeordnete profile.
-                    profile = speaker.get("abgeordnetenwatch") or {}
-                    if profile.get("id") and not entry_count.get("aw_id"):
-                        entry_count["aw_id"] = profile.get("id")
-                        entry_count["aw_match"] = profile.get("match")
-                    if speaker.get("xml_redner_id") and not entry_count.get("xml_redner_id"):
-                        entry_count["xml_redner_id"] = speaker.get("xml_redner_id")
-
-        # The readings DIP records in this sitting that no Tagesordnungspunkt lists.
-        # ``dip.spoken_readings`` finds no stored Rede for one, so none is counted. A Nachtrag
-        # carries the name of the step it adds to and follows it.
-        unassigned: dict[str, list[dict[str, Any]]] = {}
-        for position in dip.law_positions_without_item(report):
-            unassigned.setdefault(f"vorgang:{position['vorgang_id']}", []).append(position)
-        for key, positions in unassigned.items():
-            positions.sort(key=lambda position: bool(position.get("nachtrag")))
-            bill = bill_record(key, str(positions[0]["vorgang_id"]), first_value(positions[0].get("titel"), "Unbenannter Vorgang"), "Gesetzgebung")
-            for position in positions:
-                bill["positions"].append(dip.compact_position(position))
-                pages = _printed_pages([position])
-                add_event(
-                    bill,
-                    "position",
-                    {
-                        "date": protocol.get("datum"),
-                        "kind": first_value(position.get("vorgangsposition"), "Plenarberatung"),
-                        "title": first_value(position.get("titel")),
-                        "source": f"BT-PlPr. {protocol.get('dokumentnummer')}{f', {pages}' if pages else ''}",
-                        "url": (position.get("fundstelle") or {}).get("pdf_url"),
-                        "details": position_details(position),
-                    },
-                )
-            readings = [position for position in positions if _is_separate_reading(position, item_steps.get(key, []))]
-            if readings:
-                bill["protocol_refs"].append({
-                    "protocol_number": protocol.get("dokumentnummer"),
-                    "protocol_date": protocol.get("datum"),
-                    "protocol_title": protocol.get("titel"),
-                    "top_id": None,
-                    "heading": None,
-                    "href": protocol_href,
-                    "speech_count": None,
-                    "without_item": True,
-                    "steps": unique_values([position.get("vorgangsposition") for position in readings]),
-                    "pages": _printed_pages(readings),
-                })
-
-    # A law on no Tagesordnungspunkt, or on one only by its paper (``paper_links``), has
-    # no linked Drucksachen; the staged DIP lists hold them by Vorgang.
-    undocumented = {bill["vorgang_id"]: bill for bill in bills.values() if bill["vorgang_id"] and not any(map(is_drucksache, bill["documents"]))}
-    if undocumented and dip_bulk_dir is not None:
-        for vorgang_id, docs in dip_cache.bulk_vorgang_drucksachen(dip_bulk_dir, undocumented).items():
-            add_documents(undocumented[vorgang_id], docs, None, undocumented[vorgang_id]["title"])
-        unnamed = sum(not any(map(is_drucksache, bill["documents"])) for bill in undocumented.values())
-        if unnamed:
-            print(f"warning: [bills] {unnamed} Gesetzesvorhaben have no Drucksachen, because the lists in {dip_bulk_dir} do not name them. "
-                  "Fix: run scripts/prefetch_dip_bulk.py --drucksachen for their Wahlperiode, or accept the empty lists", file=sys.stderr)
-
-    # Second pass: de-duplicate the accumulated lists, sort the timeline, and
-    # derive the "latest step / latest date" shown on the index cards.
-    for key, bill in bills.items():
-        bill["documents"] = unique_records(bill["documents"], ("vorgang_id", "dokumentnummer", "url"))
-        bill["positions"] = unique_records(bill["positions"], ("id", "vorgang_id", "vorgangsposition"))
-        bill["related"] = unique_records(bill["related"], ("vorgang_id",))
-        bill["protocol_refs"] = unique_records(bill["protocol_refs"], ("protocol_number", "top_id", "heading"))
-        # No Tagesordnungspunkt of a stored sitting lists it: that does not say that nobody spoke on it.
-        bill["without_item"] = all(ref.get("without_item") for ref in bill["protocol_refs"])
-        # A vote is on this bill when the store links it to its Vorgang, wherever
-        # it was called; the votes on an Entschließungsantrag to it and the other
-        # votes of its agenda items are listed apart.
-        own = set(votes.of_vorgang.get(bill["vorgang_id"], []))
-        beside = entschliessung_votes.get(bill["vorgang_id"], set()) - own
-        bill["votes"] = law_vote_rows(votes, own)
-        bill["entschliessung_votes"] = law_vote_rows(votes, beside)
-        bill["other_votes"] = law_vote_rows(votes, item_votes.get(key, set()) - own - beside)
-        for vote in bill["votes"]:
-            add_event(
-                bill,
-                "vote",
-                {
-                    "date": vote["date"],
-                    "kind": "Namentliche Abstimmung",
-                    "title": vote["title"],
-                    "source": f"BT-PlPr. {vote['protocol_number']}" if vote["protocol_number"] else "",
-                    "url": vote["href"],
-                    "vote_id": vote["id"],
-                },
-            )
-        bill["introduced_by"] = unique_values(bill["introduced_by"])
-        bill["slug"] = bill_slug(bill)
-        bill["speakers"] = sorted(
-            speaker_counts.get(key, {}).values(),
-            key=lambda speaker: (int(speaker.get("speech_count") or 0), int(speaker.get("char_count") or 0)),
-            reverse=True,
-        )
-        for speaker in bill["speakers"]:
-            speaker["speeches"].sort(key=lambda ref: str(ref.get("protocol_date") or ""), reverse=True)
-        # Two votes of one day can share a title (an Änderungsantrag, the law), and
-        # the Einzelpläne of a Haushaltsgesetz are steps of one name on one TOP.
-        bill["events"] = unique_records(bill["events"], ("date", "kind", "title", "source", "vote_id", "details"))
-        # On a date tie the procedurally later step leads (BILL_STEP_RANK); the
-        # stable sort keeps insertion order among equal ranks.
-        bill["events"].sort(key=lambda event: (str(event.get("date") or ""), step_rank(event)), reverse=True)
-        latest = bill["events"][0] if bill["events"] else {}
-        bill["latest_date"] = first_value(latest.get("date"), *(ref.get("protocol_date") for ref in bill["protocol_refs"]))
-        bill["latest_step"] = first_value(latest.get("kind"), "Erfasst")
-
-    # Published order: newest first, then title A-Z, then id. The overview
-    # script's default sort breaks date ties by this rank (data-rank), so the
-    # list does not reshuffle when the script runs.
-    by_title = sorted(bills.values(), key=lambda bill: (_title_sort_key(bill.get("title")), str(bill.get("id") or "")))
-    return sorted(by_title, key=lambda bill: str(bill.get("latest_date") or ""), reverse=True)
-
-
-def _page_span(position: Mapping[str, Any]) -> tuple[int, int] | None:
-    """First and last page of a raw Vorgangsposition, None when DIP gives none."""
-    source = position.get("fundstelle") or {}
-    try:
-        return int(source["anfangsseite"]), int(source["endseite"])
-    except (KeyError, TypeError, ValueError):
-        return None
-
-
-def _printed_pages(positions: list[dict[str, Any]]) -> str:
-    """"S. 27594A–27602D" for raw positions of one sitting, overlapping page ranges
-    joined, the others listed; "" when DIP gives no page."""
-    ranges: list[list[tuple[int, str]]] = []
-    for position in sorted((p for p in positions if _page_span(p)), key=lambda p: (_page_span(p), str(p["fundstelle"].get("anfangsquadrant") or ""))):
-        source = position["fundstelle"]
-        start, end = _page_span(position)
-        first, last = (start, str(source.get("anfangsquadrant") or "")), (end, str(source.get("endquadrant") or ""))
-        if ranges and first[0] <= ranges[-1][1][0]:
-            ranges[-1][1] = max(ranges[-1][1], last)
-        else:
-            ranges.append([first, last])
-    labels = [f"{first[0]}{first[1]}" + (f"–{last[0]}{last[1]}" if last != first else "") for first, last in ranges]
-    return f"S. {', '.join(labels)}" if labels else ""
-
-
-def _is_separate_reading(position: Mapping[str, Any], item_steps: list[tuple[str, tuple[int, int] | None]]) -> bool:
-    """Whether a raw position no Tagesordnungspunkt lists is a Beratung of its own:
-    not a referral, a Geschäftsordnungsantrag or a Nachtrag, and not a step printed
-    where this law already stands on a Tagesordnungspunkt of the sitting
-    (``item_steps``: name and pages of its positions there). A 3. Beratung follows
-    the 2. under the same item: DIP puts it on that item's last page, or pages later
-    where a roll call was counted first. Only a Haushaltsgesetz, whose 2. Beratung
-    goes by Einzelplan, has an item of its own for the 3."""
-    step = str(position.get("vorgangsposition") or "")
-    if position.get("nachtrag") or not re.match(r"\d\.|Beratung", step):
-        return False
-    names = [name for name, _span in item_steps]
-    if step.startswith("3.") and any(name.startswith("2.") for name in names) and not any("Einzelpl" in name for name in names):
-        return False
-    pages = _page_span(position)
-    return pages is None or not any(span and span[0] <= pages[0] <= span[1] for _name, span in item_steps)
-
-
-def _is_record(value: Any) -> bool:
-    return isinstance(value, dict)
-
-
-def position_details(position: Mapping[str, Any]) -> tuple[str, ...]:
-    """What DIP records about one step of a Vorgang besides its name and page, one
-    line each: every decision, the committees of an Überweisung, and DIP's note.
-    ``position`` is the raw Vorgangsposition; the store keeps none of the three."""
-    lines = [f"In DIP als {label} geführt" for field, label in (("nachtrag", "Nachtrag"), ("fortsetzung", "Fortsetzung")) if position.get(field)]
-    for decision in filter(_is_record, position.get("beschlussfassung") or []):
-        # DIP puts some notes in brackets of its own: "(zu Artikel 125c GG)".
-        note = str(decision.get("abstimm_ergebnis_bemerkung") or "").strip()
-        note = re.sub(r"^\(([^()]*)\)$", r"\1", note)
-        text = ", ".join(str(part) for part in (decision.get("beschlusstenor"), decision.get("abstimmungsart"), decision.get("mehrheit"), note) if part)
-        if decision.get("dokumentnummer"):
-            text += f" ({decision['dokumentnummer']})"
-        if decision.get("seite"):
-            text += f", S. {decision['seite']}"
-        lines.append(f"Beschluss laut DIP: {text}")
-    committees = []
-    for referral in filter(_is_record, position.get("ueberweisung") or []):
-        marks = ", ".join(part for part in ("federführend" if referral.get("federfuehrung") else "", str(referral.get("ueberweisungsart") or "")) if part)
-        committees.append(f"{referral.get('ausschuss') or 'Ausschuss nicht erfasst'}{f' ({marks})' if marks else ''}")
-    if committees:
-        lines.append(f"Ausschüsse laut DIP: {'; '.join(committees)}")
-    note = " ".join(str(position.get("abstract") or "").split())
-    if note:
-        lines.append(f"Vermerk in DIP: {note}")
-    return tuple(lines)
-
-
-def law_vote_rows(votes: votes_feature.LinkedVotes, vote_ids: Iterable[str]) -> list[dict[str, Any]]:
-    """The stored votes ``vote_ids`` with the link to their panel, newest first."""
-    rows = [{**votes.votes[vote_id], "href": vote_panel_href(votes.votes[vote_id], votes.votes[vote_id]["protocol_number"])}
-            for vote_id in vote_ids]
-    return sorted(rows, key=lambda vote: (vote["date"] or "", _vote_id_sort_key(vote["id"])), reverse=True)
-
-
-def _title_sort_key(title: Any) -> list[Any]:
-    """Approximates Intl.Collator('de', {sensitivity: 'base', numeric: true})."""
-    text = "".join(ch for ch in unicodedata.normalize("NFD", str(title or "")) if not unicodedata.combining(ch)).casefold()
-    # Digit runs compare by length then digits: numeric order without int(), which
-    # refuses very long runs.
-    return [(0, len(part.lstrip("0")), part.lstrip("0")) if part.isdecimal() else (1, 0, part) for part in re.split(r"(\d+)", text) if part]
-
-
-# Overview enhancement: static rows -> metadata matches -> ordered page.
-# No visitor fetch; failures restore the same complete readable rows.
-def render_bill_script() -> str:
-    return r"""
-  <script>
-    (() => {
-      const root = document.querySelector('[data-bills-index]');
-      if (!root) return;
-      const rows = Array.from(root.querySelectorAll('[data-bill-row]'));
-      if (!rows.length) return;
-      const list = root.querySelector('[data-bill-list]');
-      const search = root.querySelector('[data-bill-search]');
-      const year = root.querySelector('[data-bill-year]');
-      const sort = root.querySelector('[data-bill-sort]');
-      const reset = root.querySelector('[data-bill-reset]');
-      const prev = root.querySelector('[data-bill-prev]');
-      const next = root.querySelector('[data-bill-next]');
-      const pager = root.querySelector('[data-bill-pagination]');
-      const summary = root.querySelector('[data-bill-summary]');
-      const criteria = root.querySelector('[data-bill-criteria]');
-      const noResults = root.querySelector('[data-bill-no-results]');
-      const unavailable = root.querySelector('[data-bill-unavailable]');
-      const announcement = root.querySelector('[data-bill-announcement]');
-      const controls = [search, year, sort, reset, prev, next];
-      let failed = false;
-      const fallback = () => {
-        failed = true;
-        rows.forEach(row => { row.hidden = false; if (list) list.appendChild(row); });
-        controls.forEach(control => { if (control) control.disabled = true; });
-        delete root.dataset.billReady;
-        if (summary) summary.textContent = rows.length + ' Gesetzesvorhaben';
-        if (criteria) criteria.textContent = '';
-        if (noResults) noResults.hidden = true;
-        if (pager) pager.hidden = true;
-        if (reset) reset.hidden = true;
-        if (unavailable) unavailable.hidden = false;
-        if (announcement) announcement.textContent = unavailable ? unavailable.textContent : '';
-      };
-      const guarded = fn => () => {
-        if (failed) return;
-        try { fn(); } catch (error) { console.error(error); fallback(); }
-      };
-      try {
-        if (!list || !summary || !criteria || !noResults || !unavailable ||
-            !announcement || !pager || controls.some(control => !control)) {
-          throw new Error('Incomplete law overview');
-        }
-        const collator = new Intl.Collator('de', { sensitivity: 'base', numeric: true });
-        const records = rows.map(row => ({
-          row, id: row.dataset.id, rank: Number(row.dataset.rank), title: row.dataset.title || '',
-          date: row.dataset.date || '', search: row.dataset.search || ''
-        }));
-        const years = new Set(Array.from(year.options, option => option.value));
-        const sorts = new Set(['date-desc', 'date-asc', 'title']);
-        const readUrl = () => {
-          const params = new URL(location.href).searchParams;
-          const requestedPage = params.get('page') || '1';
-          const page = /^\d+$/.test(requestedPage) ? Number(requestedPage) : 1;
-          return {
-            q: (params.get('q') || '').trim(),
-            year: years.has(params.get('year')) ? params.get('year') : '',
-            sort: sorts.has(params.get('sort')) ? params.get('sort') : 'date-desc',
-            page: Number.isSafeInteger(page) && page > 0 ? page : 1
-          };
-        };
-        let state = readUrl();
-        const syncControls = () => {
-          search.value = state.q;
-          year.value = state.year;
-          sort.value = state.sort;
-        };
-        const writeUrl = mode => {
-          if (!mode) return;
-          const url = new URL(location.href);
-          for (const [key, value] of Object.entries({
-            q: state.q, year: state.year,
-            sort: state.sort === 'date-desc' ? '' : state.sort,
-            page: state.page === 1 ? '' : String(state.page)
-          })) {
-            if (value) url.searchParams.set(key, value);
-            else url.searchParams.delete(key);
-          }
-          if (mode === 'push' && url.href === location.href) return;
-          // URL sync is a convenience: a throttled history API (Safari) must not
-          // switch the whole list to the fallback.
-          try { history[mode === 'push' ? 'pushState' : 'replaceState'](null, '', url); } catch {}
-        };
-        const apply = (mode = 'replace', focusResults = false, announce = true) => {
-          state.q = search.value.trim();
-          state.year = year.value;
-          state.sort = sort.value;
-          // Fold accents and ß exactly as in the build-time search metadata.
-          const terms = state.q.toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/\p{M}/gu, '').split(/\s+/).filter(Boolean);
-          const matches = records.filter(record =>
-            terms.every(term => record.search.includes(term)) &&
-            (!state.year || record.date.startsWith(state.year + '-'))
-          );
-          const stableTitle = (a, b) => collator.compare(a.title, b.title) ||
-            (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-          matches.sort((a, b) => {
-            if (state.sort === 'title') return stableTitle(a, b);
-            if (!a.date || !b.date) return a.date ? -1 : b.date ? 1 : state.sort === 'date-asc' ? stableTitle(a, b) : a.rank - b.rank;
-            const cmp = a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
-            if (state.sort === 'date-asc') return cmp || stableTitle(a, b);
-            return -cmp || a.rank - b.rank;
-          });
-          const pages = Math.max(1, Math.ceil(matches.length / 20));
-          state.page = Math.max(1, Math.min(state.page, pages));
-          const start = (state.page - 1) * 20;
-          const visible = new Set(matches.slice(start, start + 20).map(record => record.row));
-          rows.forEach(row => { row.hidden = !visible.has(row); });
-          // Non-matches follow in published order, so print (which shows every row) stays sorted.
-          const matched = new Set(matches);
-          matches.forEach(record => list.appendChild(record.row));
-          records.forEach(record => { if (!matched.has(record)) list.appendChild(record.row); });
-          summary.textContent = matches.length
-            ? (start + 1) + '–' + Math.min(start + 20, matches.length) + ' von ' + matches.length + ' Gesetzesvorhaben'
-            : '0 passende Gesetzesvorhaben';
-          criteria.textContent = [
-            state.q ? 'Suche: „' + state.q + '“' : '',
-            state.year ? 'Letzte erfasste Aktivität: ' + state.year : ''
-          ].filter(Boolean).join(' · ');
-          noResults.hidden = matches.length !== 0;
-          reset.hidden = !state.q && !state.year;
-          pager.hidden = matches.length <= 20;
-          prev.disabled = state.page === 1;
-          next.disabled = state.page === pages;
-          writeUrl(mode);
-          announcement.textContent = focusResults || !announce ? '' : summary.textContent;
-          if (focusResults) {
-            summary.focus({ preventScroll: true });
-            summary.scrollIntoView({ block: 'start', behavior: 'instant' });
-          }
-        };
-        const changed = mode => guarded(() => { state.page = 1; apply(mode); });
-        search.addEventListener('input', changed('replace'));
-        year.addEventListener('change', changed('push'));
-        sort.addEventListener('change', changed('push'));
-        reset.addEventListener('click', guarded(() => {
-          search.value = '';
-          year.value = '';
-          state.page = 1;
-          apply('push');
-          search.focus();
-        }));
-        prev.addEventListener('click', guarded(() => { state.page -= 1; apply('push', true); }));
-        next.addEventListener('click', guarded(() => { state.page += 1; apply('push', true); }));
-        const restore = guarded(() => { state = readUrl(); syncControls(); apply(null, false, false); });
-        addEventListener('popstate', restore);
-        addEventListener('pageshow', event => { if (event.persisted) restore(); });
-        syncControls();
-        apply('replace', false, false);
-        [search, year, sort, reset].forEach(control => { control.disabled = false; });
-        root.dataset.billReady = 'true';
-      } catch (error) { console.error(error); fallback(); }
-    })();
-  </script>
-"""
-
-
-def render_bill_help_script() -> str:
-    """Hover/focus explanations leave their native glossary links usable."""
-    return """
-  <script>
-    (() => {
-      let active = null;
-      let dismissed = null;
-      let timer;
-      const hide = () => {
-        if (active) active.tip.hidden = true;
-        active = null;
-      };
-      const position = () => {
-        if (!active) return;
-        const anchor = active.link.getBoundingClientRect();
-        const box = active.tip.getBoundingClientRect();
-        const left = Math.max(12, Math.min(anchor.left, innerWidth - box.width - 12));
-        const below = anchor.bottom + 8;
-        const top = below + box.height <= innerHeight - 12
-          ? below : anchor.top - box.height - 8;
-        active.tip.style.left = left + 'px';
-        active.tip.style.top = Math.max(12, Math.min(top, innerHeight - box.height - 12)) + 'px';
-      };
-      const closeLater = () => {
-        clearTimeout(timer);
-        timer = setTimeout(() => {
-          if (active && document.activeElement !== active.link &&
-              !active.link.matches(':hover') && !active.tip.matches(':hover')) hide();
-        }, 100);
-      };
-      document.querySelectorAll('[data-bill-help]').forEach(link => {
-        const tip = document.getElementById(link.dataset.billHelp);
-        if (!tip) return;
-        const show = () => {
-          clearTimeout(timer);
-          if (dismissed === link) return;
-          hide();
-          tip.hidden = false;
-          active = { link, tip };
-          position();
-        };
-        link.addEventListener('mouseenter', show);
-        link.addEventListener('focus', show);
-        link.addEventListener('mouseleave', () => {
-          if (document.activeElement !== link) dismissed = null;
-          closeLater();
-        });
-        link.addEventListener('blur', () => {
-          if (!link.matches(':hover')) dismissed = null;
-          closeLater();
-        });
-        tip.addEventListener('mouseenter', () => clearTimeout(timer));
-        tip.addEventListener('mouseleave', closeLater);
-      });
-      document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && active) { dismissed = active.link; hide(); }
-      });
-      addEventListener('resize', position);
-      addEventListener('scroll', position, true);
-    })();
-  </script>
-"""
-
-
-def bill_page_styles() -> str:
-    """Bill-only refinements; the shared MP/vote base sheet stays independent."""
-    return pulse_html.bill_styles() + """
-    .bill-page main { min-width:0; }
-    .bill-page .page-header { grid-template-columns:minmax(0,1fr); }
-    .bill-page p { max-width:72ch; font-size:16px; line-height:1.5; }
-    .bill-page h1, .bill-page h2, .bill-page h3, .bill-page a { overflow-wrap:anywhere; }
-    .bill-page .eyebrow { font-size:14px; text-transform:none; letter-spacing:0; }
-    .bill-page a { transition:color 140ms ease, border-color 140ms ease; }
-    .bill-page :is(button,input,select,summary):focus-visible {
-      outline:2px solid var(--blue); outline-offset:3px;
-    }
-    .bill-page .local-nav a, .bill-section-nav a { min-height:44px; background:var(--panel); font-size:16px; }
-    .bill-controls {
-      display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);
-      gap:12px; padding:22px 0 18px;
-    }
-    .bill-control { display:grid; align-content:start; gap:6px; min-width:0; font-size:16px; color:var(--ink); }
-    .bill-control label { line-height:1.4; }
-    .bill-control :is(input,select), .bill-page .bill-button {
-      min-height:44px; min-width:0; width:100%; border:1px solid var(--line);
-      border-radius:6px; padding:10px 12px; background:var(--panel); color:var(--ink); font:inherit;
-      transition:border-color 140ms ease, background-color 140ms ease;
-    }
-    .bill-control input:hover, .bill-control select:hover, .bill-page .bill-button:hover { border-color:var(--blue); }
-    .bill-control small { font-size:14px; color:var(--muted); line-height:1.4; }
-    .bill-page .bill-button { width:auto; cursor:pointer; color:var(--blue); }
-    .bill-page .bill-button:disabled { opacity:.55; cursor:default; }
-    .bill-results-header { display:flex; flex-wrap:wrap; align-items:start; justify-content:space-between; gap:12px; }
-    .bill-page .bill-result-summary { font-size:18px; font-weight:650; color:var(--ink); margin:0; scroll-margin-top:18px; }
-    .bill-page .bill-coverage, .bill-page .bill-criteria, .bill-page .bill-result-meta,
-    .bill-page .bill-unavailable { font-size:14px; color:var(--muted); }
-    .bill-page .bill-criteria:empty { display:none; }
-    .bill-results { margin-top:20px; }
-    .bill-result { border-top:1px solid var(--line); padding:20px 0; }
-    .bill-result h2 { max-width:58ch; }
-    .bill-page .bill-result-context { margin-top:8px; color:var(--ink); }
-    .bill-result[hidden], .bill-page [hidden] { display:none; }
-    .bill-pagination { display:flex; flex-wrap:wrap; gap:12px; padding:14px 0; border-top:1px solid var(--line); }
-    .bill-empty { padding:24px 0; }
-    .bill-empty strong { font-size:18px; }
-    .bill-section-nav { display:flex; flex-wrap:wrap; gap:8px 16px; margin:16px 0; }
-    .bill-section-nav a { display:inline-flex; align-items:center; padding:8px 12px; border:1px solid var(--line); border-radius:6px; }
-    .bill-page .bill-context { margin-top:14px; }
-    .bill-page .bill-caveat { font-size:14px; }
-    .bill-detail-grid { display:grid; grid-template-columns:minmax(0,1fr) 360px; grid-template-rows:min-content 1fr; gap:12px; align-items:start; }
-    .bill-reading-lead { grid-column:1; grid-row:1; min-width:0; }
-    .bill-support { grid-column:2; grid-row:1 / span 2; display:grid; gap:12px; min-width:0; background:transparent !important; }
-    .bill-reading-rest { grid-column:1; grid-row:2; display:grid; gap:12px; min-width:0; }
-    .bill-page section { scroll-margin-top:18px; }
-    .bill-page .panel { min-width:0; }
-    .bill-page .panel h2 { margin-bottom:10px; }
-    .bill-page .panel h3 { font-size:18px; margin-top:22px; }
-    .bill-events, .bill-documents, .bill-debates, .bill-speakers, .bill-votes, .bill-related {
-      list-style:none; padding:0; margin:14px 0 0; display:grid; gap:14px;
-    }
-    .bill-events li, .bill-documents li, .bill-speakers li, .bill-votes li,
-    .bill-debates li, .bill-related li { min-width:0; border-bottom:1px solid var(--line); padding-bottom:14px; font-size:16px; line-height:1.5; overflow-wrap:anywhere; }
-    .bill-events li:last-child, .bill-documents li:last-child, .bill-speakers li:last-child,
-    .bill-votes li:last-child, .bill-debates li:last-child, .bill-related li:last-child { border-bottom:0; padding-bottom:0; }
-    .bill-page .bill-event-date { font-size:16px; margin-top:20px; color:var(--muted); }
-    .bill-votes .vote-result { font-weight:600; }
-    .bill-speaker-name, .bill-speaker-role, .bill-speaker-count { display:block; }
-    .bill-speaker-name { font-weight:650; }
-    .bill-speaker-role { margin-top:3px; }
-    .bill-speaker-count { margin-top:5px; font-size:14px; color:var(--muted); }
-    .bill-page :is(.bill-document-meta,.bill-step-fact) { font-size:14px; }
-    .bill-speaker-speeches { margin-top:5px; }
-    .bill-speaker-speeches summary, .bill-speech-links a { min-height:44px; padding:10px 0; font-size:14px; line-height:1.5; }
-    .bill-speaker-speeches summary { cursor:pointer; color:var(--blue); }
-    .bill-speech-links a { display:block; }
-    .bill-more-speakers { margin-top:16px; }
-    .bill-more-speakers summary { min-height:44px; cursor:pointer; font-size:16px; line-height:1.5; padding:10px 0; color:var(--blue); }
-    .bill-term-link { text-decoration-line:underline; text-decoration-style:dotted; text-underline-offset:4px; }
-    .bill-tooltip {
-      position:fixed; z-index:20; width:max-content; max-width:min(320px,calc(100vw - 24px));
-      max-height:calc(100vh - 24px); overflow:auto;
-      padding:12px; border:1px solid var(--line); border-radius:6px; background:var(--panel);
-      color:var(--ink); font-size:14px; font-weight:400; line-height:1.5;
-      animation:bill-help-appear 120ms ease-out;
-    }
-    .bill-sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-    @keyframes bill-help-appear { from { opacity:0; } to { opacity:1; } }
-    @media (min-width:641px) and (max-width:1023px) {
-      .bill-controls { grid-template-columns:repeat(2,minmax(0,1fr)); }
-      .bill-control:first-child { grid-column:1 / -1; }
-    }
-    @media (min-width:1024px) { .bill-control label { min-height:2.8em; } }
-    @media (max-width:900px) {
-      .bill-detail-grid { grid-template-columns:minmax(0,1fr); grid-template-rows:none; }
-      .bill-detail-grid > * { grid-column:auto; grid-row:auto; }
-    }
-    @media (max-width:640px) { .bill-controls { grid-template-columns:minmax(0,1fr); } }
-    @media (prefers-reduced-motion:reduce) {
-      .bill-page a, .bill-control :is(input,select), .bill-page .bill-button { transition:none; }
-      .bill-tooltip { animation:none; }
-    }
-    @media print {
-      .bill-page [data-bill-row][hidden] { display:block !important; }
-      .bill-controls, .bill-pagination, .bill-tooltip, .bill-unavailable,
-      .bill-criteria, .bill-result-summary, .bill-empty[data-bill-no-results],
-      .bill-page [data-bill-reset] { display:none !important; }
-      .bill-result, .bill-page .panel { break-inside:avoid; }
-    }
-"""
-
-
-# PAGE: bills/index.html. All rows are readable before enhancement runs.
-def render_bills_index(bills: list[dict[str, Any]], features: Selection | None = None) -> str:
-    features = features or publication_selection()
-    rows = []
-    years = set()
-    for index, bill in enumerate(bills):
-        parsed_date = pulse_html._parse_datum(bill.get("latest_date"))
-        date_iso = parsed_date.isoformat() if parsed_date else ""
-        if parsed_date:
-            years.add(parsed_date.year)
-        title = str(bill.get("title") or "Unbenanntes Gesetzesvorhaben")
-        search = " ".join([title, *(str(doc.get("dokumentnummer") or "") for doc in bill.get("documents") or [])]).lower().replace("ß", "ss")
-        search = "".join(ch for ch in unicodedata.normalize("NFD", search) if not unicodedata.category(ch).startswith("M"))
-        date_label = pulse_html.format_date(date_iso) or "Datum nicht erfasst"
-        date_html = f'<time datetime="{date_iso}">{date_label}</time>' if date_iso else date_label
-        event = pulse_html.render_parliamentary_term(str(bill.get("latest_step") or "Erfasster Vorgang"), tip_id=f"result-{index}-event")
-        counts = " · ".join((
-            # A law always has a Drucksache: with none stored, the count is unknown, not 0.
-            *((pulse_html.format_count(len(bill["documents"]), "Dokument", "Dokumente"),) if bill.get("documents") else ()),
-            pulse_html.format_count(len(bill.get("protocol_refs") or []), "Beratung im Plenum", "Beratungen im Plenum"),
-            pulse_html.format_count(len(bill.get("votes") or []), "namentliche Abstimmung", "namentliche Abstimmungen"),
-            *((pulse_html.format_count(len(bill["entschliessung_votes"]), "Abstimmung über einen Entschließungsantrag dazu",
-                                       "Abstimmungen über Entschließungsanträge dazu"),) if bill.get("entschliessung_votes") else ()),
-            *(("kein Tagesordnungspunkt zugeordnet",) if bill.get("without_item") else ()),
-        ))
-        rows.append(f"""
-        <article class="bill-result" data-bill-row data-rank="{index}" data-id="{pulse_html.esc(bill['id'])}"
-          data-title="{pulse_html.esc(title)}" data-date="{date_iso}" data-search="{pulse_html.esc(search)}">
-          <h2><a href="{pulse_html.esc(bill['slug'])}.html">{pulse_html.esc(title)}</a></h2>
-          <p class="bill-result-context">Zuletzt erfasst: {date_html} · {event}</p>
-          <p class="bill-result-meta">{pulse_html.esc(counts)}</p>
-        </article>""")
-    controls = ""
-    results = """<div class="bill-empty"><strong>Noch keine Gesetzesvorhaben verfügbar.</strong>
-      <p>Hier erscheinen Vorhaben aus den erfassten Sitzungsauswertungen.</p>
-      <p><a href="../overview.html">Sitzungen ansehen</a> · <a href="../sources.html">Quellen und Methode</a></p></div>"""
-    if rows:
-        year_options = "".join(f'<option value="{year}">{year}</option>' for year in sorted(years, reverse=True))
-        controls = f"""
-      <div class="bill-controls" role="search" aria-label="Gesetzesvorhaben finden">
-        <div class="bill-control"><label for="bill-search">Gesetzesvorhaben suchen</label>
-          <input id="bill-search" type="search" data-bill-search aria-describedby="bill-search-hint" disabled>
-          <small id="bill-search-hint">Titel oder Drucksachennummer</small></div>
-        <div class="bill-control"><label for="bill-year">Jahr der letzten erfassten Aktivität</label>
-          <select id="bill-year" data-bill-year aria-describedby="bill-year-hint" disabled><option value="">Alle Jahre</option>{year_options}</select>
-          <small id="bill-year-hint">Erfasste Aktivität, nicht das Jahr der Einbringung.</small></div>
-        <div class="bill-control"><label for="bill-sort">Sortierung</label>
-          <select id="bill-sort" data-bill-sort disabled><option value="date-desc">Zuletzt erfasst</option>
-            <option value="date-asc">Älteste zuerst</option><option value="title">Titel A–Z</option></select></div>
-      </div>"""
-        results = f"""
-      <div class="bill-results-header">
-        <div><p class="bill-result-summary" data-bill-summary tabindex="-1">{len(bills)} Gesetzesvorhaben</p>
-          <p class="bill-coverage">Die Liste zeigt Vorhaben aus den hier ausgewerteten Sitzungen, nicht alle Gesetzesvorhaben.</p>
-          <p class="bill-criteria" data-bill-criteria></p></div>
-        <button type="button" class="bill-button" data-bill-reset disabled hidden>Suche und Filter zurücksetzen</button>
-      </div>
-      <p class="bill-unavailable" data-bill-unavailable hidden>Suche derzeit nicht verfügbar. Alle erfassten Gesetzesvorhaben werden angezeigt.</p>
-      <noscript><p class="bill-unavailable">Die interaktive Suche benötigt JavaScript. Alle erfassten Gesetzesvorhaben werden angezeigt; nutze auch die Suche deines Browsers.</p></noscript>
-      <div class="bill-empty" data-bill-no-results hidden><strong>Keine passenden Gesetzesvorhaben gefunden.</strong>
-        <p>Versuche einen anderen Suchbegriff oder setze Suche und Filter zurück.</p></div>
-      <div class="bill-results" data-bill-list>{''.join(rows)}</div>
-      <nav class="bill-pagination" data-bill-pagination aria-label="Ergebnisseiten" hidden>
-        <button class="bill-button" data-bill-prev type="button" disabled>Zurück</button>
-        <button class="bill-button" data-bill-next type="button" disabled>Weiter</button>
-      </nav>
-      <span class="bill-sr-only" data-bill-announcement role="status" aria-live="polite" aria-atomic="true"></span>"""
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>open-parlament · Gesetzesvorhaben</title>
-  {pulse_html.page_head(features)}
-  <style>{bill_page_styles()}</style>
-</head>
-<body class="bill-page">
-  <div class="shell">
-    {pulse_html.render_global_header(depth=1, active="bills")}
-    <header class="page-header"><div><h1>Gesetzesvorhaben</h1>
-      <p>Finde Gesetzesvorhaben und lies nach, wie sie im Bundestag beraten wurden.</p></div></header>
-    <main data-bills-index>{controls}{results}</main>
-    <footer><a href="../overview.html">Sitzungen ansehen</a> · <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
-  </div>
-  {render_bill_script() if rows else ''}
-  {render_bill_help_script() if rows else ''}
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-"""
-
-
-def _bill_event_href(value: Any) -> str:
-    """Accept an allowlisted official source or our generated dossier page, with or without an anchor."""
-    href = str(value or "")
-    if href.startswith("https://"):
-        return pulse_html.source_url(href, "bundestag-dip")
-    if re.fullmatch(r"\.\./protocols/plenarprotokoll-[a-z0-9-]+\.html(?:#(?:top-[0-9]+|speech-[0-9]+-[A-Za-z0-9_-]+|vote-[A-Za-z0-9_-]+))?", href):
-        return href
-    raise publication.PublicationStateError("unsafe bill timeline URL")
-
-
-def _is_bundesrat_document(doc: dict[str, Any]) -> bool:
-    return pulse_html.document_chamber(doc) == "BR"
-
-
-def _document_citation(doc: dict[str, Any]) -> str:
-    number = str(doc.get("dokumentnummer") or "").strip()
-    kind = str(doc.get("drucksachetyp") or doc.get("dokumentart") or "")
-    protocol = "plenarprotokoll" in kind.lower() or bool(re.match(r"PlPr\.?\s", number, re.I))
-    if protocol:
-        number = re.sub(r"^PlPr\.?\s+", "", number, flags=re.I)
-    chamber = pulse_html.document_chamber(doc)
-    if chamber:
-        return f"{chamber}-{'PlPr.' if protocol else 'Drs.'} {number}"
-    return f"{'Plenarprotokoll' if protocol else 'Drucksache'} {number} (Kammer nicht erfasst)"
-
-
-def render_law_votes(votes: list[dict[str, Any]]) -> str:
-    """One vote list of a Gesetzesvorhaben page; "" for none. The description says
-    what was voted on: an Änderungsantrag often carries the law's own title."""
-    rows = []
-    for vote in votes:
-        label = pulse_html.esc(vote.get("title") or "Namentliche Abstimmung")
-        if vote.get("href"):
-            label = f'<a href="{pulse_html.esc(_bill_event_href(vote["href"]))}">{label}</a>'
-        description = f'<p>{pulse_html.esc(vote["description"])}</p>' if vote.get("description") else ""
-        facts_line = " · ".join((
-            pulse_html.format_date(vote.get("date")) or "Datum nicht erfasst",
-            f'BT-PlPr. {pulse_html.esc(vote.get("protocol_number") or "ohne Nummer")}',
-            votes_feature.render_result_badge(vote),
-        ))
-        rows.append(f"<li><strong>{label}</strong>{description}<p>{facts_line}</p></li>")
-    return f'<ul class="bill-votes">{"".join(rows)}</ul>' if rows else ""
-
-
-def bill_coverage_sentence(bill: dict[str, Any], coverage: sitting_coverage.SittingCoverage) -> str:
-    """What the Reden of one Gesetz leave out: the Sitzungen of its Wahlperiode
-    without a Dossier. A Gesetz whose Beratungen name no Wahlperiode, or several,
-    gets the sentence without figures as long as any Sitzung is missing."""
-    periods = {wahlperiode_of({"dokumentnummer": ref.get("protocol_number")}) for ref in bill.get("protocol_refs") or []}
-    periods.discard(None)
-    if len(periods) == 1:
-        period = periods.pop()
-        return coverage.wahlperiode(period).sentence(f"der {period}. Wahlperiode")
-    return "" if coverage.since(V1_FIRST_WAHLPERIODE).complete else sitting_coverage.COUNTED_SENTENCE
-
-
-# PAGE: bills/bill-<slug>.html. DOM order stays readable without scripts.
-def render_bill_detail(
-    bill: dict[str, Any],
-    mp_lookup: dict[str, str] | None = None,
-    features: Selection | None = None,
-    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
-) -> str:
-    features = features or publication_selection()
-    term = pulse_html.render_parliamentary_term
-    events_by_date: dict[str, list[dict[str, Any]]] = {}
-    for event in bill.get("events") or []:
-        parsed = pulse_html._parse_datum(event.get("date"))
-        events_by_date.setdefault(parsed.isoformat() if parsed else "", []).append(event)
-    timeline = []
-    event_index = 0
-    for date_iso in sorted(events_by_date, reverse=True):
-        event_rows = []
-        for event in events_by_date[date_iso]:
-            kind = str(event.get("kind") or "Erfasster Vorgang")
-            label = pulse_html.esc(event.get("source") or "Quelle öffnen")
-            if event.get("url"):
-                label = f'<a href="{pulse_html.esc(_bill_event_href(event["url"]))}">{label}</a>'
-            elif not event.get("source"):
-                label = "Quelle nicht verknüpft"
-            distinct_title = str(event.get("title") or "")
-            title_html = f'<p>{pulse_html.esc(distinct_title)}</p>' if distinct_title and distinct_title != bill.get("title") else ""
-            details = "".join(f'<p class="bill-step-fact">{pulse_html.esc(line)}</p>' for line in event.get("details") or ())
-            event_rows.append(f'<li><strong>{term(kind, tip_id=f"event-{event_index}")}</strong>{title_html}{details}<p>{label}</p></li>')
-            event_index += 1
-        date_label = pulse_html.format_date(date_iso) or "Datum nicht erfasst"
-        date_html = f'<time datetime="{date_iso}">{date_label}</time>' if date_iso else date_label
-        timeline.append(f'<div><h3 class="bill-event-date">{date_html}</h3><ul class="bill-events">{"".join(event_rows)}</ul></div>')
-
-    documents = []
-    for index, doc in enumerate(bill.get("documents") or []):
-        number = pulse_html.esc(doc.get("dokumentnummer") or "Dokument ohne Nummer")
-        if doc.get("url"):
-            number = f'<a href="{pulse_html.esc(pulse_html.source_url(doc["url"], "bundestag-dip"))}">{number}</a>'
-        kind = str(doc.get("drucksachetyp") or doc.get("dokumentart") or "Dokumenttyp nicht erfasst")
-        # Bundesrat papers ("557/25(B)", served under /brd/) are not Bundestag
-        # Drucksachen; the glossary's Drucksache tooltip would misattribute them.
-        if _is_bundesrat_document(doc):
-            document_label_html = "Bundesrat-Plenarprotokoll" if "plenarprotokoll" in kind.lower() else "Bundesrat-Drucksache"
-        else:
-            document_label = "Plenarprotokoll" if "plenarprotokoll" in kind.lower() else (
-                "Drucksache" if kind in {"Gesetzentwurf", "Beschlussempfehlung", "Beschlussempfehlung und Bericht", "Bericht", "Unterrichtung", "Stellungnahme"} else "Dokument"
-            )
-            document_label_html = term(document_label, tip_id=f"document-{index}-label")
-        authors = pulse_html.esc(", ".join(doc.get("urheber") or []) or "Urheber nicht erfasst")
-        documents.append(f'<li><strong>{document_label_html} {number}</strong><p>{term(kind, tip_id=f"document-{index}-kind")}</p><p class="bill-document-meta">{authors}</p></li>')
-
-    related = []
-    for row in bill.get("related") or []:
-        numbers = ", ".join(str(doc.get("dokumentnummer")) for doc in row.get("documents") or [] if doc.get("dokumentnummer"))
-        related.append(f'<li><strong>{pulse_html.esc(row.get("title") or "Ohne Titel")}</strong><p>{pulse_html.esc(row.get("type") or "")}{" · " + pulse_html.esc(numbers) if numbers else ""}</p></li>')
-    related_html = (
-        '<h3>Weitere Vorgänge zu diesem Tagesordnungspunkt</h3>'
-        '<p>Diese Vorgänge wurden am selben Tagesordnungspunkt beraten. Sie sind nicht automatisch Änderungen dieses Vorhabens.</p>'
-        f'<ul class="bill-related">{"".join(related)}</ul>'
-    ) if related else ""
-
-    speakers = []
-    for speaker in bill.get("speakers") or []:
-        href = pulse_html.mp_page_href(
-            {"abgeordnetenwatch": {"id": speaker.get("aw_id"), "match": speaker.get("aw_match")},
-             "occurrence_id": speaker.get("occurrence_id"), "xml_redner_id": speaker.get("xml_redner_id")},
-            mp_lookup, "../abgeordnete/",
-        )
-        name = pulse_html.esc(speaker.get("name") or "Name nicht erfasst")
-        name_html = f'<a href="{pulse_html.esc(href)}">{name}</a>' if href else name
-        counts = pulse_html.format_count(int(speaker.get("speech_count") or 0), "Rede", "Reden")
-        chars = pulse_html.format_int(int(speaker.get("char_count") or 0))
-        speech_links = []
-        speech_refs = speaker.get("speeches") or []
-        for index, ref in enumerate(speech_refs, start=1):
-            date = pulse_html.format_date(ref.get("protocol_date")) or "Datum nicht erfasst"
-            source = f'BT-PlPr. {ref.get("protocol_number") or "ohne Nummer"}'
-            page = pulse_html.source_page_text(ref.get("source_page"))
-            action = 'Rede lesen' if len(speech_refs) == 1 else f'Rede {index}'
-            label = f'{action} · {date} · {source}' + (f' · S. {page}' if page else '')
-            speech_links.append(f'<a href="{pulse_html.esc(_bill_event_href(ref["href"]))}">{pulse_html.esc(label)}</a>')
-        if len(speech_links) == 1:
-            speech_html = f'<div class="bill-speech-links">{speech_links[0]}</div>'
-        elif speech_links:
-            speech_html = f'<details class="bill-speaker-speeches"><summary>{counts} ansehen</summary><div class="bill-speech-links">{"".join(speech_links)}</div></details>'
-        else:
-            speech_html = ""
-        count_html = f'{chars} Zeichen' if speech_links else f'{counts} · {chars} Zeichen'
-        speakers.append(f'<li><strong class="bill-speaker-name">{name_html}</strong><span class="bill-speaker-role">{pulse_html.esc(speaker.get("party") or "Zugehörigkeit nicht erfasst")}</span>{speech_html}<span class="bill-speaker-count">{count_html}</span></li>')
-    speaker_list = f'<ul class="bill-speakers">{"".join(speakers[:12])}</ul>' if speakers else '<p>Keine Reden in den erfassten Daten zugeordnet.</p>'
-    if len(speakers) > 12:
-        speaker_list += f'<details class="bill-more-speakers"><summary>Weitere Rednerinnen und Redner ({len(speakers) - 12})</summary><ul class="bill-speakers">{"".join(speakers[12:])}</ul></details>'
-
-    debates = []
-    for index, ref in enumerate(bill.get("protocol_refs") or []):
-        label = f'BT-PlPr. {ref.get("protocol_number") or "ohne Nummer"}'
-        if ref.get("href"):
-            label = f'<a href="{pulse_html.esc(_bill_event_href(ref["href"]))}">{pulse_html.esc(label)}</a>'
-        else:
-            label = pulse_html.esc(label)
-        date_label = pulse_html.format_date(ref.get("protocol_date")) or "Datum nicht erfasst"
-        if ref.get("without_item"):
-            steps = ", ".join(ref.get("steps") or [])
-            parts = (date_label, pulse_html.esc(steps), pulse_html.esc(ref.get("pages") or ""), "kein Tagesordnungspunkt zugeordnet")
-            debates.append(f'<li><strong>{label}</strong><p>{" · ".join(part for part in parts if part)}</p></li>')
-            continue
-        # Only TOP ids get the Tagesordnungspunkt term; Zusatzpunkt or
-        # Einzelplan ids keep their own label.
-        top_id = " ".join(str(ref.get("top_id") or "").split())
-        top_match = re.fullmatch(r"(?:TOP|Tagesordnungspunkt)(?: (.+))?", top_id)
-        if top_match or not top_id:
-            number = top_match.group(1) if top_match else None
-            top = f'{term("Tagesordnungspunkt", tip_id=f"debate-{index}")} {pulse_html.esc(number or "nicht erfasst")}'
-        else:
-            top = pulse_html.esc(top_id)
-        debates.append(f'<li><strong>{label}</strong><p>{date_label} · {top}</p></li>')
-
-    top_term = term("Tagesordnungspunkt", tip_id="plenarstellen-top")
-    open_debates = sum(bool(ref.get("without_item")) for ref in bill.get("protocol_refs") or [])
-    pages_note = "die Seiten des Protokolls, die DIP für die Beratung angibt, und führt zur Seite der Sitzung."
-    if open_debates == len(debates) and debates:
-        debates_intro = f"Keiner dieser Beratungen ist ein {top_term} zugeordnet. Jeder Eintrag nennt {pages_note}"
-    elif open_debates:
-        debates_intro = (
-            f"Ein Eintrag mit {top_term} führt zu der Stelle der Sitzung, an der dieses Vorhaben behandelt wurde – auch ohne erfasste Rede. "
-            f"Ein gemeinsamer Tagesordnungspunkt kann mehrere Vorhaben betreffen. Ein Eintrag ohne Tagesordnungspunkt nennt {pages_note}"
-        )
-    else:
-        debates_intro = (
-            f"Jeder Eintrag verknüpft einen {top_term} einer Sitzung, an dem dieses Vorhaben behandelt wurde – auch ohne erfasste Rede. "
-            "Ein gemeinsamer Tagesordnungspunkt kann mehrere Vorhaben betreffen."
-        )
-
-    vote_list = render_law_votes(bill.get("votes") or [])
-    entschliessung_votes = render_law_votes(bill.get("entschliessung_votes") or [])
-    entschliessung_votes_html = (
-        "<h3>Abstimmungen über Entschließungsanträge zu diesem Gesetz</h3>"
-        "<p>Hier ging es nicht um das Vorhaben selbst, sondern um einen Entschließungsantrag dazu. "
-        f"Ein solcher Antrag ändert den Text des Gesetzes nicht.</p>{entschliessung_votes}"
-    ) if entschliessung_votes else ""
-    other_votes = render_law_votes(bill.get("other_votes") or [])
-    other_votes_html = (
-        "<h3>Weitere namentliche Abstimmungen am selben Tagesordnungspunkt</h3>"
-        "<p>Diese Abstimmungen fanden an einem Tagesordnungspunkt statt, an dem auch dieses Vorhaben beraten wurde. "
-        f"In den erfassten Daten sind sie diesem Vorhaben nicht zugeordnet.</p>{other_votes}"
-    ) if other_votes else ""
-    on_itself = " über dieses Vorhaben selbst" if entschliessung_votes or other_votes else ""
-
-    latest_date = pulse_html.format_date(bill.get("latest_date")) or "Datum nicht erfasst"
-    latest_step = term(str(bill.get("latest_step") or "Erfasster Vorgang"), tip_id="latest-event")
-    latest = next((event for event in bill.get("events") or [] if event.get("date") == bill.get("latest_date") and event.get("kind") == bill.get("latest_step")), {})
-    source_link = f' · <a href="{pulse_html.esc(_bill_event_href(latest["url"]))}">Quelle öffnen</a>' if latest.get("url") else ""
-    authors = pulse_html.esc(", ".join(bill.get("introduced_by") or []) or "nicht erfasst")
-    coverage_sentence = bill_coverage_sentence(bill, coverage)
-    coverage_note = f"\n          <p>{pulse_html.esc(coverage_sentence)}</p>" if coverage_sentence else ""
-    if not bill.get("without_item"):
-        open_note = (
-            f"\n          <p>Bei {pulse_html.format_count(open_debates, 'Beratung', 'Beratungen')} im Plenum ist kein Tagesordnungspunkt zugeordnet. "
-            "Reden von dort können hier fehlen.</p>"
-        ) if open_debates else ""
-        speaker_html = f"""<p>Erfasste Personen: {len(speakers)}. Nach Zahl der erfassten Reden.</p>{coverage_note}{open_note}
-          <p>Angegeben ist die {term('Fraktion', tip_id='speaker-fraktion')} oder {term('Sprechrolle', tip_id='speaker-role')} im Protokoll. Die Reden am gemeinsamen Tagesordnungspunkt können mehrere Vorhaben betreffen.</p>
-          {speaker_list}"""
-    else:
-        where = " Die Seiten der Sitzungen sind unter „Beratungen im Plenum“ verlinkt." if debates else ""
-        speaker_html = (
-            "<p>Diesem Vorhaben ist in den erfassten Daten kein Tagesordnungspunkt zugeordnet. Reden sind deshalb hier nicht aufgeführt; "
-            f"das heißt nicht, dass keine gehalten wurden.{where}</p>{coverage_note}"
-        )
-    sections = (("verlauf", "Verlauf"), ("plenarstellen", "Beratungen im Plenum"), ("redner", "Rednerinnen und Redner"),
-                ("abstimmungen", "Abstimmungen"), ("dokumente", "Dokumente"), ("quellen", "Quellen und Daten"))
-    anchors = "".join(f'<a href="#{id}">{label}</a>' for id, label in sections)
-    return f"""<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{pulse_html.esc(bill.get('title'))} · open-parlament</title>
-  {pulse_html.page_head(features)}
-  <style>{bill_page_styles()}</style>
-</head>
-<body class="bill-page">
-  <div class="shell">
-    {pulse_html.render_global_header(depth=1, active="bills")}
-    <header class="page-header"><div>
-      <nav class="local-nav" aria-label="Gesetzesvorhaben-Navigation"><a href="index.html">Alle Gesetzesvorhaben</a></nav>
-      <span class="eyebrow">Gesetzesvorhaben</span><h1>{pulse_html.esc(bill.get('title') or 'Unbenanntes Gesetzesvorhaben')}</h1>
-      <p class="bill-context">Zuletzt erfasst: {latest_date} · {latest_step}{source_link}</p>
-      <p class="bill-caveat">Der zuletzt erfasste Schritt beschreibt die vorliegenden Quellen, nicht zwingend den aktuellen Rechtsstand.</p>
-    </div></header>
-    <nav class="bill-section-nav" aria-label="Abschnitte dieses Gesetzesvorhabens">{anchors}</nav>
-    <main class="bill-detail-grid">
-      <div class="bill-reading-lead"><section class="panel" id="verlauf"><h2>Verlauf</h2>
-        {''.join(timeline) if timeline else '<p>Keine Verlaufseinträge in den erfassten Daten.</p>'}
-      </section></div>
-      <aside class="bill-support" aria-label="Beratungen im Plenum und Beteiligte">
-        <section class="panel" id="plenarstellen"><h2>Beratungen im Plenum</h2>
-          {f'<p>{debates_intro}</p>' if debates else ''}
-          {'<ul class="bill-debates">' + ''.join(debates) + '</ul>' if debates else '<p>Keine Beratungen im Plenum in den erfassten Daten verknüpft.</p>'}
-        </section>
-        <section class="panel" id="redner"><h2>Rednerinnen und Redner</h2>
-          {speaker_html}
-        </section>
-        <section class="panel" id="abstimmungen"><h2>Abstimmungen</h2>
-          <p>Hier sind nur verknüpfte {term('namentliche Abstimmungen', tip_id='vote-kind')} aufgeführt.</p>
-          {vote_list or f'<p>Keine namentliche Abstimmung{on_itself} in den erfassten Daten verknüpft.</p>'}
-          {entschliessung_votes_html}
-          {other_votes_html}
-        </section>
-      </aside>
-      <div class="bill-reading-rest">
-        <section class="panel" id="dokumente"><h2>Dokumente</h2>
-          <p>Urheber der verknüpften Dokumente: {authors}.</p>
-          {'<ul class="bill-documents">' + ''.join(documents) + '</ul>' if documents else '<p>Keine Dokumente in den erfassten Daten verknüpft.</p>'}
-          {related_html}
-        </section>
-        <section class="panel" id="quellen"><h2>Quellen und Daten</h2>
-          <p>DIP-Vorgang: {pulse_html.esc(bill.get('vorgang_id') or 'nicht erfasst')}. Die Übersicht zeigt nur die in den erfassten Daten verknüpften Quellen.</p>
-          <p><a href="../sources.html">Quellen und Methode</a> · {term('Gesetzgebung', tip_id='law-definition')}</p>
-        </section>
-      </div>
-    </main>
-    <footer><a href="index.html">Alle Gesetzesvorhaben</a> · <a href="../overview.html">Sitzungen ansehen</a> · <a href="../sources.html">Quellen und Methode</a> {pulse_html.render_legal_links(depth=1)}</footer>
-  </div>
-  {render_bill_help_script()}
-  {pulse_html.page_scripts(features)}
-</body>
-</html>
-"""
-
-
-# Write the bills area: one detail page per bill, the index, and data/bills.json.
-# Called through features/bills.py on every publication build. An empty data set
-# produces a usable empty page rather than removing the area.
-def write_bill_pages(
-    output_dir: Path,
-    bills: list[dict[str, Any]],
-    mp_lookup: dict[str, str] | None = None,
-    features: Selection | None = None,
-    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
-) -> dict[str, Any]:
-    features = features or publication_selection()
-    bills_dir = output_dir / "bills"
-    bills_dir.mkdir(parents=True, exist_ok=True)
-    expected_pages = {f"{bill['slug']}.html" for bill in bills}
-    for stale_page in bills_dir.glob("bill-*.html"):
-        if stale_page.name not in expected_pages:
-            stale_page.unlink()
-    for bill in bills:
-        (bills_dir / f"{bill['slug']}.html").write_text(render_bill_detail(bill, mp_lookup, features, coverage), encoding="utf-8")
-    (bills_dir / "index.html").write_text(render_bills_index(bills, features), encoding="utf-8")
-    data_path = output_dir / "data" / "bills.json"
-    data_path.write_text(json.dumps(bills, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return {
-        "count": len(bills),
-        "index_path": bills_dir / "index.html",
-        "data_path": data_path,
-    }
-
-
-# ---------------------------------------------------------------------------
 # PAGES: abgeordnete/index.html and abgeordnete/<id>.html - "Abgeordnete"
 #
 # The MP area is assembled in three steps:
@@ -5816,7 +4622,7 @@ def ingest_mdb_roster(
     """Take the MdBs of each legislative period in ``wahlperioden`` from ``persons``
     (``fetch_roster``; None fetches them here) and upsert one is_mdb=1 row per person,
     optionally enriched with abgeordnetenwatch biographical data. It gives each MdB a biography and a
-    page; who sits today is read from the roll calls (_current_members).
+    page; who sits today is read from the roll calls (``persons.memberships``).
 
     A person listed in several periods is one row whose ``wahlperiode`` is the
     JSON list of them, so a WP 18 leaver keeps a roster row and a page.
@@ -5901,7 +4707,7 @@ def ingest_mdb_roster(
                 now=now,
                 display_name=display_name,
                 party_id=party_id,
-                identity_key=pulse_store.mp_identity(
+                identity_key=derive.mp_identity(
                     aw_politician_id=aw_id, aw_match=aw_match, dip_person_id=compact.get("id")
                 ),
                 dip_person_id=compact.get("id"),
@@ -5997,9 +4803,8 @@ def write_abgeordnete_pages(
     # an abgeordnete/ that is a link out of the output tree is refused first.
     if abg_dir.resolve() != output_dir.resolve() / "abgeordnete":
         raise registry.RegistryError(f"{abg_dir} resolves outside {output_dir}; person pages are not written through it")
-    # Detail pages for MdBs and for anyone who actually spoke (so cross-links from
-    # protocol/bill speaker lists never dangle, even for ministers/guests).
-    detail_mps = [mp for mp in mps if member_rows.has_abgeordnete_page(mp)]
+    # Who has a Personenseite is persons.with_page's to say, as for every link to one.
+    detail_mps = [mp for mp in mps if mp["has_page"]]
     expected_pages = {f"{key}.html" for mp in detail_mps for key in [mp["id"]] + mp.get("aliases", [])}
     for stale_page in abg_dir.glob("*.html"):
         if stale_page.name != "index.html" and stale_page.name not in expected_pages:
@@ -6020,10 +4825,9 @@ def write_abgeordnete_pages(
 # ---------------------------------------------------------------------------
 # PAGE: sources.html - "Quellen und Methode"
 #
-# The transparency page: which official sources are used, how each visible
-# feature is derived from them, and what is deliberately excluded. Mostly static
-# editorial copy inside the template; the only generated part is the table of
-# sittings produced in this build.
+# Which sources are used, how each visible feature is derived from them, under
+# which terms, and what is left out. Mostly this site's own text; the build fills
+# in the Stand line, the Datenstand and how many Sitzungen have a Dossier.
 # ---------------------------------------------------------------------------
 
 
@@ -6084,8 +4888,8 @@ def domain_acquisition(
 
 def build_publication_manifest(
     *,
-    root: Path,
-    protocols: list[dict[str, Any]],
+    listed: Collection[str],
+    dossiers: Collection[str],
     entries: list[dict[str, Any]],
     abg_mps: list[dict[str, Any]],
     bill_count: int,
@@ -6095,9 +4899,18 @@ def build_publication_manifest(
     summary_mode: str,
     acquisition_attempted: bool,
     development_output: bool,
+    excluded: Collection[str] = (),
+    failures: Mapping[str, Sequence[str]] = {},
     previous_manifest: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Aggregate validated schema-v2 facts after acquisition has finished."""
+    """Aggregate validated schema-v2 facts after acquisition has finished.
+
+    ``listed``, ``dossiers`` and ``excluded`` are document numbers from the store:
+    the Plenarprotokolle DIP lists, those with a Dossier and those kept out whole.
+    ``failures`` holds why this run fetched no Dossier for one: only the run that
+    tried knows it, no store and no cached catalog records it.
+    ``entries`` give what the store has no count of (``counted``) and the
+    summaries, which no store holds (A4, D8)."""
     now = _publication_timestamp()
     selected = set(enrichments.ids if enrichments is not None else ())
     reports = [entry.get("report") or {} for entry in entries]
@@ -6107,32 +4920,16 @@ def build_publication_manifest(
         value = (previous_domains.get(domain) or {}).get(field)
         return str(value) if value else None
     agenda_items = [item for report in reports for item in (report.get("agenda_items") or [])]
-    entry_by_number = {
-        normalized_document_number((entry.get("report") or {}).get("protocol", {}).get("dokumentnummer")): entry
-        for entry in entries
-    }
     dossier_items = []
-    for protocol in protocols:
-        document_number = normalized_document_number(protocol.get("dokumentnummer"))
-        entry = entry_by_number.get(document_number)
-        if entry:
-            dossier_items.append(
-                publication.DossierItem(
-                    document_number=document_number,
-                    presentation_state="ready",
-                    report_path=entry["report_path"].relative_to(root).as_posix(),
-                    page_path=entry["page_path"].relative_to(root).as_posix(),
-                )
-            )
+    for number in listed:
+        reasons = ("excluded",) if number in excluded else tuple(failures.get(number, ()))
+        if number in dossiers:
+            dossier_items.append(publication.DossierItem(
+                document_number=number, presentation_state="ready",
+                report_path=f"data/plenarprotokoll-{slugify_document_number(number)}.json", page_path=dossier_path(number)))
         else:
-            reasons = tuple(protocol.get("dossier_failure_reasons") or ())
-            dossier_items.append(
-                publication.DossierItem(
-                    document_number=document_number,
-                    presentation_state="unavailable" if reasons else "not_requested",
-                    failure_reasons=reasons,
-                )
-            )
+            dossier_items.append(publication.DossierItem(
+                document_number=number, presentation_state="unavailable" if reasons else "not_requested", failure_reasons=reasons))
 
     roster_records = sum(1 for mp in abg_mps if mp.get("is_mdb"))
     summary_records = sum(1 for item in agenda_items if usable_llm_summary(item.get("llm_summary")))
@@ -6154,7 +4951,7 @@ def build_publication_manifest(
         return {key: sum(int(one.get(key, 0)) for one in facts_of) for key in ("reused", "rejected")}
 
     def summaries_domain() -> publication.DomainFacts:
-        """Read from the reports until the Dossier's own port (A4 slice 5)."""
+        """Read from the reports, because no store holds the KI-Zusammenfassungen (A4, D8)."""
         raw_facts = [fact for report in reports if (fact := (report.get("acquisition") or {}).get("summaries"))]
         if not raw_facts:
             requested = summary_mode != "off"
@@ -6203,30 +5000,30 @@ def build_publication_manifest(
             counters={key: total(key) for key in ("eligible", "generated", "omitted", "failed", "fallbacks")},
         )
 
-    catalog_state = publication.AcquisitionState.COMPLETE if protocols else publication.AcquisitionState.FAILED
-    catalog_reasons = () if protocols else ("empty_required_dataset",)
+    catalog_state = publication.AcquisitionState.COMPLETE if listed else publication.AcquisitionState.FAILED
+    catalog_reasons = () if listed else ("empty_required_dataset",)
     version = (data_manifest.REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
     domains = (
         publication.DomainFacts(
             domain="catalog",
             acquisition_state=catalog_state,
             source="bundestag-dip",
-            records=len(protocols),
-            reused=len(protocols) if protocols and not acquisition_attempted else 0,
+            records=len(listed),
+            reused=len(listed) if listed and not acquisition_attempted else 0,
             failure_reasons=catalog_reasons,
-            acquired_at=(now if acquisition_attempted and protocols else previous_time("catalog", "acquired_at")),
+            acquired_at=(now if acquisition_attempted and listed else previous_time("catalog", "acquired_at")),
             attempted_at=now if acquisition_attempted else None,
             attempted=acquisition_attempted,
         ),
         publication.DomainFacts(
             domain="dossiers",
-            acquisition_state=(publication.AcquisitionState.COMPLETE if entries else publication.AcquisitionState.NOT_REQUESTED),
+            acquisition_state=(publication.AcquisitionState.COMPLETE if dossiers else publication.AcquisitionState.NOT_REQUESTED),
             source="bundestag-xml",
-            records=len(entries),
-            reused=len(entries) if not acquisition_attempted else 0,
-            acquired_at=(now if acquisition_attempted and entries else previous_time("dossiers", "acquired_at")),
-            attempted_at=now if acquisition_attempted and entries else None,
-            attempted=acquisition_attempted and bool(entries),
+            records=len(dossiers),
+            reused=len(dossiers) if not acquisition_attempted else 0,
+            acquired_at=(now if acquisition_attempted and dossiers else previous_time("dossiers", "acquired_at")),
+            attempted_at=now if acquisition_attempted and dossiers else None,
+            attempted=acquisition_attempted and bool(dossiers),
             items=tuple(dossier_items),
         ),
         domain_acquisition("votes", "bundestag-roll-call", acquired.get("votes", ()), vote_count, **counted("votes")),
@@ -6339,6 +5136,8 @@ class SittingRows:
     sittings: tuple[site_store.StoredSitting, ...] = ()
     #: DIP's list, None for a store without the whole of it.
     listed: site_store.Listed | None = None
+    #: Every Plenarprotokoll of that list by number, else those with a Dossier (``site_store.listed_numbers``).
+    listed_numbers: tuple[str, ...] = ()
     exclusions: tuple[dict[str, Any], ...] = ()
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN
     #: Component -> how completely each Sitzung is fetched.
@@ -6368,20 +5167,50 @@ def read_sitting_rows(database_path: Path, today: date) -> SittingRows:
         sittings = tuple(site_store.sittings(conn))
         catalog = facts.stored_sitting_catalog(conn)
         return SittingRows(
-            sittings, None if catalog is None else site_store.listed_sittings(conn), tuple(site_store.coverage_exclusions(conn)),
+            sittings, None if catalog is None else site_store.listed_sittings(conn), tuple(site_store.listed_numbers(conn)), tuple(site_store.coverage_exclusions(conn)),
             build_sitting_coverage(sittings, catalog, today), site_store.by_component(site_store.acquisitions(conn)),
             votes_feature.sitting_vote_counts(conn), tuple(site_store.seat_order(conn)), site_store.agenda_places(conn))
 
 
-def stored_dossiers(conn: sqlite3.Connection) -> dict[str, dossier_page.Stored]:
-    """Protocol id -> what the store holds for its Dossier, for every stored sitting."""
-    votes, acquisitions = votes_feature.stored_sitting_votes(conn), site_store.acquisitions(conn)
-    return {
-        protocol_id: dossier_page.Stored(
-            {component: row.shown_state for component, row in acquisitions.get(protocol_id, {}).items()},
-            votes.get(protocol_id, votes_feature.SittingVotes()))
-        for (protocol_id,) in conn.execute("SELECT id FROM protocols")
-    }
+class StoredDossiers(Mapping[str, dossier_page.Stored]):
+    """Protocol id -> what the store holds for its Dossier. A sitting is read when it is
+    asked for: the wording of all of them is too large to hold at once."""
+
+    def __init__(self, database_path: Path) -> None:
+        self._path = database_path
+        with contextlib.closing(facts.open_readonly(database_path)) as conn:
+            self._votes, self._acquisitions = votes_feature.stored_sitting_votes(conn), site_store.acquisitions(conn)
+            self._ids = [protocol_id for (protocol_id,) in conn.execute("SELECT id FROM protocols")]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._ids)
+
+    def __len__(self) -> int:
+        return len(self._ids)
+
+    def __getitem__(self, protocol_id: str) -> dossier_page.Stored:
+        with contextlib.closing(facts.open_readonly(self._path)) as conn:
+            sitting = stored_report.sitting(conn, protocol_id)
+        return dossier_page.Stored(
+            sitting,
+            {component: row.shown_state for component, row in self._acquisitions.get(protocol_id, {}).items()},
+            self._votes.get(protocol_id, votes_feature.SittingVotes()))
+
+
+def stored_entries(output_dir: Path, database_path: Path, cached: Iterable[Mapping[str, Any]] = ()) -> list[dict[str, Any]]:
+    """The Sitzungen of the store as entries of the week pages, each with the path of its
+    Dossier. ``cached`` gives the KI-Zusammenfassungen, which the store does not hold (D8).
+    Empty without a store."""
+    if not database_path.exists():
+        return []
+    summaries = {(stored_protocol_id(entry["report"]), item.get("index")): item["llm_summary"]
+                 for entry in cached for item in entry["report"].get("agenda_items") or [] if item.get("llm_summary")}
+    with contextlib.closing(facts.open_readonly(database_path)) as conn:
+        sittings = stored_report.sittings(conn)
+    for sitting in sittings:
+        for item in sitting["agenda_items"]:
+            item["llm_summary"] = summaries.get((sitting["protocol"]["id"], item["index"]))
+    return [{"report": sitting, "page_path": report_paths(output_dir, sitting["protocol"]["dokumentnummer"])[1]} for sitting in sittings]
 
 
 def read_acquisitions(database_path: Path) -> dict[str, dict[str, site_store.Acquired]]:
@@ -6390,6 +5219,35 @@ def read_acquisitions(database_path: Path) -> dict[str, dict[str, site_store.Acq
         return {}
     with contextlib.closing(facts.open_readonly(database_path)) as conn:
         return site_store.acquisitions(conn)
+
+
+def delete_leftover_dossiers(output_dir: Path, database_path: Path, entries: Iterable[Mapping[str, Any]]) -> None:
+    """Delete the Dossiers this build did not write, which would link a pruned stylesheet,
+    and print their names. ``entries`` are the ones it wrote. It deletes nothing where
+    they miss a Sitzung of the store, or where the store is missing or empty, and no file
+    whose name ``report_paths`` would not give, such as a hand-made one. The files of
+    those Sitzungen under ``data/`` stay: an excluded one can be taken back.
+
+    Takes the writer lock where there is a page to delete, so no other build replaces the
+    store or writes a Dossier between the look at the store and the deletion; a lock
+    another writer holds is a RegistryError, as at every write of a build."""
+    written = {entry["page_path"].name for entry in entries}
+
+    def leftovers() -> list[Path]:
+        return sorted(path for path in (output_dir / "protocols").glob("plenarprotokoll-*.html")
+                      if path.name not in written and re.fullmatch(r"plenarprotokoll-\d+-\d+\.html", path.name))
+
+    if not leftovers() or not database_path.exists():
+        return
+    with registry.writer_lock(database_path):
+        leftover = leftovers()  # again: another build may have written or deleted one
+        with contextlib.closing(facts.open_readonly(database_path)) as conn:
+            held = {report_paths(output_dir, normalized_document_number(number))[1].name for (number,) in conn.execute("SELECT document_number FROM protocols")}
+        if not leftover or not held or not held <= written:
+            return
+        for path in leftover:
+            path.unlink()
+    print(f"dossiers: {len(leftover)} deleted, their Sitzungen are not in the store: {', '.join(path.name for path in leftover)}", file=sys.stderr)
 
 
 # Write every page of the site that is not a per-sitting dossier.
@@ -6418,24 +5276,25 @@ def render_site(
     bill_slugs: set[str] | None = None,
     vorgang_cache: dict[str, Any] | None = None,
     operator: dict[str, str] | None = None,
+    stamp: StoreStamp | None = None,
 ) -> Path:
     # Publication is intentionally independent from update-time enrichments.
     # Keep the argument for one release so external callers do not break, but
     # never let a reduced enrichment selection remove visitor-facing pages.
     features = publication_selection()
-    # Every page below treats entries[0] and protocols[0] as the current pulse, so
-    # both lists must run newest sitting first. The offline render does not do that
-    # on its own: it walks cached dossiers in glob order, where the slug 20-100
-    # sorts ahead of 21-84 and a 2023 sitting wins the pulse. Sorting protocols is
-    # a guard rather than a fix, because every caller happens to sort already and
-    # the DIP catalog arrives newest-first, but that ordering is undocumented.
+    # The pages still built from the reports need them newest sitting first. The
+    # offline render does not do that on its own: it walks cached dossiers in glob
+    # order, where the slug 20-100 sorts ahead of 21-84 and a 2023 sitting wins the
+    # pulse. ``protocols`` only says why a Dossier could not be fetched; its order
+    # decides nothing, since the lists of Sitzungen come from the store.
     entries = sorted(entries, key=entry_sort_key, reverse=True)
     # The pages say what an item is about as the store does; the caller's entries stay the evidence.
     entries = [{**entry, "report": vote_links.debated_report(entry["report"])} if entry.get("report") else entry for entry in entries]
     protocols = sorted(protocols, key=protocol_sort_key, reverse=True)
     today = resolve_today(today)
 
-    # Before the first page that links them; older copies go after the last page.
+    # The Dossiers link them too, so main() has written them before the first one. Again
+    # here, so that these pages have them whoever calls; older copies go after the last page.
     render_static.write(output_dir)
 
     # Every protocol document number this build actually produced a dossier
@@ -6485,9 +5344,7 @@ def render_site(
         "entries": entries,
         "abg_mps": abg_mps,
         "mp_lookup": mp_lookup,
-        "collect_bill_pages": collect_bill_pages,
-        "write_bill_pages": write_bill_pages,
-        "read_law_votes": read_law_votes,
+        "read_bills": read_bills,
         "write_abgeordnete_pages": write_abgeordnete_pages,
         "database_path": database_path,
         "document_numbers": document_numbers,
@@ -6500,8 +5357,13 @@ def render_site(
     # when the corresponding enrichment data has not been acquired yet.
     bill_output = components["bills"].write_pages(output_dir, component_context)
     publication_manifest = build_publication_manifest(
-        root=output_dir,
-        protocols=protocols,
+        listed=rows.listed_numbers,
+        dossiers={sitting.number for sitting in rows.sittings},
+        excluded={row["document_number"] for row in rows.exclusions},
+        failures={
+            normalized_document_number(protocol.get("dokumentnummer")): protocol["dossier_failure_reasons"]
+            for protocol in protocols if protocol.get("dossier_failure_reasons")
+        },
         entries=entries,
         abg_mps=abg_mps,
         bill_count=int(bill_output["count"]),
@@ -6557,10 +5419,10 @@ def render_site(
         ),
         encoding="utf-8",
     )
+    week_entries = stored_entries(output_dir, database_path, entries)
     pulse_path.write_text(
         puls.page(
-            entries, database_href=database_href, features=features, today=today, week=week,
-            vorgang_cache=vorgang_cache,
+            week_entries, database_href=database_href, features=features, today=today, week=week,
             sitzungskalender_cache=sitzungskalender.load_cache(output_dir),
             coverage=rows.coverage,
             vote_counts=rows.vote_counts,
@@ -6568,7 +5430,7 @@ def render_site(
         encoding="utf-8",
     )
     week_radar_feed.write(
-        output_dir, entries, today=today, week=week, vorgang_cache=vorgang_cache, dossier_href_for=dossier_href
+        output_dir, week_entries, today=today, week=week, dossier_href_for=dossier_href
     )
     overview_path.write_text(
         sitzungen.page(
@@ -6583,11 +5445,10 @@ def render_site(
     )
     bundestag_path.write_text(bundestag.page(), encoding="utf-8")
     sources_path.write_text(
-        quellen.render_sources_page(
-            entries,
+        quellen.page(
+            newest=rows.newest,
             database_href=database_href,
             database_page_href=database_page_href,
-            features=features,
             publication_manifest=publication_manifest,
             coverage=rows.coverage,
         ),
@@ -6607,7 +5468,7 @@ def render_site(
         )
     else:
         database_page_path.write_text(
-            daten.render_database_unavailable_page(features, reason=data_export_error),
+            daten.render_database_unavailable_page(features, export_failed=data_export_error is not None),
             encoding="utf-8",
         )
     (output_dir / "impressum.html").write_text(impressum.page(operator), encoding="utf-8")
@@ -6619,9 +5480,12 @@ def render_site(
     )
     if include_dev_view:
         render_specimen.write(output_dir)
+    delete_leftover_dossiers(output_dir, database_path, entries)  # before the stylesheet they link goes
     render_static.prune(output_dir)
+    if stamp is not None:  # another build may have replaced the store since ``entries`` were read: these pages are older
+        stamp.require_unchanged("The pages this build wrote are older than the new one.")
     if not include_dev_view:
-        publication.validate_publication_directory(output_dir)
+        publication.validate_publication_directory(output_dir, export_failure_known=data_export_error is not None)
         publication.mark_build_finished(output_dir)  # the last write: the deploy refuses a page newer than it
     return index_path
 
@@ -6877,7 +5741,7 @@ _LEADING_SCHEME_RE = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):")
 
 
 # --data-base-url only decides where download links point. Absolute only for
-# https://, http:// or a leading /; any other scheme: is a build-time error
+# https://, http:// or a single leading /; any other scheme: is a build-time error
 # (F3.1) rather than a silently broken or unsafe href, and so is anything a
 # browser would read as a different URL than the one named here: a backslash,
 # whitespace or control characters (browsers strip or drop them), a query or a
@@ -6896,14 +5760,17 @@ def resolve_data_base_url(value: str) -> str:
         raise ValueError(f"--data-base-url {shown} contains whitespace or a control character")
     if "?" in value or "#" in value:
         raise ValueError(f"--data-base-url {shown} contains a query or fragment; the download links append a path to the base")
+    # The pages refuse such a link (render.markup.href), and curl cannot open the address the Daten page prints.
+    if value.startswith("//"):
+        raise ValueError(f"--data-base-url {shown} names no scheme; use https://, http://, a single leading / or a relative path")
     scheme = _LEADING_SCHEME_RE.match(value)
     if scheme and not (scheme.group(1).lower() in ("https", "http") and value[scheme.end():].startswith("//")):
         raise ValueError(
             f"--data-base-url {shown} uses an unsupported scheme; use https://, http://, a leading / or a relative path"
         )
-    if scheme or value.startswith("/"):
-        # A host part (also a protocol-relative "//host/") must parse and be
-        # non-empty: datenschutz.html names it as the download host.
+    if scheme:
+        # The host must parse and be non-empty: datenschutz.html names it as the
+        # download host.
         try:
             parsed = urllib.parse.urlsplit(value)
             host = parsed.hostname
@@ -6913,7 +5780,7 @@ def resolve_data_base_url(value: str) -> str:
             # it goes only where the value may show, and the chain drops it too.
             reason = f": {exc}" if not private else ""
             raise ValueError(f"--data-base-url {shown} is not a valid URL{reason}") from None
-        if host is None and (value.startswith("//") or not value.startswith("/")):
+        if host is None:
             raise ValueError(f"--data-base-url {shown} names no host")
         # Every download href would carry them; the value is not echoed.
         if parsed.username is not None or parsed.password is not None:
@@ -7251,7 +6118,7 @@ def parse_args() -> argparse.Namespace:
             "Address of the data release the download links point to (or $OPEN_PARLAMENT_DATA_BASE_URL). "
             "It must end in data-<version>/, the version of --data-manifest or --data-tag; "
             "scripts/publish_release.py prints it. Without it the pages offer no downloads. Absolute only "
-            "for https://, http:// or a leading /. No credentials, query, fragment or whitespace."
+            "for https://, http:// or a single leading /. No credentials, query, fragment or whitespace."
         ),
     )
     parser.add_argument(
@@ -7351,8 +6218,7 @@ def data_manifest_source(args: argparse.Namespace) -> str | None:
 # Dossiers are written before run_data_pipeline produces the manifest that every
 # other page's "Daten" link keys on, so their footer predicts it from the
 # export's own condition: a manifest override, or a persisted store to export.
-# The one miss is an export that raises DataExportUnavailable (old SQLite);
-# database.html is then the fallback page, which says exactly that.
+# The one miss is an export that fails; database.html then says exactly that.
 def dossier_database_page_href(args: argparse.Namespace, database_path: Path) -> str | None:
     if data_manifest_source(args) or database_path.exists():
         return "../database.html"
@@ -7646,8 +6512,7 @@ def run_data_pipeline(
     # Before the facts engine writes its tables: a refusal here wastes nothing.
     refuse_release_beside_manifest_override(tag, manifest_raw)
     refuse_release_with_unlisted_dip_typed_reden(tag, entries)
-    bills = collect_bill_pages(entries, mp_lookup)
-    bill_slugs = {bill["slug"] for bill in bills}
+    bill_slugs = read_bill_slugs(database_path)
     readiness = derive_feature_readiness(site_store.by_component(read_acquisitions(database_path)), abg_mps)
 
     # Before the export: the engine writes the store the export hashes and
@@ -7689,7 +6554,6 @@ def run_data_pipeline(
             manifest = data_export.export_distribution_data(
                 database_path,
                 exports_dir,
-                mp_lookup=mp_lookup,
                 readiness=readiness,
                 license_text=license_text,
                 issues_url=issues_url,
@@ -7697,7 +6561,15 @@ def run_data_pipeline(
                 commit=commit,
                 force=force_export,
             )
-        except data_export.DataExportUnavailable as exc:
+        # A failed export costs the reader the download, not the site: the pages
+        # are rendered and the failure shows on the Daten page, in the exit code
+        # and in the publication check (docs/plans/export-gaps.md, section 2).
+        except (data_export.StoreUnfit, data_export.ExportBusy, registry.RegistryError):
+            raise
+        except (RuntimeError, OSError, ValueError, sqlite3.Error) as exc:
+            # A damaged store, which the pages read too; a lock or a full disk is an OperationalError.
+            if type(exc) is sqlite3.DatabaseError:
+                raise
             if tag != "local":
                 raise RuntimeError(f"release {tag} was not exported: {exc}") from exc
             data_export_error = str(exc)
@@ -7715,9 +6587,38 @@ def run_data_pipeline(
     return manifest, data_export_error, bill_slugs, data_base_url
 
 
+def report_failed_export(data_export_error: str | None) -> int:
+    """The exit code of a build that wrote its pages; a failed export is named
+    again as the log's last line, far below the place it happened."""
+    if data_export_error is None:
+        return 0
+    print(f"ERROR [data export]: the pages are written, but the data export failed: {data_export_error}", file=sys.stderr)
+    return 1
+
+
+@contextlib.contextmanager
+def output_lock(output_dir: Path) -> Iterator[None]:
+    """The one build that writes into ``output_dir``, from its first file to
+    ``data/build-finished``, so two builds do not mix their pages. The daily
+    update's swap does not take it (TODOS.md, "a swap *while* ``render_site``
+    runs"). The lock lies in the private directory beside the output, found from
+    ``output_dir`` alone: a store that is a symbolic link has its own elsewhere,
+    and a build may put a file in the link's place."""
+    root = output_dir.resolve()
+    path = root.parent / f".{root.name}.private" / "build.lock"
+    with contextlib.ExitStack() as held:
+        try:
+            held.enter_context(registry.exclusive_lock(
+                path, f"another build is writing to {output_dir} (it holds {path}); wait until it ends, then run this again"))
+        except OSError as exc:  # a private directory that cannot be used; main prints it as one line
+            raise registry.RegistryError(str(exc)) from exc
+        yield
+
+
 def main() -> int:
     try:
-        return _build()
+        with contextlib.ExitStack() as held:
+            return _build(held)
     except StoreReplacedError as exc:
         print(f"ERROR [store replaced]: {exc}", file=sys.stderr)
     except registry.RegistryError as exc:  # another writer holds the lock, or it cannot be taken
@@ -7725,11 +6626,13 @@ def main() -> int:
     return 1
 
 
-def _build() -> int:
+def _build(held: contextlib.ExitStack) -> int:
+    """The build; ``held`` keeps what it locks until ``main`` returns."""
     # Reads .env so DIP_API_KEY and the LLM keys can live outside the shell.
     dip.load_local_env()
     args = parse_args()
-    args.start_commit = resolve_commit()  # the code this process loaded; a release export compares it with the checkout then
+    # The code this process loaded; a release export compares it with the checkout then.
+    args.start_commit = COMMIT_BEFORE_IMPORTS if __name__ == "__main__" else resolve_commit()
     args.include_dev_view = bool(getattr(args, "include_dev_view", False))
     args.summary_mode = getattr(args, "summary_mode", "reuse")
     # The reviewed list is read and checked before any sitting is touched: a
@@ -7786,6 +6689,10 @@ def _build() -> int:
     if getattr(args, "without_stammdaten", False) and "mdb-stammdaten" in enrichments:
         print("error: --without-stammdaten rebuilds without the MdB-Stammdaten and --enrich mdb-stammdaten fetches them; "
               "pass one of the two", file=sys.stderr)
+        return 2
+    if getattr(args, "without_stammdaten", False) and args.offline and not args.repersist:
+        print("error: --without-stammdaten rebuilds the store, and --offline renders the store as it is; "
+              "add --repersist or leave the flag out", file=sys.stderr)
         return 2
     if getattr(args, "list_features", False):
         print("warning: --list-features is deprecated; use --list-capabilities. Removal: 0.6.0.", file=sys.stderr)
@@ -7844,6 +6751,7 @@ def _build() -> int:
 
     # Every visitor-facing output directory exists in every publication.
     output_dir = args.output_dir
+    held.enter_context(output_lock(output_dir))
     (output_dir / "protocols").mkdir(parents=True, exist_ok=True)
     (output_dir / "data").mkdir(parents=True, exist_ok=True)
     if "bills" in features:
@@ -7899,6 +6807,10 @@ def _build() -> int:
                 "Run an online update first.",
                 file=sys.stderr,
             )
+            return 1
+        # A missing store has its own refusal below, which names the backup first.
+        if not getattr(args, "repersist", False) and database_path.exists() and (pending := rebuild_pending_error(output_dir, database_path)):
+            print(f"error: {pending}", file=sys.stderr)
             return 1
 
         # --repersist: apply what persist derives from the cached reports (the
@@ -8003,7 +6915,7 @@ def _build() -> int:
             if coverage_gap:
                 print(f"error: {coverage_gap} {CONCURRENT_UPDATE_NOTE}", file=sys.stderr)
                 return 1
-            stored = stored_dossiers(store)
+            stored = StoredDossiers(database_path)
             if "mp-pages" in features:
                 component_context = {
                     "selection": features,
@@ -8032,7 +6944,6 @@ def _build() -> int:
                 cached_entries=cached_entries,
                 include_dev_view=args.include_dev_view,
                 database_page_href=dossier_database_page_href(args, database_path),
-                vorgang_cache=vorgang_cache,
                 stored=stored,
             )
         log_politikfelder_summary(database_path, vorgang_cache)
@@ -8056,8 +6967,8 @@ def _build() -> int:
         except PIPELINE_ERRORS as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
-        # Dossier pages are regenerated from the cached JSON reports, then the
-        # rest of the site is rendered around them.
+        # The Dossiers were written above, from the store; the rest of the site
+        # is rendered around them.
         stamp.require_unchanged()
         index_path = render_site(
             output_dir=output_dir,
@@ -8079,10 +6990,11 @@ def _build() -> int:
             bill_slugs=bill_slugs,
             vorgang_cache=vorgang_cache,
             operator=operator,
+            stamp=stamp,
         )
         print(f"offline: rendered {len(entries)} cached dossiers", file=sys.stderr)
         print(index_path)
-        return 0
+        return report_failed_export(data_export_error)
 
     # --- online build ------------------------------------------------------
     api_key = args.api_key or os.environ.get("DIP_API_KEY")
@@ -8245,6 +7157,18 @@ def _build() -> int:
         # rebuild's facts report is handed over instead of computed twice.
         catalog = facts.sitting_catalog(protocols, authoritative=True, fetched_at=catalog_fetched_at)
         rebuilt_facts: dict[str, Any] | None = None
+
+        def print_summary() -> bool:
+            """The sittings not acquired, also where an outage ends the run early; whether they fail it."""
+            summary, failing = acquisition_summary_lines(
+                [*detail_protocols, *excluded_protocols],
+                dip_stopped=dip_breaker.last_error if dip_breaker.consecutive >= dip_breaker.limit else None,
+                xml_stopped=xml_pacer.slow or None,
+            )
+            for line in summary:
+                print(line, file=sys.stderr)
+            return failing
+
         try:
             # Step 2: fetch the selected sittings. Each one caches its own report.
             generated_entries = build_dossiers_with_progress(
@@ -8313,6 +7237,9 @@ def _build() -> int:
                 try:
                     roster_persons = fetch_roster(dip_cache.PersonLists(client, dip_request_cache), roster_wahlperioden)
                 except dip.DipError as exc:
+                    # The store keeps its roster by staying whole. Going on with the old one would
+                    # gain nothing: DIP is also asked for the Vorgänge, without which no sitting goes in.
+                    print_summary()
                     print(
                         f"ERROR [rebuild]: The Abgeordnetenkader could not be fetched: {exc}. The previous store is untouched and "
                         "nothing was persisted. Fix: re-run once the API answers.",
@@ -8323,6 +7250,7 @@ def _build() -> int:
             if "mp-roster" in enrichments and vorgaenge["missing"]:
                 # The update of the store takes no sitting in without its Vorgänge. Only
                 # their states, asked for last, may be missing.
+                print_summary()
                 print(
                     f"ERROR [rebuild]: DIP did not answer for {vorgaenge['missing']} Vorgänge or Drucksache numbers of the sittings. "
                     "The previous store is untouched and nothing was persisted. Fix: re-run once the API answers; "
@@ -8388,12 +7316,14 @@ def _build() -> int:
                     if coverage_gap:
                         print(f"error: {coverage_gap}", file=sys.stderr)
                         return 1
-                    stored = stored_dossiers(store)
+                    stored = StoredDossiers(database_path)
                     if "mp-pages" in features:
                         abg_mps, mp_lookup = member_rows.collect_abgeordnete(store)
                 finally:
                     store.close()
                 database_page_href = dossier_database_page_href(args, database_path)
+                # Here and not where the folders are created: a refused run writes no file.
+                render_static.write(output_dir)
                 entries = [
                     write_report_files(
                         entry["report"],
@@ -8402,7 +7332,6 @@ def _build() -> int:
                         features,
                         include_dev_view=args.include_dev_view,
                         database_page_href=database_page_href,
-                        vorgang_cache=vorgang_cache,
                         stored=stored[stored_protocol_id(entry["report"])],
                     )
                     for entry in entries
@@ -8480,15 +7409,11 @@ def _build() -> int:
         bill_slugs=bill_slugs,
         vorgang_cache=vorgang_cache,
         operator=operator,
+        stamp=stamp,
     )
     print(index_path)
-    summary, failing = acquisition_summary_lines(
-        [*detail_protocols, *excluded_protocols],
-        dip_stopped=dip_breaker.last_error if dip_breaker.consecutive >= dip_breaker.limit else None,
-    )
-    for line in summary:
-        print(line, file=sys.stderr)
-    return 1 if failing else 0
+    failing = print_summary()  # before the next line, whose reason for a failed export ends the log
+    return max(report_failed_export(data_export_error), 1 if failing else 0)
 
 
 if __name__ == "__main__":

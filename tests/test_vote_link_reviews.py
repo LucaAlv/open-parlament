@@ -18,6 +18,7 @@ from typing import Any
 import _site_store_fixture
 import _support
 import build_site as build
+import derive
 import persist_store as pulse_store
 import reviewed_vote_links as reviewed
 import vote_links
@@ -37,6 +38,7 @@ def entry(**fields: Any) -> reviewed.Entry:
     return reviewed.check({"entries": [raw]})[0]
 
 
+LINK = "https://dserver.bundestag.de/btd/20/001/2000100.pdf"
 FLAG = {"verdict": "right", "action": "flag", "note": "Der Aufruf nennt die Drucksache nicht."}
 
 
@@ -87,6 +89,36 @@ class StoreTests(unittest.TestCase):
                 self.assertEqual(self.rows(conn)["links"], [("T1", "12345", "drucksache_xml", None)])
             finally:
                 conn.close()
+
+    # Value: protects=the store gate names an unreviewed link that rests on a printed number alone, read from the tables persist writes, and none that DIP or a link in the XML proves too; fails_when=sittings_of_store passes no document rows or swaps their columns; why_new=TODOS item 55, only the CSV path of the release was tested; seam=sittings_of_store
+    def test_the_store_gate_names_a_link_on_a_printed_number_alone(self) -> None:
+        def refusals(*, url: str | None, dip: bool, printed: bool = True) -> list[str]:
+            report = fixture_report()
+            item = report["agenda_items"][0]
+            shared = {derive.canonical_document_number(number) for number in item["votes"][0]["document_numbers"]}
+            documents = [doc for doc in item["xml_drucksachen"] if derive.canonical_document_number(doc["dokumentnummer"]) in shared]
+            self.assertTrue(documents)
+            item["xml_drucksachen"] = [{**doc, "url": url} for doc in documents] if printed else []
+            item["api"]["linked_drucksachen"] = [
+                {"vorgang_id": "vorgang-1", "dokumentnummer": doc["dokumentnummer"], "herausgeber": "BT", "url": LINK}
+                for doc in documents] if dip else []
+            with tempfile.TemporaryDirectory() as tmp:
+                conn = pulse_store.connect(Path(tmp) / "pulse.sqlite")
+                try:
+                    pulse_store.initialize(conn)
+                    with reviewed.using([]), conn:
+                        vote_links.attribute_votes(report)
+                        pulse_store.persist_report(conn, report)
+                    self.assertEqual([row[1] for row in self.rows(conn)["links"]], ["12345"])
+                    return reviewed.gate([], reviewed.sittings_of_store(conn))["refusals"]
+                finally:
+                    conn.close()
+
+        self.assertEqual(refusals(url=None, dip=False),
+                         ["20/999 vote 12345 T1 #1: link on a printed Drucksache number alone has no reviewed entry"])
+        self.assertEqual(refusals(url=LINK, dip=False), [])
+        self.assertEqual(refusals(url=None, dip=True), [])
+        self.assertEqual(refusals(url=None, dip=True, printed=False), [], "a link through DIP alone")
 
     # Value: protects=persist refuses a report placed before a drop entry took effect, so a cached placement cannot outlive the entry (choke point, plan section 7); fails_when=placement_errors ignores the entries; why_new=vote PR C2; seam=reviewed_vote_links.using
     def test_persist_refuses_a_placement_that_ignores_a_drop(self) -> None:
@@ -230,8 +262,7 @@ class PageTests(unittest.TestCase):
                 conn = pulse_store.connect(path)
                 pulse_store.persist_report(conn, vote_links.attribute_votes(report))
                 conn.close()
-                votes = build.read_law_votes(path)
-            [bill] = build.collect_bill_pages([{"report": copy.deepcopy(report), "page_path": Path("p.html")}], votes=votes)
+                [bill] = build.read_bills(path)
             # Without a Vorgang cache the store knows the vote's TOP, not its Vorgang.
             self.assertEqual([vote["id"] for vote in bill["other_votes"]], expected)
 
@@ -256,7 +287,7 @@ class OnlineFetchTests(unittest.TestCase):
 
         def enrich() -> dict[str, Any]:
             with contextlib.redirect_stderr(io.StringIO()):
-                return dip.enrich_with_api(NoRecords(), protocol, copy.deepcopy(parsed), person_limit=0, vote_scan_pages=0)
+                return dip.enrich_with_api(NoRecords(), protocol, copy.deepcopy(parsed), person_limit=0)
 
         first = enrich()["agenda_items"][0]
         drop = entry(protocol="21/43", vote_id="999", top_id=first["top_id"], heading_starts=reviewed.heading_start(first["heading"]),
@@ -270,7 +301,6 @@ class OnlineFetchTests(unittest.TestCase):
     def test_a_listed_vote_with_a_stale_entry_stops_the_online_fetch(self) -> None:
         import contextlib
         import io
-        from unittest import mock
 
         import validate_dip_protocol as dip
 
@@ -281,14 +311,13 @@ class OnlineFetchTests(unittest.TestCase):
         protocol = {"id": "fixture-21-43", "dokumentnummer": "21/43", "datum": "2025-12-10"}
         parsed = dip.parse_protocol_xml((FIXTURES / "offline-v5" / "plenarprotokoll-21-43.xml").read_text(encoding="utf-8"))
         first = parsed["agenda_items"][0]
-        listed = dip.RollCallCandidateFetch([{"id": "999", "title": first["heading"], "document_numbers": []}], True, 1, False,
-                                            scan_end="list_end")
+        listed = dip.SittingVotes(1, dip.RollCallCandidateFetch(
+            [{"id": "999", "title": first["heading"], "document_numbers": []}], True, 1, False, scan_end="date_passed"),
+            detail_errors=(("999", dip.DipError("offline in this test")),))
 
         def enrich() -> dict[str, Any]:
-            with contextlib.redirect_stderr(io.StringIO()), \
-                    mock.patch.object(dip, "fetch_roll_call_vote_candidates", return_value=listed), \
-                    mock.patch.object(dip, "fetch_roll_call_vote_detail", side_effect=dip.DipError("offline in this test")):
-                return dip.enrich_with_api(NoRecords(), protocol, copy.deepcopy(parsed), person_limit=0, vote_scan_pages=1)
+            with contextlib.redirect_stderr(io.StringIO()):
+                return dip.enrich_with_api(NoRecords(), protocol, copy.deepcopy(parsed), person_limit=0, votes=listed)
 
         page_start = reviewed.page_of(first["page_range"]["start"])
         stale = {

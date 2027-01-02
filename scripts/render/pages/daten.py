@@ -8,6 +8,7 @@ from typing import Any
 import build_revision
 import data_manifest
 import data_recipes
+import publication_state
 import render_html as pulse_html
 from derive import V1_FIRST_WAHLPERIODE
 from features import Selection, publication_selection
@@ -29,9 +30,11 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "sittings": "Alle Plenarprotokolle, die DIP führt, mit und ohne Dossier, von der 1. Wahlperiode an: Nummer, Datum, Titel und PDF-Link. Leer, wenn der Build die Liste nicht ganz abgerufen hat.",
     "sitting_catalog_stand": "Zeitpunkt, zu dem die Liste in sittings bei DIP abgerufen wurde; ohne Zeile, wenn der Build die Liste nicht ganz abgerufen hat.",
     "protocol_acquisition": "Je Sitzung mit Dossier und Bestandteil (Abstimmungen, Reden, Sitzungszeiten, Profile): wie der Abruf endete und was noch fehlt.",
+    "protocol_warnings": "Hinweise der Auswertung zu einer Sitzung, wie das Dossier sie zeigt: was sich nicht zuordnen ließ, was von DIP abweicht und wenn DIP mehr als eine Seite Aktivitäten lieferte.",
     "coverage_exclusions": "Sitzungen, die ganz ausgeschlossen sind, mit Grund.",
     "protocols": "Plenarprotokolle mit Dokumentnummer, Datum und offiziellen XML/PDF-Links.",
     "agenda_items": "Tagesordnungspunkte je Protokoll; ein unterbrochener und wieder aufgerufener hat eine Zeile je Abschnitt. Sie bilden die Themen-Grenze der aktuellen Pulse-Ansicht.",
+    "agenda_item_heading_paragraphs": "Die Überschriftenabsätze der Tagesordnungspunkte, wie das Protokoll sie druckt, mit Unterpunkten, Drucksachenzeilen und Überweisungsvorschlägen.",
     "proceedings": "DIP-Vorgänge, die mit Tagesordnungspunkten oder namentlichen Abstimmungen verbunden werden, auch ohne Tagesordnungspunkt jede Gesetzgebung, jeder Antrag und jeder Entschließungsantrag, zu denen DIP in einer erfassten Sitzung eine Position führt, und jeder andere Vorgang, zu dem DIP dort einen Beschluss oder eine Überweisung verzeichnet; abstract ist die DIP-Zusammenfassung als Klartext (HTML entfernt, Leerraum normalisiert); status ist der Beratungsstand laut DIP am Tag status_as_of, leer heißt unbekannt.",
     "proceeding_promulgations": "Verkündungen eines Gesetzes, einer Rechtsverordnung oder einer Geschäftsordnung laut DIP, mit Ausfertigung, Verkündung und Fundstelle; auch spätere Bekanntmachungen und Berichtigungen.",
     "proceeding_documents": "Drucksachen eines Vorgangs, die eigene Vorlage und weitere: der Weg von einer Drucksachennummer zum Vorgang. Bei jungen Sitzungen können sie fehlen.",
@@ -39,8 +42,8 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "proceeding_positions": "DIP-Vorgangspositionen mit Dokument- und Seitenangaben aus der offiziellen API. Unter welchen Tagesordnungspunkten eine Position beraten wurde, steht in agenda_item_positions; zu Gesetzesvorhaben (proceeding_type Gesetzgebung) stehen hier auch Positionen ohne zugeordneten Tagesordnungspunkt, ebenso zu Anträgen und Entschließungsanträgen und überall, wo DIP einen Beschluss oder eine Überweisung verzeichnet.",
     "position_decisions": "Was der Bundestag laut DIP zu einer Vorgangsposition beschloss, im Wortlaut von DIP, mit Drucksachen und Seite; nicht nur namentliche Abstimmungen. Wer wie stimmte, nennt DIP nicht; wie ein Vorgang ausging, sagt proceedings.status.",
     "position_referrals": "Ausschüsse, an die eine Vorgangsposition laut DIP überwiesen wurde, mit Federführung.",
-    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei der Beratung eines Gesetzes auch über die Reden, die DIP dazu nennt, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt, und bei einer Beratung, die so keinen Punkt erhält, über die eigene Drucksache des Vorgangs, wenn nur ein Punkt sie druckt. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
-    "documents": "Drucksachen und andere Dokumente, die aus XML, DIP oder Abstimmungen referenziert werden; forderung ist bei Anträgen, die eine namentliche Abstimmung ohne DIP-Zusammenfassung betreffen, der wörtliche Forderungsteil aus dem DIP-Volltext der Drucksache (nur Layout bereinigt), forderung_state sagt, ob er gefunden wurde (extracted), ob er fehlt oder zurückgehalten ist, weil er vom amtlichen PDF abweicht (no_passage), oder ob der Text nicht abgerufen ist (not_fetched), forderung_version ist die Version der Extraktionsregel.",
+    "agenda_item_positions": "Verknüpfung zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, mit dem Rang der Position unter denen des Tagesordnungspunkts. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei der Beratung eines Gesetzes, Antrags, Entschließungsantrags oder Berichts auch über die Reden, die DIP dazu nennt, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt, und bei einer Beratung, die so keinen Punkt erhält, über die eigene Drucksache des Vorgangs, wenn nur ein Punkt sie druckt. Eine Position kann unter mehreren Tagesordnungspunkten stehen, etwa die des Haushaltsgesetzes unter mehreren Einzelplänen.",
+    "documents": "Drucksachen und andere Dokumente, die aus XML, DIP oder Abstimmungen referenziert werden; forderung ist bei Anträgen, die eine namentliche Abstimmung ohne DIP-Zusammenfassung betreffen, der wörtliche Forderungsteil aus dem DIP-Volltext der Drucksache (nur Layout bereinigt), forderung_state sagt, ob er gefunden wurde (extracted), ob er fehlt oder zurückgehalten ist, weil er vom amtlichen PDF abweicht oder noch nicht mit ihm verglichen ist (no_passage), oder ob der Text nicht abgerufen ist (not_fetched), forderung_version ist die Version der Extraktionsregel.",
     "agenda_item_documents": "Verknüpfung zwischen Tagesordnungspunkten und Dokumenten, inklusive Quelle xml/api.",
     "speeches": "Extrahierte Reden mit Redner, Seite, Textumfang (nur die Worte des Redners), Snippet, optionalem Volltext und der Sprechrolle (bundesregierung, bundesrat, weitere). Nur Reden: Kurzinterventionen, Erwiderungen, mündliche Erklärungen sowie Fragen und Antworten stehen in contributions.",
     "speech_rule_inputs": "Tatsächlich persistierte Zählregel je Plenarprotokoll und Prüfsumme der angewendeten Einträge der geprüften Liste; fehlende oder alte Version oder eine geänderte Liste verlangt einen expliziten XML-Replay.",
@@ -49,7 +52,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "unprinted_contributions": "Was DIP im Teil einer Sitzung nennt, den ihre abgebrochene Protokolldatei nicht druckt (protocols.xml_cut = 1): Reden nach der letzten gedruckten Rede und zu Protokoll gegebene Reden, die keiner gespeicherten entsprechen, je mit Redner wie DIP ihn nennt, Seite und DIP-Kennungen. Ohne Wortlaut und in keiner Zählung: Sie sind keine Reden des Datensatzes.",
     "withheld_turns": "Reden und Beiträge anderer Redner innerhalb einer zurückgehaltenen Einheit (meist eine Rede, auch ein Beitrag), in Markerreihenfolge, mit Redner wie gedruckt, Wortzahl und Wortlaut (in einer auf Verlangen entfernten Einheit ohne Wortlaut); getrennt von den eigenen Worten des Redners in withheld_units.",
     "contributions": "Beiträge, die keine Rede sind: Zwischenfrage, schriftlicher Beitrag (zu_protokoll), Kurzintervention, Erwiderung, mündliche Erklärung (erklaerung), Frage und Antwort der Befragung der Bundesregierung und der Fragestunde, Ansprache (ansprache) des Präsidiums oder eines Gastes, je mit kind, Redner, Textumfang und Volltext. Ohne Seitenangabe bei Fragestunde-Beiträgen; Ein vorgelesener Fragesteller erhält mp_id nur bei eindeutiger Quellevidenz.",
-    "votes": "Namentliche Abstimmungen mit Summen, Bundestag-Detailseite und optionalem debate_url zum zugeordneten Bundestagsbericht (aus der Debatte-Zuordnung auf bundestag.de ermittelt); context_state sagt, ob ihr DIP-Vorgang ermittelt wurde (resolved), keiner zu ermitteln ist (none) oder die Angaben nicht abgerufen wurden (not_fetched: ein ermittelter Vorgang oder eine dafür gebrauchte Drucksache fehlt im Cache; bekannte Zeilen stehen trotzdem in vote_proceedings); passage_state sagt, ob für einen Vorgang ohne DIP-Zusammenfassung der Forderungsteil eines Antrags zitiert wird (extracted, siehe vote_passages), der Antrag keinen hat oder sein Zitat zurückgehalten ist, weil es vom amtlichen PDF abweicht (no_passage), sein Text nicht abgerufen ist (not_fetched) oder kein Zitat infrage kommt (not_applicable).",
+    "votes": "Namentliche Abstimmungen mit Summen, Bundestag-Detailseite und optionalem debate_url zum zugeordneten Bundestagsbericht (aus der Debatte-Zuordnung auf bundestag.de ermittelt); context_state sagt, ob ihr DIP-Vorgang ermittelt wurde (resolved), keiner zu ermitteln ist (none) oder die Angaben nicht abgerufen wurden (not_fetched: ein ermittelter Vorgang oder eine dafür gebrauchte Drucksache fehlt im Cache; bekannte Zeilen stehen trotzdem in vote_proceedings); passage_state sagt, ob für einen Vorgang ohne DIP-Zusammenfassung der Forderungsteil eines Antrags zitiert wird (extracted, siehe vote_passages), der Antrag keinen hat oder sein Zitat zurückgehalten ist, weil es vom amtlichen PDF abweicht oder noch nicht mit ihm verglichen ist (no_passage), sein Text nicht abgerufen ist (not_fetched) oder kein Zitat infrage kommt (not_applicable).",
     "agenda_item_votes": "Zuordnung von namentlichen Abstimmungen zu Tagesordnungspunkten, mit dem Grund jeder Verknüpfung (basis).",
     "vote_link_reviews": "Geprüfte Verknüpfungen von Abstimmungen und Tagesordnungspunkten, die ein Einzelfalleintrag entfernt oder als unsicher markiert.",
     "vote_documents": "Drucksachen, die bei namentlichen Abstimmungen referenziert wurden.",
@@ -69,6 +72,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "person_overview": "Eine Zeile je Person mit Rede, Beitrag, Stimme oder Mandat: Name, letzter Zusammenschluss, Wahlperioden mit Mandat und Zahlen. Der einfachste Einstieg; person_id verbindet sie mit den anderen Tabellen. Nur in der Verteilkopie.",
     "speech_overview": "Eine Zeile je Rede mit Tag, Sitzung, Tagesordnungspunkt, Name, Zusammenschluss und Umfang, ohne den Wortlaut; er steht unter derselben Kennung in speeches. Nur in der Verteilkopie.",
     "vote_member_overview": "Eine Zeile je Person und namentlicher Abstimmung mit Tag, Titel, Name, Zusammenschluss, Stimme und Abweichung. Nur in der Verteilkopie.",
+    "proceeding_overview": "Eine Zeile je Antrag, Entschließungsantrag und Gesetzesvorhaben: Beratungsstand, wer es eingebracht hat, eigene Drucksachen, letzte Beschlüsse und namentliche Abstimmungen. Nur in der Verteilkopie.",
     "term_patterns": "Die Wörterlisten der Begriffe: je Thema die Muster, die zählen, und die Ausnahmen. Nur in der Verteilkopie.",
     "term_mentions": "Wie oft jede Rede ein Wort eines Themas enthält, eine Zeile je Rede, Thema und Wortform. Nur in der Verteilkopie.",
     "speech_words": "Die Zahl der Wörter jeder Rede, der Nenner für Anteile an term_mentions. Nur in der Verteilkopie.",
@@ -101,7 +105,7 @@ def resolve_entity_link(
             return f"protocols/plenarprotokoll-{slugify_document_number(document_number)}.html"
         return None
     if link_kind == "proceeding":
-        slug = bill_slug({"vorgang_id": value})
+        slug = bill_slug(value)
         return f"bills/{slug}.html" if slug in bill_slugs else None
     return None
 
@@ -824,11 +828,16 @@ speeches = pd.read_sql("SELECT * FROM speeches", conn)
 
 
 # Fallback for database.html when there is no manifest to render from. In a
-# build (main) that means export_distribution_data raised DataExportUnavailable
-# (old SQLite), and `reason` names it; only a direct render_site call with no
-# store and no export reaches the default.
-def render_database_unavailable_page(features: Selection, *, reason: str | None = None) -> str:
-    body = reason or (
+# build (main) that means the export failed; only a direct render_site call
+# with no store and no export reaches the default.
+def render_database_unavailable_page(features: Selection, *, export_failed: bool = False) -> str:
+    """The Daten page of a build without an export: none was made, or it failed.
+    A failed one leaves a mark by which the publication check refuses the site;
+    its reason, which may hold paths and SQL, is in the build log alone."""
+    body = (
+        "Der Datenexport dieses Builds ist fehlgeschlagen. Downloads, Datenstand und Rezepte stehen "
+        "deshalb nicht zur Verfügung; ein älterer Export wird hier nicht ersatzweise angeboten."
+    ) if export_failed else (
         "Dieser Build hat keine SQLite-Datei exportiert. Downloads, Datenstand und Rezepte "
         "stehen deshalb nicht zur Verfügung."
     )
@@ -855,7 +864,7 @@ def render_database_unavailable_page(features: Selection, *, reason: str | None 
 <body>
   <div class="shell">
     {pulse_html.render_global_header(active="database")}
-    <main class="panel">
+    <main class="panel"{f" {publication_state.FAILED_EXPORT_MARK}" if export_failed else ""}>
       <span class="eyebrow">Primärquellen</span>
       <h1>Daten nicht erzeugt</h1>
       <p>{body}</p>

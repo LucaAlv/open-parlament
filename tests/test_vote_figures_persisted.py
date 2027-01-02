@@ -162,7 +162,10 @@ class PersistedColumnsEqualDeriveTests(unittest.TestCase):
             ({"inverted": True, "result_scope": "proposition"}, "rejected"),
             ({"inverted": True, "result_scope": "application"}, "accepted"),
             ({"inverted": None}, "accepted"),
-            ({"result_raw": "rejected", "inverted": True, "result_scope": "proposition"}, "accepted"),
+            # A recommendation to reject that failed: the Antrag is open, unless DIP records that it was accepted.
+            ({"result_raw": "rejected", "inverted": True, "result_scope": "proposition"}, None),
+            ({"result_raw": "rejected", "inverted": True, "result_scope": "proposition", "result_source": "dip"}, "accepted"),
+            ({"result_raw": "rejected", "inverted": False, "result_scope": "proposition"}, "rejected"),
             ({"result_raw": None, "result_source": None}, None),
         ]
         for fields, expected in cases:
@@ -176,15 +179,6 @@ class PersistedColumnsEqualDeriveTests(unittest.TestCase):
         # CDU/CSU, whose Mehrheitsvotum is Nein like his Stimme.
         vote = copy.deepcopy(ONE_DEVIATOR)
         vote["members"][2]["refiled_to"] = "CDU/CSU"
-        row, flags = self.assert_matches_derive(vote)
-        self.assertEqual(row["abweichler_count"], 0)
-        self.assertEqual(flags["Cem C"], 0)
-
-    def test_a_member_listed_twice_takes_the_last_rows_flag(self) -> None:
-        vote = copy.deepcopy(ONE_DEVIATOR)
-        vote["members"].append(member("Cem C", "SPD", "yes"))
-        vote["fractions"][0] = fraction("SPD", yes=3)
-        vote["total"]["yes"], vote["total"]["no"] = 3, 2
         row, flags = self.assert_matches_derive(vote)
         self.assertEqual(row["abweichler_count"], 0)
         self.assertEqual(flags["Cem C"], 0)

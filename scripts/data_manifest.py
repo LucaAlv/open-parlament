@@ -1,14 +1,20 @@
 """``datenstand.json``, the manifest of a data release: its format number, the
 files a release holds, and the check every reader of a manifest runs
-(``validate_manifest``)."""
+(``validate_manifest``). Also the one reader of an export on disk: the exports
+directory holds the manifest and beside it the folder of the generation it
+names (``open_export``, ``file_problems``, ``distribution_copy``)."""
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import shutil
+from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import data_recipes
@@ -28,7 +34,7 @@ def format_size_de(num_bytes: int) -> str:
     return f"{num_bytes} B"
 
 
-EXPORT_FORMAT = 56
+EXPORT_FORMAT = 59
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.
@@ -80,6 +86,14 @@ def hash_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def link_or_copy(source: Path, target: Path) -> None:
+    """A file of an export under a second name, on the same bytes where the file system can."""
+    try:
+        os.link(source, target)  # exports are replaced as a whole, never edited in place
+    except OSError:
+        shutil.copy2(source, target)
 
 
 def canonical_json(payload: Any) -> str:
@@ -232,6 +246,7 @@ def validate_manifest(
             k in value for k in ("catalog_count", "dossier_count", "bausteine")
         ):
             problems.append("coverage.catalog_count/dossier_count/bausteine missing")
+    problems += _manifest_datenstand_problems(manifest)
     if isinstance(manifest.get("tables"), list) and not all(
         isinstance(t, dict) and isinstance(t.get("name"), str) and isinstance(t.get("columns"), list) for t in manifest["tables"]
     ):
@@ -245,6 +260,82 @@ def validate_manifest(
     if problems:
         raise RuntimeError(f"error: {subject} is not a usable Daten manifest: " + "; ".join(problems))
     return manifest
+
+
+def _is_count(value: Any) -> bool:
+    return type(value) is int and value >= 0
+
+
+def _is_text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _is_date(value: Any) -> bool:
+    try:
+        return isinstance(value, str) and bool(datetime.fromisoformat(value))
+    except ValueError:
+        return False
+
+
+# What the Datenstand section, the recipe caveats and the Analysen pages compute with. Presence of
+# the older coverage keys is checked above; here a missing key counts as malformed.
+def _manifest_datenstand_problems(manifest: dict[str, Any]) -> list[str]:
+    problems = []
+
+    def rows(value: Any, holds: Callable[[dict[str, Any]], bool]) -> bool:
+        return isinstance(value, list) and all(isinstance(row, dict) and holds(row) for row in value)
+
+    def counts(row: dict[str, Any], *keys: str) -> bool:
+        return all(_is_count(row.get(key)) for key in keys)
+
+    protocols, votes, source = manifest.get("protocols"), manifest.get("votes"), manifest.get("stammdaten")
+    if isinstance(protocols, dict) and "count" in protocols and not counts(protocols, "count"):
+        problems.append("protocols.count must be a nonnegative integer")
+    # Null in an export without a dated sitting; the Analysen pages then name none.
+    if isinstance(protocols, dict) and not all(key in protocols and (protocols[key] is None or holds(protocols[key])) for key, holds in (
+            ("first", _is_text), ("last", _is_text), ("to", _is_date))):
+        problems.append("protocols.first, protocols.last and protocols.to must be two document numbers and an ISO date, or null")
+    if isinstance(votes, dict) and "count" in votes and "members" in votes and not counts(votes, "count", "members"):
+        problems.append("votes.count/members must be nonnegative integers")
+    if source is not None:
+        try:
+            datetime.fromisoformat(source["stand"])
+            usable = _is_text(source["sha256"])
+        except (KeyError, TypeError, ValueError):
+            usable = False
+        if not usable:
+            problems.append("stammdaten needs stand (an ISO time) and sha256, or must be null")
+    coverage = manifest.get("coverage")
+    if not isinstance(coverage, dict):
+        return problems
+    if "dossier_count" in coverage and not counts(coverage, "dossier_count"):
+        problems.append("coverage.dossier_count must be a nonnegative integer")
+    if coverage.get("catalog_count") is not None and not counts(coverage, "catalog_count"):
+        problems.append("coverage.catalog_count must be a nonnegative integer or null")
+    bausteine = coverage.get("bausteine", {})
+    if not isinstance(bausteine, dict) or not all(key in BAUSTEINE_LABELS and _is_text(value) for key, value in bausteine.items()):
+        problems.append(f"coverage.bausteine must give {', '.join(BAUSTEINE_LABELS)} a text")
+    if not rows(coverage.get("excluded"), lambda row: all(_is_text(row.get(key)) for key in ("document_number", "reason", "reason_detail"))):
+        problems.append("coverage.excluded must be a list of objects with document_number, reason and reason_detail")
+    withheld = coverage.get("withheld")
+    if not isinstance(withheld, dict) or not rows(
+            withheld.get("by_year"), lambda row: counts(row, "reden_withheld", "words_withheld", "words_stored")):
+        problems.append("coverage.withheld.by_year must be a list of objects with reden_withheld, words_withheld and words_stored")
+    cut = coverage.get("cut_protocols")
+    # DIP has no count for a file it has not indexed: null there, and in the groups of its Wahlperiode.
+    if not isinstance(cut, dict) or not (
+        rows(cut.get("by_sitting"), lambda row: isinstance(row.get("document_number"), str) and re.fullmatch(
+            r"[0-9]{1,3}/[0-9]+", row["document_number"]) is not None and "date" in row and (
+            row["date"] is None or _is_date(row["date"])) and (counts(row, "unplaced_reden", "reden", "zu_protokoll") or all(
+            key in row and row[key] is None for key in ("unplaced_reden", "reden", "zu_protokoll"))))
+        and rows(cut.get("by_wahlperiode"), lambda row: _is_text(row.get("wp")) and counts(
+            row, "sittings", "unindexed", "reden", "unplaced_reden"))
+        and rows(cut.get("by_zusammenschluss"), lambda row: _is_text(row.get("wp")) and counts(row, "reden_stored") and (
+            counts(row, "reden_missing") or row.get("reden_missing") is None and any(
+                period["wp"] == row["wp"] and period["unindexed"] for period in cut["by_wahlperiode"])))
+    ):
+        problems.append("coverage.cut_protocols needs by_sitting, by_wahlperiode and by_zusammenschluss with their counts")
+    return problems
 
 
 # The typed file inventory and the references into it. Every file is named,
@@ -313,3 +404,85 @@ def _manifest_inventory_problems(manifest: dict[str, Any], files: list[Any]) -> 
         if set(csv_tables) != expected_tables or len(csv_tables) != len(kinds["table_csv"]) or len(csv_tables) != len(expected_tables):
             problems.append("table_csv inventory does not match tables")
     return problems
+
+
+MANIFEST_NAME = "datenstand.json"
+
+
+@dataclass(frozen=True)
+class FileProblem:
+    """One file of a generation's folder that is not as the manifest lists it."""
+
+    name: str
+    kind: Literal["missing", "extra", "no file", "size", "hash"]
+
+    def __str__(self) -> str:
+        return {
+            "missing": f"missing file {self.name}",
+            "extra": f"extra file {self.name}",
+            "no file": f"{self.name} is not a regular file",
+            "size": f"{self.name} has another size than the manifest lists",
+            "hash": f"{self.name} has another sha256 than the manifest lists",
+        }[self.kind]
+
+
+def file_problems(folder: Path, files: list[dict[str, Any]], *, hashed_kinds: Collection[str] | None = None) -> list[FileProblem]:
+    """How ``folder`` differs from the ``files`` of a validated manifest. Every
+    size is compared; ``hashed_kinds`` limits the hashing to these kinds of file,
+    because reading a full export takes a while."""
+    present = {path.name for path in folder.iterdir()} if folder.is_dir() else set()
+    problems = [FileProblem(name, "extra") for name in sorted(present - {entry["name"] for entry in files})]
+    for entry in files:
+        name, path = entry["name"], folder / entry["name"]
+        if name not in present:
+            problems.append(FileProblem(name, "missing"))
+        elif not path.is_file():
+            problems.append(FileProblem(name, "no file"))
+        elif path.stat().st_size != entry["bytes"]:
+            problems.append(FileProblem(name, "size"))
+        elif (hashed_kinds is None or entry["kind"] in hashed_kinds) and hash_file(path) != entry["sha256"]:
+            problems.append(FileProblem(name, "hash"))
+    return problems
+
+
+@dataclass(frozen=True)
+class Export:
+    """An export on disk whose manifest passed ``validate_manifest``."""
+
+    manifest: dict[str, Any]
+    folder: Path  # of the generation the manifest names
+    manifest_sha256: str  # of the bytes the manifest was parsed from
+
+    def file_problems(self) -> list[FileProblem]:
+        return file_problems(self.folder, self.manifest["files"])
+
+
+def open_export(exports_dir: Path) -> Export:
+    """The export in ``exports_dir``; a RuntimeError says why there is no usable one."""
+    path = exports_dir / MANIFEST_NAME
+    try:
+        raw = path.read_bytes()
+        parsed = json.loads(raw.decode("utf-8"))
+    # ValueError covers JSONDecodeError, UnicodeDecodeError and an integer past
+    # the 4300-digit limit; RecursionError a nesting deeper than the parser's stack.
+    except (OSError, ValueError, RecursionError) as exc:
+        raise RuntimeError(f"cannot read manifest {path}: {exc}") from exc
+    manifest = validate_manifest(parsed, str(path), subject=str(path))
+    return Export(manifest, exports_dir / manifest["generation"], hashlib.sha256(raw).hexdigest())
+
+
+def distribution_copy(exports_dir: Path) -> Path | None:
+    """The SQLite copy an export of any format names, its first file, or None
+    without a readable manifest or file. Its name ends in the export's tag, so
+    it is never guessed."""
+    try:
+        manifest = json.loads((exports_dir / MANIFEST_NAME).read_text(encoding="utf-8"))
+        generation, name = str(manifest["generation"]), str(manifest["files"][0]["name"])
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return None
+    # The manifest is the build's own output, but a name that is not a plain file
+    # name ("../x", "a/b", "") must not lead the read out of the export directory.
+    if any(not part or Path(part).name != part or part in (".", "..") for part in (generation, name)):
+        return None
+    path = exports_dir / generation / name
+    return path if path.is_file() else None

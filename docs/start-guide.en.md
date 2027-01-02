@@ -18,6 +18,7 @@ This dataset makes the plenary records of the German Bundestag ready for analysi
 | What was said? | `speeches.text`; `speeches.id` is `speech_overview.speech_id` |
 | How did a member or a parliamentary group vote? | `vote_member_overview`, one row per person and roll-call vote |
 | How did a vote end? | `votes`; `application_result` is the outcome of the motion, `accepted` or `rejected` |
+| What became of a motion or bill? | `proceeding_overview`, one row per motion or bill with its state, its own printed papers, the last decisions and the roll-call votes |
 | How many speeches and votes does a person have? | `person_overview`, one row per person, over all electoral terms together; for a single term, count in `speech_overview` and `vote_member_overview`, there without `vote` = 'absent' (no vote cast) |
 | Which printed paper (Drucksache) was debated? | `documents`, joined to the agenda item through `agenda_item_documents` |
 | Which policy field was it about? | `agenda_item_politikfelder`, per agenda item |
@@ -76,7 +77,7 @@ ORDER BY COUNT(*) DESC, zusammenschluss;
 ## What not to conclude
 
 - **Roll-call votes are not all votes.** The Bundestag decides most things by a show of hands or by standing up, and how the groups voted then is not in the dataset. Of the {{decisions}} decisions on motions, laws and motions for a resolution that DIP, the information system of the Bundestag, lists for the sittings stored on {{roll_call_day}}, {{roll_calls}} were roll-call votes ({{roll_call_percent}}). Groups that often vote alike here need not do so elsewhere.
-- **A yes is not always a yes to the motion.** Where `inverted` = 1, the vote was on the recommendation to reject the motion, so yes is a vote against it. An empty field only means that this was not established.
+- **A yes is not always a yes to the motion.** Where `inverted` = 1, the vote was on the recommendation to reject the motion, so yes is a vote against it. Where it is 0, the committee recommended acceptance. An empty field only means that neither was established, for example because the vote was on the motion itself.
 - **A dissenting vote is not always a break with the group.** `abweichung` = 1 only means a yes or no against the majority of one's own group. Whether a group had left the vote free to its members is not in the dataset. On organ donation (query 3) no group voted as one.
 - **Some records break off.** In {{cut_sittings}} sittings the record file ends before the sitting did, {{cut_sittings_21}} of them in the 21st electoral term. {{cut_missing}} Missing share of all speeches of the 21st electoral term: {{cut_share_21}}. Counts there are too low. Where the number is exact, `DATA.md` shows each group's share of all speeches without and with the missing ones under „Abgebrochene Protokolldateien“. These are the sittings with `protocols.xml_cut` = 1.
 - **Government speeches count for no group.** Someone who speaks as a minister or state secretary has a `sprechrolle` and no `zusammenschluss`; their own group is in `zugehoerigkeit` if they hold a seat.

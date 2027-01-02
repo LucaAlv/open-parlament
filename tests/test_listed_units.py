@@ -286,6 +286,65 @@ class ListedUnitTests(unittest.TestCase):
         self.assertEqual(kinds(parse(text, [entry('ID1:2', '11000004', 'erklaerung')])),
                          (['ID1'], [('ID1:2', 'erklaerung', None)]))
 
+    # Value: protects=a turn of another MdB the XML prints inside a <rede> becomes a unit of its own where an entry names it, also a
+    #   part of a part, and the Rede around it is stored (18/89 Schlecht and Groth); fails_when=only the chair's Rednerliste wording
+    #   splits, so an Erklärung withholds the Rede it stands in; why_new=new entry kind; seam=reviewed
+    def test_a_nested_turn_an_entry_names_is_a_unit_of_its_own(self):
+        text = rede('ID1', HIRTE, MAIN + CHAIR + '<p>Herr Kollege.</p>' + HIRTE + '<p>Ich komme zum Ende.</p>'
+                    + CHAIR + '<p>Es gibt zwei Wünsche auf Abgabe einer mündlichen Erklärung.</p>' + DEMASI + '<p>Ich stimme zu.</p>'
+                    + CHAIR + '<p>Herr Kollege.</p>' + DEMASI + '<p>Das ist mein Grund.</p>'
+                    + CHAIR + '<p>Bitte schön, Frau Sitte.</p>' + NEXT + '<p>Ich enthalte mich.</p>')
+        self.assertEqual(kinds(parse(text)), ([], []))
+        listed = [entry('ID1:3', '11000002', 'nested_rede'), entry('ID1:3', '11000002', 'erklaerung'),
+                  entry('ID1:3:3', '11000004', 'nested_rede'), entry('ID1:3:3', '11000004', 'erklaerung')]
+        parsed = parse(text, listed)
+        self.assertEqual(kinds(parsed), (['ID1'], [('ID1:3', 'erklaerung', None), ('ID1:3:3', 'erklaerung', None)]))
+        self.assertEqual([c['text'] for c in top_of(parsed)['contributions']],
+                         ['Ich stimme zu.\nDas ist mein Grund.', 'Ich enthalte mich.'])
+        self.assertEqual(kinds(parse(text, [listed[0], listed[2]]))[0], ['ID1', 'ID1:3', 'ID1:3:3'])
+
+    # Value: protects=an entry for a nested turn that names no such turn, or another person's, stops the run; fails_when=it is passed
+    #   over, or splits off the wrong words; why_new=new entry kind; seam=reviewed
+    def test_an_entry_for_a_nested_turn_must_match_the_source(self):
+        text = rede('ID1', HIRTE, MAIN + CHAIR + '<p>Bitte.</p>' + DEMASI + REMARK + CHAIR + '<p>Danke.</p>' + HIRTE + '<p>Weiter.</p>')
+        for rede_id, redner_id in (('ID1:2', '11000004'), ('ID1:3', '11000001'), ('ID1:4', '11000002'), ('ID9:2', '11000002'), ('ID1:2:1', '11000002')):
+            with self.subTest(rede_id=rede_id), self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, rede_id):
+                parse(text, [entry(rede_id, redner_id, 'nested_rede')])
+
+    # Value: protects=a debate can open with a Rede that only a nested_rede entry splits off; fails_when=mark_nested_reden runs after
+    #   split_sections, which then finds no Rede of that id; why_new=the suite stayed green with the two swapped; seam=reviewed
+    def test_a_debate_can_open_with_a_nested_turn_an_entry_names(self):
+        text = rede('ID1', HIRTE, MAIN + CHAIR + '<p>Wir kommen zum zweiten Punkt. Bitte.</p>' + DEMASI + REMARK)
+        nested = entry('ID1:2', '11000002', 'nested_rede')
+        section = {**entry('ID1:2', '11000002', 'section'), 'item': 'Tagesordnungspunkt 2', 'begins': 'Wir kommen zum zweiten Punkt.'}
+        items = dip.parse_protocol_xml(sitting(text), reviewed=[nested, section])['agenda_items']
+        self.assertEqual([[s['rede_id'] for s in item['speeches']] for item in items], [['ID1'], ['ID1:2']])
+
+    # Value: protects=a nested turn's entry stands beside the one that says what it is, once, and names a part; fails_when=the list
+    #   refuses the pair, or takes a whole <rede>; why_new=new entry kind; seam=none
+    def test_a_nested_turn_and_its_unit_are_two_entries(self):
+        nested, unit = entry('ID1:2', '11000002', 'nested_rede', '18/23'), entry('ID1:2', '11000002', 'erklaerung', '18/23')
+        reviewed_units.use([nested, unit])
+        reviewed_units.use(_support.DEMO_ENTRIES)
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, 'listed twice'):
+            reviewed_units.use([nested, nested])
+        with self.assertRaisesRegex(reviewed_units.ReviewedUnitsError, 'names a part'):
+            reviewed_units.use([entry('ID1', '11000002', 'nested_rede', '18/23')])
+
+    # Value: protects=the eight mündliche Erklärungen printed inside another's <rede> stay split off as their own speaker's, each at the
+    #   place DIP and the Inhaltsverzeichnis print; fails_when=an entry is dropped or names another person, or a place is wrong in `page`
+    #   and `dip` alike; why_new=the suite stayed green with 8430C for 8430D; seam=reviewed list
+    def test_the_eight_nested_erklaerungen_are_listed_at_their_places(self):
+        places = {('18/26', 'ID1802600400:2', '11003839'): '2009B', ('18/89', 'ID1808901500:3', '11004144'): '8430A',
+                  ('18/89', 'ID1808901500:3:3', '11004047'): '8430D', ('18/97', 'ID1809705600:2', '11004361'): '9229D',
+                  ('18/98', 'ID1809802700:2', '11003867'): '9373A', ('18/112', 'ID1811200600:2', '11004183'): '10704D',
+                  ('18/117', 'ID1811702000:2', '11004093'): '11387A', ('18/118', 'ID1811801700:2', '11003602'): '11485D'}
+        listed = {kind: {(sitting, e['rede_id'], e['redner_id']): e for sitting, entries in reviewed_units.load().items()
+                         for e in entries if e['kind'] == kind} for kind in ('nested_rede', 'page', 'erklaerung')}
+        self.assertEqual({unit: listed['page'][unit]['page'] for unit in places if unit in listed['page']}, places)
+        for kind in ('nested_rede', 'erklaerung'):
+            self.assertEqual([unit for unit in places if unit not in listed[kind]], [], kind)
+
     # Value: protects=one M<ordinal> can carry the marker's entry and what its Rede is, and nothing else twice; fails_when=#213's § 31
     #   Erklärungen cannot change Kind, or one unit is withheld and typed at once; why_new=new entry kinds; seam=none
     def test_a_loose_marker_and_its_unit_are_two_entries(self):

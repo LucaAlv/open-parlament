@@ -68,7 +68,6 @@ def build_manifest(tmp: Path) -> tuple[dict, dict]:
     manifest = data_export.export_distribution_data(
         db_path,
         tmp / "exports",
-        mp_lookup=lookup,
         readiness=READINESS,
         commit="abc123",
     )
@@ -152,7 +151,7 @@ class DatenPageTests(unittest.TestCase):
                 self.assertIn(recipe["title"], self.html)
 
     def test_eyebrow_and_lede_count_the_recipes(self) -> None:
-        word = {7: "sieben", 8: "acht", 9: "neun", 10: "zehn", 11: "elf", 12: "zwölf", 13: "dreizehn", 14: "vierzehn", 15: "fünfzehn", 16: "sechzehn"}[len(data_recipes.RECIPES)]
+        word = {7: "sieben", 8: "acht", 9: "neun", 10: "zehn", 11: "elf", 12: "zwölf", 13: "dreizehn", 14: "vierzehn", 15: "fünfzehn", 16: "sechzehn", 17: "siebzehn", 18: "achtzehn"}[len(data_recipes.RECIPES)]
         self.assertIn(f'<span class="eyebrow">{word.capitalize()} Abfragen</span>', self.html)
         self.assertIn(f"Diese {word} SQL-Abfragen", self.html)
 
@@ -314,7 +313,7 @@ class DatenPageTests(unittest.TestCase):
             with self.subTest(base=base):
                 page = daten.render_database_page(self.manifest, data_base_url=base)
                 artifacts = [file for file in self.manifest["files"] if file["kind"] in ("codebook", "license", "recipe_csv")]
-                self.assertEqual(len(artifacts), 18)
+                self.assertEqual(len(artifacts), 20)
                 for file in artifacts:
                     self.assertIn(f'href="{base}{file["name"]}"', page)
                     self.assertTrue((self.tmp / "exports" / self.manifest["generation"] / file["name"]).is_file())
@@ -392,6 +391,55 @@ class DatenPageTests(unittest.TestCase):
                 mutate(manifest)
                 with self.assertRaisesRegex(RuntimeError, error):
                     data_manifest.validate_manifest(manifest, label)
+
+    # Value: protects=a --data-manifest whose coverage, counts or Stammdaten the page cannot read is refused by name; fails_when=it passes the check and the Daten page, a recipe caveat or the Analysen pages end in a traceback, or a missing list reads as "nothing excluded"; why_new=only three coverage keys were checked, for presence; seam=validate_manifest; no_claim=that the figures are right
+    def test_a_manifest_the_datenstand_cannot_read_is_refused(self) -> None:
+        excluded = {"document_number": "18/20", "date": None, "reason": "source_defect", "reason_detail": "Grund"}
+        cut_sitting = {"document_number": "19/55", "date": "2018-10-11", "reden": 41, "zu_protokoll": 0, "unplaced_reden": 0}
+        unindexed = {**cut_sitting, "reden": None, "zu_protokoll": None, "unplaced_reden": None}
+        cut_period = {"wp": "19", "sittings": 1, "unindexed": 0, "reden": 41, "unplaced_reden": 0}
+        cut_group = {"wp": "19", "reden_stored": 5, "reden_missing": 1}
+        good = copy.deepcopy(self.manifest)
+        good["coverage"]["excluded"] = [excluded]
+        good["coverage"]["withheld"]["by_year"] = [{"reden_withheld": 1, "words_withheld": 2, "words_stored": 3}]
+        good["coverage"]["cut_protocols"] = {
+            "by_sitting": [cut_sitting, unindexed],
+            "by_wahlperiode": [cut_period, {**cut_period, "wp": "21", "unindexed": 1}],
+            "by_zusammenschluss": [cut_group, {**cut_group, "wp": "21", "reden_missing": None}]}
+        good["stammdaten"] = {"stand": "2026-04-29T08:03:03+00:00", "sha256": "0" * 64}
+        daten.render_database_page(data_manifest.validate_manifest(good, "good"))
+        with tempfile.TemporaryDirectory() as tmp:
+            b.write_analysen_pages(Path(tmp), good, [], {})
+        coverage_cases = [
+            ("excluded", None), ("excluded", {"18/20": "x"}), ("excluded", ["18/20"]), ("excluded", [{**excluded, "reason": 5}]),
+            ("excluded", [{**excluded, "document_number": " "}]), ("excluded", [{"document_number": "18/20", "reason": "source_defect"}]),
+            ("dossier_count", "813"), ("dossier_count", True), ("dossier_count", -1), ("catalog_count", "4696"),
+            ("bausteine", ["votes"]), ("bausteine", {"unbekannt": "erfasst"}), ("bausteine", {"votes": 1}),
+            ("withheld", None), ("withheld", {"by_year": 5}), ("withheld", {"by_year": [{"reden_withheld": 1}]}),
+            ("cut_protocols", []), ("cut_protocols", {**good["coverage"]["cut_protocols"], "by_sitting": [{}]}),
+            ("cut_protocols", {**good["coverage"]["cut_protocols"], "by_sitting": [{**cut_sitting, "reden": None}]}),
+            *(("cut_protocols", {**good["coverage"]["cut_protocols"], "by_sitting": [row]}) for row in (
+                {key: value for key, value in cut_sitting.items() if key != "document_number"}, {**cut_sitting, "document_number": "x/55"},
+                {key: value for key, value in cut_sitting.items() if key != "date"}, {**cut_sitting, "date": 5}, {**cut_sitting, "date": "gestern"})),
+            *(("cut_protocols", {**good["coverage"]["cut_protocols"], "by_sitting": [row]}) for row in (
+                *({name: value for name, value in unindexed.items() if name != key} for key in ("reden", "zu_protokoll")),
+                {**unindexed, "reden": "41"}, {**unindexed, "reden": 41})),
+            ("cut_protocols", {**good["coverage"]["cut_protocols"], "by_wahlperiode": [{"wp": "19"}]}),
+            ("cut_protocols", {**good["coverage"]["cut_protocols"], "by_zusammenschluss": [{**cut_group, "reden_missing": None}]}),
+        ]
+        cases = [(f"coverage.{key}", lambda m, key=key, value=value: m["coverage"].update({key: value})) for key, value in coverage_cases]
+        cases += [(f"coverage.{key}", lambda m, key=key: m["coverage"].pop(key)) for key in ("excluded", "withheld", "cut_protocols")]
+        cases += [(f"protocols.{key}", lambda m, key=key: m["protocols"].pop(key)) for key in ("first", "last", "to")]
+        cases += [(f"protocols.{key}", lambda m, key=key: m["protocols"].update({key: 5})) for key in ("first", "last", "to")]
+        cases += [("protocols.count", lambda m: m["protocols"].update(count="813")), ("votes.count", lambda m: m["votes"].update(members=None))]
+        cases += [("stammdaten", lambda m, value=value: m.update(stammdaten=value)) for value in (
+            "2026-04-29", {"stand": "gestern", "sha256": "0" * 64}, {"stand": 5, "sha256": "0" * 64}, {"stand": "2026-04-29T08:03:03+00:00"})]
+        for number, (named, mutate) in enumerate(cases):
+            with self.subTest(number=number, named=named):
+                manifest = copy.deepcopy(good)
+                mutate(manifest)
+                with self.assertRaisesRegex(RuntimeError, f"is not a usable Daten manifest: .*{re.escape(named)}"):
+                    data_manifest.validate_manifest(manifest, "bad")
 
     def test_recipe_copy_button_present_once_per_recipe(self) -> None:
         # Rendered hidden without JS - no dead button when the script did not
@@ -551,9 +599,9 @@ class DatenUnavailablePageTests(unittest.TestCase):
         self.assertIn("keine SQLite-Datei exportiert", html)
         self.assertNotIn("--no-persist", html)
 
-    def test_sqlite_too_old_reason_is_shown_instead_of_the_default(self) -> None:
-        html = daten.render_database_unavailable_page(all_selection(), reason="data export needs SQLite 3.35+ (found 3.30.0)")
-        self.assertIn("SQLite 3.35", html)
+    def test_a_failed_export_is_named_instead_of_the_default(self) -> None:
+        html = daten.render_database_unavailable_page(all_selection(), export_failed=True)
+        self.assertIn("Der Datenexport dieses Builds ist fehlgeschlagen", html)
         self.assertNotIn("keine SQLite-Datei exportiert", html)
 
 

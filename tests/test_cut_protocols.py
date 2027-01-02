@@ -18,6 +18,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import _support  # noqa: F401
+import _site_store_fixture as store_fixture
 import protocol_cut as cut
 import reviewed_end_times
 import build_site as site
@@ -654,7 +655,7 @@ def judged(number="21/99", protocol_cut=None, header=None, **summary):
         "protocol": {"dokumentnummer": number,
                      "xml_header": {"sitzung_start": "09:00", "sitzung_end": "01:07"} if header is None else header},
         "validation_summary": {"xml_speech_count": 3, "withheld_unit_count": 0, "withheld_rede_count": 0, "protocol_cut": protocol_cut,
-                               "cut_rule_version": cut.CUT_RULE_VERSION, "roll_call_scan_end": "list_end", **summary},
+                               "cut_rule_version": cut.CUT_RULE_VERSION, "roll_call_scan_end": "date_passed", **summary},
         "acquisition": {"votes": {"acquisition_state": "complete", "acquired_at": "2026-10-09T10:00:00Z"}},
         "api_records": {"aktivitaeten": copy.deepcopy(ACTIVITIES)},
     }
@@ -1480,7 +1481,7 @@ class DossierNoteTests(unittest.TestCase):
     # Value: protects=the dossier's "Von DIP genannt, nicht gedruckt" list prints although its <details> is closed; fails_when=the print rule for .cut-list is missing; why_new=TODOS.md "What the site lists on screen should not vanish on paper"; seam=renderer; no_claim=the printed result, see run_bills_browser_check.mjs
     def test_the_cut_list_opts_into_printing_open(self):
         self.assertRegex(
-            dossier_page.page(dossier_report()),
+            store_fixture.dossier(dossier_report()),
             r"@media print \{[^@]*\.cut-list::details-content \{ content-visibility:visible; display:block; \}",
         )
 
@@ -1488,7 +1489,7 @@ class DossierNoteTests(unittest.TestCase):
     #   at that page and lists DIP's speakers without making them look like Reden; fails_when=a reader takes the
     #   dossier's Redeanteil or ranking for the whole sitting; why_new=step 7; seam=renderer
     def test_the_note_names_the_place_the_counts_the_pdf_page_and_dips_speakers(self):
-        html = dossier_page.page(dossier_report())
+        html = store_fixture.dossier(dossier_report())
         note = html[html.index('<section class="cut-gap"'):html.index("</section>", html.index('<section class="cut-gap"'))]
         self.assertIn("Protokolldatei endet vorzeitig", note)
         self.assertIn("endet nach der Rede auf Seite 103 B", note)
@@ -1498,13 +1499,14 @@ class DossierNoteTests(unittest.TestCase):
         self.assertIn("Von DIP genannt, nicht gedruckt (2)", note)
         self.assertIn("<li>Dora Dreher, MdB, Die Linke · S. 104 A</li>", note)
         self.assertIn("<li>Emil Esch, MdB, CDU/CSU · zu Protokoll</li>", note)
+        self.assertLess(note.index("Dora Dreher"), note.index("Emil Esch"))
         self.assertNotIn("speech-card", note)
         self.assertNotIn("<a href=\"../abgeordnete", note)
 
     # Value: protects=the link says "ab Seite" only where it opens at that page; fails_when=a cut without a page links the
     #   cover and promises a page; why_new=TODOS cut review item 12; seam=renderer
     def test_the_pdf_link_names_a_page_only_where_it_opens_there(self):
-        html = dossier_page.page(dossier_report({**CUT, "page": None, "quadrant": None}))
+        html = store_fixture.dossier(dossier_report({**CUT, "page": None, "quadrant": None}))
         self.assertIn('<a href="https://www.bundestag.de/pp.pdf">Vollständiges Protokoll als PDF ↗</a>', html)
         self.assertNotIn("Im PDF ab Seite", html)
 
@@ -1521,25 +1523,25 @@ class DossierNoteTests(unittest.TestCase):
         self.assertIsNone(dossier_page.pdf_page_href({"pdf_url": "javascript:alert(1)"}, 11593))
 
     def test_a_whole_sitting_has_no_note(self):
-        self.assertNotIn("<section class=\"cut-gap\"", dossier_page.page(dossier_report(None)))
+        self.assertNotIn("<section class=\"cut-gap\"", store_fixture.dossier(dossier_report(None)))
 
     def test_unindexed_and_dip_placed_cuts_say_so(self):
-        unindexed = {**CUT, "entries": []}
+        unindexed = {**CUT, "entries": [], "unplaced_reden": None}
         self.assertIn("DIP hat diese Sitzung noch nicht erfasst; wie viel fehlt, ist offen.",
-                      dossier_page.page(dossier_report(unindexed, aktivitaeten=())))
+                      store_fixture.dossier(dossier_report(unindexed, aktivitaeten=())))
         placed = {**CUT, "place_from": "dip"}
-        self.assertIn("endet nach der Rede auf Seite 103 B (Seite laut DIP)", dossier_page.page(dossier_report(placed)))
+        self.assertIn("endet nach der Rede auf Seite 103 B (Seite laut DIP)", store_fixture.dossier(dossier_report(placed)))
         no_quadrant = {**CUT, "quadrant": None}
-        self.assertIn("endet nach der Rede auf Seite 103.", dossier_page.page(dossier_report(no_quadrant)))
+        self.assertIn("endet nach der Rede auf Seite 103.", store_fixture.dossier(dossier_report(no_quadrant)))
 
     # Value: protects=a cut whose count is a floor says "mindestens" and why; fails_when=the dossier says "fehlen danach
     #   0 Reden" for a sitting DIP lists more Reden of; why_new=code review of steps 7-10, finding 2; seam=renderer
     def test_unplaced_dip_reden_make_the_count_a_floor(self):
-        html = dossier_page.page(dossier_report({**CUT, "unplaced_reden": 2}))
+        html = store_fixture.dossier(dossier_report({**CUT, "unplaced_reden": 2}))
         self.assertIn("Laut DIP fehlen danach mindestens 1 Rede und 1 zu Protokoll gegebene Rede; keine Zahl auf dieser Seite "
                       "enthält sie. 2 weitere Reden nennt DIP an der Stelle des Abbruchs, ohne dass sich sagen lässt, ob sie "
                       "davor oder danach liegen.", html)
-        self.assertNotIn("mindestens", dossier_page.page(dossier_report()))
+        self.assertNotIn("mindestens", store_fixture.dossier(dossier_report()))
 
 
 class PulsWeekSentenceTests(unittest.TestCase):
@@ -2603,9 +2605,11 @@ def write_browser_fixture(output: Path) -> None:
     report = dossier_report()
     item = copy.deepcopy(report["agenda_items"][0])
     item.update({"index": max(entry["index"] for entry in report["agenda_items"]) + 1, "top_id": "Zur Geschäftsordnung", "heading": ""})
+    for rede in item["xml_speakers"]:
+        rede["rede_id"] += "-2"  # the store holds a Rede-ID once per sitting
     report["agenda_items"].append(item)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(dossier_page.page(report), encoding="utf-8")
+    output.write_text(store_fixture.dossier(report), encoding="utf-8")
 
 
 if __name__ == "__main__":

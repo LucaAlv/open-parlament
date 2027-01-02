@@ -572,7 +572,7 @@ class RunDataPipelineTests(unittest.TestCase):
         manifest, data_export_error, bill_slugs, data_base_url = self._run()
         self.assertIsNotNone(manifest)
         self.assertIsNone(data_export_error)
-        self.assertEqual(bill_slugs, set())
+        self.assertEqual(bill_slugs, {"bill-vg-1"})  # the law of the seeded store, which gets a page
         self.assertIsNone(data_base_url)
         self.assertTrue((self.output_dir / "data" / "exports" / "datenstand.json").exists())
 
@@ -619,7 +619,7 @@ class RunDataPipelineTests(unittest.TestCase):
         scratch = self.tmp / "scratch-exports"
         with mock.patch.object(b.build_revision, "authored_inputs_problem", return_value=None):
             exported = data_export.export_distribution_data(
-                self.database_path, scratch, mp_lookup=self.lookup, tag="override", commit="0123456789ab"
+                self.database_path, scratch, tag="override", commit="0123456789ab"
             )
         exported.update(changes)
         override_path = self.tmp / "override-manifest.json"
@@ -636,7 +636,7 @@ class RunDataPipelineTests(unittest.TestCase):
     # Value: protects=--data-tag reaches the export as its tag and --data-tag-less builds stay local; fails_when=the tag is dropped, or a release tag is exported with a revision other than resolve_commit's; why_new=no production caller passed a tag before the release script; seam=none; no_claim=export content
     def test_data_tag_becomes_the_export_tag_and_defaults_to_local(self) -> None:
         for given, expected in ((None, "local"), ("2026.11.01", "2026.11.01")):
-            with self.subTest(tag=given), mock.patch.object(data_export, "export_distribution_data", side_effect=data_export.DataExportUnavailable("stop")) as export_mock, mock.patch.object(b, "resolve_commit", return_value="0123456789ab"):
+            with self.subTest(tag=given), mock.patch.object(data_export, "export_distribution_data", side_effect=RuntimeError("stop")) as export_mock, mock.patch.object(b, "resolve_commit", return_value="0123456789ab"):
                 if given is None:
                     self._run(data_tag=given)
                 else:
@@ -656,7 +656,7 @@ class RunDataPipelineTests(unittest.TestCase):
                     args=_pipeline_args(data_tag="2026.11.01"), output_dir=self.output_dir, database_path=missing_db,
                     entries=[], protocols=[], abg_mps=self.mps, mp_lookup=self.lookup, catalog=None,
                 )
-            with mock.patch.object(data_export, "export_distribution_data", side_effect=data_export.DataExportUnavailable("SQLite too old")), \
+            with mock.patch.object(data_export, "export_distribution_data", side_effect=RuntimeError("SQLite too old")), \
                     mock.patch.object(b, "resolve_commit", return_value="0123456789ab"):
                 with self.assertRaisesRegex(RuntimeError, "release 2026.11.01 was not exported: SQLite too old"):
                     self._run(data_tag="2026.11.01", start_commit="0123456789ab")
@@ -767,7 +767,7 @@ class RunDataPipelineTests(unittest.TestCase):
                 self._run(data_manifest="https://example.org/datenstand.json")
         self.assertIn("https://example.org/datenstand.json", str(ctx.exception))
 
-    def test_export_unavailable_is_caught_and_surfaced_as_data_export_error(self) -> None:
+    def test_a_failed_export_is_caught_and_surfaced_as_data_export_error(self) -> None:
         with mock.patch.object(sqlite3, "sqlite_version_info", (3, 34, 0)):
             manifest, data_export_error, _bill_slugs, _base = self._run()
         self.assertIsNone(manifest)
@@ -781,7 +781,7 @@ class DatenLabelRenameAcrossPagesTests(unittest.TestCase):
     def test_overview_and_sources_pages_use_the_new_label(self) -> None:
         cases = (
             (overview, dict(sittings=[])),
-            (quellen.render_sources_page, dict(entries=[], database_page_href="database.html")),
+            (quellen.page, dict(database_page_href="database.html")),
         )
         for renderer, kwargs in cases:
             with self.subTest(renderer=renderer.__name__):
@@ -803,7 +803,7 @@ class RenderLandingPageDatenCardTests(unittest.TestCase):
         self.assertNotIn("Datenbank erkunden", with_page)
         self.assertRegex(with_page, r'<li><h3><a href="database.html">Daten</a></h3>')
         # Value: protects=the landing card counts the recipes the Daten page runs ("sechs geprüfte SQL-Abfragen" for six); fails_when=the card's count word is hard-coded again and stays "fünf" after a recipe is added; why_new=the Daten page test counts its own eyebrow, nothing read the landing card's number; seam=none; no_claim=German wording beyond the count word
-        word = {7: "sieben", 8: "acht", 9: "neun", 10: "zehn", 11: "elf", 12: "zwölf", 13: "dreizehn", 14: "vierzehn", 15: "fünfzehn", 16: "sechzehn"}[len(data_recipes.RECIPES)]
+        word = {7: "sieben", 8: "acht", 9: "neun", 10: "zehn", 11: "elf", 12: "zwölf", 13: "dreizehn", 14: "vierzehn", 15: "fünfzehn", 16: "sechzehn", 17: "siebzehn", 18: "achtzehn"}[len(data_recipes.RECIPES)]
         self.assertIn(f"{word} geprüfte SQL-Abfragen", with_page)
 
         # The global header nav always links to database.html regardless (a
@@ -815,7 +815,7 @@ class RenderLandingPageDatenCardTests(unittest.TestCase):
 
 
 class RenderSiteUnavailablePageWiringTests(unittest.TestCase):
-    def test_render_site_writes_the_unavailable_page_and_threads_the_reason_when_manifest_is_none(self) -> None:
+    def test_render_site_writes_the_unavailable_page_and_says_the_export_failed_when_manifest_is_none(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = Path(tmp)
             (output_dir / "data").mkdir()
@@ -830,7 +830,8 @@ class RenderSiteUnavailablePageWiringTests(unittest.TestCase):
                 data_export_error="data export needs SQLite 3.35+ (found 3.30.0)",
             )
             content = (output_dir / "database.html").read_text(encoding="utf-8")
-        self.assertIn("SQLite 3.35", content)
+        self.assertIn("Der Datenexport dieses Builds ist fehlgeschlagen", content)
+        self.assertNotIn("SQLite 3.35", content)
         self.assertIn("Daten nicht erzeugt", content)
 
 

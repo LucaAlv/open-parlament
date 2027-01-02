@@ -344,7 +344,7 @@ class MembershipTests(MandateFixture, unittest.TestCase):
         self.roll_call(conn, "v1", "2026-12-11", ("Trabert, Dr. Gerhard", "Die Linke"))
         registry.reconcile(conn)
         mps, lookup = member_rows.collect_abgeordnete(conn)
-        self.assertEqual([(mp["name"], mp["membership"], member_rows.has_abgeordnete_page(mp)) for mp in mps],
+        self.assertEqual([(mp["name"], mp["membership"], mp["has_page"]) for mp in mps],
                          [("Dr. Gerhard Trabert", "current", True)])
         self.assertIn(mps[0]["id"], lookup.values())
         self.assertTrue(mps[0]["has_page"])
@@ -373,7 +373,7 @@ class MembershipTests(MandateFixture, unittest.TestCase):
         people, _ = self.collect(conn)
         self.assertEqual(self.states(people), {"Spät Stamm": None, "Otto Amt": "former", "Rita Rede": None, "Dora Dip": None,
                                                "Hugo Wehr": None, "Stella Still": "former", "Anna Alt": "current"})
-        self.assertTrue(member_rows.has_abgeordnete_page(people["Stella Still"]), "a row of the list links to a page")
+        self.assertTrue(people["Stella Still"]["has_page"], "a row of the list links to a page")
 
     # Value: protects=before the first roll call of a new Wahlperiode the open Mandate and DIP's newcomers say who sits, and
     #   without the Stammdaten DIP alone; a list shorter than the page's totals makes nobody a former MdB; fails_when=the
@@ -587,10 +587,10 @@ class MandateSectionTests(unittest.TestCase):
 
     # Value: protects=the sources page says when a shown end is a day early: only for a Mandat of the same Wahlperiode;
     #   fails_when=the sentence also covers the constituent day, where the old Mandat keeps its last day; why_new=1,944
-    #   Mandate contradicted the wider sentence; seam=render_sources_page
+    #   Mandate contradicted the wider sentence; seam=quellen.page
     def test_the_sources_page_limits_the_earlier_end_to_one_wahlperiode(self):
         self.assertIn("Beginnt am letzten Tag eines Mandats in derselben Wahlperiode ein anderes desselben Zusammenschlusses, "
-                      "steht dort der Vortag als Ende.", quellen.render_sources_page([], features=build.publication_selection()))
+                      "steht dort der Vortag als Ende.", quellen.page())
 
     # Value: protects=source text never becomes markup; fails_when=a party name is written unescaped; why_new=a new
     #   renderer of store text; seam=person_page
@@ -751,14 +751,14 @@ class PersonRowTests(MandateFixture, unittest.TestCase):
     def test_a_stimme_on_an_inverted_vote_says_what_it_meant(self):
         conn = self.open_store()
         mp_id = self.up(conn, "speech-1", "xml:11000006", "Ada Eins", xml="11000006", party="SPD")
-        for index, (direction, inverted) in enumerate((("yes", 1), ("no", 1), ("abstain", 1), ("absent", 1), ("yes", None))):
+        for index, (direction, inverted) in enumerate((("yes", 1), ("no", 1), ("abstain", 1), ("absent", 1), ("yes", None), ("yes", 0))):
             conn.execute("INSERT INTO votes(id, date, title, top_link_step, inverted, created_at, updated_at) "
                          "VALUES (?, '2025-03-25', 'T', 'none', ?, '', '')", (f"v{index}", inverted))
             conn.execute("INSERT INTO vote_members(vote_id, mp_id, vote) VALUES (?, ?, ?)", (f"v{index}", mp_id, direction))
         people, _ = self.collect(conn)
         page = parse(abgeordnete.person_page(people["Ada Eins"]))
         self.assertEqual(sorted(item.text() for item in page.all("p", class_="cast")), [
-            "Enthaltung", "Ja", "Ja (hier: gegen den Antrag)", "Nein (hier: für den Antrag)", "nicht abgegeben"])
+            "Enthaltung", "Ja", "Ja", "Ja (hier: gegen den Antrag)", "Nein (hier: für den Antrag)", "nicht abgegeben"])
 
 
 class AbgeordneteJsonTests(MandateFixture, unittest.TestCase):

@@ -267,7 +267,7 @@ class OfflineV5SourceTests(unittest.TestCase):
         raw_xml = (FIXTURES / "plenarprotokoll-21-43.xml").read_text(encoding="utf-8")
         parsed = dip.parse_protocol_xml(raw_xml)
         with contextlib.redirect_stderr(io.StringIO()):
-            enrichment = dip.enrich_with_api(FakeClient(), protocol, parsed, person_limit=0, vote_scan_pages=0)
+            enrichment = dip.enrich_with_api(FakeClient(), protocol, parsed, person_limit=0)
         fresh = {
             "protocol": protocol,
             "agenda_items": enrichment["agenda_items"],
@@ -409,7 +409,7 @@ class OfflineV5SourceTests(unittest.TestCase):
             raw_xml = (FIXTURES / f"plenarprotokoll-{sitting}.xml").read_text(encoding="utf-8")
             parsed = dip.parse_protocol_xml(raw_xml)
             with contextlib.redirect_stderr(io.StringIO()):
-                enrichment = dip.enrich_with_api(FakeClient(), protocol, parsed, person_limit=0, vote_scan_pages=0)
+                enrichment = dip.enrich_with_api(FakeClient(), protocol, parsed, person_limit=0)
             fresh = {
                 "protocol": protocol,
                 "agenda_items": enrichment["agenda_items"],

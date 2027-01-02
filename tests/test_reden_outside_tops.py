@@ -124,6 +124,21 @@ class ReplayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing source TOP"):
             dip.reparse_report_xml(renamed, parsed)
 
+    # Value: protects=an offline replay keeps running after a rule for spaces or hyphens changes a heading; fails_when=repeated items without a Rede are paired by the exact heading text; why_new=18/39 and 18/106 stopped the replay once divided compounds were read whole; seam=replay_top_map
+    def test_repeated_items_without_a_rede_pair_by_their_words_not_their_spacing(self):
+        def items(*headings):
+            return [{"index": n, "top_id": "Tagesordnungspunkt 33", "heading": heading, "speeches": [], "contributions": []}
+                    for n, heading in enumerate(headings, 1)]
+
+        printed = ["Beratung des EU-Georgien- Luftverkehrsabkommens", "Antrag der Abgeordneten Walter- Rosenheimer", "Dritte Beratung"]
+        read = ["Beratung des EU-Georgien-Luftverkehrsabkommens", "Antrag der Abgeordneten Walter-Rosenheimer", "Dritte Beratung"]
+        paired = dip.replay_top_map({"agenda_items": items(*printed)}, {"agenda_items": items(*reversed(read))})
+        self.assertEqual([paired[n]["heading"] for n in (1, 2, 3)], read)
+        with self.assertRaisesRegex(ValueError, "ambiguous or missing source TOP"):
+            dip.replay_top_map({"agenda_items": items(*printed)}, {"agenda_items": items(read[0], "Vierte Beratung", "Fünfte Beratung")})
+        with self.assertRaisesRegex(ValueError, "ambiguous or missing source TOP"):
+            dip.replay_top_map({"agenda_items": items(*["Dritte Beratung"] * 4)}, {"agenda_items": items(*["Dritte Beratung"] * 4)})
+
     def test_an_adopted_item_the_xml_no_longer_yields_refuses(self):
         xml = source("18-44")
         report = report_before_adoption(xml)

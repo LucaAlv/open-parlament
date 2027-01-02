@@ -1,12 +1,14 @@
-// Value: protects=the long text pages (bundestag.html, impressum.html, datenschutz.html) read on a phone and on paper: no sideways scroll with long addresses, the text column, 44px targets that do not overlap where the Rechtsgrundlage line wraps, bullets where a list is a list, no hyphen a browser adds to an address or a domain, and a contents list that leads to its section; fails_when=a rule of the text pages in site.css is lost or a page stops linking it; why_new=no browser check covered these pages; seam=none; no_claim=browser engines other than Chrome/Chromium, or the wording
+// Value: protects=the long text pages (bundestag.html, impressum.html, datenschutz.html, sources.html) read on a phone and on paper: no sideways scroll with long addresses, the text column, 44px targets that do not overlap where the Rechtsgrundlage line wraps, bullets where a list is a list, no hyphen a browser adds to an address or a domain, subsections that stand apart from each other and close to their text, fact lists that stack on a phone, and a contents list and links to a term that lead there; fails_when=a rule of the text pages in site.css is lost or a page stops linking it; why_new=no browser check covered these pages; seam=none; no_claim=browser engines other than Chrome/Chromium, or the wording
 // Pages: tests/text_pages_browser_fixture.py. tests/run_bills_browser_check.mjs sets the viewport, the colour scheme and the emulated media.
-(async function ({ ground, print = false }) {
-  const assert = (condition, message) => { if (!condition) throw new Error(`${location.pathname} at ${innerWidth}px: ${message}`); };
+// width: the one the runner emulates. innerWidth is no use for it, since Chrome widens it to the content of an overflowing page.
+(async function ({ width, ground, print = false }) {
+  const assert = (condition, message) => { if (!condition) throw new Error(`${location.pathname} at ${width}px: ${message}`); };
   const all = (selector, root = document) => [...root.querySelectorAll(selector)];
   const style = (element) => getComputedStyle(element);
   await document.fonts.ready;
   assert(document.styleSheets.length === 1 && !document.querySelector('style, [style]'), 'the page does not rest on the shared stylesheet alone');
-  assert(document.documentElement.scrollWidth <= innerWidth, `it scrolls sideways (${document.documentElement.scrollWidth})`);
+  const { clientWidth, scrollWidth } = document.documentElement;
+  assert(clientWidth <= width && scrollWidth <= clientWidth, `it scrolls sideways (${scrollWidth}, shown in ${clientWidth})`);
   assert(style(document.body).backgroundColor === ground, `the ground is ${style(document.body).backgroundColor}, not ${ground}`);
 
   const sections = all('main > section');
@@ -17,6 +19,28 @@
       `"${heading.textContent}" does not stand closer to its text than to the section before`);
     assert(style(text).hyphens === 'manual', `the browser hyphenates "${heading.textContent}"`);
     if (print) assert(style(heading).breakAfter === 'avoid', `"${heading.textContent}" may end a printed page without its text`);
+  }
+
+  // Subsections: 24px apart, 8px between heading and text.
+  const parts = all('.subtext');
+  for (const part of parts) {
+    const [heading, text] = part.children, name = `"${heading.textContent}"`;
+    const above = part.getBoundingClientRect().top - part.previousElementSibling.getBoundingClientRect().bottom;
+    const below = text.getBoundingClientRect().top - heading.getBoundingClientRect().bottom;
+    assert(Math.abs(above - 24) < 0.6, `${name} stands ${above}px below what comes before it, not 24px`);
+    assert(Math.abs(below - 8) < 0.6, `${name} stands ${below}px above its text, not 8px`);
+    assert(style(text).hyphens === 'manual', `the browser hyphenates ${name}`);
+    if (print) assert(style(heading).breakAfter === 'avoid', `${name} may end a printed page without its text`);
+  }
+
+  // Fact lists: 12px below the paragraph, and up to 760px each label above its text instead of beside it.
+  for (const list of all('.text > .facts')) {
+    const above = list.getBoundingClientRect().top - list.previousElementSibling.getBoundingClientRect().bottom;
+    assert(Math.abs(above - 12) < 0.6, `a fact list stands ${above}px below its paragraph, not 12px`);
+    for (const row of list.children) {
+      const [label, text] = [...row.children].map((item) => item.getBoundingClientRect());
+      assert(width <= 760 ? text.top >= label.bottom - 0.6 : text.left >= label.right, `"${row.firstElementChild.textContent}" does not stand ${width <= 760 ? 'above' : 'beside'} its text`);
+    }
   }
 
   // The column: no block is wider than the measure, and the measure holds about 68 characters. Counted, because
@@ -44,7 +68,7 @@
   assert(typical <= 72, `a line of running text holds ${typical} characters, not about 68`);
 
   // Every link alone in its place is a 44px target. Links inside a sentence are none.
-  const targets = all('.brand, .theme, nav a, .contents a, .basis a, .prose a[href^="mailto:"]');
+  const targets = all('.brand, .theme, nav a, .contents a, .basis a, .onward a, .prose a[href^="mailto:"]');
   // An address that wraps has one box per line; each is as high as a target.
   const boxes = targets.flatMap((item) => [...item.getClientRects()].map((box) => ({ item, box })));
   for (const { item, box } of boxes) assert(box.height >= 43.95, `a target is ${box.height}px high: ${item.textContent}`);
@@ -69,5 +93,13 @@
     const top = target.getBoundingClientRect().top, atEnd = Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 1;
     assert(Math.abs(top) < 2 || (atEnd && top > 0 && top < innerHeight), `"${link.textContent}" leaves its section ${Math.round(top)}px from the top`);
   }
-  return { sections: sections.length, targets: targets.length, contents: listed.length, characters: typical };
+  // A link from another page to one term, for every term: at the top, or in sight where the page ends.
+  const terms = all('.subtext[id]');
+  for (const term of terms) {
+    location.hash = term.id;
+    await new Promise(requestAnimationFrame);
+    const { top, bottom } = term.firstElementChild.getBoundingClientRect(), atEnd = Math.ceil(scrollY + innerHeight) >= document.documentElement.scrollHeight - 1;
+    assert(Math.abs(top) < 2 || (atEnd && top > 0 && bottom <= innerHeight), `#${term.id} leaves its heading ${Math.round(top)}px from the top`);
+  }
+  return { subsections: parts.length, terms: terms.length, sections: sections.length, targets: targets.length, contents: listed.length, characters: typical };
 })

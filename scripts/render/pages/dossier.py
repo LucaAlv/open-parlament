@@ -1,8 +1,8 @@
-"""protocols/<Sitzung>.html: the Dossier of one Sitzung, its votes and acquisition states
-read from the store (``Stored``), the rest from its report JSON.
+"""protocols/<Sitzung>.html: the Dossier of one Sitzung, read from the store (``Stored``).
 
-It counts the Reden of the report through ``reden`` and the Beiträge itself (A4 slice 5
-moves both into the store).
+The Sitzung comes in the shape of a parsed report (``stored_report``). Its cached report
+gives only what no store holds: the KI-Zusammenfassungen and the records of the
+development view.
 """
 from __future__ import annotations
 
@@ -11,12 +11,9 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping
 
 import derive
-import politikfelder
-import reden
 import render_html
 import speech_kinds
 import validate_dip_protocol
-import vote_links
 from features import Selection, publication_selection
 from features.votes import SittingVotes
 from render_html import (
@@ -27,7 +24,7 @@ from render_html import (
     speech_anchor, strip_heading_boilerplate, top_documents, vote_key,
 )
 from stable_ids import (
-    AgendaKey, agenda_keys, contribution_occurrence_id, key_text, source_index,
+    AgendaKey, agenda_keys, contribution_occurrence_id, key_text, printed_in, source_index,
     withheld_contribution_id, withheld_occurrence_id,
 )
 
@@ -453,8 +450,9 @@ def render_cut_gap(report: dict[str, Any]) -> str:
 def refuse_repeated_card_keys(report: dict[str, Any], protocol: dict[str, Any]) -> None:
     """A card's HTML id is its Beitrag's occurrence id, which covers the whole
     protocol, so two Beiträge with one key (a rede id equal after key_text) would
-    share an id and a parent link would go to the first. Persist refuses the pair
-    (primary key on contributions.id); a --no-persist render refuses it here."""
+    share an id and a parent link would go to the first. The store cannot hold the
+    pair (primary key on contributions.id); a fetched report with one is refused
+    here, before it replaces the cached one."""
     seen: set[str] = set()
     items = report.get("agenda_items") or []
     for source, agenda_key in [(report, None), *zip(items, agenda_keys(items))]:
@@ -496,8 +494,8 @@ def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], 
         parent = key_text(c.get("parent_rede_id"))
         containing = ""
         if parent:
-            # The parser emits a Zwischenfrage only as a nested turn (``nested:``), so the key alone tells them apart.
-            contained = (key_text(c.get("rede_id")) or "").startswith("nested:")
+            # A nested turn names the unit that prints it in its key; an Erwiderung printed in a Kurzintervention answers for another.
+            contained = printed_in(c.get("rede_id")) == parent
             parent_label = "Enthaltende Rede" if contained else "Bezugsrede"
             for i, speech in enumerate(item.get("xml_speakers") or []):
                 if key_text(speech.get("rede_id")) == parent:
@@ -522,8 +520,8 @@ def render_contribution_details(item: dict[str, Any], protocol: dict[str, Any], 
                         containing = f'<a href="#{esc(anchor)}">Enthaltender Beitrag</a> ({esc(removed)})'
                         break
             if not containing:
-                # A Kurzintervention or Erwiderung is its own <rede> and stays stored when the
-                # Rede it answers is withheld (ADR 0005) or erased (ADR 0007): link to that
+                # A Kurzintervention or Erwiderung is printed outside the Rede it answers and stays
+                # stored when that Rede is withheld (ADR 0005) or erased (ADR 0007): link to that
                 # Rede's name on the line render_top_withheld prints, matched through the id
                 # function. The line gives the reason; the card says only that the Rede is
                 # withheld, or that its text was removed. A withheld unit that would not be a
@@ -650,18 +648,8 @@ def render_withheld_contributions(item: dict[str, Any], protocol: dict[str, Any]
     )
 
 
-#: The parser's evidence on a reviewed procedural or Sitzungsleitung <rede> (ADR 0004).
-REVIEWED_PROCEDURAL_EVIDENCE = ("procedural (reviewed)", "Sitzungsleitung (reviewed)")
-
 NO_REDEN_PROCEDURAL = ("Keine Reden: Was das Protokoll hier als Rede druckt, sind Verfahrensschritte "
                        "(Wahlvorschlag, Annahme einer Wahl, Eid, Sitzungsleitung), die nicht als Rede zählen.")
-
-
-def reviewed_procedural(item: dict[str, Any]) -> bool:
-    """Whether the agenda item held a <rede> the reviewed list reads as a
-    procedural step or Sitzungsleitung (not stored, not counted)."""
-    return any(str(d.get("evidence") or "").startswith(REVIEWED_PROCEDURAL_EVIDENCE)
-               for d in item.get("xml_turn_diagnostics") or [])
 
 
 #: What a heading paragraph opens with. The marker is a sub-item's letter ("a)", "4 a)",
@@ -691,7 +679,8 @@ _TOP_NEW_ITEM = re.compile(r"(?:(?:Erste|Zweite|Zweite und dritte|Dritte) )?Bera
 _TOP_READING = re.compile(r"(?:zweite|dritte)n? Beratung|Schlussabstimmung", re.IGNORECASE)
 
 #: What closes some sittings: a correction to the record of an earlier one, printed bold after
-#: the last item. It is no title either, and its own text can follow it.
+#: the last item. It is no title either, and its own text can follow it. ``heading_lines`` ends
+#: before it, so ``top_parts`` meets none.
 _TOP_CORRECTION = re.compile(r"Berichtigung(?:en)?")
 
 #: DESIGN.md "Long words and long titles": a longer official title is set in body, not in a heading.
@@ -722,8 +711,8 @@ def top_parts(item: dict[str, Any]) -> list[dict[str, Any]]:
     for paragraph in paragraphs:
         if id(paragraph) not in made:
             if "NaS" in paragraph["klasse"]:
-                # The opener of another item, which ``heading`` leaves out ("ZP 2 Beratung …"):
-                # its title follows, and must not stand under the item before it.
+                # A line that ``heading`` leaves out, such as the chair's call of the next item:
+                # what follows must not stand under the item before it.
                 part = None
             elif "Drs" in paragraph["klasse"] or _TOP_REFERENCE.match(derive.clean_text(paragraph["text"])):
                 after_reference = True
@@ -884,7 +873,7 @@ def render_speech_details(item: dict[str, Any], stats: dict[str, Any], profiles_
             return f'<span class="muted">Keine gezählten Reden; zurückgehaltene {noun} siehe oben</span>'
         if item.get("xml_contributions") or item.get("xml_withheld_contributions"):
             return '<span class="muted">Keine Reden; weitere Beiträge siehe oben</span>'
-        if reviewed_procedural(item):
+        if speech_kinds.has_procedural_rede(item):
             return f'<span class="muted">{esc(NO_REDEN_PROCEDURAL)}</span>'
         return '<span class="muted">Keine Reden im XML</span>'
     return f'<div class="speech-cards">{"".join(cards)}</div>'
@@ -892,26 +881,31 @@ def render_speech_details(item: dict[str, Any], stats: dict[str, Any], profiles_
 
 @dataclass(frozen=True)
 class Stored:
-    """What the store holds for one Dossier. ``acquisition``: component -> how its
+    """What the store holds for one Dossier. ``sitting``: the Sitzung in the shape of a
+    report (``stored_report.sitting``). ``acquisition``: component -> how its
     fetch ended (``protocol_acquisition.state``); one it does not name was never
     recorded."""
 
+    sitting: Mapping[str, Any]
     acquisition: Mapping[str, str | None] = field(default_factory=dict)
     votes: SittingVotes = field(default_factory=SittingVotes)
 
 
 def page(
-    report: dict[str, Any],
+    stored: Stored,
     features: Selection | None = None,
     mp_lookup: dict[str, str] | None = None,
     *,
     include_dev_view: bool = False,
     database_page_href: str | None = None,
-    vorgang_cache: dict[str, Any] | None = None,
-    stored: Stored = Stored(),
+    cached: Mapping[str, Any] | None = None,
 ) -> str:
-    """The Dossier of one Sitzung."""
-    acquisition, votes = stored.acquisition, stored.votes
+    """The Dossier of one Sitzung, from the store. ``cached``, its cached report, gives
+    only what no store holds: the KI-Zusammenfassungen and the records of the
+    development view."""
+    report, acquisition, votes = stored.sitting, stored.acquisition, stored.votes
+    cached = cached or {}
+    cached_items = {source_index(item["index"]): item for item in cached.get("agenda_items") or []}
     features = publication_selection()
     from features.loader import load as load_components
 
@@ -920,20 +914,8 @@ def page(
         for component in load_components(features, include_dev_view=include_dev_view)
     }
     protocol = report.get("protocol") or {}
-    refuse_repeated_card_keys(report, protocol)
-    summary_generation = report.get("summary_generation") or {}
-    # The page shows the reviewed speaker; the caller's report is the cached source
-    # evidence and is written back to disk, so the correction goes on copies. Each item
-    # has the DIP records of its own debate.
-    items = []
-    for item in vote_links.debated_items(report.get("agenda_items") or []):
-        speeches = [{**rede.record, "speaker": {**rede.speaker, "occurrence_id": rede.id}} for rede in reden.in_report(item, protocol)]
-        items.append({**item, "xml_speakers": speeches} if "xml_speakers" in item else item)
-    if "agenda_items" in report:
-        report = {**report, "agenda_items": items}
-    # Tags are derived here, never read from or written into the report.
-    cache = vorgang_cache or politikfelder.empty_cache()
-    item_politikfelder, _ = politikfelder.report_politikfelder(report, cache)
+    summary_generation = cached.get("summary_generation") or {}
+    items = list(report.get("agenda_items") or [])
     votes_component_ctx = {
         "mp_lookup": mp_lookup,
         "mp_prefix": "../abgeordnete/",
@@ -990,7 +972,7 @@ def page(
     has_ranking = bool(items) and total_speeches > 0
     if not items:
         ranking_body = '<p class="ranking-empty">Keine Tagesordnungspunkte im XML-Protokoll gefunden.</p>'
-    elif not has_ranking and any(reviewed_procedural(item) for item in items):
+    elif not has_ranking and any(speech_kinds.has_procedural_rede(item) for item in items):
         ranking_body = ('<p class="ranking-empty">Keine Reden in dieser Sitzung: Was das Protokoll als Rede druckt, '
                         'sind Verfahrensschritte (Wahlvorschlag, Annahme einer Wahl, Eid, Sitzungsleitung) – kein Ranking möglich.</p>')
     elif not has_ranking:
@@ -1043,7 +1025,7 @@ def page(
                     report,
                     {
                         "scope": "item",
-                        "item": item,
+                        "item": cached_items.get(item["index"], item),
                         "stats": stats,
                         "summary_generation": summary_generation,
                         "protocol": protocol,
@@ -1056,8 +1038,8 @@ def page(
         dev_sections = (
             "".join(
                 components["dev-view"].dossier_sections(
-                    report,
-                    {"scope": "item", "item": item},
+                    cached,
+                    {"scope": "item", "item": cached_items.get(item["index"], item)},
                 )
             )
             if "dev-view" in components
@@ -1104,7 +1086,7 @@ def page(
                   {back_to_rank}
                   <h2>{esc(top_title)}</h2>
                   {render_top_parts(heading_parts) if heading_parts else ""}
-                  {render_politikfeld_tags(item_politikfelder[item_position][0])}
+                  {render_politikfeld_tags(item["politikfelder"])}
                 </div>
                 <div class="score">
                   <strong>{stats['speech_count']}</strong>
@@ -1176,7 +1158,7 @@ def page(
         if report.get("xml_contributions") or report.get("xml_withheld_contributions") else ""
     )
     protocol_dev_sections = (
-        "".join(components["dev-view"].dossier_sections(report, {"scope": "protocol"}))
+        "".join(components["dev-view"].dossier_sections(cached, {"scope": "protocol"}))
         if "dev-view" in components
         else ""
     )
@@ -1186,7 +1168,7 @@ def page(
                 report,
                 {
                     "scope": "session",
-                    "items": items,
+                    "items": [cached_items.get(item["index"], item) for item in items],
                     "stats_by_index": stats_by_index,
                     "summary_generation": summary_generation,
                     "protocol": protocol,
@@ -2175,7 +2157,7 @@ def page(
     <header class="page-header">
       <div>
         <span class="eyebrow">open-parlament</span>
-        <h1>{esc(protocol.get('titel') or protocol.get('dokumentnummer') or 'Plenarsitzung')}</h1>
+        <h1>{esc(protocol.get('titel') or protocol['dokumentnummer'])}</h1>
         <p class="subtitle">Sitzung vom {esc(protocol.get('datum'))}{distributed_phrase(protocol)}</p>
       </div>
       <div class="meta-grid">

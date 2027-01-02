@@ -1,7 +1,7 @@
 """Places a reading on the Tagesordnungspunkt that prints its Drucksache.
 
 DIP names no Tagesordnungspunkt for a Vorgangsposition. ``validate_dip_protocol`` finds it
-by shared pages and by the Reden DIP links to a Gesetz (``spoken_readings``), which leaves
+by shared pages and by the Reden DIP links to it (``spoken_readings``), which leaves
 mostly two kinds of reading on none: the third reading, which DIP books on the page after the last
 Rede, and a reading nobody spoke to, whose item has no pages. Both items print the paper the
 reading is about. Where the pages do decide, the only item that prints a motion's own paper

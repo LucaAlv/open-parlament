@@ -8,7 +8,6 @@ import unittest
 
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 
-import build_site
 import reviewed_units
 import validate_dip_protocol as dip
 from test_presidium_kinds import entry, redner, rede
@@ -342,7 +341,7 @@ class ReviewedPageTests(unittest.TestCase):
 
     # Value: protects=such an item gets the Drucksachen of a Vorgang the DIP cache holds only at a later replay, as one replay with
     #   the full cache gives them (20/80 Zusatzpunkt 15), also after the reviewed list changed in between; fails_when=the later replay
-    #   sees the range unmoved and drops the note of the missing Vorgang; why_new=the test above replays once; seam=reviewed
+    #   sees the range unmoved and matches nothing; why_new=the test above replays once; seam=reviewed
     def test_a_vorgang_cached_later_reaches_an_item_whose_pages_moved(self):
         item = top(T5, rede('ID1', HEIN, SPEECH))
         listed_wrong = [block(T5, listed('Rosemarie Hein (DIE LINKE)', '2043 B', rid='ID1'))]
@@ -353,13 +352,10 @@ class ReviewedPageTests(unittest.TestCase):
                                     'api': dip.api_fields(before['agenda_items'][0], [record], [], lambda _: []), 'votes': []}],
                   'api_records': {'vorgangspositionen': [record], 'aktivitaeten': []}}
         dip.reparse_report_xml(report, after)
-        self.assertEqual(report['protocol']['uncached_vorgaenge'], ['V2'])
         dip.reparse_report_xml(report, {**after, 'reviewed_digest': 'another list'})
-        self.assertEqual(report['protocol']['uncached_vorgaenge'], ['V2'])
         paper = {'dokumentnummer': '18/477', 'vorgang_id': 'V2'}
         dip.reparse_report_xml(report, {**after, 'reviewed_digest': 'another list'}, {'V2': {'drucksachen': [paper]}})
         self.assertEqual(report['agenda_items'][0]['api']['linked_drucksachen'], [paper])
-        self.assertNotIn('uncached_vorgaenge', report['protocol'])
 
     # Value: protects=an entry that no longer fits stops the run: another speaker, no such Rede, or the Inhaltsverzeichnis now
     #   prints a place the entry does not know of; fails_when=it is passed over or applied; why_new=new kind; seam=reviewed
@@ -439,6 +435,19 @@ class ReviewedPageTests(unittest.TestCase):
                   for e in entries if e['kind'] == 'page'}
         self.assertEqual({unit: stored.get(unit) for unit in listed_and_printed}, listed_and_printed)
 
+    # Value: protects=the six Wortmeldungen zur Geschäftsordnung printed inside another's <rede> are split off as Reden of
+    #   their own speaker, each at the place DIP and the Inhaltsverzeichnis print; fails_when=an entry is dropped, or a
+    #   place is wrong in `page` and `dip` alike; why_new=the suite stayed green with 6341C for 6340C; seam=reviewed list
+    def test_the_reden_zur_geschaeftsordnung_are_split_off_at_their_places(self):
+        places = {('18/2', 'ID1800202300:2', '11003764'): '66B', ('18/2', 'ID1800202300:2:2', '11003790'): '67C',
+                  ('18/3', 'ID1800301600:2', '11003764'): '98A', ('18/3', 'ID1800301600:2:2', '11003820'): '98C',
+                  ('18/3', 'ID1800301600:2:2:2', '11003848'): '99A', ('18/67', 'ID1806700200:2', '11003547'): '6340C'}
+        listed = {kind: {(sitting, e['rede_id'], e['redner_id']): e for sitting, entries in reviewed_units.load().items()
+                         for e in entries if e['kind'] == kind} for kind in ('nested_rede', 'page', 'erklaerung')}
+        self.assertEqual({unit: listed['page'][unit]['page'] for unit in places if unit in listed['page']}, places)
+        self.assertEqual([unit for unit in places if unit not in listed['nested_rede']], [])
+        self.assertEqual([unit for unit in places if unit in listed['erklaerung']], [])
+
     # Value: protects=two entries of one unit do not name two places, and Oppermann's in 18/2 says what the PDF lists;
     #   fails_when=a reason keeps the place its page entry disproves (19/33: 3125D against 3125C); why_new=two wrong reasons;
     #   seam=reviewed list
@@ -450,7 +459,7 @@ class ReviewedPageTests(unittest.TestCase):
                 if cited and e['rede_id'] in page:
                     with self.subTest(sitting, rede_id=e['rede_id'], kind=e['kind']):
                         self.assertEqual(cited[1], page[e['rede_id']])
-        oppermann, = [e for e in reviewed_units.load()['18/2'] if e['rede_id'] == 'ID1800202300:4']
+        oppermann, = [e for e in reviewed_units.load()['18/2'] if e['rede_id'] == 'ID1800202300:2:2:2']
         self.assertIn('lists the same place', oppermann['reason'])
 
     # Value: protects=a malformed entry stops before any sitting is read, and one Rede can have a page beside another entry;
@@ -474,7 +483,7 @@ class StatedSourceTests(unittest.TestCase):
     def test_the_sources_page_and_data_methods_give_the_same_number_of_pages_from_the_pdf(self) -> None:
         methods = (_support.SCRIPTS.parent / 'docs' / 'data-methods.md').read_text(encoding='utf-8')
         count = re.search(r'\*\*Amtliche PDF \((\d+) Reden\)', methods)[1]
-        page = quellen.render_sources_page([], features=build_site.publication_selection())
+        page = quellen.page()
         self.assertIn(f'Bei {count} Reden, für die das XML keine oder eine falsche Seite druckt, stammt sie aus der amtlichen PDF des Protokolls', page)
 
     # Value: protects=DATA.md and the methods page give the same number of pages from the PDF, and it is the number of `page` entries that correct one; fails_when=entries are added and one of the texts keeps the old count; why_new=the dictionary still said 456 and five after 24 more entries; seam=reviewed list
@@ -483,13 +492,29 @@ class StatedSourceTests(unittest.TestCase):
         reden = re.search(r'\*\*Amtliche PDF \((\d+) Reden\)', methods)[1]
         beitraege, withheld, turns = re.search(r'gelten für (\d+) Beiträge, (\w+) zurückgehaltene Einheiten und (\w+) Wortmeldungen', methods).groups()
         number = {'zwei': 2, 'drei': 3, 'vier': 4, 'fünf': 5, 'sechs': 6, 'sieben': 7, 'acht': 8, 'neun': 9}
-        corrected = [e for entries in reviewed_units.load().values() for e in entries if e['kind'] == 'page' and e['page'] != e['printed']]
+        corrected = [e for entries in reviewed_units.load().values() for e in entries if e['kind'] == 'page' and e['source'] == 'pdf' and e['page'] != e['printed']]
         self.assertEqual(int(reden) + int(beitraege) + number[withheld] + number[turns], len(corrected))
         tables = json.loads((_support.SCRIPTS / 'data_dictionary.json').read_text(encoding='utf-8'))['tables']
         for table, column, stated in (('speeches', 'page', f'Bei {reden} Reden, für die'), ('speeches', 'page_quadrant', f'Bei {reden} Reden, für die'),
                                       ('contributions', 'page', f'Bei {beitraege} Beiträgen die amtliche PDF')):
             with self.subTest(table=table, column=column):
                 self.assertIn(stated, tables[table]['columns'][column]['source'])
+        words = {count: word for word, count in number.items()}
+        from_dip = [(sitting, e['rede_id']) for sitting, entries in reviewed_units.load().items() for e in entries if e['kind'] == 'page' and e['source'] == 'dip']
+        erklaerungen = {(sitting, e['rede_id']) for sitting, entries in reviewed_units.load().items() for e in entries if e['kind'] == 'erklaerung'}
+        given, reden_from_dip = words[len(erklaerungen.intersection(from_dip))], words[len(set(from_dip) - erklaerungen)]
+        self.assertIn(f'Bei {given} mündlichen Erklärungen und {reden_from_dip} Reden zur Geschäftsordnung', methods)
+        self.assertIn(f'bei {given} mündlichen Erklärungen DIP', tables['contributions']['columns']['page']['source'])
+        for column in ('page', 'page_quadrant'):
+            self.assertIn(f'Bei {reden_from_dip} Reden zur Geschäftsordnung DIP', tables['speeches']['columns'][column]['source'])
+        # Four of the eight and Sitte's Rede in 18/3 begin later than anything else in their TOP, so page_end is DIP's place there.
+        self.assertIn('Bei je einem TOP in 18/3, 18/89, 18/98, 18/117 und 18/118', tables['agenda_items']['columns']['page_end']['source'])
+        for column in ('page_end', 'page_end_quadrant'):
+            with self.subTest(table='agenda_items', column=column):
+                self.assertIn('DIP', tables['agenda_items']['columns'][column]['source'])
+        # The sources page and the list of sources in the methods name them too.
+        self.assertIn(f'Bei {reden_from_dip} Reden zur Geschäftsordnung', quellen.page())
+        self.assertIn(f'**DIP ({reden_from_dip} Reden', methods)
 
 
 

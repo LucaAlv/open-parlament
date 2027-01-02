@@ -152,7 +152,7 @@ class RenderVoteSummaryBadgeTests(unittest.TestCase):
         self.assertNotIn("berechnet", official)
         derived = vote_summary({"votes": [_vote(result_raw="accepted", result_source="derived")]})
         self.assertIn("vote-result-derived", derived)
-        self.assertIn('title="Aus den Stimmenzahlen berechnet', derived)
+        self.assertIn('title="Aus den Stimmenzahlen berechnet (Ja gegen Nein), kein amtliches Ergebnis eindeutig zugeordnet"', derived)
         self.assertIn("(berechnet)", derived)
 
     def test_a_result_from_dip_names_dip_and_is_not_called_computed(self) -> None:
@@ -168,6 +168,14 @@ class RenderVoteSummaryBadgeTests(unittest.TestCase):
                 self.assertIn(sentence, markup)
                 self.assertNotIn("berechnet", markup)
                 self.assertNotIn("bundestag.de)", markup)
+
+    # Value: protects=a failed recommendation to reject never reads "der Antrag wurde angenommen"; fails_when=vote_outcome flips the lost ballot into an accepted Antrag again; why_new=the Antrag can still fall in a vote of its own; seam=renderer
+    def test_a_failed_recommendation_to_reject_does_not_say_the_antrag_was_accepted(self) -> None:
+        markup = vote_summary({"votes": [_vote(description="Beschlussempfehlung zu dem Antrag", result_raw="rejected", result_source="official",
+                                               result_scope="proposition", inverted=True)]})
+        self.assertNotIn("vote-result", markup)
+        self.assertNotIn("angenommen", markup.lower())
+        self.assertIn("Die Empfehlung lautete, den Antrag abzulehnen.", markup)
 
     def test_unknown_result_renders_no_badge(self) -> None:
         vote = _vote(result_raw=None, total={"yes": 0, "no": 0, "abstain": 0, "absent": 0})

@@ -167,7 +167,7 @@ def _index_sources(mps: Sequence[Person], locations: bool) -> str | None:
 
 
 def _membership_sentence(basis: dict[str, Any] | None) -> str:
-    """Who the list of current MdBs holds, by what says so (``_current_members``)
+    """Who the list of current MdBs holds, by what says so (``persons.memberships``)
     and from which day."""
     if basis is None:
         return ""

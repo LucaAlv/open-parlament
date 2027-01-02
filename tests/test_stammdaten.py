@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -308,7 +309,9 @@ class RefreshTests(unittest.TestCase):
     #   zip), the ETag is lost, or the URL is not the Bundestag's; why_new=C1 step 4; seam=stammdaten.refresh
     def test_a_valid_download_replaces_the_cache_and_keeps_its_etag(self) -> None:
         self.cache.parent.mkdir(parents=True, exist_ok=True)
-        (self.cache.parent / ".mdb-stammdaten.crashed.tmp").write_bytes(b"half a zip")  # a killed earlier refresh
+        crashed = self.cache.parent / ".mdb-stammdaten.crashed.tmp"  # a killed earlier refresh
+        crashed.write_bytes(b"half a zip")
+        os.utime(crashed, (0, 0))
         err = self.refresh((self.good, '"new"'))
         self.assertEqual(self.cache.read_bytes(), self.good)
         self.assertEqual(json.loads(stammdaten.etag_path(self.database).read_text())["etag"], '"new"')
@@ -429,9 +432,135 @@ class RefreshTests(unittest.TestCase):
         [name] = self.versions()
         folder = stammdaten.versions_dir(self.database)
         (folder / name).write_bytes(b"")
-        (folder / ".mdb-stammdaten.killed.tmp").write_bytes(self.good[:100])
+        killed, writing = folder / ".mdb-stammdaten.killed.tmp", folder / ".mdb-stammdaten.writing.tmp"
+        killed.write_bytes(self.good[:100])
+        os.utime(killed, (0, 0))
+        writing.write_bytes(self.good[:100])  # another refresh is at work on it now
         self.refresh(unchanged)
-        self.assertEqual(self.versions(), {name: self.good})
+        self.assertEqual(self.versions(), {name: self.good, writing.name: self.good[:100]})
+
+    # Value: protects=a cached zip that is there but cannot be read (a mode, a size over the cap) is not replaced: no copy of
+    #   it could be kept; fails_when=a good download overwrites the only copy; why_new=TODOS, "A version of the
+    #   MdB-Stammdaten nobody fetches is still lost" (Codex review, 2026-12-28); seam=stammdaten.refresh
+    def test_a_cached_file_that_cannot_be_read_is_left_in_place(self) -> None:
+        self.seed(self.good)
+        with mock.patch.object(stammdaten, "MAX_ZIP_BYTES", len(self.good) - 1):
+            err = self.refresh((self.newer, '"new"'))
+        self.assertEqual((self.cache.read_bytes(), self.requests), (self.good, []))
+        self.assertIn("not fetching, the cached file", err)
+
+    def keep_newest(self, answer) -> bool:
+        def urlopen(request, timeout=None):
+            self.requests.append(request)
+            if isinstance(answer, BaseException):
+                raise answer
+            return FakeResponse(*answer)
+
+        with mock.patch("urllib.request.OpenerDirector.open", side_effect=urlopen):
+            return stammdaten.keep_newest(self.database)
+
+    # Value: protects=a version that appears between two refreshes is archived, and the store's own file stays, so no figure
+    #   moves; fails_when=the cache or its ETag is written, or an unchanged file is downloaded again each day; why_new=TODOS,
+    #   as above: the committee seats of a version nobody fetched cannot be had again; seam=stammdaten.keep_newest with the
+    #   server faked; no_claim=that bundestag.de answers a conditional GET this way
+    def test_the_newest_version_is_archived_without_touching_the_cache(self) -> None:
+        self.seed(self.good)
+        unchanged = urllib.error.HTTPError(stammdaten.URL, 304, "Not Modified", {}, None)
+        name = f"2026-05-28-{hashlib.sha256(self.newer).hexdigest()[:16]}.zip"
+        self.assertTrue(self.keep_newest((self.newer, '"new"')))
+        self.assertEqual(self.versions()[name], self.newer)
+        self.assertEqual(self.cache.read_bytes(), self.good)
+        self.assertEqual(json.loads(stammdaten.etag_path(self.database).read_text())["etag"], '"old"')
+        self.assertFalse(self.keep_newest(unchanged))
+        self.assertEqual([request.get_header("If-none-match") for request in self.requests], [None, '"new"'])
+        with self.subTest("the archived file is gone or damaged: it is fetched whole"):
+            (stammdaten.versions_dir(self.database) / name).write_bytes(b"half")
+            self.assertTrue(self.keep_newest((self.newer, '"new"')))
+            self.assertIsNone(self.requests[-1].get_header("If-none-match"))
+            self.assertEqual(self.versions()[name], self.newer)
+
+    # Value: protects=a damaged note about the newest version costs one full download; fails_when=it ends the daily run, or its
+    #   ETag is trusted and a 304 hides that no version is archived; why_new=review of claude/stammdaten-daily, 2026-12-31;
+    #   seam=stammdaten.keep_newest with the server faked
+    def test_a_damaged_note_about_the_newest_version_is_not_trusted(self) -> None:
+        folder = stammdaten.versions_dir(self.database)
+        self.keep_newest((self.newer, '"new"'))
+        [name] = [name for name in self.versions() if name.endswith(".zip")]
+        for note in ('{"etag": "\\"new', "[]", '{"etag": "x"}', '{"etag": "x", "file": 1}', json.dumps({"etag": 1, "file": name})):
+            with self.subTest(note):
+                (folder / stammdaten.NEWEST_NAME).write_text(note)
+                self.assertTrue(self.keep_newest((self.newer, '"new"')))
+                self.assertIsNone(self.requests[-1].get_header("If-none-match"))
+                self.assertEqual(json.loads((folder / stammdaten.NEWEST_NAME).read_text()), {"etag": '"new"', "file": name})
+
+    # Value: protects=a power cut leaves no empty archive file under a whole one's name; fails_when=the new name is given
+    #   before the content is on disk, or the name itself is never written out; why_new=review of claude/stammdaten-daily,
+    #   2026-12-31; seam=stammdaten.keep_newest with sync and rename watched; no_claim=that the disk keeps what it confirms
+    def test_an_archived_version_is_on_disk_before_and_after_it_gets_its_name(self) -> None:
+        calls, sync, replace = [], registry.sync, os.replace
+
+        def syncing(path):
+            calls.append(("sync", Path(path).name, Path(path).read_bytes() if Path(path).is_file() else None))
+            sync(path)
+
+        def replacing(source, target):
+            calls.append(("rename", Path(source).name, Path(target).name))
+            replace(source, target)
+
+        with mock.patch.object(registry, "sync", syncing), mock.patch.object(os, "replace", replacing):
+            self.keep_newest((self.newer, '"new"'))
+        [name] = [name for name in self.versions() if name.endswith(".zip")]
+        temp = calls[0][1]
+        self.assertEqual(calls[:3], [("sync", temp, self.newer), ("rename", temp, name), ("sync", stammdaten.VERSIONS_NAME, None)])
+
+    # Value: protects=the temp file of a run at work is spared and that of a killed one goes; fails_when=the limit falls below
+    #   the length of a slow run, or killed runs pile up for days; why_new=the other tests use ages of 0 and of decades;
+    #   seam=stammdaten.keep_newest
+    def test_a_temp_file_counts_as_left_behind_after_an_hour(self) -> None:
+        self.keep_newest((self.good, '"old"'))
+        folder, now = stammdaten.versions_dir(self.database), datetime.now().timestamp()
+        for name, minutes in (("young", 55), ("old", 65)):
+            temp = folder / f".mdb-stammdaten.{name}.tmp"
+            temp.write_bytes(b"half")
+            os.utime(temp, (now - minutes * 60,) * 2)
+        self.keep_newest((self.newer, '"new"'))
+        self.assertEqual([name for name in self.versions() if name.endswith(".tmp")], [".mdb-stammdaten.young.tmp"])
+
+    # Value: protects=a check that got no version says so; fails_when=an error page, an outage or an archive nobody can write
+    #   reads as "nothing new"; why_new=as above; seam=as above
+    def test_a_check_that_got_no_version_raises(self) -> None:
+        for label, answer in (("no answer", urllib.error.URLError("timed out")), ("an error page", (b"<html>Wartung</html>", '"x"')),
+                              ("an answer that is not HTTP", http.client.BadStatusLine("garbage")),
+                              ("304 to an unconditional request", urllib.error.HTTPError(stammdaten.URL, 304, "Not Modified", {}, None))):
+            with self.subTest(label), self.assertRaises(stammdaten.StammdatenError):
+                self.keep_newest(answer)
+        self.assertEqual(self.versions(), {})
+        self.cache.parent.mkdir(parents=True, exist_ok=True)
+        shutil.rmtree(stammdaten.versions_dir(self.database), ignore_errors=True)
+        stammdaten.versions_dir(self.database).write_text("a file where the archive belongs")
+        with self.assertRaises(stammdaten.StammdatenError):
+            self.keep_newest((self.newer, '"new"'))
+
+    # Value: protects=a served file nobody can read is kept, reported and asked for whole again; fails_when=its ETag is stored,
+    #   so every later run gets a 304 and calls the version safe, or a zip the readers choke on raises another error, which
+    #   ends the daily run before it asks DIP; why_new=review of claude/stammdaten-daily, 2026-12-31; seam=as above
+    def test_a_download_that_cannot_be_read_is_kept_but_not_taken_for_the_newest_version(self) -> None:
+        def zipped(member: str, content: bytes) -> bytes:
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w") as archive:
+                archive.writestr(member, content)
+            return out.getvalue()
+
+        for label, body in (("no XML", zipped("other.xml", b"<DOCUMENT/>")),
+                            ("a member name that is not UTF-8", zipped("\u00fc.xml", b"").replace(b"\xc3\xbc", b"\xff\xff")),
+                            ("an encoding expat does not read", zipped("MDB_STAMMDATEN.XML", b'<?xml version="1.0" encoding="shift_jis"?><DOCUMENT/>'))):
+            with self.subTest(label):
+                with self.assertRaisesRegex(stammdaten.StammdatenError, "unknown-stand-"):
+                    self.keep_newest((body, '"broken"'))
+                self.assertIn(body, self.versions().values())
+                self.assertTrue(self.keep_newest((self.newer, '"new"')))
+                self.assertIsNone(self.requests[-1].get_header("If-none-match"))
+                shutil.rmtree(stammdaten.versions_dir(self.database))
 
     # Value: protects=an unchanged file costs one 304 and touches nothing; fails_when=no If-None-Match is
     #   sent, or urllib's HTTPError(304) is treated as a failure; why_new=C1 step 4; seam=stammdaten.refresh

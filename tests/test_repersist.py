@@ -178,7 +178,7 @@ class ReparseCachedXmlTests(unittest.TestCase):
             fresh = dip.enrich_with_api(
                 FakeClient(),  # type: ignore[arg-type]
                 {"id": "5709", "dokumentnummer": "21/6", "datum": "2025-05-14"},
-                parsed, person_limit=0, vote_scan_pages=0,
+                parsed, person_limit=0,
             )
         dip_side = {"index", "api", "votes"}
         source_identity = {"top_id"}
@@ -1123,6 +1123,16 @@ class RepersistTests(unittest.TestCase):
         self.assertIn("--without-stammdaten", err)
         self.assertEqual(self.database.read_bytes() if self.database.exists() else None, before)
 
+    # Value: protects=an operator who adds --without-stammdaten to a plain --offline render, which rebuilds no store,
+    #   hears that the flag does nothing there; fails_when=it is accepted and ignored (checklist class 9);
+    #   why_new=TODOS E4 /gstack-review item 11; seam=main
+    def test_without_stammdaten_is_refused_where_no_store_is_rebuilt(self) -> None:
+        code, err = self.run_main("--without-stammdaten")
+        self.assertEqual(code, 2, err)
+        self.assertIn("--offline renders the store as it is", err)
+        self.assertIn("--repersist", err)
+        self.render.assert_not_called()
+
     # Value: protects=a plain --offline render refuses, before any page is rendered, when the cached
     #   MdB-Stammdaten file is not the one the store was built with (another sha256, no file for a store built
     #   with one, a file for a store built without), and names --offline --repersist; the matching file and
@@ -1427,7 +1437,7 @@ class RepersistTests(unittest.TestCase):
         self.assertTrue(rebuilt.replaced)
         conn = sqlite3.connect(self.database)
         try:
-            self.assertEqual(conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 25)
+            self.assertEqual(conn.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 27)
             self.assertGreater(conn.execute("SELECT COUNT(*) FROM vote_fractions").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM vote_fractions WHERE rank < 1").fetchone()[0], 0)
         finally:

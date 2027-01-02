@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import copy
 import io
+import json
 import tempfile
 from datetime import date
 from pathlib import Path
@@ -19,6 +20,8 @@ import protocol_cut
 import build_site as site
 import member_rows
 import facts
+import persist_store
+import render_dossier
 import speech_kinds
 
 #: The build date the fixture's rebuild computes facts for.
@@ -37,6 +40,7 @@ def build_site_store(
     vorgang_cache: dict[str, Any] | None = None,
     catalog: facts.SittingCatalog | None = None,
     exclusions: Collection[dict[str, Any]] = (),
+    dip_bulk_dir: Path | None = None,
 ) -> Path:
     """Rebuild OUTPUT_DIR's store from ``entries`` (``{"report": ...}`` dicts) as
     a build does and return its path. The rebuild's console lines are swallowed;
@@ -52,7 +56,7 @@ def build_site_store(
     with contextlib.redirect_stderr(io.StringIO()):
         site.rebuild_database_from_entries(
             path, entries, preserve_roster=True, today=TODAY, vorgang_cache=vorgang_cache,
-            catalog=catalog, exclusions=exclusions,
+            catalog=catalog, exclusions=exclusions, dip_bulk_dir=dip_bulk_dir,
         )
     return path
 
@@ -103,6 +107,24 @@ def archive_rows(entries: list[dict[str, Any]], vorgang_cache: dict[str, Any] | 
         return site.votes_archive_rows(build_site_store(output_dir, persistable(entries), vorgang_cache=vorgang_cache))
 
 
+def bills(*entries: dict[str, Any], vorgang_cache: dict[str, Any] | None = None, drucksachen: Collection[dict[str, Any]] = ()) -> list[dict[str, Any]]:
+    """The Gesetzesvorhaben a build shows for ``entries``: a store rebuilt from
+    them (``persistable``), read as a render reads it. ``drucksachen`` are the
+    rows of a staged DIP list; without any, no list is staged."""
+    with tempfile.TemporaryDirectory() as tmp:
+        output_dir = Path(tmp) / "site"
+        bulk_dir = bulk_folder(output_dir / "data" / "dip-bulk", *drucksachen) if drucksachen else None
+        return site.read_bills(build_site_store(output_dir, persistable(list(entries)), vorgang_cache=vorgang_cache, dip_bulk_dir=bulk_dir))
+
+
+def bulk_folder(root: Path, *drucksachen: dict[str, Any]) -> Path:
+    """A folder of staged DIP lists (``dip_cache.BULK_DIRNAME``) with these Drucksachen."""
+    (root / "wp19").mkdir(parents=True)
+    listed = {"positions": [{"compact": doc} for doc in drucksachen]}
+    (root / "wp19" / "drucksachen-2021.json").write_text(json.dumps(listed), encoding="utf-8")
+    return root
+
+
 def archive_page(rows: list[dict[str, Any]], newest: Any = None) -> str:
     """The page votes/index.html as the build writes it for ``rows``. ``newest`` is
     the newest Sitzung for the Stand line, or None as in a build without a store."""
@@ -111,14 +133,31 @@ def archive_page(rows: list[dict[str, Any]], newest: Any = None) -> str:
         return Path(written["index_path"]).read_text(encoding="utf-8")
 
 
+def stored_dossier(report: dict[str, Any], *, vorgang_cache: dict[str, Any] | None = None) -> site.dossier_page.Stored:
+    """What a store holds for the Dossier of ``report``, persisted alone. A Rede written by
+    hand need not count its paragraphs, which every parsed one does."""
+    [entry] = persistable([{"report": report}])
+    for item in entry["report"].get("agenda_items") or []:
+        for rede in item.get("xml_speakers") or []:
+            rede.setdefault("paragraph_count", len(rede.get("paragraphs") or []))
+    placed = render_dossier.placed(entry["report"])
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "store.sqlite"
+        with contextlib.closing(persist_store.connect(path)) as conn:
+            persist_store.persist_report(conn, placed, vorgang_cache)
+            persist_store.settle_listed_names(conn)
+        [stored] = site.StoredDossiers(path).values()
+        return stored
+
+
 def dossier(report: dict[str, Any], *, vorgang_cache: dict[str, Any] | None = None, **page: Any) -> str:
     """The Dossier of ``report`` as a build writes it: persisted, then rendered from the store."""
-    with tempfile.TemporaryDirectory() as tmp:
-        [entry] = persistable([{"report": report}])
-        path = build_site_store(Path(tmp) / "site", [entry], vorgang_cache=vorgang_cache)
-        with contextlib.closing(facts.open_readonly(path)) as conn:
-            [stored] = site.stored_dossiers(conn).values()
-    return site.dossier_page.page(entry["report"], vorgang_cache=vorgang_cache, stored=stored, **page)
+    return site.dossier_page.page(stored_dossier(report, vorgang_cache=vorgang_cache), cached=report, **page)
+
+
+def write_report_files(report: dict[str, Any], output_dir: Path, *args: Any, vorgang_cache: dict[str, Any] | None = None, **options: Any) -> dict[str, Any]:
+    """``build_site.write_report_files`` with the sitting of a store that holds ``report`` alone."""
+    return site.write_report_files(report, output_dir, *args, stored=stored_dossier(report, vorgang_cache=vorgang_cache), **options)
 
 
 def vote_counts(entries: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, Any]]:

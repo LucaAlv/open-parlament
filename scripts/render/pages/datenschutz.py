@@ -63,9 +63,8 @@ def page(operator: Operator, *, data_base_url: str | None = None) -> Html:
 
 
 def _download_host(data_base_url: str | None) -> str | None:
-    """The server a download leaves the site for. Absolute and protocol-relative
-    ("//host/") bases leave it; a site path has no host, and None means the build
-    offers no downloads. resolve_data_base_url refused unparseable hosts."""
+    """The server a download leaves the site for. An absolute base leaves it; a
+    site path has no host, and None means the build offers no downloads. resolve_data_base_url refused unparseable hosts."""
     try:
         return urlsplit(data_base_url).hostname if data_base_url else None
     except ValueError:

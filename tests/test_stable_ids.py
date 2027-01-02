@@ -11,8 +11,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 import _support
+import _site_store_fixture as store_fixture
 import build_site as build
 import data_export
+import derive
 import member_rows
 import persist_store as store
 import person_registry as registry
@@ -90,6 +92,15 @@ class StableIDsTests(unittest.TestCase):
                 for blank in (None,'',' \xa0 '):
                     self.assertEqual(function('18/7',blank),stable_key(ns,'18/7',None))
                 self.assertEqual(function(None,'R 1'),stable_key(ns,'None','R 1'))
+
+    # Value: protects=a nested Beitrag's key names the unit that prints it, also where that is a split part R:2;
+    #   fails_when=the key is cut at its first colon, and a Beitrag of R:2 reads as one of R; why_new=printed_in replaces
+    #   parent_rede_id, which an Erwiderung printed in a Kurzintervention (18/42) points elsewhere; seam=none
+    def test_a_nested_key_names_the_unit_that_prints_it(self):
+        from stable_ids import printed_in
+        for key,unit in (('nested:R:3','R'),('nested:R:2:3','R:2'),('nested:M4:2','M4'),('R:2',None),('',None),(None,None)):
+            with self.subTest(key):
+                self.assertEqual(printed_in(key),unit)
 
     # Value: protects=the store's clean(), the rede-id helper and the DIP person id read a source key by one whitespace rule, so a page anchor and its stored row id cannot drift apart through a copy of the rule; fails_when=one of the copies stops reading NBSP as a space, collapsing runs or reading blank as None; why_new=TODOS "The key whitespace rule is hand-copied four times"; seam=none
     def test_one_key_rule_backs_clean_the_rede_id_and_the_dip_person_id(self):
@@ -281,7 +292,7 @@ class StableIDsTests(unittest.TestCase):
         try:mps,lookup=member_rows.collect_abgeordnete(conn)
         finally:conn.close()
         self.assertEqual(len(mps),2);self.assertEqual(len({m['person_id'] for m in self.rows('mps')}),2)
-        markup=dossier_page.page(r,mp_lookup=lookup)
+        markup=store_fixture.dossier(r,mp_lookup=lookup)
         for mp in mps:self.assertIn(f'../abgeordnete/{mp["id"]}.html',markup)
 
     def test_repeat_replay_keeps_semantic_store_and_export_generation(self):
@@ -533,7 +544,7 @@ class SourceIdNormalisationTests(unittest.TestCase):
         for missing in (None, '', '  ', 0, '0', True, 7.0):
             self.assertIsNone(roster_occurrence_id(missing), missing)
             self.assertIsNone(canonical_dip_person_id(missing), missing)
-        self.assertEqual(store.mp_identity(dip_person_id=7), 'dip:7')
+        self.assertEqual(derive.mp_identity(dip_person_id=7), 'dip:7')
         conn = sqlite3.connect(':memory:'); conn.row_factory = sqlite3.Row
         conn.execute('PRAGMA foreign_keys = ON'); store.initialize(conn)
         for pid, person_id in (('a', 7), ('b', '7')):
@@ -568,7 +579,7 @@ class SourceIdNormalisationTests(unittest.TestCase):
             # The renderer finds each stored occurrence: a person link per speech.
             lookup = {row[0]: f'person-{n}' for n, row in enumerate(conn.execute('SELECT id FROM speeches ORDER BY id'))}
             conn.close()
-            markup = dossier_page.page(r, mp_lookup=lookup)
+            markup = store_fixture.dossier(r, mp_lookup=lookup)
             self.assertIn('id="top-1"', markup)
             for person in lookup.values():
                 self.assertIn(f'../abgeordnete/{person}.html', markup)

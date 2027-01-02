@@ -35,6 +35,7 @@ import sqlite_open
 import vote_links
 import validate_dip_protocol as dip
 from features import EnrichmentSelection
+from render import static
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -122,6 +123,7 @@ def build_demo_store(
             "budget": "lacks the DIP position of a budget debate (docs/plans/budget-debates.md)",
             "readings": "lacks the DIP position of a debated reading (docs/plans/spoken-readings.md)",
             "outcome": f"holds votes judged by an older rule for the outcome ({site.dip.VOTE_OUTCOME_VERSION})",
+            "matching": f"holds DIP records matched with its items by an older rule ({site.dip.DIP_MATCH_VERSION})",
         }
         raise DemoFixtureError(
             f"the fixture {' and '.join(reasons[cause] for cause in site.stale_causes(report))}. "
@@ -136,7 +138,7 @@ def build_demo_store(
         if gap:
             raise site.DatabaseRebuildError(gap)
         abg_mps, mp_lookup = member_rows.collect_abgeordnete(store)
-        stored = site.stored_dossiers(store)
+        stored = site.StoredDossiers(database_path)
     finally:
         store.close()
     return database_path, abg_mps, mp_lookup, stored
@@ -157,6 +159,7 @@ def build_demo(
 
     report = demo_report(fixture)
     database_path, abg_mps, mp_lookup, stored = build_demo_store(output_dir, [report])
+    static.write(output_dir)
     entry = site.write_report_files(
         copy.deepcopy(report),
         output_dir,

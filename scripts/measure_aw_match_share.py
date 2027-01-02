@@ -477,7 +477,7 @@ def measure(collected: dict[str, Any], found: dict[str, Any], mdb: dict[str, Any
     for aw_id, rids in sorted(by_aw.items(), key=lambda item: str(item[0])):
         if len(rids) > 1:
             same = all(label_ok(rid, hits[rid]["profile"].get("label")) for rid in rids)
-            flag_shared.append({"aw_id": aw_id, "key": f"aw:{aw_id}", "redner_ids": [describe(rid) for rid in rids],
+            flag_shared.append({"aw_id": aw_id, "key": derive.aw_key(aw_id, derive.TRUSTED_AW_MATCH), "redner_ids": [describe(rid) for rid in rids],
                                 "classified": "every id's names match the profile" if same else "names differ"})
     flag_cache = [
         {**describe(rid), "cached_id": found[rid]["cached_id"]}

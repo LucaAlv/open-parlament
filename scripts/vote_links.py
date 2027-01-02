@@ -99,11 +99,15 @@ def norm_title(value: str | None) -> str:
     return derive.clean_text(value)
 
 
+#: Who asked for an Aktuelle Stunde under which rule (18/123), printed between those words and its topic; DIP's title has neither.
+_REQUESTED_UNDER_RE = re.compile(r"auf Verlangen der Fraktion(?:en)? .{1,80}? GO-BT\b")
+
+
 def title_matches(heading: str | None, title: str | None) -> bool:
     """Whether a TOP heading or position title and a vote title name the same
     matter: one contains the other, or at least 65% of the vote title's words
     longer than four letters are in the heading."""
-    heading_norm = norm_title(heading)
+    heading_norm = norm_title(_REQUESTED_UNDER_RE.sub("", heading or ""))
     title_norm = norm_title(title)
     if not heading_norm or not title_norm:
         return False
@@ -116,7 +120,6 @@ def title_matches(heading: str | None, title: str | None) -> bool:
     return len(title_tokens & heading_tokens) / len(title_tokens) >= 0.65
 
 
-_PROCEDURAL_MOTION_RE = re.compile(r"(?:Geschäftsordnungsantrag|Antrag zur Geschäftsordnung)")
 #: "Einzelplan 1.7" (21/42) is the outline number I.7, not Einzelplan 01, as in ``politikfelder._EINZELPLAN_RE``.
 _EINZELPLAN_RE = re.compile(r"\bEinzelplan\s+(\d{1,2})\b(?!\.\d)")
 _THIRD_READING_RE = re.compile(r"(?:[IVX]+ |[a-z]\) ?)?[–-]? ?Dritte Beratung")
@@ -134,6 +137,7 @@ _DECIDED_ON_RE = re.compile(r"(\d{1,6})\s*([A-D]?)")
 REVIEWED_PLACES: dict[str, str | None] = {
     "146006": "Befragung der Bundesregierung",  # 18/142: its topic is the Bundeswehr mandate debated in the item after it
     "507144": None,  # 19/5: the chair on the Befragung in general, "bevor ich die Befragung der Bundesregierung aufrufe"
+    "507854": None,  # 19/8: a bill goes to another committee, "Jetzt rufe ich die Zusatzpunkte 4 bis 6 auf" comes after it
 }
 _LEADING_MARKS_RE = re.compile(r"\W+")
 _CHAIR_CALL_RE = re.compile(r"\bDrucksachen? ((?:\d{2}/\d+\b(?: ?(?:,|und|sowie) ?)?)+)")
@@ -170,11 +174,9 @@ def _dip_documents(item: Mapping[str, Any]) -> list[Mapping[str, Any]]:
         others = {str(other.get("id")) for other in position.get("mitberaten") or [] if other.get("id")}
         if position.get("budget_debate"):
             named |= own | others
-        elif _PROCEDURAL_MOTION_RE.match(derive.clean_text(position.get("vorgangsposition"))):
-            dealt |= own
-            named |= others
         else:
-            dealt |= own | others
+            dealt |= own | {str(other.get("id")) for other in derive.dealt_twins(position)}
+            named |= others
     return [
         doc for doc in api.get("linked_drucksachen") or []
         if doc.get("dokumentnummer")
@@ -325,6 +327,20 @@ def _decided_before(items: list[Mapping[str, Any]], index: int, position: Mappin
                  if not (items[other].get("page_range") or {}).get("start") and marked(items[other])), None)
 
 
+def _own_section(items: list[Mapping[str, Any]], index: int, position: Mapping[str, Any]) -> int | None:
+    """The one other section of TOP ``index``, under the same ``top_id`` and without a heading of its own, that a
+    position reaches while it ends before or begins after this one: where a debate is held in parts, only the first
+    section prints its heading (20/11: "Bildung und Forschung", from 581D, under the section that ends on 581C). None
+    where the position reaches TOP ``index`` itself, or no such section, or several."""
+    item, name = items[index], items[index].get("top_id")
+    if not name or not _side(item, position):
+        return None
+    reached = [other for other, section in enumerate(items) if other != index and section.get("top_id") == name
+               and not derive.clean_text(section.get("heading")) and (section.get("page_range") or {}).get("start")
+               and not _side({**section, "api": item["api"]}, position)]
+    return reached[0] if len(reached) == 1 else None
+
+
 def item_positions(items: list[Mapping[str, Any]]) -> list[list[Mapping[str, Any]]]:
     """The DIP positions debated under each TOP. A report lists a position under
     every TOP that shares a page and a title or Drucksache with it, so also under
@@ -333,7 +349,8 @@ def item_positions(items: list[Mapping[str, Any]]) -> list[list[Mapping[str, Any
     the position while another TOP that lists it does not merely adjoin it, and so
     does one whose quarter pages the position does not reach (18/4: the Vereidigung
     from 230D and the TOP "Wahl" on 230C). A position left under one TOP that begins
-    after it goes to the TOP without Reden it belongs to (``_decided_before``). What
+    after it goes to the TOP without Reden it belongs to (``_decided_before``), and one
+    beside it to the section of the same TOP it reaches (``_own_section``). What
     ``REVIEWED_PLACES`` says of a position comes before all of this."""
     listed = [list((item.get("api") or {}).get("positions") or []) for item in items]
 
@@ -360,7 +377,11 @@ def item_positions(items: list[Mapping[str, Any]]) -> list[list[Mapping[str, Any
                 if len(read) == 1:
                     result[read[0]].append(position)
                     continue
-            target = _decided_before(items, index, position) if places[position.get("id")] == 1 else None
+            target = None
+            if places[position.get("id")] == 1:
+                target = _decided_before(items, index, position)
+                if target is None:
+                    target = _own_section(items, index, position)
             result[index if target is None else target].append(position)
     return result
 
@@ -371,10 +392,18 @@ def _named_vorgaenge(positions: Iterable[Mapping[str, Any]]) -> set[str]:
             for vorgang in (position.get("vorgang_id"), *(other.get("id") for other in position.get("mitberaten") or [])) if vorgang}
 
 
+def _dealt_vorgaenge(positions: Iterable[Mapping[str, Any]]) -> set[str]:
+    """The Vorgänge an item with these DIP positions deals with: ``_named_vorgaenge`` but for those
+    a motion on the agenda names beside its own (``derive.dealt_twins``)."""
+    return {str(vorgang) for position in positions
+            for vorgang in (position.get("vorgang_id"), *(other.get("id") for other in derive.dealt_twins(position))) if vorgang}
+
+
 def debated_items(items: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     """A report's items with the DIP records of their own debate: the positions
     ``item_positions`` gives each, and of the Drucksachen those of a Vorgang these
-    positions name. A position that moved brings its papers from the item that
+    positions deal with, so none of a matter that only a motion on the agenda names
+    (19/105: the papers of eleven other matters under Zusatzpunkt 12). A position that moved brings its papers from the item that
     listed it, except those of an Entschließungsantrag whose own position stayed
     there; ``api.motions_elsewhere`` names these, so ``derive.agenda_procedures``
     leaves them out too, while the position keeps what DIP says of it. For whatever
@@ -391,11 +420,12 @@ def debated_items(items: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     for item, positions in zip(items, placed):
         api = item.get("api") or {}
         listed = api.get("positions") or []
+        had, has = _named_vorgaenge(listed), _dealt_vorgaenge(positions)
+        linked = api.get("linked_drucksachen") or []
+        documents = [doc for doc in linked if str(doc.get("vorgang_id")) not in had - has]
         if positions == listed:
-            result.append(item)
+            result.append(item if documents == linked else {**item, "api": {**api, "linked_drucksachen": documents}})
             continue
-        had, has = _named_vorgaenge(listed), _named_vorgaenge(positions)
-        documents = [doc for doc in api.get("linked_drucksachen") or [] if str(doc.get("vorgang_id")) not in had - has]
         # An Entschließungsantrag is decided after the third reading: it stays with its own position (20/42).
         here = {str(position.get("vorgang_id")) for position in positions}
         motions = {str(other.get("id")) for position in positions for other in position.get("mitberaten") or []

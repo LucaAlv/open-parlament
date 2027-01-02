@@ -101,6 +101,13 @@ def listed_protocols(conn: sqlite3.Connection) -> int | None:
     return len(conn.execute(_LISTED_PROTOCOLS).fetchall())
 
 
+def listed_numbers(conn: sqlite3.Connection) -> list[str]:
+    """The document numbers of the Plenarprotokolle ``listed_protocols`` counts,
+    newest first; without a whole list, of those with a Dossier."""
+    rows = [row for row in conn.execute(_LISTED_PROTOCOLS) if row[0]]
+    return [number for number, _day in sorted(rows, key=lambda row: ((row[1] or "")[:10], document_sort_key(row[0])), reverse=True)]
+
+
 def listed_sittings(conn: sqlite3.Connection) -> Listed:
     """The Sitzungen of DIP's list and those with a Dossier the list does not
     name; without a list, those with a Dossier. A Sonderdruck ("SDr 1998/01"),

@@ -35,30 +35,6 @@
       },
       {
         "file": "scripts/build_site.py",
-        "function": "collect_bill_pages",
-        "expression": "item.get('xml_speech_count') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
-        "function": "collect_bill_pages",
-        "expression": "speaker.get('char_count') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
-        "function": "collect_bill_pages",
-        "expression": "speaker.get('speech_count') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
-        "function": "collect_bill_pages",
-        "expression": "speech.get('char_count') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/build_site.py",
         "function": "keep_cached_dossier_when_votes_failed",
         "expression": "fresh.get('records') or 0",
         "count": 1
@@ -82,45 +58,15 @@
         "count": 1
       },
       {
-        "file": "scripts/build_site.py",
+        "file": "scripts/render/pages/bills.py",
         "function": "render_bill_detail",
         "expression": "speaker.get('char_count') or 0",
         "count": 1
       },
       {
-        "file": "scripts/build_site.py",
+        "file": "scripts/render/pages/bills.py",
         "function": "render_bill_detail",
         "expression": "speaker.get('speech_count') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/compare_store_values.py",
-        "function": "_compare_maps",
-        "expression": "row[1] or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/compare_store_values.py",
-        "function": "_compare_maps",
-        "expression": "row[2] or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/compare_store_values.py",
-        "function": "_vote_figure_rows",
-        "expression": "count or 0",
-        "count": 2
-      },
-      {
-        "file": "scripts/compare_store_values.py",
-        "function": "measure",
-        "expression": "chars or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/compare_store_values.py",
-        "function": "measure",
-        "expression": "mdb or 0",
         "count": 1
       },
       {
@@ -199,18 +145,6 @@
         "file": "scripts/member_rows.py",
         "function": "collect_abgeordnete",
         "expression": "mp['speech_count'] or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/member_rows.py",
-        "function": "has_abgeordnete_page",
-        "expression": "mp.get('contribution_count') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/member_rows.py",
-        "function": "has_abgeordnete_page",
-        "expression": "mp.get('speech_count') or 0",
         "count": 1
       },
       {
@@ -358,7 +292,13 @@
       "file": "scripts/stammdaten.py",
       "function": "crosscheck",
       "comparison": "mdb_zugehoerigkeiten.valid_until = ?",
-      "reason": "Binds the vote's date, already compared with stand_day above, so never None; an open membership (NULL valid_until) has no change on that day, so leaving it out is intended."
+      "reason": "Binds the vote's date, never None here: a vote without a date has no seat count and leaves the loop before (without_seat_count); an open membership (NULL valid_until) has no change on that day, so leaving it out is intended."
+    },
+    {
+      "file": "scripts/stored_report.py",
+      "function": "_positions",
+      "comparison": "proceeding_positions.protocol_id = ?",
+      "reason": "Binds protocols.id of the sitting being read, never None; a position without a sitting (NULL) is on no Dossier and belongs to no week."
     }
   ]
 }

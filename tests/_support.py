@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
+import unittest
+from collections.abc import Mapping
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -14,6 +18,7 @@ if str(SCRIPTS) not in sys.path:
 
 import contextlib  # noqa: E402
 
+import build_revision  # noqa: E402
 import reviewed_units  # noqa: E402
 
 # Synthetic test XML reuses real sitting numbers (18/1, 20/1, 21/1, ...), which
@@ -74,6 +79,7 @@ def stamp_reviewed(report: dict) -> dict:
     summary.setdefault("vote_inputs_version", vote_links.INPUTS_VERSION)
     summary.setdefault("heading_paragraphs_version", dip.HEADING_PARAGRAPHS_VERSION)
     summary.setdefault("vote_outcome_version", dip.VOTE_OUTCOME_VERSION)
+    summary.setdefault("dip_match_version", dip.DIP_MATCH_VERSION)
     # Read under the current rule for cut Protokoll files, and whole (E16).
     summary.setdefault("cut_rule_version", protocol_cut.CUT_RULE_VERSION)
     summary.setdefault("protocol_cut", None)
@@ -150,4 +156,46 @@ def split_media_screen(css: str) -> tuple[str, list[str]]:
 #: styling inline (docs/plans/render-layer-and-order.md L2, step "move"). A move
 #: changes no byte of the output, so the colour and the wording rule wait for the
 #: restyle, which removes the page from this set.
-NOT_RESTYLED: frozenset[str] = frozenset({"pages/home.py", "pages/dossier.py", "pages/daten.py", "pages/puls.py", "pages/quellen.py"})
+NOT_RESTYLED: frozenset[str] = frozenset({"pages/home.py", "pages/dossier.py", "pages/daten.py", "pages/puls.py"})
+
+
+REFERENCE_STORE_VARIABLE = "OPEN_PARLAMENT_REFERENCE_STORE"
+
+#: The main checkout's store counts as the reference store from this many sittings. The reference store holds 813; the
+#: first update of the README fetches a handful into the same directory, without the sittings these checks open.
+REFERENCE_STORE_SITTINGS = 700
+
+
+def reference_store(root: Path, environ: Mapping[str, str]) -> Path | None:
+    """The output directory of the reference store, or None on a machine without one.
+
+    It is the main checkout's ``.context/site``, which every linked worktree of ``root`` finds, unless the variable
+    names another. The main checkout's store counts only when it is full (REFERENCE_STORE_SITTINGS). A named directory
+    without protocol XML raises: a skip would leave the run green."""
+    named = environ.get(REFERENCE_STORE_VARIABLE)
+    if named:
+        store = Path(named).expanduser()
+        if not (store / "data" / "xml").is_dir():
+            raise RuntimeError(f"{REFERENCE_STORE_VARIABLE} names {named}, which has no data/xml")
+        return store
+    try:
+        found = subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                               capture_output=True, text=True, check=False, env=build_revision.clean_env())
+    except OSError:
+        return None
+    if found.returncode:
+        return None
+    store = Path(found.stdout.strip()).parent / ".context" / "site"
+    sittings = sum(1 for _ in (store / "data" / "xml").glob("plenarprotokoll-*.xml"))
+    return store if sittings >= REFERENCE_STORE_SITTINGS else None
+
+
+REFERENCE_STORE = reference_store(ROOT, os.environ)
+needs_reference_store = unittest.skipUnless(
+    REFERENCE_STORE, f"no full reference store in the main checkout's .context/site, and {REFERENCE_STORE_VARIABLE} names none")
+
+
+def store_xml(number: str) -> str:
+    """The reference store's XML of one sitting (``"20/196"``)."""
+    wp, nr = number.split("/")
+    return (REFERENCE_STORE / "data" / "xml" / f"plenarprotokoll-{wp}-{nr}.xml").read_text(encoding="utf-8")

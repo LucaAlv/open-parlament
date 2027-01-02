@@ -9,7 +9,9 @@ import unittest
 from pathlib import Path
 
 import _support
+import _site_store_fixture as store_fixture
 import derive
+import rede_turns
 import reviewed_units
 import speech_kinds as sk
 import validate_dip_protocol as dip
@@ -151,7 +153,7 @@ class UnreviewedPresidiumTests(unittest.TestCase):
         # T22: "Präsidentin des Bundesrates" is a guest, left to check_sprechrollen.
         for role in ['Präsidentin des Bundesrates', 'Präsident der Assemblée nationale', 'Bundespräsident']:
             with self.subTest(role=role):
-                self.assertFalse(sk.presidium_role(role))
+                self.assertFalse(rede_turns.presidium_role(role))
                 top = top_of(parse(rede('ID1', redner('9', 'Dreyer', role=role, first='Malu'), '<p>Ansprache.</p>'),
                                    wp=18, nr=223))
                 [speech] = top['speeches']
@@ -170,7 +172,7 @@ class UnreviewedPresidiumTests(unittest.TestCase):
                 if name:
                     element = dip.ET.fromstring(f'<redner id="1"><name><titel>{name[0]}</titel><vorname>{name[1]}</vorname>'
                                                 f'<nachname>{name[2]}</nachname></name></redner>')
-                self.assertEqual(sk.presidium_role(role, element), expected)
+                self.assertEqual(rede_turns.presidium_role(role, element), expected)
 
 
 class VizepraesidentTests(unittest.TestCase):
@@ -184,6 +186,61 @@ class VizepraesidentTests(unittest.TestCase):
         [contribution] = top['contributions']
         self.assertEqual((contribution['kind'], contribution['speaker']['role'], contribution['speaker']['fraktion']),
                          (sk.ANSPRACHE, 'Vizepräsidentin', 'DIE LINKE'))
+
+
+class PresidiumAskerTests(unittest.TestCase):
+    """ADR 0004 amendment 2026-12-30: a Vizepräsident(in) whom the person in the chair gives the floor asks as an MdB."""
+
+    OWNER = redner('11000001', 'Meier', 'SPD', first='Anna', printed='Anna Meier (SPD):')
+    PAU = redner('11003206', 'Pau', 'DIE LINKE', role='Vizepräsidentin', first='Petra', printed='Petra Pau (DIE LINKE):')
+
+    def _turns(self, between, marker=None, heading='Asylgesetz', owner=OWNER):
+        body = rede('ID1', owner, '<p>Frau Präsidentin! Eine Rede zur Sache.</p>' + between + (marker or self.PAU)
+                    + '<p>Geht es um eine Regel oder um einen Anschein?</p>' + owner + '<p>Um einen Anschein.</p>')
+        top = top_of(parse(body, wp=18, nr=113, heading=heading))
+        self.assertEqual(top['withheld'], [])
+        return ([(c['kind'], c['speaker']['display_name'], c['speaker']['fraktion'], c['speaker']['role']) for c in top['contributions']],
+                [(d['speaker']['display_name'], d['treatment']) for d in top['xml_turn_diagnostics']])
+
+    def test_the_question_another_chair_gives_the_floor_for_is_a_zwischenfrage(self):  # 18/113
+        between = ('<name>Vizepräsidentin Edelgard Bulmahn:</name><p>Frau Meier, lassen Sie die Zwischenfrage von Frau Pau zu?</p>'
+                   + self.OWNER + '<p>Ja. Bitte schön.</p><name>Vizepräsidentin Edelgard Bulmahn:</name><p>Frau Pau.</p>')
+        self.assertEqual(self._turns(between), ([(sk.ZWISCHENFRAGE, 'Petra Pau', 'DIE LINKE', None)], []))
+
+    def test_a_nachfrage_in_a_befragung_is_a_frage(self):  # 18/96
+        between = '<name>Vizepräsidentin Edelgard Bulmahn:</name><p>Frau Kollegin Pau, Sie haben das Wort.</p>'
+        self.assertEqual(self._turns(between, heading='Befragung der Bundesregierung'),
+                         ([(sk.BEFRAGUNG_FRAGE, 'Anna Meier', 'SPD', None), (sk.BEFRAGUNG_FRAGE, 'Petra Pau', 'DIE LINKE', None)], []))
+
+    def test_who_takes_the_chair_or_sits_in_it_asks_nothing(self):
+        chairing = ([], [('Petra Pau', 'procedural')])
+        for name, between in (
+            ('no chair stands before the turn (18/60)', ''),
+            ('the chair spoke before another turn', '<name>Präsident Dr. Norbert Lammert:</name><p>Frau Pau.</p>' + self.OWNER + '<p>Danke.</p>'),
+            ('she chairs herself (18/82)', '<name>Vizepräsidentin Petra Pau:</name><p>Frau Meier, bitte. Pau heiße ich.</p>'),
+            ('she is announced as the next chair', '<name>Präsident Dr. Norbert Lammert:</name><p>Frau Pau übernimmt jetzt die Sitzungsleitung.</p>'),
+            ('she is announced for the Vorsitz', '<name>Präsident Dr. Norbert Lammert:</name><p>Den Vorsitz hat nun Frau Pau.</p>'),
+            ('she is announced for the Präsidium', '<name>Präsident Dr. Norbert Lammert:</name><p>Im Präsidium löst mich Frau Pau ab.</p>'),
+            ('the chair names somebody else', '<name>Präsident Dr. Norbert Lammert:</name><p>Frau Meier, bitte zum Ende.</p>'),
+        ):
+            with self.subTest(name):
+                self.assertEqual(self._turns(between), chairing)
+
+    def test_the_role_goes_only_from_a_fraktions_member_whom_a_chair_calls_in_the_rede_of_another(self):
+        def keeps_role(label='Vizepräsidentin Edelgard Bulmahn:', marker=self.PAU, owner=self.OWNER):
+            root = dip.ET.fromstring(sitting(rede('ID1', owner, f'<p>Zur Sache.</p><name>{label}</name><p>Frau Pau.</p>{marker}<p>Warum?</p>')))
+            dip.mark_presidium_askers(root)
+            return root.find('.//rolle') is not None
+
+        self.assertFalse(keeps_role())
+        self.assertTrue(keeps_role(marker=redner('11003206', 'Pau', role='Vizepräsidentin', first='Petra')), 'no Fraktion is printed')
+        self.assertTrue(keeps_role(owner=redner('11003206', 'Pau', 'DIE LINKE', first='Petra')), 'the Rede is her own')
+        self.assertTrue(keeps_role(label='Peter Gast (SPD):'), 'the label names no chair')
+
+    def test_the_praesident_keeps_the_role(self):
+        lammert = redner('11001274', 'Lammert', 'CDU/CSU', role='Präsident', first='Norbert', printed='Dr. Norbert Lammert (CDU/CSU):')
+        between = '<name>Vizepräsidentin Petra Pau:</name><p>Herr Lammert, bitte.</p>'
+        self.assertEqual(self._turns(between, lammert), ([], [('Norbert Lammert', 'procedural')]))
 
 
 class StaleEntryTests(unittest.TestCase):
@@ -278,7 +335,7 @@ class LoaderTests(unittest.TestCase):
         with _support.shipped_reviewed_units() as units:
             kinds = [e['kind'] for entries in units.values() for e in entries]
         self.assertEqual((kinds.count('procedural'), kinds.count('ansprache'), kinds.count('sitzungsleitung'),
-                          kinds.count('withhold'), kinds.count('own_words')), (162, 14, 9, 23, 13))  # procedural: + 18/191 Veit (2026-12-14); withhold: 4 N7 (18/29's fifth is an erklaerung now) + 10 N8 + 9 swaps (2026-12-09)
+                          kinds.count('withhold'), kinds.count('own_words')), (162, 14, 9, 22, 13))  # procedural: + 18/191 Veit (2026-12-14); withhold: 3 N7 (18/29's is an erklaerung, 18/2's three Reden are split since 2026-12-31) + 10 N8 + 9 swaps (2026-12-09)
 
     def test_a_broken_list_stops_the_entry_points_before_any_work(self):
         import build_site as build
@@ -657,7 +714,7 @@ class SiteTests(unittest.TestCase):
         conn = pulse_store.connect(path)
         self.addCleanup(conn.close)
         people, lookup = member_rows.collect_abgeordnete(conn)
-        return conn, people, dossier_page.page(report, mp_lookup=lookup)
+        return conn, people, store_fixture.dossier(report, mp_lookup=lookup)
 
     def test_the_dossier_and_the_person_page_show_an_ansprache(self):
         # T17.
@@ -772,11 +829,10 @@ class CensusToolTests(unittest.TestCase):
         self.assertEqual(reviewed_units.PATH, _support.ROOT / 'scripts/reviewed_units.json')
 
 
-STORE_XML = Path('/Users/luca/Projects/poliwatch/.context/site/data/xml')
 CENSUS = _support.ROOT / 'docs' / 'plans' / 'adr-0004-census.tsv'
 
 
-@unittest.skipUnless(STORE_XML.is_dir(), 'reference store XML not present')
+@_support.needs_reference_store
 class CensusReplayTests(unittest.TestCase):
     """T23: every census row of a kept sitting reads as the census proposed under
     the branch parser and the shipped list."""
@@ -788,9 +844,8 @@ class CensusReplayTests(unittest.TestCase):
             by_sitting.setdefault(row['sitting'], []).append(row)
         with _support.shipped_reviewed_units():
             for number, sitting_rows in sorted(by_sitting.items()):
-                wp, nr = number.split('/')
                 with self.subTest(sitting=number):
-                    parsed = dip.parse_protocol_xml((STORE_XML / f'plenarprotokoll-{wp}-{nr}.xml').read_text(encoding='utf-8'))
+                    parsed = dip.parse_protocol_xml(_support.store_xml(number))
                     speeches = {s['rede_id'] for t in parsed['agenda_items'] for s in t['speeches']}
                     procedural = {d['source_rede_id'] for t in parsed['agenda_items'] for d in t['xml_turn_diagnostics']
                                   if d['evidence'].startswith(('procedural (reviewed)', 'Sitzungsleitung (reviewed)'))}
