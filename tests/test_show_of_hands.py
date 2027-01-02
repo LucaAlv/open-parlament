@@ -1,6 +1,8 @@
 """The chair's words on a vote by show of hands (``show_of_hands``). Every quoted passage is from a Protokoll."""
 from __future__ import annotations
 
+import gzip
+import json
 import sys
 import unittest
 import xml.etree.ElementTree as ET
@@ -135,6 +137,39 @@ class ReadVotesTests(unittest.TestCase):
                                   "Wer enthält sich? – Die Gruppe Die Linke. Damit ist der Entschließungsantrag abgelehnt.", seats, ruling)
         self.assertEqual((vote.yes, vote.no, vote.abstain), ({"CDU/CSU"}, {"SPD", "Grüne", "FDP", "AfD"}, {"Die Linke"}))
 
+    def test_all_fraktionen_but_one_says_nothing_of_a_gruppe_either(self) -> None:
+        """20/169."""
+        seats, ruling = hands.chamber("2024-05-15")
+        [vote] = hands.read_votes("Wer stimmt für diese Beschlussempfehlung? – Das sind alle Fraktionen außer der CDU/CSU-Fraktion. Wer stimmt dagegen? – Das "
+                                  "ist die CDU/CSU-Fraktion. Enthaltungen? – Sehe ich keine. Dann ist die Beschlussempfehlung angenommen.", seats, ruling)
+        self.assertEqual((vote.yes, vote.no, vote.abstain), ({"SPD", "Grüne", "FDP", "AfD"}, {"CDU/CSU"}, set()))
+
+    def test_einstimmig_at_the_start_of_a_sentence_and_einvernehmlich(self) -> None:
+        """19/134 and 18/68."""
+        self.check("bitte diejenigen, die dem Gesetzentwurf zustimmen wollen, sich zu erheben. – Wer stimmt dagegen? – Enthaltungen? – Einstimmig angenommen.",
+                   ("angenommen", set(WP19), set(), None))
+        self.check("Wer stimmt dem zu? – Wer stimmt dagegen? – Niemand. Enthaltungen? – Auch niemand. Dann ist das einvernehmlich so beschlossen.",
+                   ("angenommen", set(WP18), set(), set()), present=WP18)
+
+    def test_a_gruppe_named_after_the_fraktion_left_out_is_read_on_no_side(self) -> None:
+        """20/154: "und die Gruppe Die Linke" can go with "alle" or with "außer"."""
+        seats, ruling = hands.chamber("2024-02-23")
+        [vote] = hands.read_votes("Wer stimmt dafür? – Das sind alle Fraktionen außer der AfD sowie die Gruppe Die Linke. Wer stimmt dagegen? – Das ist die "
+                                  "AfD-Fraktion. Damit ist die Beschlussempfehlung angenommen.", seats, ruling)
+        self.assertEqual((vote.outcome, vote.unread), ("angenommen", True))
+
+    def test_einstimmig_in_the_absence_of_a_group(self) -> None:
+        """20/203."""
+        seats, ruling = hands.chamber("2024-12-04")
+        [vote] = hands.read_votes("Wer stimmt dafür? – Wer stimmt dagegen? – Enthaltungen? – Einstimmig angenommen bei Abwesenheit des BSW.", seats, ruling)
+        self.assertEqual((vote.yes, vote.no, vote.abstain, vote.absent), (set(seats) - {"BSW"}, set(), None, {"BSW"}))
+
+    def test_gegen_den_antrag_haben_gestimmt(self) -> None:
+        """19/102."""
+        self.check("Wer stimmt für diesen Antrag? – Wer stimmt dagegen? – Wer enthält sich? – Der Antrag ist abgelehnt. Zugestimmt hat die Fraktion Die Linke. "
+                   "Gegen den Antrag haben gestimmt die Fraktionen von SPD, CDU/CSU, FDP und AfD. Enthalten hat sich die Fraktion Bündnis 90/Die Grünen.",
+                   ("abgelehnt", {"Die Linke"}, {"SPD", "CDU/CSU", "FDP", "AfD"}, {"Grüne"}))
+
     def test_wordings_of_the_side_against(self) -> None:
         wp21 = ("CDU/CSU", "AfD", "SPD", "Grüne", "Die Linke")
         for text, present, expected in (
@@ -224,6 +259,31 @@ class ChamberTests(unittest.TestCase):
                 self.assertEqual(set(ruling), set())
                 [vote] = hands.read_votes("Wer stimmt dafür? – Die Koalition. Wer stimmt dagegen? – Die AfD. Der Antrag ist angenommen.", seats, ruling)
                 self.assertTrue(vote.unread)
+
+
+class SampleTests(unittest.TestCase):
+    # Value: protects=the error rate docs/plans/show-of-hands.md states: no change of the grammar brings a wrong side into the 451 annotated votes;
+    # fails_when=a wording is read as the wrong side, or many votes stop being read.
+    def test_the_annotated_votes(self) -> None:
+        with gzip.open(Path(__file__).parent / "fixtures" / "show_of_hands_sample.json.gz", "rt", encoding="utf-8") as file:
+            sample = json.load(file)
+        same = refused = left_out = 0
+        for entry in sample:
+            seats, ruling = hands.chamber(entry["date"])
+            vote = next(iter(hands.read_votes(entry["text"], seats, ruling)), hands.Vote(unread=True))
+            refused += vote.unread
+            for side in ("yes", "no", "abstain"):
+                told, read = entry[side], getattr(vote, side)
+                if told is None or read is None:
+                    left_out += told is not None and not vote.unread
+                    continue
+                with self.subTest(entry["sitting"], side=side, text=entry["text"][:200]):
+                    self.assertEqual(set(read), set(told))
+                same += 1
+        self.assertEqual(len(sample), 451)
+        self.assertGreaterEqual(same, 1000)
+        self.assertLessEqual(refused, 35)
+        self.assertLessEqual(left_out, 50)
 
 
 class StretchTests(unittest.TestCase):

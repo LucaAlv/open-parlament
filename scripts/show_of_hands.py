@@ -54,6 +54,7 @@ _SINGLE = re.compile(
     r"(?:[Ff]raktionslose[nrms]?(?: (?:Abgeordnete[nr]?|Kolleg(?:e|en|in|innen)|Mitglieder))*(?: (?:Herrn? |Frau )?(?!Fraktion|Bündnis|Grüne|Linke|Die|Der)[A-ZÄÖÜ][a-zäöüß-]+)?"
     r"|(?:Herrn? |Frau |Abgeordneten? |Kollegen? |Kollegin |Abgeordnete )+(?:Dr\. )?[A-ZÄÖÜ][a-zäöüß-]+)")
 _ABSENT = re.compile(r"\b(?:(?:nimmt|nehmen|hat|haben|ist|sind) )?(?:sich )?(?:an der Abstimmung )?(?:fehlt|fehlen|nicht dabei)\b|\b(?:(?:nimmt|nehmen|hat|haben) )?(?:sich )?(?:an der Abstimmung )?nicht (?:mehr )?(?:anwesend|da|vertreten|im Saal|im Raum|präsent)\b|\bnicht (?:an der Abstimmung )?(?:teilgenommen|beteiligt|abgestimmt|teil)\b|\babwesend\b")
+_PLURAL = re.compile(r"(?:\b[Aa]lle[nr]?|übrigen?|anderen?|restlichen?)(?: \w+)? Fraktionen")
 #: Words that carry no group and change no meaning.
 _FILL = re.compile(
     r"\b(?:das|dies|es|sie|sind|ist|war|waren|wieder(?:um)?|auch|noch|(?:noch )?einmal|erneut|hier|jetzt|nun|also|damit|dann|somit|die|der|den|dem|des|von|vom|seitens|bei|durch|ebenfalls|lediglich|logischerweise|sehr schön|(?:an|be)tragstellende[nr]?|mit großer Mehrheit|sowie|und|"
@@ -78,7 +79,8 @@ _RESULT = {"angenommen": "angenommen", "beschlossen": "angenommen", "nicht angen
 
 _AS_BEFORE = re.compile(
     r"\b(?:gleiche[nmr]?|dem?selben|derselben|genannten|dieselben) (?:Stimm|Stimmen|Mehrheit|Abstimmungs|Ergebnis)\w*|wie (?:zuvor|vorher|eben|in (?:der )?zweiter Beratung)")
-_UNANIMOUS = re.compile(r"\beinstimmig\w*|\bEinstimmigkeit\b")
+_AWAY = re.compile(r"\b(?:bei|in) Abwesenheit (?P<who>[^,.]+?)(?= angenommen| abgelehnt| beschlossen|[,.]|$)")
+_UNANIMOUS = re.compile(r"\b[Ee]instimmig\w*|\b[Ee]invernehmlich\b")
 _NONE_OF = re.compile(r"\b(?:[Oo]hne|[Kk]eine) (?P<side>Gegenstimmen?|(?:Stimme?n?)?[Ee]nthaltung(?:en)?)(?: (?:und|oder) (?:ohne |keine )?(?P<other>Gegenstimmen?|(?:Stimme?n?)?[Ee]nthaltung(?:en)?))?")
 
 #: The thing voted on, where it stands between the groups and the result.
@@ -90,7 +92,7 @@ _MOTION = re.compile(
 _SIDE = re.compile(
     r"(?P<carried>\b[Mm]it (?:den |der |allen |sämtlichen )?(?:Ja-?)?(?:Stimmen|Stimme|Mehrheit)\b|\b[Dd]urch die Stimmen\b)"
     r"|(?P<yes>\b(?:(?:[Bb]ei|[Uu]nter|[Mm]it) )?(?:der )?Zustimmung\b|\b[Zz]ugestimmt(?: haben| hat)?\b|\b[Dd]afür ?(?:gestimmt )?(?:haben|hat|waren|war|stimmten|stimmen|stimmt)\b(?: gestimmt)?|\b[Dd]afürgestimmt(?: haben| hat)?\b|\b[Ff]ür (?:den|die|das|diese\w*) [^,.]{3,60}? (?:haben|hat) (?:gestimmt )?)"
-    r"|(?P<no>\b[Dd]agegen ?(?:gestimmt )?(?:haben|hat|waren|war|stimmten|stimmen|stimmt)\b(?: gestimmt)?|\b[Dd]agegengestimmt(?: haben| hat)?\b|\b(?:[Bb]ei |[Mm]it |[Gg]egen )?(?:den |die |der )?(?:Gegenstimmen?|Neinstimmen|Ablehnung)\b(?: kamen| gab es| kommen)?|\b[Aa]bgelehnt (?:haben|hat)\b)"
+    r"|(?P<no>\b[Gg]egen (?:den|die|das|diese\w*) [^,.]{3,60}? (?:haben|hat) gestimmt\b|\b[Dd]agegen ?(?:gestimmt )?(?:haben|hat|waren|war|stimmten|stimmen|stimmt)\b(?: gestimmt)?|\b[Dd]agegengestimmt(?: haben| hat)?\b|\b(?:[Bb]ei |[Mm]it |[Gg]egen )?(?:den |die |der )?(?:Gegenstimmen?|Neinstimmen|Ablehnung)\b(?: kamen| gab es| kommen)?|\b[Aa]bgelehnt (?:haben|hat)\b)"
     r"|(?P<opposed>\b[Gg]egen (?:die |das |den |die der )?(?:Stimmen?|Votum)\b|\b[Gg]egen (?=(?:die |den |das )?(?:Fraktion|CDU|SPD|AfD|FDP|übrigen|anderen|der |Bündnis|BÜNDNIS|Grüne|Linke|Opposition|Koalition|DIE)))"
     r"|(?P<abstain>\b(?:[Bb]ei |[Uu]nter |[Mm]it )?(?:der )?(?:Stimme?n?thaltung(?:en)?|Enthaltung(?:en)?|Enthalten|enthalten)\b(?: (?:hat|haben) sich| gab es| kamen)?|\b[Dd]er Stimme enthalten (?:hat|haben) sich\b)")
 
@@ -185,7 +187,7 @@ def _groups(words: str) -> tuple[set[str], set[str]] | None:
 
     if but := _BUT.search(words):
         left_out, whole = _groups(but["left_out"]), _groups(words[:but.start()])
-        if left_out is None or left_out[1] or whole is None or whole[0] or len(whole[1]) != 1 or not (kind := next(iter(whole[1]))).startswith(("all", "rest")):
+        if left_out is None or left_out[1] or "Gruppe" in but["left_out"] or whole is None or whole[0] or len(whole[1]) != 1 or not (kind := next(iter(whole[1]))).startswith(("all", "rest")):
             raise _Unknown(words)
         return set(), {f"all but {name}{ONLY_FRAKTIONEN if kind.endswith(ONLY_FRAKTIONEN) else ''}" for name in left_out[0]}
     words = _SINGLE.sub(" ", words)
@@ -195,7 +197,7 @@ def _groups(words: str) -> tuple[set[str], set[str]] | None:
         found = [match[0] for match in pattern.finditer(left) if match[0]]
         left = pattern.sub(" ", left)
         if found:
-            many.add(label + (ONLY_FRAKTIONEN if label in ("all", "rest") and "Fraktion" in found[0] and "Gruppe" not in words else ""))
+            many.add(label + (ONLY_FRAKTIONEN if label in ("all", "rest") and _PLURAL.search(words) and "Gruppe" not in words else ""))
     nobody = bool(_NOBODY.search(left))
     if not named and not many:
         if _UNKNOWN.search(left):
@@ -300,9 +302,12 @@ def _read_vote(words: str, chamber: frozenset[str], ruling: frozenset[str], seat
                     vote.outcome = _RESULT[outcome[1]]
                     if _AS_BEFORE.search(sentence) and not answers and before is not None and before.outcome == vote.outcome and not before.unread:
                         vote.yes, vote.no, vote.abstain = before.yes, before.no, before.abstain
+                    if away := _AWAY.search(sentence):
+                        _add(worded, "absent", _groups(away["who"]))
+                        sentence = _AWAY.sub(" ", sentence)
                     if _UNANIMOUS.search(sentence):
                         worded.update(yes=(set(), {"all"}), no=(set(), set()))
-                        _add(worded, "abstain", _worded(_UNANIMOUS.sub(" ", sentence)).get("abstain", (set(), set())))
+                        _add(worded, "abstain", _worded(_UNANIMOUS.sub(" ", sentence)).get("abstain"))
                     else:
                         for name, found in _worded(sentence).items():
                             _add(worded, name, found)
