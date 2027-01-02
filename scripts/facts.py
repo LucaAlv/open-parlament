@@ -343,7 +343,7 @@ REGISTRY: tuple[dict[str, Any], ...] = (
         "id": "laengste-debatte",
         # Version 4 (2026-12-26): an interrupted and resumed Tagesordnungspunkt
         # is one debate with the Reden of all its parts; v3 took each part alone.
-        "version": 4,
+        "version": 5,
         "title": "Die längste Debatte der Woche",
         "unit": "Zeichen",
         "direction": "max",
@@ -381,7 +381,7 @@ REGISTRY: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "laengste-rede",
-        "version": 3,
+        "version": 4,
         "title": "Die längste Rede der Woche",
         "unit": "Zeichen",
         "direction": "max",
@@ -654,7 +654,7 @@ MONTHLY_REGISTRY: tuple[dict[str, Any], ...] = (
         # Version 5 (2026-12-26): the Reden of a resumed item's parts without a
         # DIP position count for its Vorgang too. Version 6 (2026-12-30): a Vorgang
         # that only a motion on the agenda names does not make an item bundled.
-        "version": 6,
+        "version": 7,
         "title": "Der meistdiskutierte Vorgang des Monats",
         "unit": "Reden",
         "direction": "max",
