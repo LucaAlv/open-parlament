@@ -505,7 +505,7 @@ Paths the check does not cover at all; `xml_contributions` has the same gaps:
 ### The restyled Dossier: ideas and limits (PR 4 of `docs/plans/dossier-restyle.md`)
 
 **What:** nothing here makes a sentence or figure wrong.
-1. **Phones: the page is taller than before.** At 375px 21/84 is 27,440px high (23,020 before), 18/237 117,552 (98,610), measured 2027-01-02. The causes are the ranking, whose rows all stay visible, a line for each Fraktion, and the source lines. Folding the ranking on phones would win most of it back.
+1. **Phones: the page is taller than before.** At 375px 21/84 is 26,889px high (23,020 before), 18/237 116,250 (98,610), measured 2027-01-02. The causes are the ranking, whose rows all stay visible, a line for each Fraktion, and the source lines. Folding the ranking on phones would win most of it back.
 2. **The Fraktion of a Beitrag is stored and not shown.** The line of a Zwischenfrage names the person alone.
 3. **Where in the Rede a Zwischenfrage was asked is not stored,** so it stands in the list before the Reden. With its paragraph position it could stand in the text, as DESIGN.md "Reading a speech" has it.
 4. **A vote's title ends in "…" where bundestag.de cuts it.** The Dossier prints it as stored.
