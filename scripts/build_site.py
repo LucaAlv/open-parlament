@@ -4485,7 +4485,8 @@ def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, s
 # Build clock (``render.common.resolve_today``) and week selection for puls.html.
 #
 # The clock picks the planned Sitzungswoche a reader without JavaScript sees on
-# puls.html; no page prints the build date or a state that follows it. It is
+# puls.html, and only a Sitzung dated before it counts as missing
+# (sitting_coverage); no page prints the build date. It is
 # injectable so tests and CI builds are reproducible: --today, else the
 # SOURCE_DATE_EPOCH convention (UTC, reproducible-builds.org), else the wall
 # clock at call time. --week pins the sitting week instead of "newest".
@@ -5387,6 +5388,7 @@ def render_site(
         json.dumps(publication_manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
+    calendar = sitzungskalender.load_cache(output_dir)
     index_path.write_text(
         home.page(
             rows.sittings,
@@ -5397,6 +5399,7 @@ def render_site(
             downloads=database_href is not None,
             week=week,
             coverage=rows.coverage,
+            sitzungskalender_cache=calendar,
         ),
         encoding="utf-8",
     )
@@ -5404,7 +5407,7 @@ def render_site(
     pulse_path.write_text(
         puls.page(
             week_entries, database_href=database_href, features=features, today=today, week=week,
-            sitzungskalender_cache=sitzungskalender.load_cache(output_dir),
+            sitzungskalender_cache=calendar,
             coverage=rows.coverage,
             vote_counts=rows.vote_counts,
         ),

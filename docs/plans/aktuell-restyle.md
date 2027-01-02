@@ -69,7 +69,7 @@ Aktuell tells a returning visitor what the last Sitzungswoche was about. It has 
 | State | What stands on the page |
 |---|---|
 | Finished | the sentence on the delay, word for word from `DESIGN.md` |
-| Newest stored Sitzung lies before the last planned day of its week | instead of it: "Geplant ist die Sitzungswoche bis 18. Dezember 2026, ausgewertet sind die Sitzungen bis 16.12.2026." True on any day, so it does not go stale |
+| Newest stored Sitzung lies before the last planned day of its week | instead of it: "Geplant ist die Sitzungswoche bis 18. Dezember 2026, die neueste ausgewertete Sitzung ist vom 16.12.2026." True on any day, so it does not go stale, and true where an earlier Sitzung of the week is missing. The start page prints it too |
 | Not in the calendar, or no calendar | the sentence on the delay |
 | A Sitzung inside the week is missing | "2 von 3 Sitzungen (nur Sitzungen mit Dossier)" in the facts and in the lines of the weeks, as today |
 | The feature `votes` is off | no Vote lead, no sentence on votes, as today's card |
@@ -91,7 +91,7 @@ All 22 weeks of the 2026 calendar that the store holds ended with a Sitzung on t
 
 ## 4. Order of work
 
-**PR 1, words.** On the old look. Also: "→ 2. Beratung diese Woche" becomes "in KW 51/2026", "Aktuelle Stunde · Aktuelle Stunde" is printed once, "bisher" goes, the planned weeks that the store holds no longer count as "noch nicht ausgewertet" (item 5 of "Puls outward"; the embedded weeks carry the mark, because the browser counts again), a reader inside the shown week gets the planned week after it, and "DIP-API-Daten ergänzen jede Sitzung" goes from three pages. The other places that name the page follow in the same pull request: the feed's channel title, the old header's nav, the query texts on Daten, and the week line of the start page, which gets one wording too.
+**PR 1, words.** On the old look. Also: "→ 2. Beratung diese Woche" becomes "in KW 51/2026", "Aktuelle Stunde · Aktuelle Stunde" is printed once, "bisher" goes, the planned weeks that the store holds no longer count as "noch nicht ausgewertet" (item 5 of "Puls outward"; the embedded weeks carry the mark, because the browser counts again), a reader inside the shown week gets the planned week after it, and "DIP-API-Daten ergänzen jede Sitzung" goes from three pages. The other places that name the page follow in the same pull request: the feed's channel title, the old header's nav, the query texts on Daten, and the week line of the start page, which gets one wording too. The count of open weeks reads "Seit KW 24 ist 1 geplante Sitzungswoche vergangen, die hier noch nicht ausgewertet ist", because the calendar can list more that are held.
 
 **PR 2, look.** `compare_page_content.py` between the pages of PR 1 and PR 2, every difference explained by the inventory. New words are only: the Vote lead, the sentence on votes, the headings of the tables, the per-Sitzung counts (the ones `overview.html` prints).
 

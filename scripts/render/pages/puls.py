@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -429,7 +429,8 @@ def render_pulse_shell(features: Selection, message: str) -> str:
 """
 
 
-#: DESIGN.md "Aktuell never promises today": the one sentence on the delay.
+#: DESIGN.md "Aktuell never promises today": the one sentence on the delay. A week planned to go on
+#: after its newest Sitzung gets sitzungskalender.planned_note instead.
 DELAY_NOTE = (
     "Eine Sitzung erscheint hier, wenn ihre Sitzungswoche abgeschlossen und das Protokoll veröffentlicht ist, "
     "üblicherweise bis zu 6 Tage danach."
@@ -466,19 +467,6 @@ def week_facts(
         f"{pulse_html.format_count(stats['speech_count'], 'Rede', 'Reden')} in "
         f"{pulse_html.format_count(stats['top_count'], 'Tagesordnungspunkt', 'Tagesordnungspunkten')} · "
         f"{coverage.week(week).sittings(stats['sitting_count'])}, {latest}"
-    )
-
-
-def delay_note(newest: dict[str, Any], planned_end: date | None) -> str:
-    """When a Sitzung appears here; HTML. A week whose planned last day lies after its newest Sitzung
-    says what is planned and what is evaluated instead, which stays true however late it is read."""
-    day = date.fromisoformat(str(entry_protocol(newest)["datum"])[:10])
-    if planned_end is None or planned_end <= day:
-        return DELAY_NOTE
-    planned = time_html(planned_end.isoformat(), sitzungskalender.range_text(planned_end, planned_end))
-    return (
-        f"Geplant ist die Sitzungswoche bis {planned}, ausgewertet sind die Sitzungen bis "
-        f"{time_html(day.isoformat(), pulse_html.format_date(day.isoformat()))}."
     )
 
 
@@ -989,6 +977,8 @@ def page(
     next_sitting_html = sitzungskalender.render_next_sitting(
         sitzungskalender.page_weeks(sitzungskalender_cache, selected_week, weeks), shown_week=selected_week, today=today
     )
+    planned_note = sitzungskalender.planned_note(
+        sitzungskalender_cache, selected_week, date.fromisoformat(str(entry_protocol(newest)["datum"])[:10]))
     next_sitting_css = sitzungskalender.NEXT_SITTING_STYLE if next_sitting_html else ""
     next_sitting_script = sitzungskalender.NEXT_SITTING_SCRIPT if next_sitting_html else ""
     radar_html = render_radar_section(radar, stats, features, pdf_urls, radar_cut_note(weeks, selected_week), week=selected_week)
@@ -1482,7 +1472,7 @@ def page(
         <h1>{week_heading(selected_week, is_newest=selected_week == max(weeks))}</h1>
         <nav class="week-chips" aria-label="Sitzungen dieser Woche">{render_sitting_chips(week_entries)}</nav>
         <p class="week-facts">{week_facts(stats, newest, selected_week, coverage)}</p>{undated_note}{next_sitting_html}
-        <p class="week-note">{delay_note(newest, sitzungskalender.planned_end(sitzungskalender_cache, selected_week))}</p>
+        <p class="week-note">{planned_note or DELAY_NOTE}</p>
       </div>
     </header>
 {radar_html}{week_compare_html}

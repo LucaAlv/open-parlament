@@ -2313,7 +2313,7 @@ Found by the review of `claude/display-correctness` (2026-12-23). None prints a 
 
 **What is left: pinned or old inputs** (found by /land on part 2). No default build of the reference store prints a wrong figure or a false sentence because of these. With `--today` before a stored Dossier's date, a gap later in that week is not named. An offline build long after the last catalogue fetch counts only the Sitzungen listed at the fetch; only the Methodik names that day. `facts.sitting_catalog` drops a listed Sitzung without a usable date, so it would not count as missing (none since WP 18).
 
-**Also seen on 2026-12-23, not fixed:** with an older `--week`, the head of puls.html still links that week's last Protokoll as "Neuestes Protokoll" (`render/pages/puls.py`). "Woche mit Sitzung" still stands elsewhere on puls.html and in `week_radar_feed.CHANNEL_DESCRIPTION`, where only Wochen mit Dossier are counted.
+**Also seen on 2026-12-23, not fixed:** "Woche mit Sitzung" still stands elsewhere on puls.html and in `week_radar_feed.CHANNEL_DESCRIPTION`, where only Wochen mit Dossier are counted.
 
 **Found by the review of `claude/display-correctness` (2026-12-23), not fixed.** No printed figure or sentence on the site is false because of these:
 1. **One sparkline note has no test.** When both compared weeks have the same Sitzungstage, the last `spark_note` in `render_week_comparison_section` (`render/pages/puls.py`) can go back to "Reden je Woche mit Sitzung" and no rendering test fails. Add the case to `test_wochenvergleich_claims_only_sitzungen_mit_dossier`.
@@ -2339,6 +2339,19 @@ The week radar shipped in 0.3.0.0 (#58, 2026-09-18), so the remaining items are 
 **Effort:** L
 **Priority:** P3
 **Depends on:** summary data available
+
+### Aktuell and the start page: states the new wording does not cover (2027-01-02)
+
+**What:** Left by the landing review of `claude/aktuell-wording`. No default build of the reference store prints a false sentence because of 1 to 3.
+1. **A week with only a Sondersitzung is headed "Sitzungswoche".** `CONTEXT.md` keeps that word for weeks the calendar plans. `--week 2025-11` (only 20/213) reads "Ausgewählte Sitzungswoche: KW 11/2025", and a Sondersitzung in a sitzungsfreie week would be headed "Letzte Sitzungswoche" as soon as it is the newest. `DESIGN.md` fixes the heading without this state. Recommended: "Letzte Woche mit Sitzung" where the calendar holds the year and does not list the week, in `week_heading` (`render/pages/puls.py`) and `render/pages/home.py`, and the sentence on the delay left out there.
+2. **Without `data/sitzungskalender.json` an unfinished week looks finished.** An offline build on a Thursday then prints the sentence on the delay and no planned end. `docs/plans/aktuell-restyle.md` accepts this. Recommended: settle it with the release job, which decides whether a running week is released at all.
+3. **"Letzte Sitzungswoche" means the last one with a Dossier.** The store of 2026-12-22 had a newer week without any. Aktuell then says in the line on the calendar how many planned weeks are not evaluated; the start page says nothing. `DESIGN.md` plans the next Sitzungswoche below the week there ("Zuletzt"), so add the same line with that restyle.
+4. **Leftovers without an effect for readers,** for the look of Aktuell (PR 2 of the plan): the comment on the page's anatomy in `puls.page` still lists eyebrow and actions, `.page-actions a` in `render_html.py` matches nothing any more, and `docs/designs/puls-wochenradar.md` (named in the docstring of `puls.py`) still specifies the deleted states and the old sentence on open weeks.
+5. **Decision 6 of the plan misses 14 votes:** those where `derive.abstimmungsgegenstand` and `inverted` are both None. Say what the Vote lead does with them before it is built.
+
+**Effort:** S
+**Priority:** P2 (1 before the site goes online, the rest with the restyles)
+**Depends on:** None
 
 ### Puls outward (batch 7): deferred review findings
 
@@ -2786,7 +2799,7 @@ Not covered: people without a Mandat in WP 18 to 21 (93 of the 1,582 rows of `pe
 - Preview on real data, every surface at 375 px and in dark mode, with a switch back to the earlier look and a page comparing grounds: `~/.gstack/projects/LucaAlv-poliwatch/designs/design-system-20261104/stimmkarte-v2.html`, generator `build_preview_v2.py` beside it, for values and markup.
 - Known limits are in DESIGN.md under Colors: Fraktion hues fail colour-blind separation, so the rules "always with the name" and "facet, never overlay" are binding. Ja and Nein are close in lightness in dark mode.
 - Nobody outside this project has seen the design. The five-reader test runs after this rollout, just before launch (decision Q16), so keep to `DESIGN.md` "Held Open Until the Reader Test": the ground and the vote wall stay token-only. Beside its tasks, ask what the edged sheet means and what a Ja on the BAföG vote means.
-- Age and overdue are worked out in the browser (`DESIGN.md`, Stand line), which retires `STALE_AFTER_WEEKS`, "Auswertung vom" and the "Woche läuft" state in `render/pages/puls.py`. The due date needs the scheduled workflow's rule; the identifier format needs the release work.
+- Age and overdue are worked out in the browser (`DESIGN.md`, Stand line), which replaces the words that followed the build date (`STALE_AFTER_WEEKS`, "Auswertung vom", "Woche läuft"; gone from `render/pages/puls.py` since 2027-01-02). The due date needs the scheduled workflow's rule; the identifier format needs the release work.
 - The Zitieren line (`DESIGN.md`) needs three things from the release work: which Sitzungen the stable release holds, a comparison of each record against that release (without it, "unverändert" may not be printed), and a page rebuild whenever a release is marked stable. A site build today has none of them.
 - The origin line must name what each sheet's rows were actually read from, so check each renderer's source when applying it. A person page mixes DIP (Funktion, Wahlperioden) and abgeordnetenwatch.de (Geburtsjahr, Beruf, Bundesland, Wahlkreis). The preview's person sheet is too narrow to show this: it has one DIP line, and its Fraktion and Wahlkreis rows need checking.
 - The CSV control lists a release's files, because no single archive exists. One archive per release would make it a direct download; decide that in the release work.

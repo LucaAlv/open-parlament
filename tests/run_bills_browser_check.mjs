@@ -536,16 +536,17 @@ async function main() {
   let frozenId = null;
   for (const expected of [
     { label: 'build date (fallback)', date: '2026-09-15', fallback: true },
-    { label: 'sitzungsfreie week', date: '2026-09-30', lead: 'Nächste geplante Sitzungswoche:', range: '5.–9. Oktober 2026', kw: '(KW 41)', gap: 'Seit KW 24 lagen laut Sitzungskalender 2 weitere Sitzungswochen; sie sind hier noch nicht ausgewertet.', datetimes: ['2026-10-05', '2026-10-09'] },
-    { label: 'inside a later Sitzungswoche', date: '2026-11-04', lead: 'Geplante Sitzungswoche:', range: '2.–6. November 2026', kw: '(KW 45)', gap: 'Seit KW 24 lagen laut Sitzungskalender 4 weitere Sitzungswochen', datetimes: ['2026-11-02', '2026-11-06'] },
-    { label: 'weekend after a Sitzungswoche', date: '2026-10-17', lead: 'Nächste geplante Sitzungswoche:', range: '2.–6. November 2026', kw: '(KW 45)', gap: 'Seit KW 24 lagen laut Sitzungskalender 4 weitere Sitzungswochen', datetimes: ['2026-11-02', '2026-11-06'] },
+    { label: 'sitzungsfreie week', date: '2026-09-30', lead: 'Nächste geplante Sitzungswoche:', range: '5.–9. Oktober 2026', kw: '(KW 41)', gap: 'Seit KW 24 sind 2 geplante Sitzungswochen vergangen, die hier noch nicht ausgewertet sind.', datetimes: ['2026-10-05', '2026-10-09'] },
+    { label: 'inside a later Sitzungswoche', date: '2026-11-04', lead: 'Geplante Sitzungswoche:', range: '2.–6. November 2026', kw: '(KW 45)', gap: 'Seit KW 24 sind 4 geplante Sitzungswochen vergangen', datetimes: ['2026-11-02', '2026-11-06'] },
+    { label: 'weekend after a Sitzungswoche', date: '2026-10-17', lead: 'Nächste geplante Sitzungswoche:', range: '2.–6. November 2026', kw: '(KW 45)', gap: 'Seit KW 24 sind 4 geplante Sitzungswochen vergangen', datetimes: ['2026-11-02', '2026-11-06'] },
     { label: 'inside the shown week', date: '2026-06-10', lead: 'Nächste geplante Sitzungswoche:', range: '22.–26. Juni 2026', kw: '(KW 26)', gap: '', datetimes: ['2026-06-22', '2026-06-26'] },
+    { label: 'chosen older week, a later one held', page: 'next-sitting-chosen.html', date: '2026-09-30', lead: 'Nächste geplante Sitzungswoche:', range: '5.–9. Oktober 2026', kw: '(KW 41)', gap: 'Seit KW 24 ist 1 geplante Sitzungswoche vergangen, die hier noch nicht ausgewertet ist.', datetimes: ['2026-10-05', '2026-10-09'] },
     { label: 'past the last listed week', date: '2027-06-01', hidden: true },
   ]) {
     if (frozenId) await ws.call('Page.removeScriptToEvaluateOnNewDocument', { identifier: frozenId });
     frozenId = (await ws.call('Page.addScriptToEvaluateOnNewDocument', { source: frozenDate(expected.date) })).identifier;
     const loaded = ws.waitEvent('Page.loadEventFired');
-    await ws.call('Page.navigate', { url: origin + '/next-sitting/next-sitting.html' }); await loaded;
+    await ws.call('Page.navigate', { url: origin + '/next-sitting/' + (expected.page || 'next-sitting.html') }); await loaded;
     console.log(`PASS next sitting, reader on ${expected.date}: ${JSON.stringify(await ws.evaluate(`(${nextSittingCheck})(${JSON.stringify(expected)})`))}`);
   }
   await ws.call('Page.removeScriptToEvaluateOnNewDocument', { identifier: frozenId });

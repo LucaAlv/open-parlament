@@ -3996,6 +3996,8 @@ class BuildClockAndWeekTests(unittest.TestCase):
                 output_dir, _site_store_fixture.persistable(entries), catalog=_site_store_fixture.dip_list(protocols))
             kwargs = dict(output_dir=output_dir, database_path=output_dir / 'data' / 'open-parlament.sqlite',
                           protocols=protocols, entries=entries, abg_mps=[], mp_lookup={})
+            (output_dir / 'data' / 'sitzungskalender.json').write_text(json.dumps(
+                {"version": 1, "years": {"2026": [["2026-05-18", "2026-05-22"], ["2026-06-08", "2026-06-12"]]}}), encoding="utf-8")
             for week, count, start, end in ((None, 1, "2026-06-08", "2026-06-14"), ((2026, 21), 2, "2026-05-18", "2026-05-24")):
                 build_site.render_site(**kwargs, today=date(2026, 9, 15), week=week)
                 home = (output_dir / 'index.html').read_bytes()
@@ -4009,6 +4011,9 @@ class BuildClockAndWeekTests(unittest.TestCase):
                 for datum in (start, end):
                     self.assertIn(f'datetime="{datum}"', weekly)
                 self.assertEqual('Ausgewählte Sitzungswoche' in weekly, week is not None)
+                # KW 21 is planned until Friday and stored until Thursday; both pages read the build's calendar.
+                for page in (weekly, pulse.decode()):
+                    self.assertEqual('Geplant ist die Sitzungswoche bis ' in page, week is not None)
                 self.assertIn('href="protocols/plenarprotokoll-21-84.html"', self._home_section(markup, "latest-sitting"))
                 self.assertNotIn('protocols/plenarprotokoll-21-99.html', markup)
                 self.assertEqual(len(re.findall(r'<a href="protocols/', pulse.decode().split('<nav class="week-chips"')[1].split('</nav>')[0])), count)
@@ -5341,7 +5346,7 @@ class WeekRadarPageTests(unittest.TestCase):
 
     # Value: protects=the page says when a Sitzung appears, and for a week whose planned last day lies after its newest
     #   stored Sitzung says what is planned and what is evaluated instead; fails_when=an unfinished week claims the
-    #   ordinary delay, a finished one claims a gap, or the sentence needs a calendar; why_new=the page printed "Woche
+    #   ordinary delay or that every Sitzung up to a day is evaluated, a finished one claims a gap, or the sentence needs a calendar; why_new=the page printed "Woche
     #   läuft" for it; seam=puls.page
     def test_the_page_gives_the_delay_or_the_planned_end(self) -> None:
         delay = ("Eine Sitzung erscheint hier, wenn ihre Sitzungswoche abgeschlossen und das Protokoll veröffentlicht "
@@ -5351,7 +5356,7 @@ class WeekRadarPageTests(unittest.TestCase):
             (self._week(), None, delay),
             (self._week(), calendar, delay),
             (self._week()[1:], {"version": 1, "years": {"2026": [["2026-06-22", "2026-06-26"]]}}, delay),
-            (self._week()[1:], calendar, "Geplant ist die Sitzungswoche bis 12. Juni 2026, ausgewertet sind die Sitzungen bis 11.06.2026."),
+            (self._week()[1:], calendar, "Geplant ist die Sitzungswoche bis 12. Juni 2026, die neueste ausgewertete Sitzung ist vom 11.06.2026."),
         ):
             with self.subTest(expected=expected[:12], sittings=len(entries)):
                 with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
@@ -5838,6 +5843,38 @@ class SittingCoveragePagesTests(unittest.TestCase):
                 rows = [sitting(number, day) for number, day in week.items()]
                 markup = landing(rows, coverage=coverage_of(week, missing, today))
                 self.assertIn(f'<p class="home-meta">KW 50/2026 · {expected}</p>', markup)
+
+    # Value: protects=the start page reads the same on every build date and says so when its week is planned to go on; fails_when=
+    #   an unfinished week stands there as a whole one, a finished one or a build without a calendar claims a plan, or one of
+    #   the five words of DESIGN.md "Aktuell never promises today" comes back; why_new="bisher erfasst" and "Woche läuft" marked
+    #   the state by the build date; seam=home.page
+    def test_start_page_says_when_its_week_is_planned_to_go_on(self) -> None:
+        week = {"21/115": "2026-12-09", "21/116": "2026-12-10"}  # KW 50
+        note = "Geplant ist die Sitzungswoche bis 11. Dezember 2026, die neueste ausgewertete Sitzung ist vom 10.12.2026."
+        calendar = {"version": 1, "years": {"2026": [["2026-12-07", "2026-12-11"]]}}
+        finished = {**week, "21/117": "2026-12-11"}
+        for days, cache, expected in ((week, calendar, True), (finished, calendar, False), (week, None, False)):
+            with self.subTest(days=len(days), calendar=bool(cache)):
+                markup = landing([sitting(number, day) for number, day in days.items()],
+                                 coverage=coverage_of(days, {}), sitzungskalender_cache=cache)
+                text = re.sub(r"<(style|script)\b.*?</\1>|<[^>]+>", "", markup, flags=re.S)
+                self.assertEqual(note in text, expected)
+                self.assertEqual("Geplant ist" in text, expected)
+                self.assertNotRegex(text, r"(?i)\b(heute|gerade|jetzt|läuft|bisher)\b")
+
+    # Value: protects=the start page and Aktuell head a week chosen with --week alike; fails_when=the newest week, named
+    #   with --week, is "Ausgewählte" on one page and "Letzte" on the other; why_new=README states one rule for both; seam=home.page
+    def test_start_page_calls_the_newest_week_the_last_one_even_when_chosen(self) -> None:
+        rows = [sitting("21/84", "2026-06-12"), sitting("21/115", "2026-12-10")]
+        for week, heading, description in (
+            (None, "Letzte Sitzungswoche", "der zuletzt erfassten Woche"),
+            ((2026, 50), "Letzte Sitzungswoche", "der zuletzt erfassten Woche"),
+            ((2026, 24), "Ausgewählte Sitzungswoche", "der ausgewählten Woche"),
+        ):
+            with self.subTest(week=week):
+                markup = landing(rows, week=week)
+                self.assertIn(f">{heading}</h2>", markup)
+                self.assertIn(f"Themen und Redeanteile {description}", markup)
 
     # Value: protects=a Personenseite names the missing Sitzungen of the Wahlperioden its person belongs to, newest first; fails_when=a Wahlperiode known only from a Rede, a Beitrag, a Stimme, a Mandat or the Überblick is left out, or the gap of a Wahlperiode the page does not show is named; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
     def test_person_page_names_the_missing_sitzungen_of_its_wahlperioden(self) -> None:

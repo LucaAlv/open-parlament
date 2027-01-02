@@ -327,21 +327,23 @@ class NextSittingLineTests(unittest.TestCase):
         self.assertEqual(
             plural,
             "Geplante Sitzungswoche: 9.–13. November 2026 (KW 46), laut Sitzungskalender. "
-            "Seit KW 41 lagen laut Sitzungskalender 2 weitere Sitzungswochen; sie sind hier noch nicht ausgewertet.",
+            "Seit KW 41 sind 2 geplante Sitzungswochen vergangen, die hier noch nicht ausgewertet sind.",
         )
         singular = self.text(self.render(date(2026, 11, 11), shown=(2026, 42)))
-        self.assertTrue(singular.endswith("Seit KW 42 lag laut Sitzungskalender 1 weitere Sitzungswoche; sie ist hier noch nicht ausgewertet."), singular)
+        self.assertTrue(singular.endswith("Seit KW 42 ist 1 geplante Sitzungswoche vergangen, die hier noch nicht ausgewertet ist."), singular)
         self.assertNotIn("Seit KW", self.text(self.render(date(2026, 10, 28))))
 
-    # Value: protects=a planned week the archive holds a Sitzung of is not called "noch nicht ausgewertet"; fails_when=a page for a chosen older week counts the evaluated weeks after it as open; why_new=TODOS "Puls outward" item 5; seam=page_weeks, render_next_sitting
+    # Value: protects=a planned week the archive holds a Sitzung of is not called "noch nicht ausgewertet"; fails_when=a page for a chosen older week counts the evaluated weeks after it as open, or gives the open ones as all the calendar lists; why_new=TODOS "Puls outward" item 5; seam=page_weeks, render_next_sitting
     def test_a_planned_week_the_archive_holds_is_not_open(self) -> None:
         def line(held: set[tuple[int, int]]) -> str:
             weeks = cal.page_weeks(self.cache, (2026, 41), held)
             return self.text(cal.render_next_sitting(weeks, shown_week=(2026, 41), today=date(2026, 11, 11)))
 
-        self.assertIn("Seit KW 41 lag laut Sitzungskalender 1 weitere Sitzungswoche;", line({(2026, 41), (2026, 42)}))
+        # KW 42 and KW 45 have passed, one of them is held: the line may not say that only one has passed.
+        self.assertIn("Seit KW 41 ist 1 geplante Sitzungswoche vergangen, die hier noch nicht ausgewertet ist.", line({(2026, 41), (2026, 42)}))
+        self.assertNotIn("weitere", line({(2026, 41), (2026, 42)}))
         self.assertNotIn("Seit KW 41", line({(2026, 41), (2026, 42), (2026, 45)}))
-        self.assertIn("2 weitere Sitzungswochen", line({(2026, 41), (2025, 42)}))
+        self.assertIn("2 geplante Sitzungswochen vergangen", line({(2026, 41), (2025, 42)}))
 
     # Value: protects=month and year boundaries read in full and every date sits in a <time datetime> element; fails_when=a range across a month loses a month name, a bare date appears outside <time>, or the datetime attributes are wrong; why_new=the range text is preformatted for the script; seam=page_weeks, render_next_sitting; no_claim=none
     def test_ranges_and_time_elements(self) -> None:
@@ -596,7 +598,7 @@ def write_next_sitting_browser_fixture(output: Path) -> None:
     """Two copies of one puls.html built on 2026-09-15 from the synthetic calendar: with the
     script (next-sitting.html) and without it (next-sitting-nojs.html, the build's own fallback).
     tests/next_sitting_browser_check.js loads the first under frozen reader dates and compares
-    the line with the second."""
+    the line with the second. next-sitting-chosen.html is KW 24 chosen while KW 26 is held."""
     output.mkdir(parents=True, exist_ok=True)
     entries = page_tests.WeekRadarPageTests("test_header_has_one_wording_for_every_build_date")._week()
     with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
@@ -604,7 +606,14 @@ def write_next_sitting_browser_fixture(output: Path) -> None:
             entries, database_href=None, features=page_tests.default_selection(), today=date(2026, 9, 15),
             sitzungskalender_cache=synthetic_cache(),
         )
+        later = {"report": {**entries[0]["report"], "protocol": {
+            **entries[0]["report"]["protocol"], "id": "21/85", "dokumentnummer": "21/85", "datum": "2026-06-24"}}}
+        chosen = puls_page.page(
+            [{**entries[0], **later}, *entries], database_href=None, features=page_tests.default_selection(),
+            today=date(2026, 9, 15), week=(2026, 24), sitzungskalender_cache=synthetic_cache(),
+        )
     assert cal.NEXT_SITTING_SCRIPT in markup
+    (output / "next-sitting-chosen.html").write_text(chosen, encoding="utf-8")
     (output / "next-sitting.html").write_text(markup, encoding="utf-8")
     (output / "next-sitting-nojs.html").write_text(markup.replace(cal.NEXT_SITTING_SCRIPT, ""), encoding="utf-8")
 

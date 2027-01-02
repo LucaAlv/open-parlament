@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
-from typing import Sequence
+from typing import Any, Sequence
 
 import render_html as pulse_html
 import sitting_coverage
+import sitzungskalender
 import weekly
 from features import Selection
 from site_store import StoredSitting
@@ -24,6 +25,7 @@ def page(
     downloads: bool = False,
     week: weekly.Week | None = None,
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
+    sitzungskalender_cache: dict[str, Any] | None = None,
 ) -> str:
     """``sittings`` newest first, as ``site_store.sittings`` gives them; ``week``
     is the one --week names; ``recipe_count`` the number of the Daten page's SQL
@@ -42,7 +44,9 @@ def page(
     else:
         sitting = f'<p>Noch kein Sitzungsprotokoll verfügbar</p>{recovery}'
 
-    week_heading = "Ausgewählte Sitzungswoche" if week is not None else "Letzte Sitzungswoche"
+    # As on puls.html: the newest week is the last one even where --week names it.
+    chosen = selected_week is not None and selected_week != max(weeks)
+    week_heading = "Ausgewählte Sitzungswoche" if chosen else "Letzte Sitzungswoche"
     if selected_week is None:
         week_html = f'<p>Noch keine Woche auswertbar</p>{recovery}'
     else:
@@ -52,17 +56,20 @@ def page(
         share = coverage.week(selected_week)
         count = share.sittings(len(weeks[selected_week]))
         comparison = weekly.comparison_week(weeks, selected_week) is not None
-        description = "Themen und Redeanteile der ausgewählten Woche" if week is not None else "Themen und Redeanteile der zuletzt erfassten Woche"
+        description = "Themen und Redeanteile der ausgewählten Woche" if chosen else "Themen und Redeanteile der zuletzt erfassten Woche"
         if comparison:
             description += ", mit Vergleich zur vorherigen erfassten Woche"
         action = "Themen und Wochenvergleich öffnen" if comparison else "Themen der Woche öffnen"
         undated = len(sittings) - sum(len(bucket) for bucket in weeks.values())
         missing = f'<p class="home-meta">{pulse_html.format_count(undated, "Sitzung", "Sitzungen")} ohne Datum nicht berücksichtigt</p>' if undated else ""
+        newest = max(date.fromisoformat(str(row.date)[:10]) for row in weeks[selected_week])
+        planned = sitzungskalender.planned_note(sitzungskalender_cache, selected_week, newest)
+        planned_html = f'<p class="home-meta">{planned}</p>' if planned else ""
         week_html = f"""
           <p class="home-meta">{esc(weekly.week_label(selected_week))} · {esc(count)}</p>
           <p>{period}</p>
           <p>{esc(description)}.</p>
-          {missing}
+          {planned_html}{missing}
           <a class="home-action" href="puls.html">{action} &rarr;</a>"""
 
     areas = [

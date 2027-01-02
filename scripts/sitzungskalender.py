@@ -380,6 +380,19 @@ def planned_end(cache: dict[str, Any] | None, week: tuple[int, int]) -> date | N
     return next((last for _start, last in _cached_weeks(cache) if last.isocalendar()[:2] == week), None)
 
 
+def planned_note(cache: dict[str, Any] | None, week: tuple[int, int], newest: date) -> str:
+    """For a week planned to go on after its ``newest`` stored Sitzung, what is planned and what is
+    stored; HTML, "" for any other week. It stays true however late it is read, and names the newest
+    Sitzung only, because an earlier one of the week can be missing."""
+    end = planned_end(cache, week)
+    if end is None or end <= newest:
+        return ""
+    return (
+        f"Geplant ist die Sitzungswoche bis {_time(end.isoformat(), range_text(end, end))}, die neueste "
+        f"ausgewertete Sitzung ist vom {_time(newest.isoformat(), f'{newest:%d.%m.%Y}')}."
+    )
+
+
 def page_weeks(
     cache: dict[str, Any] | None, shown_week: tuple[int, int], held: Container[tuple[int, int]] = frozenset()
 ) -> list[dict[str, Any]]:
@@ -414,12 +427,13 @@ PLANNED_LEAD = "Geplante Sitzungswoche:"
 
 
 def gap_sentence(shown_kw: str, count: int) -> str:
-    """The D4 clause: past planned weeks after the shown one of which the archive holds no Sitzung."""
+    """The D4 clause: past planned weeks after the shown one of which the archive holds no Sitzung.
+    The count is of those alone, so the sentence never gives it as all the calendar lists."""
     if count <= 0:
         return ""
     if count == 1:
-        return f". Seit {shown_kw} lag laut Sitzungskalender 1 weitere Sitzungswoche; sie ist hier noch nicht ausgewertet."
-    return f". Seit {shown_kw} lagen laut Sitzungskalender {count} weitere Sitzungswochen; sie sind hier noch nicht ausgewertet."
+        return f". Seit {shown_kw} ist 1 geplante Sitzungswoche vergangen, die hier noch nicht ausgewertet ist."
+    return f". Seit {shown_kw} sind {count} geplante Sitzungswochen vergangen, die hier noch nicht ausgewertet sind."
 
 
 def next_sitting_state(weeks: list[dict[str, Any]], *, shown_week: tuple[int, int], today: date) -> dict[str, Any]:
@@ -518,8 +532,8 @@ NEXT_SITTING_SCRIPT = """
         var gap = 0;
         for (var j = 0; j < weeks.length; j++) { if (weeks[j].mon > shownEnd && weeks[j].fri < today && !weeks[j].held) gap++; }
         slot('gap').textContent = gap === 0 ? '' : gap === 1
-          ? '. Seit ' + shownKw + ' lag laut Sitzungskalender 1 weitere Sitzungswoche; sie ist hier noch nicht ausgewertet.'
-          : '. Seit ' + shownKw + ' lagen laut Sitzungskalender ' + gap + ' weitere Sitzungswochen; sie sind hier noch nicht ausgewertet.';
+          ? '. Seit ' + shownKw + ' ist 1 geplante Sitzungswoche vergangen, die hier noch nicht ausgewertet ist.'
+          : '. Seit ' + shownKw + ' sind ' + gap + ' geplante Sitzungswochen vergangen, die hier noch nicht ausgewertet sind.';
         p.hidden = false;
       } catch (error) { /* keep the build's own line */ }
     })();
