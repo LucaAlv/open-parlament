@@ -5438,7 +5438,7 @@ class WeekRadarPageTests(unittest.TestCase):
         newest = {"vote": self.VOTE, "href": None}
         days = [(entry["report"]["protocol"]["dokumentnummer"], 21, date.fromisoformat(entry["report"]["protocol"]["datum"])) for entry in entries]
         missing = SittingCoverage.build(days, [*days, ("21/99", 21, date(2026, 6, 8))], self.TODAY)
-        partly = "In den Sitzungen mit Dossier aus KW 24/2026 gab es keine namentliche Abstimmung."
+        partly = "Für die Sitzungen mit Dossier aus KW 24/2026 ist keine namentliche Abstimmung verzeichnet."
         counted = "Gezählt sind nur Sitzungen mit Dossier."
         for name, kwargs, expected, place in (
             ("a Sitzung missing, none", {"votes_complete": frozenset("01"), "coverage": missing}, partly, "abstimmungen"),

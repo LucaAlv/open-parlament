@@ -121,7 +121,8 @@ def votes_sentence(
     """How many roll-call votes the week had, counted by vote id across its Sitzungen. "Keine" needs a
     finished search for votes in each (``searched``). Without every Sitzung of the week
     (``all_sittings``) the sentence speaks of those with a Dossier, because a missing one need not
-    come: it can be excluded for good, or the store has no list to compare with."""
+    come: it can be excluded for good, or the store has no list to compare with. It then says what is
+    recorded and not what there was, because the demo's one Sitzung (21/84) lacks a vote it had."""
     label = weekly.week_label(week)
     count = len(frozenset().union(*(votes.vote_ids for votes in counts)))
     found = (
@@ -131,7 +132,7 @@ def votes_sentence(
     if searched and all_sittings:
         return found if count else f"In {label} gab es keine namentliche Abstimmung."
     if searched:
-        return f"{found} {sitting_coverage.COUNTED_SENTENCE}" if count else f"In den Sitzungen mit Dossier aus {label} gab es keine namentliche Abstimmung."
+        return f"{found} {sitting_coverage.COUNTED_SENTENCE}" if count else f"Für die Sitzungen mit Dossier aus {label} ist keine namentliche Abstimmung verzeichnet."
     return f"{found if count else ''} Die Abstimmungen aus {label} sind noch nicht vollständig abgerufen.".strip()
 
 
