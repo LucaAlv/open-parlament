@@ -5432,7 +5432,8 @@ def render_site(
         encoding="utf-8",
     )
     week_radar_feed.write(
-        output_dir, week_entries, today=today, week=week, dossier_href_for=dossier_href
+        output_dir, week_entries, today=today, week=week, dossier_href_for=dossier_href,
+        coverage=rows.coverage, calendar=calendar,
     )
     overview_path.write_text(
         sitzungen.page(

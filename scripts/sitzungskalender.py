@@ -23,6 +23,7 @@ import html
 import json
 import re
 import sys
+import time
 from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
@@ -40,6 +41,10 @@ MAX_ICS_FILES = 4
 #: A calendar year is only replaced by a parse with at least this many weeks.
 MIN_WEEKS_PER_YEAR = 10
 MAX_AGE_DAYS = 7
+#: After a failed refresh the next build waits this long before it asks bundestag.de again.
+RETRY_AFTER = timedelta(days=1)
+#: No further .ics file is requested this long after the refresh began.
+BUDGET_SECONDS = 120.0
 
 MONTHS = (
     "Januar", "Februar", "März", "April", "Mai", "Juni",
@@ -234,18 +239,26 @@ def _cached_weeks(cache: dict[str, Any] | None) -> list[tuple[date, date]]:
     return merge_iso_weeks(weeks)
 
 
+def _age(cache: dict[str, Any], key: str, now: datetime) -> timedelta | None:
+    """How long ago ``key`` was stamped; None for a missing or unreadable stamp and for one in the
+    future (a clock jump), which is never trusted as fresh."""
+    try:
+        stamp = datetime.fromisoformat(str(cache[key]))
+    except (KeyError, ValueError):
+        return None
+    age = now - (stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc))
+    return age if age >= timedelta(0) else None
+
+
 def _is_due(cache: dict[str, Any] | None, now: datetime, max_age_days: int = MAX_AGE_DAYS) -> bool:
     if cache is None:
         return True
-    try:
-        fetched = datetime.fromisoformat(str(cache["fetched_at"]))
-    except (KeyError, ValueError):
+    failed = _age(cache, "failed_at", now)
+    if failed is not None and failed < RETRY_AFTER:
+        return False
+    age = _age(cache, "fetched_at", now)
+    if age is None:
         return True
-    if fetched.tzinfo is None:
-        fetched = fetched.replace(tzinfo=timezone.utc)
-    age = now - fetched
-    if age < timedelta(0):
-        return True  # stamped in the future (a clock jump): never trust it as fresh
     if age > timedelta(days=max_age_days):
         return True
     # From October on the next year's calendar is expected. Until it is listed,
@@ -262,6 +275,7 @@ def refresh_if_due(
     fetch_html: Callable[[str], str] = dip.fetch_html,
     fetch_text: Callable[[str], str] = dip.fetch_text,
     max_age_days: int = MAX_AGE_DAYS,
+    clock: Callable[[], float] = time.monotonic,
 ) -> None:
     """Refresh data/sitzungskalender.json when it is due. Never raises on a source failure.
 
@@ -269,16 +283,32 @@ def refresh_if_due(
     SOURCE_DATE_EPOCH pin the page clock, and a frozen build must not decide
     whether a fetch happens. A year is replaced only by a parse with at least
     MIN_WEEKS_PER_YEAR weeks, all inside that year; the added and removed weeks
-    go to stderr so a moved week shows in the log.
+    go to stderr so a moved week shows in the log. A failure is stamped into the
+    file as ``failed_at``, so the builds of the next day do not wait for the
+    same timeouts; the weeks in the file stay as they are.
     """
     now = now or datetime.now(timezone.utc)
     cache = load_cache(output_dir)
     if not _is_due(cache, now, max_age_days):
         return
     try:
-        _refresh(output_dir, cache, now, fetch_html, fetch_text)
+        _refresh(output_dir, cache, now, fetch_html, fetch_text, clock)
     except (dip.DipError, CalendarParseError, OSError, ValueError) as exc:
-        _warn(f"calendar not refreshed ({exc}); keeping the cached calendar")
+        _warn(f"calendar not refreshed ({exc}); keeping the cached calendar, next try in a day")
+        try:
+            _write(output_dir, {**(cache or {"version": CACHE_VERSION, "years": {}}), "failed_at": _stamp(now)})
+        except OSError as error:
+            _warn(f"the failed refresh could not be recorded ({error}); the next build tries again")
+
+
+def _stamp(now: datetime) -> str:
+    return now.astimezone(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def _write(output_dir: Path, payload: dict[str, Any]) -> None:
+    path = cache_path(output_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    dip.write_text_atomic(path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
 
 
 def _refresh(
@@ -287,7 +317,9 @@ def _refresh(
     now: datetime,
     fetch_html: Callable[[str], str],
     fetch_text: Callable[[str], str],
+    clock: Callable[[], float],
 ) -> None:
+    started = clock()
     index_html = fetch_html(INDEX_URL)
     urls = discover_ics_urls(index_html)
     if not urls:
@@ -295,6 +327,9 @@ def _refresh(
     years: dict[str, list[list[str]]] = {y: [list(p) for p in pairs] for y, pairs in ((cache or {}).get("years") or {}).items()}
     accepted = 0
     for url in urls:
+        if clock() - started > BUDGET_SECONDS:
+            _warn(f"{url}: not requested, the refresh has taken over {BUDGET_SECONDS:g} s")
+            continue
         try:
             parsed = parse_ics(fetch_text(url))
         except (dip.DipError, CalendarParseError) as exc:
@@ -321,14 +356,12 @@ def _refresh(
     added, removed = sorted(after - before), sorted(before - after)
     payload = {
         "version": CACHE_VERSION,
-        "fetched_at": now.astimezone(timezone.utc).replace(microsecond=0).isoformat(),
+        "fetched_at": _stamp(now),
         "source": INDEX_URL,
         "ics_urls": urls,
         "years": {year: years[year] for year in sorted(years)},
     }
-    path = cache_path(output_dir)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    dip.write_text_atomic(path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+    _write(output_dir, payload)
     if cache is None:
         print(f"[sitzungskalender] angelegt: {len(after)} Sitzungswochen aus {len(urls)} Dateien", file=sys.stderr)
     elif added or removed:
@@ -391,6 +424,11 @@ def planned_note(cache: dict[str, Any] | None, week: tuple[int, int], newest: da
         f"Geplant ist die Sitzungswoche bis {_time(end.isoformat(), range_text(end, end))}, die neueste "
         f"ausgewertete Sitzung ist vom {_time(newest.isoformat(), f'{newest:%d.%m.%Y}')}."
     )
+
+
+def lists_year(cache: dict[str, Any] | None, year: int) -> bool:
+    """Whether the calendar holds ``year``, so that a week it does not list is one without a plan."""
+    return str(year) in ((cache or {}).get("years") or {})
 
 
 def page_weeks(
