@@ -268,6 +268,24 @@ class RefreshIfDueTests(unittest.TestCase):
         refresh(self.out, FakeSource(fail=dip.DipError("HTTP 503")))
         self.assertEqual(self.cache_file.read_bytes(), damaged)
 
+    # Value: protects=one calendar file that cannot be fetched or read does not stand as a full refresh for a week; fails_when=such a refresh stamps fetched_at or leaves out failed_at, so the missed year is asked for a week later; why_new=the test above covers only a file skipped for time; seam=refresh_if_due
+    def test_a_file_that_cannot_be_read_is_asked_for_again_a_day_later(self) -> None:
+        broken = FakeSource()
+        broken.pages[ICS_2027_URL] = "<html>Wartung</html>"
+        self.assertIn(ICS_2027_URL, refresh(self.out, broken))
+        cache = json.loads(self.cache_file.read_text(encoding="utf-8"))
+        self.assertEqual(list(cache["years"]), ["2026"])
+        self.assertEqual((cache["fetched_at"], cache["failed_at"]), (None, NOW.isoformat()))
+        refresh(self.out, FakeSource(), now=NOW + timedelta(hours=24))
+        self.assertEqual(sorted(json.loads(self.cache_file.read_text(encoding="utf-8"))["years"]), ["2026", "2027"])
+
+    # Value: protects=a full or read-only disk does not stop a build whose calendar fetch failed; fails_when=the write of the failure stamp raises; why_new=the failure path writes a file since the stamp exists; seam=refresh_if_due
+    def test_a_failure_that_cannot_be_recorded_only_warns(self) -> None:
+        with mock.patch.object(cal, "_write", side_effect=OSError("disk full")):
+            log = refresh(self.out, FakeSource(fail=dip.DipError("HTTP 503")))
+        self.assertIn("could not be recorded (disk full)", log)
+        self.assertFalse(self.cache_file.exists())
+
     # Value: protects=a partial or shrunken parse never replaces a good year; fails_when=a 3-week parse of a cached 22-week year wins, or a week spilling into the next year is accepted; why_new=a half-served .ics would delete most of a year from the page; seam=refresh_if_due; no_claim=none
     def test_a_short_parse_keeps_the_cached_year_with_a_warning(self) -> None:
         refresh(self.out, FakeSource())
