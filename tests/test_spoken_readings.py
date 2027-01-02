@@ -78,6 +78,14 @@ class OnlineTests(unittest.TestCase):
         closing = activity("Anja Hajduk", "2031A", ("298723", "Aussprache"))
         self.assertEqual(matched(top, records, [opening, speaker, closing]), ["first", "second"])
 
+    def test_the_title_of_a_debate_on_no_motion_does_not_bring_the_block_after_the_item(self):
+        """20/11: the first block prints the heading all blocks share in DIP and ends on the page where the second begins."""
+        top = {**item("Tagesordnungspunkt 2", rede("Dr. Robert Habeck", 561, "D"), rede("Dr. Nina Scheer", 581, "C")),
+               "heading": "Vereinbarte Debatte zur Politik der Bundesregierung"}
+        records = [reading(number, "Aussprache", *pages, title=top["heading"], vorgangstyp="Vereinbarte Debatte") for number, *pages in (
+            ("day", 561, 694, "D", "D"), ("own", 561, 581, "D", "D"), ("after", 581, 597, "D", "C"))]
+        self.assertEqual(matched(top, records, []), ["day", "own"])
+
     def test_an_address_within_a_debate_is_not_what_the_item_debates(self):
         """18/215: the farewell to the foreign minister stands inside the debate on a mission of the Bundeswehr;
         20/76: the honour for Wolfgang Schäuble is an item of its own."""

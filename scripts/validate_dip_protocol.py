@@ -6926,6 +6926,8 @@ def api_fields(top: dict[str, Any], positions: list[dict[str, Any]], activities:
             return True
         if not vote_links.title_matches(top.get("heading"), position.get("titel")):
             return False
+        if position.get("vorgangstyp") in DEBATES_ON_NO_MOTION and item_span(top) and not holds_the_debate_of(position, top):
+            return False  # 20/11: the next block of the Aussprache, which bears the same title
         # 18/30: "Kommission" in the title of the Vorgang whose Drucksache Tagesordnungspunkt 8 prints, not this item.
         elsewhere = (top.get("between_pages") or {}).get("printed_elsewhere")
         return not elsewhere or position_drucksache_numbers(position, numbers_of).isdisjoint(elsewhere)
