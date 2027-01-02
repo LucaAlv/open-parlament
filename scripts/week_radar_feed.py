@@ -2,7 +2,7 @@
 
 puls.html shows the newest week with a Sitzung. This module renders the same rows
 (``week_topic_rows``, one computation) a second way, for the newest 12 weeks:
-a versioned JSON file and an RSS 2.0 feed with one item per finished week.
+a versioned JSON file and an RSS 2.0 feed with one item per week whose Sitzungen are all in.
 
 RSS needs absolute URLs and there is no domain yet. The JSON is always written;
 ``feeds/week-radar.xml`` only when ``OPEN_PARLAMENT_SITE_URL`` holds an
@@ -31,6 +31,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import derive
 import render_html as pulse_html
+import sitting_coverage
 import sitzungskalender
 import validate_dip_protocol as dip
 import weekly
@@ -52,7 +53,8 @@ STABILITY = (
     "a Rede in a Sprechrolle is counted on that side only, so a row need not equal "
     "GROUP BY fraktion, sprechrolle on the release. An interrupted and resumed Tagesordnungspunkt counts once "
     "in top_count and is one row per Sitzung with the Reden of all its parts, which are separate agenda_items on the release; top_index "
-    "is its first part with a Rede."
+    "is its first part with a Rede. complete is true once the week is over and none of its Sitzungen can still be "
+    "missing; until then the figures of a week can change."
 )
 #: The radar names a Sprechrolle side by its display label; the release stores the code.
 _ROLE_CODES = {label: code for code, label in derive.SPRECHROLLE_LABELS.items()}
@@ -134,6 +136,28 @@ def _row_payload(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _all_sittings_in(
+    week: weekly.Week, newest: date, *, today: date,
+    coverage: sitting_coverage.SittingCoverage, calendar: dict[str, Any] | None,
+) -> bool:
+    """Whether the week is over and no Sitzung of it can still come. The catalogue alone does not say so,
+    because it can be older than the week's last Sitzung. So the ``newest`` stored one must reach the
+    planned end, or a later Sitzung must be known: then a planned day without one stayed without one.
+    A week the calendar does not plan (a Sondersitzung) needs a catalogue from after it."""
+    sunday = date.fromisocalendar(week[0], week[1], 7)
+    if today <= sunday or not coverage.week(week).complete:
+        return False
+    if any(sitting.day and sitting.day > sunday for sitting in (*coverage.dossiers, *(coverage.missing or ()))):
+        return True
+    planned = sitzungskalender.planned_end(calendar, week)
+    if planned is not None:
+        return newest >= planned
+    return (
+        sitzungskalender.lists_year(calendar, newest.year)
+        and coverage.catalog_date is not None and coverage.catalog_date > sunday
+    )
+
+
 def _week_payload(
     week: tuple[int, int],
     week_entries: list[dict[str, Any]],
@@ -141,6 +165,8 @@ def _week_payload(
     *,
     today: date,
     dossier_href_for: Callable[[dict[str, Any]], str],
+    coverage: sitting_coverage.SittingCoverage,
+    calendar: dict[str, Any] | None,
 ) -> dict[str, Any]:
     stats = pulse_html.week_stats(week, week_entries)
     radar = pulse_html.week_topic_rows(
@@ -161,6 +187,9 @@ def _week_payload(
         "monday": monday.isoformat(),
         "sunday": sunday.isoformat(),
         "running": monday <= today <= sunday,
+        "complete": _all_sittings_in(
+            week, max(date.fromisoformat(str(pulse_html._entry_protocol(entry)["datum"])[:10]) for entry in week_entries),
+            today=today, coverage=coverage, calendar=calendar),
         "speech_count": int(stats["speech_count"]),
         "top_count": int(stats["top_count"]),
         "sittings": [
@@ -193,6 +222,8 @@ def build_payload(
     dossier_href_for: Callable[[dict[str, Any]], str],
     weeks_back: int = WEEKS_BACK,
     site_url: str | None = None,
+    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
+    calendar: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Schema 2: the selected week and the weeks before it, newest first.
 
@@ -220,7 +251,7 @@ def build_payload(
     shown = [key for key in sorted(weeks) if key <= selected][-weeks_back:]
     payload["weeks"] = [
         _week_payload(
-            key, weeks[key], occurrences, today=today, dossier_href_for=dossier_href_for
+            key, weeks[key], occurrences, today=today, dossier_href_for=dossier_href_for, coverage=coverage, calendar=calendar
         )
         for key in reversed(shown)
     ]
@@ -346,10 +377,11 @@ def _item_description(week: dict[str, Any], site_url: str) -> str:
 
 
 def render_rss(payload: dict[str, Any], site_url: str) -> str:
-    """RSS 2.0, one item per finished week (its Sunday is before the build date).
+    """RSS 2.0, one item per week whose Sitzungen are all in (``complete``).
 
-    A running week's content changes under one GUID, so it never gets an item. The
-    item link is the week's newest dossier, since there is no per-week page.
+    Feed readers never fetch an item again under the same GUID, so a week that can
+    still change gets none yet: it goes out with a later build, dated as if it had
+    been on time. The item link is the week's newest dossier, since there is no per-week page.
     """
     build_date = date.fromisoformat(payload["build_date"])
     rss = ET.Element("rss", {"version": "2.0"})
@@ -361,7 +393,7 @@ def render_rss(payload: dict[str, Any], site_url: str) -> str:
     ET.SubElement(channel, "lastBuildDate").text = format_datetime(_berlin_midnight(build_date))
     for week in payload["weeks"]:
         sunday = date.fromisoformat(week["sunday"])
-        if sunday >= build_date or not week["sittings"]:
+        if not week["complete"]:
             continue
         item = ET.SubElement(channel, "item")
         ET.SubElement(item, "title").text = _xml_text(_item_title(week))
@@ -380,6 +412,8 @@ def write(
     today: date,
     week: tuple[int, int] | None,
     dossier_href_for: Callable[[dict[str, Any]], str],
+    coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN,
+    calendar: dict[str, Any] | None = None,
 ) -> None:
     """Write feeds/week-radar.json always; feeds/week-radar.xml only with a valid site URL.
 
@@ -390,7 +424,7 @@ def write(
     site_url = configured if valid_site_url(configured) else None
     payload = build_payload(
         entries, today=today, week=week, dossier_href_for=dossier_href_for,
-        site_url=site_url,
+        site_url=site_url, coverage=coverage, calendar=calendar,
     )
     feeds = output_dir / FEEDS_DIR
     feeds.mkdir(parents=True, exist_ok=True)
@@ -399,6 +433,9 @@ def write(
     if site_url:
         dip.write_text_atomic(rss_path, render_rss(payload, site_url))
         rss_note = f"RSS {FEEDS_DIR}/{RSS_NAME}"
+        held = [entry["week"] for entry in payload["weeks"] if not entry["complete"] and entry["sunday"] < payload["build_date"]]
+        if held:
+            rss_note += f" (zurückgehalten, weil eine Sitzung fehlen kann: {', '.join(held)})"
     else:
         rss_path.unlink(missing_ok=True)
         if configured:

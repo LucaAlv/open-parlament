@@ -4016,6 +4016,9 @@ class BuildClockAndWeekTests(unittest.TestCase):
                     self.assertEqual('Geplant ist die Sitzungswoche bis ' in page, week is not None)
                 self.assertIn('href="protocols/plenarprotokoll-21-84.html"', self._home_section(markup, "latest-sitting"))
                 self.assertNotIn('protocols/plenarprotokoll-21-99.html', markup)
+                # KW 24 is whole only by the build's own catalogue and calendar: no later Sitzung is known.
+                weeks = json.loads((output_dir / 'feeds' / 'week-radar.json').read_text(encoding="utf-8"))["weeks"]
+                self.assertEqual([entry["complete"] for entry in weeks], [True] if week else [True, True])
                 self.assertEqual(len(re.findall(r'<a href="protocols/', pulse.decode().split('<nav class="week-chips"')[1].split('</nav>')[0])), count)
                 build_site.render_site(**kwargs, today=datetime(2026, 9, 15, 23, 59), week=week)
                 self.assertEqual(home, (output_dir / 'index.html').read_bytes())
@@ -5972,7 +5975,7 @@ class MethodikCoverageTests(unittest.TestCase):
         gap = ("18/20", 18, date(2014, 3, 13))
         today = date(2026, 12, 22)
         for name, kwargs, tail in (
-            ("gap", {"coverage": SittingCoverage.build(dossiers, [*dossiers, gap], today, catalog_day="17.12.2026")},
+            ("gap", {"coverage": SittingCoverage.build(dossiers, [*dossiers, gap], today, catalog_date=date(2026, 12, 17))},
              "Laut DIP-Katalog vom 17.12.2026 gibt es ein Dossier für: 18. Wahlperiode 1 von 2 Sitzungen, 21. Wahlperiode 1 von 1 Sitzung."),
             ("complete", {"coverage": SittingCoverage.build(dossiers, dossiers, today)},
              "Laut DIP-Katalog gibt es ein Dossier für: 18. Wahlperiode 1 von 1 Sitzung, 21. Wahlperiode 1 von 1 Sitzung."),

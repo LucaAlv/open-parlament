@@ -25,6 +25,8 @@ import publication_state as publication
 import render_html as pulse_html
 import test_build_site as page_tests
 import week_radar_feed as feed
+import weekly
+from sitting_coverage import SittingCoverage
 
 SITE = "https://pulse.example.org/"
 # Builders only (functions, not the TestCase class, so discovery does not run its tests twice).
@@ -36,7 +38,7 @@ pos = page_tests.WeekRadarDataTests._pos
 SCHEMA_KEYS = {
     "top": {"schema_version", "stability", "build_date", "site_url", "weeks"},
     "week": {
-        "week", "label", "monday", "sunday", "running", "speech_count", "top_count",
+        "week", "label", "monday", "sunday", "running", "complete", "speech_count", "top_count",
         "sittings", "rows", "question_formats", "unranked",
     },
     "sitting": {"dokumentnummer", "datum", "href"},
@@ -53,7 +55,22 @@ SCHEMA_KEYS = {
 }
 
 
+#: A calendar that holds these years and plans none of their weeks, so a week is over with its last stored Sitzung.
+NOTHING_PLANNED = {"version": 1, "years": {"2022": [], "2026": []}}
+
+
+def coverage_of(entries, *more: tuple[str, str], today=date(2026, 9, 15), fetched: date | None = None) -> SittingCoverage:
+    """The Sitzungen of ``entries`` have a Dossier, and the catalogue of ``fetched`` (default: today) lists ``more`` beside them."""
+    have = []
+    for entry in entries:
+        protocol = entry["report"]["protocol"]
+        if weekly.iso_week_key(protocol["datum"]):
+            have.append((protocol["dokumentnummer"], 21, date.fromisoformat(protocol["datum"][:10])))
+    return SittingCoverage.build(have, [*have, *((number, 21, date.fromisoformat(day)) for number, day in more)], today, catalog_date=fetched or today)
+
+
 def build(entries, *, today=date(2026, 9, 15), week=None, **kwargs):
+    kwargs = {"coverage": coverage_of(entries, today=today), "calendar": NOTHING_PLANNED, **kwargs}
     with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
         return feed.build_payload(
             entries, today=today, week=week, dossier_href_for=site.dossier_href, **kwargs
@@ -254,6 +271,44 @@ class RssTests(unittest.TestCase):
         self.assertEqual(channel.find("link").text, SITE + "puls.html")
         self.assertEqual(channel.find("language").text, "de")
 
+    # Value: protects=an item goes out only once no Sitzung of its week can still come, because readers never fetch an item again; fails_when=a week with a Sitzung without a Dossier, a week the calendar plans longer than the newest Dossier, or a build that knows no catalogue gets an item, or a week stays held once a later Sitzung is known; why_new=TODOS "Puls outward" item 4; seam=build_payload/render_rss; no_claim=a Sitzung neither the catalogue nor the calendar knows
+    def test_a_week_goes_out_once_all_its_sitzungen_are_in(self) -> None:
+        item = make_item(1, [("SPD", 100)], [pos("G1", "Gesetz", "Gesetzgebung", "1. Beratung")])
+        entries = [make_entry("2026-06-10", "21/82", [item]), make_entry("2026-06-11", "21/83", [item])]  # Wednesday, Thursday of KW 24
+        friday = {"version": 1, "years": {"2026": [["2026-06-08", "2026-06-12"]]}}
+        thursday = {"version": 1, "years": {"2026": [["2026-06-08", "2026-06-11"]]}}
+        monday, sunday = date(2026, 6, 15), date(2026, 6, 14)
+        for name, today, listed, calendar, complete in (
+            ("nothing missing, planned days reached", monday, [], thursday, True),
+            ("the Sonntag itself", sunday, [], thursday, False),
+            ("a listed Sitzung has no Dossier", monday, [("21/84", "2026-06-12")], friday, False),
+            ("planned to Friday, nothing listed", monday, [], friday, False),
+            ("planned to Friday, a later Sitzung is known", date(2026, 7, 1), [("21/84", "2026-06-24")], friday, True),
+            ("a week the calendar does not plan", monday, [], NOTHING_PLANNED, True),
+            ("no calendar", monday, [], None, False),
+            ("no calendar, a later Sitzung is known", date(2026, 7, 1), [("21/84", "2026-06-24")], None, True),
+            ("no catalogue", monday, None, thursday, False),
+            ("a calendar that holds no year yet", monday, [], {"version": 1, "years": {}, "failed_at": "2026-06-15T05:00:00+00:00"}, False),
+        ):
+            with self.subTest(name):
+                coverage = SittingCoverage() if listed is None else coverage_of(entries, *listed, today=today)
+                payload = build(entries, today=today, coverage=coverage, calendar=calendar)
+                self.assertIs(payload["weeks"][0]["complete"], complete)
+                _text, root = self.rss(payload)
+                self.assertEqual([guid.text for guid in root.iter("guid")], ["2026-W24"] if complete else [])
+
+    # Value: protects=a week the calendar does not plan (a Sondersitzung) goes out only by a catalogue fetched after it; fails_when=a catalogue from the week itself, which cannot know a Sitzung added later, releases the item for good; why_new=judge review of the feed hold; seam=build_payload; no_claim=a Sitzung DIP adds after the week
+    def test_an_unplanned_week_needs_a_catalogue_from_after_it(self) -> None:
+        item = make_item(1, [("SPD", 100)], [pos("G1", "Gesetz", "Gesetzgebung", "1. Beratung")])
+        entries = [make_entry("2026-08-04", "21/91", [item])]  # Tuesday of KW 32
+        today = date(2026, 8, 10)
+        for fetched, complete in ((date(2026, 8, 5), False), (date(2026, 8, 9), False), (today, True)):
+            with self.subTest(fetched=fetched):
+                payload = build(entries, today=today, coverage=coverage_of(entries, today=today, fetched=fetched))
+                self.assertIs(payload["weeks"][0]["complete"], complete)
+        undated = SittingCoverage.build([("21/91", 21, date(2026, 8, 4))], [("21/91", 21, date(2026, 8, 4))], today)
+        self.assertIs(build(entries, today=today, coverage=undated)["weeks"][0]["complete"], False)
+
     # Value: protects=pubDate is deterministic (Monday after the week, 00:00 Berlin) and never later than the build; fails_when=an item is dated after the build date, or a week not yet over gets an item; why_new=an early-Monday build would otherwise publish an item from the future (eng review C4); seam=render_rss; no_claim=none
     def test_pub_date_is_never_after_the_build(self) -> None:
         entries = long_archive(3)
@@ -397,7 +452,7 @@ class WriteTests(unittest.TestCase):
         with mock.patch.dict("os.environ", environ, clear=True), mock.patch.object(sys, "stderr", new_callable=io.StringIO) as err:
             feed.write(
                 self.out, self.entries, today=kwargs.get("today", date(2026, 9, 15)), week=kwargs.get("week"),
-                dossier_href_for=site.dossier_href,
+                dossier_href_for=site.dossier_href, coverage=kwargs.get("coverage", coverage_of(self.entries)), calendar=NOTHING_PLANNED,
             )
         return err.getvalue()
 
@@ -500,6 +555,13 @@ class WriteTests(unittest.TestCase):
         root = ET.fromstring((self.out / "feeds" / "week-radar.xml").read_text(encoding="utf-8").split("\n", 1)[1])
         self.assertEqual([g.text for g in root.iter("guid")], ["2026-W24", "2026-W21"])
         self.assertEqual(list((self.out / "feeds").glob(".*.tmp")), [])
+
+    # Value: protects=the operator sees which finished week has no item yet; fails_when=a held week is silent, or a running or complete one is named; why_new=an item missing from the feed looks like a fault; seam=write
+    def test_the_log_names_the_held_weeks(self) -> None:
+        self.assertNotIn("zurückgehalten", self.write({feed.SITE_URL_ENV: SITE}))
+        self.assertNotIn("zurückgehalten", self.write({feed.SITE_URL_ENV: SITE}, today=date(2026, 6, 14)))  # still running
+        late = coverage_of(self.entries, ("21/85", "2026-06-12"))
+        self.assertIn("zurückgehalten, weil eine Sitzung fehlen kann: 2026-W24", self.write({feed.SITE_URL_ENV: SITE}, coverage=late))
 
     # Value: protects=a --week build writes the frozen week as its newest; fails_when=the file shows a later week than --week; why_new=--week builds must stay frozen; seam=write; no_claim=none
     def test_week_flag_freezes_the_newest_week(self) -> None:

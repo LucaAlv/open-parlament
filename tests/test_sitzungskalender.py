@@ -206,19 +206,98 @@ class RefreshIfDueTests(unittest.TestCase):
     # Value: protects=a source failure never breaks the build and never touches the cache: one warning, no raise; fails_when=a network, HTTP, decode or parse error propagates or the old cache is overwritten; why_new=the calendar is a side source and a build must not fail for it; seam=refresh_if_due; no_claim=a programming error (not caught on purpose)
     def test_fetch_error_keeps_the_cache_and_warns_once(self) -> None:
         refresh(self.out, FakeSource())
-        before = self.cache_file.read_bytes()
+        before = json.loads(self.cache_file.read_text(encoding="utf-8"))
         late = datetime(2026, 12, 1, tzinfo=timezone.utc)
-        for failure in (dip.DipError("HTTP 503"), OSError("disk"), ValueError("x")):
+        for days, failure in enumerate((dip.DipError("HTTP 503"), OSError("disk"), ValueError("x"))):
             with self.subTest(failure=type(failure).__name__):
-                log = refresh(self.out, FakeSource(fail=failure), now=late)
-                self.assertEqual(self.cache_file.read_bytes(), before)
+                now = late + timedelta(days=2 * days)
+                log = refresh(self.out, FakeSource(fail=failure), now=now)
+                self.assertEqual(json.loads(self.cache_file.read_text(encoding="utf-8")), {**before, "failed_at": now.isoformat()})
                 self.assertEqual(log.count("warning: [sitzungskalender]"), 1, log)
         # A layout change (no .ics link) is a parse failure, not a crash.
-        log = refresh(self.out, FakeSource({cal.INDEX_URL: "<p>neu gebaut</p>"}), now=late)
-        self.assertEqual(self.cache_file.read_bytes(), before)
+        later = late + timedelta(days=10)
+        log = refresh(self.out, FakeSource({cal.INDEX_URL: "<p>neu gebaut</p>"}), now=later)
+        self.assertEqual(json.loads(self.cache_file.read_text(encoding="utf-8"))["years"], before["years"])
         self.assertIn("no .ics links", log)
         with self.assertRaises(TypeError):  # a programming error still surfaces
-            cal.refresh_if_due(self.out, now=late, fetch_html=lambda url: None, fetch_text=lambda url: None)
+            cal.refresh_if_due(self.out, now=later + timedelta(days=2), fetch_html=lambda url: None, fetch_text=lambda url: None)
+
+    # Value: protects=while bundestag.de is down, one build a day asks it and not every one; fails_when=a failed refresh leaves no trace, so each online build waits for the timeouts again, or the wait outlives a day or a success; why_new=TODOS "Puls outward" item 2: up to 15 minutes per build; seam=refresh_if_due
+    def test_a_failed_refresh_is_retried_after_a_day(self) -> None:
+        down = dip.DipError("HTTP 503")
+        for name, cached in (("without a file", False), ("with an old file", True)):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp)
+                if cached:
+                    refresh(out, FakeSource())
+                late = datetime(2026, 12, 1, tzinfo=timezone.utc)
+                calls = []
+                for hours in (0, 1, 19, 23):
+                    source = FakeSource(fail=down)
+                    refresh(out, source, now=late + timedelta(hours=hours))
+                    calls.append(len(source.calls))
+                self.assertEqual(calls, [1, 0, 0, 1])
+                refresh(out, FakeSource(), now=late + timedelta(hours=50))
+                self.assertNotIn("failed_at", json.loads((out / "data" / cal.CACHE_NAME).read_text(encoding="utf-8")))
+        # A stamp from a clock that ran ahead, or an unreadable one, does not block the refresh.
+        for stamp in ("2027-06-01T00:00:00+00:00", "gestern", None):
+            self.assertTrue(cal._is_due({"version": 1, "years": {}, "failed_at": stamp}, NOW))
+
+    # Value: protects=a slow bundestag.de costs a build minutes and not a quarter of an hour, still gives the first calendar file, and a file left out is asked for the next day; fails_when=a second .ics is requested after the budget is used up, the budget is used up by the calendar page alone and no .ics is read, or a partial refresh counts as a full one for a week; why_new=TODOS "Puls outward" item 2; seam=refresh_if_due; no_claim=the length of one request, which validate_dip_protocol limits
+    def test_a_slow_calendar_page_still_gives_the_first_file_and_the_rest_a_day_later(self) -> None:
+        source, seconds = FakeSource(), iter((0.0, 124.0))
+        with mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr:
+            cal.refresh_if_due(self.out, now=NOW, fetch_html=source.fetch, fetch_text=source.fetch, clock=lambda: next(seconds))
+        self.assertEqual(source.calls, [cal.INDEX_URL, ICS_2026_URL])
+        self.assertIn(ICS_2027_URL, stderr.getvalue())
+        self.assertEqual(list(json.loads(self.cache_file.read_text(encoding="utf-8"))["years"]), ["2026"])
+        early, later = FakeSource(), FakeSource()
+        refresh(self.out, early, now=NOW + timedelta(hours=1))
+        self.assertEqual(early.calls, [])
+        refresh(self.out, later, now=NOW + timedelta(hours=24))
+        self.assertIn(ICS_2027_URL, later.calls)
+        cache = json.loads(self.cache_file.read_text(encoding="utf-8"))
+        self.assertEqual(sorted(cache["years"]), ["2026", "2027"])
+        self.assertNotIn("failed_at", cache)
+
+    # Value: protects=a calendar file that cannot be read now stays for the operator; fails_when=a failed refresh writes an empty calendar over it; why_new=judge review of the failure stamp; seam=refresh_if_due
+    def test_a_failed_refresh_leaves_an_unreadable_file_alone(self) -> None:
+        refresh(self.out, FakeSource())
+        damaged = self.cache_file.read_bytes()[:-3]
+        self.cache_file.write_bytes(damaged)
+        refresh(self.out, FakeSource(fail=dip.DipError("HTTP 503")))
+        self.assertEqual(self.cache_file.read_bytes(), damaged)
+
+    # Value: protects=one calendar file that cannot be fetched or read does not stand as a full refresh for a week; fails_when=such a refresh stamps fetched_at or leaves out failed_at, so the missed year is asked for a week later; why_new=the test above covers only a file skipped for time; seam=refresh_if_due
+    def test_a_file_that_cannot_be_read_is_asked_for_again_a_day_later(self) -> None:
+        broken = FakeSource()
+        broken.pages[ICS_2027_URL] = "<html>Wartung</html>"
+        self.assertIn(ICS_2027_URL, refresh(self.out, broken))
+        cache = json.loads(self.cache_file.read_text(encoding="utf-8"))
+        self.assertEqual(list(cache["years"]), ["2026"])
+        self.assertEqual((cache["fetched_at"], cache["failed_at"]), (None, NOW.isoformat()))
+        refresh(self.out, FakeSource(), now=NOW + timedelta(hours=24))
+        self.assertEqual(sorted(json.loads(self.cache_file.read_text(encoding="utf-8"))["years"]), ["2026", "2027"])
+        # The same where the last full refresh is younger than a week and next year is already there.
+        broken = FakeSource()
+        broken.pages[ICS_2026_URL] = "<html>Wartung</html>"
+        cache = json.loads(self.cache_file.read_text(encoding="utf-8"))
+        del cache["years"]["2027"]
+        october = datetime(2026, 10, 7, 12, tzinfo=timezone.utc)
+        cache["fetched_at"] = (october - timedelta(days=2)).isoformat()
+        self.cache_file.write_text(json.dumps(cache), encoding="utf-8")
+        refresh(self.out, broken, now=october)
+        self.assertIn("2027", json.loads(self.cache_file.read_text(encoding="utf-8"))["years"])
+        later = FakeSource()
+        refresh(self.out, later, now=october + timedelta(hours=24))
+        self.assertIn(ICS_2026_URL, later.calls)
+
+    # Value: protects=a full or read-only disk does not stop a build whose calendar fetch failed; fails_when=the write of the failure stamp raises; why_new=the failure path writes a file since the stamp exists; seam=refresh_if_due
+    def test_a_failure_that_cannot_be_recorded_only_warns(self) -> None:
+        with mock.patch.object(cal, "_write", side_effect=OSError("disk full")):
+            log = refresh(self.out, FakeSource(fail=dip.DipError("HTTP 503")))
+        self.assertIn("could not be recorded (disk full)", log)
+        self.assertFalse(self.cache_file.exists())
 
     # Value: protects=a partial or shrunken parse never replaces a good year; fails_when=a 3-week parse of a cached 22-week year wins, or a week spilling into the next year is accepted; why_new=a half-served .ics would delete most of a year from the page; seam=refresh_if_due; no_claim=none
     def test_a_short_parse_keeps_the_cached_year_with_a_warning(self) -> None:
@@ -239,12 +318,12 @@ class RefreshIfDueTests(unittest.TestCase):
         doubled = calendar(*[event(m, e) for m, e in zip(mondays, ends)], *[event(m, e) for m, e in zip(mondays, ends)])
         log = refresh(self.out, FakeSource({cal.INDEX_URL: '<a href="/resource/blob/9000001/x.ics">x</a>', "https://www.bundestag.de/resource/blob/9000001/x.ics": doubled}))
         self.assertIn("5 weeks for 2026", log)
-        self.assertFalse(self.cache_file.exists())
+        self.assertEqual(json.loads(self.cache_file.read_text(encoding="utf-8"))["years"], {})
         # Twelve distinct weeks, one of them split into two events, are stored as twelve.
         twelve = [(date(2026, 1, 12) + timedelta(days=14 * k)) for k in range(12)]
         events = [event(d.strftime("%Y%m%d"), (d + timedelta(days=5)).strftime("%Y%m%d")) for d in twelve]
         events.append(event("20260112", "20260115"))  # a second event inside the first week
-        refresh(self.out, FakeSource({cal.INDEX_URL: '<a href="/resource/blob/9000001/x.ics">x</a>', "https://www.bundestag.de/resource/blob/9000001/x.ics": calendar(*events)}))
+        refresh(self.out, FakeSource({cal.INDEX_URL: '<a href="/resource/blob/9000001/x.ics">x</a>', "https://www.bundestag.de/resource/blob/9000001/x.ics": calendar(*events)}), now=NOW + timedelta(days=2))
         weeks = json.loads(self.cache_file.read_text(encoding="utf-8"))["years"]["2026"]
         self.assertEqual(len(weeks), 12)
         self.assertEqual(weeks[0], ["2026-01-12", "2026-01-16"])
