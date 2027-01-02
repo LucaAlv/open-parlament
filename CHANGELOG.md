@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.71.0] - 2027-01-02
+
+The long debates after an election now count under their policy areas (Politikfelder). A new government first states its programme, and the Bundestag then debates it for three days, subject by subject: health, defence, transport and so on. All of that stood under "Ohne Politikfeld", so every policy area looked too small in 2014, 2018, 2022 and 2025. Now 60 of these subject debates, with 787 speeches, have the policy area of their subject. 653 speeches are left without one (1,440 before), which is 1.0 % of the text (2.4 % before). No speech, contribution, vote or weekly fact moves.
+
+### Changed
+
+- **The share without a policy area falls in the four years after an election.** For the parliamentary groups it was between 3.9 % and 6.9 %, and is now between 0.3 % and 1.4 %. For the federal government it falls from 12.3 % to 6.1 % (2014), 15.0 % to 7.3 % (2018), 11.4 % to 5.0 % (2022) and 17.5 % to 8.3 % (2025). The policy areas rise by as much together. The largest step for a group or the government is 1.7 points: the government's share for economy and finance, in 2018 (13.0 % to 14.7 %) and in 2025 (14.7 % to 16.4 %).
+- **Each subject has an agenda item of its own.** In 18/10 to 18/12 and 21/3 to 21/5 the official file prints up to seven subjects as one section. That section is now split where the chair calls the next subject, at 21 places. So there are 8,451 agenda items (8,430 before), and 300 speeches have another item. In the sittings of 2018 and 2022 the file already prints each subject as its own section.
+- **The policy area comes from DIP, the documentation system of the Bundestag,** which notes the subject of each part. Each subject gets the policy areas that the budget of its ministry has. In the data these rows have the source `themenbereich`.
+- **The general debate that opens the three days stays without a policy area,** because it covers every subject.
+
+An existing store is built anew for this change: schema 29 (27 before), export format 61 (59 before).
+
 ## [0.50.70.0] - 2027-01-02
 
 More debates say what they were about. The data linked 44 debates to no matter. 40 of them are parts of the long debates after a government's first statement to the Bundestag (Regierungserklärung), in sittings 18/10 to 18/12, 19/22 to 19/24, 20/8, 20/10 to 20/12 and 21/3 to 21/5. Each of them now names the matter that DIP, the Bundestag's documentation system, gives its speakers. The same holds for 57 of the 61 debates on the agenda ("Zur Geschäftsordnung"), which now say what the motion was about. 61,786 of the 62,072 speeches now stand under an agenda item with a matter (60,718 before). No speech, contribution or vote moves.
