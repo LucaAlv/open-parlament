@@ -4618,8 +4618,8 @@ def ingest_mdb_roster(
 ) -> dict[str, int]:
     """Take the MdBs of each legislative period in ``wahlperioden`` from ``persons``
     (``fetch_roster``; None fetches them here) and upsert one is_mdb=1 row per person,
-    optionally enriched with abgeordnetenwatch biographical data. It gives each MdB a biography and a
-    page; who sits today is read from the roll calls (``persons.memberships``).
+    optionally with the link to the abgeordnetenwatch profile. It gives each MdB the Funktionen, the
+    Wahlperioden and a page; who sits today is read from the roll calls (``persons.memberships``).
 
     A person listed in several periods is one row whose ``wahlperiode`` is the
     JSON list of them, so a WP 18 leaver keeps a roster row and a page.

@@ -265,6 +265,26 @@ class MandateCollectTests(MandateFixture, unittest.TestCase):
         self.assertEqual((guest["birth_year"], guest["gender"], guest["profession"]), (None, None, None))
         self.assertFalse({"wahlkreis", "bundesland"} & mdb.keys())
 
+    # Value: protects=a person who holds Mandate under two MdB ids gets birth year, gender and profession from the entry of the newest
+    #   Mandat; fails_when=the entry of the older Mandat, or of the higher id, is taken; why_new=decision 8 of
+    #   docs/plans/mdb-background.md, which no test held; seam=collect_abgeordnete; no_claim=that a known store has such a person
+    def test_two_mdb_ids_of_one_person_give_the_entry_of_the_newest_mandat(self):
+        for number, (newest, older) in enumerate((("11000004", "11000009"), ("11000009", "11000004"))):
+            entry = {"ids": [f"xml:{newest}", f"xml:{older}"], "evidence": "test", "reviewed": "2027-01-02"}
+            with self.subTest(newest=newest), self.correction_file({"same_person": [entry]}):
+                conn = self.open_store(f"{number}.sqlite")
+                for mdb_id in (newest, older):
+                    self.up(conn, f"speech-{mdb_id}", f"xml:{mdb_id}", "Nora Zweimal", xml=mdb_id)
+                self.load(conn,
+                          stretch(newest, "Nora Zweimal", 21, "SPD", "2025-03-25", None),
+                          stretch(older, "Nora Zweimal", 19, "SPD", "2017-10-24", "2021-10-27"),
+                          angaben=[{"mdb_id": newest, "birth_year": 1970, "gender": "weiblich", "profession": "Ärztin"},
+                                   {"mdb_id": older, "birth_year": 1971, "gender": None, "profession": "Studentin"}])
+                people, _ = self.collect(conn)
+                nora = people["Nora Zweimal"]
+                self.assertEqual([mandate["mdb_id"] for mandate in nora["mandates"]], [newest, older])
+                self.assertEqual((nora["birth_year"], nora["gender"], nora["profession"]), (1970, "weiblich", "Ärztin"))
+
     # Value: protects=a person the protocols know only under a reviewed placeholder Redner-ID still gets the Mandat;
     #   fails_when=the join reads the printed number alone; why_new=same_person names 999… ids for late arrivals;
     #   seam=collect_abgeordnete
