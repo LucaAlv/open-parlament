@@ -2,6 +2,41 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.71.0] - 2027-01-02
+
+The weekly page is now called "Aktuell" and has one wording on any day. Until now it described the week as seen on the day of the build: "vor 2 Wochen", "Woche läuft", "Nicht aktuell", "Auswertung vom". If an update came late, those words became false. Now the page is headed "Letzte Sitzungswoche: KW 51/2026" and says how long a sitting takes to appear. The start page heads the week the same way. No figure moves.
+
+### Added
+
+- **Aktuell says when a sitting appears:** once its week is over and the protocol is published, usually within 6 days.
+- **An unfinished week says so, on Aktuell and on the start page.** If the Bundestag's calendar plans more days than are evaluated, both pages name the last planned day and the newest evaluated sitting.
+
+### Changed
+
+- **The menu, the page title and the RSS channel say "Aktuell"** instead of "Wochenübersicht".
+- **The line on the next sitting week calls it planned.** A reader inside the shown week now gets the week after it, where the line used to be hidden.
+- **A topic that goes on from an earlier week names both weeks,** "in KW 51/2026" instead of "diese Woche".
+- **The links "Wochenvergleich" and "Neuestes Protokoll" are gone from the head of Aktuell.** The second one was wrong for an older week chosen for a build. Every sitting of the week is still linked there.
+
+### Fixed
+
+- **"Aktuelle Stunde" is printed once.** The list of topics and `feeds/week-radar.json` had "Aktuelle Stunde · Aktuelle Stunde".
+- **Weeks that are evaluated no longer count as open.** A page built for an older week counted every planned week after it as "noch nicht ausgewertet". Now it counts only those without a sitting in the data.
+- **Aktuell, the start page and the sources page no longer say that DIP, the Bundestag's documentation system, adds data to every sitting.** That was not true of the demo.
+
+## [0.50.66.0] - 2027-01-02
+
+Seven draft pages show how often each group in the Bundestag says the words of a topic. One page gives an overview. Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, and Digitalisierung each have a page of their own. All seven are headed "Entwurf". No other page and no menu links them yet, but a site upload includes them, so anyone who guesses an address can open one. No figure moves. Every value on the pages is a row of the queries `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`.
+
+### Added
+
+- **An overview of the six topics,** `analysen/begriffe.html`. It draws the hits per 10,000 words of the whole plenary for each quarter, lists what is missing from a quarter, and says how the words are counted.
+- **A page for each topic.** It starts with the words each group says most, because groups use different words for the same thing. Then come a chart for each group, the debates with the most hits with links to the sitting, all values, the word list, and a query that lists every single speech behind a value, also those with none of the words, so that its rows give the value.
+
+### Changed
+
+- **Charts can show quarters.** With more than 25 periods the marks are smaller, so they overlap less. The charts of the policy fields look as before.
+
 ## [0.50.65.0] - 2027-01-01
 
 Building the database anew is a little faster. Each build writes a private copy, which then takes the place of the old database. The program used to wait for the disk after every step of writing that copy. Now it waits once, when the copy is finished. No figure moves.
