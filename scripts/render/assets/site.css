@@ -206,6 +206,7 @@ h1, h2, h3, h4 { text-wrap: balance; }
 h1 { font: var(--t-heading-1); letter-spacing: var(--ls-heading-1); }
 h2 { font: var(--t-heading-2); letter-spacing: var(--ls-heading-2); }
 h3 { font: var(--t-heading-3); letter-spacing: var(--ls-heading-3); }
+h4, h5 { font: var(--t-name); letter-spacing: var(--ls-name); }
 a {
   color: inherit;
   text-decoration: underline;
@@ -534,7 +535,7 @@ summary { padding-block: 10px; min-height: var(--target); cursor: pointer; }
 .papers a { display: flex; flex: 1; align-items: center; min-height: var(--target); }
 .speakers > li + li { border-top: 1px solid var(--hair); }
 .speaker { display: grid; grid-template-columns: 17rem minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s4); min-height: var(--target); padding-block: var(--s2); text-decoration: none; }
-.speaker > .frak { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+.speaker > .frak { text-decoration: underline; text-decoration-color: var(--edge); text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
 .speaker-who, .speech-facts { font: var(--t-note); letter-spacing: var(--ls-note); }
 .speaker-place { font: var(--t-figure-small); letter-spacing: var(--ls-figure-small); }
 .speech { border-top: 1px solid var(--hair); scroll-margin-top: var(--s2); }
@@ -546,6 +547,7 @@ summary { padding-block: 10px; min-height: var(--target); cursor: pointer; }
 .speech-text > * + * { margin-top: var(--s3); }
 /* What the Protokoll prints after the Rede and counts apart: between hairlines, never a box on the slip. */
 .contribution { padding: var(--s4) 0 0 var(--s5); border-top: 1px solid var(--hair); scroll-margin-top: var(--s2); }
+.contribution:last-child { padding-bottom: var(--s4); border-bottom: 1px solid var(--hair); }
 .contribution > * + * { margin-top: var(--s2); }
 .contribution > h4 a { display: inline-block; padding-block: 12px; margin-block: -12px; }
 .speech-after { display: flex; flex-wrap: wrap; gap: 0 var(--s5); margin-bottom: var(--s4); font: var(--t-note); letter-spacing: var(--ls-note); }
@@ -582,7 +584,7 @@ summary { padding-block: 10px; min-height: var(--target); cursor: pointer; }
 .majority { display: flex; align-items: center; gap: var(--s2); }
 .departed > ul { display: flex; flex-wrap: wrap; gap: 0 var(--s4); font: var(--t-note); letter-spacing: var(--ls-note); }
 .departed a, .member-group a { display: inline-flex; align-items: center; min-height: var(--target); }
-.member-group > h5 { margin: 0; font-size: 1em; }
+.member-group > h5 { margin: 0; }
 .member-group + .member-group { margin-top: var(--s5); }
 .member-group > ul { columns: 3 16rem; column-gap: var(--s6); }
 .member-group li { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 28px; break-inside: avoid; font: var(--t-note); letter-spacing: var(--ls-note); }
@@ -766,7 +768,7 @@ main pre { max-width: 100%; padding: var(--s3); overflow: auto; border: 1px soli
 /* Hover belongs to a pointer that can leave again: a touch screen keeps the state
    on whatever was tapped last, and a released button would still look chosen. */
 @media (hover: hover) {
-  a:hover, .theme:hover { text-decoration-color: var(--ink); text-decoration-thickness: 2px; }
+  a:hover, .theme:hover, .speaker:hover > .frak { text-decoration-color: var(--ink); text-decoration-thickness: 2px; }
   .brand:hover { text-decoration: underline; text-decoration-thickness: 2px; }
   .site-nav a:hover { text-decoration: underline; text-decoration-color: var(--ink); text-decoration-thickness: 2px; text-underline-offset: 0.4em; }
   summary:hover, .ctl:hover { text-decoration: underline; text-decoration-color: currentColor; text-underline-offset: 0.2em; }
