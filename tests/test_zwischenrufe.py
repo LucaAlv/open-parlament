@@ -343,6 +343,13 @@ class FloorTests(unittest.TestCase):
         self.assertEqual(self.floors(rede("ID1", office, note("Beifall"), other, note("Unruhe")), rede("ID2", plain, note("Lachen"))),
                          ["Bundesregierung", "SPD", "SPD"])
 
+    def test_an_office_goes_to_no_one_but_its_holder(self):
+        """A marker without an id names nobody; one with two ids names the first."""
+        office = "Bundesministerin der Finanzen"
+        for first, second, floor in (("", "", "AfD"), ("11000001", "11000001 11000002", "Bundesregierung"), ("11000001", "11000002", "AfD")):
+            counts = count_sitting(sitting(rede("ID1", marker(role=office, rid=first), marker(fraktion="AfD", rid=second), note("Beifall"))), withheld=())
+            self.assertEqual(list(counts.notes), [(floor, "beifall")], (first, second))
+
     def test_a_vice_president_who_chairs_and_speaks_in_one_rede_keeps_no_office(self):
         chair, member = marker(role="Vizepräsidentin"), marker(fraktion="SPD")
         self.assertEqual(self.floors(rede("ID1", marker("Beispiel", fraktion="AfD", rid="11000002"), chair, note("Beifall"), member, note("Unruhe"))),
@@ -489,6 +496,12 @@ class CountTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, f"21/7.*{missing}"):
                 count_sitting(sitting(*parts), withheld={missing})
 
+    def test_a_label_is_numbered_as_the_parser_numbers_it(self):
+        """A paragraph that prints the chair becomes a label first (``dip.mark_chair_paragraphs``), so it takes a number."""
+        counts = count_sitting(sitting(CHAIR, "<p klasse='O'>Präsidentin Kim Probe:</p>", "<name>Max Muster (AfD):</name>", note("Lachen"),
+                                       rede("ID1", marker(fraktion="SPD")), CHAIR, note("Heiterkeit")), withheld={"N3"})
+        self.assertEqual((counts.set_apart, [kind for _, kind in counts.notes]), ({"zurueckgehalten": 1}, ["heiterkeit"]))
+
     def test_a_withheld_id_the_file_lacks_is_refused(self):
         with self.assertRaisesRegex(ValueError, "21/7.*ID9"):
             count_sitting(sitting(rede("ID1", marker(fraktion="SPD"))), withheld={"ID9"})
@@ -529,6 +542,16 @@ class ClosedListTests(unittest.TestCase):
             count_sitting(sitting(rede("ID1", marker(fraktion="Erika Geheim"), note("Beifall"))), withheld=())
         self.assertIn("21/7", str(caught.exception))
         self.assertNotIn("Geheim", "".join(traceback.format_exception(caught.exception)).replace('fraktion="Erika Geheim"', ""))
+
+    def test_an_error_of_the_parsers_rules_keeps_its_text_to_itself(self):
+        """``rede_turns`` quotes two offices that contradict each other, and the number comes from the file too."""
+        contradicting = marker(role="Erika Geheim").replace("Erika Muster:", "Erika Muster, Bundesministerin der Finanzen:")
+        for xml, said in ((sitting(rede("ID1", contradicting, note("Beifall"))), "21/7"),
+                          (sitting(rede("ID1", marker(fraktion="Erika Geheim")), number="21/Geheim"), "without a number")):
+            with self.subTest(said), self.assertRaisesRegex(ValueError, said) as caught:
+                count_sitting(xml, withheld=())
+            self.assertNotIn("Geheim", "".join(traceback.format_exception_only(caught.exception)))
+            self.assertTrue(caught.exception.__suppress_context__ or caught.exception.__context__ is None)
 
     def test_a_value_outside_the_lists_is_refused(self):
         with self.assertRaises(ValueError):
