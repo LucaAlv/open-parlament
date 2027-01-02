@@ -23,7 +23,7 @@ A store that was replayed many times keeps person keys of rows that are long gon
 Tried on 2027-01-02 on a copy: 21 minutes, 7 requests to DIP, 20,932 of 643,025 rows of `person_bindings` gone and none added. No vote, Rede, Beitrag or Fakt changed, and one Rede moved to the right person (Christian Kühn).
 
 ```bash
-cp -cR .context/site .context/mint && cp -cR .context/.site.private .context/.mint.private && rm .context/mint/data/open-parlament.sqlite
+rm -rf .context/mint .context/.mint.private && cp -cR .context/site .context/mint && cp -cR .context/.site.private .context/.mint.private && rm .context/mint/data/open-parlament.sqlite
 ```
 
 ```bash
@@ -34,13 +34,17 @@ cp -cR .context/site .context/mint && cp -cR .context/.site.private .context/.mi
 "$(uv python find 3.13.18)" scripts/compare_store_values.py .context/site .context/mint --cohort all
 ```
 
-**Good:** `exit 0`, and the comparison names no changed vote, Rede or Fakt. Then put the copy in place, and keep the old store until the release is out:
+```bash
+for s in site mint; do sqlite3 -readonly ".context/$s/data/open-parlament.sqlite" "SELECT (SELECT COUNT(*) FROM documents WHERE document_type IS NULL), (SELECT COUNT(*) FROM documents WHERE title IS NULL), (SELECT COUNT(*) FROM documents WHERE origin_json = '[]'), (SELECT COUNT(*) FROM proceedings WHERE status IS NULL)"; done
+```
+
+**Good:** `exit 0`, the comparison names no changed vote, Rede or Fakt, and the last command prints the same line twice. A replay fills a gap in the cached DIP lists from the store before it, and a build without a store cannot, so a higher number in the second line is lost data. Then put the copy in place, and keep the old store until the release is out. No update or build may run meanwhile. If the command stops midway, run the remaining `mv` commands one by one:
 
 ```bash
 mv .context/site .context/site-before-mint && mv .context/.site.private .context/.site-before-mint.private && mv .context/mint .context/site && mv .context/.mint.private .context/.site.private
 ```
 
-**If not:** the store in use is unchanged until the last command. If DIP stops answering, delete `.context/mint` and `.context/.mint.private` and try on another day.
+**If not:** the store in use is unchanged until the last command. If DIP stops answering or the second line is higher, delete `.context/mint` and `.context/.mint.private` and try on another day.
 
 ## 1. Set up the terminal
 
@@ -249,4 +253,10 @@ scripts/publish_release.sh --exports-dir "$R/data/exports" --output-dir release 
    for f in docs/release-day-issues/contributor/*.md; do tail -n +3 "$f" | gh issue create --title "$(sed -n '1s/^# //p' "$f")" --label "good first issue" --body-file - || break; done
    ```
 
-   Good: one link for each file. If a loop stops, open only the files after the last link. Then put `→ #NN` in place of the `TODOS.md` entries they cover.
+   ```bash
+   gh api repos/LucaAlv/open-parlament/milestones -f title="Website" -f description="The public site: find a sitting, a person, a law or a vote, and see where each figure comes from."
+   gh api repos/LucaAlv/open-parlament/milestones -f title="Further analyses" -f description="Terms over time, reactions in the chamber, and participation in roll-call votes."
+   gh api repos/LucaAlv/open-parlament/milestones -f title="Before 2013" -f description="Wahlperioden 1 to 17, which the Bundestag does not publish as structured files."
+   ```
+
+   Good: one link for each file, and an answer with the title for each milestone. If a loop stops, open only the files after the last link. Then put `→ #NN` in place of the `TODOS.md` entries they cover.

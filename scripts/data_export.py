@@ -1451,7 +1451,7 @@ def _codebook_alias_line(table: dict[str, Any]) -> str:
     if table["name"] == "persons":
         return ("Aliasauflösung: `id` ist eine ausgestellte Personenkennung; eine zurückgezogene Kennung bleibt hier als Zeile stehen "
                 "und verweist über `person_aliases.id → person_id`, wiederholt bis zu einer Kennung außerhalb von `person_aliases.id`, auf die fortgeführte. Aktuelle Personen sind nur die Zeilen, deren `id` "
-                "in `person_records.person_id` steht. Für jeden Quelldatensatz wird eine Kennung ausgegeben; gehört er zu einer Person mit eigener "
+                "in `mps.person_id` steht. Für jeden Quelldatensatz wird eine Kennung ausgegeben; gehört er zu einer Person mit eigener "
                 "Kennung, bleibt seine hier stehen, ohne eine Person zu bezeichnen (`person_records.home_person_id`). Die Zahl der Zeilen ist deshalb nicht die Zahl der Personen.")
     person_columns = [column["name"] for column in table["columns"] if column["fk"] == "persons.id"]
     if not person_columns:

@@ -4,7 +4,7 @@ Drafts, written 2027-01-02 from `TODOS.md` and counted on the store of that day.
 
 ## Before opening
 
-The figures carry their date, so they stay true. Check what may have been fixed since:
+The figures carry their date, so they stay true. Check what may have been fixed since. Delete the file of an issue that should not be opened, because the commands open every file here:
 
 | File | Do not open it, or shorten it, when |
 | --- | --- |
@@ -30,4 +30,4 @@ No dates: nobody has promised any. The `data-quality` issues get no milestone.
 
 - Wording and layout of the site: it is not public yet.
 - Written declarations after § 31 GO as an issue of their own: a missing table, not a wrong figure. `data-quality/02` names them.
-- Speech kinds that are a judgement call (about 20 of 62,072 Reden): decided in `docs/adr/0004` and its amendments.
+- Speech kinds that are a judgement call: decided in `docs/adr/0004` and its amendments.

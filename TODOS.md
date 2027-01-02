@@ -1044,6 +1044,11 @@ Left by the code review of the rename's PR B (standards, spec and review-checkli
 - One sentence in the roll-call e-mail ("Settle the roll-call source for redistribution"): are test excerpts of the roll-call pages in a public code repository covered (`tests/fixtures/roll_call_detail_*.html`, `member_votes.html`, `namenslisten_list.html`, `roll_call_1002.json`, and named Stimmen in `docs/plans/e4-refiled-votes-old-new.tsv`)? **Asked in the owner's e-mail of 2026-11-21** (question 3), answer awaited.
 - GitHub issues for readers and contributors, on the day of the first `--publish` (owner decision, 2026-11-26). TODOS.md stays the agents' working backlog: the gstack skills write to it, a PR strikes its entry with the fix, and agents read it offline. No wholesale move, because most entries are written for the owner and agents (`.context/` stores, versions, plan docs) and would make a noisy tracker. On release day:
   The texts are written (2027-01-02, `docs/release-day-issues/`: 11 `data-quality` issues, 6 for contributors, 3 milestones); `docs/release-day.md`, step 11, opens them.
+  Left by the review of the texts (2027-01-02), none a wrong figure:
+  - Five drafts name pages of the site (`data-quality/01`, `03`, `04`, `05`, `contributor/04`), which a stranger cannot open while the site is not public. Name the column first and the page second.
+  - `data-quality/04` names the Stammdaten alone, while DATA.md gives abgeordnetenwatch.de as the source of `birth_year`, `profession` and `wahlkreis`. One clause would join the two.
+  - The four `mv` commands that put the minted store in place do not take the writer lock, and a stop between them leaves no `.context/site`. `update_store.exchange` swaps two directories in one step under the lock; a small command around it would serve here too.
+  - No test reads the drafts: one could check that each has a title, an empty second line and existing file and function names.
   1. Every open item that leaves a published figure wrong or incomplete becomes an issue labelled `data-quality`, written for someone citing the data, and DATA.md links the label. The TODOS.md entry becomes `→ #NN`.
   2. The roadmap becomes milestones or one pinned tracking issue.
   3. A few self-contained issues for outside help, written for a stranger, `good first issue` where it fits.
@@ -1344,6 +1349,8 @@ Checked against DIP on 2026-12-28: `/vorgang?f.id=` returns 7 of the 11 numbers 
 ### Three Protokoll links name two Drucksachen and open one
 
 **What:** The XML puts two numbers into one link: 21/24 ("21/1064 und 21/1061", opens 21/1064), 21/25 ("21/1012 21/1060", opens 21/1012) and 20/176 ("20/9522 20/11710", opens 20/9522). `validate_dip_protocol.extract_drucksachen` stores both numbers with that one address, so 21/1061, 21/1060 and 20/11710 also carry the address of the other paper. Found 2026-12-23 while the printed Drucksachen were read; it predates that change. Fix: keep an address only for the number it names, and drop it for the other.
+
+**A fourth wrong address (2027-01-02):** 20/195, Zusatzpunkte 10–13, prints the link to 20/13328 as `https://dserver.bundestag.de/btd/>20/133/2013328.pdf`, and `agenda_item_documents.url` keeps it. The rule above would not catch it, because the file name fits the number. Fix: take a link only when its whole path has the form the Bundestag uses, else store no address.
 
 Not checked for misprints: seven numbers of WP 17, which the bulk files do not hold: 17/4307, 17/4308, 17/9000, 17/12050, 17/12665, 17/13674 and 17/14325.
 

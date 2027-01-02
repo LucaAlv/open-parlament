@@ -10,6 +10,6 @@
 
 **Bis dahin.** Personen mit `COUNT(DISTINCT mps.person_id)` zählen. Das Datum der Stammdaten steht in `mdb_stammdaten_stand`.
 
-**Ursache.** Das Datum der Quelle und, bei den acht Personen, eine fehlende Zuordnung im Projekt.
+**Ursache.** Das Datum der Quelle und, bei den acht Personen, eine fehlende Zuordnung im Projekt. Bei einer weiteren Person endete das Mandat vor der 18. Wahlperiode, mit der `mdb_zugehoerigkeiten` beginnt.
 
 Stand der Zahlen: 2. Januar 2027, 816 Sitzungen (18/1 bis 21/119). Wer eine weitere Stelle kennt, kann sie hier nennen.
