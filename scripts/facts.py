@@ -1755,8 +1755,8 @@ def _citation(metric: Mapping[str, Any], observation: Observation) -> dict[str, 
             {
                 "title": row.get("title"),
                 "date": row.get("date"),
-                "yes_count": int(row.get("yes_count") or 0),
-                "no_count": int(row.get("no_count") or 0),
+                "yes_count": int(row["yes_count"]) if row.get("yes_count") is not None else None,
+                "no_count": int(row["no_count"]) if row.get("no_count") is not None else None,
                 "denominator": int(row["denominator"]) if row.get("denominator") is not None else None,
             }
         )

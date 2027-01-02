@@ -211,6 +211,18 @@ class VoteResultTests(unittest.TestCase):
     def test_missing_counts_are_unknown(self) -> None:
         self.assertEqual(dip.vote_result(official=None, yes_count=0, no_count=0), (None, None))
 
+    # Value: protects=a tally the source printed only in part gives no outcome; fails_when=a missing Nein count is read as 0
+    #   and a vote of 300 Ja reads as accepted; why_new=the store keeps the missing count as NULL, the outcome did not;
+    #   seam=interpret_vote and official_vote_result
+    def test_a_vote_with_one_count_missing_has_no_derived_outcome(self) -> None:
+        for total in ({"yes": 300, "no": None}, {"yes": None, "no": 300}, {"yes": 300}):
+            vote = {"title": "Antrag zur Rente", "total": total}
+            dip.interpret_vote(vote)
+            self.assertEqual((vote["result_raw"], vote["result_source"]), (None, None), total)
+        vote["result_source"], vote["result_raw"] = "official", "accepted"
+        page = "<p>Gesamt: 300 Ja: 300 Nein: 0<br/>Antrag angenommen</p>"
+        self.assertEqual(dip.official_vote_result(page, 300, None), (None, "proposition"))
+
 
 class OfficialVoteResultTests(unittest.TestCase):
     def setUp(self) -> None:

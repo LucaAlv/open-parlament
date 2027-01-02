@@ -4811,16 +4811,17 @@ def special_majority_procedure(title: str | None = None, procedure_context: Any 
 
 
 def vote_result(
-    *, official: str | None, dip: str | None = None, yes_count: int, no_count: int, special_majority: bool = False,
+    *, official: str | None, dip: str | None = None, yes_count: int | None, no_count: int | None, special_majority: bool = False,
 ) -> tuple[str | None, str | None]:
     """The ballot's outcome and its source: bundestag.de's word leads, then the
     decision DIP records on it, then Ja against Nein. Where a special majority
-    was needed, Ja against Nein proves nothing: without either word the outcome stays unknown."""
+    was needed, or the source does not give one of the two counts, Ja against
+    Nein proves nothing: without either word the outcome stays unknown."""
     if official in ("accepted", "rejected"):
         return official, "official"
     if dip in ("accepted", "rejected"):
         return dip, "dip"
-    if special_majority:
+    if special_majority or yes_count is None or no_count is None:
         return None, None
     if yes_count == 0 and no_count == 0:
         return None, None
@@ -5227,7 +5228,7 @@ def interpret_vote(
     counts = vote.get("total") or {}
     vote["result_raw"], vote["result_source"] = vote_result(
         official=official, dip=dip_ballot_result(vote, decisions),
-        yes_count=int(counts.get("yes") or 0), no_count=int(counts.get("no") or 0),
+        yes_count=counts.get("yes"), no_count=counts.get("no"),
         special_majority=vote["procedure_type"] is not None or any(decision.majority for decision in decisions),
     )
     if vote["result_source"] != "official":
@@ -5246,11 +5247,11 @@ def _read_contradicted_official_result(vote: dict[str, Any], dip_decision: str |
     Drucksache title leaves the page's word about the Antrag. A title outranks DIP
     as the recorded ``inversion_source``, so a DIP decision bound to the ballot
     (``dip_decision``) counts here whichever source the inversion names."""
-    counts = vote.get("total") or {}
+    yes, no = ((vote.get("total") or {}).get(key) for key in ("yes", "no"))
     ballot_evidence = vote.get("inversion_source") in ("bundestag-protocol", DIP_DECISION_SOURCE) or dip_decision is not None
     if (vote.get("inverted") and ballot_evidence
             and vote.get("result_source") == "official" and vote.get("result_raw") == "accepted"
-            and vote.get("result_scope") == "application" and int(counts.get("yes") or 0) > int(counts.get("no") or 0)):
+            and vote.get("result_scope") == "application" and yes is not None and no is not None and yes > no):
         vote["result_scope"] = "proposition"
 
 
@@ -5450,7 +5451,7 @@ def _trailing_outcome(lines: list[str], announcement: str) -> str:
 
 
 def _official_vote_text(
-    detail_html: str, yes_count: int, no_count: int, document_numbers: list[str] | None = None
+    detail_html: str, yes_count: int | None, no_count: int | None, document_numbers: list[str] | None = None
 ) -> str | None:
     """bundestag.de states a vote's result only as prose in the page's
     "Beschluss" section, never as a machine-readable field, and one page's
@@ -5487,7 +5488,7 @@ def _official_vote_text(
     between them remain indistinguishable (not observed on any live page).
     """
     section_match = _BESCHLUSS_SECTION_RE.search(detail_html)
-    if not section_match:
+    if not section_match or yes_count is None or no_count is None:
         return None
     tallies = _beschluss_tallies(section_match.group(1))
     own = set(document_numbers or [])
@@ -5523,7 +5524,7 @@ def _official_vote_text(
 
 
 def official_vote_result(
-    detail_html: str, yes_count: int, no_count: int, document_numbers: list[str] | None = None
+    detail_html: str, yes_count: int | None, no_count: int | None, document_numbers: list[str] | None = None
 ) -> tuple[str | None, str]:
     """(outcome, scope) from the one Beschluss block of this vote. The outcome
     is "accepted", "rejected" or None (derive instead); the scope is
@@ -5996,8 +5997,7 @@ def fetch_roll_call_vote_detail(vote: dict[str, Any]) -> dict[str, Any]:
     enriched_vote["members"] = parse_member_votes(member_html)
 
     total = vote.get("total") or {}
-    yes_count = int(total.get("yes") or 0)
-    no_count = int(total.get("no") or 0)
+    yes_count, no_count = total.get("yes"), total.get("no")
     official, scope = official_vote_result(detail_html, yes_count, no_count, vote.get("document_numbers"))
     enriched_vote["official_result"] = official
     enriched_vote["result_scope"] = scope

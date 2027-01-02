@@ -2482,8 +2482,9 @@ def render_vote_stack(counts: dict[str, Any], total: int | None = None) -> str:
 
 
 def render_vote_pills(counts: dict[str, Any]) -> str:
+    """A count the source does not give is a dash, not a 0."""
     return "".join(
-        f'<span class="vote-pill vote-{key}">{esc(label)} <strong>{esc(counts.get(key) or 0)}</strong></span>'
+        f'<span class="vote-pill vote-{key}">{esc(label)} <strong>{"–" if counts.get(key) is None else esc(counts[key])}</strong></span>'
         for key, label in VOTE_LABELS.items()
     )
 
