@@ -345,6 +345,13 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertNotIn(data_export.VOTE_LINK_REVIEW_MARKER, codebook)
         self.assertIn(data_export.vote_link_review_paragraph(reviewed_vote_links.load()), codebook)
 
+    # Value: protects=the release job finds no change between a release and the tree that made it; fails_when=the export
+    #   hashes its recipes or authored files another way than authored_inputs, and each Monday cuts a release;
+    #   why_new=the job's own tests write their manifest from authored_inputs; seam=export_distribution_data
+    def test_the_manifest_holds_what_authored_inputs_says(self) -> None:
+        manifest, inputs = self.export(), data_export.authored_inputs()
+        self.assertEqual({name: manifest[name] for name in inputs}, inputs)
+
     # Value (R4, ADR 0005): protects=a withheld Rede travels parse -> store -> export (CSV, manifest, DATA.md coverage) ->
     #   changelog -> release cap; fails_when=one layer drops or renames what the next reads; why_new=the real store holds
     #   no withheld Rede until T4; seam=none; no_claim=a real release directory (publish's own tests cover it)

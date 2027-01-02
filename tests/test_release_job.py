@@ -135,7 +135,8 @@ def write_export(directory: Path, store: Path, version: str, **otherwise: object
     (directory / "datenstand.json").write_text(json.dumps(
         {"tag": version, "generation": "g-1", "source_sha256": digest(store), **data_export.authored_inputs(),
          "protocols": {"count": count(store, "protocols")}, "votes": {"count": 0, "members": 0}, "total_rows": count(store, "speeches"),
-         "files": [{"name": name, "kind": "sqlite", "sha256": digest(generation / name)}],
+         "files": [{"name": name, "kind": "sqlite", "sha256": digest(generation / name)},
+                   *({"name": recipe["file"], "kind": "recipe_csv"} for recipe in otherwise.get("recipes", [WORDS]))],
          "recipes": [WORDS], "tables": tables(store), "withheld_reden": [], "withheld_beitraege": [], "withheld_nested_reden": [], **otherwise}), encoding="utf-8")
 
 
@@ -358,6 +359,44 @@ class ReleaseJobTests(unittest.TestCase):
                     changes.write_text(json.dumps(authored), encoding="utf-8")
                     code, output = self.main("run", "--changes", str(changes))
                     self.assertEqual(code, expected, output)
+
+    # Value: protects=a person may name a moved recipe result by a correction entry of its file, and what they left out comes
+    #   back alone; fails_when=only a note counts, or the second file asks again for what the first one named; why_new=the
+    #   tests above name recipes in notes alone; seam=as above
+    def test_a_correction_entry_names_its_recipe(self) -> None:
+        self.publish_a_release(PUBLISHED)
+        path = self.tools.published / "datenstand.json"
+        other = {**WORDS, "id": "r15-begriffe-debatten", "file": "recipe-r15.csv"}
+        path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "recipes": [WORDS, other]}), encoding="utf-8")
+        moved = {**WORDS, "file": "recipe-r14-begriffe-quartal-2027.01.18.csv", "sql": "SELECT 9 AS hits", "rows": [{"hits": 9}]}
+        self.tools.exported_otherwise = {"recipes_hash": "0" * 64, "recipes": [moved]}
+        correction = {"table": moved["file"], "key": "2027-Q1", "column": "hits", "old": 8, "new": 9, "reason": "Ein Wort mehr."}
+        authored = {"summary": "Ein Wort mehr.", "corrections": [correction]}
+        changes = self.work / "changes.json"
+        changes.write_text(json.dumps(authored), encoding="utf-8")
+        code, output = self.main("run", "--changes", str(changes))
+        self.assertEqual(code, release_job.HELD, output)
+        asked = json.loads((self.root / "unnamed-2027.01.18.json").read_text(encoding="utf-8"))["notes"]
+        self.assertEqual([note for note in asked if "r14" in note or "r15" in note], ["Nicht mehr enthaltene Auswertungen: r15-begriffe-debatten."])
+        changes.write_text(json.dumps({**authored, "notes": asked}), encoding="utf-8")
+        code, output = self.main("run", "--changes", str(changes))
+        self.assertEqual(code, 0, output)
+
+    # Value: protects=the job asks about a recipe only where its published result moved for a reason a person has to give;
+    #   fails_when=another term list holds a recipe that reads no words, or reworded SQL with the same result holds the release;
+    #   why_new=the tests above only hold; seam=moved_results
+    def test_a_recipe_is_asked_about_only_when_its_sql_or_its_words_moved_it(self) -> None:
+        before = {"codebook_inputs": {"scripts/term_lists.json": "old"}, "recipes": [WORDS]}
+        other_words = {"codebook_inputs": {"scripts/term_lists.json": "new"}}
+        speeches = {**WORDS, "sql": "SELECT hits FROM speeches"}
+        nine = {"rows": [{"hits": 9}]}
+        for label, was, now, expected in (
+                ("other words", before, {**other_words, "recipes": [{**WORDS, **nine}]}, {WORDS["id"]: release_job.ANOTHER}),
+                ("other words, a recipe without words", {**before, "recipes": [speeches]}, {**other_words, "recipes": [{**speeches, **nine}]}, {}),
+                ("other words, the same result", before, {**other_words, "recipes": [WORDS]}, {}),
+                ("other SQL, the same result", before, {**before, "recipes": [speeches]}, {})):
+            with self.subTest(label):
+                self.assertEqual(release_job.moved_results(was, now), expected)
 
     # Value: protects=a weekly release holds nothing for a recipe that only counted the new sittings; fails_when=another result
     #   of an unchanged recipe reads as a moved figure; why_new=as above; seam=as above

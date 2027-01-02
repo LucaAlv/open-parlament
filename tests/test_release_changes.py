@@ -548,6 +548,20 @@ class StructureTests(unittest.TestCase):
             with self.subTest(missing), self.assertRaisesRegex(rc.ChangesError, f"no entry .*{missing}$"):
                 self.assemble(before, now, [*named[:index], *named[index + 1:]])
 
+    # Value: protects=the entries the release job drafts for a changed schema are the ones the release script asks for;
+    #   fails_when=a dropped or retyped column is drafted as something the script refuses, or left out; why_new=the job's tests
+    #   only add a table and a column; seam=schema_entries, its result filled in and given to assemble
+    def test_the_drafted_entries_satisfy_the_guard_once_described(self) -> None:
+        before = {"votes": {**self.VOTES, "old_name": "TEXT", "rank": "TEXT"}, "gone": {"id": "TEXT"}}
+        now = {"votes": {**self.VOTES, "new_name": "TEXT", "rank": "INTEGER"}, "fresh": {"id": "TEXT"}}
+        drafted = rc.schema_entries(self.with_tables(before), self.with_tables(now, schema_hash="b" * 64))
+        self.assertEqual(drafted, [
+            self.entry("fresh", None, "table-added", ""), self.entry("gone", None, "table-removed", ""), self.entry("votes", "new_name", "added", ""),
+            self.entry("votes", "old_name", "removed", ""), self.entry("votes", "rank", "retyped", "")])
+        filled = [{**entry, "description": "Beschreibung"} for entry in drafted]
+        self.assertEqual(self.assemble(before, now, filled)["schema_changes"], filled)
+        self.assertEqual(rc.schema_entries(self.with_tables(before), self.with_tables(before)), [])
+
     # Value: protects=one entry may tell a rename, or several new columns of a table, when its description names them;
     #   fails_when=an author has to write a rename as a removal and an addition; why_new=as above; seam=assemble
     def test_an_entry_may_name_a_column_in_its_description(self) -> None:

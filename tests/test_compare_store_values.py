@@ -1352,6 +1352,13 @@ class CompareStoreValuesTests(unittest.TestCase):
         self.assertEqual(line_of(out, "yes", "vote_fractions.leading_vote"), "yes 1 -> 1 =")
         self.assertEqual(line_of(out, "votes at another", "votes [shared]"), "votes at another Tagesordnungspunkt or at one more or fewer: 1")
         self.assertEqual(line_of(out, "v1:", "votes [shared]"), "v1: 1 added, 0 gone")
+        with self.subTest("the other way round"):
+            _code, out, _ = run(new, old)
+            self.assertEqual(line_of(out, "v1:", "votes [shared]"), "v1: 0 added, 1 gone")
+        with self.subTest("a store without the links says nothing about them"):
+            _code, out, err = run(self.edited(old, "older", "DROP TABLE agenda_item_votes"), new, "--cohort", "all")
+            self.assertEqual(line_of(out, "votes", "votes [all]"), "votes 2 -> 2 =", err)
+            self.assertNotIn("votes at another", out)
 
     # Value: protects=a vote that reaches an old sitting late is told apart from a changed figure; fails_when=a lost or changed value reads as an addition; why_new=a sitting fetched again because its vote list lagged is meant to gain votes; seam=shared_moves
     def test_shared_moves_tell_an_addition_from_a_change(self) -> None:
