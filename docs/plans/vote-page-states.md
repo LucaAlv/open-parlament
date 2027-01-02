@@ -1,5 +1,7 @@
 # The open states of a vote's page
 
+**Status 2027-01-02:** built as recommended here, on branch `claude/vote-pages-9e9a13` ([vote-pages.md](vote-pages.md)). The verdict now comes from `derive.vote_verdict`, and the votes have grown to 750. What follows is the text of 2026-12-30.
+
 For the owner to decide. A page per vote cannot be built before these states have a wording, because each can make the page print something false. They are listed under "Apply DESIGN.md to the site" in `TODOS.md`. Figures: the 742 votes of the store built from a3b68100 on 2026-12-30, and the same votes read again with the branch `claude/vote-direction-known`.
 
 **In short:** five of the seven touch no vote or only the frame around it, and one sentence settles each. Only (a) and (e) change what a reader is told about a vote. The recommendations below can be accepted as a whole.

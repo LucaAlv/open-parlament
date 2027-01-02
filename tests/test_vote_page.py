@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import io
 import sys
 import tempfile
@@ -10,17 +11,22 @@ import unittest
 from collections import Counter
 from datetime import date
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, Collection, Sequence
 
 import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scripts/ on sys.path
 import _site_store_fixture
 from _page import Element, Page
 
+import antrag_text
 import build_site
 import derive
+import facts
+import politikfelder
+from features import votes as votes_feature
 from render import static
 from render.pages import vote as vote_page
-from render.common import vote_path
+from render.common import bill_slug, vote_path
 from render.shell import Sitting
 
 RECOMMENDATION = "Beschlussempfehlung des Finanzausschusses (7. Ausschuss) zu dem Antrag der Fraktion Die Linke (Drucksachen 21/2691 und 21/627)"
@@ -124,6 +130,24 @@ def page(**changes: Any) -> Page:
     return written(report_vote(**changes))["abstimmung-990.html"]
 
 
+def page_with(*, vorgaenge: dict[str, Any], passages: Sequence[antrag_text.Passage] = (), co_committees: dict[str, list[str]] | None = None,
+              reviews: Sequence[Any] = (), bill_slugs: Collection[str] = (), **changes: Any) -> Page:
+    """The page of vote 990, its stored row read from a store, with what its Sitzung holds on its Vorgänge.
+    A Vorgang whose record is None was not fetched."""
+    with tempfile.TemporaryDirectory() as tmp:
+        store = _site_store_fixture.build_site_store(Path(tmp) / "site", _site_store_fixture.persistable([entry(report_vote(**changes))]))
+        with contextlib.closing(facts.open_readonly(store)) as conn:
+            [stored_page] = votes_feature.stored_vote_pages(conn)
+    by_vorgang: dict[str, list[antrag_text.Passage]] = {}
+    for passage in passages:
+        by_vorgang.setdefault(passage.vorgang_id, []).append(passage)
+    sitting = dataclasses.replace(
+        stored_page.sitting, vote_contexts={"990": politikfelder.VoteContext(list(vorgaenge), "resolved")},
+        vorgang_cache={"vorgaenge": {key: record for key, record in vorgaenge.items() if record is not None}},
+        vote_passages={"990": antrag_text.VotePassages(by_vorgang, "resolved")}, co_committees={"990": co_committees or {}}, link_reviews={"990": list(reviews)})
+    return Page(vote_page.page(dataclasses.replace(stored_page, sitting=sitting), newest=None, member_href=lambda *_: None, bill_slugs=bill_slugs))
+
+
 def section(found: Element, anchor: str) -> Element:
     [only] = found.select(f'[id="{anchor}"]')
     return only
@@ -195,6 +219,12 @@ class PageTests(unittest.TestCase):
         nobody = section(page(people=members(SPD="yy", CDU="nx")), "anders-gestimmt").text()
         self.assertIn("Niemand stimmt anders als die Mehrheit der eigenen Fraktion oder Gruppe", nobody)
 
+    # Value: protects=every name is on paper, where nothing can be opened; fails_when=the print rule opens the folded groups alone, so 736 names are missing; why_new=the rule is new and the browser check prints no vote's page; seam=none; no_claim=the layout on paper
+    def test_print_opens_the_text_lists(self) -> None:
+        css = (static.SOURCE / "site.css").read_text(encoding="utf-8")
+        self.assertRegex(css, r"@media print \{\s*\.plain::details-content, \.fold::details-content \{ content-visibility: visible; block-size: auto; \}")
+        self.assertTrue(all("plain" in group.attrs["class"].split() for group in page().select("details")))
+
     # Value: protects=names stand where a German reader looks for them, ä with a (DIN 5007-1); fails_when=they sort by code point, so Schäfer follows Schuster; why_new=seen on vote 657; seam=build_site.write_vote_pages
     def test_names_stand_in_german_order(self) -> None:
         people = [{**person, "name": name} for person, name in zip(members(SPD="nnnyyyyyy"), (
@@ -256,6 +286,83 @@ class PageTests(unittest.TestCase):
         self.assertEqual(text(found, ".verdict"), "Empfehlung abgelehnt")
         self.assertIn("Über den Antrag ist damit nicht entschieden.", text(found, ".meaning"))
 
+    # Value: protects=what DIP or the chair settled on a recommendation to reject, and why a vote has no result; fails_when=an Antrag DIP calls accepted reads as rejected, a result printed on the Antrag is said of the recommendation, or a missing result has no reason; why_new=no stored vote has the first and the last; seam=build_site.write_vote_pages
+    def test_the_sentence_on_the_result_of_an_inverted_vote(self) -> None:
+        cases = {
+            "DIP decides": ({"result_raw": "rejected", "result_source": "dip"}, "Antrag angenommen",
+                            "Die Empfehlung wurde abgelehnt, der Antrag wurde angenommen (laut DIP)."),
+            "on the Antrag": ({"result_raw": "rejected", "result_scope": "application", "result_source": "official"}, "Antrag abgelehnt",
+                              "Ergebnis laut Beschluss auf bundestag.de."),
+            "no result": ({"result_raw": None, "result_source": None}, "Ergebnis nicht verfügbar", "Kein Ergebnis verfügbar."),
+        }
+        for name, (changes, words, sentence) in cases.items():
+            with self.subTest(name):
+                found = page(**changes)
+                self.assertEqual(text(found, ".verdict"), words)
+                self.assertTrue(text(found, ".meaning").endswith(sentence), text(found, ".meaning"))
+
+    # Value: protects=a Fraktion that mostly abstained or had no majority stands on neither side; fails_when=it is listed for or against the Antrag, or left out; why_new=the sentence is new; seam=build_site.write_vote_pages
+    def test_a_fraktion_without_a_side_is_named_as_such(self) -> None:
+        meaning = text(page(people=members(CDU="yyyyy", SPD="aaay", Linke="nny", FDP="yn")), ".meaning")
+        self.assertIn("Mehrheitlich für den Antrag: Die Linke. Mehrheitlich gegen den Antrag: CDU/CSU. Mehrheitlich enthalten: SPD. Ohne Mehrheit: FDP.", meaning)
+
+    # Value: protects=the quoted evidence names its own source; fails_when=a title of bundestag.de or DIP stands under the Plenarprotokoll; why_new=10 of the 118 inverted votes rest on a title; seam=build_site.write_vote_pages
+    def test_evidence_from_a_title_names_where_the_title_stands(self) -> None:
+        for source, origin in (("bundestag-roll-call", "Quelle: bundestag.de, Abstimmung 990, Titel der Abstimmung"), ("bundestag-dip", "Quelle: DIP, Titel der Drucksache")):
+            with self.subTest(source):
+                sheet = section(page(inversion_source=source, inversion_excerpt=RECOMMENDATION), "stimmen")
+                self.assertEqual(sheet.select(".origin")[0].text(), origin)
+                self.assertEqual(text(sheet, "blockquote"), RECOMMENDATION)
+
+    # Value: protects=members the list lacks never look like a whole wall, and nobody is said to have voted with their Fraktion on part of the list; fails_when=cards are drawn, the counts vanish, or the page says "Niemand"; why_new=no stored vote has it; seam=build_site.write_vote_pages
+    def test_an_incomplete_list_of_members_shows_the_counts_alone(self) -> None:
+        found = page(people=members(SPD="yyn"), total={"yes": 3, "no": 1, "abstain": 0, "absent": 0},
+                     fractions=[{"name": "SPD", "counts": {"yes": 3, "no": 1, "abstain": 0, "absent": 0}, "total": 4}])
+        sheet = section(found, "stimmen")
+        self.assertEqual(sheet.select(".cards"), [])
+        self.assertEqual(text(sheet, ".wall-head"), "SPD 3 Ja, 1 Nein, 0 Enthaltungen, 0 nicht abgegeben")
+        self.assertIn("Einzelstimmen unvollständig", sheet.text())
+        self.assertIn("Nicht ermittelbar", section(found, "anders-gestimmt").text())
+
+    # Value: protects=what a vote is about comes from DIP's abstract, else from the Antrag as a quotation with its author, and a Vorgang without either says so; fails_when=a demand stands without its author and reads as the Bundestag's, the rest of a long one is lost, or one Vorgang takes another's text; why_new=no test read this section; seam=render.pages.vote.page
+    def test_what_the_vote_is_about(self) -> None:
+        demands = antrag_text.Forderung("Der Bundestag wolle beschließen:", tuple(f"{number}. Forderung {'x' * 400}" for number in range(1, 6)))
+        quoted = antrag_text.Passage(number="21/627", drucksache_id="d1", vorgang_id="2", drucksachetyp="Antrag", titel="Privilegien streichen",
+                                     urheber=("Fraktion Die Linke", "Fraktion BÜNDNIS 90/DIE GRÜNEN"), pdf_url="https://dserver.bundestag.de/btd/21/006/2100627.pdf",
+                                     state="extracted", forderung=demands)
+        found = section(page_with(
+            vorgaenge={"1": {"titel": "Erstes Gesetz", "abstract": "Kurz gesagt.\n\nZweiter Absatz."}, "2": {"titel": "Zweiter Antrag", "abstract": None},
+                       "3": {"titel": "Dritter Bericht", "abstract": None}, "4": None},
+            passages=[quoted], co_committees={"1": ["Innenausschuss"], "2": ["Innenausschuss", "Rechtsausschuss"]}), "worum-es-geht")
+        first, second, third, fourth = found.select(".proceeding")
+        self.assertEqual([block.select("h3")[0].text() for block in (first, second, third, fourth)], ["Erstes Gesetz", "Zweiter Antrag", "Dritter Bericht", "DIP-Vorgang 4"])
+        self.assertEqual([paragraph.text() for paragraph in first.select(".prose")[0].select("p")], ["Kurz gesagt.", "Zweiter Absatz."])
+        self.assertIn("Quelle: DIP, Vorgang 1", first.text())
+        self.assertTrue(first.text().endswith("Mitberatender Ausschuss: Innenausschuss"), first.text())
+        self.assertIn("Das fordert der Antrag „Privilegien streichen“ von", second.text())
+        self.assertIn("Fraktion Die Linke und Fraktion BÜNDNIS 90/DIE GRÜNEN:", second.text())
+        self.assertEqual(second.select(".origin")[0].select("a")[0].attrs["href"], quoted.pdf_url)
+        quotation = " ".join(part.text() for part in second.select("blockquote"))
+        for demand in demands.demands:
+            self.assertEqual(quotation.count(demand), 1)
+        self.assertTrue(second.text().endswith("Mitberatende Ausschüsse: Innenausschuss und Rechtsausschuss"), second.text()[-200:])
+        self.assertIn("DIP beschreibt diesen Vorgang nicht.", third.text())
+        self.assertIn("Dieser Vorgang wurde bei DIP nicht abgerufen.", fourth.text())
+
+    # Value: protects=the ways on from a vote: its Gesetzesvorhaben where that page exists, the Bundestag's report, and the reviewed doubt about its Tagesordnungspunkt; fails_when=a law without a page is linked, a link off bundestag.de gets through, or the review's note is missing; why_new=no test read these rows; seam=render.pages.vote.page
+    def test_the_papers_lead_to_the_law_the_report_and_the_review(self) -> None:
+        review = SimpleNamespace(position=0, entry=SimpleNamespace(action="flag", top_id="Tagesordnungspunkt 7", top_occurrence=1, heading="Erbschaftsteuer",
+                                                                   reviewed_on="2026-11-21", note="Die Sitzungsleitung nennt keine Nummer."))
+        report = "https://www.bundestag.de/dokumente/textarchiv/2025/kw51-de-erbschaftsteuer-123456"
+        papers = section(page_with(vorgaenge={"1": {"titel": "Erstes Gesetz", "abstract": None}, "2": {"titel": "Ohne Seite", "abstract": None}},
+                                   bill_slugs={bill_slug("1")}, reviews=[review], debate_url=report), "unterlagen")
+        links = {link.text(): link.attrs["href"] for link in papers.select("a")}
+        self.assertEqual(links["Erstes Gesetz"], f"../bills/{bill_slug('1')}.html")
+        self.assertNotIn("Ohne Seite", links)
+        self.assertEqual(links["Bericht und Debatte"], report)
+        self.assertIn("ist nicht sicher geprüft (Prüfung vom 21.11.2026): Die Sitzungsleitung nennt keine Nummer.", papers.text())
+        self.assertNotIn("Bericht und Debatte", section(page(debate_url="https://example.org/x"), "unterlagen").text())
+
     # Value: protects=a page of a vote the store no longer holds goes, and the archive beside it stays; fails_when=the sweep is missing or takes index.html; why_new=new pages; seam=build_site.write_vote_pages
     def test_a_page_of_a_vote_that_left_the_store_is_deleted(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -279,12 +386,17 @@ class BuildTests(unittest.TestCase):
                 (output / name).mkdir(parents=True)
             made = entry(report_vote(), report_vote("991"))
             report_path, page_path, slug = build_site.report_paths(output, "21/50")
-            store = _site_store_fixture.build_site_store(output, _site_store_fixture.persistable([made]))
+            store = _site_store_fixture.build_site_store(output, _site_store_fixture.persistable([made]), exclusions=[
+                {"document_number": "18/20", "date": "2014-03-13", "reason": "source_defect", "reason_detail": "Die Datei fehlt."}])
             with contextlib.redirect_stderr(io.StringIO()):
                 build_site.render_site(output_dir=output, database_path=store, protocols=[made["report"]["protocol"]],
                                        entries=[{**made, "report_path": report_path, "page_path": page_path, "slug": slug}],
                                        abg_mps=[], mp_lookup={}, today=date(2026, 1, 15))
-            links = {link.attrs["href"] for link in Page((output / "votes" / "index.html").read_text(encoding="utf-8")).select("a")}
+            archive = Page((output / "votes" / "index.html").read_text(encoding="utf-8"))
+            # What the list lacks reaches the page of a real build too.
+            self.assertIn("Die namentlichen Abstimmungen der Sitzung 21/50 sind noch nicht vollständig abgerufen.", archive.text())
+            self.assertIn("Sitzung 18/20 steht nicht im Datenbestand.", archive.text())
+            links = {link.attrs["href"] for link in archive.select("a")}
             rows = {target for target in links if target.startswith("abstimmung-")}
             self.assertEqual(rows, {"abstimmung-990.html", "abstimmung-991.html"})
             self.assertEqual(rows, {path.name for path in (output / "votes").glob("abstimmung-*.html")})
