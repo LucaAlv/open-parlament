@@ -3006,7 +3006,7 @@ def validate_cached_kinds(entries: list[dict[str, Any]]) -> None:
                  for c in item.get("xml_contributions") or []]
         kinds += [m.get("kind") for m in (report.get("validation_summary") or {}).get("contribution_dip_mismatches") or []]
         # The Dossier prints every erased Beitrag under „Auf Verlangen entfernt“
-        # (dossier.render_withheld_contributions), sorted by sequence and
+        # (dossier.withheld_contributions), sorted by sequence and
         # anchored by rede_id: refuse a row it would fail on, or that was not erased.
         for item in [report, *(report.get("agenda_items") or [])]:
             for row in item.get("xml_withheld_contributions") or []:
