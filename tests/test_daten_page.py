@@ -192,7 +192,7 @@ class DatenPageTests(unittest.TestCase):
                                             {"document_number": "18/86", "date": None, **reason}]
         section = part(self.page(manifest=manifest), "abdeckung")
         rows = [re.findall(r"<t[hd][^>]*>([^<]*)</t[hd]>", row) for row in re.findall(r"<tr ?>(.*?)</tr>", section, re.S)]
-        self.assertEqual(rows, [["Jahr", "Im Datensatz", "Nicht erfasst"], ["ohne Datum", "1", "1"], ["2024", "60", "1"], ["2015", "0", "1"], ["2013", "7", "0"]])
+        self.assertEqual(rows, [["Jahr", "Erfasst", "Nicht erfasst"], ["ohne Datum", "1", "1"], ["2024", "60", "1"], ["2015", "0", "1"], ["2013", "7", "0"]])
         self.assertIn('href="overview.html"', section)
 
     # Value: protects=a reader who sees a suffixed revision is told what it means, and a bare one carries no such note; fails_when=-dirty-/-unverified revisions render without an explanation or a clean one gets one; why_new=the suffix was explained only in DATA.md; seam=daten.page; no_claim=wording

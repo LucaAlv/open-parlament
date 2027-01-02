@@ -31,6 +31,7 @@ LICENCE_LAYERS = "sources.html#lizenz"
 
 _LINK = Template("target text", '<a href="{target}">{text}</a>')
 _NOTE = Template("text", '<p class="note">{text}</p>')
+_RESULT_FILE = Template("target", '<p><a class="ctl" href="{target}">Ergebnis als CSV</a></p>')
 _TEXT = Template("text", "<p>{text}</p>")
 #: The mark by which the publication check finds a failed export.
 _FAILED = Template("state body", "<div {state}>{body}</div>")
@@ -149,7 +150,7 @@ def _coverage_by_year(manifest: Mapping[str, Any]) -> Html:
     # "unbekannt" sorts behind the years, so it stands first: it is not a year gone by.
     years = sorted({*held, *left_out}, reverse=True)
     return data_table(
-        "Sitzungen je Jahr", [Column("Jahr"), Column("Im Datensatz", numeric=True), Column("Nicht erfasst", numeric=True)],
+        "Sitzungen je Jahr", [Column("Jahr"), Column("Erfasst", numeric=True), Column("Nicht erfasst", numeric=True)],
         [("ohne Datum" if year == "unbekannt" else year, held.get(year, 0), left_out[year]) for year in years])
 
 
@@ -288,7 +289,7 @@ def recipes(
         if caveat:
             body.append(_NOTE.render(text=caveat))
         if release:
-            body.append(_TEXT.render(text=_LINK.render(target=_file(release, item["file"]), text="Ergebnis als CSV")))
+            body.append(_RESULT_FILE.render(target=_file(release, item["file"])))
         body.append(parts.code(recipe["sql"], label=f"SQL: {recipe['title']}"))
         groups.append(folded_group(recipe["title"], join(body), data={"id": f"recipe-{item['id']}-title"}))
     return join(groups)

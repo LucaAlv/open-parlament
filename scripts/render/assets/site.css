@@ -712,6 +712,7 @@ main > * + .entry { margin-top: var(--s5); }
 #abdeckung > .data { max-width: var(--measure); }
 .fold > .code-block, .fold > .note { margin-block: var(--s4); }
 .fold > .note { max-width: var(--measure); }
+.fold > .tablewrap + p { margin-top: var(--s4); }
 @media (min-width: 761px) { .releases { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .release { display: grid; gap: var(--s3); align-content: start; justify-items: start; min-width: 0; }
 .releases > .gap { align-self: start; }

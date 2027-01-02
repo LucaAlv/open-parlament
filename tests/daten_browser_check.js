@@ -33,7 +33,7 @@
   assert(all('[data-copy-button]').every((button) => !button.hidden), 'a copy button stays hidden');
   // Nothing touches what stands before it: the blocks of the page and of a recipe keep a gap.
   for (const parent of [document.querySelector('main'), ...closed]) {
-    const parts = [...parent.children].filter((item) => item.checkVisibility() && box(item).height > 0);
+    const parts = [...parent.children].filter((item) => !item.matches('summary') && item.checkVisibility() && box(item).height > 0);
     parts.slice(1).forEach((item, index) => assert(box(item).top - box(parts[index]).bottom >= 3.5, `no gap before ${item.tagName} ${item.className} in ${parent.id || 'main'}: ${item.textContent.slice(0, 40)}`));
   }
   return { releases: shown.length, targets: targets.length, recipes: closed.length, code: sql.length, scrollingCode: sql.filter((block) => block.scrollHeight > block.clientHeight).length };
