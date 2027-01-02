@@ -3906,7 +3906,7 @@ Found by the five-more-todos-3 `/ship` review (2026-10-31: red team, Codex adver
 ### Split the dataset from the site: the site builds from a release alone
 
 **What:** Separate the two halves of the project in the code. On one side: acquisition, the store and the export (the dataset). On the other: the renderers, which read only a store or release. Today `scripts/build_site.py` (15.2k lines, 2026-11-14) holds both, and the renderers do not read from the store. Checked 2026-09-30:
-- **Read from in-memory report JSON (`entries`), checked 2027-01-01:** parts of `sources.html`, and the number of notes per sitting on `overview.html`. The votes archive reads the store since A4 slice 1 (v0.32.0.0, `votes_archive_rows`), the Dossiers (`protocols/*.html`) since slice 5, `puls.html` and the week radar feed since slice 6, the pages of the Gesetze since slice 7 (v0.50.44.0, `bill_rows.py`).
+- **Read from in-memory report JSON (`entries`), checked 2027-01-02:** the KI-Zusammenfassungen, of which none exists. Every page renders from the SQLite file of a release alone, and `tests/test_site_from_release.py` keeps it so; the exact list of what is left stands in `docs/plans/a4-site-from-release.md`, "Slice 10, first part". The votes archive reads the store since A4 slice 1 (v0.32.0.0, `votes_archive_rows`), the Dossiers (`protocols/*.html`) since slice 5, `puls.html` and the week radar feed since slice 6, the pages of the Gesetze since slice 7 (v0.50.44.0, `bill_rows.py`).
 - **Read from the store on 2026-09-30:** only `abgeordnete/*`, `votes/index.html` and `database.html`.
 - **In the JSON but not the store:** AI summaries and their receipts; acquisition states (stored since schema 24); validation warnings (stored since schema 27); per-TOP `xml_drucksachen`, `xml_speakers`, `api.positions` and `api.linked_drucksachen` (the store keeps a subset); raw vote payloads; the DIP API dumps shown in the dev view.
 - **The store can't be rebuilt from the JSON alone:** it carries the MP roster over from the previous store.
@@ -3926,6 +3926,8 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 **Update 2027-01-01:** `mp_lookup` is gone from the export: `has_page` comes from `persons.with_page` on the copy it publishes.
 
 **Update 2027-01-02:** so is `readiness` (`site_store.readiness`), and the Daten page links the Sitzungen of the store. Nothing in the export reads a render artifact any more. The keyword arguments of `_run_export` are left.
+
+**Left of slice 10 (2027-01-02):** the option `--from-release`, `main()` choosing the Dossiers from the store instead of the cached reports, a stored fetch time for the roster, and the owner's decision on the KI-Zusammenfassungen (store them or drop them).
 
 **Update 2026-12-31:** the Quellen page and the lists of sittings in `data/features.json` read the store (A4 slice 8, `docs/plans/a4-site-from-release.md`). Still from the report JSON: the Dossiers apart from their vote panels, `puls.html` apart from its votes card, the bills pages, and in `data/features.json` the summaries and the counts `reused` and `rejected`.
 

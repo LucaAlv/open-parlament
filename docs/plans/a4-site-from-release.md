@@ -381,6 +381,30 @@ The vote panels of a Dossier and the votes card of Puls read `features.votes.sto
 - **An offline render refuses** a cached report that records another fetch than the store (`acquisition_gap`), which an update leaves when its rebuild fails.
 - **Left for slice 5:** the counts `reused` and `rejected` in `data/features.json`, which the table does not hold, the AI summaries' state (the manifest still reads it from the reports; 0 of 813 have any) and the report warnings with the validation counts.
 
+## Slice 10, first part: what the pages still read outside a release (2027-01-02)
+
+**Measured.** The store's distribution copy of the baseline of 2027-01-02 (816 Sitzungen), unpacked into an empty folder with the export's `datenstand.json` beside it and nothing else, renders every page. Against the normal build of the same data, times of the build set aside:
+- all 816 Dossiers are identical;
+- of the other 8,879 pages and files, all but five are identical: `puls.html`, `sources.html`, `database.html`, `data/features.json` and `feeds/week-radar.json`. The table names what makes each differ. `database.html` and the feed are no gap: the experiment passed no slugs of the Gesetze, so the links of r5 were missing, and the feed prints its build time.
+
+| Page or file | Still reads, outside the store and the release | Who can close it |
+| --- | --- | --- |
+| `puls.html` | the calendar of Sitzungswochen (`data/sitzungskalender.json`), for the line on the next one | the site keeps it: it is no protocol data, and the page does without it |
+| `puls.html`, the feed, Dossiers | KI-Zusammenfassungen from the cached reports; none exists today (D8) | the owner: store them or drop them |
+| `sources.html` | when the roster was fetched, from the previous `data/features.json`; the state of the KI-Zusammenfassungen | a table or column for the roster's fetch time; the decision above |
+| `data/features.json` | facts about the run: whether it asked DIP, and why it fetched no Dossier for a Sitzung | stays: a build from a release asks nobody |
+| `impressum.html`, `datenschutz.html` | the operator file | stays: it is the operator's |
+| `analysen/*`, `database.html`, the link texts of the other pages | the manifest `datenstand.json`, a file of the release | nothing to close |
+| `votes/index.html`, `bills/*`, `abgeordnete/*`, `overview.html`, `index.html`, `bundestag.html` | nothing | |
+
+**Done here.** The notes per Sitzung on `overview.html` come from `protocol_warnings`. In `data/features.json` the time of DIP's list is the one the store holds (`sitting_catalog_stand`), not the end of the run, and votes and profiles no longer count `reused` and `rejected` from the reports; no page showed either. `render_site` lost the argument `vorgang_cache`, and its `entries` give the KI-Zusammenfassungen and the names of the Dossiers written, nothing else. `tests/test_site_from_release.py` renders every page from a release file and from the build store it came from and compares them, so a page that starts to read something else fails.
+
+**Left for the proof build:**
+- the option that takes a release (`--from-release`): unpack the SQLite file, skip the run of reports, catalog and rebuild, and refuse a file whose schema or manifest does not fit;
+- `main()` still walks the cached reports to decide which Dossiers to write (`write_report_files`, `load_existing_detail_entries`); from a release that list is `StoredDossiers`;
+- `require_build_store` refuses a distribution copy wherever a build opens the store to write, which is right; the render path opens it read-only and accepts it already;
+- the two open rows of the table.
+
 ## Slice 9 result (2027-01-02)
 
 `export_distribution_data` takes nothing from page building any more. How completely the optional sources were fetched (`coverage.bausteine`, and the reason an empty recipe gives) comes from `site_store.readiness` on the copy it publishes, and the Daten page links the Sitzungen the store holds a Dossier of, no longer those with a cached report. The page itself still takes its links as arguments: persons from `collect_abgeordnete`, Gesetze from `read_bill_slugs`, both read from the store.
