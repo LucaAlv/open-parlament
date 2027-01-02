@@ -7,6 +7,7 @@ Branch: fix-redeanteile
 Repo: LucaAlv/poliwatch
 Status: APPROVED · shipped as PR1 (#57, v0.2.3.0: data layer, build flags) and PR2 (v0.3.0.0: the page)
 Amended 2026-09-16 with the /autoplan review and Final Gate decisions (folded into premises 2, 4, 6, step 3, step 4, Open Questions and Success Criteria below). Build order: ~/.gstack/projects/LucaAlv-poliwatch/fix-redeanteile-build-order.md; audit trail: fix-redeanteile-plan.md.
+Superseded in part 2027-01-02: the page is called "Aktuell", and nothing in its head depends on the build date any more. The eyebrow, the headings by build date, "Woche läuft", "vor N Wochen", "Auswertung vom", the "Nicht aktuell" flag, the two page actions and the old sentence on open weeks described below are gone. What holds now: docs/plans/aktuell-restyle.md.
 Mode: Builder
 Builds on: PRODUCT.md (its predecessor, docs/design/bundestag-pulse-design.md, was deleted; 2026-06-15, "The Pulse" launch lens)
 Wireframe: docs/designs/puls-wochenradar-sketch.png (real KW 24/2026 data; source HTML and the current page's screenshot in ~/.gstack/projects/LucaAlv-poliwatch/designs/puls-week-radar-20260914/)
