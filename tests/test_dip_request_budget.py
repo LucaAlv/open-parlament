@@ -507,6 +507,7 @@ class DipBreakerTests(unittest.TestCase):
         lines, failing = build.acquisition_summary_lines(protocols, dip_stopped="timed out")
         self.assertTrue(failing)
         self.assertTrue(any("DIP stopped answering" in line and "timed out" in line for line in lines), lines)
+        self.assertIn("once DIP answers;", lines[-1])
         self.assertFalse(any("DIP stopped" in line for line in build.acquisition_summary_lines(protocols)[0]))
 
     # Value: protects=the summary blames dserver only where a sitting was lost to an outage; fails_when=the line stands beside a refused or excluded sitting alone, and the update job reads a finished build as a stopped one;

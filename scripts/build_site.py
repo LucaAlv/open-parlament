@@ -3117,10 +3117,10 @@ def refresh_vorgang_cache(
     """Fetch the Vorgänge and Drucksache numbers the Politikfelder still need, into
     ``cache`` (updated in place) and ``data/dip-vorgang-cache.json``.
 
-    Fetches only what is missing, plus cached Vorgänge that still have no
-    Sachgebiet (DIP may have filled it since), and last where the stored Vorgänge
-    stand (``dip_vorgaenge.state_targets``). Ids go first: when they show the
-    API is down, the number lookups are not tried. A failed
+    Fetches only what is missing, plus cached Vorgänge still without a Sachgebiet or
+    abstract once DIP's answer is old enough (``politikfelder.EMPTY_MAX_AGE``), and
+    last where the stored Vorgänge stand (``dip_vorgaenge.state_targets``). Ids go
+    first: when they show the API is down, the number lookups are not tried. A failed
     call leaves a cache miss, which the Politikfelder store as ``not_fetched``, and
     a warning. Each save checks ``stamp``: an older cache in a newer site would make
     its next replay refuse. Returns the fetch counts; ``missing`` counts the ids and

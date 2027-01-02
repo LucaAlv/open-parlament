@@ -13,6 +13,7 @@ import copy
 import io
 import itertools
 import json
+import os
 import sqlite3
 import sys
 import tempfile
@@ -326,6 +327,26 @@ class RetainedScopeTests(unittest.TestCase):
         code, stderr = run("--offline", "--repersist")
         self.assertEqual((code, asked), (0, []), stderr)
         self.assertEqual(self.counts()["protocols"], 4)
+
+    # Value: protects=the daily update learns from the exit code that DIP left a Vorgang open, so it does not start the replay that refuses; fails_when=--fetch-vorgaenge ends with exit 0 after a silent DIP, or asks without a key; why_new=the test above covers only a DIP that answers; seam=main, DIP silent at ApiClient.get_json
+    def test_fetch_vorgaenge_fails_when_dip_leaves_one_open(self) -> None:
+        self.keep_a_sitting_whose_re_read_heading_finds_a_vorgang()
+        (self.output_dir / "data" / build.facts.CATALOG_FILENAME).write_text(
+            json.dumps(build.catalog_payload(self.catalog, full_fetched_at=STAMP)), encoding="utf-8")
+        before = self.database.read_bytes()
+        for key, said in (("k", "Fix: run the same command again once DIP answers"), ("", "Provide a DIP API key")):
+            with (
+                self.subTest(key=key), mock.patch.dict(os.environ), mock.patch.object(build.dip, "load_local_env"),
+                mock.patch.object(sys, "argv", ["build", "--api-key", key, "--output-dir", str(self.output_dir), "--fetch-vorgaenge"]),
+                mock.patch.object(build.dip.ApiClient, "get_json", side_effect=build.dip.DipError("timed out")) as asked,
+                mock.patch.object(build, "NUMBER_LOOKUP_PAUSE", 0),
+                mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr, mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+            ):
+                os.environ.pop("DIP_API_KEY", None)
+                self.assertEqual(build.main(), 1, stderr.getvalue())
+                self.assertIn(said, stderr.getvalue())
+                self.assertEqual(asked.called, bool(key))
+        self.assertEqual(self.database.read_bytes(), before)
 
     # Value: protects=a sitting fetched again without its votes keeps the cached ones, and their misread number is corrected before the store takes them; fails_when=the update corrects only the sittings it keeps, so the rebuild refuses the refreshed report and stores nothing, or the cached vote is not carried over; why_new=the test above covers the kept sitting; seam=reuse_existing_dossier_enrichments, then main with build_dossiers_with_progress faked
     def test_an_update_corrects_a_misread_vote_number_of_a_refreshed_sitting(self) -> None:
@@ -730,6 +751,7 @@ class SilentDipTests(unittest.TestCase):
         self.assertEqual(self.stored(), {"21/1", "21/2", "21/3", "21/5"})
         self.assertIn("[summary] 1 of 2 sitting(s) not acquired:\n  source_unavailable: 21/4\n", stderr)
         self.assertIn("pp-5.xml took 11.0 s", stderr[stderr.index("[summary]"):])
+        self.assertIn("re-run the same command once dserver.bundestag.de answers quickly again;", stderr)
         self.assertIsNone(update_store.skipped_sittings(stderr))
 
     # Value: protects=a file of dserver that times out as the last one leaves a finished run: the update job goes on without that sitting, and the operator learns which servers to wait for;
@@ -1527,7 +1549,9 @@ class BackfillSelectionTests(unittest.TestCase):
         for argv in (["build", "--exclude-document-number", "21/2", "--include-document-number", "21/2"],
                      ["build", "--offline", "--include-document-number", "21/2"],
                      ["build", "--offline", "--exclude-document-number", "21/2"],
-                     ["build", "--fetch-xml", "--exclude-document-number", "21/2"]):
+                     ["build", "--fetch-xml", "--exclude-document-number", "21/2"],
+                     ["build", "--fetch-vorgaenge", "--exclude-document-number", "21/2"],
+                     ["build", "--fetch-vorgaenge", "--include-document-number", "21/2"]):
             with self.subTest(argv=argv), mock.patch.object(sys, "argv", argv), \
                     mock.patch.object(sys, "stderr", new_callable=io.StringIO), self.assertRaises(SystemExit):
                 build.parse_args()
@@ -1538,6 +1562,7 @@ class BackfillSelectionTests(unittest.TestCase):
         cases = (
             (["--backfill-incomplete"], build.BACKFILL_SLEEP_SECONDS),
             (["--backfill-incomplete", "--sleep", "0"], 0.0),
+            (["--fetch-vorgaenge"], build.BACKFILL_SLEEP_SECONDS),
             ([], 0.0),
             (["--sleep", "1.5"], 1.5),
         )
@@ -1591,12 +1616,21 @@ class BackfillSelectionTests(unittest.TestCase):
         for extra, message in (
             (["--document-number", "21/1"], "cannot be combined with --document-number"),
             (["--offline"], "needs the network"),
+            (["--fetch-vorgaenge"], "--fetch-vorgaenge asks DIP"),
         ):
             with self.subTest(extra=extra), mock.patch.object(
                 sys, "argv", ["build", "--backfill-incomplete", *extra]
             ), mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr, self.assertRaises(SystemExit):
                 build.parse_args()
             self.assertIn(message, stderr.getvalue())
+
+    # Value: protects=--fetch-vorgaenge never runs beside a mode that reads caches only or does other work; fails_when=--offline is taken and DIP is asked all the same, or one of the two modes is dropped without a word; why_new=review of 2027-01-02; seam=parse_args
+    def test_fetch_vorgaenge_refuses_another_mode(self) -> None:
+        for extra in (["--offline"], ["--offline", "--repersist"], ["--fetch-xml"]):
+            with self.subTest(extra=extra), mock.patch.object(sys, "argv", ["build", "--fetch-vorgaenge", *extra]), \
+                    mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr, self.assertRaises(SystemExit):
+                build.parse_args()
+            self.assertIn("--fetch-vorgaenge asks DIP", stderr.getvalue())
 
 
 class IncompleteReportTests(StoreCase):

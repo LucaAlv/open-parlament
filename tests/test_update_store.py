@@ -290,6 +290,14 @@ class RunTests(UpdateStoreTestCase):
         self.assertEqual(code, 0, output)
         self.assertEqual(self.tools.steps(), ["vorgaenge", "replay", "update", "replay", "gate", "export", "release"])
 
+    # Value: protects=an old store whose Vorgänge DIP did not give stays as it is, and the run says so; fails_when=the update goes on to the replay, which refuses for the same Vorgänge; why_new=the step is new; seam=main with the step's exit code given
+    def test_an_old_store_waits_when_dip_leaves_a_vorgang_open(self) -> None:
+        with contextlib.closing(sqlite3.connect(self.site / "data/open-parlament.sqlite")) as conn, conn:
+            conn.execute("ALTER TABLE withheld_turns DROP COLUMN would_be")
+        self.tools.exit_codes["vorgaenge"] = 1
+        code, output = self.main("run")
+        self.assertEqual((code, self.tools.steps(), self.sittings()), (2, ["vorgaenge"], sorted(OLD)), output)
+
     # Value: protects=every step that asks DIP keeps the pause the operator chose; fails_when=one of them uses its own two seconds, so a test of a longer pause measures nothing, or a pause no clock can keep is accepted; why_new=whether a longer pause keeps DIP answering is to be measured; seam=main, the commands it runs
     def test_the_pause_reaches_every_step_that_asks_dip(self) -> None:
         with contextlib.closing(sqlite3.connect(self.site / "data/open-parlament.sqlite")) as conn, conn:
@@ -315,6 +323,17 @@ class RunTests(UpdateStoreTestCase):
         self.assertEqual(code, 0, output)
         self.assertEqual([asked for _seconds, asked in pauses], [[], []])
         self.assertEqual(output.count("lid"), 1, output)
+
+    # Value: protects=a run that waited for the Mac past midnight is dated when it starts to work; fails_when=the time is taken before the wait, so the store is built for the day before; why_new=the test above hands the time in; seam=main with the clock given
+    def test_a_run_is_dated_after_the_wait(self) -> None:
+        clock = [NOW]
+        self.tools.sleeps = [False, True]
+        with mock.patch.object(update_store, "datetime", wraps=datetime) as given, \
+                mock.patch.object(update_store, "Update", wraps=update_store.Update) as made, \
+                mock.patch.object(update_store.time, "sleep", side_effect=lambda _seconds: clock.append(NOW + timedelta(days=1))):
+            given.now.side_effect = lambda _zone: clock[-1]
+            self.main("run", now=None)
+        self.assertEqual(made.call_args.args[2], NOW + timedelta(days=1))
 
     # Value: protects=a store from before schema 12 is updated too; fails_when=every step runs and the report then stops with "no such table"; why_new=review, 2026-12-18; seam=main over a store without the table
     def test_a_table_the_old_store_lacks_has_no_count(self) -> None:
