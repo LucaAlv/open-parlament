@@ -539,6 +539,14 @@ class RuleStepTests(unittest.TestCase):
             random.Random(seed).shuffle(shuffled)
             self.assertEqual(vote_links.top_links(copy.deepcopy(items), shuffled), expected)
 
+    def test_a_debate_on_the_agenda_takes_no_vote_on_the_matter_it_names(self):
+        """18/44: the speakers want the Gesetz off the agenda; the vote is taken where it is debated."""
+        agenda = {**top(1, "", docs=[("18/2", "law")], pages=(10, 14), speeches=3,
+                        positions=[position("law", "Geschäftsordnungsantrag auf Absetzung von der TO", pages=(10, 14), title="Gesetz zum Mindestlohn")]),
+                  "top_id": "Zur Geschäftsordnung"}
+        vote = full_vote("v", "Gesetz zum Mindestlohn", "18/2")
+        self.assertEqual(vote_links.top_links([agenda], [vote])["v"].tops, {})
+
 
 class CalledDrucksachenParseTests(unittest.TestCase):
     """The parse field step 2 reads (docs/plans/vote-pr-c.md section 6)."""

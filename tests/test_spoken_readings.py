@@ -10,6 +10,7 @@ from pathlib import Path
 
 import _support
 import build_site
+import derive
 import test_split_sections as split_sections
 import validate_dip_protocol as dip
 
@@ -143,6 +144,47 @@ class OnlineTests(unittest.TestCase):
         records = [reading("4", label, 23849, 23896, abstract="Epl 04 - Bundeskanzler und Bundeskanzleramt"),
                    reading("5", label, 23896, 23917, abstract="Epl 05 - Auswärtiges Amt")]
         self.assertEqual(matched(top, records, [activity("Annalena Baerbock", "23896C", ("298723", label))]), ["5"])
+
+
+class AgendaDebateTests(unittest.TestCase):
+    """A debate zur Geschäftsordnung prints no heading and no Drucksache: DIP names the motion for its speakers."""
+
+    MOTION = "Geschäftsordnungsantrag auf Absetzung von der TO"
+
+    def debate(self, label="Zur Geschäftsordnung", heading=""):
+        return item(label, rede("Britta Haßelmann", 3927, "C"), rede("Dr. Petra Sitte", 3930, "A"), heading=heading)
+
+    def motion(self, number="1", first=3927, last=3931, first_quadrant="B", last_quadrant="A", **fields):
+        return reading(number, self.MOTION, first, last, first_quadrant, last_quadrant, **fields)
+
+    def go(self, place="3927C"):
+        return activity("Britta Haßelmann", place, ("298723", self.MOTION), kind="Zur Geschäftsordnung BT")
+
+    def test_it_has_the_motion_dip_names_for_its_speakers(self):
+        """18/44"""
+        for label in ("Zur Geschäftsordnung", "Geschäftsordnung", "Geschaeftsordnung", "Antraege der Erweiterung der Tagesordnung"):
+            with self.subTest(label):
+                self.assertEqual(matched(self.debate(label), [self.motion()], [self.go()]), ["1"])
+
+    def test_it_has_the_motion_that_lists_its_speakers_itself(self):
+        listed = [{"aktivitaetsart": "Zur Geschäftsordnung BT", "titel": "Britta Haßelmann, MdB", "seite": "3927C"}]
+        self.assertEqual(matched(self.debate(), [self.motion(aktivitaet_anzeige=listed)], []), ["1"])
+
+    def test_a_step_of_the_same_vorgang_elsewhere_in_the_sitting_is_not_its_motion(self):
+        records = [self.motion("later", 3931, 3940, "B", "C"), self.motion("next debate", 3930, 3931, "B", "A"), self.motion()]
+        self.assertEqual(matched(self.debate(), records, [self.go()]), ["1"])
+
+    def test_an_item_with_another_subject_does_not_take_the_motion(self):
+        self.assertEqual(matched(self.debate("Tagesordnungspunkt 5"), [self.motion()], [self.go()]), [])
+        self.assertEqual(matched(self.debate(heading="Beratung des Berichts"), [self.motion()], [self.go()]), [])
+
+    def test_the_motion_gives_the_debate_no_subject(self):
+        """The speakers argue about the agenda: the Gesetz is debated under its own item."""
+        api = dip.api_fields(self.debate(), [self.motion()], [self.go()], lambda _id: [])
+        debate = {**self.debate(), "api": api}
+        self.assertEqual(derive.agenda_procedures(debate), ([], None))
+        self.assertIsNone(derive.debated_vorgang(debate))
+        self.assertEqual(dip.dip_match_warnings([{**debate, "xml_speech_count": 0}]), [])
 
 
 class OldReport(unittest.TestCase):

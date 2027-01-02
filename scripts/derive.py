@@ -758,6 +758,22 @@ def matched_positions(item: Mapping[str, Any]) -> list[dict[str, Any]]:
     return [position for position in (item.get("api") or {}).get("positions") or [] if not position.get("by_paper")]
 
 
+#: How an agenda item is labelled whose Reden are on the agenda itself, as the cached reports spell it.
+AGENDA_DEBATES = ("Zur Geschäftsordnung", "Geschäftsordnung", "Geschaeftsordnung", "Anträge der Erweiterung der Tagesordnung",
+                  "Antraege der Erweiterung der Tagesordnung")
+
+
+def is_agenda_debate(item: Mapping[str, Any]) -> bool:
+    """Whether the Reden of an item are on the agenda and not on a matter: one of ``AGENDA_DEBATES`` without a
+    heading. Its positions name the matter that is to come on or off the agenda, which is debated elsewhere."""
+    return clean_text(item.get("top_id")) in AGENDA_DEBATES and not clean_text(item.get("heading"))
+
+
+def debated_positions(item: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The ``matched_positions`` whose Vorgänge an agenda item debates: none for a debate on the agenda."""
+    return [] if is_agenda_debate(item) else matched_positions(item)
+
+
 #: How DIP words the position of a motion on the agenda or the procedure, before what it aims at
 #: ("Geschäftsordnungsantrag auf Aufsetzung auf die TO"). "Beratung über Bericht gemäß § 62 Abs. 2
 #: Geschäftsordnung BT" is a debate on the matter itself.
@@ -776,7 +792,7 @@ def dealt_twins(position: Mapping[str, Any]) -> list[Mapping[str, Any]]:
 def agenda_procedures(item: Mapping[str, Any]) -> tuple[list[dict[str, str]], dict[str, str] | None]:
     """The DIP procedures of one agenda item, and the lead among them.
 
-    Procedures come from ``matched_positions`` in DIP order, then from each position's
+    Procedures come from ``debated_positions`` in DIP order, then from each position's
     ``mitberaten`` twins (they carry id, titel, vorgangstyp and vorgangsposition;
     in 40 TOPs of the archive the only Gesetzgebung procedure is a twin), but for
     those a motion on the agenda names (``dealt_twins``). Dedup is
@@ -785,7 +801,7 @@ def agenda_procedures(item: Mapping[str, Any]) -> tuple[list[dict[str, str]], di
 
     Lead = the first Gesetzgebung procedure, else the first procedure, else None.
     """
-    positions = matched_positions(item)
+    positions = debated_positions(item)
     elsewhere = (item.get("api") or {}).get("motions_elsewhere") or []
     procedures: list[dict[str, str]] = []
     seen_ids: set[str] = set()
