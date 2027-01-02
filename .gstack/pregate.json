@@ -70,7 +70,7 @@
     "tests/recipe_copy_browser_check.js": ["tests/test_daten_page.py"],
     "tests/komponenten_browser_check.js": ["tests/test_bills.py"],
     "tests/_render_page.py": ["tests/test_render_shell.py", "tests/test_render_components.py", "tests/test_build_site.py"],
-    "tests/week_comparison_browser_check.js": ["tests/test_build_site.py"],
+    "tests/puls_browser_check.js": ["tests/test_build_site.py"],
     "tests/run_bills_browser_check.mjs": ["tests/test_bills.py"],
     "tests/run_pregate.py": ["tests/test_bills.py"],
     "scripts/abgeordnetenwatch.py": ["tests/test_abgeordnetenwatch.py", "tests/test_measure_aw_match_share.py"],
