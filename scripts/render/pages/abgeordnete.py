@@ -219,9 +219,11 @@ def _election(mandate: Mapping[str, Any]) -> str:
 def _mp_search_key(mp: Person) -> str:
     mandate = _mandate_now(mp) or {}
     lands = dict.fromkeys(derive.LAND_NAMES.get(mandate.get(field) or "") for field in ("landesliste", "wahlkreis_land"))
+    # As the row writes it, so a reader can search for what stands there.
+    wahlkreis = f"Wahlkreis {mandate['wahlkreis_nummer']} {mandate['wahlkreis_name']}" if mandate.get("wahlkreis_nummer") else None
     return " ".join(
         str(value).lower()
-        for value in (mp.get("name"), mp.get("party"), mandate.get("wahlkreis_name"), *lands)
+        for value in (mp.get("name"), mp.get("party"), wahlkreis, *lands)
         if value
     )
 

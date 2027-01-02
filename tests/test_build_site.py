@@ -1417,7 +1417,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
                 for row in re.findall(r"<tr [^>]*data-search.*?</tr>", page, re.S)}
 
         words, found = rows(person("heute", 21), person("zurueck", 19), person("neu", None), person("frueher", 19, "former"))
-        self.assertEqual(found["heute"][0], "ada heute spd aachen i nordrhein-westfalen")
+        self.assertEqual(found["heute"][0], "ada heute spd wahlkreis 86 aachen i nordrhein-westfalen")
         self.assertIn("Landesliste Nordrhein-Westfalen, angetreten im Wahlkreis 86 Aachen I", found["heute"][1])
         for key in ("zurueck", "neu"):
             self.assertEqual(found[key][0], f"ada {key} spd")
