@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.83.0] - 2027-01-02
+
+The RSS feed of Aktuell sends out a week only when none of its sittings can still be missing. Until now it sent every week that was over, even if the protocol of a sitting was not published yet. Feed readers never fetch an entry a second time, so such a week would have stayed incomplete for every subscriber. The feed is not public yet. No figure moves.
+
+### Added
+
+- **Each week in `feeds/week-radar.json` says whether it is complete.** The new field `complete` is true once the week is over and none of its sittings can still be missing. The build log names the finished weeks that the RSS feed holds back.
+
+### Changed
+
+- **A week can appear in the RSS feed later than before.** It waits until every sitting that the Bundestag's documentation system lists for the week is in the data. The week must also have reached its last planned day, or a later sitting must be known. A week outside the Bundestag's calendar waits for a list of sittings fetched after that week.
+
+### Fixed
+
+- **A build no longer waits up to 15 minutes for the Bundestag's calendar while bundestag.de is down.** It waits about 6 minutes at most, and the next builds ask again only after 20 hours. The sitting weeks already saved stay in use.
+
 ## [0.50.71.0] - 2027-01-02
 
 The weekly page is now called "Aktuell" and has one wording on any day. Until now it described the week as seen on the day of the build: "vor 2 Wochen", "Woche läuft", "Nicht aktuell", "Auswertung vom". If an update came late, those words became false. Now the page is headed "Letzte Sitzungswoche: KW 51/2026" and says how long a sitting takes to appear. The start page heads the week the same way. No figure moves.
