@@ -566,8 +566,7 @@ def initialize(conn: sqlite3.Connection) -> None:
           rede_id TEXT,
           sequence INTEGER NOT NULL,
           mp_id TEXT REFERENCES mps(id) ON DELETE SET NULL,
-          -- The name the parser reads for this Rede (without a namenszusatz, "von
-          -- der"); mps.display_name is that of the person's record. The office is <rolle_lang>, else <rolle_kurz>.
+          -- The name the parser reads for this Rede; mps.display_name is that of the person's record. The office is <rolle_lang>, else <rolle_kurz>.
           speaker_name TEXT,
           speaker_role TEXT,
           page INTEGER,

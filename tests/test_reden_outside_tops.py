@@ -37,6 +37,18 @@ def report_before_adoption(xml):
             "agenda_items": items, "validation_summary": {"xml_top_count": len(items)}}
 
 
+class MisprintedQuadrantTests(unittest.TestCase):
+    # Value: protects=a page anchor names a quadrant A to D or none (18/45 Tagesordnungspunkt 1 prints div="4038"); fails_when=whatever stands in the place of the quadrant is stored; why_new=agenda_items.page_end_quadrant held "4038"; seam=none
+    def test_a_page_number_in_the_place_of_the_quadrant_is_no_quadrant(self):
+        xml = source("18-44")
+        root = dip.ET.fromstring(xml)
+        anchor = next(ref for ref in root.iter("xref") if ref.get("rid") == "ID1804400300")
+        anchor.set("div", anchor.get("pnr"))
+        item = dip.parse_protocol_xml(dip.ET.tostring(root, encoding="unicode"))["agenda_items"][0]
+        page = {"page": int(anchor.get("pnr")), "quadrant": None}
+        self.assertEqual((item["page_range"]["end"], item["speeches"][-1]["source_page"]), (page, page))
+
+
 class AdoptedTopTests(unittest.TestCase):
     def test_18_49_yields_all_51_reden_under_the_items_the_inhaltsverzeichnis_names(self):
         xml = source("18-49")

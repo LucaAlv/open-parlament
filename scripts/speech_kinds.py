@@ -26,7 +26,7 @@ import reviewed_units
 
 #: The counting rule a parsed report was made under. A report without it predates
 #: A1 (Kurzinterventionen, Fragen and Antworten counted as Reden) and is warned about.
-VERSION = 28
+VERSION = 29
 
 KURZINTERVENTION = "kurzintervention"
 ERWIDERUNG = "erwiderung"
@@ -232,7 +232,7 @@ def person_name(name: str | None) -> tuple[str, frozenset[str]] | None:
     """The surname and given names of a printed name, as ``_last_word`` folds them
     ("Dr. Heribert Hirte, MdB, CDU/CSU" is ("hirte", {"heribert"})); titles and
     initials end in a point and count as neither. None where no name is left
-    ("Dr. h. c.", the shown name of 19/69 ``ID196901400``)."""
+    ("Dr. h. c.")."""
     words = [word for word in protocol_text.without_brackets(name or "").split(",")[0].split() if not word.endswith(".")]
     if not words:
         return None
@@ -407,8 +407,8 @@ def _unseen_rows(units: list[dict[str, Any]], placed: list[tuple[tuple[int, str]
     stands at (no place, or a place DIP prints otherwise).
 
     An Aktivität is taken where a stored unit of its person stands at its place (a Rede
-    zu Protokoll included); the others are free. A unit with no name (19/69
-    ``ID196901400``) is not compared, with a place or without, and its own Aktivität is
+    zu Protokoll included); the others are free. A unit with no name (none since 19/69
+    ``ID196901400`` is read from its label) is not compared, with a place or without, and its own Aktivität is
     unknown, so each one stage 1 may have given it (``may_own``) is tried: in each try the
     chosen one is taken and every other at its place is free like any other (a page-less
     nameless unit takes nothing). All unseen units of one surname meet all free
@@ -437,7 +437,7 @@ def _unseen_rows(units: list[dict[str, Any]], placed: list[tuple[tuple[int, str]
         pool = set(indices)
         # A nameless unit that may own a free Aktivität of this surname owns one of them in a try, or (where it may own
         # another, or none) none of them. The tries are the product of these options, which can grow with the nameless
-        # units of one place; the 806 sittings hold three, each alone at its place with one Aktivität, so one try a surname.
+        # units of one place; the 806 sittings held three until speech rule 29, each alone at its place with one Aktivität, so one try a surname.
         options = []
         for may_own in nameless:
             ours = [index for index in may_own if index in pool]

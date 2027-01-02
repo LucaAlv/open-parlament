@@ -200,7 +200,7 @@
         },
         "page_end_quadrant": {
           "meaning": "Quadrant der letzten Protokollseite des Tagesordnungspunkts, sofern die Quelle ihn angibt.",
-          "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL; einmal der Parserrest '4038' (18/45).",
+          "unit": "Seitenquadrant A, B, C oder D als Textcode oder NULL.",
           "source": "Quadrant der Stelle, die page_end liefert, aus derselben Quelle (Plenarprotokoll-XML, amtliche PDF oder DIP).",
           "license": "dip"
         },
@@ -305,7 +305,7 @@
           "license": "dip"
         },
         "speaker_name": {
-          "meaning": "Sprechername des Beitrags aus der aufgelösten Redner-/Sprecherangabe; wird auch bei gesetztem mp_id mitgespeichert und kann fehlen, wenn die Quelle keinen Namen nennt.",
+          "meaning": "Sprechername des Beitrags aus der aufgelösten Redner-/Sprecherangabe, mit Namenszusatz wie in speeches.speaker_name („Dr. Ursula von der Leyen“); er kann wie dort von mps.display_name abweichen; wird auch bei gesetztem mp_id mitgespeichert und kann fehlen, wenn die Quelle keinen Namen nennt.",
           "unit": "Protokollierter Anzeigename als Text oder NULL.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder.",
           "license": "dip"
@@ -1617,7 +1617,7 @@
           "license": "dip"
         },
         "speaker_name": {
-          "meaning": "Name des Redners aus der Rednerangabe dieser Rede: Titel, Vorname und Nachname; doppelt gedruckte Namensteile sind einmal geschrieben. Namenszusätze wie „von der“, „de“ oder „Graf“, die das XML in einem eigenen Feld führt oder nur im gedruckten Text nennt, fehlen („Dr. Ursula Leyen“). Wo das XML zwei Personen in einem Eintrag vermengt, steht der Name, den das Protokoll dahinter druckt, oder eine geprüfte Korrektur (scripts/person_corrections.json). Er kann von mps.display_name abweichen, dem Namen der Personenaufzeichnung („Uli Grötsch“ und „Ulrich Grötsch“). NULL, wenn das Protokoll keinen Redner nennt.",
+          "meaning": "Name des Redners aus der Rednerangabe dieser Rede: Titel, Vorname, Namenszusatz wie „von der“, „de“ oder „Graf“ und Nachname; doppelt gedruckte Namensteile sind einmal geschrieben. Den Namenszusatz liest der Parser aus dem gedruckten Text, wo das XML ihn nicht in einem eigenen Feld führt. Wo das XML zwei Personen in einem Eintrag vermengt, steht der Name, den das Protokoll dahinter druckt, oder eine geprüfte Korrektur (scripts/person_corrections.json). Er kann von mps.display_name abweichen, dem Namen der Personenaufzeichnung („Uli Grötsch“ und „Ulrich Grötsch“). NULL, wenn das Protokoll keinen Redner nennt.",
           "unit": "Anzeigename als Text oder NULL.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py.",
           "license": "dip"

@@ -469,13 +469,15 @@ Paths the check does not cover at all; `xml_contributions` has the same gaps:
 ### The store columns for the Dossier (schema 27): what the land review of 2026-12-31 leaves
 
 **What:** points the `/land` review of `claude/dossier-store` (a fresh-eyes subagent, `code-review` at high, Codex) found and the fix-now rule defers. No figure of today's pages is wrong through 2 to 4.
-1. `validate_dip_protocol.parse_redner` joins titel, vorname and nachname and drops `<namenszusatz>`, so the Dossier, `speeches.speaker_name` and `contributions.speaker_name` name "Dr. Ursula Leyen" where the Protokoll prints "Dr. Ursula von der Leyen" (18/100 `ID1810005200`). It reaches 149 of 61,787 Reden (von der Leyen 42, de Maizière 38, Graf Lerchenfeld 18, von Notz 16, van Aken 13, von Marschall 9, Freiherr von Stetten 5, de Vries 5, von der Marwitz 3) and 129 Beiträge. In 43 and 16 of them the XML has no `<namenszusatz>`, only the label printed after `<redner>` names it (18/10 `ID1801002700`). Older than the columns; the codebook now says so. The fix moves Dossier names and can move `mps.display_name` and the evidence a person is bound by, so it needs a replay with `compare_store_values.py` and a page compare. Then correct the codebook entry of `speeches.speaker_name` and `docs/project-documentation.md`. In the same pass: 19/60 `ID196001500` is stored as "Dr. Carsten Sieling, Bürgermeister", the office inside the name.
+1. ~~The speaker names without their Namenszusatz.~~ Done in v0.50.68.0.
 2. The facts name an item after its lead position without looking at `agenda_item_positions.placed_by_paper` (`facts._RANKED_POSITIONS_CTE`), while votes and Politikfelder pass over such links (`derive.py`, the filter on `by_paper`). In 954 items the lead is one placed by its paper; 46 of them have Reden. Decide whether the facts should pass over them too. The column now makes that possible.
 3. `validate_store_gate.input_snapshot` runs the current code on the store before its replay, so an input of schema 25 gives `unavailable: no such column: s.speaker_name` and fails `replay_vs_input` with that cause (its docstring says so). Its comparison needs none of the new columns. Until the reference store is upgraded, give the gate an upgraded input, or let `collect_abgeordnete` read a projection without them.
 4. `compare_store_values.py` and `validate_store_gate.py` name none of the new tables and columns, so a later shift in them is not reported.
+5. Speaker lines no file prints today would get a wrong name from `validate_dip_protocol.parse_redner` (found by the land review of 2027-01-02, checked on all 295,548 `<redner>` elements of the 816 files). A `<vorname>` that ends in a comma is read as the whole name whatever `<nachname>` holds: "Hans Peter," and "Muster" give "Hans Peter". The rule could ask first whether `<nachname>` is an office (only 19/60 `ID196001500` has such a comma). A label without a name beside a title alone ("(NUACA) (CDU/CSU):") gives an empty name, not the title. Nested brackets leave a rest ("Dr. h. c. (NUACA ) Albert Weiler"). `<namenszusatz>` "Freiherr von" before `<nachname>` "von Stetten" gives "von von".
+6. 18/45 `ID1804500800` and `ID1804500900` print "4038" in the place of the quadrant, and `agenda_items.page_end_quadrant` is NULL there since v0.50.68.0. DIP has Katja Keul's Frage at 4038 A. 18/66 and 19/18 have the same kind of misprint and take the letter from the PDF, by a `page` entry in `scripts/reviewed_units.json` (`docs/source-errors.md`, E22). Read the two places in the PDF of 18/45, add the entries and name the sitting in E22.
 
-**Effort:** M (1), S (the rest)
-**Priority:** P1 (1), P3 (the rest)
+**Effort:** S
+**Priority:** P3
 **Depends on:** None
 
 ### The Dossier reads the store (A4 slice 5): what the land review of 2027-01-01 leaves
@@ -2615,7 +2617,7 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
    - ~~The intro names DIP and abgeordnetenwatch.de whether or not they gave the page anything~~ Done 2026-12-25: each section names its source, and only where a field or row comes from it (`person_facts` in `scripts/render/pages/abgeordnete.py`).
 12. **A Member whose surname changed can lose the Mandat in a small build.** `mandate_owners` gives a Mandat only to a person whose printed name shares two words with the Stammdaten name. A build that holds only one spelling of a changed name then says "Nicht zugeordnet". The owner accepted this gap for the first version (2026-12-19). The full store gives the same 1,473 persons under the old one-word rule and the new one.
    - Measured on the reference store, taking each printed spelling alone: 11 real holders missed, 1 under the old rule. Neither rule gave a Mandat to a wrong person.
-   - Idea: split double surnames at the hyphen inside the local `words()` helper. That leaves 5 missed: Obermeier/Bartz, Benkstein/Lenk, Krampe/Köstering, Ulrich/Uli Grötsch, and one record printed only as "Dr. h. c.".
+   - Idea: split double surnames at the hyphen inside the local `words()` helper. That leaves 5 missed: Obermeier/Bartz, Benkstein/Lenk, Krampe/Köstering, Ulrich/Uli Grötsch, and one record printed only as "Dr. h. c." (Albert Weiler, named since v0.50.68.0).
    - The full surname changes need the earlier names. `_mandate_stretches` (`scripts/derive.py`) takes the name on the first day of a membership stretch, so a name that changes inside a stretch is not in the table.
    - The last pass of `person_registry.match_rows` reads the same table, so it misses the roll-call names of Obermeier, Jantz-Herrmann, Bluhm-Förster, Korkmaz-Emre, Benkstein and Glogowski-Merten (9 records). In the full store the name and Fraktion join them; a build of a few sittings leaves them apart. With every `NAME` of the file, all 9 fit the right MdB and none of the 3,240 roll-call records fits two (measured 2026-12-24).
 13. **Two legal texts do not name the new use of the MdB-Stammdaten** (docs audit, 2026-12-19). Nothing in them is false.
@@ -3476,14 +3478,6 @@ Since v0.30.0.0 every export carries `LICENSE-DATA.md`, so `--publish` is reacha
 **Priority:** P1
 **Depends on:** Stage 1 of the roadmap and the conditions of ADR 0003's amendment of 2026-12-14
 
-### One agenda item holds a page number as its end quadrant
-
-**What:** `agenda_items.page_end_quadrant` reads "4038" in one row of the reference store (sitting `protocol_id` 666, Tagesordnungspunkt 1, "Befragung der Bundesregierung", pages 4035 B to 4038). Seen 2026-12-31 in the code list the export makes of that column. Find out whether the protocol's table of contents prints it so or the parser takes the page for the quadrant; a value other than A to D should be NULL.
-
-**Effort:** S
-**Priority:** P2
-**Depends on:** None
-
 ### Release pipeline: deferred /ship review findings (lane/release, 2026-10-31)
 
 **What:** What the reviews of the release pipeline left open. The numbers are those of the reviews, so that code comments and older notes still find them; items that are missing are done or were dropped (`git log -S"<item text>" -- TODOS.md`). No normal run reaches any of them.
@@ -4267,6 +4261,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- "One agenda item holds a page number as its end quadrant", and item 1 of "The store columns for the Dossier (schema 27)" (names without their Namenszusatz): v0.50.68.0, 2027-01-02, branch `claude/rows-names-5ed4af`. 152 Reden and 176 Beiträge name their speaker as the Protokoll does; 18/45 prints the page in the place of the quadrant, which is now NULL.
 - "Diskursanalyse: precomputed term series per Zusammenschluss and month", the pages as unlinked drafts: v0.50.66.0, 2027-01-02, branch `claude/begriffe-seiten-nach-main` (`docs/plans/analysen-begriffe.md`). Linking them, once the owner says they may be read, and what the landing review left, stay open in the entry.
 - "A replay can leave a report's DIP warnings one replay behind": v0.50.38.0 and v0.50.59.0, 2027-01-01, branches `claude/dossier-store` and `claude/replay-dip-matching`. Every replay matches the DIP records of every sitting again and restates its notices with them.
 - Faster rebuilds (request of 2026-12-31): v0.50.65.0, 2027-01-01, branch `claude/faster-rebuilds`. A rebuild waits for the disk once, before the new store takes the old one's place. The gain is small: a full replay took 478 s instead of 498 s, and 639 s instead of 703 s beside a test suite, one run each. What stays open is under "Faster rebuilds: review findings (2027-01-01)".

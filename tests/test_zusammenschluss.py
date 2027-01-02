@@ -159,6 +159,11 @@ class PrintedFraktionTests(unittest.TestCase):
         self.assertEqual((speaker["fraktion"], speaker["role"]), (None, "Bürgermeister (Bremen)"))
         self.assertEqual(derive.sprechrolle(speaker), "bundesrat")
 
+    # Value: protects=19/60's Redner is shown by name, without the office; fails_when=the office in <nachname> is read as the surname again; why_new=the store named "Dr. Carsten Sieling, Bürgermeister"; seam=none
+    def test_an_office_in_the_place_of_the_last_name_is_no_name(self):
+        speaker = self.parsed(SIELING_XML)
+        self.assertEqual((speaker["display_name"], speaker["first_name"], speaker["last_name"]), ("Dr. Carsten Sieling", "Carsten", "Sieling"))
+
     # Value: protects=no stray string reaches a per-Fraktion count unseen: the sitting is refused instead; fails_when=the known-set check is dropped or widened to anything; why_new=nothing checked the value before; seam=none
     def test_any_other_unknown_value_is_refused(self) -> None:
         for fraktion, label in (

@@ -6,8 +6,6 @@ surname		julia obermeier	Bartz	name change: the XML printed Julia Bartz, our reg
 surname		katharina willkomm	Kloke	name change: the XML printed Katharina Kloke, our registry holds the other name
 surname		barbara benkstein	Lenk	name change: the XML printed Barbara Lenk, our registry holds the other name
 surname		catarina dos santos firnhaber	dos Santos-Wintz	name change: the XML printed Catarina dos Santos-Wintz, our registry holds the earlier name
-surname		dr. ursula leyen	von der Leyen	name prefix: our name omits "von der", the XML prints it in the name
-surname		dr. ursula leyen	der Leyen	name prefix: CPP-BT's surname field holds "der Leyen", our name omits "von der"
 surname		svenja schulze	SchulzeSchulze	source defect: the XML name element of 21/18 repeats the name ("SvenjaSvenja SchulzeSchulze"), CPP-BT keeps it
 surname	ID208205200	dr. lena kreck	Mende Kreck	source defect: the XML name element of 20/82 joins two persons ("Dr. Dirk-UlrichLena Mende Kreck")
 surname	ID209407600	dirk-ulrich mende	Föhr	source defect: the XML name element of 20/94 joins two persons (docs/source-errors.md C5)
