@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.69.0] - 2027-01-02
+
+The dataset now says who the members of the Bundestag are and how they were elected. It gives the year of birth, gender and profession of each of the 1,498 members since the 18th Wahlperiode. For each of their 2,815 Mandate it says whether the seat was won directly or from a state list, with the Wahlkreis and the Land. All of it comes from the MdB-Stammdaten, the Bundestag's own file, which the project already used for the seat counts. The five columns meant for this were empty in every row, and they are gone. No figure moves. The export has two more tables (58, 56 before) and one more query (19, 18 before).
+
+### Added
+
+- **Year of birth, gender and profession of each member,** in the table `mdb_angaben`. 977 members are listed as male, 520 as female and 1 as diverse. The profession is the one in the file of 29 April 2026, not the one at the time of an earlier Mandat.
+- **How each Mandat was won,** in the table `mdb_mandate`: 1,173 directly and 1,642 from a state list. The Wahlkreis of a member elected from a list is the one they stood in, not one they won. The file names none for 396 of these, most of them in the 18th Wahlperiode.
+- **The share of women in the Mandate and the Reden of each group,** as the query `r20-frauenanteil`. It counts everyone who belonged to a group during a Wahlperiode, so a group can have more members there than seats.
+- **Gender and year of birth in `person_overview`,** so the first questions need no join.
+
+### Changed
+
+- **The pages of the Abgeordneten show year of birth, profession and how each Mandat was won.** The list shows the Wahlkreis or the state list, and the search finds both. Gender is only in the data.
+- **Only the link to a profile still comes from abgeordnetenwatch.de.** The sources, privacy and licence texts say so.
+- **An existing store has to be rebuilt once** with `--offline --repersist`. Until then the build refuses it.
+
+### Removed
+
+- **The columns `birth_year`, `gender`, `profession`, `wahlkreis` and `bundesland` of the table `mps`.** They were empty in every row.
+
 ## [0.50.68.0] - 2027-01-02
 
 The Daten page is now a place to download and cite the dataset, and it is about an eighth as long as before. Once releases exist, it shows the newest one that a person has reviewed and the newest one that passed the automatic checks, side by side. Below them it says how to cite, how many sittings each year has, and what each release changed. The 18 SQL queries are folded, and each shows its result before its code. Until the first release the page offers no files and says so. No figure moves.
