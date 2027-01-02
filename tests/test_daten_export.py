@@ -940,6 +940,8 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("Aktuelle Personen sind nur die Zeilen, deren `id` in `mps.person_id` steht", codebook)
         self.assertNotIn("Kennung der konsolidierten Personenseite", codebook)
         self.assertNotIn("`persons.id` eine konsolidierte Person", codebook)
+        # The label docs/release-day.md creates for the known errors, as DATA.md links it.
+        self.assertIn("https://github.com/LucaAlv/open-parlament/issues?q=label%3Adata-quality", codebook)
         self.assertIn("Sitzung mit Dossier", codebook)
         self.assertIn("docs/adr/0001-count-speeches-by-sprechrolle.md", codebook)
         self.assertIn("keine Lizenz zur Weiterverbreitung", payload["licenses"]["bundestag-stammdaten"])

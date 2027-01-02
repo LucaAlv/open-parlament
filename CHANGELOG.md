@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.77.0] - 2027-01-02
+
+`DATA.md`, the description inside the data download, now says which people are current. It used to call every row of the table `persons` without an alias a current person. That is about 6,370 rows, for 1,596 people. The list of current people is `mps.person_id`. No value in the data moves. One sentence counts a newer state of the data: of 31,225 Drucksachen, 92 have no type, date or title (64 of 31,142 before), and 379 more have no title (382 before).
+
+### Fixed
+
+- **`DATA.md` counts people the right way.** Each source record gets a key of its own, and most of these keys name nobody once the records of one person are joined. The chapters on keys and on the table `persons` now say so, and so does the description of its column `id`.
+
+### Added
+
+- **`DATA.md` links the list of known errors.** The link opens the issues on GitHub with the label `data-quality`. They are opened on the day of the first release, so the list is empty until then.
+- **The texts for that day are written.** `docs/release-day-issues/` holds 11 issues on known errors in the data, 6 small tasks for contributors and 3 milestones. `docs/release-day.md` has the commands that open them.
+- **The guide for the release day says how to issue the person keys anew.** This is done once, before the first release. In a trial on a copy, 1,394 people got another key, and no vote, speech or contribution was lost.
+
+### Changed
+
+- **The two data protection papers count the data of 2 January 2027:** 816 sittings (813 before), 62,072 speeches (61,786), 47,001 contributions (46,742) and 511,517 single votes (506,477) in 750 roll-call votes (742).
+
 ## [0.50.66.0] - 2027-01-02
 
 Seven draft pages show how often each group in the Bundestag says the words of a topic. One page gives an overview. Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, and Digitalisierung each have a page of their own. All seven are headed "Entwurf". No other page and no menu links them yet, but a site upload includes them, so anyone who guesses an address can open one. No figure moves. Every value on the pages is a row of the queries `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`.
