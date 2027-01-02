@@ -3,7 +3,8 @@
 The figures themselves are the recipe's: ``politikfelder`` takes the rows of
 r7-politikfelder-jahre as the export's manifest holds them and computes no share
 of its own, ``debates`` those of r12-politikfelder-debatten and ``missing_reden``
-those of r13-fehlende-reden. What it adds are the rules a chart needs (docs/plans/analysen-politikfelder.md):
+those of r13-fehlende-reden, ``begriffe``, ``term_debates`` and ``term_words`` those
+of r14, r15 and r16. What it adds are the rules a chart needs (docs/plans/analysen-politikfelder.md):
 which periods a line may join, which values stand in the table only, and how far
 the Fraktionen lie from the whole plenary.
 """
@@ -22,6 +23,10 @@ from politikfelder import UNTAGGED
 SHORT_PERIOD_SITTINGS = 20
 #: Below this many Reden of a group in a period, one debate moves its share by points.
 FEW_REDEN = 100
+
+#: A quarter with fewer Sitzungen is one an election cuts (1 to 6) or one that has
+#: only begun; every other quarter has at least 8 (baseline, 2026-12-30).
+SHORT_QUARTER_SITTINGS = 8
 
 BUNDESREGIERUNG = "Bundesregierung"
 #: Groups of a Rede that stand in the table only: they speak rarely, or are no group.
@@ -66,6 +71,44 @@ class Period:
 
 
 @dataclass(frozen=True)
+class Quarter:
+    """A quarter within a Wahlperiode, as r14 counts it. ``name`` is 2024-Q2,
+    None for Sitzungen without a date."""
+
+    wahlperiode: int
+    name: str | None
+    sittings: int
+    #: Something of the quarter is missing (r14's ``duenn``), and what.
+    thin: bool
+    #: None where the quarter's Reden hold no words at all.
+    withheld_percent: float | None
+    cut_sittings: int
+    excluded_sittings: int
+
+    @property
+    def short(self) -> bool:
+        return self.name is None or self.sittings < SHORT_QUARTER_SITTINGS
+
+    def _number(self) -> int | None:
+        return None if self.name is None else int(self.name[:4]) * 4 + int(self.name[-1])
+
+    def follows(self, other: Quarter) -> bool:
+        """The next quarter of the same Wahlperiode."""
+        mine, others = self._number(), other._number()
+        return mine is not None and others is not None and self.wahlperiode == other.wahlperiode and mine == others + 1
+
+
+@dataclass(frozen=True)
+class Rate:
+    """Hits per 10,000 words: ``hits`` in the ``words`` of the group in the quarter."""
+
+    rate: float
+    hits: int
+    words: int
+    drawn: bool
+
+
+@dataclass(frozen=True)
 class Value:
     """One share in percent. ``reden`` lie under the Politikfeld, of all
     ``group_reden`` of the group in the period."""
@@ -78,11 +121,11 @@ class Value:
 
 @dataclass(frozen=True)
 class Series:
-    """One value per period, None where the group gave no Rede in it. The
+    """One ``Value`` or ``Rate`` per period, None where the group gave no Rede in it. The
     plenary's ``name`` is None."""
 
     name: str | None
-    values: tuple[Value | None, ...]
+    values: tuple[Any, ...]
 
 
 @dataclass(frozen=True)
@@ -114,8 +157,8 @@ class Distance:
 
 @dataclass(frozen=True)
 class Analysis:
-    #: Oldest first.
-    periods: tuple[Period, ...]
+    #: ``Period`` or ``Quarter``, oldest first.
+    periods: tuple[Any, ...]
     topics: tuple[Topic, ...]
     #: None when no Fraktion or Gruppe has a value to compare.
     distance: Distance | None
@@ -262,3 +305,91 @@ def _distance(periods: Sequence[Period], topics: Sequence[Topic]) -> Distance | 
     if not tenths:
         return None
     return Distance(len(tenths), statistics.median(tenths) / 10, tenths[math.ceil(0.9 * len(tenths)) - 1] / 10)
+
+
+# ---------------------------------------------------------------------------
+# The term series: r14, r15 and r16
+# ---------------------------------------------------------------------------
+
+
+def _quarter_order(key: tuple[int, str | None]) -> tuple[int, str]:
+    return key[0], key[1] or ""
+
+
+def begriffe(rows: Iterable[Mapping[str, Any]], seat_order: Sequence[str]) -> Analysis | None:
+    """The analysis of r14's ``rows``, None without any. A group's quarter with
+    little text (r14's ``wenig_text``) is listed and not drawn."""
+    cells: dict[tuple[str, str | None], dict[tuple[int, str | None], Mapping[str, Any]]] = {}
+    found: dict[tuple[int, str | None], Quarter] = {}
+    for row in rows:
+        key = (row["wahlperiode"], row["quartal"])
+        cells.setdefault((row["thema"], row["fraktion"]), {})[key] = row
+        found.setdefault(key, Quarter(
+            wahlperiode=row["wahlperiode"], name=row["quartal"], sittings=row["sitzungen"], thin=bool(row["duenn"]),
+            withheld_percent=row["zurueckgehalten_prozent"], cut_sittings=row["sitzungen_abgebrochen"],
+            excluded_sittings=row["sitzungen_ausgeschlossen"],
+        ))
+    if not found:
+        return None
+    quarters = sorted(found, key=_quarter_order)
+    groups = sorted({group for _, group in cells}, key=lambda group: _group_order(group, seat_order))
+    topics = []
+    for name in sorted({name for name, _ in cells}):
+        of_topic = {group: cells.get((name, group), {}) for group in groups}
+        plenary = []
+        for key in quarters:
+            here = [row for of_group in of_topic.values() if (row := of_group.get(key)) is not None and row["plenum_je_10000_woerter"] is not None]
+            plenary.append(Rate(here[0]["plenum_je_10000_woerter"], sum(row["treffer"] for row in here),
+                                sum(row["woerter_gruppe"] for row in here), True) if here else None)
+        topics.append(Topic(name, Series(None, tuple(plenary)), tuple(
+            Series(group, tuple(_rate(of_topic[group].get(key)) for key in quarters)) for group in groups)))
+    return Analysis(tuple(found[key] for key in quarters), tuple(topics), None)
+
+
+def _rate(row: Mapping[str, Any] | None) -> Rate | None:
+    # A group whose Reden hold no stored text has no rate.
+    if row is None or row["je_10000_woerter"] is None:
+        return None
+    return Rate(row["je_10000_woerter"], row["treffer"], row["woerter_gruppe"], not row["wenig_text"])
+
+
+@dataclass(frozen=True)
+class QuarterDebates:
+    """Per group, in the pages' order, the debates in which it says the words of
+    a topic most (``Debate.reden`` holds the hits)."""
+
+    wahlperiode: int
+    name: str | None
+    groups: tuple[tuple[str | None, tuple[Debate, ...]], ...]
+
+
+def term_debates(rows: Iterable[Mapping[str, Any]], thema: str, seat_order: Sequence[str]) -> tuple[QuarterDebates, ...]:
+    """The quarters of a topic from the rows of r15-begriffe-debatten, newest first."""
+    quarters: dict[tuple[int, str | None], dict[str | None, list[Mapping[str, Any]]]] = {}
+    for row in rows:
+        if row["thema"] == thema:
+            quarters.setdefault((row["wahlperiode"], row["quartal"]), {}).setdefault(row["fraktion"], []).append(row)
+    return tuple(
+        QuarterDebates(key[0], key[1], tuple(
+            (group, tuple(
+                Debate(row["agenda_item_id"], row["sitzung"], (row["datum"] or "")[:10] or None, row["bezeichnung"], row["ueberschrift"],
+                       row["treffer"], row["anteil_an_treffern_prozent"])
+                for row in sorted(found[group], key=lambda row: row["rang"])))
+            for group in sorted(found, key=lambda group: _group_order(group, seat_order))))
+        for key, found in sorted(quarters.items(), key=lambda item: _quarter_order(item[0]), reverse=True)
+    )
+
+
+def term_words(rows: Iterable[Mapping[str, Any]], thema: str, seat_order: Sequence[str],
+               ) -> tuple[tuple[int, tuple[tuple[str | None, tuple[tuple[str, int], ...]], ...]], ...]:
+    """(Wahlperiode, ((group, ((word form, hits), ...)), ...)) of a topic from the
+    rows of r16-begriffe-woerter: the newest Wahlperiode and the most frequent word first."""
+    periods: dict[int, dict[str | None, list[Mapping[str, Any]]]] = {}
+    for row in rows:
+        if row["thema"] == thema:
+            periods.setdefault(row["wahlperiode"], {}).setdefault(row["fraktion"], []).append(row)
+    return tuple(
+        (wahlperiode, tuple(
+            (group, tuple((row["wort"], row["treffer"]) for row in sorted(groups[group], key=lambda row: row["rang"])))
+            for group in sorted(groups, key=lambda group: _group_order(group, seat_order))))
+        for wahlperiode, groups in sorted(periods.items(), reverse=True))
