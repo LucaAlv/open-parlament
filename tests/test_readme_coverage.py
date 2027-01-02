@@ -59,7 +59,7 @@ class BlockTests(unittest.TestCase):
     def test_render_words_the_facts(self) -> None:
         text = rc.render(FACTS)
         self.assertIn("that is 483 of 484 Sitzungen, up to 21/116 (2026-12-11): 244 of 245 in WP 18 and all 239 in WP 19.", text)
-        self.assertIn("last fetched on 2026-12-17; it then listed 21/117 to 21/119 without XML.", text)
+        self.assertIn("counted against the DIP catalog of 2026-12-17; it then listed 21/117 to 21/119 without XML.", text)
         self.assertIn("- **One Sitzung, 18/20:** the Bundestag's file of that name holds the 21st Sitzung.", text)
         self.assertIn("- **99 single units, in 71 Sitzungen,**", text)
         self.assertIn("68 of them would be a Rede, and 4 more Reden stand inside withheld units", text)
@@ -164,6 +164,23 @@ class CommandTests(unittest.TestCase):
         self.readme.write_text(edited, encoding="utf-8")
         self.assertEqual(self.run_main("--check")[0], 1)
         self.assertEqual(self.readme.read_text(encoding="utf-8"), edited)
+
+    # Value: protects=a store built online after the README was written needs no README commit when no figure moved;
+    #   fails_when=the day of the catalog alone fails --check, so the release day starts again after a pull request, or a
+    #   store older than the README passes; why_new=the rehearsal of 2027-01-02 stopped here after the mint of the person
+    #   registry; seam=main
+    def test_check_takes_a_later_catalog_with_the_same_figures(self) -> None:
+        self.assertEqual(self.run_main("--write")[0], 0)
+        later = json.loads((self.data / "plenarprotokoll-catalog.json").read_text(encoding="utf-8"))
+        self.write_catalog({**later, "fetched_at": "2027-01-15T08:00:00Z"})
+        code, out = self.run_main("--check")
+        self.assertEqual(code, 0, out)
+        self.assertIn("fits this export", out)
+        with self.subTest("an older catalog than the README's"):
+            self.write_catalog({**later, "fetched_at": "2026-12-16T08:00:00Z"})
+            code, out = self.run_main("--check")
+            self.assertEqual(code, 1)
+            self.assertIn("catalog_fetched", out)
 
     # Value: protects="What is missing" never leaves a missing Sitzung out: an export that lacks one DIP lists with XML, or a
     #   list older than the export, is refused; fails_when=an update DIP stopped partway is written as "2 of 3 in WP 19" with
