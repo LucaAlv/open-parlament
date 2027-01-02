@@ -2356,6 +2356,8 @@ class SittingWeekComparisonTests(unittest.TestCase):
 
         self.assertEqual(returning(self._item(2, [("SPD", 10)], [motion, reading("2")])), ["1", "2"])
         self.assertEqual(returning(agenda), [])
+        named = pulse_html.group_entries_by_week([self._entry("2026-06-12", "21/84", [self._item(2, [("SPD", 10)], [motion])])])
+        self.assertEqual(list(pulse_html.vorgang_occurrences(named, (2026, 24))), ["1"])
         self.assertEqual(pulse_html.week_stats((2026, 24), [self._entry("2026-06-12", "21/84", [agenda])])["vorgangstyp_counts"], {})
 
     # -- rendered markup ---------------------------------------------------

@@ -2024,7 +2024,7 @@ def agenda_topic(proceeding_title: Any = None, heading: Any = None) -> str | Non
 def topic_identity(item: dict[str, Any]) -> dict[str, Any]:
     """What a radar row is named after.
 
-    Procedures come from ``derive.matched_positions`` in DIP order, then from each position's
+    Procedures come from ``derive.debated_positions`` in DIP order, then from each position's
     ``mitberaten`` twins (they carry id, titel, vorgangstyp and vorgangsposition;
     in 40 TOPs of the archive the only Gesetzgebung procedure is a twin), but for
     those a motion on the agenda names (``derive.dealt_twins``). Dedup is

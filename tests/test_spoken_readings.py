@@ -77,6 +77,9 @@ class OnlineTests(unittest.TestCase):
             ("before", 1997, 2015, "C", "B"), ("first", 2015, 2020, "B", "A"), ("second", 2020, 2031, "A", "D"), ("after", 2031, 2046, "A", "B"))]
         closing = activity("Anja Hajduk", "2031A", ("298723", "Aussprache"))
         self.assertEqual(matched(top, records, [opening, speaker, closing]), ["first", "second"])
+        # A block that begins and ends in the quarter page of the last Rede is the item's own.
+        last = reading("last", "Aussprache", 2031, 2031, "A", "A", title="Regierungsprogramm", vorgangstyp="Regierungserklärung")
+        self.assertEqual(matched(top, [*records, last], [opening, speaker, closing]), ["first", "second", "last"])
 
     def test_the_title_of_a_debate_on_no_motion_does_not_bring_the_block_after_the_item(self):
         """20/11: the first block prints the heading all blocks share in DIP and ends on the page where the second begins."""

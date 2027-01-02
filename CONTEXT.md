@@ -321,7 +321,7 @@ The Tagesordnungspunkte of a Kalenderwoche counted by the Vorgangstyp of the Vor
 _Avoid_: counting Vorgangspositionen (bundled Petitionen and Sammelübersichten outweigh a long debate), counting Reden per Vorgangstyp (a Rede is never attributed to a Vorgang)
 
 **wiederkehrender Vorgang**:
-A Vorgang dealt with under a Tagesordnungspunkt in the current Kalenderwoche and in at least one earlier Kalenderwoche, for example erste Beratung in one week and zweite und dritte Beratung in another. Appearing only as a mitberatener Vorgang does not count. Its public heading is "Wieder auf der Tagesordnung".
+A Vorgang dealt with under a Tagesordnungspunkt in the current Kalenderwoche and in at least one earlier Kalenderwoche, for example erste Beratung in one week and zweite und dritte Beratung in another. Appearing only as a mitberatener Vorgang does not count, nor does a debate on the agenda ("Zur Geschäftsordnung") that names it. Its public heading is "Wieder auf der Tagesordnung".
 _Avoid_: Verfahren (as a synonym for Vorgang), "zurückkehren" in public text
 
 ### Acquisition and publication
