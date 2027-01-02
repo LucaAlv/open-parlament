@@ -1424,7 +1424,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "method": (
             "Grundlage sind die Vermerke in Klammern in den Protokolldateien. Nicht gezählt sind Vermerke, die die Auswertung nicht versteht, und die in "
             "zurückgehaltenen Reden; reaction_notes sagt, wie viele das je Sitzung sind. Seiten ohne Fraktion oder Gruppe fehlen hier. Die Sitze eines "
-            "Tages sind die party_seats-Zeilen derselben Wahlperiode, die ihn abdecken; eine Sitzung ohne Vermerk der Fraktion zählt im Nenner mit. "
+            "Tages sind die party_seats-Zeilen derselben Wahlperiode, die ihn abdecken; eine Sitzung ohne Vermerk der Fraktion zählt im Nenner mit, und ein Vermerk an einem Tag ohne Sitze fehlt. "
             "Reihenfolge: Wahlperiode absteigend, dann Zurufe absteigend, dann Name."
         ),
     },

@@ -15,13 +15,16 @@ Counts of 0 have no row. A sitting whose file holds no note has none at all. `do
 
 ## How it gets there
 
-- `zwischenrufe.count_tree(root, withheld=…)` counts a tree that is already read. `dip.parse_protocol_xml` copies its tree before the first edit and counts at the end, when it knows the withheld units. Reading the XML again would take 136 of the 162 ms a sitting costs, and a full replay about a third longer.
-- The parse puts the counts into the report (`validation_summary`), with a version of the reader, so that an older cached report is read again. `persist_report` writes both tables from it.
+- `zwischenrufe.count_report(report, tree)` counts a tree that is already read. `build_site.reparse_cached_xml` copies the tree before the parser marks it, and counts when the report knows the withheld units. Reading the XML again would take 136 of the 162 ms a sitting costs. The parser itself does not count: the reader uses the parser's rules, so that would be an import cycle.
+- The counts stand in the report as `xml_reactions`, with the version of the reader, so that an older cached report is read again. `persist_report` writes both tables from it.
 - A unit withheld later changes the counts with the next build, as it does every other count.
 
-## Steps
+## Result
 
-1. Reader: `count_tree`, and the collapse of the outside sides per note.
-2. Parser and report, then the store with its schema check.
-3. Export: sources, dictionary, codebook, recipe, `docs/data-methods.md`, `docs/stable-ids.md`, README, `docs/data-changelog.md`.
-4. Replay of a clone of the baseline, compared with the census in `zwischenrufe.md`, and `compare_store_values.py --cohort all`: no other table may move.
+Replay of a clone of the baseline on 2 January 2027 (816 sittings): 26,283 rows in `reactions`, 6,824 in `reaction_notes`. Their sum is 807,433 notes, the number `count_sitting` finds. 199 are `unlesbar`, 1,544 `zurueckgehalten` and 78 `anlage`. The other 47 tables are equal row by row, without the timestamps of the run.
+
+One note names a group on a day without seats: the "Beifall bei der FDP" of 21/115, a misprint. It stands in `reactions`, and `r21-reaktionen` leaves it out.
+
+## Left
+
+The page, see TODOS.md, "Zwischenrufe: parse `<kommentar>` and count reactions per Fraktion".

@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.71.0] - 2027-01-02
+
+The data download now says how often the minutes note applause, laughter and interjections, for each parliamentary group and sitting. The counts cover 816 sittings and 807,433 notes. Who called out and what was said is not in them. No page shows the counts yet.
+
+### Added
+
+- **Two tables, `reactions` and `reaction_notes`.** The first counts the notes per sitting, group and kind of reaction. The second counts every note of a sitting once, also those that are no reaction or that could not be read.
+- **A ready-made query, `r21-reaktionen`,** sums them up per group and legislative period. Interjections are also given per sitting and 100 seats.
+- **A section in the data methods** (`docs/data-methods.md`). It says that notes are not people, what is left out and why, and that comparisons between legislative periods are uncertain.
+
+### Changed
+
+- **The database has schema 30 and the download format 62.** An older database must be rebuilt once from the cached files (`--offline --repersist`). In a rebuild of the 816 sittings no other table changed.
+
 ## [0.50.70.0] - 2027-01-02
 
 The reader of interjections and applause (`scripts/zwischenrufe.py`) is ready to be used. Six points its review had left are closed. The database, the pages and the export do not use the reader yet, so nothing in them changes.

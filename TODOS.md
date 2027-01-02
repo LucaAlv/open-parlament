@@ -49,7 +49,7 @@ The goal comes from PRODUCT.md: a citable dataset for WP 18 to the present, and 
 
 **Stage 3: further analyses,** each when ready.
 1. "Diskursanalyse: precomputed term series per Zusammenschluss and month". Term lists are confirmed; the neutrality review gates publication.
-2. "Zwischenrufe: parse `<kommentar>` and count reactions per Fraktion". The reader is built (v0.49.45.0); the privacy check, the table and the page are left.
+2. "Zwischenrufe: parse `<kommentar>` and count reactions per Fraktion". The reader, the tables and the recipe are built (v0.50.71.0); the page is left.
 3. "Präsenz". ("Muster": the recipes are done, 2026-12-23; a page of its own is P4.)
 
 **Later:** AI summaries and the LLM-content items, "Rebuild Fakt der Woche", the XLSX roll-call source, Puls and copy fixes. WP 1–17 come after v1, because the DIP catalog has no structured XML for them.
@@ -3194,9 +3194,11 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 - **The key (weighed 2027-01-02, `docs/plans/zwischenrufe.md`, section 5): sitting, who reacted and Art, with neither the speech nor who had the floor.** A `speech_id` names the speaker. Who had the floor often does too: in all 45 sittings of WP 21 in which fraktionslose Abgeordnete had the floor, only one did. Leaving it out means nobody can ask who is heckled or applauded.
 - **The wording and the caller.** `count_sitting` drops both on purpose. Research on tone needs the words of a Zwischenruf and the printed name, and would have to go back to the XML through `rede_id`. Either publish them as a table of their own, after the same privacy check, or say in `docs/data-methods.md` that they are left out and why.
 
-**Context:** Element name per the Bundestag DTD `dbtplenarprotokoll.dtd` (`kommentar` inside `rede`). The reader is built (`scripts/zwischenrufe.py`, v0.49.45.0, census in `docs/plans/zwischenrufe.md`); no table, export or page uses it yet. Fraktion attribution is a regex over a small closed vocabulary ("bei der", "bei Abgeordneten der", "des Abg."), keep an `unattributed` bucket rather than guessing.
+**Context:** Element name per the Bundestag DTD `dbtplenarprotokoll.dtd` (`kommentar` inside `rede`). The reader is built (`scripts/zwischenrufe.py`, v0.49.45.0, census in `docs/plans/zwischenrufe.md`); the tables `reactions` and `reaction_notes` hold its counts, and no page uses them yet. Fraktion attribution is a regex over a small closed vocabulary ("bei der", "bei Abgeordneten der", "des Abg."), keep an `unattributed` bucket rather than guessing.
 
-**Reader built 2026-12-24, its six review points closed 2027-01-02 (v0.50.70.0):** `scripts/zwischenrufe.py` reads the notes of a sitting into counts, `docs/plans/zwischenrufe.md` holds the census, its limits and what the wiring needs. No table, export, recipe or page uses it yet.
+**Reader built 2026-12-24, its six review points closed 2027-01-02 (v0.50.70.0):** `scripts/zwischenrufe.py` reads the notes of a sitting into counts, `docs/plans/zwischenrufe.md` holds the census, its limits and the key.
+
+**Tables, export and recipe built 2027-01-02 (v0.50.71.0, `docs/plans/zwischenrufe-zahlen.md`):** `reactions` and `reaction_notes`, recipe `r21-reaktionen`. Left: the page with its four views, which must say what `docs/data-methods.md` says under "Beifall, Lachen und Zurufe"; a check whether the Stenografischer Dienst notes the same way in all four Wahlperioden, before a page compares them; and notes per 10,000 words of a sitting.
 
 **Found on the way:** the store holds `ID215802800` (21/58), the answer of a Bundesministerin in the Regierungsbefragung, as a question (`befragung_frage`) of her Fraktion, because the file prints her office only from her second marker on. Side and kind are both wrong. The reader counts its notes for the Bundesregierung, as the print says there. Check whether the classification of Befragung turns (`scripts/speech_kinds.py`) should read the office from any marker of the same person in the `<rede>`, as `zwischenrufe._offices` does.
 
