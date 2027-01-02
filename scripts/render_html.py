@@ -384,8 +384,8 @@ def esc(value: Any) -> str:
     return html.escape("" if value is None else str(value), quote=True)
 
 
-# Parliamentary terms explained on bill pages. source_url is consumed by the
-# sources page; tooltip wording stays short and avoids implying legal effect.
+# Parliamentary terms the sources page explains and the pages of the laws link.
+# The wording stays short and avoids implying legal effect.
 PARLIAMENTARY_GLOSSARY: dict[str, dict[str, str]] = {
     "Drucksache": {
         "slug": "drucksache",
@@ -477,29 +477,13 @@ _PARLIAMENTARY_TERM_ALIASES = {
 }
 
 
-def render_parliamentary_term(
-    label: str, *, glossary_href: str = "../sources.html", tip_id: str
-) -> str:
-    """Render a known parliamentary term with a source-page link and tooltip."""
-    canonical = _PARLIAMENTARY_TERM_ALIASES.get(label.casefold())
-    if canonical is None:
-        canonical = next((term for term in PARLIAMENTARY_GLOSSARY if term.casefold() == label.casefold()), None)
-    if canonical is None and label.casefold() == "gesetzgebung":
-        entry = VORGANGSTYP_GLOSSARY["Gesetzgebung"]
-        href = f"{glossary_href}#vorgangstyp-{entry['slug']}"
-        short = entry["kurz"]
-    elif canonical is not None:
-        entry = PARLIAMENTARY_GLOSSARY[canonical]
-        href = f"{glossary_href}#parlament-{entry['slug']}"
-        short = entry["kurz"]
-    else:
-        return esc(label)
-    safe_id = esc(tip_id)
-    return (
-        f'<span class="bill-term"><a class="bill-term-link" href="{esc(href)}" '
-        f'data-bill-help="{safe_id}" aria-describedby="{safe_id}">{esc(label)}</a>'
-        f'<span class="bill-tooltip" id="{safe_id}" role="tooltip" hidden>{esc(short)}</span></span>'
-    )
+def glossary_target(label: str) -> str | None:
+    """The id of a parliamentary term on sources.html, for a word as DIP or a page
+    writes it ("1. Beratung"); None for a word the glossary does not explain."""
+    if label.casefold() == "gesetzgebung":
+        return vorgangstyp_anchor("Gesetzgebung")
+    term = _PARLIAMENTARY_TERM_ALIASES.get(label.casefold()) or next((term for term in PARLIAMENTARY_GLOSSARY if term.casefold() == label.casefold()), None)
+    return f"parlament-{PARLIAMENTARY_GLOSSARY[term]['slug']}" if term else None
 
 
 # The Politikfeld chips on a dossier TOP, a radar row and an archive row. Static

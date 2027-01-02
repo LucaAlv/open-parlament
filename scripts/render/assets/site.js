@@ -119,6 +119,8 @@
   };
   const choice = (button, value) => `${button.closest("fieldset").querySelector("legend").textContent}: ${value}`;
   const searched = (field) => (field.value.trim() ? [`Suche: „${field.value.trim()}“`] : []);
+  // Accents and ß are not needed to find a name: "Dagdelen" finds "Dağdelen", "Drossmann" "Droßmann".
+  const fold = (text) => text.toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/\p{M}/gu, "");
 
   /* Vote filters (votes/index.html). A row shows when one of the pressed
      Politikfelder is its own and one of the pressed Fraktionen backed the
@@ -179,8 +181,6 @@
     const none = people.querySelector("[data-no-results]");
     const count = document.querySelector("[data-mp-count]");
     const printChoice = chosenLine(count);
-    // Accents and ß are not needed to find a name: "Dagdelen" finds "Dağdelen", "Drossmann" "Droßmann".
-    const fold = (text) => text.toLowerCase().replace(/ß/g, "ss").normalize("NFD").replace(/\p{M}/gu, "");
     // Who spoke without being an MdB has no Fraktion here, so only the search narrows that list.
     const lists = [["[data-mp-row]", true], ["[data-former-mp-row]", true], ["[data-redner-row]", false]].map(([selector, byParty]) => {
       const rows = [...people.querySelectorAll(selector)].map((row) => ({ row, text: fold(row.dataset.search), party: row.dataset.party }));
@@ -293,5 +293,73 @@
     const asked = new URLSearchParams(window.location.search).get("wahlperiode");
     if (asked !== null) choose(buttons.some((button) => button.dataset.wahlperiodeButton === asked) ? asked : "");
     else if (sittingSearch.value) apply();
+  }
+
+  /* Search and year over bills/index.html. ?q= and ?year= narrow the list on load,
+     and a change writes them, so a narrowed list can be linked. A year with a hit
+     is open while the list is narrowed; afterwards each is as the reader left it. */
+  const bills = document.querySelector("[data-bills]");
+  const billSearch = document.querySelector("[data-bill-search]");
+  if (bills && billSearch) {
+    const yearField = document.querySelector('.filters select[name="year"]');
+    const years = [...bills.querySelectorAll("[data-year]")].map((group) => ({
+      group,
+      year: group.dataset.year,
+      months: [...group.querySelectorAll("[data-month]")].map((heading) => ({
+        heading,
+        rows: [...heading.nextElementSibling.children].map((row) => ({ row, text: fold(`${row.querySelector(".official").textContent} ${row.dataset.bill}`) })),
+      })),
+    }));
+    const none = bills.querySelector("[data-no-results]");
+    const count = document.querySelector("[data-bill-count]");
+    const all = count.textContent;
+    const printChoice = chosenLine(count);
+    // Which years the reader had open before the list was narrowed; null while it is whole.
+    let before = null;
+    const apply = () => {
+      const words = fold(billSearch.value).split(/\s+/).filter(Boolean);
+      const chosen = yearField?.value || "";
+      const narrowed = Boolean(words.length || chosen);
+      if (narrowed && !before) before = years.map(({ group }) => group.open);
+      let shown = 0;
+      years.forEach(({ group, year, months }, index) => {
+        let left = 0;
+        months.forEach(({ heading, rows }) => {
+          let hits = 0;
+          rows.forEach(({ row, text }) => {
+            row.hidden = !((!chosen || year === chosen) && words.every((word) => text.includes(word)));
+            if (!row.hidden) hits += 1;
+          });
+          heading.hidden = !hits;
+          left += hits;
+        });
+        group.hidden = !left;
+        if (narrowed) group.open = left > 0;
+        else if (before) group.open = before[index];
+        shown += left;
+      });
+      if (!narrowed) before = null;
+      none.hidden = shown > 0;
+      printChoice([...(chosen ? [`${yearField.closest("label").querySelector("span").textContent}: ${chosen}`] : []), ...searched(billSearch)]);
+      count.textContent = narrowed ? `${shown.toLocaleString("de-DE")} von ${all}` : all;
+    };
+    const change = () => {
+      apply();
+      try {
+        const url = new URL(window.location.href);
+        [["q", billSearch.value.trim()], ["year", yearField?.value]].forEach(([key, value]) => {
+          if (value) url.searchParams.set(key, value);
+          else url.searchParams.delete(key);
+        });
+        window.history.replaceState(window.history.state, "", url);
+      } catch (_) { /* a page opened from disk may refuse the new URL */ }
+    };
+    billSearch.addEventListener("input", change);
+    yearField?.addEventListener("change", change);
+    // A year that no option carries leaves the list whole and the URL without it.
+    const asked = new URLSearchParams(window.location.search);
+    if (asked.get("q")) billSearch.value = asked.get("q");
+    if (yearField && [...yearField.options].some((option) => option.value === asked.get("year"))) yearField.value = asked.get("year");
+    if (asked.has("q") || asked.has("year") || billSearch.value || yearField?.value) change();
   }
 })();

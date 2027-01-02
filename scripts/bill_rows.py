@@ -178,7 +178,7 @@ def collect_bill_pages(conn: sqlite3.Connection) -> list[dict[str, Any]]:
                         "datum": paper["date"], "url": paper["url"] or None, "urheber": json.loads(paper["origin_json"])}
             bill["documents"].append(document)
             # Without the title: a paper on several Vorgänge has the title of one of them.
-            add_event("document", date=paper["date"], kind=paper["document_type"] or "Drucksache", title="", source=_document_citation(document), url=document["url"])
+            add_event("document", date=paper["date"], kind=paper["document_type"] or "Drucksache", title="", source=document_citation(document), url=document["url"])
 
         debates: dict[str, dict[str, Any]] = {}
         seen_items: list[str] = []
@@ -414,7 +414,7 @@ def _title_sort_key(title: Any) -> list[Any]:
     return [(0, len(part.lstrip("0")), part.lstrip("0")) if part.isdecimal() else (1, 0, part) for part in re.split(r"(\d+)", text) if part]
 
 
-def _document_citation(doc: dict[str, Any]) -> str:
+def document_citation(doc: dict[str, Any]) -> str:
     number = str(doc.get("dokumentnummer") or "").strip()
     kind = str(doc.get("drucksachetyp") or doc.get("dokumentart") or "")
     protocol = "plenarprotokoll" in kind.lower() or bool(re.match(r"PlPr\.?\s", number, re.I))

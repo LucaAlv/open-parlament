@@ -715,6 +715,24 @@ main > * + .entry { margin-top: var(--s5); }
 .doc-link:not(:last-child) { margin-right: var(--s3); }
 .doc-link.muted { color: var(--ink-2); }
 
+/* Gesetzesvorhaben: the list by year and month, and the page of one law. */
+.fold > .period { margin-block: var(--s5) var(--s2); }
+.fold > summary + .period { margin-top: var(--s2); }
+[data-bills] { margin-top: var(--s5); }
+.steps { display: grid; gap: var(--s4); padding-left: var(--s4); border-left: 1px solid var(--hair); }
+.steps p + :is(p, .note), .vrow-body > div > * + * { margin-top: var(--s2); }
+.steps a { display: inline-block; padding-block: 10px; margin-block: -10px; }
+.decisions { padding-left: var(--s5); list-style: disc; }
+.decisions li + li { margin-top: var(--s1); }
+.plain[open] > summary + * { margin-bottom: var(--s3); }
+.beside { display: block; font-weight: 400; }
+.places li > a { display: inline-block; padding-block: 10px; margin-block: -10px; }
+.places li + li { margin-top: var(--s3); }
+.speakers tbody th > a { display: inline-block; padding-block: 10px; margin-block: -10px; }
+.speakers .plain > summary { padding-block: 0 10px; min-height: 34px; }
+.pages { display: flex; flex-wrap: wrap; gap: 0 var(--s4); }
+@media (min-width: 761px) { .unit { display: none; } }
+
 /* The specimen page only */
 .example { margin-top: var(--s6); }
 .example > h3 { margin-bottom: var(--s3); }

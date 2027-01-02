@@ -33,7 +33,11 @@ _ROW_TITLES = {
     4: Template("title", '<h4 class="vrow-title">{title}</h4>'),
 }
 _ROW_LINK = Template("target title", '<a href="{target}">{title}</a>')
-_PERIOD = Template("state text", '<h2 {state} data-component="period">{text}</h2>')
+#: Heading level of a period -> its template.
+_PERIODS = {
+    2: Template("state text", '<h2 {state} data-component="period">{text}</h2>'),
+    3: Template("state text", '<h3 {state} data-component="period">{text}</h3>'),
+}
 
 
 def official_title(text: str, *, clamp: bool) -> Html:
@@ -83,8 +87,10 @@ def rows(items: Iterable[Row], *, level: int = 3) -> Html:
     return _ROWS.render(items=join(_row(item, level) for item in items))
 
 
-def period_heading(text: str, *, data: Mapping[str, object] | None = None) -> Html:
-    return _PERIOD.render(state=attrs({"class": "period", **(data or {})}), text=text)
+def period_heading(text: str, *, level: int = 2, data: Mapping[str, object] | None = None) -> Html:
+    """What the rows below it share, such as their month. Level 3 is for months
+    inside a folded year; their rows then take level 4."""
+    return _PERIODS[level].render(state=attrs({"class": "period", **(data or {})}), text=text)
 
 
 _FOLDED = Template("state title body", '<details {state} data-component="folded-group"><summary>{title}</summary>{body}</details>')
