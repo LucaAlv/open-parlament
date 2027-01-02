@@ -502,6 +502,14 @@ Paths the check does not cover at all; `xml_contributions` has the same gaps:
 **Priority:** P3
 **Depends on:** None
 
+### The parts for a Sitzung's page (PR 3 of the restyle): what the land review of 2027-01-02 leaves
+
+**What:** the `/land` review of `claude/dossier-parts` found points that the fix-now rule defers. Its three points on looks and its notes for PR 4's calls are settled there. What is open: **tests that do not notice a break** (tried with mutations): the Fraktion's colour class on a Rede and a speaker row; the link on the name of a Kurzintervention; the targets of the ranking and the Drucksachen; `scrollIntoView` in `arrive` (Chrome scrolls by itself); the measure of `.speech-text`; the 20,000-character paragraph is passed in, but nothing looks at its width. The comment in `komponenten_browser_check.js` says an unlinked Drucksache is not stretched to 44px, and no assertion checks that.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** PR 4 of `docs/plans/dossier-restyle.md`
+
 ### Store digest and gate/loader edges: what the land review of 2026-12-11 leaves
 
 **What:** wording, test hygiene and latent shapes that the `/land` review of store-gate-loader-edges (2026-12-11; a fresh-eyes subagent and `code-review` at high) found and the fix-now rule defers. No current input reaches any of them: `.context/site` (806 reports) gives check 7 no problem.

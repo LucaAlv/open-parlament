@@ -32,13 +32,13 @@ async (expected = {}) => {
   const loaded = [...document.fonts].filter(face => face.status === 'loaded').map(face => face.family.replaceAll('"', ''));
   for (const family of ['D-DIN Condensed', 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible Mono']) if (!loaded.includes(family)) fail(`${family} did not load; loaded: ${loaded}`);
 
-  // Every control and every link alone on its line is a 44px target that its own centre hits.
+  // Every control and every link alone on its line is a 44px target that its own centre hits. Nobody taps paper: there the height is free.
   const targets = [...document.querySelectorAll('a, button, select, input, summary')].filter(item => !item.matches('.skip, [disabled]'));
   for (const item of targets) {
     item.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
     const box = item.getBoundingClientRect();
     const name = item.outerHTML.slice(0, 100);
-    if (box.height < 43.95) fail(`a target is ${box.height}px high: ${name}`);
+    if (expected.media !== 'print' && box.height < 43.95) fail(`a target is ${box.height}px high: ${name}`);
     const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
     if (!hit || !(item === hit || item.contains(hit))) fail(`the centre of a target hits ${hit?.outerHTML.slice(0, 80)}: ${name}`);
   }
