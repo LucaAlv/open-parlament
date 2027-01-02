@@ -31,6 +31,8 @@ LICENCE_LAYERS = "sources.html#lizenz"
 
 _LINK = Template("target text", '<a href="{target}">{text}</a>')
 _NOTE = Template("text", '<p class="note">{text}</p>')
+#: Where a column name may break on paper, where no table scrolls.
+_BREAK = Template("mark", "{mark}<wbr>").render(mark="_")
 _RESULT_FILE = Template("target", '<p><a class="ctl" href="{target}">Ergebnis als CSV</a></p>')
 _TEXT = Template("text", "<p>{text}</p>")
 #: The mark by which the publication check finds a failed export.
@@ -269,7 +271,7 @@ def _result(recipe: Mapping[str, Any], rows: Sequence[Mapping[str, Any]], links:
         f"Auszug: {format_int(len(shown))} von {format_int(len(rows))} Zeilen, {len(visible)} von {len(recipe['columns'])} Spalten."
         + (" Die CSV enthält alle." if csv else ""))
     # The first column names its row, so it stands left even where it is a number.
-    return data_table(caption, [Column(column["name"], numeric=column["align"] == "num" and column is not visible[0]) for column in visible],
+    return data_table(caption, [Column(join(column["name"].split("_"), _BREAK), numeric=column["align"] == "num" and column is not visible[0]) for column in visible],
                       [[cell(column, row) for column in visible] for row in shown], wide=True, label=f"Ergebnis: {recipe['title']}")
 
 

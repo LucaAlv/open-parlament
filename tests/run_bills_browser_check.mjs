@@ -260,7 +260,7 @@ async function checkDisplay(origin) {
       const blocks = scrolling.filter(item => item.isCode);
       if (unnamed.length || !blocks.length) throw new Error(`Daten at 375px: ${unnamed.length} scrolling element(s) without tabindex or label ${JSON.stringify(unnamed)}, ${blocks.length} code blocks scroll`);
       // Tab from the line above the first code block reaches it.
-      await ws.evaluate(`(() => { const block = document.querySelector('pre.code'); window.scrollTo(0, 0); const before = block.parentElement.previousElementSibling;
+      await ws.evaluate(`(() => { const block = document.querySelector('pre.code'); window.scrollTo(0, 0); const above = block.parentElement.previousElementSibling, before = above.querySelector('a') || above;
         before.setAttribute('tabindex', '-1'); before.focus(); before.scrollIntoView({ block: 'center' }); })()`);
       await press('Tab', 'Tab', 9);
       const focused = await ws.evaluate(`(() => { const el = document.activeElement, style = getComputedStyle(el); return { isBlock: el.matches('pre.code'), label: el.getAttribute('aria-label'),

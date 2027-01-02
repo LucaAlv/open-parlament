@@ -2057,36 +2057,34 @@ class ExportDistributionDataTests(unittest.TestCase):
 
     # Value (D2): protects=a sitting kept out by the reviewed exclusion list is a visible,
     # counted coverage gap on the Daten page; fails_when=the export forgets it or the page
-    # does not name it; seam=export_distribution_data + render_daten_datenstand.
+    # does not name it; seam=export_distribution_data + daten.coverage_facts.
     def test_an_excluded_sitting_is_counted_as_not_covered(self) -> None:
         manifest = self.export(excluded_sittings=[{"document_number": "18/84", "reason": "source_defect", "reason_detail": "Die Datei enthält eine andere Sitzung."}])
         self.assertEqual(manifest["coverage"]["excluded"], [{"document_number": "18/84", "date": None, "reason": "source_defect", "reason_detail": "Die Datei enthält eine andere Sitzung."}])
         self.assertNotIn("source_rejected", manifest["coverage"])
         html = daten.coverage_facts(manifest)
         # Gate step 4: the page says why the sitting is missing, not just that it is.
-        self.assertIn("1 nicht erfasst (ausgeschlossen): 18/84 (Fehler der Quelle, der die ganze Sitzung betrifft: "
-                      "Die Datei enthält eine andere Sitzung.)", html)
-        self.assertNotIn("ausgeschlossen", daten.coverage_facts(self.export(excluded_sittings=[])))
+        self.assertIn("<dt>Nicht erfasst</dt><dd>18/84 (Fehler der Quelle, der die ganze Sitzung betrifft: "
+                      "Die Datei enthält eine andere Sitzung.)</dd>", html)
+        self.assertNotIn("Nicht erfasst", daten.coverage_facts(self.export(excluded_sittings=[])))
 
     # Value (A3): protects=the Daten page states the v1 scope beside the measured
     # range, so a reader can tell a gap inside the scope from history outside it;
     # fails_when=the line is dropped or names another first Wahlperiode;
-    # seam=render_daten_datenstand.
+    # seam=daten.coverage_facts.
     def test_datenstand_states_the_v1_scope(self) -> None:
         html = daten.coverage_facts(self.export(force=True))
         self.assertIn(f"ab der {b.V1_FIRST_WAHLPERIODE}. Wahlperiode", html)
-        self.assertIn('class="scope-line"', html)
         self.assertNotIn("bis auf die ausgeschlossenen", html)
 
     # Value (A3): protects=the scope line stays true when sittings are excluded,
     # by pointing at the exclusion list that renders below it; fails_when=the line
     # claims every sitting or the pointer shows with nothing excluded;
-    # seam=render_daten_datenstand.
+    # seam=daten.coverage_facts.
     def test_datenstand_scope_line_names_the_exclusions(self) -> None:
         html = daten.coverage_facts(self.export(excluded_sittings=[{"document_number": "18/84", "reason": "source_defect", "reason_detail": "Die Datei enthält eine andere Sitzung."}]))
-        scope = html.index('class="scope-line"')
-        self.assertIn("XML-Protokoll f&uuml;hrt, bis auf die ausgeschlossenen Sitzungen (unten).", html[scope:])
-        self.assertGreater(html.index("nicht erfasst (ausgeschlossen)"), scope)
+        scope = html.index("XML-Protokoll führt, bis auf die ausgeschlossenen Sitzungen.")
+        self.assertGreater(html.index("<dt>Nicht erfasst</dt>"), scope)
 
     def test_recipe_sql_error_fails_the_export_naming_the_recipe(self) -> None:
         broken = tuple(
@@ -2815,15 +2813,14 @@ class ExportDistributionDataTests(unittest.TestCase):
 
     # Value: protects=the manifest names each table's stable key exactly: its declared primary-key columns in key order; fails_when=stable_keys lists other columns or drops one of a composite key (no composite key of this schema declares its columns out of table order, so key order is not distinguishable here); why_new=registry follow-ups (3): the manifest test checked only that the list is not empty; seam=none
     # Value: protects=the export says which MdB-Stammdaten file the seat counts came from (Stand and
-    #   sha256 in the manifest and on the Daten page), and says plainly when there are none; fails_when=the
+    #   sha256 in the manifest, the Stand on the Daten page), and says plainly when there are none; fails_when=the
     #   manifest drops the provenance, or a build without the file shows no notice; why_new=C1 step 4;
-    #   seam=export_distribution_data + render_daten_datenstand
+    #   seam=export_distribution_data + daten.coverage_facts
     def test_the_stammdaten_stand_reaches_the_manifest_and_the_daten_page(self) -> None:
         manifest = self.export()
         self.assertEqual(manifest["stammdaten"], self.ids["stammdaten"])
         line = daten.coverage_facts(manifest)
-        self.assertIn("Sitzzahlen: MdB-Stammdaten des Bundestages, Stand 30.06.2024", line)
-        self.assertIn(self.ids["stammdaten"]["sha256"], line)
+        self.assertIn("<dt>Sitzzahlen</dt><dd>MdB-Stammdaten des Bundestages, Stand 30.06.2024", line)
         # A build without a cached file writes none of the three tables.
         conn = pulse_store.connect(self.db_path)
         try:
@@ -2835,7 +2832,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         manifest = self.export()
         self.assertIsNone(manifest["stammdaten"])
         line = daten.coverage_facts(manifest)
-        self.assertIn("Sitzzahlen: keine (MdB-Stammdaten nicht geladen)", line)
+        self.assertIn("<dt>Sitzzahlen</dt><dd>keine (MdB-Stammdaten nicht geladen)", line)
         self.assertIn("jede Stimme zählt, wo die Abstimmungsseite das Mitglied führt", line)
 
     # Value: protects=a release never goes out without the MdB-Stammdaten, where the seat tables are empty and

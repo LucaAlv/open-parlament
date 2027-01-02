@@ -850,7 +850,7 @@ class RenderSiteUnavailablePageWiringTests(unittest.TestCase):
             content = (output_dir / "database.html").read_text(encoding="utf-8")
         self.assertIn("Der Datenexport dieses Builds ist fehlgeschlagen", content)
         self.assertNotIn("SQLite 3.35", content)
-        self.assertIn("Daten nicht erzeugt", content)
+        self.assertIn("Datenexport fehlgeschlagen", content)
 
 
 if __name__ == "__main__":

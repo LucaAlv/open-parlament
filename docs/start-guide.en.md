@@ -9,6 +9,7 @@ This dataset makes the plenary records of the German Bundestag ready for analysi
 - **With SQL:** unpack `{{sqlite}}` (`gunzip -k {{sqlite}}`, on Windows for example with 7-Zip; {{unpacked}} unpacked) and open it in any SQLite tool, such as DB Browser for SQLite, Python (`sqlite3`) or R (`DBI` with `RSQLite`). This file holds every table and is the authoritative one.
 - **Without SQL:** every table except the internal `schema_migrations` also comes as `<table>-{{tag}}.csv.gz`. Unpack it and import it into a spreadsheet as text; do not open it with a double click. `speech_overview`, `vote_member_overview` and `person_overview` suit this best: they already hold names and groups. Long speeches in `speeches` do not fit into a cell.
 - **With R:** `con <- DBI::dbConnect(RSQLite::SQLite(), "{{unpacked_name}}")`, then `DBI::dbGetQuery(con, "SELECT …")`.
+- **With Python and pandas:** `pd.read_sql("SELECT …", sqlite3.connect("{{unpacked_name}}"))`. Read a CSV file with `pd.read_csv("<table>-{{tag}}.csv.gz", keep_default_na=False, dtype=str)`: an empty field then stays empty, and an identifier such as `mp_id` does not turn into a decimal number.
 
 ## Which table answers which question?
 

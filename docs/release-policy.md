@@ -67,7 +67,6 @@ The same PR:
 ## What waits for the site
 
 These parts of Q3 are site work of stage 2 and are tracked in TODOS.md, "Main and stable releases":
-- both downloads on the Daten page, the newest main release and the newest stable one, with the last review date and the paragraph "Why main and stable can differ" above;
 - each page naming the main release it was built from;
 - the site showing the age of its data;
 - the site's rebuild after an automatic main release ("Scheduled data-release workflow"; the release itself is built, `scripts/release_job.py`).

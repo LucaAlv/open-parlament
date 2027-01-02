@@ -759,6 +759,9 @@ a.ctl { display: inline-flex; align-items: center; text-decoration: none; }
 @media print {
   .code { max-height: none; white-space: pre-wrap; overflow-wrap: anywhere; }
   .csv::details-content { content-visibility: visible; block-size: auto; }
+  #rezepte .data { width: 100%; }
+  #rezepte .data :is(th, td) { padding-right: var(--s2); font: var(--t-note); font-size: 0.6875rem; letter-spacing: 0; overflow-wrap: break-word; }
+  #rezepte .data .official { width: auto; }
   .code-block .ctl { display: none; }
 }
 

@@ -342,7 +342,7 @@ class DryRunTests(ReleaseTestCase):
         self.assertEqual(shlex.split(site.split(": ", 1)[1]), [
             sys.executable, "scripts/build_site.py", "--offline", "--output-dir", str(self.work / "a site"),
             "--data-manifest", str(release / "datenstand.json"),
-            "--data-base-url", f"https://{REPOSITORY}/releases/download/data-{VERSION}/"])
+            "--data-base-url", f"https://{REPOSITORY}/releases/download/data-{VERSION}/", "--data-releases", ".context/published-releases"])
         create = next(line for line in stdout.splitlines() if line.startswith("gh release create"))
         words = shlex.split(create)
         self.assertEqual(words[:4], ["gh", "release", "create", f"data-{VERSION}"])
