@@ -384,7 +384,7 @@ def _speakers(bill: Mapping[str, Any], mp_lookup: Mapping[str, str] | None, cove
 
 
 def _speaker_table(caption: str, speakers: Sequence[Mapping[str, Any]], mp_lookup: Mapping[str, str] | None) -> Html:
-    return _NAMED_ABOVE.render(state=attrs({"class": "named-above speakers"}), table=data_table(
+    return _NAMED_ABOVE.render(state=attrs({"class": "named-above law-speakers"}), table=data_table(
         caption, [Column("Person"), Column("Reden"), Column("Zeichen", numeric=True, spare=True)],
         ((_speaker(speaker, mp_lookup), _speeches(speaker["speeches"]), _characters(speaker)) for speaker in speakers)))
 

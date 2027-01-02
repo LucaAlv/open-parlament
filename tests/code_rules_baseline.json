@@ -58,18 +58,6 @@
         "count": 1
       },
       {
-        "file": "scripts/render/pages/bills.py",
-        "function": "render_bill_detail",
-        "expression": "speaker.get('char_count') or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/render/pages/bills.py",
-        "function": "render_bill_detail",
-        "expression": "speaker.get('speech_count') or 0",
-        "count": 1
-      },
-      {
         "file": "scripts/derive.py",
         "function": "fraction_position",
         "expression": "(counts or {}).get(key) or 0",

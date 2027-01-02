@@ -731,8 +731,8 @@ main > * + .entry { margin-top: var(--s5); }
 .places li + li { margin-top: var(--s3); }
 .named-above caption { position: absolute; clip-path: inset(50%); height: 1px; width: 1px; padding: 0; overflow: hidden; white-space: nowrap; }
 .named-above .data { position: relative; }
-.speakers tbody th > a { display: inline-block; padding-block: 10px; margin-block: -10px; }
-.speakers .plain > summary { padding-block: 0 10px; min-height: 34px; }
+.law-speakers tbody th > a { display: inline-block; padding-block: 10px; margin-block: -10px; }
+.law-speakers .plain > summary { padding-block: 0 10px; min-height: 34px; }
 .fold > .named-above { margin-bottom: var(--s5); }
 .pages { display: flex; flex-wrap: wrap; gap: 0 var(--s4); }
 @media (min-width: 761px) { .unit { display: none; } }
