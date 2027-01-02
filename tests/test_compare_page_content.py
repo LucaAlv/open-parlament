@@ -168,10 +168,10 @@ class WalkTests(unittest.TestCase):
 
     def test_after_a_long_inserted_or_deleted_stretch_the_rest_still_lines_up(self) -> None:
         pills = (
-            '<div>Antrag A <span class="vote-result-accepted"></span></div>'
-            '<div>Antrag B <span class="vote-result-rejected"></span></div>'
+            '<div>Antrag A <i class="swatch v-ja"></i></div>'
+            '<div>Antrag B <i class="swatch v-nein"></i></div>'
         )
-        swapped = pills.replace("accepted", "@").replace("rejected", "accepted").replace("@", "rejected")
+        swapped = pills.replace("v-ja", "@").replace("v-nein", "v-ja").replace("@", "v-nein")
         for length in (500, 5000):
             stretch = " ".join(f"neu{i}" for i in range(length))
             with self.subTest(inserted=length):
@@ -711,21 +711,13 @@ def compare_counter(name: str):
 
 
 class StateTests(unittest.TestCase):
-    def test_a_changed_result_pill_is_reported(self) -> None:
-        def pill(name) -> str:
-            return f'<span class="vote-result-{name} pill">angenommen</span>'
-        self.assertEqual(kinds(pill("accepted"), pill("rejected")), ["state"])
-        self.assertEqual(kinds(pill("accepted"), pill("accepted")), [])
-
     def test_the_forms_of_a_stimme_mean_the_same(self) -> None:
-        self.assertEqual(kinds('<span class="vote-yes">Ja</span>', '<span class="vote-no">Ja</span>'), ["state"])
         # The new design's one Stimme (render.components.votes.cast).
         def cast(mark: str) -> str:
             return f'<p class="cast {mark}"><i class="swatch {mark}" aria-hidden="true"></i>X</p>'
 
-        for old, new in (("yes", "v-ja"), ("no", "v-nein"), ("abstain", "v-enth"), ("absent", "v-abs")):
-            self.assertEqual(kinds(f'<span class="vote-{old}">X</span>', cast(new)), [])
-        self.assertEqual(kinds('<span class="vote-yes">X</span>', cast("v-nein")), ["state"])
+        self.assertEqual(kinds(cast("v-ja"), cast("v-ja")), [])
+        self.assertIn("state", kinds(cast("v-ja"), cast("v-nein")))
         # The badge of the person pages before the redesign. No page has it now; the builds a redesign is compared with do.
         def badge(stimme: str) -> str:
             return f'<span class="badge vote-badge {stimme}">X</span>'

@@ -174,8 +174,8 @@ class RedenTests(unittest.TestCase):
         self.assertEqual(render_html.item_stats(source["agenda_items"][0], source["protocol"])["speech_count"], 3)
         week = weekly.iso_week_key(source["protocol"]["datum"])
         self.assertEqual(render_html.week_stats(week, [{"report": source}])["speech_count"], 4)
-        header = ["".join(node.text().split()) for node in Page(store_fixture.dossier(source)).select(".metric")]
-        self.assertIn("Reden4", header)
+        [figures] = Page(store_fixture.dossier(source)).select("dl.figures")
+        self.assertEqual(dict(zip((term.text() for term in figures.select("dt")), (count.text() for count in figures.select("dd"))))["Reden"], "4")
 
     # Value: protects=the Dossier links a Redner-ID two persons share to the one who spoke, as the store does; fails_when=a Rede hands
     #   out the speaker as printed; seam=reden.ReportRede.speaker

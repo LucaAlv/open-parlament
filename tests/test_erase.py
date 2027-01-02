@@ -763,11 +763,11 @@ class StoreTests(unittest.TestCase):
         rows = dict(conn.execute("SELECT rede_id, id FROM withheld_contributions").fetchall())
         self.assertEqual((unit_key, sorted(rows)), ("ID 1", ["N 2", "nested:ID2:2"]))
         self.assertIn(f'<span id="{unit_id}">Meier (SPD): Text auf Verlangen entfernt</span>',
-                      dossier_page.render_top_withheld(item, cached["protocol"]))
+                      dossier_page.top_withheld(item, cached["protocol"]))
         self.assertIn(f'<span id="{rows["nested:ID2:2"]}">Gast (Grüne), Zwischenfrage</span>',
-                      dossier_page.render_withheld_contributions(item, cached["protocol"]))
+                      dossier_page.withheld_contributions(item, cached["protocol"]))
         self.assertIn(f'<span id="{rows["N 2"]}">Wolf Biermann, Ansprache</span>',
-                      dossier_page.render_withheld_contributions(cached, cached["protocol"]))
+                      dossier_page.withheld_contributions(cached, cached["protocol"]))
         # A card whose parent key differs from the row's raw key only in whitespace still finds it (D2).
         item["xml_contributions"] = [*item["xml_contributions"], {
             "kind": "zwischenfrage", "rede_id": "nested:ID9:2", "sequence": 99, "parent_rede_id": "nested:ID2:2",
@@ -929,12 +929,12 @@ class SiteTests(unittest.TestCase):
     #   withheld_units for a text that is not there; fails_when=the line claims the text is kept; why_new=erase kind; seam=render
     def test_the_dossier_says_an_erased_redes_text_is_removed(self):
         erased = dip.xml_top_fields(dip.parse_protocol_xml(THREE, reviewed=[erase("R2", "102")])["agenda_items"][0])
-        line = page_text(dossier_page.render_top_withheld(erased, {"id": "18/7"}))
+        line = page_text(dossier_page.top_withheld(erased, {"id": "18/7"}))
         self.assertIn("Zurückgehalten, nicht mitgezählt (1 Rede): Zwei (SPD): Text auf Verlangen entfernt", line)
         self.assertNotIn("Text und Grund in withheld_units", line)
         both = dip.xml_top_fields(dip.parse_protocol_xml(
             THREE, reviewed=[erase("R2", "102"), withhold("R1", "101")])["agenda_items"][0])
-        line = page_text(dossier_page.render_top_withheld(both, {"id": "18/7"}))
+        line = page_text(dossier_page.top_withheld(both, {"id": "18/7"}))
         self.assertIn("Eins (SPD): auf der geprüften Liste; Zwei (SPD): Text auf Verlangen entfernt", line)
         self.assertIn("Text und Grund in withheld_units, außer wo der Text auf Verlangen entfernt ist", line)
         # Value: protects=the Reden line names a merged record's speaker as the cards do (derive.undouble);
@@ -942,7 +942,7 @@ class SiteTests(unittest.TestCase):
         #   why_new=TODOS "No test pins the undoubled name on the withheld lines"; seam=none; no_claim=whitespace-only names
         doubled = {"xml_withheld": [{"reason": "erased", "would_be": "speech",
                                      "speaker": {"display_name": "SvenjaSvenja SchulzeSchulze", "fraktion": "SPD"}}]}
-        line = page_text(dossier_page.render_top_withheld(doubled, {"id": "18/7"}))
+        line = page_text(dossier_page.top_withheld(doubled, {"id": "18/7"}))
         self.assertIn("(1 Rede): Svenja Schulze (SPD): Text auf Verlangen entfernt", line)
         self.assertNotIn("SvenjaSvenja", line)
         # Value: protects=a name or Fraktion holding markup is escaped inside its span on the Reden line;
@@ -951,7 +951,7 @@ class SiteTests(unittest.TestCase):
         from stable_ids import withheld_occurrence_id
         marked = {"xml_withheld": [{"reason": "erased", "rede_id": "R9",
                                     "speaker": {"display_name": 'A & <B> "C"', "fraktion": "X&Y"}}]}
-        line = dossier_page.render_top_withheld(marked, {"id": "18/7"})
+        line = dossier_page.top_withheld(marked, {"id": "18/7"})
         self.assertIn(f'<span id="{withheld_occurrence_id("18/7", "R9")}">'
                       'A &amp; &lt;B&gt; &quot;C&quot; (X&amp;Y): Text auf Verlangen entfernt</span>', line)
         self.assertNotIn("<B>", line)
@@ -979,7 +979,7 @@ class SiteTests(unittest.TestCase):
                  "speaker": {"display_name": "GastGast ZweiZwei"}},
                 {"kind": "kurzintervention", "rede_id": "R3", "sequence": 3, "reason": "erased",
                  "speaker": {"display_name": "Eins Eins", "fraktion": "SPD"}}]
-        line = dossier_page.render_withheld_contributions({"index": 1, "xml_withheld_contributions": rows}, {"id": "18/7"})
+        line = dossier_page.withheld_contributions({"index": 1, "xml_withheld_contributions": rows}, {"id": "18/7"})
         self.assertIn("(2 Beiträge): Eins Eins (SPD), Kurzintervention; Gast Zwei, Ansprache. "
                       "Grund in withheld_contributions.", page_text(line))
         self.assertNotIn("GastGast", line)
@@ -988,7 +988,7 @@ class SiteTests(unittest.TestCase):
         #   lines"; seam=render
         marked = [{"kind": "kurzintervention", "rede_id": "R9", "sequence": 1, "reason": "erased",
                    "speaker": {"display_name": 'A & <B> "C"', "fraktion": "X&Y"}}]
-        marked_line = dossier_page.render_withheld_contributions({"index": 1, "xml_withheld_contributions": marked}, {"id": "18/7"})
+        marked_line = dossier_page.withheld_contributions({"index": 1, "xml_withheld_contributions": marked}, {"id": "18/7"})
         self.assertIn(f'<span id="{withheld_contribution_id("18/7", "R9")}">'
                       'A &amp; &lt;B&gt; &quot;C&quot; (X&amp;Y), Kurzintervention</span>', marked_line)
         self.assertNotIn("<B>", marked_line)
@@ -1015,17 +1015,17 @@ class SiteTests(unittest.TestCase):
     # Value: protects=a TOP whose only unit is an erased Beitrag points at the line above it instead of saying the XML
     #   has no Reden and nothing else; fails_when=the card says "Keine Reden im XML" beside the erased line; why_new=TODOS (c); seam=render
     # Value (extension): protects=a TOP with no erased Beitrag prints no erased-Beitrag line; fails_when=the empty guard
-    #   in render_withheld_contributions goes and every TOP card reads "Auf Verlangen entfernt, nicht mitgezählt
+    #   in withheld_contributions goes and every TOP card reads "Auf Verlangen entfernt, nicht mitgezählt
     #   (0 Beiträge)"; why_new=no test reached the empty branch (mutant survived test_erase and test_a1_followups);
     #   seam=none; no_claim=the sitting section's own guard (pinned in test_the_dossier_names_an_erased_beitrag_in_its_top)
     def test_a_top_with_only_an_erased_beitrag_points_above(self):
         row = {"kind": "kurzintervention", "rede_id": "R3", "sequence": 3, "reason": "erased",
                "speaker": {"display_name": "Eins Eins", "fraktion": "SPD"}}
         item = {"index": 1, "xml_withheld_contributions": [row]}
-        self.assertIn("Keine Reden; weitere Beiträge siehe oben", _dossier_fixture.spoken(item)[1])
+        self.assertIn("Keine Reden; weitere Beiträge siehe oben", dossier_page.no_reden(item, dossier_page.places(item)))
         for empty in ({"index": 1}, {"index": 1, "xml_withheld_contributions": []}):
-            self.assertIn("Keine Reden im XML", _dossier_fixture.spoken(empty)[1])
-            self.assertEqual(dossier_page.render_withheld_contributions(empty, {"id": "18/7"}), "")
+            self.assertIn("Keine Reden im XML", dossier_page.no_reden(empty, dossier_page.places(empty)))
+            self.assertEqual(dossier_page.withheld_contributions(empty, {"id": "18/7"}), "")
 
     # Value: protects=D3 (owner, 2026-12-06): a stored Befragung answer whose containing Beitrag was erased links to the
     #   erased Beitrag's name in the line and says its text is removed; fails_when=the card silently loses
@@ -1046,7 +1046,7 @@ class SiteTests(unittest.TestCase):
         card = cards[start:cards.index("</details>", start)]
         anchor = withheld_contribution_id('18/84', 'ID1808400600')
         self.assertIn(f'<a href="#{anchor}">Enthaltender Beitrag</a> (Text auf Verlangen entfernt)', card)
-        line = dossier_page.render_withheld_contributions(item, {"id": "18/84"})
+        line = dossier_page.withheld_contributions(item, {"id": "18/84"})
         self.assertIn(f'<span id="{anchor}">', line)
         self.assertIn("Dr. Petra Sitte (DIE LINKE), Frage in der Befragung der Bundesregierung", page_text(line))
 
@@ -1085,7 +1085,7 @@ class SiteTests(unittest.TestCase):
                     start = cards.index(f'id="{contribution_occurrence_id("21/66", None, c["sequence"], rid)}"')
                     card = cards[start:cards.index("</details>", start)]
                     self.assertIn(f'<a href="#{anchor}">Bezugsrede</a> ({note})', card)
-                line = dossier_page.render_top_withheld(item, {"id": "21/66"})
+                line = dossier_page.top_withheld(item, {"id": "21/66"})
                 self.assertIn(f'<span id="{anchor}">Dr. Thomas Gebhart (CDU/CSU): ', line)
 
     # Value: protects=a Beitrag card names and links its parent by what the parent is: „Enthaltende Rede“ for a
@@ -1168,7 +1168,7 @@ class SiteTests(unittest.TestCase):
             self.assertNotIn(absent, cards)
 
     # Value: protects=on a whole Dossier page the card's „Bezugsrede“ link and the withheld line's span carry one id, so
-    #   the link lands; fails_when=dossier.page passes the cards and render_top_withheld different protocols; why_new=TODOS
+    #   the link lands; fails_when=dossier.page passes the cards and top_withheld different protocols; why_new=TODOS
     #   "Parent-link tests on a Beitrag card miss four cases" (4); seam=render
     def test_a_dossier_page_links_a_kurzintervention_to_its_withheld_rede(self):
         from stable_ids import withheld_occurrence_id

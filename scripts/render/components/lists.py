@@ -88,7 +88,7 @@ def period_heading(text: str, *, data: Mapping[str, object] | None = None) -> Ht
 
 
 _FOLDED = Template("state title body", '<details {state} data-component="folded-group"><summary>{title}</summary>{body}</details>')
-_FOLDED_TITLES = {2: Template("title", "<h2>{title}</h2>"), 3: Template("title", "<h3>{title}</h3>")}
+_FOLDED_TITLES = {2: Template("title", "<h2>{title}</h2>"), 3: Template("title", "<h3>{title}</h3>"), 4: Template("title", "<h4>{title}</h4>")}
 
 
 def folded_group(

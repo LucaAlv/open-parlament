@@ -9,7 +9,8 @@ import _support  # noqa: F401
 import derive
 import dip_text
 import politikfelder
-from features.votes import VotePanelContext, render_vote_summary
+from features.votes import VotePanelContext
+from render.pages import _dossier_votes
 
 
 def fractions_of(members: Iterable[Mapping[str, str]]) -> list[dict[str, object]]:
@@ -67,4 +68,4 @@ def vote_summary(item: dict[str, object], acquisition: str | None = "complete", 
     panel = panel_for(item, **{**overrides, "report": report})
     panel = replace(panel, report={**report, "agenda_items": shown})
     own = next((new for one, new in zip(items, shown) if one is item), None)
-    return render_vote_summary(own or stored(item), acquisition, panel)
+    return _dossier_votes.votes(own or stored(item), acquisition, panel)

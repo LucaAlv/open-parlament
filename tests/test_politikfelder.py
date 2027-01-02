@@ -1811,8 +1811,8 @@ class RenderTests(unittest.TestCase):
         report = self.report()
         before = copy.deepcopy(report)
         markup = _site_store_fixture.dossier(report, vorgang_cache=cache_of({"v1": vorgang("Gesundheit", "Recht")}))
-        self.assertIn('<ul class="pf-tags" aria-label="Politikfelder"><li class="pf-tag">Gesundheit</li><li class="pf-tag">Justiz</li></ul>', markup)
-        self.assertEqual(markup.count('class="pf-tags"'), 1)  # the Fragestunde TOP has no chip
+        [tagged] = [item.text() for item in Page(markup).select(".item") if "Politikfelder" in item.text()]  # the Fragestunde TOP has none
+        self.assertIn("Politikfelder: Gesundheit, Justiz", tagged)
         self.assertNotIn("untagged", markup)
         self.assertEqual(report, before)  # nothing is written into the report
 
@@ -1823,11 +1823,12 @@ class RenderTests(unittest.TestCase):
             (Path(tmp) / "data").mkdir()
             (Path(tmp) / "protocols").mkdir()
             entry = _site_store_fixture.write_report_files(report, Path(tmp), vorgang_cache=cache_of({"v1": vorgang("Verkehr")}))
-            self.assertIn('<li class="pf-tag">Verkehr</li>', entry["page_path"].read_text(encoding="utf-8"))
+            self.assertIn("Politikfelder", entry["page_path"].read_text(encoding="utf-8"))
+            self.assertIn("Verkehr", entry["page_path"].read_text(encoding="utf-8"))
             self.assertNotIn("politikfeld", entry["report_path"].read_text(encoding="utf-8").lower())
 
     def test_no_cache_means_no_chips(self) -> None:
-        self.assertNotIn('class="pf-tags"', _site_store_fixture.dossier(self.report()))
+        self.assertNotIn("Politikfelder", Page(_site_store_fixture.dossier(self.report())).select(".item")[0].text())
 
     def archive_rows(self, cache: dict[str, Any] | None):
         entry = {"report": self.report(), "page_path": Path("plenarprotokoll-20-999.html")}

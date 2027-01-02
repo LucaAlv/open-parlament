@@ -58,7 +58,7 @@ Code is `scripts/render/pages/dossier.py` unless a file is named. "Kit" is `scri
 | Profile notice (all 813 pages in a build without abgeordnetenwatch.de [r]) | `gap(thin=True)`, the form `DESIGN.md` gives a source a whole build lacks, in the same section | PR 4 |
 | `article.top-card#top-<index>` | `<section class="item" id="top-<index>">` on the ground, a hairline between two | PR 4 |
 | Eyebrow, "17 Reden" score, "↑ Meiste Reden" | a `note` line under the title, and the link at every width | PR 4 |
-| `render_top_parts` | same parts, on a slip that names the Protokoll and its page | PR 4 |
+| `render_top_parts` | same parts, on a slip that names the Protokoll, without a page: the store knows the page of the item's first Rede, and the heading can stand pages before it (21/50 TOP 9) | PR 4 |
 | Politikfeld chips | `lists.tag_list` | PR 4 |
 | Drucksachen pills | all visible in columns, only the linked ones 44px high (section 4) | PR 4 |
 | Sentences on Beiträge, withheld and erased units, with the ids of the units | same sentences in `note`, ids kept | PR 4 |

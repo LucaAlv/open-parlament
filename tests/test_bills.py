@@ -156,20 +156,6 @@ def write_browser_fixture(directory: Path) -> None:
         ]
     (directory / "detail.html").write_text(bills_page.render_bill_detail(detail_bill, {}), encoding="utf-8")
     (directory / "empty.html").write_text(bills_page.render_bills_index([]), encoding="utf-8")
-    report = entry([], [], number="21/1")["report"]
-    report["agenda_items"][0].update(
-        index=4, top_id="TOP 4", xml_speech_count=2,
-        xml_drucksachen=[{"dokumentnummer": "557/25", "url": "https://dserver.bundestag.de/brd/2025/0557-25.pdf"}],
-        xml_speakers=[
-            {"rede_id": f"ID{i}", "speaker": {"display_name": f"Person {i}", "fraktion": "SPD"},
-             "text": f"Rede {i}", "char_count": 6}
-            for i in range(2)
-        ],
-    )
-    protocols = directory.parent / "protocols"
-    protocols.mkdir(exist_ok=True)
-    (protocols / "plenarprotokoll-21-1.html").write_text(dossier(report), encoding="utf-8")
-
 
 class PredicateTests(unittest.TestCase):
     def test_only_the_vorgangstyp_gesetzgebung_is_legislation(self) -> None:

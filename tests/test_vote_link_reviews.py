@@ -155,9 +155,8 @@ class PageTests(unittest.TestCase):
 
     # Value: protects=the vote panel says a review flagged its TOP as unsure, with the note and the review date (decision 2); fails_when=a flagged link renders like any other; why_new=vote PR C2; seam=reviewed_vote_links.using
     def test_a_flag_shows_its_note_on_the_vote_panel(self) -> None:
-        self.assertNotIn("vote-link-review", self.html([]))
+        self.assertNotIn("nicht sicher geprüft", self.html([]))
         text = self.html([entry(**FLAG)])
-        self.assertIn('<p class="vote-state-note vote-link-review">', text)
         self.assertIn("Die Zuordnung zu T1 ist nicht sicher geprüft (Prüfung vom 22.11.2026): "
                       "Der Aufruf nennt die Drucksache nicht.", text)
 
@@ -177,11 +176,11 @@ class PageTests(unittest.TestCase):
         from features import votes
 
         drop, flag = reviewed.Review(entry(), 0), reviewed.Review(entry(**FLAG), 1)
-        kept = votes._link_review_html([drop, flag], True, [{"top_id": "T1"}, {"top_id": "T2"}])
-        self.assertEqual(kept.count("vote-link-review"), 2)
-        self.assertIn("verband diese Abstimmung auch mit T1;", kept)
-        self.assertNotIn("auch mit", votes._link_review_html([drop], False, []))
-        self.assertEqual(votes._link_review_html([], True, []), "")
+        kept = votes.link_review_texts([drop, flag], True, [{"top_id": "T1"}, {"top_id": "T2"}])
+        self.assertEqual(len(kept), 2)
+        self.assertIn("verband diese Abstimmung auch mit T1;", kept[0])
+        self.assertNotIn("auch mit", votes.link_review_texts([drop], False, [])[0])
+        self.assertEqual(votes.link_review_texts([], True, []), [])
 
     # Value: protects=a drop or flag on a TOP id the sitting repeats names the sub-item, by its ordinal and heading, so a drop on sub-item b does not read as one on 16 a (TODOS item 43); fails_when=the line names the TOP id only, shows an empty pair of quotes for a headingless section, leaves a heading unescaped or names a TOP id that occurs once any differently; why_new=item 43; seam=none; no_claim=the full page (calls the line renderer)
     def test_a_repeated_top_id_names_the_sub_item(self) -> None:
@@ -197,7 +196,8 @@ class PageTests(unittest.TestCase):
             top = items[position]
             entry_ = entry(top_id=top["top_id"], top_occurrence=position + 1, heading_starts=reviewed.heading_start(top["heading"]),
                            page_start=None, **fields)
-            return votes._link_review_html([reviewed.Review(entry_, position)], True, items)
+            [text] = votes.link_review_texts([reviewed.Review(entry_, position)], True, items)
+            return text
 
         drop = line(1)
         self.assertIn("verband diese Abstimmung auch mit Tagesordnungspunkt 16 (Abschnitt 2 von 4: „b) Zweite und dritte Beratung des Entwurfs eines Gesetzes ü…“);", drop)
@@ -208,9 +208,7 @@ class PageTests(unittest.TestCase):
         headingless = line(2)
         self.assertIn("mit Tagesordnungspunkt 16 (Abschnitt 3 von 4);", headingless)
         self.assertNotIn("„“", headingless)
-        hostile = line(3)
-        self.assertNotIn("<b>", hostile)
-        self.assertIn("&lt;b&gt;c)&lt;/b&gt; &amp; mehr", hostile)
+        self.assertIn("„<b>c)</b> & mehr“", line(3))  # text: the page escapes it
 
     # Value: protects=a repeated TOP id reaches the vote panel through render_html, which hands the report's items to the line; fails_when=the caller omits agenda_items so the panel names the TOP id alone; why_new=item 43; seam=reviewed_vote_links.using
     def test_the_vote_panel_names_a_repeated_top_id_through_render_html(self) -> None:
@@ -246,7 +244,7 @@ class PageTests(unittest.TestCase):
         missing, misfit = entry(vote_id="999"), entry(heading_starts="Ein ganz anderer Titel")
         for state in ("not_requested", "partial", "failed"):
             with self.subTest(state):
-                self.assertEqual(place_and_render(state, missing, entry(**FLAG)).count("vote-state-note vote-link-review"), 1)
+                self.assertEqual(place_and_render(state, missing, entry(**FLAG)).count("nicht sicher geprüft"), 1)
                 with self.assertRaisesRegex(reviewed.ReviewedVoteLinksError, "heading starts"):
                     place_and_render(state, misfit)
         for state in ("complete", None):

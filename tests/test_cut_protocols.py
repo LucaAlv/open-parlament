@@ -27,7 +27,9 @@ import facts
 import validate_store_gate as gate
 import persist_store as pulse_store
 import validate_dip_protocol as dip
+from render import static
 from render.pages import abgeordnete
+from _page import Page
 from render.pages import dossier as dossier_page
 from render.pages import puls as puls_page
 from publication_state import Gap, GapReason
@@ -1478,36 +1480,27 @@ def dossier_report(protocol_cut=CUT, aktivitaeten=("present",)):
 
 
 class DossierNoteTests(unittest.TestCase):
-    # Value: protects=the dossier's "Von DIP genannt, nicht gedruckt" list prints although its <details> is closed; fails_when=the print rule for .cut-list is missing; why_new=TODOS.md "What the site lists on screen should not vanish on paper"; seam=renderer; no_claim=the printed result, see run_bills_browser_check.mjs
-    def test_the_cut_list_opts_into_printing_open(self):
-        self.assertRegex(
-            store_fixture.dossier(dossier_report()),
-            r"@media print \{[^@]*\.cut-list::details-content \{ content-visibility:visible; display:block; \}",
-        )
-
     # Value: protects=a cut sitting's dossier says where the file stops, how much DIP lists after it, links the PDF
     #   at that page and lists DIP's speakers without making them look like Reden; fails_when=a reader takes the
     #   dossier's Redeanteil or ranking for the whole sitting; why_new=step 7; seam=renderer
     def test_the_note_names_the_place_the_counts_the_pdf_page_and_dips_speakers(self):
-        html = store_fixture.dossier(dossier_report())
-        note = html[html.index('<section class="cut-gap"'):html.index("</section>", html.index('<section class="cut-gap"'))]
+        page = Page(store_fixture.dossier(dossier_report()))
+        [gap] = [gap for gap in page.select(".gap") if gap.select('[id="cut-gap-title"]')]
+        note = gap.text()
         self.assertIn("Protokolldatei endet vorzeitig", note)
         self.assertIn("endet nach der Rede auf Seite 103 B", note)
         self.assertIn("den endgültigen Bericht kündigt sie für den 13.10.2026 an", note)
         self.assertIn("Laut DIP fehlen danach 1 Rede und 1 zu Protokoll gegebene Rede", note)
-        self.assertIn('href="https://www.bundestag.de/pp.pdf#P.103"', note)
+        # No row links anywhere, so none looks like a Rede or a person of this site.
+        self.assertEqual(gap.links(), ["https://www.bundestag.de/pp.pdf#P.103"])
         self.assertIn("Von DIP genannt, nicht gedruckt (2)", note)
-        self.assertIn("<li>Dora Dreher, MdB, Die Linke · S. 104 A</li>", note)
-        self.assertIn("<li>Emil Esch, MdB, CDU/CSU · zu Protokoll</li>", note)
-        self.assertLess(note.index("Dora Dreher"), note.index("Emil Esch"))
-        self.assertNotIn("speech-card", note)
-        self.assertNotIn("<a href=\"../abgeordnete", note)
+        self.assertEqual([row.text() for row in gap.select("li")], ["Dora Dreher, MdB, Die Linke · S. 104 A", "Emil Esch, MdB, CDU/CSU · zu Protokoll"])
 
     # Value: protects=the link says "ab Seite" only where it opens at that page; fails_when=a cut without a page links the
     #   cover and promises a page; why_new=TODOS cut review item 12; seam=renderer
     def test_the_pdf_link_names_a_page_only_where_it_opens_there(self):
         html = store_fixture.dossier(dossier_report({**CUT, "page": None, "quadrant": None}))
-        self.assertIn('<a href="https://www.bundestag.de/pp.pdf">Vollständiges Protokoll als PDF ↗</a>', html)
+        self.assertIn('<a href="https://www.bundestag.de/pp.pdf">Vollständiges Protokoll als PDF</a>', html)
         self.assertNotIn("Im PDF ab Seite", html)
 
     # Value: protects=a link to a printed page opens that page: the PDF's own anchor P.<page>, which DIP links to, and not a
@@ -2609,6 +2602,7 @@ def write_browser_fixture(output: Path) -> None:
         rede["rede_id"] += "-2"  # the store holds a Rede-ID once per sitting
     report["agenda_items"].append(item)
     output.parent.mkdir(parents=True, exist_ok=True)
+    static.write(output.parent.parent)
     output.write_text(store_fixture.dossier(report), encoding="utf-8")
 
 

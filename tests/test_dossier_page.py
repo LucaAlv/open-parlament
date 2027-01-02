@@ -18,8 +18,9 @@ from _page import Page
 from stable_ids import agenda_keys, contribution_occurrence_id
 
 
-def dossier(sitting: dict[str, Any] | None = None, *, seats: dict[tuple[str, int], int] | None = None, **options: Any) -> Page:
-    """The page as a build writes it. ``seats``: (Zusammenschluss, Wahlperiode) -> seats in the MdB-Stammdaten."""
+def dossier(sitting: dict[str, Any] | None = None, *, seats: dict[tuple[str, int], int] | None = None, profile: tuple[str, str] | None = None, **options: Any) -> Page:
+    """The page as a build writes it. ``seats``: (Zusammenschluss, Wahlperiode) -> seats in the MdB-Stammdaten.
+    ``profile``: the id of a Beitrag in the Protokoll and its speaker's page on abgeordnetenwatch.de."""
     with tempfile.TemporaryDirectory() as tmp:
         path = store_fixture.build_site_store(Path(tmp) / "site", store_fixture.persistable([{"report": sitting or fixture.sitting()}]))
         with contextlib.closing(persist_store.connect(path)) as conn, conn:
@@ -27,6 +28,10 @@ def dossier(sitting: dict[str, Any] | None = None, *, seats: dict[tuple[str, int
                 conn.execute("INSERT OR IGNORE INTO parties VALUES (?, ?, '2025-01-01', '2025-01-01')", (f"test-{name}", name))
                 conn.execute("INSERT INTO party_seats (party_id, wahlperiode, valid_from, seats) SELECT id, ?, '2025-03-25', ? FROM parties WHERE name = ?",
                              (wahlperiode, count, name))
+            if profile:
+                person, = conn.execute("SELECT id FROM mps LIMIT 1").fetchone()
+                conn.execute("UPDATE mps SET profile_url = ? WHERE id = ?", (profile[1], person))
+                conn.execute("UPDATE contributions SET mp_id = ? WHERE rede_id = ?", (person, profile[0]))
         [stored] = build_site.StoredDossiers(path).values()
     # Two elements side by side are two words here, however the page lays them out.
     return Page(str(build_site.dossier_page.page(stored, **options)).replace("><", "> <"))
@@ -63,18 +68,19 @@ class DossierWordingTests(unittest.TestCase):
     # Value: protects=the share of an item is a sentence with both numbers, and a part of an interrupted item says what the whole has;
     #   fails_when=a number is swapped, the part claims the Reden of the whole, or "extrahiert" comes back; seam=dossier.page
     def test_the_shares_of_an_item_stand_in_words(self) -> None:
-        first, resumed = (self.page.select(f'article[id="top-{index}"]')[0].text() for index in (1, 4))
+        first, resumed = (self.page.select(f'section[id="top-{index}"]')[0].text() for index in (1, 4))
         self.assertIn("3 von 6 Reden der Sitzung (50 %)", first)
         self.assertRegex(first, r"\d+ Zeichen, \d+ % des Redetextes der Sitzung")
         self.assertIn("2 von 6 Reden der Sitzung (33 %) · 2 in diesem Teil, 3 im ganzen Tagesordnungspunkt", resumed)
         self.assertNotIn("im ganzen Tagesordnungspunkt", first)
-        self.assertEqual([self.page.select(f'article[id="top-{index}"]')[0].select("div.score")[0].text() for index in (1, 2, 3)], ["3 Reden", "1 Rede", "0 Reden"])
+        said = [self.page.select(f'section[id="top-{index}"]')[0].select(".note")[0].text().rsplit(" · ", 1)[-1] for index in (1, 2, 3)]
+        self.assertEqual(said, ["3 Reden", "1 Rede", "0 Reden"])
         self.assertNotIn("extrahiert", self.text)
 
     # Value: protects=a title an Antrag gave itself never stands in the ranking without the procedure it was on for; fails_when=the row
     #   prints the title alone or cuts it; why_new=Sitzungen got the rule in 2026-12, the Dossier did not; seam=dossier.page
     def test_the_ranking_names_subject_and_procedure(self) -> None:
-        first, second = (row.text() for row in self.page.select("a.attention-row")[:2])
+        first, second = (row.text() for row in self.page.select(".ranking")[0].select("li")[:2])
         self.assertIn("Gesetz zur Anpassung des Waldes", first)
         self.assertIn("3 von 6 Reden (50 %)", first)
         self.assertIn("Moore trockenlegen Beratung des Antrags der Fraktion der AfD", second)
@@ -85,10 +91,7 @@ class DossierWordingTests(unittest.TestCase):
         # The share is one of the Reden, also where the Redetext has another.
         sitting = fixture.sitting()
         sitting["agenda_items"][0]["xml_speakers"][0] = fixture.rede(1, 1, "Otto Wiese", "Ein langer Absatz. " * 200)
-        page = dossier(sitting)
-        self.assertIn("3 von 6 Reden (50 %)", page.select("a.attention-row")[0].text())
-        # And the hover text of the bar writes its numbers as the line below it does.
-        self.assertIn("3.912 von 4.085 Zeichen Redetext der Sitzung", page.data("title"))
+        self.assertIn("3 von 6 Reden (50 %)", dossier(sitting).select(".ranking")[0].select("li")[0].text())
 
     # Value: protects=a small share is never printed as none and a share short of all never as all; fails_when=it is only rounded;
     #   why_new=18/221 has items with 1 of 251 Reden; seam=dossier.share_percent
@@ -111,13 +114,11 @@ class DossierWordingTests(unittest.TestCase):
             members=[{"name": f"Muster, {first}", "faction": name, "vote": "yes"}
                      for first, name in (("Anna", "SPD"), ("Bert", "SPD"), ("Cleo", "SPD"), ("Dora", "AfD"), ("Emil", "CDU/CSU"))])]
         page = dossier(sitting, seats=seats)
-        first, resumed = (page.select(f'article[id="top-{index}"]')[0] for index in (1, 4))
-        self.assertEqual([label.text() for label in first.select("span.badge")], ["CDU/CSU 1", "SPD 1", "Bundesregierung 1"])
-        self.assertEqual([label.text() for label in resumed.select("span.badge")], ["BÜNDNIS 90/DIE GRÜNEN 1", "fraktionslos 1"])
-        self.assertEqual([row.select("strong")[0].text() for row in first.select("div.vote-fraction-row")], ["CDU/CSU", "AfD", "SPD"])
-        self.assertEqual([group.select("h4")[0].text() for group in first.select("section.member-vote-group")], ["CDU/CSU", "AfD", "SPD"])
-        bar = [part.attrs["title"] for part in first.select("div.party-block")[0].select("span") if part.attrs.get("title")]
-        self.assertEqual(bar, ["CDU/CSU: 1", "SPD: 1", "Bundesregierung: 1"])
+        first, resumed = (page.select(f'section[id="top-{index}"]')[0] for index in (1, 4))
+        self.assertEqual([row.text() for row in first.select("div.who")], ["CDU/CSU 1 Rede", "SPD 1 Rede", "Bundesregierung 1 Rede"])
+        self.assertEqual([row.text() for row in resumed.select("div.who")], ["BÜNDNIS 90/DIE GRÜNEN 1 Rede", "fraktionslos 1 Rede"])
+        self.assertEqual([row.select(".frak")[0].text() for row in first.select("li.vote-group")], ["CDU/CSU", "AfD", "SPD"])
+        self.assertEqual([head.text() for head in (one for group in first.select("section.member-group") for one in group.select("h5"))], ["CDU/CSU", "AfD", "SPD"])
 
     # Value: protects=the order of groups holds for every kind of group; fails_when=a side without seats stands among the Fraktionen, or a
     #   name the Stammdaten do not know is dropped; seam=derive.in_seat_order
@@ -132,13 +133,41 @@ class DossierWordingTests(unittest.TestCase):
     def test_a_majority_names_the_stimme_and_its_meaning(self) -> None:
         sitting = fixture.sitting()
         sitting["agenda_items"][0]["votes"] = [fixture.vote(inverted=True)]
-        rows = [row.text() for row in dossier(sitting).select("div.vote-fraction-row")]
+        rows = [row.text() for row in dossier(sitting).select("li.vote-group")]
         self.assertTrue(any("Ja (hier: gegen den Antrag)" in row for row in rows), rows)
         self.assertTrue(any("Nein (hier: für den Antrag)" in row for row in rows), rows)
-        direct = [row.text() for row in self.page.select("div.vote-fraction-row")]
+        direct = [row.text() for row in self.page.select("li.vote-group")]
         self.assertTrue(any(row.endswith("Nein") for row in direct), direct)
         self.assertFalse(any("hier:" in row for row in direct), direct)
         self.assertIn("Cron, Carla Enthaltung", self.text)
+
+
+    # Value: protects=the slip with an item's wording claims no page: the stored range begins at the first Rede, the heading can stand
+    #   pages before it (21/50 TOP 9: heading on S. 5883, first Rede on S. 5884); fails_when=it cites the range's start; seam=dossier.page
+    def test_the_wording_of_an_item_cites_the_protokoll_without_a_page(self) -> None:
+        [item] = self.page.select('section[id="top-1"]')
+        [sheet] = [slip for slip in item.select("div.slip") if slip.select("div.top-parts")]
+        self.assertEqual(sheet.select("p.origin")[0].text(), "Quelle: Plenarprotokoll 21/5")
+
+    # Value: protects=what this site works out about a vote never reads as the Bundestag's record; fails_when=the Mehrheitsvotum, the
+    #   Abweichler, "berechnet" or the meaning of a Ja moves onto a slip; why_new=plan section 7, no test noticed the move; seam=dossier.page
+    def test_what_is_worked_out_about_a_vote_stands_outside_the_slips(self) -> None:
+        sitting = fixture.sitting()
+        sitting["agenda_items"][0]["votes"] = [fixture.vote(inverted=True, result_raw="accepted", result_source="derived")]
+        [panel] = dossier(sitting).select("section.vote")
+        sheets = " ".join(slip.text() for slip in panel.select("div.slip"))
+        for said in ("Mehrheit:", "hier: gegen den Antrag", "Abgestimmt wurde über die Empfehlung", "berechnet"):
+            with self.subTest(said=said):
+                self.assertIn(said, panel.text())
+                self.assertNotIn(said, sheets)
+        self.assertIn("2 Ja", sheets)
+
+    # Value: protects=the list of speakers says who spoke as what, and where; fails_when=the Fraktion stands in place of an office, or the
+    #   page is lost; why_new=plan section 7, only the links were tested; seam=dossier.page
+    def test_a_speaker_row_names_fraktion_or_office_and_page(self) -> None:
+        rows = [row.text() for row in self.page.select('section[id="top-1"]')[0].select(".speakers")[0].select("li")]
+        self.assertEqual(rows, ["Otto Wiese SPD S. 101 B", "Nina Tann CDU/CSU S. 104 A", "Gast Redner Ansprache S. 106",
+                                "Eva Wald Bundesministerin für Wald S. 107 C"])
 
 
 class DossierPlacesTests(unittest.TestCase):
@@ -147,7 +176,7 @@ class DossierPlacesTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.page = dossier()
-        cls.item = cls.page.select('article[id="top-1"]')[0]
+        cls.item = cls.page.select('section[id="top-1"]')[0]
 
     def rede(self, number: int) -> Any:
         [card] = self.page.select(f'details[id="speech-1-ID{number}"]')
@@ -172,7 +201,6 @@ class DossierPlacesTests(unittest.TestCase):
             self.assertEqual(len(rede.select(f'[id="{self.beitrag(rede_id)}"]')), 1)
         self.assertEqual(self.item.text().count("Beitrag von Karl Kurz."), 1)
         self.assertNotIn("Bezugsrede", text)
-        self.assertEqual(text.count("Originalprotokoll · S. 102"), 2)
 
     # Value: protects=a Kurzintervention printed after another Rede keeps its place in the list, with its link; fails_when=it is moved into
     #   the Rede it answers though the Protokoll prints it elsewhere; why_new=71 of the baseline's; seam=dossier.page
@@ -211,6 +239,13 @@ class DossierPlacesTests(unittest.TestCase):
             [element] = page.select(f'[id="{unit}"]')
             self.assertIn(f"../abgeordnete/{person}.html", element.links())
 
+    # Value: protects=an Ansprache keeps the way to its speaker's page on abgeordnetenwatch.de, as a Rede has it; fails_when=only the
+    #   profile here stands below it; why_new=Codex on the restyle: the move below the slip dropped it; seam=dossier.page
+    def test_an_ansprache_leads_to_the_profile_on_abgeordnetenwatch(self) -> None:
+        there = "https://www.abgeordnetenwatch.de/profile/gast-redner"
+        [card] = dossier(profile=("ID6", there)).select(f'details[id="{self.beitrag("ID6")}"]')
+        self.assertIn(there, card.links())
+
     # Value: protects=a reader learns once per item why Zwischenfragen stand before the Reden; fails_when=it stands at an item without one,
     #   or calls a Kurzintervention part of a Rede; seam=dossier.page
     def test_an_item_with_zwischenfragen_says_where_they_are_printed(self) -> None:
@@ -221,11 +256,11 @@ class DossierPlacesTests(unittest.TestCase):
     # Value: protects=an Ansprache stands between the Reden where it was held, in the list of speakers and below, and is no Rede;
     #   fails_when=it stays among the Beiträge, loses its id or office, or counts; why_new=DESIGN.md "Reading a speech"; seam=dossier.page
     def test_an_ansprache_stands_in_the_order_of_the_sitting(self) -> None:
-        names = [row.select("a")[0].text() for row in self.item.select("li.speaker-row")]
+        names = [row.select(".frak")[0].text() for row in self.item.select(".speakers")[0].select("li")]
         self.assertEqual(names, ["Otto Wiese", "Nina Tann", "Gast Redner", "Eva Wald"])
-        self.assertIn("Ansprache", self.item.select("li.speaker-row")[2].text())
-        self.assertIn(f"#{self.beitrag('ID6')}", self.item.select("li.speaker-row")[2].links())
-        [section] = self.item.select("section.speech-section")
+        self.assertIn("Ansprache", self.item.select(".speakers")[0].select("li")[2].text())
+        self.assertIn(f"#{self.beitrag('ID6')}", self.item.select(".speakers")[0].select("li")[2].links())
+        [section] = self.item.select("div.speeches")
         self.assertEqual([card.attrs["id"] for card in section.select("details")],
                          ["speech-1-ID1", "speech-1-ID4", self.beitrag("ID6"), "speech-1-ID7"])
         [card] = section.select(f'details[id="{self.beitrag("ID6")}"]')
@@ -238,9 +273,9 @@ class DossierPlacesTests(unittest.TestCase):
     def test_an_item_with_only_an_ansprache(self) -> None:
         sitting = fixture.sitting()
         sitting["agenda_items"][2]["xml_contributions"] = [fixture.beitrag("ansprache", "ID31", 1, "Gast Redner", fraktion=None, role="Präsident des Senats")]
-        [section] = dossier(sitting).select('article[id="top-3"]')[0].select("section.speech-section")
-        self.assertEqual(len(section.select("details")), 1)
-        self.assertNotIn("Keine Reden", section.text())
+        [item] = dossier(sitting).select('section[id="top-3"]')
+        self.assertEqual(len(item.select("details.speech")), 1)
+        self.assertNotIn("Keine Reden", item.text())
 
 
 class SeatOrderTests(unittest.TestCase):

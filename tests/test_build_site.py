@@ -2492,7 +2492,7 @@ class SittingWeekComparisonTests(unittest.TestCase):
         self.assertIn(
             'Meiste Reden '
             'Tagesordnungspunkte nach Anzahl der extrahierten Reden sortiert. '
-            'Die Balken zeigen Redeanteil und Textanteil an der gesamten Sitzung. '
+            'Die Linie zeigt den Anteil an den Reden der Sitzung; den Anteil am Redetext nennt das Dossier bei jedem Tagesordnungspunkt. '
             'Beiträge, die keine Reden sind, gehen nicht ein.',
             Page(markup).text(),
         )
@@ -3285,7 +3285,7 @@ class VoteContextPageWiringTests(unittest.TestCase):
                 write(Path(tmp))
                 page = next(Path(tmp).rglob("plenarprotokoll-21-82.html")).read_text(encoding="utf-8")
                 self.assertIn("Der Vorgang sichert die Rente.", page)
-                self.assertIn("Rentengesetz · DIP", page)
+                self.assertIn("Rentengesetz", page)
                 self.assertNotIn("Vorgang nicht abgerufen", page)
 
 
@@ -3594,7 +3594,7 @@ class VotesArchiveTests(unittest.TestCase):
         for row in rows:
             fragment = row["href"].split("#", 1)[1]
             self.assertEqual(page.count(f'id="{fragment}"'), 1, fragment)
-        self.assertEqual(page.count('class="vote-panel" id="vote-'), 2)
+        self.assertEqual(page.count('class="vote" id="vote-'), 2)
 
     def test_collect_ignores_entries_with_no_report(self) -> None:
         rows = _site_store_fixture.archive_rows([{"page_path": Path("x.html")}, {"report": None}])
@@ -4242,7 +4242,6 @@ class BuildClockAndWeekTests(unittest.TestCase):
             # The dossiers loaded for the --week check are handed on, not parsed twice.
             self.assertEqual(rebuild.call_args.kwargs["cached_entries"], [entry])
             # The store exists, so the export will run and the dossier footers link the Daten page.
-            self.assertEqual(rebuild.call_args.kwargs["database_page_href"], "../database.html")
             self.assertEqual(render_site.call_args.kwargs["today"], date(2026, 9, 15))
             self.assertEqual(render_site.call_args.kwargs["week"], (2026, 24))
             self.assertIs(render_site.call_args.kwargs["entries"][0], entry)
@@ -4992,7 +4991,7 @@ class OfflineRebuildEndToEndTests(unittest.TestCase):
             self.assertEqual(list((output_dir / "protocols").iterdir()), [])
             self.assertFalse(_site_store_fixture.store_path(output_dir).exists())
 
-    # Value: protects=a cached report whose TOP holds an erased Beitrag of unknown Kind stops the offline render with a CachedReportError naming that report, before any page or JSON of any report is written; fails_when=validate_cached_kinds skips xml_withheld_contributions and render_withheld_contributions raises a bare ValueError after the first report's JSON and HTML are written (Codex review, 2026-12-06); why_new=TODOS.md "The cached-kind check skips erased Beiträge"; seam=none
+    # Value: protects=a cached report whose TOP holds an erased Beitrag of unknown Kind stops the offline render with a CachedReportError naming that report, before any page or JSON of any report is written; fails_when=validate_cached_kinds skips xml_withheld_contributions and withheld_contributions raises a bare ValueError after the first report's JSON and HTML are written (Codex review, 2026-12-06); why_new=TODOS.md "The cached-kind check skips erased Beiträge"; seam=none
     def test_offline_render_refuses_a_bad_erased_contribution_before_any_write(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = self._seed(tmp)
@@ -5748,51 +5747,6 @@ class ContributionsOnAbgeordnetePagesTests(unittest.TestCase):
         self.assertEqual([fact.text() for fact in parse_page(panel).one("dl").all("div")],
                          ["Kurzinterventionen 2", "Fragen in der Befragung der Bundesregierung 40"])  # pregate-literal: EXPORT_FORMAT=40 a number of Fragen, not the export format
         self.assertEqual(abgeordnete.contributions_section({"contribution_counts": {}}), "")
-
-class DossierDatenLinkTests(unittest.TestCase):
-    """Dossiers are written before the manifest exists, so their footer
-    predicts it from the export's own condition."""
-
-    def _href(self, *, store: bool, data_manifest: str | None = None, env: str | None = None):
-        args = SimpleNamespace(data_manifest=data_manifest)
-        environ = {"OPEN_PARLAMENT_DATA_MANIFEST": env} if env else {}
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, environ, clear=False):
-            if not env:
-                os.environ.pop("OPEN_PARLAMENT_DATA_MANIFEST", None)
-            database_path = Path(tmp) / "open-parlament.sqlite"
-            if store:
-                database_path.write_bytes(b"")
-            return build_site.dossier_database_page_href(args, database_path)
-
-    def test_persisted_store_links_daten(self) -> None:
-        self.assertEqual(self._href(store=True), "../database.html")
-
-    def test_missing_store_omits_daten(self) -> None:
-        self.assertIsNone(self._href(store=False))
-
-    def test_manifest_override_links_daten_even_without_a_store(self) -> None:
-        self.assertEqual(self._href(store=False, data_manifest="m.json"), "../database.html")
-        self.assertEqual(self._href(store=False, env="https://example.org/m.json"), "../database.html")
-
-    def test_written_dossier_carries_the_link_only_when_given(self) -> None:
-        report = {
-            "protocol": {"dokumentnummer": "21/1", "titel": "Protokoll 21/1"},
-            "validation_summary": {},
-            "agenda_items": [],
-        }
-        with tempfile.TemporaryDirectory() as tmp:
-            output_dir = Path(tmp)
-            (output_dir / "data").mkdir()
-            (output_dir / "protocols").mkdir()
-            footer = lambda entry: re.search(r"<footer>.*?</footer>", entry["page_path"].read_text(encoding="utf-8"), re.S).group(0)
-            with_link = _site_store_fixture.write_report_files(report, output_dir, database_page_href="../database.html")
-            self.assertIn('<a href="../database.html">Daten</a>', footer(with_link))
-            # The site-wide header links Daten on every page regardless; only
-            # the footer link follows the build's data state.
-            without = _site_store_fixture.write_report_files(report, output_dir)
-            self.assertNotIn("database.html", footer(without))
-
-
 
 class AgendaItemReuseKeyTests(unittest.TestCase):
     # Value: protects=an online build reusing summaries from a previous (unchecked) cached report survives a malformed index there; fails_when=agenda_item_reuse_keys lets source_index's ValueError escape and the build ends in a traceback; why_new=reuse keys were tested with valid indexes only; seam=none

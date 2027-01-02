@@ -22,6 +22,7 @@ import protocol_cut
 import render_dossier
 import reviewed_vote_links
 import site_store
+from _page import Page
 from features import EnrichmentSelection
 from publication_state import AcquisitionState, Gap, GapReason
 from render.pages import dossier as dossier_page
@@ -211,7 +212,16 @@ class DossierStateTests(unittest.TestCase):
             source.write_text(json.dumps(report("21/1", "1")), encoding="utf-8")
             with mock.patch("sys.argv", ["render_dossier.py", str(source), str(target)]), contextlib.redirect_stdout(io.StringIO()):
                 render_dossier.main()
-            self.assertIn("Zu diesem TOP ist keine namentliche Abstimmung verzeichnet.", target.read_text(encoding="utf-8"))
+            page = target.read_text(encoding="utf-8")
+            self.assertIn("Zu diesem TOP ist keine namentliche Abstimmung verzeichnet.", page)
+            # Its store holds this Sitzung alone, so the page must not call it the newest.
+            self.assertIn("lokaler Build", page)
+            self.assertNotIn("neueste Sitzung", page)
+            # It lies beside its assets, not one folder below them.
+            stylesheets = [link.attrs["href"] for link in Page(page).select('link[rel="stylesheet"]')]
+            self.assertTrue(stylesheets)
+            for href in stylesheets:
+                self.assertTrue((target.parent / href).is_file(), href)
 
 
 class ManifestStateTests(unittest.TestCase):

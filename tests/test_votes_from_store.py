@@ -16,6 +16,7 @@ import derive
 import facts
 import persist_store
 import politikfelder
+from _page import Page
 import render_dossier
 from _votes_fixture import fractions_of
 from features import votes as votes_feature
@@ -92,8 +93,7 @@ class VotePanelFromStoreTests(unittest.TestCase):
             names = {vote_id: listed for vote_id, listed in conn.execute(
                 "SELECT vote_id, listed_name FROM vote_members JOIN mps ON mps.id = mp_id WHERE display_name LIKE 'Bury%'")}
         self.assertEqual(sorted(names.values(), key=str), sorted([None, names["7"] or names["8"]], key=str))
-        self.assertIn("<strong>Bury, Yannick</strong>", self.page(first, second).replace(
-            '<a href="https://www.bundestag.de/abgeordnete/biografien/X/person-9">Bury, Yannick</a>', "Bury, Yannick"))
+        self.assertIn(">Bury, Yannick</a>", self.page(first, second))
         self.assertIn("Bury, Dr. Yannick</", self.page(second, first))
 
     # Value: protects=the panels of a TOP stand in the order of the bundestag.de list; fails_when=they follow the vote ids, as 18 of the 105 lists with several votes do not; why_new=the order was only in the report; seam=stored_sitting_votes over a rebuilt store
@@ -113,7 +113,7 @@ class VotePanelFromStoreTests(unittest.TestCase):
             persist_store.persist_report(conn, report)
             votes = votes_feature.stored_sitting_votes(conn)["p-21/82"]
         text = dossier_page.page(dossier_page.Stored(store_fixture.stored_dossier(report).sitting, {"votes": "complete"}, votes))
-        self.assertIn("Kamann, Uwe bei AfD (dort fraktionslos)", text)
+        self.assertIn("Kamann, Uwe (dort fraktionslos). Auf der Bundestag-Seite stehen 0 Ja, 1 Nein,", Page(text).text())
         self.assertEqual(votes.report["agenda_items"][0]["votes"][0]["fractions"],
                          [{"name": "AfD", "counts": {"yes": 0, "no": 2, "abstain": 0, "absent": 0}, "total": 2}])
 
@@ -147,7 +147,7 @@ class VotePanelFromStoreTests(unittest.TestCase):
         shared = roll_call("7", "21/1")
         report = sitting(top(1, shared, numbers=("21/1",)), top(2, shared, numbers=("21/1",)), sitting_votes=[roll_call("9", "21/5")])
         text = self.page(report)
-        self.assertEqual((text.count('class="vote-panel"'), text.count('id="vote-7"'), text.count('id="vote-9"')), (3, 1, 1))
+        self.assertEqual((text.count('data-component="dossier-vote"'), text.count('id="vote-7"'), text.count('id="vote-9"')), (3, 1, 1))
         self.assertLess(text.index('id="vote-7"'), text.index('id="sitting-votes"'))
         self.assertLess(text.index('id="sitting-votes"'), text.index('id="vote-9"'))
 
@@ -160,7 +160,7 @@ class VotePanelFromStoreTests(unittest.TestCase):
         item["api"]["linked_drucksachen"][1].update(drucksachetyp="Beschlussempfehlung und Bericht", urheber=["Finanzausschuss"])
         item["api"]["positions"] = [{"id": "77", "vorgang_id": "900", "titel": "Wohngeld", "vorgangstyp": "Antrag"}]
         text = self.page(sitting(item), vorgang_cache=cache)
-        for shown in ("Erhöhung des Wohngelds", "Wohngeld · DIP", "Beschlussempfehlung des Finanzausschusses", pdf("21/2")):
+        for shown in ("Erhöhung des Wohngelds", "DIP, Vorgang 900", "Beschlussempfehlung des Finanzausschusses", pdf("21/2")):
             self.assertIn(shown, text)
 
 
@@ -219,7 +219,7 @@ class VotePanelFromStoreTests(unittest.TestCase):
         item["api"]["linked_drucksachen"][1].update(drucksachetyp="Entschließungsantrag", titel="Entschließungsantrag zum Klima", datum="2026-06-09", urheber=[], url="", fundstelle={})
         text = self.page(sitting(item), vorgang_cache=cache)
         self.assertIn("Erhöhung des Wohngelds</p><p>Änderung § 12 &lt;neu&gt;", text)
-        self.assertIn("„zu der dritten Beratung“ (Fraktion Die Linke, ", text)
+        self.assertIn("„zu der dritten Beratung“ (Fraktion Die Linke)", text)
 
     @staticmethod
     def quoted_cache() -> dict:
@@ -235,9 +235,10 @@ class VotePanelFromStoreTests(unittest.TestCase):
         return cache
 
     def blocks(self, text: str, vote: str) -> dict[str, str]:
-        """Label of each Vorgang block of the panel of ``vote`` -> its markup."""
+        """The number of each Vorgang of ``vote`` -> the markup of what the page says of it."""
         panel = text[text.index(f'id="vote-{vote}"'):].split('id="vote-', 2)[1]
-        return {re.sub("<[^>]+>", "", part.split("</p>", 1)[0]): part for part in panel.split('<p class="vote-context-label">')[1:]}
+        context = panel.split('<div class="vote-context">', 1)[1].split("bundestag.de, Abstimmung", 1)[0]
+        return {re.match(r"\d+", part)[0]: part for part in context.split("DIP, Vorgang ")[1:]}
 
     # Value: protects=a fetched Vorgang keeps its title and quote when another number of a vote was not fetched, in that vote's panel and in every other; fails_when=what was fetched is guessed from the state of one vote; why_new=one dict of Vorgänge serves every Dossier; seam=stored_sitting_votes over a rebuilt store
     def test_a_missing_number_hides_no_fetched_vorgang(self) -> None:
@@ -245,9 +246,9 @@ class VotePanelFromStoreTests(unittest.TestCase):
         report = sitting(top(1, roll_call("7", *numbers), numbers=numbers), top(2, roll_call("8", "21/3"), numbers=("21/3",)))
         text = self.page(report, vorgang_cache=self.quoted_cache())
         for vote in ("7", "8"):
-            block = self.blocks(text, vote)["Klima · DIP"]
+            block = self.blocks(text, vote)["901"]
             self.assertIn("zu handeln", block)
-        self.assertNotIn("Vorgang nicht abgerufen", self.blocks(text, "8")["Klima · DIP"])
+        self.assertNotIn("Vorgang nicht abgerufen", self.blocks(text, "8")["901"])
 
     # Value: protects=a quote names the type, the Urheber and the PDF of the Antrag it is taken from; fails_when=the sitting's DIP answer names another Fraktion and wins over the Drucksache's own record; why_new=the caption reads the shared documents row; seam=stored_sitting_votes over a rebuilt store
     def test_a_quote_is_credited_as_its_own_dip_record_says(self) -> None:
@@ -257,14 +258,15 @@ class VotePanelFromStoreTests(unittest.TestCase):
         report = sitting(top(1, roll_call("7", "21/3"), numbers=("21/3",)))
         [linked] = report["agenda_items"][0]["api"]["linked_drucksachen"]
         self.assertNotEqual(linked["urheber"], record["urheber"])
-        self.assertIn('Aus dem Entschließungsantrag „Antrag 21/3“ (Fraktion Die Linke, Drucksache <a href="https://dserver.bundestag.de/own.pdf"',
-                      self.page(report, vorgang_cache=cache))
+        text = self.page(report, vorgang_cache=cache)
+        self.assertIn("Aus dem Entschließungsantrag „Antrag 21/3“ (Fraktion Die Linke):", text)
+        self.assertRegex(text, r'href="https://dserver.bundestag.de/own.pdf">(?:<[^>]+>)*Drucksache 21/3')
 
     # Value: protects=a Vorgang DIP did not deliver is not said to have no description; fails_when=the stored row of a Vorgang without a cached record reads as fetched; why_new=the store kept a row for both; seam=stored_sitting_votes over a rebuilt store
     def test_an_unfetched_vorgang_says_so(self) -> None:
         cache = self.quoted_cache()
         del cache["vorgaenge"]["901"]
-        block = self.blocks(self.page(sitting(top(1, roll_call("7", "21/3"), numbers=("21/3",))), vorgang_cache=cache), "7")["DIP-Vorgang 901"]
+        block = self.blocks(self.page(sitting(top(1, roll_call("7", "21/3"), numbers=("21/3",))), vorgang_cache=cache), "7")["901"]
         self.assertIn("Vorgang nicht abgerufen", block)
         self.assertNotIn("Keine Beschreibung in DIP", block)
 
@@ -283,8 +285,8 @@ class VotePanelFromStoreTests(unittest.TestCase):
         del cache["vorgaenge"]["902"]
         shown = self.blocks(self.page(voted, earlier, vorgang_cache=cache), "7")
         lines = {label: re.findall("Mitberatende[^<]*", block) for label, block in shown.items()}
-        self.assertEqual(lines, {"Klima · DIP": ["Mitberatender Ausschuss: Umwelt &amp; Klima"],
-                                 "DIP-Vorgang 902": ["Mitberatende Ausschüsse: Agrarausschuss und Sportausschuss"]})
+        self.assertEqual(lines, {"901": ["Mitberatender Ausschuss: Umwelt &amp; Klima"],
+                                 "902": ["Mitberatende Ausschüsse: Agrarausschuss und Sportausschuss"]})
 
     # Value: protects="Antragstext nicht abgerufen" stands under the Vorgänge whose Antrag may be missing and no other; fails_when=the note is guessed from passage_state, which one quoted Antrag turns to extracted and one missing text to not_fetched; why_new=the panel reads the stored state; seam=stored_sitting_votes over a rebuilt store
     def test_the_note_on_a_missing_antrag_stands_where_it_is_due(self) -> None:
@@ -294,14 +296,15 @@ class VotePanelFromStoreTests(unittest.TestCase):
         unnamed = self.quoted_cache()
         del unnamed["drucksachen"]["nummern"]["21/4"]  # its metadata could name an Antrag for either Vorgang
         shown = self.blocks(self.page(report, vorgang_cache=unnamed), "7")
-        self.assertEqual({label: note in block for label, block in shown.items()}, {"Klima · DIP": True, "Wald · DIP": True})
+        self.assertEqual({number: note in block for number, block in shown.items()}, {"901": True, "902": True})
         shown = self.blocks(self.page(report, vorgang_cache=self.quoted_cache()), "7")  # only the text of 21/4 is missing
-        self.assertEqual({label: note in block for label, block in shown.items()}, {"Klima · DIP": False, "Wald · DIP": True})
+        self.assertEqual({number: note in block for number, block in shown.items()}, {"901": False, "902": True})
 
     # Value: protects=a quoted Antrag names its type where only its own DIP record gives one; fails_when=the caption reads "Aus dem  „…“" because neither a sitting's DIP answer nor the bulk lists name the Drucksache; why_new=the caption took the type from the cache; seam=stored_sitting_votes over a rebuilt store
     def test_a_quoted_antrag_only_the_vote_names_keeps_its_type(self) -> None:
         text = self.page(sitting(top(1, roll_call("7", "21/3"))), vorgang_cache=self.quoted_cache())
-        self.assertIn(f'Aus dem Antrag „Antrag 21/3“ (Fraktion Die Linke, Drucksache <a href="{pdf("21/3")}"', text)
+        self.assertIn("Aus dem Antrag „Antrag 21/3“ (Fraktion Die Linke):", text)
+        self.assertRegex(text, f'href="{pdf("21/3")}">(?:<[^>]+>)*Drucksache 21/3')
 
 
 class LawPageVoteTests(unittest.TestCase):

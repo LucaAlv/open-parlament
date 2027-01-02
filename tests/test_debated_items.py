@@ -180,8 +180,8 @@ class DebatedItemsReadersTests(unittest.TestCase):
     # Value: protects=the Dossier shows a debate its own Drucksachen and Politikfelder, as the store holds them; fails_when=page() reads the report's unfiltered list; why_new=19/2 TOP 6 showed the paper of the debate before; seam=dossier.page
     def test_the_dossier_shows_no_paper_and_no_politikfeld_of_the_neighbour(self) -> None:
         page = Page(_site_store_fixture.dossier(sitting(), vorgang_cache=CACHE))
-        self.assertEqual([node.text() for node in page.select(".doc-link")], ["20/11", "20/22"])
-        self.assertEqual([node.text() for node in page.select(".pf-tag")], ["Verkehr", "Gesundheit"])
+        self.assertEqual([node.text() for papers in page.select(".papers") for node in papers.select("li")], ["20/11", "20/22"])
+        self.assertEqual([node.text() for node in page.select(".tags")], ["Politikfelder: Verkehr", "Politikfelder: Gesundheit"])
 
     # Value: protects=the week radar names a debate after its own Vorgang; fails_when=render_site hands the pages the report's unfiltered list, so the second debate has two titles and no lead; why_new=the Thema of eleven items came from the debate beside them; seam=render_site
     def test_the_front_page_names_each_debate_after_its_own_vorgang(self) -> None:

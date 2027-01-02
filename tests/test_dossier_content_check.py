@@ -16,8 +16,8 @@ from compare_page_content import read_tree
 from render.common import dossier_path
 
 LONG_LINE = "<p>Ein Absatz von Otto Wiese, den nur seine Rede hält und sonst niemand.</p>"
-MEMBER = '<li class="member-vote-row"><strong>Acker, Ada</strong><span class="vote-pill vote-yes">Ja</span></li>'
-DOCUMENT = '<a class="doc-link" href="https://dserver.bundestag.de/btd/21/001/2100114.pdf">21/114</a>'
+MEMBER = '<li>Acker, Ada <p class="cast v-ja" data-component="cast"><i class="swatch v-ja" aria-hidden="true"></i><span>Ja</span></p></li>'
+DOCUMENT = '<li><a href="https://dserver.bundestag.de/btd/21/001/2100114.pdf">21/114</a></li>'
 
 
 class DossierContentCheckTests(unittest.TestCase):
@@ -59,14 +59,15 @@ class DossierContentCheckTests(unittest.TestCase):
             ("a Stimme", "Dorn, Dirk", "Dorn, Dora", "1 Stimmen are missing"),
             ("a withheld name", "Ida Igel", "Ida", "withheld ID9"),
             ("a strange paragraph", paragraph, paragraph + "<p>Nie gesagt.</p>", "Rede ID1: it holds a paragraph that is not its own"),
-            ("a Rede copied without its id", "<footer>", f"<div>{LONG_LINE}</div><footer>", "stands 2 times on the page, 1 times in the store"),
-            ("another speaker", "<strong>Nina Tann</strong>", "<strong>Nina Tanne</strong>", "Rede ID4: Nina Tann is not named"),
-            ("another page", "S. 104 A", "S. 105 A", "Rede ID4: S. 104 A is not given"),
+            ("a Rede copied without its id", "</main>", f"<div>{LONG_LINE}</div></main>", "stands 2 times on the page, 1 times in the store"),
+            ("another speaker", "Nina Tann<", "Nina Tanne<", "Rede ID4: Nina Tann is not named"),
+            ("another page on the closed line", "S. 104 A", "S. 105 A", "Rede ID4: it gives S. 105 A, the store S. 104 A"),
+            ("another page on the slip alone", "S.\N{NO-BREAK SPACE}104\N{NO-BREAK SPACE}A", "S. 105 A", "Rede ID4: it gives S. 105 A, the store S. 104 A"),
             ("the link of a Zwischenfrage to its Rede", 'href="#speech-1-ID1">Enthaltende Rede', 'href="#top-1">Enthaltende Rede', "zwischenfrage nested:ID1:3: no link leads to ID1"),
-            ("the total of a vote", "Ja <strong>2</strong>", "Ja <strong>999</strong>", "vote 1001: it says 999 (yes)"),
-            ("a Stimme under another Fraktion", "<h4>CDU/CSU</h4>", "<h4>AfD</h4>", "4 Stimmen are missing"),
+            ("the total of a vote", "<b>2</b> <span>Ja", "<b>999</b> <span>Ja", "vote 1001: it says 999 (yes)"),
+            ("a Stimme under another Fraktion", "<h5>CDU/CSU</h5>", "<h5>AfD</h5>", "4 Stimmen are missing"),
             ("a Stimme printed twice", MEMBER, MEMBER + MEMBER, "1 Stimmen too many"),
-            ("a Drucksache that only the vote names", 'class="doc-link" href="https://dserver.bundestag.de/btd/21/001/2100100.pdf"', 'class="doc-link" href="#"', "Drucksache 21/100 is not listed"),
+            ("a Drucksache that only the vote names", '<li><a href="https://dserver.bundestag.de/btd/21/001/2100100.pdf"', '<li><a href="#"', "Drucksache 21/100 is not listed"),
             ("a Drucksache listed twice", DOCUMENT, DOCUMENT + DOCUMENT, "Drucksache 21/114 stands 2 times"),
         ):
             with self.subTest(change):
@@ -77,8 +78,8 @@ class DossierContentCheckTests(unittest.TestCase):
     # Value: protects=an answer in the wrong Rede is found, though its text and id are on the page; fails_when=only its own element is read;
     #   why_new=the move is what PR 2 of plan dossier-restyle does to 2,950 of them; seam=dossier_content_check.problems
     def test_an_answer_in_another_rede_is_found(self) -> None:
-        start = self.page.index('<div class="speech-answer"')
-        end = self.page.index("</div>", self.page.index("Beitrag von Karl Kurz.", start)) + len("</div>")
+        start = self.page.index('<section class="contribution"')
+        end = self.page.index("</section>", start) + len("</section>")
         answer, rest = self.page[start:end], self.page[:start] + self.page[end:]
         other = "<p>Zweiter Absatz von Nina Tann.</p>"
         self.assertEqual(rest.count(other), 1)
@@ -88,9 +89,9 @@ class DossierContentCheckTests(unittest.TestCase):
     # Value: protects=a Rede under another Tagesordnungspunkt is found; fails_when=its id is looked for on the whole page alone;
     #   why_new=Greptile on #438: the card moved with its answers and no rule saw it; seam=dossier_content_check.problems
     def test_a_rede_under_another_item_is_found(self) -> None:
-        start = self.page.index('<details class="speech-card" id="speech-1-ID4"')
+        start = self.page.index('<details class="speech f-cdu" id="speech-1-ID4"')
         end = self.page.index("</details>", start) + len("</details>")
-        rest, other = self.page[:start] + self.page[end:], '<article class="top-card" id="top-2">'
+        rest, other = self.page[:start] + self.page[end:], '<section class="item" id="top-2" data-component="item">'
         self.assertEqual(rest.count(other), 1)
         self.assertEqual(self.problems(rest.replace(other, other + self.page[start:end])), ["Rede ID4: it does not stand in top-1"])
 

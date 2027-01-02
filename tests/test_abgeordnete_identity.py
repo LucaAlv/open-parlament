@@ -152,7 +152,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
                 self.assertIn(">Profil auf bundestag.de</a>", profile_markup)
                 self.assertNotIn("abgeordnetenwatch.de", profile_markup)
             markup = dossier_page.page(stored, mp_lookup=lookup)
-            rows = re.findall(r'<li class="member-vote-row">(.*?)</li>', markup, re.S)
+            rows = [row for group in re.findall(r'<section class="member-group">(.*?)</section>', markup, re.S) for row in re.findall(r"<li>(.*?)</li>", group, re.S)]
             self.assertEqual(len(rows), 2)
             for row in rows:
                 self.assertIn(f'href="../abgeordnete/{page_id}.html"', row)

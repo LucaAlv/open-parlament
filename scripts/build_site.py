@@ -1590,16 +1590,10 @@ def write_report_files(
     *,
     stored: dossier_page.Stored,
     include_dev_view: bool = False,
-    database_page_href: str | None = None,
 ) -> dict[str, Any]:
     """Cache the report and write its Dossier. ``stored`` is the sitting's part
     of ``StoredDossiers``."""
-    features = publication_selection()
-    rendered = dossier_page.page(
-        stored, features=features, mp_lookup=mp_lookup,
-        include_dev_view=include_dev_view, database_page_href=database_page_href,
-        cached=report,
-    )
+    rendered = dossier_page.page(stored, mp_lookup, include_dev_view=include_dev_view, cached=report)
     entry = write_report(report, output_dir)
     dip.write_text_atomic(entry["page_path"], rendered)
     return entry
@@ -1864,7 +1858,6 @@ def rebuild_cached_detail_pages(
     cached_entries: list[dict[str, Any]] | None = None,
     *,
     include_dev_view: bool = False,
-    database_page_href: str | None = None,
     stored: Mapping[str, dossier_page.Stored],
 ) -> list[dict[str, Any]]:
     """Regenerate the Dossier of every cached report from the store, without API calls.
@@ -1884,7 +1877,6 @@ def rebuild_cached_detail_pages(
                 mp_lookup,
                 features,
                 include_dev_view=include_dev_view,
-                database_page_href=database_page_href,
                 stored=stored[stored_protocol_id(entry["report"])],
             )
         )
@@ -5184,6 +5176,7 @@ class StoredDossiers(Mapping[str, dossier_page.Stored]):
             periods = {protocol_id: parse_wahlperiode(number) for protocol_id, number in numbers.items()}
             orders = {period: tuple(site_store.seat_order(conn, period)) for period in set(periods.values()) if period is not None}
             self._seat_orders = {protocol_id: orders.get(period, ()) for protocol_id, period in periods.items()}
+            self._newest = next((render_shell.Sitting(sitting.number, sitting.date) for sitting in site_store.sittings(conn) if sitting.date), None)
 
     def __iter__(self) -> Iterator[str]:
         return iter(self._seat_orders)
@@ -5198,7 +5191,7 @@ class StoredDossiers(Mapping[str, dossier_page.Stored]):
             sitting,
             {component: row.shown_state for component, row in self._acquisitions.get(protocol_id, {}).items()},
             self._votes.get(protocol_id, votes_feature.SittingVotes()),
-            self._seat_orders[protocol_id])
+            self._seat_orders[protocol_id], self._newest)
 
 
 def stored_entries(output_dir: Path, database_path: Path, cached: Iterable[Mapping[str, Any]] = ()) -> list[dict[str, Any]]:
@@ -6219,16 +6212,6 @@ def data_manifest_source(args: argparse.Namespace) -> str | None:
     return getattr(args, "data_manifest", None) or os.environ.get("OPEN_PARLAMENT_DATA_MANIFEST")
 
 
-# Dossiers are written before run_data_pipeline produces the manifest that every
-# other page's "Daten" link keys on, so their footer predicts it from the
-# export's own condition: a manifest override, or a persisted store to export.
-# The one miss is an export that fails; database.html then says exactly that.
-def dossier_database_page_href(args: argparse.Namespace, database_path: Path) -> str | None:
-    if data_manifest_source(args) or database_path.exists():
-        return "../database.html"
-    return None
-
-
 # The operator file (O1 A): name, postal address, e-mail and hosting details
 # for impressum.html and datenschutz.html, from a local JSON file outside git.
 # The keys below, flattened with a dot for the nested objects, are also the
@@ -6947,7 +6930,6 @@ def _build(held: contextlib.ExitStack) -> int:
                 features,
                 cached_entries=cached_entries,
                 include_dev_view=args.include_dev_view,
-                database_page_href=dossier_database_page_href(args, database_path),
                 stored=stored,
             )
         log_politikfelder_summary(database_path, vorgang_cache)
@@ -7325,7 +7307,6 @@ def _build(held: contextlib.ExitStack) -> int:
                         abg_mps, mp_lookup = member_rows.collect_abgeordnete(store)
                 finally:
                     store.close()
-                database_page_href = dossier_database_page_href(args, database_path)
                 # Here and not where the folders are created: a refused run writes no file.
                 render_static.write(output_dir)
                 entries = [
@@ -7335,7 +7316,6 @@ def _build(held: contextlib.ExitStack) -> int:
                         mp_lookup,
                         features,
                         include_dev_view=args.include_dev_view,
-                        database_page_href=database_page_href,
                         stored=stored[stored_protocol_id(entry["report"])],
                     )
                     for entry in entries

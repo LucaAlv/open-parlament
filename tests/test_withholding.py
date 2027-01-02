@@ -771,18 +771,18 @@ class NestedTurnReadingTests(unittest.TestCase):
 
     # Value: protects=the Dossier counts and names a nested Rede the entry reads, as the gap note and DATA.md count it
     #   (18/83 ID1808301300:3: one unit, two Reden); fails_when=the line counts units only and says "(1 Rede)" while the sitting
-    #   withholds two; why_new=fresh-eyes review of /land, 2026-12-14; seam=render_top_withheld
+    #   withholds two; why_new=fresh-eyes review of /land, 2026-12-14; seam=top_withheld
     def test_the_dossier_names_a_nested_rede_as_a_withheld_rede(self):
         parsed = dip.parse_protocol_xml(sitting(rede("R1"), nested_unit()),
                                         reviewed=[read_turns({"2": "rede", "4": "kurzintervention", "5": "erwiderung"})])
-        line = re.sub(r"<[^>]+>", "", dossier_page.render_top_withheld(dip.xml_top_fields(parsed["agenda_items"][0]), {"id": "18/7"}))
+        line = re.sub(r"<[^>]+>", "", dossier_page.top_withheld(dip.xml_top_fields(parsed["agenda_items"][0]), {"id": "18/7"}))
         self.assertRegex(line, r"^Zurückgehalten, nicht mitgezählt \(2 Reden\): Zwei \(SPD\): auf der geprüften Liste; "
                                r"Gast \([^)]+\): ganze Rede in dieser Einheit\. ")
         self.assertIn("Text und Grund in withheld_units, die ganzen Reden anderer Redner darin in withheld_turns.", line)
         # The Kurzintervention read in the unit is no Rede and is not listed; without readings the line is as before.
         self.assertNotIn("Dritt", line)
         plain = dip.parse_protocol_xml(sitting(rede("R1"), nested_unit()), reviewed=[{**entry("R2"), "reads_as": "rede"}])
-        line = re.sub(r"<[^>]+>", "", dossier_page.render_top_withheld(dip.xml_top_fields(plain["agenda_items"][0]), {"id": "18/7"}))
+        line = re.sub(r"<[^>]+>", "", dossier_page.top_withheld(dip.xml_top_fields(plain["agenda_items"][0]), {"id": "18/7"}))
         self.assertEqual(line, "Zurückgehalten, nicht mitgezählt (1 Rede): Zwei (SPD): auf der geprüften Liste. "
                                "Text und Grund in withheld_units.")
         # A TOP that also withholds a Beitrag counts its units and the nested Reden apart (19/18: three units, one of
@@ -792,7 +792,7 @@ class NestedTurnReadingTests(unittest.TestCase):
             {"reason": "reviewed", "rede_id": "R2", "would_be": "speech", "speaker": {"display_name": "Zwei", "fraktion": "SPD"},
              "nested_turns": [{"marker": 2, "would_be": "speech", "speaker": speaker}]},
             {"reason": "reviewed", "rede_id": "R3", "would_be": "beitrag", "speaker": speaker}]}
-        line = re.sub(r"<[^>]+>", "", dossier_page.render_top_withheld(mixed, {"id": "18/7"}))
+        line = re.sub(r"<[^>]+>", "", dossier_page.top_withheld(mixed, {"id": "18/7"}))
         self.assertIn("Zurückgehalten, nicht mitgezählt (2 Einheiten und 1 ganze Rede darin): ", line)
 
     # Value: protects=the rest of a nested Rede after the chair's remark counts as that Rede, not as a second one
@@ -1369,12 +1369,12 @@ class OutputTests(unittest.TestCase):
     def test_the_dossier_names_a_withheld_rede(self):
         parsed = dip.parse_protocol_xml(sitting(rede("R2", "Zwei", REFUSED)), reviewed=[])
         item = dip.xml_top_fields(parsed["agenda_items"][0])
-        line = re.sub(r"<[^>]+>", "", dossier_page.render_top_withheld(item, {"id": "18/7"}))
+        line = re.sub(r"<[^>]+>", "", dossier_page.top_withheld(item, {"id": "18/7"}))
         self.assertIn("Zurückgehalten, nicht mitgezählt (1 Rede): Zwei (SPD): ein Beitrag eines anderen Redners", line)
-        self.assertEqual(dossier_page.render_top_withheld({"xml_withheld": []}, {"id": "18/7"}), "")
+        self.assertEqual(dossier_page.top_withheld({"xml_withheld": []}, {"id": "18/7"}), "")
         # A TOP whose only Rede is withheld says so instead of "Keine Reden im XML".
         self.assertIn("Keine gezählten Reden; zurückgehaltene Rede siehe oben",
-                      _dossier_fixture.spoken(item)[1])
+                      dossier_page.no_reden(item, dossier_page.places(item)))
 
     # Value: protects=the Dossier calls withheld units Reden only where each would be one (would_be "speech"); a unit
     #   read as a Zwischenfrage or another Beitrag kind makes the line and the empty-cards fallback say Einheit(en);
@@ -1384,8 +1384,8 @@ class OutputTests(unittest.TestCase):
         def line_and_fallback(xml, readings):
             reviewed = [{**entry(rid, redner), "reads_as": reading} for rid, (redner, reading) in readings.items()]
             item = dip.xml_top_fields(dip.parse_protocol_xml(xml, reviewed=reviewed)["agenda_items"][0])
-            return (re.sub(r"<[^>]+>", "", dossier_page.render_top_withheld(item, {"id": "18/7"})),
-                    _dossier_fixture.spoken(item)[1])
+            return (re.sub(r"<[^>]+>", "", dossier_page.top_withheld(item, {"id": "18/7"})),
+                    dossier_page.no_reden(item, dossier_page.places(item)))
         line, _ = line_and_fallback(sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei")), {"R2": ("B", "zwischenfrage")})
         self.assertIn("Zurückgehalten, nicht mitgezählt (1 Einheit): Zwei (SPD)", line)
         line, fallback = line_and_fallback(sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei")),
