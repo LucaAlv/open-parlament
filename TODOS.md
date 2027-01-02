@@ -3937,6 +3937,11 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 
 **Update 2027-01-02:** so is `readiness` (`site_store.readiness`), and the Daten page links the Sitzungen of the store. Nothing in the export reads a render artifact any more. The keyword arguments of `_run_export` are left.
 
+**Left by the review of that change (2027-01-02), none moves a figure:**
+- `run_data_pipeline` still hands the cached reports to `refuse_release_with_unlisted_dip_typed_reden(tag, entries)`. It only decides whether a tagged export runs, but with no reports (slice 10) it passes without checking anything, so it has to read the store before then.
+- No test asserts the label "nicht erfasst" in `coverage.bausteine` any more, which is what the reference store shows for the abgeordnetenwatch profiles: the shared fixture holds a profile id. `test_recipe_on_empty_votes_table_yields_empty_reason_not_a_failure` has a store without votes and profiles and could assert it.
+- Three passages still describe the old inputs: `docs/plans/a4-site-from-release.md` (the table row for `database.html`) and `docs/plans/export-gaps.md` ("Arguments.") name `readiness`, and the comment above `export_distribution_data` says `render_site()` never opens the build store, which it does.
+
 **Update 2026-12-31:** the Quellen page and the lists of sittings in `data/features.json` read the store (A4 slice 8, `docs/plans/a4-site-from-release.md`). Still from the report JSON: the Dossiers apart from their vote panels, `puls.html` apart from its votes card, the bills pages, and in `data/features.json` the summaries and the counts `reused` and `rejected`.
 
 **Effort:** L
