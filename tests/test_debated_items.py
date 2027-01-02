@@ -196,7 +196,7 @@ class DebatedItemsReadersTests(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 build.render_site(output_dir=output_dir, database_path=store, protocols=[report["protocol"]], entries=[entry],
                                   abg_mps=[], mp_lookup={}, today=date(2026, 9, 15), vorgang_cache=CACHE)
-            radar = Page((output_dir / "puls.html").read_text(encoding="utf-8")).select(".radar-list")[0].text()
+            radar = Page((output_dir / "puls.html").read_text(encoding="utf-8")).select('[id="themen"]')[0].text()
         self.assertEqual((radar.count(UNAMID), radar.count(UNMISS)), (1, 1))
 
     # Value: protects=the store keeps the links and the step the vote-link rule finds on the report's wide lists; fails_when=persist_report narrows the DIP records before it reads the vote links, so a vote that rests on step 5 is stored as a plain match and needs no review before a release (vote 493 in 19/5), or gets a second TOP (vote 961 in 21/25); why_new=the order of the two calls had no test; seam=persist_report to SQL

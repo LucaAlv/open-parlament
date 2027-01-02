@@ -14,11 +14,12 @@ from .common import fraktion_slug
 from .components.charts import FULL, SHORT, SHORT_THIN, THIN, Axis, Line, Panel, Point, chart_key, panels
 from .components.controls import button, button_row, search_field, select_field, text_field
 from .components.lists import (
-    Bullets, GroupCount, Row, contents, fact_list, figures, folded_group, fraktion_name, group_counts, lead, official_title, outcome_word, period_heading, prose, result_count, rows, section, share_line, subsection,
+    Bullets, GroupCount, Row, contents, fact_list, figures, folded_group, fraktion_counts, fraktion_name, group_counts, lead, official_title, outcome_word, period_heading, prose, result_count, rows, section, share_line, subsection,
     tag_list, tally,
 )
 from .components.provenance import Part, Reference, beleg, gap, origin_line, reference_slip, slip, source_line
 from .components.tables import Column, TableRow, data_table
+from .components.vote_lead import vote_lead
 from .components.votes import KINDS, Counts, Group, Member, cast, list_key, strip, wall
 from .markup import Html, Template, href, join
 
@@ -93,6 +94,10 @@ def _votes() -> Html:
         ("Streifen, Ja gegen den Antrag", strip(Counts(402, 180, 12, 36), direction="inverted")),
         ("Streifen, einstimmig", strip(Counts(598, 0, 0, 32), direction="direct")),
         ("Streifen, eine Enthaltung unter 736", strip(Counts(400, 335, 1, 0), direction="direct")),
+        ("Letzte Abstimmung, Ja gegen den Antrag", vote_lead(
+            date="2026-11-13", verdict="Antrag abgelehnt", title=LONG_TITLE, target=href("#abstimmung"), counts=Counts(402, 180, 12, 36), inverted=True, level=3)),
+        ("Letzte Abstimmung ohne Ergebnis und ohne vollständige Zahlen", vote_lead(
+            date="2026-11-13", verdict=None, title="Beispielantrag", target=None, counts=Counts(402, None, 12, 36), inverted=False, notes=["Kein Ergebnis verfügbar."], level=3)),
         ("736 Mitglieder", example_wall(largest, "direct")),
         ("Ja gegen den Antrag, mit umgebuchten Stimmen", example_wall(refiled, "inverted")),
         ("Einzelstimmen unvollständig", example_wall(incomplete, "direct")),
@@ -125,6 +130,7 @@ def _lists() -> Html:
             ("CDU/CSU", 23), ("AfD", 17), ("SPD", 12), ("BÜNDNIS 90/DIE GRÜNEN", 9), ("Die Linke", 1), ("FDP", 0),
         ))),
         ("Reden, ein Strich je zehn", join(tally(name, count, "Rede", "Reden", scale=10) for name, count in (("CDU/CSU", 1230), ("AfD", 871)))),
+        ("Wer sprach, in einer Zeile", fraktion_counts([("CDU/CSU", 4), ("AfD", 3), ("SPD", 2), ("BÜNDNIS 90/DIE GRÜNEN", 2), ("Die Linke", 1), ("Bundesrat", 1)])),
         ("Anteile", join((
             share_line("Tagesordnungspunkt 5", 12, 48, "12 von 48 Reden"),
             share_line("SPD", 12, 62, "12 von 62 Reden", fraktion=True),

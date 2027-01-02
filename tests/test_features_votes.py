@@ -14,9 +14,12 @@ from features.votes import (
     CONTEXT_NOT_FETCHED,
     document_source_links,
     document_source_chambers,
+    newest_vote,
     render_document_links,
     render_result_badge,
     result_badge_label,
+    verdict,
+    verdict_notes,
 )
 
 
@@ -32,6 +35,37 @@ def _vote(**overrides: object) -> dict[str, object]:
     }
     vote.update(overrides)
     return vote
+
+
+class VerdictTests(unittest.TestCase):
+    """The outcome as words that stand alone, on Aktuell and the start page."""
+
+    # Value: protects=an outcome names what was accepted or rejected, and what the source does not say is said beside it; fails_when=an inverted vote reads "Angenommen", a computed result passes as an official one, or a recommendation of unknown direction goes without its note; why_new=these words lead two entry pages; seam=none
+    def test_the_outcome_names_its_subject_and_its_limits(self) -> None:
+        recommendation = {"title": "Beschlussempfehlung des Ausschusses"}
+        computed = "Aus den Stimmenzahlen berechnet (Ja gegen Nein), kein amtliches Ergebnis eindeutig zugeordnet."
+        unknown = "Ob sie empfahl, den Antrag anzunehmen oder abzulehnen, konnten wir nicht eindeutig zuordnen."
+        for fields, words, notes in (
+            ({"application_result": "accepted", "result_source": "official", "inverted": None}, "Angenommen", []),
+            ({"application_result": "rejected", "result_source": "dip", "inverted": True}, "Antrag abgelehnt", []),
+            ({"application_result": "rejected", "result_source": "derived", "inverted": None}, "Abgelehnt", [computed]),
+            ({"application_result": "accepted", "result_source": "official", "inverted": None, **recommendation}, "Beschlussempfehlung angenommen", [unknown]),
+            ({"application_result": None, "inverted": None}, None, ["Kein Ergebnis verfügbar."]),
+            ({"application_result": None, "inverted": None, "procedure_type": "constitutional_amendment"}, None,
+             ["Zweidrittelmehrheit der Mitglieder erforderlich (Art. 79 Abs. 2 GG); kein amtliches Ergebnis gefunden."]),
+        ):
+            with self.subTest(fields=fields):
+                self.assertEqual(verdict(_vote(**fields)), words)
+                self.assertEqual(verdict_notes(_vote(**fields)), notes)
+
+    def test_the_newest_vote_is_the_first_on_the_list_of_the_latest_day(self) -> None:
+        def row(number: str, date: str | None, rank: int) -> dict[str, object]:
+            return {"vote": _vote(id=number, date=date, rank=rank)}
+
+        rows = [row("9", "2026-12-17", 1), row("8", "2026-12-18", 2), row("7", "2026-12-18", 1), row("10", "2026-12-18", 1), row("1", None, 1)]
+        self.assertEqual(newest_vote(rows)["vote"]["id"], "10")
+        self.assertEqual(newest_vote(reversed(rows))["vote"]["id"], "10")
+        self.assertIsNone(newest_vote([row("1", None, 1)]))
 
 
 class ResultBadgeLabelTests(unittest.TestCase):

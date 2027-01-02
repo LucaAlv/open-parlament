@@ -325,12 +325,13 @@ NO_FRAKTION = "none"
 BACKGROUND_PROPERTIES = frozenset({"background", "background-color"})
 #: Elements that are no dot: they take no children, or their shape is not compared.
 NOT_DOTS = VOID_TAGS | SVG_SHAPES | {"svg"}
+#: The marks of puls.html before its restyle of 2027-01-02 (the filter's pressed chip, the sparkline, the chips of a
+#: change), which no stylesheet names any more, but a build to compare with can hold them.
+RETIRED_CLASSES = frozenset({"is-active", "spark-gap"})
 #: Every selector the meaning classes above need a CSS rule for (the tests look each one up).
 MEANING_SELECTORS = (
-    tuple(MEANING_CLASSES)
+    tuple(name for name in MEANING_CLASSES if name not in RETIRED_CLASSES)
     + tuple(CAST_STIMMEN)
-    + tuple(f"week-delta.{delta}" for delta in WEEK_DELTAS)
-    + ("spark-bar.open",)
     + tuple(f"mark.{mark}" for mark in CHART_MARKS)
     + ("line.thin",)
 )

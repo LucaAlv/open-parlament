@@ -1,3 +1,5 @@
+import contextlib
+import io
 import unittest
 import json
 import sqlite3
@@ -13,6 +15,7 @@ import data_recipes
 import derive
 import facts
 import persist_store as pulse_store
+from features import all_selection
 from render.pages import puls as puls_page
 from _support import FIXTURES
 
@@ -125,14 +128,16 @@ class SittingVoteConsumerTests(unittest.TestCase):
         histories = [entry for mp in mps for entry in mp.get("votes", [])]
         self.assertTrue(any(str(entry.get("vote_id")) == str(vote["id"]) for entry in histories))
 
-    def test_the_votes_card_links_a_sitting_level_vote(self):
+    def test_aktuell_links_a_sitting_level_vote(self):
         vote = {"id": 9001, "date": "2026-04-24", "title": "TOP fehlt"}
-        _, counts = _site_store_fixture.vote_counts([{"report": {
-            "protocol": {"datum": "2026-04-24", "dokumentnummer": "21/1"}, "agenda_items": [], "sitting_votes": [vote]}}])
+        entry = {"page_path": "protocols/plenarprotokoll-21-1.html", "report": {
+            "protocol": {"id": "1", "datum": "2026-04-24", "dokumentnummer": "21/1"}, "agenda_items": [], "sitting_votes": [vote]}}
+        _, counts = _site_store_fixture.vote_counts([entry])
         [count] = counts.values()
         self.assertEqual((len(count.vote_ids), count.top_count, count.first_index), (1, 0, None))
-        card = puls_page.render_votes_card([("21/1", "protocols/plenarprotokoll-21-1.html", count)], "protocols/latest.html")
-        self.assertIn("plenarprotokoll-21-1.html#sitting-votes", card)
+        with contextlib.redirect_stderr(io.StringIO()):
+            markup = puls_page.page([entry], features=all_selection(), vote_counts={"1": count})
+        self.assertIn("plenarprotokoll-21-1.html#sitting-votes", markup)
 
     def test_dossier_renders_sitting_votes_section(self):
         report = json.loads((FIXTURES / "report.json").read_text(encoding="utf-8"))

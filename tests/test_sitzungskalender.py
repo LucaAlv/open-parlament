@@ -24,6 +24,7 @@ import _support  # noqa: F401
 import build_demo_site as demo
 import build_site
 import member_rows
+from render import arrival, static
 from render.pages import puls as puls_page
 import sitzungskalender as cal
 import test_build_site as page_tests
@@ -270,7 +271,7 @@ class RefreshIfDueTests(unittest.TestCase):
 
 
 class NextSittingLineTests(unittest.TestCase):
-    """render_next_sitting: one test per row of the plan's states table."""
+    """next_sitting_line: one test per row of the plan's states table."""
 
     SHOWN = (2026, 43)  # 2026-10-19 .. 2026-10-25
 
@@ -281,13 +282,13 @@ class NextSittingLineTests(unittest.TestCase):
     def render(self, today: date, shown: tuple[int, int] | None = None, cache: dict | None = None) -> str:
         shown = shown or self.SHOWN
         weeks = cal.page_weeks(cache if cache is not None else self.cache, shown)
-        return cal.render_next_sitting(weeks, shown_week=shown, today=today)
+        return arrival.next_sitting_line(weeks, shown_week=shown, today=today)
 
     @staticmethod
     def text(markup: str) -> str:
         return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", markup.split(">", 1)[1])).strip()
 
-    # Value: protects=a reader in a sitzungsfreie week gets the next planned week, date range first; fails_when=the line names the wrong week, puts the KW first or loses the link; why_new=the line is new copy; seam=render_next_sitting; no_claim=wording the owner may still change
+    # Value: protects=a reader in a sitzungsfreie week gets the next planned week, date range first; fails_when=the line names the wrong week, puts the KW first or loses the link; why_new=the line is new copy; seam=next_sitting_line; no_claim=wording the owner may still change
     def test_sitzungsfrei_week_names_the_next_sitzungswoche(self) -> None:
         markup = self.render(date(2026, 10, 28))
         self.assertNotIn(" hidden", markup.split(">", 1)[0])
@@ -298,30 +299,30 @@ class NextSittingLineTests(unittest.TestCase):
         # A Saturday after the planned week points at the following one.
         self.assertIn("9.–13. November 2026 (KW 46)", self.text(self.render(date(2026, 11, 7))))
 
-    # Value: protects=inside a planned week that the page has not evaluated yet the line names that week as planned, without a word that is true only on the build date; fails_when=that week is called "next", or the shown week's own gap is counted; why_new=a page built in KW 42 and read in KW 45 must not point at the past; seam=render_next_sitting; no_claim=none
+    # Value: protects=inside a planned week that the page has not evaluated yet the line names that week as planned, without a word that is true only on the build date; fails_when=that week is called "next", or the shown week's own gap is counted; why_new=a page built in KW 42 and read in KW 45 must not point at the past; seam=next_sitting_line; no_claim=none
     def test_running_sitzungswoche_other_than_the_shown_week(self) -> None:
         markup = self.render(date(2026, 11, 4), shown=(2026, 42))
         self.assertEqual(self.text(markup), "Geplante Sitzungswoche: 2.–6. November 2026 (KW 45), laut Sitzungskalender")
 
-    # Value: protects=a reader inside the week the page shows gets the planned week after it; fails_when=the line names the shown week itself or is hidden; why_new=DESIGN.md puts the next planned Sitzungswoche on the first screen in every state; seam=render_next_sitting
+    # Value: protects=a reader inside the week the page shows gets the planned week after it; fails_when=the line names the shown week itself or is hidden; why_new=DESIGN.md puts the next planned Sitzungswoche on the first screen in every state; seam=next_sitting_line
     def test_inside_the_shown_week_the_line_names_the_week_after_it(self) -> None:
         markup = self.render(date(2026, 11, 4), shown=(2026, 45))
         self.assertEqual(self.text(markup), "Nächste geplante Sitzungswoche: 9.–13. November 2026 (KW 46), laut Sitzungskalender")
         self.assertIn('data-shown-week="2026-11-02"', markup)
 
-    # Value: protects=past the last listed week the page says nothing; fails_when=a stale "next week" is shown after the list ends; why_new=the list is silent past its end; seam=render_next_sitting; no_claim=none
+    # Value: protects=past the last listed week the page says nothing; fails_when=a stale "next week" is shown after the list ends; why_new=the list is silent past its end; seam=next_sitting_line; no_claim=none
     def test_past_the_last_listed_week_is_hidden(self) -> None:
         markup = self.render(date(2027, 6, 1))
         self.assertTrue(markup.startswith('<p class="next-sitting" hidden '))
 
-    # Value: protects=no planned week ending on or after the shown week's Monday means no line at all; fails_when=an empty or old calendar still emits markup; why_new=the page must stay byte-identical without a calendar; seam=page_weeks, render_next_sitting; no_claim=none
+    # Value: protects=no planned week ending on or after the shown week's Monday means no line at all; fails_when=an empty or old calendar still emits markup; why_new=the page must stay byte-identical without a calendar; seam=page_weeks, next_sitting_line; no_claim=none
     def test_no_line_without_planned_weeks(self) -> None:
         self.assertEqual(self.render(date(2026, 10, 28), cache={"version": 1, "years": {}}), "")
         old = {"version": 1, "years": {"2025": [["2025-01-13", "2025-01-17"]]}}
         self.assertEqual(self.render(date(2026, 10, 28), cache=old), "")
         self.assertEqual(cal.page_weeks(None, self.SHOWN), [])
 
-    # Value: protects=the D4 sentence counts the planned weeks that lay entirely after the shown week and before the reader, in singular and plural; fails_when=the count includes the running week or the shown week, or the singular reads "2 weitere"; why_new=the honest-gap clause is new; seam=render_next_sitting; no_claim=wording
+    # Value: protects=the D4 sentence counts the planned weeks that lay entirely after the shown week and before the reader, in singular and plural; fails_when=the count includes the running week or the shown week, or the singular reads "2 weitere"; why_new=the honest-gap clause is new; seam=next_sitting_line; no_claim=wording
     def test_gap_sentence_singular_and_plural(self) -> None:
         plural = self.text(self.render(date(2026, 11, 11), shown=(2026, 41)))
         self.assertEqual(
@@ -333,11 +334,11 @@ class NextSittingLineTests(unittest.TestCase):
         self.assertTrue(singular.endswith("Seit KW 42 ist 1 geplante Sitzungswoche vergangen, die hier noch nicht ausgewertet ist."), singular)
         self.assertNotIn("Seit KW", self.text(self.render(date(2026, 10, 28))))
 
-    # Value: protects=a planned week the archive holds a Sitzung of is not called "noch nicht ausgewertet"; fails_when=a page for a chosen older week counts the evaluated weeks after it as open, or gives the open ones as all the calendar lists; why_new=TODOS "Puls outward" item 5; seam=page_weeks, render_next_sitting
+    # Value: protects=a planned week the archive holds a Sitzung of is not called "noch nicht ausgewertet"; fails_when=a page for a chosen older week counts the evaluated weeks after it as open, or gives the open ones as all the calendar lists; why_new=TODOS "Puls outward" item 5; seam=page_weeks, next_sitting_line
     def test_a_planned_week_the_archive_holds_is_not_open(self) -> None:
         def line(held: set[tuple[int, int]]) -> str:
             weeks = cal.page_weeks(self.cache, (2026, 41), held)
-            return self.text(cal.render_next_sitting(weeks, shown_week=(2026, 41), today=date(2026, 11, 11)))
+            return self.text(arrival.next_sitting_line(weeks, shown_week=(2026, 41), today=date(2026, 11, 11)))
 
         # KW 42 and KW 45 have passed, one of them is held: the line may not say that only one has passed.
         self.assertIn("Seit KW 41 ist 1 geplante Sitzungswoche vergangen, die hier noch nicht ausgewertet ist.", line({(2026, 41), (2026, 42)}))
@@ -345,7 +346,7 @@ class NextSittingLineTests(unittest.TestCase):
         self.assertNotIn("Seit KW 41", line({(2026, 41), (2026, 42), (2026, 45)}))
         self.assertIn("2 geplante Sitzungswochen vergangen", line({(2026, 41), (2025, 42)}))
 
-    # Value: protects=month and year boundaries read in full and every date sits in a <time datetime> element; fails_when=a range across a month loses a month name, a bare date appears outside <time>, or the datetime attributes are wrong; why_new=the range text is preformatted for the script; seam=page_weeks, render_next_sitting; no_claim=none
+    # Value: protects=month and year boundaries read in full and every date sits in a <time datetime> element; fails_when=a range across a month loses a month name, a bare date appears outside <time>, or the datetime attributes are wrong; why_new=the range text is preformatted for the script; seam=page_weeks, next_sitting_line; no_claim=none
     def test_ranges_and_time_elements(self) -> None:
         across = {"version": 1, "years": {"2026": [["2026-11-30", "2026-12-04"]], "2027": []}}
         markup = self.render(date(2026, 11, 24), cache=across)
@@ -435,17 +436,17 @@ class CacheFileTests(unittest.TestCase):
         self.assertIn("[sitzungskalender] unverändert: 30 Sitzungswochen", log)
         self.assertEqual(self.load()[0]["fetched_at"], "2026-11-10T12:00:00+00:00")
 
-    # Value: protects=a one-day Sitzungswoche, which parse_ics accepts (DTEND the next day), reads as a single date with one <time> element and no range separator; fails_when=the single-day branch is dropped, so the line shows "–" with an empty start or a doubled date; why_new=every other range test spans several days; seam=parse_ics, page_weeks, render_next_sitting; no_claim=that the Bundestag plans one-day weeks
+    # Value: protects=a one-day Sitzungswoche, which parse_ics accepts (DTEND the next day), reads as a single date with one <time> element and no range separator; fails_when=the single-day branch is dropped, so the line shows "–" with an empty start or a doubled date; why_new=every other range test spans several days; seam=parse_ics, page_weeks, next_sitting_line; no_claim=that the Bundestag plans one-day weeks
     def test_a_one_day_week_reads_as_one_date(self) -> None:
         (week,) = cal.parse_ics(calendar(event("20261104", "20261105")))
         self.assertEqual(week, (date(2026, 11, 4), date(2026, 11, 4)))
         cache = {"version": 1, "years": {"2026": [["2026-11-04", "2026-11-04"]]}}
         weeks = cal.page_weeks(cache, (2026, 43))
         self.assertEqual((weeks[0]["start"], weeks[0]["sep"], weeks[0]["end"]), ("", "", "4. November 2026"))
-        markup = cal.render_next_sitting(weeks, shown_week=(2026, 43), today=date(2026, 10, 28))
+        markup = arrival.next_sitting_line(weeks, shown_week=(2026, 43), today=date(2026, 10, 28))
         self.assertEqual(re.findall(r'<time datetime="([^"]+)"', markup), ["2026-11-04"])
         self.assertIn(
-            'data-next-sitting-range><time datetime="2026-11-04">4. November 2026</time></span>', markup
+            'data-next-sitting-range><time datetime="2026-11-04">4. November 2026</time></b>', markup
         )
         self.assertEqual(cal.range_text(week[0], week[1]), "4. November 2026")
 
@@ -462,7 +463,7 @@ class FrontPageTests(unittest.TestCase):
         today = kwargs.pop("today", self.TODAY)
         with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
             return puls_page.page(
-                self.entries, database_href=None, features=page_tests.all_selection(), today=today, **kwargs
+                self.entries, features=page_tests.all_selection(), today=today, **kwargs
             )
 
     # Value: protects=pre-release rule (no output moves): without a calendar cache, or with none that reaches the shown week, puls.html gains no byte; fails_when=a hook writes markup, style or script without a cache; why_new=new hooks in puls.page; seam=puls.page; no_claim=real-store output
@@ -473,32 +474,14 @@ class FrontPageTests(unittest.TestCase):
         for marker in ("next-sitting", "data-sitzungswochen", "Sitzungskalender"):
             self.assertNotIn(marker, plain)
 
-    # Value: protects=with a cache exactly one line, one style rule set and one script reach the page, and the page's other bytes stay; fails_when=the line or script is emitted twice, or removing them does not give the plain page back; why_new=new markup in the header; seam=puls.page; no_claim=browser behaviour (tests/next_sitting_browser_check.js)
-    def test_with_a_cache_one_line_one_script(self) -> None:
+    # Value: protects=with a cache exactly one line reaches the page, above the newest vote, and the page's other bytes stay; fails_when=the line is emitted twice, or removing it does not give the plain page back; why_new=DESIGN.md puts the next planned Sitzungswoche on the first screen; seam=puls.page; no_claim=browser behaviour (tests/next_sitting_browser_check.js)
+    def test_with_a_cache_the_page_gains_one_line(self) -> None:
         plain = self.render()
         markup = self.render(sitzungskalender_cache=self.cache)
-        self.assertEqual(markup.count('<p class="next-sitting"'), 1)
-        self.assertEqual(markup.count("data-sitzungswochen="), 1)
-        self.assertEqual(markup.count("p.next-sitting[data-sitzungswochen]"), 1)
-        self.assertEqual(markup.count(".next-sitting {"), 1)
-        header = re.search(r'<header class="page-header">(.*?)</header>', markup, re.S).group(1)
-        self.assertRegex(
-            header,
-            r'</p><p class="next-sitting" data-sitzungswochen=.*laut <a href="[^"]+">Sitzungskalender</a>.*</p>\s*<p class="week-note">',
-        )
-        self.assertIn("Nächste geplante Sitzungswoche: ", re.sub(r"<[^>]+>", "", header))
-        stripped = markup
-        stripped = re.sub(r'<p class="next-sitting".*?</p>', "", stripped, flags=re.S)
-        stripped = stripped.replace(cal.NEXT_SITTING_STYLE, "").replace(cal.NEXT_SITTING_SCRIPT, "")
-        self.assertEqual(stripped, plain)
-
-    # Value: protects=the script never writes HTML and touches only the line's own slots; fails_when=innerHTML, document.write or an outside selector is introduced; why_new=the inline script ships on every page with a calendar; seam=NEXT_SITTING_SCRIPT; no_claim=runtime behaviour
-    def test_script_is_text_only(self) -> None:
-        script = cal.NEXT_SITTING_SCRIPT
-        for forbidden in ("innerHTML", "outerHTML", "document.write", "eval(", "insertAdjacent"):
-            self.assertNotIn(forbidden, script)
-        self.assertIn("textContent", script)
-        self.assertIn("Europe/Berlin", script)
+        line = re.search(r'<p class="next-sitting".*?</p>', markup, re.S).group(0)
+        self.assertEqual(markup.replace(line, ""), plain)
+        self.assertIn("Nächste geplante Sitzungswoche: ", re.sub(r"<[^>]+>", "", line))
+        self.assertLess(markup.index(line), markup.index('id="abstimmungen"'))
 
 
 class RenderSiteWiringTests(unittest.TestCase):
@@ -603,19 +586,20 @@ def write_next_sitting_browser_fixture(output: Path) -> None:
     entries = page_tests.WeekRadarPageTests("test_header_has_one_wording_for_every_build_date")._week()
     with mock.patch.object(sys, "stderr", new_callable=io.StringIO):
         markup = puls_page.page(
-            entries, database_href=None, features=page_tests.default_selection(), today=date(2026, 9, 15),
+            entries, features=page_tests.default_selection(), today=date(2026, 9, 15),
             sitzungskalender_cache=synthetic_cache(),
         )
         later = {"report": {**entries[0]["report"], "protocol": {
             **entries[0]["report"]["protocol"], "id": "21/85", "dokumentnummer": "21/85", "datum": "2026-06-24"}}}
         chosen = puls_page.page(
-            [{**entries[0], **later}, *entries], database_href=None, features=page_tests.default_selection(),
+            [{**entries[0], **later}, *entries], features=page_tests.default_selection(),
             today=date(2026, 9, 15), week=(2026, 24), sitzungskalender_cache=synthetic_cache(),
         )
-    assert cal.NEXT_SITTING_SCRIPT in markup
     (output / "next-sitting-chosen.html").write_text(chosen, encoding="utf-8")
+    static.write(output)
+    script = re.search(r'<script src="[^"]*site\.[^"]*js"[^>]*></script>', markup).group(0)
     (output / "next-sitting.html").write_text(markup, encoding="utf-8")
-    (output / "next-sitting-nojs.html").write_text(markup.replace(cal.NEXT_SITTING_SCRIPT, ""), encoding="utf-8")
+    (output / "next-sitting-nojs.html").write_text(markup.replace(script, ""), encoding="utf-8")
 
 
 if __name__ == "__main__":

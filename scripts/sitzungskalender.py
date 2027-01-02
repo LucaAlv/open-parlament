@@ -19,7 +19,6 @@ and only when it is due. ``--offline`` reads the cache and nothing else.
 
 from __future__ import annotations
 
-import html
 import json
 import re
 import sys
@@ -380,19 +379,6 @@ def planned_end(cache: dict[str, Any] | None, week: tuple[int, int]) -> date | N
     return next((last for _start, last in _cached_weeks(cache) if last.isocalendar()[:2] == week), None)
 
 
-def planned_note(cache: dict[str, Any] | None, week: tuple[int, int], newest: date) -> str:
-    """For a week planned to go on after its ``newest`` stored Sitzung, what is planned and what is
-    stored; HTML, "" for any other week. It stays true however late it is read, and names the newest
-    Sitzung only, because an earlier one of the week can be missing."""
-    end = planned_end(cache, week)
-    if end is None or end <= newest:
-        return ""
-    return (
-        f"Geplant ist die Sitzungswoche bis {_time(end.isoformat(), range_text(end, end))}, die neueste "
-        f"ausgewertete Sitzung ist vom {_time(newest.isoformat(), f'{newest:%d.%m.%Y}')}."
-    )
-
-
 def page_weeks(
     cache: dict[str, Any] | None, shown_week: tuple[int, int], held: Container[tuple[int, int]] = frozenset()
 ) -> list[dict[str, Any]]:
@@ -412,15 +398,6 @@ def page_weeks(
     return entries
 
 
-def _time(iso: str, text: str) -> str:
-    return f'<time datetime="{html.escape(iso)}">{html.escape(text)}</time>'
-
-
-def _range_html(week: dict[str, str]) -> str:
-    start = _time(week["mon"], week["start"]) if week["start"] else ""
-    return f'{start}{html.escape(week["sep"])}{_time(week["fri"], week["end"])}'
-
-
 #: The line names a planned date and no state: "läuft" would be true on one day only.
 NEXT_LEAD = "Nächste geplante Sitzungswoche:"
 PLANNED_LEAD = "Geplante Sitzungswoche:"
@@ -437,7 +414,7 @@ def gap_sentence(shown_kw: str, count: int) -> str:
 
 
 def next_sitting_state(weeks: list[dict[str, Any]], *, shown_week: tuple[int, int], today: date) -> dict[str, Any]:
-    """Which line a reader on `today` gets. Mirrored by NEXT_SITTING_SCRIPT, so keep them in step.
+    """Which line a reader on `today` gets. Mirrored in render/assets/site.js, so keep them in step.
 
     The planned week is the first not over yet, never the one the page shows.
     {"hidden": bool, "lead": str, "week": the planned week or None, "gap": int}.
@@ -456,85 +433,3 @@ def next_sitting_state(weeks: list[dict[str, Any]], *, shown_week: tuple[int, in
         "week": upcoming,
         "gap": sum(1 for w in weeks if w["mon"] > shown_end and w["fri"] < now and not w.get("held")),
     }
-
-
-def render_next_sitting(weeks: list[dict[str, Any]], *, shown_week: tuple[int, int], today: date) -> str:
-    """The header paragraph, or "" when no planned week ends on or after the shown week.
-
-    With at least one planned week the paragraph, its data and (via
-    NEXT_SITTING_SCRIPT) the script are always emitted; only `hidden` and the
-    slot texts differ between states, so a reader long after the build still gets
-    the week that is next for them. The text is the
-    no-script fallback for the build date.
-    """
-    if not weeks:
-        return ""
-    shown_mon = date.fromisocalendar(shown_week[0], shown_week[1], 1)
-    state = next_sitting_state(weeks, shown_week=shown_week, today=today)
-    week = state["week"]
-    shown_kw = f"KW {shown_week[1]}"
-    data = html.escape(json.dumps(weeks, ensure_ascii=False, separators=(",", ":")), quote=True)
-    range_html = _range_html(week) if week else ""
-    kw_text = f"({week['kw']})" if week else ""
-    gap_text = gap_sentence(shown_kw, state["gap"])
-    hidden = " hidden" if state["hidden"] else ""
-    return (
-        f'<p class="next-sitting"{hidden} data-sitzungswochen=\'{data}\' '
-        f'data-shown-week="{shown_mon.isoformat()}" data-shown-end="{(shown_mon + timedelta(days=6)).isoformat()}" '
-        f'data-shown-kw="{html.escape(shown_kw)}">'
-        f'<span data-next-sitting-lead>{html.escape(state["lead"])}</span> '
-        f'<span class="next-sitting-range" data-next-sitting-range>{range_html}</span> '
-        f'<span data-next-sitting-kw>{html.escape(kw_text)}</span>, '
-        f'laut <a href="{INDEX_URL}">Sitzungskalender</a>'
-        f'<span data-next-sitting-gap>{html.escape(gap_text)}</span></p>'
-    )
-
-
-NEXT_SITTING_STYLE = """
-    .next-sitting { margin:8px 0 0; max-width:860px; font-size:15px; line-height:1.5; color:var(--muted); }
-    .next-sitting-range { color:var(--ink); font-weight:650; white-space:nowrap; }"""
-
-# Picks the line for the reader's date in Europe/Berlin. The build's own text is
-# the fallback: the script changes the three slots, the hidden flag and nothing
-# else, never uses innerHTML, and leaves the fallback on any error.
-NEXT_SITTING_SCRIPT = """
-  <script>
-    (function () {
-      try {
-        var p = document.querySelector('p.next-sitting[data-sitzungswochen]');
-        if (!p) return;
-        var weeks = JSON.parse(p.getAttribute('data-sitzungswochen'));
-        var shownMon = p.getAttribute('data-shown-week');
-        var shownEnd = p.getAttribute('data-shown-end');
-        var shownKw = p.getAttribute('data-shown-kw');
-        var today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date());
-        if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(today)) return;
-        var next = null;
-        for (var i = 0; i < weeks.length; i++) {
-          var shown = weeks[i].mon <= shownEnd && weeks[i].fri >= shownMon;
-          if (weeks[i].fri >= today && !shown) { next = weeks[i]; break; }
-        }
-        if (!next) { p.hidden = true; return; }
-        var slot = function (name) { return p.querySelector('[data-next-sitting-' + name + ']'); };
-        var time = function (iso, text) {
-          var el = document.createElement('time');
-          el.setAttribute('datetime', iso);
-          el.textContent = text;
-          return el;
-        };
-        slot('lead').textContent = next.mon <= today ? 'Geplante Sitzungswoche:' : 'Nächste geplante Sitzungswoche:';
-        var range = slot('range');
-        while (range.firstChild) range.removeChild(range.firstChild);
-        if (next.start) range.appendChild(time(next.mon, next.start));
-        range.appendChild(document.createTextNode(next.sep));
-        range.appendChild(time(next.fri, next.end));
-        slot('kw').textContent = '(' + next.kw + ')';
-        var gap = 0;
-        for (var j = 0; j < weeks.length; j++) { if (weeks[j].mon > shownEnd && weeks[j].fri < today && !weeks[j].held) gap++; }
-        slot('gap').textContent = gap === 0 ? '' : gap === 1
-          ? '. Seit ' + shownKw + ' ist 1 geplante Sitzungswoche vergangen, die hier noch nicht ausgewertet ist.'
-          : '. Seit ' + shownKw + ' sind ' + gap + ' geplante Sitzungswochen vergangen, die hier noch nicht ausgewertet sind.';
-        p.hidden = false;
-      } catch (error) { /* keep the build's own line */ }
-    })();
-  </script>"""

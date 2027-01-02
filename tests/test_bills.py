@@ -26,7 +26,6 @@ import paper_links
 import persist_store as pulse_store
 import render_html as html
 from render.pages import bills as bills_page
-from render.pages import puls as puls_page
 import validate_dip_protocol as validator
 from features.bills import COMPONENT as BILLS_COMPONENT
 from render.pages import quellen
@@ -876,12 +875,11 @@ class SlugTests(unittest.TestCase):
 
 
 class PageTests(unittest.TestCase):
-    # Value: protects=the bill detail page and the empty-archive Puls page each end in the Impressum/Datenschutz links with the prefix of their depth; fails_when=one of these footers loses the legal span (the demo build never renders them, so test_demo_site cannot see it); why_new=test_demo_site checks only the pages the demo builds, and these two footers were asserted nowhere; seam=render_bill_detail, render_pulse_shell; no_claim=other footer text; the Fakt-Woche page (test_facts) and the Daten page (test_daten_page)
+    # Value: protects=the bill detail page ends in the Impressum/Datenschutz links with the prefix of its depth; fails_when=the footer loses the legal span (the demo build never renders them, so test_demo_site cannot see it); why_new=test_demo_site checks only the pages the demo builds, and this footer was asserted nowhere; seam=render_bill_detail; no_claim=other footer text; the Fakt-Woche page (test_facts) and the Daten page (test_daten_page)
     def test_pages_the_demo_does_not_build_still_link_the_legal_pages(self) -> None:
         bill = stored_bills(entry([GESETZ], DOCS))[0]
         pages = (
             ("bill detail", bills_page.render_bill_detail(bill), 1),
-            ("empty Puls page", puls_page.render_pulse_shell(build.publication_selection(), "Es wurden noch keine Sitzungen erzeugt."), 0),
         )
         for label, markup, depth in pages:
             with self.subTest(label):

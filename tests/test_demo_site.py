@@ -16,6 +16,7 @@ from unittest import mock
 
 import _support  # noqa: F401
 from _page import Page
+from _render_page import parse as parse_page
 import _site_store_fixture
 import build_demo_site as demo
 import build_site as site
@@ -517,18 +518,16 @@ class DemoSiteTests(unittest.TestCase):
                     self.assertNotIn("speech rule", message)
                     self.assertIn("extract_demo_fixture.py", message)
 
-    # Value: protects=the demo's grouped Antrag TOP lists each Antrag's own title at equal weight on puls.html, as a real build does; fails_when=the fixture or extractor copies the joint "a) … b) …" heading into both titles, which collapses them into one bold .radar-title block; why_new=the demo was the only place the four-line block appeared; seam=none; no_claim=wording of real DIP titles beyond these two Drucksachen
+    # Value: protects=the demo's grouped Antrag TOP lists each Antrag's own title at equal weight on puls.html, as a real build does; fails_when=the fixture or extractor copies the joint "a) … b) …" heading into both titles, which makes one of them the heading; why_new=the demo was the only place the four-line block appeared; seam=none; no_claim=wording of real DIP titles beyond these two Drucksachen
     def test_demo_radar_lists_each_antrag_title_not_the_joint_heading(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "site"
             demo.build_demo(output)
             markup = (output / "puls.html").read_text(encoding="utf-8")
-        row = markup.split('<li class="radar-row"')[1].split("</li>\n")[0]
-        self.assertNotIn('class="radar-title"', row)
-        # The joint heading stays only in the label link's tooltip.
-        self.assertNotIn("b) Beratung", re.search(r'<ul class="radar-titles">(.*?)</ul>', row, re.S).group(1))
+        row = parse_page(markup).one("section", id="themen").all("li", class_="vrow")[0]
+        self.assertNotIn("b) Beratung", row.text())
         self.assertEqual(
-            re.findall(r'<li class="radar-group-title">(.*?)</li>', row),
+            [title.text() for title in row.one(data_component="prose").all("li")],
             [
                 "Deutschland in die KI-Zukunft bringen – Für einen nationalen Aufbruch an die digitale Weltspitze",
                 "Technologische Souveränität durch deutsches Fachwissen sichern – Staatliche Koordination "

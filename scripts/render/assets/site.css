@@ -469,8 +469,8 @@ summary { padding-block: 10px; min-height: var(--target); cursor: pointer; }
 .ticks i:nth-child(5n) { margin-right: 5px; }
 .who-count { grid-column: 3; font: var(--t-figure); letter-spacing: var(--ls-figure); }
 .who-scale { grid-column: 2 / -1; font: var(--t-note); letter-spacing: var(--ls-note); color: var(--ink-2); }
-.share { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--s1) var(--s4); padding-block: var(--s2); }
-.share-name { overflow-wrap: anywhere; }
+.share { display: grid; grid-template-columns: minmax(min-content, 1fr) auto; align-items: baseline; gap: var(--s1) var(--s4); padding-block: var(--s2); }
+.share-name { overflow-wrap: break-word; }
 .share-text { font: var(--t-figure-small); letter-spacing: var(--ls-figure-small); text-align: right; }
 .share-line { grid-column: 1 / -1; }
 .share-line i { display: block; width: calc(var(--n) / var(--of) * 100%); height: 4px; background: var(--c); }
@@ -714,6 +714,31 @@ main > * + .entry { margin-top: var(--s5); }
 .doc-link { display: inline-block; padding-block: 3px; font: var(--t-figure-small); letter-spacing: var(--ls-figure-small); }
 .doc-link:not(:last-child) { margin-right: var(--s3); }
 .doc-link.muted { color: var(--ink-2); }
+
+/* Vote lead: the newest vote on Home and Aktuell */
+.vote-lead { display: grid; gap: var(--s3); max-width: 44rem; }
+.vote-lead-label { font: var(--t-note); letter-spacing: var(--ls-note); font-weight: 600; }
+.vote-lead-verdict { font: var(--t-figure-row); letter-spacing: var(--ls-figure-row); }
+.vote-lead-title { font: var(--t-heading-3); letter-spacing: var(--ls-heading-3); }
+.vote-lead-title > a { display: grid; align-content: center; min-height: var(--target); }
+.vote-lead-title .official { font: inherit; letter-spacing: inherit; -webkit-line-clamp: 2; line-clamp: 2; }
+
+/* Aktuell: the next planned week, a topic with who spoke, the comparison */
+.next-sitting a { display: inline-block; padding-block: 11px; margin-block: -11px; }
+main > .next-sitting + section { margin-top: var(--s6); }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); align-content: start; }
+.vrow .stack { gap: var(--s3); max-width: 44rem; }
+/* What a week spent its Reden on is the page's subject, so its titles are larger than those of other rows. */
+#themen .vrow-title { font-size: clamp(1.5rem, 2.6vw, 1.875rem); }
+.stack > div.stack { gap: 0; }
+/* The grid's gap is the only one: not the margin that other sections give their parts. */
+main > section:is(.stack, .vote-lead) > * + * { margin-top: 0; }
+main > section.stack > :is(.pair, section) { margin-top: var(--s5); }
+.who-spoke { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s5); }
+.who-spoke .frak { font: var(--t-note); letter-spacing: var(--ls-note); }
+.who-spoke b { font: var(--t-figure-small); letter-spacing: var(--ls-figure-small); }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s7) var(--s8); }
+@media (min-width: 1000px) { .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* The specimen page only */
 .example { margin-top: var(--s6); }

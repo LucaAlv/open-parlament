@@ -7,11 +7,11 @@ from typing import Any, Sequence
 
 import render_html as pulse_html
 import sitting_coverage
-import sitzungskalender
 import weekly
 from features import Selection
 from site_store import StoredSitting
 
+from .. import arrival
 from ..common import day_html, dossier_path
 
 
@@ -63,7 +63,7 @@ def page(
         undated = len(sittings) - sum(len(bucket) for bucket in weeks.values())
         missing = f'<p class="home-meta">{pulse_html.format_count(undated, "Sitzung", "Sitzungen")} ohne Datum nicht berücksichtigt</p>' if undated else ""
         newest = max(date.fromisoformat(str(row.date)[:10]) for row in weeks[selected_week])
-        planned = sitzungskalender.planned_note(sitzungskalender_cache, selected_week, newest)
+        planned = arrival.planned_note(sitzungskalender_cache, selected_week, newest)
         planned_html = f'<p class="home-meta">{planned}</p>' if planned else ""
         week_html = f"""
           <p class="home-meta">{esc(weekly.week_label(selected_week))} · {esc(count)}</p>

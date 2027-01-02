@@ -117,35 +117,9 @@ class GlobalHeaderTests(unittest.TestCase):
                     self.assertNotIn("Letzte Sitzung", nav)
                     self.assertNotIn('role="menu"', nav)
 
-    def test_dark_theme_covers_the_radar_and_drops_retired_pulse_surfaces(self) -> None:
-        # The dark palette is applied through hand-maintained selector lists,
-        # so a new surface is invisible in dark mode until it is added by hand.
-        # The radar row is deliberately NOT a panel (it is a hairline list item
-        # with no background); its links, titles, bar track and who-stack get
-        # dedicated rules, and the retired hero surfaces are gone.
+    def test_dark_theme_styles_the_glossary_target(self) -> None:
+        # The glossary :target highlight is coloured inline for light mode, so dark mode needs an explicit override.
         css = pulse_html.global_header_styles()
-        panels = re.search(
-            r':root\[data-theme="dark"\] :is\(\s*\.metric,(.*?)\)\s*\{', css, re.S
-        )
-        self.assertIsNotNone(panels, "dark-theme panel selector list not found")
-        self.assertIn(".radar,", panels.group(1))
-        self.assertNotRegex(panels.group(1), r"\.radar-row\b")
-        for retired in (".lede-top", ".latest-panel", ".pulse-feature", ".feature-microgrid", ".pulse-actions"):
-            self.assertNotIn(retired, css, msg=retired)
-        self.assertIn(':root[data-theme="dark"] .radar-row a { color:var(--ink) !important; }', css)
-        backgrounds = re.search(r':root\[data-theme="dark"\] :is\(\.bar, \.stack,(.*?)\)\s*\{', css, re.S)
-        self.assertIsNotNone(backgrounds, "dark-theme bar-track selector list not found")
-        self.assertIn(".radar-bar", backgrounds.group(1))
-        self.assertIn(".who-stack", backgrounds.group(1))
-        self.assertIn(':root[data-theme="dark"] .who-stack { outline:1px solid var(--line); }', css)
-        self.assertRegex(css, r"\.radar-group-title[^{]*\)\s*\{\s*color:var\(--ink\) !important;")
-        self.assertRegex(css, r"\.radar-summary\s*\)\s*\{\s*border-color:var\(--line\) !important;")
-
-    def test_dark_theme_styles_the_vorgangstyp_bubble_and_glossary_target(self) -> None:
-        # The Debattenprofil hover bubble and the glossary :target highlight are
-        # coloured inline for light mode, so dark mode needs explicit overrides.
-        css = pulse_html.global_header_styles()
-        self.assertIn(':root[data-theme="dark"] a.week-label[data-tip]::after', css)
         self.assertIn(':root[data-theme="dark"] .method-list li:target', css)
 
     def test_theme_aware_party_colors_are_defined_in_both_themes(self) -> None:

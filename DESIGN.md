@@ -468,7 +468,7 @@ The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponen
 | Footer | `.site-foot`, `.prov`, `.foot-nav` | ground | `note`, `--target`, `--hair` | Carries the provenance key |
 | Door | `.doors`, `.door`, `.door-what`, `.door-lead` | ground | `heading-2`, `body`, `name`, `--hair` | **Not built yet.** Home only; one column up to 760px |
 | Door panels | `.sparks`, `.spark` | ground | 2px `--c`, 24px high, `figure-small` | **Not built yet.** 3 columns at every width; name and value as text |
-| Vote lead | `.vote-lead`, `.vote-lead-verdict`, `.vote-lead-title`, `.vote-lead-count` | ground | `figure-row` in D-DIN, `note`, `figure-small`, `--target` | **Not built yet.** Home and Aktuell; max 44rem |
+| Vote lead | `.vote-lead`, `.vote-lead-label`, `.vote-lead-verdict`, `.vote-lead-title` | ground | `figure-row` in D-DIN, `note`, `figure-small`, `--target` | Home and Aktuell; max 44rem; the strip brings its counts |
 | Slip | `.slip`, `.slip.tight` | slip | `--slip`, `--edge`, `--s5`; tight `--s2 --s3`; `--s3` up to 760px | `box-shadow: 0 0 0 1px var(--edge)` |
 | Source line | `.faden`, `.sourced`, `details.beleg` | ground to slip | 1px by `--s5`, `--edge` | Summary keeps a marker |
 | Origin line | `.origin`, `.lab` | slip | `note`, `reference`, `--ink`, `--target` | First in the slip; one per source; `.ref.words` in `body` where the source is named in words |
@@ -480,7 +480,7 @@ The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponen
 | Strip | `.vote-strip`, `.strip`, `.vrow-count` | ground | 14px, `--slip`, 1px `--edge`, `--v-*` | Stub 35% height; no box |
 | Tally | `.who`, `.ticks` | ground | 2px by 18px, `--c`, `name`, `figure` | Gap 5px between fives |
 | Share line | `.share-line`, `.share` | ground | 2px `--ink-2` or 4px `--c` | Length is the value |
-| List row | `.vrow`, `.vrow.marked` with `.mark`; `.brow` and `.rrow` not built yet | ground | `heading-3`, `figure`, `--hair` | Title may clamp to 4 lines; a marked row is date, mark and title on one line, up to 760px date and mark above the title; radar rows set their title at 1.5rem to 1.875rem |
+| List row | `.vrow`, `.vrow.marked` with `.mark`; `.brow` not built yet | ground | `heading-3`, `figure`, `--hair` | Title may clamp to 4 lines; a marked row is date, mark and title on one line, up to 760px date and mark above the title; the rows of "Meiste Reden" on Aktuell (`#themen`) set their title at 1.5rem to 1.875rem |
 | One Stimme | `.cast`, `.swatch` | ground | `note`, `--v-*` | One person in one vote: the mark of the totals and its word. On an inverted vote the word says what it meant: "Ja (hier: gegen den Antrag)". On person pages |
 | Folded group | `.fold` | ground | `heading-2` or `heading-3`, `--target`, `--hair` | One Wahlperiode of a long list; the summary says how much it holds; only the newest starts open; print opens all. Its line stays at the top while its rows pass, and closing it there keeps the reader at that group. A link to a group opens it. `.fold.quiet` is a remark on the list below, in `note` size |
 | Result count | `.result-count` | ground | `note`, `--target` | `aria-live`. A page with several lists counts each by itself ("Abgeordnete: 630 · Frühere Abgeordnete: 870"), and each number leads to its list. While a filter hides a list, its 0 is no link |
