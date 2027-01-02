@@ -4,13 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [0.50.68.0] - 2027-01-02
 
-Nine people appear under their full name wherever their name was cut. The Bundestag's files of 2013 to 2019 sometimes give a speaker's "von", "de" or "Graf" in a field of its own, and the program left it out: "Ursula Leyen", "Thomas Maizière", "Jan Aken". 152 of the 62,072 speeches and 176 of the 47,001 contributions now carry the full name. Nobody is split into two people or merged with another. The store holds 6,434 people before and after, and no speech, vote or fact moves.
+Nine people appear under their full name wherever their name was cut. The Bundestag's files of 2013 to 2019 sometimes give a speaker's "von", "de" or "Graf" in a field of its own, and the program left it out: "Ursula Leyen", "Thomas Maizière", "Jan Aken". 150 of the 62,072 speeches and 174 of the 47,001 contributions now carry the full name; two more speakers are corrected in 2 speeches and 2 contributions. Nobody is split into two people or merged with another. The store holds 6,434 people before and after, and no speech, vote or fact moves.
 
 ### Fixed
 
-- **Names with a particle or a title of nobility are complete.** Changed are Thomas de Maizière (38 speeches, 100 contributions), Ursula von der Leyen (42 and 3), Philipp Graf Lerchenfeld (18 and 10), Konstantin von Notz (16 and 37), Jan van Aken (13 and 21), Matern von Marschall (9 speeches), Kees de Vries (6 and 1), Christian Freiherr von Stetten (5 and 1) and Hans-Georg von der Marwitz (3 and 1). Their other speeches already had the full name. Ursula von der Leyen's own entry among the people read "Dr. Ursula Leyen" too.
+- **Names with a particle or a title of nobility are complete.** Changed are Thomas de Maizière (38 speeches, 100 contributions), Ursula von der Leyen (42 and 3), Philipp Graf Lerchenfeld (18 and 10), Konstantin von Notz (16 and 37), Jan van Aken (13 and 21), Matern von Marschall (9 speeches), Kees de Vries (6 and 1), Christian Freiherr von Stetten (5 and 1) and Hans-Georg von der Marwitz (3 and 1, and the name on one speech whose text is withheld). Apart from Lerchenfeld, whose speeches all lacked the "Graf", their other speeches already had the full name. Ursula von der Leyen's own entry among the people read "Dr. Ursula Leyen" too.
 - **Two more speakers are named as the minutes name them.** Albert Weiler stood as "Dr. h. c." in one speech and two contributions of 19/67 and 19/69, where the file leaves his first and last name empty. Carsten Sieling stood as "Dr. Carsten Sieling, Bürgermeister" in 19/60. Both errors are in the source, entry E34 of `docs/source-errors.md`.
-- **One agenda item no longer has a page number in the column for the quarter of a page.** In one sitting of 2014 (18/45) the source prints "4038" where a letter from A to D belongs. The column is now empty there.
+- **One agenda item no longer has a page number in the column for the quarter of a page.** In one sitting of 2014 (18/45) the source prints "4038" where a letter from A to D belongs. The column is now empty there, and the page of that sitting gives the pages as "4035B-4038" instead of "4035B-40384038".
 
 ### Changed
 
