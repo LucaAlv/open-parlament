@@ -27,7 +27,7 @@ _SECTION = Template("body", '<section id="zuletzt" class="stack"><h2>Zuletzt</h2
 _NOTE = Template("text", '<p class="note">{text}</p>')
 _NOTES = Template("notes", "<div>{notes}</div>")
 _QUESTION = Template("target text", '<h3 class="door-lead"><a href="{target}">{text}</a></h3>')
-_DATASET = Template("target", '<p><a href="{target}">Zum Datensatz: Downloads und SQL-Abfragen</a></p>')
+_DATASET = Template("target holds", '<p><a href="{target}">Zum Datensatz: {holds} und SQL-Abfragen</a></p>')
 
 
 def _analysis_lead(analysis: Analysis | None) -> Html:
@@ -97,9 +97,11 @@ def page(
     analysis: Analysis | None = None,
     newest: shell.Sitting | None = None,
     database_page_href: str | None = None,
+    downloads: bool = False,
 ) -> Html:
     """``sittings`` newest first, as ``site_store.sittings`` gives them; ``week`` is the one --week names;
-    ``newest_vote`` a row of the votes archive; ``analysis`` the one the Analysen pages show."""
+    ``newest_vote`` a row of the votes archive; ``analysis`` the one the Analysen pages show;
+    ``downloads`` whether a data release is online, so that the page offers no file that is not."""
     weeks = weekly.by_week(sittings)
     selected = weekly.select_week(weeks, week)
     found, notes = _latest_rows(sittings, week, coverage, sitzungskalender_cache)
@@ -121,6 +123,6 @@ def page(
             )),
             _SECTION.render(body=join((
                 body, *(_NOTE.render(text=text) for text in notes), planned,
-                _DATASET.render(target=href(database_page_href)) if database_page_href else ""))),
+                _DATASET.render(target=href(database_page_href), holds="Downloads" if downloads else "Tabellen") if database_page_href else ""))),
         )),
     )

@@ -5420,6 +5420,7 @@ def render_site(
             analysis=analysis,
             newest=rows.newest,
             database_page_href=database_page_href,
+            downloads=database_href is not None,
         ),
         encoding="utf-8",
     )
