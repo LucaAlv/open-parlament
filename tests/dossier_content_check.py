@@ -144,6 +144,7 @@ def _units(conn: sqlite3.Connection, protocol_id: str, items: dict[str, Any], pl
     for row in map(row_dict, conn.execute("SELECT * FROM contributions WHERE protocol_id = ?", (protocol_id,))):
         units.append((row["id"], f"{row['kind']} {row['rede_id']}", row))
     names = {name for name, *_ in units}
+    within = {top.attrs["id"]: {node.attrs.get("id") for node in walk(top)} for top in walk(page) if top.attrs.get("id", "").startswith("top-")}
     encloses = dict(enclosed(page, names))
     held = Counter[str]()
     for name, what, row in units:
@@ -152,6 +153,8 @@ def _units(conn: sqlite3.Connection, protocol_id: str, items: dict[str, Any], pl
         node = place(name, what)
         if node is None:
             continue
+        if row["agenda_item_id"] is not None and name not in within.get(top := f"top-{items[row['agenda_item_id']]['item_index']}", ()):
+            found.append(f"{what}: it does not stand in {top}")
         printed = [line for line in paragraphs(node, names - {name}) if not NOTES.fullmatch(line)]
         if printed != stored:
             lost, strange = Counter(stored) - Counter(printed), Counter(printed) - Counter(stored)
@@ -291,7 +294,7 @@ def check(store: Path, pages: Path, before: Path | None, gone: str | None, sitti
     with contextlib.closing(sqlite3.connect(f"{store.resolve().as_uri()}?mode=ro", uri=True)) as conn:
         conn.row_factory = sqlite3.Row
         found = problems(conn, protocol_id, page)
-    if before is not None:
+    if before is not None and (before / name).is_file():  # a Sitzung newer than that build has none
         found += [f"gone: {what}" for what in sorted(lost_since(read_tree((before / name).read_text(encoding="utf-8")), page, gone))]
     return number, found
 
@@ -316,6 +319,9 @@ def main() -> int:
         for problem in found[:args.show]:
             print(f"  {problem}")
     print(f"{len(results)} Dossiers read, {len(bad)} with a problem, {sum(len(found) for _, found in bad)} problems")
+    if args.before:
+        alone = sum(not (args.before / Path(dossier_path(number)).name).is_file() for _, number in sittings)
+        print(f"{alone} without an older page to compare with")
     return 1 if bad or not results else 0
 
 

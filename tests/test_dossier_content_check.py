@@ -13,6 +13,7 @@ import _site_store_fixture as store_fixture
 import build_site
 import dossier_content_check as content
 from compare_page_content import read_tree
+from render.common import dossier_path
 
 LONG_LINE = "<p>Ein Absatz von Otto Wiese, den nur seine Rede hält und sonst niemand.</p>"
 MEMBER = '<li class="member-vote-row"><strong>Acker, Ada</strong><span class="vote-pill vote-yes">Ja</span></li>'
@@ -30,6 +31,7 @@ class DossierContentCheckTests(unittest.TestCase):
         path = store_fixture.build_site_store(Path(tmp.name) / "site", store_fixture.persistable([{"report": sitting}]))
         [stored] = build_site.StoredDossiers(path).values()
         cls.page = str(build_site.dossier_page.page(stored))
+        cls.store = path
         cls.conn = sqlite3.connect(path)
         cls.conn.row_factory = sqlite3.Row
         cls.addClassCleanup(contextlib.closing(cls.conn).__exit__, None, None, None)
@@ -82,6 +84,28 @@ class DossierContentCheckTests(unittest.TestCase):
         self.assertEqual(rest.count(other), 1)
         found = self.problems(rest.replace(other, other + answer))
         self.assertEqual(found, ["kurzintervention ID2: it stands in speech-1-ID4, not in ID1"])
+
+    # Value: protects=a Rede under another Tagesordnungspunkt is found; fails_when=its id is looked for on the whole page alone;
+    #   why_new=Greptile on #438: the card moved with its answers and no rule saw it; seam=dossier_content_check.problems
+    def test_a_rede_under_another_item_is_found(self) -> None:
+        start = self.page.index('<details class="speech-card" id="speech-1-ID4"')
+        end = self.page.index("</details>", start) + len("</details>")
+        rest, other = self.page[:start] + self.page[end:], '<article class="top-card" id="top-2">'
+        self.assertEqual(rest.count(other), 1)
+        self.assertEqual(self.problems(rest.replace(other, other + self.page[start:end])), ["Rede ID4: it does not stand in top-1"])
+
+    # Value: protects=a page the older build lacks is still read against the store; fails_when=the missing file ends the run; why_new=Greptile
+    #   on #438; seam=dossier_content_check.check
+    def test_a_page_the_older_build_lacks_is_still_read(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            pages, before = Path(tmp) / "new", Path(tmp) / "old"
+            before.mkdir()
+            file = pages / Path(dossier_path("21/5")).name
+            pages.mkdir()
+            file.write_text(self.page.replace("Ida Igel", "Ida"), encoding="utf-8")
+            _, found = content.check(self.store, pages, before, None, ("5005", "21/5"))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("withheld ID9", found[0])
 
     # Value: protects=an id or a link other pages and readers use does not go unnoticed; fails_when=the comparison with the older page lets
     #   one pass that --gone does not name; why_new=about 154,000 links of the site point into Dossiers; seam=lost_since
