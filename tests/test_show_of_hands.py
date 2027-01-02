@@ -111,6 +111,54 @@ class ReadVotesTests(unittest.TestCase):
         self.check("Wer stimmt dafür? – Wer stimmt dagegen? – Wer enthält sich? – Bei Gegenstimmen der AfD und Zustimmung aller anderen Fraktionen des "
                    "Hauses ist die Sammelübersicht 419 angenommen.", ("angenommen", set(WP19) - {"AfD"}, {"AfD"}, None))
 
+    def test_the_side_against_can_be_asked_for_first(self) -> None:
+        """20/203: "Der Rest des Hauses" leaves out the group that had just voted against."""
+        seats, ruling = hands.chamber("2024-12-04")
+        [vote] = hands.read_votes("Ich stelle den Antrag zur Abstimmung. Wer stimmt gegen die Überweisung? – Das ist die AfD-Fraktion. Wer stimmt für die "
+                                  "Überweisung? – Das ist der Rest des Hauses. Enthaltungen? – Sehe ich keine. BSW hat nicht teilgenommen. Die Überweisung "
+                                  "ist beschlossen.", seats, ruling)
+        self.assertEqual((vote.yes, vote.no, vote.abstain, vote.absent),
+                         ({"SPD", "Grüne", "FDP", "CDU/CSU", "Die Linke"}, {"AfD"}, set(), {"BSW"}))
+
+    def test_a_vote_the_chair_starts_again_is_read_once_and_from_its_second_start(self) -> None:
+        """20/126."""
+        self.check("Wer stimmt dagegen? – AfD, CDU/CSU. Wer enthält sich? – Die Linke? Dann machen wir das Ganze noch mal, damit es ordentlich ist. Wer stimmt "
+                   "für die beantragte Überweisung? – Das sind die Regierungskoalition und Die Linke. Wer stimmt dagegen? – CDU/CSU und AfD. Enthaltungen gibt "
+                   "es keine. Dann ist die Überweisung so beschlossen.",
+                   ("angenommen", {"SPD", "Grüne", "FDP", "Die Linke"}, {"CDU/CSU", "AfD"}, set()), government=("SPD", "Grüne", "FDP"))
+
+    def test_all_fraktionen_says_nothing_of_a_gruppe(self) -> None:
+        """20/163."""
+        seats, ruling = hands.chamber("2024-04-12")
+        [vote] = hands.read_votes("Wer stimmt für diesen Entschließungsantrag? – Das ist die CDU/CSU. Wer stimmt dagegen? – Das sind alle übrigen Fraktionen. "
+                                  "Wer enthält sich? – Die Gruppe Die Linke. Damit ist der Entschließungsantrag abgelehnt.", seats, ruling)
+        self.assertEqual((vote.yes, vote.no, vote.abstain), ({"CDU/CSU"}, {"SPD", "Grüne", "FDP", "AfD"}, {"Die Linke"}))
+
+    def test_wordings_of_the_side_against(self) -> None:
+        wp21 = ("CDU/CSU", "AfD", "SPD", "Grüne", "Die Linke")
+        for text, present, expected in (
+            # 19/235
+            ("Wer stimmt dafür? – Wer stimmt dagegen? – Enthaltungen: keine. Die Beschlussempfehlung ist angenommen bei Gegenstimme der AfD und Zustimmung "
+             "aller anderen Fraktionen des Hauses.", WP19, ("angenommen", set(WP19) - {"AfD"}, {"AfD"}, set())),
+            # 21/108
+            ("Wer stimmt dafür? – Die Unionsfraktion, die AfD-Fraktion, die SPD-Fraktion. Neinstimmen? – Bündnis 90/Die Grünen, Die Linke. Enthaltungen? – "
+             "Sehe ich nicht. Damit ist auch diese Sammelübersicht angenommen.", wp21,
+             ("angenommen", {"CDU/CSU", "AfD", "SPD"}, {"Grüne", "Die Linke"}, set())),
+            # 19/189
+            ("Wer stimmt für diesen Überweisungsvorschlag? – Wer stimmt dagegen? – Enthaltungen? – Ich sehe keine. Der Überweisungsvorschlag ist abgelehnt. "
+             "Die AfD hat zugestimmt. Der Rest des Hauses war dagegen.", WP19, ("abgelehnt", {"AfD"}, set(WP19) - {"AfD"}, set())),
+            # 19/61
+            ("Wer stimmt für diese Beschlussempfehlung? – Gegenstimmen? – Enthaltungen? – Mit den Stimmen von CDU/CSU, Grünen, SPD und FDP gegen die Stimmen der "
+             "Fraktionen Die Linke und AfD ist die Beschlussempfehlung damit angenommen und der Antrag abgelehnt.", WP19,
+             ("angenommen", {"CDU/CSU", "Grüne", "SPD", "FDP"}, {"Die Linke", "AfD"}, None)),
+            # 20/21
+            ("Wer stimmt für diese Beschlussempfehlung? – Wer stimmt dagegen? – Wer enthält sich? – Die Beschlussempfehlung ist angenommen bei Zustimmung durch die "
+             "Koalitionsfraktionen; dagegen haben gestimmt die CDU/CSU und die AfD, die Fraktion Die Linke hat sich enthalten.", WP19,
+             ("angenommen", {"SPD", "Grüne", "FDP"}, {"CDU/CSU", "AfD"}, {"Die Linke"})),
+        ):
+            with self.subTest(text[-60:]):
+                self.check(text, expected, present=present, government=("SPD", "Grüne", "FDP"))
+
     def test_einstimmig_is_the_whole_house(self) -> None:
         self.check("Wer stimmt dafür? – Gegenstimmen? – Enthaltungen? – Keine. Die Sammelübersicht 337 ist einstimmig angenommen.",
                    ("angenommen", set(WP19), set(), set()))
