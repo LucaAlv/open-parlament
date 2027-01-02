@@ -63,6 +63,8 @@ The samples are in `tests/fixtures/show_of_hands_sample.json.gz`, and a test run
 
 **Readings of one Gesetz.** A Gesetz is voted on in the second and the third reading, and often article by article. A table needs one row per vote, and a page needs the last one.
 
+**An outside test.** The *Every Bundestag Vote Dataset* codes every vote of WP 19 by hand. The [assessment of 2026-12-27](../research/research-data-assessment-2026-12.md) asks for a comparison with it before the sides are published. The reader has not been compared with it, because the file is not on disk.
+
 ## What to decide
 
 1. **Shall the votes become a table of the store and the export?** Recommended: yes, in two steps. First link each vote to its matter and measure that the same way. Then publish one row per vote and group, with the chair's words, the page, and the error rate in the codebook. Until the link is measured the sides alone answer no question a reader has.

@@ -1,4 +1,4 @@
-"""The chair's words on a vote by show of hands (``show_of_hands``). Every quoted passage is from a Protokoll."""
+"""The chair's words on a vote by show of hands (``show_of_hands``). Every quoted passage is from a Protokoll, unless its test says it is made up."""
 from __future__ import annotations
 
 import gzip
@@ -269,6 +269,33 @@ class ReadVotesTests(unittest.TestCase):
                      "Jetzt bitte ich Sie alle, für die weiteren Abstimmungen Platz zu nehmen.", "Ich bitte diejenigen, die der Debatte folgen wollen, Platz zu nehmen.",
                      "Wer möchte antworten?",
                      "Wer dafür stimmt, geht durch die Tür mit „Ja“."):
+            with self.subTest(text):
+                self.check(text)
+
+    def test_the_result_of_the_vote_before_is_taken_over_only_where_it_fits(self) -> None:
+        """Made up."""
+        first = "Wer stimmt für die Sammelübersicht 1? – Die Koalition. Wer stimmt dagegen? – Die AfD. Die Sammelübersicht 1 ist angenommen.\n"
+        one = ("angenommen", {"CDU/CSU", "SPD"}, {"AfD"}, None)
+        self.check(first + "Wer stimmt für die Sammelübersicht 2? – Wer stimmt dagegen? – Die Sammelübersicht 2 ist mit dem gleichen Stimmverhältnis angenommen.",
+                   one, one)
+        self.check(first + "Wer stimmt für den Antrag? – Wer stimmt dagegen? – Der Antrag ist mit dem gleichen Stimmverhältnis abgelehnt.",
+                   one, ("abgelehnt", None, None, None))
+        self.check(first + "Wer stimmt für die Sammelübersicht 2? – CDU/CSU, SPD und FDP. Wer stimmt dagegen? – Die AfD. Die Sammelübersicht 2 ist mit der "
+                   "gleichen Mehrheit angenommen.", one, ("angenommen", {"CDU/CSU", "SPD", "FDP"}, {"AfD"}, None))
+
+    def test_a_vote_nobody_won_is_refused(self) -> None:
+        """Made up."""
+        [vote] = hands.read_votes("Wer stimmt dafür? – Niemand. Wer stimmt dagegen? – Die AfD. Der Antrag ist angenommen.", WP19, GROKO)
+        self.assertTrue(vote.unread)
+
+    def test_a_vote_by_name_or_by_door_opens_none(self) -> None:
+        """Made up, one sentence for each word that rules a show of hands out."""
+        for text in ("Ich bitte diejenigen, die zustimmen, durch die rechte Tür zu gehen.", "Ich bitte diejenigen, die noch nicht abgestimmt haben, das zu tun und dafür aufzustehen.",
+                     "Ich bitte diejenigen, die dafür ihre Stimme noch nicht abgegeben haben, nach vorn.", "Wer dafür ist, den bitte ich, die blaue Stimmkarte zu nehmen.",
+                     "Wer dafür ist, den bitte ich, den Stimmzettel anzukreuzen.", "Wer zustimmen will, den bitte ich, mit Ja zu stimmen.",
+                     "Wer stimmt dafür, dass Herr Müller das Wort erhält?", "Ich bitte alle, die dafür nicht gebraucht werden, den Saal zu verlassen.",
+                     "Ich bitte alle, die dafür noch stehen, Platz zu nehmen.", "Ich bitte alle, die dafür noch stehen, ihre Plätze einzunehmen.",
+                     "Wer spricht, den bitte ich dafür um Ihre Zustimmung."):
             with self.subTest(text):
                 self.check(text)
 

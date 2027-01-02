@@ -32,7 +32,7 @@ A goal that can only be reached by breaking one of these is not reached.
 - 25 were voted on. In 24 the chair's words give the position of every Fraktion. In 1 (21/10, the Federführung for Drucksache 21/322) the side of Die Linke is not said.
 - A rough text search over the 13,596 decisions that are neither an Überweisung nor a vote with a recorded kind finds words naming a group in 12,190 (90%). It finds no passage for 1,205. This is a hit rate, not a bound: the search can pick up the vote next to the right one, and it can miss a passage that is there.
 
-**Ceiling.** 24 of 25 means at least 82% of the records that are votes, with 95% confidence (one-sided). Some positions will stay unknown. A show of hands never says how a single MdB voted. "Die Koalition" and "die Opposition" need a dated table of who they were.
+**Ceiling.** 24 of 25 means at least 82% of the records that are votes, with 95% confidence (one-sided). Some positions will stay unknown. A show of hands never says how a single MdB voted. "Die Koalition" and "die Opposition" need a dated table of who they were; `scripts/show_of_hands.py` has one since 2027-01-02.
 
 | | Milestone |
 |---|---|
@@ -40,7 +40,7 @@ A goal that can only be reached by breaking one of these is not reached.
 | 3 years | Positions for 95% of those where the chair states them |
 | 10 years | The same for every sitting goal 3 has reached |
 
-**First step:** The results are in the store since schema 23 (2026-12-28). The positions need the parser for the chair's words, point 2 of "What became of a motion or bill: what the store still lacks" (TODOS.md, P3, effort L).
+**First step:** The results are in the store since schema 23 (2026-12-28). The parser for the chair's words is built and measured since 2027-01-02 (`docs/plans/show-of-hands.md`), and nothing uses it yet. Next is the link from each vote to its decision, point 2 of "What became of a motion or bill: what the store still lacks" (TODOS.md, P3, effort M).
 
 ## Goal 2: every law, down to the paragraph
 

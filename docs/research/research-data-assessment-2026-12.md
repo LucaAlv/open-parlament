@@ -89,6 +89,8 @@ The recipe on voting agreement already says that it counts roll-calls only and t
 
 ### Show-of-hands votes are within reach
 
+**Since 2027-01-02** the parser is built and measured (`docs/plans/show-of-hands.md`). This section describes the prototype before it.
+
 `TODOS.md` rates the parser "L, P3". A prototype of about 120 lines changes that picture:
 
 - It found 13,414 votes with a result, and a position for every group in 11,906 of them (89%).
