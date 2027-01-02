@@ -17,6 +17,8 @@ from .components.lists import (
     Bullets, GroupCount, Row, contents, fact_list, figures, folded_group, fraktion_name, group_counts, lead, official_title, outcome_word, period_heading, prose, result_count, rows, section, share_line, subsection,
     tag_list, tally,
 )
+from .components.sitting import Ranked, item, papers, ranking
+from .components.speech import Contribution, SpeakerRow, speakers, speech
 from .components.provenance import Part, Reference, beleg, gap, origin_line, reference_slip, slip, source_line
 from .components.tables import Column, TableRow, data_table
 from .components.votes import KINDS, Counts, Group, Member, cast, list_key, strip, wall
@@ -25,6 +27,7 @@ from .markup import Html, Template, href, join
 PATH = Path("dev") / "komponenten.html"
 
 _SECTION = Template("anchor heading parts", '<section id="{anchor}"><h2>{heading}</h2>{parts}</section>')
+_PROFILE = Template("target", '<a href="{target}">Beispielprofil</a>')
 _EXAMPLE = Template("heading body", '<div class="example"><h3>{heading}</h3>{body}</div>')
 
 SOURCE = Reference("Beispiel, Abstimmung 1", href("#abstimmung"))
@@ -68,6 +71,8 @@ def _provenance() -> Html:
         ])))),
         ("Herkunftszeile mit eigenem Namen", origin_line(SITTING, label="Quelle dieses Satzes")),
         ("Beleg in einer Liste", beleg("Beleg: Beispiel, Plenarprotokoll 99/12", reference_slip(SITTING))),
+        ("Beleg mit eigener Adresse", beleg("Frage · Beispielperson · S. 2 B", slip(Part(SITTING, prose(["Beispielfrage."]))), anchor="beispielbeitrag")),
+        ("Lücke mit eigener Adresse", gap("Beispielprotokoll unvollständig", "Beispiel: Der Datei fehlt der Schluss.", anchor="beispielluecke", body=prose(["Was fehlt: ein Beispielpunkt."]))),
         ("Lücke", gap("Keine in dieser Woche", "Beispiel: In der erfassten Woche gab es keine namentliche Abstimmung.")),
         ("Lücke mit Rückweg", gap("Keine Treffer", "Beispiel: Kein Eintrag passt zu diesem Filter.", way_back=("Filter aufheben", href("#filter")))),
     ))
@@ -130,6 +135,28 @@ def _lists() -> Html:
             share_line("SPD", 12, 62, "12 von 62 Reden", fraktion=True),
             share_line("Die Linke", 0, 62, "0 von 62 Reden", fraktion=True),
         ))),
+    ))
+
+
+def _sitting() -> Html:
+    words = ["Beispielrede: Dieser Absatz zeigt, wie der Text einer Rede auf dem Blatt steht, und ist deshalb etwas länger als nötig, damit eine Zeile umbricht.", "Ein zweiter Absatz."]
+    return _section("sitzung", "Sitzung", (
+        ("Rangfolge", ranking([
+            Ranked("Beispielpunkt 5", "Beispielantrag zur Verkehrspolitik", "Beratung eines Beispielantrags", href("#beispielpunkt"), 12, "12 von 48 Reden, 25 %"),
+            Ranked("Beispielpunkt 6", LONG_TITLE, "", href("#beispielpunkt"), 1, "1 von 48 Reden, 2 %"),
+        ], of=48)),
+        ("Redeliste", speakers([
+            SpeakerRow("Beispielperson 1", "BÜNDNIS 90/DIE GRÜNEN", "S. 1 A", href("#beispielrede"), "BÜNDNIS 90/DIE GRÜNEN"),
+            SpeakerRow("Beispielperson 2", "Ansprache", "S. 2 B", href("#beispielansprache"), None),
+        ])),
+        ("Rede", speech(
+            "beispielrede", "Beispielperson 1", ["BÜNDNIS 90/DIE GRÜNEN", "S. 1 A", "mit Kurzintervention"], words, origin=SITTING, fraktion="BÜNDNIS 90/DIE GRÜNEN",
+            contributions=[Contribution("beispielintervention", "Kurzintervention", "Beispielperson 3", SITTING, ["Ein Beispielsatz dazu."], href("#sitzung"))],
+            after=_PROFILE.render(target=href("#sitzung")),
+        )),
+        ("Ansprache", speech("beispielansprache", "Beispielperson 2", ["Ansprache", "S. 2 B"], words, origin=SITTING, fraktion=None, kind="Ansprache", role="Beispielamt")),
+        ("Drucksachen", papers([(f"99/{number}", href("#sitzung") if number % 3 else None) for number in range(12340, 12361)] + [("BR-Drs. 256/1/26", href("#sitzung"))])),
+        ("Tagesordnungspunkt", item("Beispielpunkt 5", lead("Beratung eines Beispielantrags."), anchor="beispielpunkt")),
     ))
 
 
@@ -210,7 +237,7 @@ def page() -> Html:
         heading="Komponenten",
         body=join((
             prose(["Beispieldaten. Keine Zahl, kein Name und kein Titel auf dieser Seite ist echt."]),
-            _provenance(), _votes(), _lists(), _text(), _tables(), _charts(), _controls(),
+            _provenance(), _votes(), _lists(), _sitting(), _text(), _tables(), _charts(), _controls(),
         )),
         data_note="Beispieldaten für die Entwicklung.",
         depth=1,

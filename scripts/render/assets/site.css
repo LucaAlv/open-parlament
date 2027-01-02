@@ -503,10 +503,10 @@ summary { padding-block: 10px; min-height: var(--target); cursor: pointer; }
 .fold { border-top: 1px solid var(--hair); }
 .fold:last-of-type { border-bottom: 1px solid var(--hair); }
 /* The marker stands in a column of its own, so a line that wraps keeps its edge. */
-.fold > summary { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr); align-items: baseline; list-style: none; }
-.fold > summary::-webkit-details-marker { display: none; }
-.fold > summary::before { content: ""; width: 0.625rem; height: 0.625rem; background: var(--ink); clip-path: polygon(15% 0, 100% 50%, 15% 100%); }
-.fold[open] > summary::before { clip-path: polygon(0 15%, 100% 15%, 50% 100%); }
+.fold > summary, .speech > summary { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr); align-items: baseline; list-style: none; }
+:is(.fold, .speech) > summary::-webkit-details-marker { display: none; }
+:is(.fold, .speech) > summary::before { content: ""; width: 0.625rem; height: 0.625rem; background: var(--ink); clip-path: polygon(15% 0, 100% 50%, 15% 100%); }
+:is(.fold, .speech)[open] > summary::before { clip-path: polygon(0 15%, 100% 15%, 50% 100%); }
 /* Several hundred rows: the line that says which group this is, and closes it, stays in view. */
 .fold[open]:has(> .rows) > summary { position: sticky; top: 0; z-index: 1; background: var(--ground); }
 /* The browser does not know of that line: without this a focused link can stand behind it. Two lines high on a phone. */
@@ -515,6 +515,38 @@ summary { padding-block: 10px; min-height: var(--target); cursor: pointer; }
 .fold.quiet > :last-child { margin-bottom: var(--s4); }
 .fold > .rows > .vrow:first-child { border-top: 0; }
 .fold > .rows > .vrow:not(:has(~ .vrow:not([hidden]))) { border-bottom: 0; }
+
+/* One Sitzung: the ranking, a Tagesordnungspunkt, its Drucksachen, the speakers and what they said. */
+.ranking > li + li { border-top: 1px solid var(--hair); }
+.ranking > li { padding-block: var(--s3); }
+.ranking > li > a { grid-column: 1 / -1; display: grid; align-content: center; min-height: var(--target); }
+.ranking .share-text { grid-column: 2; }
+.item { scroll-margin-top: var(--s4); }
+.item + .item { margin-top: var(--section); padding-top: var(--s5); border-top: 1px solid var(--hair); }
+.item > * + * { margin-top: var(--s4); }
+.papers { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.75rem, 1fr)); gap: var(--s2); font: var(--t-figure-small); letter-spacing: var(--ls-figure-small); }
+.papers > .wide { grid-column: span 2; }
+.papers > li { display: flex; align-items: center; min-height: 24px; overflow-wrap: anywhere; }
+.papers a { display: flex; flex: 1; align-items: center; min-height: var(--target); }
+.speakers > li + li { border-top: 1px solid var(--hair); }
+.speaker { display: grid; grid-template-columns: 15rem minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s4); min-height: var(--target); padding-block: var(--s2); text-decoration: none; }
+.speaker > .frak { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+.speaker-who, .speech-facts { font: var(--t-note); letter-spacing: var(--ls-note); }
+.speaker-place { font: var(--t-figure-small); letter-spacing: var(--ls-figure-small); }
+.speech { border-top: 1px solid var(--hair); scroll-margin-top: var(--s2); }
+.speech:last-child { border-bottom: 1px solid var(--hair); }
+.speech > summary { grid-template-columns: 1.25rem 15rem minmax(0, 1fr); gap: 0 var(--s2); }
+.speech > .slip { margin-bottom: var(--s4); }
+.speech-kind { margin-bottom: var(--s2); }
+.speech-text { max-width: var(--measure); overflow-wrap: anywhere; hyphens: auto; }
+.speech-text > * + * { margin-top: var(--s3); }
+/* What the Protokoll prints after the Rede and counts apart: between hairlines, never a box on the slip. */
+.contribution { padding: var(--s4) 0 0 var(--s5); border-top: 1px solid var(--hair); scroll-margin-top: var(--s2); }
+.contribution > * + * { margin-top: var(--s2); }
+.contribution > h4 a { display: inline-block; padding-block: 12px; margin-block: -12px; }
+.speech-after { display: flex; flex-wrap: wrap; gap: 0 var(--s5); margin-bottom: var(--s4); font: var(--t-note); letter-spacing: var(--ls-note); }
+.speech-after a { display: inline-flex; align-items: center; min-height: var(--target); }
+.beleg, .gap-title[id] { scroll-margin-top: var(--s2); }
 
 /* Person pages (abgeordnete/): who it is, the parts of a section, gaps side by side. */
 .person-line { font: var(--t-name-large); letter-spacing: var(--ls-name-large); }
@@ -722,7 +754,13 @@ main > * + .entry { margin-top: var(--s5); }
 @media (max-width: 760px) {
   .slip { padding: var(--s3); }
   .gap { padding-inline: var(--s3); }
-  .wall-row, .who { grid-template-columns: minmax(0, 1fr); }
+  .wall-row, .who, .ranking > li { grid-template-columns: minmax(0, 1fr); }
+  .ranking .share-text { grid-column: 1; text-align: left; }
+  .speaker { grid-template-columns: minmax(0, 1fr) auto; }
+  .speaker > .frak { grid-column: 1 / -1; }
+  .speech > summary { grid-template-columns: 1.25rem minmax(0, 1fr); }
+  .speech-facts { grid-column: 2; }
+  .contribution { padding-left: var(--s3); }
   .who-count, .who-scale { grid-column: 1; }
   .vrow, .vrow-body:has(> div > .vote-strip) { grid-template-columns: minmax(0, 1fr); }
   .vrow.marked { grid-template-columns: 7rem minmax(0, 1fr); padding-block: var(--s3); }
@@ -740,16 +778,19 @@ main > * + .entry { margin-top: var(--s5); }
 
 /* Marks carry data in their fill, so neither forced colours nor a printer's ink
    saving may drop it. A slip's edge is a shadow, which forced colours remove. */
-.cards i, .strip, .strip i, .swatch, .ticks i, .fbar, .share-line i, .fold > summary::before { forced-color-adjust: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.cards i, .strip, .strip i, .swatch, .ticks i, .fbar, .share-line i, :is(.fold, .speech) > summary::before { forced-color-adjust: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 @media (forced-colors: active) {
   .slip { outline: 1px solid CanvasText; }
-  .faden, .fold > summary::before { forced-color-adjust: none; background: CanvasText; }
+  .faden, :is(.fold, .speech) > summary::before { forced-color-adjust: none; background: CanvasText; }
   .ctl[aria-pressed="true"], .ctl.primary { forced-color-adjust: none; border-color: CanvasText; background: CanvasText; color: Canvas; }
 }
 /* On paper nothing can be opened, so every group is. */
 @media print {
   .fold::details-content { content-visibility: visible; block-size: auto; }
   .fold > summary { position: static; }
+  /* A Rede or Beitrag prints as the reader left it: all of a Sitzung's are over 100 pages. */
+  .item > h2, .speech > summary, .speech-kind, .contribution > h4 { break-after: avoid; }
+  .ranking > li, .speakers > li, .papers > li { break-inside: avoid; }
   .filters { display: none; }
   .chosen:not([hidden]) { display: block; }
 }

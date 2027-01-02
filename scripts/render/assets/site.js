@@ -38,14 +38,16 @@
     time.append(days === 1 ? " (vor 1 Tag)" : ` (vor ${days.toLocaleString("de-DE")} Tagen)`);
   });
 
-  /* A link to a group opens it, or the reader lands on a closed line. Closing one
+  /* A link to a group, a Rede or a part inside one opens it and what is around it, or the
+     reader lands on a closed line. Closing a group
      whose line stuck to the top puts that line back in view: its rows are gone,
      and the page would stand somewhere in the next group. */
   const unfold = (hash) => {
     const target = document.getElementById(hash.slice(1));
-    if (!target?.matches("details.fold") || target.open) return null;
-    target.open = true;
-    return target;
+    const closed = [];
+    for (let group = target?.closest("details"); group; group = group.parentElement.closest("details")) if (!group.open) closed.push(group);
+    closed.forEach((group) => { group.open = true; });
+    return closed.length ? target : null;
   };
   document.addEventListener("click", (event) => {
     const link = event.target.closest('a[href^="#"]');
