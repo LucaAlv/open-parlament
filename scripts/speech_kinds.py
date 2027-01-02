@@ -437,7 +437,7 @@ def _unseen_rows(units: list[dict[str, Any]], placed: list[tuple[tuple[int, str]
         pool = set(indices)
         # A nameless unit that may own a free Aktivität of this surname owns one of them in a try, or (where it may own
         # another, or none) none of them. The tries are the product of these options, which can grow with the nameless
-        # units of one place; the 806 sittings hold three, each alone at its place with one Aktivität, so one try a surname.
+        # units of one place; the 806 sittings held three until speech rule 29, each alone at its place with one Aktivität, so one try a surname.
         options = []
         for may_own in nameless:
             ours = [index for index in may_own if index in pool]
