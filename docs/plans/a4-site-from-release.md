@@ -385,24 +385,32 @@ The vote panels of a Dossier and the votes card of Puls read `features.votes.sto
 
 **Measured.** The store's distribution copy of the baseline of 2027-01-02 (816 Sitzungen), unpacked into an empty folder with the export's `datenstand.json` beside it and nothing else, renders every page. Against the normal build of the same data, times of the build set aside:
 - all 816 Dossiers are identical;
-- of the other 8,879 pages and files, all but five are identical: `puls.html`, `sources.html`, `database.html`, `data/features.json` and `feeds/week-radar.json`. The table names what makes each differ. `database.html` and the feed are no gap: the experiment passed no slugs of the Gesetze, so the links of r5 were missing, and the feed prints its build time.
+- of the other 8,879 pages and files, all but five are identical: `puls.html`, `sources.html`, `database.html`, `data/features.json` and `feeds/week-radar.json`. The table names what makes each differ. Measured again on 2027-01-02 on f42f8999, with a sample of 51 Dossiers: the same differences. `database.html` and the feed are no gap: the experiment passed no slugs of the Gesetze, so the links of r5 were missing, and the feed prints its build time.
+
+**What this part changes.** The code before and after it, rendered from the baseline's store and reports: of 8,889 files only two differ. In `data/features.json`, `acquired_at` of `catalog` and `dossiers` goes from 22:07:54Z (the end of the run) to 22:01:05Z (when DIP's list was fetched), and `reused` and `rejected` of votes and profiles from 0 to `null` (not counted). `sources.html` differs in its build time alone. The notes on `overview.html` are the same for all 816 Sitzungen (1,194 notes in 650 of them).
 
 | Page or file | Still reads, outside the store and the release | Who can close it |
 | --- | --- | --- |
 | `puls.html` | the calendar of Sitzungswochen (`data/sitzungskalender.json`), for the line on the next one | the site keeps it: it is no protocol data, and the page does without it |
 | `puls.html`, the feed, Dossiers | KI-Zusammenfassungen from the cached reports; none exists today (D8) | the owner: store them or drop them |
-| `sources.html` | when the roster was fetched, from the previous `data/features.json`; the state of the KI-Zusammenfassungen | a table or column for the roster's fetch time; the decision above |
-| `data/features.json` | facts about the run: whether it asked DIP, and why it fetched no Dossier for a Sitzung | stays: a build from a release asks nobody |
+| `sources.html` | when the roster was fetched, from the previous `data/features.json`; the state of the KI-Zusammenfassungen: without reports and with the default `summary_mode`, the page says "Keine passenden Daten" where it says "Nicht veröffentlicht" today | a table or column for the roster's fetch time; the decision above |
+| `data/features.json` | facts about the run: whether it asked DIP, and why it fetched no Dossier for a Sitzung; the roster's fetch time and the counts of the KI-Zusammenfassungen, as for `sources.html` | the run facts stay: a build from a release asks nobody; the rest as for `sources.html` |
 | `impressum.html`, `datenschutz.html` | the operator file | stays: it is the operator's |
+| `feeds/week-radar.xml`, the download links, the host named on `datenschutz.html` | the addresses of the site and of the data release (`OPEN_PARLAMENT_SITE_URL`; `--data-base-url` or `OPEN_PARLAMENT_DATA_BASE_URL`) | stays: where a site is hosted is the operator's |
+| `index.html`, `puls.html`, the feed and the notes on coverage | the build date: `--today`, `SOURCE_DATE_EPOCH` or the clock | stays; the proof build pins it |
 | `analysen/*`, `database.html`, the link texts of the other pages | the manifest `datenstand.json`, a file of the release | nothing to close |
 | `votes/index.html`, `bills/*`, `abgeordnete/*`, `overview.html`, `index.html`, `bundestag.html` | nothing | |
 
-**Done here.** The notes per Sitzung on `overview.html` come from `protocol_warnings`. In `data/features.json` the time of DIP's list is the one the store holds (`sitting_catalog_stand`), not the end of the run, and votes and profiles no longer count `reused` and `rejected` from the reports; no page showed either. `render_site` lost the argument `vorgang_cache`, and its `entries` give the KI-Zusammenfassungen and the names of the Dossiers written, nothing else. `tests/test_site_from_release.py` renders every page from a release file and from the build store it came from and compares them, so a page that starts to read something else fails.
+**Done here.** The notes per Sitzung on `overview.html` come from `protocol_warnings`. In `data/features.json` the time of DIP's list is the one the store holds (`sitting_catalog_stand`), not the end of the run, and `reused` and `rejected` of votes and profiles are `null`, because the store counts neither; no page showed them. `render_site` lost the argument `vorgang_cache`, and its `entries` give the KI-Zusammenfassungen and the names of the Dossiers written, nothing else. `tests/test_site_from_release.py` renders every page from a release file alone and from the build store with its cached reports beside it, and compares them. So a page that takes something from the reports again fails, as far as the demo Sitzung shows it: that store holds no votes, no notes and no list of DIP.
 
 **Left for the proof build:**
 - the option that takes a release (`--from-release`): unpack the SQLite file, skip the run of reports, catalog and rebuild, and refuse a file whose schema or manifest does not fit;
 - `main()` still walks the cached reports to decide which Dossiers to write (`write_report_files`, `load_existing_detail_entries`); from a release that list is `StoredDossiers`;
-- `require_build_store` refuses a distribution copy wherever a build opens the store to write, which is right; the render path opens it read-only and accepts it already;
+- a distribution copy is refused on the way to the pages: `data_export.open_checked_store` calls `require_build_store`, and an `--offline` build opens the store through it twice before it renders. `render_site` itself accepts the copy. The refusal stays right wherever a build writes;
+- `run_data_pipeline` has to skip the facts engine and the export, which need the build store, and take the release's own `datenstand.json`;
+- the checks of an offline render against the cached files (`load_cached_protocols`, which ends the run without a catalog, `stammdaten_store_mismatch`, `store_coverage_gap`, `acquisition_gap`) have nothing to check against;
+- `data/features.json` names a cached report as `report_path` of every Dossier, a file a release does not hold;
+- `delete_leftover_dossiers` takes the written Dossiers from `entries`, so without them it deletes none;
 - the two open rows of the table.
 - `refuse_release_with_unlisted_dip_typed_reden` takes the cached reports; without them it passes unchecked, so it has to read the store first.
 

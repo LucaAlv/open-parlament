@@ -4863,7 +4863,8 @@ def domain_acquisition(
     domain: str, source: str, rows: Sequence[site_store.Acquired], records: int
 ) -> publication.DomainFacts:
     """One component over every sitting. ``failure_reasons`` names what a fetch
-    fell short of, not what is missing from one that ended well."""
+    fell short of, not what is missing from one that ended well. ``reused`` and
+    ``rejected`` stay unknown, because the store counts neither."""
     state = summed_state([row.state for row in rows], records)
     if state is publication.AcquisitionState.COMPLETE and any(row.shown_state != "complete" for row in rows):
         state = publication.AcquisitionState.PARTIAL
@@ -4877,6 +4878,8 @@ def domain_acquisition(
         acquisition_state=state,
         source=source,
         records=records,
+        reused=None,
+        rejected=None,
         failure_reasons=reasons or (("source_unavailable",) if state is publication.AcquisitionState.FAILED else ()),
         acquired_at=acquired_at,
         attempted_at=attempted_at,

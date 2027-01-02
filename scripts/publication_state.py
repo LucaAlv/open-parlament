@@ -178,9 +178,10 @@ def derive_presentation_state(
     acquisition_state: AcquisitionState | str,
     *,
     records: int,
-    rejected: int = 0,
+    rejected: int | None = 0,
 ) -> PresentationState:
-    """Map pipeline truth to the public result without guessing from absence."""
+    """Map pipeline truth to the public result without guessing from absence.
+    An unknown ``rejected`` (None) leaves the state to ``acquisition_state``."""
     state = AcquisitionState(acquisition_state)
     if state is AcquisitionState.NOT_REQUESTED:
         return PresentationState.OMITTED if domain == "summaries" else PresentationState.UNAVAILABLE
@@ -249,8 +250,9 @@ class DomainFacts:
     acquisition_state: AcquisitionState | str
     source: str
     records: int
-    reused: int = 0
-    rejected: int = 0
+    #: None for votes and profiles whose counts nobody knows: the store holds none.
+    reused: int | None = 0
+    rejected: int | None = 0
     failure_reasons: tuple[str, ...] = ()
     acquired_at: str | None = None
     attempted_at: str | None = None
@@ -268,6 +270,8 @@ class DomainFacts:
             raise PublicationStateError(f"unknown source: {self.source}")
         for name in ("records", "reused", "rejected"):
             value = getattr(self, name)
+            if value is None and name != "records" and self.domain in {"votes", "profiles"}:
+                continue
             if isinstance(value, bool) or not isinstance(value, int) or value < 0:
                 raise PublicationStateError(f"{self.domain}.{name} must be a non-negative integer")
         reasons = _failure_reasons(self.failure_reasons)

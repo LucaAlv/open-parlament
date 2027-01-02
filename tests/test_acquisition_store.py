@@ -19,6 +19,7 @@ import _support  # noqa: F401  diff-guard-ok: imported for its side effect, scri
 import build_site as build
 import facts
 import persist_store as pulse_store
+import publication_state as publication
 import protocol_cut
 import render_dossier
 import reviewed_vote_links
@@ -254,10 +255,14 @@ class ManifestStateTests(unittest.TestCase):
                 abg_mps=[], bill_count=0, acquired={"votes": self.rows(("complete", None), ("partial", "partial_fetch"))}, vote_count=4,
                 enrichments=EnrichmentSelection(frozenset()), summary_mode="off", acquisition_attempted=False, development_output=False,
             )
+            self.assertEqual(publication.validate_manifest(manifest), manifest)
             return manifest["domains"]["votes"], manifest["domains"]["profiles"]
 
         self.assertEqual(domains(other), domains(plain))
         self.assertEqual((domains(other)[0]["records"], domains(other)[0]["presentation_state"]), (4, "partial"))
+        # The store counts neither, so the manifest says "unknown", not zero.
+        for domain in domains(other):
+            self.assertEqual((domain["reused"], domain["rejected"]), (None, None))
 
     def readiness(self, *, person: str = "is_mdb = 1", **components: list[site_store.Acquired]) -> dict[str, str]:
         """``site_store.readiness`` of a store with one person and these fetches, a sitting each."""

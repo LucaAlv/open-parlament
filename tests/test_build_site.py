@@ -1794,7 +1794,8 @@ class OverviewPageTests(unittest.TestCase):
                 entries = [CurrentPulseOrderTests._entry(output_dir, protocol)]
                 entries[0]["report"]["warnings"] = ["eins", "zwei"]
                 _site_store_fixture.build_site_store(
-                    output_dir, _site_store_fixture.persistable(entries), exclusions=build_site.exclusion_rows(record or ()))
+                    output_dir, _site_store_fixture.persistable(entries), exclusions=build_site.exclusion_rows(record or ()),
+                    catalog=_site_store_fixture.dip_list([protocol]))
                 entries[0]["report"]["warnings"] = ["a report read back later"]
                 build_site.render_site(
                     output_dir=output_dir,
@@ -1807,6 +1808,9 @@ class OverviewPageTests(unittest.TestCase):
                 )
                 page = Page((output_dir / "overview.html").read_text(encoding="utf-8"))
                 self.assertIn("2 Warnungen bei der Auswertung", page.select("li[data-sitting]")[0].text())
+                # The time of DIP's list in the manifest is the one the store holds.
+                domains = json.loads((output_dir / "data" / "features.json").read_text(encoding="utf-8"))["domains"]
+                self.assertEqual([domains[name]["acquired_at"] for name in ("catalog", "dossiers")], ["2026-01-01T06:00:00Z"] * 2)
                 if expected is None:
                     self.assertEqual(page.select("details"), [])
                 else:
