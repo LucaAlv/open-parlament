@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.68.0] - 2027-01-02
+
+The list of laws and the page of each law have the new design. The list shows every law in one page, grouped by year and month, with the newest year open. The search looks through all years at once. A law's page opens with its last recorded step and the counts that link to each part: debates, speeches, roll-call votes and papers.
+
+No figure moves, and every source a law's page linked is still linked. The pages load faster, because the design is stored once and no longer inside each page: the 2,425 pages take 57 MB instead of 123 MB. The longest one, the budget law for 2023, is about a sixth shorter on a phone (29,158 instead of 35,322 pixels).
+
+### Changed
+
+- **The list has no pages of 20 any more and no sorting.** All laws stand in one list, newest first. Search and year can be linked, as in `bills/index.html?q=Pflege&year=2026`.
+- **Without JavaScript the list is complete.** A note says that the browser's own search may only find text in a year that is open.
+- **Papers stand in a table** with number, kind, date and author. The minutes of a sitting stand once, with a link to each page.
+- **Every speech is a link with its date and page**, and the speaker's group has its colour mark.
+- **Long parts are folded:** speakers and related items after the twelfth, and the parts of a step when it has more than three. A course of more than 50 steps is grouped by month.
+- **One sentence links the explanations of the terms.** Before, each term had its own help bubble at every mention.
+- **Each law links its entry in DIP**, the Bundestag's documentation system.
+- **A count of 0 is left out**, since it only said that nothing is recorded.
+- **The search also finds a law by the number of a sitting**, such as 20/51. A year you choose is a step the browser's Back button returns from.
+- **On paper, every folded part is printed.**
+
 ## [0.50.67.0] - 2027-01-02
 
 The course of a law is shorter to read. Until now, the page of a budget law printed the same day once for every ministry's budget debated on it. Every page also listed the minutes of a sitting (Plenarprotokoll) as a step of their own beside the debate printed in them. Now each step stands once per day, and the single budgets stand below it, each with its link, decision and note. On the budget law for 2023, the longest page, that takes off a tenth of the height on a phone (39,938 to 35,322 pixels).

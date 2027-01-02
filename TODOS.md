@@ -2281,6 +2281,8 @@ Found by the review of `claude/display-correctness` (2026-12-23). None prints a 
 5. ~~The comment over `test_without_the_staged_lists_the_page_stands` names the wrong warning.~~ Done 2027-01-02.
 6. **A wrong link a report no longer gives can stay** (Codex, 2027-01-01; in `persist_store.fill_missing_metadata`, from the change that fills link and Urheber). An empty cell of a Drucksache keeps the value of the previous store, whoever gave it. If a corrected report drops a wrong `url` and no DIP list names the Drucksache, the old link comes back, while a fresh build leaves it empty. No case is known. Fix: keep only values that came from a list.
 7. **A step without a page would lose its PDF link** (Codex, 2027-01-02; `bill_rows.collect_bill_pages`). If DIP gives a position no page and no Tagesordnungspunkt lists it, the Verlauf links the Dossier and not the Protokoll PDF. No stored position lacks a page (0 of 24,084).
+8. **A filter without its script** (Codex, 2027-01-02; every page with `.filters`). If `site.js` fails to load, the inline theme script has still set `data-js`, so search and filters show and do nothing. The `<noscript>` line does not show either. Let `site.js` itself set the mark the filters wait for.
+9. **Two counts of a Personenseite overlap on a phone** (2027-01-02; `.figures` in `site.css`). Up to 760 px the linked labels are 46 px high and stand 40 px apart, so a tap on the edge of one opens the other. The law pages have a wider gap since v0.50.68.0.
 
 **Why:** Each point is harmless today and would mislead a later change.
 
@@ -2689,7 +2691,7 @@ Not covered: people without a Mandat in WP 18 to 21 (93 of the 1,582 rows of `pe
 
 ### Apply DESIGN.md to the site
 
-**What:** `DESIGN.md` ("Stimmkarte") was written and approved by the owner on 2026-11-04, and revised with the owner on 2026-11-06. `votes/index.html` is the first page that uses it (2026-12-22); `bundestag.html`, `impressum.html` and `datenschutz.html` followed (2026-12-23), `overview.html` and the pages under `abgeordnete/` with v0.50.0.0, `sources.html` with v0.50.31.0. Apply it in the current Python renderer. **The shared layer is built (2026-12-17):** `scripts/render/` holds the markup kit, the stylesheet with generated tokens, the fonts, the page shell, the components steps 2 to 4 need, and `dev/komponenten.html`, which shows them. Step 1 is closed: `scripts/compare_page_content.py` and `tests/_page.py` shipped in v0.49.8.0. Left:
+**What:** `DESIGN.md` ("Stimmkarte") was written and approved by the owner on 2026-11-04, and revised with the owner on 2026-11-06. `votes/index.html` is the first page that uses it (2026-12-22); `bundestag.html`, `impressum.html` and `datenschutz.html` followed (2026-12-23), `overview.html` and the pages under `abgeordnete/` with v0.50.0.0, `sources.html` with v0.50.31.0, the pages under `bills/` with v0.50.68.0. Apply it in the current Python renderer. **The shared layer is built (2026-12-17):** `scripts/render/` holds the markup kit, the stylesheet with generated tokens, the fonts, the page shell, the components steps 2 to 4 need, and `dev/komponenten.html`, which shows them. Step 1 is closed: `scripts/compare_page_content.py` and `tests/_page.py` shipped in v0.49.8.0. Left:
 1. **One shared stylesheet.** The file exists. Replace each page's inline `<style>` (41,232 bytes on a dossier, repeated on every page) and its own `:root` block with it, page by page.
 2. ~~**Fonts.** Self-host D-DIN Condensed Bold, Atkinson Hyperlegible Next and Mono as WOFF2, with their licence texts.~~ **Done 2026-12-17:** four files, about 84 KB. A test reads the built CSS and JS against the Datenschutz sentence about same-host assets.
 3. **Fraktion colours.** Replace `PARTY_COLORS` in `render_html.py` with the tuned values. Bundesregierung, Bundesrat and fraktionslos lose their hues. Today's values were not tuned against the design's grounds.
@@ -4081,7 +4083,7 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 - `render_html.py` 3287 writes the anchor `id="top-N"`, and eleven places rebuild `#top-N` by hand: render 2286, 2993, 3171; build 6158, 6648, 6649, 7058, 7095, 8100; `week_radar_feed.py` 93, 102.
 - Page depth travels as strings: `mp_prefix`/`site_prefix` (`features/votes.py` 154–156) and `"../"` literals.
 - `week_radar_feed.py` 12–13 says the dossier link function is passed in, yet line 93 writes the formula out itself.
-- `_bill_event_href` (`render/pages/bills.py`) checks the site's own hrefs against a regex.
+- `_target` (`render/pages/bills.py`) checks the site's own hrefs against a regex.
 
 **Why:** Renaming a page or an anchor means editing about 30 places in four modules. No test short of a full build proves that an href lands on an id the page emits: `validate_store_gate.audit_links` is the only check. About 77 test lines pin literal link strings.
 
@@ -4230,6 +4232,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- The restyle of the Gesetzesvorhaben, list and pages (step 8 of `docs/plans/render-layer-and-order.md`, part of "Apply DESIGN.md to the site"): v0.50.68.0, 2027-01-02, branch `claude/bills-restyle` (`docs/plans/bills-restyle.md`, pull request L).
 - Item 2 of "Budget debates: what the DIP positions of 2026-12-25 leave open", "Texts the move of the bill pages left stale", and items 4 and 5 of "The port of the Gesetz pages to the store": v0.50.67.0, 2027-01-02, branch `claude/bills-wording` (`docs/plans/bills-restyle.md`, pull request W). The Verlauf of a Gesetz has one entry per step and day, and the Protokoll is no step any more.
 - "A replay can leave a report's DIP warnings one replay behind": v0.50.38.0 and v0.50.59.0, 2027-01-01, branches `claude/dossier-store` and `claude/replay-dip-matching`. Every replay matches the DIP records of every sitting again and restates its notices with them.
 - Faster rebuilds (request of 2026-12-31): v0.50.65.0, 2027-01-01, branch `claude/faster-rebuilds`. A rebuild waits for the disk once, before the new store takes the old one's place. The gain is small: a full replay took 478 s instead of 498 s, and 639 s instead of 703 s beside a test suite, one run each. What stays open is under "Faster rebuilds: review findings (2027-01-01)".

@@ -384,84 +384,71 @@ def esc(value: Any) -> str:
     return html.escape("" if value is None else str(value), quote=True)
 
 
-# Parliamentary terms explained on bill pages. source_url is consumed by the
-# sources page; tooltip wording stays short and avoids implying legal effect.
+# Parliamentary terms the sources page explains and the pages of the laws link.
+# The wording stays short and avoids implying legal effect.
 PARLIAMENTARY_GLOSSARY: dict[str, dict[str, str]] = {
     "Drucksache": {
         "slug": "drucksache",
-        "kurz": "Ein amtlich veröffentlichtes Dokument des Bundestages, etwa ein Gesetzentwurf, Antrag oder Ausschussbericht.",
         "lang": "Drucksachen sind parlamentarische Dokumente, die den Abgeordneten und der Öffentlichkeit in der Regel elektronisch zugänglich gemacht werden.",
         "source_url": "https://www.bundestag.de/services/glossar/bundestagsdrucksache-245364",
     },
     "Plenarprotokoll": {
         "slug": "plenarprotokoll",
-        "kurz": "Stenografischer Bericht über eine Sitzung des Bundestages.",
         "lang": "Die Plenarprotokolle dokumentieren die Sitzungen des Bundestages und stehen öffentlich als stenografische Berichte zur Verfügung.",
         "source_url": "https://www.bundestag.de/services/glossar/plenarprotokoll-283834",
     },
     "Tagesordnungspunkt": {
         "slug": "tagesordnungspunkt",
-        "kurz": "Ein auf der Tagesordnung aufgeführter Beratungsgegenstand oder Abschnitt einer Sitzung.",
         "lang": "Die Tagesordnung legt fest, welche Gegenstände der Bundestag in einer Sitzung behandelt; ein Punkt kann mehrere Vorlagen oder Beratungen umfassen.",
         "source_url": "https://www.bundestag.de/services/glossar/tagesordnung-868648",
     },
     "Erste Beratung": {
         "slug": "erste-beratung",
-        "kurz": "Erste Behandlung eines Gesetzentwurfs im Plenum; er wird meist an Ausschüsse überwiesen.",
         "lang": "In der ersten Beratung werden grundsätzlich die Grundzüge eines Gesetzentwurfs behandelt. Am Ende wird er in der Regel zur weiteren Arbeit an einen Ausschuss überwiesen.",
         "source_url": "https://www.bundestag.de/services/glossar/beratung-245342",
     },
     "Zweite Beratung": {
         "slug": "zweite-beratung",
-        "kurz": "Plenarberatung der Ausschussfassung eines Gesetzentwurfs; Änderungen und Abstimmungen sind möglich.",
         "lang": "In der zweiten Beratung befasst sich das Plenum mit der Ausschussempfehlung und dem Bericht. Abgeordnete können Änderungsanträge stellen; abgestimmt wird über die einzelnen Bestimmungen und Änderungsanträge. Die Schlussabstimmung folgt in der dritten Beratung.",
         "source_url": "https://www.bundestag.de/services/glossar/beratung-245342",
     },
     "Dritte Beratung": {
         "slug": "dritte-beratung",
-        "kurz": "Abschließende Beratung eines Gesetzentwurfs im Plenum mit Schlussabstimmung.",
         "lang": "In der dritten Beratung wird der Gesetzentwurf abschließend behandelt und der Bundestag stimmt darüber ab. Änderungsanträge sind nur in den dafür vorgesehenen Grenzen möglich.",
         "source_url": "https://www.bundestag.de/services/glossar/beratung-245342",
     },
     "Beschlussempfehlung und Bericht": {
         "slug": "beschlussempfehlung-bericht",
-        "kurz": "Vorlage eines Ausschusses mit Empfehlung an das Plenum und Bericht über seine Beratung.",
         "lang": "Der federführende Ausschuss legt dem Plenum regelmäßig eine Beschlussempfehlung und einen Bericht vor. Die Empfehlung ist ein Vorschlag für die Entscheidung; der Bundestag entscheidet selbst.",
         "source_url": "https://www.bundestag.de/services/glossar/beschlussempfehlung-245344",
     },
     "Unterrichtung": {
         "slug": "unterrichtung",
-        "kurz": "Mitteilung oder Bericht, mit dem etwa die Bundesregierung den Bundestag über einen Sachverhalt informiert.",
         "lang": "Unterrichtungen werden dem Bundestag zugeleitet und als Drucksache verteilt. Je nach Gegenstand kann das Plenum sie beraten oder zur Kenntnis nehmen.",
         "source_url": "https://www.bundestag.de/services/glossar/unterrichtung-245544",
     },
     "Stellungnahme": {
         "slug": "stellungnahme",
-        "kurz": "Äußerung des Bundesrates zu einer Vorlage, etwa zu einem Gesetzentwurf der Bundesregierung.",
         "lang": "Gesetzentwürfe der Bundesregierung gehen zuerst an den Bundesrat. Er kann dazu eine Stellungnahme abgeben, zu der sich die Regierung schriftlich äußern kann; danach wird der Entwurf mit der Stellungnahme dem Bundestag zugeleitet. Die Stellungnahme ist eine Äußerung, keine Entscheidung über das Gesetz.",
         "source_url": "https://www.bundestag.de/parlament/aufgaben/gesetzgebung_neu/gesetzgebung/weg-255468",
     },
     "Gesetzesbeschluss": {
         "slug": "gesetzesbeschluss",
-        "kurz": "Beschluss des Bundestages über einen Gesetzentwurf; das Gesetzgebungsverfahren kann danach noch weitergehen.",
         "lang": "Nach dem Beschluss des Bundestages wird das Gesetz dem Bundesrat zugeleitet. Je nach Gesetz folgen weitere Schritte, bevor es ausgefertigt und verkündet wird.",
         "source_url": "https://www.bundestag.de/parlament/aufgaben/gesetzgebung_neu/gesetzgebung/weg-255468",
     },
     "Namentliche Abstimmung": {
         "slug": "namentliche-abstimmung",
-        "kurz": "Abstimmung, bei der das individuelle Stimmverhalten der Abgeordneten festgehalten und veröffentlicht wird.",
         "lang": "Bei einer namentlichen Abstimmung wird für jedes Mitglied des Bundestages festgehalten, wie es abgestimmt hat. Das individuelle Stimmverhalten wird veröffentlicht.",
         "source_url": "https://www.bundestag.de/services/glossar/nam_abst-245502",
     },
     "Fraktion": {
         "slug": "fraktion",
-        "kurz": "Zusammenschluss von Abgeordneten im Bundestag zur gemeinsamen parlamentarischen Arbeit.",
         "lang": "Fraktionen bündeln die parlamentarische Arbeit ihrer Mitglieder. Für den Fraktionsstatus gelten die Voraussetzungen der Geschäftsordnung des Bundestages.",
         "source_url": "https://www.bundestag.de/services/glossar/fraktionen-444784",
     },
     "Sprechrolle": {
         "slug": "sprechrolle",
-        "kurz": "Funktion, in der eine Person eine Rede hält, etwa als Bundesministerin, Staatssekretär oder Mitglied des Bundesrates.",
         "lang": "Ein Begriff dieser Seite, kein amtlicher: Die Sprechrolle gehört zur einzelnen Rede, nicht zur Person. Eine Abgeordnete, die als Bundesministerin spricht, behält ihr Mandat. Die Rolle stammt aus den Plenarprotokollen; sie ist keine eigene Rechtsstellung.",
         "source_url": "https://www.bundestag.de/dokumente/protokolle",
         "source_label": "Plenarprotokolle, in denen die Rolle erfasst ist",
@@ -477,29 +464,13 @@ _PARLIAMENTARY_TERM_ALIASES = {
 }
 
 
-def render_parliamentary_term(
-    label: str, *, glossary_href: str = "../sources.html", tip_id: str
-) -> str:
-    """Render a known parliamentary term with a source-page link and tooltip."""
-    canonical = _PARLIAMENTARY_TERM_ALIASES.get(label.casefold())
-    if canonical is None:
-        canonical = next((term for term in PARLIAMENTARY_GLOSSARY if term.casefold() == label.casefold()), None)
-    if canonical is None and label.casefold() == "gesetzgebung":
-        entry = VORGANGSTYP_GLOSSARY["Gesetzgebung"]
-        href = f"{glossary_href}#vorgangstyp-{entry['slug']}"
-        short = entry["kurz"]
-    elif canonical is not None:
-        entry = PARLIAMENTARY_GLOSSARY[canonical]
-        href = f"{glossary_href}#parlament-{entry['slug']}"
-        short = entry["kurz"]
-    else:
-        return esc(label)
-    safe_id = esc(tip_id)
-    return (
-        f'<span class="bill-term"><a class="bill-term-link" href="{esc(href)}" '
-        f'data-bill-help="{safe_id}" aria-describedby="{safe_id}">{esc(label)}</a>'
-        f'<span class="bill-tooltip" id="{safe_id}" role="tooltip" hidden>{esc(short)}</span></span>'
-    )
+def glossary_target(label: str) -> str | None:
+    """The id of a parliamentary term on sources.html, for a word as DIP or a page
+    writes it ("1. Beratung"); None for a word the glossary does not explain."""
+    if label.casefold() == "gesetzgebung":
+        return vorgangstyp_anchor("Gesetzgebung")
+    term = _PARLIAMENTARY_TERM_ALIASES.get(label.casefold()) or next((term for term in PARLIAMENTARY_GLOSSARY if term.casefold() == label.casefold()), None)
+    return f"parlament-{PARLIAMENTARY_GLOSSARY[term]['slug']}" if term else None
 
 
 # The Politikfeld chips on a dossier TOP, a radar row and an archive row. Static

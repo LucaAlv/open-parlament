@@ -715,6 +715,35 @@ main > * + .entry { margin-top: var(--s5); }
 .doc-link:not(:last-child) { margin-right: var(--s3); }
 .doc-link.muted { color: var(--ink-2); }
 
+/* Gesetzesvorhaben: the list by year and month, and the page of one law. */
+[data-bills] { margin-top: var(--s5); }
+[data-bills] .fold > .period { margin-block: var(--s5) var(--s2); }
+[data-bills] .fold > summary + .period { margin-top: var(--s2); }
+.filters:has([data-bill-search]) > .field { justify-self: start; }
+.steps { display: grid; gap: var(--s2); padding-left: var(--s4); border-left: 1px solid var(--hair); }
+.steps li > * + *, :is(#verlauf, #verlauf ~ section) .vrow-body > div > :is(.steps, .plain, .note, .origin, p):not(:first-child) { margin-top: var(--s2); }
+/* Places side by side, each a full target: the line is as high as one, and lines do not overlap. */
+.where { padding-bottom: 4px; line-height: var(--target); }
+.where a { display: inline-block; }
+.steps .where { margin-bottom: -10px; }
+.decisions { padding-left: var(--s5); list-style: disc; }
+.decisions li + li { margin-top: var(--s1); }
+:is(#verlauf, .law-speakers) .plain[open] > summary + * { margin-bottom: var(--s3); }
+.beside { display: block; font-weight: 400; }
+.places li > a { display: inline-block; padding-block: 10px; margin-block: -10px; }
+.places li + li { margin-top: 20px; }
+.plain > .places { padding-top: 10px; }
+.named-above caption { position: absolute; clip-path: inset(50%); height: 1px; width: 1px; padding: 0; overflow: hidden; white-space: nowrap; }
+.named-above .data { position: relative; }
+.law-speakers tbody th > a { display: inline-block; padding-block: 10px; margin-block: -10px; }
+.law-speakers .plain > summary { margin-top: -10px; }
+.fold > .named-above { margin-bottom: var(--s5); }
+.pages { display: flex; flex-wrap: wrap; gap: var(--s5) var(--s4); }
+#dokumente .data tbody > tr > :is(th, td) { padding-block: 12px; }
+@media (max-width: 374px) { #dokumente .data :is(th, td) { overflow-wrap: anywhere; hyphens: auto; } }
+@media (min-width: 761px) { .unit { display: none; } }
+@media (max-width: 760px) { .figures:has(~ #verlauf) { gap: var(--s4); } }
+
 /* The specimen page only */
 .example { margin-top: var(--s6); }
 .example > h3 { margin-bottom: var(--s3); }
@@ -749,6 +778,7 @@ main > * + .entry { margin-top: var(--s5); }
 /* On paper nothing can be opened, so every group is. */
 @media print {
   .fold::details-content { content-visibility: visible; block-size: auto; }
+  :is(#verlauf, .law-speakers) .plain::details-content { content-visibility: visible; block-size: auto; }
   .fold > summary { position: static; }
   .filters { display: none; }
   .chosen:not([hidden]) { display: block; }

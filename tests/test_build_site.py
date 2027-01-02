@@ -5919,11 +5919,11 @@ class SittingCoveragePagesTests(unittest.TestCase):
 
     # Value: protects=the start page, a Personenseite and a Gesetz page print the build's own figures; fails_when=render_site, a feature component or a page writer drops the coverage on the way, so the page falls back to the note without figures; why_new=dropping it in features/bills.py or write_bill_pages failed no test; seam=none
     def test_render_site_hands_its_coverage_to_every_page_that_counts(self) -> None:
-        from test_bills import browser_fixture_bills
+        from test_bills import record
         dossiers = {"21/115": "2026-12-10", "21/116": "2026-12-11"}
         protocols = [CurrentPulseOrderTests._protocol(number, number, day) for number, day in dossiers.items()]
         gap = CurrentPulseOrderTests._protocol("21/114", "21/114", "2026-12-09")
-        bill = {**browser_fixture_bills()[0], "protocol_refs": [{"protocol_number": "21/115"}]}
+        bill = record(protocol_refs=[{"protocol_number": "21/115"}])
         person = {"id": "p1", "has_page": True, "name": "Ada Example", "speech_count": 1, "speeches": [{"document_number": "21/115"}]}
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(build_site.bill_rows, "collect_bill_pages", return_value=[bill]):
             output_dir = CurrentPulseOrderTests._output_dir(tmp)

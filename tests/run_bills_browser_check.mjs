@@ -629,11 +629,17 @@ async function main() {
       const expression = `(${check})()`;
       let result = await ws.evaluate(expression);
       if (name === 'overview') {
-        const initialQuery = 'FU\u0308R';
+        const initial = { q: 'FU\u0308R', year: '2022' };
         const loadedInitial = ws.waitEvent('Page.loadEventFired');
-        await ws.call('Page.navigate', { url: origin + '/site/index.html?q=' + encodeURIComponent(initialQuery) }); await loadedInitial;
-        const initialResult = await ws.evaluate(`(${check})({ initial: true })`);
-        console.log(`PASS ${label} overview initial folded query/history: ${JSON.stringify(initialResult)}`);
+        await ws.call('Page.navigate', { url: origin + '/site/index.html?' + new URLSearchParams(initial) }); await loadedInitial;
+        const initialResult = await ws.evaluate(`(${check})(${JSON.stringify({ initial })})`);
+        console.log(`PASS ${label} overview opened with a search and a year: ${JSON.stringify(initialResult)}`);
+      }
+      if (name === 'detail') {
+        await ws.call('Emulation.setEmulatedMedia', { media: 'print', features: [] });
+        const loadedPrint = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.navigate', { url: origin + file }); await loadedPrint;
+        console.log(`PASS ${label} detail on paper: ${JSON.stringify(await ws.evaluate(`(${check})({ print: true })`))}`);
+        await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
       }
       if (name === 'protocol') {
         if (result.keyboardEnter !== 'pending on focused Repeat speech link') throw new Error(`${label} protocol missed keyboard setup: ${JSON.stringify(result)}`);

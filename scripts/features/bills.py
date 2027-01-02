@@ -12,8 +12,8 @@ class BillsComponent(BaseComponent):
             output_dir,
             ctx["read_bills"](ctx["database_path"]),
             ctx.get("mp_lookup"),
-            ctx["selection"],
             coverage=ctx["coverage"],
+            newest=ctx["newest_sitting"],
         )
 
 
