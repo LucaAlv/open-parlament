@@ -146,7 +146,7 @@ Sibling TODOs that a slice needs are listed under **Needs**. A slice may not sta
 | 6 | Built 2026-12-31 (see "Slice 6 result"). `puls.html` (radar, week comparison, topic rows) and the week radar feed | 5 (Reden module, summaries) | none of its own: it reads the position order and position-to-item links of slice 5; one index, on `proceeding_positions(protocol_id)` |
 | 7 | Built 2026-12-30 (needs schema 27; see "Slice 7 result"). Bills pages and `data/bills.json` | D10, 5 | `proceeding_positions.page_start_quadrant`, `page_end_quadrant` |
 | 8 | Built 2026-12-31 (see "Slice 8 result"). `sources.html`, the remaining manifest inputs | 2, 3 | none |
-| 9 | Export as its own module `export(store, out_dir) -> manifest` (open: `readiness` and the keyword arguments); `has_page` from the store (built 2027-01-01, `persons.with_page`) | TODOS "One Persons module", plus the Reden module | none: `has_page` is computed from the registry and the store at export |
+| 9 | Export as its own module `export(store, out_dir) -> manifest` (`readiness` built 2027-01-02, `site_store.readiness`; open: the keyword arguments); `has_page` from the store (built 2027-01-01, `persons.with_page`) | TODOS "One Persons module", plus the Reden module | none: `has_page` is computed from the registry and the store at export |
 | 10 | Release-only build: `--from-release <file.sqlite[.gz]>` (a proposed flag) | 1–9 | none |
 | 11 | File split: the renderers leave `build_dip_pulse_site.py`. Since 2026-11-10 this is done per page group, before each port, plus a closing PR (`render-layer-and-order.md` L1) | none for the per-page moves; all for the closing PR | none |
 
@@ -380,6 +380,13 @@ The vote panels of a Dossier and the votes card of Puls read `features.votes.sto
 - **`readiness`** goes by how the fetches ended. It compared votes with agenda items, so 742 votes over 8,395 item rows read "teilweise erfasst" although every scan was complete, and it counted 2,149 links to bundestag.de as abgeordnetenwatch profiles. The Daten page now says "erfasst" for the votes and "nicht erfasst" for the profiles.
 - **An offline render refuses** a cached report that records another fetch than the store (`acquisition_gap`), which an update leaves when its rebuild fails.
 - **Left for slice 5:** the counts `reused` and `rejected` in `data/features.json`, which the table does not hold, the AI summaries' state (the manifest still reads it from the reports; 0 of 813 have any) and the report warnings with the validation counts.
+
+## Slice 9 result (2027-01-02)
+
+`export_distribution_data` takes nothing from page building any more. How completely the optional sources were fetched (`coverage.bausteine`, and the reason an empty recipe gives) comes from `site_store.readiness` on the copy it publishes, and the Daten page links the Sitzungen the store holds a Dossier of, no longer those with a cached report. The page itself still takes its links as arguments: persons from `collect_abgeordnete`, Gesetze from `read_bill_slugs`, both read from the store.
+
+- **Compared with the baseline of 2027-01-02:** the same three states (votes erfasst, Profile nicht erfasst, MdB-Kader erfasst) and the same 816 Sitzungen, so no byte of the page changes.
+- **Left for slice 10:** the keyword arguments of `_run_export`, which are the command's options and the run's hashes, no page artifact.
 
 ## Slice 8 result (2026-12-31)
 

@@ -1330,8 +1330,7 @@ class RepairedReportsTests(unittest.TestCase):
         # The downloadable distribution carries the same values: the SQLite copy and the votes CSV.
         with contextlib.redirect_stderr(io.StringIO()):
             manifest = data_export.export_distribution_data(
-                self.database, self.output_dir / "exports", readiness={"votes": "ready"},
-                license_text="", commit="test",
+                self.database, self.output_dir / "exports", license_text="", commit="test",
             )
         generation = self.output_dir / "exports" / manifest["generation"]
         sqlite_gz = next(f["name"] for f in manifest["files"] if f["name"].endswith(".sqlite.gz"))

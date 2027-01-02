@@ -29,8 +29,6 @@ RELEASE = "https://github.com/LucaAlv/open-parlament/releases/download/data-2026
 TAG = "2026.12.20"
 OLDER = "2026.09.13"
 
-READINESS = {"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"}
-
 
 def build_manifest(tmp: Path) -> tuple[dict, dict]:
     db_path = tmp / "pulse.sqlite"
@@ -40,7 +38,7 @@ def build_manifest(tmp: Path) -> tuple[dict, dict]:
         _mps, lookup = member_rows.collect_abgeordnete(conn)
     finally:
         conn.close()
-    return data_export.export_distribution_data(db_path, tmp / "exports", readiness=READINESS, commit="abc123"), lookup
+    return data_export.export_distribution_data(db_path, tmp / "exports", commit="abc123"), lookup
 
 
 def tagged(manifest: dict, tag: str) -> dict:

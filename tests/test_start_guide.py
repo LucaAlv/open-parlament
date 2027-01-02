@@ -78,7 +78,7 @@ class ExportedGuideTests(unittest.TestCase):
 
     def export(self) -> tuple[dict, Path]:
         manifest = data_export.export_distribution_data(
-            self.db_path, self.tmp / "exports", readiness={}, license_text="", commit="abc123")
+            self.db_path, self.tmp / "exports", license_text="", commit="abc123")
         return manifest, self.tmp / "exports" / manifest["generation"]
 
     # Value: protects=every download holds both guides, listed and hashed like its other files;

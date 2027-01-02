@@ -68,7 +68,6 @@ class CacheKeyTests(ExportCase):
     #: Every argument that shapes a file, with a value that differs from ``export``'s.
     SHAPING = {
         "recipes": data_recipes.RECIPES[:-1],
-        "readiness": {"votes": "ready"},
         "tag": "2026.11.01",
         "license_text": "CC BY 4.0",
         "issues_url": "https://example.org/issues",
