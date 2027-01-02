@@ -66,3 +66,31 @@ The result's source always follows: "laut Beschluss auf bundestag.de", "laut DIP
 ## Not in this PR
 
 Strips on the archive's rows; links from Dossier, Aktuell, person and bill pages (other agents' files today); the Vote lead.
+
+## What can fail
+
+| Failure | What happens |
+|---|---|
+| A verdict claims something about an Antrag that the vote did not decide | The worst case. One rule (`vote_verdict`) with a test per row of the table, and the check over all 750 against SQL |
+| A vote leaves the store, or its number changes | `write_vote_pages` deletes pages it did not write, as the person and bill pages do |
+| The member rows do not add up to a Fraktion's counts | No wall. The counts stay and a gap says why |
+| A link from the source is not on the allow-list | The name stands without a link; the page is still built |
+| No store file | No vote page, as the archive is empty |
+| 750 pages with up to 736 members make the build slow or large | Measured before the PR. Cards of one kind in a row are one repeated string, not one template call each |
+
+## Alternatives
+
+- **The Dossier panel is the page.** It exists and has an anchor. But it shows a vote inside a page of up to several MB, and its address depends on the Sitzung.
+- **One page that reads the vote from the address by script.** One file instead of 750, but it shows nothing without script, search engines do not find it, and it can't be archived.
+- **The verdict as `h1`.** "Antrag abgelehnt" would then name 100 pages. The heading names the vote, the verdict follows at `display` size.
+
+## What can't be undone
+
+Nothing today: no page is published. After the first upload the address and the four anchors are cited, and changing them breaks links. That is why both are decided here.
+
+## Still uncertain
+
+- Whether the totals reach the first screen at 375 by 667 px with a heading, a verdict, a title of up to 500 characters and the sentence on the direction. Measured on the built pages; if not, the long title is what gives way, not the sentence.
+- DIP's note on a ballot is stored as this site puts it together ("Drucksache 18/857: 469:118:2 (Annahme der Vorlage)"). The origin line says "DIP, Beschlussfassung" and the text is not set as a quotation.
+
+## Review record
