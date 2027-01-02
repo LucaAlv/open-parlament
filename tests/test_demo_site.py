@@ -115,6 +115,15 @@ class LegalPagesTests(unittest.TestCase):
         self.assertNotIn("Katalog durchsuchen", self.pages["overview.html"])
         self.assertNotIn("Alle API-Sitzungen", self.pages["overview.html"])
 
+    # Value: protects=no page of the whole site leads to the drafts of the term series before the owner's yes; fails_when=the home
+    #   page, a Dossier or the Daten page links one; why_new=test_begriffe_pages sees analysen/ only; seam=build_demo
+    def test_no_page_outside_the_drafts_links_a_draft(self) -> None:
+        drafts = {name for name in self.pages if name.startswith("analysen/begriffe")}
+        self.assertEqual(len(drafts), 7)
+        for relative in self.pages.keys() - drafts:
+            with self.subTest(page=relative):
+                self.assertEqual([link for link in Page(self.pages[relative]).links() if "analysen/begriffe" in link or link.startswith("begriffe")], [])
+
     # Value: protects=no page's navigation leads nowhere; fails_when=render_site no longer writes a page the navigation names; why_new=dropping write_analysen_pages from render_site left the demo, build and upload tests green (2026-12-28); seam=build_demo; no_claim=links outside the navigation
     def test_every_page_of_the_navigation_is_written(self) -> None:
         for relative, markup in self.pages.items():
