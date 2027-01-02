@@ -491,6 +491,20 @@ Paths the check does not cover at all; `xml_contributions` has the same gaps:
 **Priority:** P3
 **Depends on:** None
 
+### Words and places of the Dossier (PR 2 of the restyle): what the land review of 2027-01-02 leaves
+
+**What:** points the `/land` review of `claude/dossier-words` (a fresh-eyes subagent, `code-review` at high, Codex) found and the fix-now rule defers. No sentence or figure on the 816 Dossiers is wrong because of them.
+1. **Five Erwiderungen stand in the list, apart from the Kurzintervention they answer:** 18/21 (Dagmar Schmidt), 18/42 (Christine Buchholz, Uwe Kekeritz), 18/88 (Ulrich Lange), 18/110 (André Hahn). The Protokoll prints them inside the Kurzintervention, so their `rede_id` is `nested:<Kurzintervention>:2` and their `sequence` comes after all whole units of the item; `dossier.places` looks only at the next `sequence`. The Rede then says "mit 1 Kurzintervention" and not "und 1 Erwiderung". Fix: after an answer that moves, take the Erwiderungen `stable_ids.printed_in` names it for, where their parent is the same Rede.
+2. **The sentence "Weitere Beiträge, keine Reden und nicht mitgezählt: …" counts answers that now stand in their Rede.** It is true, but at 1,152 items it names more than the list below it shows, and at 523 of them no list follows. A half-sentence on where they stand would help; it must not claim all, because 92 answers stay in the list.
+3. **Those 92 answers** (32 Kurzinterventionen, 60 Erwiderungen) are not named on the closed line of the Rede they answer, such as `ID2110007700` in 21/100. Plan section 2 leaves them in the list with a link and says nothing of the line.
+4. **For PR 4's `tests/dossier_browser_check.js`:** no test fails when `speech_hash_runtime_script` no longer opens the Rede around a Kurzintervention or scrolls to the Rede instead of the answer; a unit test only looks for the selector. It works in the browser (2027-01-02).
+5. **For PR 4's markup:** below 720px the Mehrheitsvotum of a Fraktion is hidden (`.vote-fraction-row em`, older than this branch). The pills say "Enthaltung 134" where the kit's rule is the plural for every number but 1. Ranking titles are cut after four lines by CSS, with the whole heading in the hover text and at the item.
+6. **`tests/dossier_content_check.py` knows the page's own notes by their words** (`NOTES`), the tally by its elements (`total`, one `span`, `dd` or `li` for each count), a Fraktion's Stimmen by the `h4` above them, and a vote panel by an id or class that starts with `vote-`. PR 4 changes some of these; a new note in a Rede shows as "a paragraph that is not its own". The check does not read what the page works out (shares, ranking, Mehrheitsvotum, "mit 2 Zwischenfragen"); `tests/test_dossier_page.py` does.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** 4 to 6 belong to PR 4 of `docs/plans/dossier-restyle.md`
+
 ### Store digest and gate/loader edges: what the land review of 2026-12-11 leaves
 
 **What:** wording, test hygiene and latent shapes that the `/land` review of store-gate-loader-edges (2026-12-11; a fresh-eyes subagent and `code-review` at high) found and the fix-now rule defers. No current input reaches any of them: `.context/site` (806 reports) gives check 7 no problem.

@@ -60,6 +60,7 @@ class DossierWordingTests(unittest.TestCase):
         self.assertRegex(first, r"\d+ Zeichen, \d+ % des Redetextes der Sitzung")
         self.assertIn("2 von 6 Reden der Sitzung (33 %) · 2 in diesem Teil, 3 im ganzen Tagesordnungspunkt", resumed)
         self.assertNotIn("im ganzen Tagesordnungspunkt", first)
+        self.assertEqual([self.page.select(f'article[id="top-{index}"]')[0].select("div.score")[0].text() for index in (1, 2, 3)], ["3 Reden", "1 Rede", "0 Reden"])
         self.assertNotIn("extrahiert", self.text)
 
     # Value: protects=a title an Antrag gave itself never stands in the ranking without the procedure it was on for; fails_when=the row
