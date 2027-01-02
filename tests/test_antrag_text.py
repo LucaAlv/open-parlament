@@ -282,6 +282,35 @@ class DipTextTests(unittest.TestCase):
         self.assertNotEqual(two, text)
         self.assertEqual(antrag_text.extract_forderung(two), antrag_text.extract_forderung(text), "two addresses on one line")
 
+    # Value: protects=a later section that opens "Der Deutsche Bundestag möge beschließen," before a numbered list is the
+    #   operative part (20/10055, vote 907), quoted from its first word to the date line; fails_when=the formula that opens the
+    #   whole Antrag, findings, or a sentence without a list is quoted, or a text that also says "fordert … auf" changes its
+    #   quote; why_new=the next rule of TODOS "B4 extractive fallback"; seam=extract_forderung
+    def test_a_section_that_opens_with_moege_beschliessen_is_the_operative_part(self) -> None:
+        text = real_text("dip-2010055.txt")
+        forderung = antrag_text.extract_forderung(text)
+        self.assertEqual(forderung, antrag_text.Forderung("Der Deutsche Bundestag möge beschließen,", (
+            "1. die Steuervergünstigung für Agrardiesel für 2024 beizubehalten, um die deutsche Landwirtschaft nicht zusätzlich zu "
+            "belasten und die Lebensmittelpreise nicht künstlich weiter zu verteuern;",
+            "2. falls trotz aller vorliegenden Vorschläge für Einsparmöglichkeiten trotzdem Kürzungen im Einzelplan 10 für den "
+            "Bundeshaushalt 2024 gefunden werden sollten, stattdessen die Mittel für den Abbau der Nutztierhaltung sowie die geplanten "
+            "Mittel für die Wiedervernässung von Mooren zur Gegenfinanzierung zu streichen;",
+            "3. die Bundesregierung aufzufordern, die Beschlüsse der Parlamentsgremien zu respektieren und nicht im Widerspruch zum "
+            "Beschluss des Rechnungsprüfungsausschusses vom 15.12.2023 zu handeln.")))
+        opening = "II. Der Deutsche Bundestag möge beschließen, \n"
+        self.assertEqual(text.count(opening), 1)
+        for name, changed in (
+            ("the formula of the whole Antrag", text.replace(opening, "Der Deutsche Bundestag möge beschließen: \n")),
+            ("the first section", text.replace(opening, "I. Der Deutsche Bundestag möge beschließen: \n")),
+            ("no list", text.replace(opening + "1. die", opening + "die")),
+            ("a heading, not a demand", text.replace(opening + "1. die", "II. Der Deutsche Bundestag möge beschließen \n1. Die")),
+        ):
+            with self.subTest(name):
+                self.assertNotEqual(changed, text)
+                self.assertIsNone(antrag_text.extract_forderung(changed))
+        both = text.replace("\nBerlin, den 16.", "\nIII. Der Deutsche Bundestag fordert die Bundesregierung auf, \n1. über die Umsetzung bis zum Jahresende zu berichten.\nBerlin, den 16.")
+        self.assertEqual(antrag_text.extract_forderung(both).demands, ("1. über die Umsetzung bis zum Jahresende zu berichten.",))
+
     # Value: protects=a footnote whose reference digit sticks to a word of a demand gives no quote ("Einzelperson,6" in 20/9155); fails_when=the page foot goes and the digit stays in the quote; why_new=the page foot alone is now removable; seam=extract_forderung
     def test_a_page_foot_that_leaves_a_reference_digit_gives_no_quote(self) -> None:
         self.assertIn("Einzelperson,6", real_text("dip-2009155.txt"))
@@ -466,7 +495,7 @@ class SelectionTests(unittest.TestCase):
 
     # Value: protects=the two quotes the check against the PDF of 2026-12-25 found wrong, and the three no PDF has confirmed yet, are not shown as verbatim, though the rule finds a passage in their DIP text; fails_when=vote_passages ignores WITHHELD_QUOTES or an entry goes; why_new=reviewed withholding; seam=none
     def test_a_quote_the_pdf_disproves_or_has_not_confirmed_is_withheld(self) -> None:
-        for number in ("21/7020", "21/9156", "21/354", "21/2553", "21/4750"):
+        for number in ("21/7020", "21/9156", "20/10055", "21/354", "21/2553", "21/4750"):
             with self.subTest(number):
                 known = cache(nummern={number: [drucksache(number=number, typ="Entschließungsantrag")]})
                 context = politikfelder.report_vote_vorgaenge(report(), known)["12345"]

@@ -36,7 +36,7 @@ import politikfelder
 #: Bump when a change to ``extract_forderung`` or ``WITHHELD_QUOTES`` can change a
 #: stored passage; a store persisted by another version is refused until it is
 #: re-persisted.
-EXTRACTOR_VERSION = 12
+EXTRACTOR_VERSION = 13
 #: Where the Drucksache cache sits in the in-memory Vorgang cache.
 CACHE_NAMESPACE = "drucksachen"
 CACHE_FILENAME = "dip-drucksache-text-cache.json.gz"
@@ -55,6 +55,7 @@ MAX_PASSAGE_CHARS = 20_000
 WITHHELD_QUOTES: Mapping[str, str] = {
     "21/7020": "2026-12-25: the footnote at the foot of the page, a URL marked with an asterisk, stands inside demand 2",
     "21/9156": "2026-12-25: DIP's text is the advance copy; the edited PDF words and punctuates the demands differently",
+    "20/10055": "2027-01-02: quoted since extractor 13 (\"möge beschließen,\"), not yet compared with the PDF",
     "21/354": "2026-12-31: quoted since extractor 12 (page foot of web addresses left out), not yet compared with the PDF",
     "21/2553": "2026-12-31: quoted since extractor 12 (page foot of web addresses left out), not yet compared with the PDF",
     "21/4750": "2026-12-31: quoted since extractor 12 (page foot of web addresses left out), not yet compared with the PDF",
@@ -189,6 +190,13 @@ _ANCHOR = re.compile(
     + _words("Bundestag", "fordert") + r"[ \t\n]+" + _ADVERB
     + _words("die", "Bundesregierung")
     + r"[ \t\n]+(?:" + _ADVERB + r"(?:dazu[ \t\n]+)?auf\b|" + _ADVERB + _INTERPOSED + r"))"
+)
+# A later section that resolves instead of asking the Bundesregierung (20/10055): "II. Der Deutsche Bundestag möge
+# beschließen," and a numbered list. Without the section number it is the formula that opens the whole Antrag. Read only
+# where no "fordert die Bundesregierung auf" stands.
+_RESOLUTION = re.compile(
+    r"(?:^|\n)[ \t]*(?:II|III|IV|V)\.[ \t]+(" + _words("Der") + r"[ \t\n]+(?:" + _words("Deutsche") + r"[ \t\n]+)?"
+    + _words("Bundestag", "möge", "beschließen") + r")[,:][ \t]*\n\s*1\.[ \t]+\S"
 )
 # Where the operative part may end: the date line, the Begründung, or the next
 # section ("III. Der Bundestag …" or "III." on its own line). A candidate counts
@@ -490,10 +498,10 @@ def _extract(text: str) -> Forderung | None:
     text = "\n".join(_layout_lines(text))
     # A soft hyphen marks where a word may break: at a line end the word goes on.
     text = re.sub("\u00ad[ \t]*\n[ \t]*", "", text).replace("\u00ad", "")
-    anchor = _ANCHOR.search(text)
+    anchor = _ANCHOR.search(text) or _RESOLUTION.search(text)
     if anchor is None:
         return None
-    body = text[anchor.start(1): _end_of(text, anchor.end())]
+    body = text[anchor.start(1): _end_of(text, anchor.end(1))]
     try:
         body = _without_address_notes(body, text[: anchor.start(1)])
         if _FOOTNOTE.search(body) or _GLUED_ODER.search(body):

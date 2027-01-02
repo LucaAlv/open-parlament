@@ -186,6 +186,12 @@
     "editing": "Unedited `text` field of the DIP drucksache-text record 270816 (Drucksache 20/9155), taken 2026-12-31 from the text cache of the baseline store; the sha256 is of that text in UTF-8. Kept for: a page foot of web addresses whose reference digit stands inside a demand."
   },
   {
+    "fixture": "antrag-text/dip-2010055.txt",
+    "url": "https://search.dip.bundestag.de/api/v1/drucksache-text/272077",
+    "source_sha256": "e52f04ee352ceb156d4b701943cf46b1268a60da3dd95c2f077a4f0bec4a6ad8",
+    "editing": "Unedited `text` field of the DIP drucksache-text record 272077 (Drucksache 20/10055), taken 2027-01-02 from the text cache of the baseline store; the sha256 is of that text in UTF-8. Kept for: an operative part that opens with \"möge beschließen,\"."
+  },
+  {
     "fixture": "antrag-text/dip-2100354.txt",
     "url": "https://search.dip.bundestag.de/api/v1/drucksache-text/279720",
     "source_sha256": "aafec4b35ccbe96c008d0f8aeef4bfb798e9585b89aa97834b38a5d8eeeb44c9",

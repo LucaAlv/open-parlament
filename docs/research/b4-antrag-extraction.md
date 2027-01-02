@@ -259,3 +259,15 @@ Extractor 11 refused four texts of the reference store because a page foot stand
 All 107 cached texts were extracted with both versions: the 89 passages of extractor 11 are unchanged, and the three are added.
 
 **Not checked against the PDF.** The three PDFs were not on disk, and Run 5 found 2 of 28 unseen quotes wrong. The three quotes are therefore in `antrag_text.WITHHELD_QUOTES`, and the votes stay without a passage (`no_passage`, as before). To release them: download [21/354](https://dserver.bundestag.de/btd/21/003/2100354.pdf), [21/2553](https://dserver.bundestag.de/btd/21/025/2102553.pdf) and [21/4750](https://dserver.bundestag.de/btd/21/047/2104750.pdf), compare as in Run 5, remove the entries and bump `EXTRACTOR_VERSION`.
+
+## Run 7: a section that opens with "möge beschließen" (2027-01-02, extractor 12 to 13)
+
+20/10055 (vote 907) asks the Bundestag itself: "II. Der Deutsche Bundestag möge beschließen," and three numbered demands. The rule (`antrag_text._RESOLUTION`) reads such a section as the operative part only
+
+- with a section number from II on, since without one the words are the formula that opens a whole Antrag ("Der Bundestag wolle beschließen:");
+- when a comma or colon and then item "1." follow, so findings or a heading are not quoted;
+- when the text nowhere says "fordert die Bundesregierung auf", so no quote of an earlier extractor can change.
+
+All 113 cached texts were extracted with both versions: the 97 passages of extractor 12 are unchanged, and 20/10055 is added.
+
+**Not checked against the PDF.** It was not on disk, so the quote is in `antrag_text.WITHHELD_QUOTES` and vote 907 stays without a passage. To release it: download [20/10055](https://dserver.bundestag.de/btd/20/100/2010055.pdf), compare as in Run 5, remove the entry and bump `EXTRACTOR_VERSION`.
