@@ -227,7 +227,7 @@ Vor dem ersten Tag, den die Tabelle für eine Wahlperiode nennt, war eine Bundes
 
 ## Beteiligung an namentlichen Abstimmungen
 
-`r17-beteiligung-sitzungen` zählt je Sitzung und Fraktion oder Gruppe die Mitglieder, die mindestens eine Stimme abgegeben haben, und teilt sie durch alle Mitglieder, die eine namentliche Abstimmung der Sitzung aufführt. Jede Person zählt je Sitzung und Gruppe einmal. Der Schnitt läuft über diese und die bis zu neun vorigen Sitzungen mit namentlicher Abstimmung derselben Wahlperiode.
+`r17-beteiligung-sitzungen` zählt je Sitzung und Fraktion oder Gruppe die Mitglieder, die mindestens eine Stimme abgegeben haben, und teilt sie durch alle Mitglieder, die eine namentliche Abstimmung der Sitzung aufführt. Jede Person zählt je Sitzung und Gruppe einmal. Der Schnitt läuft über diese und die bis zu neun vorigen Sitzungen mit namentlicher Abstimmung derselben Wahlperiode. Als Stimme zählen Ja, Nein und Enthaltung.
 
 Eine Stimme ist keine Anwesenheit: Wer keine abgab, kann im Saal gewesen sein. Das Protokoll führt in einer Anlage auf, wer entschuldigt war. Diese Liste wertet der Download nicht aus, auch nicht als Summe, weil sich aus Summen und den veröffentlichten Stimmen auf einzelne Abgeordnete schließen lässt.
 

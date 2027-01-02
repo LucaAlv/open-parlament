@@ -89,6 +89,12 @@ class PraesenzExport(unittest.TestCase):
         self.assertEqual(list(rows), [f"22/{number}" for number in range(11, 0, -1)])
         self.assertEqual([rows[f"22/{number}"] for number in (2, 3, 9, 10, 11)], [100.0, 66.7, 22.2, 20.0, 10.0])
 
+    # Value: protects=only Ja, Nein and Enthaltung count as a Stimme, as the column says; fails_when=a value the parser does
+    #   not know raises the share; why_new=the landing review of r17 found it, no stored value reaches it; seam=export
+    def test_r17_counts_no_stimme_it_does_not_know(self) -> None:
+        self.sitting("22/1", "2031-03-01", {"A": "yes", "B": "unknown", "C": "no", "D": "abstain"})
+        self.assertEqual([tuple(row.values())[5:8] for row in self.recipe("r17-beteiligung-sitzungen") if row["fraktion"] == "Probe"], [(4, 3, 75.0)])
+
 
 if __name__ == "__main__":
     unittest.main()

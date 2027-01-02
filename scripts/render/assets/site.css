@@ -617,6 +617,9 @@ main > section > .origin + .fold, main > section > .note + .fold { margin-top: v
 .plot .part { stroke: var(--edge); }
 .plot .line { stroke: var(--c); stroke-width: 2; stroke-linecap: round; }
 .plot .line.thin { stroke-dasharray: 3 5; }
+.plot path, .key-mark path { fill: none; stroke-linejoin: round; }
+.dots { stroke: var(--c, var(--ink-2)); stroke-width: 2; stroke-linecap: round; opacity: .45; }
+.key-mark .line { stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
 .mark { --m: var(--c, var(--ink)); }
 .mark.full { fill: var(--m); }
 .mark.thin { fill: var(--surface, var(--ground)); stroke: var(--m); stroke-width: 2; }

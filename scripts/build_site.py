@@ -169,7 +169,7 @@ from render.markup import href as render_href
 from render.common import (
     dossier_href, dossier_path, entry_protocol, resolve_today, slugify_document_number,
 )
-from render.pages import abgeordnete, analysen, bundestag, daten, datenschutz, home, impressum, puls, quellen, sitzungen, votes_archive
+from render.pages import abgeordnete, analysen, bundestag, daten, datenschutz, home, impressum, praesenz, puls, quellen, sitzungen, votes_archive
 from render.pages import politikfelder as politikfelder_page
 from render.pages import dossier as dossier_page
 
@@ -4451,7 +4451,7 @@ def write_votes_archive_page(output_dir: Path, rows: list[dict[str, Any]], newes
 def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, seat_order: Sequence[str],
                          places: Mapping[str, tuple[str, int]]) -> Path:
     """Write ``analysen/``: the index, the Politikfelder overview and a page per
-    Politikfeld. The figures are rows of the recipes in ``manifest``, the export
+    Politikfeld, and the participation in namentliche Abstimmungen. The figures are rows of the recipes in ``manifest``, the export
     the Daten page shows, so both say the same. Without them every page is still
     written and says what is missing. ``places`` holds the
     Tagesordnungspunkte with a Dossier here (``site_store.agenda_places``).
@@ -4475,6 +4475,7 @@ def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, s
         **{politikfelder_page.topic_file(name): politikfelder_page.topic_page(
             name, analysis, source, analyses.debates(debates, name), places)
             for name in politikfelder_page.TOPICS},
+        praesenz.FILE: praesenz.page(analyses.beteiligung(recipes.get(praesenz.RECIPE, ()), seat_order), source, {number for number, _ in places.values()}),
     }
     for name, markup in pages.items():
         (directory / name).write_text(markup, encoding="utf-8")

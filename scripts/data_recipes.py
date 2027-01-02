@@ -1252,7 +1252,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "excerpt": 10,
         "sql": (
             "WITH mitglied AS (\n"
-            "  SELECT p.id AS sitzung_id, vm.party_id, mc.canonical_id, MAX(vm.vote <> 'absent') AS mit_stimme\n"
+            "  SELECT p.id AS sitzung_id, vm.party_id, mc.canonical_id, MAX(vm.vote IN ('yes', 'no', 'abstain')) AS mit_stimme\n"
             "  FROM vote_members vm\n"
             "  JOIN mp_canonical mc ON mc.mp_id = vm.mp_id\n"
             "  JOIN votes v ON v.id = vm.vote_id\n"
@@ -1297,7 +1297,8 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "depends_on": "votes",
         "caveat": (
             "Eine Stimme ist keine Anwesenheit: Wer keine abgab, kann im Saal gewesen sein, und wer eine abgab, danach gegangen. "
-            "Sitzungen ohne namentliche Abstimmung haben keine Zeile, denn wer da war, hält das Protokoll nicht fest."
+            "Sitzungen ohne namentliche Abstimmung haben keine Zeile, denn wer da war, hält das Protokoll nicht fest. "
+            "Gezählt sind die gespeicherten Abstimmungen; wo protocol_acquisition für votes eine Lücke (gap) nennt, können Abstimmungen und damit Stimmen fehlen."
         ),
         "method": "Jede Person zählt je Sitzung und Gruppe einmal, auch wenn mehrere Datensätze zu ihr gehören (mp_canonical). Fraktionslose sind nicht aufgeführt. Reihenfolge: Wahlperiode und Sitzung absteigend, dann Gruppenname.",
     },

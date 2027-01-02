@@ -22,6 +22,9 @@ LEFT, RIGHT, TOP, BOTTOM = 52, 14, 12, 26
 #: join, or both of these. A shape each, since the colour already names the
 #: Fraktion; ``SHORT_THIN`` is the hollow dot on the dash.
 FULL, THIN, SHORT, SHORT_THIN = "full", "thin", "short", "short-thin"
+#: The two parts of a chart without marks, as the key names them: a ``Curve``
+#: and the single values behind it.
+CURVE, DOTS = "curve", "dots"
 
 
 class Point(NamedTuple):
@@ -35,6 +38,13 @@ class Line(NamedTuple):
 
     points: Sequence[Point | None]
     joins: Sequence[tuple[int, int]] = ()
+
+
+class Curve(NamedTuple):
+    """A line without marks, for more periods than marks have room. ``runs`` are
+    the values it joins without a break, each with the period it starts at."""
+
+    runs: Sequence[tuple[int, Sequence[float]]]
 
 
 class Axis(NamedTuple):
@@ -55,13 +65,15 @@ class Panel(NamedTuple):
     same values stand as a table."""
 
     title: str | Html
-    line: Line
-    ghosts: Sequence[Line]
+    line: Line | Curve
+    ghosts: Sequence[Line | Curve]
     latest: tuple[str, str] | None
     readings: Sequence[str]
     label: str
     colour: str = "f-none"
     beside: str = ""
+    #: The single values behind a ``Curve``, one per period, None without one.
+    dots: Sequence[float | None] = ()
 
 
 _PANELS = Template("state panels", '<div class="panels" {state} data-component="panels">{panels}</div>')
@@ -73,6 +85,7 @@ _LATEST = Template("value period beside", '<p class="panel-latest"><b>{value}</b
 _BESIDE = Template("text", ' <span class="panel-beside">{text}</span>')
 _SVG = Template("width height label drawing", '<svg viewBox="0 0 {width} {height}" role="img" aria-label="{label}">{drawing}</svg>')
 _LINE = Template("kind x1 y1 x2 y2 state", '<line class="{kind}" x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" {state}></line>')
+_PATH = Template("kind d", '<path class="{kind}" d="{d}"></path>')
 _TEXT = Template("kind x y text", '<text class="{kind}" x="{x}" y="{y}">{text}</text>')
 _CIRCLE = Template("kind x y radius state", '<circle class="{kind}" cx="{x}" cy="{y}" r="{radius}" {state}></circle>')
 _KEY = Template("items", '<ul class="chart-key" data-component="chart-key">{items}</ul>')
@@ -115,7 +128,21 @@ def _grid(axis: Axis) -> Html:
     return join([*lines, *texts])
 
 
-def _segments(axis: Axis, line: Line, *, ghost: bool) -> Html:
+def _path(axis: Axis, kind: str, runs: Iterable[tuple[int, Sequence[float]]]) -> Html:
+    """All runs in one element: a page with an element per value would hold
+    thousands. A run of one value is a dot, which its round ends make."""
+    parts = []
+    for start, values in runs:
+        if start + len(values) > len(axis.periods):
+            raise ValueError("a run ends within the axis")
+        points = [f"{_n(_x(axis, start + step))} {_n(_y(axis, value))}" for step, value in enumerate(values)]
+        parts.append("M" + "L".join(points) + ("h0" if len(points) == 1 else ""))
+    return _PATH.render(kind=kind, d="".join(parts)) if parts else join(())
+
+
+def _segments(axis: Axis, line: Line | Curve, *, ghost: bool) -> Html:
+    if isinstance(line, Curve):
+        return _path(axis, "ghost" if ghost else "line", line.runs)
     drawn = []
     for left, right in line.joins:
         ends = line.points[left], line.points[right]
@@ -144,10 +171,12 @@ def _shape(mark: str, x: float, y: float, **data: object) -> Html:
 
 def _panel(axis: Axis, panel: Panel) -> Html:
     for line in (panel.line, *panel.ghosts):
-        if len(line.points) != len(axis.periods):
+        if isinstance(line, Line) and len(line.points) != len(axis.periods):
             raise ValueError("a line has one point per period, None where it has none")
     if len(panel.readings) != len(axis.periods):
         raise ValueError("a panel has one reading per period")
+    if panel.dots and len(panel.dots) != len(axis.periods):
+        raise ValueError("a panel has one dot per period, None where it has none")
     return _PANEL.render(
         state=attrs({"class": f"panel {panel.colour}", "data-readings": json.dumps(list(panel.readings), ensure_ascii=False)}),
         title=panel.title,
@@ -157,9 +186,10 @@ def _panel(axis: Axis, panel: Panel) -> Html:
             drawing=join((
                 _grid(axis),
                 *(_segments(axis, ghost, ghost=True) for ghost in panel.ghosts),
+                _path(axis, "dots", [(index, [value]) for index, value in enumerate(panel.dots) if value is not None]),
                 _segments(axis, panel.line, ghost=False),
                 *(_shape(point.mark, _x(axis, index), _y(axis, point.value), **{"data-mark": point.mark})
-                  for index, point in enumerate(panel.line.points) if point is not None),
+                  for index, point in enumerate(panel.line.points if isinstance(panel.line, Line) else ()) if point is not None),
             )),
         ),
     )
@@ -182,8 +212,18 @@ def mark_icon(mark: str) -> Html:
     return _KEY_MARK.render(shape=_shape(mark, 14, 7))
 
 
+def _key_shape(kind: str) -> Html:
+    if kind == "ghost":
+        return _line("ghost", 1, 7, 27, 7)
+    if kind == CURVE:
+        return _PATH.render(kind="line", d="M1 7L27 7")
+    if kind == DOTS:
+        return _PATH.render(kind="dots", d="M5 9h0M11 4h0M17 10h0M23 6h0")
+    return _shape(kind, 14, 7)
+
+
 def chart_key(items: Iterable[tuple[str, str]]) -> Html:
-    """What each mark or line means. The first part is a mark, or ``ghost``."""
+    """What each mark or line means. The first part is a mark, ``ghost``, ``CURVE`` or ``DOTS``."""
     return _KEY.render(items=join(
-        _KEY_ITEM.render(mark=_KEY_MARK.render(shape=_line("ghost", 1, 7, 27, 7) if kind == "ghost" else _shape(kind, 14, 7)), text=text)
+        _KEY_ITEM.render(mark=_KEY_MARK.render(shape=_key_shape(kind)), text=text)
         for kind, text in items))
