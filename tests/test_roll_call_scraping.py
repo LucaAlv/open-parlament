@@ -269,8 +269,12 @@ class OfficialVoteResultTests(unittest.TestCase):
     # Value: protects=a tally the source printed only in part never picks a Beschluss sentence; fails_when=a missing Nein
     #   count is read as 0 and matches a block with "Nein: 0"; why_new=the count was read with `or 0`; seam=fetch_roll_call_vote_detail
     def test_a_missing_count_matches_no_tally(self) -> None:
-        section = self._section("<p>Gesamt: 300 Ja: 300 Nein: 0<br/>Antrag angenommen</p>")
-        for yes, no, expected in ((300, 0, ("accepted", "official")), (300, None, (None, None)), (None, 0, (None, None))):
+        accepted = self._section("<p>Gesamt: 300 Ja: 300 Nein: 0<br/>Antrag angenommen</p>")
+        rejected = self._section("<p>Gesamt: 300 Ja: 0 Nein: 300<br/>Antrag abgelehnt</p>")
+        for section, yes, no, expected in (
+            (accepted, 300, 0, ("accepted", "official")), (accepted, 300, None, (None, None)),
+            (rejected, 0, 300, ("rejected", "official")), (rejected, None, 300, (None, None)),
+        ):
             with self.subTest(yes=yes, no=no), patch.object(dip, "fetch_html", side_effect=[section, ""]), \
                     patch.object(dip, "namenslisten_entries", return_value=[]):
                 vote = dip.fetch_roll_call_vote_detail({"id": "1", "title": "Antrag zur Rente", "total": {"yes": yes, "no": no}})
