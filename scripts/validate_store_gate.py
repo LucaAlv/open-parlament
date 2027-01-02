@@ -69,7 +69,9 @@ checks, in order:
    the store holds what the replay read, not that the parse is right.
 11. The printed results: where bundestag.de prints a vote's result and DIP records a
    decision on the same ballot, the two agree (``official_results_against_dip``).
-   The site shows bundestag.de's, so a person settles a difference.
+   The site shows bundestag.de's, so a person settles a difference. A page's word
+   counts as the replay reads it: where the chair or DIP proves that it was said of
+   the ballot and not of the Antrag (vote 990, E6), that is settled and not named.
 12. What the receipt names is what was checked. Every replay loads the code from
    the disk at its own start, so no file under ``scripts/`` may change during the
    run, even if it is back as it was at the end (``code_unchanged_during_run``;

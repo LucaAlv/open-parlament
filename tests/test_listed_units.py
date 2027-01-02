@@ -994,7 +994,7 @@ class DipTypedGuardGapTests(unittest.TestCase):
             'erased_beitrag_also_counted': ok, 'abweichler_count_mismatches': ok,
             'reviewed_vote_link_check': lambda *a: {'stale_count': 0},
             'cut_protocol_check': lambda *a: {'problems': []}, 'end_time_check': lambda *a: {'problems': []},
-            'withheld_would_be_check': lambda *a: {'problems': []},
+            'withheld_would_be_check': lambda *a: {'problems': []}, 'official_result_check': lambda *a: {'problems': []},
             'store_counts': lambda *a: dict.fromkeys(gate.REFERENCE_2026_10_05, 0), 'grouping_fingerprint': lambda *a: 'g',
             'replay_vs_input': lambda *a: {'equal': True},
             'order_independence': lambda *a: {'equal': True, 'fresh': {'grouping': 'g'}},
@@ -1030,6 +1030,16 @@ class DipTypedGuardGapTests(unittest.TestCase):
             with self.subTest(passes=passes):
                 receipt = self.gate_receipt(found, withheld_would_be_check=lambda *a, p=problems: {'problems': p})
                 self.assertIs(receipt['checks']['withheld_would_be_matches_reports'], passes)
+                self.assertIs(receipt['checks']['all_passed'], passes)
+
+    # Value: protects=the store gate runs check 11 and fails on a printed result DIP contradicts; fails_when=run_gate drops the
+    #   check, or sets it passed without reading the result; why_new=the check was tested, its wiring was not; seam=none
+    def test_the_gate_run_applies_check_11(self):
+        found = report([activity('Rede', 'Petra Sitte', '100A')], [speech('ID1', 'Sitte')])
+        for problems, passes in (([], True), (['21/900: vote 1: bundestag.de prints accepted, DIP records rejected'], False)):
+            with self.subTest(passes=passes):
+                receipt = self.gate_receipt(found, official_result_check=lambda *a, p=problems: {'problems': p})
+                self.assertIs(receipt['checks']['official_results_agree_with_dip'], passes)
                 self.assertIs(receipt['checks']['all_passed'], passes)
 
 

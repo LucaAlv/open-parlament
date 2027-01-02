@@ -4973,14 +4973,18 @@ def parse_vote_recommendations(root: ET.Element) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
     for paragraph_index, (top_id, text) in enumerate(chair_paragraph_texts(root)):
         context_numbers: list[str] = []
-        announced: tuple[str, str] | None = None  # the Antrag the last sentence with one was about: whose, which Drucksache
+        # The one Antrag the last sentence about an Antrag announced: whose, which Drucksache. Several in one sentence, a
+        # later sentence or clause about an Antrag end it: the next "den Antrag der Fraktion …" may be another of hers.
+        announced: tuple[str, str] | None = None
         for sentence in _protocol_sentences(text):
             named = _RECOMMENDATION_DOCUMENT_RE.search(sentence)
             unquoted = _QUOTED_RE.sub(lambda m: " " * len(m.group(0)), sentence)
             recommends = _RECOMMENDS_RE.search(sentence)
-            if (word := _ANTRAG_WORD_RE.search(unquoted)) and _document_numbers_in(unquoted[word.start():]):
-                found = None if recommends else _ANNOUNCED_ANTRAG_RE.search(unquoted)
-                announced = (found["whose"], found["number"]) if found else None
+            words = list(_ANTRAG_WORD_RE.finditer(unquoted))
+            if words and not recommends:
+                found = _ANNOUNCED_ANTRAG_RE.search(unquoted)
+                alone = len(words) == 1 and len(_document_numbers_in(unquoted[words[0].start():])) == 1
+                announced = (found["whose"], found["number"]) if found and alone else None
             if not recommends:
                 if named:
                     context_numbers = _document_numbers_in(named.group(1))
@@ -4996,7 +5000,10 @@ def parse_vote_recommendations(root: ET.Element) -> list[dict[str, Any]]:
                 clause, plain = sentence[start:end], unquoted[start:end]
                 rejects, accepts = _REJECT_PHRASE_RE.search(plain), _ACCEPT_PHRASE_RE.search(plain)
                 antrag = _ANTRAG_WORD_RE.search(plain)
-                if not (rejects or accepts) or antrag is None:
+                if antrag is None:
+                    continue
+                before, announced = announced, None
+                if not (rejects or accepts):
                     continue
                 direction = "conflict" if (rejects and accepts) or _RECOMMENDATION_NEGATION_RE.search(plain) else (
                     "reject" if rejects else "accept"
@@ -5004,8 +5011,8 @@ def parse_vote_recommendations(root: ET.Element) -> list[dict[str, Any]]:
                 recommendation_numbers = _document_numbers_in(clause[: antrag.start()]) or list(context_numbers)
                 antrag_numbers = _document_numbers_in(clause[antrag.start():])
                 whose = _WHOSE_ANTRAG_RE.search(plain)
-                if not antrag_numbers and announced and whose and whose["whose"] == announced[0]:
-                    antrag_numbers = [announced[1]]
+                if not antrag_numbers and before and whose and whose["whose"] == before[0]:
+                    antrag_numbers = [before[1]]
                 records.append({
                     "top_id": top_id,
                     "paragraph": paragraph_index,

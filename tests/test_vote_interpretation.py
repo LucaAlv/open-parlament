@@ -134,6 +134,13 @@ class ChairAnnouncementTests(unittest.TestCase):
         for label, sentences in (
             ("no number anywhere", (says,)),
             ("two Anträge", (intro.replace("dem Antrag der Fraktion der AfD auf Drucksache 20/699", "den Anträgen auf Drucksachen 20/699 und 20/700"), says)),
+            # Two Anträge of one Fraktion: nothing says which of them Buchstabe b is about.
+            ("two Anträge, each in the singular", (intro.replace(" mit dem Titel", " sowie zu dem Antrag der Fraktion der AfD auf Drucksache 20/700 mit dem Titel"), says)),
+            ("one Antrag on two Drucksachen", (intro.replace("20/699", "20/699, 20/700"), says)),
+            ("a further Antrag without a number", (intro, "Tagesordnungspunkt 15 d: Antrag der Fraktion der AfD mit dem Titel „Später“.", says)),
+            ("another recommendation, neither to accept nor to reject, in between",
+             (intro, "Der Ausschuss empfiehlt, den Antrag der Fraktion der AfD auf Drucksache 20/1014 für erledigt zu erklären.", says)),
+            ("a second recommendation about the same announcement", (intro, says, says)),
             ("another Fraktion's Antrag", (intro.replace("der AfD", "der SPD"), says)),
             ("another Antrag in between", (intro, "Der Ausschuss empfiehlt, den Antrag auf Drucksache 20/1014 abzulehnen.", says)),
             ("an Antrag without a Beschlussempfehlung", ("Wir stimmen ab über den Antrag der Fraktion der AfD auf Drucksache 20/699.", says)),
