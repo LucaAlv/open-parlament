@@ -61,13 +61,16 @@ def origin_line(reference: Reference, *forms: Reference, label: str = "Quelle") 
     return _ORIGIN.render(label=label, reference=join((_reference(item) for item in (reference, *forms)), " "))
 
 
-def slip(*parts: Part) -> Html:
+def slip(*parts: Part, first_label: str = "Quelle") -> Html:
     """A sheet of what the source prints. Each part opens with its own origin
     line, so a sheet from two sources names both. Nothing this site worked out
-    belongs on it, except a re-filed count that says so in its row."""
+    belongs on it, except a re-filed count that says so in its row. ``first_label``
+    opens the first part's line where "Quelle" would not say of what."""
     if not parts:
         raise ValueError("a slip needs a part with its origin; reference_slip() holds a reference alone")
-    return _SLIP.render(parts=join(_PART.render(origin=origin_line(part.origin), body=part.body) for part in parts))
+    return _SLIP.render(parts=join(
+        _PART.render(origin=origin_line(part.origin, label=first_label if position == 0 else "Quelle"), body=part.body)
+        for position, part in enumerate(parts)))
 
 
 def reference_slip(reference: Reference) -> Html:

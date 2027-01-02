@@ -1,6 +1,5 @@
 """The components of scripts/render/components/: what each prints, and the input
-each refuses because DESIGN.md has no settled form for it (TODOS.md "Apply
-DESIGN.md to the site", "States the rules leave open")."""
+each refuses."""
 from __future__ import annotations
 
 import ast
@@ -14,7 +13,7 @@ from _render_page import Element, parse
 from render import common
 from render.components import controls, lists, provenance, tables, votes
 from render.components.provenance import Part, Reference
-from render.components.votes import Counts, Group, Member, UnsettledVoteState
+from render.components.votes import Counts, Group, Member
 from render.markup import Html, href
 
 RENDER = _support.SCRIPTS / "render"
@@ -118,47 +117,82 @@ class StripTests(unittest.TestCase):
         self.assertTrue(inverted.text().endswith("Ja heißt hier: gegen den Antrag."))
 
 
-class UnsettledStateTests(unittest.TestCase):
-    """A state the owner has not settled stops the build instead of being drawn."""
+class GapInTheSourceTests(unittest.TestCase):
+    """What the source does not say about a vote stands in words (docs/plans/vote-page-states.md, a, c and e)."""
 
-    def assert_unsettled(self, build, *arguments: object, **named: object) -> None:
-        with self.assertRaisesRegex(UnsettledVoteState, 'TODOS.md "Apply DESIGN.md to the site"'):
-            build(*arguments, **named)
+    # Value: protects=a count the source did not give never draws a proportion or reads as 0; fails_when=the strip is drawn from the counts that exist, or the total prints 0; why_new=this state stopped the build until it was settled; seam=none
+    def test_a_missing_count_is_said_and_draws_no_strip(self) -> None:
+        counts = Counts(3, 2, None, 1)
+        root = parse(votes.strip(counts, direction="inverted"))
+        self.assertEqual(root.all("i"), [])
+        self.assertEqual(root.text(), "3 Ja, 2 Nein, Enthaltungen: nicht überliefert, 1 nicht abgegeben Ja heißt hier: gegen den Antrag.")
+        self.assertEqual([item.text() for item in parse(votes.totals(counts)).all("li")],
+                         ["3 Ja", "2 Nein", "Enthaltungen: nicht überliefert", "1 nicht abgegeben"])
 
-    def test_a_missing_count(self) -> None:
-        for position in range(4):
-            numbers: list[int | None] = [1, 2, 3, 4]
-            numbers[position] = None
-            counts = Counts(*numbers)
-            self.assert_unsettled(votes.strip, counts, direction="direct")
-            self.assert_unsettled(votes.totals, counts)
-            self.assert_unsettled(wall, [Group("SPD", counts, [])], totals=Counts(1, 2, 3, 4))
-            self.assert_unsettled(wall, [group("SPD", 1, 2, 3, 4)], totals=counts)
-            self.assert_unsettled(wall, [group("SPD", 1, 2, 3, 4, printed=counts)])
+    def test_a_missing_total_leaves_the_wall_and_a_missing_group_count_takes_it_away(self) -> None:
+        whole = parse(wall([group("SPD", 1, 2, 0, 1)], totals=Counts(1, 2, None, 1)))
+        self.assertEqual(len(whole.one(class_="cards").all("i")), 4)
+        self.assertEqual(whole.all(data_component="gap"), [])
+        partial = parse(wall([Group("SPD", Counts(1, None, 0, 1), [])], totals=Counts(1, 2, 0, 1)))
+        self.assertEqual(partial.all(class_="cards"), [])
+        self.assertEqual(len(partial.all(data_component="gap")), 1)
 
-    def test_an_unknown_direction(self) -> None:
-        self.assert_unsettled(votes.strip, Counts(1, 1, 0, 0), direction=None)
-        self.assert_unsettled(votes.key, None)
-        self.assert_unsettled(wall, [group("SPD", 1, 1, 0, 0)], direction=None)
+    # Value: protects=a vote whose direction is not established is drawn without a word on what a Ja meant; fails_when=None reads as inverted, or the build stops on vote 948; why_new=the state was refused before; seam=none
+    def test_an_unknown_direction_says_nothing_about_the_antrag(self) -> None:
+        for html in (votes.strip(Counts(1, 1, 0, 0), direction=None), votes.key(None), wall([group("SPD", 1, 1, 0, 0)], direction=None)):
+            self.assertNotIn("Antrag", parse(html).text())
 
-    def test_an_unknown_member_vote(self) -> None:
+    # Value: protects=a Stimme the source does not give has no card, stands in the list and is counted above the wall; fails_when=it is drawn as another kind, vanishes, or the wall looks whole; why_new=the state was refused before; seam=none
+    def test_an_unknown_member_vote_has_no_card_and_is_named(self) -> None:
         for value in ("unknown", None, ""):
-            rows = [Member("A", "yes"), Member("B", value)]
-            self.assert_unsettled(wall, [Group("SPD", Counts(2, 0, 0, 0), rows)])
+            for counts in (Counts(1, 1, 0, 0), Counts(1, 0, 0, 0)):  # the page counts the Stimme, or leaves it out
+                with self.subTest(value, counts=counts):
+                    root = parse(wall([Group("SPD", counts, [Member("Ada", "yes"), Member("Bo", value)])]))
+                    self.assertEqual([card.classes for card in root.one(class_="cards").all("i")], [{"v-ja"}])
+                    self.assertEqual(root.one(class_="missing-cards").text(), "1 Karte fehlt, weil die Quelle diese Stimme nicht nennt.")
+                    self.assertIn("Stimme nicht überliefert: 1 Bo", root.one(data_component="wall-text").text())
+
+    def test_an_unknown_vote_does_not_explain_a_larger_difference(self) -> None:
+        root = parse(wall([Group("SPD", Counts(3, 0, 0, 0), [Member("Ada", "yes"), Member("Bo", "unknown")])]))
+        self.assertEqual(root.all(class_="cards"), [])
+        self.assertEqual(len(root.all(data_component="gap")), 1)
 
     def test_a_missing_outcome(self) -> None:
-        self.assert_unsettled(lists.outcome_word, None)
+        self.assertEqual(parse(lists.outcome_word(None)).text(), "Ergebnis nicht verfügbar")
         self.assertEqual(parse(lists.outcome_word("Antrag: Abgelehnt")).text(), "Antrag: Abgelehnt")
 
-    def test_a_wrong_value_is_a_mistake_and_not_an_open_state(self) -> None:
+    def test_a_wrong_value_is_refused(self) -> None:
         for counts in (Counts(-1, 0, 0, 0), Counts(True, 0, 0, 0), Counts(1.0, 0, 0, 0)):
-            with self.subTest(counts), self.assertRaises((TypeError, ValueError)) as caught:
+            with self.subTest(counts), self.assertRaises((TypeError, ValueError)):
                 votes.strip(counts, direction="direct")
-            self.assertNotIsInstance(caught.exception, UnsettledVoteState)
         for direction in ("yes", True, 1, 0):
-            with self.subTest(direction), self.assertRaises(ValueError) as caught:
+            with self.subTest(direction), self.assertRaises(ValueError):
                 votes.strip(Counts(1, 0, 0, 0), direction=direction)
-            self.assertNotIsInstance(caught.exception, UnsettledVoteState)
+        with self.assertRaises(ValueError):
+            wall([Group("SPD", Counts(1, 0, 0, 0), [Member("Ada", "ja")])])
+
+
+class VerdictTests(unittest.TestCase):
+    # Value: protects=the verdict, the whole title, the day and what a Ja meant stand on the ground, and the sheet follows with the quoted sentence first, each part under its own source; fails_when=the title is cut, a computed word lands on the slip, or the excerpt loses its origin; why_new=new component; seam=none
+    def test_the_verdict_stands_on_the_ground_and_leads_to_the_sheet(self) -> None:
+        title = "Beschlussempfehlung " * 20
+        sheet = votes.wall(
+            origin=PAGE, total=Counts(1, 0, 0, 0), groups=[group("SPD", 1, 0, 0, 0)], direction="inverted", if_incomplete=MISSING,
+            before=Part(Reference("Plenarprotokoll 21/50"), Html("<blockquote>Der Satz.</blockquote>")), before_label="Quelle dieses Satzes")
+        root = parse(votes.verdict("Antrag abgelehnt", title=title, when="am 19.12.2025", meaning=["Ja heißt hier: gegen den Antrag."], sheet=sheet))
+        ground = root.one(class_="verdict-block")
+        self.assertEqual(ground.one(class_="verdict").text(), "Antrag abgelehnt")
+        self.assertEqual(ground.one(class_="what").text(), title.strip())
+        slip = root.one(data_component="slip")
+        self.assertEqual([origin.text() for origin in slip.all(data_component="origin")],
+                         ["Quelle dieses Satzes: Plenarprotokoll 21/50", "Quelle: bundestag.de, Abstimmung 1009"])
+        self.assertNotIn("abgelehnt", slip.text())
+
+    def test_a_name_in_the_text_list_links_to_its_person(self) -> None:
+        rows = [Member("Ada", "yes", href("../abgeordnete/p-1.html")), Member("Bo", "no")]
+        names = parse(votes.wall_text([Group("SPD", Counts(1, 1, 0, 0), rows)]))
+        self.assertEqual([(link.text(), link["href"]) for link in names.all("a")], [("Ada", "../abgeordnete/p-1.html")])
+        self.assertIn("Bo", names.text())
 
 
 class KeyTests(unittest.TestCase):
