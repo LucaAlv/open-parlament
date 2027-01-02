@@ -783,13 +783,17 @@ def debated_positions(item: Mapping[str, Any]) -> list[dict[str, Any]]:
 #: ("Geschäftsordnungsantrag auf Aufsetzung auf die TO"). "Beratung über Bericht gemäß § 62 Abs. 2
 #: Geschäftsordnung BT" is a debate on the matter itself.
 PROCEDURAL_MOTIONS = ("Geschäftsordnungsantrag", "Antrag zur Geschäftsordnung")
+#: The one of them DIP writes at a whole joint debate too (20/202: three Anträge on nuclear power, each position
+#: naming the other two). What it names was beraten with it.
+JOINT_DEBATE = "Geschäftsordnungsantrag zur Beratung"
 
 
 def dealt_twins(position: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     """The Vorgänge a DIP position says were beraten with its own: its ``mitberaten`` list, but none for a
-    motion on the agenda (``PROCEDURAL_MOTIONS``). Such a motion names every matter it wants on or off the agenda,
+    motion on the agenda (``PROCEDURAL_MOTIONS``, not ``JOINT_DEBATE``). Such a motion names every matter it wants on or off the agenda,
     and the item it stands under deals with its own alone (20/109: the Eisenbahngesetz under the debate on rents)."""
-    if clean_text(position.get("vorgangsposition")).startswith(PROCEDURAL_MOTIONS):
+    step = clean_text(position.get("vorgangsposition"))
+    if step.startswith(PROCEDURAL_MOTIONS) and not step.startswith(JOINT_DEBATE):
         return []
     return list(position.get("mitberaten") or [])
 

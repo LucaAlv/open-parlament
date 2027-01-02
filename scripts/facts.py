@@ -173,7 +173,7 @@ SINGLE_VORGANG_CTE = (
     "       JOIN item_parts ip ON ip.part_id = link.agenda_item_id,\n"
     "       json_each(pp.mitberaten_json) twin\n"
     "  WHERE TRIM(COALESCE(CAST(json_extract(twin.value, '$.id') AS TEXT), '')) <> ''\n"
-    f"    AND NOT ({_PROCEDURAL_MOTION_SQL}) AND {_NOT_ON_THE_AGENDA}\n"
+    f"    AND (NOT ({_PROCEDURAL_MOTION_SQL}) OR pp.position_type GLOB '{derive.JOINT_DEBATE}*') AND {_NOT_ON_THE_AGENDA}\n"
     "),\n"
     "item_counts AS (\n"
     "  SELECT item_id,\n"

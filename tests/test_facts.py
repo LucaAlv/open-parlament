@@ -1359,6 +1359,7 @@ class MeistdiskutierterVorgangTests(StoreCase):
             "a twin only an Antrag zur Geschäftsordnung names": ("v1", [position("p1", "v1", [twin], step="Antrag zur Geschäftsordnung")]),
             "a twin of a motion on the agenda and of the debate": (None, [position("p1", "v1", [twin], step="Geschäftsordnungsantrag"), position("p2", "v1", [twin])]),
             "a twin of a report under the Geschäftsordnung": (None, [position("p1", "v1", [twin], step="Beratung über Bericht gemäß § 62 Abs. 2 Geschäftsordnung BT")]),
+            "the joint debate a motion asks for": (None, [position("p1", "v1", [twin], step="Geschäftsordnungsantrag zur Beratung")]),
             "a twin of a position without a step": (None, [position("p1", "v1", [twin], step=None)]),
             "two Vorgänge and an Entschließungsantrag": (None, [position("p1", "v1"), position("p2", "v2"), position("p3", "e1", typ=ea)]),
             "a debate on the agenda": (None, [position("p1", "v1", step="Geschäftsordnungsantrag auf Absetzung von der TO")]),
