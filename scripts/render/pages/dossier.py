@@ -1358,6 +1358,7 @@ def page(
       display:grid;
       grid-template-columns:repeat(4, minmax(112px, 1fr));
       gap:10px;
+      max-width:600px;
     }}
     .metric {{
       background:var(--panel);
