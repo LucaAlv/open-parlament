@@ -27,7 +27,7 @@ DATABASE_TABLE_DESCRIPTIONS = {
     "mdb_zugehoerigkeiten": "Zugehörigkeit jedes MdB je Wahlperiode und Zeitraum: welcher Zusammenschluss oder fraktionslos, aus den MdB-Stammdaten des Bundestages.",
     "mdb_angaben": "Geburtsjahr, Geschlecht und Beruf jedes MdB mit einem Mandat seit der 18. Wahlperiode, aus den MdB-Stammdaten des Bundestages.",
     "mdb_mandate": "Wie jedes MdB in jeder Wahlperiode gewählt wurde: direkt oder über die Landesliste, mit Wahlkreis und Land, aus den MdB-Stammdaten des Bundestages.",
-    "mdb_stammdaten_stand": "Stand und sha256 der MdB-Stammdaten-Datei, aus der mdb_zugehoerigkeiten und party_seats gebildet und Stimmen in vote_members und vote_fractions umgebucht sind; leer ohne geladene Datei.",
+    "mdb_stammdaten_stand": "Stand und sha256 der MdB-Stammdaten-Datei, aus der mdb_zugehoerigkeiten, party_seats, mdb_angaben und mdb_mandate gebildet und Stimmen in vote_members und vote_fractions umgebucht sind; leer ohne geladene Datei.",
     "party_seats": "Sitzzahl je Zusammenschluss (und fraktionslos), Wahlperiode und Zeitraum, gezählt aus mdb_zugehoerigkeiten.",
     "sittings": "Alle Plenarprotokolle, die DIP führt, mit und ohne Dossier, von der 1. Wahlperiode an: Nummer, Datum, Titel und PDF-Link. Leer, wenn der Build die Liste nicht ganz abgerufen hat.",
     "sitting_catalog_stand": "Zeitpunkt, zu dem die Liste in sittings bei DIP abgerufen wurde; ohne Zeile, wenn der Build die Liste nicht ganz abgerufen hat.",

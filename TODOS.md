@@ -2664,6 +2664,18 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 **Priority:** P3 (7 and 8: P2, before WP 22 begins)
 **Depends on:** Item 1: the owner's decision on the joins
 
+### MdB background fields: review findings (2027-01-02)
+
+**What:** Points the landing review of `claude/mdb-background` left. No current input reaches any of them.
+1. **Two Mandate of one MdB in one Wahlperiode refuse the whole file.** `derive.mdb_mandate` raises "the Mandat is listed twice", because `mdb_mandate` is keyed by MdB and Wahlperiode, while the seat code (`stammdaten.seat_rows`, `persons._mandates`) takes an MdB who leaves and comes back. The fetch would then warn and keep the previous file, so seats and Zugehörigkeiten would stay at the old Stand. None of the 4,614 MdBs of the file (WP 1 to 21, Stand 29.04.2026) has two entries for a Wahlperiode. Fix when one appears: the Mandat's first day in the key, and in the join of `persons._mandates`.
+2. **An MdB id in two `MDB` elements passes `stammdaten.store_rows`** when the Wahlperioden differ, and then fails the rebuild with a raw `IntegrityError` (`mdb_angaben.mdb_id`) after the good cache was replaced. No id repeats in the file. Fix: refuse a repeated id in `derive.mdb_angaben`.
+3. **A `WKR_NUMMER` of more than 4,300 digits** raises a plain `ValueError` in `derive._mandat` instead of `StammdatenError`, so `refresh` would stop with a traceback.
+4. **No test holds that a person with two MdB ids takes the entry of the newest Mandat** (`persons.memberships`, `held[0]`; decision 8 in `docs/plans/mdb-background.md`). No person in the store has two ids.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Apply the voter-link patch after refetching the WP 18/19 roll-call lists
 
 **What:** `docs/plans/a3-voter-profile-links.patch` (`derive.person_profile_url` plus tests) accepts bundestag.de's WP 19 archive biographies and `/redirect/<n>` links as voter profile links, so pass 3 can key WP 18/19 voters by member number. It changes nothing on the A3 store until the roll-call lists are fetched again: `full`'s reports were written after #107 dropped the WP 18/19 links. Steps:

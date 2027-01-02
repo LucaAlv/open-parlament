@@ -1423,7 +1423,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
             self.assertEqual(found[key][0], f"ada {key} spd")
             self.assertIn("nicht erfasst", found[key][1])
         self.assertEqual(found["frueher"][0], "ada frueher spd")
-        self.assertIn("Wahlkreis und Landesliste stehen nur bei Abgeordneten, die in den MdB-Stammdaten (Stand 29.04.2026) eingetragen sind.", words)
+        self.assertIn("Wahlkreis und Landesliste stehen nur bei Abgeordneten, die in den MdB-Stammdaten (Stand 29.04.2026) mit einem Mandat der 21. Wahlperiode eingetragen sind.", words)
         self.assertIn("Wahlkreis und Landesliste aus den MdB-Stammdaten des Deutschen Bundestages", words)
         self.assertIn("Nach Name, Wahlkreis oder Bundesland suchen", words)
         self.assertNotIn("stehen nur bei", rows(person("heute", 21))[0])

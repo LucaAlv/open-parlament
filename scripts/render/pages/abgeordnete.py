@@ -116,7 +116,7 @@ def index_page(
             coverage.since(V1_FIRST_WAHLPERIODE).sentence(f"seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode"),
             "Als Fraktion steht die letzte bekannte Zugehörigkeit oder „fraktionslos“." if listed or former else "",
             "Wahlkreis und Landesliste stehen nur bei Abgeordneten, die in den MdB-Stammdaten "
-            f"(Stand {format_date(listed[0]['mandates_stand'])}) eingetragen sind." if 0 < len(elected) < len(listed) else "",
+            f"(Stand {format_date(listed[0]['mandates_stand'])}) mit einem Mandat der {listed[0]['membership_basis']['wahlperiode']}. Wahlperiode eingetragen sind." if 0 < len(elected) < len(listed) else "",
             "Frühere Abgeordnete ohne erfasste Rede oder Stimme können fehlen." if former else "",
         )))]),
         gaps=_domain_gaps(publication_domains, () if by_roll_call else ("roster",)),

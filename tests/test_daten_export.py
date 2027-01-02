@@ -1745,6 +1745,9 @@ class ExportDistributionDataTests(unittest.TestCase):
                 person_registry.merge(conn, [conn.execute("SELECT person_id FROM mps WHERE id = ?", (mp_id,)).fetchone()[0]
                                              for mp_id in (self.ids[other], speaker)])
             conn.execute("UPDATE speeches SET sprechrolle = 'bundesregierung' WHERE rede_id = 'R5'")
+            # Karl Marx left the CDU/CSU and came back: two stretches, one MdB.
+            conn.execute("INSERT INTO mdb_zugehoerigkeiten(mdb_id, name, wahlperiode, party_id, valid_from, valid_until)"
+                         " SELECT mdb_id, name, wahlperiode, party_id, '2021-10-01', '2021-10-02' FROM mdb_zugehoerigkeiten WHERE mdb_id = '11002'")
         def rows() -> list[tuple]:
             return [tuple(row.values()) for row in self.recipe_rows("r20-frauenanteil")]
         # Petra Wechsel spoke for the SPD and is in both; Otto Austritt (divers) was in the CDU/CSU first.

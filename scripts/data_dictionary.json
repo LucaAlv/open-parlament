@@ -536,7 +536,7 @@
         },
         "wahlkreis_nummer": {
           "meaning": "Nummer des Wahlkreises, in dem die Person angetreten ist. Nur bei Direktwahl hat sie ihn gewonnen: Bei einem Mandat über die Landesliste ist es der Wahlkreis, in dem sie kandidiert hat. Nummern und Zuschnitt ändern sich zwischen den Wahlperioden.",
-          "unit": "Nummer als Ganzzahl oder NULL, wenn die Person in keinem Wahlkreis angetreten ist.",
+          "unit": "Nummer als Ganzzahl oder NULL, wenn die Datei keinen Wahlkreis nennt. In der 18. Wahlperiode fehlt er bei den meisten Mandaten über die Landesliste; NULL heißt also nicht, dass die Person in keinem angetreten ist.",
           "source": "MdB-Stammdaten des Deutschen Bundestages (bundestag.de/services/opendata, MDB_STAMMDATEN.XML), Element WKR_NUMMER.",
           "license": "bundestag-stammdaten"
         },
@@ -553,7 +553,7 @@
           "license": "bundestag-stammdaten"
         },
         "landesliste": {
-          "meaning": "Land der Landesliste, auf der die Person stand. Bei einer Direktwahl nennt die Datei sie nur manchmal. Sie kann ein anderes Land nennen als wahlkreis_land.",
+          "meaning": "Land der Landesliste, auf der die Person stand. Bei einer Direktwahl nennt die Datei sie erst ab der 21. Wahlperiode. Sie kann ein anderes Land nennen als wahlkreis_land.",
           "unit": "Textcode, einer von BW, BY, BE, BB, HB, HH, HE, MV, NI, NW, RP, SL, ST, SN, SH, TH; NULL, wenn die Datei keine Liste nennt.",
           "source": "MdB-Stammdaten des Deutschen Bundestages (bundestag.de/services/opendata, MDB_STAMMDATEN.XML), Element LISTE.",
           "license": "bundestag-stammdaten"

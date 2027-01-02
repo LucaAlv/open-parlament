@@ -1400,7 +1400,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "columns": (
             {"name": "wahlperiode", "meaning": "Wahlperiode des Mandats (mdb_zugehoerigkeiten.wahlperiode) und der Sitzung der Rede.", "align": "num"},
             {"name": "fraktion", "meaning": "Fraktion oder Gruppe: bei Mandaten die Zugehörigkeit laut MdB-Stammdaten, bei Reden die, für die die Rede zählt (speeches.fraktion, ersatzweise die Partei der Redneraufzeichnung).", "align": "text"},
-            {"name": "mandate", "meaning": "MdBs, die der Gruppe in der Wahlperiode angehörten, jedes einmal, auch Nachgerückte und Ausgeschiedene; mehr als die Gruppe Sitze hatte.", "align": "num"},
+            {"name": "mandate", "meaning": "MdBs, die der Gruppe in der Wahlperiode angehörten, jedes einmal, auch Nachgerückte und Ausgeschiedene; es können mehr sein, als die Gruppe Sitze hatte.", "align": "num"},
             {"name": "mandate_frauen", "meaning": "Davon MdBs, für die die MdB-Stammdaten „weiblich“ angeben (mdb_angaben.gender).", "align": "num"},
             {"name": "mandate_frauen_prozent", "meaning": "mandate_frauen geteilt durch mandate, Prozent mit einer Nachkommastelle.", "align": "num"},
             {"name": "reden", "meaning": "Reden für diese Gruppe von Personen, deren Geschlecht die MdB-Stammdaten nennen.", "align": "num"},
@@ -1409,8 +1409,8 @@ RECIPES: tuple[dict[str, Any], ...] = (
         ),
         "depends_on": None,
         "caveat": (
-            "Wer seit der 18. Wahlperiode kein Mandat hatte, ist nicht enthalten, ebenso, wer erst nach dem Stand der MdB-Stammdaten in den "
-            "Bundestag kam. Wer in einer Wahlperiode die Gruppe wechselte, zählt in beiden. Reden in einer Sprechrolle, etwa als "
+            "Wer seit der 18. Wahlperiode kein Mandat hatte, ist nicht enthalten, ebenso, wer erst nach dem Stand der MdB-Stammdaten zum ersten "
+            "Mal in den Bundestag kam. Wer danach zurückkehrte, fehlt bei den Mandaten dieser Wahlperiode, die Reden zählen aber. Wer in einer Wahlperiode die Gruppe wechselte, zählt in beiden. Reden in einer Sprechrolle, etwa als "
             "Bundesministerin, zählen nicht. Gezählt sind Reden, keine Redezeit."
         ),
         "cut_caveat": True,
