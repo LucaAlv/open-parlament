@@ -371,12 +371,12 @@ async function checkTextPages(origin) {
 // The analyses: the index, the overview and a Politikfeld at every column count and in both themes, a table by
 // keyboard, and the charts without script.
 async function checkAnalysen(origin) {
-  const load = async (name) => { const loaded = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.navigate', { url: `${origin}/analysen-site/analysen/${name}.html` }); await loaded; };
-  for (const [name, charts] of [['index', 0], ['politikfelder', 2], ['politikfelder-energie-klima', 5]]) for (const width of [320, 375, 768, 1280]) for (const scheme of ['light', 'dark']) {
+  const load = async (name) => { const loaded = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.navigate', { url: `${origin}/${name === 'praesenz' ? 'praesenz' : 'analysen'}-site/analysen/${name}.html` }); await loaded; };
+  for (const [name, charts, curves = false] of [['index', 0], ['politikfelder', 2], ['politikfelder-energie-klima', 5], ['praesenz', 7, true]]) for (const width of [320, 375, 768, 1280]) for (const scheme of ['light', 'dark']) {
     await ws.call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
     await ws.call('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'prefers-color-scheme', value: scheme }] });
     await load(name);
-    console.log(`PASS analysen ${name} ${width}px ${scheme}: ${JSON.stringify(await ws.evaluate(`(${analysenCheck})(${JSON.stringify({ charts })})`))}`);
+    console.log(`PASS analysen ${name} ${width}px ${scheme}: ${JSON.stringify(await ws.evaluate(`(${analysenCheck})(${JSON.stringify({ charts, curves })})`))}`);
   }
   await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
 
@@ -420,6 +420,8 @@ async function main() {
   const componentFixture = spawnSync(py, [path.join(__dirname, 'test_render_components.py'), '--browser-fixture', path.join(publicDir, 'components')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (componentFixture.status !== 0) throw new Error(`component fixture generation failed (${py}): ${componentFixture.error?.message || componentFixture.stderr || componentFixture.stdout}`);
   const analysenFixture = spawnSync(py, [path.join(__dirname, 'test_analysen.py'), '--browser-fixture', path.join(publicDir, 'analysen-site')], { cwd: root, encoding: 'utf8', timeout: 30000 });
+  const praesenzFixture = spawnSync(py, [path.join(__dirname, 'test_praesenz.py'), '--browser-fixture', path.join(publicDir, 'praesenz-site')], { cwd: root, encoding: 'utf8', timeout: 30000 });
+  if (praesenzFixture.status !== 0) throw new Error(`praesenz fixture generation failed (${py}): ${praesenzFixture.error?.message || praesenzFixture.stderr || praesenzFixture.stdout}`);
   if (analysenFixture.status !== 0) throw new Error(`analysen fixture generation failed (${py}): ${analysenFixture.error?.message || analysenFixture.stderr || analysenFixture.stdout}`);
   server = http.createServer((req, res) => {
     let file = path.resolve(publicDir, '.' + decodeURIComponent(new URL(req.url, 'http://local').pathname));

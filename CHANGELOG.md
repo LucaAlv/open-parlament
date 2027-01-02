@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.69.0] - 2027-01-02
+
+A new analysis shows how many members of each parliamentary group take part in roll-call votes: `analysen/praesenz.html`, linked from "Analysen". For each of the 316 sittings with a roll-call vote since November 2013, it gives the share of each group that cast at least one vote, with the average of ten sittings and the value of each whole legislative period. In the current period the values lie between 85.5 % (Die Linke) and 96.5 % (CDU/CSU).
+
+The page says what the figures are not. A vote is no proof of presence, and a sitting without a roll-call vote has no value. The reasons for missing a vote are not in the data, and nothing on the page comes from the list of excused members.
+
+### Added
+
+- **A panel per group, and two tables with every value.** The newest sitting stands first, and each links its page on this site.
+- **A chart can show more points than fit as single marks.** The average is a line, and the single sittings are faint dots behind it.
+
+### Changed
+
+- **The query behind the page (`r17-beteiligung-sitzungen`) counts only Ja, Nein and Enthaltung as a vote.** An entry the program does not know would have counted too. No stored value is one, so no figure moves. Its description also says where votes may be missing.
+
 ## [0.50.65.0] - 2027-01-01
 
 Building the database anew is a little faster. Each build writes a private copy, which then takes the place of the old database. The program used to wait for the disk after every step of writing that copy. Now it waits once, when the copy is finished. No figure moves.

@@ -3208,28 +3208,6 @@ Gap list against [plenarwatch.de](https://plenarwatch.de/) (Plenarwatch GbR, Mü
 **Priority:** P2 (raised 2026-09-30: long-term angle, PRODUCT.md)
 **Depends on:** The privacy check (`docs/plans/zwischenrufe.md`, section 5)
 
-### Präsenz: a page for the participation per Fraktion
-
-**What:** A page `analysen/praesenz.html` that draws recipe `r17-beteiligung-sitzungen`: per Sitzung with a namentliche Abstimmung, the share of each Fraktion or Gruppe that cast at least one Stimme, with the average of ten Sitzungen, and the value of the whole Wahlperiode beside it. Say on the page that a Stimme is not presence, and that a Sitzung without a namentliche Abstimmung has no point.
-
-**Recipe done (v0.50.33.0, 2027-01-01, branch `claude/praesenz-beteiligung`).**
-
-**Decided against (2027-01-01): anything from the Anlage "Entschuldigte Abgeordnete".** The list prints names, sometimes with a mark that says something about a person's health or family. This entry used to ask for a table of the excused and for "entschuldigt" beside a Stimme. Neither is built, and neither are sums:
-
-- *Rows per person* would turn a list printed once per Sitzung into a register over thirteen years. ADR 0003 does not carry that.
-- *Counts per vote or Sitzung* look anonymous, but the download already names everyone whose Stimme was not cast. Where all or none of them are on the list, the count says so about each of them.
-- *Sums* were built and taken out again in review. Joined with the published Stimmen they still show for some members that an absence was not excused, which the Protokoll itself does not say. A limit on small groups does not help, because the members' own number of Stimmen gives it away. A later correction to a published sum gives away a single day.
-
-Anyone who picks this up again needs a method that holds against a reader who has all Stimmen of all members, and against two releases that differ by a correction.
-
-**Deferred from the landing review of r17 (2027-01-01).** No stored value reaches the first two; the 742 votes of the baseline hold only `yes`, `no`, `abstain` and `absent`, and no Sitzung lacks a vote.
-- `r17` (`scripts/data_recipes.py`) counts every Stimme other than `absent` as cast. `parse_member_votes` passes an unknown class of bundestag.de through (an ungültige Stimme, say) and `persist_store` writes `unknown` for a blank one; both would raise `mit_stimme`, although the column names Ja, Nein and Enthaltung. Use `vm.vote IN ('yes', 'no', 'abstain')`, with a test.
-- `r17` sees stored votes only. Where `protocol_acquisition` has a fetch gap for `votes`, `abstimmungen` and the share would be too low, or the row missing, and the caveat gives "ohne namentliche Abstimmung" as the only reason. A vote with `protocol_id` NULL drops out the same way. Say so in the caveat, or leave those Sitzungen out.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** None
-
 ### Muster: agreement matrix, coalition patterns and Geschlossenheit
 
 **Recipes done (2026-12-23, branch `claude/voting-patterns`):** `r8-gleiches-mehrheitsvotum`, `r9-einheitliche-stimmen` and `r10-mehrheitsvotum-und-ergebnis`, for WP 18 to 21, on the Daten page. No page of its own for now. The governing Fraktionen are a hand-kept list (`REGIERUNGSFRAKTIONEN` in `scripts/data_recipes.py`): **a change of government has to be entered there, with its source**, and `REGIERUNGSFRAKTIONEN_STAND` and the Stand in `docs/data-methods.md` move. Last checked 2026-12-23 against the cabinet page of bundesregierung.de and its 18 profile pages: only CDU, CSU and SPD lead ministries (for two ministers, in office since 2025-05-06, only the Bundestag's page on the swearing-in names the party).
@@ -4257,6 +4235,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- "Präsenz: a page for the participation per Fraktion", with the two faults of `r17` its landing review found: v0.50.69.0, 2027-01-02, branch `claude/praesenz-page` (`docs/plans/praesenz.md`, which also says why nothing from the list of excused members is published).
 - "A replay can leave a report's DIP warnings one replay behind": v0.50.38.0 and v0.50.59.0, 2027-01-01, branches `claude/dossier-store` and `claude/replay-dip-matching`. Every replay matches the DIP records of every sitting again and restates its notices with them.
 - Faster rebuilds (request of 2026-12-31): v0.50.65.0, 2027-01-01, branch `claude/faster-rebuilds`. A rebuild waits for the disk once, before the new store takes the old one's place. The gain is small: a full replay took 478 s instead of 498 s, and 639 s instead of 703 s beside a test suite, one run each. What stays open is under "Faster rebuilds: review findings (2027-01-01)".
 - "Vote links: the Vorgang-level side of patterns B and C", item 1, with the DIP links of the 80 Tagesordnungspunkte whose page range moved ("Reden whose Inhaltsverzeichnis entry prints no page"): v0.50.59.0, 2027-01-01, branch `claude/replay-dip-matching`. Every replay matches the DIP records of every sitting with its items again (`rematch_dip_records`), and an online update does after a change of the rule (`DIP_MATCH_VERSION`). Item–position links 18,836 → 18,876, item–Drucksache links 76,992 → 77,104, rows of `agenda_item_politikfelder` 14,519 → 14,521, no vote link moves. What is left stands in that entry.
@@ -4286,7 +4265,7 @@ One line per finished item, giving the version and PR that shipped it, or the da
 - "One module that counts Reden and Beiträge", for the store writer, the pages, the week radar feed, the facts, the recipes and the export (`scripts/reden.py`): v0.50.28.0, 2026-12-31, branch `claude/reden-module-dde794`. No figure moved. What still counts beside it stays open in the entry of that name.
 - The restyle of Quellen und Methode (step 9 of `docs/plans/render-layer-and-order.md`, part of "Apply DESIGN.md to the site"): v0.50.31.0, 2026-12-31, branch `claude/quellen-restyle`. What is left stands under that entry, "Deferred from the landing review of Quellen und Methode (2026-12-31)".
 - The Quellen page and the lists of sittings in `data/features.json` read the store (A4 slice 8, part of "Split the dataset from the site"): v0.50.30.0, 2026-12-31, branch `claude/quellen-from-store`. What the reviews left open stands in "A4 slice 8 review: deferred findings (2026-12-31)".
-- The recipe of "Präsenz: a page for the participation per Fraktion", who cast a Stimme per Sitzung and Fraktion (`r17-beteiligung-sitzungen`): v0.50.33.0, 2027-01-01, branch `claude/praesenz-beteiligung`. The page is left, and the entry says why nothing from the list of excused members is published.
+- The recipe of "Präsenz: a page for the participation per Fraktion", who cast a Stimme per Sitzung and Fraktion (`r17-beteiligung-sitzungen`): v0.50.33.0, 2027-01-01, branch `claude/praesenz-beteiligung`. `docs/plans/praesenz.md` says why nothing from the list of excused members is published.
 - Items 1, 5 and 8 of "Politikfelder over time: which Zusammenschluss emphasises what", the debates behind a value and the query for the missing Reden: v0.50.32.0, 2026-12-31, branch `claude/politikfelder-debatten` (`docs/plans/politikfelder-debatten.md`). What is left stands in the entry.
 - Audit the or-0 baseline, `compare_store_values.py` (partly): v0.50.36.0, 2026-12-31, branch `claude/or-zero-compare`. A store in which no vote has an Abweichler count reads `unavailable`, not a sum of 0; the `or_zero` baseline goes from 55 to 50 entries. No figure moves; the rest of the entry stays open.
 - From "Page content compare": ballot marks, tally strokes and a lone `--n`, list items and the groups of a `<dl>`, folded and `aria-hidden` text, the state of controls, option values, what chart marks say, and an attribute that stands twice: v0.50.37.0, 2026-12-31, branch `claude/compare-hidden-differences`. What is left stands in that entry.
