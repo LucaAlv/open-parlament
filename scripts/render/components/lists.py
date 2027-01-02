@@ -9,7 +9,6 @@ from render_html import format_date, format_int
 from ..common import fraktion_slug
 from ..markup import Html, Template, Url, attrs, join
 from .provenance import Reference, legal_basis
-from .unsettled import UnsettledVoteState
 
 #: An official title longer than this is set at reading size, not as a heading.
 LONG_TITLE = 140
@@ -193,9 +192,7 @@ class Bullets(NamedTuple):
 def outcome_word(words: str | None) -> Html:
     """A vote's outcome, worded by the caller: ``derive.vote_outcome`` returns a
     code, and on an inverted vote the words must name the Antrag."""
-    if words is None:
-        raise UnsettledVoteState("e", "the vote has no established outcome")
-    return _OUTCOME.render(words=words)
+    return _OUTCOME.render(words=words or "Ergebnis nicht verfügbar")
 
 
 def tag_list(label: str, tags: Iterable[str]) -> Html:

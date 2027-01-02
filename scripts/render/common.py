@@ -92,6 +92,19 @@ def dossier_path(number: str) -> str:
     return f"protocols/plenarprotokoll-{slugify_document_number(number)}.html"
 
 
+def vote_slug(vote_id: str) -> str:
+    """A vote's id for an address or an anchor. Every character outside
+    ``[A-Za-z0-9-]`` (also ``_``) becomes ``_`` plus its code point in hex and
+    ``_``, so no two ids share one and none leaves its folder. The Bundestag's
+    ids are numbers and stay as they are."""
+    return re.sub(r"[^A-Za-z0-9-]", lambda match: f"_{ord(match.group()):x}_", vote_id)
+
+
+def vote_path(vote_id: str) -> str:
+    """The page of a vote, seen from the root of the site (docs/stable-ids.md)."""
+    return f"votes/abstimmung-{vote_slug(vote_id)}.html"
+
+
 def resolve_today(value: date | datetime | None = None, *, environ: dict[str, str] | None = None) -> date:
     """The build date: an explicit value, else SOURCE_DATE_EPOCH (UTC), else today."""
     if isinstance(value, datetime):

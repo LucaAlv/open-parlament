@@ -54,7 +54,7 @@ INTERPRETATION_KEYS = (
 
 def archive_badge(archive: str, vote_id: str) -> str:
     """The result as the vote's row on votes/index.html words it."""
-    (row,) = [row for row in Page(archive).select("[data-row]") if any(link.endswith(f"#vote-{vote_id}") for link in row.links())]
+    (row,) = [row for row in Page(archive).select("[data-row]") if f"abstimmung-{vote_id}.html" in row.links()]
     return row.select("p")[0].text()
 
 

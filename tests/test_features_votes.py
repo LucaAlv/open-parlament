@@ -65,6 +65,17 @@ class DocumentSourceLinksTests(unittest.TestCase):
         }
         self.assertEqual(document_source_links(item), {"21/6561": ("https://dip.bundestag.de/x", "bundestag-dip")})
 
+    # Value: protects=a Drucksache number never opens another paper; fails_when=a Protokoll link printed on two numbers serves both; why_new=vote 961: 21/1060 opened 21/1012; seam=features.votes.document_source_links
+    def test_an_xml_address_of_another_paper_never_replaces_the_dip_link(self) -> None:
+        item = {
+            "xml_drucksachen": [{"dokumentnummer": number, "url": "https://dserver.bundestag.de/btd/21/010/2101012.pdf"} for number in ("21/1012", "21/1060", "21/1061")],
+            "api": {"linked_drucksachen": [{"dokumentnummer": "21/1060", "url": "https://dserver.bundestag.de/btd/21/010/2101060.pdf"}]},
+        }
+        self.assertEqual(document_source_links(item), {
+            "21/1012": ("https://dserver.bundestag.de/btd/21/010/2101012.pdf", "bundestag-xml"),
+            "21/1060": ("https://dserver.bundestag.de/btd/21/010/2101060.pdf", "bundestag-dip"),
+        })
+
     def test_a_number_with_no_url_anywhere_is_absent_from_the_map(self) -> None:
         self.assertEqual(document_source_links({}), {})
 

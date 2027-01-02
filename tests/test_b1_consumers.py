@@ -59,7 +59,7 @@ class SittingVoteConsumerTests(unittest.TestCase):
                                        'absent': 200}}
                 self.assertEqual(build._fraction_position(fraction, inverted=True), expected)
 
-    def test_archive_keeps_sitting_vote_and_links_to_its_panel(self):
+    def test_archive_keeps_sitting_vote_and_links_to_its_page(self):
         vote = {
             "id": 9012,
             "date": "2026-04-24",
@@ -82,20 +82,20 @@ class SittingVoteConsumerTests(unittest.TestCase):
         ])
         self.assertEqual(len(rows), 1)
         row = rows[0]
-        # D9: the row lands on the vote's own panel, not its TOP.
-        self.assertTrue(row["href"].endswith("#vote-9012"))
+        # The row leads to the vote's own page, not to its Sitzung.
+        self.assertEqual(row["href"], "abstimmung-9012.html")
         self.assertEqual(row["fraction_positions"]["SPD"], "gegen den Antrag")
         self.assertEqual(row["fraction_positions"]["FDP"], "geteilt")
         self.assertEqual(derive.vote_outcome(row["vote"]), "rejected")
 
-    def test_unmatched_vote_archives_with_its_panel_anchor(self):
+    def test_unmatched_vote_archives_with_its_page(self):
         vote = {"id": 9013, "date": "2026-04-24", "title": "Unzugeordnete Abstimmung"}
         rows = _site_store_fixture.archive_rows([
             {"report": {"protocol": {"dokumentnummer": "21/1", "datum": "2026-04-24"}, "agenda_items": [], "sitting_votes": [vote]},
              "page_path": "protocols/plenarprotokoll-21-1.html"}
         ])
         self.assertEqual(len(rows), 1)
-        self.assertTrue(rows[0]["href"].endswith("#vote-9013"))
+        self.assertEqual(rows[0]["href"], "abstimmung-9013.html")
         self.assertEqual(rows[0]["document_links"], {})
 
     def _sitting_only_store(self):

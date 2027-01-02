@@ -126,7 +126,7 @@ One column at every width, no sticky box. At 375 and 320px everything stands in 
 - a slip with origin "bundestag.de, Abstimmung …" and "Abstimmungsliste (XLSX)" that holds only `votes.totals`, the counts as printed;
 - on the ground again, one row per Fraktion: name, `counts_text`, Mehrheitsvotum as `votes.cast`, then the names of those who voted otherwise. `DESIGN.md` lists "Mehrheitsvotum and Abweichungen", the derived "angenommen" and "für"/"gegen" on an inverted vote under `ground`; the earlier version had the first two on the slip. All of them are now on the ground. In the 87 votes with a re-filed count the row says so "in words, with both numbers and the source"; today's sentence names only the people, and the re-filed Stimmen give the Bundestag's number;
 - `folded_group` "Einzelstimmen (N Abgeordnete)": a slip with one `h4` per Fraktion and each name linked to its person page, with `votes.cast` without its "(hier: …)", which is ground and stands in the sentence above. Not `votes.wall_text`: it prints names without links and refuses an incomplete group.
-- `strip`, `key` and `wall` stay out. They raise `UnsettledVoteState` where `votes.inverted` is NULL, 629 of 742 votes [m]. `claude/vote-direction-known` lowers that number; it does not reach zero. The wall belongs to a vote's own page (step 6a).
+- `strip`, `key` and `wall` stay out. They raised an error where `votes.inverted` is NULL, 629 of 742 votes [m], until 2027-01-02. `claude/vote-direction-known` lowers that number; it does not reach zero. The wall belongs to a vote's own page (step 6a).
 - No vote at an item: today's sentence stays as a `note` line. `not_requested`, `partial` and `failed` become `gap(thin=True)`.
 
 **Speakers and Reden** ("Reading a speech" in `DESIGN.md`)

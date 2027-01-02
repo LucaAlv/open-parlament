@@ -191,7 +191,7 @@ The kind of a Vorgang in DIP's classification, such as Gesetzgebung, Antrag, Pet
 _Avoid_: inventing own categories, deriving the kind from a title
 
 **mitberatender Ausschuss**:
-A committee to which a Vorgang was referred beside the federführender Ausschuss, for an opinion. A vote panel names those of each Vorgang as DIP's referrals stood before the day of the namentliche Abstimmung: the last role of a committee counts, and a lifted referral removes it. The Haushaltsausschuss that only reports on the cost is marked "nach § 96 der Geschäftsordnung". The referral belongs to the Vorgang, not to the Vorlage voted on.
+A committee to which a Vorgang was referred beside the federführender Ausschuss, for an opinion. A vote panel and a vote's own page name those of each Vorgang as DIP's referrals stood before the day of the namentliche Abstimmung: the last role of a committee counts, and a lifted referral removes it. The Haushaltsausschuss that only reports on the cost is marked "nach § 96 der Geschäftsordnung". The referral belongs to the Vorgang, not to the Vorlage voted on.
 _Avoid_: confusing it with a mitberatener Vorgang, saying that the Ausschuss advised on this Abstimmung
 
 **mitberatener Vorgang**:

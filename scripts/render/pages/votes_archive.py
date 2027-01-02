@@ -5,9 +5,10 @@ import json
 from itertools import groupby
 from typing import Any, Mapping, Sequence
 
+import dip_text
 import politikfelder
 from features import votes as votes_feature
-from render_html import format_count, format_date
+from render_html import format_count, format_date, format_int
 
 from .. import shell
 from ..components.controls import button, button_row
@@ -39,16 +40,24 @@ DATA_NOTE = (
 )
 
 
-def page(votes: Sequence[Mapping[str, Any]], newest: shell.Sitting | None) -> Html:
+#: As many Sitzungen the note on missing votes names before it counts the rest.
+NAMED_SITTINGS = 5
+_LINK = Template("target label", '<a href="{target}">{label}</a>')
+
+
+def page(votes: Sequence[Mapping[str, Any]], newest: shell.Sitting | None, *,
+         unfinished: Sequence[str] = (), exclusions: Sequence[Mapping[str, Any]] = ()) -> Html:
     """``votes`` are the rows of ``build_site.votes_archive_rows``, in order.
-    ``newest`` is the store's newest Sitzung."""
+    ``newest`` is the store's newest Sitzung. ``unfinished`` are the Sitzungen whose
+    votes are not fully fetched, newest first, ``exclusions`` those the store leaves
+    out whole."""
     return shell.page(
         title="open-parlament · Abstimmungen",
         heading="Abstimmungen",
-        body=_body(votes) if votes else gap(
+        body=_body(votes, _missing(unfinished, exclusions)) if votes else gap(
             "Keine namentlichen Abstimmungen",
             "In den erfassten Sitzungen wurden noch keine namentlichen Abstimmungen erkannt.",
-        ),
+        ) + _missing(unfinished, exclusions),
         data_note=DATA_NOTE,
         depth=1,
         active="votes",
@@ -56,11 +65,28 @@ def page(votes: Sequence[Mapping[str, Any]], newest: shell.Sitting | None) -> Ht
     )
 
 
-def _body(votes: Sequence[Mapping[str, Any]]) -> Html:
+def _missing(unfinished: Sequence[str], exclusions: Sequence[Mapping[str, Any]]) -> Html:
+    """What the list lacks, beside the count it qualifies, or nothing."""
+    notes = []
+    if unfinished:
+        named, rest = unfinished[:NAMED_SITTINGS], len(unfinished) - NAMED_SITTINGS
+        which = (f"der Sitzung {named[0]} sind noch nicht vollständig abgerufen" if len(unfinished) == 1 else
+                 f"von {format_int(len(unfinished))} Sitzungen sind noch nicht vollständig abgerufen: {', '.join(named)}"
+                 + (f" und {format_int(rest)} weiteren" if rest > 0 else ""))
+        notes.append(gap("Liste unvollständig", f"Die namentlichen Abstimmungen {which}."))
+    if exclusions:
+        numbers = dip_text.join_with_und([entry["document_number"] for entry in reversed(exclusions)])
+        said = (f"Sitzung {numbers} steht nicht im Datenbestand. Hatte sie namentliche Abstimmungen, fehlen sie hier." if len(exclusions) == 1 else
+                f"Die Sitzungen {numbers} stehen nicht im Datenbestand. Hatten sie namentliche Abstimmungen, fehlen sie hier.")
+        notes.append(_NOTE.render(text=join([said, _LINK.render(target=href("../overview.html"), label="Warum, steht bei den Sitzungen")], " ") + "."))
+    return join(notes)
+
+
+def _body(votes: Sequence[Mapping[str, Any]], missing: Html) -> Html:
     return _BODY.render(
         source=_SOURCE.render() if any(tag != politikfelder.UNTAGGED for vote in votes for tag in vote["politikfelder"]) else "",
         filters=_filters(votes),
-        count=result_count(len(votes), "Abstimmung", "Abstimmungen", data={"data-archive-count": True, "data-total": len(votes)}),
+        count=result_count(len(votes), "Abstimmung", "Abstimmungen", data={"data-archive-count": True, "data-total": len(votes)}) + missing,
         months=join(
             period_heading(month, data={"data-month": month}) + rows(_row(vote) for vote in group)
             for month, group in groupby(votes, key=lambda vote: vote["month"])
@@ -123,7 +149,7 @@ def _row(row: Mapping[str, Any]) -> Row:
     return Row(
         date=vote["date"][:10] if format_date(vote.get("date")) else None,  # format_date reads the day alone
         title=vote.get("title") or vote.get("topic") or "Ohne Titel",
-        target=href(row["href"]) if row["href"] else None,
+        target=href(row["href"]),
         details=_details(row),
         data=data,
     )

@@ -18,7 +18,7 @@ import unicodedata
 from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Iterable, Mapping, Protocol, TypeVar
+from typing import Any, Iterable, Mapping, NamedTuple, Protocol, TypeVar
 from urllib.parse import urlsplit
 
 import protocol_text
@@ -1155,6 +1155,61 @@ def vote_outcome(vote: Mapping[str, Any]) -> str | None:
         # A recommendation to reject that failed leaves the Antrag undecided, unless the result is from DIP, which records what became of it.
         return "rejected" if result == "accepted" else "accepted" if vote.get("result_source") == "dip" else None
     return result
+
+
+_NAMES_AN_ANTRAG = re.compile(r"\b\w*antr(?:ag|ags|ages|äge|ägen)\b", re.I)
+_OUTCOME_WORDS = {"accepted": "angenommen", "rejected": "abgelehnt"}
+
+
+def name_sort_key(name: Any) -> tuple[str, str]:
+    """Order of names a German reader expects (DIN 5007-1): ä as a, ß as ss."""
+    text = str(name or "")
+    return "".join(char for char in unicodedata.normalize("NFD", text) if not unicodedata.combining(char)).casefold(), text
+
+
+class VoteVerdict(NamedTuple):
+    """What a namentliche Abstimmung decided, as a page says it.
+
+    ``case``: what was voted on, and what is known of it. ``against``: a
+    recommendation to reject an Antrag, so a Ja meant no to it.
+    ``against_failed``: such a recommendation was rejected, which leaves the
+    Antrag undecided. ``for``: a recommendation to accept. ``open``: a
+    Beschlussempfehlung to an Antrag whose direction is not established.
+    ``recommendation``: a Beschlussempfehlung whose listing names no Antrag, such as
+    the Vermittlungsausschuss's. ``vorlage``: the Vorlage itself or a part of it.
+    ``neutral``: the listing does not say what it was.
+
+    ``subject``: what ``outcome`` is said of, None where the title names it."""
+
+    case: str
+    subject: str | None
+    outcome: str | None
+
+    @property
+    def words(self) -> str:
+        if self.outcome is None:
+            return "Ergebnis nicht verfügbar"
+        word = _OUTCOME_WORDS[self.outcome]
+        return f"{self.subject} {word}" if self.subject else word.capitalize()
+
+
+def vote_verdict(vote: Mapping[str, Any]) -> VoteVerdict:
+    """The verdict of a stored vote. The outcome is the persisted
+    ``application_result``, never worked out again here; only a failed
+    recommendation to reject has none, and then it is said of the recommendation."""
+    outcome = vote["application_result"]
+    if vote.get("inverted"):
+        if outcome is None and vote.get("result_raw") == "rejected":
+            return VoteVerdict("against_failed", "Empfehlung", "rejected")
+        return VoteVerdict("against", "Antrag", outcome)
+    recommendation = "Antrag" if vote.get("result_scope") == "application" else "Beschlussempfehlung"
+    if vote.get("inverted") is not None:
+        return VoteVerdict("for", recommendation, outcome)
+    kind = abstimmungsgegenstand(vote)
+    if kind == "beschlussempfehlung":
+        named = any(_NAMES_AN_ANTRAG.search(str(vote.get(field) or "")) for field in ("description", "vote_heading", "title"))
+        return VoteVerdict("open" if named else "recommendation", recommendation, outcome)
+    return VoteVerdict(kind or "neutral", None, outcome)
 
 
 def fraction_position(counts: Mapping[str, Any] | None, inverted: bool | None = None) -> str | None:

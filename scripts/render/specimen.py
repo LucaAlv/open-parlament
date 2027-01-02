@@ -19,7 +19,7 @@ from .components.lists import (
 )
 from .components.provenance import Part, Reference, beleg, gap, origin_line, reference_slip, slip, source_line
 from .components.tables import Column, TableRow, data_table
-from .components.votes import KINDS, Counts, Group, Member, cast, list_key, strip, wall
+from .components.votes import KINDS, Counts, Group, Member, cast, list_key, names_by_vote, strip, verdict, wall
 from .markup import Html, Template, href, join
 
 PATH = Path("dev") / "komponenten.html"
@@ -94,7 +94,17 @@ def _votes() -> Html:
         ("Streifen, einstimmig", strip(Counts(598, 0, 0, 32), direction="direct")),
         ("Streifen, eine Enthaltung unter 736", strip(Counts(400, 335, 1, 0), direction="direct")),
         ("736 Mitglieder", example_wall(largest, "direct")),
-        ("Ja gegen den Antrag, mit umgebuchten Stimmen", example_wall(refiled, "inverted")),
+        ("Ergebnis, Ja gegen den Antrag, mit umgebuchten Stimmen", verdict(
+            "Antrag abgelehnt", title="Beschlussempfehlung des Ausschusses für Beispiele (99. Ausschuss) zu dem Antrag der Fraktion Beispiel: "
+            "Ein Titel in voller Länge, wie die Abstimmungsliste ihn nennt (Drucksachen 99/123 und 99/45)", when="Abstimmung vom 13.11.2026 · Sitzung 99/12",
+            meaning=["Abgestimmt wurde über die Empfehlung, den Antrag abzulehnen. Ja heißt hier: gegen den Antrag.", "Ergebnis laut Beispiel."],
+            sheet=example_wall(refiled, "inverted"))),
+        ("Stimme und Ergebnis nicht überliefert", verdict(
+            "Ergebnis nicht verfügbar", when="Abstimmung vom 12.11.2026", meaning=["Beispiel: Die Quelle nennt kein Ergebnis."],
+            sheet=wall(origin=SOURCE, total=Counts(2, 1, None, 0), groups=[Group("SPD", Counts(2, 1, None, 0), [
+                Member("Mitglied 1", "yes"), Member("Mitglied 2", "yes"), Member("Mitglied 3", "no"), Member("Mitglied 4", "unknown")])],
+                direction=None, if_incomplete=INCOMPLETE))),
+        ("Namen nach Stimme", names_by_vote([Member("Mitglied 1", "no", href("#abstimmung")), Member("Mitglied 2", "no")], inverted=True)),
         ("Einzelstimmen unvollständig", example_wall(incomplete, "direct")),
     ))
 

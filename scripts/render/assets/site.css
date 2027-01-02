@@ -423,6 +423,29 @@ summary { padding-block: 10px; min-height: var(--target); cursor: pointer; }
 .names > div { columns: 3 200px; }
 .names dt { column-span: all; font-weight: 600; }
 
+/* A vote's own page (votes/abstimmung-*.html): what it decided, above the slip with its source;
+   then who departed from their Fraktion, the subject and the papers. */
+.verdict-block { display: grid; gap: var(--s2); margin-bottom: var(--s1); }
+.verdict { font: var(--t-display); letter-spacing: var(--ls-display); overflow-wrap: anywhere; hyphens: manual; }
+.what { font: var(--t-title); letter-spacing: var(--ls-title); }
+.when { font: var(--t-note); letter-spacing: var(--ls-note); }
+.meaning { display: grid; gap: var(--s2); max-width: var(--measure); text-wrap: pretty; }
+.meaning b { font-weight: 600; }
+.missing-cards { font: var(--t-note); letter-spacing: var(--ls-note); }
+.vote-section { margin-top: var(--section); }
+.vote-section > h2 { margin-bottom: var(--s3); }
+.vote-section > p { max-width: var(--measure); }
+.departed, .proceeding { margin-top: var(--s5); }
+.proceeding > * + * { margin-top: var(--s3); }
+.departed > .names { margin-top: var(--s2); }
+.slip blockquote { margin-inline: 0; }
+.slip blockquote + .plain { margin-top: var(--s3); }
+/* A name or a paper is a full target, also in a column of names. */
+.names dd a, .vote-section .facts dd a { display: inline-block; padding-block: 11px; overflow-wrap: anywhere; }
+.names dd { break-inside: avoid; }
+.vote-section .facts > div { padding-block: 10px; }
+.vote-section .facts dd a { margin-block: -11px; }
+
 /* Lists */
 .vrow { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--s1) var(--s5); padding-block: var(--s4); border-top: 1px solid var(--hair); }
 .vrow[hidden] { display: none; }
@@ -753,7 +776,7 @@ main pre { max-width: 100%; padding: var(--s3); overflow: auto; border: 1px soli
 }
 /* On paper nothing can be opened, so every group is. */
 @media print {
-  .fold::details-content { content-visibility: visible; block-size: auto; }
+  .plain::details-content, .fold::details-content { content-visibility: visible; block-size: auto; }
   .fold > summary { position: static; }
   .filters { display: none; }
   .chosen:not([hidden]) { display: block; }

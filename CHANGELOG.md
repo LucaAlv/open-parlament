@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.75.0] - 2027-01-02
+
+Each of the 750 namentliche Abstimmungen has a page of its own, `votes/abstimmung-<number>.html`, with the number bundestag.de gives the vote. Until now a vote stood only inside the page of its sitting, so it could not be cited or linked alone. The page says first what was decided, such as "Antrag abgelehnt", and below it the official title and what a Ja meant. Then come the counts with one card per member, who voted against the majority of their own group, what the vote was about, and the papers. The list of votes links to these pages. No figure moves.
+
+### Added
+
+- **A page for each namentliche Abstimmung.** Where the Bundestag voted on a recommendation to reject a motion, the page says "Ja heißt hier: gegen den Antrag", names the groups on each side and quotes the sentence this rests on. That is so for 118 votes. For vote 948 the sources do not settle whether the committee recommended acceptance or rejection, and the page says so.
+- **Every name as text.** Each group has a list of its members under Ja, Nein, Enthaltung and nicht abgegeben, and a name links to the page of the person where there is one. Where a member is counted in another group than on bundestag.de, the page shows both counts.
+- **Four fixed places to link to on each page:** `#stimmen`, `#anders-gestimmt`, `#worum-es-geht` and `#unterlagen`.
+
+### Fixed
+
+- **Drucksache 21/1060 opens itself at vote 961.** In the list of votes and on the page of sitting 21/25 the link opened 21/1012, because the Protokoll prints both numbers in one link.
+
+### Changed
+
+- **The list of votes leads to the page of the vote,** and no longer into the page of the sitting. The page of the vote links that sitting.
+- **The list of votes says what it lacks.** It names sitting 18/20, which the database does not hold, and any sitting whose votes are not fully fetched. Today there is none of the second kind.
+
 ## [0.50.66.0] - 2027-01-02
 
 Seven draft pages show how often each group in the Bundestag says the words of a topic. One page gives an overview. Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, and Digitalisierung each have a page of their own. All seven are headed "Entwurf". No other page and no menu links them yet, but a site upload includes them, so anyone who guesses an address can open one. No figure moves. Every value on the pages is a row of the queries `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`.

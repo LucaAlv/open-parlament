@@ -13,7 +13,7 @@ import derive
 import dip_text
 import politikfelder
 import render_html as html
-from render.common import dossier_path
+from render.common import dossier_path, vote_slug
 
 from . import BaseComponent, REGISTRY
 
@@ -46,6 +46,13 @@ def _badge_subject(vote: Mapping[str, Any]) -> str | None:
     return "Antrag" if vote.get("result_scope") == "application" else "Beschlussempfehlung"
 
 
+def missing_result_reason(vote: Mapping[str, Any]) -> str:
+    """Why a vote without an outcome has none."""
+    if vote.get("procedure_type") == "constitutional_amendment":
+        return "Zweidrittelmehrheit der Mitglieder erforderlich (Art. 79 Abs. 2 GG); kein amtliches Ergebnis gefunden"
+    return "Mehrheit der Mitglieder erforderlich; kein amtliches Ergebnis gefunden" if vote.get("procedure_type") else "Kein Ergebnis verfügbar"
+
+
 def render_result_badge(vote: dict[str, Any]) -> str:
     """The Angenommen/Abgelehnt pill for the dossier panel and the votes
     archive, from the persisted ``application_result``; a vote with no recorded
@@ -54,11 +61,7 @@ def render_result_badge(vote: dict[str, Any]) -> str:
     result_source = vote.get("result_source")
     label = result_badge_label(result_raw)
     if not label:
-        reason = ("Zweidrittelmehrheit der Mitglieder erforderlich (Art. 79 Abs. 2 GG); kein amtliches Ergebnis gefunden"
-                  if vote.get("procedure_type") == "constitutional_amendment"
-                  else "Mehrheit der Mitglieder erforderlich; kein amtliches Ergebnis gefunden"
-                  if vote.get("procedure_type") else "Kein Ergebnis verfügbar")
-        return f'<span class="vote-no-result">{html.esc(reason)}</span>'
+        return f'<span class="vote-no-result">{html.esc(missing_result_reason(vote))}</span>'
     subject = _badge_subject(vote)
     if subject:
         label = f"{subject}: {label}"
@@ -74,13 +77,24 @@ def render_result_badge(vote: dict[str, Any]) -> str:
     )
 
 
+_BUNDESTAG_PDF = re.compile(r"/btd/.*/([0-9]{2})([0-9]{5})\.pdf\Z")
+
+
+def _names_another_paper(number: str, url: str) -> bool:
+    """Whether the address is the PDF of another Bundestag Drucksache. The Protokoll
+    sometimes prints two numbers in one link ("21/1012 21/1060" in 21/25), and its
+    address then stands on both."""
+    path = _BUNDESTAG_PDF.search(url)
+    return path is not None and f"{int(path[1])}/{int(path[2])}" != derive.canonical_document_number(number)
+
+
 def document_source_links(
     item: Mapping[str, Any], sitting: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, tuple[str, str]]:
     """Map a Drucksache number to (url, source), so a vote's ``document_numbers``
     never need a second URL builder. The XML protocol is authoritative (footer:
     "Das XML-Protokoll ist maßgeblich") and wins over the DIP API when both name a
-    URL for the number. ``sitting`` (``derive.report_drucksachen``) serves a number
+    URL for the number, unless its URL is another paper's (``_names_another_paper``). ``sitting`` (``derive.report_drucksachen``) serves a number
     DIP lists only under another TOP: the TOP holds the papers of its own debate,
     and a vote can name others (20/3101 at the vote on the Haushalt 2023, 20/71).
     """
@@ -94,7 +108,7 @@ def document_source_links(
     for doc in derive.xml_drucksachen(item):
         number = doc.get("dokumentnummer")
         url = doc.get("url")
-        if number and url:
+        if number and url and not _names_another_paper(str(number), str(url)):
             links[str(number)] = (url, "bundestag-xml")
     own = {str(doc.get("dokumentnummer")) for doc in listed}
     for number, doc in (sitting or {}).items():
@@ -121,6 +135,13 @@ def document_source_chambers(
         if chamber := html.document_chamber(doc):
             chambers[number] = chamber
     return chambers
+
+
+def bundestag_source_links(links: Mapping[str, tuple[str, str]], chambers: Mapping[str, str]) -> dict[str, tuple[str, str]]:
+    """``document_source_links`` without the Bundesrat papers, which share the number
+    shape: for a place that names a Bundestag Drucksache."""
+    return {number: link for number, link in links.items()
+            if chambers.get(number) != "BR" and html.document_chamber({"dokumentnummer": number, "url": link[0]}) != "BR"}
 
 
 def render_document_links(
@@ -167,20 +188,25 @@ class VotePanelContext:
     co_committees: Mapping[str, Mapping[str, list[str]]] = field(default_factory=dict)
 
 
-def member_name_html(vote: dict[str, Any], member: dict[str, Any], panel: VotePanelContext) -> str:
-    """A roll-call member's escaped name, linked to their Personenseite when the
-    occurrence resolves to one, else to their public profile when that URL is
-    allowed, else plain."""
-    name = html.esc(member.get("name"))
+def member_href(vote: Mapping[str, Any], member: Mapping[str, Any], mp_lookup: dict[str, str] | None, prefix: str) -> str | None:
+    """A roll-call member's Personenseite when the occurrence resolves to one, else
+    their public profile when that URL is allowed, else None."""
     # The occurrence is keyed by what the roll-call page prints.
     occurrence_id = derive.vote_member_key(vote.get("id"), {**member, "faction": member.get("listed_faction") or member.get("faction")})
-    href = html.mp_page_href({**member, "occurrence_id": occurrence_id}, panel.mp_lookup, panel.mp_prefix)
+    href = html.mp_page_href({**member, "occurrence_id": occurrence_id}, mp_lookup, prefix)
     profile_url = derive.member_profile_url(member)
     if not href and profile_url:
         try:
             href = html.source_url(profile_url, "public-profile")
         except (html.publication.PublicationStateError, ValueError):
             href = None
+    return href
+
+
+def member_name_html(vote: dict[str, Any], member: dict[str, Any], panel: VotePanelContext) -> str:
+    """A roll-call member's escaped name, linked where ``member_href`` has a target."""
+    name = html.esc(member.get("name"))
+    href = member_href(vote, member, panel.mp_lookup, panel.mp_prefix)
     return f'<a href="{html.esc(href)}">{name}</a>' if href else name
 
 
@@ -221,6 +247,14 @@ def render_abweichler(vote: dict[str, Any], members: list[dict[str, Any]], panel
     )
 
 
+def recommendation_by(urheber: list[str]) -> str:
+    """"Beschlussempfehlung des <Ausschuss>", or its Urheber as DIP names them where a name allows no genitive."""
+    genitives = [dip_text.committee_genitive(name) for name in urheber]
+    if all(genitives):
+        return "Beschlussempfehlung " + dip_text.join_with_und(genitives)
+    return "Beschlussempfehlung, Urheber: " + dip_text.join_with_und(urheber)
+
+
 def render_committee_line(
     committees: list[dict[str, Any]], links: dict[str, tuple[str, str]], chambers: dict[str, str] | None = None,
 ) -> str:
@@ -235,20 +269,11 @@ def render_committee_line(
     # this TOP's own sources, which win as they do for the vote's document list,
     # except a Bundesrat paper with the same number: a Beschlussempfehlung is the
     # Bundestag's (``derive.report_drucksachen``).
-    top_links = {
-        number: link for number, link in links.items()
-        if (chambers or {}).get(number) != "BR"
-        and html.document_chamber({"dokumentnummer": number, "url": link[0]}) != "BR"
-    }
-    links = {**{row["number"]: (row["url"], "bundestag-dip") for row in committees if row.get("url")}, **top_links}
+    links = {**{row["number"]: (row["url"], "bundestag-dip") for row in committees if row.get("url")},
+             **bundestag_source_links(links, chambers or {})}
     lines = []
     for row in committees:
-        genitives = [dip_text.committee_genitive(name) for name in row["urheber"]]
-        if all(genitives):
-            who = "Beschlussempfehlung " + dip_text.join_with_und(genitives)
-        else:
-            who = "Beschlussempfehlung, Urheber: " + dip_text.join_with_und(row["urheber"])
-        lines.append(f"{html.esc(who)} (Drucksache {render_document_links([row['number']], links, {row['number']: 'BT'})})")
+        lines.append(f"{html.esc(recommendation_by(row['urheber']))} (Drucksache {render_document_links([row['number']], links, {row['number']: 'BT'})})")
     return f'<p class="vote-committee">{"<br>".join(lines)}</p>'
 
 
@@ -350,15 +375,22 @@ def render_passage(passage: antrag_text.Passage) -> str:
     )
 
 
+def antrag_text_missing(passages: antrag_text.VotePassages | None, vorgang_id: str) -> bool:
+    """Whether an Antrag text that could fill the block of a Vorgang is not in the
+    cache: one of its own Anträge, or the metadata of a vote's number, which could
+    name one."""
+    return passages is not None and (
+        passages.metadata_missing or any(passage.state == "not_fetched" for passage in passages.by_vorgang.get(vorgang_id) or ()))
+
+
 def _abstractless_body(passages: antrag_text.VotePassages | None, vorgang_id: str) -> str:
     """The body of a Vorgang block without an abstract: the quoted Anträge where
     there are any, else "Keine Beschreibung in DIP", with a note when an Antrag
-    text that could fill this block is not in the cache: one of its own Anträge,
-    or the metadata of a vote's number, which could name one."""
+    text is missing (``antrag_text_missing``)."""
     group = (passages.by_vorgang.get(vorgang_id) if passages else None) or []
     quotes = "".join(render_passage(p) for p in group if p.state == "extracted")
     body = quotes or f'<p class="vote-context-gap">{html.esc(CONTEXT_NONE)}</p>'
-    if passages and (passages.metadata_missing or any(p.state == "not_fetched" for p in group)):
+    if antrag_text_missing(passages, vorgang_id):
         body += f'<p class="vote-context-gap">{html.esc(CONTEXT_TEXT_NOT_FETCHED)}</p>'
     return body
 
@@ -444,12 +476,9 @@ def render_vote_context(
 
 def vote_anchor_id(vote: Mapping[str, Any]) -> str:
     """The HTML id of a vote's first panel on its dossier page (D9), and the
-    fragment of the archive link to it. Every character outside ``[A-Za-z0-9-]``
-    (also ``_``) becomes ``_`` plus its code point in hex and ``_``, so the id
-    has no space and needs no URL encoding, and two different vote ids never
-    share an anchor. A numeric id is unchanged."""
-    safe = re.sub(r"[^A-Za-z0-9-]", lambda match: f"_{ord(match.group()):x}_", derive.vote_identity(vote))
-    return f"vote-{safe}"
+    fragment of a link to it. ``vote_slug`` leaves no character that needs URL
+    encoding, and two different vote ids never share an anchor."""
+    return f"vote-{vote_slug(derive.vote_identity(vote))}"
 
 
 def vote_id_sort_key(vote_id: Any) -> tuple[int, str]:
@@ -570,8 +599,8 @@ def _link_review_top(review: Any, items: list[Any]) -> str:
     return f"{entry.top_id} ({ordinal}: „{heading}“)" if heading else f"{entry.top_id} ({ordinal})"
 
 
-def _link_review_html(reviews: list[Any], linked: bool, agenda_items: list[Any]) -> str:
-    """One line per reviewed drop or flag of the vote's TOP links (owner decision
+def link_review_texts(reviews: list[Any], linked: bool, agenda_items: list[Any]) -> list[str]:
+    """One sentence per reviewed drop or flag of the vote's TOP links (owner decision
     2): a drop names the TOP the rule linked and the review removed, a flag the
     TOP whose link the review could not settle; each with the review's date and
     note. ``linked``: the vote still has a TOP. ``agenda_items``: the sitting's
@@ -586,8 +615,12 @@ def _link_review_html(reviews: list[Any], linked: bool, agenda_items: list[Any])
                     f"die Prüfung vom {when} ergab, dass sie nicht dazu gehört: {entry.note}")
         else:
             text = f"Die Zuordnung zu {top} ist nicht sicher geprüft (Prüfung vom {when}): {entry.note}"
-        lines.append(f'<p class="vote-state-note vote-link-review">{html.esc(text)}</p>')
-    return "".join(lines)
+        lines.append(text)
+    return lines
+
+
+def _link_review_html(reviews: list[Any], linked: bool, agenda_items: list[Any]) -> str:
+    return "".join(f'<p class="vote-state-note vote-link-review">{html.esc(text)}</p>' for text in link_review_texts(reviews, linked, agenda_items))
 
 
 def _member_sections_html(vote: dict[str, Any], panel: VotePanelContext) -> str:
@@ -779,7 +812,7 @@ def _vote_dicts(conn: Any) -> dict[str, dict[str, Any]]:
         row["id"]: {
             **{key: row[key] for key in (
                 "id", "date", "topic", "title", "description", "vote_heading", "detail_url", "xlsx_url", "debate_url",
-                "result_raw", "result_source", "result_scope", "procedure_type",
+                "result_raw", "result_source", "result_scope", "procedure_type", "inversion_source", "inversion_excerpt",
                 # Persisted by derive.vote_outcome and derive.vote_abweichler_count.
                 "application_result", "abweichler_count")},
             "total": {key: row[column] for key, column in _TOTAL_COLUMNS},
@@ -982,6 +1015,32 @@ def stored_sitting_votes(conn: Any) -> dict[str, SittingVotes]:
             {vote_id: passages[vote_id] for vote_id in own}, {vote_id: reviews[vote_id] for vote_id in own if vote_id in reviews},
             {vote_id: co_committees[vote_id] for vote_id in own if vote_id in co_committees})
     return result
+
+
+@dataclass(frozen=True)
+class StoredVotePage:
+    """What the page of one vote reads. ``sitting`` holds what it shares with the
+    other votes of its Sitzung, ``item`` is its first TOP, None under no TOP."""
+
+    vote: Mapping[str, Any]
+    sitting: SittingVotes
+    item: Mapping[str, Any] | None
+    document_number: str | None
+    pdf_url: str | None
+
+    @property
+    def context(self) -> politikfelder.VoteContext:
+        return self.sitting.vote_contexts[self.vote["id"]]
+
+
+def stored_vote_pages(conn: Any) -> list[StoredVotePage]:
+    """Every vote of the store with what its page needs."""
+    protocols = {row[0]: row[1:] for row in conn.execute("SELECT id, document_number, pdf_url FROM protocols")}
+    return [
+        StoredVotePage(vote, sitting, item, *protocols.get(protocol_id, (None, None)))
+        for protocol_id, sitting in stored_sitting_votes(conn).items()
+        for item, vote in derive.iter_report_votes(sitting.report)
+    ]
 
 
 @dataclass(frozen=True)
