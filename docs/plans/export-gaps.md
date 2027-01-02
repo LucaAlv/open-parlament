@@ -16,7 +16,8 @@ edit during a long build cannot be credited to the code that ran. Today that is 
 `render/pages/` are not among them.
 
 **Arguments.** Every argument of `export_distribution_data` that shapes a file is in the key by value: recipes, tag,
-licence text, issues URL, readiness, and new the person ids with a page. `build_site.py` reaches the export through
+licence text and issues URL. (Until 2027-01-02 also readiness and the person ids with a page; the export reads both from
+the store now, whose bytes are in the key.) `build_site.py` reaches the export through
 arguments alone, so it needs no place in the key.
 
 **Files.** The store, the seven authored inputs, and `scripts/person_corrections.json`: `person_overview` pools persons

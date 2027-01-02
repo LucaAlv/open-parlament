@@ -3933,7 +3933,12 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 
 **Update 2026-12-30:** the export is its own module now (`data_export.py`, with `data_recipes.py`, `data_manifest.py` and the page in `render/pages/daten.py`), moved as it was. The interface is still the old one: `_run_export` takes its keyword arguments, and `export_distribution_data` takes `mp_lookup` and `readiness` from page building. That part of the paragraph above stays open.
 
-**Update 2027-01-01:** `mp_lookup` is gone from the export: `has_page` comes from `persons.with_page` on the copy it publishes. `readiness` and the keyword arguments are left.
+**Update 2027-01-01:** `mp_lookup` is gone from the export: `has_page` comes from `persons.with_page` on the copy it publishes.
+
+**Update 2027-01-02:** so is `readiness` (`site_store.readiness`), and the Daten page links the Sitzungen of the store. Nothing in the export reads a render artifact any more. The keyword arguments of `_run_export` are left.
+
+**Left by the review of that change (2027-01-02); it moves no figure:**
+- `run_data_pipeline` still hands the cached reports to `refuse_release_with_unlisted_dip_typed_reden(tag, entries)`. It only decides whether a tagged export runs, but with no reports (slice 10) it passes without checking anything, so it has to read the store before then.
 
 **Update 2026-12-31:** the Quellen page and the lists of sittings in `data/features.json` read the store (A4 slice 8, `docs/plans/a4-site-from-release.md`). Still from the report JSON: the Dossiers apart from their vote panels, `puls.html` apart from its votes card, the bills pages, and in `data/features.json` the summaries and the counts `reused` and `rejected`.
 
@@ -4267,6 +4272,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- "Split the dataset from the site", what the export and the Daten page took from page building (A4 slice 9): v0.50.67.0, 2027-01-02, branch `claude/daten-port`. The fetch states come from `site_store.readiness` and the links to Sitzungen from the store. The keyword arguments of `_run_export` and the release check that reads cached reports stay open in the entry.
 - "Diskursanalyse: precomputed term series per Zusammenschluss and month", the pages as unlinked drafts: v0.50.66.0, 2027-01-02, branch `claude/begriffe-seiten-nach-main` (`docs/plans/analysen-begriffe.md`). Linking them, once the owner says they may be read, and what the landing review left, stay open in the entry.
 - "A replay can leave a report's DIP warnings one replay behind": v0.50.38.0 and v0.50.59.0, 2027-01-01, branches `claude/dossier-store` and `claude/replay-dip-matching`. Every replay matches the DIP records of every sitting again and restates its notices with them.
 - Faster rebuilds (request of 2026-12-31): v0.50.65.0, 2027-01-01, branch `claude/faster-rebuilds`. A rebuild waits for the disk once, before the new store takes the old one's place. The gain is small: a full replay took 478 s instead of 498 s, and 639 s instead of 703 s beside a test suite, one run each. What stays open is under "Faster rebuilds: review findings (2027-01-01)".

@@ -350,7 +350,6 @@ def _inputs_hash(
     tag: str,
     license_text: str,
     issues_url: str | None = None,
-    readiness: dict[str, str] | None = None,
     commit: str | None = None,
     codebook_sha256: dict[str, str] | None = None,
 ) -> str:
@@ -369,9 +368,6 @@ def _inputs_hash(
         "codebook_sha256": codebook_sha256,
         "person_corrections": registry.corrections()["sha256"],
         "issues_url": issues_url,
-        "readiness": {
-            feature_id: (readiness or {}).get(feature_id, "unavailable") for feature_id in ("votes", "aw-profiles", "mp-roster")
-        },
     }
     return hashlib.sha256(data_manifest.canonical_json(payload).encode("utf-8")).hexdigest()
 
@@ -1736,9 +1732,9 @@ def _render_codebook(manifest: dict[str, Any], dictionary: dict[str, Any], input
 
 
 # Build the distribution copy, the CSVs and datenstand.json from the build
-# store. Called once per build, from main(), after the store and the MP
-# identity mapping are final; render_site() and the page never open the build
-# store themselves (eng addendum: "the page ... never opens the build store").
+# store. Called once per build, from run_data_pipeline(), when the store is
+# final. The Daten page opens no store: it renders from the manifest and the
+# link targets render_site() hands it.
 #
 # Layout of exports_dir (published):
 #   datenstand.json          the manifest; replaced last, the only pointer a
@@ -1756,7 +1752,6 @@ def export_distribution_data(
     exports_dir: Path,
     *,
     recipes: tuple[dict[str, Any], ...] = data_recipes.RECIPES,
-    readiness: dict[str, str] | None = None,
     tag: str = "local",
     license_text: str = "",
     issues_url: str | None = None,
@@ -1831,7 +1826,6 @@ def export_distribution_data(
             f"data export needs SQLite 3.35+ (found {sqlite3.sqlite_version}); "
             "upgrade Python or run the export on another machine"
         )
-    readiness = readiness or {}
 
     exports_dir.mkdir(parents=True, exist_ok=True)
     work_dir = export_work_dir(exports_dir)
@@ -1862,7 +1856,6 @@ def export_distribution_data(
             tag=tag,
             license_text=license_text,
             issues_url=issues_url,
-            readiness=readiness,
             codebook_sha256=codebook.sha256,
         )
         inputs_hash = inputs_hash_at(commit=commit)
@@ -1913,7 +1906,6 @@ def export_distribution_data(
                     gen_dir=gen_dir,
                     scratch_dir=scratch,
                     recipes=recipes,
-                    readiness=readiness,
                     tag=tag,
                     license_text=license_text,
                     issues_url=issues_url,
@@ -2082,7 +2074,6 @@ def _run_export(
     gen_dir: Path,
     scratch_dir: Path,
     recipes: tuple[dict[str, Any], ...],
-    readiness: dict[str, str],
     tag: str,
     license_text: str,
     issues_url: str | None,
@@ -2258,6 +2249,7 @@ def _run_export(
         stammdaten_row = snapshot_conn.execute("SELECT stand, sha256 FROM mdb_stammdaten_stand").fetchone()
         stammdaten_source = {"stand": stammdaten_row["stand"], "sha256": stammdaten_row["sha256"]} if stammdaten_row else None
         cut_coverage = _cut_coverage(snapshot_conn)
+        readiness = site_store.readiness(snapshot_conn)
         recipe_rows: list[dict[str, Any]] = []
         for recipe in recipes:
             try:
@@ -2287,7 +2279,7 @@ def _run_export(
             empty_reason = None
             if not rows:
                 depends_on = recipe.get("depends_on")
-                if depends_on and readiness.get(depends_on, "unavailable") == "unavailable":
+                if depends_on and readiness[depends_on] == "unavailable":
                     empty_reason = f"nicht erfasst (Baustein nicht aktiviert): baue mit --enrich {depends_on}."
                 else:
                     empty_reason = "keine Daten in diesem Build"
@@ -2370,8 +2362,7 @@ def _run_export(
             "catalog_count": catalog_count,
             "dossier_count": protocols_count,
             "bausteine": {
-                feature_id: coverage_labels.get(readiness.get(feature_id, "unavailable"), "nicht erfasst")
-                for feature_id in ("votes", "aw-profiles", "mp-roster")
+                feature_id: coverage_labels[state] for feature_id, state in readiness.items()
             },
             "synthetic_rede_ids": synthetic_rede_ids,
             "split_rede_ids": split_rede_ids,

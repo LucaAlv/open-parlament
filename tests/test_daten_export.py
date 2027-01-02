@@ -46,8 +46,6 @@ from stable_ids import stable_key
 from render.pages import quellen
 
 
-READINESS = {"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"}
-
 
 def _r2_limited_to_4() -> tuple[dict, ...]:
     return tuple({**r, "sql": r["sql"].replace("LIMIT 5", "LIMIT 4")} if r["id"] == "r2-textanteil-fraktion" else r for r in data_recipes.RECIPES)
@@ -330,7 +328,6 @@ class ExportDistributionDataTests(unittest.TestCase):
             finally:
                 conn.close()
         kwargs = dict(
-            readiness=READINESS,
             license_text="",
             commit="abc123",
         )
@@ -931,7 +928,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertEqual(observed[1]["date_to"], "2025-05-22")
         self.assertIn("Erwerbsvollständigkeit je Wahlperiode: **unbekannt**", codebook)
         self.assertIn("Katalog unbekannt, Dossiers 2", codebook)
-        self.assertIn("Bausteine: Namentliche Abstimmungen erfasst; abgeordnetenwatch-Profile nicht erfasst; MdB-Kader erfasst.", codebook)
+        self.assertIn("Bausteine: Namentliche Abstimmungen erfasst; abgeordnetenwatch-Profile erfasst; MdB-Kader erfasst.", codebook)
         self.assertNotIn("{'", codebook)
         self.assertIn("Aliasauflösung: `canonical_id` verweist auf `persons.id`", codebook)
         self.assertIn("Aliasauflösung: entfällt", codebook)
@@ -2099,6 +2096,15 @@ class ExportDistributionDataTests(unittest.TestCase):
             self.export(recipes=broken)
         self.assertIn("r2-textanteil-fraktion", str(ctx.exception))
 
+    # Value: protects=the release says of its own rows how completely each source was fetched; fails_when=the states come from anything but the store it copies, so a page and a release of one store differ; why_new=page building handed them in; seam=export_distribution_data
+    def test_the_states_of_the_sources_come_from_the_store(self) -> None:
+        self.assertEqual(self.export()["coverage"]["bausteine"],
+                         {"votes": "erfasst", "aw-profiles": "erfasst", "mp-roster": "erfasst"})
+        with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
+            conn.execute("UPDATE protocol_acquisition SET state = 'partial', gap = 'source_unavailable' "
+                         "WHERE component = 'votes' AND protocol_id = '5802'")
+        self.assertEqual(self.export()["coverage"]["bausteine"]["votes"], "teilweise erfasst")
+
     def test_recipe_on_empty_votes_table_yields_empty_reason_not_a_failure(self) -> None:
         # A separate, narrower store: dossiers exist (so R1/R2/R5 have rows)
         # but no roll-call vote was ever recorded, the way a build without
@@ -2136,10 +2142,8 @@ class ExportDistributionDataTests(unittest.TestCase):
         conn.commit()
         conn.close()
 
-        readiness = {**READINESS, "votes": "unavailable"}
         manifest = data_export.export_distribution_data(
             no_votes_db, self.tmp / "no-votes-exports",
-            readiness=readiness,
         )
         r3 = next(r for r in manifest["recipes"] if r["id"] == "r3-abweichler")
         r4 = next(r for r in manifest["recipes"] if r["id"] == "r4-knappste-abstimmungen")
@@ -2149,6 +2153,18 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("nicht erfasst", r3["empty_reason"])
         self.assertIn("--enrich votes", r3["empty_reason"])
         self.assertGreaterEqual(len(r1["rows"]), 1)
+        # Neither was fetched; the one person is a member, so the roster was.
+        self.assertEqual(manifest["coverage"]["bausteine"],
+                         {"votes": "nicht erfasst", "aw-profiles": "nicht erfasst", "mp-roster": "erfasst"})
+
+        # The same rows after a scan that ended and found no vote: nothing is missing.
+        with contextlib.closing(pulse_store.connect(no_votes_db)) as conn, conn:
+            conn.execute("INSERT INTO protocol_acquisition(protocol_id, component, state, gap, acquired_at, attempted_at) "
+                         "VALUES ('5900', 'votes', 'complete', NULL, ?, ?)", (now, now))
+        manifest = data_export.export_distribution_data(no_votes_db, self.tmp / "no-votes-exports")
+        r3 = next(r for r in manifest["recipes"] if r["id"] == "r3-abweichler")
+        self.assertEqual((r3["rows"], r3["empty_reason"]), ([], "keine Daten in diesem Build"))
+        self.assertEqual(manifest["coverage"]["bausteine"]["votes"], "erfasst")
 
     def test_unmigrated_store_exports_without_paragraphs_json(self) -> None:
         with sqlite3.connect(self.db_path) as conn:
@@ -2496,7 +2512,7 @@ class ExportDistributionDataTests(unittest.TestCase):
                 conn.close()
                 with self.assertRaisesRegex(RuntimeError, "distribution copy"):
                     data_export.export_distribution_data(
-                        copy, self.tmp / "exports-of-copy", readiness=READINESS,
+                        copy, self.tmp / "exports-of-copy",
                         license_text="", commit="abc123",
                     )
                 copy.unlink()
@@ -2809,14 +2825,13 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("database is locked", str(ctx.exception))
         self.assertEqual([p.name for p in self.exports_dir.glob("g-*")], [])
 
-    # Value: protects=every manifest input the page renders from re-exports when it changes (tag, licence, each readiness state; the catalogue and dossier counts and the exclusions are in the store, whose hash is one) and the same inputs reuse the generation; fails_when=one of them is dropped from _inputs_hash, so a stale manifest keeps the old tag in its file names or the old counts on the page; why_new=A.2 test follow-ups: only source, recipes, format, schema/key version and issues URL were pinned; seam=none
+    # Value: protects=every manifest input the page renders from re-exports when it changes (tag, licence; what else it states is in the store, whose hash is one) and the same inputs reuse the generation; fails_when=one of them is dropped from _inputs_hash, so a stale manifest keeps the old tag in its file names or the old counts on the page; why_new=A.2 test follow-ups: only source, recipes, format, schema/key version and issues URL were pinned; seam=none
     def test_skip_rule_reexports_when_any_rendered_input_changes(self) -> None:
         first = self.export()
         self.assertEqual(self.export()["generation"], first["generation"])
         changes = {
             "tag": {"tag": "v1", "commit": "abc123def456"},
             "license": {"license_text": "CC BY 4.0"},
-            **{f"readiness {feature}": {"readiness": {**READINESS, feature: "partial"}} for feature in READINESS},
         }
         for label, override in changes.items():
             with self.subTest(label):
@@ -3531,8 +3546,7 @@ class AccentedNameTests(unittest.TestCase):
     def exported(self) -> tuple[dict, sqlite3.Connection]:
         exports = self.tmp / "exports"
         manifest = data_export.export_distribution_data(
-            self.db_path, exports, readiness={**READINESS, "votes": "unavailable"},
-            license_text="", commit="abc123")
+            self.db_path, exports, license_text="", commit="abc123")
         raw = self.tmp / "unpacked.sqlite"
         with gzip.open(exports / manifest["generation"] / manifest["files"][0]["name"], "rb") as src, raw.open("wb") as dst:
             dst.write(src.read())

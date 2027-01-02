@@ -33,8 +33,6 @@ import publish_release as publish
 
 VERSION = "2026.11.01"
 TODAY = date(2026, 11, 1)
-READINESS = {"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"}
-
 
 WRAPPER = str(data_manifest.REPO_ROOT / "scripts" / "publish_release.sh")
 SAME_FILES = "(today, with the export unchanged; otherwise remove the release directory first or use a fresh --output-dir)"
@@ -187,7 +185,7 @@ class ReleaseTestCase(unittest.TestCase):
         with mock.patch.object(b.build_revision, "authored_inputs_problem", return_value=None), \
                 mock.patch.object(data_manifest, "REPO_ROOT", cls.repo):
             cls.manifest = data_export.export_distribution_data(
-                db_path, cls.exports, readiness=READINESS, tag=VERSION, commit=cls.head[:12], license_text=b.default_license_text()
+                db_path, cls.exports, tag=VERSION, commit=cls.head[:12], license_text=b.default_license_text()
             )
         (protocols,) = [entry["name"] for entry in cls.manifest["files"] if entry["name"].startswith("protocols-")]
         cls.stored = sorted((row["document_number"], row["date"]) for row in publish._csv_rows(cls.exports / cls.manifest["generation"] / protocols))

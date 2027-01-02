@@ -40,8 +40,7 @@ class TermSeriesExport(unittest.TestCase):
 
     def export(self) -> dict:
         return data_export.export_distribution_data(
-            self.db_path, self.tmp / "exports", license_text="", commit="abc123",
-            readiness={"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"})
+            self.db_path, self.tmp / "exports", license_text="", commit="abc123")
 
     def recipe(self, recipe: str) -> list[dict]:
         return next(r for r in self.export()["recipes"] if r["id"] == recipe)["rows"]
