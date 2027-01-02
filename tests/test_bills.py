@@ -359,6 +359,29 @@ class CollectTests(unittest.TestCase):
         sitting["report"]["agenda_items"][2]["heading"] = "Einzelplan 09"
         self.assertEqual([ref["speech_count"] for ref in stored_bills(sitting)[0]["protocol_refs"]], [6, 9])
 
+    def test_a_debate_on_the_agenda_is_a_step_of_the_gesetz_but_no_debate_on_it(self) -> None:
+        """18/44: three Reden on taking the matter off the agenda; the Gesetz is debated under its own item."""
+        law, other = position("1", "Gesetzgebung", "Mindestlohngesetz", "21/1"), position("2", "Antrag", "Ein Antrag", "21/2")
+        sitting = entry([{**law, "vorgangsposition": "Geschäftsordnungsantrag auf Absetzung von der TO"}, other], [])
+        [item] = sitting["report"]["agenda_items"]
+        item.update({"top_id": "Zur Geschäftsordnung", "heading": "", "xml_speech_count": 1, "xml_speakers": [
+            {"rede_id": "ID1", "speaker": {"display_name": "Britta Haßelmann", "fraktion": "BÜNDNIS 90/DIE GRÜNEN"}, "char_count": 4}]})
+        [bill] = stored_bills(sitting)
+        self.assertEqual((bill["protocol_refs"], bill["speakers"], bill["related"], bill["without_item"]), ([], [], [], True))
+        [step] = [event for event in bill["events"] if event["kind"].startswith("Geschäftsordnungsantrag")]
+        self.assertTrue(step["source"].endswith("Zur Geschäftsordnung") and step["url"].endswith("#top-1"), step)
+        # 21/95: the page links that item, so it must not say that there is none.
+        for markup in (bills_page.render_bill_detail(bill), bills_page.render_bills_index([bill])):
+            self.assertNotRegex(Page(markup).text(), r"kein Tagesordnungspunkt zugeordnet")
+
+    def test_a_reading_also_named_for_speakers_on_the_agenda_stands_once_under_its_own_item(self) -> None:
+        """20/211: DIP names the second reading, with its vote, for the speakers on the agenda too."""
+        sitting = entry([dict(GESETZ, vorgangsposition="2. Beratung")], DOCS[:1])
+        [debate] = sitting["report"]["agenda_items"]
+        sitting["report"]["agenda_items"].append({**copy.deepcopy(debate), "index": 2, "top_id": "Zur Geschäftsordnung", "heading": ""})
+        [bill] = stored_bills(sitting)
+        self.assertEqual([event["source"] for event in bill["events"] if event["kind"] == "2. Beratung"], ["BT-PlPr. 21/5 · TOP 1"])
+
     # Value: protects=an item that holds two steps of one Gesetz (zweite und dritte Beratung) counts its Reden once; fails_when=every step adds the Reden of its item to the Beratung; why_new=the Reden of a Beratung are summed over the parts of an item since 2026-12-28; seam=none
     def test_two_steps_of_a_gesetz_on_one_item_count_its_reden_once(self) -> None:
         steps = [dict(GESETZ, id=f"pos-{step}", vorgangsposition=f"{step}. Beratung") for step in (2, 3)]
@@ -774,7 +797,7 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
         markup = bills_page.render_bill_detail(bill)
         page = Page(markup)
         speakers = page.select('section[id="redner"]')[0].text()
-        self.assertIn("kein Tagesordnungspunkt zugeordnet. Reden sind deshalb hier nicht aufgeführt", speakers)
+        self.assertIn("kein Tagesordnungspunkt mit einer Beratung zugeordnet. Reden sind deshalb hier nicht aufgeführt", speakers)
         for absent in ("0 Reden", "Personen: 0", "Keine Reden", "Ada Example"):
             self.assertNotIn(absent, page.text())
         debates = page.select('section[id="plenarstellen"]')[0]
@@ -783,7 +806,7 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
                          "BT-PlPr. 19/218 25.03.2021 · 2. Beratung, 3. Beratung · S. 27594A–27602D · kein Tagesordnungspunkt zugeordnet")
         self.assertEqual(row.links(), ["../protocols/plenarprotokoll-19-218.html"])
         overview = Page(bills_page.render_bills_index([bill])).select("article")[0].text()
-        self.assertIn("1 Beratung im Plenum · 0 namentliche Abstimmungen · kein Tagesordnungspunkt zugeordnet", overview)
+        self.assertIn("1 Beratung im Plenum · 0 namentliche Abstimmungen · kein Tagesordnungspunkt mit einer Beratung zugeordnet", overview)
 
     # Value: protects=when a later run assigns the reading to a Tagesordnungspunkt, the page gains the link, the TOP and its Reden with no other change, and a third reading on the pages of the assigned second one is no separate Beratung; fails_when=the law keeps two entries for one debate or the note stays; why_new=the assignment of DIP positions is being extended; seam=none
     def test_a_later_assignment_turns_the_page_into_a_full_one(self) -> None:

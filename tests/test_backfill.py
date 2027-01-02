@@ -235,7 +235,7 @@ class RetainedScopeTests(unittest.TestCase):
             "fundstelle": {"anfangsseite": page, "endseite": page, "seite": page}}]}
         kept["validation_summary"].pop("dip_match_version", None)
         self.assertEqual(build.stale_causes(kept), ("matching",))
-        self.assertEqual(build.stale_clauses([{"report": kept}]), ["1 hold DIP records matched with their items by an older rule (1) (21/9)"])
+        self.assertEqual(build.stale_clauses([{"report": kept}]), [f"1 hold DIP records matched with their items by an older rule ({build.dip.DIP_MATCH_VERSION}) (21/9)"])
         self.catalog.append(catalog_protocol("21/9", "pp-9", "2026-06-10"))
         write_cached(self.output_dir, kept)
 

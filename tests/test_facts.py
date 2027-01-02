@@ -1359,13 +1359,18 @@ class MeistdiskutierterVorgangTests(StoreCase):
             "a twin only an Antrag zur Geschäftsordnung names": ("v1", [position("p1", "v1", [twin], step="Antrag zur Geschäftsordnung")]),
             "a twin of a motion on the agenda and of the debate": (None, [position("p1", "v1", [twin], step="Geschäftsordnungsantrag"), position("p2", "v1", [twin])]),
             "a twin of a report under the Geschäftsordnung": (None, [position("p1", "v1", [twin], step="Beratung über Bericht gemäß § 62 Abs. 2 Geschäftsordnung BT")]),
+            "the joint debate a motion asks for": (None, [position("p1", "v1", [twin], step="Geschäftsordnungsantrag zur Beratung")]),
             "a twin of a position without a step": (None, [position("p1", "v1", [twin], step=None)]),
             "two Vorgänge and an Entschließungsantrag": (None, [position("p1", "v1"), position("p2", "v2"), position("p3", "e1", typ=ea)]),
+            "a debate on the agenda that names a joint debate": (None, [position("p1", "v1", [twin], step="Geschäftsordnungsantrag zur Beratung")]),
+            "a debate on the agenda": (None, [position("p1", "v1", step="Geschäftsordnungsantrag auf Absetzung von der TO")]),
         }
         for label, (debated, positions) in variants.items():
             with self.subTest(label), tempfile.TemporaryDirectory() as tmp:
                 report = json.loads((FIXTURES / "report.json").read_text())
                 item = report["agenda_items"][0]
+                if label.startswith("a debate on the agenda"):
+                    item.update(top_id="Zur Geschäftsordnung", heading="")
                 item.setdefault("api", {})["positions"] = positions
                 conn = pulse_store.connect(Path(tmp) / "store.sqlite")
                 try:
@@ -1377,6 +1382,9 @@ class MeistdiskutierterVorgangTests(StoreCase):
                             "JOIN agenda_items ai ON ai.id = sv.item_id"
                         )
                     }
+                    led = {row[0] for cte in (facts.LEAD_POSITION_CTE, facts.ITEM_LEAD_POSITION_CTE) for row in conn.execute(
+                        cte + "SELECT ai.item_index FROM lead_position lp JOIN agenda_items ai ON ai.id = lp."
+                        + ("item_id" if cte is facts.ITEM_LEAD_POSITION_CTE else "agenda_item_id"))}
                 finally:
                     conn.close()
                 expected = {
@@ -1385,6 +1393,8 @@ class MeistdiskutierterVorgangTests(StoreCase):
                 }
                 self.assertEqual(single, expected)
                 self.assertEqual(derive.debated_vorgang(item), debated)
+                if item["api"]["positions"]:
+                    self.assertEqual(item["index"] in led, not derive.is_agenda_debate(item))
 
 
 class ObserveTests(StoreCase):

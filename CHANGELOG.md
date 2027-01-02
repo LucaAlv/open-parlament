@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.70.0] - 2027-01-02
+
+In the data, more debates say what they were about. 44 agenda items with speeches are linked to a matter for the first time. 40 of them are parts of the long debates on a new government's programme, in sittings 18/10 to 18/12, 19/22 to 19/24, 20/8, 20/10 to 20/12 and 21/3 to 21/5. Each of them now names the matter that DIP, the Bundestag's documentation system, gives its speakers. 58 of the 61 debates on the agenda ("Zur Geschäftsordnung") now say what they were about; the other three hold no speech. 61,790 of the 62,072 speeches now stand under an agenda item with a matter (60,718 before). No speech, contribution or vote moves.
+
+### Added
+
+- **194 links from an agenda item to a DIP record are new, and 19 are gone:** 19,466 links (19,291 before). 15 of the 19 went to the debate on the agenda next to the item, where the speakers spoke. The other four were short addresses or announcements within another agenda item, for example the farewell to a member in 19/236.
+- **30 more stages of bills have an agenda item.** 1,125 of 7,401 are left without one (1,155 before).
+
+### Changed
+
+- **A debate on the agenda does not count as a debate on the bill it names.** Whoever wants a bill taken off the agenda does not yet debate it. So the page of the bill lists the step, but not these speeches, and the item gets neither the bill's papers nor its policy area. The query for the matters with the most speeches (`r5-vorgaenge-meiste-reden`) leaves these speeches out too; its five rows do not move.
+- **Two months have another "most debated matter".** In May 2025 it is the government programme with 245 speeches (15 speeches on another matter before), and in December 2021 the government statement in 20/8 with 19 (17 before). January 2022 already counted such a debate this way, with 238. Later months are compared with these values. For this reason October 2022, November 2022 and February 2023 no longer show this fact, and June 2022 shows the most active member first.
+
+### Fixed
+
+- **Three agenda items have a policy area for the first time:** 18/45 and 20/169 (foreign policy), and 19/95 on genetic blood tests before birth (health).
+- **16 sittings no longer carry the note that an agenda item has no DIP record.**
+- **The pages of 70 bills say more exactly what is missing:** an agenda item with a debate on the bill. One of these bills (323224) does stand under a debate on the agenda.
+
+An existing store needs the records of ten more matters from DIP before its next rebuild: 343025, 321753, 319853, 318934, 294593, 286372, 283210, 268281, 246521 and 57288.
+
 ## [0.50.66.0] - 2027-01-02
 
 Seven draft pages show how often each group in the Bundestag says the words of a topic. One page gives an overview. Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, and Digitalisierung each have a page of their own. All seven are headed "Entwurf". No other page and no menu links them yet, but a site upload includes them, so anyone who guesses an address can open one. No figure moves. Every value on the pages is a row of the queries `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`.

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import _support
 import build_site
+import derive
 import test_split_sections as split_sections
 import validate_dip_protocol as dip
 
@@ -27,9 +28,9 @@ def item(top_id, *reden, heading="", **fields):
             "page_range": {"start": places[0] if places else None, "end": places[-1] if places else None}, **fields}
 
 
-def reading(number, label, first, last, vorgang_id="298723", title=HEATING, **fields):
+def reading(number, label, first, last, first_quadrant=None, last_quadrant=None, vorgang_id="298723", title=HEATING, **fields):
     return {"id": number, "vorgang_id": vorgang_id, "titel": title, "vorgangstyp": "Gesetzgebung", "vorgangsposition": label,
-            "fundstelle": {"anfangsseite": first, "endseite": last, "seite": first}, **fields}
+            "fundstelle": {"anfangsseite": first, "endseite": last, "seite": first, "anfangsquadrant": first_quadrant, "endquadrant": last_quadrant}, **fields}
 
 
 def activity(name, place, *readings, kind="Rede"):
@@ -58,13 +59,44 @@ class OnlineTests(unittest.TestCase):
                 record = reading("125145", "Beratung", 2848, 2853, title="Den Umgang mit Nährstoffen an die Umwelt anpassen", vorgangstyp=kind)
                 self.assertEqual(matched(top, [record], [activity("Friedrich Ostendorff", "2849A", ("298723", "Beratung"))]), ["125145"])
 
-    def test_a_debate_on_no_motion_is_left_to_its_pages_and_title(self):
-        """19/23: the Vorgang "Regierungsprogramm" is in no cache, so its Politikfeld would read as not fetched."""
-        top = item("Tagesordnungspunkt 3", rede("Dr. Angela Merkel", 1954, "B"), heading="Fortsetzung der Aussprache")
+    def test_a_debate_on_no_motion_is_on_the_item_of_its_reden(self):
+        """19/23: the Aussprache goes on under an item that prints no heading."""
+        top = item("Tagesordnungspunkt 3", rede("Dr. Christian Lindner", 1981, "C"), rede("Anja Hajduk", 1994, "D"))
         for kind in ("Regierungserklärung", "Vereinbarte Debatte", "Aktuelle Stunde", "Ansprache/Erklärung/Mitteilung"):
             with self.subTest(kind):
-                record = reading("1", "Aussprache", 1954, 1980, title="Regierungsprogramm", vorgangstyp=kind)
-                self.assertEqual(matched(top, [record], [activity("Dr. Angela Merkel", "1954B", ("298723", "Aussprache"))]), [])
+                record = reading("1", "Aussprache", 1981, 1995, "C", "D", title="Regierungsprogramm", vorgangstyp=kind)
+                self.assertEqual(matched(top, [record], [activity("Dr. Christian Lindner", "1981C", ("298723", "Aussprache"))]), ["1"])
+
+    def test_the_block_before_or_after_is_not_the_debate_of_an_item(self):
+        """19/23: DIP has a position for every block of the Regierungserklärung, all with one label, and two meet in a
+        quarter page. 18/11: an item that holds several blocks has the position of each."""
+        speaker = activity("Kai Whittaker", "2020A", ("298723", "Aussprache"))
+        top = item("Tagesordnungspunkt 3", rede("Dr. Christian Lindner", 2015, "B"), rede("Kai Whittaker", 2020, "A"), rede("Anja Hajduk", 2031, "A"))
+        opening = activity("Dr. Christian Lindner", "2015B", ("298723", "Aussprache"))
+        records = [reading(number, "Aussprache", *pages, title="Regierungsprogramm", vorgangstyp="Regierungserklärung") for number, *pages in (
+            ("before", 1997, 2015, "C", "B"), ("first", 2015, 2020, "B", "A"), ("second", 2020, 2031, "A", "D"), ("after", 2031, 2046, "A", "B"))]
+        closing = activity("Anja Hajduk", "2031A", ("298723", "Aussprache"))
+        self.assertEqual(matched(top, records, [opening, speaker, closing]), ["first", "second"])
+        # A block that begins and ends in the quarter page of the last Rede is the item's own.
+        last = reading("last", "Aussprache", 2031, 2031, "A", "A", title="Regierungsprogramm", vorgangstyp="Regierungserklärung")
+        self.assertEqual(matched(top, [*records, last], [opening, speaker, closing]), ["first", "second", "last"])
+
+    def test_the_title_of_a_debate_on_no_motion_does_not_bring_the_block_after_the_item(self):
+        """20/11: the first block prints the heading all blocks share in DIP and ends on the page where the second begins."""
+        top = {**item("Tagesordnungspunkt 2", rede("Dr. Robert Habeck", 561, "D"), rede("Dr. Nina Scheer", 581, "C")),
+               "heading": "Vereinbarte Debatte zur Politik der Bundesregierung"}
+        records = [reading(number, "Aussprache", *pages, title=top["heading"], vorgangstyp="Vereinbarte Debatte") for number, *pages in (
+            ("day", 561, 694, "D", "D"), ("own", 561, 581, "D", "D"), ("after", 581, 597, "D", "C"))]
+        self.assertEqual(matched(top, records, []), ["day", "own"])
+
+    def test_an_address_within_a_debate_is_not_what_the_item_debates(self):
+        """18/215: the farewell to the foreign minister stands inside the debate on a mission of the Bundeswehr;
+        20/76: the honour for Wolfgang Schäuble is an item of its own."""
+        farewell = [reading("1", "Ansprache", 21522, 21522, "C", "D", vorgangstyp="Ansprache/Erklärung/Mitteilung")]
+        named = [activity("Dr. Frank-Walter Steinmeier", "21522C", ("298723", "Ansprache"))]
+        debate = item("Tagesordnungspunkt 6", rede("Niels Annen", 21520, "B"), rede("Dr. Frank-Walter Steinmeier", 21522, "C"), rede("Jan van Aken", 21531, "A"))
+        self.assertEqual(matched(debate, farewell, named), [])
+        self.assertEqual(matched(item("Verabschiedung", rede("Dr. Frank-Walter Steinmeier", 21522, "C")), farewell, named), ["1"])
 
     def test_a_rede_of_the_next_debate_on_the_same_page_does_not_bring_its_reading(self):
         top = item("Tagesordnungspunkt 5", rede("Jens Spahn", 13170, "A"), rede("Lisa Badum", 13175, "A"))
@@ -123,6 +155,58 @@ class OnlineTests(unittest.TestCase):
         records = [reading("4", label, 23849, 23896, abstract="Epl 04 - Bundeskanzler und Bundeskanzleramt"),
                    reading("5", label, 23896, 23917, abstract="Epl 05 - Auswärtiges Amt")]
         self.assertEqual(matched(top, records, [activity("Annalena Baerbock", "23896C", ("298723", label))]), ["5"])
+
+
+class AgendaDebateTests(unittest.TestCase):
+    """A debate zur Geschäftsordnung prints no heading and no Drucksache: DIP names the motion for its speakers."""
+
+    MOTION = "Geschäftsordnungsantrag auf Absetzung von der TO"
+
+    def debate(self, label="Zur Geschäftsordnung", heading=""):
+        return item(label, rede("Britta Haßelmann", 3927, "C"), rede("Dr. Petra Sitte", 3930, "A"), heading=heading)
+
+    def motion(self, number="1", first=3927, last=3931, first_quadrant="B", last_quadrant="A", **fields):
+        return reading(number, self.MOTION, first, last, first_quadrant, last_quadrant, **fields)
+
+    def go(self, place="3927C"):
+        return activity("Britta Haßelmann", place, ("298723", self.MOTION), kind="Zur Geschäftsordnung BT")
+
+    def test_it_has_the_motion_dip_names_for_its_speakers(self):
+        """18/44"""
+        for label in ("Zur Geschäftsordnung", "Geschäftsordnung", "Geschaeftsordnung", "Antraege der Erweiterung der Tagesordnung"):
+            with self.subTest(label):
+                self.assertEqual(matched(self.debate(label), [self.motion()], [self.go()]), ["1"])
+
+    def test_it_has_the_motion_that_lists_its_speakers_itself(self):
+        listed = [{"aktivitaetsart": "Zur Geschäftsordnung BT", "titel": "Britta Haßelmann, MdB", "seite": "3927C"}]
+        self.assertEqual(matched(self.debate(), [self.motion(aktivitaet_anzeige=listed)], []), ["1"])
+
+    def test_a_position_that_lists_its_speakers_counts_wherever_dip_puts_it(self):
+        """18/6: Die Linke wanted the election on page 311 off the agenda, and DIP lists the four speakers of pages 279 to 281 there."""
+        listed = [{"aktivitaetsart": "Zur Geschäftsordnung BT", "titel": "Britta Haßelmann, MdB", "seite": "3927C"}]
+        election = reading("election", "Wahl", 3961, 3961, "C", "D", aktivitaet_anzeige=listed)
+        self.assertEqual(matched(self.debate(), [election], [activity("Britta Haßelmann", "3927C", ("298723", "Wahl"), kind="Zur Geschäftsordnung BT")]), ["election"])
+
+    def test_the_debate_before_it_on_the_same_page_is_not_its_motion(self):
+        """21/109: the second reading ends on the page where the debate on the agenda begins, and goes on after it with the same step."""
+        before = self.motion("before", 3913, 3927, "A", "B")
+        self.assertEqual(matched(self.debate(), [before, self.motion(first_quadrant="C")], [self.go()]), ["1"])
+
+    def test_a_step_of_the_same_vorgang_elsewhere_in_the_sitting_is_not_its_motion(self):
+        records = [self.motion("later", 3931, 3940, "B", "C"), self.motion("next debate", 3930, 3931, "B", "A"), self.motion()]
+        self.assertEqual(matched(self.debate(), records, [self.go()]), ["1"])
+
+    def test_an_item_with_another_subject_does_not_take_the_motion(self):
+        self.assertEqual(matched(self.debate("Tagesordnungspunkt 5"), [self.motion()], [self.go()]), [])
+        self.assertEqual(matched(self.debate(heading="Beratung des Berichts"), [self.motion()], [self.go()]), [])
+
+    def test_the_motion_gives_the_debate_no_subject(self):
+        """The speakers argue about the agenda: the Gesetz is debated under its own item."""
+        api = dip.api_fields(self.debate(), [self.motion()], [self.go()], lambda _id: [])
+        debate = {**self.debate(), "api": api}
+        self.assertEqual(derive.agenda_procedures(debate), ([], None))
+        self.assertIsNone(derive.debated_vorgang(debate))
+        self.assertEqual(dip.dip_match_warnings([{**debate, "xml_speech_count": 0}]), [])
 
 
 class OldReport(unittest.TestCase):

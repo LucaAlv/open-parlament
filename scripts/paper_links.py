@@ -97,7 +97,8 @@ def place(report: Mapping[str, Any], papers: Mapping[str, set[str]]) -> int:
         api = item.get("api") or {}
         if any(position.get("by_paper") for position in api.get("positions") or []):
             api["positions"] = [position for position in api["positions"] if not position.get("by_paper")]
-    held = {str(position.get("id")) for item in items for position in (item.get("api") or {}).get("positions") or []}
+    # A debate on the agenda does not take a reading from the item it belongs to (21/109).
+    held = {str(position.get("id")) for item in items for position in derive.positions_on_the_matter(item)}
     printed = [{derive.canonical_document_number(doc.get("dokumentnummer")) for doc in derive.xml_drucksachen(item)} for item in items]
     readings = _readings(report)
     activities = (report.get("api_records") or {}).get("aktivitaeten") or []

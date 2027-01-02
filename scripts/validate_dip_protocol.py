@@ -92,8 +92,9 @@ VOTE_OUTCOME_VERSION = 2
 #: The rule that matches a sitting's DIP records with its items (``api_fields`` and all it calls). A change that can
 #: move a match bumps this, so an online build matches the sittings it keeps again before it asks DIP for the Vorgänge
 #: their items name (``build_site.stale_causes``, cause "matching"); a replay asks for nothing and refuses a store
-#: without them. 1: every sitting is matched again (``rematch_dip_records``).
-DIP_MATCH_VERSION = 1
+#: without them. 1: every sitting is matched again (``rematch_dip_records``). 2: the
+#: debates on no motion and those on the agenda have their positions (v0.50.70.0).
+DIP_MATCH_VERSION = 2
 SUMMARY_PROMPT_VERSION = "fixed-public-v1"
 # Gemini's default models are reasoning models whose internal "thinking" tokens
 # count against maxOutputTokens. The short JSON answer needs ~150 tokens, but the
@@ -4578,38 +4579,91 @@ def budget_debate_positions(top: dict[str, Any], positions: list[dict[str, Any]]
     return own + [position for position in positions if any(for_the_day_of(position, debate) for debate in own)]
 
 
-def rede_place(activity: dict[str, Any]) -> tuple[int, str, str] | None:
-    """Page, quarter page and surname of a Rede in DIP's records; None for another kind, such as a speaker on the
-    agenda, and without a page."""
+def rede_place(activity: dict[str, Any], kind: str = protocol_cut.DIP_REDE) -> tuple[int, str, str] | None:
+    """Page, quarter page and surname of a Rede in DIP's records; None for another ``kind``, such as a speaker on the
+    agenda (``ON_THE_AGENDA``), and without a page."""
     place = protocol_cut._place(activity)
-    return (*place, speech_kinds._last_word(activity.get("titel"))) if place and activity.get("aktivitaetsart") == protocol_cut.DIP_REDE else None
+    return (*place, speech_kinds._last_word(activity.get("titel"))) if place and activity.get("aktivitaetsart") == kind else None
 
 
-def named_steps(activities: list[dict[str, Any]]) -> dict[tuple[int, str, str], set[tuple[str, Any]]]:
+def named_steps(activities: list[dict[str, Any]], kind: str = protocol_cut.DIP_REDE) -> dict[tuple[int, str, str], set[tuple[str, Any]]]:
     """The steps DIP names for each Rede of a sitting (``rede_place``), as Vorgang id and Vorgangsposition."""
     named: dict[tuple[int, str, str], set[tuple[str, Any]]] = {}
     for activity in activities:
-        place = rede_place(activity)
+        place = rede_place(activity, kind)
         if place:
             named.setdefault(place, set()).update(
                 (str(step.get("id")), step.get("vorgangsposition")) for step in activity.get("vorgangsbezug") or [])
     return named
 
 
-#: Debates nothing is decided on. ``spoken_positions`` finds their items too, but the
-#: Vorgang cache holds no answer for 15 of these Vorgänge, so an offline replay would lose the
-#: Politikfelder of those items (TODOS.md, "Debates on no motion").
-DEBATES_ON_NO_MOTION = frozenset({"Regierungserklärung", "Vereinbarte Debatte", "Aktuelle Stunde", "Ansprache/Erklärung/Mitteilung"})
+#: DIP's Vorgangstyp of a debate nothing is decided on.
+ADDRESS = "Ansprache/Erklärung/Mitteilung"
+DEBATES_ON_NO_MOTION = frozenset({"Regierungserklärung", "Vereinbarte Debatte", "Aktuelle Stunde", ADDRESS})
+
+
+def quarter_span(start: dict[str, Any] | None, end: dict[str, Any] | None) -> tuple[tuple[int, int], tuple[int, int]] | None:
+    """Where a passage begins and ends, as page and quarter page in reading order. A missing quarter counts as the
+    first of the page where it begins and the last where it ends."""
+    pages = [page_number((place or {}).get("page")) for place in (start, end)]
+    quarters = [QUADRANT_ORDER.get((place or {}).get("quadrant") or "", last) for place, last in ((start, 1), (end, 4))]
+    return None if None in pages else ((pages[0], quarters[0]), (pages[1], quarters[1]))
+
+
+def position_span(position: dict[str, Any]) -> tuple[tuple[int, int], tuple[int, int]] | None:
+    """The ``quarter_span`` of a DIP position."""
+    fundstelle, pages = position.get("fundstelle") or {}, position_pages(position)
+    return pages and quarter_span({"page": pages[0], "quadrant": fundstelle.get("anfangsquadrant")},
+                                  {"page": pages[1], "quadrant": fundstelle.get("endquadrant")})
+
+
+def item_span(top: dict[str, Any]) -> tuple[tuple[int, int], tuple[int, int]] | None:
+    """The ``quarter_span`` from where the first Rede of an item begins to where its last one does."""
+    return quarter_span(*((top.get("page_range") or {}).get(key) for key in ("start", "end")))
+
+
+def holds_the_debate_of(position: dict[str, Any], top: dict[str, Any]) -> bool:
+    """Whether a position on no motion is the debate of an item that holds one of its Reden. DIP has one for every block
+    of a Regierungserklärung, all with one label: the block before or after shares the quarter page where it meets the
+    item (19/23). An address is an item's debate only when it holds the whole item: one within another debate is a
+    passage of it (18/215)."""
+    span, reden = position_span(position), item_span(top)
+    if span is None or reden is None:
+        return False
+    first, last = span
+    if position.get("vorgangstyp") == ADDRESS:
+        return first <= reden[0] and reden[1] <= last
+    before = first < reden[0] and last <= reden[0]
+    after = first > reden[0] and first >= reden[1] and last > reden[1]
+    return not before and not after
 
 
 def spoken_readings(top: dict[str, Any], positions: list[dict[str, Any]],
                     named: dict[tuple[int, str, str], set[tuple[str, Any]]]) -> list[dict[str, Any]]:
-    """The readings of a Gesetz, a motion or a report debated under an item (``spoken_positions``), not the
-    ``DEBATES_ON_NO_MOTION``. The debates of a budget share one label and often a page: ``budget_debate_positions``
-    tells them apart."""
-    readings = [position for position in positions
-                if position.get("vorgangstyp") not in DEBATES_ON_NO_MOTION and not noted_budget_debates(position)]
+    """The positions debated under an item (``spoken_positions``): the readings of a Gesetz, a motion or a report, and
+    the ``DEBATES_ON_NO_MOTION`` that are its own (``holds_the_debate_of``). The debates of a budget share one label
+    and often a page: ``budget_debate_positions`` tells them apart."""
+    readings = [position for position in positions if not noted_budget_debates(position)
+                and (position.get("vorgangstyp") not in DEBATES_ON_NO_MOTION or holds_the_debate_of(position, top))]
     return spoken_positions(top, readings, named)
+
+
+#: DIP's Aktivitätsart of a speaker on the agenda.
+ON_THE_AGENDA = "Zur Geschäftsordnung BT"
+
+
+def agenda_motions(top: dict[str, Any], positions: list[dict[str, Any]], activities: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The motions a debate zur Geschäftsordnung is about (``derive.is_agenda_debate``), which prints no heading and
+    links no Drucksache: the positions that list one of its speakers on the agenda, or that DIP names for one. DIP repeats
+    the step of a Vorgang dealt with again in the sitting, so a position that is only named has to touch the debate by the
+    quarter page; one that lists the speaker may stand elsewhere (18/6: the election Die Linke wanted off the agenda)."""
+    reden = item_span(top)
+    if not derive.is_agenda_debate(top) or reden is None:
+        return []
+    near = [position for position in positions
+            if (span := position_span(position)) and span[0] <= reden[1] and reden[0] <= span[1]]
+    motions = spoken_positions(top, positions, {}, ON_THE_AGENDA) + spoken_positions(top, near, named_steps(activities, ON_THE_AGENDA), ON_THE_AGENDA)
+    return [position for position in positions if position in motions]
 
 
 def stored_reden(top: dict[str, Any]) -> set[tuple[int, str, str]]:
@@ -4619,7 +4673,7 @@ def stored_reden(top: dict[str, Any]) -> set[tuple[int, str, str]]:
 
 
 def spoken_positions(top: dict[str, Any], positions: list[dict[str, Any]],
-                     named: dict[tuple[int, str, str], set[tuple[str, Any]]]) -> list[dict[str, Any]]:
+                     named: dict[tuple[int, str, str], set[tuple[str, Any]]], kind: str = protocol_cut.DIP_REDE) -> list[dict[str, Any]]:
     """The ``positions`` debated under an item, parsed or of a cached report: those that list one of its Reden, or that
     DIP names (``named_steps``) for one that begins on their pages. Both, because DIP cuts either list after four: a
     debate on more Vorgänge, and the later part of an interrupted one, need the other. DIP lists a vote taken later in
@@ -4631,7 +4685,7 @@ def spoken_positions(top: dict[str, Any], positions: list[dict[str, Any]],
             begun.setdefault(step, set()).add(place[0])
 
     def debated(position: dict[str, Any]) -> bool:
-        if any(rede_place({**entry, "fundstelle": entry}) in reden for entry in position.get("aktivitaet_anzeige") or []):
+        if any(rede_place({**entry, "fundstelle": entry}, kind) in reden for entry in position.get("aktivitaet_anzeige") or []):
             return True
         pages = position_pages(position)
         step = (str(position.get("vorgang_id")), position.get("vorgangsposition"))
@@ -6852,8 +6906,8 @@ def no_api_fields() -> dict[str, Any]:
 def api_fields(top: dict[str, Any], positions: list[dict[str, Any]], activities: list[dict[str, Any]],
                drucksachen_of: Callable[[str], list[dict[str, Any]]]) -> dict[str, Any]:
     """The ``api`` of a parsed TOP: the sitting's DIP Vorgangspositionen and Aktivitäten that belong to
-    it by page, and for a position by Drucksache number, title, ``budget_debate_positions`` or
-    ``spoken_readings`` too, with the Drucksachen ``drucksachen_of`` knows of their Vorgänge."""
+    it by page, and for a position by Drucksache number, title, ``budget_debate_positions``,
+    ``spoken_readings`` or ``agenda_motions`` too, with the Drucksachen ``drucksachen_of`` knows of their Vorgänge."""
     def numbers_of(vorgang_id: str) -> set[str]:
         return {str(doc.get("dokumentnummer")) for doc in drucksachen_of(vorgang_id) if doc.get("dokumentnummer")}
 
@@ -6874,13 +6928,17 @@ def api_fields(top: dict[str, Any], positions: list[dict[str, Any]], activities:
             return True
         if not vote_links.title_matches(top.get("heading"), position.get("titel")):
             return False
+        if position.get("vorgangstyp") in DEBATES_ON_NO_MOTION and item_span(top) and not holds_the_debate_of(position, top):
+            return False  # 20/11: the next block of the Aussprache, which bears the same title
         # 18/30: "Kommission" in the title of the Vorgang whose Drucksache Tagesordnungspunkt 8 prints, not this item.
         elsewhere = (top.get("between_pages") or {}).get("printed_elsewhere")
         return not elsewhere or position_drucksache_numbers(position, numbers_of).isdisjoint(elsewhere)
 
     budget = budget_debate_positions(top, positions)
     spoken = spoken_readings(top, positions, named_steps(activities))
-    matching_positions = [position for position in positions if position in budget or position in spoken or matches(position)]
+    motions = agenda_motions(top, positions, activities)
+    matching_positions = [position for position in positions
+                          if position in budget or position in spoken or position in motions or matches(position)]
     matching_activities = [activity for activity in activities if activity_in_top(activity, top)]
     linked_drucksachen = [doc for vorgang_id in sorted(position_vorgang_ids(matching_positions)) for doc in drucksachen_of(vorgang_id)]
     return {

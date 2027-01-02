@@ -2339,6 +2339,27 @@ class SittingWeekComparisonTests(unittest.TestCase):
         rows = pulse_html.returning_vorgaenge(weeks, (2026, 24))
         self.assertEqual(len(rows), 1)
 
+    def test_a_motion_on_the_agenda_neither_debates_a_vorgang_nor_joins_those_it_names(self) -> None:
+        """2024-W49: one motion named twenty matters, and the week counted them as one returning Vorgang."""
+        def reading(vorgang_id: str) -> dict[str, Any]:
+            return {"vorgang_id": vorgang_id, "vorgangsposition": "Beratung", "vorgangstyp": "Antrag", "titel": f"Antrag {vorgang_id}"}
+
+        motion = {**reading("1"), "vorgangsposition": "Geschäftsordnungsantrag auf Aufsetzung auf die TO", "mitberaten": [{"id": "2"}]}
+        agenda = {**self._item(1, [("SPD", 10)], [motion, {**reading("3"), "vorgangsposition": "Geschäftsordnungsantrag"}]),
+                  "top_id": "Zur Geschäftsordnung", "heading": ""}
+
+        def returning(*current: dict[str, Any]) -> list[str]:
+            weeks = pulse_html.group_entries_by_week([
+                self._entry("2026-03-04", "21/58", [self._item(6, [("SPD", 10)], [reading("1"), reading("2"), reading("3")])]),
+                self._entry("2026-06-12", "21/84", list(current))])
+            return sorted(row["vorgang_id"] for row in pulse_html.returning_vorgaenge(weeks, (2026, 24)))
+
+        self.assertEqual(returning(self._item(2, [("SPD", 10)], [motion, reading("2")])), ["1", "2"])
+        self.assertEqual(returning(agenda), [])
+        named = pulse_html.group_entries_by_week([self._entry("2026-06-12", "21/84", [self._item(2, [("SPD", 10)], [motion])])])
+        self.assertEqual(list(pulse_html.vorgang_occurrences(named, (2026, 24))), ["1"])
+        self.assertEqual(pulse_html.week_stats((2026, 24), [self._entry("2026-06-12", "21/84", [agenda])])["vorgangstyp_counts"], {})
+
     # -- rendered markup ---------------------------------------------------
 
     def _render(self, entries: list[dict[str, Any]]) -> str:

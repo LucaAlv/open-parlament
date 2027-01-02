@@ -120,7 +120,7 @@ _RANKED_POSITIONS_CTE = (
     "         (CASE WHEN pp.proceeding_type = 'Gesetzgebung' THEN 0 ELSE 1 END) * 100000000000\n"
     "           + CAST(pp.id AS INTEGER) AS ord\n"
     "  FROM agenda_item_positions link JOIN proceeding_positions pp ON pp.id = link.proceeding_position_id\n"
-    "  WHERE TRIM(COALESCE(pp.title, '')) <> ''\n"
+    f"  WHERE TRIM(COALESCE(pp.title, '')) <> '' AND {derive.NOT_ON_THE_AGENDA_SQL}\n"
     ")"
 )
 LEAD_POSITION_CTE = (
@@ -160,7 +160,7 @@ SINGLE_VORGANG_CTE = (
     "         pp.title AS title, pp.proceeding_type AS proceeding_type\n"
     "  FROM agenda_item_positions link JOIN proceeding_positions pp ON pp.id = link.proceeding_position_id\n"
     "       JOIN item_parts ip ON ip.part_id = link.agenda_item_id\n"
-    "  WHERE pp.proceeding_id IS NOT NULL\n"
+    f"  WHERE pp.proceeding_id IS NOT NULL AND {derive.NOT_ON_THE_AGENDA_SQL}\n"
     "  UNION\n"
     "  SELECT ip.item_id, CAST(json_extract(twin.value, '$.id') AS TEXT),\n"
     "         json_extract(twin.value, '$.titel'), json_extract(twin.value, '$.vorgangstyp')\n"
@@ -168,7 +168,7 @@ SINGLE_VORGANG_CTE = (
     "       JOIN item_parts ip ON ip.part_id = link.agenda_item_id,\n"
     "       json_each(pp.mitberaten_json) twin\n"
     "  WHERE TRIM(COALESCE(CAST(json_extract(twin.value, '$.id') AS TEXT), '')) <> ''\n"
-    f"    AND NOT ({_PROCEDURAL_MOTION_SQL})\n"
+    f"    AND (NOT ({_PROCEDURAL_MOTION_SQL}) OR pp.position_type GLOB '{derive.JOINT_DEBATE}*') AND {derive.NOT_ON_THE_AGENDA_SQL}\n"
     "),\n"
     "item_counts AS (\n"
     "  SELECT item_id,\n"
@@ -338,7 +338,7 @@ REGISTRY: tuple[dict[str, Any], ...] = (
         "id": "laengste-debatte",
         # Version 4 (2026-12-26): an interrupted and resumed Tagesordnungspunkt
         # is one debate with the Reden of all its parts; v3 took each part alone.
-        "version": 4,
+        "version": 5,
         "title": "Die längste Debatte der Woche",
         "unit": "Zeichen",
         "direction": "max",
@@ -376,7 +376,7 @@ REGISTRY: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "laengste-rede",
-        "version": 3,
+        "version": 4,
         "title": "Die längste Rede der Woche",
         "unit": "Zeichen",
         "direction": "max",
@@ -648,8 +648,9 @@ MONTHLY_REGISTRY: tuple[dict[str, Any], ...] = (
         # with Haushaltsgesetz and Finanzplan is bundled wherever DIP lists both.
         # Version 5 (2026-12-26): the Reden of a resumed item's parts without a
         # DIP position count for its Vorgang too. Version 6 (2026-12-30): a Vorgang
-        # that only a motion on the agenda names does not make an item bundled.
-        "version": 6,
+        # that only a motion on the agenda names does not make an item bundled. Version 7
+        # (2027-01-02): a debate on the agenda counts for no Vorgang.
+        "version": 7,
         "title": "Der meistdiskutierte Vorgang des Monats",
         "unit": "Reden",
         "direction": "max",
