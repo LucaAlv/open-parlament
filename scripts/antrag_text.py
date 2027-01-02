@@ -192,11 +192,18 @@ _ANCHOR = re.compile(
     + r"[ \t\n]+(?:" + _ADVERB + r"(?:dazu[ \t\n]+)?auf\b|" + _ADVERB + _INTERPOSED + r"))"
 )
 # A later section that resolves instead of asking the Bundesregierung (20/10055): "II. Der Deutsche Bundestag möge
-# beschließen," and a numbered list. Without the section number it is the formula that opens the whole Antrag. Read only
-# where no "fordert die Bundesregierung auf" stands.
+# beschließen," and a numbered list. Without the section number it is the formula that opens the whole Antrag. Item 1
+# goes on with the sentence, so it opens in lower case; a capital may open a heading ("1. Einsetzung einer gemeinsamen
+# Kommission", 19/7424) or a finding. Read only where ``_ANCHOR`` finds nothing and no section asks (``_ASKS``).
 _RESOLUTION = re.compile(
     r"(?:^|\n)[ \t]*(?:II|III|IV|V)\.[ \t]+(" + _words("Der") + r"[ \t\n]+(?:" + _words("Deutsche") + r"[ \t\n]+)?"
-    + _words("Bundestag", "möge", "beschließen") + r")[,:][ \t]*\n\s*1\.[ \t]+\S"
+    + _words("Bundestag", "möge", "beschließen") + r")[,:][ \t]*\n\s*1\.[ \t]+[a-zäöüß]"
+)
+# A section that asks in words ``_ANCHOR`` does not know ("fordert die Bundesregierung des Weiteren auf", 19/16151).
+# A quote of the resolving section would leave those demands out without saying so.
+_ASKS = re.compile(
+    r"(?:^|\n)[ \t]*(?:[IVX]{1,4}\.[ \t]*)?(?:" + _words("Der") + r"[ \t\n]+(?:" + _words("Deutsche") + r"[ \t\n]+)?"
+    + _words("Bundestag", "fordert") + r"|" + _words("Die", "Bundesregierung", "wird") + r"[ \t\n]+" + _ADVERB + _words("aufgefordert") + r")\b"
 )
 # Where the operative part may end: the date line, the Begründung, or the next
 # section ("III. Der Bundestag …" or "III." on its own line). A candidate counts
@@ -498,7 +505,9 @@ def _extract(text: str) -> Forderung | None:
     text = "\n".join(_layout_lines(text))
     # A soft hyphen marks where a word may break: at a line end the word goes on.
     text = re.sub("\u00ad[ \t]*\n[ \t]*", "", text).replace("\u00ad", "")
-    anchor = _ANCHOR.search(text) or _RESOLUTION.search(text)
+    anchor = _ANCHOR.search(text)
+    if anchor is None and not _ASKS.search(text):
+        anchor = _RESOLUTION.search(text)
     if anchor is None:
         return None
     body = text[anchor.start(1): _end_of(text, anchor.end(1))]

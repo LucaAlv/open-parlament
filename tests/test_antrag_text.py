@@ -284,8 +284,8 @@ class DipTextTests(unittest.TestCase):
 
     # Value: protects=a later section that opens "Der Deutsche Bundestag möge beschließen," before a numbered list is the
     #   operative part (20/10055, vote 907), quoted from its first word to the date line; fails_when=the formula that opens the
-    #   whole Antrag, findings, or a sentence without a list is quoted, or a text that also says "fordert … auf" changes its
-    #   quote; why_new=the next rule of TODOS "B4 extractive fallback"; seam=extract_forderung
+    #   whole Antrag, findings, a heading or a sentence without a list is quoted, a text that also says "fordert … auf" changes its
+    #   quote, or a section "fordert …" the rule cannot read is left out unsaid; why_new=the next rule of TODOS "B4 extractive fallback"; seam=extract_forderung
     def test_a_section_that_opens_with_moege_beschliessen_is_the_operative_part(self) -> None:
         text = real_text("dip-2010055.txt")
         forderung = antrag_text.extract_forderung(text)
@@ -303,7 +303,12 @@ class DipTextTests(unittest.TestCase):
             ("the formula of the whole Antrag", text.replace(opening, "Der Deutsche Bundestag möge beschließen: \n")),
             ("the first section", text.replace(opening, "I. Der Deutsche Bundestag möge beschließen: \n")),
             ("no list", text.replace(opening + "1. die", opening + "die")),
-            ("a heading, not a demand", text.replace(opening + "1. die", "II. Der Deutsche Bundestag möge beschließen \n1. Die")),
+            ("neither comma nor colon", text.replace(opening, "II. Der Deutsche Bundestag möge beschließen \n")),
+            ("a heading, not a demand", text.replace(opening, opening + "1. Einsetzung einer Kommission \n")),
+            ("a finding, not a demand", text.replace(opening + "1. die", opening + "1. Der Deutsche Bundestag stellt fest, dass die")),
+            # 19/16151 words its section III so; _ANCHOR does not know it, and section II alone would hide those demands.
+            ("a later section asks in words the rule does not read", text.replace(
+                "\nBerlin, den 16.", "\nIII. Der Bundestag fordert die Bundesregierung des Weiteren auf, \n1. über die Umsetzung zu berichten.\nBerlin, den 16.")),
         ):
             with self.subTest(name):
                 self.assertNotEqual(changed, text)
@@ -493,7 +498,7 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(answer(cache(texte={})).state, "not_fetched")
         self.assertEqual(answer(cache(texte={"D1": {"text": "Nur Feststellungen."}})).state, "no_passage")
 
-    # Value: protects=the two quotes the check against the PDF of 2026-12-25 found wrong, and the three no PDF has confirmed yet, are not shown as verbatim, though the rule finds a passage in their DIP text; fails_when=vote_passages ignores WITHHELD_QUOTES or an entry goes; why_new=reviewed withholding; seam=none
+    # Value: protects=the two quotes the check against the PDF of 2026-12-25 found wrong, and the four no PDF has confirmed yet, are not shown as verbatim, though the rule finds a passage in their DIP text; fails_when=vote_passages ignores WITHHELD_QUOTES or an entry goes; why_new=reviewed withholding; seam=none
     def test_a_quote_the_pdf_disproves_or_has_not_confirmed_is_withheld(self) -> None:
         for number in ("21/7020", "21/9156", "20/10055", "21/354", "21/2553", "21/4750"):
             with self.subTest(number):
@@ -642,11 +647,11 @@ class PersistTests(unittest.TestCase):
         self.assertEqual([tuple(r) for r in conn.execute("SELECT vote_id, proceeding_id, rank FROM vote_passages")], [("12345", "vorgang-1", 1)])
         self.assertEqual(conn.execute("SELECT passage_state FROM votes").fetchone()[0], "extracted")
 
-    # Value: protects=a store persisted by another extractor version, the last one included, is refused before facts, export or render; fails_when=the version check goes or EXTRACTOR_VERSION goes back to 11; why_new=EXTRACTOR_VERSION; seam=none
+    # Value: protects=a store persisted by another extractor version, the last one included, is refused before facts, export or render; fails_when=the version check goes or EXTRACTOR_VERSION goes back to 12; why_new=EXTRACTOR_VERSION; seam=none
     def test_a_stale_extractor_version_is_refused(self) -> None:
         conn, _path = self.persisted(cache())
         conn.execute("UPDATE speech_rule_inputs SET version = ?, cut_rule_version = ?", (speech_kinds.VERSION, pulse_store.protocol_cut.CUT_RULE_VERSION))
-        for version in (0, 11):
+        for version in (0, 12):
             with self.subTest(version):
                 conn.execute("UPDATE documents SET forderung_version = ? WHERE forderung_state IS NOT NULL", (version,))
                 with self.assertRaisesRegex(RuntimeError, "Stale persisted Antrag passages"):
@@ -756,7 +761,7 @@ class PanelTests(unittest.TestCase):
 
 
 class DescriptionTests(unittest.TestCase):
-    # Value: protects=the data page does not say that a motion has no demands where its quote is withheld, because the PDF disproves it (votes 1015 and 1039) or nobody has compared it yet (988, 997 and 1004); fails_when=the text of no_passage in the description of documents or votes names only the missing passage or one of the two reasons; why_new=WITHHELD_QUOTES gave no_passage more reasons; seam=none
+    # Value: protects=the data page does not say that a motion has no demands where its quote is withheld, because the PDF disproves it (votes 1015 and 1039) or nobody has compared it yet (907, 988, 997 and 1004); fails_when=the text of no_passage in the description of documents or votes names only the missing passage or one of the two reasons; why_new=WITHHELD_QUOTES gave no_passage more reasons; seam=none
     def test_the_data_page_says_that_no_passage_can_be_a_withheld_quote(self) -> None:
         for table in ("documents", "votes"):
             with self.subTest(table):

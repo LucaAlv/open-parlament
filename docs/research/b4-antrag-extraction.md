@@ -264,9 +264,10 @@ All 107 cached texts were extracted with both versions: the 89 passages of extra
 
 20/10055 (vote 907) asks the Bundestag itself: "II. Der Deutsche Bundestag möge beschließen," and three numbered demands. The rule (`antrag_text._RESOLUTION`) reads such a section as the operative part only
 
-- with a section number from II on, since without one the words are the formula that opens a whole Antrag ("Der Bundestag wolle beschließen:");
-- when a comma or colon and then item "1." follow, so findings or a heading are not quoted;
-- when the text nowhere says "fordert die Bundesregierung auf", so no quote of an earlier extractor can change.
+- with a section number from II to V, since without one the words are the formula that opens a whole Antrag ("Der Bundestag wolle beschließen:");
+- when a comma or colon and then item "1." follow, and the item opens in lower case, so it goes on with the sentence. A capital may open a heading ("1. Einsetzung einer gemeinsamen Kommission", 19/7424) or a finding;
+- when the rule for "fordert die Bundesregierung auf" finds nothing, so no quote of an earlier extractor can change;
+- when no section opens "Der Bundestag fordert" or "Die Bundesregierung wird aufgefordert" in other words ("fordert die Bundesregierung des Weiteren auf", 19/16151), since the quote would leave those demands out.
 
 All 113 cached texts were extracted with both versions: the 97 passages of extractor 12 are unchanged, and 20/10055 is added.
 
