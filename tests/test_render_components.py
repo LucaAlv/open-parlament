@@ -202,6 +202,14 @@ class KeyTests(unittest.TestCase):
         text = parse(votes.key("direct")).text(hidden=False)
         self.assertEqual(text, f"Ja Nein Enthaltung nicht abgegeben Eine Karte steht für ein Mitglied. {self.BALLOTS}")
 
+    # Value: protects=a name found by browser search on an inverted vote stands under what the Stimme meant; fails_when=the text lists say a bare "Ja", or a vote whose direction is not established gets a meaning; why_new=the key alone said it, far from the name; seam=none
+    def test_the_text_lists_of_an_inverted_vote_say_what_a_stimme_meant(self) -> None:
+        groups = [Group("SPD", Counts(1, 1, 1, 0), [Member("A", "yes"), Member("B", "no"), Member("C", "abstain")])]
+        words = {direction: [term.text() for term in parse(wall(groups, direction=direction)).all("dt")] for direction in ("inverted", "direct", None)}
+        self.assertEqual(words["inverted"], ["Ja (hier: gegen den Antrag): 1", "Nein (hier: für den Antrag): 1", "Enthaltung: 1"])
+        self.assertEqual(words["direct"], ["Ja: 1", "Nein: 1", "Enthaltung: 1"])
+        self.assertEqual(words[None], words["direct"])
+
     def test_on_an_inverted_vote_the_word_for_ja_changes(self) -> None:
         self.assertTrue(parse(votes.key("inverted")).text(hidden=False).startswith("Ja (hier: gegen den Antrag) Nein Enthaltung"))
 

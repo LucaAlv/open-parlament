@@ -247,9 +247,16 @@ def _name(member: Member) -> Html:
     return _NAME.render(name=member.name) if member.target is None else _NAME_LINK.render(target=member.target, name=member.name)
 
 
-def wall_text(groups: Iterable[Group]) -> Html:
+def kind_word(kind: str, *, inverted: bool = False) -> str:
+    """The word of a Stimme, and on an ``inverted`` vote what it meant."""
+    word = KINDS[kind][1]
+    return f"{word} (hier: {_MEANT[kind]})" if inverted and kind in _MEANT else word
+
+
+def wall_text(groups: Iterable[Group], *, inverted: bool = False) -> Html:
     """Every member by name under their vote, one ``<details>`` per Fraktion.
-    Browser search finds a name in it."""
+    Browser search finds a name in it, so on an ``inverted`` vote every word says
+    what it meant."""
     items = []
     for group in groups:
         if not _whole(group):
@@ -265,7 +272,7 @@ def wall_text(groups: Iterable[Group]) -> Html:
                     word=word, count=format_int(ballots[kind]),
                     names=join(_name(member) for member in group.members if (member.vote if member.vote in KINDS else None) == kind),
                 )
-                for kind, word in (*((kind, words[1]) for kind, words in KINDS.items()), (None, NOT_NAMED)) if ballots[kind]
+                for kind, word in (*((kind, kind_word(kind, inverted=inverted)) for kind in KINDS), (None, NOT_NAMED)) if ballots[kind]
             ),
         ))
     return _AS_TEXT.render(items=join(items))
@@ -301,18 +308,12 @@ def wall(
         _missing_cards(groups) if complete else "",
         _WALL.render(rows=join(_row(group, cards=complete) for group in groups)),
         key(direction, cards=complete),
-        wall_text(groups) if complete else "",
+        wall_text(groups, inverted=_inverted(direction)) if complete else "",
     ))), first_label=before_label if before else "Quelle")
     return sheet if complete else sheet + if_incomplete
 
 
 _NAMES = Template("lists", '<dl class="names" data-component="names">{lists}</dl>')
-
-
-def kind_word(kind: str, *, inverted: bool = False) -> str:
-    """The word of a Stimme, and on an ``inverted`` vote what it meant."""
-    word = KINDS[kind][1]
-    return f"{word} (hier: {_MEANT[kind]})" if inverted and kind in _MEANT else word
 
 
 def names_by_vote(members: Sequence[Member], *, inverted: bool = False) -> Html:
