@@ -949,6 +949,17 @@ class ContradictoryOfficialResultTests(unittest.TestCase):
         self.assertEqual(against("proposition", None, "Ablehnung der Vorlage"), (0, []))
         self.assertEqual(against("proposition", "accepted", ""), (0, []))
 
+        # Two votes with one tally on one paper: neither decision is bound to one of them, but both decisions say the same.
+        tied = [{"id": number, "title": f"Vorlage {number}", "description": "", "document_numbers": ["20/10"], "total": {"yes": 350, "no": 300, "abstain": 5},
+                 "official_result": official, "official_scope": "proposition", "result_raw": official, "result_source": "official", "result_scope": "proposition"}
+                for number, official in (("774", "accepted"), ("775", "rejected"))]
+        positions = [{"id": str(n), "titel": f"Gesetz {n}", "vorgang_id": str(n), "vorgangstyp": "Gesetzgebung",
+                      "beschlussfassung": [decision("350:300:5", beschlusstenor="Annahme der Vorlage")]} for n in (1, 2)]
+        report = {"agenda_items": [{"votes": tied, "api": {"raw": {"positions": positions}}}]}
+        dip.interpret_report_votes(report, [])
+        compared, problems = dip.official_results_against_dip(report)
+        self.assertEqual((compared, [line[:8] for line in problems]), (2, ["vote 775"]))
+
     # Value: protects=bundestag.de's "Antrag angenommen" stays about the Antrag unless the chair or DIP says the ballot was on a recommendation to reject; fails_when=_read_contradicted_official_result tests inverted alone again, so a roll-call title or a Drucksache title re-scopes the official word; why_new=item 11 of "Vote direction: what the 2026-11-07 fix left open"; seam=none
     def test_an_inversion_read_only_from_a_title_leaves_the_official_scope_alone(self) -> None:
         for label, fields, documents, source in (

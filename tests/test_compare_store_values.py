@@ -1350,6 +1350,10 @@ class CompareStoreValuesTests(unittest.TestCase):
         ):
             with self.subTest(name):
                 self.assertEqual(self.moves(old, self.edited(old, name, change)), [f"vote v1: {expected}"])
+        # Two Vorgänge that change places: the page names the first one.
+        both = self.edited(old, "both", "INSERT INTO vote_proceedings(vote_id, proceeding_id, rank, fetched) VALUES ('v1', '200', 2, 1)")
+        swapped = self.edited(both, "swapped", "UPDATE vote_proceedings SET rank = 3 - rank")
+        self.assertEqual(self.moves(both, swapped), ["vote v1: Vorgang"])
         # The chair's sentence where DIP's note stood: the same direction, no move.
         self.assertEqual(self.moves(old, self.edited(old, "source", "UPDATE votes SET inversion_source = 'bundestag-dip-beschlussfassung'")), [])
         _, out, _ = run(old, self.edited(old, "report", "UPDATE votes SET inverted = 0"))
