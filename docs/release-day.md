@@ -12,7 +12,7 @@ Each of these is a decision or a check only the owner can make. The release wait
 
 - [ ] Every pull request that should be in the release is merged. `TODOS.md`, "Roadmap to v1", stage 1, has nothing open that the owner wants in it.
 - [ ] The version scheme stays calendar dates (`2027.01.15`). Another scheme is a change in `scripts/release_version.py`, and after the first release it is too late.
-- [ ] The rule under `TODOS.md`, "The export format stays the same when a column gets a new code", is decided. "A nested reading changed to or from `own_words` moves the withheld word share without a changelog line" can wait for the second release, unless such a change should get a line in `CHANGES.md`: that needs a record in the first release.
+- [ ] A change to or from `own_words` in the reviewed readings moves the withheld word share without a line in `CHANGES.md` (`TODOS.md`, "A nested reading changed to or from `own_words`"). The second release can add that line from the manifest of the first, unless it should name each turn: that needs a record in the first release.
 - [ ] The processing record and the DPIA assessment are signed (`docs/legal/clinic-2026-11/`, papers 02 and 03; ADR 0003, amendment of 2026-12-14).
 - [ ] The confidential form was opened from a GitHub account other than the owner's: `https://github.com/LucaAlv/open-parlament/security/advisories/new` shows „Worum geht es?“. One test report and one test e-mail arrived.
 
