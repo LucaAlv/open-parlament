@@ -73,24 +73,39 @@ class DossierWordingTests(unittest.TestCase):
         self.assertIn("Nach Anzahl der Reden sortiert", self.text)
         for hover in self.page.data("title"):
             self.assertNotRegex(hover, "Türkis|Ocker")
+        # The share is one of the Reden, also where the Redetext has another.
+        sitting = fixture.sitting()
+        sitting["agenda_items"][0]["xml_speakers"][0] = fixture.rede(1, 1, "Otto Wiese", "Ein langer Absatz. " * 200)
+        self.assertIn("3 von 6 Reden (50 %)", dossier(sitting).select("a.attention-row")[0].text())
 
     # Value: protects=a small share is never printed as none and a share short of all never as all; fails_when=it is only rounded;
     #   why_new=18/221 has items with 1 of 251 Reden; seam=dossier.share_percent
     def test_a_share_is_rounded_without_losing_a_rede(self) -> None:
         said = build_site.dossier_page.share_percent
         self.assertEqual([said(0, 251), said(1, 251), said(17, 118), said(250, 251), said(251, 251)], ["0 %", "unter 1 %", "14 %", "über 99 %", "100 %"])
+        # A half goes up, as a reader rounds: 7 of 56 Reden (19/15) are 12,5 %. 12 of 200 stay 6 %.
+        self.assertEqual([said(7, 56), said(27, 200), said(12, 200), said(0, 0)], ["13 %", "14 %", "6 %", "0 %"])
 
     # Value: protects=Fraktionen stand in one order in the whole page, by their seats in that Sitzung's Wahlperiode, then who has none;
     #   fails_when=each item or vote sorts by its own counts, or a later Wahlperiode's seats decide; why_new=DESIGN.md "always in the same order
     #   within a view, by size in that Wahlperiode"; seam=dossier.page
     def test_fraktionen_stand_in_one_order(self) -> None:
         seats = {("CDU/CSU", 21): 208, ("AfD", 21): 151, ("SPD", 21): 120, ("BÜNDNIS 90/DIE GRÜNEN", 21): 85, ("SPD", 22): 300, ("fraktionslos", 21): 400}
-        page = dossier(seats=seats)
+        sitting = fixture.sitting()
+        # By name the AfD stands before the CDU/CSU, by its counts the SPD before both.
+        sitting["agenda_items"][0]["votes"] = [fixture.vote(
+            fractions=[{"name": name, "counts": {"yes": yes, "no": 0, "abstain": 0, "absent": 0}, "total": yes, "leading_vote": "yes"}
+                       for name, yes in (("SPD", 3), ("AfD", 1), ("CDU/CSU", 1))], total={"yes": 5, "no": 0, "abstain": 0, "absent": 0},
+            members=[{"name": f"Muster, {first}", "faction": name, "vote": "yes"}
+                     for first, name in (("Anna", "SPD"), ("Bert", "SPD"), ("Cleo", "SPD"), ("Dora", "AfD"), ("Emil", "CDU/CSU"))])]
+        page = dossier(sitting, seats=seats)
         first, resumed = (page.select(f'article[id="top-{index}"]')[0] for index in (1, 4))
         self.assertEqual([label.text() for label in first.select("span.badge")], ["CDU/CSU 1", "SPD 1", "Bundesregierung 1"])
         self.assertEqual([label.text() for label in resumed.select("span.badge")], ["BÜNDNIS 90/DIE GRÜNEN 1", "fraktionslos 1"])
-        self.assertEqual([row.select("strong")[0].text() for row in first.select("div.vote-fraction-row")], ["CDU/CSU", "SPD"])
-        self.assertEqual([head.text() for head in first.select("section.member-vote-group")[0].select("h4")], ["CDU/CSU"])
+        self.assertEqual([row.select("strong")[0].text() for row in first.select("div.vote-fraction-row")], ["CDU/CSU", "AfD", "SPD"])
+        self.assertEqual([group.select("h4")[0].text() for group in first.select("section.member-vote-group")], ["CDU/CSU", "AfD", "SPD"])
+        bar = [part.attrs["title"] for part in first.select("div.party-block")[0].select("span") if part.attrs.get("title")]
+        self.assertEqual(bar, ["CDU/CSU: 1", "SPD: 1", "Bundesregierung: 1"])
 
     # Value: protects=the order of groups holds for every kind of group; fails_when=a side without seats stands among the Fraktionen, or a
     #   name the Stammdaten do not know is dropped; seam=derive.in_seat_order
@@ -145,6 +160,7 @@ class DossierPlacesTests(unittest.TestCase):
             self.assertEqual(len(rede.select(f'[id="{self.beitrag(rede_id)}"]')), 1)
         self.assertEqual(self.item.text().count("Beitrag von Karl Kurz."), 1)
         self.assertNotIn("Bezugsrede", text)
+        self.assertEqual(text.count("Originalprotokoll · S. 102"), 2)
 
     # Value: protects=a Kurzintervention printed after another Rede keeps its place in the list, with its link; fails_when=it is moved into
     #   the Rede it answers though the Protokoll prints it elsewhere; why_new=71 of the baseline's; seam=dossier.page
@@ -163,6 +179,15 @@ class DossierPlacesTests(unittest.TestCase):
         for rede_id in ("nested:ID1:3", "nested:ID1:5"):
             self.assertIn(f"#{self.beitrag(rede_id)}", self.rede(1).links())
             self.assertEqual(len(self.page.select(f'details[id="{self.beitrag(rede_id)}"]')), 1)
+
+    # Value: protects=the name of a Beitrag leads to the person page, in the list, in a Rede and at an Ansprache; fails_when=a move drops
+    #   the link; why_new=46,644 Beiträge have a person, and no test saw the link go; seam=dossier.page
+    def test_the_name_of_a_beitrag_leads_to_the_person(self) -> None:
+        people = {self.beitrag(rede_id): f"person-{number}" for number, rede_id in enumerate(("ID2", "ID5", "ID6"))}
+        page = dossier(mp_lookup=people)
+        for unit, person in people.items():
+            [element] = page.select(f'[id="{unit}"]')
+            self.assertIn(f"../abgeordnete/{person}.html", element.links())
 
     # Value: protects=a reader learns once per item why Zwischenfragen stand before the Reden; fails_when=it stands at an item without one,
     #   or calls a Kurzintervention part of a Rede; seam=dossier.page
