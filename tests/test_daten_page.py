@@ -294,7 +294,7 @@ class DatenPageTests(unittest.TestCase):
         cells = re.findall(r"<t[dh](?! scope=\"col\")[^>]*>([^<]*)</t[dh]>", recipe(self.page(manifest=manifest), item["id"]))
         self.assertEqual(cells, ["kein Wert"] * sum(not column.get("hidden") for column in item["columns"]))
 
-    # Value: protects=a screen reader can tell the 17 result tables apart; fails_when=each scrolling region is called "Ergebnis"; why_new=every caption but the excerpts' is the same word; seam=daten.page
+    # Value: protects=a screen reader can tell the 18 result tables apart; fails_when=each scrolling region is called "Ergebnis"; why_new=every caption but the excerpts' is the same word; seam=daten.page
     def test_every_result_names_its_recipe(self) -> None:
         page = self.page()
         for item in self.local["recipes"]:
