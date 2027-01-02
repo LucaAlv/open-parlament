@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.82.0] - 2027-01-02
+
+The page of a sitting (Dossier) is getting a new design, and its building blocks are now ready. Readers see no difference yet, because no page of the site uses them. Only the developers' specimen page shows them. No figure moves.
+
+### Added
+
+- **A speech that opens.** Closed, it is one line with name, parliamentary group and page. Open, it shows its source, the name and the text. A short remark from the floor (Kurzintervention) stands at its end, with a note that it is not counted as a speech.
+- **A list of speakers, a ranking of the agenda items, an agenda item and a grid of document numbers (Drucksachen).** Every document number is visible, and one without an address does not look like a link.
+- **Addresses of their own for a folded source and for a gap in the record,** so that other pages can link to them.
+
+### Changed
+
+- **A link to something closed opens everything around it.** Until now this worked only for the groups of a long list. It now also works for a speech, a folded source, and a remark inside a speech.
+
 ## [0.50.74.0] - 2027-01-02
 
 The page of a sitting (Dossier) now writes dates, pages, shares and votes the way people cite them: "Sitzung vom 12.06.2026", "S. 10219 B", "17 von 85 Reden der Sitzung (20 %)". It used to print "2026-06-12", "10219B" and "extrahierte Reden". A reply to a speech now stands at the end of that speech. Before, it stood in a list far above it. No figure moves. Shares are now rounded to whole percent, a half upwards, so 7 of 56 speeches in sitting 19/15 read "13 %" and no longer "12,5%". The look of the page stays as it was, and its new design follows in a later change.

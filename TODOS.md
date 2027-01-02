@@ -520,7 +520,7 @@ Paths the check does not cover at all; `xml_contributions` has the same gaps:
 
 ### The parts for a Sitzung's page (PR 3 of the restyle): what the land review of 2027-01-02 leaves
 
-**What:** the `/land` review of `claude/dossier-parts` found points that the fix-now rule defers. Its three points on looks and its notes for PR 4's calls are settled there. What is open: **tests that do not notice a break** (tried with mutations): the Fraktion's colour class on a Rede and a speaker row; the link on the name of a Kurzintervention; the targets of the ranking and the Drucksachen; `scrollIntoView` in `arrive` (Chrome scrolls by itself); the measure of `.speech-text`; the 20,000-character paragraph is passed in, but nothing looks at its width. The comment in `komponenten_browser_check.js` says an unlinked Drucksache is not stretched to 44px, and no assertion checks that.
+**What:** the `/land` review of `claude/dossier-parts` found points that the fix-now rule defers. Its three points on looks and its notes for PR 4's calls are settled there. What is open: **tests that do not notice a break** (tried with mutations): `scrollIntoView` in `arrive` (Chrome scrolls by itself); the measure of `.speech-text`; the 20,000-character paragraph is passed in, but nothing looks at its width. The comment in `komponenten_browser_check.js` says an unlinked Drucksache is not stretched to 44px, and no assertion checks that.
 
 **Effort:** S
 **Priority:** P3
@@ -4292,6 +4292,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- The parts for a Sitzung's page (PR 3 of `docs/plans/dossier-restyle.md`; part of "Apply DESIGN.md to the site"): v0.50.82.0, 2027-01-02, branch `claude/dossier-parts`. No figure moved and no page of the site changed. What the review left stands in "The parts for a Sitzung's page (PR 3 of the restyle)". PR 4 (the restyle) is open.
 - Words and places of the Dossier (PR 2 of `docs/plans/dossier-restyle.md`; part of "Apply DESIGN.md to the site"): v0.50.74.0, 2027-01-02, branch `claude/dossier-words`. No figure moved. What the review left stands in "Words and places of the Dossier (PR 2 of the restyle)". PR 3 (the parts) and PR 4 (the restyle) are open.
 - "Diskursanalyse: precomputed term series per Zusammenschluss and month", the pages as unlinked drafts: v0.50.66.0, 2027-01-02, branch `claude/begriffe-seiten-nach-main` (`docs/plans/analysen-begriffe.md`). Linking them, once the owner says they may be read, and what the landing review left, stay open in the entry.
 - "A replay can leave a report's DIP warnings one replay behind": v0.50.38.0 and v0.50.59.0, 2027-01-01, branches `claude/dossier-store` and `claude/replay-dip-matching`. Every replay matches the DIP records of every sitting again and restates its notices with them.
