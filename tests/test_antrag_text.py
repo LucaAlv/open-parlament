@@ -309,10 +309,14 @@ class DipTextTests(unittest.TestCase):
             # 19/16151 words its section III so; _ANCHOR does not know it, and section II alone would hide those demands.
             ("a later section asks in words the rule does not read", text.replace(
                 "\nBerlin, den 16.", "\nIII. Der Bundestag fordert die Bundesregierung des Weiteren auf, \n1. über die Umsetzung zu berichten.\nBerlin, den 16.")),
+            ("a later section asks in the passive", text.replace(
+                "\nBerlin, den 16.", "\nIII. Die Bundesregierung wird daher aufgefordert, \n1. über die Umsetzung zu berichten.\nBerlin, den 16.")),
         ):
             with self.subTest(name):
                 self.assertNotEqual(changed, text)
                 self.assertIsNone(antrag_text.extract_forderung(changed))
+        colon = antrag_text.extract_forderung(text.replace(opening, "II. Der Deutsche Bundestag möge beschließen: \n"))
+        self.assertEqual((colon.opening, colon.demands), ("Der Deutsche Bundestag möge beschließen:", forderung.demands))
         both = text.replace("\nBerlin, den 16.", "\nIII. Der Deutsche Bundestag fordert die Bundesregierung auf, \n1. über die Umsetzung bis zum Jahresende zu berichten.\nBerlin, den 16.")
         self.assertEqual(antrag_text.extract_forderung(both).demands, ("1. über die Umsetzung bis zum Jahresende zu berichten.",))
 

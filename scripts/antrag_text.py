@@ -2,7 +2,9 @@
 
 DIP writes no abstract for most opposition Anträge, so a vote on one has no
 "Worum es geht". Its Drucksache says it in the Antrag's own words: the part that
-opens "Der (Deutsche) Bundestag fordert die Bundesregierung auf". A Drucksache
+opens "Der (Deutsche) Bundestag fordert die Bundesregierung auf" or, where none
+does, a later section that opens "Der Deutsche Bundestag möge beschließen," before
+a numbered list (``_RESOLUTION``). A Drucksache
 is an amtliches Werk (§ 5 UrhG), so the vote panel quotes that part verbatim,
 with its source, where the Vorgang has no abstract (plan
 docs/plans/b4-extractive-antrag.md).

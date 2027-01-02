@@ -271,4 +271,4 @@ All 107 cached texts were extracted with both versions: the 89 passages of extra
 
 All 113 cached texts were extracted with both versions: the 97 passages of extractor 12 are unchanged, and 20/10055 is added.
 
-**Not checked against the PDF.** It was not on disk, so the quote is in `antrag_text.WITHHELD_QUOTES` and vote 907 stays without a passage. To release it: download [20/10055](https://dserver.bundestag.de/btd/20/100/2010055.pdf), compare as in Run 5, remove the entry and bump `EXTRACTOR_VERSION`.
+**Not checked against the PDF.** It was not on disk, so the quote is in `antrag_text.WITHHELD_QUOTES` and vote 907 stays without a passage. To release it: download [20/10055](https://dserver.bundestag.de/btd/20/100/2010055.pdf), compare as in Run 5, remove the entry and bump `EXTRACTOR_VERSION`. In the same change, name the second opening wherever `documents.forderung` is defined by "fordert die Bundesregierung … auf": `LICENSE-DATA.md`, `LICENSE-DATA.de.md` and `scripts/data_dictionary.json`. Until then every stored passage fits that definition.
