@@ -32,6 +32,7 @@ _EXAMPLE = Template("heading body", '<div class="example"><h3>{heading}</h3>{bod
 
 SOURCE = Reference("Beispiel, Abstimmung 1", href("#abstimmung"))
 SITTING = Reference("Beispiel, Plenarprotokoll 99/12, S. 1 A", href("#abstimmung"))
+NEXT_PAGE = Reference("Beispiel, Plenarprotokoll 99/12, S. 2 B", href("#abstimmung"))
 INCOMPLETE = gap("Einzelstimmen unvollständig", "Beispiel: Die Quelle nennt nicht zu jeder Stimme ein Mitglied.")
 
 #: As long as the longest official title measured in the store.
@@ -71,7 +72,7 @@ def _provenance() -> Html:
         ])))),
         ("Herkunftszeile mit eigenem Namen", origin_line(SITTING, label="Quelle dieses Satzes")),
         ("Beleg in einer Liste", beleg("Beleg: Beispiel, Plenarprotokoll 99/12", reference_slip(SITTING))),
-        ("Beleg mit eigener Adresse", beleg("Frage · Beispielperson · S. 2 B", slip(Part(SITTING, prose(["Beispielfrage."]))), anchor="beispielbeitrag")),
+        ("Beleg mit eigener Adresse", beleg("Frage · Beispielperson · S. 2 B", slip(Part(NEXT_PAGE, prose(["Beispielfrage."]))), anchor="beispielbeitrag")),
         ("Lücke mit eigener Adresse", gap("Beispielprotokoll unvollständig", "Beispiel: Der Datei fehlt der Schluss.", anchor="beispielluecke", body=prose(["Was fehlt: ein Beispielpunkt."]))),
         ("Lücke", gap("Keine in dieser Woche", "Beispiel: In der erfassten Woche gab es keine namentliche Abstimmung.")),
         ("Lücke mit Rückweg", gap("Keine Treffer", "Beispiel: Kein Eintrag passt zu diesem Filter.", way_back=("Filter aufheben", href("#filter")))),
@@ -143,7 +144,7 @@ def _sitting() -> Html:
     return _section("sitzung", "Sitzung", (
         ("Rangfolge", ranking([
             Ranked("Beispielpunkt 5", "Beispielantrag zur Verkehrspolitik", "Beratung eines Beispielantrags", href("#beispielpunkt"), 12, "12 von 48 Reden, 25 %"),
-            Ranked("Beispielpunkt 6", LONG_TITLE, "", href("#beispielpunkt"), 1, "1 von 48 Reden, 2 %"),
+            Ranked("Beispielpunkt 6", LONG_TITLE, "", href("#beispielpunkt-6"), 1, "1 von 48 Reden, 2 %"),
         ], of=48)),
         ("Redeliste", speakers([
             SpeakerRow("Beispielperson 1", "BÜNDNIS 90/DIE GRÜNEN", "S. 1 A", href("#beispielrede"), "BÜNDNIS 90/DIE GRÜNEN"),
@@ -154,9 +155,10 @@ def _sitting() -> Html:
             contributions=[Contribution("beispielintervention", "Kurzintervention", "Beispielperson 3", SITTING, ["Ein Beispielsatz dazu."], href("#sitzung"))],
             after=_PROFILE.render(target=href("#sitzung")),
         )),
-        ("Ansprache", speech("beispielansprache", "Beispielperson 2", ["Ansprache", "S. 2 B"], words, origin=SITTING, fraktion=None, kind="Ansprache", role="Beispielamt")),
+        ("Ansprache", speech("beispielansprache", "Beispielperson 2", ["Ansprache", "S. 2 B"], words, origin=NEXT_PAGE, fraktion=None, kind="Ansprache", role="Beispielamt")),
         ("Drucksachen", papers([(f"99/{number}", href("#sitzung") if number % 3 else None) for number in range(12340, 12361)] + [("BR-Drs. 256/1/26", href("#sitzung"))])),
-        ("Tagesordnungspunkt", item("Beispielpunkt 5", lead("Beratung eines Beispielantrags."), anchor="beispielpunkt")),
+        ("Tagesordnungspunkt", item("Beispielpunkt 5", lead("Beratung eines Beispielantrags."), anchor="beispielpunkt")
+            + item("Beispielpunkt 6", lead("Ein zweiter Beispielpunkt."), anchor="beispielpunkt-6")),
     ))
 
 
