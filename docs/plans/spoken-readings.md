@@ -19,7 +19,7 @@ DIP links Reden and readings in both directions, and the cached reports hold bot
 2. **Which reading.** An item gets the position that lists one of its Reden, or that DIP names for one of them which begins on the position's pages.
 3. **Why both directions.** DIP cuts either list after four entries. A debate on more than four Vorgänge needs the reading's own list (26 readings, such as the three on the ESM in 18/63). The later part of an interrupted debate needs the list of the Rede, because the first four speakers all stand in the first part (7 links, such as 21/102 Tagesordnungspunkt 8).
 4. **A vote taken later.** DIP lists it as a second position with the same step (19/154, S. 19191). It lists no Rede, so it stays without an item.
-5. **Not used for** speakers on the agenda, whom DIP lists as "Zur Geschäftsordnung BT", budget debates, which share one step per day, and debates on no motion (`DEBATES_ON_NO_MOTION`). Until 2026-12-31 it took the Gesetze only; see "Motions and reports".
+5. **Not used for** budget debates, which share one step per day. Until 2026-12-31 it took the Gesetze only ("Motions and reports"), and until 2027-01-02 it left out the debates on no motion and the speakers on the agenda ("Debates on no motion and on the agenda").
 
 Every replay applies the rule, as part of matching the sitting's DIP records again. The Drucksachen come from the cache of the Vorgang Drucksachen, else from what an item of the sitting already held, else from the staged DIP lists (`build_site.staged_drucksachen`): the cache holds nothing of the current Wahlperiode, and lacks four Vorgänge of closed ones (74562, 255322, 268540, 280940). `build_site.stale_causes` names a report "readings" when an item lacks one.
 
@@ -62,7 +62,7 @@ Both sides are offline rebuilds of one copy of the store on 2026-12-28; old is v
 
 ## Motions and reports (2026-12-31)
 
-The rule now takes every Vorgangstyp except Regierungserklärung, Vereinbarte Debatte, Aktuelle Stunde and Ansprache/Erklärung/Mitteilung. Nothing is decided on those, and the Vorgang cache lacks 15 of them, so an offline replay would leave their items without a Politikfeld (`TODOS.md`, "Debates on no motion").
+The rule now takes every Vorgangstyp except Regierungserklärung, Vereinbarte Debatte, Aktuelle Stunde and Ansprache/Erklärung/Mitteilung (`DEBATES_ON_NO_MOTION`). Those followed on 2027-01-02.
 
 **Rule and page rule.** Counted on the baseline of 2026-12-30: with the rule opened to every Vorgangstyp but the Gesetzgebung, 8,269 of the positions it finds stand on the same item already and 18 on another one (10 of the 18 are debates on no motion, which the rule leaves out). All 18 are later parts of an interrupted debate, so the rule is right there. The two disputed Anträge (18/33, 19/5) go to the item where their speakers spoke.
 
@@ -86,6 +86,14 @@ Both sides are offline rebuilds of one copy of the store:
 - **Facts:** 62 of 1,964 change, 61 of them the fact `meistdiskutierter-vorgang` of a month. October 2017 and October 2021 get a value (6 Reden each, on the rules of procedure in 19/1 and 20/1), below the floor for posting, and with them later months are compared with more months. No value of another month moves. Two months read differently: in May 2022 the most active member now leads (`aktivste-abgeordnete`, before `meistdiskutierter-vorgang`, now compared within WP 20 alone), and July 2022 gets a second fact that may be posted.
 - **Notices:** every replay now states again which items have DIP records. 25 notices on 25 sittings change: 17 false ones go, 8 true ones come.
 - **A second replay** finds no reading left to add in any of the 813 reports.
+
+## Debates on no motion and on the agenda (2027-01-02)
+
+**Debates on no motion.** The rule takes them too, with one condition (`holds_the_debate_of`). DIP has a position for every block of the Aussprache on a Regierungserklärung, all with one title and one step, and two blocks meet in a quarter page. So a block is an item's own only if it does not end where the item's first Rede begins, and does not begin where its last one does. An address (Ansprache/Erklärung/Mitteilung) must hold the whole item: the farewell to a foreign minister inside another debate (18/215) is a passage of that debate. The same condition now holds for a match by title. It takes away seven links that only a shared page and a word of the title had made: 18/153, 18/173, 19/5, 19/236, 20/11, 20/84 and 20/210.
+
+**Debates on the agenda.** An item "Zur Geschäftsordnung" prints no heading and no Drucksache, so neither pages nor title gave it a Vorgang. `agenda_motions` gives it the motions DIP names for its speakers ("Zur Geschäftsordnung BT"), and those that list one of them. The link says what the motion on the agenda was about, for example which Gesetz was to be taken off. It does not make that Gesetz the subject: such an item gets no Drucksache and no Politikfeld of it, counts for no vote, and does not appear among the debates, speakers and figures on the page of the Gesetz (`derive.debated_positions`).
+
+<!-- figures -->
 
 ## What still has no item
 
