@@ -1114,24 +1114,6 @@ From the /land review of `claude/soft-hyphens` (2026-12-28), which reads the tex
 
 **Priority:** P3
 
-### Give the adopted agenda items without a heading their DIP position
-
-**What:** An adopted item that has no heading and links no Drucksache gets no DIP position, offline or online, because `api_fields` matches by one of the two. It does have DIP's Aktivitäten, by its pages (checked 2027-01-01 on the replayed reports). Left are:
-- "Zur Geschäftsordnung" (18/44, 3 Reden), adopted from the Inhaltsverzeichnis. DIP's position is there: "Geschäftsordnungsantrag auf Absetzung von der TO", 3927–3931.
-- The 19 first items that `adopt_opening_debate` builds from `<sitzungsbeginn>` (`top_source` `reviewed`).
-
-Done: the three items of 18/49 (every budget debate has its positions, `docs/plans/budget-debates.md`), and 18/89 "Zusatztagesordnungspunkt 4", which has its three positions since v0.50.59.0, because a replay matches every item by its heading.
-
-Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay only through the `by_redner_id` fallback (profiles other cached reports resolved), since the old report held no item for them; a fresh build resolves them itself. Not measured how many go without.
-
-**Why:** Until then these items show no Vorgang or Drucksache link. Reden are counted; only the links are missing.
-
-**Context:** Needs a matching rule for an item without a heading (for example `title_matches` against `top_id`, or the page range alone when the item's `top_source` is `inhaltsverzeichnis`). Raise `DIP_MATCH_VERSION` with it; every replay then applies it from the stored DIP records, without a new acquisition. Report moved figures.
-
-**Effort:** S
-**Priority:** P2
-**Depends on:** a DIP key
-
 ### Reden outside a TOP: what the ship review left open
 
 **What:** Latent findings of the 2026-11-09/10 ship review of `adopt_reden_outside_tops`; no current input reaches them.
@@ -1246,12 +1228,13 @@ Speakers of the 29 adopted Reden also get an abgeordnetenwatch profile on replay
 
 **What:** Pattern B is done (v0.50.46.0): a Vorgang that only a motion on the agenda names beside its own gives the item no Drucksache, no Vorgang and no Politikfeld (`derive.dealt_twins`; 19/105 Zusatzpunkt 12, 19/37 ZP 5, 20/109 ZP 14, and one Vorgang without papers in 18/2 TOP 2). Pattern C has been out of the store, the tags and the pages since v0.50.1.0 (`vote_links.debated_items`); the reports still list the neighbour's positions as evidence. Left:
 1. ~~The position assignment is not replayed.~~ Done in v0.50.59.0: every replay matches the DIP records of every sitting with its items again (`rematch_dip_records`), and an online update does too after a change of the rule (`DIP_MATCH_VERSION`).
-2. **The numbers a TOP prints as plain text do not take part in it** (`api_fields` counts only linked ones). They would add 476 positions and 711 numbers at 217 items and take none away (measured the same way; the about 1,400 of 2026-12-23 predate `paper_links` and `spoken_readings`). Vote links move too: 630 (19/126) would gain a second item through a Vorgang, 608 and 609 (19/105) only change their step; the kept measurement breaks off at 631 (19/126), so list them again. Read each moved link against the Protokoll before building it.
+2. ~~The numbers a TOP prints as plain text do not take part in it.~~ Decided 2027-01-02: they stay out. Counted again with today's rules they would add 209 links from a position to an item, and about 180 of them lead to a neighbour: the paper stands in the heading of a joint debate whose vote comes later, or in a list of the chair. Of the rest the store lacks one that a reader would miss: position 550139 at 19/126. So the plain number is no proof.
+   What is missing has another cause. 367 readings of a Vorgang are votes taken later in the sitting, and stand on no item: 150 third readings, 117 "Beratung" of an Antrag, 74 second readings and 26 Entschließungsanträge. A rule could give each the item that holds the debated reading of the same Vorgang in the same sitting. Read a sample against the Protokoll first.
 
 Deferred from the landing review of pattern B (2026-12-31), none a wrong row or figure today:
-3. **`derive.PROCEDURAL_MOTIONS` also covers "Geschäftsordnungsantrag zur Beratung"**, which DIP uses for whole joint debates too (20/202 ZP 5: three Anträge on nuclear power, each position naming the other two; also 18/233 TOP 5, 19/225 TOP 33). Every such twin has a position of its own at the item, so nothing is lost on the 813 sittings. An item that got only one of these positions would lose the papers and Politikfelder of the others, and count as a debate on a single Vorgang. The vote rule has read the prefix this way since PR C1.
-4. **`render_html.returning_vorgaenge` still reads the raw twins of a procedural motion.** A build for `--week` 2024-W49 counts 29 returning Vorgänge where `derive.dealt_twins` would give 30 (316288, "Wohlstand statt Verzicht", is missing); no other of 278 weeks moves. It predates pattern B's fix.
-5. **A bundle with petitions has no Politikfeld.** An item that bundles bills, recommendations and a row of Sammelübersichten often gets only the positions of the petitions from DIP, which never have a Sachgebiet. `politikfelder.reads_cited_numbers` then does not look at the Drucksachen it prints, on purpose: a Sammelübersicht cites dozens of unrelated numbers. Measured 2027-01-01: 38 items have only petitions and no Politikfeld, 30 of them with a Rede; their printed numbers would give 19 of them fields and leave 10 `not_fetched`. 19/233 TOP 51 joined them when every sitting was matched again: it held no position by page before and took Staat & Demokratie, Wirtschaft & Finanzen and Soziales from some 180 numbers. Its only Rede (Marian Wendt, 30030 A) is about the petitions on Duogynon, so those fields did not describe it. Decide whether such an item shall carry the fields of everything it bundles; the 10 need an online update first.
+3. ~~`derive.PROCEDURAL_MOTIONS` also covers "Geschäftsordnungsantrag zur Beratung".~~ Done in v0.50.70.0 (`derive.JOINT_DEBATE`).
+4. ~~`render_html.returning_vorgaenge` still reads the raw twins of a procedural motion.~~ Done in v0.50.70.0.
+5. **A bundle with petitions has no Politikfeld.** An item that bundles bills, recommendations and a row of Sammelübersichten often gets only the positions of the petitions from DIP, which never have a Sachgebiet. `politikfelder.reads_cited_numbers` then does not look at the Drucksachen it prints, on purpose: a Sammelübersicht cites dozens of unrelated numbers. Measured 2027-01-01: 38 items have only petitions and no Politikfeld, 30 of them with a Rede; their printed numbers would give 19 of them fields and leave 10 `not_fetched`. 19/233 TOP 51 joined them when every sitting was matched again: it held no position by page before and took Staat & Demokratie, Wirtschaft & Finanzen and Soziales from some 180 numbers. Its only Rede (Marian Wendt, 30030 A) is about the petitions on Duogynon, so those fields did not describe it. Decided 2027-01-02: it carries none. The fields of an item say what its Rede is about, and a row of petitions read out together is about everything and nothing; the one item whose Rede could be checked against them had three wrong fields. The other way, the fields of all papers, would count a Rede on one petition in up to three fields. To change it, count the item without giving its Reden the fields.
 6. **A moved position stands first in its new section.** `item_positions` appends while it walks the items, so a position `_own_section` gives a later section would come before that section's own, whatever DIP's order (`rank`, and the lead Vorgang of `derive.agenda_procedures`). The only one today (604723, 20/11) goes to a section without any.
 7. **Six parts of the debate of 20/11 stand under no item:** 604724, 604725, 604728, 604730, 604732 and 604733 (health, labour, family and so on). Their sections print no heading and no Drucksache, so `api_fields` matches nothing; a build from scratch gives the same. `_own_section` moves only what the first section holds by page.
 
@@ -2466,18 +2449,6 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 **Effort:** M
 **Priority:** P2
 **Depends on:** None
-
-### Debates on no motion
-
-**What:** `validate_dip_protocol.spoken_readings` leaves out Regierungserklärung, Vereinbarte Debatte, Aktuelle Stunde and Ansprache/Erklärung/Mitteilung (`DEBATES_ON_NO_MOTION`). It finds the items of these debates too, about 100 of them. Take them in after one online update.
-
-**Why:** A Vereinbarte Debatte or Regierungserklärung on which nothing was decided has no row at all, so its item has no Vorgang and often no Politikfeld.
-
-**Context:** 15 of these Vorgänge are in no cache: 5 Aktuelle Stunden, 4 Regierungserklärungen, 4 Vereinbarte Debatten, 2 Ansprachen. Their link without the cached Sachgebiet makes the offline replay refuse. Opened to these types, the rule also puts some debates on the item next to theirs, and a replay only adds: 13 wrong neighbours in 19/24, 20/10, 20/11, 20/12, 21/3 and 21/5 (2026-12-30). So compare the quarter of the page where position and item begin before opening the rule. What the rule does for motions: `docs/plans/spoken-readings.md`, "Motions and reports".
-
-**Effort:** S
-**Priority:** P2
-**Depends on:** one online update (requests to DIP)
 
 ### Motions on the items they were debated on: three gaps no stored figure shows
 
@@ -4257,6 +4228,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- "Give the adopted agenda items without a heading their DIP position", "Debates on no motion", and items 3 and 4 of "Vote links: the Vorgang-level side of patterns B and C": v0.50.70.0, 2027-01-02, branch `claude/rows-item-positions`. `spoken_readings` takes Regierungserklärungen, Vereinbarte Debatten, Aktuelle Stunden and Ansprachen, each block of an Aussprache at its own item (`holds_the_debate_of`), and `agenda_motions` gives an item "Zur Geschäftsordnung" the motion DIP names for its speakers (`docs/plans/spoken-readings.md`, "Debates on no motion and on the agenda").
 - "A replay can leave a report's DIP warnings one replay behind": v0.50.38.0 and v0.50.59.0, 2027-01-01, branches `claude/dossier-store` and `claude/replay-dip-matching`. Every replay matches the DIP records of every sitting again and restates its notices with them.
 - Faster rebuilds (request of 2026-12-31): v0.50.65.0, 2027-01-01, branch `claude/faster-rebuilds`. A rebuild waits for the disk once, before the new store takes the old one's place. The gain is small: a full replay took 478 s instead of 498 s, and 639 s instead of 703 s beside a test suite, one run each. What stays open is under "Faster rebuilds: review findings (2027-01-01)".
 - "Vote links: the Vorgang-level side of patterns B and C", item 1, with the DIP links of the 80 Tagesordnungspunkte whose page range moved ("Reden whose Inhaltsverzeichnis entry prints no page"): v0.50.59.0, 2027-01-01, branch `claude/replay-dip-matching`. Every replay matches the DIP records of every sitting with its items again (`rematch_dip_records`), and an online update does after a change of the rule (`DIP_MATCH_VERSION`). Item–position links 18,836 → 18,876, item–Drucksache links 76,992 → 77,104, rows of `agenda_item_politikfelder` 14,519 → 14,521, no vote link moves. What is left stands in that entry.

@@ -93,7 +93,7 @@ VOTE_OUTCOME_VERSION = 2
 #: move a match bumps this, so an online build matches the sittings it keeps again before it asks DIP for the Vorgänge
 #: their items name (``build_site.stale_causes``, cause "matching"); a replay asks for nothing and refuses a store
 #: without them. 1: every sitting is matched again (``rematch_dip_records``). 2: the
-#: debates on no motion and those on the agenda have their positions (v0.50.67.0).
+#: debates on no motion and those on the agenda have their positions (v0.50.70.0).
 DIP_MATCH_VERSION = 2
 SUMMARY_PROMPT_VERSION = "fixed-public-v1"
 # Gemini's default models are reasoning models whose internal "thinking" tokens
