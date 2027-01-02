@@ -234,7 +234,7 @@ Before it asks DIP, each run also asks the Bundestag for the MdB-Stammdaten, wit
 
 ### Cut the next data release automatically
 
-From the second data release on, `scripts/release_job.py` cuts a main release when the week of the store's newest sitting is over and complete, and the store holds something the newest release does not. It clones the store, takes the store gate receipt of the update that made it (or runs the gate again when the store or the code has changed since), exports the clone, compares the export with the published one, drafts the changes file and makes the dry run of `publish_release.py`.
+From the second data release on, `scripts/release_job.py` cuts a main release when the week of the store's newest sitting is over and complete, and the export would hold something the newest release does not: a change in the store, in the lists of Politikfelder or terms, in the export format or in the recipes. It clones the store, takes the store gate receipt of the update that made it (or runs the gate again when the store or the code has changed since), exports the clone, compares the export with the published one, drafts the changes file and makes the dry run of `publish_release.py`.
 
 ```bash
 python3 scripts/release_job.py run              # prepares the release and publishes nothing
