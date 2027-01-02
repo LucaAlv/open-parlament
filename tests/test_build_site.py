@@ -3761,23 +3761,22 @@ class BuildClockAndWeekTests(unittest.TestCase):
                           protocols=protocols, entries=entries, abg_mps=[], mp_lookup={})
             (output_dir / 'data' / 'sitzungskalender.json').write_text(json.dumps(
                 {"version": 1, "years": {"2026": [["2026-05-18", "2026-05-22"], ["2026-06-08", "2026-06-12"]]}}), encoding="utf-8")
-            for week, count, start, end in ((None, 1, "2026-06-08", "2026-06-14"), ((2026, 21), 2, "2026-05-18", "2026-05-24")):
+            for week, count, row in (
+                (None, 1, "12.06.2026 Letzte Sitzungswoche: KW 24/2026 1 Sitzung · 12. Juni 2026"),
+                ((2026, 21), 2, "21.05.2026 Ausgewählte Sitzungswoche: KW 21/2026 2 Sitzungen · 20.–21. Mai 2026"),
+            ):
                 build_site.render_site(**kwargs, today=date(2026, 9, 15), week=week)
                 home = (output_dir / 'index.html').read_bytes()
                 pulse = (output_dir / 'puls.html').read_bytes()
                 markup = home.decode()
-                weekly = self._home_section(markup, "selected-week")
-                label = "KW 21/2026" if week else "KW 24/2026"
-                self.assertIn(label, weekly)
-                self.assertIn(label.encode(), pulse)
-                self.assertIn(pulse_html.format_count(count, 'Sitzung', 'Sitzungen'), weekly)
-                for datum in (start, end):
-                    self.assertIn(f'datetime="{datum}"', weekly)
-                self.assertEqual('Ausgewählte Sitzungswoche' in weekly, week is not None)
+                part = parse_page(markup).one("section", id="zuletzt")
+                week_row, sitting_row = part.all("li", class_="vrow")
+                self.assertEqual(week_row.text()[:len(row)], row)
+                self.assertIn("KW 21/2026" if week else "KW 24/2026", pulse.decode())
                 # KW 21 is planned until Friday and stored until Thursday; both pages read the build's calendar.
-                for page in (weekly, pulse.decode()):
+                for page in (part.text(), pulse.decode()):
                     self.assertEqual('Geplant ist die Sitzungswoche bis ' in page, week is not None)
-                self.assertIn('href="protocols/plenarprotokoll-21-84.html"', self._home_section(markup, "latest-sitting"))
+                self.assertEqual(sitting_row.one("h3").one("a")["href"], "protocols/plenarprotokoll-21-84.html")
                 self.assertNotIn('protocols/plenarprotokoll-21-99.html', markup)
                 self.assertEqual(len(parse_page(pulse.decode()).one("section", id="sitzungen").all("li", class_="vrow")), count)
                 build_site.render_site(**kwargs, today=datetime(2026, 9, 15, 23, 59), week=week)
@@ -5561,7 +5560,7 @@ class SittingCoveragePagesTests(unittest.TestCase):
             )
             wahlperiode = "Ausgewertet sind 2 von 3 Sitzungen der 21. Wahlperiode (nur Sitzungen mit Dossier)."
             for page, expected in (
-                ("index.html", "KW 50/2026 · 2 von 3 Sitzungen (nur Sitzungen mit Dossier)"),
+                ("index.html", "2 von 3 Sitzungen (nur Sitzungen mit Dossier) · 10."),
                 ("abgeordnete/p1.html", wahlperiode),
                 (f"bills/{bill['slug']}.html", wahlperiode),
             ):
