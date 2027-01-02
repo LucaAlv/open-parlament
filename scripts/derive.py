@@ -769,6 +769,11 @@ def is_agenda_debate(item: Mapping[str, Any]) -> bool:
     return clean_text(item.get("top_id")) in AGENDA_DEBATES and not clean_text(item.get("heading"))
 
 
+def positions_on_the_matter(item: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """All DIP positions of an agenda item, but none for a debate on the agenda."""
+    return [] if is_agenda_debate(item) else (item.get("api") or {}).get("positions") or []
+
+
 def debated_positions(item: Mapping[str, Any]) -> list[dict[str, Any]]:
     """The ``matched_positions`` whose Vorgänge an agenda item debates: none for a debate on the agenda."""
     return [] if is_agenda_debate(item) else matched_positions(item)

@@ -1286,7 +1286,7 @@ def week_stats(week: tuple[int, int], entries: list[dict[str, Any]]) -> dict[str
             sitting_chars += stats["total_chars"]
         for item in joined_items:
             item_types: set[str] = set()
-            for position in ((item.get("api") or {}).get("positions") or []):
+            for position in derive.positions_on_the_matter(item):
                 if position.get("vorgangstyp"):
                     kind = str(position["vorgangstyp"])
                     if kind not in item_types:
@@ -1415,8 +1415,8 @@ def vorgang_occurrences(
     """Every appearance of every procedure id up to and including `current_week`.
 
     Keyed on vorgang_id, the only identifier stable across sittings. Positions and
-    their ``mitberaten`` twins are both indexed (twins carry id, titel, vorgangstyp
-    and vorgangsposition), with no dedup: the radar trace and the returning card
+    the twins dealt with beside them (``derive.dealt_twins``; they carry id, titel, vorgangstyp
+    and vorgangsposition) are both indexed, not those of a debate on the agenda, with no dedup: the radar trace and the returning card
     each apply their own rules on top of this. Occurrences are in week order, and
     in agenda order within a week.
 
@@ -1447,7 +1447,7 @@ def vorgang_occurrences(
     def with_twins(positions: list[dict[str, Any]]) -> list[tuple[str, dict[str, Any], bool]]:
         records = [(str(p.get("vorgang_id") or ""), p, False) for p in positions]
         for position in positions:
-            for twin in position.get("mitberaten") or []:
+            for twin in derive.dealt_twins(position):
                 records.append((str(twin.get("id") or ""), twin, True))
         return records
 
@@ -1460,7 +1460,7 @@ def vorgang_occurrences(
             base = {"week": week, "label": weekly.week_label(week), "dokumentnummer": protocol.get("dokumentnummer"),
                     "page_path": entry.get("page_path")}
             for item in report.get("agenda_items") or []:
-                add(with_twins((item.get("api") or {}).get("positions") or []),
+                add(with_twins(derive.positions_on_the_matter(item)),
                     {**base, "index": source_index(item.get("index"))})
             if after_cut:
                 for position in positions_after_cut(report):
@@ -1489,11 +1489,11 @@ def returning_vorgaenge(
             continue
         for entry in weeks[week]:
             for item in (entry.get("report") or {}).get("agenda_items") or []:
-                for position in ((item.get("api") or {}).get("positions") or []):
+                for position in derive.positions_on_the_matter(item):
                     vorgang_id = str(position.get("vorgang_id") or "")
                     if not vorgang_id:
                         continue
-                    for twin in position.get("mitberaten") or []:
+                    for twin in derive.dealt_twins(position):
                         if twin.get("id"):
                             twins.setdefault(vorgang_id, set()).add(str(twin["id"]))
 

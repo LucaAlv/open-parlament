@@ -207,17 +207,20 @@ def collect_bill_pages(conn: sqlite3.Connection) -> list[dict[str, Any]]:
                 add_event("document", date=protocol["date"], kind=printed_in, title="", source=_document_citation(bill["documents"][-1]), url=step["pdf_url"])
                 for item_id in its_items:
                     item, first = items[item_id], items[first_part[item_id]]
+                    href = f"{page}#top-{first['item_index']}"
+                    add_event("position", date=protocol["date"], kind=kind, title=step["titel"] or "",
+                              source=f"{citation} · {' '.join(str(first['top_id']).split())}", url=href, details=details)
+                    if derive.is_agenda_debate(item):
+                        continue  # its Reden are on the agenda, not on the Gesetz
                     if first["id"] not in debates:
                         debates[first["id"]] = {
                             "protocol_number": protocol["document_number"], "protocol_date": protocol["date"], "protocol_title": protocol["title"],
-                            "top_id": first["top_id"], "heading": first["heading"], "href": f"{page}#top-{first['item_index']}", "speech_count": 0}
+                            "top_id": first["top_id"], "heading": first["heading"], "href": href, "speech_count": 0}
                         bill["protocol_refs"].append(debates[first["id"]])
                     if item_id not in seen_items:
                         seen_items.append(item_id)
                         debates[first["id"]]["speech_count"] += len(speeches.get(item_id, ()))
                         bill["related"].extend(related(item_id, vorgang_id))
-                    add_event("position", date=protocol["date"], kind=kind, title=step["titel"] or "",
-                              source=f"{citation} · {' '.join(str(first['top_id']).split())}", url=debates[first["id"]]["href"], details=details)
             # A Nachtrag carries the name of the step it adds to and follows it.
             unassigned.sort(key=lambda row: bool(row[0]["is_supplement"]))
             for step, kind, details in unassigned:
@@ -231,7 +234,7 @@ def collect_bill_pages(conn: sqlite3.Connection) -> list[dict[str, Any]]:
                     "top_id": None, "heading": None, "href": page, "speech_count": None, "without_item": True,
                     "steps": unique_values([step["vorgangsposition"] for step in readings]), "pages": _printed_pages(readings)})
 
-        # No Tagesordnungspunkt of a stored sitting lists it: that does not say that nobody spoke on it.
+        # No Tagesordnungspunkt of a stored sitting debates it: that does not say that nobody spoke on it.
         bill["without_item"] = not seen_items
         bill["primary_document"] = first_value(*(doc["dokumentnummer"] for doc in bill["documents"] if doc["drucksachetyp"] != "Plenarprotokoll"))
         bill["documents"] = unique_records(bill["documents"], ("dokumentnummer", "url"))

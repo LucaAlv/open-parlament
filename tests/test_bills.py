@@ -360,6 +360,18 @@ class CollectTests(unittest.TestCase):
         self.assertEqual([ref["speech_count"] for ref in stored_bills(sitting)[0]["protocol_refs"]], [6, 9])
 
     # Value: protects=an item that holds two steps of one Gesetz (zweite und dritte Beratung) counts its Reden once; fails_when=every step adds the Reden of its item to the Beratung; why_new=the Reden of a Beratung are summed over the parts of an item since 2026-12-28; seam=none
+    def test_a_debate_on_the_agenda_is_a_step_of_the_gesetz_but_no_debate_on_it(self) -> None:
+        """18/44: three Reden on taking the matter off the agenda; the Gesetz is debated under its own item."""
+        law, other = position("1", "Gesetzgebung", "Mindestlohngesetz", "21/1"), position("2", "Antrag", "Ein Antrag", "21/2")
+        sitting = entry([{**law, "vorgangsposition": "Geschäftsordnungsantrag auf Absetzung von der TO"}, other], [])
+        [item] = sitting["report"]["agenda_items"]
+        item.update({"top_id": "Zur Geschäftsordnung", "heading": "", "xml_speech_count": 1, "xml_speakers": [
+            {"rede_id": "ID1", "speaker": {"display_name": "Britta Haßelmann", "fraktion": "BÜNDNIS 90/DIE GRÜNEN"}, "char_count": 4}]})
+        [bill] = stored_bills(sitting)
+        self.assertEqual((bill["protocol_refs"], bill["speakers"], bill["related"], bill["without_item"]), ([], [], [], True))
+        [step] = [event for event in bill["events"] if event["kind"].startswith("Geschäftsordnungsantrag")]
+        self.assertTrue(step["source"].endswith("Zur Geschäftsordnung") and step["url"].endswith("#top-1"), step)
+
     def test_two_steps_of_a_gesetz_on_one_item_count_its_reden_once(self) -> None:
         steps = [dict(GESETZ, id=f"pos-{step}", vorgangsposition=f"{step}. Beratung") for step in (2, 3)]
         sitting = entry(steps, DOCS[:1])
