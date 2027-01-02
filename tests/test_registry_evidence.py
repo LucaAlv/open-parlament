@@ -42,7 +42,7 @@ class EvidenceHelpers(RegistryFixture):
         evidence = {row["identity_key"]: row["evidence_json"] for row in conn.execute("SELECT * FROM person_records")}
         mps = {row["identity_key"]: tuple(row) for row in conn.execute(
             "SELECT m.identity_key, m.display_name, p.name AS party, m.xml_redner_id, m.dip_person_id, m.aw_politician_id, m.aw_match, m.profile_url, m.is_mdb,"
-            " m.title, m.function, m.wahlperiode, m.birth_year, m.gender, m.profession, m.wahlkreis, m.bundesland, m.person_roles_json"
+            " m.title, m.function, m.wahlperiode, m.person_roles_json"
             " FROM mps m LEFT JOIN parties p ON p.id = m.party_id")}
         return evidence, mps, self.grouping(conn)
 
@@ -570,9 +570,9 @@ class RandomEvidenceTests(EvidenceHelpers, unittest.TestCase):
                 occ("c", "xml:1", "Unbekannt", xml="1", party="CDU/CSU"),
             ],
             "biography attributes": [
-                occ("a", "xml:1", "Ada Example", xml="1", party="SPD", function="Bundesminister", wahlkreis="Köln I", title="Dr.", birth_year=1980),
-                occ("b", "xml:1", "Ada Example", xml="1", party="SPD", function="Abgeordnete", profession="Juristin", birth_year=1970, gender="w"),
-                occ("c", "xml:1", "Ada Example", xml="1", party="SPD", wahlkreis="Aachen", bundesland="NRW", person_roles_json='["a"]'),
+                occ("a", "xml:1", "Ada Example", xml="1", party="SPD", function="Bundesminister", title="Dr."),
+                occ("b", "xml:1", "Ada Example", xml="1", party="SPD", function="Abgeordnete", wahlperiode="[20]"),
+                occ("c", "xml:1", "Ada Example", xml="1", party="SPD", wahlperiode="[19]", person_roles_json='["a"]'),
                 occ("d", "xml:1", "Ada Example", xml="1", party="SPD", person_roles_json='["b"]'),
             ],
             "a cached dossier's older biography beside the live roster": [
@@ -587,6 +587,32 @@ class RandomEvidenceTests(EvidenceHelpers, unittest.TestCase):
         for index, (label, occurrences) in enumerate(scenarios.items()):
             with self.subTest(label):
                 self.assert_order_independent(occurrences, tag=str(index))
+
+    # Value: protects=who is who does not move when the birth year, gender, profession, Wahlkreis and Bundesland leave the evidence
+    #   (schema 28): a build on an older store whose evidence holds them gives every record and occurrence the same person, and its
+    #   new evidence holds none of them; fails_when=one of the five is read as proof or as contradiction; why_new=no test named
+    #   them as evidence without a say; seam=none; no_claim=that a known store holds any (the store of 2027-01-02 holds none)
+    def test_old_evidence_with_the_five_background_fields_moves_no_person(self):
+        occurrences = [
+            occ("1", "dip:1", "Ada Example", dip="1", party="SPD", mdb=True, speech=False),
+            occ("a", "xml:1", "Ada Example", xml="1", party="SPD"),
+            occ("b", "xml:2", "Ada Example", xml="2", party="CDU/CSU"),
+            occ("c", "xml:3", "Bo Beispiel", xml="3", party="SPD"),
+        ]
+        old = [{"birth_year": year, "gender": gender, "profession": "Ärztin", "wahlkreis": "Köln I", "bundesland": land}
+               for year, gender, land in ((1980, "w", "NRW"), (1950, "m", "Hessen"), (1980, "w", "NRW"), (1980, "w", "NRW"))]
+        found = []
+        for filled in (False, True):
+            first = self.build(occurrences, range(4), f"filled-{filled}.sqlite")
+            if filled:
+                for (identity, evidence), fields in zip(first.execute("SELECT identity_key, evidence_json FROM person_records ORDER BY identity_key").fetchall(), old):
+                    first.execute("UPDATE person_records SET evidence_json=? WHERE identity_key=?", (json.dumps({**json.loads(evidence), **fields}), identity))
+            found.append(self.snapshot(self.build(occurrences, range(4), "", previous=first)))
+        plain, filled = found
+        self.assertEqual(filled[1:], plain[1:])
+        self.assertEqual(len(plain[2]), 3)
+        for evidence in filled[0].values():
+            self.assertFalse(set(old[0]) & json.loads(evidence).keys())
 
     # Value: protects=the live roster's biography (title, Wahlperioden, function) is what the mps row shows, not an older value cached in a dossier's sampled people, in either persist order; fails_when=a biography value is chosen by string order or persist order instead of roster authority; why_new=the order tests only compared orders with each other, which a smallest-value rule also passes; seam=none
     def test_the_live_roster_biography_beats_an_older_cached_dossier_value(self):

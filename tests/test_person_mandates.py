@@ -33,9 +33,15 @@ def stretch(mdb_id: str, name: str, wahlperiode: int, party: str, valid_from: st
             "valid_from": valid_from, "valid_until": valid_until}
 
 
+#: How a Mandat was won, as ``mdb_mandate`` holds it; nothing of it where the store has no row.
+NO_ELECTION = dict.fromkeys(("mandatsart", "wahlkreis_nummer", "wahlkreis_name", "wahlkreis_land", "landesliste"))
+DIREKT = {**NO_ELECTION, "mandatsart": "Direktwahl", "wahlkreis_nummer": 86, "wahlkreis_name": "Aachen I", "wahlkreis_land": "NW"}
+LISTE = {**NO_ELECTION, "mandatsart": "Landesliste", "landesliste": "BE"}
+
+
 class MandateFixture(RegistryFixture):
-    def load(self, conn, *rows: dict[str, Any]) -> None:
-        store.persist_seat_counts(conn, rows, [], stand=STAND, sha256="0" * 64, now=store.utc_now())
+    def load(self, conn, *rows: dict[str, Any], **background: Any) -> None:
+        store.persist_seat_counts(conn, rows, [], stand=STAND, sha256="0" * 64, now=store.utc_now(), **background)
 
     def collect(self, conn) -> tuple[dict[str, dict[str, Any]], str]:
         """The collected persons by name, and what the collection logged."""
@@ -230,13 +236,34 @@ class MandateCollectTests(MandateFixture, unittest.TestCase):
                   stretch("11000003", "Petra Neuname", 21, "CDU/CSU", "2025-03-25", None))
         people, _ = self.collect(conn)
         self.assertEqual(people["Petra Wechsel"]["mandates"], [
-            {"mdb_id": "11000003", "wahlperiode": 21, "valid_from": "2025-03-25", "valid_until": None,
+            {"mdb_id": "11000003", "wahlperiode": 21, "valid_from": "2025-03-25", "valid_until": None, **NO_ELECTION,
              "zugehoerigkeiten": [{"party": "CDU/CSU", "valid_from": "2025-03-25", "valid_until": None}]},
-            {"mdb_id": "11000003", "wahlperiode": 20, "valid_from": "2021-10-26", "valid_until": "2025-03-26",
+            {"mdb_id": "11000003", "wahlperiode": 20, "valid_from": "2021-10-26", "valid_until": "2025-03-26", **NO_ELECTION,
              "zugehoerigkeiten": [{"party": "SPD", "valid_from": "2021-10-26", "valid_until": "2024-06-01"},
                                   {"party": "CDU/CSU", "valid_from": "2024-06-01", "valid_until": "2025-03-26"}]},
         ])
         self.assertEqual(people["Petra Wechsel"]["mandates_stand"], STAND)
+
+    # Value: protects=a person gets birth year, gender and profession of the MdB id that is theirs, and each Mandat how it was won;
+    #   a namesake without a Mandat gets neither; fails_when=the join goes by name, one Wahlperiode's Wahlkreis stands at another, or
+    #   someone without an entry reads as an empty string; why_new=the fields left mps (schema 28); seam=collect_abgeordnete
+    def test_the_background_of_an_mdb_reaches_the_person_with_the_mandat(self):
+        conn = self.open_store()
+        self.up(conn, "speech-1", "xml:11000003", "Petra Wechsel", xml="11000003")
+        self.up(conn, "speech-2", "xml:999990009", "Petra Wechsel", xml="999990009", party=None)
+        self.load(conn,
+                  stretch("11000003", "Petra Wechsel", 20, "SPD", "2021-10-26", "2025-03-26"),
+                  stretch("11000003", "Petra Wechsel", 21, "SPD", "2025-03-25", None),
+                  angaben=[{"mdb_id": "11000003", "birth_year": 1970, "gender": "weiblich", "profession": "Ärztin"}],
+                  mandate=[{"mdb_id": "11000003", "wahlperiode": 20, **LISTE}, {"mdb_id": "11000003", "wahlperiode": 21, **DIREKT}])
+        registry.reconcile(conn)
+        with contextlib.redirect_stderr(io.StringIO()):
+            mps = member_rows.collect_abgeordnete(conn)[0]
+        mdb, guest = sorted(mps, key=lambda mp: not mp["mandates"])
+        self.assertEqual((mdb["birth_year"], mdb["gender"], mdb["profession"]), (1970, "weiblich", "Ärztin"))
+        self.assertEqual([{field: mandate[field] for field in NO_ELECTION} for mandate in mdb["mandates"]], [DIREKT, LISTE])
+        self.assertEqual((guest["birth_year"], guest["gender"], guest["profession"]), (None, None, None))
+        self.assertFalse({"wahlkreis", "bundesland"} & mdb.keys())
 
     # Value: protects=a person the protocols know only under a reviewed placeholder Redner-ID still gets the Mandat;
     #   fails_when=the join reads the printed number alone; why_new=same_person names 999… ids for late arrivals;
@@ -438,7 +465,7 @@ class MembershipTests(MandateFixture, unittest.TestCase):
 
 
 def mandate(wahlperiode: int, valid_from: str, valid_until: str | None, *zugehoerigkeiten: tuple[str, str, str | None]) -> dict[str, Any]:
-    return {"mdb_id": "11000001", "wahlperiode": wahlperiode, "valid_from": valid_from, "valid_until": valid_until,
+    return {**LISTE, "mdb_id": "11000001", "wahlperiode": wahlperiode, "valid_from": valid_from, "valid_until": valid_until,
             "zugehoerigkeiten": [{"party": party, "valid_from": von, "valid_until": until} for party, von, until in zugehoerigkeiten]}
 
 
@@ -479,12 +506,35 @@ class MandateSectionTests(unittest.TestCase):
         table = re.search(r"<tbody>(.*?)</tbody>", section(markup, "Überblick"), re.S).group(1)
         rows = [[text_of(cell) for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)] for row in re.findall(r"<tr>(.*?)</tr>", table, re.S)]
         self.assertEqual(rows, [
-            ["seit 25.03.2025", "Die Linke"],
-            ["26.10.2021 bis 25.03.2025",
+            ["seit 25.03.2025", "Landesliste Berlin", "Die Linke"],
+            ["26.10.2021 bis 25.03.2025", "Landesliste Berlin",
              "Die Linke bis 05.12.2023 fraktionslos 06.12.2023 bis 01.02.2024 Gruppe Die Linke ab 02.02.2024"],
         ])
         self.assertEqual(re.findall(r'<th scope="row">(\d+\.)', table), ["21.", "20."])
         self.assertIn('<time datetime="2023-12-05">05.12.2023</time>', table)
+
+    # Value: protects=birth year and profession under the Stammdaten's own origin line, and per Wahlperiode how the Mandat was won: a
+    #   Landesliste Mandat names the Wahlkreis as the one the person stood in, and both Länder where they differ; fails_when=the page
+    #   says that a list member won a Wahlkreis, prints a Land code, or names abgeordnetenwatch.de; why_new=schema 28; seam=person_page
+    def test_the_sheet_says_who_the_mdb_is_and_how_each_mandat_was_won(self):
+        mandates = [{**mandate(21, "2025-03-25", None, ("SPD", "2025-03-25", None)), **DIREKT, "landesliste": "NW"},
+                    {**mandate(20, "2021-10-26", "2025-03-26", ("SPD", "2021-10-26", "2025-03-26")), **LISTE},
+                    {**mandate(19, "2017-10-24", "2021-10-27", ("SPD", "2017-10-24", "2021-10-27")), **DIREKT, "mandatsart": "Landesliste", "landesliste": "NW"},
+                    {**mandate(18, "2013-10-22", "2017-10-25", ("SPD", "2013-10-22", "2017-10-25")), **DIREKT, "mandatsart": "Landesliste", "landesliste": "BW"}]
+        markup = section(abgeordnete.person_page(person(mandates=mandates, birth_year=1970, profession="Ärztin", gender="weiblich")), "Überblick")
+        table = re.search(r"<tbody>(.*?)</tbody>", markup, re.S).group(1)
+        self.assertEqual([text_of(re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)[1]) for row in re.findall(r"<tr>(.*?)</tr>", table, re.S)], [
+            "Direkt gewählt im Wahlkreis 86 Aachen I, Nordrhein-Westfalen",
+            "Landesliste Berlin",
+            "Landesliste Nordrhein-Westfalen, angetreten im Wahlkreis 86 Aachen I",
+            "Landesliste Baden-Württemberg, angetreten im Wahlkreis 86 Aachen I, Nordrhein-Westfalen",
+        ])
+        self.assertIn("Quelle: MdB-Stammdaten des Deutschen Bundestages, Stand 29.04.2026 Geburtsjahr 1970 Beruf Ärztin Mandate und Zugehörigkeit",
+                      text_of(markup))
+        self.assertNotIn("abgeordnetenwatch", markup)
+        for missing in ("birth_year", "profession"):
+            words = self.shown(**{"mandates": mandates, "birth_year": 1970, "profession": "Ärztin", missing: None})
+            self.assertEqual([label for label in ("Geburtsjahr", "Beruf") if label in words], ["Beruf" if missing == "birth_year" else "Geburtsjahr"])
 
     # Value: protects=the origin line always, the note on days of change only where there is one; fails_when=the Stand is
     #   missing or a single Zugehörigkeit speaks of a change; why_new=the plan's text table; seam=person_page
@@ -534,14 +584,13 @@ class MandateSectionTests(unittest.TestCase):
         self.assertIn(denial, section(unmatched, "Überblick"))
         self.assertNotIn(origin, text_of(unmatched))
 
-    # Value: protects=the page names a source exactly where it supplied something: DIP, abgeordnetenwatch.de, the
-    #   protocols, bundestag.de; fails_when=a source is named by default; why_new=every page named DIP and
+    # Value: protects=the page names a source exactly where it supplied something: DIP, the protocols, bundestag.de; fails_when=a source is named by default; why_new=every page named DIP and
     #   abgeordnetenwatch.de, though no page of the store of 2026-12-24 has a field from the second and 239 have none
     #   from the first; seam=person_page
     # Extended by /gstack-ship test coverage audit.
-    # Value: protects=a source links only to its own profile, and a profile that supplied nothing stands apart from the
-    #   sources; fails_when=the bundestag.de profile is given as the origin of abgeordnetenwatch.de's fields, or a profile
-    #   is linked twice or not at all; why_new=only a bundestag.de profile without fields was tested; seam=none;
+    # Value: protects=a profile is linked once, under the sheet, and named by its host: no field of the page comes from it (schema 28);
+    #   fails_when=a profile reads as the source of the fields beside it, or is linked twice or not at all;
+    #   why_new=only a bundestag.de profile without fields was tested; seam=none;
     #   no_claim=that the address opens (no request)
     def test_the_page_names_only_sources_that_supplied_something(self):
         def sources(**fields: Any) -> list[str]:
@@ -550,8 +599,6 @@ class MandateSectionTests(unittest.TestCase):
 
         self.assertEqual(sources(), [])
         self.assertEqual(sources(wahlperioden=[21]), ["Personendaten des DIP"])
-        for field in ("birth_year", "profession", "wahlkreis", "bundesland"):
-            self.assertEqual(sources(**{field: "1958"}), ["abgeordnetenwatch.de"])
         self.assertEqual(sources(speeches=[speech("21/5", "T")]), ["Plenarprotokolle des Bundestages"])
         self.assertEqual(sources(votes=[vote("21/5", "yes")]), ["bundestag.de"])
 
@@ -560,9 +607,9 @@ class MandateSectionTests(unittest.TestCase):
             return [text_of(words) for words in re.findall(rf'<a [^>]*href="{re.escape(url)}"[^>]*>(.*?)</a>', page)]
 
         watch, bundestag = "https://www.abgeordnetenwatch.de/profile/ada", "https://www.bundestag.de/abgeordnete/ada"
-        self.assertEqual(profile_links(watch, birth_year=1958), ["abgeordnetenwatch.de"])
+        self.assertEqual(profile_links(watch), ["Profil auf abgeordnetenwatch.de"])
         self.assertEqual(profile_links(watch, wahlperioden=[21]), ["Profil auf abgeordnetenwatch.de"])
-        self.assertEqual(profile_links(bundestag, birth_year=1958), ["Profil auf bundestag.de"])
+        self.assertEqual(profile_links(bundestag, wahlperioden=[21]), ["Profil auf bundestag.de"])
 
     # Value: protects=dates as the site writes them and an excerpt that shows where it was cut; fails_when=an ISO date is
     #   printed, or a cut sentence reads as a whole one; why_new=both stood on 1,600 pages; seam=person_page

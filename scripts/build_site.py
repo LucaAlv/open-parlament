@@ -2568,11 +2568,6 @@ def _rebuild_database_from_entries(
                         function=row.get("function"),
                         wahlperiode=row.get("wahlperiode"),
                         profile_url=row.get("profile_url"),
-                        birth_year=row.get("birth_year"),
-                        gender=row.get("gender"),
-                        profession=row.get("profession"),
-                        wahlkreis=row.get("wahlkreis"),
-                        bundesland=row.get("bundesland"),
                         aw_politician_id=row.get("aw_politician_id"),
                         aw_match=row.get("aw_match"),
                         person_roles_json=row.get("person_roles_json"),
@@ -4665,7 +4660,7 @@ def ingest_mdb_roster(
                 or "Unbekannt"
             )
 
-            profile_url = aw_id = aw_match = birth_year = gender = profession = wahlkreis = bundesland = None
+            profile_url = aw_id = aw_match = None
             if profile_resolver is not None:
                 profile = profile_resolver.resolve(
                     first_name=compact.get("vorname"),
@@ -4676,13 +4671,6 @@ def ingest_mdb_roster(
                     profile_url = profile.get("url")
                     aw_id = profile.get("id")
                     aw_match = profile.get("match")
-                    birth_year = profile.get("year_of_birth")
-                    gender = profile.get("sex")
-                    profession = profile.get("profession")
-                    bio = profile_resolver.fetch_bio(profile.get("id"))
-                    if bio:
-                        wahlkreis = bio.get("wahlkreis")
-                        bundesland = bio.get("bundesland")
                     stats["enriched"] += 1
 
             pulse_store.upsert_mp(
@@ -4699,11 +4687,6 @@ def ingest_mdb_roster(
                 function=funktion,
                 wahlperiode=json.dumps(sorted(member["wahlperioden"])),
                 profile_url=profile_url,
-                birth_year=birth_year,
-                gender=gender,
-                profession=profession,
-                wahlkreis=wahlkreis,
-                bundesland=bundesland,
                 aw_politician_id=aw_id,
                 aw_match=aw_match,
                 person_roles_json=pulse_store.dumps(funktion) if funktion else None,

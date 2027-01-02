@@ -14,45 +14,6 @@ import _support  # noqa: F401
 import abgeordnetenwatch as aw
 
 
-class StripPeriodSuffixTests(unittest.TestCase):
-    # Value: protects=the trailing "(Bundestag 2025 - 2029)" of a mandate label drops and nothing else does, as the regex
-    #   `\s*\([^)]*\)\s*$` did before the linear rewrite (the expected values are its output); fails_when=the cut starts at
-    #   another "(" (an unclosed one inside the pair, one before an earlier pair) or drops a pair that is not last; why_new=TODOS
-    #   "Turns DIP types otherwise" item 15 (mandate labels); seam=none
-    def test_only_the_last_pair_at_the_end_drops(self) -> None:
-        for label, expected in (
-            ("232 - Regensburg (Bundestag 2025 - 2029)", "232 - Regensburg"),
-            ("232 - Regensburg (Bundestag (2025 - 2029)", "232 - Regensburg"),
-            ("232 - Regensburg  ( Bundestag )  ", "232 - Regensburg"),
-            ("A (b) c", "A (b) c"),
-            ("Regensburg", "Regensburg"),
-            ("A (b) (c)", "A (b)"),
-            ("(a)", ""),
-            ("A ((b))", "A ((b))"),
-            ("A (b))", "A (b))"),
-            ("A )(b)", "A )"),
-            ("A ) (b)", "A )"),
-            ("A (b) (c) (", "A (b) (c) ("),
-            ("x (a (b) c)", "x (a (b) c)"),
-            ("", ""),
-            (None, ""),
-        ):
-            with self.subTest(label):
-                self.assertEqual(aw._strip_period_suffix(label), expected)
-
-    # Value: protects=a long run of unclosed "(" in an API label stays fast (checklist class 8); fails_when=the scan runs from
-    #   each "(" to the end, quadratic in the run; why_new=TODOS "Turns DIP types otherwise" item 15 (mandate labels); the label
-    #   that ends in ")", so it reaches the cut, from the name-key-hygiene leftovers; seam=none
-    def test_a_long_unclosed_run_stays_fast(self) -> None:
-        # The first label ends without ")" and returns before the cut; the second reaches it.
-        for label in ("(" * 200_000 + "a", "(" * 200_000 + "a) b)"):
-            with self.subTest(label[-5:]):
-                started = time.monotonic()
-                aw._strip_period_suffix(label)
-                # gstack-timing-ok: the bound is the contract; the old regex took 9.0 s and 7.2 s on these (2026-12-12), the scan milliseconds
-                self.assertLess(time.monotonic() - started, 1.0)
-
-
 class AbgeordnetenwatchPartyTests(unittest.TestCase):
     def test_party_tokens_handle_common_variants(self) -> None:
         self.assertEqual(aw._party_tokens("CDU/CSU"), {"cdu", "csu"})
@@ -379,51 +340,27 @@ class LookupExtIdTests(unittest.TestCase):
         request.assert_not_called()
 
 
-def _mandate(period_id: int, period_label: str, constituency: str, electoral_list: str) -> dict:
-    return {
-        "parliament_period": {"id": period_id, "label": period_label},
-        "electoral_data": {"constituency": {"label": constituency}, "electoral_list": {"label": electoral_list}},
-    }
-
-
-BUNDESTAG = _mandate(111, "Bundestag 2017 - 2021", "174 - Fulda (Bundestag 2017 - 2021)",
-                     "Landesliste Hessen (Bundestag 2017 - 2021)")
-LANDTAG = _mandate(150, "Hessen 2023 - 2028", "Fulda I (Hessen 2023 - 2028)", "Landesliste Hessen 2023")
-
-
-class AbgeordnetenwatchBioTests(unittest.TestCase):
-    # Value (Former-MPs answer, O3): protects=a former MdB who moved to a Landtag keeps the
-    # Bundestag Wahlkreis, also when the cache was filled by the old rule; fails_when=the newest
-    # mandate wins regardless of parliament, or a cached Landtag pick survives an upgrade;
-    # seam=AbgeordnetenwatchResolver.fetch_bio; no_claim=every real aw mandate shape.
-    def test_a_landtag_mandate_never_supplies_the_wahlkreis(self) -> None:
-        resolver = aw.AbgeordnetenwatchResolver(sleep_seconds=0)
-        with mock.patch.object(resolver, "_request", return_value=[LANDTAG, BUNDESTAG]):
-            bio = resolver.fetch_bio(4711)
-        self.assertEqual(bio, {"wahlkreis": "174 - Fulda", "bundesland": "Hessen"})
-        resolver = aw.AbgeordnetenwatchResolver(sleep_seconds=0)
-        with mock.patch.object(resolver, "_request", return_value=[LANDTAG]):
-            self.assertEqual(resolver.fetch_bio(4712), {"wahlkreis": None, "bundesland": None})
-
-    def test_bios_cached_by_the_old_rule_are_selected_again(self) -> None:
+class AbgeordnetenwatchCacheTests(unittest.TestCase):
+    # Value: protects=a cache filled before schema 28, whose profiles carry a birth year, a profession and mandate lookups, still
+    #   resolves without a request, and a fresh profile holds the link and what it was matched by, nothing about the person;
+    #   fails_when=an upgrade asks the API again for every Redner, or the site stores abgeordnetenwatch.de's biographies again;
+    #   why_new=the fields come from the MdB-Stammdaten; seam=AbgeordnetenwatchResolver
+    def test_an_old_cache_still_loads_and_a_new_profile_is_the_link_alone(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             cache_path = Path(tmp) / "aw-cache.json"
-            cache_path.write_text(json.dumps({
-                "version": 2,
-                "by_ext_id": {"11001": {"id": 4711, "match": "ext_id"}},
-                "by_name": {},
-                "by_bio": {"4711": {"wahlkreis": "Fulda I", "bundesland": None}},
-            }), encoding="utf-8")
+            old = {"id": 4711, "url": "https://www.abgeordnetenwatch.de/profile/ada", "match": "ext_id", "year_of_birth": 1958, "profession": "Ärztin"}
+            cache_path.write_text(json.dumps({"version": 2, "bio_version": 2, "by_ext_id": {"11001": old}, "by_name": {},
+                                              "by_bio": {"4711": {"wahlkreis": "174 - Fulda", "bundesland": "Hessen"}}}), encoding="utf-8")
             resolver = aw.AbgeordnetenwatchResolver(cache_path=cache_path, sleep_seconds=0)
-            with mock.patch.object(resolver, "_request", return_value=[LANDTAG, BUNDESTAG]) as request:
-                self.assertEqual(resolver.fetch_bio(4711)["wahlkreis"], "174 - Fulda")
-            request.assert_called_once()
-            self.assertEqual(resolver.resolve(ext_id="11001"), {"id": 4711, "match": "ext_id"})
+            politician = {"id": 12, "label": "Bo Beispiel", "abgeordnetenwatch_url": "https://www.abgeordnetenwatch.de/profile/bo", "party": {"label": "SPD"},
+                          "year_of_birth": 1970, "sex": "m", "occupation": "Lehrer", "residence": "Fulda"}
+            with mock.patch.object(resolver, "_request", return_value=[politician]) as request:
+                self.assertEqual(resolver.resolve(ext_id="11001")["url"], old["url"])
+                request.assert_not_called()
+                fresh = resolver.resolve(ext_id="11002")
+            self.assertEqual(fresh, {"id": 12, "label": "Bo Beispiel", "url": "https://www.abgeordnetenwatch.de/profile/bo", "party": "SPD", "match": "ext_id"})
             resolver.save()
-            reloaded = aw.AbgeordnetenwatchResolver(cache_path=cache_path, sleep_seconds=0)
-            with mock.patch.object(reloaded, "_request") as request:
-                self.assertEqual(reloaded.fetch_bio(4711)["wahlkreis"], "174 - Fulda")
-            request.assert_not_called()
+            self.assertEqual(set(json.loads(cache_path.read_text(encoding="utf-8"))), {"version", "by_ext_id", "by_name"})
 
 
 if __name__ == "__main__":

@@ -325,11 +325,6 @@ def initialize(conn: sqlite3.Connection) -> None:
           wahlperiode TEXT,
           profile_url TEXT,
           party_id TEXT REFERENCES parties(id) ON DELETE SET NULL,
-          birth_year INTEGER,
-          gender TEXT,
-          profession TEXT,
-          wahlkreis TEXT,
-          bundesland TEXT,
           aw_politician_id INTEGER,
           aw_match TEXT,
           person_roles_json TEXT,
@@ -1016,11 +1011,6 @@ def initialize(conn: sqlite3.Connection) -> None:
 # "ADD COLUMN IF NOT EXISTS", so check the live schema before each ALTER to keep
 # initialize() idempotent on pre-existing databases.
 _MPS_ADDED_COLUMNS: tuple[tuple[str, str], ...] = (
-    ("birth_year", "INTEGER"),
-    ("gender", "TEXT"),
-    ("profession", "TEXT"),
-    ("wahlkreis", "TEXT"),
-    ("bundesland", "TEXT"),
     ("aw_politician_id", "INTEGER"),
     ("aw_match", "TEXT"),
     ("person_roles_json", "TEXT"),
@@ -1256,11 +1246,6 @@ def upsert_mp(
     function: Any = None,
     wahlperiode: Any = None,
     profile_url: Any = None,
-    birth_year: Any = None,
-    gender: Any = None,
-    profession: Any = None,
-    wahlkreis: Any = None,
-    bundesland: Any = None,
     aw_politician_id: Any = None,
     aw_match: Any = None,
     person_roles_json: Any = None,
@@ -1284,8 +1269,6 @@ def upsert_mp(
                     aw_match=aw_match, profile_url=profile_url, is_mdb=is_mdb,
                     party=(conn.execute("SELECT name FROM parties WHERE id=?", (party_id,)).fetchone()[0] if party_id else None),
                     title=clean(title), function=clean(function), wahlperiode=clean(wahlperiode),
-                    birth_year=birth_year, gender=clean(gender), profession=clean(profession),
-                    wahlkreis=clean(wahlkreis), bundesland=clean(bundesland),
                     person_roles_json=clean(person_roles_json))
     record_id, person_id, identity_key, evidence = registry.bind(conn, identity_key, evidence, occurrence_id)
     # The row shows what the registry settled for the record across this build's
@@ -1294,10 +1277,8 @@ def upsert_mp(
     display_name = evidence.get("display_name", display_name)
     xml_redner_id = evidence.get("xml_redner_id", xml_redner_id)
     dip_person_id = evidence.get("dip_person_id", dip_person_id)
-    title, function, wahlperiode, birth_year, gender, profession, wahlkreis, bundesland, person_roles_json = (
-        evidence.get(field) for field in (
-            "title", "function", "wahlperiode", "birth_year", "gender", "profession", "wahlkreis", "bundesland",
-            "person_roles_json"))
+    title, function, wahlperiode, person_roles_json = (
+        evidence.get(field) for field in ("title", "function", "wahlperiode", "person_roles_json"))
     aw_politician_id, aw_match, profile_url = (evidence.get(field) for field in ("aw_politician_id", "aw_match", "profile_url"))
     if len(evidence.get("pairs", ())) > 1 and evidence.get("party"):
         party_id = conn.execute("SELECT id FROM parties WHERE name=?", (evidence["party"],)).fetchone()[0]
@@ -1306,11 +1287,10 @@ def upsert_mp(
         INSERT INTO mps(
           id, person_id, identity_key, dip_person_id, xml_redner_id, display_name, title,
           function, wahlperiode, profile_url, party_id,
-          birth_year, gender, profession, wahlkreis, bundesland,
           aw_politician_id, aw_match, person_roles_json, is_mdb,
           created_at, updated_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(identity_key) DO UPDATE SET
           dip_person_id = COALESCE(excluded.dip_person_id, mps.dip_person_id),
           xml_redner_id = COALESCE(excluded.xml_redner_id, mps.xml_redner_id),
@@ -1320,11 +1300,6 @@ def upsert_mp(
           wahlperiode = excluded.wahlperiode,
           profile_url = excluded.profile_url,
           party_id = COALESCE(excluded.party_id, mps.party_id),
-          birth_year = excluded.birth_year,
-          gender = excluded.gender,
-          profession = excluded.profession,
-          wahlkreis = excluded.wahlkreis,
-          bundesland = excluded.bundesland,
           aw_politician_id = excluded.aw_politician_id,
           aw_match = excluded.aw_match,
           person_roles_json = excluded.person_roles_json,
@@ -1341,11 +1316,6 @@ def upsert_mp(
             clean(wahlperiode),
             clean(profile_url),
             party_id,
-            birth_year if isinstance(birth_year, int) else None,
-            clean(gender),
-            clean(profession),
-            clean(wahlkreis),
-            clean(bundesland),
             aw_politician_id if isinstance(aw_politician_id, int) else None,
             clean(aw_match) if isinstance(aw_politician_id, int) else None,
             clean(person_roles_json),

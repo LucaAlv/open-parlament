@@ -168,10 +168,10 @@ class CollectAbgeordneteTests(unittest.TestCase):
                 now = pulse_store.utc_now()
                 with conn:
                     party_id = pulse_store.upsert_party(conn, "SPD", now)
-                    for person_id, name, function, profile_url, wahlkreis in (
-                        ("ada", "Ada Lovelace", ["MdB"], None, None),
-                        ("legacy", "Lee Legacy", None, None, None),
-                        ("br", "Berta Bundesrat", ["MdBR"], "https://example.test/br", "Bundesrat I"),
+                    for person_id, name, function, profile_url in (
+                        ("ada", "Ada Lovelace", ["MdB"], None),
+                        ("legacy", "Lee Legacy", None, None),
+                        ("br", "Berta Bundesrat", ["MdBR"], "https://example.test/br"),
                     ):
                         pulse_store.upsert_mp(
                             conn,
@@ -183,7 +183,6 @@ class CollectAbgeordneteTests(unittest.TestCase):
                             dip_person_id=person_id,
                             function=function,
                             profile_url=profile_url,
-                            wahlkreis=wahlkreis,
                             is_mdb=True,
                         )
             finally:
@@ -209,7 +208,6 @@ class CollectAbgeordneteTests(unittest.TestCase):
                              {"dip:ada": 1, "dip:legacy": 1, "dip:br": 0})
             self.assertEqual(mps["dip:br"]["identity_key"], "dip:br")
             self.assertEqual(mps["dip:br"]["profile_url"], "https://example.test/br")
-            self.assertEqual(mps["dip:br"]["wahlkreis"], "Bundesrat I")
             self.assertEqual(bindings["fixture:dip:br"], home["dip:br"])
 
             before = database_path.read_bytes()
@@ -535,7 +533,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
                 columns = {row["name"] for row in conn.execute("PRAGMA table_info(mps)")}
             finally:
                 conn.close()
-            self.assertNotIn("birth_year", columns)
+            self.assertNotIn("person_roles_json", columns)
 
     def test_write_report_reuses_catalog_protocol_metadata(self) -> None:
         protocol = {
@@ -779,7 +777,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
                         dip_person_id="dip-ada",
                         aw_politician_id=77,
                         aw_match="ext_id",
-                        profession="Mathematician",
+                        title="Ada Lovelace, MdB, SPD",
                         is_mdb=True,
                     )
                     speaker_mp_id = pulse_store.upsert_mp(
@@ -828,7 +826,7 @@ class CollectAbgeordneteTests(unittest.TestCase):
                 person_id = conn.execute("SELECT person_id FROM mps WHERE id=?", (roster_mp_id,)).fetchone()[0]
                 self.assertEqual(mp["id"], person_id)
                 self.assertEqual(mp["name"], "Ada Lovelace")
-                self.assertEqual(mp["profession"], "Mathematician")
+                self.assertEqual(mp["title"], "Ada Lovelace, MdB, SPD")
                 self.assertEqual(mp["speech_count"], 1)
                 self.assertEqual(mp["speeches"][0]["rede_id"], "R1")
                 self.assertEqual(lookup["aw:77"], person_id)
@@ -1397,7 +1395,39 @@ class CurrentPulseOrderTests(unittest.TestCase):
             },
         )
         self.assertIn("Der vollständige Abgeordnetenkader wurde nicht abgerufen", markup)
-        self.assertIn("Angaben von abgeordnetenwatch.de konnten nicht abgerufen werden", markup)
+        # The lists hold nothing from abgeordnetenwatch.de; a person's page links the profile.
+        self.assertNotIn("abgeordnetenwatch", markup)
+        person = abgeordnete.person_page({"id": "p", "name": "Ada"}, publication_domains={"profiles": {"acquisition_state": "failed"}})
+        self.assertIn("Die Profile auf abgeordnetenwatch.de konnten nicht abgerufen werden.", person)
+
+    # Value: protects=the list shows and finds each MdB's Mandat of the Wahlperiode it is about, and says why one is missing; fails_when=an
+    #   MdB who came back after the Stand is listed with the Wahlkreis of an earlier Wahlperiode, a former one is found by a Wahlkreis
+    #   their row does not show, or the source stays abgeordnetenwatch.de; why_new=schema 28; seam=index_page
+    def test_the_list_shows_how_each_current_mandat_was_won(self) -> None:
+        def person(key: str, wahlperiode: int | None, membership: str = "current") -> dict[str, Any]:
+            mandate = {"wahlperiode": wahlperiode, "mandatsart": "Landesliste", "wahlkreis_nummer": 86, "wahlkreis_name": "Aachen I",
+                       "wahlkreis_land": "NW", "landesliste": "NW"}
+            return {"id": key, "name": f"Ada {key}", "party": "SPD", "speech_count": 1, "membership": membership, "mandates_stand": "2026-04-29T08:03:03+00:00",
+                    "membership_basis": {"source": "roll_call", "wahlperiode": 21, "date": "2026-12-11"}, "mandates": [mandate] if wahlperiode else None}
+
+        def rows(*mps: dict[str, Any]) -> tuple[str, dict[str, tuple[str, str]]]:
+            page = abgeordnete.index_page(mps)
+            return " ".join(re.sub(r"<[^>]+>", " ", page).split()), {
+                re.search(r"Ada (\w+)</a>", row).group(1): (re.search(r'data-search="([^"]*)"', row).group(1), " ".join(re.sub(r"<[^>]+>", " ", row).split()))
+                for row in re.findall(r"<tr [^>]*data-search.*?</tr>", page, re.S)}
+
+        words, found = rows(person("heute", 21), person("zurueck", 19), person("neu", None), person("frueher", 19, "former"))
+        self.assertEqual(found["heute"][0], "ada heute spd aachen i nordrhein-westfalen")
+        self.assertIn("Landesliste Nordrhein-Westfalen, angetreten im Wahlkreis 86 Aachen I", found["heute"][1])
+        for key in ("zurueck", "neu"):
+            self.assertEqual(found[key][0], f"ada {key} spd")
+            self.assertIn("nicht erfasst", found[key][1])
+        self.assertEqual(found["frueher"][0], "ada frueher spd")
+        self.assertIn("Wahlkreis und Landesliste stehen nur bei Abgeordneten, die in den MdB-Stammdaten (Stand 29.04.2026) eingetragen sind.", words)
+        self.assertIn("Wahlkreis und Landesliste aus den MdB-Stammdaten des Deutschen Bundestages", words)
+        self.assertIn("Nach Name, Wahlkreis oder Bundesland suchen", words)
+        self.assertNotIn("stehen nur bei", rows(person("heute", 21))[0])
+        self.assertNotIn("Wahlkreis", rows(person("neu", None))[0])
 
     # Value: protects=who sits today is shown as an Abgeordnete, a minister DIP does not call MdB too, with the Sprechrolle beside the Fraktion; who left is a former member with the last Fraktion; anyone else who spoke is a Redner with the Sprechrolle they spoke in, the Fraktion stays visible when the protocols record a Mandat, and a page kept by registry evidence alone claims no Rede; fails_when=the page or a list goes by is_mdb, a roster-less build hides every MdB's Fraktion, an orphan page says "Redner", or somebody stands in two lists or in none; why_new=Merz stood among the other Redner and Habeck among the current MdBs (2026-12-20); seam=none
     def test_each_person_is_shown_as_what_they_are_today(self) -> None:
@@ -1467,7 +1497,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
             return " ".join(re.sub(r"<[^>]+>", " ", page.split("<body>", 1)[1]).split())
 
         listed = index({"source": "roll_call", "wahlperiode": 21, "date": "2026-12-11"}, "SPD", "SPD", "AfD", "fraktionslos", "Gruppe BSW",
-                       votes=[{"vote_id": "1"}], mandates=[{}])
+                       votes=[{"vote_id": "1"}], mandates=[{"wahlperiode": 20}])
         self.assertIn("Die Mitglieder des Bundestages, die auf der Liste der namentlichen Abstimmung vom 11.12.2026 stehen. "
                       "Spätere Ein- und Austritte sind noch nicht berücksichtigt.", listed)
         self.assertIn("Als Fraktion steht die letzte bekannte Zugehörigkeit oder „fraktionslos“.", listed)
@@ -1490,7 +1520,7 @@ class CurrentPulseOrderTests(unittest.TestCase):
         self.assertIn("Personen, denen ein Mandat seit der 18. Wahlperiode zugeordnet ist und die nicht mehr im Bundestag sitzen.", former)
         self.assertNotIn(limit, listed)
 
-        before = index({"source": "stammdaten", "wahlperiode": 22, "date": "2029-04-29"}, "SPD", mandates=[{}])
+        before = index({"source": "stammdaten", "wahlperiode": 22, "date": "2029-04-29"}, "SPD", mandates=[{"wahlperiode": 20}])
         self.assertIn("laut den MdB-Stammdaten (Stand 29.04.2029) und, wo diese keinen Eintrag haben, laut DIP. "
                       "Für die 22. Wahlperiode liegt noch keine namentliche Abstimmung mit vollständiger Liste vor.", before)
         self.assertNotIn("Abstimmungen auf bundestag.de", before)

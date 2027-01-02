@@ -4,12 +4,6 @@
     "reason": "Predate the rule and are not audited yet: TODOS.md \"Audit the or-0 baseline\".",
     "entries": [
       {
-        "file": "scripts/abgeordnetenwatch.py",
-        "function": "_bio_from_mandates.period_id",
-        "expression": "_int_or_none(period.get('id')) or _int_or_none(mandate.get('id')) or 0",
-        "count": 1
-      },
-      {
         "file": "scripts/build_site.py",
         "function": "_fraction_position",
         "expression": "counts.get(key) or 0",

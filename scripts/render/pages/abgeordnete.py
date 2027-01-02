@@ -47,9 +47,9 @@ def _domain_gaps(domains: Mapping[str, Any] | None, names: Iterable[str]) -> Htm
             ("roster", "not_requested"): "Der vollständige Abgeordnetenkader wurde nicht abgerufen.",
             ("roster", "partial"): "Der Abgeordnetenkader ist unvollständig.",
             ("roster", "failed"): "Der Abgeordnetenkader konnte nicht abgerufen werden.",
-            ("profiles", "not_requested"): "Angaben von abgeordnetenwatch.de wurden nicht abgerufen.",
-            ("profiles", "partial"): "Einige Angaben von abgeordnetenwatch.de fehlen.",
-            ("profiles", "failed"): "Angaben von abgeordnetenwatch.de konnten nicht abgerufen werden.",
+            ("profiles", "not_requested"): "Die Profile auf abgeordnetenwatch.de wurden nicht abgerufen.",
+            ("profiles", "partial"): "Einige Profile auf abgeordnetenwatch.de fehlen.",
+            ("profiles", "failed"): "Die Profile auf abgeordnetenwatch.de konnten nicht abgerufen werden.",
         }.get((domain, state))
         if text:
             title = {"not_requested": "Nicht abgerufen", "partial": "Teilweise verfügbar", "failed": "Nicht verfügbar"}[state]
@@ -103,7 +103,7 @@ def index_page(
     # By size, as every list of Fraktionen (DESIGN.md Layout); fraktionslos is none.
     sizes = Counter(mp["party"] for mp in listed if mp.get("party"))
     parties = sorted(sizes, key=lambda party: (party in derive.NO_ZUSAMMENSCHLUSS, -sizes[party], party))
-    locations = any(mp.get("wahlkreis") or mp.get("bundesland") for mp in listed)
+    elected = [mandate for mp in listed if (mandate := _mandate_now(mp))]
     # A list read from a roll call is complete without the roster.
     by_roll_call = basis is not None and basis["source"] == "roll_call"
     lead = _membership_sentence(basis)
@@ -115,12 +115,14 @@ def index_page(
             f"von {format_int(sum(1 for mp in listed if _reden(mp)))} der {format_int(len(listed))} Abgeordneten)." if listed else "",
             coverage.since(V1_FIRST_WAHLPERIODE).sentence(f"seit der {V1_FIRST_WAHLPERIODE}. Wahlperiode"),
             "Als Fraktion steht die letzte bekannte Zugehörigkeit oder „fraktionslos“." if listed or former else "",
+            "Wahlkreis und Landesliste stehen nur bei Abgeordneten, die in den MdB-Stammdaten "
+            f"(Stand {format_date(listed[0]['mandates_stand'])}) eingetragen sind." if 0 < len(elected) < len(listed) else "",
             "Frühere Abgeordnete ohne erfasste Rede oder Stimme können fehlen." if former else "",
         )))]),
-        gaps=_domain_gaps(publication_domains, ("profiles",) if by_roll_call else ("roster", "profiles")),
+        gaps=_domain_gaps(publication_domains, () if by_roll_call else ("roster",)),
         filters=_FILTERS.render(
             search=search_field(
-                "Nach Name, Wahlkreis oder Bundesland suchen" if locations else "Nach Name suchen", "name", data={"data-mp-search": True}),
+                "Nach Name, Wahlkreis oder Bundesland suchen" if elected else "Nach Name suchen", "name", data={"data-mp-search": True}),
             parties=button_row("Nach Fraktion", (
                 button(f"{party} ({format_int(sizes[party])})", pressed=False, data={"data-party-filter": party}) for party in parties)) if parties else "",
         ),
@@ -129,7 +131,7 @@ def index_page(
             *([GroupCount("Frühere Abgeordnete", len(former), href(f"#{FORMER}"), {"data-count-of": "former-mp"})] if former else []),
             GroupCount("Weitere Rednerinnen und Redner", len(redner), href(f"#{REDNER}"), {"data-count-of": "redner"}),
         ], data={"data-mp-count": True}),
-        current=_current_table(listed, locations) if listed else gap(
+        current=_current_table(listed, bool(elected)) if listed else gap(
             "Noch keine Abgeordneten", "Für diesen Datenstand ist keine Liste der Mitglieder des Bundestages abgerufen."),
         former=_former_table(former) if former else "",
         redner=_redner_section(redner),
@@ -140,14 +142,14 @@ def index_page(
         title="open-parlament · Abgeordnete",
         heading="Abgeordnete",
         body=body,
-        data_note=_index_sources(mps, locations),
+        data_note=_index_sources(mps, bool(elected)),
         depth=1,
         active="abgeordnete",
         stand=shell.stand_line(newest),
     )
 
 
-def _index_sources(mps: Sequence[Person], locations: bool) -> str | None:
+def _index_sources(mps: Sequence[Person], elected: bool) -> str | None:
     """The sources of the lists, each only where it supplied something."""
     membership = " und ".join(
         source for source, used in (
@@ -159,7 +161,7 @@ def _index_sources(mps: Sequence[Person], locations: bool) -> str | None:
         text for text, used in (
             ("Personenstammdaten aus der DIP-API", any(mp.get("wahlperioden") for mp in mps)),
             (f"Mitgliedschaft und Fraktion aus {membership}", membership),
-            ("Wahlkreis und Bundesland von abgeordnetenwatch.de (CC0)", locations),
+            ("Wahlkreis und Landesliste aus den MdB-Stammdaten des Deutschen Bundestages", elected),
             ("Reden aus den Plenarprotokollen des Bundestages", any(mp.get("speech_count") for mp in mps)),
         ) if used
     ]
@@ -194,10 +196,32 @@ def _fraktion_cell(mp: Person) -> str | Html:
     return fraktion_name(mp["party"]) if mp.get("party") else "Fraktion unbekannt"
 
 
+def _mandate_now(mp: Person) -> Mapping[str, Any] | None:
+    """The Mandat of the Wahlperiode the list of current MdBs is about. An MdB who
+    came back after the Stand of the MdB-Stammdaten has older ones only, and how
+    those were won says nothing about this one."""
+    if mp.get("membership") != "current":
+        return None
+    return next((mandate for mandate in mp.get("mandates") or []
+                 if mandate["wahlperiode"] == mp["membership_basis"]["wahlperiode"] and mandate.get("mandatsart")), None)
+
+
+def _election(mandate: Mapping[str, Any]) -> str:
+    """How a Mandat was won. With a Landesliste the Wahlkreis is the one the person
+    stood in, and another Land than the list's is named."""
+    land, liste = (derive.LAND_NAMES.get(mandate[field] or "") for field in ("wahlkreis_land", "landesliste"))
+    wahlkreis = f"im Wahlkreis {mandate['wahlkreis_nummer']} {mandate['wahlkreis_name']}" if mandate["wahlkreis_nummer"] else ""
+    if mandate["mandatsart"] == "Direktwahl":
+        return f"Direkt gewählt {wahlkreis}, {land}"
+    return f"Landesliste {liste}" + (f", angetreten {wahlkreis}" if wahlkreis else "") + (f", {land}" if land and land != liste else "")
+
+
 def _mp_search_key(mp: Person) -> str:
+    mandate = _mandate_now(mp) or {}
+    lands = dict.fromkeys(derive.LAND_NAMES.get(mandate.get(field) or "") for field in ("landesliste", "wahlkreis_land"))
     return " ".join(
         str(value).lower()
-        for value in (mp.get("name"), mp.get("party"), mp.get("wahlkreis"), mp.get("bundesland"))
+        for value in (mp.get("name"), mp.get("party"), mandate.get("wahlkreis_name"), *lands)
         if value
     )
 
@@ -209,12 +233,12 @@ def _roster_row(hook: str, mp: Person, cells: Sequence[str | int | Html]) -> Tab
     )
 
 
-def _current_table(listed: Sequence[Person], locations: bool) -> Html:
+def _current_table(listed: Sequence[Person], elected: bool) -> Html:
     columns = [Column("Name"), Column("Fraktion", spare=True), Column("Reden", numeric=True)]
-    if locations:
-        columns.insert(2, Column("Wahlkreis und Bundesland", spare=True))
+    if elected:
+        columns.insert(2, Column("Wahlkreis oder Landesliste", spare=True))
     return data_table("Mitglieder des Bundestages", columns, (
-        _roster_row("data-mp-row", mp, [" · ".join(part for part in (mp.get("wahlkreis"), mp.get("bundesland")) if part) or "Wahlkreis nicht erfasst"] if locations else [])
+        _roster_row("data-mp-row", mp, [_election(mandate) if (mandate := _mandate_now(mp)) else "nicht erfasst"] if elected else [])
         for mp in listed
     ))
 
@@ -371,57 +395,42 @@ def person_page(
 # --- Überblick: what the sources say about the person -------------------------
 
 
-def person_facts(mp: Person) -> list[tuple[str, list[tuple[str, str]]]]:
-    """(source, its fields) for each source that supplied one. DIP gives the
-    Funktionen and Wahlperioden, the abgeordnetenwatch.de profile the rest
-    (``member_rows.collect_abgeordnete``)."""
-    # Functions only when DIP carries roles beyond plain "MdB".
-    roles = [str(role) for role in mp.get("person_roles") or [] if str(role).strip().lower() != "mdb"]
-    sources = (
-        ("Personendaten des DIP", (
-            ("Wahlperioden", ", ".join(str(number) for number in mp.get("wahlperioden") or [])),
-            ("Funktionen", ", ".join(roles)),
-        )),
-        ("abgeordnetenwatch.de", (
-            ("Geburtsjahr", mp.get("birth_year")),
-            ("Beruf", mp.get("profession")),
-            ("Wahlkreis", mp.get("wahlkreis")),
-            ("Bundesland", mp.get("bundesland")),
-        )),
-    )
-    return [(source, [(label, str(value)) for label, value in fields if value])
-            for source, fields in sources if any(value for _, value in fields)]
+def _facts(fields: Iterable[tuple[str, Any]]) -> Html | None:
+    """The fields a source supplied; None without one."""
+    supplied = [(label, str(value)) for label, value in fields if value]
+    return fact_list(supplied) if supplied else None
 
 
 def _overview(mp: Person, publication_domains: Mapping[str, Any] | None) -> Html:
-    """One sheet with a part per source, then what this site adds to it."""
-    profile = href(source_url(mp["profile_url"], "public-profile")) if mp.get("profile_url") else None
-    profile_host = "bundestag.de"
-    if profile and (urlparse(str(profile)).hostname or "").endswith("abgeordnetenwatch.de"):
-        profile_host = "abgeordnetenwatch.de"
-    parts, linked = [], False
-    for source, facts in person_facts(mp):
-        # A profile is the origin of the fields it supplied, and no source otherwise.
-        linked = linked or source == profile_host
-        parts.append(Part(Reference(source, profile if source == profile_host else None, in_words=True), fact_list(facts)))
+    """One sheet with a part per source, then what this site adds to it. The
+    profile the person's Redner-ID or name was matched to supplies no field, so it
+    is a link below the sheet and no source."""
+    parts = []
+    # Functions only when DIP carries roles beyond plain "MdB".
+    roles = [str(role) for role in mp.get("person_roles") or [] if str(role).strip().lower() != "mdb"]
+    listed = _facts((("Wahlperioden", ", ".join(str(number) for number in mp.get("wahlperioden") or [])), ("Funktionen", ", ".join(roles))))
+    if listed:
+        parts.append(Part(Reference("Personendaten des DIP", None, in_words=True), listed))
     mandates, notes, missing = _mandates(mp)
     if mandates:
         parts.append(mandates)
     gaps = [missing] if missing else []
     if not parts:
         gaps.append(gap("Keine Stammdaten", "Keine weiteren Stammdaten verfügbar."))
+    profile = href(source_url(mp["profile_url"], "public-profile")) if mp.get("profile_url") else None
+    profile_host = "abgeordnetenwatch.de" if (urlparse(str(profile)).hostname or "").endswith("abgeordnetenwatch.de") else "bundestag.de"
     return _SECTION.render(anchor="ueberblick", title="Überblick", body=join((
         slip(*parts) if parts else "",
         _notes([" ".join(notes)]),
-        _PROFILE.render(target=profile, label=f"Profil auf {profile_host}") if profile and not linked else "",
+        _PROFILE.render(target=profile, label=f"Profil auf {profile_host}") if profile else "",
         _GAPS.render(gaps=join(gaps)) if gaps else "",
         _domain_gaps(publication_domains, ("roster", "profiles")),
     )))
 
 
 def _mandates(mp: Person) -> tuple[Part | None, list[str], Html | None]:
-    """Mandate and Zugehörigkeiten from the MdB-Stammdaten, newest first, with the
-    notes on them; or a gap where a Mandat is known but this page has no entry;
+    """What the MdB-Stammdaten say: year of birth, profession, and the Mandate with
+    how each was won and its Zugehörigkeiten, newest first, with the notes on them; or a gap where a Mandat is known but this page has no entry;
     or neither where nothing says the person held one. The gap speaks of the
     page, not the person: a person can have their entry on a second page of
     theirs."""
@@ -433,11 +442,13 @@ def _mandates(mp: Person) -> tuple[Part | None, list[str], Html | None]:
         if stand:
             return None, [], gap("Mandate nicht zugeordnet", f"Dieser Seite ist kein Eintrag der MdB-Stammdaten (Stand {stand}) zugeordnet.")
         return None, [], gap("Mandate nicht verfügbar", "Dieser Datenstand enthält keine MdB-Stammdaten.")
+    facts = _facts((("Geburtsjahr", mp.get("birth_year")), ("Beruf", mp.get("profession"))))
     table = data_table(
         "Mandate und Zugehörigkeit",
-        [Column("Wahlperiode"), Column("Mandat", spare=True), Column("Zugehörigkeit")],
+        [Column("Wahlperiode"), Column("Mandat", spare=True), Column("Wahlkreis oder Landesliste", spare=True), Column("Zugehörigkeit")],
         ((f"{mandate['wahlperiode']}.",
           _span(mandate["valid_from"], mandate["valid_until"], open_from="seit"),
+          _election(mandate) if mandate.get("mandatsart") else "nicht erfasst",
           _zugehoerigkeiten(mandate["zugehoerigkeiten"])) for mandate in mandates),
     )
     notes = [f"Mandate sind ab der {V1_FIRST_WAHLPERIODE}. Wahlperiode erfasst; Änderungen nach dem {stand} fehlen."]
@@ -450,7 +461,7 @@ def _mandates(mp: Person) -> tuple[Part | None, list[str], Html | None]:
         "Stimmen aus namentlichen Abstimmungen dieser Wahlperiode."
         for wahlperiode in sorted(voted - held - {"unbekannt"}, key=int, reverse=True)
     ]
-    return Part(Reference(f"MdB-Stammdaten des Deutschen Bundestages, Stand {stand}", in_words=True), table), notes, None
+    return Part(Reference(f"MdB-Stammdaten des Deutschen Bundestages, Stand {stand}", in_words=True), join((facts or "", table))), notes, None
 
 
 def _span(valid_from: str | None, valid_until: str | None, *, open_from: str) -> Html:

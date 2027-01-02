@@ -62,9 +62,7 @@ def record_rows(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return [{**dict(row), **evidence.get(row["id"], {})} for row in conn.execute(
         """
         SELECT m.id, m.display_name, m.title, m.function, m.wahlperiode,
-               m.profile_url, m.birth_year, m.gender, m.profession,
-               m.wahlkreis, m.bundesland, m.aw_politician_id,
-               m.aw_match, m.person_roles_json,
+               m.profile_url, m.aw_politician_id, m.aw_match, m.person_roles_json,
                m.is_mdb, m.dip_person_id, m.xml_redner_id, m.identity_key,
                p.name AS party
         FROM mps m
@@ -88,6 +86,8 @@ class Memberships:
     #: The Mandate of the MdB-Stammdaten, newest first, and the Stand of the file.
     mandates: Mapping[str, list[dict[str, Any]]]
     stand: str | None
+    #: Year of birth, gender and profession, from the entry of the newest Mandat.
+    angaben: Mapping[str, dict[str, Any]]
     #: The Wahlperioden DIP lists the person for as an MdB, and those of a proven Mandat.
     roster_wahlperioden: Mapping[str, list[int]]
     wahlperioden: Mapping[str, list[int]]
@@ -107,21 +107,24 @@ def _mandates(
     ``rows`` are the current records (``registry.mandate_owners`` decides who an
     MdB id is).
 
-    The store holds Zugehörigkeiten only. A Mandat is the unbroken run of them
-    under one MdB id and Wahlperiode, oldest first. Ends are exclusive, as stored."""
+    A Mandat is the unbroken run of Zugehörigkeiten under one MdB id and
+    Wahlperiode, oldest first. Ends are exclusive, as stored. ``mdb_mandate`` says
+    how it was won."""
     stand = conn.execute("SELECT stand FROM mdb_stammdaten_stand").fetchone()
     names: dict[str, list[str]] = {}
     mandates: dict[str, list[dict[str, Any]]] = {}
-    for mdb_id, name, wahlperiode, party, valid_from, valid_until in conn.execute(
-        "SELECT z.mdb_id, z.name, z.wahlperiode, p.name, z.valid_from, z.valid_until "
+    won = ("mandatsart", "wahlkreis_nummer", "wahlkreis_name", "wahlkreis_land", "landesliste")
+    for mdb_id, name, wahlperiode, party, valid_from, valid_until, *election in conn.execute(
+        f"SELECT z.mdb_id, z.name, z.wahlperiode, p.name, z.valid_from, z.valid_until, {', '.join(f'w.{field}' for field in won)} "
         "FROM mdb_zugehoerigkeiten z JOIN parties p ON p.id = z.party_id "
+        "LEFT JOIN mdb_mandate w ON w.mdb_id = z.mdb_id AND w.wahlperiode = z.wahlperiode "
         "ORDER BY z.mdb_id, z.wahlperiode, z.valid_from"
     ):
         names.setdefault(mdb_id, []).append(name)
         held = mandates.setdefault(mdb_id, [])
         if not held or (held[-1]["wahlperiode"], held[-1]["valid_until"]) != (wahlperiode, valid_from):
             held.append({"mdb_id": mdb_id, "wahlperiode": wahlperiode, "valid_from": valid_from, "valid_until": None,
-                         "zugehoerigkeiten": []})
+                         **dict(zip(won, election)), "zugehoerigkeiten": []})
         held[-1]["valid_until"] = valid_until
         held[-1]["zugehoerigkeiten"].append({"party": party, "valid_from": valid_from, "valid_until": valid_until})
     owners = registry.mandate_owners(rows, people, names)
@@ -205,6 +208,8 @@ def memberships(
     spoken = [*reden.stored(conn), *reden.beitraege(conn)] if spoken is None else spoken
     people = person_of(conn)
     mandates, stand, mdb_ids, unmatched = _mandates(conn, rows, people)
+    background = {mdb_id: {"birth_year": birth_year, "gender": gender, "profession": profession} for mdb_id, birth_year, gender, profession
+                  in conn.execute("SELECT mdb_id, birth_year, gender, profession FROM mdb_angaben")}
     roster: dict[str, set[int]] = {}
     for row in rows:
         if row["is_mdb"]:
@@ -237,6 +242,7 @@ def memberships(
             of[person] = "former"
     return Memberships(
         of=of, basis=basis, mandates=mandates, stand=stand,
+        angaben={person: background.get(held[0]["mdb_id"], {}) for person, held in mandates.items()},
         roster_wahlperioden={person: sorted(numbers) for person, numbers in roster.items()},
         wahlperioden={person: sorted(periods) for person, periods in proven.items()},
         spoke_as_mdb=frozenset(last_spoken), mdb_ids=mdb_ids, unmatched_mdb_ids=unmatched)

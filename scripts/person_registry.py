@@ -769,8 +769,7 @@ def _aw_choice(unit: tuple[Any, ...]) -> tuple[Any, ...]:
 #: Biography attributes. A roster occurrence (``is_mdb``) is the authority for
 #: them; a cached dossier's or a speaker's value only stands in when no roster
 #: occurrence supplies one, so a stale cached value never beats the live roster.
-_BIO_FIELDS = ("title", "function", "wahlperiode", "birth_year", "gender", "profession", "wahlkreis", "bundesland",
-               "person_roles_json")
+_BIO_FIELDS = ("title", "function", "wahlperiode", "person_roles_json")
 
 
 def _roster_bio(evidence: dict[str, Any]) -> dict[str, Any]:
