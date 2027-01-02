@@ -78,9 +78,17 @@ def render_result_badge(vote: dict[str, Any]) -> str:
     )
 
 
+def _recommendation_failed(vote: Mapping[str, Any]) -> bool:
+    """Whether a recommendation to reject found no majority: a result, which leaves the Antrag undecided
+    (``derive.vote_outcome``)."""
+    return vote["application_result"] is None and vote.get("inverted") is True and vote.get("result_raw") == "rejected"
+
+
 def verdict(vote: Mapping[str, Any]) -> str | None:
     """The badge's outcome as words that stand alone: "Antrag abgelehnt", or "Angenommen" for a vote on
     the Vorlage itself. None without a recorded result."""
+    if _recommendation_failed(vote):
+        return "Empfehlung abgelehnt"
     label = result_badge_label(vote["application_result"])
     subject = _badge_subject(vote)
     return f"{subject} {label.lower()}" if label and subject else label
@@ -89,8 +97,8 @@ def verdict(vote: Mapping[str, Any]) -> str | None:
 def verdict_notes(vote: Mapping[str, Any]) -> list[str]:
     """What a reader has to know beside ``verdict``: why there is none, that it is worked out here, and
     that the direction of a recommendation is not established."""
-    notes = []
-    if result_badge_label(vote["application_result"]) is None:
+    notes = ["Über den Antrag ist damit nicht entschieden."] if _recommendation_failed(vote) else []
+    if verdict(vote) is None:
         notes.append(f"{_no_result_reason(vote)}.")
     elif vote.get("result_source") not in RESULT_SOURCE_LEADS:
         notes.append(f"{RESULT_SOURCE_NOTES['derived']}.")
@@ -99,13 +107,18 @@ def verdict_notes(vote: Mapping[str, Any]) -> list[str]:
     return notes
 
 
+def vote_day(vote: Mapping[str, Any]) -> str | None:
+    """The day of a vote, None for a date nobody can read, as in the archive."""
+    return vote["date"][:10] if html.format_date(vote.get("date")) else None
+
+
 def newest_vote(rows: Iterable[Mapping[str, Any]]) -> Mapping[str, Any] | None:
     """The newest of the archive's rows. Among votes of one day it is the first on the Bundestag's list
     (``votes.rank``), which mostly runs newest first. A 2. Lesung gives way to the 3. Lesung of the same
     law, which the list can put below it (votes 1049 and 1050)."""
-    dated = [row for row in rows if row["vote"].get("date")]
-    newest = max((row["vote"]["date"] for row in dated), default=None)
-    day = [row for row in dated if row["vote"]["date"] == newest]
+    days = [(day, row) for row in rows if (day := vote_day(row["vote"]))]
+    newest = max((day for day, _ in days), default=None)
+    day = [row for day, row in days if day == newest]
     titles = {row["vote"].get("title") or "" for row in day}
 
     def overtaken(title: str) -> bool:

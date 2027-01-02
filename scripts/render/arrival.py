@@ -82,7 +82,7 @@ def newest_vote_lead(row: Mapping[str, Any] | None, *, anchor: str, note: str = 
     total = vote.get("total") or {}
     target = str(row.get("href") or "").removeprefix("../")
     return vote_lead(
-        date=vote["date"],
+        date=votes_feature.vote_day(vote),
         verdict=votes_feature.verdict(vote),
         title=vote.get("title") or vote.get("topic") or "Ohne Titel",
         target=href(target) if target else None,

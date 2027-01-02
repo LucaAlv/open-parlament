@@ -21,6 +21,7 @@ from features.votes import (
     verdict,
     verdict_notes,
 )
+from render import arrival
 
 
 def _vote(**overrides: object) -> dict[str, object]:
@@ -53,6 +54,11 @@ class VerdictTests(unittest.TestCase):
             ({"application_result": None, "inverted": None}, None, ["Kein Ergebnis verfügbar."]),
             ({"application_result": None, "inverted": None, "procedure_type": "constitutional_amendment"}, None,
              ["Zweidrittelmehrheit der Mitglieder erforderlich (Art. 79 Abs. 2 GG); kein amtliches Ergebnis gefunden."]),
+            # A recommendation to reject that failed: the result is known, only the Antrag is left undecided.
+            ({"application_result": None, "result_raw": "rejected", "result_source": "official", "inverted": True, **recommendation},
+             "Empfehlung abgelehnt", ["Über den Antrag ist damit nicht entschieden."]),
+            ({"application_result": None, "result_raw": "rejected", "result_source": "derived", "inverted": True, **recommendation},
+             "Empfehlung abgelehnt", ["Über den Antrag ist damit nicht entschieden.", computed]),
         ):
             with self.subTest(fields=fields):
                 self.assertEqual(verdict(_vote(**fields)), words)
@@ -66,6 +72,17 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(newest_vote(rows)["vote"]["id"], "10")
         self.assertEqual(newest_vote(reversed(rows))["vote"]["id"], "10")
         self.assertIsNone(newest_vote([row("1", None, 1)]))
+
+    # Value: protects=a date the source misprints costs its own vote the lead, not the whole build; fails_when=an unreadable date sorts last and becomes the
+    #   newest, or a date with a time reaches the page as it is; why_new=Greptile on PR 453, the archive copes with both; seam=newest_vote and newest_vote_lead
+    def test_an_odd_date_neither_leads_nor_stops_the_build(self) -> None:
+        def row(number: str, date: str, rank: int = 1) -> dict[str, object]:
+            return {"vote": _vote(id=number, date=date, rank=rank, application_result="accepted", result_source="official")}
+
+        timed = row("2", "2026-06-10T00:00:00")
+        rows = [row("1", "2026-06-09"), timed, row("3", "2026-06-10", rank=2), row("4", "2026-13-45")]
+        self.assertIs(newest_vote(rows), timed)
+        self.assertIn('datetime="2026-06-10"', str(arrival.newest_vote_lead(timed, anchor="abstimmungen")))
 
     # Value: protects=the vote called the last one is not the 2. Lesung of a law whose 3. Lesung was voted on the same day; fails_when=the lead follows the list alone, which puts vote 1049 (2. Lesung) before 1050 (3. Lesung) on 2026-12-09; why_new=the list mostly runs newest first, not always; seam=none
     def test_the_third_reading_of_a_day_is_newer_than_the_second(self) -> None:
