@@ -480,6 +480,10 @@ The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponen
 | Strip | `.vote-strip`, `.strip`, `.vrow-count` | ground | 14px, `--slip`, 1px `--edge`, `--v-*` | Stub 35% height; no box |
 | Tally | `.who`, `.ticks` | ground | 2px by 18px, `--c`, `name`, `figure` | Gap 5px between fives |
 | Share line | `.share-line`, `.share` | ground | 2px `--ink-2` or 4px `--c` | Length is the value |
+| Ranking | `.ranking` | ground | `note` label, `body`, `note`, `figure-small`, `--hair`, `--target` | A share line per Tagesordnungspunkt; label and title are one link |
+| Tagesordnungspunkt | `.item` | ground | `heading-2`, `--hair`, `--section` | Carries the id other pages link |
+| Drucksachen | `.papers` | ground | `figure-small`, `--s2`, `--target` | A grid, all visible; 24px where a number has no link |
+| Speakers | `.speakers`, `.speaker` | ground | `name`, `note`, `figure-small`, `--hair`, `--target` | One link per row, which opens the Rede |
 | List row | `.vrow`, `.vrow.marked` with `.mark`; `.brow` and `.rrow` not built yet | ground | `heading-3`, `figure`, `--hair` | Title may clamp to 4 lines; a marked row is date, mark and title on one line, up to 760px date and mark above the title; radar rows set their title at 1.5rem to 1.875rem |
 | One Stimme | `.cast`, `.swatch` | ground | `note`, `--v-*` | One person in one vote: the mark of the totals and its word. On an inverted vote the word says what it meant: "Ja (hier: gegen den Antrag)". On person pages |
 | Folded group | `.fold` | ground | `heading-2` or `heading-3`, `--target`, `--hair` | One Wahlperiode of a long list; the summary says how much it holds; only the newest starts open; print opens all. Its line stays at the top while its rows pass, and closing it there keeps the reader at that group. A link to a group opens it. `.fold.quiet` is a remark on the list below, in `note` size |
@@ -501,7 +505,7 @@ The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponen
 | Table | `table.data`, `.tablewrap`, `.spare` | ground or slip | `note`, `figure`, `--hair` | Sticky header takes its surface's colour. Up to 760px a spare column moves under the row's name |
 | Code | `.code` | ground | mono `note`, `--hair` | **Not built yet.** Scrolls, `tabindex="0"` |
 | Text page | `.lead`, `.contents`, `.text`, `.subtext`, `.basis`, `.product` | ground | `body`, `heading-2`, `heading-3`, `note`, `reference`, `--target`, `--s2`, `--s3`, `--s5`, the measure | See Long text pages. `.product` keeps the site's name on one line in a sentence |
-| Speech | `.speech`, `.prose`, `.contribution` | slip | `name-large`, `body`, `--s3` between paragraphs, the measure | **Not built yet.** Paragraphs come from the line feeds in `speeches.text` (since v0.46.50.0) |
+| Speech | `.speech`, `.speech-text`, `.contribution`, `.speech-after` | slip, its closed line and the profile links on the ground | `name-large`, `body`, `--s3` between paragraphs, the measure, `--target` | A closed `details` in the list; a link to it or into it opens it. Paragraphs come from the line feeds in `speeches.text` (since v0.46.50.0) |
 | Tagesordnungspunkt wording | `.top-parts`, `.top-part`, `.top-marker`, `.top-subject` | the card's `--panel` | `body`, 600 for the subject, `--s4`, `--s1`, 68ch | In today's dossier renderer (`scripts/render/pages/dossier.py`), not in `site.css` yet |
 | Small multiples | `.panels`, `.panel`, `.plot`, `.mark`, `.chart-key`, `.tip` | ground | 2px `--c`, 1px `--ghost`, `heading-3`, `figure`, `figure-small`, `note` | 3 columns, 2 from 761 to 1000px, 1 up to 760px. Drawn as SVG in Python (`components/charts.py`). A filled dot is a complete period (a year or a quarter), a hollow one with a dashed line lacks parts, a dash is too short a period to join, a hollow dot on a dash is both. The crosshair shows the same period in every panel |
 | Fraktion bar | `.fbar` | either | 4px by 0.78em, `--c` | Always beside the name |

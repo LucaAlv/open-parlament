@@ -31,11 +31,13 @@ _SLIP = Template("parts", '<div class="slip" data-component="slip">{parts}</div>
 _PART = Template("origin body", '<div class="slip-part">{origin}{body}</div>')
 _REFERENCE_SLIP = Template("reference", '<div class="slip tight" data-component="slip">{reference}</div>')
 _FADEN = Template("slip", '<div class="sourced" data-component="source-line"><div class="faden" aria-hidden="true"></div>{slip}</div>')
-_BELEG = Template("summary slip", '<details class="beleg" data-component="beleg"><summary>{summary}</summary>{slip}</details>')
+_BELEG = Template("state summary slip", '<details {state} data-component="beleg"><summary>{summary}</summary>{slip}</details>')
 _GAP = Template(
-    "state title reason way_back",
-    '<div {state} data-component="gap"><p class="gap-title">{title}</p><p>{reason}</p>{way_back}</div>',
+    "state title reason body way_back",
+    '<div {state} data-component="gap">{title}<p>{reason}</p>{body}{way_back}</div>',
 )
+_GAP_TITLE = Template("title", '<p class="gap-title">{title}</p>')
+_GAP_HEADING = Template("anchor title", '<h2 class="gap-title" id="{anchor}">{title}</h2>')
 _LEGAL_BASIS = Template("references", '<p class="basis" data-component="legal-basis"><b class="lab">Rechtsgrundlage:</b> {references}</p>')
 # The dot stays with the reference before it, so no line starts with one.
 _FURTHER = Template("reference", "<span>{reference} ·</span> ")
@@ -80,9 +82,10 @@ def source_line(sheet: Html) -> Html:
     return _FADEN.render(slip=sheet)
 
 
-def beleg(summary: str | Html, sheet: Html) -> Html:
-    """A source line folded up, for lists. ``summary`` names the source."""
-    return _BELEG.render(summary=summary, slip=source_line(sheet))
+def beleg(summary: str | Html, sheet: Html, *, anchor: str | None = None) -> Html:
+    """A source line folded up, for lists. ``summary`` names the source. A link to
+    ``anchor``, its id, opens it."""
+    return _BELEG.render(state=attrs({"class": "beleg", **({} if anchor is None else {"id": anchor})}), summary=summary, slip=source_line(sheet))
 
 
 def legal_basis(references: Iterable[Reference]) -> Html:
@@ -96,15 +99,20 @@ def legal_basis(references: Iterable[Reference]) -> Html:
     return _LEGAL_BASIS.render(references=join((*(_FURTHER.render(reference=item) for item in further), _LAST.render(reference=last))))
 
 
-def gap(title: str, reason: str | Html, *, way_back: tuple[str, Url] | None = None, thin: bool = False) -> Html:
+def gap(
+    title: str, reason: str | Html, *, way_back: tuple[str, Url] | None = None, thin: bool = False, anchor: str | None = None, body: Html | None = None,
+) -> Html:
     """An empty place in the file: what is missing and why, with a way back
     (label, target) where there is one. ``thin`` is the form for what a whole
-    build or release lacks: one line, not a box in the place of the missing thing."""
+    build or release lacks: one line, not a box in the place of the missing thing. With ``anchor`` the title is
+    a heading with that id, for a gap other pages link. ``body`` is what is known of
+    the missing part, such as a list of names."""
     if not title.strip() or not reason.strip():
         raise ValueError("a gap says what is missing and why")
     return _GAP.render(
         state=attrs({"class": "gap thin" if thin else "gap"}),
-        title=title,
+        title=_GAP_TITLE.render(title=title) if anchor is None else _GAP_HEADING.render(anchor=anchor, title=title),
         reason=reason,
+        body=body or "",
         way_back=join(()) if way_back is None else _WAY_BACK.render(label=way_back[0], target=way_back[1]),
     )

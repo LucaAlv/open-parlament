@@ -12,7 +12,7 @@ from pathlib import Path
 import _support
 from _render_page import Element, parse
 from render import common
-from render.components import controls, lists, provenance, tables, votes
+from render.components import controls, lists, provenance, sitting, speech, tables, votes
 from render.components.provenance import Part, Reference
 from render.components.votes import Counts, Group, Member, UnsettledVoteState
 from render.markup import Html, href
@@ -90,6 +90,94 @@ class ProvenanceTests(unittest.TestCase):
         for title, reason in (("", "Grund"), ("Titel", "")):
             with self.assertRaises(ValueError):
                 provenance.gap(title, reason)
+
+
+    # Value: protects=the ids other pages link, on a Beleg and on a gap | fails_when=a link into a Dossier loses its target | why_new=no component took an id before | why_here=the components' own test
+    def test_a_beleg_and_a_gap_keep_the_id_other_pages_link(self) -> None:
+        self.assertEqual(parse(provenance.beleg("x", provenance.reference_slip(PAGE), anchor="contribution-1")).one("details")["id"], "contribution-1")
+        root = parse(provenance.gap("Protokoll unvollständig", "Grund", anchor="cut-gap-title", body=lists.prose(["Was fehlt"])))
+        self.assertEqual((root.one("h2")["id"], root.one("h2").text()), ("cut-gap-title", "Protokoll unvollständig"))
+        self.assertEqual(root.text(), "Protokoll unvollständig Grund Was fehlt")
+        for markup in (provenance.beleg("x", provenance.reference_slip(PAGE)), MISSING):
+            self.assertNotIn(" id=", markup)
+
+
+def rede(**changes: object) -> Html:
+    given = {"origin": PAGE, "fraktion": "SPD", **changes}
+    return speech.speech("speech-1-a", "Ada Muster", ["SPD", "S. 1 A"], ["Erster Absatz.", "Zweiter Absatz."], **given)
+
+
+class SpeechTests(unittest.TestCase):
+    # Value: protects=what an opened Rede says and in which order | fails_when=the slip loses its source, a paragraph or the Kurzintervention's note | why_new=the component is new | why_here=the components' own test
+    def test_a_rede_opens_to_a_slip_with_source_name_text_and_what_followed(self) -> None:
+        after = speech.Contribution("contribution-2", "Kurzintervention", "Bo Beispiel", PAGE, ["Frage."], href("../abgeordnete/2.html"))
+        root = parse(rede(contributions=[after], after=Html('<a href="#x">Profil</a>'), before=Html("<p>Zwischenfragen in dieser Rede</p>")))
+        rede_ = root.one("details")
+        self.assertEqual((rede_["id"], rede_.get("open")), ("speech-1-a", None))
+        self.assertIn("f-spd", rede_.classes)
+        self.assertEqual([(link["href"], link.text()) for link in root.one(data_component="contribution").all("a")][0], ("../abgeordnete/2.html", "Bo Beispiel"))
+        self.assertEqual(rede_.one("summary").text(), "Ada Muster SPD · S. 1 A")
+        self.assertEqual(
+            root.one(data_component="slip").text(),
+            "Quelle: bundestag.de, Abstimmung 1009 Ada Muster Erster Absatz. Zweiter Absatz. "
+            "Kurzintervention: Bo Beispiel Nicht als Rede gezählt. Quelle: bundestag.de, Abstimmung 1009 Frage.")
+        self.assertEqual(root.one(data_component="contribution")["id"], "contribution-2")
+        self.assertNotIn("Profil", root.one(data_component="slip").text())
+        self.assertTrue(rede_.text().startswith("Ada Muster SPD · S. 1 A Zwischenfragen in dieser Rede Quelle:"), rede_.text())
+
+    # Value: protects=ADR 0004, an Ansprache is no Rede | fails_when=it gets a Fraktion's colour or loses its kind, role or note | why_new=the component is new | why_here=the components' own test
+    def test_an_ansprache_has_its_kind_its_role_and_no_bar(self) -> None:
+        markup = rede(fraktion=None, kind="Ansprache", role="Gast")
+        root = parse(markup)
+        self.assertEqual(root.one(class_="speech-kind").text(), "Ansprache")
+        self.assertIn("Ada Muster Gast Nicht als Rede gezählt.", root.one(data_component="slip").text())
+        self.assertNotIn("fbar", markup)
+        for changes in ({"fraktion": None}, {"kind": "Ansprache"}):
+            with self.subTest(changes), self.assertRaises(ValueError):
+                rede(**changes)
+
+    # Value: protects=text of a Protokoll stays text | fails_when=a paragraph reaches the page as markup | why_new=asked for by docs/plans/dossier-restyle.md section 7 | why_here=the components' own test
+    def test_a_hostile_paragraph_stays_text(self) -> None:
+        hostile = "<script>alert(1)</script>"
+        root = parse(speech.speech(hostile, hostile, [hostile], [hostile, "x" * 20_000], origin=Reference(hostile), fraktion=hostile,
+                                   contributions=[speech.Contribution(hostile, hostile, hostile, PAGE, [hostile])]))
+        self.assertEqual(root.all("script"), [])
+        self.assertEqual(root.all(class_="speech-text")[0].all("p")[0].text(), hostile)
+
+    # Value: protects=the list of speakers | fails_when=a row loses name, Fraktion, page or target, or an Ansprache gets a bar | why_new=the component is new | why_here=the components' own test
+    def test_a_speaker_row_is_one_link_with_name_fraktion_and_page(self) -> None:
+        root = parse(speech.speakers([
+            speech.SpeakerRow("Ada Muster", "SPD", "S. 1 A", href("#speech-1-a"), "SPD"),
+            speech.SpeakerRow("Bo Beispiel", "Ansprache", "S. 2 B", href("#ansprache-2"), None),
+        ]))
+        self.assertEqual([(link["href"], link.text()) for link in root.all("a")], [("#speech-1-a", "Ada Muster SPD S. 1 A"), ("#ansprache-2", "Bo Beispiel Ansprache S. 2 B")])
+        self.assertEqual([len(row.all(class_="fbar")) for row in root.all("li")], [1, 0])
+        self.assertEqual([link.classes for link in root.all("a")], [{"speaker", "f-spd"}, {"speaker"}])
+
+
+class SittingTests(unittest.TestCase):
+    # Value: protects=an Antrag's title never stands without what it was on for | fails_when=the ranking drops the context, the share or the order | why_new=the component is new | why_here=the components' own test
+    def test_the_ranking_keeps_order_context_and_share(self) -> None:
+        row = sitting.Ranked("TOP 5", "Antrag der Beispielfraktion", "Beratung", href("#top-5"), 12, "12 Reden, 25 %")
+        root = parse(sitting.ranking([row, row._replace(label="", title="Fragestunde", context="", count=0)], of=48))
+        self.assertEqual([item.text() for item in root.all("li")], ["TOP 5 Antrag der Beispielfraktion Beratung 12 Reden, 25 %", "Fragestunde 12 Reden, 25 %"])
+        self.assertEqual([line["style"] for line in root.all("i")], ["--n:12;--of:48", "--n:0;--of:48"])
+        self.assertEqual([link["href"] for link in root.all("a")], ["#top-5", "#top-5"])
+        for count, of in ((49, 48), (-1, 48), (0, 0)):
+            with self.subTest(count=count, of=of), self.assertRaises(ValueError):
+                sitting.ranking([row._replace(count=count)], of=of)
+
+    # Value: protects=every Drucksache visible, none a false target | fails_when=one is folded away or an unlinked number looks like a link | why_new=the component is new | why_here=the components' own test
+    def test_every_drucksache_stands_in_the_grid(self) -> None:
+        items = [(f"21/{number}", href("https://dserver.bundestag.de/x.pdf") if number % 2 else None) for number in range(21)] + [("BR-Drs. 256/1/26", None)]
+        root = parse(sitting.papers(items))
+        self.assertEqual([item.text() for item in root.all("li")], [label for label, _ in items])
+        self.assertEqual([(link["href"], link.text()) for link in root.all("a")], [("https://dserver.bundestag.de/x.pdf", f"21/{number}") for number in range(1, 21, 2)])
+        self.assertEqual([item.text() for item in root.all("li", class_="wide")], ["BR-Drs. 256/1/26"])
+
+    def test_an_item_keeps_its_id_only_where_it_has_one(self) -> None:
+        self.assertEqual(parse(sitting.item("x", lists.lead("y"), anchor="top-1")).one("section")["id"], "top-1")
+        self.assertNotIn(" id=", sitting.item("x"))
 
 
 class StripTests(unittest.TestCase):
@@ -486,6 +574,12 @@ def examples() -> dict[str, Html]:
         "origin": provenance.origin_line(PAGE), "origin in two forms": provenance.origin_line(PAGE, PAGE), "source line": provenance.source_line(provenance.reference_slip(PAGE)),
         "beleg": provenance.beleg("x", provenance.reference_slip(PAGE)), "gap": MISSING,
         "gap with a way back": provenance.gap("x", "y", way_back=("z", href("?"))), "thin gap": provenance.gap("x", "y", thin=True),
+        "beleg with an id": provenance.beleg("x", provenance.reference_slip(PAGE), anchor="y"), "gap with an id": provenance.gap("x", "y", anchor="z", body=lists.prose(["a"])),
+        "speakers": speech.speakers([speech.SpeakerRow("x", "SPD", "y", href("#z"), "SPD")]),
+        "speech": rede(contributions=[speech.Contribution("x", "y", "z", PAGE, ["a"])], after=Html('<a href="#x">y</a>')),
+        "ansprache": rede(fraktion=None, kind="Ansprache", role="x"),
+        "ranking": sitting.ranking([sitting.Ranked("x", "y", "z", href("#a"), 1, "b")], of=2),
+        "papers": sitting.papers([("21/1", href("#x")), ("BR-Drs. 256/1/26", None)]), "item": sitting.item("x", lists.lead("y"), anchor="z"),
         "strip": votes.strip(counts, direction="inverted"), "totals": votes.totals(counts), "key": votes.key("inverted"),
         "list key": votes.list_key(), "wall": wall(full, direction="inverted"), "wall text": votes.wall_text(full),
         "incomplete wall": wall([Group("SPD", counts, [])]),

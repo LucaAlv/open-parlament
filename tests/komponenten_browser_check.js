@@ -7,6 +7,17 @@ async (expected = {}) => {
   const style = (element) => getComputedStyle(element);
   const example = (heading) => [...document.querySelectorAll('.example')].find(item => item.querySelector('h3').textContent === heading) || fail(`no example "${heading}"`);
   await document.fonts.ready;
+  // A link to a closed Rede, Beleg or a Kurzintervention inside a Rede opens all around it and lands in view.
+  for (const anchor of ['beispielrede', 'beispielbeitrag', 'beispielintervention']) {
+    document.querySelectorAll('details').forEach(item => { item.open = false; });
+    scrollTo({ top: 0, behavior: 'instant' });
+    location.hash = anchor;
+    await new Promise(done => setTimeout(done, 250));
+    const target = document.getElementById(anchor), top = target.getBoundingClientRect().top;
+    if (!target.closest('details').open || target.getBoundingClientRect().height < 44) fail(`#${anchor} stays closed`);
+    if (top < -1 || top > innerHeight - 44) fail(`#${anchor} lands at ${top}px`);
+  }
+  history.replaceState(null, '', location.pathname);
   document.querySelectorAll('details').forEach(item => { item.open = true; });
   // The unfolding slip is clipped, for hits too, until its 150ms are over.
   await Promise.all(document.getAnimations().map(item => item.finished));
@@ -87,6 +98,11 @@ async (expected = {}) => {
     const lines = Math.round(title.clientHeight / parseFloat(style(title).lineHeight));
     if (title.matches('.clamp') ? lines > 4 : title.scrollHeight > title.clientHeight + 1) fail(`a title takes ${lines} lines or is cut: ${title.className}`);
   }
+
+  // Drucksachen: a linked one is a full target, one without an address is not stretched to one, and four share a row on a phone.
+  const papers = parts('papers')[0], first = papers.children[0].getBoundingClientRect().top;
+  result.papers = [...papers.children].filter(item => near(item.getBoundingClientRect().top, first)).length;
+  if (innerWidth === 375 && result.papers !== 4) fail(`${result.papers} Drucksachen share a row`);
 
   const wall = parts('wall').reduce((a, b) => (a.querySelectorAll('.cards i').length >= b.querySelectorAll('.cards i').length ? a : b));
   result.wall = { cards: wall.querySelectorAll('.cards i').length, height: Math.round(wall.getBoundingClientRect().height) };
