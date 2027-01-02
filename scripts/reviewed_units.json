@@ -17917,6 +17917,96 @@
       "reason": "the Inhaltsverzeichnis of the XML prints every page 12 too low; the PDF prints the speaker's label there, and DIP has it there too"
     },
     {
+      "sitting": "18/10",
+      "rede_id": "ID1801001300",
+      "redner_id": "11004167",
+      "kind": "section",
+      "reason": "the chair opens the block \"Außen, Europa und Menschenrechte\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 1",
+      "begins": "Damit kommen wir zum nächsten Punkt: Außen, Europa und Menschenrechte. Die Debatte wird eröffnet von unserem"
+    },
+    {
+      "sitting": "18/10",
+      "rede_id": "ID1801003400",
+      "redner_id": "11002742",
+      "kind": "section",
+      "reason": "the chair opens the block \"Wirtschaftliche Zusammenarbeit und Entwicklung\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 1",
+      "begins": "Ich rufe damit den Bereich Wirtschaftliche Zusammenarbeit und Entwicklung auf."
+    },
+    {
+      "sitting": "18/11",
+      "rede_id": "ID1801101900",
+      "redner_id": "11001938",
+      "kind": "section",
+      "reason": "the chair opens the block \"Finanzen und Haushalt\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 1",
+      "begins": "Wir kommen nun zum Themenbereich Finanzen und Haushalt. Das Wort hat der Bundesminister der Finanzen, Dr."
+    },
+    {
+      "sitting": "18/11",
+      "rede_id": "ID1801105100",
+      "redner_id": "11002666",
+      "kind": "section",
+      "reason": "the chair opens the block \"Gesundheit\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 1",
+      "begins": "Ich rufe jetzt den Themenbereich Gesundheit auf. Als erster Redner in dieser Debatte spricht der"
+    },
+    {
+      "sitting": "18/11",
+      "rede_id": "ID1801106100",
+      "redner_id": "11003124",
+      "kind": "section",
+      "reason": "the chair opens the block \"Ernährung und Landwirtschaft\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 1",
+      "begins": "Wir kommen jetzt zum Themenbereich Ernährung und Landwirtschaft."
+    },
+    {
+      "sitting": "18/11",
+      "rede_id": "ID1801107200",
+      "redner_id": "11004105",
+      "kind": "section",
+      "reason": "the chair opens the block \"Innen\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 1",
+      "begins": "Ich rufe nun den Themenbereich Innen auf."
+    },
+    {
+      "sitting": "18/11",
+      "rede_id": "ID1801108000:2",
+      "redner_id": "999990001",
+      "kind": "section",
+      "reason": "the chair opens the block \"Recht und Verbraucherschutz\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 1",
+      "begins": "Weitere Wortmeldungen zu diesem Themenbereich liegen mir nicht vor. Deshalb kommen wir nun zu dem Bereich"
+    },
+    {
+      "sitting": "18/11",
+      "rede_id": "ID1801108900:2",
+      "redner_id": "999990002",
+      "kind": "section",
+      "reason": "the chair opens the block \"Familie, Senioren, Frauen und Jugend\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 1",
+      "begins": "Wir kommen nun abschließend zu dem Bereich Familie, Senioren, Frauen und Jugend."
+    },
+    {
+      "sitting": "18/12",
+      "rede_id": "ID1801201600",
+      "redner_id": "11002672",
+      "kind": "section",
+      "reason": "the chair opens the block \"Umwelt, Naturschutz, Bau und Reaktorsicherheit\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 1",
+      "begins": "Weitere Wortmeldungen zu diesem Geschäftsbereich liegen nicht vor, sodass wir jetzt zu den Bereichen Umwelt,"
+    },
+    {
+      "sitting": "18/12",
+      "rede_id": "ID1801202600:2",
+      "redner_id": "999990003",
+      "kind": "section",
+      "reason": "the chair opens the block \"Bildung und Forschung\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 1",
+      "begins": "Ich rufe nun als nächsten Geschäftsbereich den Bereich Bildung und Forschung auf. Auch hierfür ist eine"
+    },
+    {
       "sitting": "18/18",
       "rede_id": "ID1801802200",
       "redner_id": "11004123",
@@ -19076,6 +19166,105 @@
       "reason": "the XML names this item \"Tagesordnungspunkt\"; the chair calls Tagesordnungspunkt 8 (docs/source-errors.md E33)",
       "item": "Tagesordnungspunkt 8",
       "begins": ""
+    },
+    {
+      "sitting": "21/3",
+      "rede_id": "ID21312900",
+      "redner_id": "11005543",
+      "kind": "section",
+      "reason": "the chair opens the block \"Verteidigung\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 2",
+      "begins": "Herzlichen Dank. – Weitere Wortmeldungen zu diesem Themenbereich, dem Geschäftsbereich des Auswärtigen Amtes,"
+    },
+    {
+      "sitting": "21/3",
+      "rede_id": "ID21314100",
+      "redner_id": "11005006",
+      "kind": "section",
+      "reason": "the chair opens the block \"Wirtschaftliche Zusammenarbeit und Entwicklung\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 2",
+      "begins": "Wir setzen die Debatte fort und kommen zu dem Themenbereich Wirtschaftliche Zusammenarbeit und Entwicklung."
+    },
+    {
+      "sitting": "21/4",
+      "rede_id": "ID21402000",
+      "redner_id": "11004146",
+      "kind": "section",
+      "reason": "the chair opens the block \"Verkehr\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 2",
+      "begins": "Weitere Wortmeldungen zu diesem Themenbereich liegen nicht vor, sodass wir jetzt zu einem neuen Bereich"
+    },
+    {
+      "sitting": "21/4",
+      "rede_id": "ID21405300",
+      "redner_id": "11004437",
+      "kind": "section",
+      "reason": "the chair opens the block \"Gesundheit\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 2",
+      "begins": "Liebe Kolleginnen und Kollegen, im Tagesordnungspunkt 2 wechseln wir jetzt den ministeriellen"
+    },
+    {
+      "sitting": "21/4",
+      "rede_id": "ID21407000",
+      "redner_id": "11003218",
+      "kind": "section",
+      "reason": "the chair opens the block \"Umwelt, Klimaschutz, Naturschutz und nukleare Sicherheit\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 2",
+      "begins": "Wir wechseln jetzt beim Tagesordnungspunkt 2 den Geschäftsbereich. Wir kommen nun zu den Bereichen Umwelt,"
+    },
+    {
+      "sitting": "21/4",
+      "rede_id": "ID21408600",
+      "redner_id": "999990152",
+      "kind": "section",
+      "reason": "the chair opens the block \"Bildung, Familie, Frauen, Senioren und Jugend\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 2",
+      "begins": "Wir kommen nun zu den Bereichen Bildung, Familie, Frauen, Senioren und Jugend."
+    },
+    {
+      "sitting": "21/4",
+      "rede_id": "ID21410100",
+      "redner_id": "11004384",
+      "kind": "section",
+      "reason": "the chair opens the block \"Landwirtschaft, Ernährung und Heimat\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 2",
+      "begins": "Wir kommen nun zum Themenbereich Landwirtschaft, Ernährung und Heimat."
+    },
+    {
+      "sitting": "21/4",
+      "rede_id": "ID21411600",
+      "redner_id": "11005089",
+      "kind": "section",
+      "reason": "the chair opens the block \"Wohnen, Stadtentwicklung, Bauwesen und Kommunen\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 2",
+      "begins": "Wir kommen jetzt zum nächsten Themenbereich: Wohnen, Stadtentwicklung, Bauwesen und Kommunen."
+    },
+    {
+      "sitting": "21/4",
+      "rede_id": "ID21413300",
+      "redner_id": "11003586",
+      "kind": "section",
+      "reason": "the chair opens the block \"Forschung, Technologie und Raumfahrt\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 2",
+      "begins": "Damit kommen wir jetzt zu den Bereichen Forschung, Technologie und Raumfahrt."
+    },
+    {
+      "sitting": "21/5",
+      "rede_id": "ID21501700",
+      "redner_id": "999990151",
+      "kind": "section",
+      "reason": "the chair opens the block \"Recht und Verbraucherschutz\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 2",
+      "begins": "Wir kommen somit zu dem Bereich Recht und Verbraucherschutz."
+    },
+    {
+      "sitting": "21/5",
+      "rede_id": "ID21504800",
+      "redner_id": "11003209",
+      "kind": "section",
+      "reason": "the chair opens the block \"Wirtschaft und Energie\" of the Aussprache on the Regierungserklärung here, inside a section that holds several; DIP gives the block a position of its own (docs/source-errors.md E25)",
+      "item": "Tagesordnungspunkt 2",
+      "begins": "Liebe Kolleginnen und Kollegen, wir verlassen den Zuständigkeitsbereich von Dr. Wildberger und wechseln im"
     },
     {
       "sitting": "21/42",
