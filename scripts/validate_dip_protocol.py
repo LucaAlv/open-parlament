@@ -4654,14 +4654,16 @@ ON_THE_AGENDA = "Zur Geschäftsordnung BT"
 
 def agenda_motions(top: dict[str, Any], positions: list[dict[str, Any]], activities: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The motions a debate zur Geschäftsordnung is about (``derive.is_agenda_debate``), which prints no heading and
-    links no Drucksache: the positions DIP names for its speakers on the agenda, or that list one. DIP repeats the step
-    of a Vorgang dealt with again in the sitting, so the position has to touch the debate by the quarter page."""
+    links no Drucksache: the positions that list one of its speakers on the agenda, or that DIP names for one. DIP repeats
+    the step of a Vorgang dealt with again in the sitting, so a position that is only named has to touch the debate by the
+    quarter page; one that lists the speaker may stand elsewhere (18/6: the election Die Linke wanted off the agenda)."""
     reden = item_span(top)
     if not derive.is_agenda_debate(top) or reden is None:
         return []
     near = [position for position in positions
             if (span := position_span(position)) and span[0] <= reden[1] and reden[0] <= span[1]]
-    return spoken_positions(top, near, named_steps(activities, ON_THE_AGENDA), ON_THE_AGENDA)
+    motions = spoken_positions(top, positions, {}, ON_THE_AGENDA) + spoken_positions(top, near, named_steps(activities, ON_THE_AGENDA), ON_THE_AGENDA)
+    return [position for position in positions if position in motions]
 
 
 def stored_reden(top: dict[str, Any]) -> set[tuple[int, str, str]]:

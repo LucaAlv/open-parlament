@@ -372,7 +372,7 @@ def render_bills_index(bills: list[dict[str, Any]], features: Selection | None =
             pulse_html.format_count(len(bill.get("votes") or []), "namentliche Abstimmung", "namentliche Abstimmungen"),
             *((pulse_html.format_count(len(bill["entschliessung_votes"]), "Abstimmung über einen Entschließungsantrag dazu",
                                        "Abstimmungen über Entschließungsanträge dazu"),) if bill.get("entschliessung_votes") else ()),
-            *(("kein Tagesordnungspunkt zugeordnet",) if bill.get("without_item") else ()),
+            *(("kein Tagesordnungspunkt mit einer Beratung zugeordnet",) if bill.get("without_item") else ()),
         ))
         rows.append(f"""
         <article class="bill-result" data-bill-row data-rank="{index}" data-id="{pulse_html.esc(bill['vorgang_id'])}"
@@ -648,7 +648,7 @@ def render_bill_detail(
     else:
         where = " Die Seiten der Sitzungen sind unter „Beratungen im Plenum“ verlinkt." if debates else ""
         speaker_html = (
-            "<p>Diesem Vorhaben ist in den erfassten Daten kein Tagesordnungspunkt zugeordnet. Reden sind deshalb hier nicht aufgeführt; "
+            "<p>Diesem Vorhaben ist in den erfassten Daten kein Tagesordnungspunkt mit einer Beratung zugeordnet. Reden sind deshalb hier nicht aufgeführt; "
             f"das heißt nicht, dass keine gehalten wurden.{where}</p>{coverage_note}"
         )
     sections = (("verlauf", "Verlauf"), ("plenarstellen", "Beratungen im Plenum"), ("redner", "Rednerinnen und Redner"),

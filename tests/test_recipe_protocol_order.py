@@ -114,6 +114,20 @@ class RecipeProtocolOrderTests(unittest.TestCase):
         row = conn.execute(data_recipes.RECIPES_BY_ID["r5-vorgaenge-meiste-reden"]["sql"]).fetchone()
         self.assertEqual((row["reden"], row["sitzungen"]), (2, 1))
 
+    def test_reden_on_the_agenda_do_not_count_for_the_vorgang_they_name(self) -> None:
+        """18/44: three Reden on taking a Gesetz off the agenda are no Reden on the Gesetz."""
+        conn = store()
+        self.addCleanup(conn.close)
+        add_sitting(conn, "18/44", "agenda", "debate")
+        conn.execute("UPDATE agenda_items SET top_id = 'Zur Geschäftsordnung', heading = '' WHERE id = 'agenda'")
+        conn.execute("UPDATE agenda_items SET top_id = 'Zur Geschäftsordnung', heading = 'Beratung' WHERE id = 'debate'")
+        conn.execute("INSERT INTO proceedings (id, title, created_at, updated_at) VALUES ('pr1', 'T', ?, ?)", (STAMP, STAMP))
+        for item_id in ("agenda", "debate"):
+            add_position(conn, f"pp-{item_id}", item_id)
+            add_speech(conn, "18/44", item_id)
+        row = conn.execute(data_recipes.RECIPES_BY_ID["r5-vorgaenge-meiste-reden"]["sql"]).fetchone()
+        self.assertEqual(row["reden"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -769,6 +769,14 @@ def is_agenda_debate(item: Mapping[str, Any]) -> bool:
     return clean_text(item.get("top_id")) in AGENDA_DEBATES and not clean_text(item.get("heading"))
 
 
+#: ``is_agenda_debate`` in SQL, for a query that joins ``agenda_item_positions`` as ``link``: an item that debates the
+#: agenda is on no Vorgang its positions name.
+NOT_ON_THE_AGENDA_SQL = (
+    "link.agenda_item_id NOT IN (SELECT id FROM agenda_items WHERE TRIM(COALESCE(heading, '')) = '' AND top_id IN ("
+    + ", ".join(f"'{label}'" for label in AGENDA_DEBATES) + "))"
+)
+
+
 def positions_on_the_matter(item: Mapping[str, Any]) -> list[dict[str, Any]]:
     """All DIP positions of an agenda item, but none for a debate on the agenda."""
     return [] if is_agenda_debate(item) else (item.get("api") or {}).get("positions") or []

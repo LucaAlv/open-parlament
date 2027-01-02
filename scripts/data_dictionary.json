@@ -64,7 +64,7 @@
       "meaning": "Verknüpfungen zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, eine Zeile je Tagesordnungspunkt und Position.",
       "columns": {
         "agenda_item_id": {
-          "meaning": "Kennung eines Tagesordnungspunkts, unter dem diese Vorgangsposition behandelt wurde. Bei einem Punkt „Zur Geschäftsordnung“ nennt sie den Vorgang, um dessen Platz auf der Tagesordnung es ging; beraten wurde er dort nicht.",
+          "meaning": "Kennung eines Tagesordnungspunkts, unter dem diese Vorgangsposition behandelt wurde. Bei einem Punkt „Zur Geschäftsordnung“ nennt die Verknüpfung, worauf sich die Redebeiträge laut DIP beziehen, meist einen Vorgang, der auf die Tagesordnung oder von ihr herunter sollte; sie zählen nicht als Debatte über ihn.",
           "unit": "Projektkennung des Tagesordnungspunkts als Text.",
           "source": "Projektschlüssel des zugeordneten Tagesordnungspunkts (agenda_items.id): über die Protokollseiten und den Titel oder eine Drucksache, außer bei Haushaltsdebatten auch über die Reden, die DIP dazu nennt, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt, und bei einer Beratung, die so keinen Punkt erhält, über die eigene Drucksache des Vorgangs, wenn nur ein Punkt sie druckt; keine DIP-Angabe.",
           "license": "eigene-metadaten-zuordnung"

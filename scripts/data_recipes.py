@@ -420,6 +420,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "JOIN agenda_items ai ON ai.id = link.agenda_item_id\n"
             "JOIN " + reden.REDEN_SQL + " ON s.agenda_item_id = ai.id\n"
             "JOIN protocols p ON p.id = ai.protocol_id\n"
+            "WHERE " + derive.NOT_ON_THE_AGENDA_SQL + "\n"
             "GROUP BY pr.id, wahlperiode\n"
             "ORDER BY wahlperiode DESC, reden DESC, sitzungen DESC, pr.id\n"
             "LIMIT 5;"
@@ -438,7 +439,8 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "Je Wahlperiode gezählt, die jüngste zuerst. Eine Rede zählt für jeden Vorgang ihres "
             "Tagesordnungspunkts: Einem Finanzplan, den der Bundestag zusammen mit den Einzelplänen des Haushalts "
             "berät, werden die Reden zu allen Einzelplänen zugerechnet, die mit ihm verknüpft sind. Haushaltsgesetze "
-            "und Finanzpläne stehen deshalb weit oben."
+            "und Finanzpläne stehen deshalb weit oben. Reden zur Geschäftsordnung, etwa darüber, ob ein Gesetz auf die "
+            "Tagesordnung kommt, zählen nicht zu dem Vorgang."
         ),
         "cut_caveat": True,
         "method": (
