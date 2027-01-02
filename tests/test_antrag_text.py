@@ -19,6 +19,8 @@ import antrag_text
 import build_site as build
 from render.pages import daten
 import persist_store as pulse_store
+from _page import Page
+from render.pages import _dossier_votes
 import politikfelder
 import speech_kinds
 from _support import FIXTURES
@@ -675,11 +677,13 @@ class PanelTests(unittest.TestCase):
         markup = self.panel(cache())
         self.assertNotIn("Keine Beschreibung in DIP", markup)
         self.assertIn(
-            'Aus dem Antrag „Testantrag“ (Fraktion der CDU/CSU, Drucksache '
-            '<a href="https://dserver.bundestag.de/btd/20/001/2000123.pdf">20/123</a>):', markup,
+            "Aus dem Antrag „Testantrag“ (Fraktion der CDU/CSU):", markup,
         )
-        self.assertIn(f"<blockquote><p>{OPENING}</p>{''.join(f'<p>{d}</p>' for d in DEMANDS)}</blockquote>", markup)
-        self.assertNotIn("vote-context-quote-more", markup)
+        [sheet] = [slip for slip in Page(markup).select(".slip") if slip.select("blockquote")]
+        self.assertIn("Quelle: Drucksache 20/123", sheet.text())
+        self.assertEqual(sheet.links(), ["https://dserver.bundestag.de/btd/20/001/2000123.pdf"])
+        self.assertEqual([p.text() for p in sheet.select("blockquote")[0].select("p")], [OPENING, *DEMANDS])
+        self.assertFalse(sheet.select("details"))
 
     # Value: protects=a long Antrag shows its first whole demands and folds the rest; fails_when=the fold or its count goes; why_new=antrag_text is new; seam=none
     def test_a_long_antrag_folds_the_rest(self) -> None:
@@ -693,26 +697,24 @@ class PanelTests(unittest.TestCase):
         markup = self.panel(cache(), inverted=True)
         self.assertIn("Aus dem Antrag „Testantrag“ (Fraktion der CDU/CSU", markup)
         self.assertIn("Ja = Antrag ablehnen", markup)
-        figure = markup[markup.index('<figure class="vote-context-quote">'):markup.index("</figure>")]
-        self.assertNotIn("ablehnen", figure)
+        for sheet in Page(markup).select(".slip"):
+            self.assertNotIn("ablehnen", sheet.text())
 
     # Value: protects=the "not fetched" note is per Vorgang block: a block whose own Antrag text is missing says so even when another block of the vote is quoted, and a block with only a read text and no passage does not; fails_when=the note reads the vote-wide state again; why_new=code review of B4 extractive (2026-10-28); seam=none
     def test_the_text_note_belongs_to_its_block(self) -> None:
-        from features import votes as votes_feature
-
         result = answer(cache())
         missing = result.by_vorgang["vorgang-1"][0]._replace(vorgang_id="vorgang-2", state="not_fetched", forderung=None)
         read = missing._replace(vorgang_id="vorgang-3", state="no_passage")
         passages = antrag_text.VotePassages({**result.by_vorgang, "vorgang-2": [missing], "vorgang-3": [read]}, "extracted")
-        self.assertIn("Antragstext nicht abgerufen", votes_feature._abstractless_body(passages, "vorgang-2"))
-        self.assertNotIn("Antragstext nicht abgerufen", votes_feature._abstractless_body(passages, "vorgang-3"))
-        self.assertIn("Antragstext nicht abgerufen", votes_feature._abstractless_body(passages._replace(metadata_missing=True), "vorgang-3"))
+        self.assertIn("Antragstext nicht abgerufen", _dossier_votes._without_abstract(passages, "vorgang-2"))
+        self.assertNotIn("Antragstext nicht abgerufen", _dossier_votes._without_abstract(passages, "vorgang-3"))
+        self.assertIn("Antragstext nicht abgerufen", _dossier_votes._without_abstract(passages._replace(metadata_missing=True), "vorgang-3"))
         for partial in (
             result._replace(metadata_missing=True),
             result._replace(by_vorgang={"vorgang-1": [*result.by_vorgang["vorgang-1"], missing._replace(vorgang_id="vorgang-1")]}),
         ):
-            body = votes_feature._abstractless_body(partial, "vorgang-1")
-            self.assertIn('class="vote-context-quote"', body)
+            body = _dossier_votes._without_abstract(partial, "vorgang-1")
+            self.assertIn("<blockquote", body)
             self.assertIn("Antragstext nicht abgerufen", body)
             self.assertNotIn("Keine Beschreibung in DIP", body)
 

@@ -10,11 +10,15 @@ import html
 import _support
 import _dossier_fixture
 import _site_store_fixture as store_fixture
-from _support import split_media_screen
-from _page import Page
+from _page import Element, Page
 import render_html as pulse_html
 from render.pages import dossier as dossier_page
 import validate_dip_protocol as dip
+
+
+def figures_of(markup: str) -> list[tuple[str, str]]:
+    """The label and the number of each figure at the head of a page."""
+    return [(one.select("dt")[0].text(), one.select("dd")[0].text()) for one in Page(markup).select("dl.figures")[0].select("div")]
 
 
 class DossierLayoutTests(unittest.TestCase):
@@ -23,13 +27,11 @@ class DossierLayoutTests(unittest.TestCase):
         cls.report = json.loads((_support.FIXTURES / "report.json").read_text(encoding="utf-8"))
 
     @staticmethod
-    def _top_card(markup: str) -> str:
-        match = re.search(r'<article class="top-card" id="top-1">(.*?)</article>', markup, re.S)
-        if match is None:
-            raise AssertionError("Rendered dossier has no first TOP card")
-        return match.group(1)
+    def _item(markup: str) -> Element:
+        item, = Page(markup).select('[id="top-1"]')
+        return item
 
-    def test_ranking_anchors_resolve_to_top_cards(self) -> None:
+    def test_ranking_anchors_resolve_to_the_items(self) -> None:
         # A source index written as 1, "1" or " 01 " is one item and one
         # anchor (stable_ids.source_index); a malformed one is refused rather
         # than printed into an id.
@@ -38,8 +40,8 @@ class DossierLayoutTests(unittest.TestCase):
                 report = copy.deepcopy(self.report)
                 report["agenda_items"][0]["index"] = index
                 page = Page(store_fixture.dossier(report))
-                targets = {card.attrs["id"] for card in page.select(".top-card")}
-                links = [row.attrs["href"][1:] for row in page.select(".attention-row")]
+                targets = {item.attrs["id"] for item in page.select("section.item[id]")}
+                links = [target[1:] for target in page.select(".ranking")[0].links()]
                 self.assertTrue(links)
                 self.assertTrue(set(links) <= targets)
                 self.assertIn("top-1", targets)
@@ -50,53 +52,36 @@ class DossierLayoutTests(unittest.TestCase):
 
     def test_protocol_dev_dump_follows_content_and_is_opt_in(self) -> None:
         normal = store_fixture.dossier(self.report)
-        self.assertNotIn('class="api-overview dev-only"', normal)
+        self.assertNotIn("dev-only", normal)
         dev = store_fixture.dossier(self.report, include_dev_view=True)
-        self.assertGreater(dev.index('class="api-overview dev-only"'), dev.index('</main>'))
-        self.assertLess(dev.index('class="dev-only dev-top-details"'), dev.index('</main>'))
-        self.assertIn('class="api-overview dev-only"', dev)
+        self.assertGreater(dev.index('class="api-overview dev-only"'), dev.rindex('<section class="item"'))
+        self.assertLess(dev.index('class="dev-only dev-top-details"'), dev.index('class="api-overview dev-only"'))
 
-    def test_documents_are_metadata_before_metrics_and_speakers_are_full_width(self) -> None:
-        card = self._top_card(store_fixture.dossier(self.report))
+    def test_the_drucksachen_stand_above_the_shares_and_the_speakers(self) -> None:
+        item = self._item(store_fixture.dossier(self.report))
+        self.assertEqual([h3.text() for h3 in item.select("h3")], ["Drucksachen", "Namentliche Abstimmung", "Rednerinnen und Redner", "Reden"])
+        papers, = item.select(".papers")
+        self.assertEqual(papers.links(), ["https://www.bundestag.de/20-123.pdf", "https://www.bundestag.de/20-456.pdf"])
+        self.assertIn("Zusammengestellt aus dem Protokoll und aus DIP.", item.text())
 
-        self.assertLess(card.index('class="top-documents"'), card.index('class="top-bars"'))
-        self.assertLess(card.index('class="top-bars"'), card.index('class="speaker-section"'))
-        self.assertIn('class="doc-link" href="https://www.bundestag.de/20-123.pdf"', card)
-        self.assertRegex(
-            card,
-            r'<section class="speaker-section">\s*<h3>Rednerinnen und Redner</h3>',
-        )
-        self.assertNotRegex(
-            card,
-            r'class="detail-grid"[^>]*>\s*<section>\s*<h3>Rednerinnen und Redner</h3>',
-        )
-        self.assertNotIn("dev-only", card)
-        dev_card = self._top_card(store_fixture.dossier(self.report, include_dev_view=True))
-        self.assertRegex(dev_card, r'<section class="dev-only dev-top-details">[\s\S]*?class="detail-grid"')
-
-    def test_documents_metadata_is_omitted_when_top_has_no_documents(self) -> None:
+    def test_an_item_without_drucksachen_names_none(self) -> None:
         report = copy.deepcopy(self.report)
         report["agenda_items"][0]["xml_drucksachen"] = []
         report["agenda_items"][0]["api"]["linked_drucksachen"] = []
+        item = self._item(store_fixture.dossier(report))
+        self.assertFalse(item.select(".papers"))
+        self.assertEqual([h3.text() for h3 in item.select("h3")], ["Rednerinnen und Redner", "Reden"])
 
-        card = self._top_card(store_fixture.dossier(report))
-
-        self.assertNotIn('class="top-documents"', card)
-        self.assertNotIn("XML Drucksachen", card)
-        self.assertIn('class="speaker-section"', card)
-
-    def test_documents_metadata_keeps_documents_without_a_source_url(self) -> None:
+    def test_a_drucksache_without_a_source_url_is_listed_without_a_link(self) -> None:
         report = copy.deepcopy(self.report)
         report["agenda_items"][0]["xml_drucksachen"] = [
             {"dokumentnummer": "20/123", "url": "https://www.bundestag.de/20-123.pdf"},
             {"dokumentnummer": "20/456", "url": None},
         ]
         report["agenda_items"][0]["api"]["linked_drucksachen"] = []
-
-        card = self._top_card(store_fixture.dossier(report))
-
-        self.assertIn('class="doc-link" href="https://www.bundestag.de/20-123.pdf"', card)
-        self.assertIn('<span class="doc-link muted">20/456</span>', card)
+        papers, = self._item(store_fixture.dossier(report)).select(".papers")
+        self.assertEqual([li.text() for li in papers.select("li")], ["20/123", "20/456"])
+        self.assertEqual(papers.links(), ["https://www.bundestag.de/20-123.pdf"])
 
     # Value: protects=a TOP whose XML tags no Drucksache (every WP 18/19 protocol) lists the papers DIP links to it, one pill per document, and the header card counts exactly the distinct documents the TOP sections list; fails_when=the section or the card read the XML references alone (19/29 showed 0 while its TOPs link 37 papers), a number both sources name is listed twice or stays without the link DIP gives it, or a document two TOPs name counts twice; why_new=TODOS.md "Dossier header: the Drucksachen card counts only XML-tagged Drucksachen"; seam=none
     def test_top_documents_add_dip_papers_and_the_header_counts_what_the_page_lists(self) -> None:
@@ -113,17 +98,14 @@ class DossierLayoutTests(unittest.TestCase):
         second["xml_drucksachen"] = [{"dokumentnummer": "20/456", "url": "https://www.bundestag.de/20-456.pdf"}]
         second["api"]["linked_drucksachen"] = [{"dokumentnummer": "20/999", "url": None}]
         report["agenda_items"] = [first, second]
-        markup = store_fixture.dossier(report)
-        card = self._top_card(markup)
-        self.assertIn('class="top-documents"', card)
-        self.assertEqual(card.count(">20/456<"), 1)
-        self.assertIn('<a class="doc-link" href="https://dserver.bundestag.de/btd/20/004/2000456.pdf">20/456</a>', card)
-        self.assertIn('<span class="doc-link muted">20/789</span>', card)
-        self.assertIn(">BR-Drs. 123/23</a>", card)
+        papers, = self._item(store_fixture.dossier(report)).select(".papers")
+        self.assertEqual([(li.text(), li.links()) for li in papers.select("li")], [
+            ("20/456", ["https://dserver.bundestag.de/btd/20/004/2000456.pdf"]), ("20/789", []),
+            ("BR-Drs. 123/23", ["https://dserver.bundestag.de/brd/2023/0123-23.pdf"])])
         # 20/456 (both TOPs), 20/789, BR 123/23, 20/999: four documents, whatever the XML count says.
         report["validation_summary"] = {**(report.get("validation_summary") or {}), "xml_drucksache_count": 0}
         markup = store_fixture.dossier(report)
-        self.assertIn('<div class="metric"><span>Drucksachen</span><strong>4</strong></div>', markup)
+        self.assertIn(("Drucksachen", "4"), figures_of(markup))
         self.assertEqual(
             [(key, label) for key, label, _href in pulse_html.top_documents(second)],
             [(("BT", "20/456"), "20/456"), (("BT", "20/999"), "20/999")],
@@ -146,70 +128,7 @@ class DossierLayoutTests(unittest.TestCase):
                 report["protocol"] = {**report["protocol"], "verteildatum": value}
                 markup = store_fixture.dossier(report)
                 self.assertEqual("verteilt am" in markup, expected)
-                self.assertEqual(" · verteilt am 15.06.2026</p>" in markup, expected)
-
-    def test_layout_css_wraps_document_links_and_speaker_names(self) -> None:
-        markup = store_fixture.dossier(self.report)
-
-        self.assertRegex(markup, r'\.top-document-links\s*\{[^}]*flex-wrap:wrap;')
-        self.assertRegex(
-            markup,
-            r'\.top-document-links \.doc-link\s*\{[^}]*overflow-wrap:anywhere;',
-        )
-        self.assertRegex(markup, r'\.speaker-row strong\s*\{[^}]*overflow-wrap:anywhere;')
-        self.assertIn(
-            "grid-template-columns:10px minmax(96px, .85fr) minmax(110px, 1fr) 72px max-content;",
-            markup,
-        )
-        self.assertIn(
-            "grid-template-columns:10px minmax(0,1fr) 72px max-content;",
-            markup,
-        )
-
-    def test_layout_css_includes_the_vote_result_badge_rules(self) -> None:
-        # VOTE_RESULT_BADGE_CSS is interpolated into render_html's own <style>
-        # block (shared with votes/index.html via the same constant); pin that
-        # the dossier page actually carries it, not only the archive page.
-        markup = store_fixture.dossier(self.report)
-        self.assertIn(".vote-result-accepted { background:#0f766e; }", markup)
-        self.assertIn(".vote-result-rejected { background:#b91c1c; }", markup)
-        self.assertIn(".vote-no-result { margin-left:8px;", markup)
-
-    def test_every_pill_colour_class_has_a_background_rule(self) -> None:
-        # .vote-pill sets white text and no background, so a colour class
-        # without a rule renders an invisible pill (the "geteilt" tie did).
-        markup = store_fixture.dossier(self.report)
-        for key in ("yes", "no", "abstain", "absent", "split"):
-            self.assertRegex(markup, rf"\.vote-{key} \{{ background:#[0-9a-f]{{6}}; \}}")
-
-    def test_dark_mode_keeps_vote_gap_lines_muted(self) -> None:
-        # The dark theme forces every <p> to --ink; these muted vote lines must
-        # be listed in the later --muted override or they lose their dimming.
-        markup = store_fixture.dossier(self.report)
-        muted_block = re.search(r':root\[data-theme="dark"\] :is\(\s*\.muted,.*?\)\s*\{', markup, re.S).group(0)
-        for selector in (".vote-context-head", ".vote-context-gap", ".vote-abweichler-none"):
-            self.assertIn(selector, muted_block)
-
-    def test_footer_links_to_the_daten_page_between_abgeordnete_and_quellen(self) -> None:
-        # Same relative-path depth as its neighbours (dossiers live one level
-        # down, under protocols/) and the same position overview.html uses
-        # for this link: right before Quellen.
-        markup = store_fixture.dossier(self.report, database_page_href="../database.html")
-        footer = re.search(r"<footer>.*?</footer>", markup, re.S).group(0)
-
-        self.assertIn('<a href="../database.html">Daten</a>', footer)
-        self.assertLess(footer.index("../abgeordnete/index.html"), footer.index("../database.html"))
-        self.assertLess(footer.index("../database.html"), footer.index("../sources.html"))
-
-    def test_footer_omits_daten_when_the_build_has_no_data(self) -> None:
-        # Like every other page's Daten link: no href, no link, and no doubled
-        # separator where it would have been.
-        markup = store_fixture.dossier(self.report)
-        footer = re.search(r"<footer>.*?</footer>", markup, re.S).group(0)
-
-        self.assertNotIn("database.html", footer)
-        self.assertNotIn("·  ·", footer)
-        self.assertIn('<a href="../abgeordnete/index.html">Abgeordnete</a> · <a href="../sources.html">Quellen</a>', footer)
+                self.assertEqual(" · verteilt am 15.06.2026 · Plenarprotokoll" in Page(markup).text(), expected)
 
 
 class ParliamentaryGlossaryTests(unittest.TestCase):
@@ -244,17 +163,7 @@ class ParliamentaryGlossaryTests(unittest.TestCase):
 
 
 class AttentionRankingTests(unittest.TestCase):
-    """The Meiste Reden aside on the dossier page.
-
-    The aside is sticky on desktop and stacks above the TOP list at or below
-    1120px. These tests pin the two shapes that fix the "tail of the ranking
-    is unreachable" bug: the capped, inner-scrolling aside (aside{display:flex;
-    flex-direction:column; max-height} + .attention-list{overflow-y:auto;
-    min-height:0}, which only work together) and the server-rendered collapse
-    that the narrow layout shows. The CSS assertions are text assertions —
-    there is no browser in CI — so they extract the exact rule blocks rather
-    than matching substrings anywhere in the page.
-    """
+    """„Meiste Reden“, the ranking at the head of a Dossier, and the head of each Tagesordnungspunkt."""
 
     @staticmethod
     def _item(index: int, speech_count: int, fractions: tuple[str, ...] = ("SPD",)) -> dict:
@@ -280,537 +189,106 @@ class AttentionRankingTests(unittest.TestCase):
         )
 
     @staticmethod
-    def _aside(markup: str) -> str:
-        match = re.search(r"<aside[^>]*>.*?</aside>", markup, re.S)
-        if match is None:
-            raise AssertionError("Rendered dossier has no aside")
-        return match.group(0)
+    def _ranking(markup: str) -> Element:
+        section, = Page(markup).select('[id="aufmerksamkeitsrang"]')
+        return section
 
-    @staticmethod
-    def _css_block(css: str, selector: str) -> str:
-        """Body of the first `selector {` rule, brace-matched (rules may nest)."""
-        start = css.find(selector + " {")
-        if start < 0:
-            raise AssertionError(f"No CSS rule for {selector!r}")
-        depth = 0
-        for pos in range(start, len(css)):
-            if css[pos] == "{":
-                depth += 1
-            elif css[pos] == "}":
-                depth -= 1
-                if depth == 0:
-                    return css[start:pos]
-        raise AssertionError(f"Unbalanced CSS rule for {selector!r}")
+    def _rows(self, markup: str) -> list[Element]:
+        return self._ranking(markup).select(".ranking")[0].select("li")
 
-    @staticmethod
-    def _page_css(markup: str) -> str:
-        blocks = re.findall(r"<style>(.*?)</style>", markup, re.S)
-        for block in blocks:
-            if ".attention-row {" in block:
-                return block
-        raise AssertionError("Dossier page has no attention CSS")
+    def _targets(self, markup: str) -> list[str]:
+        """The item each row goes to; every one is on the page, and every item leads back to the ranking."""
+        targets = [row.links()[0][1:] for row in self._rows(markup)]
+        items = Page(markup).select("section.item[id]")
+        self.assertLessEqual(set(targets), {item.attrs["id"] for item in items})
+        for item in items:
+            self.assertEqual(item.links()[0], "#aufmerksamkeitsrang")
+        return [target.removeprefix("top-") for target in targets]
 
-    def _assert_rows_resolve(self, markup: str, aside: str, expected_count: int) -> list[str]:
-        """Rows sit inside #attention-list, every href lands on a card, every card links back."""
-        list_match = re.search(r'<div class="attention-list" id="attention-list">(.*?)</div>', aside, re.S)
-        self.assertIsNotNone(list_match)
-        self.assertEqual(list_match.group(1).count('class="attention-row"'), expected_count)
-        rows = re.findall(r'<a class="attention-row" href="#top-(\d+)"(?: title="[^"]*")?>', aside)
-        self.assertEqual(len(rows), expected_count)
-        for index in rows:
-            with self.subTest(top=index):
-                self.assertIn(f'id="top-{index}"', markup)
-        self.assertEqual(markup.count('class="back-to-rank" href="#aufmerksamkeitsrang"'), expected_count)
-        return rows
-
-    def test_rows_are_wrapped_in_a_scroll_list_and_still_resolve(self) -> None:
-        # Speech counts are deliberately not monotonic in agenda order, so the
-        # expected order below only holds if the renderer really sorts.
+    def test_the_rows_are_sorted_by_reden_and_go_to_their_item(self) -> None:
+        # The counts do not rise or fall in agenda order, so this holds only if the page sorts.
         counts = {1: 2, 2: 9, 3: 4, 4: 7, 5: 1, 6: 8, 7: 5}
-        markup = self._render([self._item(i, counts[i]) for i in range(1, 8)])
-        aside = self._aside(markup)
-
-        self.assertRegex(aside, r'<aside[^>]*id="aufmerksamkeitsrang"')
-        rows = self._assert_rows_resolve(markup, aside, 7)
-        self.assertEqual(rows, ["2", "6", "4", "7", "3", "1", "5"], "rows must be sorted by speech count, descending")
-        self.assertNotIn("<h2>Meiste Reden <span", aside, "no count badge; the header tile already carries the number")
+        markup = self._render([self._item(i, counts[i]) for i in counts])
+        self.assertEqual(self._targets(markup), ["2", "6", "4", "7", "3", "1", "5"])
+        self.assertEqual([h2.text() for h2 in self._ranking(markup).select("h2")], ["Meiste Reden"])
+        self.assertIn("Nach Anzahl der Reden sortiert", self._ranking(markup).text())
+        self.assertEqual(self._rows(markup)[0].select(".share-text")[0].text(), "9 von 36 Reden (25 %)")
 
     # Value: protects=the Dossier counts and ranks an interrupted and resumed Tagesordnungspunkt once, with the Reden of all its parts, and each
     #   part's card says that its Reden are a part; fails_when=20/11 lists one debate eight times, the tile disagrees with the Sitzungen page, or
-    #   the row does not know its later cards, so the marker stays on another item; seam=dossier.page; no_claim=the marker in a browser
+    #   the row goes to a part without a Rede; seam=dossier.page
     def test_a_resumed_item_is_one_row_and_one_tagesordnungspunkt(self) -> None:
         def part(index: int, label: str, heading: str | None, count: int) -> dict[str, Any]:
             return {**self._item(index, count), "top_id": label, "heading": heading}
 
         markup = self._render([part(1, "TOP 7", "Rente", 0), part(2, "TOP 8", "Wald", 5), part(3, "TOP 7", None, 2), part(4, "TOP 7", None, 4)])
-        aside = self._aside(markup)
-        self.assertEqual(re.findall(r'<a class="attention-row" href="#top-(\d+)"[^>]*>', aside), ["3", "2"])
-        self.assertIn('<a class="attention-row" href="#top-3" data-cards="top-1 top-3 top-4" title="Rente">', aside)
-        self.assertIn("6 von 11 Reden (55 %)", aside)
-        self.assertIn("<span>Tagesordnungspunkte</span><strong>2</strong>", markup)
-        said = re.findall(r"<p>(\d+ von 11 Reden der Sitzung [^<]*)</p>", markup)
+        self.assertEqual(self._targets(markup), ["3", "2"])
+        self.assertIn("6 von 11 Reden (55 %)", self._rows(markup)[0].text())
+        self.assertIn(("Tagesordnungspunkte", "2"), figures_of(markup))
+        said = [item.select(".share-text")[0].text() for item in Page(markup).select("section.item[id]")]
         self.assertEqual(said, ["0 von 11 Reden der Sitzung (0 %) · 0 in diesem Teil, 6 im ganzen Tagesordnungspunkt",
                                 "5 von 11 Reden der Sitzung (45 %)",
                                 "2 von 11 Reden der Sitzung (18 %) · 2 in diesem Teil, 6 im ganzen Tagesordnungspunkt",
                                 "4 von 11 Reden der Sitzung (36 %) · 4 in diesem Teil, 6 im ganzen Tagesordnungspunkt"])
 
-    # Value: protects=the button that opens the ranking says how many rows there are; fails_when=it counts the parts of a resumed item, or a list
-    #   of few items collapses because one has many parts; seam=dossier.page
-    def test_the_ranking_button_counts_items_not_parts(self) -> None:
-        parts = [{**self._item(i, 1), "top_id": "TOP 1", "heading": "Rente"} for i in (1, 2, 3)]
-        preview = dossier_page.ATTENTION_PREVIEW_ROWS
-        self.assertNotIn('<button class="attention-toggle"', self._aside(self._render([*parts, *(self._item(i, 1) for i in range(4, preview + 3))])))
-        over = self._aside(self._render([*parts, *(self._item(i, 1) for i in range(4, preview + 4))]))
-        self.assertIn(f">Alle {preview + 1} Tagesordnungspunkte anzeigen</button>", over)
-
-    def test_row_titles_show_topic_and_keep_full_heading_in_tooltip(self) -> None:
-        topic = (
-            'zur "Sicherung & Zukunft" <Thema> mit einem sehr langen ergänzenden Abschnitt, '
-            "der die sichtbare Zeile über ihre maximale Länge hinaus verlängert"
-        )
-        normalized_heading = (
-            "Beratung des Antrags der Abgeordneten Nicole Höchst und der Fraktion der CDU/CSU "
-            + topic
-        )
-        heading = "  " + normalized_heading.replace(" Nicole", "\nNicole") + "  "
+    def test_a_row_names_the_subject_and_what_the_item_was_on_for(self) -> None:
+        topic = ('zur "Sicherung & Zukunft" <Thema> mit einem sehr langen ergänzenden Abschnitt, '
+                 "der die sichtbare Zeile über ihre maximale Länge hinaus verlängert")
         item = self._item(1, 1)
-        item["heading"] = heading
-
-        row = re.search(r'<a class="attention-row"[^>]*>.*?</a>', self._render([item]), re.S)
-        self.assertIsNotNone(row)
-        rendered = row.group(0)
-        self.assertIn(
-            'title="Beratung des Antrags der Abgeordneten Nicole Höchst und der Fraktion der CDU/CSU '
-            'zur &quot;Sicherung &amp; Zukunft&quot; &lt;Thema&gt; mit einem sehr langen ergänzenden Abschnitt, '
-            'der die sichtbare Zeile über ihre maximale Länge hinaus verlängert"',
-            rendered,
-        )
-        self.assertIn(
-            'class="row-title">zur &quot;Sicherung &amp; Zukunft&quot; &lt;Thema&gt; mit einem sehr langen '
-            'ergänzenden Abschnitt, der die sichtbare Zeile über ihre maximale Länge hinaus verlängert</span>'
-            '<span class="row-metric">Beratung des Antrags der Fraktion der CDU/CSU</span>',
-            rendered,
-        )
-        self.assertNotIn("Beratung des Antrags", rendered.split('<span class="row-title">', 1)[1].split('</span>', 1)[0])
-
-    def test_row_titles_keep_plain_headings_and_omit_empty_tooltips(self) -> None:
-        plain = self._item(1, 1)
-        plain["heading"] = "Ein unerkannter Tagesordnungspunkt"
-        missing = self._item(2, 1)
-        missing["heading"] = None
-        aside = self._aside(self._render([plain, missing]))
-        rows = re.findall(r'<a class="attention-row"[^>]*>.*?</a>', aside, re.S)
-        self.assertEqual(len(rows), 2)
-        self.assertIn('title="Ein unerkannter Tagesordnungspunkt"', rows[0])
-        self.assertNotIn(" title=", rows[1].split(">", 1)[0])
-        self.assertIn('class="row-title">Ein unerkannter Tagesordnungspunkt</span>', rows[0])
-        self.assertIn('class="row-title">TOP 2</span>', rows[1])
+        item["heading"] = f"  Beratung des Antrags der Abgeordneten\nNicole Höchst und der Fraktion der CDU/CSU {topic}  "
+        row, = self._rows(self._render([item]))
+        self.assertEqual(row.select("a")[0].text(), f"TOP 1 {topic}")
+        self.assertIn("Beratung des Antrags der Fraktion der CDU/CSU", row.select(".note")[0].text())
 
     # Value: protects=every „Meiste Reden“ row has a title, and a label that serves as the title stands there once; fails_when=a blank heading leaves the title empty, repeats the label above it, or strips the label like a heading; why_new=419 rows on 181 sitting pages had no title; seam=render_html; no_claim=the item card
     def test_a_row_without_a_heading_is_titled_by_its_label(self) -> None:
         long = "50. Jahrestag der Mitgliedschaft von Herrn Dr. Wolfgang Schäuble im Deutschen Bundestag"  # 20/76
         for heading in (None, "", " \n "):
-            for label, title in (("Zusatzpunkt\xa0<1> ", "Zusatzpunkt &lt;1&gt;"), (long, long), (" ", "Tagesordnungspunkt ohne Bezeichnung"), (None, "Tagesordnungspunkt ohne Bezeichnung")):
+            for label, title in (("Zusatzpunkt\xa0<1> ", "Zusatzpunkt <1>"), (long, long), (" ", "Tagesordnungspunkt ohne Bezeichnung"), (None, "Tagesordnungspunkt ohne Bezeichnung")):
                 with self.subTest(heading=heading, label=label):
-                    item = {**self._item(1, 1), "heading": heading, "top_id": label}
-                    row = re.search(r'<a class="attention-row"[^>]*>(.*?)</a>', self._aside(self._render([item])), re.S).group(1)
-                    self.assertTrue(row.startswith(f'<span class="row-title">{title}</span>'), row)
+                    row, = self._rows(self._render([{**self._item(1, 1), "heading": heading, "top_id": label}]))
+                    self.assertEqual(row.select("a")[0].text(), title)
 
-    def test_collapse_is_rendered_server_side_above_the_preview_size(self) -> None:
-        preview = dossier_page.ATTENTION_PREVIEW_ROWS
+    def test_a_sitting_without_a_ranking_says_why_and_keeps_the_anchor(self) -> None:
+        for items, words in (([], "Keine Tagesordnungspunkte im XML-Protokoll gefunden."),
+                             ([self._item(i, 0, ()) for i in range(1, 4)], "Keine Reden im XML extrahiert – kein Ranking möglich.")):
+            with self.subTest(words=words):
+                markup = self._render(items)
+                self.assertEqual(self._ranking(markup).text(), f"Meiste Reden {words}")
+                # No ranking, so nothing for the items to lead back to.
+                self.assertNotIn('href="#aufmerksamkeitsrang"', markup)
+        missing = store_fixture.dossier({"protocol": {"dokumentnummer": "21/1"}, "validation_summary": {}})
+        self.assertIn("Keine Tagesordnungspunkte im XML-Protokoll gefunden.", self._ranking(missing).text())
 
-        at_limit = self._aside(self._render([self._item(i, 3) for i in range(1, preview + 1)]))
-        self.assertNotRegex(at_limit, r'<aside[^>]*data-collapsed')
-        self.assertNotIn('<button class="attention-toggle"', at_limit)
-
-        over = self._aside(self._render([self._item(i, 3) for i in range(1, preview + 2)]))
-        self.assertRegex(over, r'<aside[^>]*data-collapsed="true"')
-        self.assertRegex(
-            over,
-            r'<button class="attention-toggle" type="button" aria-expanded="false" '
-            r'aria-controls="attention-list" data-label-more="Alle %d Tagesordnungspunkte anzeigen" '
-            r'data-label-less="Weniger anzeigen">Alle %d Tagesordnungspunkte anzeigen</button>'
-            % (preview + 1, preview + 1),
-        )
-        # The toggle is rendered after the list so it sits below the rows.
-        self.assertLess(over.index('id="attention-list"'), over.index('class="attention-toggle"'))
-
-    def test_empty_states_replace_the_list_but_keep_the_anchor(self) -> None:
-        none = self._aside(self._render([]))
-        self.assertRegex(none, r'<aside[^>]*id="aufmerksamkeitsrang"')
-        self.assertIn("<h2>Meiste Reden</h2>", none)
-        self.assertIn('<p class="ranking-empty">Keine Tagesordnungspunkte im XML-Protokoll gefunden.</p>', none)
-        self.assertNotIn('class="attention-row"', none)
-        self.assertNotIn('<button class="attention-toggle"', none)
-        self.assertNotIn('class="legend"', none)
-        self.assertNotIn('class="ranking-note"', none)
-
-        silent = self._aside(self._render([self._item(i, 0, ()) for i in range(1, 4)]))
-        self.assertIn('<p class="ranking-empty">Keine Reden im XML extrahiert – kein Ranking möglich.</p>', silent)
-        self.assertNotIn('class="attention-row"', silent)
-        self.assertNotRegex(silent, r'<aside[^>]*data-collapsed')
-
-    def test_aside_cap_and_inner_scroll_are_one_fix(self) -> None:
-        css = self._page_css(self._render([self._item(1, 1)]))
-
-        aside = self._css_block(css, "aside")
-        for declaration in (
-            "display:flex;",
-            "flex-direction:column;",
-            "top:var(--aside-gap);",
-            "max-height:calc(100vh - 2 * var(--aside-gap));",
-            "max-height:calc(100dvh - 2 * var(--aside-gap));",
-        ):
-            self.assertIn(declaration, aside)
-        scroll_list = self._css_block(css, ".attention-list")
-        for declaration in ("overflow-y:auto;", "min-height:0;"):
-            self.assertIn(declaration, scroll_list)
-        self.assertIn("--aside-gap:14px;", self._css_block(css, ".layout"))
-        self.assertIn("scroll-margin-top:var(--aside-gap);", aside)
-        self.assertIn("scroll-margin-top:var(--aside-gap);", self._css_block(css, ".top-card"))
-
-    # Value: protects=a „Bezugsrede“ or „Enthaltender Beitrag“ link lands its withheld name 16px below the viewport edge,
-    #   as a speech card does (DESIGN.md spacing.lg); fails_when=the rule goes and the name sits flush at the top edge;
-    #   why_new=TODOS "A withheld name lands flush at the top edge"; seam=none; no_claim=the scroll itself (browser-checked)
-    def test_a_withheld_name_scrolls_to_a_margin_below_the_edge(self) -> None:
-        css = self._page_css(self._render([self._item(1, 1)]))
-        self.assertIn("scroll-margin-top:16px;", self._css_block(css, ".top-withheld span[id]"))
-
-    def test_collapse_rules_live_only_in_screen_media_blocks(self) -> None:
-        css = self._page_css(self._render([self._item(1, 1)]))
-        desktop_rule = "nth-child(n+%d)" % (dossier_page.ATTENTION_PREVIEW_ROWS + 1)
-        phone_rule = "nth-child(n+%d)" % (dossier_page.ATTENTION_PREVIEW_ROWS_PHONE + 1)
-
-        self.assertEqual(css.count(desktop_rule), 1)
-        self.assertEqual(css.count(phone_rule), 1)
-        screen_1120 = self._css_block(css, "@media screen and (max-width: 1120px)")
-        screen_720 = self._css_block(css, "@media screen and (max-width: 720px)")
-        self.assertIn(":root[data-js] aside[data-collapsed=\"true\"] .attention-row:" + desktop_rule, screen_1120)
-        self.assertIn(":root[data-js] .attention-toggle { display:block; }", screen_1120)
-        self.assertIn(":root[data-js] aside[data-collapsed=\"true\"] .attention-row:" + phone_rule, screen_720)
-        # The plain (print-matching) breakpoints never hide rows; the cap is
-        # undone once, for narrow screens and print alike.
-        self.assertNotIn("nth-child", self._css_block(css, "@media (max-width: 1120px)"))
-        self.assertNotIn("nth-child", self._css_block(css, "@media (max-width: 720px)"))
-        uncap = self._css_block(css, "@media (max-width: 1120px), (max-height: 480px), print")
-        self.assertIn("aside { position:static; max-height:none; }", uncap)
-        self.assertIn(".attention-list { overflow:visible; }", uncap)
-        self.assertIn(".attention-list::after { display:none; }", uncap)
-        self.assertEqual(css.count("aside { position:static; max-height:none; }"), 1)
-        for block in ("@media (max-width: 1120px)", "@media (max-width: 720px)", "@media print"):
-            self.assertNotIn("max-height:none", self._css_block(css, block), block)
-        # The page's own print block is the last one; the vote pills bring theirs.
-        print_block = self._css_block(css[css.rindex("@media print {"):], "@media print")
-        self.assertNotIn("max-height:none", print_block)
-        self.assertIn(".attention-toggle, .back-to-rank, .ai-summary-toggle", print_block)
-        self.assertIn("[data-ai-summary-body][hidden] { display:block !important; }", print_block)
-
-    def test_toggle_is_not_forced_to_ink_in_dark_mode(self) -> None:
-        markup = self._render([self._item(1, 1)])
-        allowlist = re.search(
-            r':root\[data-theme="dark"\] :is\((\s*\.site-nav a,.*?)\)\s*\{', markup, re.S
-        )
-        self.assertIsNotNone(allowlist, "dark-mode button allowlist not found")
-        self.assertNotIn(".attention-toggle", allowlist.group(1))
-        self.assertIn("color:var(--blue);", self._css_block(self._page_css(markup), ".attention-toggle"))
-        self.assertRegex(markup, r':root\[data-theme="dark"\] :is\([^)]*\.ranking-empty')
-
-    def test_vote_panel_takes_the_dark_surface(self) -> None:
-        # Its light #f7fbfa fill stayed under dark-mode ink, so the fraction
-        # names, committee line and Abweichler notes were light on light.
-        markup = self._render([self._item(1, 1)])
-        self.assertRegex(markup, r':root\[data-theme="dark"\] :is\([^)]*\.vote-panel[,\s][^)]*\)\s*\{\s*background:var\(--panel\)')
-        # The heading's light-theme #0f5f59 would read at about 2.3:1 on that surface.
-        self.assertIn(':root[data-theme="dark"] .vote-panel .vote-head h3 { color:var(--teal); }', markup)
-
-    # Value: protects=Abweichler names ("Nachname, Vorname") are separated by semicolons, not commas; fails_when=the list separator rule is dropped or turned back into a comma; why_new=lane B split the names (c1da05b); seam=none
-    def test_abweichler_names_are_separated_by_semicolons(self) -> None:
-        # Names read "Nachname, Vorname"; a comma between them hides where one ends.
-        css = self._page_css(self._render([self._item(1, 1)]))
-        self.assertIn('.vote-abweichler-list li + li::before { content:"; "; }', css)
-
-    # Value: protects=the opened "Worum es geht" text replaces its teaser without :has(), so a browser lacking it never shows the text twice; fails_when=the teaser rule goes back to :has(); why_new=B4 review item 18; seam=none
-    def test_teaser_hides_on_open_without_has(self) -> None:
-        css = self._page_css(self._render([self._item(1, 1)]))
-        self.assertIn(".vote-context-more[open] > summary .vote-context-teaser { display:none; }", css)
-        self.assertNotIn(":has(", css)
-
-    # Value: protects=the folded "Worum es geht" blocks keep the dashed separator, and the three vote-context toggles show open/closed with a glyph (no native marker on the blue toggle text) and a 44 px target on touch screens; fails_when=a rule is dropped or the marker goes back to display:block with no glyph; why_new=B4 edges items 1 and 23(b); seam=none; no_claim=Safari/VoiceOver reading of the alt text
-    def test_context_toggles_show_their_state_and_folded_blocks_stay_separated(self) -> None:
-        css = self._page_css(self._render([self._item(1, 1)]))
-        self.assertIn(".vote-context-overflow > .vote-context-block { padding-top:8px; border-top:1px dashed var(--line); }", css)
-        toggles = ":is(.vote-context-more, .vote-context-overflow, .vote-context-quote-more)"
-        self.assertIn(f"{toggles} > summary::-webkit-details-marker {{ display:none; }}", css)
-        closed = ':is(.vote-context-overflow, .vote-context-quote-more) > summary::before { content:"▸ "; content:"▸ " / ""; }'
-        opened = ':is(.vote-context-overflow, .vote-context-quote-more)[open] > summary::before { content:"▾ "; content:"▾ " / ""; }'
-        self.assertIn(".vote-context-more > summary .vote-context-toggle::before, " + closed, css)
-        self.assertIn(".vote-context-more[open] > summary .vote-context-toggle::before, " + opened, css)
-        coarse = css[css.index("@media (pointer:coarse)", css.index(".vote-context-overflow > summary {")):]
-        self.assertTrue(
-            coarse.startswith(
-                "@media (pointer:coarse) {\n      .vote-context-overflow > summary, .vote-context-quote-more summary { min-height:44px; }"
-            )
-        )
-
-    def test_runtime_is_guarded_on_pages_without_a_toggle(self) -> None:
-        # The script ships on every dossier, including the empty states that
-        # render no #attention-list and no toggle; it must return before it
-        # touches either.
-        script = dossier_page.attention_runtime_script()
-        probe = 'document.getElementById("aufmerksamkeitsrang")'
-
-        self.assertIn("if (!toggle) return;", script)
-        self.assertLess(script.index("if (!toggle) return;"), script.index("addEventListener"))
-        for markup in (self._render([]), self._render([self._item(i, 0, ()) for i in range(1, 4)])):
-            self.assertIn(probe, markup)
-            self.assertNotIn('id="attention-list"', markup)
-
-    # -- regressions: existing markup the sidebar fix reshaped ---------------
-
-    def test_ranking_header_and_note_replace_the_old_h2_block(self) -> None:
-        # The aside used to open with a bare <h2> followed by a two-line
-        # .ranking-note that carried the legend. The legend now sits next to
-        # the heading in .ranking-head and the note is a single line.
-        markup = self._render([self._item(1, 1)])
-        aside = self._aside(markup)
-
-        self.assertRegex(
-            aside,
-            r'<div class="ranking-head">\s*<h2>Meiste Reden</h2>\s*'
-            r'<div class="legend"><span><i></i>Reden</span><span><i></i>Redetext</span></div>\s*</div>',
-        )
-        self.assertRegex(
-            aside,
-            r'<div class="ranking-note">Nach Anzahl der Reden sortiert</div>',
-        )
-        self.assertNotIn("Sortiert nach Anzahl der Reden.", aside)
-        self.assertLess(aside.index('class="ranking-head"'), aside.index('class="ranking-note"'))
-        self.assertLess(aside.index('class="ranking-note"'), aside.index('id="attention-list"'))
-        css = self._page_css(markup)
-        self.assertNotIn("aside h2 {", css)
-        self.assertIn("margin:0;", self._css_block(css, ".ranking-head h2"))
-        self.assertIn("display:flex;", self._css_block(css, ".ranking-head"))
-
-    # Value: protects=no agenda item on a sitting page has an empty <h2>, and its label shows once; fails_when=a blank heading renders <h2></h2>, the label stands in the eyebrow and the heading, the eyebrow keeps a leading separator, or text is not escaped; why_new=181 of 806 sitting pages held an empty <h2>; seam=render_html; no_claim=the Meiste-Reden rows, the Sitzungen cards
-    def test_top_head_title_falls_back_to_the_label_and_names_the_label_once(self) -> None:
-        label_cases = ("TOP 7 <a> & \"b\"", None, "", "  ")
+    # Value: protects=no agenda item on a sitting page has an empty <h2>, and its label shows once; fails_when=a blank heading renders <h2></h2>, the label stands in the line below and the heading, that line begins with a separator, or text is not escaped; why_new=181 of 806 sitting pages held an empty <h2>; seam=render_html; no_claim=the Meiste-Reden rows, the Sitzungen cards
+    def test_an_item_is_titled_by_its_heading_or_its_label_and_names_the_label_once(self) -> None:
         for heading in ("Beratung <x> & \"y\"", None, "", "  \n "):
-            for label in label_cases:
+            for label in ("TOP 7 <a> & \"b\"", None, "", "  "):
                 with self.subTest(heading=heading, label=label):
-                    item = self._item(1, 1)
-                    item["heading"] = heading
-                    item["top_id"] = label
-                    markup = self._render([item])
-                    card = re.search(r'<article class="top-card" id="top-1">(.*?)</article>', markup, re.S).group(1)
-                    head = re.search(r'<div class="top-head">(.*?)<div class="score">', card, re.S).group(1)
-                    h2 = re.search(r"<h2>(.*?)</h2>", head, re.S).group(1)
-                    eyebrow = re.search(r'<span class="eyebrow">(.*?)</span>', head, re.S).group(1)
-                    pages = "keine Seitenangabe"
-                    has_heading = bool(heading and heading.strip())
-                    clean_label = (label or "").strip()
-                    if has_heading:
-                        want_h2 = html.escape(heading)
-                        want_eyebrow = f"{html.escape(clean_label)} · {pages}" if clean_label else pages
+                    item, = Page(self._render([{**self._item(1, 1), "heading": heading, "top_id": label}])).select('[id="top-1"]')
+                    title, line = item.select("h2")[0].text(), item.select(".note")[0].text()
+                    clean = (label or "").strip()
+                    if heading and heading.strip():
+                        self.assertEqual((title, line), (heading, f"{clean} · keine Seitenangabe · 1 Rede" if clean else "keine Seitenangabe · 1 Rede"))
                     else:
-                        want_h2 = html.escape(clean_label) if clean_label else "Tagesordnungspunkt ohne Bezeichnung"
-                        want_eyebrow = pages
-                    self.assertEqual(h2, want_h2)
-                    self.assertEqual(eyebrow, want_eyebrow)
-                    if clean_label:
-                        self.assertEqual(head.count(html.escape(clean_label)), 1)
+                        self.assertEqual((title, line), (clean or "Tagesordnungspunkt ohne Bezeichnung", "keine Seitenangabe · 1 Rede"))
 
-    def test_top_head_keeps_a_long_heading_unchanged(self) -> None:
-        item = self._item(1, 1)
-        item["heading"] = ("Lang " * (pulse_html.RADAR_TITLE_CHARS // 2)).strip()
-        markup = self._render([item])
-        self.assertIn(f"<h2>{item['heading']}</h2>", markup)
+    def test_a_long_heading_stands_whole(self) -> None:
+        heading = ("Lang " * (pulse_html.RADAR_TITLE_CHARS // 2)).strip()
+        item, = Page(self._render([{**self._item(1, 1), "heading": heading}])).select('[id="top-1"]')
+        self.assertEqual(item.select("h2")[0].text(), heading)
 
-    def test_top_head_keeps_eyebrow_then_back_link_then_heading(self) -> None:
-        markup = self._render([self._item(1, 1)])
-        aside_id = re.search(r'<aside[^>]*\bid="([^"]+)"', markup).group(1)
-        card = re.search(r'<article class="top-card" id="top-1">(.*?)</article>', markup, re.S).group(1)
-        head = re.search(r'<div class="top-head">(.*?)<div class="score">', card, re.S).group(1)
-
-        self.assertRegex(
-            head,
-            r'<span class="eyebrow">TOP 1 · [^<]+</span>\s*'
-            r'<a class="back-to-rank" href="#aufmerksamkeitsrang">↑ Meiste Reden</a>\s*'
-            r"<h2>Beratung des Antrags 1</h2>",
-        )
-        self.assertEqual(f"#{aside_id}", re.search(r'class="back-to-rank" href="([^"]+)"', head).group(1))
-
-    def test_js_marker_is_set_in_head_on_every_page_even_without_storage(self) -> None:
-        # Every page (dossier and build_site pages alike) emits the
-        # marker through page_head. It has to sit outside the sessionStorage
-        # try/catch so a blocked storage API still marks scripts as running.
-        markup = self._render([self._item(1, 1)])
-        marker = 'root.dataset.js = "1";'
-
-        self.assertIn(marker, pulse_html.page_head())
-        self.assertEqual(markup.count(marker), 1)
-        self.assertLess(markup.index(marker), markup.index("</head>"))
-        self.assertLess(markup.index("} catch (_) {}"), markup.index(marker))
-
-    # -- coverage: branches and sizes the first tests did not reach ----------
-
-    def test_zero_speeches_never_collapse_even_above_the_preview_size(self) -> None:
-        # ranking_collapsed guards on total_speeches too: seven silent TOPs are
-        # more than the preview size, yet nothing must be hidden or toggleable.
-        silent = self._aside(
-            self._render([self._item(i, 0, ()) for i in range(1, dossier_page.ATTENTION_PREVIEW_ROWS + 3)])
-        )
-
-        self.assertNotRegex(silent, r'<aside[^>]*data-collapsed')
-        self.assertNotIn('<button class="attention-toggle"', silent)
-        self.assertNotIn('id="attention-list"', silent)
-        # No ranking, so nothing for the cards to link back to.
-        self.assertNotIn('class="back-to-rank"', self._render([self._item(i, 0, ()) for i in range(1, 4)]))
-
-    def test_missing_agenda_items_key_renders_the_empty_state(self) -> None:
-        markup = store_fixture.dossier({"protocol": {"dokumentnummer": "21/1"}, "validation_summary": {}})
-        aside = self._aside(markup)
-
-        self.assertRegex(aside, r'<aside[^>]*id="aufmerksamkeitsrang"')
-        self.assertIn('<p class="ranking-empty">Keine Tagesordnungspunkte im XML-Protokoll gefunden.</p>', aside)
-        self.assertNotIn('class="attention-row"', aside)
-        self.assertNotIn('<button class="attention-toggle"', aside)
-
-    def test_thirty_tops_render_every_row_in_agenda_order_for_ties(self) -> None:
-        # plenarprotokoll-20-169 has 30 TOPs. Sorting is stable, so TOPs with
-        # the same speech count keep their agenda order instead of shuffling
-        # the "map" the sidebar is meant to be.
+    def test_thirty_items_are_all_rows_and_ties_keep_the_order_of_the_agenda(self) -> None:
         markup = self._render([self._item(i, 3 if i % 2 else 2) for i in range(1, 31)])
-        aside = self._aside(markup)
+        self.assertEqual(self._targets(markup), [str(i) for i in range(1, 31, 2)] + [str(i) for i in range(2, 31, 2)])
 
-        rows = self._assert_rows_resolve(markup, aside, 30)
-        self.assertEqual(rows, [str(i) for i in range(1, 31, 2)] + [str(i) for i in range(2, 31, 2)])
-        self.assertRegex(aside, r'<aside[^>]*data-collapsed="true"')
-        self.assertIn('data-label-more="Alle 30 Tagesordnungspunkte anzeigen"', aside)
-
-    def test_phone_preview_is_smaller_and_collapse_keys_on_the_desktop_size(self) -> None:
-        # Both nth-child rules apply at <=720px, so the phone size must be the
-        # smaller one to have any effect. Below the desktop threshold nothing
-        # collapses at all - ATTENTION_PREVIEW_ROWS_PHONE + 1 TOPs are shown in
-        # full on a phone too.
-        self.assertGreater(dossier_page.ATTENTION_PREVIEW_ROWS_PHONE, 0)
-        self.assertLessEqual(dossier_page.ATTENTION_PREVIEW_ROWS_PHONE, dossier_page.ATTENTION_PREVIEW_ROWS)
-
-        between = self._aside(
-            self._render([self._item(i, 2) for i in range(1, dossier_page.ATTENTION_PREVIEW_ROWS_PHONE + 2)])
-        )
-        self.assertNotRegex(between, r'<aside[^>]*data-collapsed')
-        self.assertNotIn('<button class="attention-toggle"', between)
-        self.assertEqual(between.count('class="attention-row"'), dossier_page.ATTENTION_PREVIEW_ROWS_PHONE + 1)
-
-    def test_runtime_script_is_emitted_once_after_the_aside(self) -> None:
-        markup = self._render([self._item(i, 2) for i in range(1, 8)])
-        probe = 'document.getElementById("aufmerksamkeitsrang")'
-
-        self.assertEqual(markup.count(probe), 1)
-        self.assertLess(markup.index("</aside>"), markup.index(probe))
-        # Before the first TOP card: the button must work as soon as it is on
-        # screen, not after the multi-megabyte main has parsed.
-        self.assertLess(markup.index(probe), markup.index('<article class="top-card"'))
-        self.assertNotIn("aufmerksamkeitsrang", pulse_html.page_head())
-        self.assertNotIn("aufmerksamkeitsrang", pulse_html.page_scripts())
-
-    def test_runtime_script_identifiers_match_the_markup_and_css(self) -> None:
-        # The script, the server-rendered attributes and the CSS agree on a
-        # handful of names; renaming one side silently breaks the toggle.
-        markup = self._render([self._item(i, 2) for i in range(1, 8)])
-        aside = self._aside(markup)
-        css = self._page_css(markup)
-        script = dossier_page.attention_runtime_script()
-
-        # The state contract: server renders data-collapsed="true" and
-        # aria-expanded="false"; the first click must expand, the second
-        # collapse and scroll the aside back into view.
-        for ident in (
-            'document.getElementById("aufmerksamkeitsrang")',
-            'aside.querySelector(".attention-toggle")',
-            'const collapsed = aside.dataset.collapsed !== "true";',
-            'aside.dataset.collapsed = collapsed ? "true" : "false";',
-            'toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");',
-            "toggle.textContent = collapsed ? toggle.dataset.labelMore : toggle.dataset.labelLess;",
-            'if (collapsed) aside.scrollIntoView({ block: "nearest" });',
-            "else if (revealed) revealed.focus();",
-        ):
-            with self.subTest(identifier=ident):
-                self.assertIn(ident, script)
-        controls = re.search(r'aria-controls="([^"]+)"', aside).group(1)
-        self.assertIn(f'id="{controls}"', aside)
-        self.assertEqual(controls, "attention-list")
-        self.assertRegex(aside, r'<aside[^>]*\bdata-collapsed="true"')
-        self.assertIn('aria-expanded="false"', aside)
-        self.assertIn('data-label-more="', aside)
-        self.assertIn('data-label-less="Weniger anzeigen"', aside)
-        self.assertIn('aside[data-collapsed="true"] .attention-toggle { border-top:0; }', css)
-
-    def test_controls_are_hidden_without_js_and_on_desktop(self) -> None:
-        # Without [data-js] (no JavaScript) or on desktop, neither the toggle
-        # nor the per-card back link may show; every row is visible instead.
-        css = self._page_css(self._render([self._item(1, 1)]))
-
-        self.assertIn("display:none;", self._css_block(css, ".attention-toggle"))
-        self.assertEqual(css.count(".attention-toggle { display:block; }"), 1)
-        self.assertIn("display:none;", self._css_block(css, ".back-to-rank"))
-        screen_1120 = self._css_block(css, "@media screen and (max-width: 1120px)")
-        self.assertRegex(screen_1120, r"\.back-to-rank \{[^}]*display:inline-flex;")
-        # 44px hit area without inflating the eyebrow's line box: padding
-        # extends the target, the negative block margin cancels it in layout.
-        self.assertRegex(screen_1120, r"\.back-to-rank \{[^}]*padding-block:14px 6px;")
-        self.assertRegex(screen_1120, r"\.back-to-rank \{[^}]*margin-block:-14px -6px;")
-        toggle = self._css_block(css, ".attention-toggle")
-        self.assertIn("min-height:44px;", toggle)
-        self.assertIn("outline:2px solid var(--blue);", self._css_block(css, ".attention-toggle:focus-visible"))
-        self.assertIn("background:", self._css_block(css, ".attention-toggle:hover"))
-
-    def test_narrow_layout_removes_the_cap_and_the_fade(self) -> None:
-        css = self._page_css(self._render([self._item(1, 1)]))
-
-        # The fade is pure CSS: a sticky pseudo-element that scrolls away over
-        # the last rows. No margin trick, no opacity toggle, no script state.
-        fade = self._css_block(css, ".attention-list::after")
-        for declaration in ("position:sticky;", "bottom:0;", "pointer-events:none;", "background:linear-gradient(transparent, var(--panel));"):
-            self.assertIn(declaration, fade)
-        for absent in ("margin-top:-", "opacity:", "transition:"):
-            self.assertNotIn(absent, fade)
-        self.assertNotIn("data-more", css)
-        self.assertNotIn("dataset.more", dossier_page.attention_runtime_script())
-        self.assertIn(".ranking-head .legend { font-size:12px; color:var(--muted); }", css)
-
-    def test_narrow_tracks_shrink_below_long_compound_words(self) -> None:
-        # A bare `1fr` or implicit grid track is minmax(auto,1fr): one heading
-        # such as "(Anpassungsverfahrensabweichungsgesetz" widened .layout, main
-        # and .top-head to 431px in a 390px viewport (sitting 21/90), and one
-        # unbroken token in an open speech widened .speech-cards to 788px (21/49).
-        css = self._page_css(self._render([self._item(1, 1)]))
-
-        for selector in ("main", ".speech-cards", ".attention-row"):
-            self.assertIn("grid-template-columns:minmax(0,1fr);", self._css_block(css, selector), selector)
-        narrow = self._css_block(css, "@media (max-width: 1120px)")
-        self.assertIn(".layout { grid-template-columns:minmax(0,1fr); }", narrow)
-        phone = self._css_block(css, "@media (max-width: 720px)")
-        self.assertIn(".page-header, .top-head { grid-template-columns:minmax(0,1fr); }", phone)
-        self.assertIn(".meta-grid { grid-template-columns:repeat(2, minmax(0,1fr)); }", phone)
-        self.assertNotRegex(narrow + phone, r"grid-template-columns:1fr( 1fr)?; \}")
-        wrap = self._css_block(css, "h1, .top-card h2, .metric, .row-title, .vote-head p, .speech-text")
-        for declaration in ("overflow-wrap:break-word;", "-webkit-hyphens:auto;", "hyphens:auto;", "hyphenate-limit-chars:12 5 5;"):
-            self.assertIn(declaration, wrap)
-
-    # Value: protects=a #speech-<top>-<id> link opens the closed card: the dossier carries the reveal script and the target is a <details class="speech-card"> with that id; fails_when=the script is dropped from render_html or the card id/element drifts from speech_anchor; why_new=bill pages assert hrefs resolve to ids, nothing asserts the open-on-hash wiring; seam=none; no_claim=actual opening/scrolling (JS, needs a browser)
-    def test_speech_hash_script_is_wired_and_targets_a_details_speech_card(self) -> None:
+    # Value: protects=a #speech-<top>-<id> link finds the closed Rede, which the site's script opens; fails_when=the id moves off the <details>; seam=dossier.page; no_claim=the opening (dossier_browser_check.js)
+    def test_a_rede_has_its_anchor_on_the_part_that_opens(self) -> None:
         item = self._item(1, 1)
-        item["xml_speakers"][0].update(rede_id="ID / 7", speaker={"fraktion": "SPD", "display_name": "Ada Example"})
-        markup = self._render([item])
-        anchor = pulse_html.speech_anchor(item, item["xml_speakers"][0], 0)
-        self.assertEqual(anchor, "speech-1-ID-7")
-        self.assertIn(f'<details class="speech-card" id="{anchor}">', markup)
-        script = dossier_page.speech_hash_runtime_script()
-        self.assertEqual(markup.count(script), 1)
-        self.assertIn("closest('details.speech-card')", script)
-        self.assertIn("addEventListener('hashchange', revealSpeech)", script)
-        self.assertLess(markup.index(script), markup.index(pulse_html.page_scripts()))
+        item["xml_speakers"][0]["rede_id"] = "ID 7"
+        speech, = Page(self._render([item])).select("details.speech")
+        self.assertEqual(speech.attrs["id"], "speech-1-ID-7")
+        self.assertNotIn("open", speech.attrs)
 
 
 class TopWordingTests(unittest.TestCase):
@@ -829,20 +307,20 @@ class TopWordingTests(unittest.TestCase):
 
     @staticmethod
     def _head(paragraphs, *, heading=None, label="Tagesordnungspunkt 3"):
-        """The .top-head of a Dossier whose one TOP prints ``paragraphs``; its heading is the one the parser joins."""
+        """The item of a Dossier whose one TOP prints ``paragraphs``; its heading is the one the parser joins."""
         item = AttentionRankingTests._item(1, 1)
         item["top_id"] = label
         if paragraphs is not None:
             item["heading_paragraphs"] = [{"klasse": klasse, "text": text} for klasse, text in paragraphs]
         item["heading"] = heading if heading is not None else dip.joined_heading(item["heading_paragraphs"])
-        head, = Page(AttentionRankingTests._render([item])).select("article.top-card")[0].select(".top-head")
+        head, = Page(AttentionRankingTests._render([item])).select('[id="top-1"]')
         return head, item["heading"]
 
     # Value: protects=a TOP with sub-items shows each a), b) and each – as its own part, titled by its label, with the subject title marked; fails_when=the heading goes back into one <h2>, a marker sticks to its text, or a part swallows its neighbour; why_new=3,246 of 8,309 headings were one bold block; seam=render_html; no_claim=the look (browser)
     def test_a_top_with_sub_items_shows_each_as_its_own_part(self) -> None:
         head, heading = self._head(self.ORGANSPENDE)
         self.assertEqual([h2.text() for h2 in head.select("h2")], ["Tagesordnungspunkt 3"])
-        self.assertEqual(head.select(".eyebrow")[0].text(), "keine Seitenangabe")
+        self.assertEqual(head.select(".note")[0].text(), "keine Seitenangabe · 1 Rede")
         self.assertEqual([m.text() for m in head.select(".top-marker")], ["a)", "–", "–", "b)"])
         first = ("Zweite und dritte Beratung des Entwurfs eines Transplantationsgesetzes – Einführung einer Widerspruchsregelung "
                  "Beschlussempfehlung und Bericht des Ausschusses für Gesundheit (14. Ausschuss)")
@@ -876,7 +354,7 @@ class TopWordingTests(unittest.TestCase):
         heading = "a) Beratung des Antrags " + "der Abgeordneten " * 20 + "b) Zweite Beratung"
         head, _ = self._head(None, heading=heading)
         self.assertEqual([h2.text() for h2 in head.select("h2")], [heading])
-        self.assertEqual(head.select(".eyebrow")[0].text(), "Tagesordnungspunkt 3 · keine Seitenangabe")
+        self.assertEqual(head.select(".note")[0].text(), "Tagesordnungspunkt 3 · keine Seitenangabe · 1 Rede")
         self.assertFalse(head.select(".top-parts"))
 
     # Value: protects=paragraphs outside the heading (Drucksachen, the closing line) never appear as one; fails_when=a TOP with an empty heading gets an empty parts block; why_new=57 TOPs print T_ paragraphs and have no heading; seam=render_html
@@ -1118,230 +596,6 @@ class TopWordingTests(unittest.TestCase):
             "Beratung der Beschlussempfehlung Drucksachenwesen reformieren"])
 
 
-class CurrentTopHighlightTests(unittest.TestCase):
-    """The IntersectionObserver that marks the current .attention-row."""
-
-    @staticmethod
-    def _item(index: int, speech_count: int = 1) -> dict:
-        return {
-            "index": index,
-            "top_id": f"TOP {index}",
-            "heading": f"Beratung des Antrags {index}",
-            "xml_speech_count": speech_count,
-            "xml_speakers": [{"speaker": {"fraktion": "SPD"}, "char_count": 1000}] * speech_count,
-        }
-
-    @classmethod
-    def _render(cls, count: int = 3) -> str:
-        return store_fixture.dossier(
-            {
-                "protocol": {"dokumentnummer": "21/1", "titel": "Protokoll 21/1"},
-                "validation_summary": {},
-                "agenda_items": [cls._item(i) for i in range(1, count + 1)],
-            }
-        )
-
-    def test_script_is_guarded_when_intersection_observer_or_list_are_missing(self) -> None:
-        script = dossier_page.attention_runtime_script()
-        guard = 'if (!list || typeof IntersectionObserver !== "function") return;'
-        self.assertIn(guard, script)
-        self.assertLess(script.index(guard), script.index("new IntersectionObserver"))
-
-    def test_current_row_styling_is_keyed_on_aria_current(self) -> None:
-        css = AttentionRankingTests._page_css(self._render())
-        rule = AttentionRankingTests._css_block(css, '.attention-row[aria-current="true"]')
-        self.assertIn("background:var(--blue-soft, #eef5ff);", rule)
-        self.assertIn("box-shadow:inset 3px 0 0 var(--blue);", rule)
-
-    def test_current_row_highlight_is_screen_only(self) -> None:
-        # Printing never stops the observer, so the highlight must not reach
-        # paper: every aria-current rule sits inside @media screen.
-        css = AttentionRankingTests._page_css(self._render())
-        _rest, blocks = split_media_screen(css)
-        self.assertEqual(css.count('.attention-row[aria-current="true"]'), 2)
-        self.assertEqual("".join(blocks).count('.attention-row[aria-current="true"]'), 2)
-
-    def test_off_at_the_same_breakpoint_the_static_aside_css_uses(self) -> None:
-        # The CSS uncaps the aside (position:static) at this exact query (plus
-        # print, irrelevant to matchMedia while reading on screen); the script
-        # must stop observing at the same width/height so it never marks a row
-        # "current" in a layout with no sticky rail to show it on.
-        script = dossier_page.attention_runtime_script()
-        css = AttentionRankingTests._page_css(self._render())
-        query = dossier_page.ATTENTION_STATIC_LAYOUT_QUERY
-        self.assertEqual(query, "(max-width: 1120px), (max-height: 480px)")
-        self.assertIn(f'window.matchMedia("{query}")', script)
-        self.assertNotIn("__STATIC_LAYOUT_QUERY__", script)
-        uncap = AttentionRankingTests._css_block(css, f"@media {query}, print")
-        self.assertIn("aside { position:static; max-height:none; }", uncap)
-
-    def test_reveal_scrolls_only_the_list_never_the_page(self) -> None:
-        script = dossier_page.attention_runtime_script()
-        observer_part = script.split('document.getElementById("attention-list")', 1)[1]
-        self.assertIn("list.scrollBy({", script)
-        self.assertNotIn(".scrollIntoView(", observer_part)
-        self.assertIn("list.scrollBy({ top: delta });", script)
-        # A running smooth list scroll cancels the page jump of a row click.
-        self.assertNotIn('"smooth"', script)
-
-    def test_root_margin_is_left_at_the_full_viewport(self) -> None:
-        # A shrunk top-band root margin (the usual scrollspy trick) leaves a
-        # dead zone above the band that the page header sits in, so nothing
-        # would be "current" until the first card scrolled up into it. Caught
-        # live in a browser check; the fix is to observe the full viewport
-        # (no rootMargin option at all) and let pickCurrent's own rule decide
-        # "nearest the top" from live geometry instead.
-        script = dossier_page.attention_runtime_script()
-        self.assertIn("new IntersectionObserver(onIntersect);", script)
-        self.assertNotIn("rootMargin:", script)
-
-    def test_pick_current_prefers_a_reached_card_over_one_still_descending(self) -> None:
-        script = dossier_page.attention_runtime_script()
-        for identifier in (
-            "if (!reached || top > reached.top) reached = { card, top };",
-            "} else if (!pending || top < pending.top) {",
-            "const winner = (atBottom && lowest) || reached || pending;",
-        ):
-            with self.subTest(identifier=identifier):
-                self.assertIn(identifier, script)
-
-    def test_runtime_script_is_still_emitted_once_after_the_aside(self) -> None:
-        # Both jobs (toggle + observer) share the one <script> tag placed
-        # right after the aside; this must stay a single tag, not a second
-        # one elsewhere in the page.
-        markup = self._render()
-        self.assertEqual(markup.count("<script>"), markup.count("</script>"))
-        self.assertEqual(markup.count('document.getElementById("attention-list")'), 1)
-        self.assertLess(markup.index("</aside>"), markup.index('document.getElementById("attention-list")'))
-        self.assertLess(markup.index('document.getElementById("attention-list")'), markup.index('<article class="top-card"'))
-
-    def test_observer_half_is_deferred_to_dom_content_loaded(self) -> None:
-        # The script tag is emitted right after the aside, before <main> -
-        # the .top-card elements this half queries do not exist yet at that
-        # point in parsing, so this half must wait for DOMContentLoaded.
-        script = dossier_page.attention_runtime_script()
-        deferred = script.index('document.addEventListener("DOMContentLoaded", () => {')
-        list_lookup = script.index('document.getElementById("attention-list")')
-        self.assertLess(deferred, list_lookup)
-
-    def test_cards_guard_precedes_media_query_setup(self) -> None:
-        script = dossier_page.attention_runtime_script()
-        guard = script.index("if (!cards.length) return;")
-        media = script.index("window.matchMedia(")
-        self.assertLess(guard, media)
-
-    def test_set_current_toggles_the_same_attribute_the_css_keys_on(self) -> None:
-        script = dossier_page.attention_runtime_script()
-        self.assertIn('row.setAttribute("aria-current", "true");', script)
-        self.assertIn('previous.removeAttribute("aria-current");', script)
-        css = AttentionRankingTests._page_css(self._render())
-        self.assertIn('.attention-row[aria-current="true"]', css)
-
-    def test_stop_disconnects_and_clears_current_and_start_is_idempotent(self) -> None:
-        script = dossier_page.attention_runtime_script()
-        stop_body = script[script.index("const stop = () => {"):script.index("const sync")]
-        for identifier in ("observer.disconnect();", "observer = null;", "inView.clear();", "setCurrent(null);"):
-            with self.subTest(identifier=identifier):
-                self.assertIn(identifier, stop_body)
-        start_body = script[script.index("const start = () => {"):script.index("const stop = () => {")]
-        self.assertIn("if (observer) return;", start_body)
-
-    def test_end_of_page_lets_the_lowest_visible_card_win(self) -> None:
-        # A final card shorter than the viewport never reaches reachedLine,
-        # so at the page end the lowest visible card must beat "reached".
-        script = dossier_page.attention_runtime_script()
-        body = script[script.index("const pickCurrent = () => {"):script.index("const onViewportChange")]
-        self.assertIn("if (!lowest || top > lowest.top) lowest = { card, top };", body)
-        # Gated on the page scrolling at all: a dossier that fits one screen
-        # is "at the end" from first paint and must start at its first card.
-        self.assertIn(
-            "const atBottom = pageHeight > window.innerHeight + 1 && window.innerHeight + window.scrollY >= pageHeight - 1;",
-            body,
-        )
-        self.assertLess(body.index("const atBottom"), body.index("const winner = (atBottom && lowest) || reached || pending;"))
-
-    def test_scroll_and_resize_recheck_is_frame_throttled_and_torn_down(self) -> None:
-        script = dossier_page.attention_runtime_script()
-        handler = script[script.index("const onViewportChange = () => {"):script.index("const onResize")]
-        self.assertIn("if (scrollFrame) return;", handler)
-        self.assertIn("window.requestAnimationFrame(", handler)
-        # Only a resize re-reveals an unchanged current row: on scroll the
-        # list must not snap back while the reader browses it.
-        self.assertLess(handler.index("pickCurrent();"), handler.index("if (!revealOnFrame) return;"))
-        self.assertLess(handler.index("if (!revealOnFrame) return;"), handler.index("if (row) revealRow(row);"))
-        on_resize = script[script.index("const onResize = () => {"):script.index("const onIntersect")]
-        self.assertLess(on_resize.index("revealOnFrame = true;"), on_resize.index("onViewportChange();"))
-        start_body = script[script.index("const start = () => {"):script.index("const stop = () => {")]
-        self.assertIn('window.addEventListener("scroll", onViewportChange, { passive: true });', start_body)
-        self.assertIn('window.addEventListener("resize", onResize);', start_body)
-        stop_body = script[script.index("const stop = () => {"):script.index("const sync")]
-        self.assertIn('window.removeEventListener("scroll", onViewportChange);', stop_body)
-        self.assertIn('window.removeEventListener("resize", onResize);', stop_body)
-        self.assertIn("window.cancelAnimationFrame(scrollFrame);", stop_body)
-
-    def test_sync_switches_on_static_layout_with_a_legacy_listener_fallback(self) -> None:
-        # matchMedia's modern addEventListener is not on every engine this
-        # markup might reach; addListener is the deprecated but still-needed
-        # fallback for the same "change" notification.
-        script = dossier_page.attention_runtime_script()
-        self.assertIn("const sync = () => { if (staticLayout.matches) stop(); else start(); };", script)
-        self.assertIn('staticLayout.addEventListener("change", sync);', script)
-        self.assertIn("staticLayout.addListener(sync);", script)
-
-    def test_pick_current_reads_live_geometry_not_the_cached_intersection_entry(self) -> None:
-        # A tall card can sit in `inView` across many scroll frames with no
-        # new intersection event, so pickCurrent must re-measure live rather
-        # than trust entry.boundingClientRect from whenever it last fired.
-        script = dossier_page.attention_runtime_script()
-        self.assertIn("card.getBoundingClientRect().top;", script)
-        self.assertNotIn("entry.boundingClientRect", script)
-
-    def test_reached_is_measured_against_the_cards_scroll_margin_not_zero(self) -> None:
-        # A sidebar click parks the target card scroll-margin-top below the
-        # viewport edge; with a literal 0 it only counted as "reached" because
-        # the grid gap (16px) happened to exceed that margin (14px).
-        script = dossier_page.attention_runtime_script()
-        self.assertIn("reachedLine = parseFloat(window.getComputedStyle(cards[0]).scrollMarginTop) || 0;", script)
-        self.assertIn("if (top <= reachedLine) {", script)
-        self.assertNotIn("top <= 0", script)
-        css = AttentionRankingTests._page_css(self._render())
-        self.assertIn("scroll-margin-top:var(--aside-gap);", AttentionRankingTests._css_block(css, ".top-card"))
-
-    def test_every_ranking_row_targets_a_rendered_card_id(self) -> None:
-        # The observer pairs rows and cards by href "#top-N" <-> id "top-N", or
-        # by data-cards for a resumed item, whose one row stands for several cards,
-        # and drops cards without a row; pin both halves of that pairing.
-        markup = self._render(4)
-        hrefs = re.findall(r'<a class="attention-row" href="#([^"]+)"', markup)
-        card_ids = re.findall(r'<article class="top-card" id="([^"]+)"', markup)
-        self.assertEqual(len(hrefs), 4)
-        self.assertEqual(sorted(hrefs), sorted(card_ids))
-        script = dossier_page.attention_runtime_script()
-        self.assertIn('const ids = row.dataset.cards || (row.getAttribute("href") || "").slice(1);', script)
-        self.assertIn('ids.split(" ").forEach((id) => { if (id) rows.set(id, row); });', script)
-        self.assertIn('.filter((card) => rows.has(card.id));', script)
-
-    def test_set_current_is_a_no_op_for_the_row_already_current(self) -> None:
-        script = dossier_page.attention_runtime_script()
-        body = script.split("const setCurrent = (id) => {", 1)[1]
-        self.assertLess(body.index("if (id === current) return;"), body.index('removeAttribute("aria-current")'))
-        # Nor does the next part of the same item move the list the reader has scrolled.
-        self.assertLess(body.index("if (id && previous && previous === rows.get(id)) {"), body.index('removeAttribute("aria-current")'))
-
-    def test_intersections_update_the_visible_set_before_picking(self) -> None:
-        script = dossier_page.attention_runtime_script()
-        body = script.split("const onIntersect = (entries) => {", 1)[1]
-        added = body.index("if (entry.isIntersecting) inView.add(entry.target.id);")
-        removed = body.index("else inView.delete(entry.target.id);")
-        self.assertLess(added, removed)
-        self.assertLess(removed, body.index("pickCurrent();"))
-
-    def test_current_row_title_takes_the_accent_colour(self) -> None:
-        css = AttentionRankingTests._page_css(self._render())
-        rule = AttentionRankingTests._css_block(css, '.attention-row[aria-current="true"] .row-title')
-        self.assertIn("color:var(--blue);", rule)
-
-
 class WeekRadarHelperTests(unittest.TestCase):
     """Pure helpers behind the puls.html week radar (build order §1-2)."""
 
@@ -1397,19 +651,14 @@ class WeekRadarHelperTests(unittest.TestCase):
         self.assertFalse(pulse_html.is_question_format({"heading": "Befragung der Bundesregierung", "question_formats": []}))
 
     # Value: protects=an item with only Beiträge says so instead of claiming no speech content, and an item with nothing keeps the plain wording;
-    #   fails_when=the xml_contributions branch of render_speech_details is removed or applies to items without Beiträge;
-    #   why_new=no test rendered the no-cards text of render_speech_details; seam=none
+    #   fails_when=the xml_contributions branch of no_reden is removed or applies to items without Beiträge;
+    #   why_new=no test rendered the no-cards text; seam=none
     def test_an_item_with_only_beitraege_says_so_and_an_empty_one_says_no_reden(self) -> None:
         only_questions = {"index": 1, "heading": "Befragung der Bundesregierung",
                           "xml_contributions": [{"kind": "befragung_frage"}]}
         nothing = {"index": 2, "heading": "Aktuelle Stunde"}
-        self.assertIn(
-            "Keine Reden; weitere Beiträge siehe oben",
-            _dossier_fixture.spoken(only_questions)[1],
-        )
-        markup = _dossier_fixture.spoken(nothing)[1]
-        self.assertIn("Keine Reden im XML", markup)
-        self.assertNotIn("siehe Beiträge", markup)
+        self.assertEqual(dossier_page.no_reden(only_questions, dossier_page.places(only_questions)), "Keine Reden; weitere Beiträge siehe oben")
+        self.assertIn("Keine Reden im XML", dossier_page.no_reden(nothing, dossier_page.places(nothing)))
 
     # Value: protects=a Rede's card never passes off other text as its printed paragraphs: the whole wording run
     #   together, or the snippet's first 240 characters as the whole Rede; fails_when=either fallback returns;
@@ -1421,7 +670,7 @@ class WeekRadarHelperTests(unittest.TestCase):
                 item = {"index": 1, "heading": "Aktuelle Stunde",
                         "xml_speakers": [{"rede_id": "R1", "sequence": 1, "speaker": {"display_name": "A B"}, **record}]}
                 markup = _dossier_fixture.spoken(item)[1]
-                self.assertIn("Dieser Bericht enthält keinen Redetext.", markup)
+                self.assertIn("Das Protokoll druckt zu dieser Rede keinen Text.", markup)
                 self.assertNotIn("Absatz.", markup)
 
     # Value: protects=a Beitrag's card never shows its whole wording as one paragraph; fails_when=the text fallback
@@ -1431,7 +680,7 @@ class WeekRadarHelperTests(unittest.TestCase):
             {"kind": "befragung_frage", "rede_id": "R1", "sequence": 1, "speaker": {"display_name": "A B"},
              "text": "Erster Absatz.\nZweiter Absatz.", "snippet": "Erster Absatz."}]}
         markup = _dossier_fixture.listed_cards(item, {"id": "1"})
-        self.assertIn('<details class="speech-card"', markup)
+        self.assertEqual(len(Page(markup).select("details")), 1)
         self.assertNotIn("Absatz.", markup)
 
     # Value: protects=no two cards share an HTML id, which would send a parent link to the wrong card; fails_when=a repeated card key (equal, or equal after whitespace folding) in one TOP, across TOPs or with the sitting-level list renders; why_new=TODOS "Two Beiträge with whitespace-equal rede ids share one card id"; seam=none
@@ -1455,11 +704,11 @@ class WeekRadarHelperTests(unittest.TestCase):
 
     def test_a_top_says_what_was_said_there_that_is_no_rede(self) -> None:
         item = {"xml_contributions": [{"kind": "befragung_frage"}] * 2 + [{"kind": "befragung_antwort"}]}
-        markup = dossier_page.render_top_contributions(item)
+        markup = dossier_page.top_contributions(item)
         self.assertIn("Weitere Beiträge, keine Reden und nicht mitgezählt: ", markup)
         self.assertIn("2 Fragen in der Befragung der Bundesregierung, 1 Antwort in der Befragung der Bundesregierung.", markup)
-        self.assertEqual(dossier_page.render_top_contributions({}), "")
-        self.assertEqual(dossier_page.render_top_contributions({"xml_contributions": []}), "")
+        self.assertEqual(dossier_page.top_contributions({}), "")
+        self.assertEqual(dossier_page.top_contributions({"xml_contributions": []}), "")
 
     def test_format_question_counts_leaves_out_zeros(self) -> None:
         counts = {"befragung_frage": 61, "befragung_antwort": 60}
@@ -1813,7 +1062,7 @@ class DossierSourceLinkTests(unittest.TestCase):
         self.assertIn("Rede B", activities)
         self.assertEqual(activities.count("<a "), 1)
 
-    # Value: protects=a dossier cached before the parser checked the link host shows no Drucksache read off a news URL, and the build does not abort on it; fails_when=render_source_links or render_top_documents read xml_drucksachen without derive.xml_drucksachen, so 88/739016 shows as a Drucksache that persist never stored; why_new=TODOS "A Drucksache reference can be a URL fragment"; seam=none
+    # Value: protects=a dossier cached before the parser checked the link host shows no Drucksache read off a news URL, and the build does not abort on it; fails_when=render_source_links or top_documents read xml_drucksachen without derive.xml_drucksachen, so 88/739016 shows as a Drucksache that persist never stored; why_new=TODOS "A Drucksache reference can be a URL fragment"; seam=none
     def test_a_drucksache_reference_with_a_foreign_host_is_dropped_instead_of_aborting(self) -> None:
         # Real case: 20/206's XML yields a "Drucksache" 88/739016 whose URL is a
         # syriahr.com article, and one such reference used to abort the build.
@@ -1833,8 +1082,8 @@ class DossierSourceLinkTests(unittest.TestCase):
         self.assertEqual(links.count("<a "), 1)
         # A TOP whose only reference is such a fragment has no Drucksachen section.
         only_foreign = {"xml_drucksachen": [item["xml_drucksachen"][1]]}
-        self.assertEqual(dossier_page.render_top_documents(only_foreign), "")
-        self.assertIn("<h3>Drucksachen</h3>", dossier_page.render_top_documents(item))
+        self.assertEqual(pulse_html.top_documents(only_foreign), [])
+        self.assertEqual([label for _key, label, _href in pulse_html.top_documents(item)], ["20/1", "20/3"])
 
     def test_dev_details_pdf_source_links_only_to_http(self) -> None:
         def details(url: str) -> str:

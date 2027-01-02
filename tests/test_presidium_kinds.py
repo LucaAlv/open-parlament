@@ -16,6 +16,7 @@ import rede_turns
 import reviewed_units
 import speech_kinds as sk
 import validate_dip_protocol as dip
+from _page import Page
 from render.pages import abgeordnete
 from withheld_assert import assert_withheld
 
@@ -723,27 +724,26 @@ class SiteTests(unittest.TestCase):
                       + rede('ID2', MEMBER_A, DEBATE), wp=19, nr=73)
         conn, people, page = self.build(site_report(xml, [entry('ID1', '11001938', 'ansprache', '19/73')], '19/73'))
         self.assertIn('Weitere Beiträge, keine Reden und nicht mitgezählt: 1 Ansprache.', page)
-        self.assertIn('<em>Ansprache · Präsident</em>', page)
+        [card] = Page(page).select('.speeches')[0].select('details')[:1]
+        self.assertIn('Ansprache Quelle: Plenarprotokoll 19/73 Dr. Wolfgang Schäuble Präsident Nicht als Rede gezählt.', card.text())
         self.assertEqual(conn.execute('SELECT COUNT(*) FROM speeches').fetchone()[0], 1)
         schaeuble = next(p for p in people if (p.get('contribution_counts') or {}).get('ansprache'))
         panel = abgeordnete.contributions_section(schaeuble)
         self.assertRegex(panel, r'<dt>Ansprachen</dt>\s*<dd>1</dd>')
         self.assertIn('Erwiderungen, mündliche Erklärungen, Ansprachen sowie Fragen und Antworten zählen gesondert.', panel)
         # The role printed with the name (18/178) is shown without it.
-        card = _dossier_fixture.listed_cards({'index': 1, 'xml_contributions': [{
+        self.assertIn('Ansprache Quelle: Plenarprotokoll Dr. Norbert Lammert Präsident Nicht als Rede gezählt.', self.ansprache('Präsident Dr. Norbert Lammert'))
+
+    @staticmethod
+    def ansprache(role):
+        """What the opened Ansprache of a speaker with this printed role says."""
+        return Page(_dossier_fixture.spoken({'index': 1, 'xml_contributions': [{
             'kind': 'ansprache', 'sequence': 1, 'rede_id': 'ID1', 'text': 'Gedenkworte.',
-            'speaker': {'display_name': 'Dr. Norbert Lammert', 'first_name': 'Norbert', 'last_name': 'Lammert',
-                        'role': 'Präsident Dr. Norbert Lammert'}}]}, {'id': '18/178'})
-        self.assertIn('<em>Ansprache · Präsident</em>', card)
+            'speaker': {'display_name': 'Dr. Norbert Lammert', 'first_name': 'Norbert', 'last_name': 'Lammert', 'role': role}}]}, {'id': '18/178'})[1]).text()
 
     def test_an_ansprache_card_without_a_printed_role_is_labelled_plain(self):
-        # Value: protects=an Ansprache whose speaker prints no role is labelled "Ansprache" with no dangling separator; fails_when=the empty-role guard in render_contribution_details is removed; why_new=T17 covers only cards with a role; seam=none; no_claim=page layout (card fragment only)
-        card = _dossier_fixture.listed_cards({'index': 1, 'xml_contributions': [{
-            'kind': 'ansprache', 'sequence': 1, 'rede_id': 'ID1', 'text': 'Gedenkworte.',
-            'speaker': {'display_name': 'Dr. Norbert Lammert', 'first_name': 'Norbert', 'last_name': 'Lammert',
-                        'role': 'Dr. Norbert Lammert'}}]}, {'id': '18/178'})
-        self.assertIn('<em>Ansprache</em>', card)
-        self.assertNotIn('Ansprache ·', card)
+        # Value: protects=an Ansprache whose speaker prints no role is labelled "Ansprache" alone; fails_when=the name stands a second time as the role; why_new=T17 covers only cards with a role; seam=none; no_claim=page layout (card fragment only)
+        self.assertIn('Ansprache Quelle: Plenarprotokoll Dr. Norbert Lammert Nicht als Rede gezählt.', self.ansprache('Dr. Norbert Lammert'))
 
     def test_a_sitting_whose_every_rede_is_procedural(self):
         # T21: 18/4, 20/5, 21/2's shape. 0 Reden is a real zero, not an extraction gap.

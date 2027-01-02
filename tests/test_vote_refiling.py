@@ -23,6 +23,7 @@ import build_site as build
 import derive
 import persist_store as pulse_store
 import stammdaten
+from _page import Page
 from _votes_fixture import vote_summary
 
 NOW = "2026-11-04T00:00:00+00:00"
@@ -367,25 +368,29 @@ class PanelTests(unittest.TestCase):
     #   differs from the linked Bundestag page; fails_when=the panel reads the page's fields, or a reader checking the
     #   source finds an unexplained difference; why_new=the panel renders from the report; seam=vote_summary
     # Value (extension): protects=the panel's group rows are the filed ones: the AfD row gains the Ja, an emptied group
-    #   has no row; fails_when=render_vote_summary builds rows with merge_fractions; why_new=the member grid was
+    #   has no row; fails_when=the rows are built with merge_fractions; why_new=the member grid was
     #   asserted, the tally rows never; seam=vote_summary
     def test_the_panel_shows_the_filed_groups_and_names_the_difference(self) -> None:
         the_vote = whole(vote(member("Kamann, Uwe", "fraktionslos", "yes"), member("Müller, Max", "fraktionslos", "no"),
                         fractions=[fraction("AfD", no=1), fraction("fraktionslos", yes=1, no=1)]))
         filed(the_vote, KAMANN)
         rendered = vote_summary({"index": 1, "votes": [the_vote]}, "complete")
-        self.assertIn("Kamann, Uwe</strong>", rendered.split("<h4>AfD</h4>")[1].split("</section>")[0])
-        self.assertNotIn("Kamann, Uwe", rendered.split("<h4>fraktionslos</h4>")[1])
-        self.assertIn("Kamann, Uwe bei AfD (dort fraktionslos)", rendered)
-        self.assertIn("MdB-Stammdaten", rendered)
-        # The group rows are the filed ones too: the AfD gains his Ja, and fraktionslos, left with nobody, has no row.
+        groups = {group.select("h5")[0].text(): group.text() for group in Page(rendered).select("section.member-group")}
+        self.assertIn("Kamann, Uwe", groups["AfD"])
+        self.assertNotIn("Kamann, Uwe", groups["fraktionslos"])
+        rows = {row.select(".frak")[0].text(): row.text() for row in Page(rendered).select("li.vote-group")}
+        # Each row that differs says so with both numbers, and where the Bundestag lists the Stimme.
+        self.assertIn("1 Ja, 1 Nein", rows["AfD"])
+        self.assertIn("Nach den MdB-Stammdaten gezählt: Kamann, Uwe (dort fraktionslos). Auf der Bundestag-Seite stehen 0 Ja, 1 Nein,", rows["AfD"])
+        self.assertIn("ohne Kamann, Uwe (hier AfD). Auf der Bundestag-Seite stehen 1 Ja, 1 Nein,", rows["fraktionslos"])
+        # The group he left with nobody has a row too: the Bundestag's page prints his Ja there.
         sole = vote(member("Kamann, Uwe", "fraktionslos", "yes"), member("Müller, Max", "AfD", "no"),
                     fractions=[fraction("AfD", no=1), fraction("fraktionslos", yes=1)])
         filed(sole, KAMANN)
-        rows = vote_summary({"index": 1, "votes": [sole]}, "complete").split('<div class="vote-fractions">')[1].split('<p class="vote-state-note">')[0]
-        self.assertIn("<strong>AfD</strong>", rows)
-        self.assertIn('title="Ja: 1"', rows)
-        self.assertNotIn("<strong>fraktionslos</strong>", rows)
+        rows = {row.select(".frak")[0].text(): row.text() for row in Page(vote_summary({"index": 1, "votes": [sole]}, "complete")).select("li.vote-group")}
+        self.assertIn("1 Ja, 1 Nein", rows["AfD"])
+        self.assertIn("0 Ja, 0 Nein", rows["fraktionslos"])
+        self.assertNotIn("Mehrheit", rows["fraktionslos"])
 
     # Value: protects=a vote with nothing moved has no such line; fails_when=the note renders unconditionally;
     #   why_new=the note is new; seam=vote_summary

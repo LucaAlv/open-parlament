@@ -197,12 +197,61 @@ function scrollingElements() {
   return found;
 }
 
+// One Sitzung (dossier_browser_fixture.py): three widths, both themes, paper, no scripts, links into closed Reden, Tab.
+async function checkDossier(origin, py, publicDir) {
+  const fixture = spawnSync(py, [path.join(__dirname, 'dossier_browser_fixture.py'), path.join(publicDir, 'dossier')], { cwd: root, encoding: 'utf8', timeout: 30000 });
+  if (fixture.status !== 0) throw new Error(`Dossier fixture generation failed (${py}): ${fixture.error?.message || fixture.stderr || fixture.stdout}`);
+  const check = fs.readFileSync(path.join(__dirname, 'dossier_browser_check.js'), 'utf8');
+  const url = origin + '/dossier/protocols/sitting.html';
+  const open = async (hash = '') => {
+    for (const target of ['about:blank', url + hash]) { const loaded = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.navigate', { url: target }); await loaded; }
+  };
+  const run = async (label, options) => console.log(`PASS Dossier ${label}: ${JSON.stringify(await ws.evaluate(`(${check})(${JSON.stringify(options)})`))}`);
+  const white = 'rgb(255, 255, 255)';
+  for (const [width, height] of [[1280, 900], [375, 812], [320, 640]]) {
+    await ws.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+    for (const [label, scheme, media, ground] of [['light', 'light', '', white], ['dark', 'dark', '', 'rgb(35, 36, 39)'], ['on paper', 'dark', 'print', white]]) {
+      await ws.call('Emulation.setEmulatedMedia', { media, features: [{ name: 'prefers-color-scheme', value: scheme }] });
+      await open();
+      await run(`${width}px ${label}`, { width, ground, print: media === 'print' });
+    }
+  }
+  // Without scripts a click still opens every line, and the links into closed Reden lead to one.
+  await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
+  await ws.call('Emulation.setScriptExecutionDisabled', { value: true });
+  await open();
+  const closed = await ws.evaluate(`[...document.querySelectorAll('main details')].filter((group) => { group.querySelector('summary').click(); return !group.open; }).length
+    + [...document.querySelectorAll('.speaker')].filter((row) => !document.getElementById(row.hash.slice(1))).length`);
+  await ws.call('Emulation.setScriptExecutionDisabled', { value: false });
+  if (closed !== 0) throw new Error(`Dossier without scripts: ${closed} lines do not open or lead nowhere`);
+  console.log('PASS Dossier without scripts');
+  await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
+  await ws.call('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
+  await open();
+  const ids = await ws.evaluate(`['details.speech', 'details.beleg', 'details.speech .contribution'].map((selector) => document.querySelector(selector).id)`);
+  for (const arrived of ids) { await open('#' + arrived); await run('link into the page', { width: 375, arrived }); }
+  // Tab from the head of the page to its end: every row and every line that opens gets the focus and shows it.
+  await open();
+  const reached = new Set();
+  const total = await ws.evaluate(`(() => { const rows = [...document.querySelectorAll('main :is(summary, .speaker, .ranking a, .papers a)')].filter((row) => row.checkVisibility({ contentVisibilityAuto: true }));
+    rows.forEach((row, index) => { row.dataset.row = index; }); return rows.length; })()`);
+  for (let step = 0; step < 400 && reached.size < total; step += 1) {
+    await ws.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    await ws.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    const [row, outline] = await ws.evaluate(`[document.activeElement.dataset.row ?? null, getComputedStyle(document.activeElement).outlineStyle + ' ' + getComputedStyle(document.activeElement).outlineWidth]`);
+    if (row !== null && outline !== 'solid 2px') throw new Error(`Dossier: row ${row} has the focus and shows ${outline}`);
+    if (row !== null) reached.add(row);
+  }
+  if (!total || reached.size !== total) throw new Error(`Dossier: Tab reaches ${reached.size} of ${total} rows`);
+  console.log(`PASS Dossier by keyboard: ${total} rows`);
+}
+
 // The shared dark rules are for screens: on Puls, a cut dossier, a bill page and Daten, the dark theme printed
 // looks like the light theme printed, a closed cut list prints its rows, and Daten's code blocks scroll by key.
 async function checkDisplay(origin) {
   const pages = [
     { name: 'Puls', url: '/weeks/cut.html', heading: /KW 46/ },
-    { name: 'cut dossier', url: '/cut/dossier.html', heading: /Plenarprotokoll 20\/999/ },
+    { name: 'cut dossier', url: '/cut/dossier.html', heading: /20\/999/ },
     { name: 'bill page', url: '/site/detail.html', heading: /Gesetzesvorhaben/ },
     { name: 'Daten', url: '/daten.html', heading: /^Daten$/ },
   ];
@@ -239,9 +288,9 @@ async function checkDisplay(origin) {
         }
         if (dark.contrastOnWhite < 7) problems.push(`body text on white in dark print: ${dark.contrastOnWhite.toFixed(2)}:1 (${dark.ink})`);
         if (page.name === 'cut dossier') {
-          const closed = await ws.evaluate(`(() => { const list = document.querySelector('details.cut-list');
+          const closed = await ws.evaluate(`(() => { const list = document.querySelector('.gap details');
             return { open: list.open, rows: [...list.querySelectorAll('li')].map(li => li.checkVisibility()), empty: [...document.querySelectorAll('h2')].filter(h => !h.textContent.trim()).length,
-              label: [...document.querySelectorAll('.top-head')].map(head => head.textContent).join(' ').split('Zur Geschäftsordnung').length - 1 }; })()`);
+              label: [...document.querySelectorAll('.item > h2, .item > h2 + .note')].map(head => head.textContent).join(' ').split('Zur Geschäftsordnung').length - 1 }; })()`);
           if (closed.open || !closed.rows.length || closed.rows.some(visible => !visible)) problems.push(`cut list in print: ${JSON.stringify(closed)}`);
           if (closed.empty || closed.label !== 1) problems.push(`agenda headings: ${closed.empty} empty h2, the label stands ${closed.label} times in the agenda cards`);
         }
@@ -587,6 +636,7 @@ async function main() {
   await checkTextPages(origin);
   await checkAnalysen(origin);
   await checkSittings(origin + '/sittings/index.html');
+  await checkDossier(origin, py, publicDir);
   await checkDisplay(origin);
   // The Abgeordnete list: its search (each case on a freshly loaded page) and its tables at phone, tablet and desktop widths. Collect the
   // failures and throw once, so one run shows every failing case and width.
@@ -633,24 +683,16 @@ async function main() {
   }
   for (const [label, width, height] of [['desktop', 1440, 1000], ['mobile', 390, 844]]) {
     await ws.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
-    for (const [name, file] of [['overview', '/site/index.html'], ['detail', '/site/detail.html'], ['protocol', '/protocols/plenarprotokoll-21-1.html#speech-4-ID0']]) {
+    for (const [name, file] of [['overview', '/site/index.html'], ['detail', '/site/detail.html']]) {
       const loaded = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.navigate', { url: origin + file }); await loaded;
       const expression = `(${check})()`;
-      let result = await ws.evaluate(expression);
+      const result = await ws.evaluate(expression);
       if (name === 'overview') {
         const initialQuery = 'FU\u0308R';
         const loadedInitial = ws.waitEvent('Page.loadEventFired');
         await ws.call('Page.navigate', { url: origin + '/site/index.html?q=' + encodeURIComponent(initialQuery) }); await loadedInitial;
         const initialResult = await ws.evaluate(`(${check})({ initial: true })`);
         console.log(`PASS ${label} overview initial folded query/history: ${JSON.stringify(initialResult)}`);
-      }
-      if (name === 'protocol') {
-        if (result.keyboardEnter !== 'pending on focused Repeat speech link') throw new Error(`${label} protocol missed keyboard setup: ${JSON.stringify(result)}`);
-        await ws.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-        await ws.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-        await waitFor(() => ws.evaluate('document.getElementById("speech-4-ID0").open'), 15000, 'the focused speech to open on Enter');
-        result = await ws.evaluate(expression);
-        if (result.keyboardEnter !== 'passed') throw new Error(`${label} keyboard Enter failed: ${JSON.stringify(result)}`);
       }
       console.log(`PASS ${label} ${name}: ${JSON.stringify(result)}`);
     }

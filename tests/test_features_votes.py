@@ -7,6 +7,7 @@ import unittest
 import _support  # noqa: F401
 import politikfelder
 from _support import FIXTURES
+from _page import Element, Page
 from _votes_fixture import fractions_of, from_store, vote_summary
 from features.votes import (
     CONTEXT_NO_VORGANG,
@@ -32,6 +33,20 @@ def _vote(**overrides: object) -> dict[str, object]:
     }
     vote.update(overrides)
     return vote
+
+
+def rows(markup: str) -> dict[str, str]:
+    """The text of each Fraktion's row, without its name."""
+    return {row.select(".frak")[0].text(): row.text().removeprefix(row.select(".frak")[0].text()).strip() for row in Page(markup).select("li.vote-group")}
+
+
+def notes(markup: str) -> list[str]:
+    return [note.text() for note in Page(markup).select("p.note")]
+
+
+def members(markup: str) -> list[Element]:
+    """The Einzelstimmen, one element each."""
+    return [row for group in Page(markup).select("section.member-group") for row in group.select("li")]
 
 
 class ResultBadgeLabelTests(unittest.TestCase):
@@ -188,8 +203,7 @@ class RenderVoteSummaryBadgeTests(unittest.TestCase):
         vote.pop("result_source", None)
         self.assertNotIn("vote-result", vote_summary({"votes": [vote]}))
 
-    # Value: protects=the no-result note is spaced off the panel title; fails_when=the note loses its styled class; why_new=it ran into the title; seam=none
-    def test_no_result_note_carries_its_spacing_class(self) -> None:
+    def test_a_vote_without_a_result_says_so(self) -> None:
         vote = _vote(total={"yes": 100, "no": 100, "abstain": 5, "absent": 0})
         vote.pop("result_raw", None)
         self.assertIn('<span class="vote-no-result">Kein Ergebnis verfügbar</span>', vote_summary({"votes": [vote]}))
@@ -209,7 +223,7 @@ class RenderVoteSummaryBadgeTests(unittest.TestCase):
         markup = vote_summary(item)
         self.assertIn('<span class="doc-link muted">21/9999</span>', markup)
 
-    # Value: protects=a vote panel labels a Bundesrat Drucksache "BR-Drs." in its Drucksachen list, for every vote of the item, and leaves a Bundestag one with the same number bare; fails_when=render_vote_summary stops passing document_chambers (or reads them per vote from the wrong item); why_new=only render_document_links was tested directly, not the panel call after the main merge; seam=none; no_claim=the committee line's own citation
+    # Value: protects=a vote panel labels a Bundesrat Drucksache "BR-Drs." in its Drucksachen list, for every vote of the item, and leaves a Bundestag one with the same number bare; fails_when=the vote stops passing document_chambers (or reads them per vote from the wrong item); why_new=only render_document_links was tested directly, not the panel call after the main merge; seam=none; no_claim=the committee line's own citation
     def test_the_vote_panel_labels_a_bundesrat_drucksache_in_each_votes_document_list(self) -> None:
         votes = [_vote(id="1", document_numbers=["21/1"]), _vote(id="2", document_numbers=["21/1", "21/2"])]
         item = {
@@ -270,10 +284,7 @@ class RenderVoteSummaryFractionTests(unittest.TestCase):
 
     def test_two_spellings_of_one_zusammenschluss_are_one_row_with_one_mehrheitsvotum(self) -> None:
         panel = vote_summary({"votes": [_vote(fractions=self.SPELLINGS)]})
-        self.assertEqual(panel.count('class="vote-fraction-row"'), 1)
-        self.assertEqual(panel.count("Gruppe BSW"), 1)
-        self.assertEqual(panel.count('<em class="vote-pill vote-no">'), 1)
-        self.assertNotIn('<em class="vote-pill vote-yes">', panel)
+        self.assertEqual(rows(panel), {"Gruppe BSW": "1 Ja, 2 Nein, 0 Enthaltungen, 0 nicht abgegeben Mehrheit: Nein"})
 
 
 class VoteMemberProfileLinkTests(unittest.TestCase):
@@ -306,9 +317,8 @@ class VoteMemberProfileLinkTests(unittest.TestCase):
             with self.subTest(profile_url=profile_url):
                 member = {"name": "Ada Beispiel", "faction": "SPD", "vote": "yes", "profile_url": profile_url}
                 markup = vote_summary(self._item(member), mp_lookup={})
-                self.assertIn('<li class="member-vote-row"><strong>Ada Beispiel</strong>', markup)
-                self.assertIn('<span class="vote-pill vote-yes">Ja</span>', markup)
-                self.assertNotIn('<strong><a href=', markup)
+                [row] = members(markup)
+                self.assertEqual((row.text(), row.links()), ("Ada Beispiel Ja", []))
                 self.assertNotIn(profile_url, markup)
 
     def test_internal_profile_wins_over_invalid_external_url(self) -> None:
@@ -320,16 +330,13 @@ class VoteMemberProfileLinkTests(unittest.TestCase):
 
     def test_member_without_any_profile_is_plain_text(self) -> None:
         markup = vote_summary(self._item({"name": "Ada Beispiel", "faction": "SPD"}), mp_lookup={})
-        self.assertIn("<strong>Ada Beispiel</strong>", markup)
-        self.assertNotIn('<strong><a href=', markup)
+        [row] = members(markup)
+        self.assertEqual((row.text(), row.links()), ("Ada Beispiel", []))
 
-    def test_missing_lookup_preserves_current_markup(self) -> None:
+    def test_without_a_lookup_the_profile_of_the_source_is_linked(self) -> None:
         markup = vote_summary(self._item({"name": "Ada Beispiel", "faction": "SPD", "profile_url": "https://www.abgeordnetenwatch.de/profile/ada-beispiel"}))
-        self.assertIn(
-            '<li class="member-vote-row"><strong><a href="https://www.abgeordnetenwatch.de/profile/ada-beispiel">Ada Beispiel</a></strong>'
-            '<span class="vote-pill vote-"></span></li>',
-            markup,
-        )
+        [row] = members(markup)
+        self.assertEqual((row.text(), row.links()), ("Ada Beispiel", ["https://www.abgeordnetenwatch.de/profile/ada-beispiel"]))
 
     def test_vote_member_key_preserves_persisted_key_for_numeric_and_cleaned_values(self) -> None:
         import derive
@@ -369,45 +376,29 @@ NONE_NOTE = "Niemand stimmt anders als die Mehrheit der eigenen Fraktion oder Gr
 
 
 class AbweichlerPanelTests(unittest.TestCase):
-    def abweichler_block(self, markup: str) -> str:
-        start = markup.index('<div class="vote-abweichler">')
-        return markup[start:markup.index("</div>", start)]
+    def abweichler_block(self, markup: str) -> Element:
+        [block] = Page(markup).select(".departed")
+        return block
 
     def test_one_abweichler_is_named_under_its_group_with_no_fold(self) -> None:
         markup = vote_summary({"votes": [_roll_call(_members("SPD", ["Ada", "Bea"], ["Cem"]))]})
         block = self.abweichler_block(markup)
-        self.assertIn(f"{ABWEICHLER_HEADING} (1)", block)
-        self.assertIn("<li>Cem</li>", block)
-        # list-style:none/display:inline drops list semantics in Safari/VoiceOver unless the role is explicit.
-        self.assertIn('<ul class="vote-abweichler-list" role="list">', block)
-        self.assertNotIn("<details", block)
+        self.assertEqual(block.text(), f"{ABWEICHLER_HEADING} (1): Cem")
         self.assertNotIn(NONE_NOTE, markup)
         self.assertNotIn(GAP_NOTE, markup)
 
-    def test_ten_names_show_inline_and_eleven_fold_the_rest(self) -> None:
-        for count, folded in ((10, 0), (11, 1), (62, 52)):
-            with self.subTest(count=count):
-                names = [f"MdB {n:02d}" for n in range(count)]
-                majority = [f"Ja {n:03d}" for n in range(count + 1)]
-                markup = vote_summary({"votes": [_roll_call(_members("SPD", majority, names))]})
-                block = self.abweichler_block(markup)
-                self.assertEqual(block.count("<li>"), count)
-                if folded:
-                    inline, rest = block.split("<details", 1)
-                    self.assertEqual(inline.count("<li>"), 10)
-                    self.assertIn(f"<summary>alle {count} anzeigen</summary>", rest)
-                    self.assertEqual(rest.count("<li>"), folded)
-                    # Alphabetical: the first ten are inline, the rest folded.
-                    self.assertIn("<li>MdB 09</li>", inline)
-                    self.assertIn("<li>MdB 10</li>", rest)
-                else:
-                    self.assertNotIn("<details", block)
+    def test_every_abweichler_is_named_in_order(self) -> None:
+        names = [f"MdB {n:02d}" for n in range(62)]
+        markup = vote_summary({"votes": [_roll_call(_members("SPD", [f"Ja {n:03d}" for n in range(63)], names[::-1]))]})
+        block = self.abweichler_block(markup)
+        self.assertEqual([one.text() for one in block.select("li")], names)
+        self.assertFalse(block.select("details"))
 
     def test_every_group_complete_without_abweichler_says_so_once(self) -> None:
         members = _members("SPD", ["Ada", "Bea"], []) + _members("AfD", [], ["Cem"])
         markup = vote_summary({"votes": [_roll_call(members)]})
         self.assertEqual(markup.count(NONE_NOTE), 1)
-        self.assertNotIn('class="vote-abweichler"', markup)
+        self.assertNotIn('class="departed"', markup)
         self.assertNotIn(GAP_NOTE, markup)
 
     # Value: protects=a vote whose member rows name a group with no fraction row shows the gap note, not "Niemand stimmt anders"; fails_when=the vote-wide line ignores groups the fraction chart left out; why_new=adversarial review, B4 ship run 2; seam=none
@@ -431,9 +422,9 @@ class AbweichlerPanelTests(unittest.TestCase):
         vote = _roll_call(members)
         vote["fractions"][1]["counts"]["no"] = 2  # the total is not raised with it
         markup = vote_summary({"votes": [vote]})
-        self.assertIn("<li>Cem</li>", markup)
+        self.assertIn(f"{ABWEICHLER_HEADING} (1): Cem", rows(markup)["SPD"])
         self.assertEqual(markup.count(GAP_NOTE), 1)
-        self.assertLess(markup.index("<strong>AfD</strong>"), markup.index(GAP_NOTE))
+        self.assertIn(GAP_NOTE, rows(markup)["AfD"])
 
     def test_a_ja_beside_an_enthaltung_majority_or_a_tie_is_no_abweichung_and_the_note_says_why(self) -> None:
         members = (
@@ -442,11 +433,11 @@ class AbweichlerPanelTests(unittest.TestCase):
             + _members("AfD", ["Finn"], ["Gus"])
         )
         markup = vote_summary({"votes": [_roll_call(members)]})
-        self.assertNotIn('class="vote-abweichler"', markup)
+        self.assertNotIn('class="departed"', markup)
         self.assertIn(
-            '<p class="vote-abweichler-none">Niemand stimmt anders als die Mehrheit der eigenen Fraktion oder Gruppe '
-            "(gezählt: Ja gegen eine Nein-Mehrheit oder Nein gegen eine Ja-Mehrheit)</p>",
-            markup,
+            "Niemand stimmt anders als die Mehrheit der eigenen Fraktion oder Gruppe "
+            "(gezählt: Ja gegen eine Nein-Mehrheit oder Nein gegen eine Ja-Mehrheit)",
+            notes(markup),
         )
 
     def test_a_vote_without_member_rows_never_reads_as_zero(self) -> None:
@@ -465,11 +456,10 @@ class AbweichlerPanelTests(unittest.TestCase):
         vote["fractions"][1]["counts"]["no"] = 2
         vote["total"]["no"] += 1
         markup = vote_summary({"votes": [vote]})
-        self.assertIn("<li>Cem</li>", markup)
+        self.assertIn(f"{ABWEICHLER_HEADING} (1): Cem", rows(markup)["SPD"])
         self.assertEqual(markup.count(GAP_NOTE), 1)
         self.assertNotIn(NONE_NOTE, markup)
-        # The note sits under the AfD row, after SPD's.
-        self.assertLess(markup.index("<strong>AfD</strong>"), markup.index(GAP_NOTE))
+        self.assertIn(GAP_NOTE, rows(markup)["AfD"])
 
     def test_a_vote_without_fraction_rows_shows_neither_note(self) -> None:
         markup = vote_summary({"votes": [_vote()]})
@@ -480,20 +470,19 @@ class AbweichlerPanelTests(unittest.TestCase):
         markup = vote_summary({"votes": [_roll_call(_members("fraktionslos", ["Ada", "Bea"], ["Cem"]))]})
         self.assertNotIn(NONE_NOTE, markup)
         self.assertNotIn(GAP_NOTE, markup)
-        self.assertNotIn('class="vote-abweichler"', markup)
+        self.assertNotIn('class="departed"', markup)
 
     def test_an_inverted_vote_lists_the_same_abweichler(self) -> None:
         members = _members("SPD", ["Ada", "Bea"], ["Cem"])
-        plain = self.abweichler_block(vote_summary({"votes": [_roll_call(members)]}))
-        inverted = self.abweichler_block(vote_summary({"votes": [_roll_call(members, inverted=True)]}))
+        plain = self.abweichler_block(vote_summary({"votes": [_roll_call(members)]})).text()
+        inverted = self.abweichler_block(vote_summary({"votes": [_roll_call(members, inverted=True)]})).text()
         self.assertEqual(inverted, plain)
 
-    # Value: protects=a tied group on an inverted vote shows its "geteilt" pill with its own split class; fails_when=the pill gets no colour class (white text on no background) or a class built from the missing Mehrheitsvotum ("vote-pill vote-"); why_new=no test rendered a tie on an inverted vote; seam=none
-    def test_a_tie_on_an_inverted_vote_gets_the_split_pill(self) -> None:
+    # Value: protects=a tied group on an inverted vote says "geteilt" and shows no Stimme as its majority; fails_when=the row takes one side; why_new=no test rendered a tie on an inverted vote; seam=none
+    def test_a_tie_on_an_inverted_vote_is_named(self) -> None:
         members = _members("SPD", ["Ada"], ["Bea"])
         markup = vote_summary({"votes": [_roll_call(members, inverted=True)]})
-        self.assertIn('<em class="vote-pill vote-split">geteilt</em>', markup)
-        self.assertNotIn('vote-pill vote-"', markup)
+        self.assertIn("Mehrheit: geteilt", rows(markup)["SPD"])
 
     def test_abweichler_link_like_the_einzelstimmen(self) -> None:
         from stable_ids import vote_member_occurrence_id
@@ -503,13 +492,11 @@ class AbweichlerPanelTests(unittest.TestCase):
         members[3]["profile_url"] = "https://evil.example/dora"
         key = vote_member_occurrence_id("1", "Emil", "SPD")
         block = self.abweichler_block(vote_summary({"votes": [_roll_call(members)]}, mp_lookup={key: "emil"}))
-        self.assertIn('<li><a href="https://www.bundestag.de/abgeordnete/cem">Cem</a></li>', block)
-        self.assertIn("<li>Dora</li>", block)
-        self.assertNotIn("evil.example", block)
-        self.assertIn('<li><a href="../abgeordnete/emil.html">Emil</a></li>', block)
+        self.assertEqual([(one.text(), one.links()) for one in block.select("li")], [
+            ("Cem", ["https://www.bundestag.de/abgeordnete/cem"]), ("Dora", []), ("Emil", ["../abgeordnete/emil.html"])])
 
     def test_the_heading_avoids_the_glossary_avoid_list(self) -> None:
-        block = self.abweichler_block(vote_summary({"votes": [_roll_call(_members("SPD", ["Ada", "Bea"], ["Cem"]))]}))
+        block = self.abweichler_block(vote_summary({"votes": [_roll_call(_members("SPD", ["Ada", "Bea"], ["Cem"]))]})).text()
         for avoided in ("gegen die Linie", "gegen die eigene Fraktion", "Fraktionslinie"):
             self.assertNotIn(avoided, block)
 
@@ -528,8 +515,8 @@ def _committee_report(vote: dict[str, object], *, under_vote_top: bool = True) -
 
 class CommitteePanelTests(unittest.TestCase):
     def committee_line(self, markup: str) -> str:
-        start = markup.index('<p class="vote-committee')
-        return markup[start:markup.index("</p>", start)]
+        [line] = re.findall(r'<p class="note">((?:Beschlussempfehlung|Ausschuss nicht).*?)</p>', markup)
+        return line
 
     def test_a_matched_beschlussempfehlung_is_cited_with_its_drucksache(self) -> None:
         item, report = _committee_report(_vote(document_numbers=["20/101"]))
@@ -589,16 +576,6 @@ class CommitteePanelTests(unittest.TestCase):
         line = self.committee_line(vote_summary({"votes": [vote]}, report=report))
         self.assertIn("Beschlussempfehlung des Haushaltsausschusses", line)
 
-    def test_dossier_sections_pass_the_report(self) -> None:
-        from features.votes import COMPONENT, SittingVotes
-
-        item, report = _committee_report(_vote(document_numbers=["20/101"]), under_vote_top=False)
-        cache = politikfelder.empty_cache()
-        votes = SittingVotes(report, politikfelder.report_vote_vorgaenge(report, cache), cache)
-        stored = {**item, "votes": [from_store(vote) for vote in item["votes"]]}
-        markup = "".join(COMPONENT.dossier_sections(report, {"item": stored, "votes": votes}))
-        self.assertIn("Beschlussempfehlung des Haushaltsausschusses", markup)
-
 
 def _context_cache(**records: dict[str, object]) -> dict[str, object]:
     return {"version": 1, "vorgaenge": records, "dokumentnummern": {"20/1": ["1"], "20/2": ["2"]}}
@@ -611,11 +588,11 @@ class VoteContextPanelTests(unittest.TestCase):
 
     def test_the_block_sits_above_the_tallies_with_its_source(self) -> None:
         markup = self.panel(["1"], "resolved", _context_cache(**{"1": {"titel": "Rentengesetz", "abstract": "Kurz."}}))
-        self.assertIn("<strong>Worum es geht</strong> · Quelle: Deutscher Bundestag/Bundesrat – DIP", markup)
-        self.assertLess(markup.index('class="vote-context"'), markup.index('class="vote-fractions"'))
-        self.assertIn('<a href="https://dip.bundestag.de/vorgang/-/1">Rentengesetz · DIP</a>', markup)
-        self.assertIn('<p class="vote-context-teaser">Kurz.</p>', markup)
-        self.assertNotIn("vote-context-more", markup)
+        [context] = Page(markup).select(".vote-context")
+        self.assertEqual(context.text(), "Worum es geht Quelle: Deutscher Bundestag/Bundesrat – DIP, Vorgang 1 Rentengesetz Kurz.")
+        self.assertEqual(context.links(), ["https://dip.bundestag.de/vorgang/-/1"])
+        self.assertLess(markup.index('class="vote-context"'), markup.index('class="vote-groups"'))
+        self.assertFalse(context.select("details"))
 
     # Value: protects=a Vorgang id that is not digits never reaches the DIP path, the label stays unlinked; fails_when=dip_vorgang_url builds a URL from any id; why_new=B4 review item 10; seam=none
     def test_a_non_digit_vorgang_id_is_not_linked(self) -> None:
@@ -627,7 +604,7 @@ class VoteContextPanelTests(unittest.TestCase):
                 dip_vorgang_url(bad)
         markup = self.panel(["1/x"], "resolved", _context_cache(**{"1/x": {"titel": "T", "abstract": "A."}}))
         self.assertNotIn("dip.bundestag.de", markup)
-        self.assertIn("T · DIP", markup)
+        self.assertIn("DIP, Vorgang 1/x", markup)
 
     # Value: protects=derive and persist read one vote id (cleaned), and a missing id raises instead of becoming "None"; fails_when=vote_identity is str(vote["id"]) again; why_new=B4 review items 5 and 10; seam=none
     def test_vote_identity_cleans_like_persist_and_refuses_no_id(self) -> None:
@@ -645,13 +622,13 @@ class VoteContextPanelTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     _vote_id(vote)
 
-    # Value: protects=a block without a titel still names its Vorgang; fails_when=the label needs titel; why_new=D12 labels are new; seam=none
-    def test_a_block_without_a_titel_is_labelled_by_its_id(self) -> None:
+    # Value: protects=a Vorgang without a titel or a record is still named and linked; fails_when=the sheet needs titel; why_new=D12 labels are new; seam=none
+    def test_a_vorgang_without_a_titel_is_named_by_its_id(self) -> None:
         cache = _context_cache(**{"1": {"vorgangstyp": "Gesetzgebung", "titel": "", "abstract": "A."}})
         markup = self.panel(["1", "2"], "not_fetched", cache)
-        self.assertIn(">DIP-Vorgang 1</a>", markup)
-        self.assertIn(">DIP-Vorgang 2</a>", markup)
-        self.assertEqual(markup.count('class="vote-context-block"'), 2)
+        self.assertEqual(Page(markup).select(".vote-context")[0].links(), [f"https://dip.bundestag.de/vorgang/-/{number}" for number in (1, 2)])
+        for number in (1, 2):
+            self.assertIn(f"DIP, Vorgang {number}", markup)
 
     # Value: protects=no markup injection from DIP text; fails_when=the sanitiser is skipped or the text unescaped; why_new=no abstract rendering before B4; seam=none
     def test_the_abstract_is_sanitised_escaped_and_folded(self) -> None:
@@ -659,21 +636,18 @@ class VoteContextPanelTests(unittest.TestCase):
         markup = self.panel(["1"], "resolved", _context_cache(**{"1": {"titel": "T", "abstract": raw}}))
         self.assertNotIn("<script", markup)
         self.assertNotIn("<strong>Ziel", markup)
-        self.assertIn(
-            '<details class="vote-context-more"><summary>'
-            '<span class="vote-context-teaser">Ziel &amp; Zweck</span> <span class="vote-context-toggle">Ganze Beschreibung</span></summary>'
-            "<p>Ziel &amp; Zweck</p><p>Zweiter &lt;Absatz&gt;</p></details>",
-            markup,
-        )
-        # One teaser, inside the summary: no second copy outside the details.
-        self.assertEqual(markup.count("vote-context-teaser"), 1)
+        [fold] = Page(markup).select("details.teased")
+        self.assertEqual(fold.select("summary")[0].text(), "Ziel & Zweck Ganze Beschreibung")
+        self.assertEqual([p.text() for p in fold.select(".speech-text")[0].select("p")], ["Ziel & Zweck", "Zweiter <Absatz>"])
+        # The teaser stands inside the summary, which hides it once open: no second copy outside.
+        self.assertEqual(Page(markup).text().count("Ziel & Zweck"), 2)
 
     # Value: protects=the panel never says DIP has nothing when we never asked; fails_when=none and not_fetched share copy; why_new=new states; seam=none
     def test_none_and_not_fetched_read_differently(self) -> None:
         no_vorgang = self.panel([], "none", _context_cache())
-        self.assertIn(f'<p class="vote-context-gap">{CONTEXT_NO_VORGANG}</p>', no_vorgang)
+        self.assertIn(CONTEXT_NO_VORGANG, notes(no_vorgang))
         self.assertNotIn(CONTEXT_NONE, no_vorgang)
-        self.assertIn(f'<p class="vote-context-gap">{CONTEXT_NOT_FETCHED}</p>', self.panel([], "not_fetched", _context_cache()))
+        self.assertIn(CONTEXT_NOT_FETCHED, notes(self.panel([], "not_fetched", _context_cache())))
         # A resolved Vorgang with no record yet, and one DIP gives no abstract.
         missing = self.panel(["1"], "resolved", _context_cache())
         self.assertIn(CONTEXT_NOT_FETCHED, missing)
@@ -686,72 +660,22 @@ class VoteContextPanelTests(unittest.TestCase):
     def test_a_partial_not_fetched_answer_says_a_vorgang_is_missing(self) -> None:
         cache = _context_cache(**{"1": {"titel": "T", "abstract": "A."}})
         partial = self.panel(["1"], "not_fetched", cache)
-        self.assertIn("T · DIP", partial)
-        self.assertIn(f'<p class="vote-context-gap">{CONTEXT_NOT_FETCHED}</p>', partial)
+        self.assertIn("Vorgang 1 T A.", Page(partial).text())
+        self.assertEqual(notes(partial).count(CONTEXT_NOT_FETCHED), 1)
         self.assertNotIn(CONTEXT_NOT_FETCHED, self.panel(["1"], "resolved", cache))
         # A known Vorgang without a record says it in its own block, once.
         recordless = self.panel(["1", "2"], "not_fetched", cache)
         self.assertEqual(recordless.count(CONTEXT_NOT_FETCHED), 1)
 
-    def _many(self, count: int, *, missing: tuple[str, ...] = (), state: str = "resolved") -> str:
-        ids = [str(n) for n in range(1, count + 1)]
-        records = {i: {"titel": f"T{i}", "abstract": f"A{i}."} for i in ids if i not in missing}
-        return self.panel(ids, state, _context_cache(**records))
+    # Value: protects=the note on a Vorgang the cache cannot resolve stands once, after the known ones; fails_when=it is dropped where every known Vorgang has a record, or doubles where one has none; why_new=D7; seam=none
+    def test_the_note_on_an_unresolved_vorgang_stands_once(self) -> None:
+        def many(missing: tuple[str, ...], state: str) -> str:
+            records = {i: {"titel": f"T{i}", "abstract": f"A{i}."} for i in "123" if i not in missing}
+            return self.panel(list("123"), state, _context_cache(**records))
 
-    # Value: protects=a vote with many Vorgänge shows 3 blocks and folds the rest best-first, with a counted summary, and a vote with 4 shows all 4 (a fold of one block saves nothing); fails_when=the cap goes, reorders, folds a single block, or the count is wrong; why_new=no test has more than 2 ids (B4 edges item 1); seam=none; no_claim=browser rendering
-    def test_more_than_four_vorgaenge_fold_the_rest_in_order(self) -> None:
-        five = self._many(5)
-        head, fold = five.split('<details class="vote-context-overflow">')
-        self.assertEqual(five.count('<details class="vote-context-overflow">'), 1)
-        self.assertEqual([f">T{n} · DIP<" in head for n in (1, 2, 3, 4, 5)], [True, True, True, False, False])
-        self.assertTrue(fold.startswith("<summary>2 weitere Vorgänge anzeigen</summary>"))
-        self.assertLess(fold.index(">T4 · DIP<"), fold.index(">T5 · DIP<"))
-        self.assertNotIn(">T3 · DIP<", fold)
-        self.assertEqual(five.count("vote-context-block"), 5)
-        # The count names the hidden blocks only: 12 Vorgänge hide 9.
-        self.assertIn("<summary>9 weitere Vorgänge anzeigen</summary>", self._many(12))
-        for count in (1, 3, 4):
-            with self.subTest(count=count):
-                markup = self._many(count)
-                self.assertNotIn("vote-context-overflow", markup)
-                self.assertEqual(markup.count('class="vote-context-block"'), count)
-
-    # Value: protects=a nested abstract fold inside the overflow keeps its own class and the overflow summary is not styled as the abstract toggle; fails_when=the overflow reuses vote-context-more or vote-context-toggle; why_new=B4 edges item 1 (the shared descendant CSS rule); seam=none
-    def test_an_abstract_fold_nested_in_the_overflow_keeps_its_own_class(self) -> None:
-        long_abstract = "<p>" + "Satz. " * 120 + "</p><p>Zweiter Absatz.</p>"
-        ids = [str(n) for n in range(1, 6)]
-        records = {i: {"titel": f"T{i}", "abstract": long_abstract} for i in ids}
-        markup = self.panel(ids, "resolved", _context_cache(**records))
-        overflow = markup.split('<details class="vote-context-overflow">')[1]
-        self.assertIn('<details class="vote-context-more">', overflow)
-        self.assertEqual(overflow.count('<details class="vote-context-more">'), 2)
-        summary = overflow[: overflow.index("</summary>")]
-        self.assertNotIn("vote-context-toggle", summary)
-        self.assertNotIn("vote-context-more", summary)
-
-    # Value: protects=the D7 gap note stays visible when blocks fold, also for a folded block without a record (DD3), and stays once; fails_when=the note moves inside the details, is dropped for a folded missing record, or doubles for an open one; why_new=the fold is new; seam=none
-    def test_the_not_fetched_note_stays_outside_the_fold(self) -> None:
-        note = f'<p class="vote-context-gap">{CONTEXT_NOT_FETCHED}</p>'
-        # Every record present, a number unresolved: the note follows the fold, once.
-        complete = self._many(5, state="not_fetched")
-        self.assertEqual(complete.count(CONTEXT_NOT_FETCHED), 1)
-        self.assertIn("</details>" + note, complete)
-        # Block 5 sits in the fold and has no record: its own block says so inside
-        # the fold, and the note after the fold keeps the gap visible.
-        folded = self._many(5, missing=("5",), state="not_fetched")
-        self.assertEqual(folded.count(CONTEXT_NOT_FETCHED), 2)
-        self.assertIn("</details>" + note, folded)
-        self.assertEqual(folded.count("</details>" + note), 1)
-        self.assertLess(folded.index(CONTEXT_NOT_FETCHED), folded.index("</details>" + note))
-        # Block 1 is open and has no record: it says so itself, no trailing note.
-        open_gap = self._many(5, missing=("1",), state="not_fetched")
-        self.assertEqual(open_gap.count(CONTEXT_NOT_FETCHED), 1)
-        self.assertLess(open_gap.index(CONTEXT_NOT_FETCHED), open_gap.index("<details"))
-        # Not folded at all: unchanged (no trailing note while a record is missing).
-        self.assertEqual(self._many(3, missing=("2",), state="not_fetched").count(CONTEXT_NOT_FETCHED), 1)
-        self.assertEqual(self._many(3, state="not_fetched").count(CONTEXT_NOT_FETCHED), 1)
-        # A resolved vote never gets the note.
-        self.assertNotIn(note, self._many(5))
+        for missing, state, count in (((), "not_fetched", 1), (("2",), "not_fetched", 1), (("2",), "resolved", 1), ((), "resolved", 0)):
+            with self.subTest(missing=missing, state=state):
+                self.assertEqual(notes(many(missing, state)).count(CONTEXT_NOT_FETCHED), count)
 
     # Value: protects=a vote's two panels and its vote_proceedings name the same Vorgänge (D13); fails_when=the context is narrowed per rendering TOP; why_new=new block; seam=none
     def test_a_vote_under_two_tops_shows_one_selection_on_both_panels(self) -> None:
@@ -770,8 +694,8 @@ class VoteContextPanelTests(unittest.TestCase):
         ]
         self.assertEqual(contexts["1"], (["2"], "resolved"))
         for markup in panels:
-            self.assertIn(">Zwei · DIP</a>", markup)
-            self.assertNotIn(">Eins · DIP</a>", markup)
+            self.assertIn("Vorgang 2 Zwei B.", Page(markup).text())
+            self.assertNotIn("Eins", markup)
 
 
 class VotePanelAnchorTests(unittest.TestCase):
@@ -780,7 +704,7 @@ class VotePanelAnchorTests(unittest.TestCase):
         vote = _vote(id=1002)
         first, second = {"index": 1, "votes": [vote]}, {"index": 2, "votes": [vote]}
         report = {"agenda_items": [first, second]}
-        self.assertIn('<section class="vote-panel" id="vote-1002">', vote_summary(first, report=report))
+        self.assertIn('id="vote-1002"', vote_summary(first, report=report))
         self.assertNotIn('id="vote-1002"', vote_summary(second, report=report))
 
     def test_a_sitting_level_vote_is_anchored_in_the_sitting_section(self) -> None:
@@ -823,7 +747,7 @@ class VoteLeadTests(unittest.TestCase):
         markup = vote_summary({"votes": [vote]})
         self.assertIn(f"die {LEAD_TERM} „Antrag „A &amp; B“ &lt;b&gt;fett&lt;/b&gt;“ statt", markup)
         self.assertNotIn("&amp;amp;", markup)
-        self.assertNotIn("<b>", markup)
+        self.assertNotIn("<b>fett", markup)
         deeper = vote_summary({"votes": [vote]}, site_prefix="../../")
         self.assertIn('<a href="../../bundestag.html#abstimmen">namentliche Abstimmung</a>', deeper)
 
@@ -843,6 +767,20 @@ class VoteLeadTests(unittest.TestCase):
         markup = vote_summary({"votes": [vote]})
         self.assertIn("0 Ja, 5 Nein, Enthaltungen: nicht überliefert", markup)
         self.assertIn("10 Ja, 5 Nein, 1 Enthaltung)", vote_summary({"votes": [_vote(total={"yes": 10, "no": 5, "abstain": 1})]}))
+
+    # Value: protects=the result of a vote says which count the source does not give, and shows swatches and figures only for a whole tally;
+    #   fails_when=a missing Nein reads "0 Nein"; why_new=the cases of PR #437, whose pills and bar this panel replaces; seam=vote_summary
+    def test_a_total_with_a_missing_count_names_it_in_words(self) -> None:
+        for total, line in (
+            ({"yes": 300, "no": None, "abstain": 0}, "300 Ja, Nein: nicht überliefert, 0 Enthaltungen, nicht abgegeben: nicht überliefert"),
+            ({"yes": 300, "no": 200, "abstain": 5}, "300 Ja, 200 Nein, 5 Enthaltungen, nicht abgegeben: nicht überliefert"),
+            ({}, "Ja: nicht überliefert, Nein: nicht überliefert, Enthaltungen: nicht überliefert, nicht abgegeben: nicht überliefert"),
+        ):
+            with self.subTest(total=total):
+                markup = vote_summary({"votes": [_vote(total=total)]})
+                self.assertIn(f"<p>{line}</p>", markup)
+                self.assertNotIn('data-component="totals"', markup)
+        self.assertIn('data-component="totals"', vote_summary({"votes": [_vote(total={"yes": 300, "no": 100, "abstain": 0, "absent": 100})]}))
 
     def test_fixture_votes_811_906_996_and_1005_keep_their_recorded_subject_and_counts(self) -> None:
         votes = json.loads((FIXTURES / "vote_interpretation_votes.json").read_text(encoding="utf-8"))
@@ -970,10 +908,10 @@ class VoteLeadTests(unittest.TestCase):
         cache = {"vorgaenge": {"2": {"titel": "Kontext", "abstract": "Eine Beschreibung."}}}
         contexts = politikfelder.report_vote_vorgaenge(report, cache)
         markup = vote_summary(item, report=report, vote_contexts=contexts, vorgang_cache=cache)
-        self.assertLess(markup.index('class="vote-lead"'), markup.index('class="vote-committee"'))
-        self.assertLess(markup.index('class="vote-committee"'), markup.index('class="vote-context"'))
-        self.assertEqual(markup.count('class="vote-lead"'), 1)
-        self.assertEqual(markup.count('class="vote-committee"'), 1)
+        text = Page(markup).text()
+        places = [text.index(words) for words in ("namentliche Abstimmung „", "Beschlussempfehlung des Haushaltsausschusses", "Worum es geht")]
+        self.assertEqual(places, sorted(places))
+        self.assertEqual(text.count("Beschlussempfehlung des Haushaltsausschusses"), 1)
 
     def test_report_link_is_optional_safe_and_present_even_with_dip_abstract(self) -> None:
         vote = _vote(debate_url="https://www.bundestag.de/dokumente/textarchiv/1181880")

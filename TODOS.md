@@ -497,13 +497,22 @@ Paths the check does not cover at all; `xml_contributions` has the same gaps:
 1. **Five Erwiderungen stand in the list, apart from the Kurzintervention they answer:** 18/21 (Dagmar Schmidt), 18/42 (Christine Buchholz, Uwe Kekeritz), 18/88 (Ulrich Lange), 18/110 (André Hahn). The Protokoll prints them inside the Kurzintervention, so their `rede_id` is `nested:<Kurzintervention>:2` and their `sequence` comes after all whole units of the item; `dossier.places` looks only at the next `sequence`. The Rede then says "mit 1 Kurzintervention" and not "und 1 Erwiderung". Fix: after an answer that moves, take the Erwiderungen `stable_ids.printed_in` names it for, where their parent is the same Rede.
 2. **The sentence "Weitere Beiträge, keine Reden und nicht mitgezählt: …" counts answers that now stand in their Rede.** It is true, but at 1,152 items it names more than the list below it shows, and at 523 of them no list follows. A half-sentence on where they stand would help; it must not claim all, because 92 answers stay in the list.
 3. **Those 92 answers** (32 Kurzinterventionen, 60 Erwiderungen) are not named on the closed line of the Rede they answer, such as `ID2110007700` in 21/100. Plan section 2 leaves them in the list with a link and says nothing of the line.
-4. **For PR 4's `tests/dossier_browser_check.js`:** no test fails when `speech_hash_runtime_script` no longer opens the Rede around a Kurzintervention or scrolls to the Rede instead of the answer; a unit test only looks for the selector. It works in the browser (2027-01-02).
-5. **For PR 4's markup:** below 720px the Mehrheitsvotum of a Fraktion is hidden (`.vote-fraction-row em`, older than this branch). The pills say "Enthaltung 134" where the kit's rule is the plural for every number but 1. Ranking titles are cut after four lines by CSS, with the whole heading in the hover text and at the item.
-6. **`tests/dossier_content_check.py` knows the page's own notes by their words** (`NOTES`), the tally by its elements (`total`, one `span`, `dd` or `li` for each count), a Fraktion's Stimmen by the `h4` above them, and a vote panel by an id or class that starts with `vote-`. PR 4 changes some of these; a new note in a Rede shows as "a paragraph that is not its own". The check does not read what the page works out (shares, ranking, Mehrheitsvotum, "mit 2 Zwischenfragen"); `tests/test_dossier_page.py` does.
 
 **Effort:** S
 **Priority:** P3
-**Depends on:** 4 to 6 belong to PR 4 of `docs/plans/dossier-restyle.md`
+**Depends on:** None
+
+### The restyled Dossier: ideas and limits (PR 4 of `docs/plans/dossier-restyle.md`)
+
+**What:** nothing here makes a sentence or figure wrong.
+1. **Phones: the page is taller than before.** At 375px 21/84 is 27,440px high (23,020 before), 18/237 117,552 (98,610), measured 2027-01-02. The causes are the ranking, whose rows all stay visible, a line for each Fraktion, and the source lines. Folding the ranking on phones would win most of it back.
+2. **The Fraktion of a Beitrag is stored and not shown.** The line of a Zwischenfrage names the person alone.
+3. **Where in the Rede a Zwischenfrage was asked is not stored,** so it stands in the list before the Reden. With its paragraph position it could stand in the text, as DESIGN.md "Reading a speech" has it.
+4. **A vote's title ends in "…" where bundestag.de cuts it.** The Dossier prints it as stored.
+
+**Effort:** M
+**Priority:** P3
+**Depends on:** None
 
 ### Store digest and gate/loader edges: what the land review of 2026-12-11 leaves
 
@@ -927,7 +936,7 @@ Measured on the A3 store, 2026-11-07: 590 links, 556 votes, 0 across protocols. 
 39. **A step test** (coverage audit): step 5 with a TOP or position that has no page data must keep both TOPs (`_overlap` returns None, which `_boundary_vorgaenge` treats as holding). The second one, on `named - dealt` in `_dip_documents`, is no longer missing (v0.50.46.0): three test modules fail without it.
 
 **Deferred from vote PR C2 (2026-11-22), none a wrong link or figure (no entry drops or flags); 43–48 from its code review, 49–51 from its ship review:**
-40. **`.vote-state-note` has no rule on the dossier.** The class carries no style in the Dossier's stylesheet, so the note renders at body size in full ink, where DESIGN.md sets notes in `note` size. Older than C2 (the inverted-vote explanation and `_refiled_note_html` use it); C2's drop and flag lines use the same class (`vote-link-review` added as a hook). Fix with the site restyle or a one-line rule.
+40. ~~`.vote-state-note` has no rule on the dossier.~~ Done 2027-01-02 with the restyle of the Dossier: the notes of a vote are `.note`.
 42. **A stale acting entry stops the run with a wrapped error, not an `ERROR [reviewed-vote-links]` line.** At persist it surfaces as `DatabaseRebuildError` naming the sitting; online, from `enrich_with_api`, as a traceback. The message names the entry and the fix. A malformed file is caught at `main` with the tagged line.
 43. ~~**The drop and flag line names the TOP only by `top_id`.**~~ **Done (2026-12-19):** the line names the sub-item ("Abschnitt 2 von 2" and the heading start) where the sitting repeats the TOP id.
 44. ~~**A `wrong` + `flag` entry is shown as "nicht sicher geprüft".**~~ **Done (2026-12-19):** `check` refuses `wrong` with `flag`; a link the review judged wrong is a `drop`. The plan's table follows.
@@ -3148,7 +3157,7 @@ Done when `security.txt` is served by the preview and the owner check has passed
 2. ~~Real store (with A3's owed rebuild): batch 5's replay on main vs. the branch (equal `_content_digests`, mode, gid and lock path, no staged leftovers; with `--force-export` identical file hashes except table CSV modes 0600→0644); batch 6's panel hashes on `a3/full` and `b4-local` (expect 0 of 556 and 0 of 217 to change); batch 7's `--offline` build before and after with the same `--today` (differences only in `feeds/`, the cache file and the puls.html line plus script), and one online persisting build logging a single `[sitzungskalender]` line with about 22 weeks for 2026.~~ **Closed 2026-11-12, by the fresh online build of the reference store.**
    - The online check passes. Its bootstrap build logged exactly one line, `[sitzungskalender] angelegt: 43 Sitzungswochen aus 2 Dateien`, and `data/sitzungskalender.json` holds 22 weeks for 2026 and 21 for 2027.
    - The batch 5, 6 and 7 before/after comparisons can no longer run as written. `a3/full` and `b4-local` are not on this machine, and later merges move the same outputs. The fresh store's gate covers the code they checked, all at 28799ac: unchanged replay, export match, link audit and publication. Planner decision D8 in `docs/plans/e4-repersist.md`; the owner can reopen it.
-3. A look at the ▸/▾ vote-context toggles in Safari and VoiceOver.
+3. ~~A look at the ▸/▾ vote-context toggles in Safari and VoiceOver.~~ Gone 2027-01-02: the restyled Dossier has the kit's folds.
 
 **Why:** The v0.28.0.0 /ship could run only the demo build (puls.html byte-identical to main without the cache), the abstract replay (0 of 8,737 change) and the browser checks (25/25); every batch measurement predates A3.
 
@@ -3790,20 +3799,10 @@ Found by the five-more-todos-3 `/ship` review (2026-10-31: red team, Codex adver
 **Priority:** P3
 **Depends on:** None
 
-### Vote panel tail (batch 6): deferred review findings
-
-**What:** The /gstack-review of `fix/todo-batch-6-vote-panel-tail` (2026-11-01) found three things. (1) Done: the time bound carries its `gstack-timing-ok` reason. (2) The `@media print` block does not open `details.vote-context-overflow`, or the abstract fold, so folded Vorgänge are missing on paper. (3) A folded block with a record but no abstract and no Antrag text keeps its `CONTEXT_TEXT_NOT_FETCHED` note inside the fold. The DD3 trailing note covers only a missing record. From the v0.28.0.0 /ship (2026-11-01): (4) `render_vote_context`'s docstring does not mention the fold or where the gap note sits; (5) `test_context_toggles_show_their_state_and_folded_blocks_stay_separated` asserts exact CSS strings, so a reformat breaks it; a browser check of the computed `::before` content and the 44 px target would prove the behaviour.
-
-**Why:** (2) and (3) need 5 or more Vorgänge per vote; the maximum today is 3.
-
-**Effort:** S
-**Priority:** P4
-**Depends on:** None
-
 ### Mitberatende Ausschüsse on the vote panel: deferred review findings
 
 **What:** Findings from the review of `claude/mitberatende-ausschuesse` (2026-12-31). None states anything false.
-1. **No gap above the line.** `.vote-context p { margin:0 }` in `scripts/render/pages/dossier.py` is more specific than `.vote-committee { margin:10px 0 0 }`, so "Mitberatende Ausschüsse: …" stands flush under the abstract, where its siblings have 4px. Give the line its own class there.
+1. ~~No gap above the line.~~ Done 2027-01-02 with the restyle of the Dossier.
 2. **Long lists are hard to read.** Vote 773 names 18 committees in one sentence, and committee names hold commas and "und" themselves. Fold or list them from about 8 on (44 votes).
 3. **No line does not say why.** Of the 215 votes without one, some Vorgänge went to a leading committee alone, for others the store holds no referral. The panel does not tell the two apart.
 4. **A referral of the vote's own day never counts.** Right for vote 921, the only case today. A bill referred to co-advising committees, advised on and voted on in one day would lose its line. The pages of `position_decisions` (`page`) could order the two.

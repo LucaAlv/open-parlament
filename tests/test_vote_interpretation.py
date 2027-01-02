@@ -36,6 +36,7 @@ import vote_links
 import validate_dip_protocol as dip
 from _page import Page
 from _support import FIXTURES, ROOT
+from _page import Page
 from _votes_fixture import vote_summary
 
 LEGEND = "Ja = Antrag ablehnen · Nein = Antrag annehmen"
@@ -1352,7 +1353,7 @@ class RepairedReportsTests(unittest.TestCase):
                 self.assertEqual(exported[vote_id][field], "" if row[field] is None else str(row[field]), (vote_id, field))
         # The dossier panels show the legend and the Antrag's outcome in every occurrence of an inverted vote only...
         page = (self.output_dir / "protocols" / "plenarprotokoll-20-157.html").read_text(encoding="utf-8")
-        leads = re.findall(r'<p class="vote-lead">(.*?)</p>', page)
+        leads = re.findall(r'<p>((?:Am [0-9.]+|Im Bundestag) fand.*?)</p>', page)
         for vote_id in ("906", "996", "1005"):
             counts = by_id[vote_id]["total"]
             lead = next(text for text in leads if f'{counts["yes"]} Ja, {counts["no"]} Nein' in text)
@@ -1365,7 +1366,8 @@ class RepairedReportsTests(unittest.TestCase):
         self.assertEqual(page.count("Antrag: Abgelehnt"), inverted_occurrences)
         self.assertNotIn("Kein Ergebnis verfügbar", page)
         # 906's groups are told against the Antrag, with FDP's two Abweichler named.
-        self.assertEqual(page.count(">Ja (hier: gegen den Antrag)<"), 2)
+        [vote_906] = Page(page).select('[id="vote-906"]')
+        self.assertEqual(sum("Mehrheit: Ja (hier: gegen den Antrag)" in row.text() for row in vote_906.select("li.vote-group")), 2)
         self.assertIn("Kubicki", page)
         self.assertIn("Strack-Zimmermann", page)
         # ...and so do the archive rows, where a computed result stays marked.
@@ -1413,7 +1415,7 @@ class RepairedReportsTests(unittest.TestCase):
         self.assertTrue(all(copy_["debate_url"] == url for copy_ in self.saved_votes()["811"]))
         page = (self.output_dir / "protocols/plenarprotokoll-20-157.html").read_text()
         self.assertEqual(page.count("Bericht und Debatte beim Bundestag"), 2)  # 811 under TOP 10, 996 among the sitting votes
-        self.assertEqual(page.count('class="vote-lead"'), sum(len(copies) for copies in self.saved_votes().values()))
+        self.assertEqual(page.count('data-component="dossier-vote"'), sum(len(copies) for copies in self.saved_votes().values()))
         self.test_a_second_repair_changes_nothing()
 
     def test_a_fresh_absence_clears_cached_links_before_persistence(self) -> None:

@@ -18,6 +18,7 @@ import data_recipes
 import derive
 import persist_store as pulse_store
 from _support import FIXTURES
+from _page import Page
 from _votes_fixture import fractions_of, vote_summary
 from render.pages import abgeordnete
 
@@ -87,19 +88,14 @@ class StaleCachedReportTests(unittest.TestCase):
                 conn.close()
         self.assertEqual(rows, {"SPD": None, "CDU/CSU": None, "FDP": "yes"})
 
-    def test_the_vote_panel_shows_no_pill_for_a_tie_or_nobody_voting(self) -> None:
+    def test_the_dossier_names_no_majority_for_a_tie_or_nobody_voting(self) -> None:
         report = stale_report()
         markup = vote_summary(report["agenda_items"][0], report=report)
-        rows = {
-            re.search(r"<strong>([^<]+)</strong>", block).group(1): block
-            for block in markup.split('<div class="vote-fraction-row">')[1:]
-        }
+        rows = {row.select(".frak")[0].text(): row.text() for row in Page(markup).select("li.vote-group")}
         self.assertEqual(set(rows), {"SPD", "CDU/CSU", "FDP"})
-        self.assertNotIn('<em class="vote-pill', rows["SPD"])
-        self.assertNotIn('<em class="vote-pill', rows["CDU/CSU"])
-        self.assertIn('<em class="vote-pill vote-yes">Ja</em>', rows["FDP"])
-        # "nicht abgegeben" is a Stimme count, never a Mehrheitsvotum pill.
-        self.assertNotIn("vote-absent", "".join(re.findall(r'<em class="vote-pill[^>]*>', markup)))
+        self.assertNotIn("Mehrheit:", rows["SPD"])
+        self.assertNotIn("Mehrheit:", rows["CDU/CSU"])
+        self.assertIn("Mehrheit: Ja", rows["FDP"])
 
     def test_the_votes_archive_gives_them_no_position(self) -> None:
         report = stale_report()

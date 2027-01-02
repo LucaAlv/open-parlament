@@ -38,11 +38,13 @@ from features.votes import vote_anchor_id
 from render.common import dossier_path
 from render_html import safe_href, speech_anchor
 
-#: How a page may name a Stimme, in any case: the words in use and the ones before the restyle.
+#: How a page may name a Stimme, in any case.
 KINDS = {"yes": ("Ja",), "no": ("Nein",), "abstain": ("Enthaltung", "Enthaltungen", "enthalten"), "absent": ("nicht abgegeben",)}
 
-#: The page's own sentences among the paragraphs of a unit.
-NOTES = re.compile(r"Nicht als Rede gezählt\.|Zwischenfragen in dieser Rede: .*|Profil auf \S+( ↗)?|Dieser Bericht enthält keinen Redetext\. .*")
+#: The classes of a ``<p>`` that holds the page's own words: where a text is from, a remark, a name, links. Every other one is printed text.
+OWN_WORDS = {"origin", "note", "frak-large", "speech-after"}
+#: What the page says where the Protokoll prints no text for a unit.
+NO_TEXT = "Das Protokoll druckt zu dieser Rede keinen Text."
 #: From this length on, a paragraph is looked for on the whole page. A shorter one ("Ja.") may stand there for another reason.
 LONG = 40
 
@@ -72,13 +74,17 @@ def joined(text: str) -> str:
     return "".join(text.split())
 
 
+def is_printed(node: Node) -> bool:
+    return node.tag == "p" and not OWN_WORDS & set(node.attrs.get("class", "").split())
+
+
 def paragraphs(node: Node, others: set[str]) -> list[str]:
     """The printed paragraphs of a unit, without those of another unit that stands inside it."""
     found = []
     for child in node.children:
         if not isinstance(child, Node) or child.attrs.get("id") in others:
             continue
-        found += [words(text_of(child, apart=""))] if child.tag == "p" else paragraphs(child, others)
+        found += [words(text_of(child, apart=""))] if is_printed(child) else paragraphs(child, others)
     return [text for text in found if text]
 
 
@@ -95,7 +101,7 @@ def enclosed(node: Node, names: set[str], around: str | None = None) -> Iterator
 def own_text(node: Node, others: set[str]) -> str:
     """What the page says of a unit beside its paragraphs: who, in what capacity, where."""
     parts = [child if isinstance(child, str) else own_text(child, others) for child in node.children
-             if isinstance(child, str) or (child.tag != "p" and child.attrs.get("id") not in others)]
+             if isinstance(child, str) or (not is_printed(child) and child.attrs.get("id") not in others)]
     return words(" ".join(parts))
 
 
@@ -144,6 +150,7 @@ def _units(conn: sqlite3.Connection, protocol_id: str, items: dict[str, Any], pl
     for row in map(row_dict, conn.execute("SELECT * FROM contributions WHERE protocol_id = ?", (protocol_id,))):
         units.append((row["id"], f"{row['kind']} {row['rede_id']}", row))
     names = {name for name, *_ in units}
+    within = {top.attrs["id"]: {node.attrs.get("id") for node in walk(top)} for top in walk(page) if top.attrs.get("id", "").startswith("top-")}
     encloses = dict(enclosed(page, names))
     held = Counter[str]()
     for name, what, row in units:
@@ -152,7 +159,9 @@ def _units(conn: sqlite3.Connection, protocol_id: str, items: dict[str, Any], pl
         node = place(name, what)
         if node is None:
             continue
-        printed = [line for line in paragraphs(node, names - {name}) if not NOTES.fullmatch(line)]
+        if row["agenda_item_id"] is not None and name not in within.get(top := f"top-{items[row['agenda_item_id']]['item_index']}", ()):
+            found.append(f"{what}: it does not stand in {top}")
+        printed = [line for line in paragraphs(node, names - {name}) if line != NO_TEXT]
         if printed != stored:
             lost, strange = Counter(stored) - Counter(printed), Counter(printed) - Counter(stored)
             if lost or not strange:
@@ -163,8 +172,11 @@ def _units(conn: sqlite3.Connection, protocol_id: str, items: dict[str, Any], pl
         if row["speaker_name"] and not any(re.search(rf"{re.escape(words(who))}(?!\w)", said) for who in (row["speaker_name"], derive.undouble(row["speaker_name"]))):
             found.append(f"{what}: {row['speaker_name']} is not named")
         source = f"S. {row['page']}" + (f" {row['page_quadrant']}" if row.get("page_quadrant") else "")
-        if row["page"] and not re.search(rf"{re.escape(source)}(?!\w)", said):
+        given = set(re.findall(r"S\. \d+(?: [A-D](?!\w))?", said))
+        if row["page"] and source not in given:
             found.append(f"{what}: {source} is not given")
+        if strange := given - {source}:
+            found.append(f"{what}: it gives {', '.join(sorted(strange))}, the store {source}")
         rede = reden.get((row["agenda_item_id"], row.get("parent_rede_id") or ""))
         if name in encloses and encloses[name] != rede:
             found.append(f"{what}: it stands in {encloses[name]}, not in {row.get('parent_rede_id')}")
@@ -195,7 +207,7 @@ def _documents(conn: sqlite3.Connection, protocol_id: str, items: dict[str, Any]
         section = at.get(f"top-{items[item]['item_index']}")
         # A vote names its own Drucksachen; one that stands only there is missing from the list. A vote
         # under two items has its id on the first panel alone, the second only its class.
-        for node in walk(section, skip="vote-") if section is not None else ():
+        for node in walk(section, skip="vote") if section is not None else ():
             if node.tag in ("a", "span"):
                 listed[item][words(text_of(node)).removeprefix("BR-Drs. "), node.attrs.get("href", "")] += 1
     for (item, number), urls in wanted.items():
@@ -230,7 +242,7 @@ def _votes(conn: sqlite3.Connection, protocol_id: str, place: Any) -> list[str]:
                 found.append(f"{what}: the counts of {group['name']} are missing")
         printed, group = Counter[tuple[str, str, str]](), ""
         for node in walk(panel):
-            group = joined(text_of(node)) if node.tag == "h4" else group
+            group = joined(text_of(node)) if node.tag == "h5" else group
             if node.tag == "li" and group and (one := stimme(text_of(node))):
                 printed[group, *one] += 1
         cast = Counter((joined(party or "Unbekannt"), joined(name), kind) for party, name, kind in conn.execute(
@@ -243,9 +255,9 @@ def _votes(conn: sqlite3.Connection, protocol_id: str, place: Any) -> list[str]:
 
 
 def total(text: str) -> tuple[str | None, int | None]:
-    """The kind and the number of an element that says only "Ja 382" or "Ja: 382"."""
+    """The kind and the number of an element that says only "382 Ja"."""
     for kind, names in KINDS.items():
-        if match := re.fullmatch(rf"(?:{'|'.join(names)}):?\s*(\d[\d.]*)", words(text), re.IGNORECASE):
+        if match := re.fullmatch(rf"(\d[\d.]*) (?:{'|'.join(names)})", words(text), re.IGNORECASE):
             return kind, int(match[1].replace(".", ""))
     return None, None
 
@@ -263,6 +275,8 @@ def stimme(text: str) -> tuple[str, str] | None:
 def says(text: str, counts: dict[str, int]) -> bool:
     """Whether ``text`` gives every count with its word, "Ja: 382" or "382 Ja". One of the two forms has to
     hold for all: in "Ja 382 Nein 214" the 382 also stands before "Nein"."""
+    text = words(text)  # the page keeps a number and its word on one line with a no-break space
+
     def form(pattern: str) -> bool:
         return all(any(re.search(pattern.format(word=word, number=f"{count:,}".replace(",", r"\.?")), text, re.IGNORECASE) for word in KINDS[kind])
                    for kind, count in counts.items())
@@ -291,7 +305,7 @@ def check(store: Path, pages: Path, before: Path | None, gone: str | None, sitti
     with contextlib.closing(sqlite3.connect(f"{store.resolve().as_uri()}?mode=ro", uri=True)) as conn:
         conn.row_factory = sqlite3.Row
         found = problems(conn, protocol_id, page)
-    if before is not None:
+    if before is not None and (before / name).is_file():  # a Sitzung newer than that build has none
         found += [f"gone: {what}" for what in sorted(lost_since(read_tree((before / name).read_text(encoding="utf-8")), page, gone))]
     return number, found
 
@@ -316,6 +330,9 @@ def main() -> int:
         for problem in found[:args.show]:
             print(f"  {problem}")
     print(f"{len(results)} Dossiers read, {len(bad)} with a problem, {sum(len(found) for _, found in bad)} problems")
+    if args.before:
+        alone = sum(not (args.before / Path(dossier_path(number)).name).is_file() for _, number in sittings)
+        print(f"{alone} without an older page to compare with")
     return 1 if bad or not results else 0
 
 

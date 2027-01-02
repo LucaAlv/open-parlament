@@ -511,7 +511,7 @@ summary { padding-block: 10px; min-height: var(--target); cursor: pointer; }
 .fold[open]:has(> .rows) > summary { position: sticky; top: 0; z-index: 1; background: var(--ground); }
 /* The browser does not know of that line: without this a focused link can stand behind it. Two lines high on a phone. */
 .fold > .rows a { scroll-margin-top: calc(2 * var(--target)); }
-.fold.quiet > summary > :is(h2, h3), .fold.quiet > .prose { font: var(--t-note); letter-spacing: var(--ls-note); }
+.fold.quiet > summary > :is(h2, h3, h4), .fold.quiet > .prose { font: var(--t-note); letter-spacing: var(--ls-note); }
 .fold.quiet > :last-child { margin-bottom: var(--s4); }
 .fold > .rows > .vrow:first-child { border-top: 0; }
 .fold > .rows > .vrow:not(:has(~ .vrow:not([hidden]))) { border-bottom: 0; }
@@ -520,16 +520,20 @@ summary { padding-block: 10px; min-height: var(--target); cursor: pointer; }
 .ranking > li + li { border-top: 1px solid var(--hair); }
 .ranking > li { padding-block: var(--s3); }
 .ranking > li > a { grid-column: 1 / -1; display: grid; align-content: center; min-height: var(--target); }
+.ranking .official { max-width: var(--measure); }
 .ranking .share-text { grid-column: 2; }
 .item { scroll-margin-top: var(--s4); }
 .item + .item { margin-top: var(--section); padding-top: var(--s5); border-top: 1px solid var(--hair); }
 .item > * + * { margin-top: var(--s4); }
+.item > h3, .vote { margin-top: var(--s6); }
+.item > .who + .who { margin-top: 0; }
+.item .note { max-width: var(--measure); }
 .papers { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.75rem, 1fr)); gap: var(--s2); font: var(--t-figure-small); letter-spacing: var(--ls-figure-small); }
 .papers > .wide { grid-column: span 2; }
 .papers > li { display: flex; align-items: center; min-height: 24px; overflow-wrap: anywhere; }
 .papers a { display: flex; flex: 1; align-items: center; min-height: var(--target); }
 .speakers > li + li { border-top: 1px solid var(--hair); }
-.speaker { display: grid; grid-template-columns: 15rem minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s4); min-height: var(--target); padding-block: var(--s2); text-decoration: none; }
+.speaker { display: grid; grid-template-columns: 17rem minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s4); min-height: var(--target); padding-block: var(--s2); text-decoration: none; }
 .speaker > .frak { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
 .speaker-who, .speech-facts { font: var(--t-note); letter-spacing: var(--ls-note); }
 .speaker-place { font: var(--t-figure-small); letter-spacing: var(--ls-figure-small); }
@@ -548,11 +552,46 @@ summary { padding-block: 10px; min-height: var(--target); cursor: pointer; }
 .speech-after a { display: inline-flex; align-items: center; min-height: var(--target); }
 .beleg, .gap-title[id] { scroll-margin-top: var(--s2); }
 
+/* A Tagesordnungspunkt's wording as the Protokoll lays it out: marker, then its paragraphs. */
+.top-parts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s4) var(--s3); max-width: var(--measure); overflow-wrap: anywhere; }
+.top-part { display: grid; grid-template-columns: minmax(0, 1fr); grid-column: 1 / -1; gap: var(--s1); }
+.top-marker + .top-part { grid-column: 2; }
+.top-subject { font-weight: 600; }
+/* Label and words share a line where they fit; the label never gives up its width for them. */
+.shares > .share { display: flex; flex-wrap: wrap; }
+.shares .share-text { flex: 1 1 auto; }
+.shares .share-line { width: 100%; }
+.alone a, .vote-title a { display: inline-block; padding-block: 10px; margin-block: -10px; min-height: var(--target); }
+.to-ranking { font: var(--t-note); letter-spacing: var(--ls-note); }
+.contributions > .beleg + .beleg, .speeches > .speech + .speech { margin-top: 0; }
+.contributions > .beleg { border-top: 1px solid var(--hair); }
+.contributions > .beleg:last-child { border-bottom: 1px solid var(--hair); }
+.contributions > .beleg > .sourced { margin-bottom: var(--s4); }
+
+/* A namentliche Abstimmung at its Tagesordnungspunkt. */
+.vote { scroll-margin-top: var(--s4); }
+.vote > * + * { margin-top: var(--s4); }
+.vote-context > * + * { margin-top: var(--s3); }
+.vote-context > .slip { max-width: min(100%, calc(var(--measure) + 2 * var(--s5))); }
+.teased > summary { max-width: var(--measure); }
+.teased > summary > .more { text-decoration: underline; text-underline-offset: 0.2em; }
+.teased[open] > summary > .teaser { display: none; }
+.vote-groups { border-top: 1px solid var(--hair); }
+.vote-group { display: grid; grid-template-columns: 15rem minmax(0, 1fr) auto; align-items: baseline; gap: var(--s1) var(--s4); padding-block: var(--s3); border-bottom: 1px solid var(--hair); }
+.vote-group > .note, .departed { grid-column: 2 / -1; }
+.majority { display: flex; align-items: center; gap: var(--s2); }
+.departed > ul { display: flex; flex-wrap: wrap; gap: 0 var(--s4); font: var(--t-note); letter-spacing: var(--ls-note); }
+.departed a, .member-group a { display: inline-flex; align-items: center; min-height: var(--target); }
+.member-group > h5 { margin: 0; font-size: 1em; }
+.member-group + .member-group { margin-top: var(--s5); }
+.member-group > ul { columns: 3 16rem; column-gap: var(--s6); }
+.member-group li { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 28px; break-inside: avoid; font: var(--t-note); letter-spacing: var(--ls-note); }
+
 /* Person pages (abgeordnete/): who it is, the parts of a section, gaps side by side. */
 .person-line { font: var(--t-name-large); letter-spacing: var(--ls-name-large); }
 .page-head > .person-line { margin-top: calc(-1 * var(--s1)); }
 .person-line .fbar { height: 0.72em; }
-main > .figures, main > .note, main > .prose, main > .gaps { margin-bottom: var(--s5); }
+main > .figures, main > .note, main > .prose, main > .gaps, main > .gap:has(+ .figures) { margin-bottom: var(--s5); }
 main > .note, main > section > .note { max-width: var(--measure); }
 main > section > * + *, [data-person-lists] > * + * { margin-top: var(--s4); }
 main > section > .origin + .fold, main > section > .note + .fold { margin-top: var(--s4); }
@@ -762,6 +801,15 @@ main pre { max-width: 100%; padding: var(--s3); overflow: auto; border: 1px soli
   .wall-row, .who, .ranking > li { grid-template-columns: minmax(0, 1fr); }
   .ranking .share-text { grid-column: 1; text-align: left; }
   .speaker { grid-template-columns: minmax(0, 1fr) auto; }
+  .shares .share-text { text-align: left; }
+  .item > * + * { margin-top: var(--s3); }
+  .item > h3, .vote { margin-top: var(--s5); }
+  .item + .item { margin-top: var(--s6); }
+  .item > .who { display: flex; flex-wrap: wrap; margin-top: 0; padding-block: var(--s1); }
+  .item > .who > .who-count { margin-left: auto; }
+  .vote-group { display: flex; flex-wrap: wrap; padding-block: var(--s2); }
+  .vote-group > .majority { margin-left: auto; }
+  .vote-group > :is(.vrow-count, .note, .departed) { order: 1; width: 100%; }
   .speaker > .frak { grid-column: 1 / -1; }
   .speech > summary { grid-template-columns: 1.25rem minmax(0, 1fr); }
   .speech-facts { grid-column: 2; }
@@ -793,6 +841,14 @@ main pre { max-width: 100%; padding: var(--s3); overflow: auto; border: 1px soli
 @media print {
   .fold::details-content { content-visibility: visible; block-size: auto; }
   .fold > summary { position: static; }
+  .to-ranking { display: none; }
+  /* Nobody taps paper: a Sitzung with five votes prints over 3,000 names. */
+  .member-group :is(li, a), .departed a, .papers a, .speaker { min-height: 0; }
+  .member-group > ul { columns: 3 12rem; column-gap: var(--s5); }
+  .member-group .cast { white-space: nowrap; }
+  .item > h2 + .note, .item > h2 ~ .alone { break-after: avoid; }
+  .item > .slip { break-inside: avoid; }
+  .speaker, .speech > summary { padding-block: var(--s1); min-height: 0; }
   /* A Rede or Beitrag prints as the reader left it: all of a Sitzung's are over 100 pages. */
   .item > h2, .speech > summary, .speech-kind, .contribution > h4 { break-after: avoid; }
   .ranking > li, .speakers > li, .papers > li { break-inside: avoid; }

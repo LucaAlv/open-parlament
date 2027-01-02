@@ -15,6 +15,7 @@ if __name__ == "__main__":
 import argparse
 import contextlib
 import copy
+import dataclasses
 import json
 import tempfile
 from pathlib import Path
@@ -24,6 +25,7 @@ import build_site
 import derive
 import persist_store
 import vote_links
+from render import static
 from render.pages import dossier
 
 
@@ -47,7 +49,8 @@ def placed(report: dict[str, Any]) -> dict[str, Any]:
 
 
 def render(report: dict[str, Any]) -> str:
-    """The Dossier of ``report``. ValueError where its votes cannot be read."""
+    """The Dossier of ``report``, which names no newest Sitzung: its store holds this one
+    alone. ValueError where its votes cannot be read."""
     derive.require_vote_shape(report)
     report = placed(report)
     with tempfile.TemporaryDirectory() as tmp:
@@ -56,14 +59,17 @@ def render(report: dict[str, Any]) -> str:
             persist_store.persist_report(conn, report)
             persist_store.settle_listed_names(conn)
         [stored] = build_site.StoredDossiers(path).values()
-    return dossier.page(stored, cached=report)
+    return dossier.page(dataclasses.replace(stored, newest=None), cached=report)
 
 
 def main() -> int:
     args = parse_args()
     report = json.loads(args.input.read_text(encoding="utf-8"))
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(render(report), encoding="utf-8")
+    page = render(report)
+    static.write(args.output.parent)
+    # A build's Dossier lies one folder below the assets, this one beside them.
+    args.output.write_text(page.replace(f'"../{static.DIRECTORY}/', f'"{static.DIRECTORY}/'), encoding="utf-8")
     print(args.output)
     return 0
 

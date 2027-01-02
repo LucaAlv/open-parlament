@@ -15,6 +15,7 @@ import persist_store as pulse_store
 import _site_store_fixture as store_fixture
 import build_site
 import speech_kinds
+from _page import Page
 
 HEADING = [
     {"klasse": "T_NaS", "text": "\ta)\tErste Beratung des Entwurfs eines Gesetzes"},
@@ -150,8 +151,8 @@ class DossierFromStoreTests(unittest.TestCase):
         html = self.page(report(xml_speakers=[rede], xml_speech_count=1, xml_contributions=[frage], heading_paragraphs=HEADING,
                                 page_range={"start": {"page": 12, "quadrant": "A"}, "end": {"page": 13, "quadrant": "C"}},
                                 xml_drucksachen=[{"dokumentnummer": "21/7", "url": "https://dserver.bundestag.de/btd/21/000/2100007.pdf"}]))
-        for shown in ("Tagesordnungspunkt 1 · S. 12 A bis 13 C", "Zwei Punkte fehlen. Eine Abstimmung passt nicht.", "Dr. Eva Waldmann",
-                      "Bundesministerin für Wald · S. 12 B", "<p>Der Wald steht.</p><p>Danke.</p>", "Bundesregierung 1", "Otto Wiese",
+        for shown in ("Tagesordnungspunkt 1 · S. 12 A bis 13 C", "<p>Zwei Punkte fehlen.</p><p>Eine Abstimmung passt nicht.</p>", "Dr. Eva Waldmann",
+                      "Bundesministerin für Wald · S. 12 B", "<p>Der Wald steht.</p><p>Danke.</p>", "Otto Wiese",
                       ">Enthaltende Rede</a>", '2100007.pdf">21/7</a>'):
             with self.subTest(shown):
                 self.assertIn(shown, html)
@@ -192,7 +193,7 @@ class DossierFromStoreTests(unittest.TestCase):
         sitting["agenda_items"][1].update(xml_speakers=[rede(2, 10)], xml_speech_count=1)
         html = self.page(sitting)
         self.assertEqual(re.findall(r"Zeichen, (\d+ %) des Redetextes", html), ["75 %", "25 %"])
-        self.assertIn(">Originalprotokoll · S. 13</a>", html)
+        self.assertIn(">Plenarprotokoll 21/2, S.\xa013</a>", html)
         papers = [html.index(f"21/{number}</") for number in (9, 8, 5, 3)]
         self.assertEqual(papers, sorted(papers))
         self.assertIn("Ida Igel (SPD): auf der geprüften Liste", html)
@@ -225,21 +226,13 @@ class DossierFromStoreTests(unittest.TestCase):
                     self.assertIn(shown, pages[number])
                 self.assertNotIn(other, pages[number])
 
-    # Value: protects=the two things only the cached report holds still reach the page: a KI-Zusammenfassung, on its Tagesordnungspunkt and in the
-    #   list of the sitting, and the raw records of the development view; fails_when=page() hands the components the stored item, which has
-    #   neither; why_new=the other tests call the components directly with an item of their own; seam=dossier.page
-    def test_summaries_and_raw_records_come_from_the_cached_report(self) -> None:
-        rede = {"rede_id": "ID1", "sequence": 1, "speaker": {"display_name": "Otto Wiese", "fraktion": "SPD"}, "char_count": 5, "paragraph_count": 1,
-                "paragraphs": ["Hallo"], "text": "Hallo", "source_page": {"page": 12}}
-        sitting = report(xml_speakers=[rede], xml_speech_count=1)
-        raw = report(xml_speakers=[rede], xml_speech_count=1, api={"activities_count": 41},
-                     llm_summary={"text": "Kurz gefasst.", "source_chunks": [{"id": "C1", "rede_id": "ID1"}]})
+    # Value: protects=the raw records, which no store holds, reach the development view and no other page; fails_when=page() prints the
+    #   stored item there, which has none, or a published page shows them; seam=dossier.page
+    def test_the_raw_records_of_the_development_view_come_from_the_cached_report(self) -> None:
+        raw = report(api={"activities_count": 41})
         raw["sampled_people"] = [{"nachname": "Stichprobe"}]
-        html = self.page(sitting, cached=raw)
-        self.assertEqual(html.count("<p>Kurz gefasst.</p>"), 2)
-        self.assertNotIn("Kurz gefasst.", self.page(sitting))
-        self.assertNotIn("41 Aktivitäten", html)
-        development = self.page(sitting, cached=raw, include_dev_view=True)
+        self.assertNotIn("41 Aktivitäten", self.page(report(), cached=raw))
+        development = self.page(report(), cached=raw, include_dev_view=True)
         self.assertIn("41 Aktivitäten", development)
         self.assertIn("Stichprobe", development)
 
@@ -270,15 +263,15 @@ class DossierFromStoreTests(unittest.TestCase):
                          api={"linked_drucksachen": [{"dokumentnummer": "12/25", "herausgeber": "BR"}]})
         sitting["protocol"]["verteildatum"] = "2025-05-15"
         html = self.page(sitting)
-        for shown in ("<h1>Protokoll der 2. Sitzung</h1>", "Sitzung vom 14.05.2025 · verteilt am 15.05.2025", ">BR-Drs. 12/25</", "SPD 2"):
+        for shown in ("<h1>Protokoll der 2. Sitzung</h1>", "Sitzung vom 14.05.2025 · verteilt am 15.05.2025", ">BR-Drs. 12/25</"):
             with self.subTest(shown):
                 self.assertIn(shown, html)
-        self.assertNotIn("Unbekannt", html)
+        self.assertEqual([row.text() for row in Page(html).select("div.who")], ["SPD 2 Reden"])
         self.assertRegex(html, r'<p class="top-subject">Beratung des Antrags Waldschutz</p>.*Beratung des Antrags Wiesenschutz</p>')
         self.assertLess(html.index("Ida Igel"), html.index("Uwe Uhu"))
 
     # Value: protects=a stale or edited cached report cannot put a figure or a name on the page the release does not hold;
-    #   fails_when=page() takes its items from ``cached``; why_new=the cached report still comes along for the KI-Zusammenfassungen; seam=dossier.page
+    #   fails_when=page() takes its items from ``cached``; why_new=the cached report still comes along for the development view; seam=dossier.page
     def test_a_cached_report_that_differs_changes_nothing(self) -> None:
         other = report(xml_speakers=[{"rede_id": "ID9", "sequence": 1, "speaker": {"display_name": "Falsch"}, "char_count": 5, "paragraphs": ["Falsch"]}])
         self.assertEqual(self.page(report(), cached=other), self.page(report()))

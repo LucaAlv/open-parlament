@@ -95,10 +95,10 @@ def sitting(**changes: Any) -> dict[str, Any]:
 
 def listed_cards(one: dict[str, Any], protocol: dict[str, Any]) -> str:
     """The card of every Beitrag of ``one``, whether the page lists it or puts it into a Rede."""
-    return dossier_page.render_contribution_details(dossier_page.Beitraege(one, protocol, None), one["xml_contributions"])
+    return dossier_page.contribution_rows(dossier_page.Beitraege(one, protocol, None), one["xml_contributions"])
 
 
 def spoken(one: dict[str, Any], protocol: dict[str, Any] | None = None) -> tuple[str, str]:
     """The list of speakers and the Reden of ``one``."""
     parts = dossier_page.places(one), render_html.item_stats(one, protocol), dossier_page.Beitraege(one, protocol or {}, None)
-    return dossier_page.render_speakers(*parts), dossier_page.render_speech_details(*parts)
+    return dossier_page.speaker_rows(*parts), dossier_page.spoken_units(*parts)

@@ -267,14 +267,6 @@ TALLY_CLASS = "ticks"
 #: Class tokens whose meaning the data decides and the reader sees as colour or shape (D2). A restyle
 #: that renames a class adds one line here and still diffs empty.
 MEANING_CLASSES = {
-    "vote-result-accepted": "result accepted",
-    "vote-result-rejected": "result rejected",
-    "vote-result-derived": "result derived",
-    "vote-yes": "Stimme yes",
-    "vote-no": "Stimme no",
-    "vote-abstain": "Stimme abstain",
-    "vote-absent": "Stimme absent",
-    "vote-split": "Stimme split",
     "muted": "muted",
     "is-active": "active",
     "spark-gap": "spark gap",

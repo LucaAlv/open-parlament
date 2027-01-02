@@ -641,7 +641,7 @@ class ReplayAndGuardTests(unittest.TestCase):
     # Value: protects=a Kind reads in lower case inside the TOP's summary line and capitalised where it opens a field; fails_when=the
     #   line prints "1 Mündliche Erklärung" (TODOS item 10); why_new=label fix; seam=none
     def test_a_kind_reads_in_lower_case_inside_a_sentence(self):
-        line = dossier_page.render_top_contributions({'xml_contributions': [{'kind': 'erklaerung'}, {'kind': 'zu_protokoll'}, {'kind': 'zu_protokoll'}]})
+        line = dossier_page.top_contributions({'xml_contributions': [{'kind': 'erklaerung'}, {'kind': 'zu_protokoll'}, {'kind': 'zu_protokoll'}]})
         self.assertIn(': 1 mündliche Erklärung, 2 zu Protokoll gegebene Beiträge.', line)
         panel = abgeordnete.contributions_section({'contribution_counts': {'erklaerung': 2, 'zu_protokoll': 1}})
         self.assertIn('<dt>Mündliche Erklärungen</dt>', panel)
@@ -649,7 +649,7 @@ class ReplayAndGuardTests(unittest.TestCase):
 
     def test_bad_kind_and_fetch_inputs_fail_with_context(self):
         with self.assertRaisesRegex(ValueError, 'Unknown contribution kind'):
-            dossier_page.render_top_contributions({'xml_contributions': [{'kind': 'bad'}]})
+            dossier_page.top_contributions({'xml_contributions': [{'kind': 'bad'}]})
         with tempfile.TemporaryDirectory() as tmp, patch.object(dip, 'fetch_text') as fetch:
             entries = [{'report': {'protocol': {'dokumentnummer': '21/6', 'xml_url': 'file:///etc/passwd'}}}, {'report': {'protocol': {}}}]
             self.assertEqual(build.fetch_missing_xml(Path(tmp), entries, pause=0), (0, 2))
@@ -827,7 +827,7 @@ class AcceptanceFailuresTests(unittest.TestCase):
             conn.close()
         self.assertTrue([i for i,rede in rows if rede] and [i for i,rede in rows if not rede])
         page = store_fixture.dossier(r)
-        cards = set(re.findall(r'<details class="speech-card" id="([^"]+)"',page))
+        cards = set(re.findall(r'<(?:details|section) class="(?:speech|beleg|contribution)" id="([^"]+)"',page))
         self.assertEqual({i for i,_rede in rows}-cards,set())
         links = [link for mp in people
                  for link in re.findall(r'plenarprotokoll-21-6\.html#([^"]+)"',abgeordnete.contributions_section(mp))]
