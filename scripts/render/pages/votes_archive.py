@@ -54,10 +54,10 @@ def page(votes: Sequence[Mapping[str, Any]], newest: shell.Sitting | None, *,
     return shell.page(
         title="open-parlament · Abstimmungen",
         heading="Abstimmungen",
-        body=_missing(unfinished, exclusions) + (_body(votes) if votes else gap(
+        body=_body(votes, _missing(unfinished, exclusions)) if votes else gap(
             "Keine namentlichen Abstimmungen",
             "In den erfassten Sitzungen wurden noch keine namentlichen Abstimmungen erkannt.",
-        )),
+        ) + _missing(unfinished, exclusions),
         data_note=DATA_NOTE,
         depth=1,
         active="votes",
@@ -66,7 +66,7 @@ def page(votes: Sequence[Mapping[str, Any]], newest: shell.Sitting | None, *,
 
 
 def _missing(unfinished: Sequence[str], exclusions: Sequence[Mapping[str, Any]]) -> Html:
-    """What the list lacks, above it, or nothing."""
+    """What the list lacks, beside the count it qualifies, or nothing."""
     notes = []
     if unfinished:
         named, rest = unfinished[:NAMED_SITTINGS], len(unfinished) - NAMED_SITTINGS
@@ -82,11 +82,11 @@ def _missing(unfinished: Sequence[str], exclusions: Sequence[Mapping[str, Any]])
     return join(notes)
 
 
-def _body(votes: Sequence[Mapping[str, Any]]) -> Html:
+def _body(votes: Sequence[Mapping[str, Any]], missing: Html) -> Html:
     return _BODY.render(
         source=_SOURCE.render() if any(tag != politikfelder.UNTAGGED for vote in votes for tag in vote["politikfelder"]) else "",
         filters=_filters(votes),
-        count=result_count(len(votes), "Abstimmung", "Abstimmungen", data={"data-archive-count": True, "data-total": len(votes)}),
+        count=result_count(len(votes), "Abstimmung", "Abstimmungen", data={"data-archive-count": True, "data-total": len(votes)}) + missing,
         months=join(
             period_heading(month, data={"data-month": month}) + rows(_row(vote) for vote in group)
             for month, group in groupby(votes, key=lambda vote: vote["month"])

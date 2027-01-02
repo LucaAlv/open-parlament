@@ -156,6 +156,10 @@ class UnfinishedTests(unittest.TestCase):
         excluded = {"document_number": "18/20", "date": "2014-03-13", "reason": "source_defect", "reason_detail": "Die Datei fehlt."}
         page, _ = archive_of(sitting("21/10", "complete", {"id": "1", "date": "2026-06-10", "title": "T"}), exclusions=[excluded])
         self.assertIn("Sitzung 18/20 steht nicht im Datenbestand. Hatte sie namentliche Abstimmungen, fehlen sie hier.", page.text())
+        # Beside the count it qualifies, not above the page's first sentence (DESIGN.md, "First rows first").
+        said = page.text()
+        self.assertLess(said.index("1 Abstimmung "), said.index("Sitzung 18/20"))
+        self.assertLess(said.index("Sitzung 18/20"), said.index("Juni 2026"))
         self.assertIn(("Warum, steht bei den Sitzungen", "../overview.html"), [(link.text(), link.attrs["href"]) for link in page.select("a")])
 
 
