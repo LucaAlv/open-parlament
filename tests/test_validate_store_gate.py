@@ -1071,7 +1071,6 @@ def _export_dir(root: Path, *, protocols_in_manifest: int | None = None, corrupt
     _daten_fixture.seed_store(db_path)
     manifest = data_export.export_distribution_data(
         db_path, data / "exports",
-        readiness={"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"},
         commit="abc123",
     )
     if corrupt:

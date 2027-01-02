@@ -3923,7 +3923,9 @@ Done when an offline build from a downloaded release SQLite, with no report JSON
 
 **Update 2026-12-30:** the export is its own module now (`data_export.py`, with `data_recipes.py`, `data_manifest.py` and the page in `render/pages/daten.py`), moved as it was. The interface is still the old one: `_run_export` takes its keyword arguments, and `export_distribution_data` takes `mp_lookup` and `readiness` from page building. That part of the paragraph above stays open.
 
-**Update 2027-01-01:** `mp_lookup` is gone from the export: `has_page` comes from `persons.with_page` on the copy it publishes. `readiness` and the keyword arguments are left.
+**Update 2027-01-01:** `mp_lookup` is gone from the export: `has_page` comes from `persons.with_page` on the copy it publishes.
+
+**Update 2027-01-02:** so is `readiness` (`site_store.readiness`), and the Daten page links the Sitzungen of the store. Nothing in the export reads a render artifact any more. The keyword arguments of `_run_export` are left.
 
 **Update 2026-12-31:** the Quellen page and the lists of sittings in `data/features.json` read the store (A4 slice 8, `docs/plans/a4-site-from-release.md`). Still from the report JSON: the Dossiers apart from their vote panels, `puls.html` apart from its votes card, the bills pages, and in `data/features.json` the summaries and the counts `reused` and `rejected`.
 

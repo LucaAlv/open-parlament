@@ -157,6 +157,26 @@ def by_component(sittings: Mapping[str, Mapping[str, Acquired]]) -> dict[str, li
     return dict(rows)
 
 
+def readiness(conn: sqlite3.Connection) -> dict[str, str]:
+    """How far the optional sources were fetched: "ready", "partial" or "unavailable".
+    Votes go by how the scan of each sitting ended, never by what it brought, because
+    most agenda items have no roll-call vote; a scan without evidence of its end
+    is not a whole one. Profiles need one in the store: the roster can bring them
+    without a sitting's lookups, and lookups that all failed end like any others."""
+    acquired = by_component(acquisitions(conn))
+    votes, profiles = acquired.get("votes", []), acquired.get("profiles", [])
+    scanned = any(row.state in {"complete", "partial"} for row in votes)
+    proven = all(row.shown_state == "complete" for row in votes)
+    looked_up = bool(profiles) and all(row.state == "complete" for row in profiles)
+    linked, roster = (conn.execute(f"SELECT 1 FROM mps WHERE {held} LIMIT 1").fetchone() is not None
+                      for held in ("aw_politician_id IS NOT NULL", "is_mdb = 1"))
+    return {
+        "votes": "unavailable" if not scanned else "ready" if proven else "partial",
+        "aw-profiles": "unavailable" if not linked else "ready" if looked_up else "partial",
+        "mp-roster": "ready" if roster else "unavailable",
+    }
+
+
 def coverage_exclusions(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """The Sitzungen kept out whole, in sitting order: number, date (None without
     a usable one), reason code and detail."""

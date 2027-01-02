@@ -36,8 +36,7 @@ class PraesenzExport(unittest.TestCase):
 
     def recipe(self, recipe: str) -> list[dict]:
         manifest = data_export.export_distribution_data(
-            self.db_path, self.tmp / "exports", license_text="", commit="abc123",
-            readiness={"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"})
+            self.db_path, self.tmp / "exports", license_text="", commit="abc123")
         return next(found for found in manifest["recipes"] if found["id"] == recipe)["rows"]
 
     def sitting(self, number: str, day: str, *votes: dict[str, str]) -> None:

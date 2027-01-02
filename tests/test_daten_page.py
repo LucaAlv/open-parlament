@@ -54,8 +54,6 @@ def _scroll_regions(markup: str) -> list[dict]:
     return finder.found
 
 
-READINESS = {"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"}
-
 
 def build_manifest(tmp: Path) -> tuple[dict, dict]:
     db_path = tmp / "pulse.sqlite"
@@ -68,7 +66,6 @@ def build_manifest(tmp: Path) -> tuple[dict, dict]:
     manifest = data_export.export_distribution_data(
         db_path,
         tmp / "exports",
-        readiness=READINESS,
         commit="abc123",
     )
     return manifest, lookup

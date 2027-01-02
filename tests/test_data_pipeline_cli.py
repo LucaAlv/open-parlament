@@ -834,6 +834,19 @@ class RenderSiteUnavailablePageWiringTests(unittest.TestCase):
         self.assertNotIn("SQLite 3.35", content)
         self.assertIn("Daten nicht erzeugt", content)
 
+    # Value: protects=the query tables on the Daten page link a Sitzung because the store holds its Dossier; fails_when=the links wait for cached reports, which a site built from a release does not have; why_new=the numbers came from the reports; seam=render_site
+    def test_the_daten_page_links_the_sittings_of_the_store(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
+            output_dir = Path(tmp) / "site"
+            database_path = output_dir / "data" / "open-parlament.sqlite"
+            database_path.parent.mkdir(parents=True)
+            _daten_fixture.seed_store(database_path)
+            manifest = data_export.export_distribution_data(database_path, output_dir / "data" / "exports")
+            b.render_site(output_dir=output_dir, database_path=database_path, protocols=[], entries=[], abg_mps=[],
+                          mp_lookup={}, manifest=manifest)
+            content = (output_dir / "database.html").read_text(encoding="utf-8")
+        self.assertIn('href="protocols/plenarprotokoll-20-100.html"', content)
+
 
 if __name__ == "__main__":
     unittest.main()
