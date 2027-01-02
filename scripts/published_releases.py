@@ -90,6 +90,10 @@ def read(
             own = _load(folder, version, "datenstand.json", address, _manifest_problem)
         releases.append(PublishedRelease(version, address, changes, own, reviewed))
         version = changes["previous_version"]
+    missed = set(_versions(folder)) - {item.version for item in releases}
+    if missed:
+        lost = release_version.tag_for(max(missed, key=release_version.version_key))
+        raise RuntimeError(f"--data-releases {folder}: {lost} is not reached from {release_version.tag_for(newest)}; the previous_version of a later changes.json is wrong")
     if tags:
         raise RuntimeError(f"tag {sorted(tags)[0]} marks a release as stable that --data-releases {folder} does not know")
     return tuple(releases)

@@ -22,7 +22,7 @@
     const [first, second] = [...document.querySelector('.releases').children].map(box);
     assert(width <= 760 ? second.top >= first.bottom : Math.abs(second.top - first.top) < 1 && second.left >= first.right, 'the two releases do not stand as the width asks');
   }
-  const targets = all('.ctl, .fold > summary, .files a, .relog > li > div > p:last-child > a').filter((item) => item.checkVisibility());
+  const targets = all('.ctl, .fold > summary, .files a, .relog > li > div > p:last-child > a, #schema li > a').filter((item) => item.checkVisibility() && (!item.matches('#schema li > a') || item.parentElement.textContent === item.textContent));
   for (const target of targets) assert(box(target).height >= 43.95, `a target is ${box(target).height}px high: ${target.textContent.slice(0, 50)}`);
   for (const text of all('.cite-text')) assert(text.scrollWidth <= text.clientWidth && text.scrollHeight <= text.clientHeight + 1, 'the citation scrolls');
   const sql = all('pre.code');

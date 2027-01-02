@@ -549,7 +549,7 @@ python3 scripts/build_site.py --offline --data-manifest release/data-2026.12.20/
 The Daten page also names every earlier release and the newest stable one. It reads them from the folder after `--data-releases`, which holds two files of each published release. Fill it before the build; what is there is not fetched again:
 
 ```bash
-git fetch --tags && for tag in $(gh release list --limit 1000 --json tagName --jq '.[].tagName | select(startswith("data-"))'); do [ -d ".context/published-releases/$tag" ] || gh release download "$tag" --pattern changes.json --pattern datenstand.json --dir ".context/published-releases/$tag"; done
+git fetch --tags && for tag in $(gh release list --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName | select(startswith("data-"))'); do [ -d ".context/published-releases/$tag" ] || gh release download "$tag" --pattern changes.json --pattern datenstand.json --dir ".context/published-releases/$tag"; done
 ```
 
 A release counts as stable once its review in `docs/release-reviews/` has the verdict "stable" and the tag `stable-<version>` exists. The build stops if a release is missing from the folder or a tag has no review.

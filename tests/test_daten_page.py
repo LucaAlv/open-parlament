@@ -284,6 +284,13 @@ class DatenPageTests(unittest.TestCase):
         empty["recipes"][0].update(rows=[], empty_reason="Grund <b>")
         self.assertIn("<p>Grund &lt;b&gt;</p>", recipe(self.page(manifest=empty), data_recipes.RECIPES[0]["id"]))
 
+    # Value: protects=a long heading the page shows nowhere else stands whole, and one with a page of its own is a preview; fails_when=an unlinked title is cut to four lines with no way to the rest; why_new=the debate recipes name headings of up to 839 characters without a link; seam=daten.page
+    def test_only_a_title_with_its_own_page_is_cut(self) -> None:
+        with_page = recipe(self.page(), "r5-vorgaenge-meiste-reden")
+        self.assertRegex(with_page, r'<a href="bills/[^"]+"><span class="official[^"]* clamp"')
+        self.assertNotIn("clamp", recipe(self.page(bill_slugs=set()), "r5-vorgaenge-meiste-reden"))
+        self.assertNotIn("clamp", recipe(self.page(), "r15-begriffe-debatten"))
+
     # -- codebook, licence, contact ----------------------------------------
 
     # Value: protects=the page shows the manifest's licence string with its "LICENSE-DATA.md" mention linked to the release's copy and keeps the sources.html#lizenz link; fails_when=the string is dropped, or the file link points at another release; why_new=step 4 of the Impressum/licence plan; seam=daten.page; no_claim=the string's content
@@ -297,7 +304,7 @@ class DatenPageTests(unittest.TestCase):
         self.assertIn('CC BY 4.0 &lt;b&gt; (<a href="', licence("CC BY 4.0 <b>", published(self.manifest)))
         for text in (short, "CC BY 4.0", ""):
             for releases in ((), published(self.manifest)):
-                self.assertIn('<a href="sources.html#lizenz">', licence(text, releases))
+                self.assertIn(' href="sources.html#lizenz">', licence(text, releases))
 
     # Value: protects=the error link only goes where a browser can follow it, keeps its query, and says "(GitHub)" only for github.com; fails_when=a javascript: or broken address is linked or ends the build, or a look-alike host is labelled GitHub; why_new=--data-issues-url accepts mailto: and a leading /; seam=daten.page
     def test_the_error_link(self) -> None:
@@ -314,7 +321,7 @@ class DatenPageTests(unittest.TestCase):
                 if label is None:
                     self.assertNotIn("Datenfehler melden", section)
                 else:
-                    self.assertIn(f'<a href="{html.escape(url)}">{label}</a>', section)
+                    self.assertIn(f'<a class="alone" href="{html.escape(url)}">{label}</a>', section)
 
     # -- what a manifest must hold -----------------------------------------
 

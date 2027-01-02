@@ -30,6 +30,8 @@ CORRECTIONS_SHOWN = 10
 LICENCE_LAYERS = "sources.html#lizenz"
 
 _LINK = Template("target text", '<a href="{target}">{text}</a>')
+#: A link that is all its line holds, so it is a target of full height.
+_ALONE = Template("target text", '<a class="alone" href="{target}">{text}</a>')
 _NOTE = Template("text", '<p class="note">{text}</p>')
 #: Where a column name may break on paper, where no table scrolls.
 _BREAK = Template("mark", "{mark}<wbr>").render(mark="_")
@@ -250,14 +252,15 @@ def resolve_entity_link(
     return None
 
 
-def _value(column: Mapping[str, Any], value: Any) -> str | int | Html:
+def _value(column: Mapping[str, Any], value: Any, *, linked: bool) -> str | int | Html:
+    """``linked`` says that the row's entity has a page here, which shows a long title whole."""
     if value is None:
         return "kein Wert"
     if column["align"] == "num":
         return value if isinstance(value, int) else str(value).replace(".", ",")
     # r5 selects protocols.document_number despite this export column's name.
     text = f"BT-PlPr. {value}" if column["name"] == "erste_drucksache" else str(value)
-    return official_title(text, clamp=True) if column.get("official") else text
+    return official_title(text, clamp=linked) if column.get("official") else text
 
 
 def _result(recipe: Mapping[str, Any], rows: Sequence[Mapping[str, Any]], links: Mapping[str, Any], *, csv: bool) -> Html:
@@ -267,8 +270,8 @@ def _result(recipe: Mapping[str, Any], rows: Sequence[Mapping[str, Any]], links:
     key = next((column["name"] for column in recipe["columns"] if column.get("hidden")), None)
 
     def cell(column: Mapping[str, Any], row: Mapping[str, Any]) -> str | int | Html:
-        shown = _value(column, row.get(column["name"]))
         target = resolve_entity_link(column.get("link"), row.get(key), **links) if key and row.get(column["name"]) is not None else None
+        shown = _value(column, row.get(column["name"]), linked=target is not None)
         return shown if target is None else link(target, str(shown) if isinstance(shown, int) else shown)
 
     caption = "Ergebnis" if not recipe.get("excerpt") else (
@@ -311,7 +314,7 @@ def _licence(manifest: Mapping[str, Any], release: PublishedRelease | None) -> H
     LICENSE-DATA.md"), and that mention becomes the link to the release's copy."""
     text, layers = manifest.get("license") or "", link(LICENCE_LAYERS, "Lizenz je Quelle")
     if release is None:
-        return join((text, layers), " · ") if text else layers
+        return join((text, layers), " · ") if text else _ALONE.render(target=href(LICENCE_LAYERS), text="Lizenz je Quelle")
     (name,) = [entry["name"] for entry in manifest["files"] if entry["kind"] == "license"]
     target = _LINK.render(target=_file(release, name), text=name)
     before, mentioned, after = text.partition(name)
@@ -329,7 +332,7 @@ def issues_link_label(url: str) -> str:
 def _issues_link(manifest: Mapping[str, Any]) -> Html | None:
     url = data_manifest.safe_issues_url(manifest.get("issues_url"))
     try:
-        return None if url is None else link(url, issues_link_label(url))
+        return None if url is None else _ALONE.render(target=href(url), text=issues_link_label(url))
     except (MarkupError, ValueError):  # an address no browser could open
         return None
 
@@ -344,7 +347,7 @@ def _codebook(manifest: Mapping[str, Any], release: PublishedRelease | None) -> 
         text = "SQLite ist die maßgebliche Form. CSV unterscheidet einen leeren nicht von einem fehlenden Wert; in einer Tabellenkalkulation als Text einlesen."
         items.append(Template("file", "{file}: jede Tabelle und Spalte, die Methoden und die bekannten Grenzen").render(
             file=_LINK.render(target=_file(release, codebook), text=codebook)))
-        items += [_LINK.render(target=_file(release, name), text=label) for (name, _, _), label in guides]
+        items += [_ALONE.render(target=_file(release, name), text=label) for (name, _, _), label in guides]
         names = ("CHANGES.md", "changes.json", "datenstand.json")
         changes, for_programs, state = (_LINK.render(target=_file(release, name), text=name) for name in names)
         items.append(Template("changes data", "{changes}: was diese Veröffentlichung geändert hat, für Programme als {data}").render(changes=changes, data=for_programs))

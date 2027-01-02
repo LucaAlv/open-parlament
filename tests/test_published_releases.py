@@ -104,6 +104,12 @@ class PublishedReleasesTests(unittest.TestCase):
         (self.folder / "data-2027.02.07" / "changes.json").unlink()
         with self.assertRaisesRegex(RuntimeError, r"changes.json of data-2027.02.07.*gh release download data-2027.02.07"):
             self.read()
+        for previous in (None, "2027.01.10"):  # the chain ends early, or skips a release
+            self.write("2027.02.07", changes("2027.02.07", "2027.01.10"))
+            self.write("2027.03.14", changes("2027.03.14", previous))
+            with self.subTest(previous=previous), self.assertRaisesRegex(RuntimeError, "data-2027.02.07 is not reached"):
+                self.read(tags=() if previous is None else ("stable-2027.01.10",))
+            self.write("2027.01.10", manifest("2027.01.10"), "datenstand.json")
         with self.assertRaisesRegex(RuntimeError, "no folder"):
             published_releases.read(self.folder / "x", manifest=manifest("2027.03.14"), base_url=BASE, reviews=self.reviews, stable_tags=())
 
