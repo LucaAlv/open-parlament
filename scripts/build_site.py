@@ -115,6 +115,7 @@ import reviewed_units
 import speech_kinds
 import sqlite_open
 import stammdaten
+import terms
 import publication_state as publication
 import facts
 import politikfelder
@@ -158,6 +159,7 @@ from render.common import (
     bill_slug, dossier_href, entry_protocol, first_value, resolve_today, slugify_document_number,
 )
 from render.pages import abgeordnete, analysen, bundestag, daten, datenschutz, home, impressum, puls, quellen, sitzungen, votes_archive
+from render.pages import begriffe as begriffe_page
 from render.pages import politikfelder as politikfelder_page
 from render.pages import dossier as dossier_page
 
@@ -4367,7 +4369,7 @@ def write_votes_archive_page(output_dir: Path, rows: list[dict[str, Any]], newes
 def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, seat_order: Sequence[str],
                          places: Mapping[str, tuple[str, int]]) -> Path:
     """Write ``analysen/``: the index, the Politikfelder overview and a page per
-    Politikfeld. The figures are rows of the recipes in ``manifest``, the export
+    Politikfeld, and the same for the topics of the term lists. The figures are rows of the recipes in ``manifest``, the export
     the Daten page shows, so both say the same. Without them every page is still
     written and says what is missing. ``places`` holds the
     Tagesordnungspunkte with a Dossier here (``site_store.agenda_places``).
@@ -4383,6 +4385,16 @@ def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, s
     debates = recipes.get(politikfelder_page.DEBATES_RECIPE, ())
     analysis = analyses.politikfelder(recipes.get(politikfelder_page.RECIPE) or (), seat_order,
                                       analyses.missing_reden(recipes.get(politikfelder_page.MISSING_RECIPE, ())))
+    lists_text = terms.PATH.read_bytes().replace(b"\r\n", b"\n")
+    lists = terms.parse(lists_text.decode("utf-8"))
+    figures = begriffe_page.Figures(
+        analyses.begriffe(recipes.get(begriffe_page.RECIPE, ()), seat_order),
+        {topic.label: analyses.term_debates(recipes.get(begriffe_page.DEBATES_RECIPE, ()), topic.label, seat_order) for topic in lists.topics},
+        {topic.label: analyses.term_words(recipes.get(begriffe_page.WORDS_RECIPE, ()), topic.label, seat_order) for topic in lists.topics},
+        lists,
+        # The rows can come from a release that counted by other lists.
+        manifest is not None and (manifest.get("codebook_inputs") or {}).get(data_manifest.CODEBOOK_INPUT_FILES["terms"]) == build_revision.text_sha256(lists_text),
+    )
     directory = output_dir / "analysen"
     directory.mkdir(parents=True, exist_ok=True)
     pages = {
@@ -4391,7 +4403,13 @@ def write_analysen_pages(output_dir: Path, manifest: Mapping[str, Any] | None, s
         **{politikfelder_page.topic_file(name): politikfelder_page.topic_page(
             name, analysis, source, analyses.debates(debates, name), places)
             for name in politikfelder_page.TOPICS},
+        # No page links these before the owner says they may be read.
+        begriffe_page.OVERVIEW: begriffe_page.overview(figures, source),
+        **{begriffe_page.topic_file(topic): begriffe_page.topic_page(topic, figures, source, places) for topic in lists.topics},
     }
+    for stale_page in directory.glob("begriffe-*.html"):
+        if stale_page.name not in pages:  # a topic cut from the lists
+            stale_page.unlink()
     for name, markup in pages.items():
         (directory / name).write_text(markup, encoding="utf-8")
     return directory / "index.html"
