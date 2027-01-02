@@ -12,17 +12,17 @@ Counted on the 816 stored sittings up to the end of 2026, by the program:
 
 | Wahlperiode | Votes found | Every group placed | Some groups placed | Result only | Refused | No result read |
 |---|---:|---:|---:|---:|---:|---:|
-| 18 | 3,402 | 2,783 | 198 | 152 | 208 | 61 |
-| 19 | 5,990 | 5,061 | 146 | 72 | 624 | 87 |
-| 20 | 2,958 | 1,999 | 478 | 38 | 381 | 62 |
-| 21 | 1,594 | 1,414 | 22 | 26 | 90 | 42 |
-| All | 13,944 | 11,257 | 844 | 288 | 1,303 | 252 |
+| 18 | 3,405 | 2,786 | 197 | 153 | 205 | 64 |
+| 19 | 5,992 | 5,053 | 145 | 70 | 626 | 98 |
+| 20 | 2,954 | 2,009 | 474 | 38 | 376 | 57 |
+| 21 | 1,593 | 1,414 | 22 | 26 | 90 | 41 |
+| All | 13,944 | 11,262 | 838 | 287 | 1,297 | 260 |
 
-A vote is found where the chair asks who is in favour. Where that question has a wording the reader does not know, the vote is in no column. 44 times the chair asks who is against and the reader knows no question before it. Of 25 such places read by an AI model, 17 are votes.
+A vote is found where the chair asks who is in favour. Where that question has a wording the reader does not know, the vote is in no column. 37 times the chair asks who is against and the reader knows no question before it; most of these are votes. A few requests that are no vote ("Ich bitte diejenigen, die der Debatte folgen wollen, sich hinzusetzen") are counted under "No result read".
 
 TODOS.md counted one wording ("mit den Stimmen der/des/von", 4,132 times). It stands in more than half of the votes of WP 18 and in about a tenth of those of WP 20 and 21, where the chair more often asks and answers.
 
-"Some groups placed" is large in WP 20, because Die Linke and the BSW were Gruppen from 2024-02-02 on. In 444 of the 455 such votes since that day only these two are missing. Mostly the chair does not mention the BSW, or says that it was not there.
+"Some groups placed" is large in WP 20, because Die Linke and the BSW were Gruppen from 2024-02-02 on. In 434 of the 449 such votes since that day only these two are missing. Mostly the chair does not mention the BSW, or says that it was not there.
 
 ## How the reader works
 
@@ -32,7 +32,7 @@ TODOS.md counted one wording ("mit den Stimmen der/des/von", 4,132 times). It st
 4. "Die Koalition", "die Opposition", "der Rest des Hauses" and "alle" are spelled out with the groups of that day (`CHAMBERS`). A test compares the governments with the published table `regierungsfraktionen`. While an old government stays in office, "die Koalition" is refused.
 5. "Mit den Stimmen von X gegen die Stimmen von Y abgelehnt" has two meanings. Some chairs name the winners first, others those in favour (19/66). The number of seats decides.
 6. A side nobody mentions stays empty (`None`), and is not worked out from the others.
-7. It refuses what it cannot read: a split group, "einige Stimmen aus der SPD", "die Antragsteller" without a name, words on who voted how that it cannot place, and a result the named groups make impossible. Other talk of the chair between the questions is passed over.
+7. It refuses what it cannot read: a split group, "einige Stimmen aus der SPD", a result the chair takes back, "die Antragsteller" without a name, words on who voted how that it cannot place, and a result the named groups make impossible. Other talk of the chair between the questions is passed over.
 
 ## How often it is wrong
 
@@ -43,17 +43,17 @@ Three samples were drawn at random, the same number from each Wahlperiode, and r
 | Votes in the sample | 300 | 152 | 200 |
 | Result wrong | 1 | 0 | 0 |
 | Result not read | 1 | 3 | 1 |
-| Sides read by both | 654 | 349 | 435 |
+| Sides read by both | 654 | 349 | 436 |
 | of these different | 7 (1.1 %) | 1 (0.3 %) | 2 (0.5 %) |
 | Votes with a wrong side, of those read | 6 of 272 (2.2 %) | 1 of 145 (0.7 %) | 1 of 175 (0.6 %) |
-| Sides the program left out | 36 | 14 | 12 |
+| Sides the program left out | 36 | 14 | 11 |
 | Votes refused | 28 | 7 | 25 |
 
-No vote is in two samples. The third column is the one that counts: that sample was drawn after the last change to the reader, which was not corrected on it. With one error in 175 votes, the true share can be as high as 3.1 % (95 % confidence). The samples hold only votes the reader finds. One passage of the second sample was cut too short when it was drawn, so its annotator could not see the answer; it counts on neither side.
+No vote is in two samples. The third column is the one that counts, because the reader was never corrected on that sample. It was drawn after the first round of fixes from the review. The second round changed 145 of the 13,944 readings; its causes came from a search of all sittings, and the column is scored with the final reader. With one error in 175 votes, the true share can be as high as 3.1 % (95 % confidence). The samples hold only votes the reader finds. One passage of the second sample was cut too short when it was drawn, so its annotator could not see the answer; it counts on neither side.
 
 The one wrong vote of the third sample is in 19/5: "einstimmig angenommen", and then "Es gibt eine Enthaltung bei der AfD". The reader takes the one member for the group.
 
-**What a random sample did not show.** The review of the second version searched for wrong readings instead of drawing them, and found about 60. About a third were votes where the chair asks the members to rise: "Wer dagegenstimmen möchte, möge sich bitte erheben" was read as the question in favour, so in 21/47 the three groups against a Gesetz stood in favour of it. Almost half took "alle anderen" for the whole house when the other side was "die Antragsteller" or had words the reader did not know. One took "nicht einstimmig" for unanimous. Each cause has a test now. Rare errors of this kind can remain. One is known: in 20/214 the chair corrects a slip ("Die Gruppe Die Linke hat zugestimmt. – Sie hat den Antrag abgelehnt, Entschuldigung"), and the reader keeps the slip.
+**What a random sample did not show.** The review of the second version searched for wrong readings instead of drawing them, and found about 60. A search of the next version found about 25 more. About a third were votes where the chair asks the members to rise: "Wer dagegenstimmen möchte, möge sich bitte erheben" was read as the question in favour, so in 21/47 the three groups against a Gesetz stood in favour of it. Almost half took "alle anderen" for the whole house when the other side was "die Antragsteller" or had words the reader did not know. One took "nicht einstimmig" for unanimous. Each cause has a test now. Rare errors of this kind probably remain: each search found some that the random samples had not shown.
 
 The samples are in `tests/fixtures/show_of_hands_sample.json.gz`, and a test runs the reader over them.
 
