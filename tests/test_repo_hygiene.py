@@ -71,16 +71,18 @@ class RepoHygieneTests(unittest.TestCase):
             "19/137": "ID1913713700", "19/146": "ID1914613800", "19/155": "ID1915509200", "20/45": "ID204504800",
             "20/163": "ID2016309300",
         }
-        # Read-only on the reference store: a Zuruf or a named Zwischenruf „(Name [Fraktion]: …)“ inside a paragraph
-        # (18/127 also keeps a Beifall), and one stage remark on a Zwischenfrage that was not taken.
+        # Read-only on the reference store: a Zuruf or a named Zwischenruf „(Name [Fraktion]: …)“, in WP 20 with the
+        # Fraktion in round brackets (18/127 also keeps a Beifall), and two stage remarks.
         zwischenruf = {"18/127": "ID1812705400", "18/231": "ID1823110000", "18/233": "ID1823307900",
-                       "19/76": "ID197608000", "19/112": "ID1911205300"}
-        remark = {"19/182": "ID1918209300"}
-        paragraph = next(p for p in text.split("\n") if "18 Reden and one Beitrag" in p)
+                       "19/76": "ID197608000", "19/112": "ID1911205300", "20/141": "ID2014106200",
+                       "20/163": "ID2016309200", "20/182": "ID2018202900"}
+        remark = {"19/182": "ID1918209300", "19/165": "ID1916509500"}
+        paragraph = next(p for p in text.split("\n") if "22 Reden and one Beitrag" in p)
         named = set(re.findall(r"\b\d{2}/\d+ (ID\d+)", paragraph))
         expected = set(beifall.values()) | set(zwischenruf.values()) | set(remark.values()) | {"ID214902800"}
-        self.assertEqual(expected, named)
-        self.assertEqual(18, len(expected) - 1)
+        closing_line = {"ID1824502300"}  # a Beitrag that ends with „(Schluss: 14.21 Uhr)“, no reaction
+        self.assertEqual(expected | closing_line, named)
+        self.assertEqual(22, len(expected) - 1)
         self.assertIn("21/49 ID214902800", paragraph)
         self.assertIn("(Zuruf", paragraph)
         self.assertIn("[Fraktion]", paragraph)
@@ -90,7 +92,7 @@ class RepoHygieneTests(unittest.TestCase):
             with self.subTest(table=table):
                 meaning = tables[table]["columns"]["text"]["meaning"]
                 self.assertIn("LICENSE-DATA.md", meaning)
-        self.assertIn("18 im Stand vom 2027-01-02", tables["speeches"]["columns"]["text"]["meaning"])
+        self.assertIn("22 im Stand vom 2027-01-02", tables["speeches"]["columns"]["text"]["meaning"])
         self.assertIn("„(Beifall …)“", tables["contributions"]["columns"]["text"]["meaning"])
 
     # Value: protects=the change notice LICENSE-DATA.md points to for the quoted wording says how votes.inversion_excerpt differs from its source (whitespace normalised, cut to 300 characters with an ellipsis); fails_when=the bullet is dropped or stops naming the cut; why_new=Codex review of this branch: the new paragraph pointed to a notice that did not cover the excerpt; seam=LICENSE-DATA.md text; no_claim=that 300 matches clamp_text's callers (scripts/validate_dip_protocol.py)
@@ -101,15 +103,21 @@ class RepoHygieneTests(unittest.TestCase):
         self.assertIn("300 characters", bullet)
         self.assertIn("…", bullet)
 
-    # Value: protects=the change notice names every table the export adds to the store, and the script that makes them; fails_when=a new export table is not named there, or an overview table is not counted; why_new=regierungsfraktionen and proceeding_overview were missing for two export formats; seam=LICENSE-DATA.md against the CREATE TABLE statements of data_export.py
+    # Value: protects=both licence files name every table the export adds to the store, as our own work and in the change notice, with the script that makes them; fails_when=a new export table is missing from one of the lists, or an overview table is not counted; why_new=regierungsfraktionen and proceeding_overview were missing for two export formats; seam=LICENSE-DATA.md and LICENSE-DATA.de.md against the CREATE TABLE statements of data_export.py
     def test_license_data_names_every_table_the_export_makes(self) -> None:
-        text = (ROOT / "LICENSE-DATA.md").read_text(encoding="utf-8")
-        bullet = next(line for line in text.split("\n") if "are created by `scripts/data_export.py` during export" in line)
-        made = set(re.findall(r"CREATE TABLE (\w+) \(", (ROOT / "scripts" / "data_export.py").read_text(encoding="utf-8")))
-        self.assertEqual(made, set(re.findall(r"`(\w+)`", bullet.split(" are created by ")[0])))
-        overviews = sorted(name for name in made if name.endswith("_overview"))
-        self.assertEqual(len(overviews), 4, overviews)
-        self.assertIn("Apart from the four `*_overview` tables", text)
+        made = set(re.findall(r"CREATE TABLE (?:IF NOT EXISTS )?(\w+)", (ROOT / "scripts" / "data_export.py").read_text(encoding="utf-8")))
+        self.assertEqual(len([name for name in made if name.endswith("_overview")]), 4, made)
+        for name, made_by, overviews in (
+            ("LICENSE-DATA.md", " are created by `scripts/data_export.py` during export", "Apart from the four `*_overview` tables"),
+            ("LICENSE-DATA.de.md", " erzeugt `scripts/data_export.py` beim Export", "Abgesehen von den vier Tabellen `*_overview`"),
+        ):
+            with self.subTest(file=name):
+                text = (ROOT / name).read_text(encoding="utf-8")
+                bullet = next(line for line in text.split("\n") if made_by in line)
+                self.assertEqual(made, set(re.findall(r"`(\w+)`", bullet.split(made_by)[0])))
+                own_work = next(line for line in text.split("\n") if line.startswith("| `derived` |"))
+                self.assertEqual(made - set(re.findall(r"`(\w+)`", own_work)), set())
+                self.assertIn(overviews, text)
 
     # Value: protects=a German translation is never left describing terms its English original no longer states; fails_when=LICENSE-DATA.md or SECURITY.md changes and the hash in its .de.md is not renewed, or the German licence carries another attribution string; why_new=the licence text changes often and nothing tied the translation to it; seam=the two files' text; no_claim=that the translation is right, only that someone looked at it for this English text
     def test_german_translations_name_the_english_text_they_translate(self) -> None:
