@@ -124,12 +124,6 @@
         "count": 1
       },
       {
-        "file": "scripts/measure_aw_match_share.py",
-        "function": "measure",
-        "expression": "answer.get('candidates') or 0",
-        "count": 1
-      },
-      {
         "file": "scripts/member_rows.py",
         "function": "collect_abgeordnete",
         "expression": "mp['speech_count'] or 0",
@@ -152,12 +146,6 @@
         "function": "render_sparkline",
         "expression": "point.get('value') or 0",
         "count": 1
-      },
-      {
-        "file": "scripts/render_html.py",
-        "function": "render_vote_stack",
-        "expression": "counts.get(key) or 0",
-        "count": 2
       },
       {
         "file": "scripts/render_html.py",

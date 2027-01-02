@@ -309,6 +309,18 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(receipt["requests"]["ext_id_keys"], 7)
         self.assertFalse(fixture.cache.exists())
 
+    # Value: protects=a receipt says "not measured" where no answer carried the number of politicians; fails_when=an
+    #   offline run over cached hits lists no such Redner-ID, as if each had one politician; why_new=the count was read
+    #   with `or 0`; seam=measure_aw_match_share.main
+    def test_offline_hits_leave_the_number_of_politicians_unknown(self) -> None:
+        fixture = Fixture(self.root)
+        fixture.cache.parent.mkdir(parents=True)
+        fixture.cache.write_text(json.dumps({"version": aw.CACHE_VERSION, "by_ext_id": {
+            "11000007": {"id": 7, "label": "Fritz Other", "match": "ext_id"}}, "by_name": {}}), encoding="utf-8")
+        _, receipt, _ = fixture.run("--offline")
+        self.assertEqual([row["redner_id"] for row in receipt["m3"]["name_rule"]], ["11000007"])
+        self.assertIsNone(receipt["m3"]["several_politicians"])
+
     def test_a_failure_is_not_a_miss_and_a_rerun_asks_only_the_rest(self) -> None:
         fixture = Fixture(self.root)
         code, receipt, _ = fixture.run(fail={"11000006"})

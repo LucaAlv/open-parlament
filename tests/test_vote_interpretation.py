@@ -888,6 +888,16 @@ class ContradictoryOfficialResultTests(unittest.TestCase):
         self.assertEqual((item["result_raw"], item["result_source"], item["result_scope"]), ("accepted", "official", "proposition"))
         self.assertEqual(derive.vote_outcome(item), "rejected")
 
+    # Value: protects=only a proven Ja majority re-scopes the page's "Antrag angenommen"; fails_when=a missing Nein count is read as 0; why_new=the count was read with `or 0`, so 300 Ja alone turned the Antrag to rejected; seam=none
+    def test_a_missing_count_leaves_the_official_word_about_the_antrag(self) -> None:
+        for no, scope, outcome in ((40, "proposition", "rejected"), (None, "application", "accepted")):
+            with self.subTest(no=no):
+                ballot = self.inverted("accepted", 300, no)
+                ballot["result_scope"] = "application"
+                interpret([ballot], [record("reject", ["21/627"], ["21/2691"])])
+                self.assertEqual((ballot["result_source"], ballot["result_scope"]), ("official", scope))
+                self.assertEqual(derive.vote_outcome(ballot), outcome)
+
     # Value: protects=bundestag.de's "Antrag angenommen" stays about the Antrag unless the chair or DIP says the ballot was on a recommendation to reject; fails_when=_read_contradicted_official_result tests inverted alone again, so a roll-call title or a Drucksache title re-scopes the official word; why_new=item 11 of "Vote direction: what the 2026-11-07 fix left open"; seam=none
     def test_an_inversion_read_only_from_a_title_leaves_the_official_scope_alone(self) -> None:
         for label, fields, documents, source in (

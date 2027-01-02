@@ -469,7 +469,9 @@ def measure(collected: dict[str, Any], found: dict[str, Any], mdb: dict[str, Any
     # M3 flag 1: the name rule; flag 2: several politicians; flag 3: one profile for
     # several Redner-IDs; flag 4: a cached hit the fresh answer does not repeat.
     flag_name = [describe(rid) for rid, answer in sorted(hits.items()) if not label_ok(rid, answer["profile"].get("label"))]
-    flag_multi = [describe(rid) for rid, answer in sorted(hits.items()) if (answer.get("candidates") or 0) > 1]
+    # An answer from the cache does not say how many politicians the API returned: then flag 2 is unknown.
+    counted = all(answer.get("candidates") is not None for answer in hits.values())
+    flag_multi = [describe(rid) for rid, answer in sorted(hits.items()) if answer["candidates"] > 1] if counted else None
     by_aw: dict[Any, list[str]] = {}
     for rid, answer in sorted(hits.items()):
         by_aw.setdefault(answer["profile"].get("id"), []).append(rid)
@@ -561,7 +563,7 @@ def carry_over(conn: sqlite3.Connection) -> dict[str, Any]:
 def apply_verdicts(result: dict[str, Any], verdicts: dict[str, Any]) -> None:
     """Add the hand review's verdict to each listed id (key: Redner-ID, or aw:<id>
     for a profile found for several ids)."""
-    lists = [*result["m3"].values(), result["m5"]["partitioned_ids"]]
+    lists = [*(entries for entries in result["m3"].values() if entries is not None), result["m5"]["partitioned_ids"]]
     if result["m4"]:
         lists.append(result["m4"]["review"])
     for entries in lists:
@@ -586,7 +588,7 @@ def print_table(result: dict[str, Any], *, offline: bool) -> None:
         print(f"{scope:6} M2   {m2['reden_hit']}/{m2['reden']} Reden hit ({m2_share}), {m2['reden_without_redner_id']} without a Redner-ID")
     if not offline:
         m3 = result["m3"]
-        print("M3 flags: " + ", ".join(f"{name} {len(entries)}" for name, entries in m3.items()))
+        print("M3 flags: " + ", ".join(f"{name} {'unknown' if entries is None else len(entries)}" for name, entries in m3.items()))
         if result["m4"]:
             m4 = result["m4"]
             print(f"M4 name search: {m4['linked']} linked, {m4['unlinked']} unlinked, {m4['failed']} failed of {m4['searched']}")
