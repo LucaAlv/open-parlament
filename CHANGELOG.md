@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.69.0] - 2027-01-02
+
+A new analysis shows how many members of each parliamentary group take part in roll-call votes: `analysen/praesenz.html`, linked from "Analysen". For each of the 316 sittings with a roll-call vote since November 2013, it gives the share of each group that cast at least one vote, with the average of ten sittings and the value of each legislative period. In the current period the values so far lie between 85.5 % (Die Linke) and 96.5 % (CDU/CSU).
+
+The page says what the figures are not. A vote is no proof of presence, and a sitting without a roll-call vote, or whose votes could not be fetched, has no value. The reasons for missing a vote are not in the data, and nothing on the page comes from the list of excused members.
+
+### Added
+
+- **A panel per group, and tables with every value.** They give the share of each sitting, the average and the legislative periods. The newest sitting stands first, and each links its page on this site.
+- **A chart can show more points than fit as single marks.** The average is a line, and the single sittings are faint dots behind it.
+
+### Changed
+
+- **The query behind the page (`r17-beteiligung-sitzungen`) counts only Ja, Nein and Enthaltung as a vote.** An entry the program does not know would have counted too. No stored value is one, so no figure moves. Its description also says where votes may be missing.
+
 ## [0.50.66.0] - 2027-01-02
 
 Seven draft pages show how often each group in the Bundestag says the words of a topic. One page gives an overview. Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, and Digitalisierung each have a page of their own. All seven are headed "Entwurf". No other page and no menu links them yet, but a site upload includes them, so anyone who guesses an address can open one. No figure moves. Every value on the pages is a row of the queries `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`.

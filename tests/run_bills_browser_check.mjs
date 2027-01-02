@@ -385,6 +385,13 @@ async function checkAnalysen(origin) {
     await load(name, 'begriffe-site');
     console.log(`PASS analysen ${name} ${width}px ${scheme}: ${JSON.stringify(await ws.evaluate(`(${analysenCheck})(${JSON.stringify({ charts, periodRows: true })})`))}`);
   }
+  // A chart over every Sitzung: lines without marks.
+  for (const width of [320, 375, 768, 1280]) for (const scheme of ['light', 'dark']) {
+    await ws.call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+    await ws.call('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await load('praesenz', 'praesenz-site');
+    console.log(`PASS analysen praesenz ${width}px ${scheme}: ${JSON.stringify(await ws.evaluate(`(${analysenCheck})({ charts: 7, curves: true })`))}`);
+  }
   await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
 
   await ws.call('Emulation.setDeviceMetricsOverride', { width: 375, height: 900, deviceScaleFactor: 1, mobile: true });
@@ -427,6 +434,8 @@ async function main() {
   const componentFixture = spawnSync(py, [path.join(__dirname, 'test_render_components.py'), '--browser-fixture', path.join(publicDir, 'components')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (componentFixture.status !== 0) throw new Error(`component fixture generation failed (${py}): ${componentFixture.error?.message || componentFixture.stderr || componentFixture.stdout}`);
   const analysenFixture = spawnSync(py, [path.join(__dirname, 'test_analysen.py'), '--browser-fixture', path.join(publicDir, 'analysen-site')], { cwd: root, encoding: 'utf8', timeout: 30000 });
+  const praesenzFixture = spawnSync(py, [path.join(__dirname, 'test_praesenz.py'), '--browser-fixture', path.join(publicDir, 'praesenz-site')], { cwd: root, encoding: 'utf8', timeout: 30000 });
+  if (praesenzFixture.status !== 0) throw new Error(`praesenz fixture generation failed (${py}): ${praesenzFixture.error?.message || praesenzFixture.stderr || praesenzFixture.stdout}`);
   if (analysenFixture.status !== 0) throw new Error(`analysen fixture generation failed (${py}): ${analysenFixture.error?.message || analysenFixture.stderr || analysenFixture.stdout}`);
   const begriffeFixture = spawnSync(py, [path.join(__dirname, 'test_begriffe_pages.py'), '--browser-fixture', path.join(publicDir, 'begriffe-site')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (begriffeFixture.status !== 0) throw new Error(`begriffe fixture generation failed (${py}): ${begriffeFixture.error?.message || begriffeFixture.stderr || begriffeFixture.stdout}`);

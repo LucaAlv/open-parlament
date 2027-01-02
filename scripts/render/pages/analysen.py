@@ -4,7 +4,7 @@ from __future__ import annotations
 from .. import shell
 from ..components.lists import lead
 from ..markup import Html, Template, href, join
-from . import politikfelder
+from . import politikfelder, praesenz
 
 _ENTRY = Template("target title text", '<section class="entry"><h2><a href="{target}">{title}</a></h2><p>{text}</p></section>')
 
@@ -12,6 +12,8 @@ _ENTRY = Template("target title text", '<section class="entry"><h2><a href="{tar
 ENTRIES = (
     (politikfelder.OVERVIEW, "Politikfelder im Plenum",
      "Welcher Anteil der Reden auf Migration, Gesundheit oder Verkehr entfällt, Jahr für Jahr, für das ganze Plenum und für jede Fraktion."),
+    (praesenz.FILE, praesenz.TITLE,
+     "Welcher Anteil jeder Fraktion in einer Sitzung mit namentlicher Abstimmung mindestens eine Stimme abgibt."),
 )
 
 

@@ -4,7 +4,9 @@ The figures themselves are the recipe's: ``politikfelder`` takes the rows of
 r7-politikfelder-jahre as the export's manifest holds them and computes no share
 of its own, ``debates`` those of r12-politikfelder-debatten and ``missing_reden``
 those of r13-fehlende-reden, ``begriffe``, ``term_debates`` and ``term_words`` those
-of r14, r15 and r16. What it adds are the rules a chart needs (docs/plans/analysen-politikfelder.md):
+of r14, r15 and r16. ``beteiligung`` takes those of r17-beteiligung-sitzungen
+and adds up their counts for whole Wahlperioden.
+What it adds are the rules a chart needs (docs/plans/analysen-politikfelder.md):
 which periods a line may join, which values stand in the table only, and how far
 the Fraktionen lie from the whole plenary.
 """
@@ -393,3 +395,87 @@ def term_words(rows: Iterable[Mapping[str, Any]], thema: str, seat_order: Sequen
             (group, tuple((row["wort"], row["treffer"]) for row in sorted(groups[group], key=lambda row: row["rang"])))
             for group in sorted(groups, key=lambda group: _group_order(group, seat_order))))
         for wahlperiode, groups in sorted(periods.items(), reverse=True))
+
+
+# ---------------------------------------------------------------------------
+# Who casts a Stimme in a namentliche Abstimmung: r17
+# ---------------------------------------------------------------------------
+
+#: The Sitzungen r17's average runs over. Before the tenth of a Wahlperiode it
+#: holds fewer, down to a single one, and is not drawn.
+AVERAGE_SITTINGS = 10
+
+
+@dataclass(frozen=True)
+class VoteSitting:
+    """A Sitzung with a namentliche Abstimmung. ``date`` is YYYY-MM-DD."""
+
+    wahlperiode: int
+    number: str
+    date: str | None
+    votes: int
+
+
+@dataclass(frozen=True)
+class Turnout:
+    """The share of a group's ``members`` that cast a Stimme in a Sitzung, in
+    percent, and its average, None before the tenth Sitzung."""
+
+    share: float
+    members: int
+    average: float | None
+
+
+@dataclass(frozen=True)
+class TermShare:
+    """A group's share over the ``sittings`` of a Wahlperiode: members with a
+    Stimme by members, summed over the Sitzungen as r17's average sums them."""
+
+    share: float
+    sittings: int
+
+
+@dataclass(frozen=True)
+class GroupTurnout:
+    name: str
+    #: One per Sitzung, None where the group did not exist.
+    values: tuple[Turnout | None, ...]
+    #: Wahlperiode -> the whole of it, oldest first.
+    terms: Mapping[int, TermShare]
+
+
+@dataclass(frozen=True)
+class Beteiligung:
+    #: Oldest first.
+    sittings: tuple[VoteSitting, ...]
+    groups: tuple[GroupTurnout, ...]
+    #: The share over all groups in Sitzungen with one vote and in those with
+    #: three or more, None unless both occur.
+    by_votes: tuple[float, float] | None
+
+
+def _percent(rows: Sequence[Mapping[str, Any]]) -> float:
+    """To a tenth, halves up, as SQLite rounds r17's own shares."""
+    cast, members = sum(row["mit_stimme"] for row in rows), sum(row["mitglieder"] for row in rows)
+    return (2000 * cast + members) // (2 * members) / 10
+
+
+def beteiligung(rows: Iterable[Mapping[str, Any]], seat_order: Sequence[str]) -> Beteiligung | None:
+    """The participation in namentliche Abstimmungen from r17's ``rows``, None without any."""
+    kept = sorted(rows, key=lambda row: (row["wahlperiode"], int(row["sitzung"].rpartition("/")[2])))
+    if not kept:
+        return None
+    sittings = {row["sitzung"]: VoteSitting(row["wahlperiode"], row["sitzung"], (row["datum"] or "")[:10] or None, row["abstimmungen"]) for row in kept}
+    groups = []
+    for name in sorted({row["fraktion"] for row in kept}, key=lambda name: _group_order(name, seat_order)):
+        terms: dict[int, list[Mapping[str, Any]]] = {}
+        values: dict[str, Turnout] = {}
+        for row in kept:
+            if row["fraktion"] == name:
+                term = terms.setdefault(row["wahlperiode"], [])
+                term.append(row)
+                values[row["sitzung"]] = Turnout(row["anteil_prozent"], row["mitglieder"], row["schnitt_10_sitzungen_prozent"] if len(term) >= AVERAGE_SITTINGS else None)
+        groups.append(GroupTurnout(name, tuple(values.get(number) for number in sittings), {
+            wahlperiode: TermShare(_percent(term), len(term)) for wahlperiode, term in terms.items()}))
+    one, several = [row for row in kept if row["abstimmungen"] == 1], [row for row in kept if row["abstimmungen"] >= 3]
+    return Beteiligung(tuple(sittings.values()), tuple(groups), (_percent(one), _percent(several)) if one and several else None)

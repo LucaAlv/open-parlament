@@ -1,6 +1,7 @@
 // Runs in a page under analysen/. tests/run_bills_browser_check.mjs sets the viewport and the colour scheme.
-// periodRows: the table of all values has a row per period, not a column.
-async ({ charts, periodRows = false }) => {
+// periodRows: the table of all values has a row per period, not a column. curves: the charts have lines without marks,
+// and a row per Sitzung holds its date, the number of votes, then a share per panel.
+async ({ charts, periodRows = false, curves = false }) => {
   const fail = (message) => { throw new Error(`${innerWidth}px ${location.pathname}: ${message}`); };
   await document.fonts.ready;
   if (document.documentElement.scrollWidth > innerWidth) fail(`the page scrolls sideways (${document.documentElement.scrollWidth})`);
@@ -35,6 +36,11 @@ async ({ charts, periodRows = false }) => {
       const place = text.getBoundingClientRect();
       if (place.left < box.left - 1 || place.right > box.right + 1 || place.bottom > box.bottom + 1) fail(`the label "${text.textContent}" leaves its chart`);
     }
+    if (curves !== !svg.querySelector('.mark')) fail('a chart has the wrong kind of line');
+    for (const line of svg.querySelectorAll('path.line, path.dots')) {
+      const css = getComputedStyle(line);
+      if (css.fill !== 'none' || css.stroke === 'none' || css.strokeLinecap !== 'round') fail(`a line without marks is drawn wrong: ${css.fill}, ${css.stroke}`);
+    }
     for (const mark of svg.querySelectorAll('.mark')) {
       const css = getComputedStyle(mark);
       if ([css.fill, css.stroke].every(value => value === 'none' || value === getComputedStyle(document.body).backgroundColor)) fail('a mark is invisible');
@@ -45,23 +51,27 @@ async ({ charts, periodRows = false }) => {
   const first = panels[0].querySelector('.plot');
   first.scrollIntoView({ block: 'center', behavior: 'instant' });
   const box = first.getBoundingClientRect();
+  // Against its chart, not innerWidth: a phone's viewport grows with what leaves it.
+  const group = panels[0].closest('.panels'), axis = group.dataset, start = Number(axis.start), periods = JSON.parse(axis.periods);
   const marks = panels[0].querySelectorAll('.mark');
+  const at = (index) => ({ clientX: box.left + (start + (index + 0.5) * (Number(axis.end) - start) / periods.length) * box.width, clientY: box.top + box.height / 2 });
   const point = (mark) => { const place = mark.getBoundingClientRect(); return { clientX: place.left + place.width / 2, clientY: box.top + box.height / 2 }; };
   const send = (type, where) => first.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse', ...where }));
-  send('pointermove', point(marks[marks.length - 1]));
+  send('pointermove', curves ? at(periods.length - 1) : point(marks[marks.length - 1]));
   const tips = panels.map(panel => panel.querySelector('.tip'));
   if (tips.some(tip => tip.hidden || !tip.textContent)) fail('a chart shows no value under the pointer');
   const head = document.querySelector('#werte thead'), row = document.querySelector('#werte tbody tr');
-  const newest = periodRows ? `${row.querySelector('th, td').textContent}: ${row.querySelector('td.num').textContent} je 10.000` : `${head.querySelectorAll('th')[1].textContent.trim().replace(/ (WP \d+)$/, ' ($1)')}: ${row.querySelector('td').textContent} %`;
-  if (tips[0].textContent !== newest) fail(`the chart says "${tips[0].textContent}", the table "${newest}"`);
-  // Against its chart, not innerWidth: a phone's viewport grows with what leaves it.
-  const group = panels[0].closest('.panels'), axis = group.dataset, start = Number(axis.start), periods = JSON.parse(axis.periods);
+  const cells = row.querySelectorAll('td');
+  const newest = curves ? `${cells[0].textContent}: ${cells[2].textContent} %`
+    : periodRows ? `${row.querySelector('th, td').textContent}: ${row.querySelector('td.num').textContent} je 10.000` : `${head.querySelectorAll('th')[1].textContent.trim().replace(/ (WP \d+)$/, ' ($1)')}: ${row.querySelector('td').textContent} %`;
+  if (curves ? !tips[0].textContent.startsWith(`${newest}, Schnitt `) : tips[0].textContent !== newest) fail(`the chart says "${tips[0].textContent}", the table "${newest}"`);
   // Also with other letters and with charts a fraction of a pixel wide, as another font and a visible scrollbar give them.
   for (const wider of ['', '0.01em', '0.02em', '0.03em', '0.05em', '0.1em']) for (const less of ['0px', '7.5px', '15px']) {
     group.style.marginRight = less;
     const box = first.getBoundingClientRect();
     for (const tip of tips) tip.style.letterSpacing = wider;
-    for (const index of periods.keys()) {
+    // Every period, or about thirty of many: the readings are alike and differ only in their digits.
+    for (const index of [...periods.keys()].filter(index => periods.length <= 60 || index % Math.ceil(periods.length / 30) === 0)) {
       send('pointermove', { clientX: box.left + (start + (index + 0.5) * (Number(axis.end) - start) / periods.length) * box.width, clientY: box.top + box.height / 2 });
       if (!tips[0].textContent.startsWith(`${periods[index]}: `)) fail(`the pointer at ${periods[index]} shows ${tips[0].textContent}`);
       for (const tip of tips) {
@@ -72,7 +82,7 @@ async ({ charts, periodRows = false }) => {
   }
   group.style.marginRight = '';
   for (const tip of tips) tip.style.letterSpacing = '';
-  send('pointermove', point(marks[0]));
+  send('pointermove', curves ? at(0) : point(marks[0]));
   const oldest = tips[0].textContent;
   if (oldest === newest) fail('the value does not follow the pointer');
   send('pointerleave', {});

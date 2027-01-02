@@ -617,6 +617,9 @@ main > section > .origin + .fold, main > section > .note + .fold { margin-top: v
 .plot .part { stroke: var(--edge); }
 .plot .line { stroke: var(--c); stroke-width: 2; stroke-linecap: round; }
 .plot .line.thin { stroke-dasharray: 3 5; }
+.plot path, .key-mark path { fill: none; stroke-linejoin: round; }
+.dots { stroke: var(--c, var(--ink-2)); stroke-width: 3; stroke-linecap: round; opacity: .6; }
+.key-mark .line { stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
 .mark { --m: var(--c, var(--ink)); }
 .mark.full { fill: var(--m); }
 .mark.thin { fill: var(--surface, var(--ground)); stroke: var(--m); stroke-width: 2; }
@@ -637,6 +640,7 @@ main > section > .origin + .fold, main > section > .note + .fold { margin-top: v
 .few { position: absolute; }
 /* Inline, so the target is 44px high and the row is not. */
 #werte .data tbody th > a { padding-block: 12px; }
+#werte .fold .data tbody > tr > * { padding-block: 10px; }
 .topic-links a { display: inline-flex; align-items: center; min-height: var(--target); }
 .entry { padding-block: var(--s4) var(--s5); border-top: 1px solid var(--hair); }
 main > * + .entry { margin-top: var(--s5); }
