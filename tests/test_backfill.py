@@ -1660,7 +1660,6 @@ class IncompleteReportTests(StoreCase):
         seeded = self.seed(week_specs(3))
         with (
             mock.patch.object(data_export, "export_distribution_data", return_value={}),
-            mock.patch.object(build.bill_rows, "collect_bill_pages", return_value=[]),
             mock.patch.object(build, "derive_feature_readiness", return_value={}),
             mock.patch.object(build, "run_facts_engine", return_value={}),
             mock.patch.object(build, "format_incomplete_report", return_value=[]) as fmt,
@@ -1684,7 +1683,6 @@ class IncompleteReportTests(StoreCase):
                 self.subTest(tag=tag, start=start),
                 mock.patch.object(build, "resolve_commit", return_value="b" * 12),
                 mock.patch.object(data_export, "export_distribution_data", return_value={}) as export,
-                mock.patch.object(build.bill_rows, "collect_bill_pages", return_value=[]),
                 mock.patch.object(build, "derive_feature_readiness", return_value={}),
                 mock.patch.object(build, "run_facts_engine", return_value={}),
                 mock.patch.object(build, "format_incomplete_report", return_value=[]),
@@ -1710,7 +1708,6 @@ class IncompleteReportTests(StoreCase):
             with (
                 self.subTest(handed=handed),
                 mock.patch.object(data_export, "export_distribution_data", return_value={}),
-                mock.patch.object(build.bill_rows, "collect_bill_pages", return_value=[]),
                 mock.patch.object(build, "derive_feature_readiness", return_value={}),
                 mock.patch.object(build, "run_facts_engine", return_value=computed) as engine,
                 mock.patch.object(build, "format_incomplete_report", return_value=[]) as fmt,
@@ -1756,7 +1753,6 @@ class IncompleteReportTests(StoreCase):
         listed = self.seeded["catalog_sittings"] + [{"document_number": "21/50", "date": "2025-02-12"}]
         with (
             mock.patch.object(data_export, "export_distribution_data", return_value={}),
-            mock.patch.object(build.bill_rows, "collect_bill_pages", return_value=[]),
             mock.patch.object(build, "derive_feature_readiness", return_value={}),
             mock.patch.object(sys, "stderr", stderr),
         ):

@@ -7,7 +7,7 @@ import json
 import re
 import unicodedata
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 import publication_state as publication
 import render_html as pulse_html
@@ -365,11 +365,14 @@ def render_bills_index(bills: list[dict[str, Any]], features: Selection | None =
         date_label = pulse_html.format_date(date_iso) or "Datum nicht erfasst"
         date_html = f'<time datetime="{date_iso}">{date_label}</time>' if date_iso else date_label
         event = pulse_html.render_parliamentary_term(str(bill.get("latest_step") or "Erfasster Vorgang"), tip_id=f"result-{index}-event")
+        # The Protokolle among the papers are the Beratungen counted beside them.
+        papers = sum(not _is_protokoll(doc) for doc in bill.get("documents") or [])
         counts = " · ".join((
             # A law always has a Drucksache: with none stored, the count is unknown, not 0.
-            *((pulse_html.format_count(len(bill["documents"]), "Dokument", "Dokumente"),) if bill.get("documents") else ()),
+            *((pulse_html.format_count(papers, "Drucksache", "Drucksachen"),) if papers else ()),
             pulse_html.format_count(len(bill.get("protocol_refs") or []), "Beratung im Plenum", "Beratungen im Plenum"),
-            pulse_html.format_count(len(bill.get("votes") or []), "namentliche Abstimmung", "namentliche Abstimmungen"),
+            # No linked vote does not say that there was none.
+            *((pulse_html.format_count(len(bill["votes"]), "namentliche Abstimmung", "namentliche Abstimmungen"),) if bill.get("votes") else ()),
             *((pulse_html.format_count(len(bill["entschliessung_votes"]), "Abstimmung über einen Entschließungsantrag dazu",
                                        "Abstimmungen über Entschließungsanträge dazu"),) if bill.get("entschliessung_votes") else ()),
             *(("kein Tagesordnungspunkt zugeordnet",) if bill.get("without_item") else ()),
@@ -402,7 +405,7 @@ def render_bills_index(bills: list[dict[str, Any]], features: Selection | None =
         results = f"""
       <div class="bill-results-header">
         <div><p class="bill-result-summary" data-bill-summary tabindex="-1">{len(bills)} Gesetzesvorhaben</p>
-          <p class="bill-coverage">Die Liste zeigt Vorhaben aus den hier ausgewerteten Sitzungen, nicht alle Gesetzesvorhaben.</p>
+          <p class="bill-coverage">Die Liste zeigt Vorhaben aus den Sitzungen mit Dossier, nicht alle Gesetzesvorhaben.</p>
           <p class="bill-criteria" data-bill-criteria></p></div>
         <button type="button" class="bill-button" data-bill-reset disabled hidden>Suche und Filter zurücksetzen</button>
       </div>
@@ -448,6 +451,28 @@ def _bill_event_href(value: Any) -> str:
     if re.fullmatch(r"\.\./protocols/plenarprotokoll-[a-z0-9-]+\.html(?:#(?:top-[0-9]+|speech-[0-9]+-[A-Za-z0-9_-]+|vote-[A-Za-z0-9_-]+))?", href):
         return href
     raise publication.PublicationStateError("unsafe bill timeline URL")
+
+
+def _is_protokoll(doc: dict[str, Any]) -> bool:
+    return "plenarprotokoll" in str(doc.get("drucksachetyp") or doc.get("dokumentart") or "").lower()
+
+
+def _step_detail(label: str, values: Sequence[str]) -> str:
+    """One kind of what DIP records about a step; several values are a list under the label."""
+    if len(values) > 1:
+        return f'<div class="bill-step-fact">{pulse_html.esc(label)}:<ul>{"".join(f"<li>{pulse_html.esc(value)}</li>" for value in values)}</ul></div>'
+    return f'<p class="bill-step-fact">{pulse_html.esc(": ".join((label, *values)))}</p>'
+
+
+def _step_parts(parts: Sequence[Any]) -> str:
+    """What DIP records about a step: as it is for one part, else one entry per part with its places."""
+    texts = []
+    for places, details in parts:
+        where = ", ".join(f'<a href="{pulse_html.esc(_bill_event_href(target))}">{pulse_html.esc(label)}</a>' if target else pulse_html.esc(label) for label, target in places)
+        texts.append((f"<p>{where}</p>" if where else "") + "".join(_step_detail(*detail) for detail in details))
+    if len(parts) > 1:
+        return f'<ul class="bill-step-parts">{"".join(f"<li>{text}</li>" for text in texts)}</ul>'
+    return f'<div class="bill-step-parts">{texts[0]}</div>' if texts and parts[0][0] else "".join(texts)
 
 
 def _is_bundesrat_document(doc: dict[str, Any]) -> bool:
@@ -510,7 +535,7 @@ def render_bill_detail(
                 label = "Quelle nicht verknüpft"
             distinct_title = str(event.get("title") or "")
             title_html = f'<p>{pulse_html.esc(distinct_title)}</p>' if distinct_title and distinct_title != bill.get("title") else ""
-            details = "".join(f'<p class="bill-step-fact">{pulse_html.esc(line)}</p>' for line in event.get("details") or ())
+            details = _step_parts(event.get("parts") or ())
             event_rows.append(f'<li><strong>{term(kind, tip_id=f"event-{event_index}")}</strong>{title_html}{details}<p>{label}</p></li>')
             event_index += 1
         date_label = pulse_html.format_date(date_iso) or "Datum nicht erfasst"
@@ -559,7 +584,8 @@ def render_bill_detail(
         for index, ref in enumerate(speech_refs, start=1):
             date = pulse_html.format_date(ref.get("protocol_date")) or "Datum nicht erfasst"
             source = f'BT-PlPr. {ref.get("protocol_number") or "ohne Nummer"}'
-            page = pulse_html.source_page_text(ref.get("source_page"))
+            where = ref.get("source_page") or {}
+            page = " ".join(str(part) for part in (where.get("page"), where.get("quadrant")) if part)
             action = 'Rede lesen' if len(speech_refs) == 1 else f'Rede {index}'
             label = f'{action} · {date} · {source}' + (f' · S. {page}' if page else '')
             speech_links.append(f'<a href="{pulse_html.esc(_bill_event_href(ref["href"]))}">{pulse_html.esc(label)}</a>')
@@ -633,8 +659,7 @@ def render_bill_detail(
     latest_date = pulse_html.format_date(bill.get("latest_date")) or "Datum nicht erfasst"
     latest_step = term(str(bill.get("latest_step") or "Erfasster Vorgang"), tip_id="latest-event")
     latest = next((event for event in bill.get("events") or [] if event.get("date") == bill.get("latest_date") and event.get("kind") == bill.get("latest_step")), {})
-    source_link = f' · <a href="{pulse_html.esc(_bill_event_href(latest["url"]))}">Quelle öffnen</a>' if latest.get("url") else ""
-    authors = pulse_html.esc(", ".join(bill.get("introduced_by") or []) or "nicht erfasst")
+    source_link = f' · <a href="{pulse_html.esc(_bill_event_href(latest["url"]))}">{pulse_html.esc(latest.get("source") or "Quelle öffnen")}</a>' if latest.get("url") else ""
     coverage_sentence = bill_coverage_sentence(bill, coverage)
     coverage_note = f"\n          <p>{pulse_html.esc(coverage_sentence)}</p>" if coverage_sentence else ""
     if not bill.get("without_item"):
@@ -693,7 +718,6 @@ def render_bill_detail(
       </aside>
       <div class="bill-reading-rest">
         <section class="panel" id="dokumente"><h2>Dokumente</h2>
-          <p>Urheber der verknüpften Dokumente: {authors}.</p>
           {'<ul class="bill-documents">' + ''.join(documents) + '</ul>' if documents else '<p>Keine Dokumente in den erfassten Daten verknüpft.</p>'}
           {related_html}
         </section>

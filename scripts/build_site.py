@@ -7,8 +7,8 @@
 # This is the top-level build script for the whole site. It fetches parliamentary
 # data, persists it into SQLite, and writes every HTML file of the site into
 # ``--output-dir`` (default ``.context/site``). The site is fully static:
-# the only code that runs in a visitor's browser are the small inline ``<script>``
-# blocks that this file emits.
+# the only code that runs in a visitor's browser are ``assets/site.js`` and the
+# small inline ``<script>`` blocks of the pages that still have the old look.
 #
 # Build pipeline -- see ``main()`` at the bottom of the file for the real sequence:
 #
@@ -52,11 +52,10 @@
 #   data/build-finished  written last, by a finished build; the deploy reads its time
 #   data/exports/        distribution SQLite + CSVs + datenstand.json manifest
 #
-# A page outside ``render/pages/`` is emitted as one big f-string containing its
-# own ``<style>`` block, so a ``render_*`` function is self-contained: its Python
-# code computes the numbers, and the f-string right below it is the literal page
-# markup. Shared chrome (header, theme switch, AI disclosure runtime) comes from
-# ``render_html`` and is imported as ``pulse_html``.
+# This file holds no page markup. A page is a module of ``render/pages/``, drawn
+# on ``render/shell.py`` and ``render/components/``; the pages that still have
+# the old look take header, footer and theme switch from ``render_html``, which
+# is imported as ``pulse_html``.
 #
 # The site copy is German because the audience is German; code and comments are
 # English.

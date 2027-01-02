@@ -96,7 +96,7 @@ def browser_fixture_bills() -> list[dict]:
             "title": f"Gesetzesvorhaben {i:02}", "latest_date": f"{year}-06-{(i % 27) + 1:02}",
             "latest_step": "Erste Beratung", "documents": [{"dokumentnummer": f"21/{500+i}"}],
             "protocol_refs": [], "votes": [], "events": [], "speakers": [], "related": [],
-            "introduced_by": [], "primary_document": f"21/{500+i}", "vorgang_id": f"browser-{i:02}",
+            "primary_document": f"21/{500+i}", "vorgang_id": f"browser-{i:02}",
         })
     rows[0]["documents"].append({"dokumentnummer": "21/9876"})
     for row in rows[:21]:
@@ -116,7 +116,6 @@ def write_browser_fixture(directory: Path) -> None:
     detail_bill = dict(bills[0])
     detail_bill.update({
         "latest_date": "2026-06-01",
-        "introduced_by": ["Bundesregierung", "Deutscher Bundestag"],
         "speakers": [
             {
                 "name": f"Abgeordnete Person mit langem Namen {i:02}",
@@ -303,7 +302,7 @@ class CollectTests(unittest.TestCase):
             {"vorgang_id": "100", "dokumentnummer": "21/100", "drucksachetyp": "Gesetzentwurf", "datum": "2026-01-15"},
         ]
         kinds = [event["kind"] for event in voted(entry([pos], docs))[0]["events"]]
-        self.assertEqual(kinds, ["3. Beratung", "Namentliche Abstimmung", "Gesetzentwurf", "Plenarprotokoll"])
+        self.assertEqual(kinds, ["3. Beratung", "Namentliche Abstimmung", "Gesetzentwurf"])
 
     # Value: protects=a same-day Plenarprotokoll document never becomes the latest step, and the published order matches the overview script's default (newest first, then German title order with numbers in numeric order); fails_when=date ties keep insertion order or titles sort Z-A/codepoint-wise, so the list reshuffles when the script runs; why_new=no collect test had same-date events or same-date bills; seam=none; no_claim=Intl.Collator parity beyond accents, case and digit runs
     def test_same_day_ties_pick_the_step_and_order_titles_like_the_overview_script(self) -> None:
@@ -523,14 +522,73 @@ class NeighbourItemTests(unittest.TestCase):
         bills = {bill["vorgang_id"]: bill for bill in stored_bills(sitting)}
 
         verlauf = Page(bills_page.render_bill_detail(bills["338317"])).select('section[id="verlauf"]')[0]
-        rows = [re.sub(r"\s+", " ", row.text()).strip() for row in verlauf.select("li")]
-        self.assertEqual(sorted(row for row in rows if "Annahme" in row), [
-            f"2. Beratung (Einzelpläne) Beschluss laut DIP: Annahme in Ausschussfassung, damit Annahme Epl {number}, S. {page} BT-PlPr. 21/112 · Einzelplan {number}"
-            for number, page in (("06", 14153), ("07", 14174))])
+        parts = [re.sub(r"\s+", " ", part.text()).strip() for part in verlauf.select(".bill-step-parts")[0].select("li")]
+        self.assertEqual(parts, [
+            f"Einzelplan {number} Beschluss laut DIP: Annahme in Ausschussfassung, damit Annahme Epl {number}, S. {page}" for number, page in (("06", 14153), ("07", 14174))])
         self.assertEqual([vote["id"] for vote in bills["338317"]["other_votes"]], ["1"])
         self.assertEqual([ref["top_id"] for ref in bills["338366"]["protocol_refs"]], ["Einzelplan 06"])
         self.assertEqual([speaker["name"] for speaker in bills["338366"]["speakers"]], ["Rede 06"])
         self.assertEqual(bills["338366"]["other_votes"], [])
+
+
+class OneStepOneEntryTests(unittest.TestCase):
+    def budget_day(self) -> dict:
+        """A day of the Haushaltsgesetz as DIP gives it: one position for the whole day, one for each Einzelplan, and one no item lists."""
+        def step(number: str, name: str, start: int, end: int, note: str) -> dict:
+            return {**position("338317", "Gesetzgebung", "Haushaltsgesetz", "21/112"), "id": f"p{number}", "vorgangsposition": name, "dokumentart": "Plenarprotokoll",
+                    "abstract": note, "source": {"dokumentnummer": "21/112", "anfangsseite": start, "endseite": end}}
+
+        day = step("day", "2. Beratung", 14131, 14172, "Rednerlisten s. Einzelpläne")
+        plans = [step(number, "2. Beratung (Einzelpläne)", start, end, f"Epl {number}") for number, start, end in (("06", 14131, 14152), ("07", 14153, 14172), ("32", 14180, 14180))]
+        sitting = entry([], [], number="21/112", date="2026-11-26")
+        sitting["report"]["agenda_items"] = [
+            {"index": index, "top_id": f"Einzelplan {number}", "heading": f"hier: Einzelplan {number}", "xml_speech_count": 0,
+             "page_range": {"start": {"page": start}, "end": {"page": end}}, "api": {"positions": [day, plan], "linked_drucksachen": []}}
+            for index, number, start, end, plan in ((2, "06", 14131, 14152, plans[0]), (3, "07", 14153, 14172, plans[1]))]
+        sitting["report"]["api_records"] = {"vorgangspositionen": [{**listed, "fundstelle": {**listed["source"], "pdf_url": "https://dserver.bundestag.de/btp/21/21112.pdf"}} for listed in (day, *plans)]}
+        [bill] = stored_bills(sitting)
+        return bill
+
+    # Value: protects=a step stands once per day in the Verlauf, with every Einzelplan, its link and its note; fails-when=a budget day is printed once per Einzelplan, or an Einzelplan loses its note or link; why-this-layer=the record folds what DIP and the store give
+    def test_a_budget_day_is_one_entry_per_step(self) -> None:
+        bill = self.budget_day()
+        self.assertEqual([event["kind"] for event in bill["events"]], ["2. Beratung", "2. Beratung (Einzelpläne)"])
+        verlauf = Page(bills_page.render_bill_detail(bill)).select('section[id="verlauf"]')[0]
+        whole, plans = verlauf.select(".bill-step-parts")
+        page = "../protocols/plenarprotokoll-21-112.html"
+        self.assertEqual([(link.text(), link.attrs["href"]) for link in whole.select("a")], [("Einzelplan 06", f"{page}#top-2"), ("Einzelplan 07", f"{page}#top-3")])
+        self.assertEqual(whole.text().count("Rednerlisten s. Einzelpläne"), 1)
+        self.assertEqual([re.sub(r"\s+", " ", part.text()).strip() for part in plans.select("li")], [
+            "Einzelplan 06 Vermerk in DIP: Epl 06", "Einzelplan 07 Vermerk in DIP: Epl 07", "S. 14180 Vermerk in DIP: Epl 32"])
+        self.assertEqual(verlauf.text().count("BT-PlPr. 21/112"), 2)
+
+    # Value: protects=pages no stored PDF belongs to stand on the page as text; fails-when=the build stops over one such step, or the page range is dropped; why-this-layer=pdf_url is nullable in the store and no stored sitting lacks it today
+    def test_pages_without_a_stored_pdf_are_named_without_a_link(self) -> None:
+        bill = self.budget_day()
+        event = next(event for event in bill["events"] if event["kind"] == "2. Beratung (Einzelpläne)")
+        event["parts"] = tuple(part._replace(places=tuple(place._replace(href=None) for place in part.places)) for part in event["parts"])
+        [_whole, plans] = Page(bills_page.render_bill_detail(bill)).select(".bill-step-parts")
+        self.assertIn("S. 14180", plans.text())
+        self.assertEqual(plans.select("a"), [])
+
+    # Value: protects=the Protokoll of a step is no step of its own; fails-when=every Beratung is followed by an entry "Plenarprotokoll" again, or its PDF is linked nowhere; why-this-layer=the record decides what an event is
+    def test_the_protokoll_is_a_source_and_no_step(self) -> None:
+        listed = {**GESETZ, "source": {"pdf_url": "https://dserver.bundestag.de/btp/21/21005.pdf"}}
+        [bill] = stored_bills(entry([listed], DOCS))
+        self.assertNotIn("Plenarprotokoll", [event["kind"] for event in bill["events"]])
+        self.assertIn("21/5", [document["dokumentnummer"] for document in bill["documents"]])
+
+
+class IndexCountTests(unittest.TestCase):
+    # Value: protects=the list counts Drucksachen and never says 0 namentliche Abstimmungen; fails-when=a Protokoll counts as a Drucksache beside "Beratungen im Plenum", or a missing link reads as "no vote"; why-this-layer=the row words the record
+    def test_a_row_counts_drucksachen_without_the_protokolle(self) -> None:
+        [bill] = stored_bills(entry([GESETZ], DOCS))
+        self.assertIn("21/5", [document["dokumentnummer"] for document in bill["documents"]])
+        papers = [document for document in bill["documents"] if document["drucksachetyp"] != "Plenarprotokoll"]
+        [row] = Page(bills_page.render_bills_index([bill])).select("[data-bill-row]")
+        self.assertIn(f"{len(papers)} Drucksache", row.text())
+        self.assertNotIn("Dokument", row.text())
+        self.assertNotIn("namentliche", row.text())
 
 
 def vote_on(vote_id: str, title: str, *numbers: str, date: str, description: str = "", result: str | None = None, source: str | None = None) -> dict:
@@ -627,7 +685,7 @@ class VoteListTests(unittest.TestCase):
         self.assertIn("Keine namentliche Abstimmung über dieses Vorhaben selbst in den erfassten Daten verknüpft.", section.text())
         self.assertNotIn("Keine namentliche Abstimmung in den erfassten Daten verknüpft.", section.text())
         overview = Page(bills_page.render_bills_index([bills["9001"], bills["9002"]])).select("article")
-        self.assertIn("0 namentliche Abstimmungen · 2 Abstimmungen über Entschließungsanträge dazu", overview[0].text())
+        self.assertIn("1 Beratung im Plenum · 2 Abstimmungen über Entschließungsanträge dazu", overview[0].text())
         self.assertNotIn("Entschließungsantr", overview[1].text())
         rival = Page(bills_page.render_bill_detail(bills["9002"])).select('section[id="abstimmungen"]')[0]
         self.assertEqual([heading.text() for heading in rival.select("h3")], ["Weitere namentliche Abstimmungen am selben Tagesordnungspunkt"])
@@ -732,14 +790,17 @@ class SourceDataTests(unittest.TestCase):
         [bill] = stored_bills(sitting)
         timeline = Page(bills_page.render_bill_detail(bill)).select('section[id="verlauf"]')[0]
         [step] = [row for row in timeline.select("li") if "1. Beratung" in row.text()]
-        self.assertEqual([line.text() for line in step.select("p.bill-step-fact")], [
-            "Beschluss laut DIP: Ablehnung des Änderungsantrags, Namentliche Abstimmung, 117:482:4 (21/110), S. 24003B",
-            "Beschluss laut DIP: Annahme <b>der</b> Vorlage, Zweidrittelmehrheit (21/100, 21/105)",
-            "Beschluss laut DIP: Überweisung",
-            "Ausschüsse laut DIP: Innenausschuss (federführend); Haushaltsausschuss (gemäß § 96 Geschäftsordnung BT); "
-            "Rechtsausschuss (Aufhebung der Überweisung)",
-            "Vermerk in DIP: Zusammengeführt mit 21/99",
+        decisions, committees, note = step.select(".bill-step-fact")
+        # The label stands once, however many decisions a step has.
+        self.assertEqual(decisions.text().count("laut DIP"), 1)
+        self.assertEqual([line.text() for line in decisions.select("li")], [
+            "Ablehnung des Änderungsantrags, Namentliche Abstimmung, 117:482:4 (21/110), S. 24003 B",
+            "Annahme <b>der</b> Vorlage, Zweidrittelmehrheit (21/100, 21/105)",
+            "Überweisung",
         ])
+        self.assertEqual(committees.text(), "Ausschüsse laut DIP: Innenausschuss (federführend); Haushaltsausschuss (gemäß § 96 Geschäftsordnung BT); "
+                                            "Rechtsausschuss (Aufhebung der Überweisung)")
+        self.assertEqual(note.text(), "Vermerk in DIP: Zusammengeführt mit 21/99")
 
 
 class LawWithoutAgendaItemTests(unittest.TestCase):
@@ -756,13 +817,12 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
         page = Page(bills_page.render_bill_detail(bill))
         self.assertIn("Lobbyregistergesetz - LobbyRG", page.select("h1")[0].text())
         self.assertEqual((bill["latest_date"], bill["latest_step"]), ("2021-03-25", "3. Beratung"))
-        rows = page.select('section[id="verlauf"]')[0].select("li")
+        rows = [row for row in page.select('section[id="verlauf"]')[0].select("li") if row.select("strong")]
         steps = [(event["kind"], [line.text() for line in row.select("p")]) for event, row in zip(bill["events"], rows, strict=True)]
-        decision = "Beschluss laut DIP: Annahme in Ausschussfassung (19/22179, 19/27922), S. 27602B"
+        decision = "Beschluss laut DIP: Annahme in Ausschussfassung (19/22179, 19/27922), S. 27602 B"
         self.assertEqual(steps, [
-            ("3. Beratung", [decision, "BT-PlPr. 19/218, S. 27602B"]),
-            ("2. Beratung", [decision, "BT-PlPr. 19/218, S. 27594A–27602D"]),
-            ("2. Beratung", ["In DIP als Nachtrag geführt", "BT-PlPr. 19/218, S. 27672D–27677A"]),
+            ("3. Beratung", [decision, "BT-PlPr. 19/218, S. 27602 B"]),
+            ("2. Beratung", ["S. 27594 A bis 27602 D", decision, "S. 27672 D bis 27677 A", "In DIP als Nachtrag geführt", "BT-PlPr. 19/218"]),
             ("Gesetzentwurf", ["BT-Drs. 19/22179"]),
         ])
         self.assertIn("https://dserver.bundestag.de/btp/19/19218.pdf#P.27594", page.links())
@@ -780,10 +840,10 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
         debates = page.select('section[id="plenarstellen"]')[0]
         [row] = debates.select("li")
         self.assertEqual(re.sub(r"\s+", " ", row.text()).strip(),
-                         "BT-PlPr. 19/218 25.03.2021 · 2. Beratung, 3. Beratung · S. 27594A–27602D · kein Tagesordnungspunkt zugeordnet")
+                         "BT-PlPr. 19/218 25.03.2021 · 2. Beratung, 3. Beratung · S. 27594 A bis 27602 D · kein Tagesordnungspunkt zugeordnet")
         self.assertEqual(row.links(), ["../protocols/plenarprotokoll-19-218.html"])
         overview = Page(bills_page.render_bills_index([bill])).select("article")[0].text()
-        self.assertIn("1 Beratung im Plenum · 0 namentliche Abstimmungen · kein Tagesordnungspunkt zugeordnet", overview)
+        self.assertIn("1 Beratung im Plenum · kein Tagesordnungspunkt zugeordnet", overview)
 
     # Value: protects=when a later run assigns the reading to a Tagesordnungspunkt, the page gains the link, the TOP and its Reden with no other change, and a third reading on the pages of the assigned second one is no separate Beratung; fails_when=the law keeps two entries for one debate or the note stays; why_new=the assignment of DIP positions is being extended; seam=none
     def test_a_later_assignment_turns_the_page_into_a_full_one(self) -> None:
@@ -796,7 +856,8 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
         self.assertIn("../protocols/plenarprotokoll-19-218.html#top-7", row.links())
         self.assertIn("Ada Example", page.select('section[id="redner"]')[0].text())
         self.assertNotIn("kein Tagesordnungspunkt zugeordnet", page.text())
-        self.assertEqual([event["kind"] for event in bill["events"] if event["kind"].endswith("Beratung")], ["3. Beratung", "2. Beratung", "2. Beratung"])
+        self.assertEqual([event["kind"] for event in bill["events"] if event["kind"].endswith("Beratung")], ["3. Beratung", "2. Beratung"])
+        self.assertEqual([place.label for part in bill["events"][1]["parts"] for place in part.places], ["Tagesordnungspunkt 10", "S. 27672 D bis 27677 A"])
 
     # Value: protects=a third reading DIP places after the counting of a roll call, pages behind the Tagesordnungspunkt that holds the second, is that debate and adds no Beratung, while its decision stays in the Verlauf; fails_when=only a page inside the item's range joins the two (30 laws, 283166 with 3 Beratungen for 2, and "Reden von dort können hier fehlen" about a debate whose Reden stand there); why_new=the result of a namentliche Abstimmung is announced after the next debate; seam=none
     def test_a_third_reading_printed_after_the_roll_call_is_no_second_debate(self) -> None:
@@ -816,7 +877,7 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
         self.assertEqual(len(bill["protocol_refs"]), 1)
         self.assertNotIn("Reden von dort", page.text())
         self.assertIn("1 Beratung im Plenum", Page(bills_page.render_bills_index([bill])).text())
-        self.assertIn("BT-PlPr. 19/218, S. 27620A–27621D", page.select('section[id="verlauf"]')[0].text())
+        self.assertIn("BT-PlPr. 19/218, S. 27620 A bis 27621 D", page.select('section[id="verlauf"]')[0].text())
         # The first reading of the same day is a debate of its own, and so is a
         # Haushaltsgesetz's third beside its Einzelpläne.
         for second, other in (("2. Beratung", ("1. Beratung", 27550, 27551)), ("2. Beratung (Einzelpläne)", ("3. Beratung", 27620, 27640))):
@@ -844,15 +905,15 @@ class LawWithoutAgendaItemTests(unittest.TestCase):
         self.assertGreater(paper_links.place(sitting["report"], {LOBBYREGISTER: {"19/22179"}}), 0)
         bill = self.lobbyregister(sitting)
         self.assertIn("19/22179", [doc["dokumentnummer"] for doc in bill["documents"]])
-        self.assertEqual((bill["primary_document"], bill["introduced_by"]), ("19/22179", ["Fraktion der CDU/CSU", "Fraktion der SPD"]))
+        self.assertEqual(bill["primary_document"], "19/22179")
 
-    # Value: protects=a law whose Drucksachen no staged DIP list names still has its page, and the overview counts no 0 documents for a law that has some; fails_when=the law without papers is left out, or its row says "0 Dokumente"; why_new=the lists are optional, gitignored and staged one month at a time (the build warns: test_missing_metadata); seam=none
+    # Value: protects=a law whose Drucksachen no staged DIP list names still has its page, and the overview counts no 0 documents for a law that has some; fails_when=the law without papers is left out, or its row says "0 Dokumente"; why_new=the lists are optional, gitignored and staged one month at a time (the build warns about Drucksachen without metadata: test_missing_metadata); seam=none
     def test_without_the_staged_lists_the_page_stands(self) -> None:
         for listed in ([], [{"vorgang_id": "1", "dokumentnummer": "19/1"}]):
             with self.subTest(listed=listed):
                 [bill] = stored_bills(lobbyregister_entry(), drucksachen=listed)
                 self.assertIn("Keine Dokumente in den erfassten Daten verknüpft.", bills_page.render_bill_detail(bill))
-                self.assertNotIn("0 Dokumente", bills_page.render_bills_index([bill]))
+                self.assertNotIn("0 Drucksachen", bills_page.render_bills_index([bill]))
 
     # Value: protects=a Drucksache whose number DIP corrected between two downloads of the newest month stands once on the law's page; fails_when=the open list of that month, which the prefetch leaves beside the dated one, is read too; why_new=the newest month is staged twice; seam=collect_bill_pages
     def test_a_finished_month_replaces_its_open_list(self) -> None:
@@ -997,7 +1058,6 @@ class PageTests(unittest.TestCase):
         for speaker_class in (".bill-speaker-name", ".bill-speaker-role", ".bill-speaker-count"):
             self.assertGreaterEqual(len(page.select(speaker_class)), 15, speaker_class)
         self.assertIn("Dokumente", text)
-        self.assertIn("Urheber der verknüpften Dokumente", text)
         self.assertEqual(page.data("data-follow-id"), [])
 
     # Value: protects=a Gesetz says how many Sitzungen of its own Wahlperiode its Reden can come from; fails_when=another Wahlperiode's gap shows on it, a complete Wahlperiode gets a line, or a Gesetz without a Wahlperiode passes as complete while a Sitzung is missing; why_new=TODOS "Say when a count covers only Sitzungen mit Dossier"; seam=none
@@ -1156,7 +1216,7 @@ class PageTests(unittest.TestCase):
         markup = bills_page.render_bill_detail(bill, {})
         page = Page(markup)
         self.assertIn('<ul class="bill-votes"><li><strong><a href="../protocols/plenarprotokoll-21-1.html#vote-100">Abstimmung A</a>', markup)
-        self.assertIn(' · <a href="https://dip.bundestag.de/vorgang/100">Quelle öffnen</a>', markup)
+        self.assertIn(' · <a href="https://dip.bundestag.de/vorgang/100">DIP-Vorgang</a>', markup)
         ids = [i for i in page.data("id") if i]
         self.assertEqual(len(ids), len(set(ids)), "duplicate ids break aria-describedby and anchors")
         helped = [e.attrs for e in page.select("[data-bill-help]")]
@@ -1242,7 +1302,7 @@ class PageTests(unittest.TestCase):
             "Unbenanntes Gesetzesvorhaben", "Datum nicht erfasst", "Erfasster Vorgang",
             "Keine Verlaufseinträge in den erfassten Daten.", "Keine Beratungen im Plenum in den erfassten Daten verknüpft.",
             "Keine Reden in den erfassten Daten zugeordnet.", "Keine namentliche Abstimmung in den erfassten Daten verknüpft.",
-            "Keine Dokumente in den erfassten Daten verknüpft.", "Urheber der verknüpften Dokumente: nicht erfasst.",
+            "Keine Dokumente in den erfassten Daten verknüpft.",
             "DIP-Vorgang: nicht erfasst.",
         ):
             self.assertIn(message, text)
@@ -1295,7 +1355,7 @@ class PageTests(unittest.TestCase):
         labels = re.findall(r'<div class="bill-speech-links">(.*?)</div>', page, flags=re.S)[0]
         self.assertEqual(
             re.findall(r">([^<]+)</a>", labels),
-            ["Rede 1 · 15.01.2026 · BT-PlPr. 21/5 · S. 7B", "Rede 2 · 15.01.2026 · BT-PlPr. 21/5"],
+            ["Rede 1 · 15.01.2026 · BT-PlPr. 21/5 · S. 7 B", "Rede 2 · 15.01.2026 · BT-PlPr. 21/5"],
         )
 
 
