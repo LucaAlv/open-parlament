@@ -7145,7 +7145,7 @@ def _build(held: contextlib.ExitStack) -> int:
             summary, failing = acquisition_summary_lines(
                 [*detail_protocols, *excluded_protocols],
                 dip_stopped=dip_breaker.last_error if dip_breaker.consecutive >= dip_breaker.limit else None,
-                xml_stopped=xml_pacer.slow or None,
+                xml_stopped=xml_pacer.stopped or None,
             )
             for line in summary:
                 print(line, file=sys.stderr)

@@ -22,6 +22,7 @@ import sys
 import tempfile
 import time
 from collections import Counter
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Collection, Iterable, Literal, Mapping, NamedTuple, get_args
 
@@ -772,13 +773,37 @@ def report_politikfelder(
     return item_tags, vote_tags
 
 
-def fetch_targets(reports: Iterable[Mapping[str, Any]], cache: Mapping[str, Any]) -> tuple[list[str], list[str]]:
+#: How long a Vorgang DIP gave no Sachgebiet or abstract is left alone before a build asks
+#: again. Most of them are petitions, oral questions and EU papers, which DIP gives none:
+#: asked for in every build, 3,201 of them took 33 of an update's 43 requests (2026-12-31),
+#: and DIP goes silent after 72 to 242. What a sitting deals with again is asked for anyway
+#: (``dip_vorgaenge.state_targets``).
+EMPTY_MAX_AGE = timedelta(days=7)
+#: The same for a Vorgang of a Wahlperiode before the newest. DIP rarely fills one.
+EMPTY_MAX_AGE_OLDER = timedelta(days=90)
+
+
+def _ask_again(record: Mapping[str, Any], newest: int, today: date) -> bool:
+    """Whether DIP's answer, which lacked a value, is old enough to ask for it again.
+    One without its day (``_vorgang_stand``) is."""
+    stand = record.get("stand") or {}
+    try:
+        asked = date.fromisoformat(stand["abgerufen"])
+    except (KeyError, TypeError, ValueError):
+        return True
+    return today - asked >= (EMPTY_MAX_AGE if (stand.get("wahlperiode") or newest) >= newest else EMPTY_MAX_AGE_OLDER)
+
+
+def fetch_targets(
+    reports: Iterable[Mapping[str, Any]], cache: Mapping[str, Any], *, today: date | None = None
+) -> tuple[list[str], list[str]]:
     """What an online build still has to fetch for ``reports``.
 
     Returns (Vorgang ids, Drucksache numbers). Ids: every id the TOPs name that
     is missing from the cache, plus cached ones still without a Sachgebiet (DIP
     may have filled it since), plus the Vorgänge a vote's context reads
-    (``report_vote_vorgaenge``) that have no record or an empty abstract.
+    (``report_vote_vorgaenge``) that have no record or an empty abstract. A cached
+    one only once DIP's answer is ``EMPTY_MAX_AGE`` old (``_ask_again``).
 
     Numbers: those of every vote, and of every TOP whose tags may come from them
     (``reads_cited_numbers``), that the cache has not resolved, plus the Vorgänge
@@ -789,12 +814,15 @@ def fetch_targets(reports: Iterable[Mapping[str, Any]], cache: Mapping[str, Any]
     """
     records = cache.get("vorgaenge") or {}
     resolved = cache.get("dokumentnummern") or {}
+    reports = list(reports)
+    today = today or datetime.now(timezone.utc).date()
+    newest = max((int(wp) for report in reports if (wp := derive.report_wahlperiode(report)).isdecimal()), default=0)
     ids: list[str] = []
     numbers: list[str] = []
 
-    def want_id(vorgang_id: str) -> None:
+    def want_id(vorgang_id: str, field: str = "sachgebiet") -> None:
         record = records.get(vorgang_id)
-        if (record is None or not record.get("sachgebiet")) and vorgang_id not in ids:
+        if (record is None or not record.get(field) and _ask_again(record, newest, today)) and vorgang_id not in ids:
             ids.append(vorgang_id)
 
     def want_number(number: str) -> None:
@@ -823,7 +851,5 @@ def fetch_targets(reports: Iterable[Mapping[str, Any]], cache: Mapping[str, Any]
         # Vorgänge a vote's context shows while theirs is empty.
         for context in report_vote_vorgaenge(report, cache).values():
             for vorgang_id in context.vorgang_ids:
-                record = records.get(vorgang_id)
-                if (record is None or not record.get("abstract")) and vorgang_id not in ids:
-                    ids.append(vorgang_id)
+                want_id(vorgang_id, "abstract")
     return ids, numbers

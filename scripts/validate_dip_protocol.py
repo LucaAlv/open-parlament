@@ -691,11 +691,14 @@ class XmlPacer:
     sleep: Callable[[float], None] = field(default=time.sleep, repr=False)
     in_window: int = 0
     last: float | None = None
-    #: What stopped the run's requests; empty while they go out.
+    #: The slow answer that stops the next request; empty while they go out.
     slow: str = ""
+    #: The same, once a request was turned away for it: a slow last answer stops nothing.
+    stopped: str = ""
 
     def fetch(self, url: str) -> str:
         if self.slow:
+            self.stopped = self.slow
             raise SourceSlowError(f"not requested: {self.slow}")
         if self.in_window >= self.window_size:
             print(f"[xml] {self.in_window} XML in this window; pausing {self.window_pause / 60:g} minutes.",
