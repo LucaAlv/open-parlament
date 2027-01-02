@@ -1163,7 +1163,7 @@ class FetchTests(unittest.TestCase):
     def test_a_cached_vorgang_without_sachgebiet_is_refetched_and_a_second_run_fetches_nothing(self) -> None:
         records = {"a": raw("Gesundheit"), "b": raw("Recht")}
         cache = cache_of(
-            {n: dip.vorgang_cache_record(raw("Recht")) for n in "bcd"} | {"a": dip.vorgang_cache_record(raw())},
+            {n: dip.vorgang_cache_record(raw("Recht")) for n in "bcd"} | {"a": dip.vorgang_cache_record(raw(), asked_on=date(2026, 6, 1))},
             {"21/7007": ["c"], "21/8008": ["d"]},
         )
         client = FakeClient(records)
@@ -1341,6 +1341,25 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(pf.fetch_targets([report], cache), (["a"], []))
         cache["vorgaenge"]["a"] = complete
         self.assertEqual(pf.fetch_targets([report], cache), ([], []))
+
+    # Value: protects=an update spends DIP's few requests on what it lacks: a Vorgang DIP gave no Sachgebiet or abstract is asked for again after a week, one of an older Wahlperiode after 90 days; fails_when=each run asks for all of them (3,201 ids, 29 to 33 of its 43 requests on 2026-12-31), also the run that goes on after DIP went silent, or none is ever asked for again; why_new=DIP stops answering after 72 to 242 requests; seam=fetch_targets
+    def test_fetch_targets_asks_again_for_an_empty_vorgang_only_after_a_while(self) -> None:
+        def asked(day: str | None, wahlperiode: int | None = 21, **record: Any) -> dict[str, Any]:
+            return {**vorgang(), **record, **({"stand": {"abgerufen": day, "wahlperiode": wahlperiode}} if day else {})}
+
+        records = {
+            "today": asked("2026-12-31"), "six": asked("2026-12-25"), "week": asked("2026-12-24"), "never": asked(None),
+            "older": asked("2026-10-03", 20), "older-due": asked("2026-10-02", 20), "no-answer": asked("2026-12-24", None),
+            "damaged": asked("gestern"),
+            "v-today": asked("2026-12-31", sachgebiet=["Recht"], abstract=""), "v-week": asked("2026-12-24", sachgebiet=["Recht"], abstract=""),
+        }
+        on_item = [name for name in records if not name.startswith("v-")]
+        report = {"protocol": {"dokumentnummer": "21/5"}, "agenda_items": [
+            item(1, positions=tuple(position(name) for name in on_item), votes=({"id": "v", "document_numbers": ["21/1", "21/2"]},))]}
+        older = {"protocol": {"dokumentnummer": "20/5"}, "agenda_items": []}
+        cache = cache_of(records, {"21/1": ["v-today"], "21/2": ["v-week"]})
+        ids, numbers = pf.fetch_targets([report, older], cache, today=date(2026, 12, 31))
+        self.assertEqual((ids, numbers), (["week", "never", "older-due", "no-answer", "damaged", "v-week"], []))
 
     def test_mixed_batch_keeps_99_records_counts_results_and_continues(self) -> None:
         ids = [str(i) for i in range(101)]

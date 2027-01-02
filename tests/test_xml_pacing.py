@@ -73,6 +73,16 @@ class XmlPacerTests(unittest.TestCase):
                 self.assertRaisesRegex(dip.SourceSlowError, '18001.xml took 10.5 s'):
             p.fetch('https://dserver.bundestag.de/btp/18/18002.xml')
 
+    # Value: protects=a run whose last answer was slow is not taken for a stopped one; fails_when=the pacer says it stopped requests when it turned none away, so the update job drops what the run fetched; why_new=review of claude/failed-update-guards (2027-01-01), point (a); seam=XmlPacer.stopped
+    def test_a_slow_last_answer_stopped_nothing(self) -> None:
+        clock = FakeClock()
+        p = pacer(clock)
+        self.fetch(p, clock, took=10.5)
+        self.assertEqual(p.stopped, "")
+        with self.assertRaises(dip.SourceSlowError):
+            p.fetch('https://dserver.bundestag.de/btp/18/18002.xml')
+        self.assertIn("18001.xml took 10.5 s", p.stopped)
+
     # Value: protects=a request that failed slowly reports its own cause, and still stops the next one; fails_when=SourceSlowError replaces the DipError, or the timeout does not count as slow; why_new=raising from finally hid the error in flight; seam=XmlPacer.fetch
     def test_a_slow_failure_keeps_its_own_error_and_stops_the_next_request(self) -> None:
         clock = FakeClock()

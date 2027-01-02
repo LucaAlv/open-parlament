@@ -13,6 +13,7 @@ import copy
 import io
 import itertools
 import json
+import os
 import sqlite3
 import sys
 import tempfile
@@ -247,10 +248,8 @@ class RetainedScopeTests(unittest.TestCase):
         reports = [entry["report"] for entry in self.refresh.call_args.args[1]]
         self.assertEqual([build.stale_causes(report) for report in reports], [()] * len(reports))
 
-    # Value: protects=an online update asks DIP for the Vorgang a re-read heading gives an item of a kept sitting (18/142 Zusatzpunkt 2),
-    #   before it writes the store; fails_when=the rule changes without its version, or the re-read comes after the requests: the
-    #   next replay then refuses the store for a lost Politikfeld; why_new=20 such Vorgänge on 2026-12-31; seam=main, DIP mocked
-    def test_an_update_asks_for_the_vorgang_a_re_read_heading_finds(self) -> None:
+    def keep_a_sitting_whose_re_read_heading_finds_a_vorgang(self) -> dict:
+        """21/9, cached with a cut heading: read again, its item matches the Vorgang 70791."""
         def p(klasse: str, text: str) -> str:
             return f'<p klasse="{klasse}">{text}</p>'
 
@@ -276,7 +275,13 @@ class RetainedScopeTests(unittest.TestCase):
             "fundstelle": {"anfangsseite": page, "endseite": page, "seite": page}}]}
         kept["validation_summary"]["heading_paragraphs_version"] = build.dip.HEADING_PARAGRAPHS_VERSION - 1
         self.catalog.append(catalog_protocol("21/9", "pp-9", "2026-06-10"))
-        write_cached(self.output_dir, kept)
+        return write_cached(self.output_dir, kept)
+
+    # Value: protects=an online update asks DIP for the Vorgang a re-read heading gives an item of a kept sitting (18/142 Zusatzpunkt 2),
+    #   before it writes the store; fails_when=the rule changes without its version, or the re-read comes after the requests: the
+    #   next replay then refuses the store for a lost Politikfeld; why_new=20 such Vorgänge on 2026-12-31; seam=main, DIP mocked
+    def test_an_update_asks_for_the_vorgang_a_re_read_heading_finds(self) -> None:
+        self.keep_a_sitting_whose_re_read_heading_finds_a_vorgang()
 
         code, *_rest, stderr = self.run_main("--document-number", "21/2", generated=[write_cached(self.output_dir, report_for(2, acquisition=COMPLETE_VOTES))])
 
@@ -285,6 +290,63 @@ class RetainedScopeTests(unittest.TestCase):
         ids, _numbers = build.politikfelder.fetch_targets(
             [entry["report"] for entry in self.refresh.call_args.args[1]], build.politikfelder.empty_cache())
         self.assertIn("70791", ids)
+
+    # Value: protects=a store of an older schema goes on when today's rules also find a Vorgang it lacks: --fetch-vorgaenge asks DIP for it and writes no store, and the replay then upgrades it; fails_when=the mode refuses the old schema as an online build does, leaves the Vorgang out, or touches the store; why_new=each of the two steps named the other one as its fix (2026-12-31); seam=main three times, DIP answered here
+    def test_the_vorgaenge_of_an_old_store_are_fetched_before_its_replay(self) -> None:
+        kept = self.keep_a_sitting_whose_re_read_heading_finds_a_vorgang()
+        build.rebuild_database_from_entries(self.database, [*self.cached, kept])
+        with contextlib.closing(sqlite3.connect(self.database)) as conn, conn:
+            conn.execute("ALTER TABLE withheld_turns DROP COLUMN would_be")
+        (self.output_dir / "data" / build.facts.CATALOG_FILENAME).write_text(
+            json.dumps(build.catalog_payload(self.catalog, full_fetched_at=STAMP)), encoding="utf-8")
+        before, asked = self.database.read_bytes(), []
+
+        def answer(_client, path, params=None):
+            asked.append(path)
+            ids = (params or {}).get("f.id") or []
+            return {"numFound": len(ids), "documents": [{"id": one, "sachgebiet": ["Landwirtschaft und Ernährung"], "abstract": "Milch."} for one in ids]}
+
+        def run(*mode: str) -> tuple[int, str]:
+            with (
+                mock.patch.object(sys, "argv", ["build", "--api-key", "k", "--output-dir", str(self.output_dir), *mode]),
+                mock.patch.object(build.dip.ApiClient, "get_json", answer), mock.patch.object(build, "NUMBER_LOOKUP_PAUSE", 0),
+                mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
+                mock.patch.object(build, "render_site", return_value=self.output_dir / "index.html"),
+                mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr, mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+            ):
+                return build.main(), stderr.getvalue()
+
+        code, stderr = run("--offline", "--repersist")
+        self.assertEqual(code, 1, stderr)
+        self.assertIn("previously known TOPs", stderr)
+        code, stderr = run("--fetch-vorgaenge")
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(self.database.read_bytes(), before)
+        self.assertIn("/vorgang", asked)
+        asked.clear()
+        code, stderr = run("--offline", "--repersist")
+        self.assertEqual((code, asked), (0, []), stderr)
+        self.assertEqual(self.counts()["protocols"], 4)
+
+    # Value: protects=the daily update learns from the exit code that DIP left a Vorgang open, so it does not start the replay that refuses; fails_when=--fetch-vorgaenge ends with exit 0 after a silent DIP, or asks without a key; why_new=the test above covers only a DIP that answers; seam=main, DIP silent at ApiClient.get_json
+    def test_fetch_vorgaenge_fails_when_dip_leaves_one_open(self) -> None:
+        self.keep_a_sitting_whose_re_read_heading_finds_a_vorgang()
+        (self.output_dir / "data" / build.facts.CATALOG_FILENAME).write_text(
+            json.dumps(build.catalog_payload(self.catalog, full_fetched_at=STAMP)), encoding="utf-8")
+        before = self.database.read_bytes()
+        for key, said in (("k", "Fix: run the same command again once DIP answers"), ("", "Provide a DIP API key")):
+            with (
+                self.subTest(key=key), mock.patch.dict(os.environ), mock.patch.object(build.dip, "load_local_env"),
+                mock.patch.object(sys, "argv", ["build", "--api-key", key, "--output-dir", str(self.output_dir), "--fetch-vorgaenge"]),
+                mock.patch.object(build.dip.ApiClient, "get_json", side_effect=build.dip.DipError("timed out")) as asked,
+                mock.patch.object(build, "NUMBER_LOOKUP_PAUSE", 0),
+                mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr, mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+            ):
+                os.environ.pop("DIP_API_KEY", None)
+                self.assertEqual(build.main(), 1, stderr.getvalue())
+                self.assertIn(said, stderr.getvalue())
+                self.assertEqual(asked.called, bool(key))
+        self.assertEqual(self.database.read_bytes(), before)
 
     # Value: protects=a sitting fetched again without its votes keeps the cached ones, and their misread number is corrected before the store takes them; fails_when=the update corrects only the sittings it keeps, so the rebuild refuses the refreshed report and stores nothing, or the cached vote is not carried over; why_new=the test above covers the kept sitting; seam=reuse_existing_dossier_enrichments, then main with build_dossiers_with_progress faked
     def test_an_update_corrects_a_misread_vote_number_of_a_refreshed_sitting(self) -> None:
@@ -689,7 +751,28 @@ class SilentDipTests(unittest.TestCase):
         self.assertEqual(self.stored(), {"21/1", "21/2", "21/3", "21/5"})
         self.assertIn("[summary] 1 of 2 sitting(s) not acquired:\n  source_unavailable: 21/4\n", stderr)
         self.assertIn("pp-5.xml took 11.0 s", stderr[stderr.index("[summary]"):])
+        self.assertIn("re-run the same command once dserver.bundestag.de answers quickly again;", stderr)
         self.assertIsNone(update_store.skipped_sittings(stderr))
+
+    # Value: protects=a file of dserver that times out as the last one leaves a finished run: the update job goes on without that sitting, and the operator learns which servers to wait for;
+    #   fails_when=the build reports the pacer's slow answer instead of a refused request, or its advice names DIP alone; why_new=the pacer's own test does not see what main prints; seam=main with the real pacer, dserver's answers are faked
+    def test_a_slow_last_file_is_a_skipped_sitting_and_no_stop(self) -> None:
+        clock = [0.0]
+
+        def answer(url):
+            if url.endswith("pp-4.xml"):
+                clock[0] += 11
+                raise build.dip.DipError("timed out")
+            return "<new/>"
+
+        pacer = build.dip.XmlPacer(clock=lambda: clock[0], sleep=lambda _seconds: None)
+        self.before_answer = pacer.fetch
+        with mock.patch.object(build.dip, "XmlPacer", return_value=pacer), mock.patch.object(build.dip, "fetch_text", side_effect=answer) as asked:
+            code = self.run_main()
+        stderr = self.stderr.getvalue()
+        self.assertEqual((code, asked.call_args.args), (1, ("https://example.test/pp-4.xml",)), stderr)
+        self.assertEqual(update_store.skipped_sittings(stderr), {"21/4": "source_unavailable"}, stderr)
+        self.assertIn("re-run the same command once DIP and dserver.bundestag.de answer;", stderr)
 
     # Value: protects=an update stores its sittings when DIP goes silent while it gives the states of about 15,000 Vorgänge; fails_when=
     #   a state DIP did not give counts as a missing Vorgang, so the first fill of the states blocks every new sitting;
@@ -1466,7 +1549,9 @@ class BackfillSelectionTests(unittest.TestCase):
         for argv in (["build", "--exclude-document-number", "21/2", "--include-document-number", "21/2"],
                      ["build", "--offline", "--include-document-number", "21/2"],
                      ["build", "--offline", "--exclude-document-number", "21/2"],
-                     ["build", "--fetch-xml", "--exclude-document-number", "21/2"]):
+                     ["build", "--fetch-xml", "--exclude-document-number", "21/2"],
+                     ["build", "--fetch-vorgaenge", "--exclude-document-number", "21/2"],
+                     ["build", "--fetch-vorgaenge", "--include-document-number", "21/2"]):
             with self.subTest(argv=argv), mock.patch.object(sys, "argv", argv), \
                     mock.patch.object(sys, "stderr", new_callable=io.StringIO), self.assertRaises(SystemExit):
                 build.parse_args()
@@ -1477,6 +1562,7 @@ class BackfillSelectionTests(unittest.TestCase):
         cases = (
             (["--backfill-incomplete"], build.BACKFILL_SLEEP_SECONDS),
             (["--backfill-incomplete", "--sleep", "0"], 0.0),
+            (["--fetch-vorgaenge"], build.BACKFILL_SLEEP_SECONDS),
             ([], 0.0),
             (["--sleep", "1.5"], 1.5),
         )
@@ -1530,12 +1616,21 @@ class BackfillSelectionTests(unittest.TestCase):
         for extra, message in (
             (["--document-number", "21/1"], "cannot be combined with --document-number"),
             (["--offline"], "needs the network"),
+            (["--fetch-vorgaenge"], "--fetch-vorgaenge asks DIP"),
         ):
             with self.subTest(extra=extra), mock.patch.object(
                 sys, "argv", ["build", "--backfill-incomplete", *extra]
             ), mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr, self.assertRaises(SystemExit):
                 build.parse_args()
             self.assertIn(message, stderr.getvalue())
+
+    # Value: protects=--fetch-vorgaenge never runs beside a mode that reads caches only or does other work; fails_when=--offline is taken and DIP is asked all the same, or one of the two modes is dropped without a word; why_new=review of 2027-01-02; seam=parse_args
+    def test_fetch_vorgaenge_refuses_another_mode(self) -> None:
+        for extra in (["--offline"], ["--offline", "--repersist"], ["--fetch-xml"]):
+            with self.subTest(extra=extra), mock.patch.object(sys, "argv", ["build", "--fetch-vorgaenge", *extra]), \
+                    mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr, self.assertRaises(SystemExit):
+                build.parse_args()
+            self.assertIn("--fetch-vorgaenge asks DIP", stderr.getvalue())
 
 
 class IncompleteReportTests(StoreCase):

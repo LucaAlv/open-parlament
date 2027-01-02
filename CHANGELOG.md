@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.76.0] - 2027-01-02
+
+The daily update of the store asks DIP, the Bundestag's documentation system, for much less. DIP often stops answering after 70 to 240 requests, and that ended five updates in December. Most of the requests were for about 3,250 proceedings that DIP files under no subject, such as petitions and oral questions, and every update asked for all of them again. The update also gets past three other causes of a stop. No figure moves.
+
+### Added
+
+- **`build_site.py --fetch-vorgaenge` fetches only the DIP proceedings that the stored sittings need.** It writes no database and no page, and it accepts a database of an older version. Before, such a database could not be updated when it also lacked a proceeding, because the update asked for a rebuild first and the rebuild asked for an update first. The daily update now runs this step by itself.
+- **`update_store.py run --sleep SECONDS` sets the pause between two requests to DIP.** Whether a longer pause keeps DIP answering is not measured yet.
+
+### Changed
+
+- **A proceeding without a subject or a summary is asked for again after 7 days,** or after 90 days if it belongs to an earlier electoral term. On the store of 2027-01-01, an update one day later asks for none of them instead of 3,257. A subject that DIP adds later can therefore arrive up to 7 or 90 days late.
+- **The daily update waits while the Mac runs on battery with its lid closed.** It starts once the lid is opened or the power is back. Before, its requests timed out.
+- **The daily check for new sittings pauses 2 seconds between its requests,** as the other steps do. Once a week, when it reads DIP's whole list, this takes about a minute and a half longer.
+
+### Fixed
+
+- **A slow answer for the last file no longer counts as a stop.** The update keeps the sittings it fetched. The summary also says which server to wait for.
+- **The finished copy takes the store's place only while no build is writing the site.** Before, pages of the older store could end up in the new site.
+- **`build_site.py` and `prefetch_dip_bulk.py` reach the Bundestag's servers when called directly on a Mac.** The Python that uv installs lacks a certificate they need, so these commands now use the certificates of macOS.
+
 ## [0.50.66.0] - 2027-01-02
 
 Seven draft pages show how often each group in the Bundestag says the words of a topic. One page gives an overview. Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, and Digitalisierung each have a page of their own. All seven are headed "Entwurf". No other page and no menu links them yet, but a site upload includes them, so anyone who guesses an address can open one. No figure moves. Every value on the pages is a row of the queries `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`.

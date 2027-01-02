@@ -124,6 +124,7 @@ import derive
 import reviewed_units
 import speech_kinds
 import sqlite_open
+import system_certificates
 import stammdaten
 import stored_report
 import terms
@@ -1109,7 +1110,10 @@ def acquisition_summary_lines(
             "does not accept. Re-running helps only once the parser, a reviewed list or the published file has changed."
         )
     if failing - {"source_refused"}:
-        lines.append("  Fix: re-run the same command once DIP answers; acquired sittings are kept.")
+        # A single failure names no server: source_unavailable stands for both.
+        source = ("DIP answers" if dip_stopped else
+                  "dserver.bundestag.de answers quickly again" if xml_stopped else "DIP and dserver.bundestag.de answer")
+        lines.append(f"  Fix: re-run the same command once {source}; acquired sittings are kept.")
     return lines, bool(failing)
 
 
@@ -3113,10 +3117,10 @@ def refresh_vorgang_cache(
     """Fetch the Vorgänge and Drucksache numbers the Politikfelder still need, into
     ``cache`` (updated in place) and ``data/dip-vorgang-cache.json``.
 
-    Fetches only what is missing, plus cached Vorgänge that still have no
-    Sachgebiet (DIP may have filled it since), and last where the stored Vorgänge
-    stand (``dip_vorgaenge.state_targets``). Ids go first: when they show the
-    API is down, the number lookups are not tried. A failed
+    Fetches only what is missing, plus cached Vorgänge still without a Sachgebiet or
+    abstract once DIP's answer is old enough (``politikfelder.EMPTY_MAX_AGE``), and
+    last where the stored Vorgänge stand (``dip_vorgaenge.state_targets``). Ids go
+    first: when they show the API is down, the number lookups are not tried. A failed
     call leaves a cache miss, which the Politikfelder store as ``not_fetched``, and
     a warning. Each save checks ``stamp``: an older cache in a newer site would make
     its next replay refuse. Returns the fetch counts; ``missing`` counts the ids and
@@ -3551,7 +3555,8 @@ def require_vorgang_cache_for_tags(
             f"({len(regressed_contexts) - regressed_none} resolved, {regressed_none} none) "
             f"(TOP examples: {sorted(regressed_tops)[:3]}; vote examples: {sorted(regressed_votes)[:3]}; "
             f"context examples: {sorted(regressed_contexts)[:3]}). "
-            "Fix: run an online update (it refills the cache) or restore the cache file, then re-run"
+            "Fix: run --fetch-vorgaenge or an online update (both refill the cache; only the first takes a store of an older schema), "
+            "or restore the cache file, then re-run"
         )
     # A known passage is lost when its text left the cache, or when it is gone
     # because the cache lost its number's metadata. A vote that now has an abstract
@@ -3569,8 +3574,22 @@ def require_vorgang_cache_for_tags(
             f"with the Drucksache text cache {antrag_text.cache_path(output_dir)} as it is, a re-persist would leave "
             f"{len(regressed_passages)} known Antrag passages of votes not_fetched "
             f"(examples: {sorted(regressed_passages)[:3]}). "
-            "Fix: run an online update (it refills the cache) or restore the cache file, then re-run"
+            "Fix: run --fetch-vorgaenge or an online update (both refill the cache; only the first takes a store of an older schema), "
+            "or restore the cache file, then re-run"
         )
+
+
+def fetch_vorgaenge_of_cached_reports(
+    output_dir: Path, client: Any, vorgang_cache: dict[str, Any], *, stamp: StoreStamp
+) -> str | None:
+    """``--fetch-vorgaenge``: what ``require_vorgang_cache_for_tags`` would miss in a replay,
+    asked of DIP. The reports are read again in memory, as the replay reads them; only the
+    DIP caches are written. Returns what DIP left open, or None. Raises CachedReportError."""
+    entries = without_recorded_exclusions(output_dir, load_existing_detail_entries(output_dir, load_cached_protocols(output_dir), strict=True))
+    reparse_cached_xml(output_dir, entries)
+    missing = refresh_vorgang_cache(client, entries, vorgang_cache, output_dir, stamp=stamp)["missing"]
+    return (f"DIP did not answer for {missing} Vorgänge or Drucksache numbers of the cached sittings; what it gave is kept. "
+            "Fix: run the same command again once DIP answers") if missing else None
 
 
 def repersist_cached_reports(
@@ -5926,6 +5945,15 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--fetch-vorgaenge",
+        action="store_true",
+        help=(
+            "Ask DIP for the Vorgänge and Drucksache numbers the cached reports need, as today's rules read them, "
+            "save them in OUTPUT_DIR/data/, then exit. It writes neither the store nor a page and accepts a store of "
+            "an older schema, whose --offline --repersist refuses to run without them. Needs DIP_API_KEY."
+        ),
+    )
+    parser.add_argument(
         "--repersist",
         action="store_true",
         help=(
@@ -6065,7 +6093,7 @@ def parse_args() -> argparse.Namespace:
         type=float,
         default=None,
         help=(
-            "Delay in seconds between DIP API requests (default 0; with --backfill-incomplete "
+            "Delay in seconds between DIP API requests (default 0; with --backfill-incomplete or --fetch-vorgaenge "
             f"{BACKFILL_SLEEP_SECONDS}, so a run of hundreds of sittings stays under DIP's bot protection)."
         ),
     )
@@ -6166,7 +6194,7 @@ def parse_args() -> argparse.Namespace:
     )
     args = parser.parse_args()
     if args.sleep is None:
-        args.sleep = BACKFILL_SLEEP_SECONDS if args.backfill_incomplete else 0.0
+        args.sleep = BACKFILL_SLEEP_SECONDS if args.backfill_incomplete or args.fetch_vorgaenge else 0.0
     # The tag ends every export file name and is shown as "Release <tag>".
     if args.data_tag is not None and args.data_tag != "local" and not release_version.is_version(args.data_tag):
         parser.error(f"--data-tag {args.data_tag!r} is neither 'local' nor a release version (YYYY.MM.DD[.N]; scripts/publish_release.sh --next-version)")
@@ -6206,6 +6234,9 @@ def parse_args() -> argparse.Namespace:
         parser.error(
             "--fetch-xml downloads the missing XML files and exits; run --offline --repersist as a second command"
         )
+    if args.fetch_vorgaenge and (args.offline or args.repersist or args.backfill_incomplete or args.fetch_xml
+                                 or args.include_document_number or args.exclude_document_number):
+        parser.error("--fetch-vorgaenge asks DIP for the Vorgänge of the cached reports and exits; run the build as a second command")
     if args.offline and args.data_manifest and is_url(args.data_manifest):
         parser.error(f"--offline cannot fetch --data-manifest {args.data_manifest} over the network; pass a local path")
     return args
@@ -6600,10 +6631,10 @@ def report_failed_export(data_export_error: str | None) -> int:
 def output_lock(output_dir: Path) -> Iterator[None]:
     """The one build that writes into ``output_dir``, from its first file to
     ``data/build-finished``, so two builds do not mix their pages. The daily
-    update's swap does not take it (TODOS.md, "a swap *while* ``render_site``
-    runs"). The lock lies in the private directory beside the output, found from
-    ``output_dir`` alone: a store that is a symbolic link has its own elsewhere,
-    and a build may put a file in the link's place."""
+    update's swap takes it too (``update_store.Update.swap``). The lock lies in
+    the private directory beside the output, found from ``output_dir`` alone: a
+    store that is a symbolic link has its own elsewhere, and a build may put a
+    file in the link's place."""
     root = output_dir.resolve()
     path = root.parent / f".{root.name}.private" / "build.lock"
     with contextlib.ExitStack() as held:
@@ -6631,6 +6662,8 @@ def _build(held: contextlib.ExitStack) -> int:
     # Reads .env so DIP_API_KEY and the LLM keys can live outside the shell.
     dip.load_local_env()
     args = parse_args()
+    if not getattr(args, "offline", False):
+        held.enter_context(system_certificates.for_command())
     # The code this process loaded; a release export compares it with the checkout then.
     args.start_commit = COMMIT_BEFORE_IMPORTS if __name__ == "__main__" else resolve_commit()
     args.include_dev_view = bool(getattr(args, "include_dev_view", False))
@@ -6771,6 +6804,21 @@ def _build(held: contextlib.ExitStack) -> int:
     except politikfelder.CacheLoadError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+
+    if getattr(args, "fetch_vorgaenge", False):
+        api_key = args.api_key or os.environ.get("DIP_API_KEY")
+        if not api_key:
+            print("error: Provide a DIP API key via --api-key or DIP_API_KEY.", file=sys.stderr)
+            return 1
+        try:
+            left_open = fetch_vorgaenge_of_cached_reports(
+                output_dir, dip.ApiClient(api_key=api_key, sleep_seconds=args.sleep, breaker=dip.DipBreaker()), vorgang_cache, stamp=stamp)
+        except CachedReportError as exc:
+            print(f"ERROR [cached input]: {exc}. {fix_sentence(exc.fix or cached_report_fix(exc))}", file=sys.stderr)
+            return 1
+        if left_open:
+            print(f"error: {left_open}.", file=sys.stderr)
+        return 1 if left_open else 0
 
     # Explicit replay upgrades an old schema. Store consumers, including the
     # offline render, require current persisted rules; an online rebuild can
@@ -7163,7 +7211,7 @@ def _build(held: contextlib.ExitStack) -> int:
             summary, failing = acquisition_summary_lines(
                 [*detail_protocols, *excluded_protocols],
                 dip_stopped=dip_breaker.last_error if dip_breaker.consecutive >= dip_breaker.limit else None,
-                xml_stopped=xml_pacer.slow or None,
+                xml_stopped=xml_pacer.stopped or None,
             )
             for line in summary:
                 print(line, file=sys.stderr)

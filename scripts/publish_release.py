@@ -74,6 +74,7 @@ import publication_state
 import release_changes
 import release_version
 import reviewed_vote_links
+import system_certificates
 import vote_links
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -294,17 +295,11 @@ def _system(*command: str) -> tuple[int, str]:
 
 
 def use_system_certificates(directory: Path, system: Callable[..., tuple[int, str]] | None = None) -> None:
-    """uv's Python reads /etc/ssl/cert.pem, which lacks the root of
-    bundestag.de's chain (docs/plans/coverage-gate-w1-w2.md), so on macOS it
-    gets the system's own roots, in a file in ``directory``. Checks stay on."""
-    if sys.platform != "darwin" or os.environ.get("SSL_CERT_FILE"):
-        return
-    code, roots = (system or _system)("security", "find-certificate", "-a", "-p", "/System/Library/Keychains/SystemRootCertificates.keychain")
-    if code or "BEGIN CERTIFICATE" not in roots:
-        raise ReleaseError(f"could not read the system's root certificates: {roots[:200]}")
-    path = directory / "system-roots.pem"
-    path.write_text(roots + "\n", encoding="utf-8")
-    os.environ["SSL_CERT_FILE"] = str(path)
+    """``system_certificates.use``, whose failure stops a release."""
+    try:
+        system_certificates.use(directory, system or _system)
+    except system_certificates.CertificateError as exc:
+        raise ReleaseError(str(exc)) from exc
 
 
 def dip_v1_protocols(newest_wahlperiode: int) -> list[dict[str, Any]]:
