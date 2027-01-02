@@ -8,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
+import data_recipes
 import show_of_hands as hands  # noqa: E402
 
 WP18 = ("CDU/CSU", "SPD", "Die Linke", "Grüne")
@@ -204,6 +205,17 @@ class ChamberTests(unittest.TestCase):
             with self.subTest(day):
                 seats, ruling = hands.chamber(day)
                 self.assertEqual((set(seats), set(ruling)), (set(groups), set(government)))
+
+    def test_the_governments_are_those_of_the_published_table(self) -> None:
+        rows = {since: {"Grüne" if group == "BÜNDNIS 90/DIE GRÜNEN" else group for group in groups}
+                for _wahlperiode, since, _until, groups, _url in data_recipes.REGIERUNGSFRAKTIONEN}
+        mine = {}
+        for since, _seats, government in hands.CHAMBERS:
+            if government and set(government) not in list(mine.values())[-1:]:
+                mine[since] = set(government)
+            elif not government:
+                mine[since] = set()
+        self.assertEqual({since: groups for since, groups in mine.items() if groups}, rows)
 
     def test_no_coalition_is_read_while_the_old_government_stays_in_office(self) -> None:
         for day in ("2013-11-28", "2021-11-18", "2025-04-08"):
