@@ -305,7 +305,7 @@
           "license": "dip"
         },
         "speaker_name": {
-          "meaning": "Sprechername des Beitrags aus der aufgelösten Redner-/Sprecherangabe; wird auch bei gesetztem mp_id mitgespeichert und kann fehlen, wenn die Quelle keinen Namen nennt.",
+          "meaning": "Sprechername des Beitrags aus der aufgelösten Redner-/Sprecherangabe, mit Namenszusatz wie in speeches.speaker_name („Dr. Ursula von der Leyen“); er kann wie dort von mps.display_name abweichen; wird auch bei gesetztem mp_id mitgespeichert und kann fehlen, wenn die Quelle keinen Namen nennt.",
           "unit": "Protokollierter Anzeigename als Text oder NULL.",
           "source": "Plenarprotokoll-XML, gelesen in scripts/validate_dip_protocol.py; Art, Bezugsrede und Rolle klassifiziert scripts/speech_kinds.py aus Struktur und Wortlaut. Diese Labels liefert die Quelle nicht als fertige Felder.",
           "license": "dip"

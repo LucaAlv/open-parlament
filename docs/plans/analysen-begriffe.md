@@ -10,7 +10,7 @@ The Politikfelder pages count what was on the agenda. This analysis counts words
 
 - Before: nothing on the site or in the export says how often a word falls.
 - After PR 1: the lists in `scripts/term_lists.json`, the counting rule in `scripts/terms.py`, the export tables `term_patterns`, `term_mentions` and `speech_words`, the recipes `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`, and the neutrality review of the lists.
-- After PR 2: `analysen/begriffe.html` and one page per topic, linked from nowhere and not in the navigation until the owner's yes.
+- After PR 2: `analysen/begriffe.html` and one page per topic, linked from nowhere and not in the navigation until the owner says the pages may be read.
 
 ## Why it matters
 

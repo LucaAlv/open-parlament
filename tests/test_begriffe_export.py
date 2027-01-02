@@ -20,7 +20,7 @@ import data_manifest
 import data_recipes
 import persist_store
 import terms
-from render.pages import daten
+from render.pages import begriffe, daten
 
 R14, R15, R16 = "r14-begriffe-quartal", "r15-begriffe-debatten", "r16-begriffe-woerter"
 
@@ -104,6 +104,23 @@ class TermSeriesExport(unittest.TestCase):
         self.assertEqual((rows["Klima", "Bundesregierung"]["treffer"], rows["Klima", "Bundesregierung"]["je_10000_woerter"]), (1, 5000.0))
         self.assertEqual((rows["Rente", "SPD"]["treffer"], rows["Rente", "SPD"]["je_10000_woerter"]), (0, 0.0))
         self.assertEqual({fraktion for _thema, fraktion in rows}, {"SPD", "Bundesregierung"})
+
+    # Value: protects=the query a topic page prints lists every Rede behind one value of r14, so that its rows give the value;
+    #   fails_when=it leaves out the Reden without a hit, whose words are in the rate, repeats the words of a Rede per word form,
+    #   or takes another topic, another group or the other Wahlperiode of a quarter two share; why_new=Codex on PR 414, 2027-01-01;
+    #   seam=the exported SQLite file
+    def test_the_query_on_the_page_lists_the_reden_behind_one_value(self) -> None:
+        self.add("20/110", "2024-11-06", ("1", "SPD", "Klimaschutz und Klimaschutz und Klimaziel und Rente"), ("1", "AfD", "Klimaziel"),
+                 ("1", "SPD", "Klimakrise"), ("1", "SPD", "ganz ohne ein Wort davon"))
+        self.add("21/910", "2024-12-20", ("1", "SPD", "Klimawandel"))
+        self.add("20/111", "2025-01-15", ("1", "SPD", "Klimawandel"))
+        rows = self.table(begriffe.single_reden_sql("Klima"))
+        self.assertEqual([(row[0], row[3], row[4], row[6]) for row in rows],
+                         [("20/110", 3, 7, "s-20/110-1"), ("20/110", 1, 1, "s-20/110-3"), ("20/110", 0, 5, "s-20/110-4")])
+        self.assertEqual([sorted((row[5] or "").split(", ")) for row in rows], [["klimaschutz (2)", "klimaziel (1)"], ["klimakrise (1)"], [""]])
+        [value] = [row for row in self.recipe(R14) if (row["wahlperiode"], row["quartal"], row["thema"], row["fraktion"]) == (20, "2024-Q4", "Klima", "SPD")]
+        self.assertEqual((len(rows), value["je_10000_woerter"]), (value["reden_gruppe"], 3076.92))  # 4 hits in 13 words
+        self.assertEqual(round(10000 * sum(row[3] for row in rows) / sum(row[4] for row in rows), 2), 3076.92)
 
     # Value: protects=the published limit of wenig_text; fails_when=the number is printed as 10,000, which reads as ten in German;
     #   why_new=landing review, 2026-12-31; seam=the manifest's column definitions
