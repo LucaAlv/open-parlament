@@ -742,9 +742,10 @@ a.ctl { display: inline-flex; align-items: center; text-decoration: none; }
   width: 100%;
   max-height: 24rem;
   margin: 0;
-  padding-block: var(--s3);
+  padding: var(--s3) 0;
   overflow: auto;
-  border-block: 1px solid var(--hair);
+  border: 1px solid var(--hair);
+  border-inline: 0;
   font: var(--t-note);
   font-family: var(--mono);
   letter-spacing: var(--ls-note);
@@ -756,7 +757,7 @@ a.ctl { display: inline-flex; align-items: center; text-decoration: none; }
 .relog > li:last-child { border-bottom: 1px solid var(--hair); }
 .relog time { font: var(--t-figure); letter-spacing: var(--ls-figure); }
 .relog > li > div { max-width: var(--measure); }
-.relog .bullets { margin-block: var(--s2); }
+.relog .bullets { margin-block: var(--s2); padding-left: var(--s5); list-style: disc; }
 .relog a { display: inline-flex; align-items: center; min-height: var(--target); }
 @media (max-width: 760px) {
   .relog > li { grid-template-columns: auto minmax(0, 1fr); }

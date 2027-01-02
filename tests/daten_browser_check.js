@@ -28,8 +28,10 @@
   const sql = all('pre.code');
   for (const block of sql) {
     assert(block.tabIndex === 0 && block.getAttribute('aria-label'), 'a code block cannot be reached or has no name');
+    assert(getComputedStyle(block).borderLeftWidth === '0px', 'a code block stands in a box, not between hairlines');
     assert(box(block).height <= 24 * 16 + 1, `a code block is ${box(block).height}px high`);
   }
+  assert(all('.relog .bullets').every((list) => getComputedStyle(list).listStyleType === 'disc'), 'the corrections of a release run together');
   assert(all('[data-copy-button]').every((button) => !button.hidden), 'a copy button stays hidden');
   // Nothing touches what stands before it: the blocks of the page and of a recipe keep a gap.
   for (const parent of [document.querySelector('main'), ...closed]) {
