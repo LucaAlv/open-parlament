@@ -90,7 +90,7 @@ class RepoHygieneTests(unittest.TestCase):
             with self.subTest(table=table):
                 meaning = tables[table]["columns"]["text"]["meaning"]
                 self.assertIn("LICENSE-DATA.md", meaning)
-        self.assertIn("18 im Stand vom 2026-11-22", tables["speeches"]["columns"]["text"]["meaning"])
+        self.assertIn("18 im Stand vom 2027-01-02", tables["speeches"]["columns"]["text"]["meaning"])
         self.assertIn("„(Beifall …)“", tables["contributions"]["columns"]["text"]["meaning"])
 
     # Value: protects=the change notice LICENSE-DATA.md points to for the quoted wording says how votes.inversion_excerpt differs from its source (whitespace normalised, cut to 300 characters with an ellipsis); fails_when=the bullet is dropped or stops naming the cut; why_new=Codex review of this branch: the new paragraph pointed to a notice that did not cover the excerpt; seam=LICENSE-DATA.md text; no_claim=that 300 matches clamp_text's callers (scripts/validate_dip_protocol.py)
@@ -100,6 +100,16 @@ class RepoHygieneTests(unittest.TestCase):
         bullet = next(line for line in notice.split("\n") if line.startswith("- `votes.inversion_excerpt`"))
         self.assertIn("300 characters", bullet)
         self.assertIn("…", bullet)
+
+    # Value: protects=the change notice names every table the export adds to the store, and the script that makes them; fails_when=a new export table is not named there, or an overview table is not counted; why_new=regierungsfraktionen and proceeding_overview were missing for two export formats; seam=LICENSE-DATA.md against the CREATE TABLE statements of data_export.py
+    def test_license_data_names_every_table_the_export_makes(self) -> None:
+        text = (ROOT / "LICENSE-DATA.md").read_text(encoding="utf-8")
+        bullet = next(line for line in text.split("\n") if "are created by `scripts/data_export.py` during export" in line)
+        made = set(re.findall(r"CREATE TABLE (\w+) \(", (ROOT / "scripts" / "data_export.py").read_text(encoding="utf-8")))
+        self.assertEqual(made, set(re.findall(r"`(\w+)`", bullet.split(" are created by ")[0])))
+        overviews = sorted(name for name in made if name.endswith("_overview"))
+        self.assertEqual(len(overviews), 4, overviews)
+        self.assertIn("Apart from the four `*_overview` tables", text)
 
     # Value: protects=a German translation is never left describing terms its English original no longer states; fails_when=LICENSE-DATA.md or SECURITY.md changes and the hash in its .de.md is not renewed, or the German licence carries another attribution string; why_new=the licence text changes often and nothing tied the translation to it; seam=the two files' text; no_claim=that the translation is right, only that someone looked at it for this English text
     def test_german_translations_name_the_english_text_they_translate(self) -> None:
