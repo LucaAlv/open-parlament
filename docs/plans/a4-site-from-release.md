@@ -404,6 +404,7 @@ The vote panels of a Dossier and the votes card of Puls read `features.votes.sto
 - `main()` still walks the cached reports to decide which Dossiers to write (`write_report_files`, `load_existing_detail_entries`); from a release that list is `StoredDossiers`;
 - `require_build_store` refuses a distribution copy wherever a build opens the store to write, which is right; the render path opens it read-only and accepts it already;
 - the two open rows of the table.
+- `refuse_release_with_unlisted_dip_typed_reden` takes the cached reports; without them it passes unchecked, so it has to read the store first.
 
 ## Slice 9 result (2027-01-02)
 
