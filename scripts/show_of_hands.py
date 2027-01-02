@@ -8,8 +8,8 @@ DIP does not record it, and bundestag.de lists roll calls only. The chair often 
 
 ``read_votes`` gives one ``Vote`` for every question "Wer stimmt dafür?" of a stretch of the chair's words. A side is
 the set of groups the chair names for it, empty where the chair says that nobody was on it, and None where the chair
-does not say. A passage with words outside the grammar ("mit Ausnahme", "Teile der Fraktion") gives ``unread`` and no
-side at all: a wrong side is worse than none. Nothing in the store reads this module yet (TODOS.md, "What became of a
+does not say. Words on who voted how that the grammar cannot place ("Teile der Fraktion", "die Antragsteller") give
+``unread`` and no side at all: a wrong side is worse than none. Nothing in the store reads this module yet (TODOS.md, "What became of a
 motion or bill"); its error rate is in docs/plans/show-of-hands.md.
 """
 from __future__ import annotations

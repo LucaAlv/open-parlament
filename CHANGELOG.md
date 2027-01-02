@@ -6,12 +6,12 @@ All notable changes to this project will be documented in this file.
 
 The project can now read how each parliamentary group voted by show of hands. Most votes of the Bundestag are taken this way, and no official data set says who was for and who against. Only the chair says it, in the minutes. Nothing on the site or in the data changes yet. This version holds the program, its measured error rate and a recommendation.
 
-The program finds 13,851 votes in the 816 stored sittings. For 80 % of them it places every group, and it leaves 9 % unread where the chair's words are not clear. In a random sample of 152 votes that were not used to write it, one vote of the 145 it read had a wrong side. AI models read the sample for comparison, and no person has checked it.
+The program finds 13,944 votes in the 816 stored sittings. For 81 % of them it places every group, and it leaves 9 % unread where the chair's words are not clear. In a random sample of 200 votes that were not used to write it, one vote of the 175 it read had a wrong side. AI models read the sample for comparison, and no person has checked it.
 
 ### Added
 
 - **A reader for votes by show of hands** (`scripts/show_of_hands.py`). It reads the chair's words only and leaves a side empty that the chair does not name.
-- **The measurement and what to decide next** (`docs/plans/show-of-hands.md`), with 451 annotated votes as a test.
+- **The measurement and what to decide next** (`docs/plans/show-of-hands.md`), with 651 annotated votes as a test.
 
 ## [0.50.66.0] - 2027-01-02
 
