@@ -12,7 +12,7 @@ from pathlib import Path
 import _support
 from _render_page import Element, parse
 from render import common
-from render.components import controls, lists, provenance, tables, votes
+from render.components import controls, lists, provenance, releases, tables, votes
 from render.components.provenance import Part, Reference
 from render.components.votes import Counts, Group, Member, UnsettledVoteState
 from render.markup import Html, href
@@ -478,6 +478,41 @@ class ControlTests(unittest.TestCase):
             controls.select_field("Politikfeld", "politikfeld", [("", "Alle")], selected="verkehr")
 
 
+def data_release(kind: str = "main", text: str = "x", files: int = 2) -> releases.Release:
+    file = releases.File(text, href("https://example.org/x"), "1 MB")
+    return releases.Release(kind, text, text, file, text, [file] * files, text)
+
+
+class ReleaseTests(unittest.TestCase):
+    # Value: protects=the two kinds of release read alike and only one is the page's main action; fails_when=a release drops its version, size, checksum or files, or both downloads are primary; why_new=component; seam=none
+    def test_a_release_names_its_version_files_and_checksum(self) -> None:
+        stable = parse(releases.release(data_release("stable", "2026.08.04")))
+        self.assertEqual(stable.one("h2").text(hidden=False), "Stabiler Stand stable")
+        self.assertEqual(stable.one(class_="rel-id").text(hidden=False), "2026.08.04")
+        self.assertEqual(stable.one("summary").text(hidden=False), "2 CSV-Dateien, 2026.08.04")
+        self.assertEqual(len(stable.all("li")), 2)
+        self.assertEqual(len([a for a in stable.all("a") if "primary" in a.classes]), 1)
+        main = parse(releases.release(data_release()))
+        self.assertEqual([a for a in main.all("a") if "primary" in a.classes], [])
+
+    # Value: protects=no dead button shows without the script, and the citation has no scrolling region; fails_when=the copy button is visible in the markup or the citation takes focus; why_new=component; seam=none
+    def test_code_scrolls_and_a_citation_wraps(self) -> None:
+        code, citation = parse(releases.code("SELECT 1", label="SQL: x")), parse(releases.citation("open-parlament"))
+        region = code.one("pre")
+        self.assertEqual((region.get("tabindex"), region.get("role"), region.get("aria-label")), ("0", "region", "SQL: x"))
+        self.assertEqual([element for element in citation.walk() if "tabindex" in element.attributes], [])
+        for root in (code, citation):
+            self.assertIn("hidden", root.one("button").attributes)
+
+    # Value: protects=a change gives its date first, then the kind, and a moved figure its old and new value; fails_when=the order turns or a moved figure is dropped; why_new=component; seam=none
+    def test_a_change_gives_date_kind_and_moved_figures(self) -> None:
+        row = releases.Change("2026-11-08", "main", "2026.11.08", "Sitzungen ergänzt.", href("https://example.org/CHANGES.md"), ("votes: 301 → 310",))
+        root = parse(releases.changes([row, row._replace(moved=())]))
+        first, second = root.all("li")[0], root.all("li")[-1]
+        self.assertRegex(first.text(hidden=False), r"^08\.11\.2026 main\s*Sitzungen ergänzt\.\s*votes: 301 → 310\s*Alle Änderungen in 2026\.11\.08$")
+        self.assertEqual(second.all("ul"), [])
+
+
 def examples() -> dict[str, Html]:
     """One result per component and variant."""
     full, counts = [group("SPD", 2, 1, 1, 1), group("Gruppe BSW", 0, 0, 0, 0, printed=Counts(1, 0, 0, 0))], Counts(2, 1, 1, 1)
@@ -503,6 +538,9 @@ def examples() -> dict[str, Html]:
         "button": controls.button("x"), "primary button": controls.button("x", primary=True),
         "button row": controls.button_row("x", [controls.button("y", pressed=True)]),
         "select": controls.select_field("x", "y", [("", "z")]), "text field": controls.text_field("x", "y"), "search field": controls.search_field("x", "y"),
+        "release": releases.release(data_release()), "releases": releases.releases([releases.release(data_release())]),
+        "csv": releases.csv_control("x", data_release().tables), "code": releases.code("x", label="y"), "citation": releases.citation("x"),
+        "changes": releases.changes([releases.Change("2026-11-08", "main", "x", "y", href("#z"), ("a",))]),
         "table with a spare column": tables.data_table("x", [tables.Column("a"), tables.Column("b", spare=True)], [("c", "d")]),
     }
 
@@ -559,6 +597,8 @@ class SharedRuleTests(unittest.TestCase):
             controls.button(hostile, data={"data-x": hostile}), controls.select_field(hostile, hostile, [(hostile, hostile)]), controls.text_field(hostile, hostile, value=hostile),
             lists.lead(hostile), lists.section(hostile, [lists.Bullets([hostile])], basis=[Reference(hostile)], anchor=hostile), lists.contents([(hostile, href("#x"))]),
             lists.subsection(hostile, [hostile], anchor=hostile, link=(hostile, href("#x"))),
+            releases.release(data_release("main", hostile)), releases.code(hostile, label=hostile), releases.citation(hostile),
+            releases.changes([releases.Change("2026-11-08", hostile, hostile, hostile, href("#x"), (hostile,))]),
         ]
         for markup in results:
             with self.subTest(markup[:60]):

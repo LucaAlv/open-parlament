@@ -61,7 +61,7 @@
       }
     },
     "agenda_item_positions": {
-      "meaning": "Verknüpfungen zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, eine Zeile je Tagesordnungspunkt und Position.",
+      "meaning": "Verknüpfungen zwischen Tagesordnungspunkten und DIP-Vorgangspositionen, eine Zeile je Tagesordnungspunkt und Position. DIP nennt den Tagesordnungspunkt nicht; dieses Projekt ordnet ihn über die Protokollseiten und den Titel oder eine Drucksache zu, bei der Beratung eines Gesetzes, Antrags, Entschließungsantrags oder Berichts auch über die Reden, die DIP dazu nennt, bei einer Haushaltsdebatte über den Einzelplan, den DIP zur Position vermerkt, und bei einer Beratung, die so keinen Punkt erhält, über die eigene Drucksache des Vorgangs, wenn nur ein Punkt sie druckt.",
       "columns": {
         "agenda_item_id": {
           "meaning": "Kennung eines Tagesordnungspunkts, unter dem diese Vorgangsposition behandelt wurde.",
@@ -90,7 +90,7 @@
       }
     },
     "agenda_item_politikfelder": {
-      "meaning": "Abgeleitete Politikfeldzuordnungen zu Tagesordnungspunkten.",
+      "meaning": "Politikfelder je Tagesordnungspunkt (1 bis 3 von 13, sonst untagged), abgeleitet aus dem DIP-Sachgebiet seiner Vorgänge (proceedings.sachgebiet), bei Bedarf über seine Drucksachen oder seinen Haushalts-Einzelplan; bei einem Punkt, der mit einem Einzelplan beginnt, zuerst über diesen.",
       "columns": {
         "agenda_item_id": {
           "meaning": "Kennung des Tagesordnungspunkts, dessen Sachgebiet in ein Politikfeld übersetzt wurde.",
@@ -254,7 +254,7 @@
       }
     },
     "contributions": {
-      "meaning": "Erfasste Beiträge, die keine Rede sind, etwa Kurzinterventionen und Fragen/Antworten.",
+      "meaning": "Beiträge, die keine Rede sind: Zwischenfragen, zu Protokoll gegebene Reden, Kurzinterventionen, Erwiderungen, mündliche Erklärungen, Fragen und Antworten der Befragung der Bundesregierung und der Fragestunde sowie Ansprachen des Präsidiums oder eines Gastes.",
       "columns": {
         "id": {
           "meaning": "Projektseitige Kennung dieses Beitrags aus Protokoll und Rede-/Markerkennung (rede_id); ohne rede_id (Fragestunde) aus Protokoll, Tagesordnungspunkt und sequence.",
@@ -361,7 +361,7 @@
       }
     },
     "datenstand": {
-      "meaning": "Metadaten dieses Datenexports.",
+      "meaning": "Herkunft dieses Datenexports: Tag, Exportformat, Lizenz, Schema- und Quell-Prüfsumme.",
       "columns": {
         "tag": {
           "meaning": "Vom Aufrufer gesetzter Release-Tag oder local für einen lokalen Export; unabhängig vom g-Generationsnamen.",
@@ -396,7 +396,7 @@
       }
     },
     "documents": {
-      "meaning": "Drucksachen und sonstige parlamentarische Dokumente.",
+      "meaning": "Drucksachen und andere Dokumente, auf die ein Protokoll, DIP oder eine namentliche Abstimmung verweist.",
       "columns": {
         "id": {
           "meaning": "Projektseitige Kennung dieses Drucksachen-/Dokumentdatensatzes.",
@@ -648,7 +648,7 @@
       }
     },
     "mps": {
-      "meaning": "Personenaufzeichnungen aus Abgeordnetenroster und Protokollrednern.",
+      "meaning": "Personen, die in Reden, DIP-Personendaten, dem Abgeordnetenroster oder namentlichen Abstimmungen vorkommen, eine Zeile je Aufzeichnung einer Quelle. mp_canonical fasst die Aufzeichnungen einer Person zusammen.",
       "columns": {
         "id": {
           "meaning": "Projektseitiger Hash-Schlüssel der Personenaufzeichnung aus ihrem identity_key (MdB-Kader, XML-Redner oder Abstimmungsmitglied).",
@@ -755,7 +755,7 @@
       }
     },
     "parties": {
-      "meaning": "Parlamentarische Zusammenschlüsse, wie sie in den Quellen und Auswertungen geführt werden.",
+      "meaning": "Zusammenschlüsse des Bundestages, also Fraktionen und Gruppen (etwa CDU/CSU oder Gruppe BSW), und fraktionslos für Abgeordnete ohne Zusammenschluss.",
       "columns": {
         "id": {
           "meaning": "Projektinterne Kennung dieses parlamentarischen Zusammenschlusses.",
@@ -836,7 +836,7 @@
       }
     },
     "person_bindings": {
-      "meaning": "Bindung eines Registerdatensatzes an eine Personenkennung.",
+      "meaning": "Bindung einer einzelnen Rede, eines Beitrags, eines MdB-Eintrags oder eines Abstimmungsmitglieds an eine dauerhafte Personenkennung.",
       "columns": {
         "id": {
           "meaning": "Projektkennung einer Vorkommensbindung des Registerdatensatzes.",
@@ -1107,7 +1107,7 @@
       }
     },
     "position_referrals": {
-      "meaning": "Überweisungen an Ausschüsse laut DIP, eine Zeile je Ausschuss einer Vorgangsposition.",
+      "meaning": "Überweisungen an Ausschüsse laut DIP, eine Zeile je Ausschuss einer Vorgangsposition, mit Federführung.",
       "columns": {
         "proceeding_position_id": {
           "meaning": "Vorgangsposition, unter der DIP die Überweisung führt.",
@@ -1148,7 +1148,7 @@
       }
     },
     "proceedings": {
-      "meaning": "DIP-Vorgänge, die mit parlamentarischen Dokumenten verbunden sind, mit ihrem Beratungsstand laut DIP. Nicht enthalten ist ein Vorgang, der in keiner erfassten Sitzung vorkam.",
+      "meaning": "DIP-Vorgänge mit ihrem Beratungsstand laut DIP: jeder, der mit einem Tagesordnungspunkt oder einer namentlichen Abstimmung verbunden ist, dazu jede Gesetzgebung, jeder Antrag und jeder Entschließungsantrag, zu denen DIP in einer erfassten Sitzung eine Position führt, und jeder andere Vorgang, zu dem DIP dort einen Beschluss oder eine Überweisung verzeichnet. Nicht enthalten ist ein Vorgang, der in keiner erfassten Sitzung vorkam.",
       "columns": {
         "id": {
           "meaning": "DIP-Kennung des parlamentarischen Vorgangs.",
@@ -1318,7 +1318,7 @@
       }
     },
     "protocols": {
-      "meaning": "Plenarprotokolle und ihre Sitzungsmetadaten.",
+      "meaning": "Plenarprotokolle und ihre Sitzungsmetadaten: Dokumentnummer, Datum und die amtlichen XML- und PDF-Links.",
       "columns": {
         "id": {
           "meaning": "DIP-Kennung des Plenarprotokolls.",
@@ -1624,7 +1624,7 @@
       }
     },
     "speeches": {
-      "meaning": "Als Reden klassifizierte Wortbeiträge im Plenarprotokoll.",
+      "meaning": "Als Reden klassifizierte Wortbeiträge im Plenarprotokoll, mit dem Wortlaut; der Umfang zählt nur die Worte des Redners. Kurzinterventionen, Erwiderungen, mündliche Erklärungen sowie Fragen und Antworten stehen in contributions.",
       "columns": {
         "id": {
           "meaning": "Projektseitige Kennung der Rede aus Protokollkennung und Rede-ID (synthetisch, falls Quellen-ID fehlt).",
@@ -1901,7 +1901,7 @@
       }
     },
     "vote_politikfelder": {
-      "meaning": "Abgeleitete Politikfeldzuordnungen zu Abstimmungen.",
+      "meaning": "Politikfelder je namentlicher Abstimmung (1 bis 3 von 13, sonst untagged), abgeleitet aus dem DIP-Sachgebiet des Vorgangs, unter dem DIP ihren Beschluss führt, sonst ihrer Drucksachen oder ihrer Tagesordnungspunkte.",
       "columns": {
         "vote_id": {
           "meaning": "Kennung der Abstimmung, deren verknüpfte DIP-Sachgebiete Politikfeldern zugeordnet wurden.",
@@ -1930,7 +1930,7 @@
       }
     },
     "vote_proceedings": {
-      "meaning": "Vorgänge, denen eine Abstimmung regelbasiert zugeordnet wurde.",
+      "meaning": "DIP-Vorgänge, um die es bei einer namentlichen Abstimmung geht: der Vorgang, unter dem DIP zu einer Drucksache den Beschluss mit dem Ergebnis dieser Abstimmung führt. Eine Abstimmung über einen Entschließungsantrag steht damit bei dessen eigenem Vorgang, nicht beim Gesetz. Nur wo sich kein solcher Beschluss zuordnen lässt, ist der Vorgang aus ihren Drucksachen abgeleitet: aus denen, die genau einen Vorgang nennen, sonst aus denen, die zwei nennen, eingeschränkt auf die Vorgänge ihres Tagesordnungspunkts, wo sie sich überschneiden. Ob die Zeilen vollständig sind, sagt votes.context_state.",
       "columns": {
         "vote_id": {
           "meaning": "Kennung der Abstimmung, der dieser Vorgang zugeordnet wurde.",
@@ -1959,7 +1959,7 @@
       }
     },
     "votes": {
-      "meaning": "Namentliche Abstimmungen und zugehörige Ergebnisangaben.",
+      "meaning": "Namentliche Abstimmungen mit Titel, Summen und der Detailseite des Bundestages.",
       "columns": {
         "id": {
           "meaning": "Kennung der namentlichen Abstimmung aus der Bundestagsquelle.",
@@ -2124,7 +2124,7 @@
           "license": "eigene-metadaten"
         },
         "passage_state": {
-          "meaning": "Ob die Abstimmung einen Forderungsteil zitiert: extracted (mindestens einer gezeigt), no_passage (alle Kandidaten gelesen, keiner hat einen, der gezeigt werden kann), not_fetched (Metadaten oder Text eines Kandidaten fehlen), not_applicable (jeder Vorgang hat eine DIP-Zusammenfassung, keine Drucksache ist ein Antrag eines solchen Vorgangs, oder kein Vorgang der Abstimmung ist bekannt bzw. im Cache; dann steht votes.context_state auf none oder not_fetched).",
+          "meaning": "Ob die Abstimmung einen Forderungsteil zitiert: extracted (mindestens einer gezeigt), no_passage (alle Kandidaten gelesen, keiner hat einen, oder sein Zitat ist zurückgehalten, weil es vom amtlichen PDF abweicht oder noch nicht mit ihm verglichen ist), not_fetched (Metadaten oder Text eines Kandidaten fehlen), not_applicable (jeder Vorgang hat eine DIP-Zusammenfassung, keine Drucksache ist ein Antrag eines solchen Vorgangs, oder kein Vorgang der Abstimmung ist bekannt bzw. im Cache; dann steht votes.context_state auf none oder not_fetched).",
           "unit": "Textcode extracted, no_passage, not_fetched oder not_applicable; not_applicable heißt nicht geprüft, nicht ohne Antrag.",
           "source": "scripts/antrag_text.py: Forderungsteil aus dem DIP-Volltext (drucksache-text) von Antrag- und Entschließungsantrag-Drucksachen, gelesen für Abstimmungen, deren Vorgang keine DIP-Zusammenfassung hat; geschrieben von scripts/persist_store.py.",
           "license": "eigene-auswertung"

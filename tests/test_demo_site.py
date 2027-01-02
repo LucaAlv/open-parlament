@@ -339,9 +339,9 @@ class LegalPagesTests(unittest.TestCase):
             with self.subTest(page=relative):
                 self.assertEqual(normalise(markup), normalise(without[relative]))
         unavailable = self.pages["database.html"]
-        self.assertIn("Daten nicht erzeugt", unavailable)
-        footer = unavailable.split("<footer>")[1].split("</footer>")[0]
-        self.assertIn('<a href="sources.html">Quellen und Methode</a>', footer)
+        self.assertIn("Kein Datenexport", unavailable)
+        footer = re.search(r"<footer.*?</footer>", unavailable, re.S).group(0)
+        self.assertIn('href="sources.html"', footer)
         self.assertIn('href="impressum.html"', footer)
 
 

@@ -10,7 +10,7 @@ import sitting_coverage
 from derive import V1_FIRST_WAHLPERIODE
 
 from .. import shell
-from ..common import ATTRIBUTION_NAME, PRODUCT
+from ..common import PRODUCT
 from ..components.lists import contents, fact_list, lead, prose, section, subsection
 from ..markup import Html, Template, href, join
 
@@ -316,7 +316,7 @@ LICENCE_LAYERS = (
             "cc_by name",
             '<a href="{cc_by}">CC BY 4.0</a>, Namensnennung „{name}, Adrian Luca Veh“. '
             "Die Bedingungen der verwendeten Quelldaten gelten weiter.",
-        ).render(cc_by=href("https://creativecommons.org/licenses/by/4.0/deed.de"), name=ATTRIBUTION_NAME),
+        ).render(cc_by=href("https://creativecommons.org/licenses/by/4.0/deed.de"), name=data_manifest.ATTRIBUTION_NAME),
     ),
 )
 LICENCE_CHANGES = (

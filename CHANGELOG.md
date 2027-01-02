@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.67.0] - 2027-01-02
+
+The Daten page and the data export now read everything they state from the database. Until now two things came from files that only the computer which fetched the data has. One is how completely the votes, the profiles and the list of members were fetched, and the other is which sittings the page may link. A site built from a downloaded release does not have those files, and its Daten page would have linked no sitting. Building the whole site from a release alone is not possible yet, because other pages still read those files. No figure moves. On the reference data the page is the same as before, except for the time of the export.
+
+### Changed
+
+- **The Daten page links every sitting the database holds.** On the reference data these are the same 816 sittings as before.
+- **How completely the votes, profiles and members were fetched is read from the database copy that the export publishes.** The labels on the reference data stay the same: votes "erfasst", profiles of abgeordnetenwatch "nicht erfasst", members "erfasst".
+
+### Fixed
+
+- **The project documentation names the right inputs of an export.** It still listed the three fetch states and the persons with a page as separate inputs, and it counted seven authored files where there are eight.
+
 ## [0.50.66.0] - 2027-01-02
 
 Seven draft pages show how often each group in the Bundestag says the words of a topic. One page gives an overview. Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, and Digitalisierung each have a page of their own. All seven are headed "Entwurf". No other page and no menu links them yet, but a site upload includes them, so anyone who guesses an address can open one. No figure moves. Every value on the pages is a row of the queries `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`.

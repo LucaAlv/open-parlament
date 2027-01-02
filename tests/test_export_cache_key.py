@@ -68,7 +68,6 @@ class CacheKeyTests(ExportCase):
     #: Every argument that shapes a file, with a value that differs from ``export``'s.
     SHAPING = {
         "recipes": data_recipes.RECIPES[:-1],
-        "readiness": {"votes": "ready"},
         "tag": "2026.11.01",
         "license_text": "CC BY 4.0",
         "issues_url": "https://example.org/issues",
@@ -107,11 +106,11 @@ class CacheKeyTests(ExportCase):
             return code_hash()
 
         seen = code_hash()
-        for name in ("build_site.py", "render/pages/daten.py", "validate_store_gate.py"):
+        for name in ("build_site.py", "render/common.py", "render/pages/daten.py", "validate_store_gate.py"):
             with self.subTest(outside=name):
                 self.assertEqual(after_edit(name), seen)
         for name in ("data_export.py", "data_manifest.py", "data_recipes.py", "member_rows.py", "persons.py", "person_registry.py",
-                     "reden.py", "start_guide.py", "terms.py", "facts.py", "stable_ids.py", "render/common.py"):
+                     "reden.py", "start_guide.py", "terms.py", "facts.py", "stable_ids.py"):
             with self.subTest(inside=name):
                 before, seen = seen, after_edit(name)
                 self.assertNotEqual(seen, before)

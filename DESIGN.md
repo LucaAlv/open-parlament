@@ -401,12 +401,12 @@ The public site ships with its first analysis (stage 2), built on 2026-12-28. Be
 **Code and downloads.** SQL sits on the ground between hairlines, in mono at note size, and scrolls inside a focusable region. A checksum is mono and wraps anywhere. A file's size and format stand beside its link.
 
 **Daten.** On the ground, since this is the site's own product, in this order: the Stand line, one sentence, the two releases, why they differ, citation, coverage per year, changes, recipes, and a link to `DATA.md`, which holds schema and codebook.
-- **Two releases.** Side by side from 761 px, stacked below, in the same form: heading, identifier in mono, one sentence, SQLite download, CSV control, checksum. The CSV control is an outline control on both releases, with the number of files and their total size in its label. It is a `<details>` that opens the list of files in place, each with its size and a 44px link. "Stabiler Stand" with `stable` beside it comes first and takes the page's one primary control, because citations should name it, and its sentence gives the last date it was reviewed by hand. "Laufender Stand" with `main` beside it takes the outline control, and its sentence says it passed every automatic check and that the site always shows it. Where the latest main release is itself the stable one, the sentence says so. No wording may suggest main is unchecked: a failed check publishes nothing.
+- **Two releases.** Side by side from 761 px, stacked below, in the same form: heading, identifier in mono, one sentence, SQLite download, CSV control, checksum. The CSV control is an outline control on both releases, with the number of files and their total size in its label. It is a `<details>` that opens the list of files in place, each with its size and a 44px link. "Stabiler Stand" with `stable` beside it comes first and takes the page's one primary control, because citations should name it, and its sentence gives the last date it was reviewed by hand. "Laufender Stand" with `main` beside it takes the outline control, and its sentence says it passed every automatic check and that the site always shows it. Where the latest main release is itself the stable one, the sentence says so. While no stable release exists, a gap behind main says what a stable one will be. Before the first release, one gap takes the place of both. No wording may suggest main is unchecked: a failed check publishes nothing.
 - **Why they differ.** One visible sentence directly below both: main holds newer Sitzungen and corrections, and stable was also reviewed by hand and stays frozen, so a cited figure can be checked.
-- **Citation.** The code form, but it wraps instead of scrolling, because it is copied whole. It names the stable release and its DOI. One note below gives the form for a single vote or Sitzung, and says a Sitzung not yet in stable is cited by the main release and its date, since every main release is kept.
+- **Citation.** The code form, but it wraps instead of scrolling, because it is copied whole. It names the stable release, and its DOI once there is one. One note below gives the form for a single vote or Sitzung, and says a Sitzung not yet in stable is cited by the main release and its date, since every main release is kept.
 - **Coverage per year.** A table, newest year first: year, Sitzungen in the record, Sitzungen left out, with a link to Sitzungen for the reasons. No chart: nobody compares these values by eye.
-- **Changes.** A list with the date first, then `main` or `stable`, then one line. A moved figure gives its old and new value.
-- **Recipes.** One `<details>` each, holding the SQL and its result table.
+- **Changes.** A list with the date first, then `main` or `stable`, then one line. A moved figure gives its old and new value, at most ten per release; the full `CHANGES.md` is linked.
+- **Recipes.** One closed `<details>` each, holding the result table, its caveat, the CSV and the SQL, in this order.
 
 ## Accessibility
 
@@ -491,15 +491,15 @@ The one shared stylesheet is `scripts/render/assets/site.css`, and `dev/komponen
 | Stand line | `.stand`, `time[data-age]`, `[data-due]` | ground | `note`, `--ink-2` | Under the page heading; the age comes from script, the overdue state is not built yet |
 | Zitieren line | `.zitier`, `.lab` | ground | `note`, `--ink` | **Not built yet.** Under the Stand line; on a vote's page under the slip. The page shell has the slot |
 | Sitzung row | `.vrow` with `.row-facts`, `.topics` | ground | mono `figure`, `note`, `--target`, `--hair` | The list row: the three Tagesordnungspunkte with the most Reden, each with its number of Reden, its subject (cut after 2 lines, 3 up to 760px) and below that what it was on for in `note`; then the sitting's counts and the protocol's PDF and XML on one line. Date on its own line up to 760px |
-| Release | `.releases`, `.release`, `.rel-id`, `.rel-kind`, `.why` | ground | `heading-2`, mono, `--target` | **Not built yet.** Stable first and primary |
-| CSV control | `details.csv`, `summary.ctl` | ground | `--target`, 1px `--edge` | **Not built yet.** Keeps a marker; opens the file list |
-| Citation | `.code.cite-text` | ground | mono `note`, `--hair` | **Not built yet.** Wraps, never scrolls |
-| Changes | `.relog` | ground | mono `figure`, `--hair` | **Not built yet.** Date first |
+| Release | `.releases`, `.release`, `.rel-id`, `.rel-kind` | ground | `heading-2`, mono, `--target` | Stable first and primary |
+| CSV control | `details.csv`, `summary.ctl` | ground | `--target`, 1px `--edge` | Keeps a marker; opens the file list |
+| Citation | `.code.cite-text` | ground | mono `note`, `--hair` | Wraps, never scrolls |
+| Changes | `.relog` | ground | mono `figure`, `--hair` | Date first |
 | Gap | `.gap`, `.gap.thin` | ground | 1px dashed `--edge`, `heading-3` | Thin form for what a whole build or release lacks |
 | Control | `.ctl`, `.ctl.primary`, `.btn-row` | ground | `--target`, 1px `--edge`, 2px radius | `aria-pressed`, `:disabled` dashed |
 | Field | `.field` | ground | `--target`, 1px `--edge`, `note` label | No fill |
 | Table | `table.data`, `.tablewrap`, `.spare` | ground or slip | `note`, `figure`, `--hair` | Sticky header takes its surface's colour. Up to 760px a spare column moves under the row's name |
-| Code | `.code` | ground | mono `note`, `--hair` | **Not built yet.** Scrolls, `tabindex="0"` |
+| Code | `.code` | ground | mono `note`, `--hair` | At most 24rem high, scrolls in itself, `tabindex="0"`; a copy button below, hidden without script and on paper |
 | Text page | `.lead`, `.contents`, `.text`, `.subtext`, `.basis`, `.product` | ground | `body`, `heading-2`, `heading-3`, `note`, `reference`, `--target`, `--s2`, `--s3`, `--s5`, the measure | See Long text pages. `.product` keeps the site's name on one line in a sentence |
 | Speech | `.speech`, `.prose`, `.contribution` | slip | `name-large`, `body`, `--s3` between paragraphs, the measure | **Not built yet.** Paragraphs come from the line feeds in `speeches.text` (since v0.46.50.0) |
 | Tagesordnungspunkt wording | `.top-parts`, `.top-part`, `.top-marker`, `.top-subject` | the card's `--panel` | `body`, 600 for the subject, `--s4`, `--s1`, 68ch | In today's dossier renderer (`scripts/render/pages/dossier.py`), not in `site.css` yet |

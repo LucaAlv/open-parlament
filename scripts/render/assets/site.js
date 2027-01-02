@@ -61,6 +61,79 @@
     if (group.getBoundingClientRect().top < 0) group.addEventListener("toggle", () => group.scrollIntoView(), { once: true });
   });
 
+  /* Copy buttons, beside a query or a citation. The button is hidden until it works. */
+  const copyButtons = document.querySelectorAll("[data-copy-button]");
+  if (copyButtons.length) {
+    const clipboardAvailable = !!(navigator.clipboard && window.isSecureContext);
+    // Page-wide, bumped on every copy click: a clipboard write that fails
+    // late (e.g. behind a permission prompt) must not select its text over
+    // a newer click or a selection the reader made in the meantime.
+    let latestCopy = 0;
+
+    copyButtons.forEach((button) => {
+      const code = button.closest("[data-copy]")?.querySelector("code");
+      if (!code) return;
+      const defaultLabel = button.textContent;
+      let resetTimer = null;
+
+      const flash = (label) => {
+        if (resetTimer) window.clearTimeout(resetTimer);
+        button.textContent = label;
+        resetTimer = window.setTimeout(() => {
+          button.textContent = defaultLabel;
+          resetTimer = null;
+        }, 2000);
+      };
+
+      // Non-secure contexts (e.g. a page opened straight off disk, no
+      // server) have no navigator.clipboard at all; select the text
+      // instead so Cmd/Ctrl+C still works, and never fall back to the
+      // deprecated document.execCommand.
+      const selectFallback = () => {
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        const selection = window.getSelection();
+        if (selection) {
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+        flash("Markiert – mit ⌘C/Strg+C kopieren");
+      };
+
+      button.addEventListener("click", () => {
+        const copy = ++latestCopy;
+        if (!clipboardAvailable) {
+          selectFallback();
+          return;
+        }
+        const selection = window.getSelection();
+        const selectionAtClick = Array.from({ length: selection ? selection.rangeCount : 0 }, (_, i) => {
+          const range = selection.getRangeAt(i);
+          return [range.startContainer, range.startOffset, range.endContainer, range.endOffset];
+        });
+        navigator.clipboard.writeText(code.textContent).then(
+          () => {
+            if (copy === latestCopy) flash("Kopiert");
+          },
+          () => {
+            if (copy !== latestCopy) return;
+            const current = window.getSelection();
+            const untouched = (current ? current.rangeCount : 0) === selectionAtClick.length &&
+              selectionAtClick.every(([startContainer, startOffset, endContainer, endOffset], i) => {
+                const range = current.getRangeAt(i);
+                return range.startContainer === startContainer && range.startOffset === startOffset &&
+                  range.endContainer === endContainer && range.endOffset === endOffset;
+              });
+            if (untouched) selectFallback();
+            else flash("Nicht kopiert");
+          },
+        );
+      });
+
+      button.hidden = false;
+    });
+  }
+
   /* Charts. A pointer over one panel shows the value of the same period in every
      panel beside it. The tables hold all of them, so nothing here is only here. */
   document.querySelectorAll("[data-periods]").forEach((group) => {

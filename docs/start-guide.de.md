@@ -9,6 +9,7 @@ Dieser Datensatz macht die Plenarprotokolle des Deutschen Bundestages auswertbar
 - **Mit SQL:** `{{sqlite}}` entpacken (`gunzip -k {{sqlite}}`, unter Windows etwa mit 7-Zip; entpackt {{unpacked}}) und mit einem SQLite-Programm öffnen, zum Beispiel DB Browser for SQLite, Python (`sqlite3`) oder R (`DBI` mit `RSQLite`). Diese Datei enthält alle Tabellen und ist maßgeblich.
 - **Ohne SQL:** Jede Tabelle außer der internen `schema_migrations` liegt auch als `<Tabelle>-{{tag}}.csv.gz` bei. Entpacken und in eine Tabellenkalkulation als Text importieren, nicht per Doppelklick öffnen. Dafür eignen sich `speech_overview`, `vote_member_overview` und `person_overview`: Sie enthalten Namen und Fraktion schon. Lange Reden in `speeches` passen nicht in eine Zelle.
 - **Mit R:** `con <- DBI::dbConnect(RSQLite::SQLite(), "{{unpacked_name}}")`, dann `DBI::dbGetQuery(con, "SELECT …")`.
+- **Mit Python und pandas:** `pd.read_sql("SELECT …", sqlite3.connect("{{unpacked_name}}"))`. Eine CSV-Datei mit `pd.read_csv("<Tabelle>-{{tag}}.csv.gz", keep_default_na=False, dtype=str)` lesen: Ein leeres Feld bleibt so leer, und aus einer Kennung wie `dip_person_id` wird keine Kommazahl.
 
 ## Welche Tabelle beantwortet welche Frage?
 

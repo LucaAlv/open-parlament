@@ -160,12 +160,6 @@
         "count": 1
       },
       {
-        "file": "scripts/render/pages/daten.py",
-        "function": "render_daten_datenstand",
-        "expression": "data_manifest.share_percent(held_words, stored_words) or 0",
-        "count": 1
-      },
-      {
         "file": "scripts/render_html.py",
         "function": "render_sparkline",
         "expression": "point.get('value') or 0",

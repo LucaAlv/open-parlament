@@ -713,6 +713,68 @@ main pre { max-width: 100%; padding: var(--s3); overflow: auto; border: 1px soli
 /* What a list is narrowed by, in words. On screen the controls show it. */
 .chosen { display: none; }
 
+/* Releases, code and changes (components/releases.py) */
+.releases { display: grid; gap: var(--s6) var(--s7); }
+.lead + :is(.releases, .gap), :is(.releases, .gap) + .prose { margin-top: var(--s5); }
+.text > .prose + :is(.relog, .fold) { margin-top: var(--s4); }
+#abdeckung > .data { max-width: var(--measure); }
+.fold > .code-block, .fold > .note { margin-block: var(--s4); }
+.fold > .note { max-width: var(--measure); }
+.fold > .tablewrap + p { margin-top: var(--s4); }
+@media (min-width: 761px) { .releases { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.release { display: grid; gap: var(--s3); align-content: start; justify-items: start; min-width: 0; }
+.releases > .gap { align-self: start; }
+.rel-kind { font: var(--t-reference); letter-spacing: var(--ls-reference); color: var(--ink-2); }
+.rel-id { font: var(--t-figure); letter-spacing: var(--ls-figure); }
+.rel-text { max-width: var(--measure); }
+a.ctl { display: inline-flex; align-items: center; text-decoration: none; }
+.csv { max-width: 100%; }
+.csv > summary { display: inline-flex; align-items: center; gap: var(--s2); list-style: none; }
+.csv > summary::-webkit-details-marker { display: none; }
+.csv > summary::before { content: ""; flex: none; width: 0.625rem; height: 0.625rem; background: currentColor; clip-path: polygon(15% 0, 100% 50%, 15% 100%); }
+.csv[open] > summary::before { clip-path: polygon(0 15%, 100% 15%, 50% 100%); }
+.files { margin: var(--s2) 0 0; padding: 0; list-style: none; font: var(--t-note); letter-spacing: var(--ls-note); }
+.files li { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--s4); border-bottom: 1px solid var(--hair); }
+.files a { display: inline-flex; align-items: center; min-height: var(--target); overflow-wrap: anywhere; }
+.files span { color: var(--ink-2); }
+.checksum { font: var(--t-note); letter-spacing: var(--ls-note); }
+.checksum span { display: block; color: var(--ink-2); }
+.checksum code { font-family: var(--mono); overflow-wrap: anywhere; }
+.code-block { display: grid; gap: var(--s2); justify-items: start; min-width: 0; }
+.code {
+  width: 100%;
+  max-height: 24rem;
+  margin: 0;
+  padding: var(--s3) 0;
+  overflow: auto;
+  border: 1px solid var(--hair);
+  border-inline: 0;
+  font: var(--t-note);
+  font-family: var(--mono);
+  letter-spacing: var(--ls-note);
+}
+.code code { font: inherit; }
+.code.cite-text { max-height: none; max-width: var(--measure); overflow: visible; overflow-wrap: anywhere; }
+.relog { margin: 0; padding: 0; list-style: none; }
+.relog > li { display: grid; grid-template-columns: 7.5rem 4rem minmax(0, 1fr); gap: var(--s1) var(--s4); padding-block: var(--s3); border-top: 1px solid var(--hair); align-items: baseline; }
+.relog > li:last-child { border-bottom: 1px solid var(--hair); }
+.relog time { font: var(--t-figure); letter-spacing: var(--ls-figure); }
+.relog > li > div { max-width: var(--measure); }
+.relog .bullets { margin-block: var(--s2); padding-left: var(--s5); list-style: disc; }
+.relog a { display: inline-flex; align-items: center; min-height: var(--target); }
+@media (max-width: 760px) {
+  .relog > li { grid-template-columns: auto minmax(0, 1fr); }
+  .relog > li > div { grid-column: 1 / -1; }
+}
+@media print {
+  .code { max-height: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .csv::details-content { content-visibility: visible; block-size: auto; }
+  #rezepte .data { width: 100%; }
+  #rezepte .data :is(th, td) { padding-right: var(--s2); font: var(--t-note); font-size: 0.6875rem; letter-spacing: var(--ls-note); overflow-wrap: break-word; }
+  #rezepte .data .official { width: auto; }
+  .code-block .ctl { display: none; }
+}
+
 /* Markup of features.votes, which the dossier and puls.html also call and style
    themselves. It goes when the last of them moves here: the result (the word
    carries it, no pill) and the Drucksachen of a vote. */

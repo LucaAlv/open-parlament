@@ -18,6 +18,7 @@ from .components.lists import (
     tag_list, tally,
 )
 from .components.provenance import Part, Reference, beleg, gap, origin_line, reference_slip, slip, source_line
+from .components.releases import Change, File, Release, changes, citation, code, release, releases
 from .components.tables import Column, TableRow, data_table
 from .components.votes import KINDS, Counts, Group, Member, cast, list_key, strip, wall
 from .markup import Html, Template, href, join
@@ -204,13 +205,30 @@ def _controls() -> Html:
     ))
 
 
+def _releases() -> Html:
+    target = href("#daten")
+    files = [File(f"beispiel_{number}-2099.01.0{number}.csv.gz", target, f"{number},0 MB") for number in range(1, 4)]
+    stable, main = (
+        Release(kind, version, sentence, files[0], "0123456789abcdef" * 4, files, "6,0 MB")
+        for kind, version, sentence in (
+            ("stable", "2099.01.01", "Beispiel: von Hand geprüft am 03.01.2099."), ("main", "2099.01.08", "Beispiel: hat jede automatische Prüfung bestanden.")))
+    return _section("daten", "Daten", (
+        ("Zwei Stände", releases([release(stable), release(main)])),
+        ("Zitat", citation("Beispiel, Release 2099.01.01, Revision 0123456789ab, letzte gespeicherte Sitzung 99/12 vom 13.11.2098")),
+        ("Code, der in sich scrollt", code("\n".join(f"SELECT {number} AS eine_sehr_lange_beispielspalte_{number}, 'ein ebenso langer Beispieltext in einer Zeile' AS text" for number in range(1, 40)), label="Beispielabfrage")),
+        ("Änderungen", changes([
+            Change("2099-01-08", "main", "2099.01.08", "Beispiel: zwei Sitzungen ergänzt.", target, ("beispiel.spalte, Schlüssel 1: 301 → 310. Beispielgrund.",)),
+            Change("2099-01-01", "stable", "2099.01.01", "Beispiel: erste Veröffentlichung.", target)])),
+    ))
+
+
 def page() -> Html:
     return shell.page(
         title="open-parlament · Komponenten",
         heading="Komponenten",
         body=join((
             prose(["Beispieldaten. Keine Zahl, kein Name und kein Titel auf dieser Seite ist echt."]),
-            _provenance(), _votes(), _lists(), _text(), _tables(), _charts(), _controls(),
+            _provenance(), _votes(), _lists(), _text(), _tables(), _charts(), _releases(), _controls(),
         )),
         data_note="Beispieldaten für die Entwicklung.",
         depth=1,

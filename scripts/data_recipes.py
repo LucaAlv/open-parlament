@@ -188,8 +188,8 @@ _SELECTION_CAVEAT = (
 # A "hidden" column is selected but never rendered as its own cell: a link key,
 # or a figure only the CSV carries (r7 to r10). The "link" on a visible column says
 # which kind of link to try resolving for that row (see resolve_entity_link).
-# "truncate" caps a cell's visible text, keeping the full value in the HTML
-# title attribute. "excerpt" is how many rows the page shows of a result
+# An "official" column holds a title as its source words it, which the page sets
+# as such. "excerpt" is how many rows the page shows of a result
 # without LIMIT, with a line that names the whole. "method"
 # (counting rule and row order) and each column's "meaning" are written to
 # DATA.md and the manifest only.
@@ -391,7 +391,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             {"name": "document_number", "meaning": "Protokollnummer der ersten Sitzung (nach Wahlperiode, dann Sitzungsnummer als Zahl), deren TOP die Abstimmung zugeordnet ist, ersatzweise Nummer von votes.protocol_id; im HTML nur Linkschlüssel.", "align": "text", "hidden": True},
             {"name": "wahlperiode", "meaning": _WP_VOTE_MEANING, "align": "num"},
             {"name": "date", "meaning": "Datum der Abstimmung als ISO-Kalendertag YYYY-MM-DD, ohne Uhrzeit/Zeitzone.", "align": "text"},
-            {"name": "title", "meaning": "Titel der Abstimmung laut Quelle (votes.title).", "align": "text", "link": "document", "truncate": 90},
+            {"name": "title", "meaning": "Titel der Abstimmung laut Quelle (votes.title).", "align": "text", "link": "document", "official": True},
             {"name": "ja", "meaning": "Zahl der Ja-Stimmen laut Abstimmungssumme.", "align": "num"},
             {"name": "nein", "meaning": "Zahl der Nein-Stimmen laut Abstimmungssumme.", "align": "num"},
             {"name": "differenz", "meaning": "Absoluter Abstand zwischen Ja- und Nein-Stimmen; keine Aussage zum erforderlichen Quorum.", "align": "num"},
@@ -427,7 +427,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
         "columns": (
             {"name": "proceeding_id", "meaning": "DIP-Kennung des Vorgangs; im HTML nur Linkschlüssel.", "align": "text", "hidden": True},
             {"name": "wahlperiode", "meaning": "Wahlperiode der Sitzungen mit verknüpftem TOP: Präfix der Protokollnummer (protocols.document_number) als Zahl.", "align": "num"},
-            {"name": "title", "meaning": "Titel des Vorgangs laut DIP (proceedings.title).", "align": "text", "link": "proceeding", "truncate": 90},
+            {"name": "title", "meaning": "Titel des Vorgangs laut DIP (proceedings.title).", "align": "text", "link": "proceeding", "official": True},
             {"name": "typ", "meaning": "Vorgangstyp gemäß DIP.", "align": "text"},
             {"name": "erste_drucksache", "meaning": "Trotz des Namens: Plenarprotokollnummer der ersten der verknüpften Sitzungen dieser Wahlperiode (kleinste Sitzungsnummer als Zahl), keine Drucksache.", "align": "text"},
             {"name": "reden", "meaning": "Anzahl unterschiedlicher Reden (speeches.id) zu Tagesordnungspunkten dieses Vorgangs in dieser Wahlperiode.", "align": "num"},
@@ -944,7 +944,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             {"name": "datum", "meaning": "Tag der Sitzung (protocols.date).", "align": "text", "hidden": True},
             {"name": "position", "meaning": "Platz des TOPs in der Sitzung, ab 1 (agenda_items.item_index); bei einem unterbrochenen TOP der des ersten Abschnitts mit einer Rede, die hier zählt.", "align": "num", "hidden": True},
             {"name": "bezeichnung", "meaning": "Bezeichnung des TOPs im Protokoll (agenda_items.top_id), bei einem unterbrochenen TOP die seines ersten Abschnitts.", "align": "text"},
-            {"name": "ueberschrift", "meaning": "Überschrift des TOPs im Protokoll (agenda_items.heading). Leer, wo das Protokoll keine druckt, meist bei Einzelplänen; bei einem unterbrochenen TOP die seines ersten Abschnitts.", "align": "text", "truncate": 90},
+            {"name": "ueberschrift", "meaning": "Überschrift des TOPs im Protokoll (agenda_items.heading). Leer, wo das Protokoll keine druckt, meist bei Einzelplänen; bei einem unterbrochenen TOP die seines ersten Abschnitts.", "align": "text", "official": True},
             {"name": "reden", "meaning": "Anzahl der Reden unter diesem TOP, die zu diesem Politikfeld zählen.", "align": "num"},
             {"name": "anteil_am_politikfeld_prozent", "meaning": (
                 "Anteil des TOPs an den Zeichen aller Reden, die im Zeitraum zu diesem Politikfeld zählen, Prozent mit einer Nachkommastelle. "
@@ -1167,7 +1167,7 @@ RECIPES: tuple[dict[str, Any], ...] = (
             {"name": "datum", "meaning": "Tag der Sitzung (protocols.date).", "align": "text", "hidden": True},
             {"name": "position", "meaning": "Platz des TOPs in der Sitzung, ab 1 (agenda_items.item_index); bei einem unterbrochenen TOP der des ersten Abschnitts, in dem die Gruppe ein Wort des Themas sagt.", "align": "num", "hidden": True},
             {"name": "bezeichnung", "meaning": "Bezeichnung des TOPs im Protokoll (agenda_items.top_id), bei einem unterbrochenen TOP die seines ersten Abschnitts.", "align": "text"},
-            {"name": "ueberschrift", "meaning": "Überschrift des TOPs im Protokoll (agenda_items.heading). Leer, wo das Protokoll keine druckt; bei einem unterbrochenen TOP die seines ersten Abschnitts.", "align": "text", "truncate": 90},
+            {"name": "ueberschrift", "meaning": "Überschrift des TOPs im Protokoll (agenda_items.heading). Leer, wo das Protokoll keine druckt; bei einem unterbrochenen TOP die seines ersten Abschnitts.", "align": "text", "official": True},
             {"name": "treffer", "meaning": "Treffer in den Reden der Gruppe unter diesem TOP.", "align": "num"},
             {"name": "anteil_an_treffern_prozent", "meaning": "Anteil an allen Treffern der Gruppe zu diesem Thema im Zeitraum, Prozent mit einer Nachkommastelle.", "align": "num"},
             {"name": "tops_mit_treffern", "meaning": "Anzahl der TOPs, in denen die Gruppe im Zeitraum mindestens ein Wort des Themas sagt.", "align": "num", "hidden": True},

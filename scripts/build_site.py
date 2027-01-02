@@ -41,7 +41,7 @@
 #   bundestag.html       ``render/pages/bundestag.py``     how the Bundestag works (GG, GOBT)
 #   impressum.html       ``render/pages/impressum.py``     who runs the site (ADR 0003 D4)
 #   datenschutz.html     ``render/pages/datenschutz.py``   what is processed on a visit
-#   database.html        ``render/pages/daten.py``   Daten: downloads, Datenstand, Rezepte, Schema
+#   database.html        ``render/pages/daten.py``   Daten: releases, citation, coverage, changes, recipes
 #   protocols/*.html     ``render/pages/dossier.py``   per-sitting dossier
 #   bills/index.html     ``render/pages/bills.py``     Gesetzesvorhaben list with search
 #   bills/bill-*.html    ``render/pages/bills.py``     one legislative procedure
@@ -128,6 +128,7 @@ import stammdaten
 import stored_report
 import terms
 import publication_state as publication
+import published_releases
 import facts
 import politikfelder
 import antrag_text
@@ -4816,7 +4817,7 @@ def write_abgeordnete_pages(
 
 
 # ---------------------------------------------------------------------------
-# data/features.json: the publication manifest and the export-metadata readiness.
+# data/features.json: the publication manifest.
 # ---------------------------------------------------------------------------
 
 
@@ -5063,27 +5064,6 @@ def build_publication_manifest(
     )
 
 
-def derive_feature_readiness(
-    acquired: Mapping[str, Sequence[site_store.Acquired]], abg_mps: list[dict[str, Any]]
-) -> dict[str, str]:
-    """How far the optional sources were fetched, for the export's metadata. Votes
-    go by how the scan of each sitting ended, never by what it brought, because
-    most agenda items have no roll-call vote; a scan without evidence of its end
-    is not a whole one. Profiles need one in the store: the roster can bring them
-    without a sitting's lookups, and lookups that all failed end like any others."""
-    votes = acquired.get("votes", ())
-    scanned = any(row.state in {"complete", "partial"} for row in votes)
-    proven = all(row.shown_state == "complete" for row in votes)
-    profiles = acquired.get("profiles", ())
-    linked = any(mp.get("aw_politician_id") for mp in abg_mps)
-    looked_up = bool(profiles) and all(row.state == "complete" for row in profiles)
-    return {
-        "votes": "unavailable" if not scanned else "ready" if proven else "partial",
-        "aw-profiles": "unavailable" if not linked else "ready" if looked_up else "partial",
-        "mp-roster": "ready" if any(mp.get("is_mdb") for mp in abg_mps) else "unavailable",
-    }
-
-
 # ---------------------------------------------------------------------------
 # Site assembly
 # ---------------------------------------------------------------------------
@@ -5197,14 +5177,6 @@ def stored_entries(output_dir: Path, database_path: Path, cached: Iterable[Mappi
     return [{"report": sitting, "page_path": report_paths(output_dir, sitting["protocol"]["dokumentnummer"])[1]} for sitting in sittings]
 
 
-def read_acquisitions(database_path: Path) -> dict[str, dict[str, site_store.Acquired]]:
-    """``site_store.acquisitions``, empty without a store."""
-    if not database_path.exists():
-        return {}
-    with contextlib.closing(facts.open_readonly(database_path)) as conn:
-        return site_store.acquisitions(conn)
-
-
 def delete_leftover_dossiers(output_dir: Path, database_path: Path, entries: Iterable[Mapping[str, Any]]) -> None:
     """Delete the Dossiers this build did not write, which would link a pruned stylesheet,
     and print their names. ``entries`` are the ones it wrote. It deletes nothing where
@@ -5256,6 +5228,7 @@ def render_site(
     week: tuple[int, int] | None = None,
     manifest: dict[str, Any] | None = None,
     data_base_url: str | None = None,
+    data_releases: Sequence[published_releases.PublishedRelease] = (),
     data_export_error: str | None = None,
     bill_slugs: set[str] | None = None,
     vorgang_cache: dict[str, Any] | None = None,
@@ -5280,16 +5253,6 @@ def render_site(
     # The Dossiers link them too, so main() has written them before the first one. Again
     # here, so that these pages have them whoever calls; older copies go after the last page.
     render_static.write(output_dir)
-
-    # Every protocol document number this build actually produced a dossier
-    # for - the join key resolve_entity_link uses
-    # to decide whether a "document" citation gets a link at all.
-    document_numbers = {
-        entry["report"]["protocol"].get("dokumentnummer")
-        for entry in entries
-        if entry.get("report") and entry["report"].get("protocol")
-    }
-    document_numbers.discard(None)
 
     previous_manifest = None
     previous_manifest_path = output_dir / "data" / "features.json"
@@ -5319,6 +5282,8 @@ def render_site(
         data_stand = f"Stand {stand_display} · {pulse_html.format_int(manifest['protocols']['count'])} Protokolle"
 
     rows = read_sitting_rows(database_path, today)
+    # The Sitzungen with a Dossier: daten.resolve_entity_link links no other.
+    document_numbers = {sitting.number for sitting in rows.sittings}
     components = {
         component.feature.id: component
         for component in feature_loader.load(features, include_dev_view=include_dev_view)
@@ -5440,19 +5405,14 @@ def render_site(
     )
     if manifest is not None:
         database_page_path.write_text(
-            daten.render_database_page(
-                manifest,
-                data_base_url=data_base_url,
-                mp_lookup=mp_lookup,
-                document_numbers=document_numbers,
-                bill_slugs=bill_slugs or set(),
-                features=features,
+            daten.page(
+                manifest, releases=data_releases, mp_lookup=mp_lookup, document_numbers=document_numbers, bill_slugs=bill_slugs or set(),
             ),
             encoding="utf-8",
         )
     else:
         database_page_path.write_text(
-            daten.render_database_unavailable_page(features, export_failed=data_export_error is not None),
+            daten.unavailable_page(export_failed=data_export_error is not None),
             encoding="utf-8",
         )
     (output_dir / "impressum.html").write_text(impressum.page(operator), encoding="utf-8")
@@ -6106,6 +6066,16 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--data-releases",
+        default=None,
+        metavar="DIR",
+        help=(
+            "Folder with one data-<version>/ per published release, holding its changes.json, and for the newest stable one "
+            "its datenstand.json (or $OPEN_PARLAMENT_DATA_RELEASES). Needed with --data-base-url: the Daten page lists the "
+            "releases from it. README.md, section 7, has the command that fills it."
+        ),
+    )
+    parser.add_argument(
         "--data-manifest",
         default=None,
         help=(
@@ -6397,6 +6367,30 @@ def validate_data_export_options(args: argparse.Namespace) -> None:
         data_base_url = resolve_data_base_url(base_url_raw)
         if not manifest_raw:  # run_data_pipeline asks once the manifest is read
             require_release_address(data_base_url, tag)
+        resolve_data_releases(args)
+
+
+def resolve_data_releases(args: argparse.Namespace) -> Path:
+    folder = getattr(args, "data_releases", None) or os.environ.get("OPEN_PARLAMENT_DATA_RELEASES")
+    if not folder:
+        raise ValueError(
+            "--data-base-url needs --data-releases (or $OPEN_PARLAMENT_DATA_RELEASES), the folder with the changes.json of every release: "
+            "without it the Daten page cannot say what changed or whether a stable release exists (README.md, section 7)"
+        )
+    if not Path(folder).is_dir():
+        raise ValueError(f"--data-releases {folder} is no folder")
+    return Path(folder)
+
+
+# The Daten page of a release names every release and the stable one, which the
+# manifest of one release does not know. A local export has none to name.
+def read_data_releases(
+    args: argparse.Namespace, manifest: dict[str, Any] | None, data_base_url: str | None
+) -> tuple[published_releases.PublishedRelease, ...]:
+    if manifest is None or data_base_url is None:
+        return ()
+    return published_releases.read(
+        resolve_data_releases(args), manifest=manifest, base_url=data_base_url, stable_tags=published_releases.stable_tags())
 
 
 # The cited build revision of this checkout (scripts/build_revision.py): a
@@ -6497,7 +6491,6 @@ def run_data_pipeline(
     refuse_release_beside_manifest_override(tag, manifest_raw)
     refuse_release_with_unlisted_dip_typed_reden(tag, entries)
     bill_slugs = read_bill_slugs(database_path)
-    readiness = derive_feature_readiness(site_store.by_component(read_acquisitions(database_path)), abg_mps)
 
     # Before the export: the engine writes the store the export hashes and
     # copies (the export itself leaves the facts tables out). A rebuild in this
@@ -6538,7 +6531,6 @@ def run_data_pipeline(
             manifest = data_export.export_distribution_data(
                 database_path,
                 exports_dir,
-                readiness=readiness,
                 license_text=license_text,
                 issues_url=issues_url,
                 tag=tag,
@@ -6948,6 +6940,7 @@ def _build(held: contextlib.ExitStack) -> int:
                 facts_report=rebuilt_facts,
                 stamp=stamp,
             )
+            data_releases = read_data_releases(args, manifest, data_base_url)
         except PIPELINE_ERRORS as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
@@ -6970,6 +6963,7 @@ def _build(held: contextlib.ExitStack) -> int:
             week=pulse_week,
             manifest=manifest,
             data_base_url=data_base_url,
+            data_releases=data_releases,
             data_export_error=data_export_error,
             bill_slugs=bill_slugs,
             vorgang_cache=vorgang_cache,
@@ -7369,6 +7363,7 @@ def _build(held: contextlib.ExitStack) -> int:
             facts_report=rebuilt_facts,
             stamp=stamp,
         )
+        data_releases = read_data_releases(args, manifest, data_base_url)
     except PIPELINE_ERRORS as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -7389,6 +7384,7 @@ def _build(held: contextlib.ExitStack) -> int:
         week=pulse_week,
         manifest=manifest,
         data_base_url=data_base_url,
+        data_releases=data_releases,
         data_export_error=data_export_error,
         bill_slugs=bill_slugs,
         vorgang_cache=vorgang_cache,

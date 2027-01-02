@@ -20,7 +20,7 @@ import data_manifest
 import data_recipes
 import persist_store
 import terms
-from render.pages import begriffe, daten
+from render.pages import begriffe
 
 R14, R15, R16 = "r14-begriffe-quartal", "r15-begriffe-debatten", "r16-begriffe-woerter"
 
@@ -40,8 +40,7 @@ class TermSeriesExport(unittest.TestCase):
 
     def export(self) -> dict:
         return data_export.export_distribution_data(
-            self.db_path, self.tmp / "exports", license_text="", commit="abc123",
-            readiness={"votes": "ready", "aw-profiles": "unavailable", "mp-roster": "ready"})
+            self.db_path, self.tmp / "exports", license_text="", commit="abc123")
 
     def recipe(self, recipe: str) -> list[dict]:
         return next(r for r in self.export()["recipes"] if r["id"] == recipe)["rows"]
@@ -136,12 +135,6 @@ class TermSeriesExport(unittest.TestCase):
                "by_zusammenschluss": [{"wp": "21", "zusammenschluss": "SPD", "reden_stored": 90, "reden_missing": 10}]}
         self.assertIn("fehlen die letzten Debatten dieses Tages (r13-fehlende-reden)", data_recipes.recipe_caveat(data_recipes.RECIPES_BY_ID[R15], None))
         self.assertIn("laut DIP 10 von 100 (10,0 %) in der 21. Wahlperiode", data_recipes.recipe_caveat(data_recipes.RECIPES_BY_ID[R16], None, cut))
-
-    # Value: protects=the Daten page says what each new table holds and that the store has none of them; fails_when=a table falls
-    #   back to "Persistierte Tabelle"; why_new=landing review, 2026-12-31; seam=the captions of the Daten page
-    def test_the_daten_page_describes_the_tables(self) -> None:
-        for table in ("term_patterns", "term_mentions", "speech_words"):
-            self.assertTrue(daten.DATABASE_TABLE_DESCRIPTIONS.get(table, "").endswith("Nur in der Verteilkopie."), table)
 
     # Value: protects=a quarter two Wahlperioden share gives a period each, the marks are the quarter's own and a sitting
     #   without a date keeps its rows; fails_when=2025-Q1 pools two Bundestage, or a cut file marks the whole year;

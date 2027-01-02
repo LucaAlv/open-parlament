@@ -7,6 +7,7 @@ import contextlib
 import dataclasses
 import io
 import json
+import sqlite3
 import tempfile
 import unittest
 from datetime import date
@@ -254,8 +255,26 @@ class ManifestStateTests(unittest.TestCase):
             )["domains"]["votes"]
         self.assertEqual((votes["records"], votes["reused"], votes["rejected"]), (4, 3, 2))
 
+    def readiness(self, *, person: str = "is_mdb = 1", **components: list[site_store.Acquired]) -> dict[str, str]:
+        """``site_store.readiness`` of a store with one person and these fetches, a sitting each."""
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        self.addCleanup(conn.close)
+        pulse_store.initialize(conn)
+        now = pulse_store.utc_now()
+        conn.execute("INSERT INTO persons(id, ordinal) VALUES ('p', 1)")
+        conn.execute("INSERT INTO mps(id, person_id, identity_key, display_name, created_at, updated_at) VALUES ('p', 'p', 'name:p', 'P', ?, ?)", (now, now))
+        conn.execute(f"UPDATE mps SET {person}")
+        for component, rows in components.items():
+            for index, row in enumerate(rows):
+                conn.execute("INSERT OR IGNORE INTO protocols(id, document_number, xml_header_json, created_at, updated_at) VALUES (?, ?, '{}', ?, ?)",
+                             (str(index), f"21/{index}", now, now))
+                conn.execute("INSERT INTO protocol_acquisition(protocol_id, component, state, gap, acquired_at, attempted_at) VALUES (?, ?, ?, ?, ?, ?)",
+                             (str(index), component, row.state, row.gap, row.acquired_at, row.attempted_at))
+        return site_store.readiness(conn)
+
     # Value: protects=the Daten page calls the votes "erfasst" only once every sitting's scan is proven complete; fails_when=votes are measured against agenda items, or a scan without evidence of its end counts;
-    #   why_new=it said "teilweise erfasst" whatever was fetched; seam=derive_feature_readiness
+    #   why_new=it said "teilweise erfasst" whatever was fetched; seam=site_store.readiness
     def test_readiness_of_the_votes_is_how_their_fetches_ended(self) -> None:
         complete = self.rows(("complete", None), ("complete", "votes_without_item"))
         none = self.rows(("not_requested", "not_requested"))
@@ -265,17 +284,17 @@ class ManifestStateTests(unittest.TestCase):
                                 ([*complete, *none], "partial"), (none, "unavailable"), (self.rows(("failed", "source_unavailable")), "unavailable"),
                                 ([], "unavailable")):
             with self.subTest(votes=votes):
-                self.assertEqual(build.derive_feature_readiness({"votes": votes}, [{"is_mdb": True}]),
-                                 {"votes": expected, "aw-profiles": "unavailable", "mp-roster": "ready"})
+                self.assertEqual(self.readiness(votes=votes), {"votes": expected, "aw-profiles": "unavailable", "mp-roster": "ready"})
 
-    # Value: protects=the Daten page says of abgeordnetenwatch what the download holds; fails_when=a bundestag.de link counts as a profile, profiles only the roster brought count as none, or lookups that all failed count as fetched; why_new=it said "teilweise erfasst" of 2,149 bundestag.de links; seam=derive_feature_readiness
+    # Value: protects=the Daten page says of abgeordnetenwatch what the download holds; fails_when=a bundestag.de link counts as a profile, profiles only the roster brought count as none, or lookups that all failed count as fetched; why_new=it said "teilweise erfasst" of 2,149 bundestag.de links; seam=site_store.readiness
     def test_readiness_of_the_profiles_needs_a_profile(self) -> None:
         complete, none = self.rows(("complete", None)), self.rows(("not_requested", "not_requested"))
-        linked, bundestag = {"aw_politician_id": 7}, {"profile_url": "https://www.bundestag.de/x"}
+        linked, bundestag = "aw_politician_id = 7", "profile_url = 'https://www.bundestag.de/x'"
         for profiles, person, expected in ((complete, linked, "ready"), ([*complete, *none], linked, "partial"), (none, linked, "partial"),
                                            (none, bundestag, "unavailable"), (complete, bundestag, "unavailable")):
             with self.subTest(profiles=profiles, person=person):
-                self.assertEqual(build.derive_feature_readiness({"profiles": profiles}, [person])["aw-profiles"], expected)
+                readiness = self.readiness(profiles=profiles, person=person)
+                self.assertEqual((readiness["aw-profiles"], readiness["mp-roster"]), (expected, "unavailable"))
 
 
 if __name__ == "__main__":

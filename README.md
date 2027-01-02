@@ -543,10 +543,18 @@ cd /var/www/virtual/NAME && ln -sfn html-versions/20261220T090000Z html
 **Download links.** They point to the files of a data release on GitHub. Build the site from that release's `datenstand.json` with its address. The last part of the address is the release's tag, and the build refuses it if the manifest is a local export or belongs to another release. `scripts/publish_release.sh` prints the line with both values filled in:
 
 ```bash
-python3 scripts/build_site.py --offline --data-manifest release/data-2026.12.20/datenstand.json --data-base-url https://github.com/LucaAlv/open-parlament/releases/download/data-2026.12.20/
+python3 scripts/build_site.py --offline --data-manifest release/data-2026.12.20/datenstand.json --data-base-url https://github.com/LucaAlv/open-parlament/releases/download/data-2026.12.20/ --data-releases .context/published-releases
 ```
 
-Leave both out, and the pages offer no downloads. The build cannot tell whether the release is online, so publish the release first.
+The Daten page also names every earlier release and the newest stable one. It reads them from the folder after `--data-releases`, which holds two files of each published release. Fill it before the build; what is there is not fetched again:
+
+```bash
+git fetch --tags && for tag in $(gh release list --limit 1000 --json tagName --jq '.[].tagName | select(startswith("data-"))'); do [ -d ".context/published-releases/$tag" ] || gh release download "$tag" --pattern changes.json --pattern datenstand.json --dir ".context/published-releases/$tag"; done
+```
+
+A release counts as stable once its review in `docs/release-reviews/` has the verdict "stable" and the tag `stable-<version>` exists. The build stops if a release is missing from the folder or a tag has no review.
+
+Leave all three options out, and the pages offer no downloads. The build cannot tell whether the release is online, so publish the release first.
 
 **Settings.** The script reads `deploy.json` in the main checkout (gitignored; `--settings` names another file):
 

@@ -234,6 +234,8 @@ If the kit proves awkward on a real page, L3 is reopened before page two, not af
 
 **Step 9, result (2026-12-31, `docs/plans/quellen-restyle.md`).** `sources.html` rests on the shared layer. The wording changes are a commit of their own on the old look, as in the pilot. No component was added but `subsection()`, a level below `section()`, which can now hold blocks after its paragraphs. The comparison on the reference store of 2026-12-30 finds `sources.html` as the only page whose content differs.
 
+**Step 10, result (2027-01-02, `docs/plans/daten-restyle.md`).** `database.html` rests on the shared layer, in the order of DESIGN.md ("Daten."). New components: the two releases, the CSV control, the citation, the changes and the code block with its copy button (`components/releases.py`). The earlier releases and the stable one come from a folder of published releases (`--data-releases`), because the manifest of one release knows neither. The schema section, the code samples and the panel of table extracts are gone: `DATA.md` and the start guides hold them.
+
 ## L3. Templating: stdlib helpers or Jinja2
 
 Measured on one real page. `render_votes_archive_index` (B:5992-6080) was ported twice in a scratch directory, both versions fed by the fixture rows of `tests/votes_archive_browser_fixture.py`:
