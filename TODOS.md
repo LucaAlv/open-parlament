@@ -645,6 +645,7 @@ The parser rounds that shrink the withheld list have an entry of their own (the 
 5. **The message for a missing catalog** comes from `publish_release.saved_catalog` and names `--catalog`, an option this script does not have.
 6. **Wording:** one withheld unit reads "1 single units, in 1 Sitzungen", and with nothing missing the paragraph still ends in "What is missing:".
 7. **The README is not written atomically:** `--write` uses `write_text`, not `write_text_atomic`.
+8. **Test gap (landing review of 2027-01-02):** `--check` takes a later catalog with the same figures, but no test pairs a later catalog with a changed figure or an edited text. A version that returned 0 whenever the README's date is older would pass all tests. The code is right (checked on the export of 2027-01-02). Fix: two subtests in `test_check_takes_a_later_catalog_with_the_same_figures` that expect exit 1.
 
 **Effort:** S
 **Priority:** P3 (1 and 2), P4 (the rest)
