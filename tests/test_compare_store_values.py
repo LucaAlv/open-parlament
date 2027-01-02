@@ -1359,6 +1359,12 @@ class CompareStoreValuesTests(unittest.TestCase):
         _, out, _ = run(old, self.edited(old, "report", "UPDATE votes SET inverted = 0"))
         self.assertIn("v1: inverted 1 -> 0", out)
         self.assertIn("1 votes in both stores changed their direction", out)
+        # Each changed direction is a statement to read again, so the list has no cap.
+        many = [(f"v{n}", "2026-03-04", "21/1", "yes", "SPD") for n in range(compare.LIST_LIMIT + 5)]
+        full = make_output(self.tmp / "many", protocols={"21/1": [("R1", "SPD", 100, None)]}, votes=many, sprechrolle=True)
+        _, out, _ = run(full, self.edited(full, "turned", "UPDATE votes SET inverted = 1"))
+        for vote in many:
+            self.assertIn(f"{vote[0]}: inverted NULL -> 1", out)
 
     # Value: protects=two records of one MdB joined into one person move nothing, also without a Redner-ID; fails_when=a Stimme, Rede or Beitrag is compared by the person its record belongs to, so each vote with an Abweichung holds the update; why_new=35 votes read as moved between two real stores in which no Abweichung differs (2026-12-18); seam=shared_moves on a store and an edited copy; no_claim=which records the registry joins
     def test_shared_moves_ignore_two_person_records_joined_into_one(self) -> None:

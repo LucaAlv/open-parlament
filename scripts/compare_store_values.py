@@ -1262,10 +1262,8 @@ def _vote_direction_rows(report: Report, old: Measured, new: Measured, scope: se
         return
     moved = sorted(vote_id for vote_id in was.keys() & now.keys() if was[vote_id] != now[vote_id])
     report.line(f"{len(moved)} votes in both stores changed their direction")
-    for vote_id in moved[:LIST_LIMIT]:
+    for vote_id in moved:  # no LIST_LIMIT: each one changes what a Ja meant and has to be read
         report.line(f"{vote_id}: inverted {_flag_text(was[vote_id])} -> {_flag_text(now[vote_id])}")
-    if len(moved) > LIST_LIMIT:
-        report.line(f"... {len(moved) - LIST_LIMIT} more votes")
 
 
 def _vote_group_rows(report: Report, old: Measured, new: Measured, scope: set[str] | None) -> None:
