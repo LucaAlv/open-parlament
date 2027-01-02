@@ -77,13 +77,24 @@ def render_result_badge(vote: dict[str, Any]) -> str:
     )
 
 
+_BUNDESTAG_PDF = re.compile(r"/btd/.*/([0-9]{2})([0-9]{5})\.pdf\Z")
+
+
+def _names_another_paper(number: str, url: str) -> bool:
+    """Whether the address is the PDF of another Bundestag Drucksache. The Protokoll
+    sometimes prints two numbers in one link ("21/1012 21/1060" in 21/25), and its
+    address then stands on both."""
+    path = _BUNDESTAG_PDF.search(url)
+    return path is not None and f"{int(path[1])}/{int(path[2])}" != derive.canonical_document_number(number)
+
+
 def document_source_links(
     item: Mapping[str, Any], sitting: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, tuple[str, str]]:
     """Map a Drucksache number to (url, source), so a vote's ``document_numbers``
     never need a second URL builder. The XML protocol is authoritative (footer:
     "Das XML-Protokoll ist maßgeblich") and wins over the DIP API when both name a
-    URL for the number. ``sitting`` (``derive.report_drucksachen``) serves a number
+    URL for the number, unless its URL is another paper's (``_names_another_paper``). ``sitting`` (``derive.report_drucksachen``) serves a number
     DIP lists only under another TOP: the TOP holds the papers of its own debate,
     and a vote can name others (20/3101 at the vote on the Haushalt 2023, 20/71).
     """
@@ -97,7 +108,7 @@ def document_source_links(
     for doc in derive.xml_drucksachen(item):
         number = doc.get("dokumentnummer")
         url = doc.get("url")
-        if number and url:
+        if number and url and not _names_another_paper(str(number), str(url)):
             links[str(number)] = (url, "bundestag-xml")
     own = {str(doc.get("dokumentnummer")) for doc in listed}
     for number, doc in (sitting or {}).items():
@@ -124,6 +135,13 @@ def document_source_chambers(
         if chamber := html.document_chamber(doc):
             chambers[number] = chamber
     return chambers
+
+
+def bundestag_source_links(links: Mapping[str, tuple[str, str]], chambers: Mapping[str, str]) -> dict[str, tuple[str, str]]:
+    """``document_source_links`` without the Bundesrat papers, which share the number
+    shape: for a place that names a Bundestag Drucksache."""
+    return {number: link for number, link in links.items()
+            if chambers.get(number) != "BR" and html.document_chamber({"dokumentnummer": number, "url": link[0]}) != "BR"}
 
 
 def render_document_links(
@@ -229,6 +247,14 @@ def render_abweichler(vote: dict[str, Any], members: list[dict[str, Any]], panel
     )
 
 
+def recommendation_by(urheber: list[str]) -> str:
+    """"Beschlussempfehlung des <Ausschuss>", or its Urheber as DIP names them where a name allows no genitive."""
+    genitives = [dip_text.committee_genitive(name) for name in urheber]
+    if all(genitives):
+        return "Beschlussempfehlung " + dip_text.join_with_und(genitives)
+    return "Beschlussempfehlung, Urheber: " + dip_text.join_with_und(urheber)
+
+
 def render_committee_line(
     committees: list[dict[str, Any]], links: dict[str, tuple[str, str]], chambers: dict[str, str] | None = None,
 ) -> str:
@@ -243,20 +269,11 @@ def render_committee_line(
     # this TOP's own sources, which win as they do for the vote's document list,
     # except a Bundesrat paper with the same number: a Beschlussempfehlung is the
     # Bundestag's (``derive.report_drucksachen``).
-    top_links = {
-        number: link for number, link in links.items()
-        if (chambers or {}).get(number) != "BR"
-        and html.document_chamber({"dokumentnummer": number, "url": link[0]}) != "BR"
-    }
-    links = {**{row["number"]: (row["url"], "bundestag-dip") for row in committees if row.get("url")}, **top_links}
+    links = {**{row["number"]: (row["url"], "bundestag-dip") for row in committees if row.get("url")},
+             **bundestag_source_links(links, chambers or {})}
     lines = []
     for row in committees:
-        genitives = [dip_text.committee_genitive(name) for name in row["urheber"]]
-        if all(genitives):
-            who = "Beschlussempfehlung " + dip_text.join_with_und(genitives)
-        else:
-            who = "Beschlussempfehlung, Urheber: " + dip_text.join_with_und(row["urheber"])
-        lines.append(f"{html.esc(who)} (Drucksache {render_document_links([row['number']], links, {row['number']: 'BT'})})")
+        lines.append(f"{html.esc(recommendation_by(row['urheber']))} (Drucksache {render_document_links([row['number']], links, {row['number']: 'BT'})})")
     return f'<p class="vote-committee">{"<br>".join(lines)}</p>'
 
 
@@ -358,15 +375,22 @@ def render_passage(passage: antrag_text.Passage) -> str:
     )
 
 
+def antrag_text_missing(passages: antrag_text.VotePassages | None, vorgang_id: str) -> bool:
+    """Whether an Antrag text that could fill the block of a Vorgang is not in the
+    cache: one of its own Anträge, or the metadata of a vote's number, which could
+    name one."""
+    return passages is not None and (
+        passages.metadata_missing or any(passage.state == "not_fetched" for passage in passages.by_vorgang.get(vorgang_id) or ()))
+
+
 def _abstractless_body(passages: antrag_text.VotePassages | None, vorgang_id: str) -> str:
     """The body of a Vorgang block without an abstract: the quoted Anträge where
     there are any, else "Keine Beschreibung in DIP", with a note when an Antrag
-    text that could fill this block is not in the cache: one of its own Anträge,
-    or the metadata of a vote's number, which could name one."""
+    text is missing (``antrag_text_missing``)."""
     group = (passages.by_vorgang.get(vorgang_id) if passages else None) or []
     quotes = "".join(render_passage(p) for p in group if p.state == "extracted")
     body = quotes or f'<p class="vote-context-gap">{html.esc(CONTEXT_NONE)}</p>'
-    if passages and (passages.metadata_missing or any(p.state == "not_fetched" for p in group)):
+    if antrag_text_missing(passages, vorgang_id):
         body += f'<p class="vote-context-gap">{html.esc(CONTEXT_TEXT_NOT_FETCHED)}</p>'
     return body
 

@@ -106,21 +106,23 @@ def report_vote(vote_id: str = "990", people: list[dict[str, Any]] | None = None
     }
 
 
-def entry(*votes: dict[str, Any]) -> dict[str, Any]:
+def entry(*votes: dict[str, Any], printed: Sequence[dict[str, Any]] = (), listed: Sequence[dict[str, Any]] = ()) -> dict[str, Any]:
+    """``printed``: the Drucksachen the Protokoll links under the TOP. ``listed``: more of DIP's."""
     return {"page_path": Path("plenarprotokoll-21-50.html"), "report": {
         "protocol": {"id": "p50", "dokumentnummer": "21/50", "datum": "2025-12-19", "pdf_url": "https://dserver.bundestag.de/btp/21/21050.pdf"},
-        "agenda_items": [{"index": 1, "top_id": "Tagesordnungspunkt 7", "heading": "Erbschaftsteuer", "votes": list(votes), "api": {"linked_drucksachen": [
+        "agenda_items": [{"index": 1, "top_id": "Tagesordnungspunkt 7", "heading": "Erbschaftsteuer", "votes": list(votes), "xml_drucksachen": list(printed), "api": {"linked_drucksachen": [
+            *listed,
             {"dokumentnummer": "21/627", "drucksachetyp": "Antrag", "herausgeber": "BT", "titel": "Privilegien streichen",
              "urheber": ["Fraktion Die Linke"], "url": "https://dserver.bundestag.de/btd/21/006/2100627.pdf"},
             {"dokumentnummer": "21/2691", "drucksachetyp": "Beschlussempfehlung und Bericht", "herausgeber": "BT", "titel": "Bericht",
              "urheber": ["Finanzausschuss"], "url": "https://dserver.bundestag.de/btd/21/026/2102691.pdf"}]}}]}}
 
 
-def written(*votes: dict[str, Any]) -> dict[str, Page]:
+def written(*votes: dict[str, Any], **papers: Any) -> dict[str, Page]:
     """File name -> page, as a build writes them for a store holding ``votes``."""
     with tempfile.TemporaryDirectory() as tmp:
         output = Path(tmp) / "site"
-        store = _site_store_fixture.build_site_store(output, _site_store_fixture.persistable([entry(*votes)]))
+        store = _site_store_fixture.build_site_store(output, _site_store_fixture.persistable([entry(*votes, **papers)]))
         _, lookup = _site_store_fixture.store_people(store)
         build_site.write_vote_pages(output, store, newest=Sitting("21/50", "2025-12-19"), mp_lookup=lookup, bill_slugs=set())
         return {path.name: Page(path.read_text(encoding="utf-8")) for path in (output / "votes").glob("*.html")}
@@ -131,9 +133,10 @@ def page(**changes: Any) -> Page:
 
 
 def page_with(*, vorgaenge: dict[str, Any], passages: Sequence[antrag_text.Passage] = (), co_committees: dict[str, list[str]] | None = None,
-              reviews: Sequence[Any] = (), bill_slugs: Collection[str] = (), **changes: Any) -> Page:
+              reviews: Sequence[Any] = (), bill_slugs: Collection[str] = (), state: politikfelder.ContextState = "resolved",
+              metadata_missing: bool = False, members_only: Sequence[dict[str, Any]] = (), **changes: Any) -> Page:
     """The page of vote 990, its stored row read from a store, with what its Sitzung holds on its Vorgänge.
-    A Vorgang whose record is None was not fetched."""
+    A Vorgang whose record is None was not fetched. ``members_only``: members whose group has no row of counts."""
     with tempfile.TemporaryDirectory() as tmp:
         store = _site_store_fixture.build_site_store(Path(tmp) / "site", _site_store_fixture.persistable([entry(report_vote(**changes))]))
         with contextlib.closing(facts.open_readonly(store)) as conn:
@@ -142,10 +145,11 @@ def page_with(*, vorgaenge: dict[str, Any], passages: Sequence[antrag_text.Passa
     for passage in passages:
         by_vorgang.setdefault(passage.vorgang_id, []).append(passage)
     sitting = dataclasses.replace(
-        stored_page.sitting, vote_contexts={"990": politikfelder.VoteContext(list(vorgaenge), "resolved")},
+        stored_page.sitting, vote_contexts={"990": politikfelder.VoteContext(list(vorgaenge), state)},
         vorgang_cache={"vorgaenge": {key: record for key, record in vorgaenge.items() if record is not None}},
-        vote_passages={"990": antrag_text.VotePassages(by_vorgang, "resolved")}, co_committees={"990": co_committees or {}}, link_reviews={"990": list(reviews)})
-    return Page(vote_page.page(dataclasses.replace(stored_page, sitting=sitting), newest=None, member_href=lambda *_: None, bill_slugs=bill_slugs))
+        vote_passages={"990": antrag_text.VotePassages(by_vorgang, "resolved", metadata_missing)}, co_committees={"990": co_committees or {}}, link_reviews={"990": list(reviews)})
+    vote = {**stored_page.vote, "members": [*stored_page.vote["members"], *({"listed_faction": None, **member} for member in members_only)]}
+    return Page(vote_page.page(dataclasses.replace(stored_page, vote=vote, sitting=sitting), newest=None, member_href=lambda *_: None, bill_slugs=bill_slugs))
 
 
 def section(found: Element, anchor: str) -> Element:
@@ -246,6 +250,28 @@ class PageTests(unittest.TestCase):
         for target in people:
             self.assertRegex(target, r"\A\.\./abgeordnete/[^/]+\.html\Z")
 
+    # Value: protects=a paper only the Protokoll links is linked, and a Bundesrat paper of the same number is not taken for it; fails_when=the page reads DIP's record of the Sitzung alone, or takes the TOP's links unfiltered; why_new=1046 (21/9152) and 1022 (21/3051, 21/6990) had no link; seam=build_site.write_vote_pages
+    def test_a_paper_only_the_protokoll_links_is_linked(self) -> None:
+        printed = "https://dserver.bundestag.de/btd/21/091/2109152.pdf"
+        found = written(report_vote(document_numbers=["21/627", "21/9152", "20/21"]), printed=[{"dokumentnummer": "21/9152", "url": printed}],
+                        listed=[{"dokumentnummer": "20/21", "drucksachetyp": "Verordnung", "herausgeber": "BR", "titel": "Verordnung", "urheber": [],
+                                 "url": "https://dserver.bundestag.de/brd/2021/0020-21.pdf"}])["abstimmung-990.html"]
+        links = {link.text(): link.attrs["href"] for link in section(found, "unterlagen").select("a")}
+        self.assertEqual(links["21/9152"], printed)
+        self.assertEqual(links["21/627"], "https://dserver.bundestag.de/btd/21/006/2100627.pdf")
+        self.assertNotIn("20/21", links)
+
+    # Value: protects=each Beschlussempfehlung stands beside its own paper; fails_when=two committees share one line without numbers; why_new=votes 574, 647 and 822 list a committee's and the Vermittlungsausschuss's; seam=build_site.write_vote_pages
+    def test_each_recommendation_is_cited_with_its_paper(self) -> None:
+        second = "https://dserver.bundestag.de/btd/21/046/2104600.pdf"
+        found = written(report_vote(document_numbers=["21/2691", "21/627", "21/4600"]), listed=[
+            {"dokumentnummer": "21/4600", "drucksachetyp": "Beschlussempfehlung", "herausgeber": "BT", "titel": "Empfehlung",
+             "urheber": ["Vermittlungsausschuss"], "url": second}])["abstimmung-990.html"]
+        cited = [element for element in section(found, "unterlagen").select("dd") if "Beschlussempfehlung des" in element.text()]
+        self.assertEqual([element.text() for element in cited], [
+            "Beschlussempfehlung des Finanzausschusses (Drucksache 21/2691)", "Beschlussempfehlung des Vermittlungsausschusses (Drucksache 21/4600)"])
+        self.assertEqual([element.select("a")[0].attrs["href"] for element in cited], ["https://dserver.bundestag.de/btd/21/026/2102691.pdf", second])
+
     # Value: protects=no EU act stands as a Drucksache; fails_when=the number of a Richtlinie in the listing is printed as one; why_new=votes 677 (96/71) and 856 (76/787); seam=build_site.write_vote_pages
     def test_a_number_that_is_no_drucksache_is_left_out(self) -> None:
         papers = section(page(document_numbers=["21/2691", "20/627", "96/71"]), "unterlagen").text()
@@ -323,6 +349,34 @@ class PageTests(unittest.TestCase):
         self.assertEqual(text(sheet, ".wall-head"), "SPD 3 Ja, 1 Nein, 0 Enthaltungen, 0 nicht abgegeben")
         self.assertIn("Einzelstimmen unvollständig", sheet.text())
         self.assertIn("Nicht ermittelbar", section(found, "anders-gestimmt").text())
+
+    # Value: protects=a member never vanishes from a wall that looks whole; fails_when=a group without a row of counts is dropped before the check; why_new=no stored vote has one, the store allows it; seam=render.pages.vote.page
+    def test_a_member_whose_group_has_no_counts_breaks_the_wall(self) -> None:
+        people = members(SPD="yyn", Linke="n")
+        found = page_with(vorgaenge={}, members_only=people[3:], people=people[:3])
+        sheet = section(found, "stimmen")
+        self.assertEqual(sheet.select(".cards"), [])
+        self.assertIn("Einzelstimmen unvollständig", sheet.text())
+
+    # Value: protects=a partly fetched answer of DIP never reads as the whole; fails_when=the known Vorgänge or a quoted Antrag stand without a word on what is missing, or a full answer carries the note; why_new=the Dossier says both, this page did not; seam=render.pages.vote.page
+    def test_what_was_not_fetched_is_said_beside_what_is_known(self) -> None:
+        known = {"1": {"titel": "Erstes Gesetz", "abstract": "Kurz gesagt."}, "2": {"titel": "Zweiter Antrag", "abstract": None}}
+        missing = antrag_text.Passage(number="21/627", drucksache_id="d1", vorgang_id="2", drucksachetyp="Antrag", titel="Privilegien streichen",
+                                      urheber=("Fraktion Die Linke",), pdf_url=None, state="not_fetched", forderung=None)
+        quoted = missing._replace(number="21/628", state="extracted", forderung=antrag_text.Forderung("Der Bundestag wolle beschließen:", ("1. Forderung",)))
+        proceeding, text_gap = "ein weiterer Vorgang", "Antragstext nicht abgerufen"
+        for name, options, expected in (
+            ("whole", {"passages": [quoted]}, (False, False)),
+            ("a Vorgang is missing", {"passages": [quoted], "state": "not_fetched"}, (True, False)),
+            ("the missing Vorgang has its own block", {"passages": [quoted], "state": "not_fetched", "vorgaenge": {**known, "3": None}}, (False, False)),
+            ("a text is missing", {"passages": [quoted, missing]}, (False, True)),
+            ("the metadata are missing", {"passages": [quoted], "metadata_missing": True}, (False, True)),
+        ):
+            with self.subTest(name):
+                subject = section(page_with(**{"vorgaenge": known, **options}), "worum-es-geht")
+                self.assertEqual((proceeding in subject.text(), text_gap in subject.text()), expected)
+                self.assertIn("1. Forderung", subject.text())
+                self.assertNotIn(text_gap, subject.select(".proceeding")[0].text())
 
     # Value: protects=what a vote is about comes from DIP's abstract, else from the Antrag as a quotation with its author, and a Vorgang without either says so; fails_when=a demand stands without its author and reads as the Bundestag's, the rest of a long one is lost, or one Vorgang takes another's text; why_new=no test read this section; seam=render.pages.vote.page
     def test_what_the_vote_is_about(self) -> None:

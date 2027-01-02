@@ -42,6 +42,7 @@ _DEPARTED = Template("name majority names", '<div class="departed"><h3>{name}</h
 _PROCEEDING = Template("title body", '<div class="proceeding"><h3>{title}</h3>{body}</div>')
 _TEXT = Template("paragraphs", '<div class="prose">{paragraphs}</div>')
 _QUOTE = Template("paragraphs more", '<blockquote class="prose">{paragraphs}</blockquote>{more}')
+_CITED = Template("who paper", "{who} (Drucksache {paper})")
 _MORE = Template("summary paragraphs", '<details class="plain"><summary>{summary}</summary><blockquote class="prose">{paragraphs}</blockquote></details>')
 
 _RESULT_SOURCES = {
@@ -193,11 +194,12 @@ def _member(vote: Mapping[str, Any], member: Mapping[str, Any], member_href: Mem
 
 def _groups(vote: Mapping[str, Any], member_href: MemberHref) -> list[Group]:
     """One row per group with the counts a Stimme was filed under, and the printed ones where re-filing moved a
-    Stimme in or out. A group the page printed and the re-filing left with nobody comes back with zero counts."""
+    Stimme in or out. A group the page printed and the re-filing left with nobody comes back with zero counts. So
+    does a group with members and no stored counts, and ``wall`` then finds the list incomplete."""
     people = sorted(vote["members"], key=_name_order)
     moved = [member for member in people if member.get("listed_faction")]
     rows = [(row["name"], Counts(**{kind: row["counts"][kind] for kind in KINDS})) for row in _by_size(vote)]
-    emptied = sorted({member["listed_faction"] for member in moved} - {name for name, _ in rows})
+    emptied = sorted({group for member in people for group in (member["faction"], member.get("listed_faction")) if group} - {name for name, _ in rows})
     groups = []
     for name, counts in (*rows, *((name, Counts(0, 0, 0, 0)) for name in emptied)):
         printed = Counts(**{
@@ -268,10 +270,14 @@ def _subject(entry: votes_feature.StoredVotePage) -> Html:
             parts.extend(_passage(passage) for passage in quoted)
             if not quoted:
                 parts.append(gap("Keine Beschreibung", "DIP beschreibt diesen Vorgang nicht.", thin=True))
+            if votes_feature.antrag_text_missing(passages, vorgang_id):
+                parts.append(gap(votes_feature.CONTEXT_TEXT_NOT_FETCHED, "Hier kann fehlen, was ein Antrag zu diesem Vorgang fordert.", thin=True))
         names = advising.get(vorgang_id)
         if names:
             parts.append(_NOTE.render(text=f"{'Mitberatender Ausschuss' if len(names) == 1 else 'Mitberatende Ausschüsse'}: {dip_text.join_with_und(names)}"))
         blocks.append(_PROCEEDING.render(title=official_title(title, clamp=False), body=join(parts)))
+    if context.state == "not_fetched" and all(vorgang_id in records for vorgang_id in context.vorgang_ids):
+        blocks.append(gap("Nicht abgerufen", "Zu dieser Abstimmung kann ein weiterer Vorgang gehören, der bei DIP nicht abgerufen wurde."))
     return join(blocks)
 
 
@@ -295,16 +301,22 @@ def _passage(passage: antrag_text.Passage) -> Html:
 def _papers(entry: votes_feature.StoredVotePage, bill_slugs: Collection[str]) -> Html:
     vote, report = entry.vote, entry.sitting.report
     documents = derive.report_drucksachen(report)
+    top = entry.item or {}
+    links = {**{number: (document["url"], "bundestag-dip") for number, document in documents.items() if document.get("url")},
+             **votes_feature.bundestag_source_links(votes_feature.document_source_links(top, documents), votes_feature.document_source_chambers(top, documents))}
+
+    def paper(number: str) -> str | Html:
+        return _linked(number, _external(*links[number]) if number in links else None)
+
     facts: list[tuple[str, str | Html]] = []
     wahlperiode = (entry.document_number or "").split("/")[0]
     for raw in vote["document_numbers"]:
         if not derive.plausible_document_number(raw, wahlperiode):  # a Richtlinie's "96/71" in the listing
             continue
         document = documents.get(derive.canonical_document_number(raw)) or {}
-        facts.append((document.get("drucksachetyp") or "Drucksache", _linked(raw, _external(document.get("url"), "bundestag-dip"))))
-    committees = derive.vote_committees(vote, report)
-    if committees:
-        facts.append(("Ausschuss", dip_text.join_with_und([_committee(row["urheber"]) for row in committees])))
+        facts.append((document.get("drucksachetyp") or "Drucksache", paper(raw)))
+    for row in derive.vote_committees(vote, report):
+        facts.append(("Ausschuss", _CITED.render(who=votes_feature.recommendation_by(row["urheber"]), paper=paper(row["number"]))))
     for vorgang_id in entry.context.vorgang_ids:
         facts.append(("Vorgang", _linked(f"DIP, Vorgang {vorgang_id}", _external(votes_feature.dip_vorgang_url(vorgang_id), "bundestag-dip"))))
         slug = bill_slug(vorgang_id)
@@ -323,10 +335,3 @@ def _papers(entry: votes_feature.StoredVotePage, bill_slugs: Collection[str]) ->
     reviews = votes_feature.link_review_texts(
         entry.sitting.link_reviews.get(vote["id"]) or [], entry.item is not None, report.get("agenda_items") or [])
     return fact_list(facts) + join(_NOTE.render(text=text) for text in reviews)
-
-
-def _committee(urheber: list[str]) -> str:
-    genitives = [dip_text.committee_genitive(name) for name in urheber]
-    if all(genitives):
-        return "Beschlussempfehlung " + dip_text.join_with_und(genitives)
-    return "Beschlussempfehlung, Urheber: " + dip_text.join_with_und(urheber)

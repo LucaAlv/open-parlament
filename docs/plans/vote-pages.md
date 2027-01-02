@@ -11,7 +11,7 @@ One page per vote, in this order:
 3. **The sheet** (`#stimmen`): first the sentence the direction rests on, under its own origin line, then bundestag.de's totals, one card per member by Fraktion, the key, and every name as text with a link to the person.
 4. **Who departed from their Fraktion** (`#anders-gestimmt`), on the ground, because this site works it out.
 5. **Worum es geht** (`#worum-es-geht`): DIP's abstract of each Vorgang, or the quoted demands of the Antrag.
-6. **Unterlagen** (`#unterlagen`): Drucksachen, committee, Vorgang, Gesetzesvorhaben, the Sitzung's Dossier, the Bundestag's list and report.
+6. **Unterlagen** (`#unterlagen`): Drucksachen, each Beschlussempfehlung with its committee and number, Vorgang, Gesetzesvorhaben, the Sitzung's Dossier, the Bundestag's list and report.
 
 ## Implementation plan
 

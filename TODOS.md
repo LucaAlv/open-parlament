@@ -1341,7 +1341,7 @@ Checked against DIP on 2026-12-28: `/vorgang?f.id=` returns 7 of the 11 numbers 
 
 ### Three Protokoll links name two Drucksachen and open one
 
-**What:** The XML puts two numbers into one link: 21/24 ("21/1064 und 21/1061", opens 21/1064), 21/25 ("21/1012 21/1060", opens 21/1012) and 20/176 ("20/9522 20/11710", opens 20/9522). `validate_dip_protocol.extract_drucksachen` stores both numbers with that one address, so 21/1061, 21/1060 and 20/11710 also carry the address of the other paper. Found 2026-12-23 while the printed Drucksachen were read; it predates that change. Fix: keep an address only for the number it names, and drop it for the other.
+**What:** The XML puts two numbers into one link: 21/24 ("21/1064 und 21/1061", opens 21/1064), 21/25 ("21/1012 21/1060", opens 21/1012) and 20/176 ("20/9522 20/11710", opens 20/9522). `validate_dip_protocol.extract_drucksachen` stores both numbers with that one address, so 21/1061, 21/1060 and 20/11710 also carry the address of the other paper. Since 2027-01-02 a vote's links skip such an address (`features.votes._names_another_paper`; vote 961 is the one it concerned). The stored rows and the Dossier's own list of a TOP's papers still have it. Found 2026-12-23 while the printed Drucksachen were read; it predates that change. Fix: keep an address only for the number it names, and drop it for the other.
 
 Not checked for misprints: seven numbers of WP 17, which the bulk files do not hold: 17/4307, 17/4308, 17/9000, 17/12050, 17/12665, 17/13674 and 17/14325.
 
@@ -2733,7 +2733,6 @@ Not covered: people without a Mandat in WP 18 to 21 (93 of the 1,582 rows of `pe
   - **Strips on the archive's rows** (`render/pages/votes_archive.py`), and the vote lead on Home and Aktuell, which should take its words from `derive.vote_verdict`.
   - **The Zitieren line** on a vote's page, once a stable release exists (state d of `docs/plans/vote-page-states.md`).
   - **Found by the `/land` review (2027-01-02), no wrong statement on a stored vote:**
-    - **Notes of a partial fetch.** `render/pages/vote.py` `_subject` leaves out two notes the Dossier panel prints (`features/votes.py`, `_abstractless_body` and the end of `render_vote_context`): "Antragstext nicht abgerufen", and "Vorgang nicht abgerufen" after the known Vorgänge of a partly fetched answer. No stored vote has either state (747 resolved, 3 none; no Antrag `not_fetched`).
     - **Generic "Drucksache".** 39 rows under Unterlagen say "Drucksache" although `documents.document_type` knows the type for 37 (948: Antrag 20/14045), and 10 pages name no Ausschuss although the listing does (251, 279, 489, 492, 638, 659, 666, 883, 1008, 1034). `derive.report_drucksachen` reads only papers linked in the same Sitzung.
     - **Grammar.** "Das fordert der Antrag … von Fraktion der AfD" lacks "der" (`_passage`, for example 996).
     - **The archive's row on an Änderungsantrag.** 402 reads "Abgelehnt" beside "Gesetzentwurf" and does not say that only an Änderungsantrag was voted on. The vote's page does.

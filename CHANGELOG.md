@@ -12,6 +12,10 @@ Each of the 750 namentliche Abstimmungen has a page of its own, `votes/abstimmun
 - **Every name as text.** Each group has a list of its members under Ja, Nein, Enthaltung and nicht abgegeben, and a name links to the page of the person where there is one. Where a member is counted in another group than on bundestag.de, the page shows both counts.
 - **Four fixed places to link to on each page:** `#stimmen`, `#anders-gestimmt`, `#worum-es-geht` and `#unterlagen`.
 
+### Fixed
+
+- **Drucksache 21/1060 opens itself at vote 961.** In the list of votes and on the page of sitting 21/25 the link opened 21/1012, because the Protokoll prints both numbers in one link.
+
 ### Changed
 
 - **The list of votes leads to the page of the vote,** and no longer into the page of the sitting. The page of the vote links that sitting.
