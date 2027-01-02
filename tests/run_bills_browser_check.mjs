@@ -566,7 +566,7 @@ async function main() {
         await ws.call('Page.navigate', { url: origin + '/archive/votes/index.html' + query }); await loaded;
         console.log(`PASS ${label} ${scheme} votes archive ${name}: ${JSON.stringify(await ws.evaluate(`(${votesArchiveCheck})(${JSON.stringify(options)})`))}`);
       }
-      for (const [id, options] of [['990', { verdict: 'Antrag abgelehnt', inverted: true }], ['991', { verdict: 'Beschlussempfehlung angenommen' }], ['992', { verdict: 'Angenommen', countsFirst: true }]]) {
+      for (const [id, options] of [['990', { verdict: 'Antrag abgelehnt', inverted: true }], ['991', { verdict: 'Beschlussempfehlung angenommen' }], ['992', { verdict: 'Angenommen', evidenceFirst: true }]]) {
         const loaded = ws.waitEvent('Page.loadEventFired');
         await ws.call('Page.navigate', { url: `${origin}/vote/votes/abstimmung-${id}.html` }); await loaded;
         console.log(`PASS ${label} ${scheme} vote page ${id}: ${JSON.stringify(await ws.evaluate(`(${votePageCheck})(${JSON.stringify({ ...options, ground, members: 13 })})`))}`);

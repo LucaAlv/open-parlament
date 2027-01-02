@@ -427,7 +427,7 @@ summary { padding-block: 10px; min-height: var(--target); cursor: pointer; }
    then who departed from their Fraktion, the subject and the papers. */
 .verdict-block { display: grid; gap: var(--s2); margin-bottom: var(--s1); }
 .verdict { font: var(--t-display); letter-spacing: var(--ls-display); overflow-wrap: anywhere; hyphens: manual; }
-.what { max-width: var(--measure); overflow-wrap: anywhere; hyphens: auto; hyphenate-limit-chars: 9 4 4; text-wrap: pretty; }
+.what { font: var(--t-title); letter-spacing: var(--ls-title); }
 .when { font: var(--t-note); letter-spacing: var(--ls-note); }
 .meaning { display: grid; gap: var(--s2); max-width: var(--measure); text-wrap: pretty; }
 .meaning b { font-weight: 600; }
@@ -445,8 +445,6 @@ summary { padding-block: 10px; min-height: var(--target); cursor: pointer; }
 .names dd { break-inside: avoid; }
 .vote-section .facts > div { padding-block: 10px; }
 .vote-section .facts dd a { margin-block: -11px; }
-/* "Beschlussempfehlung" fits one line down to 320px. */
-@media (max-width: 400px) { .verdict { font-size: 11.5vw; } }
 
 /* Lists */
 .vrow { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--s1) var(--s5); padding-block: var(--s4); border-top: 1px solid var(--hair); }
@@ -773,7 +771,7 @@ main > * + .entry { margin-top: var(--s5); }
 }
 /* On paper nothing can be opened, so every group is. */
 @media print {
-  .fold::details-content, .plain::details-content { content-visibility: visible; block-size: auto; }
+  .plain::details-content, .fold::details-content { content-visibility: visible; block-size: auto; }
   .fold > summary { position: static; }
   .filters { display: none; }
   .chosen:not([hidden]) { display: block; }

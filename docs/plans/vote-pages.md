@@ -7,10 +7,10 @@ Step 6a of `docs/plans/render-layer-and-order.md`. Look: `DESIGN.md` (Verdict, V
 One page per vote, in this order:
 
 1. **Head.** Back link to Abstimmungen, the vote's heading on bundestag.de as `h1`, the Stand line.
-2. **Verdict**, on the ground: the outcome in `display`, date and Sitzung, what a Ja meant, and where the result comes from.
+2. **Verdict**, on the ground: the outcome in `display`, the official title whole, date and Sitzung, what a Ja meant, and where the result comes from.
 3. **The sheet** (`#stimmen`): first the sentence the direction rests on, under its own origin line, then bundestag.de's totals, one card per member by Fraktion, the key, and every name as text with a link to the person.
 4. **Who departed from their Fraktion** (`#anders-gestimmt`), on the ground, because this site works it out.
-5. **Worum es geht** (`#worum-es-geht`): the official title whole, then DIP's abstract of each Vorgang, or the quoted demands of the Antrag.
+5. **Worum es geht** (`#worum-es-geht`): DIP's abstract of each Vorgang, or the quoted demands of the Antrag.
 6. **Unterlagen** (`#unterlagen`): Drucksachen, committee, Vorgang, Gesetzesvorhaben, the Sitzung's Dossier, the Bundestag's list and report.
 
 ## Implementation plan
@@ -65,7 +65,7 @@ The result's source always follows: "laut Beschluss auf bundestag.de", "laut DIP
 - Tests first: each row of the verdict table, each state, the address, the sweep of old pages.
 - A script over all 750 pages reads the HTML back and compares verdict, totals, each Fraktion's counts, number of cards, names, direction words and the people who departed with SQL on the store. It doesn't call the functions under test.
 - By hand: a sample, all 8 votes without a known direction on a Beschlussempfehlung, and the excerpt against the verdict on all 118 inverted votes.
-- The browser check at 375 and 1280 px, light and dark, and the totals on the first screen at 375 by 667.
+- The browser check at 375 and 1280 px, light and dark.
 
 ### Not in this PR
 
@@ -80,7 +80,7 @@ Strips on the archive's rows; links from the Dossier, Aktuell, person and bill p
 | The member rows do not add up to a Fraktion's counts | No wall. The counts stay and a gap says why |
 | A link from the source is not on the allow-list | The name stands without a link; the page is still built |
 | No store file | No vote page, as the archive is empty |
-| 750 pages with up to 736 members make the build slow or large | Measured before the PR. Cards of one kind in a row are one repeated string, not one template call each |
+| 750 pages with up to 736 members make the build slow or large | Measured before the PR: all 750 pages in 14 to 28 s |
 
 ### Alternatives
 
@@ -90,7 +90,7 @@ Strips on the archive's rows; links from the Dossier, Aktuell, person and bill p
 
 ### Trade-offs
 
-- 750 more files, about 70 MB uncompressed, for an address per vote that works without script.
+- 750 more files, about 62 MB uncompressed, for an address per vote that works without script.
 - Until the other agents switch their links, a vote stands twice: on its page and in the Dossier's panel. Both read the same stored columns.
 - The page shows no Zitieren line before the first stable release, so a reader finds the address in the browser alone.
 
@@ -100,7 +100,7 @@ Nothing today: no page is published. After the first upload the address and the 
 
 ### What's still uncertain
 
-- Settled: the totals did not reach the first screen at 375 by 667 px with the official title above them, so the title moved below. They now start at a median of 651 px on votes that aren't inverted, and at 1,110 px on inverted ones, where the sentence and its source come first.
+- Settled: the official title stands directly under the verdict, as `DESIGN.md` says. A build on this branch had moved it below the slip to bring the counts higher on a phone. Vote 402 then read "Abgelehnt" under the name of a law that passed, because only an Änderungsantrag to it was voted on.
 - DIP's note on a ballot is stored as this site puts it together ("Drucksache 18/857: 469:118:2 (Annahme der Vorlage)"). The origin line says "DIP, Beschlussfassung" and the text is not set as a quotation.
 
 ## Review record

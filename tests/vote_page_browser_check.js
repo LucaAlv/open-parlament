@@ -1,4 +1,4 @@
-// Value: protects=a vote's page holds together in a real browser: no line wider than the screen, 44px targets, one coloured card per member, the counts on a phone's first screen where the vote needs no explanation, every name reachable without script; fails_when=the long verdict word breaks anywhere but at its joint, the cards lose their fill in one theme, or a rule pushes the counts down; why_new=new page, Python tests read markup but not layout; seam=none; no_claim=browser engines other than Chrome/Chromium
+// Value: protects=a vote's page holds together in a real browser: no line wider than the screen, 44px targets, one coloured card per member, the sheet starting on a phone's first screen where the vote needs no explanation, every name reachable without script; fails_when=the long verdict word breaks anywhere but at its joint, the cards lose their fill in one theme, or a rule pushes the sheet down; why_new=new page, Python tests read markup but not layout; seam=none; no_claim=browser engines other than Chrome/Chromium
 // Pages from tests/test_vote_page.py --browser-fixture: 990 inverted, 991 a Beschlussempfehlung
 // whose direction no source states, 992 a Gesetzentwurf.
 (async function (opts) {
@@ -13,10 +13,16 @@
   const verdict = one('.verdict'), size = parseFloat(getComputedStyle(verdict).lineHeight);
   assert(verdict.textContent.replace('\u00ad', '') === opts.verdict, `verdict reads "${verdict.textContent}"`);
   const lines = Math.round(box(verdict).height / size);
-  assert(lines <= (window.innerWidth < 600 ? 2 : 1), `the verdict takes ${lines} lines`);
+  assert(lines <= (window.innerWidth < 600 ? 3 : 1), `the verdict takes ${lines} lines`);
+  // It may break at a space or at the joint of "Beschlussempfehlung", never inside a part.
+  const word = verdict.firstChild, lineOf = (at) => {
+    const range = document.createRange(); range.setStart(word, at); range.setEnd(word, at + 1);
+    return Math.round([...range.getClientRects()].at(-1).top);
+  };
+  for (const part of word.data.matchAll(/[^ \u00ad]+/g)) assert(lineOf(part.index) === lineOf(part.index + part[0].length - 1), `the verdict breaks inside "${part[0]}"`);
   assert(box(one('.slip-part .totals')).top > box(verdict).bottom, 'the counts stand above the verdict');
-  const counts = box(one('.totals')).top + 30;
-  if (window.innerWidth === 375 && opts.countsFirst) assert(counts <= 667, `the counts end at ${counts}px, below a 667px screen`);
+  // DESIGN.md, Verdict: the evidence below the verdict starts on the first screen.
+  if (window.innerWidth === 375 && opts.evidenceFirst) assert(box(one('.slip')).top <= 667, `the sheet starts at ${box(one('.slip')).top}px, below a 667px screen`);
 
   const cards = [...document.querySelectorAll('.cards i')];
   assert(cards.length === opts.members, `${cards.length} cards for ${opts.members} members`);

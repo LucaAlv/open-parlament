@@ -35,7 +35,6 @@ _SECTION = Template("anchor title body", '<section id="{anchor}" class="vote-sec
 _PARAGRAPH = Template("text", "<p>{text}</p>")
 _NOTE = Template("text", '<p class="note">{text}</p>')
 _STRONG = Template("text", "<b>{text}</b>")
-_TITLE = Template("text", '<p class="what">{text}</p>')
 _LINK = Template("target label", '<a href="{target}">{label}</a>')
 _SENTENCE = Template("text", '<blockquote class="excerpt">{text}</blockquote>')
 _RECORD = Template("text", '<p class="excerpt">{text}</p>')
@@ -66,7 +65,7 @@ def page(entry: votes_feature.StoredVotePage, *, newest: shell.Sitting | None, m
         body=_BODY.render(
             votes=_VOTES.render(anchor=VOTES, body=_verdict(entry, member_href)),
             departed=_SECTION.render(anchor=DEPARTED, title="Anders als die Mehrheit der eigenen Fraktion", body=_departed(vote, member_href)),
-            subject=_SECTION.render(anchor=SUBJECT, title="Worum es geht", body=_official(vote) + _subject(entry)),
+            subject=_SECTION.render(anchor=SUBJECT, title="Worum es geht", body=_subject(entry)),
             papers=_SECTION.render(anchor=PAPERS, title="Unterlagen", body=_papers(entry, bill_slugs)),
         ),
         depth=1,
@@ -76,6 +75,13 @@ def page(entry: votes_feature.StoredVotePage, *, newest: shell.Sitting | None, m
 
 def _heading(vote: Mapping[str, Any]) -> str:
     return next((text for field in ("vote_heading", "title", "description", "topic") if (text := derive.clean_text(vote.get(field)))), "Ohne Titel")
+
+
+def _official(vote: Mapping[str, Any]) -> str | None:
+    """The whole title on bundestag.de, which says what was voted on, such as an Änderungsantrag to the
+    Gesetzentwurf the heading names. None where the heading is that title."""
+    title = derive.clean_text(vote.get("description"))
+    return title if title and title != _heading(vote) else None
 
 
 def _external(value: Any, source: str) -> Url | None:
@@ -102,6 +108,7 @@ def _verdict(entry: votes_feature.StoredVotePage, member_href: MemberHref) -> Ht
     evidence = _evidence(entry)
     return verdict(
         decided.words.replace("Beschlussempfehlung", "Beschluss\u00adempfehlung"),  # wider than a narrow phone at this size
+        title=_official(vote),
         when=" · ".join(filter(None, (f"Abstimmung vom {day}" if day else "", f"Sitzung {number}" if number else ""))),
         meaning=_meaning(vote, decided),
         sheet=wall(
@@ -162,7 +169,7 @@ def _evidence(entry: votes_feature.StoredVotePage) -> Part | None:
     if vote.get("inverted") is None or not text:
         return None
     if source == "bundestag-protocol":
-        return Part(Reference(f"Plenarprotokoll {entry.document_number}, ohne Seitenangabe", _external(entry.pdf_url, "bundestag-protocol")), _SENTENCE.render(text=text))
+        return Part(Reference(f"Plenarprotokoll {entry.document_number}, ohne Seitenangabe", _external(entry.pdf_url, "bundestag-xml")), _SENTENCE.render(text=text))
     if source == "bundestag-roll-call":
         return Part(Reference(f"bundestag.de, Abstimmung {vote['id']}, Titel der Abstimmung", _external(vote.get("detail_url"), "bundestag-roll-call")), _SENTENCE.render(text=text))
     if source == "bundestag-dip-beschlussfassung":
@@ -237,12 +244,6 @@ def _paragraphs(texts: Iterable[str]) -> Html:
     return join(_PARAGRAPH.render(text=text) for text in texts)
 
 
-def _official(vote: Mapping[str, Any]) -> Html:
-    """The whole title on bundestag.de, which names the Ausschuss and the Drucksachen, where the heading is a shorter one."""
-    title = derive.clean_text(vote.get("description"))
-    return _TITLE.render(text=title) if title and title != _heading(vote) else join(())
-
-
 def _subject(entry: votes_feature.StoredVotePage) -> Html:
     """One sheet per Vorgang the vote is about: DIP's abstract, else the demands of its Anträge. It describes the
     Vorhaben, not the result."""
@@ -251,7 +252,7 @@ def _subject(entry: votes_feature.StoredVotePage) -> Html:
     advising = entry.sitting.co_committees.get(entry.vote["id"]) or {}
     if not context.vorgang_ids:
         return gap("Nicht abgerufen", "Der Vorgang dieser Abstimmung wurde bei DIP nicht abgerufen.") if context.state == "not_fetched" else gap(
-            "Kein einzelner Vorgang", "DIP führt zu dieser Abstimmung keinen einzelnen Vorgang mit einer Beschreibung.")
+            "Kein einzelner Vorgang", "Dieser Abstimmung konnten wir keinen einzelnen Vorgang bei DIP zuordnen.")
     blocks = []
     for vorgang_id in context.vorgang_ids:
         record = records.get(vorgang_id)
@@ -295,13 +296,17 @@ def _papers(entry: votes_feature.StoredVotePage, bill_slugs: Collection[str]) ->
     vote, report = entry.vote, entry.sitting.report
     documents = derive.report_drucksachen(report)
     facts: list[tuple[str, str | Html]] = []
+    wahlperiode = (entry.document_number or "").split("/")[0]
     for raw in vote["document_numbers"]:
+        if not derive.plausible_document_number(raw, wahlperiode):  # a Richtlinie's "96/71" in the listing
+            continue
         document = documents.get(derive.canonical_document_number(raw)) or {}
         facts.append((document.get("drucksachetyp") or "Drucksache", _linked(raw, _external(document.get("url"), "bundestag-dip"))))
     committees = derive.vote_committees(vote, report)
     if committees:
         facts.append(("Ausschuss", dip_text.join_with_und([_committee(row["urheber"]) for row in committees])))
     for vorgang_id in entry.context.vorgang_ids:
+        facts.append(("Vorgang", _linked(f"DIP, Vorgang {vorgang_id}", _external(votes_feature.dip_vorgang_url(vorgang_id), "bundestag-dip"))))
         slug = bill_slug(vorgang_id)
         if slug in bill_slugs:
             title = derive.clean_text((entry.sitting.vorgang_cache["vorgaenge"].get(vorgang_id) or {}).get("titel")) or f"Vorgang {vorgang_id}"

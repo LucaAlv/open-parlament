@@ -178,9 +178,10 @@ class VerdictTests(unittest.TestCase):
         sheet = votes.wall(
             origin=PAGE, total=Counts(1, 0, 0, 0), groups=[group("SPD", 1, 0, 0, 0)], direction="inverted", if_incomplete=MISSING,
             before=Part(Reference("Plenarprotokoll 21/50"), Html("<blockquote>Der Satz.</blockquote>")), before_label="Quelle dieses Satzes")
-        root = parse(votes.verdict("Antrag abgelehnt", when="am 19.12.2025", meaning=["Ja heißt hier: gegen den Antrag."], sheet=sheet))
+        root = parse(votes.verdict("Antrag abgelehnt", title="Beschlussempfehlung zu dem Antrag", when="am 19.12.2025", meaning=["Ja heißt hier: gegen den Antrag."], sheet=sheet))
         ground = root.one(class_="verdict-block")
         self.assertEqual(ground.one(class_="verdict").text(), "Antrag abgelehnt")
+        self.assertEqual(ground.one(class_="what").text(), "Beschlussempfehlung zu dem Antrag")
         self.assertEqual(ground.one(class_="when").text(), "am 19.12.2025")
         slip = root.one(data_component="slip")
         self.assertEqual([origin.text() for origin in slip.all(data_component="origin")],

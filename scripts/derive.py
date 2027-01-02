@@ -1157,7 +1157,7 @@ def vote_outcome(vote: Mapping[str, Any]) -> str | None:
     return result
 
 
-_NAMES_AN_ANTRAG = re.compile(r"\b\w*antr(?:ag|ags|äge|ägen)\b", re.I)
+_NAMES_AN_ANTRAG = re.compile(r"\b\w*antr(?:ag|ags|ages|äge|ägen)\b", re.I)
 _OUTCOME_WORDS = {"accepted": "angenommen", "rejected": "abgelehnt"}
 
 

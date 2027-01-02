@@ -95,7 +95,8 @@ def _votes() -> Html:
         ("Streifen, eine Enthaltung unter 736", strip(Counts(400, 335, 1, 0), direction="direct")),
         ("736 Mitglieder", example_wall(largest, "direct")),
         ("Ergebnis, Ja gegen den Antrag, mit umgebuchten Stimmen", verdict(
-            "Antrag abgelehnt", when="Abstimmung vom 13.11.2026 · Sitzung 99/12",
+            "Antrag abgelehnt", title="Beschlussempfehlung des Ausschusses für Beispiele (99. Ausschuss) zu dem Antrag der Fraktion Beispiel: "
+            "Ein Titel in voller Länge, wie die Abstimmungsliste ihn nennt (Drucksachen 99/123 und 99/45)", when="Abstimmung vom 13.11.2026 · Sitzung 99/12",
             meaning=["Abgestimmt wurde über die Empfehlung, den Antrag abzulehnen. Ja heißt hier: gegen den Antrag.", "Ergebnis laut Beispiel."],
             sheet=example_wall(refiled, "inverted"))),
         ("Stimme und Ergebnis nicht überliefert", verdict(

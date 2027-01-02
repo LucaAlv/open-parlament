@@ -2,10 +2,13 @@
 (docs/plans/vote-pages.md)."""
 from __future__ import annotations
 
+import contextlib
+import io
 import sys
 import tempfile
 import unittest
 from collections import Counter
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +19,7 @@ from _page import Element, Page
 import build_site
 import derive
 from render import static
+from render.pages import vote as vote_page
 from render.common import vote_path
 from render.shell import Sitting
 
@@ -56,6 +60,8 @@ class VerdictTests(unittest.TestCase):
             "Vorlage": ({}, "Angenommen", "vorlage"),
             "Vorlage, rejected": ({"result_raw": "rejected", "application_result": "rejected"}, "Abgelehnt", "vorlage"),
             # 514
+            "direction open, old genitive": ({"description": "Beschlussempfehlung des Ausschusses hinsichtlich des Antrages der Fraktion der FDP"},
+                                             "Beschlussempfehlung angenommen", "open"),
             "no subject": ({"description": "Einspruch gemäß Paragraf 39", "result_raw": "rejected", "application_result": "rejected"}, "Abgelehnt", "neutral"),
             "no result": ({"result_raw": None, "application_result": None}, "Ergebnis nicht verfügbar", "vorlage"),
         }
@@ -143,9 +149,6 @@ class PageTests(unittest.TestCase):
         found = page()
         self.assertEqual(text(found, "h1"), "Ablehnung der Streichung von Erbschaftsteuer-Privilegien")
         self.assertEqual(text(found, ".verdict"), "Antrag abgelehnt")
-        # The official title is long and would push the counts off a phone's first screen.
-        self.assertEqual(text(section(found, "stimmen"), ".what"), "")
-        self.assertEqual(text(section(found, "worum-es-geht"), ".what"), RECOMMENDATION)
         self.assertEqual(page(vote_heading=RECOMMENDATION).select(".what"), [])
         self.assertEqual(text(found, ".when"), "Abstimmung vom 19.12.2025 · Sitzung 21/50")
         meaning = text(found, ".meaning")
@@ -154,8 +157,26 @@ class PageTests(unittest.TestCase):
         self.assertIn("Die Empfehlung wurde angenommen, der Antrag ist damit abgelehnt (laut DIP).", meaning)
         self.assertEqual([origin.text() for origin in section(found, "stimmen").select(".origin")],
                          ["Quelle dieses Satzes: Plenarprotokoll 21/50, ohne Seitenangabe", "Quelle: bundestag.de, Abstimmung 990"])
+        self.assertEqual(section(found, "stimmen").select(".origin")[0].select("a")[0].attrs["href"], "https://dserver.bundestag.de/btp/21/21050.pdf")
         self.assertEqual(text(section(found, "stimmen"), "blockquote"), EXCERPT)
         self.assertIn("Ja (hier: gegen den Antrag)", text(section(found, "stimmen"), ".key"))
+
+    # Value: protects=a reader never takes the verdict on an Änderungsantrag for the fate of the law the heading names; fails_when=the official title does not stand directly under the verdict (DESIGN.md, Verdict); why_new=vote 402 read "Abgelehnt" under the name of a law that passed; seam=build_site.write_vote_pages
+    def test_the_official_title_stands_directly_under_the_verdict(self) -> None:
+        title = "Änderungsantrag der Fraktion Bündnis 90/Die Grünen zu dem Gesetzentwurf der Bundesregierung"
+        found = page(vote_heading="Änderung des SGB II", description=title, inverted=None, inversion_source=None, inversion_excerpt=None,
+                     result_raw="rejected")
+        [block] = found.select(".verdict-block")
+        self.assertTrue(block.text().startswith(f"Abgelehnt {title} Abstimmung vom 19.12.2025"), block.text())
+        self.assertEqual(text(section(found, "worum-es-geht"), ".what"), "")
+
+    # Value: protects=both counts of a Fraktion where the site filed a Stimme under another group than the Bundestag's list; fails_when=the printed count has the wrong sign, is missing, or a group left with nobody disappears; why_new=87 votes have it and no test read it from a page; seam=build_site.write_vote_pages
+    def test_a_refiled_stimme_shows_the_printed_counts_too(self) -> None:
+        people = members(SPD="yyn", FDP="y")
+        vote = {"total": {}, "fractions": [{"name": "SPD", "counts": {"yes": 3, "no": 1, "abstain": 0, "absent": 0}, "total": 4}],
+                "members": [*people[:3], {**people[3], "faction": "SPD", "listed_faction": "FDP"}]}
+        groups = {group.name: (tuple(group.counts), group.printed and tuple(group.printed)) for group in vote_page._groups(vote, lambda *_: None)}
+        self.assertEqual(groups, {"SPD": ((3, 1, 0, 0), (2, 1, 0, 0)), "FDP": ((0, 0, 0, 0), (1, 0, 0, 0))})
 
     def test_the_wall_lists_the_fraktionen_by_size_with_a_card_per_member(self) -> None:
         found = page()
@@ -190,6 +211,22 @@ class PageTests(unittest.TestCase):
         links = {link.text(): link.attrs["href"] for link in section(found, "unterlagen").select("a")}
         self.assertEqual(links["21/627"], "https://dserver.bundestag.de/btd/21/006/2100627.pdf")
         self.assertEqual(links["Dossier der Sitzung 21/50"], "../protocols/plenarprotokoll-21-50.html#vote-990")
+        people = [link.attrs["href"] for names in section(found, "stimmen").select(".names") for link in names.select("a")]
+        self.assertEqual(len(people), 13)
+        for target in people:
+            self.assertRegex(target, r"\A\.\./abgeordnete/[^/]+\.html\Z")
+
+    # Value: protects=no EU act stands as a Drucksache; fails_when=the number of a Richtlinie in the listing is printed as one; why_new=votes 677 (96/71) and 856 (76/787); seam=build_site.write_vote_pages
+    def test_a_number_that_is_no_drucksache_is_left_out(self) -> None:
+        papers = section(page(document_numbers=["21/2691", "20/627", "96/71"]), "unterlagen").text()
+        self.assertIn("20/627", papers)
+        self.assertNotIn("96/71", papers)
+
+    # Value: protects=a page never says that DIP has no Vorgang where only this site found none; fails_when=the sentence speaks for DIP; why_new=DIP lists Vorgang 235432 for vote 514; seam=build_site.write_vote_pages
+    def test_a_vote_without_a_resolved_vorgang_speaks_of_the_site(self) -> None:
+        subject = section(page(document_numbers=[], description="Einspruch gemäß Paragraf 39", inverted=None, inversion_source=None,
+                               inversion_excerpt=None), "worum-es-geht").text()
+        self.assertNotIn("DIP führt", subject)
 
     # Value: protects=the sentence of each direction stands only where it is true; fails_when=a Vermittlungsausschuss vote speaks of an Antrag, a DIP note is set as a quotation of the chair, or a computed result hides that it is computed; why_new=decided wording (docs/plans/vote-page-states.md a); seam=build_site.write_vote_pages
     def test_what_the_page_says_of_the_other_directions(self) -> None:
@@ -231,6 +268,26 @@ class PageTests(unittest.TestCase):
             self.assertEqual(result, 1)
             self.assertEqual({path.name for path in (output / "votes").iterdir()}, {"index.html", "abstimmung-990.html"})
             self.assertEqual(build_site.write_vote_pages(Path(tmp) / "none", Path(tmp) / "missing.sqlite", newest=None, mp_lookup={}, bill_slugs=set()), 0)
+
+
+class BuildTests(unittest.TestCase):
+    # Value: protects=a build writes the page each row of the archive leads to; fails_when=render_site does not call write_vote_pages, so 750 links lead nowhere; why_new=534 build tests passed without the call; seam=render_site
+    def test_a_build_writes_the_page_each_archive_row_links(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "site"
+            for name in ("data", "protocols", "bills", "abgeordnete"):
+                (output / name).mkdir(parents=True)
+            made = entry(report_vote(), report_vote("991"))
+            report_path, page_path, slug = build_site.report_paths(output, "21/50")
+            store = _site_store_fixture.build_site_store(output, _site_store_fixture.persistable([made]))
+            with contextlib.redirect_stderr(io.StringIO()):
+                build_site.render_site(output_dir=output, database_path=store, protocols=[made["report"]["protocol"]],
+                                       entries=[{**made, "report_path": report_path, "page_path": page_path, "slug": slug}],
+                                       abg_mps=[], mp_lookup={}, today=date(2026, 1, 15))
+            links = {link.attrs["href"] for link in Page((output / "votes" / "index.html").read_text(encoding="utf-8")).select("a")}
+            rows = {target for target in links if target.startswith("abstimmung-")}
+            self.assertEqual(rows, {"abstimmung-990.html", "abstimmung-991.html"})
+            self.assertEqual(rows, {path.name for path in (output / "votes").glob("abstimmung-*.html")})
 
 
 def write_browser_fixture(output: Path) -> None:

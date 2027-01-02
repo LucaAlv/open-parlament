@@ -17,7 +17,7 @@ from render_html import format_int
 
 from ..common import fraktion_slug
 from ..markup import Html, Template, Url, attrs, join
-from .lists import fraktion_name
+from .lists import fraktion_name, official_title
 from .provenance import Part, Reference, slip, source_line
 
 #: Ballot -> (class of its mark, word for one, word for any other number). The
@@ -330,17 +330,19 @@ def names_by_vote(members: Sequence[Member], *, inverted: bool = False) -> Html:
 # ---------------------------------------------------------------------------
 
 _VERDICT = Template(
-    "words when meaning sheet",
-    '<div class="verdict-block" data-component="verdict"><p class="verdict">{words}</p>'
+    "words title when meaning sheet",
+    '<div class="verdict-block" data-component="verdict"><p class="verdict">{words}</p>{title}'
     '<p class="when">{when}</p><div class="meaning">{meaning}</div></div>{sheet}',
 )
+_WHAT = Template("title", '<p class="what">{title}</p>')
 _MEANING = Template("text", "<p>{text}</p>")
 
 
-def verdict(words: str, *, when: str | Html, meaning: Iterable[str | Html], sheet: Html) -> Html:
+def verdict(words: str, *, title: str | None = None, when: str | Html, meaning: Iterable[str | Html], sheet: Html) -> Html:
     """What a vote decided, on the ground because this site words it, and the line
-    that leads from it to the ``sheet`` with its sources. It has no place for the
-    official title: up to 500 characters would push the counts off a phone's first
-    screen. ``meaning``: what was voted on, what a Ja meant, and
-    where the outcome comes from."""
-    return _VERDICT.render(words=words, when=when, meaning=join(_MEANING.render(text=text) for text in meaning), sheet=source_line(sheet))
+    that leads from it to the ``sheet`` with its sources. ``title`` is the official
+    one, directly under the words: it says what the outcome is said of, such as an
+    Änderungsantrag to the law the page's heading names. None where the heading is
+    that title. ``meaning``: what was voted on, what a Ja meant, and where the
+    outcome comes from."""
+    return _VERDICT.render(words=words, title=_WHAT.render(title=official_title(title, clamp=False)) if title else "", when=when, meaning=join(_MEANING.render(text=text) for text in meaning), sheet=source_line(sheet))
