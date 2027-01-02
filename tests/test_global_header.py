@@ -6,10 +6,8 @@ import unittest
 import _support  # noqa: F401
 import _site_store_fixture as store_fixture
 from _support import split_media_screen
-import build_site
 import render_html as pulse_html
 from render.pages import dossier as dossier_page
-from _sittings import landing
 
 
 class SplitMediaScreenTests(unittest.TestCase):
@@ -39,7 +37,6 @@ class GlobalHeaderTests(unittest.TestCase):
     # Value: protects=a page read in the dark theme prints in the light theme's colours, its own rules included; fails_when=a [data-theme="dark"] rule in the page's <style> stands outside an @media screen block; why_new=tiles and borders of Sitzungen printed in dark-theme colours; seam=none; no_claim=site.css, the shared rules
     def test_page_local_dark_rules_are_screen_only(self) -> None:
         for name, markup in (
-            ("Start", landing([])),
             ("Dossier", store_fixture.dossier({"protocol": {}, "agenda_items": []})),
         ):
             with self.subTest(name):

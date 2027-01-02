@@ -92,7 +92,7 @@ Options:
 | 9 | Quellen und Methode | move (built 2026-12-30, results under L2) and port (slice 8, built 2026-12-31), restyle (built 2026-12-31, results under L2) | 2, 3 | |
 | 10 | Daten, export, Abgeordnete `publication_domains` | slice 9 (the export module), restyle Daten | "One Persons module" (built 2027-01-01 as `scripts/persons.py`) plus the Reden module | Release blocks and the CSV control |
 | 11 | Release-only build | slice 10 | 1–9 | The proof. It compares two builds of the new layer |
-| 12 | Home, two doors | restyle | the first analysis (roadmap Stage 2 item 3) | Analysen pages are new and built on the layer |
+| 12 | Home, two doors | restyle (built 2027-01-02) | the first analysis (roadmap Stage 2 item 3) | Analysen pages are new and built on the layer |
 | 13 | Close | one | all | Rest of slice 11: CLI and acquisition leave B, and the old shell, `global_header_styles` and the last inline CSS go. Slice 10's compare runs again on this tip |
 
 The reader test (Q16) comes after step 13.

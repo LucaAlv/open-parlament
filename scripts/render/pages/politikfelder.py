@@ -130,7 +130,7 @@ def _reading(period: Period, value: Value | None) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _line(analysis: Analysis, series: Series) -> Line:
+def series_line(analysis: Analysis, series: Series) -> Line:
     return Line(
         [None if value is None or not value.drawn else Point(value.share, _mark(period))
          for period, value in zip(analysis.periods, series.values)],
@@ -138,7 +138,7 @@ def _line(analysis: Analysis, series: Series) -> Line:
     )
 
 
-def _latest(analysis: Analysis, series: Series) -> tuple[str, str] | None:
+def latest_value(analysis: Analysis, series: Series) -> tuple[str, str] | None:
     index = analysis.latest(series)
     value = None if index is None else series.values[index]
     if index is None or value is None:
@@ -170,9 +170,9 @@ def _panel(analysis: Analysis, series: Series, *, title: str | Html, what: str, 
            beside: str = "") -> Panel:
     return Panel(
         title=title,
-        line=_line(analysis, series),
+        line=series_line(analysis, series),
         ghosts=ghosts,
-        latest=_latest(analysis, series),
+        latest=latest_value(analysis, series),
         readings=[_reading(period, value) for period, value in zip(analysis.periods, series.values)],
         label=f"Liniendiagramm: {what}. Alle Werte stehen in der Tabelle „{table}“.",
         colour=colour,
@@ -342,7 +342,7 @@ def overview(analysis: Analysis | None, source: Source | None) -> Html:
         return _page(title="Politikfelder im Plenum", heading="Politikfelder im Plenum", source=source, back=("Analysen", "analysen/index.html"),
                      body=join((opening, _no_rows(source), links)))
     table = "Anteil je Politikfeld in Prozent"
-    lines = [_line(analysis, topic.plenary) for topic in analysis.topics]
+    lines = [series_line(analysis, topic.plenary) for topic in analysis.topics]
     chart = panels(_axis(analysis, lines), (
         _panel(analysis, topic.plenary, title=_LINK.render(target=href(topic_file(topic.name)), text=topic_label(topic.name)),
                what=f"Anteil von {topic_label(topic.name)} an allen Reden je Jahr", table=table, colour="f-none")
@@ -439,7 +439,7 @@ def topic_page(name: str, analysis: Analysis | None, source: Source | None, deba
 def _topic_body(topic: Topic, label: str, analysis: Analysis, source: Source, debates: Html) -> Html:
     table = f"Anteil von {label} an den Reden jeder Gruppe in Prozent"
     shown = (topic.plenary, *topic.panels)
-    lines = [_line(analysis, series) for series in shown]
+    lines = [series_line(analysis, series) for series in shown]
     axis = _axis(analysis, lines)
     chart = panels(axis, (
         _panel(analysis, series, title=series.name or "Ganzes Plenum", table=table,

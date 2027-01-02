@@ -13,6 +13,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
 const check = fs.readFileSync(path.join(__dirname, 'bills_browser_check.js'), 'utf8');
 const recipeCheck = fs.readFileSync(path.join(__dirname, 'recipe_copy_browser_check.js'), 'utf8');
+const homeCheck = fs.readFileSync(path.join(__dirname, 'home_browser_check.js'), 'utf8');
 const pulsCheck = fs.readFileSync(path.join(__dirname, 'puls_browser_check.js'), 'utf8');
 const votesArchiveCheck = fs.readFileSync(path.join(__dirname, 'votes_archive_browser_check.js'), 'utf8');
 const textPagesCheck = fs.readFileSync(path.join(__dirname, 'text_pages_browser_check.js'), 'utf8');
@@ -406,6 +407,8 @@ async function main() {
   if (cutFixture.status !== 0) throw new Error(`cut dossier fixture generation failed (${py}): ${cutFixture.error?.message || cutFixture.stderr || cutFixture.stdout}`);
   const weekFixture = spawnSync(py, [path.join(__dirname, 'test_build_site.py'), '--browser-fixture', path.join(publicDir, 'weeks')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (weekFixture.status !== 0) throw new Error(`week fixture generation failed (${py}): ${weekFixture.error?.message || weekFixture.stderr || weekFixture.stdout}`);
+  const homeFixture = spawnSync(py, [path.join(__dirname, 'test_home.py'), '--browser-fixture', path.join(publicDir, 'home')], { cwd: root, encoding: 'utf8', timeout: 30000 });
+  if (homeFixture.status !== 0) throw new Error(`home fixture generation failed (${py}): ${homeFixture.error?.message || homeFixture.stderr || homeFixture.stdout}`);
   const votesArchiveFixture = spawnSync(py, [path.join(__dirname, 'votes_archive_browser_fixture.py'), path.join(publicDir, 'archive')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (votesArchiveFixture.status !== 0) throw new Error(`votes archive fixture generation failed (${py}): ${votesArchiveFixture.error?.message || votesArchiveFixture.stderr || votesArchiveFixture.stdout}`);
   const textPagesFixture = spawnSync(py, [path.join(__dirname, 'text_pages_browser_fixture.py'), path.join(publicDir, 'text')], { cwd: root, encoding: 'utf8', timeout: 30000 });
@@ -447,6 +450,14 @@ async function main() {
       const loaded = ws.waitEvent('Page.loadEventFired');
       await ws.call('Page.navigate', { url: `${origin}/weeks/${state}.html` }); await loaded;
       console.log(`PASS Aktuell, ${state}, ${label}: ${JSON.stringify(await ws.evaluate(`(${pulsCheck})(${JSON.stringify({ state, width, height })})`))}`);
+    }
+  }
+  for (const [label, width, height] of [['desktop', 1280, 900], ['tablet', 768, 1024], ['phone', 375, 667], ['narrow phone', 320, 640]]) {
+    await ws.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600 });
+    for (const state of ['full', 'empty']) {
+      const loaded = ws.waitEvent('Page.loadEventFired');
+      await ws.call('Page.navigate', { url: `${origin}/home/${state}.html` }); await loaded;
+      console.log(`PASS start page, ${state}, ${label}: ${JSON.stringify(await ws.evaluate(`(${homeCheck})(${JSON.stringify({ state, width, height })})`))}`);
     }
   }
   // The line on the next planned Sitzungswoche follows the reader's date: freeze `new Date()` per case

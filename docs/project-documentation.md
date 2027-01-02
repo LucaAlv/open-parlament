@@ -184,7 +184,7 @@ Important generated files:
 
 | Path | Purpose |
 |---|---|
-| `index.html` | Homepage with direct entries to the latest generated sitting and the selected sitting week |
+| `index.html` | Start page: two doors, Aktuell with the newest roll-call vote and Analysen with one question and a small line per Fraktion, then the latest Sitzungswoche (or `--week`), the latest Sitzung and the next planned Sitzungswoche (`scripts/render/pages/home.py`) |
 | `puls.html` | Aktuell: the last Sitzungswoche and its week radar (docs/designs/puls-wochenradar.md): the newest dated sitting week (or `--week`) under the next planned Sitzungswoche (when `data/sitzungskalender.json` exists; `site.js` chooses it for the reader's date) and the newest roll-call vote; then "Meiste Reden", the topics ranked by Reden and named by DIP Vorgang titles, the Sitzungen with their figures, and the Wochenvergleich (`docs/plans/aktuell-restyle.md`) |
 | `feeds/week-radar.json` | The week radar as data, written on every build: the shown week and the 11 weeks with a Sitzung before it, newest first, with the ranked rows, the Redeanteil as `fraktion`/`sprechrolle` counts and links relative to the site root. `schema_version` 2: fields are only added; a rename or removal raises it. Scanned by the publication check. See README §7 |
 | `feeds/week-radar.xml` | RSS 2.0 feed of the same weeks, one item per finished week (GUID like `2026-W43`). Written only when `OPEN_PARLAMENT_SITE_URL` is an absolute `https://` URL ending in `/` with no user or password, whitespace or control character; a build without it, or with an invalid value, deletes an older feed. Scanned by the publication check |
