@@ -2061,9 +2061,9 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertNotIn("source_rejected", manifest["coverage"])
         html = daten.coverage_facts(manifest)
         # Gate step 4: the page says why the sitting is missing, not just that it is.
-        self.assertIn("<dt>Nicht erfasst</dt><dd>18/84 (Fehler der Quelle, der die ganze Sitzung betrifft: "
+        self.assertIn("<dt>Ausgeschlossen</dt><dd>18/84 (Fehler der Quelle, der die ganze Sitzung betrifft: "
                       "Die Datei enthält eine andere Sitzung.)</dd>", html)
-        self.assertNotIn("Nicht erfasst", daten.coverage_facts(self.export(excluded_sittings=[])))
+        self.assertNotIn("<dt>Ausgeschlossen<", daten.coverage_facts(self.export(excluded_sittings=[])))
 
     # Value (A3): protects=the Daten page states the v1 scope beside the measured
     # range, so a reader can tell a gap inside the scope from history outside it;
@@ -2081,7 +2081,7 @@ class ExportDistributionDataTests(unittest.TestCase):
     def test_datenstand_scope_line_names_the_exclusions(self) -> None:
         html = daten.coverage_facts(self.export(excluded_sittings=[{"document_number": "18/84", "reason": "source_defect", "reason_detail": "Die Datei enthält eine andere Sitzung."}]))
         scope = html.index("XML-Protokoll führt, bis auf die ausgeschlossenen Sitzungen.")
-        self.assertGreater(html.index("<dt>Nicht erfasst</dt>"), scope)
+        self.assertGreater(html.index("<dt>Ausgeschlossen</dt>"), scope)
 
     def test_recipe_sql_error_fails_the_export_naming_the_recipe(self) -> None:
         broken = tuple(
