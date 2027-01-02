@@ -114,6 +114,8 @@ class SpeechTests(unittest.TestCase):
         root = parse(rede(contributions=[after], after=Html('<a href="#x">Profil</a>'), before=Html("<p>Zwischenfragen in dieser Rede</p>")))
         rede_ = root.one("details")
         self.assertEqual((rede_["id"], rede_.get("open")), ("speech-1-a", None))
+        self.assertIn("f-spd", rede_.classes)
+        self.assertEqual([(link["href"], link.text()) for link in root.one(data_component="contribution").all("a")][0], ("../abgeordnete/2.html", "Bo Beispiel"))
         self.assertEqual(rede_.one("summary").text(), "Ada Muster SPD · S. 1 A")
         self.assertEqual(
             root.one(data_component="slip").text(),
@@ -150,6 +152,7 @@ class SpeechTests(unittest.TestCase):
         ]))
         self.assertEqual([(link["href"], link.text()) for link in root.all("a")], [("#speech-1-a", "Ada Muster SPD S. 1 A"), ("#ansprache-2", "Bo Beispiel Ansprache S. 2 B")])
         self.assertEqual([len(row.all(class_="fbar")) for row in root.all("li")], [1, 0])
+        self.assertEqual([link.classes for link in root.all("a")], [{"speaker", "f-spd"}, {"speaker"}])
 
 
 class SittingTests(unittest.TestCase):
@@ -159,6 +162,7 @@ class SittingTests(unittest.TestCase):
         root = parse(sitting.ranking([row, row._replace(label="", title="Fragestunde", context="", count=0)], of=48))
         self.assertEqual([item.text() for item in root.all("li")], ["TOP 5 Antrag der Beispielfraktion Beratung 12 Reden, 25 %", "Fragestunde 12 Reden, 25 %"])
         self.assertEqual([line["style"] for line in root.all("i")], ["--n:12;--of:48", "--n:0;--of:48"])
+        self.assertEqual([link["href"] for link in root.all("a")], ["#top-5", "#top-5"])
         for count, of in ((49, 48), (-1, 48), (0, 0)):
             with self.subTest(count=count, of=of), self.assertRaises(ValueError):
                 sitting.ranking([row._replace(count=count)], of=of)
@@ -168,7 +172,7 @@ class SittingTests(unittest.TestCase):
         items = [(f"21/{number}", href("https://dserver.bundestag.de/x.pdf") if number % 2 else None) for number in range(21)] + [("BR-Drs. 256/1/26", None)]
         root = parse(sitting.papers(items))
         self.assertEqual([item.text() for item in root.all("li")], [label for label, _ in items])
-        self.assertEqual(len(root.all("a")), 10)
+        self.assertEqual([(link["href"], link.text()) for link in root.all("a")], [("https://dserver.bundestag.de/x.pdf", f"21/{number}") for number in range(1, 21, 2)])
         self.assertEqual([item.text() for item in root.all("li", class_="wide")], ["BR-Drs. 256/1/26"])
 
     def test_an_item_keeps_its_id_only_where_it_has_one(self) -> None:
