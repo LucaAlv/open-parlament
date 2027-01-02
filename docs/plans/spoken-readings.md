@@ -91,23 +91,24 @@ Both sides are offline rebuilds of one copy of the store:
 
 **Debates on no motion.** The rule takes them too, with one condition (`holds_the_debate_of`). DIP has a position for every block of the Aussprache on a Regierungserklärung, all with one title and one step, and two blocks meet in a quarter page. So a block is an item's own only if it does not end where the item's first Rede begins, and does not begin where its last one does. An address (Ansprache/Erklärung/Mitteilung) must hold the whole item: the farewell to a foreign minister inside another debate (18/215) is a passage of that debate. The same condition now holds for a match by title. It takes away four links of addresses that only a shared page and a word of the title had made: 18/153, 18/173, 19/236 and 20/84.
 
-**Debates on the agenda.** An item "Zur Geschäftsordnung" prints no heading and no Drucksache, so neither pages nor title gave it a Vorgang. `agenda_motions` gives it the motions DIP names for its speakers ("Zur Geschäftsordnung BT"), and those that list one of them. The link says what the motion on the agenda was about, for example which Gesetz was to be taken off. It does not make that Gesetz the subject: such an item gets no Drucksache and no Politikfeld of it, counts for no vote, and does not appear among the debates, speakers and figures on the page of the Gesetz (`derive.debated_positions`).
+**Debates on the agenda.** An item "Zur Geschäftsordnung" prints no heading and no Drucksache, so neither pages nor title gave it a Vorgang. `agenda_motions` gives it the positions DIP names for its speakers ("Zur Geschäftsordnung BT") that touch its quarter pages, and those that list one of them wherever they stand: in 18/6 DIP puts the motion at the election it was about, 30 pages on. The link says what the motion on the agenda was about, for example which Gesetz was to be taken off. It does not make that Gesetz the subject: such an item gets no Drucksache and no Politikfeld of it, counts for no vote, and does not appear among the debates, speakers and figures on the page of the Gesetz (`derive.debated_positions`). The recipe `r5-vorgaenge-meiste-reden` leaves its Reden out too (`derive.NOT_ON_THE_AGENDA_SQL`).
 
 Both sides are offline rebuilds of the baseline of 2027-01-02 (816 sittings):
 
 | Figure | Old | New |
 |---|---|---|
-| Links between an item and a position | 19,291 | 19,464 |
-| gained, lost | | 193, 20 |
-| Debates without a heading (no debate on the agenda) that have Reden and no Vorgang | 25 | 0 |
-| Items "Zur Geschäftsordnung" with a Vorgang, of 61 | 0 | 57 |
+| Links between an item and a position | 19,291 | 19,465 |
+| gained, lost | | 194, 20 |
+| Debates without a heading (no debate on the agenda) that have Reden and no Vorgang | 29 | 2 |
+| Items "Zur Geschäftsordnung" with a Vorgang, of 61 | 0 | 58 |
 | Positions on a Regierungserklärung, on a Vereinbarte Debatte | 80, 146 | 132, 159 |
-| Reden at an item with any Vorgang, of 62,072 | 60,718 | 61,786 |
-| Positions under more than one item | 270 of 18,477 | 283 of 18,627 |
+| Reden at an item with any Vorgang, of 62,072 | 60,718 | 61,790 |
+| Positions under more than one item | 270 of 18,477 | 283 of 18,628 |
 | Positions of a Gesetzgebung without an item, of 7,401 | 1,155 | 1,125 |
 
 - **The 20 links lost:** 16 move to the debate on the agenda beside them, where DIP's pages and speakers place them. In 21/109 that is the part of the second reading on pages 13832 to 13836. The other four are the addresses above.
-- **The four debates on the agenda without a Vorgang:** DIP names no motion for the one in 18/6. Those in 19/73, 20/167 and 21/10 hold no Rede.
+- **The three debates on the agenda without a Vorgang** (19/73, 20/167 and 21/10) hold no Rede.
+- **The two debates without a heading and without a Vorgang** are 18/218 Zusatzpunkt 4c and 18/221 Zusatzpunkt 5. Their two Reden each are on the agenda, which the label does not say (`TODOS.md`, "Motions on the items they were debated on").
 - **Politikfelder:** three items get their first one: 18/45 Zusatztagesordnungspunkt 1 and 20/169 Tagesordnungspunkt 7 (Außenpolitik), 19/95 Tagesordnungspunkt 3 (Gesundheit). The debates on a government programme have no Sachgebiet in DIP.
 - **Facts:** `meistdiskutierter-vorgang` moves in two months: December 2021 from 17 to 19 Reden (the Regierungserklärung in 20/8) and May 2025 from 15 to 245 (the Aussprache on the government programme in 21/3 to 21/5). January 2022 already read so, with 238. Later months are compared with these values, so October 2022, November 2022 and February 2023 fall below the floor for posting, and in June 2022 `aktivste-abgeordnete` leads.
 - **Notices:** 16 sittings no longer say that an item has no DIP position.

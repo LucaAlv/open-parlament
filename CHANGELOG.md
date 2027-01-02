@@ -4,16 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [0.50.70.0] - 2027-01-02
 
-More debates say what they were about. The data linked 44 debates to no matter. 40 of them are parts of the long debates after a government's first statement to the Bundestag (Regierungserklärung), in sittings 18/10 to 18/12, 19/22 to 19/24, 20/8, 20/10 to 20/12 and 21/3 to 21/5. Each of them now names the matter that DIP, the Bundestag's documentation system, gives its speakers. The same holds for 57 of the 61 debates on the agenda ("Zur Geschäftsordnung"), which now say what the motion was about. 61,786 of the 62,072 speeches now stand under an agenda item with a matter (60,718 before). No speech, contribution or vote moves.
+More debates say what they were about. 44 agenda items with speeches are linked to a matter for the first time. 40 of them are parts of the long debates on a new government's programme, in sittings 18/10 to 18/12, 19/22 to 19/24, 20/8, 20/10 to 20/12 and 21/3 to 21/5. Each of them now names the matter that DIP, the Bundestag's documentation system, gives its speakers. 58 of the 61 debates on the agenda ("Zur Geschäftsordnung") now say what they were about; the other three hold no speech. 61,790 of the 62,072 speeches now stand under an agenda item with a matter (60,718 before). No speech, contribution or vote moves.
 
 ### Added
 
-- **193 links from an agenda item to a DIP record are new, and 20 are gone:** 19,464 links (19,291 before). 16 of the 20 went to the debate on the agenda next to the item, where the speakers spoke. The other four were short addresses inside a debate on something else, for example the farewell to a member in 19/236.
+- **194 links from an agenda item to a DIP record are new, and 20 are gone:** 19,465 links (19,291 before). 16 of the 20 went to the debate on the agenda next to the item, where the speakers spoke. The other four were short addresses or announcements within another agenda item, for example the farewell to a member in 19/236.
 - **30 more stages of bills have an agenda item.** 1,125 of 7,401 are left without one (1,155 before).
 
 ### Changed
 
-- **A debate on the agenda does not count as a debate on the bill it names.** Whoever wants a bill taken off the agenda does not yet debate it. So the page of the bill lists the step, but not these speeches, and the item gets neither the bill's papers nor its policy area.
+- **A debate on the agenda does not count as a debate on the bill it names.** Whoever wants a bill taken off the agenda does not yet debate it. So the page of the bill lists the step, but not these speeches, and the item gets neither the bill's papers nor its policy area. The query for the matters with the most speeches (`r5-vorgaenge-meiste-reden`) leaves these speeches out too; its five rows do not move.
 - **Two months have another "most debated matter".** In May 2025 it is the government programme with 245 speeches (15 speeches on another matter before), and in December 2021 the government statement in 20/8 with 19 (17 before). January 2022 already counted such a debate this way, with 238. Later months are compared with these values. For this reason October 2022, November 2022 and February 2023 no longer show this fact, and June 2022 shows the most active member first.
 
 ### Fixed
