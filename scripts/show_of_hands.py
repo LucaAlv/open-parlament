@@ -73,7 +73,7 @@ _UNKNOWN = re.compile(
 #: in favour. "Dafür" and "dagegen" count with a verb of voting or alone, not in "dafür zu sorgen".
 _ASKED = re.compile(
     r"(?P<abstain>\b[Ee]nthält\b|\b[Ee]nthalten\b|[Ee]nthaltung)"
-    r"|(?P<no>\bdagegen ?(?:zu )?(?:stimm\w*|gestimmt|ist|sind|sein|war|waren)?(?=\W|$)(?! (?:Widerspruch|Einw))|\bgegen(?= [^?]*\bstimm)|\b(?:stimmt|ist) (?:\w+ )?gegen\b|\bnicht (?:\w+ ){0,2}zustimm|\bstimmt\b[^?]{0,80}\bnicht zu\b|\blehnt\b|\bablehn)"
+    r"|(?P<no>\bdagegen ?(?:zu )?(?:stimm\w*|gestimmt|ist|sind|sein|war|waren)?(?=\W|$)(?! (?:Widerspruch|Einw))|\bgegen(?= [^?]*\bstimm)|\b(?:stimmt|ist) (?:\w+ )?gegen\b|\b[Ww]er (?:\w+ )?gegen\b|\bnicht (?:\w+ ){0,2}(?:zustimm|dafür\b)|\bstimmt\b[^?]{0,80}\bnicht zu\b|\blehnt\b|\bablehn)"
     r"|(?P<yes>\bdafür ?(?:zu )?(?:stimm\w*|gestimmt|ist|sind|sein|war|waren)?(?=\W|$)(?! (?:zu|Sorge|sorg))|\bhierfür\b|\b[Zz]u(?:ge)?stimm|\bfür (?=[^?]*\bstimm)|\bstimmt (?:\w+ ){0,3}für\b|\bannehmen\b|\b[Ww]er ist für\b|\bfolgen (?:will|wollen|möchte)|\b(?:[Ww]er|[Dd]ie) (?:also |nun |jetzt )?für [^?,]* (?:ist|sind)\b)")
 _WHO = re.compile(r"\b(?:[Ww]er|[Jj]emand\w*|[Ii]rgendjemand\w*|[Dd]iejenigen|[Jj]ene|[Aa]lle|[Dd]ie, die|[Dd]ie Kolleg\w+|wenn Sie)\b")
 _REQUEST = re.compile(r"\b[Bb]itten?\b|\b[Mm]ög(?:e|en)\b|[Hh]andzeichen|\b(?:er|auf)?[Hh]eb|\baufstehen|aufzustehen|\bsteht?\b|\bHand\b|\bZeichen\b|\b[Ff]rage\b|\bhat (?:das )?jetzt\b")

@@ -246,6 +246,15 @@ class ReadVotesTests(unittest.TestCase):
             with self.subTest(text[:80]):
                 self.check(text, expected, present=present)
 
+    def test_wer_gegen_and_nicht_dafuer_ask_for_the_side_against(self) -> None:
+        """A question against read as one in favour counted one vote twice (18/204, 19/3) and would put the AfD in favour."""
+        self.check("Wer will für diesen Antrag stimmen? – Wer will nicht dafür stimmen? – Das ist zweifellos die Mehrheit. Enthaltungen? – "
+                   "Damit ist dieser Antrag abgelehnt.", ("abgelehnt", None, None, None))
+        self.check("Wer für die Überweisung dieses Gesetzentwurfs ist, den bitte ich um das Handzeichen. – Wer gegen die Überweisung des "
+                   "Gesetzentwurfs ist, den bitte ich um das Handzeichen. – Das ist die AfD. Dann ist die Überweisung beschlossen.",
+                   ("angenommen", None, {"AfD"}, None))
+        self.check("Wer ist dafür, dass er nicht herbeizitiert wird? – Die AfD.", (None, {"AfD"}, None, None))
+
     def test_a_question_for_is_found_in_every_wording(self) -> None:
         """18/133, 20/154, 21/108, and 20/156, whose matter holds the word "gegen"."""
         for question in ("Wer für diesen Antrag stimmt, den bitte ich um ein Handzeichen.", "Wer will zustimmen und steht dafür auf?", "Zustimmung?",

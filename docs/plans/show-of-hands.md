@@ -12,13 +12,13 @@ Counted on the 816 stored sittings up to the end of 2026, by the program:
 
 | Wahlperiode | Votes found | Every group placed | Some groups placed | Result only | Refused | No result read |
 |---|---:|---:|---:|---:|---:|---:|
-| 18 | 3,405 | 2,786 | 197 | 153 | 205 | 64 |
-| 19 | 5,992 | 5,053 | 145 | 70 | 626 | 98 |
+| 18 | 3,404 | 2,786 | 197 | 153 | 205 | 63 |
+| 19 | 5,990 | 5,053 | 145 | 70 | 626 | 96 |
 | 20 | 2,954 | 2,009 | 474 | 38 | 376 | 57 |
 | 21 | 1,593 | 1,414 | 22 | 26 | 90 | 41 |
-| All | 13,944 | 11,262 | 838 | 287 | 1,297 | 260 |
+| All | 13,941 | 11,262 | 838 | 287 | 1,297 | 257 |
 
-A vote is found where the chair asks who is in favour. Where that question has a wording the reader does not know, the vote is in no column. 37 times the chair asks who is against and the reader knows no question before it; most of these are votes. A few requests that are no vote ("Ich bitte diejenigen, die der Debatte folgen wollen, sich hinzusetzen") are counted under "No result read".
+A vote is found where the chair asks who is in favour. Where that question has a wording the reader does not know, the vote is in no column. 37 times the chair asks who is against and the reader knows no question before it; most of these are votes. Some requests that are no vote ("Ich bitte diejenigen, die der Debatte folgen wollen, sich hinzusetzen") are counted too: 12 under "No result read" and a few under "Refused".
 
 TODOS.md counted one wording ("mit den Stimmen der/des/von", 4,132 times). It stands in more than half of the votes of WP 18 and in about a tenth of those of WP 20 and 21, where the chair more often asks and answers.
 
@@ -49,7 +49,7 @@ Three samples were drawn at random, the same number from each Wahlperiode, and r
 | Sides the program left out | 36 | 14 | 11 |
 | Votes refused | 28 | 7 | 25 |
 
-No vote is in two samples. The third column is the one that counts, because the reader was never corrected on that sample. It was drawn after the first round of fixes from the review. The second round changed 145 of the 13,944 readings; its causes came from a search of all sittings, and the column is scored with the final reader. With one error in 175 votes, the true share can be as high as 3.1 % (95 % confidence). The samples hold only votes the reader finds. One passage of the second sample was cut too short when it was drawn, so its annotator could not see the answer; it counts on neither side.
+No vote is in two samples. The third column is the one that counts, because the reader was never corrected on that sample. It was drawn after the first round of fixes from the review. The second round changed 145 readings, and its causes came from a search of all sittings. Another AI model then read all 145 against the chair's words. None had a wrong side, but two votes were counted twice, because "Wer gegen die Überweisung ist, den bitte ich um das Handzeichen" was read as a question in favour (19/3, 19/94). The same had happened in 18/204 ("Wer will nicht dafür stimmen?"). Correcting it changed five readings. The column is scored with the final reader. With one error in 175 votes, the true share can be as high as 3.1 % (95 % confidence). The samples hold only votes the reader finds. One passage of the second sample was cut too short when it was drawn, so its annotator could not see the answer; it counts on neither side.
 
 The one wrong vote of the third sample is in 19/5: "einstimmig angenommen", and then "Es gibt eine Enthaltung bei der AfD". The reader takes the one member for the group.
 
