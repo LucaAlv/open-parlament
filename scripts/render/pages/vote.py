@@ -35,6 +35,7 @@ _SECTION = Template("anchor title body", '<section id="{anchor}" class="vote-sec
 _PARAGRAPH = Template("text", "<p>{text}</p>")
 _NOTE = Template("text", '<p class="note">{text}</p>')
 _STRONG = Template("text", "<b>{text}</b>")
+_TITLE = Template("text", '<p class="what">{text}</p>')
 _LINK = Template("target label", '<a href="{target}">{label}</a>')
 _SENTENCE = Template("text", '<blockquote class="excerpt">{text}</blockquote>')
 _RECORD = Template("text", '<p class="excerpt">{text}</p>')
@@ -65,7 +66,7 @@ def page(entry: votes_feature.StoredVotePage, *, newest: shell.Sitting | None, m
         body=_BODY.render(
             votes=_VOTES.render(anchor=VOTES, body=_verdict(entry, member_href)),
             departed=_SECTION.render(anchor=DEPARTED, title="Anders als die Mehrheit der eigenen Fraktion", body=_departed(vote, member_href)),
-            subject=_SECTION.render(anchor=SUBJECT, title="Worum es geht", body=_subject(entry)),
+            subject=_SECTION.render(anchor=SUBJECT, title="Worum es geht", body=_official(vote) + _subject(entry)),
             papers=_SECTION.render(anchor=PAPERS, title="Unterlagen", body=_papers(entry, bill_slugs)),
         ),
         depth=1,
@@ -100,9 +101,8 @@ def _verdict(entry: votes_feature.StoredVotePage, member_href: MemberHref) -> Ht
     day, number = format_date(vote.get("date")), entry.document_number
     evidence = _evidence(entry)
     return verdict(
-        decided.words,
-        title=derive.clean_text(vote.get("description")) or _heading(vote),
-        when=" · ".join(filter(None, (f"Namentliche Abstimmung am {day}" if day else "Namentliche Abstimmung", f"Sitzung {number}" if number else ""))),
+        decided.words.replace("Beschlussempfehlung", "Beschluss\u00adempfehlung"),  # wider than a narrow phone at this size
+        when=" · ".join(filter(None, (f"Abstimmung vom {day}" if day else "", f"Sitzung {number}" if number else ""))),
         meaning=_meaning(vote, decided),
         sheet=wall(
             origin=Reference(f"bundestag.de, Abstimmung {vote['id']}", _external(vote.get("detail_url"), "bundestag-roll-call")),
@@ -175,6 +175,10 @@ def _by_size(vote: Mapping[str, Any]) -> list[dict[str, Any]]:
     return sorted(derive.merge_fractions(vote.get("fractions")), key=lambda row: (row["name"] in derive.NO_ZUSAMMENSCHLUSS, -row["total"], row["name"]))
 
 
+def _name_order(member: Mapping[str, Any]) -> tuple[str, str]:
+    return derive.name_sort_key(member["name"])
+
+
 def _member(vote: Mapping[str, Any], member: Mapping[str, Any], member_href: MemberHref) -> Member:
     target = member_href(vote, member)
     return Member(member["name"], member["vote"], href(target) if target else None)
@@ -183,7 +187,7 @@ def _member(vote: Mapping[str, Any], member: Mapping[str, Any], member_href: Mem
 def _groups(vote: Mapping[str, Any], member_href: MemberHref) -> list[Group]:
     """One row per group with the counts a Stimme was filed under, and the printed ones where re-filing moved a
     Stimme in or out. A group the page printed and the re-filing left with nobody comes back with zero counts."""
-    people = sorted(vote["members"], key=lambda member: str(member["name"]))
+    people = sorted(vote["members"], key=_name_order)
     moved = [member for member in people if member.get("listed_faction")]
     rows = [(row["name"], Counts(**{kind: row["counts"][kind] for kind in KINDS})) for row in _by_size(vote)]
     emptied = sorted({member["listed_faction"] for member in moved} - {name for name, _ in rows})
@@ -212,7 +216,7 @@ def _departed(vote: Mapping[str, Any], member_href: MemberHref) -> Html:
     groups, inverted = derive.vote_abweichler(vote), bool(vote.get("inverted"))
     parts = []
     for row in _by_size(vote):
-        people = (groups.get(row["name"]) or {}).get("members")
+        people = sorted((groups.get(row["name"]) or {}).get("members") or [], key=_name_order)
         if people:
             majority = kind_word(derive.majority_vote(row["counts"]), inverted=inverted)
             parts.append(_DEPARTED.render(
@@ -231,6 +235,12 @@ def _departed(vote: Mapping[str, Any], member_href: MemberHref) -> Html:
 
 def _paragraphs(texts: Iterable[str]) -> Html:
     return join(_PARAGRAPH.render(text=text) for text in texts)
+
+
+def _official(vote: Mapping[str, Any]) -> Html:
+    """The whole title on bundestag.de, which names the Ausschuss and the Drucksachen, where the heading is a shorter one."""
+    title = derive.clean_text(vote.get("description"))
+    return _TITLE.render(text=title) if title and title != _heading(vote) else join(())
 
 
 def _subject(entry: votes_feature.StoredVotePage) -> Html:

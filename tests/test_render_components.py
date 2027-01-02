@@ -173,16 +173,15 @@ class GapInTheSourceTests(unittest.TestCase):
 
 
 class VerdictTests(unittest.TestCase):
-    # Value: protects=the verdict, the whole title, the day and what a Ja meant stand on the ground, and the sheet follows with the quoted sentence first, each part under its own source; fails_when=the title is cut, a computed word lands on the slip, or the excerpt loses its origin; why_new=new component; seam=none
+    # Value: protects=the verdict, the day and what a Ja meant stand on the ground, and the sheet follows with the quoted sentence first, each part under its own source; fails_when=a computed word lands on the slip, or the excerpt loses its origin; why_new=new component; seam=none
     def test_the_verdict_stands_on_the_ground_and_leads_to_the_sheet(self) -> None:
-        title = "Beschlussempfehlung " * 20
         sheet = votes.wall(
             origin=PAGE, total=Counts(1, 0, 0, 0), groups=[group("SPD", 1, 0, 0, 0)], direction="inverted", if_incomplete=MISSING,
             before=Part(Reference("Plenarprotokoll 21/50"), Html("<blockquote>Der Satz.</blockquote>")), before_label="Quelle dieses Satzes")
-        root = parse(votes.verdict("Antrag abgelehnt", title=title, when="am 19.12.2025", meaning=["Ja heißt hier: gegen den Antrag."], sheet=sheet))
+        root = parse(votes.verdict("Antrag abgelehnt", when="am 19.12.2025", meaning=["Ja heißt hier: gegen den Antrag."], sheet=sheet))
         ground = root.one(class_="verdict-block")
         self.assertEqual(ground.one(class_="verdict").text(), "Antrag abgelehnt")
-        self.assertEqual(ground.one(class_="what").text(), title.strip())
+        self.assertEqual(ground.one(class_="when").text(), "am 19.12.2025")
         slip = root.one(data_component="slip")
         self.assertEqual([origin.text() for origin in slip.all(data_component="origin")],
                          ["Quelle dieses Satzes: Plenarprotokoll 21/50", "Quelle: bundestag.de, Abstimmung 1009"])

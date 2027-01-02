@@ -330,16 +330,17 @@ def names_by_vote(members: Sequence[Member], *, inverted: bool = False) -> Html:
 # ---------------------------------------------------------------------------
 
 _VERDICT = Template(
-    "words title when meaning sheet",
-    '<div class="verdict-block" data-component="verdict"><p class="verdict">{words}</p><p class="what">{title}</p>'
+    "words when meaning sheet",
+    '<div class="verdict-block" data-component="verdict"><p class="verdict">{words}</p>'
     '<p class="when">{when}</p><div class="meaning">{meaning}</div></div>{sheet}',
 )
 _MEANING = Template("text", "<p>{text}</p>")
 
 
-def verdict(words: str, *, title: str, when: str | Html, meaning: Iterable[str | Html], sheet: Html) -> Html:
+def verdict(words: str, *, when: str | Html, meaning: Iterable[str | Html], sheet: Html) -> Html:
     """What a vote decided, on the ground because this site words it, and the line
-    that leads from it to the ``sheet`` with its sources. ``title`` is the official
-    one and is never cut. ``meaning``: what was voted on, what a Ja meant, and
+    that leads from it to the ``sheet`` with its sources. It has no place for the
+    official title: up to 500 characters would push the counts off a phone's first
+    screen. ``meaning``: what was voted on, what a Ja meant, and
     where the outcome comes from."""
-    return _VERDICT.render(words=words, title=title, when=when, meaning=join(_MEANING.render(text=text) for text in meaning), sheet=source_line(sheet))
+    return _VERDICT.render(words=words, when=when, meaning=join(_MEANING.render(text=text) for text in meaning), sheet=source_line(sheet))

@@ -1161,6 +1161,12 @@ _NAMES_AN_ANTRAG = re.compile(r"\b\w*antr(?:ag|ags|äge|ägen)\b", re.I)
 _OUTCOME_WORDS = {"accepted": "angenommen", "rejected": "abgelehnt"}
 
 
+def name_sort_key(name: Any) -> tuple[str, str]:
+    """Order of names a German reader expects (DIN 5007-1): ä as a, ß as ss."""
+    text = str(name or "")
+    return "".join(char for char in unicodedata.normalize("NFD", text) if not unicodedata.combining(char)).casefold(), text
+
+
 class VoteVerdict(NamedTuple):
     """What a namentliche Abstimmung decided, as a page says it.
 

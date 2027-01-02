@@ -141,7 +141,11 @@ class PageTests(unittest.TestCase):
         found = page()
         self.assertEqual(text(found, "h1"), "Ablehnung der Streichung von Erbschaftsteuer-Privilegien")
         self.assertEqual(text(found, ".verdict"), "Antrag abgelehnt")
-        self.assertEqual(text(found, ".what"), RECOMMENDATION)
+        # The official title is long and would push the counts off a phone's first screen.
+        self.assertEqual(text(section(found, "stimmen"), ".what"), "")
+        self.assertEqual(text(section(found, "worum-es-geht"), ".what"), RECOMMENDATION)
+        self.assertEqual(page(vote_heading=RECOMMENDATION).select(".what"), [])
+        self.assertEqual(text(found, ".when"), "Abstimmung vom 19.12.2025 · Sitzung 21/50")
         meaning = text(found, ".meaning")
         self.assertIn("Abgestimmt wurde über die Empfehlung, den Antrag abzulehnen. Ja heißt hier: gegen den Antrag.", meaning)
         self.assertIn("Mehrheitlich für den Antrag: Die Linke. Mehrheitlich gegen den Antrag: CDU/CSU, SPD.", meaning)
@@ -167,6 +171,15 @@ class PageTests(unittest.TestCase):
         self.assertNotIn("CDU/CSU", departed)
         nobody = section(page(people=members(SPD="yy", CDU="nx")), "anders-gestimmt").text()
         self.assertIn("Niemand stimmt anders als die Mehrheit der eigenen Fraktion oder Gruppe", nobody)
+
+    # Value: protects=names stand where a German reader looks for them, ä with a (DIN 5007-1); fails_when=they sort by code point, so Schäfer follows Schuster; why_new=seen on vote 657; seam=build_site.write_vote_pages
+    def test_names_stand_in_german_order(self) -> None:
+        people = [{**person, "name": name} for person, name in zip(members(SPD="nnnyyyyyy"), (
+            "Schuster, A", "Schäfer, B", "Weiß, C", "Zorn, D", "Özdemir, E", "Otto, F", "Weiss, B", "Ärger, G", "Adam, H"))]
+        found = page(people=people)
+        self.assertEqual([name.text() for name in section(found, "stimmen").select("details")[0].select("dd")],
+                         ["Adam, H", "Ärger, G", "Otto, F", "Özdemir, E", "Weiss, B", "Zorn, D", "Schäfer, B", "Schuster, A", "Weiß, C"])
+        self.assertEqual([name.text() for name in section(found, "anders-gestimmt").select("dd")], ["Schäfer, B", "Schuster, A", "Weiß, C"])
 
     def test_the_papers(self) -> None:
         found = page()
