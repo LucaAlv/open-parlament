@@ -8,6 +8,7 @@ from typing import Any
 
 import html
 import _support
+import _dossier_fixture
 import _site_store_fixture as store_fixture
 from _support import split_media_screen
 from _page import Page
@@ -145,8 +146,7 @@ class DossierLayoutTests(unittest.TestCase):
                 report["protocol"] = {**report["protocol"], "verteildatum": value}
                 markup = store_fixture.dossier(report)
                 self.assertEqual("verteilt am" in markup, expected)
-                self.assertEqual(pulse_html.distributed_phrase(report["protocol"]),
-                                 " · verteilt am 2026-06-15" if expected else "")
+                self.assertEqual(" · verteilt am 15.06.2026</p>" in markup, expected)
 
     def test_layout_css_wraps_document_links_and_speaker_names(self) -> None:
         markup = store_fixture.dossier(self.report)
@@ -158,11 +158,11 @@ class DossierLayoutTests(unittest.TestCase):
         )
         self.assertRegex(markup, r'\.speaker-row strong\s*\{[^}]*overflow-wrap:anywhere;')
         self.assertIn(
-            "grid-template-columns:10px minmax(96px, .85fr) minmax(110px, 1fr) 44px max-content;",
+            "grid-template-columns:10px minmax(96px, .85fr) minmax(110px, 1fr) 72px max-content;",
             markup,
         )
         self.assertIn(
-            "grid-template-columns:10px minmax(0,1fr) 48px max-content;",
+            "grid-template-columns:10px minmax(0,1fr) 72px max-content;",
             markup,
         )
 
@@ -346,13 +346,13 @@ class AttentionRankingTests(unittest.TestCase):
         aside = self._aside(markup)
         self.assertEqual(re.findall(r'<a class="attention-row" href="#top-(\d+)"[^>]*>', aside), ["3", "2"])
         self.assertIn('<a class="attention-row" href="#top-3" data-cards="top-1 top-3 top-4" title="Rente">', aside)
-        self.assertIn("6 Reden", aside)
+        self.assertIn("6 von 11 Reden (55 %)", aside)
         self.assertIn("<span>Tagesordnungspunkte</span><strong>2</strong>", markup)
-        said = re.findall(r"<p>(\d+ von 11 extrahierten Reden gehören zu [^<]*)</p>", markup)
-        self.assertEqual(said, ["0 von 11 extrahierten Reden gehören zu diesem Teil des Tagesordnungspunkts, 6 zum ganzen.",
-                                "5 von 11 extrahierten Reden gehören zu diesem Tagesordnungspunkt.",
-                                "2 von 11 extrahierten Reden gehören zu diesem Teil des Tagesordnungspunkts, 6 zum ganzen.",
-                                "4 von 11 extrahierten Reden gehören zu diesem Teil des Tagesordnungspunkts, 6 zum ganzen."])
+        said = re.findall(r"<p>(\d+ von 11 Reden der Sitzung [^<]*)</p>", markup)
+        self.assertEqual(said, ["0 von 11 Reden der Sitzung (0 %) · 0 in diesem Teil, 6 im ganzen Tagesordnungspunkt",
+                                "5 von 11 Reden der Sitzung (45 %)",
+                                "2 von 11 Reden der Sitzung (18 %) · 2 in diesem Teil, 6 im ganzen Tagesordnungspunkt",
+                                "4 von 11 Reden der Sitzung (36 %) · 4 in diesem Teil, 6 im ganzen Tagesordnungspunkt"])
 
     # Value: protects=the button that opens the ranking says how many rows there are; fails_when=it counts the parts of a resumed item, or a list
     #   of few items collapses because one has many parts; seam=dossier.page
@@ -387,7 +387,8 @@ class AttentionRankingTests(unittest.TestCase):
         )
         self.assertIn(
             'class="row-title">zur &quot;Sicherung &amp; Zukunft&quot; &lt;Thema&gt; mit einem sehr langen '
-            'ergänzenden Abschnitt…</span>',
+            'ergänzenden Abschnitt, der die sichtbare Zeile über ihre maximale Länge hinaus verlängert</span>'
+            '<span class="row-metric">Beratung des Antrags der Fraktion der CDU/CSU</span>',
             rendered,
         )
         self.assertNotIn("Beratung des Antrags", rendered.split('<span class="row-title">', 1)[1].split('</span>', 1)[0])
@@ -580,7 +581,7 @@ class AttentionRankingTests(unittest.TestCase):
         )
         self.assertRegex(
             aside,
-            r'<div class="ranking-note">Nach Anzahl der Reden sortiert · Balken: Anteil an der gesamten Sitzung</div>',
+            r'<div class="ranking-note">Nach Anzahl der Reden sortiert</div>',
         )
         self.assertNotIn("Sortiert nach Anzahl der Reden.", aside)
         self.assertLess(aside.index('class="ranking-head"'), aside.index('class="ranking-note"'))
@@ -807,7 +808,7 @@ class AttentionRankingTests(unittest.TestCase):
         self.assertIn(f'<details class="speech-card" id="{anchor}">', markup)
         script = dossier_page.speech_hash_runtime_script()
         self.assertEqual(markup.count(script), 1)
-        self.assertIn("matches('details.speech-card')", script)
+        self.assertIn("closest('details.speech-card')", script)
         self.assertIn("addEventListener('hashchange', revealSpeech)", script)
         self.assertLess(markup.index(script), markup.index(pulse_html.page_scripts()))
 
@@ -1404,9 +1405,9 @@ class WeekRadarHelperTests(unittest.TestCase):
         nothing = {"index": 2, "heading": "Aktuelle Stunde"}
         self.assertIn(
             "Keine Reden; weitere Beiträge siehe oben",
-            dossier_page.render_speech_details(only_questions, pulse_html.item_stats(only_questions)),
+            _dossier_fixture.spoken(only_questions)[1],
         )
-        markup = dossier_page.render_speech_details(nothing, pulse_html.item_stats(nothing))
+        markup = _dossier_fixture.spoken(nothing)[1]
         self.assertIn("Keine Reden im XML", markup)
         self.assertNotIn("siehe Beiträge", markup)
 
@@ -1419,7 +1420,7 @@ class WeekRadarHelperTests(unittest.TestCase):
             with self.subTest(record=sorted(record)):
                 item = {"index": 1, "heading": "Aktuelle Stunde",
                         "xml_speakers": [{"rede_id": "R1", "sequence": 1, "speaker": {"display_name": "A B"}, **record}]}
-                markup = dossier_page.render_speech_details(item, pulse_html.item_stats(item))
+                markup = _dossier_fixture.spoken(item)[1]
                 self.assertIn("Dieser Bericht enthält keinen Redetext.", markup)
                 self.assertNotIn("Absatz.", markup)
 
@@ -1429,7 +1430,7 @@ class WeekRadarHelperTests(unittest.TestCase):
         item = {"index": 1, "xml_contributions": [
             {"kind": "befragung_frage", "rede_id": "R1", "sequence": 1, "speaker": {"display_name": "A B"},
              "text": "Erster Absatz.\nZweiter Absatz.", "snippet": "Erster Absatz."}]}
-        markup = dossier_page.render_contribution_details(item, {"id": "1"}, None)
+        markup = _dossier_fixture.listed_cards(item, {"id": "1"})
         self.assertIn('<details class="speech-card"', markup)
         self.assertNotIn("Absatz.", markup)
 

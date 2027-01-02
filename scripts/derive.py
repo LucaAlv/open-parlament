@@ -18,7 +18,7 @@ import unicodedata
 from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
-from typing import Any, Iterable, Mapping, Protocol, TypeVar
+from typing import Any, Iterable, Mapping, Protocol, Sequence, TypeVar
 from urllib.parse import urlsplit
 
 import protocol_text
@@ -279,6 +279,15 @@ DIE_LINKE_FRAKTION_ENDED = "2023-12-06"
 
 
 VOTE_COUNT_KEYS = ("yes", "no", "abstain", "absent")
+
+
+def in_seat_order(groups: Iterable[str], seat_order: Sequence[str]) -> list[str]:
+    """``groups`` in the one order a page shows them in: the Zusammenschlüsse from the most seats to
+    the fewest (``site_store.seat_order``), those it does not name by name, then fraktionslos, the
+    sides of a Sprechrolle and what names none."""
+    last = ("fraktionslos", *SPRECHROLLE_LABELS.values(), "Unbekannt")
+    ranks = {name: rank for rank, name in enumerate(seat_order)}
+    return sorted(groups, key=lambda name: (last.index(name) + 1 if name in last else 0, ranks.get(name, len(ranks)), name))
 
 
 def merge_fractions(fractions: Iterable[Mapping[str, Any]] | None) -> list[dict[str, Any]]:

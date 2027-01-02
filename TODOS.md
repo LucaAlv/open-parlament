@@ -491,6 +491,20 @@ Paths the check does not cover at all; `xml_contributions` has the same gaps:
 **Priority:** P3
 **Depends on:** None
 
+### Words and places of the Dossier (PR 2 of the restyle): what the land review of 2027-01-02 leaves
+
+**What:** points the `/land` review of `claude/dossier-words` (a fresh-eyes subagent, `code-review` at high, Codex) found and the fix-now rule defers. No sentence or figure on the 816 Dossiers is wrong because of them.
+1. **Five Erwiderungen stand in the list, apart from the Kurzintervention they answer:** 18/21 (Dagmar Schmidt), 18/42 (Christine Buchholz, Uwe Kekeritz), 18/88 (Ulrich Lange), 18/110 (André Hahn). The Protokoll prints them inside the Kurzintervention, so their `rede_id` is `nested:<Kurzintervention>:2` and their `sequence` comes after all whole units of the item; `dossier.places` looks only at the next `sequence`. The Rede then says "mit 1 Kurzintervention" and not "und 1 Erwiderung". Fix: after an answer that moves, take the Erwiderungen `stable_ids.printed_in` names it for, where their parent is the same Rede.
+2. **The sentence "Weitere Beiträge, keine Reden und nicht mitgezählt: …" counts answers that now stand in their Rede.** It is true, but at 1,152 items it names more than the list below it shows, and at 523 of them no list follows. A half-sentence on where they stand would help; it must not claim all, because 92 answers stay in the list.
+3. **Those 92 answers** (32 Kurzinterventionen, 60 Erwiderungen) are not named on the closed line of the Rede they answer, such as `ID2110007700` in 21/100. Plan section 2 leaves them in the list with a link and says nothing of the line.
+4. **For PR 4's `tests/dossier_browser_check.js`:** no test fails when `speech_hash_runtime_script` no longer opens the Rede around a Kurzintervention or scrolls to the Rede instead of the answer; a unit test only looks for the selector. It works in the browser (2027-01-02).
+5. **For PR 4's markup:** below 720px the Mehrheitsvotum of a Fraktion is hidden (`.vote-fraction-row em`, older than this branch). The pills say "Enthaltung 134" where the kit's rule is the plural for every number but 1. Ranking titles are cut after four lines by CSS, with the whole heading in the hover text and at the item.
+6. **`tests/dossier_content_check.py` knows the page's own notes by their words** (`NOTES`), the tally by its elements (`total`, one `span`, `dd` or `li` for each count), a Fraktion's Stimmen by the `h4` above them, and a vote panel by an id or class that starts with `vote-`. PR 4 changes some of these; a new note in a Rede shows as "a paragraph that is not its own". The check does not read what the page works out (shares, ranking, Mehrheitsvotum, "mit 2 Zwischenfragen"); `tests/test_dossier_page.py` does.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** 4 to 6 belong to PR 4 of `docs/plans/dossier-restyle.md`
+
 ### Store digest and gate/loader edges: what the land review of 2026-12-11 leaves
 
 **What:** wording, test hygiene and latent shapes that the `/land` review of store-gate-loader-edges (2026-12-11; a fresh-eyes subagent and `code-review` at high) found and the fix-now rule defers. No current input reaches any of them: `.context/site` (806 reports) gives check 7 no problem.
@@ -4267,6 +4281,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- Words and places of the Dossier (PR 2 of `docs/plans/dossier-restyle.md`; part of "Apply DESIGN.md to the site"): v0.50.74.0, 2027-01-02, branch `claude/dossier-words`. No figure moved. What the review left stands in "Words and places of the Dossier (PR 2 of the restyle)". PR 3 (the parts) and PR 4 (the restyle) are open.
 - "Diskursanalyse: precomputed term series per Zusammenschluss and month", the pages as unlinked drafts: v0.50.66.0, 2027-01-02, branch `claude/begriffe-seiten-nach-main` (`docs/plans/analysen-begriffe.md`). Linking them, once the owner says they may be read, and what the landing review left, stay open in the entry.
 - "A replay can leave a report's DIP warnings one replay behind": v0.50.38.0 and v0.50.59.0, 2027-01-01, branches `claude/dossier-store` and `claude/replay-dip-matching`. Every replay matches the DIP records of every sitting again and restates its notices with them.
 - Faster rebuilds (request of 2026-12-31): v0.50.65.0, 2027-01-01, branch `claude/faster-rebuilds`. A rebuild waits for the disk once, before the new store takes the old one's place. The gain is small: a full replay took 478 s instead of 498 s, and 639 s instead of 703 s beside a test suite, one run each. What stays open is under "Faster rebuilds: review findings (2027-01-01)".

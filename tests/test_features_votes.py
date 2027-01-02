@@ -307,7 +307,7 @@ class VoteMemberProfileLinkTests(unittest.TestCase):
                 member = {"name": "Ada Beispiel", "faction": "SPD", "vote": "yes", "profile_url": profile_url}
                 markup = vote_summary(self._item(member), mp_lookup={})
                 self.assertIn('<li class="member-vote-row"><strong>Ada Beispiel</strong>', markup)
-                self.assertIn('<span class="vote-pill vote-yes">ja</span>', markup)
+                self.assertIn('<span class="vote-pill vote-yes">Ja</span>', markup)
                 self.assertNotIn('<strong><a href=', markup)
                 self.assertNotIn(profile_url, markup)
 
@@ -842,6 +842,7 @@ class VoteLeadTests(unittest.TestCase):
         vote = _vote(total={"yes": 0, "no": 5})
         markup = vote_summary({"votes": [vote]})
         self.assertIn("0 Ja, 5 Nein, Enthaltungen: nicht überliefert", markup)
+        self.assertIn("10 Ja, 5 Nein, 1 Enthaltung)", vote_summary({"votes": [_vote(total={"yes": 10, "no": 5, "abstain": 1})]}))
 
     def test_fixture_votes_811_906_996_and_1005_keep_their_recorded_subject_and_counts(self) -> None:
         votes = json.loads((FIXTURES / "vote_interpretation_votes.json").read_text(encoding="utf-8"))
@@ -853,7 +854,7 @@ class VoteLeadTests(unittest.TestCase):
                 self.assertIn(expected, markup)
                 self.assertIn("Ja", markup)
                 self.assertIn("Nein", markup)
-                self.assertIn("Enthaltungen", markup)
+                self.assertIn("Enthaltung", markup)
 
     def test_vote_921_lead_preserves_procedural_motion_despite_matching_bill(self) -> None:
         # https://www.bundestag.de/parlament/plenum/abstimmung/abstimmung?id=921

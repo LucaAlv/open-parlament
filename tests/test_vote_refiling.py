@@ -384,7 +384,7 @@ class PanelTests(unittest.TestCase):
         filed(sole, KAMANN)
         rows = vote_summary({"index": 1, "votes": [sole]}, "complete").split('<div class="vote-fractions">')[1].split('<p class="vote-state-note">')[0]
         self.assertIn("<strong>AfD</strong>", rows)
-        self.assertIn('title="ja: 1"', rows)
+        self.assertIn('title="Ja: 1"', rows)
         self.assertNotIn("<strong>fraktionslos</strong>", rows)
 
     # Value: protects=a vote with nothing moved has no such line; fails_when=the note renders unconditionally;

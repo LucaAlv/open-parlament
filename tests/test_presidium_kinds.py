@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 import _support
+import _dossier_fixture
 import _site_store_fixture as store_fixture
 import derive
 import rede_turns
@@ -16,7 +17,6 @@ import reviewed_units
 import speech_kinds as sk
 import validate_dip_protocol as dip
 from render.pages import abgeordnete
-from render.pages import dossier as dossier_page
 from withheld_assert import assert_withheld
 
 
@@ -730,18 +730,18 @@ class SiteTests(unittest.TestCase):
         self.assertRegex(panel, r'<dt>Ansprachen</dt>\s*<dd>1</dd>')
         self.assertIn('Erwiderungen, mündliche Erklärungen, Ansprachen sowie Fragen und Antworten zählen gesondert.', panel)
         # The role printed with the name (18/178) is shown without it.
-        card = dossier_page.render_contribution_details({'index': 1, 'xml_contributions': [{
+        card = _dossier_fixture.listed_cards({'index': 1, 'xml_contributions': [{
             'kind': 'ansprache', 'sequence': 1, 'rede_id': 'ID1', 'text': 'Gedenkworte.',
             'speaker': {'display_name': 'Dr. Norbert Lammert', 'first_name': 'Norbert', 'last_name': 'Lammert',
-                        'role': 'Präsident Dr. Norbert Lammert'}}]}, {'id': '18/178'}, None)
+                        'role': 'Präsident Dr. Norbert Lammert'}}]}, {'id': '18/178'})
         self.assertIn('<em>Ansprache · Präsident</em>', card)
 
     def test_an_ansprache_card_without_a_printed_role_is_labelled_plain(self):
         # Value: protects=an Ansprache whose speaker prints no role is labelled "Ansprache" with no dangling separator; fails_when=the empty-role guard in render_contribution_details is removed; why_new=T17 covers only cards with a role; seam=none; no_claim=page layout (card fragment only)
-        card = dossier_page.render_contribution_details({'index': 1, 'xml_contributions': [{
+        card = _dossier_fixture.listed_cards({'index': 1, 'xml_contributions': [{
             'kind': 'ansprache', 'sequence': 1, 'rede_id': 'ID1', 'text': 'Gedenkworte.',
             'speaker': {'display_name': 'Dr. Norbert Lammert', 'first_name': 'Norbert', 'last_name': 'Lammert',
-                        'role': 'Dr. Norbert Lammert'}}]}, {'id': '18/178'}, None)
+                        'role': 'Dr. Norbert Lammert'}}]}, {'id': '18/178'})
         self.assertIn('<em>Ansprache</em>', card)
         self.assertNotIn('Ansprache ·', card)
 

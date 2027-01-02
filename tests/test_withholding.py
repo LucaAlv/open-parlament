@@ -13,6 +13,7 @@ from datetime import date
 from pathlib import Path
 
 import _support
+import _dossier_fixture
 import build_site as build
 import sitting_coverage
 import data_export
@@ -1373,7 +1374,7 @@ class OutputTests(unittest.TestCase):
         self.assertEqual(dossier_page.render_top_withheld({"xml_withheld": []}, {"id": "18/7"}), "")
         # A TOP whose only Rede is withheld says so instead of "Keine Reden im XML".
         self.assertIn("Keine gezählten Reden; zurückgehaltene Rede siehe oben",
-                      dossier_page.render_speech_details(item, {"speech_count": 0, "total_chars": 0, "speakers": []}))
+                      _dossier_fixture.spoken(item)[1])
 
     # Value: protects=the Dossier calls withheld units Reden only where each would be one (would_be "speech"); a unit
     #   read as a Zwischenfrage or another Beitrag kind makes the line and the empty-cards fallback say Einheit(en);
@@ -1384,7 +1385,7 @@ class OutputTests(unittest.TestCase):
             reviewed = [{**entry(rid, redner), "reads_as": reading} for rid, (redner, reading) in readings.items()]
             item = dip.xml_top_fields(dip.parse_protocol_xml(xml, reviewed=reviewed)["agenda_items"][0])
             return (re.sub(r"<[^>]+>", "", dossier_page.render_top_withheld(item, {"id": "18/7"})),
-                    dossier_page.render_speech_details(item, {"speech_count": 0, "total_chars": 0, "speakers": []}))
+                    _dossier_fixture.spoken(item)[1])
         line, _ = line_and_fallback(sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei")), {"R2": ("B", "zwischenfrage")})
         self.assertIn("Zurückgehalten, nicht mitgezählt (1 Einheit): Zwei (SPD)", line)
         line, fallback = line_and_fallback(sitting(by("R1", "A", "Eins"), by("R2", "B", "Zwei")),

@@ -150,8 +150,8 @@ class DossierFromStoreTests(unittest.TestCase):
         html = self.page(report(xml_speakers=[rede], xml_speech_count=1, xml_contributions=[frage], heading_paragraphs=HEADING,
                                 page_range={"start": {"page": 12, "quadrant": "A"}, "end": {"page": 13, "quadrant": "C"}},
                                 xml_drucksachen=[{"dokumentnummer": "21/7", "url": "https://dserver.bundestag.de/btd/21/000/2100007.pdf"}]))
-        for shown in ("Tagesordnungspunkt 1 · 12A-13C", "Zwei Punkte fehlen. Eine Abstimmung passt nicht.", "Dr. Eva Waldmann",
-                      "Bundesministerin für Wald · Seite 12B", "<p>Der Wald steht.</p><p>Danke.</p>", "Bundesregierung 1", "Otto Wiese",
+        for shown in ("Tagesordnungspunkt 1 · S. 12 A bis 13 C", "Zwei Punkte fehlen. Eine Abstimmung passt nicht.", "Dr. Eva Waldmann",
+                      "Bundesministerin für Wald · S. 12 B", "<p>Der Wald steht.</p><p>Danke.</p>", "Bundesregierung 1", "Otto Wiese",
                       ">Enthaltende Rede</a>", '2100007.pdf">21/7</a>'):
             with self.subTest(shown):
                 self.assertIn(shown, html)
@@ -191,7 +191,7 @@ class DossierFromStoreTests(unittest.TestCase):
         sitting["protocol"]["pdf_url"] = "https://dserver.bundestag.de/btp/21/21002.pdf"
         sitting["agenda_items"][1].update(xml_speakers=[rede(2, 10)], xml_speech_count=1)
         html = self.page(sitting)
-        self.assertEqual(re.findall(r"Textumfang <strong>([^<]*)<", html), ["75,0%", "25,0%"])
+        self.assertEqual(re.findall(r"Zeichen, (\d+ %) des Redetextes", html), ["75 %", "25 %"])
         self.assertIn(">Originalprotokoll · S. 13</a>", html)
         papers = [html.index(f"21/{number}</") for number in (9, 8, 5, 3)]
         self.assertEqual(papers, sorted(papers))
@@ -270,7 +270,7 @@ class DossierFromStoreTests(unittest.TestCase):
                          api={"linked_drucksachen": [{"dokumentnummer": "12/25", "herausgeber": "BR"}]})
         sitting["protocol"]["verteildatum"] = "2025-05-15"
         html = self.page(sitting)
-        for shown in ("<h1>Protokoll der 2. Sitzung</h1>", "Sitzung vom 2025-05-14 · verteilt am 2025-05-15", ">BR-Drs. 12/25</", "SPD 2"):
+        for shown in ("<h1>Protokoll der 2. Sitzung</h1>", "Sitzung vom 14.05.2025 · verteilt am 15.05.2025", ">BR-Drs. 12/25</", "SPD 2"):
             with self.subTest(shown):
                 self.assertIn(shown, html)
         self.assertNotIn("Unbekannt", html)

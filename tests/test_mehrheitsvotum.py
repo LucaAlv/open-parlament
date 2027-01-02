@@ -97,7 +97,7 @@ class StaleCachedReportTests(unittest.TestCase):
         self.assertEqual(set(rows), {"SPD", "CDU/CSU", "FDP"})
         self.assertNotIn('<em class="vote-pill', rows["SPD"])
         self.assertNotIn('<em class="vote-pill', rows["CDU/CSU"])
-        self.assertIn('<em class="vote-pill vote-yes">ja</em>', rows["FDP"])
+        self.assertIn('<em class="vote-pill vote-yes">Ja</em>', rows["FDP"])
         # "nicht abgegeben" is a Stimme count, never a Mehrheitsvotum pill.
         self.assertNotIn("vote-absent", "".join(re.findall(r'<em class="vote-pill[^>]*>', markup)))
 

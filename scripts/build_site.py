@@ -5180,13 +5180,16 @@ class StoredDossiers(Mapping[str, dossier_page.Stored]):
         self._path = database_path
         with contextlib.closing(facts.open_readonly(database_path)) as conn:
             self._votes, self._acquisitions = votes_feature.stored_sitting_votes(conn), site_store.acquisitions(conn)
-            self._ids = [protocol_id for (protocol_id,) in conn.execute("SELECT id FROM protocols")]
+            numbers = dict(conn.execute("SELECT id, document_number FROM protocols"))
+            periods = {protocol_id: parse_wahlperiode(number) for protocol_id, number in numbers.items()}
+            orders = {period: tuple(site_store.seat_order(conn, period)) for period in set(periods.values()) if period is not None}
+            self._seat_orders = {protocol_id: orders.get(period, ()) for protocol_id, period in periods.items()}
 
     def __iter__(self) -> Iterator[str]:
-        return iter(self._ids)
+        return iter(self._seat_orders)
 
     def __len__(self) -> int:
-        return len(self._ids)
+        return len(self._seat_orders)
 
     def __getitem__(self, protocol_id: str) -> dossier_page.Stored:
         with contextlib.closing(facts.open_readonly(self._path)) as conn:
@@ -5194,7 +5197,8 @@ class StoredDossiers(Mapping[str, dossier_page.Stored]):
         return dossier_page.Stored(
             sitting,
             {component: row.shown_state for component, row in self._acquisitions.get(protocol_id, {}).items()},
-            self._votes.get(protocol_id, votes_feature.SittingVotes()))
+            self._votes.get(protocol_id, votes_feature.SittingVotes()),
+            self._seat_orders[protocol_id])
 
 
 def stored_entries(output_dir: Path, database_path: Path, cached: Iterable[Mapping[str, Any]] = ()) -> list[dict[str, Any]]:

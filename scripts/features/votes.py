@@ -165,6 +165,8 @@ class VotePanelContext:
     vote_passages: Mapping[str, antrag_text.VotePassages] = field(default_factory=dict)
     link_reviews: Mapping[str, list[Any]] = field(default_factory=dict)
     co_committees: Mapping[str, Mapping[str, list[str]]] = field(default_factory=dict)
+    #: The Zusammenschlüsse in the order the whole page shows them in.
+    seat_order: tuple[str, ...] = ()
 
 
 def member_name_html(vote: dict[str, Any], member: dict[str, Any], panel: VotePanelContext) -> str:
@@ -262,6 +264,7 @@ def render_vote_lead(vote: Mapping[str, Any], report: Mapping[str, Any], site_pr
     count_parts = []
     for key, label in (("yes", "Ja"), ("no", "Nein"), ("abstain", "Enthaltungen")):
         value = counts.get(key)
+        label = "Enthaltung" if key == "abstain" and value == 1 else label
         count_parts.append(f"{html.format_int(value)} {label}" if isinstance(value, int) and not isinstance(value, bool) else f"{label}: nicht überliefert")
     tally = ", ".join(count_parts)
     when = f"Am {date} fand im Bundestag" if date else "Im Bundestag fand"
@@ -499,8 +502,11 @@ def _fraction_group_html(
     color = html.PARTY_COLORS.get(name, "#6b7280")
     # No Mehrheitsvotum (a tie, or nobody voted) is no pill, not a
     # "nicht abgegeben" one. An inverted vote names a tie ("geteilt"),
-    # which gets its own colour.
-    position = (derive.fraction_position(counts, True) if vote.get("inverted") else html.VOTE_LABELS.get(leading))
+    # which gets its own colour, and says what a Ja or a Nein meant.
+    position = html.VOTE_LABELS.get(leading)
+    if vote.get("inverted"):
+        meant = derive.fraction_position(counts, True)
+        position = f"{position} (hier: {meant})" if leading in {"yes", "no"} else meant
     pill = (
         f'<em class="vote-pill vote-{html.esc(leading or "split")}">{html.esc(position)}</em>'
         if position
@@ -591,12 +597,12 @@ def _link_review_html(reviews: list[Any], linked: bool, agenda_items: list[Any])
 
 
 def _member_sections_html(vote: dict[str, Any], panel: VotePanelContext) -> str:
-    """The Einzelstimmen grid, one section per group, fraktionslos last."""
+    """The Einzelstimmen grid, one section per group, in the order of the page."""
     member_groups: dict[str, list[dict[str, Any]]] = {}
     for member in vote.get("members") or []:
         member_groups.setdefault(str(member.get("faction") or "Unbekannt"), []).append(member)
     member_sections = []
-    for faction in sorted(member_groups, key=lambda value: (value == "fraktionslos", value)):
+    for faction in derive.in_seat_order(member_groups, panel.seat_order):
         rows = []
         for member in sorted(member_groups[faction], key=lambda value: str(value.get("name") or "")):
             vote_key = str(member.get("vote") or "")
@@ -659,9 +665,10 @@ def render_vote_summary(item: dict[str, Any], acquisition_state: str | None, pan
         # One gap note for the vote when no group has member rows, else one
         # under each group that is short.
         no_members = bool(abweichler) and all(group["state"] == "no_members" for group in abweichler.values())
+        fractions = {fraction["name"]: fraction for fraction in derive.merge_fractions(vote.get("fractions"))}
         fraction_rows = "".join(
-            _fraction_group_html(fraction, abweichler, no_members, panel, vote)
-            for fraction in derive.merge_fractions(vote.get("fractions"))
+            _fraction_group_html(fractions[name], abweichler, no_members, panel, vote)
+            for name in derive.in_seat_order(fractions, panel.seat_order)
         )
         committee_line = render_committee_line(derive.vote_committees(vote, panel.report), document_links, document_chambers)
         total = vote.get("total") or {}
@@ -1068,6 +1075,7 @@ class VotesComponent(BaseComponent):
             mp_lookup=ctx.get("mp_lookup"),
             mp_prefix=ctx.get("mp_prefix", "../abgeordnete/"),
             site_prefix=ctx.get("site_prefix", "../"),
+            seat_order=ctx.get("seat_order", ()),
         )
         return [render_vote_summary(ctx["item"], ctx.get("acquisition_state"), panel)]
 

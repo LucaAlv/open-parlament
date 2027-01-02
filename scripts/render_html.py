@@ -47,9 +47,9 @@ PARTY_COLORS = {
 }
 
 VOTE_LABELS = {
-    "yes": "ja",
-    "no": "nein",
-    "abstain": "enthalten",
+    "yes": "Ja",
+    "no": "Nein",
+    "abstain": "Enthaltung",
     "absent": "nicht abgegeben",
 }
 
@@ -2286,12 +2286,13 @@ def render_party_stack(
     total: int,
     min_width: float = 4.0,
     class_name: str = "stack",
+    order: Iterable[str] | None = None,
 ) -> str:
-    """Stacked party bar. The radar passes min_width=0 for exact widths."""
+    """Stacked party bar, the largest first unless ``order`` names the parties. The radar passes min_width=0 for exact widths."""
     if total <= 0:
         return f'<div class="{class_name} empty"></div>'
     parts = []
-    for party, count in counter.most_common():
+    for party, count in counter.most_common() if order is None else [(party, counter[party]) for party in order]:
         width = max(min_width, count / total * 100)
         color = PARTY_COLORS.get(party, "#6b7280")
         parts.append(
@@ -2529,13 +2530,6 @@ def render_source_links(item: dict[str, Any]) -> str:
     if not links:
         return '<span class="muted">Keine Drucksache im XML</span>'
     return "".join(links)
-
-
-def distributed_phrase(protocol: dict[str, Any]) -> str:
-    """" · verteilt am <date>", or nothing when DIP gives no ``verteildatum``
-    (no WP 18 sitting has one)."""
-    distributed = str(protocol.get("verteildatum") or "").strip()
-    return f" · verteilt am {esc(distributed)}" if distributed else ""
 
 
 def _document_key(doc: dict[str, Any]) -> tuple[str, str] | None:

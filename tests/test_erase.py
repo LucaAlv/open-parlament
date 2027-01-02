@@ -11,6 +11,7 @@ from unittest import mock
 from pathlib import Path
 
 import _support  # noqa: F401  (puts scripts/ on the path, installs an empty reviewed list)
+import _dossier_fixture
 import _site_store_fixture as store_fixture
 import persist_store as store
 import publish_release as publish
@@ -773,7 +774,7 @@ class StoreTests(unittest.TestCase):
             "speaker": {"display_name": "Gast"}}, {
             "kind": "kurzintervention", "rede_id": "ID8", "sequence": 98, "parent_rede_id": "ID 1",
             "speaker": {"display_name": "Gast"}}]
-        cards = dossier_page.render_contribution_details(item, cached["protocol"], None)
+        cards = _dossier_fixture.listed_cards(item, cached["protocol"])
         self.assertIn(f'<a href="#{rows["nested:ID2:2"]}">Enthaltender Beitrag</a> (Text auf Verlangen entfernt)', cards)
         self.assertIn(f'<a href="#{unit_id}">Bezugsrede</a> (Text auf Verlangen entfernt)', cards)
 
@@ -1018,13 +1019,12 @@ class SiteTests(unittest.TestCase):
     #   (0 Beiträge)"; why_new=no test reached the empty branch (mutant survived test_erase and test_a1_followups);
     #   seam=none; no_claim=the sitting section's own guard (pinned in test_the_dossier_names_an_erased_beitrag_in_its_top)
     def test_a_top_with_only_an_erased_beitrag_points_above(self):
-        import render_html as html
         row = {"kind": "kurzintervention", "rede_id": "R3", "sequence": 3, "reason": "erased",
                "speaker": {"display_name": "Eins Eins", "fraktion": "SPD"}}
         item = {"index": 1, "xml_withheld_contributions": [row]}
-        self.assertIn("Keine Reden; weitere Beiträge siehe oben", dossier_page.render_speech_details(item, html.item_stats(item)))
+        self.assertIn("Keine Reden; weitere Beiträge siehe oben", _dossier_fixture.spoken(item)[1])
         for empty in ({"index": 1}, {"index": 1, "xml_withheld_contributions": []}):
-            self.assertIn("Keine Reden im XML", dossier_page.render_speech_details(empty, html.item_stats(empty)))
+            self.assertIn("Keine Reden im XML", _dossier_fixture.spoken(empty)[1])
             self.assertEqual(dossier_page.render_withheld_contributions(empty, {"id": "18/7"}), "")
 
     # Value: protects=D3 (owner, 2026-12-06): a stored Befragung answer whose containing Beitrag was erased links to the
@@ -1040,7 +1040,7 @@ class SiteTests(unittest.TestCase):
         item = dict(index=top["index"], **dip.xml_top_fields(parsed["agenda_items"][top["index"] - 1]))
         answer = next(c for c in item["xml_contributions"] if c["rede_id"] == "nested:ID1808400600:2")
         key = contribution_occurrence_id("18/84", None, answer["sequence"], answer["rede_id"])
-        cards = dossier_page.render_contribution_details(item, {"id": "18/84"}, None)
+        cards = _dossier_fixture.listed_cards(item, {"id": "18/84"})
         self.assertNotIn('id="contribution-contribution-', cards)
         start = cards.index(f'id="{key}"')
         card = cards[start:cards.index("</details>", start)]
@@ -1075,7 +1075,7 @@ class SiteTests(unittest.TestCase):
                 orphan = {"kind": "kurzintervention", "sequence": 99, "rede_id": "ID999", "parent_rede_id": "ID998",
                           "speaker": {}, "paragraphs": ["Text."]}
                 item["xml_contributions"] = [*item["xml_contributions"], orphan]
-                cards = dossier_page.render_contribution_details(item, {"id": "21/66"}, None)
+                cards = _dossier_fixture.listed_cards(item, {"id": "21/66"})
                 start = cards.index(f'id="{contribution_occurrence_id("21/66", None, 99, "ID999")}"')
                 card = cards[start:cards.index("</details>", start)]
                 self.assertNotIn('href="#', card)
@@ -1111,7 +1111,7 @@ class SiteTests(unittest.TestCase):
             turn("befragung_frage", 7, "B2\xa0"),
             turn("befragung_antwort", 8, "nested:B2:2", "B2"),
             turn("erwiderung", 9, "nested:K1:2", "R1")]}  # 18/42: printed in K1, answers for R1
-        cards = dossier_page.render_contribution_details(item, {"id": "21/1"}, None)
+        cards = _dossier_fixture.listed_cards(item, {"id": "21/1"})
         def card(sequence, rede_id):
             start = cards.index(f'id="{contribution_occurrence_id("21/1", None, sequence, rede_id)}"')
             return cards[start:cards.index("</details>", start)]
@@ -1146,7 +1146,7 @@ class SiteTests(unittest.TestCase):
                         "xml_contributions": [{"kind": kind, "sequence": 2, "rede_id": rede_id, "parent_rede_id": "W1",
                                                "speaker": {}, "paragraphs": ["Text."]}],
                         "xml_withheld": [{"rede_id": "W1", "sequence": 1, "reason": "reviewed", "would_be": would_be}]}
-                cards = dossier_page.render_contribution_details(item, {"id": "21/1"}, None)
+                cards = _dossier_fixture.listed_cards(item, {"id": "21/1"})
                 start = cards.index(f'id="{contribution_occurrence_id("21/1", None, 2, rede_id)}"')
                 card = cards[start:cards.index("</details>", start)]
                 with self.subTest(rede_id=rede_id, would_be=would_be):
@@ -1162,7 +1162,7 @@ class SiteTests(unittest.TestCase):
                 "xml_withheld": [{"reason": "withheld", "rede_id": None, "speaker": {}}],
                 "xml_withheld_contributions": [{"kind": "kurzintervention", "rede_id": "", "sequence": 2,
                                                 "reason": "erased", "speaker": {}}]}
-        cards = dossier_page.render_contribution_details(item, {"id": "21/1"}, None)
+        cards = _dossier_fixture.listed_cards(item, {"id": "21/1"})
         self.assertIn('id="contribution-v1-', cards)
         for absent in ('href="#', "Bezugsrede", "Enthaltender Beitrag"):
             self.assertNotIn(absent, cards)
