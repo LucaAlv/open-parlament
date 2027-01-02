@@ -50,6 +50,8 @@ class FakeTools(update_store.Tools):
         self.before = {}
         self.stammdaten: list[Path] = []
         self.stammdaten_fails = None
+        #: What ``asleep`` answers, the last one first.
+        self.sleeps: list[bool] = []
 
     def keep_stammdaten(self, site, cache):
         self.stammdaten.append(site)
@@ -72,6 +74,9 @@ class FakeTools(update_store.Tools):
     def release_version(self, today):
         return self.version
 
+    def asleep(self):
+        return bool(self.sleeps and self.sleeps.pop())
+
     def notify(self, text):
         self.notices.append(text)
         return self.notification_shown
@@ -79,6 +84,8 @@ class FakeTools(update_store.Tools):
     def step(self, command):
         if command[0] == "prefetch_dip_bulk.py":
             return "persons"
+        if "--fetch-vorgaenge" in command:
+            return "vorgaenge"
         if "--backfill-incomplete" in command:
             return "update"
         if "--repersist" in command:
@@ -279,7 +286,30 @@ class RunTests(UpdateStoreTestCase):
             conn.execute("ALTER TABLE withheld_turns DROP COLUMN would_be")
         code, output = self.main("run")
         self.assertEqual(code, 0, output)
-        self.assertEqual(self.tools.steps(), ["replay", "update", "replay", "gate", "export", "release"])
+        self.assertEqual(self.tools.steps(), ["vorgaenge", "replay", "update", "replay", "gate", "export", "release"])
+
+    # Value: protects=every step that asks DIP keeps the pause the operator chose; fails_when=one of them uses its own two seconds, so a test of a longer pause measures nothing, or a pause no clock can keep is accepted; why_new=whether a longer pause keeps DIP answering is to be measured; seam=main, the commands it runs
+    def test_the_pause_reaches_every_step_that_asks_dip(self) -> None:
+        with contextlib.closing(sqlite3.connect(self.site / "data/open-parlament.sqlite")) as conn, conn:
+            conn.execute("ALTER TABLE withheld_turns DROP COLUMN would_be")
+        code, output = self.main("run", "--sleep", "5")
+        self.assertEqual(code, 0, output)
+        asking = [command for command in self.tools.commands if command[0] in ("persons", "vorgaenge", "update")]
+        self.assertEqual({command[0] for command in asking}, {"persons", "vorgaenge", "update"})
+        self.assertEqual([command[command.index("--sleep") + 1] for command in asking], ["5.0"] * len(asking))
+        for arguments in (("run", "--sleep", "-1"), ("run", "--sleep", "nan"), ("run", "--sleep", "inf"), ("accept", "--sleep", "5"), ("schedule", "--sleep", "5")):
+            with self.subTest(arguments), self.assertRaises(SystemExit):
+                self.main(*arguments)
+
+    # Value: protects=a run that starts while the Mac sleeps with a closed lid asks for nothing until it is awake, and is dated then; fails_when=its requests time out in the 20 seconds the Mac wakes for, as on 2026-12-31, 01:28, or the store is built for the day before; why_new=launchd starts the 04:00 job in such a moment; seam=main with the system's answer given
+    def test_a_sleeping_mac_is_waited_for(self) -> None:
+        self.tools.sleeps = [False, True, True]
+        pauses = []
+        with mock.patch.object(update_store.time, "sleep", side_effect=lambda seconds: pauses.append((seconds, list(self.tools.stammdaten)))):
+            code, output = self.main("run")
+        self.assertEqual(code, 0, output)
+        self.assertEqual([asked for _seconds, asked in pauses], [[], []])
+        self.assertEqual(output.count("lid"), 1, output)
 
     # Value: protects=a store from before schema 12 is updated too; fails_when=every step runs and the report then stops with "no such table"; why_new=review, 2026-12-18; seam=main over a store without the table
     def test_a_table_the_old_store_lacks_has_no_count(self) -> None:
@@ -898,6 +928,17 @@ class SwapTests(UpdateStoreTestCase):
         for path in (self.store_update / "candidate", update_store.private_dir(self.store_update / "candidate")):
             self.assertFalse(path.exists(), path)
 
+    # Value: protects=a build that is writing the site's pages keeps the directory it writes to; fails_when=the stores trade places under it, so pages of the older store reach the new site; why_new=the swap took only the store's lock (review of 2026-12-19); seam=main with the build's lock held; no_claim=the waiting copy's second gate
+    def test_a_site_a_build_is_writing_is_not_swapped(self) -> None:
+        with contextlib.ExitStack() as held:
+            self.tools.before["release"] = lambda: held.enter_context(update_store.build_site.output_lock(self.site))
+            code, output = self.main("run")
+        self.assertEqual((code, self.sittings()), (2, sorted(OLD)), output)
+        self.assertIn("another build is writing", output)
+        self.tools.before.clear()
+        code, output = self.main("run")
+        self.assertEqual((code, self.sittings()), (0, sorted(NEW)), output)
+
     # Value: protects=a build that starts during the swap finds a whole store and cannot break the swap; fails_when=the site directory or the private directory is missing for a moment, so the build makes it anew and the real one is left elsewhere; why_new=four renames left both paths empty in between (review of PR 301, 2026-12-17); seam=main, a build started before and after each move
     def test_a_build_that_starts_during_the_swap_changes_nothing(self) -> None:
         seen = []
@@ -1259,6 +1300,18 @@ class ToolsTestCase(unittest.TestCase):
 
 
 class ToolsTests(ToolsTestCase):
+    # Value: protects=only a Mac on battery with its lid closed counts as asleep; fails_when=a run on a plugged-in Mac with an outside display waits for ever, or one on battery with a closed lid goes ahead; why_new=macOS wakes such a Mac for about 20 seconds at a time; seam=Tools.asleep with the output of ioreg and pmset of 2027-01-02
+    def test_only_a_closed_mac_on_battery_is_asleep(self) -> None:
+        for lid, power, asleep in (("Yes", "Battery Power", True), ("Yes", "AC Power", False), ("No", "Battery Power", False)):
+            self.answers = {"ioreg": (0, f'+-o IOPMrootDomain\n      "AppleClamshellCausesSleep" = Yes\n      "AppleClamshellState" = {lid}'),
+                            "pmset": (0, f"Now drawing from '{power}'\n -InternalBattery-0 (id=23068771)\t76%; discharging")}
+            with self.subTest(lid=lid, power=power), mock.patch.object(sys, "platform", "darwin"):
+                self.assertIs(self.tools.asleep(), asleep)
+        self.answers = {"ioreg": (1, "not found"), "pmset": (1, "not found")}
+        for platform in ("darwin", "linux"):
+            with self.subTest(platform), mock.patch.object(sys, "platform", platform):
+                self.assertIs(self.tools.asleep(), False)
+
     # Value: protects=the daily check sorts DIP's list as the build's own backfill does, leaves out excluded sittings, and asks for the whole catalog only once a week; fails_when=it names other sittings than the fetch takes, or pages through the catalog every night; why_new=the check runs before any build; seam=missing_sittings with DIP's pages answered here; no_claim=the state of a stored sitting (tests of incomplete_sitting_protocols)
     def test_the_check_sorts_what_dip_lists(self) -> None:
         site = self.site_with("21/109")

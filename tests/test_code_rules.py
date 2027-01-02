@@ -490,7 +490,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
         frozenset({
             "stable_ids", "publication_state", "python_version_guard", "reviewed_units", "dip_text",
             "release_version", "confidential_requests", "release_changes", "build_revision", "sqlite_open", "abgeordnetenwatch",
-            "reviewed_end_times", "protocol_text", "start_guide", "import_closure",
+            "reviewed_end_times", "protocol_text", "start_guide", "import_closure", "system_certificates",
         }),
         "helpers that import only each other",
     ),

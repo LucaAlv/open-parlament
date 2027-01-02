@@ -35,6 +35,7 @@ import fcntl
 import hashlib
 import itertools
 import json
+import math
 import os
 import plistlib
 import re
@@ -42,6 +43,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 import traceback
 from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass, replace
@@ -78,6 +80,8 @@ RETRY_AFTER = timedelta(days=7)
 #: An update held by a sitting DIP has not indexed is tried again this long after
 #: it: once a day, with room for a run that starts earlier than the last one.
 REINDEX_AFTER = timedelta(hours=20)
+#: How often a run looks whether a sleeping Mac is awake (``Tools.asleep``), in seconds.
+AWAKE_CHECK_SECONDS = 60
 #: What the /person lists of the Wahlperioden 18 to 21 cost (2026-12-30). With more
 #: persons expired than this, the lists are fetched before the sittings.
 PERSON_LIST_REQUESTS = 39
@@ -218,6 +222,16 @@ class Tools:
                 cwd=REPO_ROOT, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
             ).returncode
 
+    def asleep(self) -> bool:
+        """Whether this is a Mac on battery with its lid closed. It wakes for about 20 seconds
+        every 15 minutes, in which launchd starts a job whose time has come and each request
+        times out (2026-12-31, 01:28). ``caffeinate`` does not keep it awake."""
+        if sys.platform != "darwin":
+            return False
+        _failed, lid = self.system("ioreg", "-r", "-k", "AppleClamshellState", "-d", "1")
+        _failed, power = self.system("pmset", "-g", "batt")
+        return '"AppleClamshellState" = Yes' in lid and "'Battery Power'" in power
+
     def notify(self, text: str) -> bool:
         """Show ``text`` to the owner. Whether the system took it."""
         failed, _output = self.system(*NOTIFY, text)
@@ -352,8 +366,10 @@ def old_schema(site: Path) -> bool:
 class Update:
     """One run over one site directory."""
 
-    def __init__(self, site: Path, tools: Tools, now: datetime) -> None:
+    def __init__(self, site: Path, tools: Tools, now: datetime, *, sleep: float | None = None) -> None:
         self.site, self.tools, self.now = site, tools, now
+        #: The pause between two DIP requests for the steps that ask it; without one they take their own.
+        self.pace = () if sleep is None else ("--sleep", str(sleep))
         self.root = site.parent / "store-update"
         self.candidate = self.root / "candidate"
         self.previous = self.root / "previous"
@@ -567,7 +583,7 @@ class Update:
         newest = max(int(number.partition("/")[0]) for number in {*sittings(self.candidate), *missing.new, *missing.waiting})
         for wahlperiode in range(build_site.V1_FIRST_WAHLPERIODE, newest + 1):
             if cache.person_list(wahlperiode) is None:
-                self.require(f"persons-{wahlperiode}", "prefetch_dip_bulk.py", "--output-dir", str(self.candidate), "--wahlperiode", str(wahlperiode), "--persons")
+                self.require(f"persons-{wahlperiode}", "prefetch_dip_bulk.py", "--output-dir", str(self.candidate), "--wahlperiode", str(wahlperiode), "--persons", *self.pace)
 
     def fetch(self, missing: Missing) -> Missing:
         """Fetch into the candidate. Returns ``missing`` without the sittings of the
@@ -575,13 +591,15 @@ class Update:
         self.refresh_expired_persons(missing)
         replay = ("build_site.py", "--output-dir", str(self.candidate), "--offline", "--repersist")
         if old_schema(self.candidate):  # the online build refuses one; only a replay upgrades it
+            # And the replay refuses a store that lacks a Vorgang today's rules find in a cached sitting.
+            self.require("vorgaenge", "build_site.py", "--output-dir", str(self.candidate), "--fetch-vorgaenge", *self.pace)
             self.require("upgrade", *replay)
         # The check has just fetched the list of sittings: with it, the build asks for the newest Wahlperiode only.
         catalog = Path("data") / build_site.facts.CATALOG_FILENAME
         shutil.copyfile(self.root / "check" / catalog, self.candidate / catalog)
         again = [flag for number in sorted(self.unindexed_in(self.candidate)) for flag in ("--dossier-document-number", number)]
         fetched = set(self.state.get("fetched") or [])  # by an earlier run, into this same copy
-        code = self.step("update", "build_site.py", "--output-dir", str(self.candidate), "--backfill-incomplete", "--enrich", "mp-roster", *again)
+        code = self.step("update", "build_site.py", "--output-dir", str(self.candidate), "--backfill-incomplete", "--enrich", "mp-roster", *again, *self.pace)
         if code:
             skipped = skipped_sittings((self.logs / "update.log").read_text(encoding="utf-8", errors="replace"))
             if skipped is None or not skipped.keys() <= sittings(self.site) | fetched:
@@ -673,8 +691,9 @@ class Update:
         Only the site directories trade places. The private directory stays: it
         holds the writer lock, and a build that starts now must meet this one.
         What is left to do stands in the state first, so that the next command
-        finishes a swap that stops."""
-        with person_registry.writer_lock(store_path(self.site)):
+        finishes a swap that stops. A build writing the site's pages holds the output
+        lock: it would go on into the new directory with pages of the old store."""
+        with build_site.output_lock(self.site), person_registry.writer_lock(store_path(self.site)):
             if fingerprint(self.site) != base:
                 raise UpdateError("the store changed while this run was working, so its result was not put in place. The next run starts from the new store.")
             if stammdaten_files(self.candidate) != stammdaten_files(self.site):
@@ -822,6 +841,16 @@ def time_of_day(text: str) -> str:
         raise argparse.ArgumentTypeError(f"{text!r} is not a time like 04:00") from None
 
 
+def pause(text: str) -> float:
+    try:
+        seconds = float(text)
+    except ValueError:
+        seconds = math.nan
+    if not 0 <= seconds < math.inf:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number of seconds")
+    return seconds
+
+
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="update_store.py", description=(__doc__ or "").split("\n", 1)[0])
     parser.add_argument("command", choices=("run", "accept", "schedule", "unschedule"),
@@ -831,7 +860,21 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--env-file", type=Path, help="where DIP_API_KEY is read from (default: .env.local of the main checkout)")
     parser.add_argument("--at", type=time_of_day, default="04:00", metavar="HH:MM", help="schedule: the local time of the daily run (default 04:00)")
     parser.add_argument("--fresh", action="store_true", help="run: throw away the copy an earlier run left and start from the store")
-    return parser.parse_args(argv)
+    parser.add_argument("--sleep", type=pause, metavar="SECONDS",
+                        help="run: the pause between two DIP requests (default: 2, as the build and the prefetch have it)")
+    args = parser.parse_args(argv)
+    if args.sleep is not None and args.command != "run":
+        parser.error(f"--sleep is for run; {args.command} asks DIP nothing with it")
+    return args
+
+
+def wait_until_awake(tools: Tools) -> None:
+    said = False
+    while tools.asleep():
+        if not said:
+            print("[update-store] the Mac is on battery with its lid closed; the run begins once it is opened or plugged in", flush=True)
+            said = True
+        time.sleep(AWAKE_CHECK_SECONDS)
 
 
 def main(argv: Sequence[str] | None = None, *, tools: Tools | None = None, now: datetime | None = None) -> int:
@@ -839,7 +882,9 @@ def main(argv: Sequence[str] | None = None, *, tools: Tools | None = None, now: 
     site = (args.output_dir or main_checkout() / ".context" / "site").resolve()
     env_file = (args.env_file or main_checkout() / ".env.local").resolve()
     tools = tools or Tools(env_file)
-    update = Update(site, tools, now or datetime.now(timezone.utc))
+    if args.command == "run":
+        wait_until_awake(tools)
+    update = Update(site, tools, now or datetime.now(timezone.utc), sleep=args.sleep)
     try:
         if args.command == "schedule":
             with update.locked():  # setting the job up again would stop a run

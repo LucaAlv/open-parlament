@@ -40,6 +40,7 @@ from typing import Any
 
 import dip_cache
 import facts
+import system_certificates
 import validate_dip_protocol as dip
 
 #: The build's backfill pace (build_site.BACKFILL_SLEEP_SECONDS).
@@ -306,6 +307,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not (args.drucksachen or args.persons):
         parser.error("name --drucksachen, --persons or both")
+    with system_certificates.for_command():
+        return _prefetch(args)
+
+
+def _prefetch(args: argparse.Namespace) -> int:
     dip.load_local_env()
     api_key = os.environ.get("DIP_API_KEY")
     if not api_key:

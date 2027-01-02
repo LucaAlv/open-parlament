@@ -247,10 +247,8 @@ class RetainedScopeTests(unittest.TestCase):
         reports = [entry["report"] for entry in self.refresh.call_args.args[1]]
         self.assertEqual([build.stale_causes(report) for report in reports], [()] * len(reports))
 
-    # Value: protects=an online update asks DIP for the Vorgang a re-read heading gives an item of a kept sitting (18/142 Zusatzpunkt 2),
-    #   before it writes the store; fails_when=the rule changes without its version, or the re-read comes after the requests: the
-    #   next replay then refuses the store for a lost Politikfeld; why_new=20 such Vorgänge on 2026-12-31; seam=main, DIP mocked
-    def test_an_update_asks_for_the_vorgang_a_re_read_heading_finds(self) -> None:
+    def keep_a_sitting_whose_re_read_heading_finds_a_vorgang(self) -> dict:
+        """21/9, cached with a cut heading: read again, its item matches the Vorgang 70791."""
         def p(klasse: str, text: str) -> str:
             return f'<p klasse="{klasse}">{text}</p>'
 
@@ -276,7 +274,13 @@ class RetainedScopeTests(unittest.TestCase):
             "fundstelle": {"anfangsseite": page, "endseite": page, "seite": page}}]}
         kept["validation_summary"]["heading_paragraphs_version"] = build.dip.HEADING_PARAGRAPHS_VERSION - 1
         self.catalog.append(catalog_protocol("21/9", "pp-9", "2026-06-10"))
-        write_cached(self.output_dir, kept)
+        return write_cached(self.output_dir, kept)
+
+    # Value: protects=an online update asks DIP for the Vorgang a re-read heading gives an item of a kept sitting (18/142 Zusatzpunkt 2),
+    #   before it writes the store; fails_when=the rule changes without its version, or the re-read comes after the requests: the
+    #   next replay then refuses the store for a lost Politikfeld; why_new=20 such Vorgänge on 2026-12-31; seam=main, DIP mocked
+    def test_an_update_asks_for_the_vorgang_a_re_read_heading_finds(self) -> None:
+        self.keep_a_sitting_whose_re_read_heading_finds_a_vorgang()
 
         code, *_rest, stderr = self.run_main("--document-number", "21/2", generated=[write_cached(self.output_dir, report_for(2, acquisition=COMPLETE_VOTES))])
 
@@ -285,6 +289,43 @@ class RetainedScopeTests(unittest.TestCase):
         ids, _numbers = build.politikfelder.fetch_targets(
             [entry["report"] for entry in self.refresh.call_args.args[1]], build.politikfelder.empty_cache())
         self.assertIn("70791", ids)
+
+    # Value: protects=a store of an older schema goes on when today's rules also find a Vorgang it lacks: --fetch-vorgaenge asks DIP for it and writes no store, and the replay then upgrades it; fails_when=the mode refuses the old schema as an online build does, leaves the Vorgang out, or touches the store; why_new=each of the two steps named the other one as its fix (2026-12-31); seam=main three times, DIP answered here
+    def test_the_vorgaenge_of_an_old_store_are_fetched_before_its_replay(self) -> None:
+        kept = self.keep_a_sitting_whose_re_read_heading_finds_a_vorgang()
+        build.rebuild_database_from_entries(self.database, [*self.cached, kept])
+        with contextlib.closing(sqlite3.connect(self.database)) as conn, conn:
+            conn.execute("ALTER TABLE withheld_turns DROP COLUMN would_be")
+        (self.output_dir / "data" / build.facts.CATALOG_FILENAME).write_text(
+            json.dumps(build.catalog_payload(self.catalog, full_fetched_at=STAMP)), encoding="utf-8")
+        before, asked = self.database.read_bytes(), []
+
+        def answer(_client, path, params=None):
+            asked.append(path)
+            ids = (params or {}).get("f.id") or []
+            return {"numFound": len(ids), "documents": [{"id": one, "sachgebiet": ["Landwirtschaft und Ernährung"], "abstract": "Milch."} for one in ids]}
+
+        def run(*mode: str) -> tuple[int, str]:
+            with (
+                mock.patch.object(sys, "argv", ["build", "--api-key", "k", "--output-dir", str(self.output_dir), *mode]),
+                mock.patch.object(build.dip.ApiClient, "get_json", answer), mock.patch.object(build, "NUMBER_LOOKUP_PAUSE", 0),
+                mock.patch.object(build, "run_data_pipeline", return_value=(None, None, set(), None)),
+                mock.patch.object(build, "render_site", return_value=self.output_dir / "index.html"),
+                mock.patch.object(sys, "stderr", new_callable=io.StringIO) as stderr, mock.patch.object(sys, "stdout", new_callable=io.StringIO),
+            ):
+                return build.main(), stderr.getvalue()
+
+        code, stderr = run("--offline", "--repersist")
+        self.assertEqual(code, 1, stderr)
+        self.assertIn("previously known TOPs", stderr)
+        code, stderr = run("--fetch-vorgaenge")
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(self.database.read_bytes(), before)
+        self.assertIn("/vorgang", asked)
+        asked.clear()
+        code, stderr = run("--offline", "--repersist")
+        self.assertEqual((code, asked), (0, []), stderr)
+        self.assertEqual(self.counts()["protocols"], 4)
 
     # Value: protects=a sitting fetched again without its votes keeps the cached ones, and their misread number is corrected before the store takes them; fails_when=the update corrects only the sittings it keeps, so the rebuild refuses the refreshed report and stores nothing, or the cached vote is not carried over; why_new=the test above covers the kept sitting; seam=reuse_existing_dossier_enrichments, then main with build_dossiers_with_progress faked
     def test_an_update_corrects_a_misread_vote_number_of_a_refreshed_sitting(self) -> None:
