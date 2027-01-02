@@ -2028,8 +2028,7 @@ def type_label(identity: dict[str, Any]) -> str:
     """"Gesetzgebung · 1. Beratung · mit 2 Anträgen" and friends.
 
     Counts are over procedures, never over titles. Unknown or mixed remainders use
-    the type-neutral "Vorlagen"; the types themselves go into the element's title
-    attribute by the caller.
+    the type-neutral "Vorlagen".
     """
     # DIP names some Vorgänge, an Aktuelle Stunde among them, alike in type and position.
     parts = list(dict.fromkeys([identity.get("lead_type") or "", identity.get("lead_position") or ""]))

@@ -949,11 +949,13 @@ class CurrentPulseOrderTests(unittest.TestCase):
         sittings: list[tuple[dict[str, Any], list[dict[str, Any]]]],
         features: Any = None,
         warnings: list[str] | None = None,
+        votes_state: str | None = None,
     ) -> str:
         """Render a whole site for the given (protocol, agenda_items) sittings.
 
         Returns puls.html, built on 2026-09-15 for the newest dated week.
-        `warnings` are attached to the newest report.
+        `warnings` are attached to the newest report. `votes_state`: how the
+        search for each Sitzung's votes ended.
         """
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = self._output_dir(tmp)
@@ -961,6 +963,9 @@ class CurrentPulseOrderTests(unittest.TestCase):
             for protocol, items in sittings:
                 entry = self._entry(output_dir, protocol)
                 entry["report"]["agenda_items"] = items
+                if votes_state is not None:
+                    entry["report"]["acquisition"] = {"votes": {"acquisition_state": votes_state, "acquired_at": "2026-06-20T06:00:00Z"}}
+                    entry["report"]["validation_summary"]["roll_call_scan_end"] = "date_passed"
                 entries.append(entry)
             if warnings:
                 entries[0]["report"]["warnings"] = warnings
@@ -986,6 +991,20 @@ class CurrentPulseOrderTests(unittest.TestCase):
         item["votes"] = [{"id": "7", "date": "2026-06-12", "title": "Abstimmung", "document_numbers": []}]
         markup = self._render_pulse([(self._protocol("21/84", "5799", "2026-06-12"), [item])])
         self.assertIn("1 namentliche Abstimmung in ", markup)
+
+    # Value: protects=the built puls.html leads with the store's newest vote, says a finished search for votes is finished, and names the newest Sitzung; fails_when=render_site stops handing the page the newest vote, the finished searches or the newest Sitzung, so the page says the build has no vote or that the votes are not all fetched; why_new=the tests of the page pass these by hand; seam=render_site
+    def test_render_site_hands_the_page_the_newest_vote_and_the_finished_searches(self) -> None:
+        protocol = self._protocol("21/84", "5799", "2026-06-12")
+        item = self._agenda_item(1, 1, ("SPD",))
+        item["votes"] = [{"id": "7", "date": "2026-06-12", "title": "Gesetz zur Sache", "document_numbers": []}]
+        for votes_state, unfinished in ("complete", False), ("partial", True):
+            with self.subTest(votes_state):
+                page = parse_page(self._render_pulse([(protocol, [item])], votes_state=votes_state))
+                lead = page.one("section", id="abstimmungen")
+                self.assertIn("Letzte namentliche Abstimmung: 12.06.2026", lead.text())
+                self.assertEqual(lead.one("a")["href"], "protocols/plenarprotokoll-21-84.html#vote-7")
+                self.assertEqual("noch nicht vollständig abgerufen" in page.text(), unfinished)
+                self.assertIn("neueste Sitzung 21/84", page.one("p", class_="stand").text())
 
     def test_render_site_puts_newest_sitting_first(self) -> None:
         # Cached dossiers reach render_site in glob order, where the slug "20-100"
@@ -5145,8 +5164,7 @@ class WeekRadarPageTests(unittest.TestCase):
                 today=today or self.TODAY,
                 week=week,
                 vote_counts=vote_counts,
-                coverage=complete_coverage(entries if entries is not None else self._week()),
-                **kwargs,
+                **{"coverage": complete_coverage(entries if entries is not None else self._week()), **kwargs},
             )
 
     def _part(self, anchor: str, entries=None, **kwargs: Any) -> Element:
@@ -5400,6 +5418,14 @@ class WeekRadarPageTests(unittest.TestCase):
         self.assertEqual(lead.one("a")["href"], "protocols/plenarprotokoll-21-83.html#vote-7")
         self.assertIn("In KW 24/2026 gab es 3 namentliche Abstimmungen in 3 Tagesordnungspunkten.", page.one(id="sitzungen").text())
 
+    # Value: protects=the lead of the page says what a Ja meant and where its outcome comes from; fails_when=an inverted vote stands there without "Ja heißt hier: gegen den Antrag.", or a computed outcome without its note; why_new=the words and the strip are tested, their use on the page was not; seam=puls.page
+    def test_the_newest_vote_says_what_a_ja_meant_and_where_its_outcome_comes_from(self) -> None:
+        vote = {**self.VOTE, "inverted": True, "application_result": "rejected", "result_source": "derived"}
+        lead = self._part("abstimmungen", newest_vote={"vote": vote, "href": None}).text()
+        self.assertIn("Antrag abgelehnt", lead)
+        self.assertIn("Ja heißt hier: gegen den Antrag.", lead)
+        self.assertIn("Aus den Stimmenzahlen berechnet (Ja gegen Nein), kein amtliches Ergebnis eindeutig zugeordnet.", lead)
+
     # Value: protects=a week is said to have no vote only when every Sitzung of it is in and searched to the end; fails_when=an unfinished search, a missing Sitzung or a planned day still to come reads as "keine namentliche Abstimmung", or the votes found so far as all of them; why_new=absent is not zero (review-checklist class 5); seam=puls.page
     def test_no_vote_is_claimed_only_for_a_week_that_is_all_in(self) -> None:
         entries = self._week()[1:3]
@@ -5410,7 +5436,14 @@ class WeekRadarPageTests(unittest.TestCase):
         one = {"0": SittingVoteCount(frozenset({"vote-1"}), 1, 1)}
         friday = {"version": 1, "years": {"2026": [["2026-06-08", "2026-06-12"]]}}
         newest = {"vote": self.VOTE, "href": None}
+        days = [(entry["report"]["protocol"]["dokumentnummer"], 21, date.fromisoformat(entry["report"]["protocol"]["datum"])) for entry in entries]
+        missing = SittingCoverage.build(days, [*days, ("21/99", 21, date(2026, 6, 8))], self.TODAY)
+        partly = "In den Sitzungen mit Dossier aus KW 24/2026 gab es keine namentliche Abstimmung."
+        counted = "Gezählt sind nur Sitzungen mit Dossier."
         for name, kwargs, expected, place in (
+            ("a Sitzung missing, none", {"votes_complete": frozenset("01"), "coverage": missing}, partly, "abstimmungen"),
+            ("a Sitzung missing, one", {"votes_complete": frozenset("01"), "vote_counts": one, "coverage": missing}, f"{found} {counted}", "abstimmungen"),
+            ("no list of the Sitzungen, one", {"votes_complete": frozenset("01"), "vote_counts": one, "coverage": SittingCoverage()}, f"{found} {counted}", "abstimmungen"),
             ("all in, none", {"votes_complete": frozenset("01")}, none, "abstimmungen"),
             ("all in, one", {"votes_complete": frozenset("01"), "vote_counts": one}, found, "sitzungen"),
             ("one search unfinished", {"votes_complete": frozenset("0")}, unfinished, "abstimmungen"),
@@ -5420,7 +5453,8 @@ class WeekRadarPageTests(unittest.TestCase):
             with self.subTest(name):
                 page = parse_page(self._render(entries, newest_vote=newest, **kwargs))
                 self.assertIn(expected, page.one(id=place).text())
-                self.assertEqual(page.text().count("In KW 24/2026 gab es"), 0 if expected == unfinished else 1)
+                self.assertEqual(page.text().count("In KW 24/2026 gab es"), 0 if expected in (unfinished, partly) else 1)
+                self.assertEqual(unfinished in page.text(), unfinished in expected)
 
     def test_a_store_without_votes_says_so_and_a_build_without_the_feature_has_no_lead(self) -> None:
         lead = parse_page(self._render()).one(id="abstimmungen")
@@ -5445,8 +5479,23 @@ class WeekRadarPageTests(unittest.TestCase):
         self.assertIn("Für Wochenpuls und Redeanteil verglichen: Do–Fr beider Wochen.", band.text())
         self.assertIn("Reden je Woche, letzte 2 Wochen mit Dossier bis KW 24/2026, über alle Wochentage.", band.text())
         self.assertEqual(table_rows(block(band, "Wochenpuls"))[1], ["Reden", "17", "4", "+325,0%"])
+        # The same week has 29 Reden under "Reden je Woche", so the table names the days it counts.
+        self.assertEqual(block(band, "Wochenpuls").one("caption").text(), "Umfang beider Wochen, nur Do–Fr")
         self.assertIn("Anteil an allen Reden der verglichenen Sitzungstage, Veränderung in Prozentpunkten gegenüber KW 21/2026.", band.text())
         self.assertTrue(all(re.search(r"%, [+−±]", line) for line in shares(band)), shares(band))
+
+    # Value: protects=the Vorgänge under "Wieder auf der Tagesordnung" are the ones called last, newest first, as the sentence below them says; fails_when=the five are picked by Vorgang id, so one of the week's last day is left out while earlier ones stand there (KW 51/2026 left out the IP-Adressspeicherung of 18.12.); why_new=each row now starts with its date; seam=puls.page
+    def test_the_returning_vorgaenge_shown_are_the_last_called_ones(self) -> None:
+        names = [f"V{number}" for number in range(1, 8)]
+        entries = [
+            self._entry("2026-06-12", "21/84", [self._item(1, [("SPD", 100)], [self._pos(name, f"Antrag {name}") for name in names[5:]])]),
+            self._entry("2026-06-11", "21/83", [self._item(1, [("SPD", 100)], [self._pos(name, f"Antrag {name}") for name in names[:5]])]),
+            self._entry("2026-05-22", "21/81", [self._item(1, [("SPD", 100)], [self._pos(name, f"Antrag {name}") for name in names])]),
+        ]
+        part = block(self._part("wochenvergleich", entries), "Wieder auf der Tagesordnung")
+        self.assertEqual([(row.one("time")["datetime"], row.one("h4").text()) for row in part.all("li", class_="vrow")],
+                         [("2026-06-12", "Antrag V6"), ("2026-06-12", "Antrag V7"), ("2026-06-11", "Antrag V1"), ("2026-06-11", "Antrag V2"), ("2026-06-11", "Antrag V3")])
+        self.assertIn("Angezeigt sind die 5 zuletzt fortgesetzten.", part.text())
 
     def test_equal_sitting_counts_compare_whole_weeks(self) -> None:
         entries = self._week()
@@ -5454,6 +5503,7 @@ class WeekRadarPageTests(unittest.TestCase):
             entries.append(self._entry(datum, document, [self._item(1, [("SPD", 100)] * 2)]))
         band = self._part("wochenvergleich", entries)
         self.assertEqual(table_rows(block(band, "Wochenpuls"))[1], ["Reden", "29", "6", "+383,3%"])
+        self.assertEqual(block(band, "Wochenpuls").one("caption").text(), "Umfang beider Wochen")
         self.assertIn("Anteil an allen Reden der Woche, Veränderung in Prozentpunkten gegenüber KW 21/2026.", band.text())
 
     def test_format_percent_strings(self) -> None:
