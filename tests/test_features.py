@@ -51,9 +51,7 @@ class FixedPresentationTests(unittest.TestCase):
         for output in (head, scripts, styles):
             self.assertNotIn("open-parlament-features", output)
             self.assertNotIn("data-feature-", output)
-        self.assertIn("open-parlament-ai-summaries-v1", scripts)
-        self.assertIn('root.dataset.aiSummaryController = "ready"', scripts)
-        self.assertIn("body.hidden = collapsed", scripts)
+        self.assertNotIn("ai-summar", scripts)  # no page shows one (DESIGN.md, "Not in v1")
 
 
 if __name__ == "__main__":

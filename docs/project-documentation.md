@@ -252,7 +252,7 @@ Every ordinary static publication has nine stable public destinations: Wochenüb
 
 Votes, profile links, and the full roster have explicit acquisition states: `not_requested`, `complete`, `partial`, or `failed`. Renderers derive contextual public copy from those facts. A successful lookup with zero matching votes is therefore different from a build that never requested vote data. `data/features.json` aggregates those facts and `sources.html#datenstand` explains them.
 
-AI summaries are controlled separately through `reuse`, `off`, `auto`, and `required` modes. A usable summary is expanded by default, permanently labelled `KI-generiert · nicht redaktionell geprüft`, and has 3–5 distinct resolvable citations. The browser stores only the global expanded/collapsed preference under `open-parlament-ai-summaries-v1`.
+AI summaries are controlled separately through `reuse`, `off`, `auto`, and `required` modes. A usable summary has 3–5 distinct resolvable citations and stays in the report: no page shows one, since the restyle of the Dossier left them out of v1 (`DESIGN.md`, "Not in v1").
 
 Online updates preserve previously cached votes, profiles, summaries, and roster rows when their enrichment is omitted. Selecting an enrichment refreshes that source instead. Votes are selected by default (`--no-votes` opts out): a vote scan's result replaces that sitting's cached votes. When the cached dossier holds votes, two scans leave it whole instead: one that fails for a network or server reason or on a list page without entries, and one that passes the sitting's date without finding a vote.
 

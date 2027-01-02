@@ -432,7 +432,7 @@ Every ordinary build publishes the same public destinations and source-backed se
 
 In sitting dossiers, names in roll-call member lists link to the matching Personenseite when the identity is unambiguous. Otherwise the row keeps its Bundestag profile link, or shows a plain name when no profile is available.
 
-AI summaries are visible when a usable, structurally validated summary exists. The exact label is `KI-generiert · nicht redaktionell geprüft`. Visitors can expand or collapse all summaries with one control; that single preference uses `open-parlament-ai-summaries-v1`. Structural citation validation proves that cited targets resolve, not that every claim is factually supported or balanced.
+No page shows AI summaries yet. `--summary-mode` still writes them into the report of a sitting, once their citations are checked to resolve. That check does not prove that a claim is factually supported or balanced.
 
 Operators control only optional acquisition work. List those controls and their effective provenance without network or build work with:
 

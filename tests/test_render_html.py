@@ -870,8 +870,7 @@ class WeekRadarHelperTests(unittest.TestCase):
 
 
 class SessionSummaryReceiptTests(unittest.TestCase):
-    """Characterization of the dossier's KI-Zusammenfassung receipts, taken before the
-    receipt construction is shared with the puls.html week radar (build order §5)."""
+    """The receipts of a summary, as the week radar of puls.html prints them."""
 
     @staticmethod
     def _item(index: int, chunks, rede_ids=("r-1", "r-2", "r-3", "r-4", "r-5", "r-6")) -> dict:
@@ -887,50 +886,6 @@ class SessionSummaryReceiptTests(unittest.TestCase):
             "xml_speech_count": len(speakers),
             "llm_summary": {"text": "Zusammenfassung & <Test>", "source_chunks": chunks},
         }
-
-    @classmethod
-    def _render(cls, items, pdf_url="https://dserver.bundestag.de/pp.pdf") -> str:
-        stats = {item["index"]: pulse_html.item_stats(item) for item in items}
-        protocol = {"pdf_url": pdf_url} if pdf_url else {}
-        return pulse_html.render_session_llm_summary(items, stats, {"enabled": True}, protocol)
-
-    def test_receipts_link_resolved_chunks_and_cap_at_four(self) -> None:
-        chunks = [{"id": f"C{i}", "rede_id": f"r-{i}", "source_page": {"page": 100 + i, "quadrant": "A"}} for i in range(1, 7)]
-        markup = self._render([self._item(1, chunks)])
-        sources = re.search(r'<div class="session-summary-sources">(.*?)</div>', markup, re.S).group(1)
-        self.assertEqual(sources.count("<a "), 5)  # 4 chunks + Originalprotokoll
-        self.assertIn('<a href="#speech-1-r-1">C1 · S. 101A</a>', sources)
-        self.assertIn('<a href="#speech-1-r-4">C4 · S. 104A</a>', sources)
-        self.assertNotIn("C5", sources)
-        self.assertIn('<a href="https://dserver.bundestag.de/pp.pdf">Originalprotokoll</a>', sources)
-
-    def test_unresolved_chunk_degrades_to_a_span_and_missing_pdf_drops_the_link(self) -> None:
-        chunks = [{"id": "C9", "rede_id": "r-missing", "source_page": {"page": 7}}, {"id": "C1", "rede_id": "r-1"}]
-        markup = self._render([self._item(1, chunks)], pdf_url=None)
-        sources = re.search(r'<div class="session-summary-sources">(.*?)</div>', markup, re.S).group(1)
-        self.assertIn("<span>C9 · S. 7</span>", sources)
-        self.assertIn('<a href="#speech-1-r-1">C1</a>', sources)
-        self.assertNotIn("Originalprotokoll", sources)
-
-    def test_summary_text_and_heading_are_escaped(self) -> None:
-        markup = self._render([self._item(1, [{"id": "C1", "rede_id": "r-1"}])])
-        self.assertIn("<p>Zusammenfassung &amp; &lt;Test&gt;</p>", markup)
-        self.assertIn("<h3>Erste Beratung &lt;b&gt;x&lt;/b&gt;</h3>", markup)
-
-    # Value: protects=a summary of an item without a heading has a named heading that still links the item, and shows the label once; fails_when=a blank heading renders <h3></h3>, or the label stands beside itself; why_new=the block printed an empty <h3>; seam=render_session_llm_summary
-    def test_a_summary_without_a_heading_is_titled_by_its_label(self) -> None:
-        for heading in (None, " "):
-            with self.subTest(heading=heading):
-                item = {**self._item(1, [{"id": "C1", "rede_id": "r-1"}]), "heading": heading, "top_id": "Aktuelle <Stunde>"}
-                head = re.search(r'<div class="session-summary-item-head">(.*?)</div>', self._render([item]), re.S).group(1)
-                self.assertEqual(head, '<h3><a class="top-jump" href="#top-1">Aktuelle &lt;Stunde&gt;</a></h3>')
-
-    def test_section_shape_is_stable(self) -> None:
-        markup = self._render([self._item(1, [{"id": "C1", "rede_id": "r-1"}]), self._item(2, [])])
-        # Only the item with chunks is summarised; the count label reflects it.
-        self.assertIn('>1 TOP-Zusammenfassung · Methode</a>', markup)
-        self.assertEqual(markup.count('<article class="session-summary-item">'), 1)
-        self.assertIn('<a class="top-jump" href="#top-1">Tagesordnungspunkt 1</a>', markup)
 
     def test_render_receipts_prefixes_a_dossier_href_and_refuses_unsafe_pdf_urls(self) -> None:
         item = self._item(3, [{"id": "C1", "rede_id": "r-1"}, {"id": "C2", "rede_id": "r-9"}])
@@ -969,17 +924,6 @@ class SessionSummaryReceiptTests(unittest.TestCase):
             ),
             '<a href="https://dserver.bundestag.de/p.pdf">Originalprotokoll</a>',
         )
-
-    def test_dossier_summary_drops_a_non_http_pdf_link(self) -> None:
-        # The dossier page shares render_receipts, so a scheme-less or scripted
-        # pdf_url from a cached protocol no longer becomes an Originalprotokoll link.
-        for url in ("javascript:alert(1)", "dserver.bundestag.de/pp.pdf", "data:text/html,x"):
-            markup = self._render([self._item(1, [{"id": "C1", "rede_id": "r-1"}])], pdf_url=url)
-            sources = re.search(r'<div class="session-summary-sources">(.*?)</div>', markup, re.S).group(1)
-            self.assertEqual(sources, '<a href="#speech-1-r-1">C1</a>', url)
-        markup = self._render([self._item(1, [{"id": "C1", "rede_id": "r-1"}])], pdf_url="HTTPS://dserver.bundestag.de/pp.pdf")
-        self.assertIn('<a href="HTTPS://dserver.bundestag.de/pp.pdf">Originalprotokoll</a>', markup)
-
 
 class WeekRadarLabelEdgeTests(unittest.TestCase):
     """type_label / topic_identity branches not reached by the mainline groups."""
@@ -1132,16 +1076,6 @@ class DossierSourceLinkTests(unittest.TestCase):
         unsafe = details("javascript:alert(1)")
         self.assertNotIn("javascript:", unsafe)
         self.assertIn("Keine direkte PDF-Verknüpfung", unsafe)
-
-    def test_per_top_summary_offers_the_original_only_for_http_pdfs(self) -> None:
-        item = SessionSummaryReceiptTests._item(1, [{"id": "C1", "rede_id": "r-1", "speaker": {"display_name": "P", "fraktion": "SPD"}}])
-        stats = pulse_html.item_stats(item)
-        with_pdf = pulse_html.render_llm_summary(item, stats, {"enabled": True}, {"pdf_url": "https://dserver.bundestag.de/pp.pdf"})
-        self.assertIn('<a href="https://dserver.bundestag.de/pp.pdf">Originalprotokoll (PDF)</a>', with_pdf)
-        without = pulse_html.render_llm_summary(item, stats, {"enabled": True}, {"pdf_url": "javascript:alert(1)"})
-        self.assertNotIn("Originalprotokoll (PDF)", without)
-        self.assertNotIn("javascript:", without)
-        self.assertEqual(without, pulse_html.render_llm_summary(item, stats, {"enabled": True}, {}))
 
 
 class AgendaTopicTests(unittest.TestCase):

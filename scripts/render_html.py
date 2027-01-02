@@ -734,68 +734,49 @@ def global_header_styles() -> str:
       color:#08111f !important;
     }
     :root[data-theme="dark"] :is(
-      .metric, .download-panel, .summary-band div, .panel, .table-card,
-      .filter, .sample-table, details, .top-card, .radar,
-      aside, .session-llm-summary, .llm-summary, .source-strip,
-      .api-overview, .api-json, .speech-card, .table-nav a,
-      .week-compare, .week-metric, .vote-panel, .latest, .follow-summary
+      .metric, .download-panel, .summary-band div, .panel, .table-card, .filter,
+      .sample-table, details, .radar, aside, .source-strip, .api-overview,
+      .api-json, .table-nav a, .week-compare, .week-metric, .latest, .follow-summary
     ) {
       background:var(--panel) !important;
       border-color:var(--line) !important;
       color:var(--ink) !important;
     }
-    /* The vote panel turns dark, so its heading leaves the light theme's dark teal. */
-    :root[data-theme="dark"] .vote-panel .vote-head h3 { color:var(--teal); }
     :root[data-theme="dark"] :is(
-      .badge, .summary-count, .session-summary-sources a,
-      .session-summary-sources span, .radar-receipts a, .radar-receipts span,
-      .empty, .filter input, .filter-field input, .filter-field select,
-      .session-links a, .source-actions a, .no-results
+      .badge, .summary-count, .radar-receipts a, .radar-receipts span, .empty,
+      .filter input, .filter-field input, .filter-field select, .session-links a,
+      .source-actions a, .no-results
     ) {
       background:var(--surface-2) !important;
       border-color:var(--line) !important;
       color:var(--ink) !important;
     }
     :root[data-theme="dark"] :is(
-      p, .lead, .subtitle, .feature-body p, .session-summary-item p,
-      .llm-summary > p, .summary-sources p, .speech-text,
-      .speaker-row span, .position-list span, .doc-list span,
-      .activity-list span, .people-list span, .feature-state,
-      .aw-profile, .table-head strong, .settings-switch-text strong, .settings-panel-head strong,
-      .radar-title, .radar-group-title, .radar-share strong, .radar-also, .week-text, .week-facts
+      p, .lead, .feature-body p, .speech-text, .position-list span, .doc-list span,
+      .activity-list span, .people-list span, .feature-state, .table-head strong,
+      .settings-switch-text strong, .settings-panel-head strong, .radar-title,
+      .radar-group-title, .radar-share strong, .radar-also, .week-text, .week-facts
     ) {
       color:var(--ink) !important;
     }
     :root[data-theme="dark"] :is(
-      .muted, .eyebrow, .row-top, .row-metric, label, .card-meta,
-      th, .metric span,
-      .speaker-row em, .position-list em, .doc-list em,
-      .activity-list em, .people-list em, .summary-sources span,
-      .session-summary-note, .ranking-empty,
-      .week-card h3, .week-label, .week-note, .week-sub,
-      .week-metric span, .week-metric-foot em, .week-trace em,
-      .radar-siblings, .radar-trace, .radar-legend, .radar-share small,
-      .vote-context-head, .vote-context-gap, .vote-abweichler-none
+      .muted, .eyebrow, label, .card-meta, th, .metric span, .position-list em,
+      .doc-list em, .activity-list em, .people-list em, .week-card h3, .week-label,
+      .week-note, .week-sub, .week-metric span, .week-metric-foot em,
+      .week-trace em, .radar-siblings, .radar-trace, .radar-legend,
+      .radar-share small
     ) {
       color:var(--muted) !important;
     }
-    :root[data-theme="dark"] .notice {
-      background:var(--warning-bg) !important;
-      border-color:var(--warning-line) !important;
-      color:var(--warning-ink) !important;
-    }
-    :root[data-theme="dark"] :is(.bar, .stack, .vote-stack, .week-bar, .week-spark, .radar-bar, .who-stack) {
+    :root[data-theme="dark"] :is(.bar, .stack, .week-bar, .week-spark, .radar-bar, .who-stack) {
       background:var(--surface-3) !important;
     }
     :root[data-theme="dark"] .who-stack { outline:1px solid var(--line); }
     :root[data-theme="dark"] :is(
-      .table-head, th, td, .ranking-note, .attention-row,
-      .session-summary-item, .summary-sources li, .member-votes,
-      .position-list li, .doc-list li, .activity-list li,
-      .people-list li, .people-section, .raw-top-api,
-      .dev-top-details, .speech-section, details pre,
-      .settings-item, .settings-panel-head, .settings-panel-foot,
-      .week-head, .week-row.return-row, .radar-row, .radar-summary
+      .table-head, th, td, .position-list li, .doc-list li, .activity-list li,
+      .people-list li, .people-section, .raw-top-api, .dev-top-details, details pre,
+      .settings-item, .settings-panel-head, .settings-panel-foot, .week-head,
+      .week-row.return-row, .radar-row, .radar-summary
     ) {
       border-color:var(--line) !important;
     }
@@ -1048,47 +1029,6 @@ def theme_runtime_script() -> str:
 """
 
 
-def ai_summary_runtime_script() -> str:
-    """One global, fail-open preference for every AI summary on a page."""
-    return """
-  <script>
-    (() => {
-      const key = "open-parlament-ai-summaries-v1";
-      const root = document.documentElement;
-      const controls = Array.from(document.querySelectorAll("[data-ai-summary-toggle]"));
-      const bodies = Array.from(document.querySelectorAll("[data-ai-summary-body]"));
-      if (!controls.length || !bodies.length) return;
-      let state = "expanded";
-      try {
-        const stored = window.sessionStorage.getItem(key);
-        if (stored === "expanded" || stored === "collapsed") state = stored;
-      } catch (_) {}
-      const apply = (next, persist = false) => {
-        const collapsed = next === "collapsed";
-        bodies.forEach((body) => { body.hidden = collapsed; });
-        controls.forEach((control) => {
-          control.setAttribute("aria-expanded", collapsed ? "false" : "true");
-          control.textContent = collapsed
-            ? "Alle KI-Zusammenfassungen anzeigen"
-            : "Alle KI-Zusammenfassungen einklappen";
-        });
-        root.dataset.aiSummaries = collapsed ? "collapsed" : "expanded";
-        if (persist) {
-          try { window.sessionStorage.setItem(key, collapsed ? "collapsed" : "expanded"); } catch (_) {}
-        }
-      };
-      controls.forEach((control) => {
-        control.addEventListener("click", () => {
-          apply(root.dataset.aiSummaries === "collapsed" ? "expanded" : "collapsed", true);
-        });
-      });
-      apply(state, false);
-      root.dataset.aiSummaryController = "ready";
-    })();
-  </script>
-"""
-
-
 def page_head(selection: Selection | None = None) -> str:
     return theme_bootstrap_script()
 
@@ -1121,7 +1061,7 @@ def navigation_runtime_script() -> str:
 
 
 def page_scripts(selection: Selection | None = None) -> str:
-    return ai_summary_runtime_script() + theme_runtime_script() + navigation_runtime_script()
+    return theme_runtime_script() + navigation_runtime_script()
 
 
 def render_global_header(*, depth: int = 0, active: str | None = None) -> str:
@@ -2465,30 +2405,6 @@ def render_type_mix(
         )
     return f'<ul class="week-list">{"".join(rows)}</ul>'
 
-def render_vote_stack(counts: dict[str, Any], total: int | None = None) -> str:
-    total = total if total is not None else sum(int(counts.get(key) or 0) for key in VOTE_LABELS)
-    if total <= 0:
-        return '<div class="vote-stack empty"></div>'
-    parts = []
-    for key, label in VOTE_LABELS.items():
-        count = int(counts.get(key) or 0)
-        if count <= 0:
-            continue
-        width = max(3, count / total * 100)
-        parts.append(
-            f'<span class="vote-{key}" style="width:{width:.2f}%" '
-            f'title="{esc(label)}: {count}"></span>'
-        )
-    return f'<div class="vote-stack">{"".join(parts)}</div>'
-
-
-def render_vote_pills(counts: dict[str, Any]) -> str:
-    return "".join(
-        f'<span class="vote-pill vote-{key}">{esc(label)} <strong>{esc(counts.get(key) or 0)}</strong></span>'
-        for key, label in VOTE_LABELS.items()
-    )
-
-
 def document_chamber(doc: dict[str, Any]) -> str:
     """Presentation needs evidence; stable_ids.document_issuer defaults to BT."""
     issuer = str(doc.get("herausgeber") or "").strip().upper()
@@ -2774,176 +2690,6 @@ def source_chunk_anchor(item: dict[str, Any], stats: dict[str, Any], chunk: dict
         if chunk_rede_id and speech.get("rede_id") == chunk_rede_id:
             return speech_anchor(item, speech, sequence)
     return None
-
-
-def summary_unavailable_message(
-    stats: dict[str, Any],
-    summary_generation: dict[str, Any] | None,
-) -> str:
-    gen = summary_generation or {}
-    if gen.get("enabled") is False:
-        if gen.get("mode") == "reuse" or gen.get("reason") == "refresh not requested":
-            return "Automatische Zusammenfassungen wurden in diesem Build nicht neu erzeugt."
-        if gen.get("reason"):
-            return "Automatische Zusammenfassungen sind für diese Sitzung nicht aktiviert."
-        return "Automatische Zusammenfassungen wurden für diese Sitzung deaktiviert."
-    citable_speeches = sum(
-        1
-        for speech in stats.get("speakers") or []
-        if (speech.get("text") or " ".join(speech.get("paragraphs") or [])).strip()
-    )
-    if citable_speeches < 3:
-        return (
-            "Für diesen Tagesordnungspunkt liegen zu wenige zitierfähige Redebeiträge "
-            "für eine belegte Zusammenfassung vor."
-        )
-    return "Die automatische Zusammenfassung ist derzeit nicht verfügbar."
-
-
-def render_llm_summary(
-    item: dict[str, Any],
-    stats: dict[str, Any],
-    summary_generation: dict[str, Any] | None = None,
-    protocol: dict[str, Any] | None = None,
-) -> str:
-    summary = item.get("llm_summary") or {}
-    text = summary.get("text")
-    chunks = summary.get("source_chunks") or []
-    if not text or not chunks:
-        return ""
-
-    pdf_url = safe_href((protocol or {}).get("pdf_url"))
-    first_anchor = source_chunk_anchor(item, stats, chunks[0])
-    chunk_rows = []
-    for chunk in chunks:
-        speaker = chunk.get("speaker") or {}
-        name = derive.speaker_display_name(speaker)
-        party_or_role = derive.zusammenschluss(speaker.get("fraktion")) or speaker.get("role_short") or speaker.get("role") or "unbekannt"
-        source = source_page_text(chunk.get("source_page"))
-        anchor = source_chunk_anchor(item, stats, chunk)
-        source_ref = f"Seite {source}" if source else "Redebeitrag"
-        source_parts = [
-            f'<a href="#{esc(anchor)}">{esc(source_ref)}</a>' if anchor else esc(source_ref)
-        ]
-        if pdf_url:
-            source_parts.append(f'<a href="{esc(pdf_url)}">Originalprotokoll (PDF)</a>')
-        source_html = " · ".join(source_parts)
-        chunk_rows.append(
-            "<li>"
-            f"<strong>{esc(chunk.get('id'))}</strong>"
-            f"<span>{esc(name)} · {esc(party_or_role)} · {source_html}</span>"
-            f"<p>{esc(chunk.get('text'))}</p>"
-            "</li>"
-        )
-
-    raw_id = "|".join(
-        (
-            str((protocol or {}).get("dokumentnummer") or "protocol"),
-            "top",
-            str(item.get("top_id") or item.get("index") or "summary"),
-        )
-    )
-    body_id = f"ai-summary-top-{hashlib.sha256(raw_id.encode('utf-8')).hexdigest()[:10]}"
-    source_jump = f'<a href="#{esc(first_anchor)}">Zur ersten Belegstelle</a> · ' if first_anchor else ""
-    return (
-        '<section class="llm-summary" data-ai-generated="true">'
-        '<div class="ai-summary-header">'
-        '<span class="ai-summary-label">KI-generiert · nicht redaktionell geprüft</span>'
-        f'<button class="ai-summary-toggle" type="button" data-ai-summary-toggle '
-        f'aria-expanded="true" aria-controls="{esc(body_id)}">Alle KI-Zusammenfassungen einklappen</button>'
-        "</div>"
-        f'<div class="ai-summary-body" id="{esc(body_id)}" data-ai-summary-body>'
-        f"<p>{esc(text)}</p>"
-        f'<p class="ai-summary-method">{source_jump}<a href="../sources.html#ki-zusammenfassungen">'
-        f'{esc(len(chunks))} Belegstellen · Methode</a></p>'
-        f'<ul class="summary-sources">{"".join(chunk_rows)}</ul>'
-        "</div></section>"
-    )
-
-
-def session_summary_unavailable_message(summary_generation: dict[str, Any] | None) -> str:
-    gen = summary_generation or {}
-    if gen.get("enabled") is False:
-        if gen.get("mode") == "reuse" or gen.get("reason") == "refresh not requested":
-            return (
-                "Automatische Zusammenfassungen wurden in diesem Build nicht neu erzeugt. "
-                "Vorhandene Zusammenfassungen werden wiederverwendet."
-            )
-        if gen.get("reason"):
-            return (
-                "Automatische Zusammenfassungen wurden bei diesem Build nicht erzeugt. "
-                "Es fehlt ein LLM-API-Schlüssel für die Zusammenfassungen."
-            )
-        return "Automatische Zusammenfassungen wurden für diese Sitzung deaktiviert."
-    if gen.get("enabled") is True:
-        return "Für diese Sitzung wurden noch keine zitierfähigen automatischen Zusammenfassungen erzeugt."
-    return "Die automatische Sitzungszusammenfassung ist derzeit nicht verfügbar."
-
-
-def render_session_llm_summary(
-    items: list[dict[str, Any]],
-    stats_by_index: dict[int, dict[str, Any]],
-    summary_generation: dict[str, Any] | None,
-    protocol: dict[str, Any],
-) -> str:
-    summarized_items = [
-        item
-        for item in items
-        if (item.get("llm_summary") or {}).get("text")
-        and (item.get("llm_summary") or {}).get("source_chunks")
-    ]
-    if not summarized_items:
-        return ""
-
-    summarized_items = sorted(
-        summarized_items,
-        key=lambda item: stats_by_index[item["index"]]["speech_count"],
-        reverse=True,
-    )
-    visible_items = summarized_items[:5]
-    total_summaries = len(summarized_items)
-    pdf_url = safe_href(protocol.get("pdf_url"))
-    rows = []
-    for item in visible_items:
-        stats = stats_by_index[item["index"]]
-        summary = item.get("llm_summary") or {}
-        label, title = listed_label_and_title(item)
-        jump = f'<a class="top-jump" href="#top-{esc(source_index(item.get("index")))}">{esc(label or title)}</a>'
-        head = f"{jump}<h3>{esc(short(title, 120))}</h3>" if label else f"<h3>{jump}</h3>"
-        rows.append(
-            '<article class="session-summary-item">'
-            f'<div class="session-summary-item-head">{head}</div>'
-            f"<p>{esc(summary.get('text'))}</p>"
-            f'<div class="session-summary-sources">{render_receipts(item, stats, summary, pdf_url=pdf_url)}</div>'
-            "</article>"
-        )
-
-    more_note = ""
-    if total_summaries > len(visible_items):
-        more_note = (
-            f"<p class=\"session-summary-note\">Weitere {esc(total_summaries - len(visible_items))} "
-            "automatische Zusammenfassungen stehen direkt bei den Tagesordnungspunkten.</p>"
-        )
-
-    generated_label = f"{total_summaries} TOP-Zusammenfassung" + ("" if total_summaries == 1 else "en")
-    raw_id = f"{protocol.get('dokumentnummer') or 'protocol'}|session"
-    body_id = f"ai-summary-session-{hashlib.sha256(raw_id.encode('utf-8')).hexdigest()[:10]}"
-    return (
-        '<section class="session-llm-summary" data-ai-generated="true">'
-        '<div class="ai-summary-header">'
-        '<div><span class="ai-summary-label">KI-generiert · nicht redaktionell geprüft</span>'
-        '<h2>Automatische Sitzungszusammenfassung</h2></div>'
-        f'<button class="ai-summary-toggle" type="button" data-ai-summary-toggle '
-        f'aria-expanded="true" aria-controls="{esc(body_id)}">Alle KI-Zusammenfassungen einklappen</button>'
-        "</div>"
-        f'<div class="ai-summary-body" id="{esc(body_id)}" data-ai-summary-body>'
-        "<p>Die wichtigsten automatisch zusammengefassten Tagesordnungspunkte dieser Sitzung. "
-        "Die technische Prüfung der Links beweist weder sachliche Richtigkeit noch Ausgewogenheit.</p>"
-        f'<p class="ai-summary-method"><a href="../sources.html#ki-zusammenfassungen">{esc(generated_label)} · Methode</a></p>'
-        f'<div class="session-summary-list">{"".join(rows)}</div>'
-        f"{more_note}"
-        "</div></section>"
-    )
 
 
 def render_receipts(

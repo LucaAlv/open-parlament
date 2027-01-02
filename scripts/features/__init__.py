@@ -53,7 +53,7 @@ COMPONENTS = (
     ComponentDefinition("dossiers", "Dossiers", "Erzeugt je Sitzung ein Dossier aus Plenarprotokoll und DIP-Daten.", "Kern", core=True, default_built=True, requires=("dip-fetch",)),
     ComponentDefinition("store", "Datenbank", "Speichert die verknüpften Parlamentsdaten in SQLite.", "Kern", core=True, default_built=True, requires=("dip-fetch",)),
     ComponentDefinition("votes", "Namentliche Abstimmungen", "Rendert Abstimmungssummen, Fraktionen und einzelne Stimmen.", "Analyse", requires=("dip-fetch",)),
-    ComponentDefinition("summaries", "KI-Zusammenfassungen", "Rendert validierte KI-Zusammenfassungen.", "Analyse", requires=("dip-fetch",)),
+    ComponentDefinition("summaries", "KI-Zusammenfassungen", "Erzeugt geprüfte KI-Zusammenfassungen im Bericht einer Sitzung; noch zeigt sie keine Seite.", "Analyse", requires=("dip-fetch",)),
     ComponentDefinition("aw-profiles", "abgeordnetenwatch-Profile", "Rendert validierte öffentliche Profilverknüpfungen.", "Analyse", requires=("dip-fetch",)),
     ComponentDefinition("mp-pages", "Abgeordnete", "Erzeugt Übersichts- und Profilseiten für Abgeordnete.", "Bereiche", requires=("store",)),
     ComponentDefinition("mp-roster", "Vollständiger MdB-Kader", "Kompatibilitäts-ID für die Kader-Anreicherung.", "Bereiche", requires=("mp-pages",)),
@@ -205,7 +205,6 @@ class Component(Protocol):
     def persist(self, conn: Any, report: dict[str, Any], ctx: dict[str, Any]) -> None: ...
     def after_persist(self, conn: Any, ctx: dict[str, Any]) -> None: ...
     def write_pages(self, output_dir: Any, ctx: dict[str, Any]) -> dict[str, Any]: ...
-    def dossier_sections(self, report: dict[str, Any], ctx: dict[str, Any]) -> list[str]: ...
     def styles(self) -> str: ...
     def scripts(self) -> str: ...
 
@@ -225,9 +224,6 @@ class BaseComponent:
 
     def write_pages(self, output_dir: Any, ctx: dict[str, Any]) -> dict[str, Any]:
         return {}
-
-    def dossier_sections(self, report: dict[str, Any], ctx: dict[str, Any]) -> list[str]:
-        return []
 
     def styles(self) -> str:
         return ""

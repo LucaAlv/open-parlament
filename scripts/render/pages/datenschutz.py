@@ -12,7 +12,6 @@ from ..markup import Html, Template, join
 # it holds (ADR 0003 question 8: one session, DSK Orientierungshilfe Rn. 80). tests/test_demo_site.py checks this against the scripts.
 STORAGE_KEYS = (
     ("open-parlament-theme", "ob Sie das helle oder das dunkle Design gewählt haben, sobald Sie den Schalter „Dunkel“/„Hell“ betätigen"),
-    ("open-parlament-ai-summaries-v1", "ob die KI-Zusammenfassungen ein- oder ausgeklappt sind, sobald Sie den Schalter dafür betätigen"),
 )
 # Hosts the pages load anything from (scripts, styles, fonts, images): none.
 LOADED_HOSTS: tuple[str, ...] = ()

@@ -228,13 +228,6 @@ RULES = (
         "zugeordnet ist: meist über eine gemeinsame Drucksachennummer, sonst über den Einzelplan, den sie "
         "nennt, über ihren Titel oder den Aufruf der Sitzungsleitung.",
     ),
-    Rule(
-        "KI-Zusammenfassungen",
-        "Sie sind als „KI-generiert · nicht redaktionell geprüft“ markiert und verlinken drei bis fünf "
-        "technisch geprüfte Belegstellen. Diese Linkprüfung beweist weder sachliche Richtigkeit noch "
-        "Ausgewogenheit oder Vollständigkeit.",
-        anchor="ki-zusammenfassungen",
-    ),
 )
 
 _LINK = Template("target label", '<a href="{target}">{label}</a>')

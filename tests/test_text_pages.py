@@ -136,7 +136,6 @@ class SourcesPageTests(unittest.TestCase):
             [(f"#{section.attrs['id']}", section.select("h2")[0].text()) for section in sections])
         titled = {part.attrs["id"]: part.select("h3")[0].text() for part in main.select('[data-component="subsection"]') if "id" in part.attrs}
         self.assertEqual(titled, {
-            "ki-zusammenfassungen": "KI-Zusammenfassungen",
             **{render_html.vorgangstyp_anchor(kind): kind for kind in render_html.VORGANGSTYP_GLOSSARY},
             **{f"parlament-{entry['slug']}": term for term, entry in render_html.PARLIAMENTARY_GLOSSARY.items()},
         })
@@ -236,11 +235,11 @@ class SourcesPageTests(unittest.TestCase):
             "MdB-Stammdaten": ["https://www.bundestag.de/services/opendata"],
         })
 
-    # Value: protects=the page says that a checked link proves neither correctness nor balance of an AI summary, and which kinds of source it leaves out; fails_when=either statement is cut; why_new=landing review, no test noticed either edit; seam=quellen.page
-    def test_the_page_keeps_its_limits_on_summaries_and_sources(self) -> None:
+    # Value: protects=the page says which kinds of source it leaves out, and nothing of KI-Zusammenfassungen, which no page shows; fails_when=the statement is cut or that text comes back alone; why_new=landing review, no test noticed the edit; seam=quellen.page
+    def test_the_page_keeps_its_limits_on_sources(self) -> None:
         page = Page(quellen.page())
-        (rule,), (unused,) = page.select('[id="ki-zusammenfassungen"]'), page.select('[id="nicht-genutzt"]')
-        self.assertIn("Diese Linkprüfung beweist weder sachliche Richtigkeit noch Ausgewogenheit oder Vollständigkeit.", rule.text())
+        (unused,) = page.select('[id="nicht-genutzt"]')
+        self.assertNotIn("KI-generiert", page.text())
         self.assertIn("keine Nachrichtenartikel, Umfrage-Aggregatoren, Wahlkampfmaterialien, Social-Media-Posts oder redaktionellen Kommentare", unused.text())
 
     # Value: protects=what closes a glossary stands above its terms, where it cannot read as part of the last one; fails_when=the sentence moves back below; why_new=DESIGN.md Subsections; seam=quellen.page

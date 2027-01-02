@@ -4272,7 +4272,6 @@ def fetch_report(
 
 
 assert set(data_manifest.COVERAGE_SOURCES) == set(data_manifest.COVERAGE_COUNT_TABLES)
-SYNTHETIC_REDE_ID_RE = re.compile(r"^[0-9]+:[0-9]+:[0-9]+$")
 
 # All exported primary keys identify stable source rows or issued registry keys.
 # The manifest derives their declared order directly from the table schema.
