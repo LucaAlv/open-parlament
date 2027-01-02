@@ -710,7 +710,7 @@ SELECT id, result_raw, application_result FROM votes
 
 `application_result` is written at persist by `derive.vote_outcome`, the function the result badge reads: `result_raw` reversed where `inverted = 1` and `result_scope` is not `application`, else `result_raw`; NULL where `result_raw` is NULL, and where a recommendation to reject failed and the result is not from DIP. The Abweichler figures are stored the same way: `vote_members.abweichung` (`derive.vote_member_abweichungen`; 1, 0, or NULL where the member's group's list does not add up to its counts, or the member is fraktionslos or Unbekannt) and `votes.abweichler_count` (`derive.vote_abweichler_count`, their sum, NULL unless every group is complete and the groups cover the total). Recipe r3, the "meiste-abweichler" Fakt and the votes archive read these columns; a `vote_fractions` merge in `initialize` rewrites them (`persist_store.rewrite_vote_figures`).
 
-A vote without an agenda-item assignment remains tied to its sitting through `votes.protocol_id`; `agenda_item_votes` is an optional topic link. The dossier lists these votes under “TOP nicht zugeordnet”, and the archive links to that sitting section. Sitting-wide counts, MP vote histories, and vote facts include them once; topic-dependent output has no inferred TOP.
+A vote without an agenda-item assignment remains tied to its sitting through `votes.protocol_id`; `agenda_item_votes` is the optional link to the agenda item. The dossier lists these votes under “TOP nicht zugeordnet”, and the archive links to that sitting section. Sitting-wide counts, MP vote histories, and vote facts include them once; output by agenda item has no inferred TOP.
 
 If no cached protocols exist, offline mode fails with:
 

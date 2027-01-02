@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.72.0] - 2027-01-02
+
+The two licence files, in English and German, now name what the download holds. They state the terms of every data release, and they had left out two tables, the assigned columns and one source. Nobody's rights to the data change, and no figure in the data moves. One number in the text was wrong: 22 speeches keep a reaction or a remark that the protocol prints inside them, such as „(Beifall …)“, where the files said 18.
+
+### Changed
+
+- **Two tables and the assigned columns joined the list of our own work.** They are the table of governing Fraktionen (`regierungsfraktionen`), the overview of motions and bills (`proceeding_overview`), and the columns that say which agenda item a vote or a DIP entry belongs to. A closing clause covers every other column that the download marks as our own.
+- **The printed protocol (PDF) is named as a source.** Page numbers, four closing times and a few assignments come from it, because the XML file lacks or misprints them.
+- **The notice on votes names the vote pages of bundestag.de,** from which the vote counts and single votes are read. The files named only the lists on the Open Data page.
+- **Two more columns are named as quoting the protocol:** `vote_link_reviews.heading` and `withheld_units.reason_detail`. Their quotations keep the terms of the source.
+
+### Fixed
+
+- **Four speeches were missing from the list of those that keep a printed reaction or remark:** 19/165 `ID1916509500`, 20/141 `ID2014106200`, 20/163 `ID2016309200` and 20/182 `ID2018202900`. The list now also names a contribution, 18/245 `ID1824502300`, that ends with the printed closing line of the sitting. The codebook says the same.
+- **A vote without an agenda item can have a policy field.** The files said that its topic is unknown.
+- **The codebook no longer says that all vote results come from bundestag.de.** Many come from the decision that DIP records, and a few from our own count.
+
 ## [0.50.66.0] - 2027-01-02
 
 Seven draft pages show how often each group in the Bundestag says the words of a topic. One page gives an overview. Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, and Digitalisierung each have a page of their own. All seven are headed "Entwurf". No other page and no menu links them yet, but a site upload includes them, so anyone who guesses an address can open one. No figure moves. Every value on the pages is a row of the queries `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`.
