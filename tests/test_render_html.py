@@ -158,11 +158,11 @@ class DossierLayoutTests(unittest.TestCase):
         )
         self.assertRegex(markup, r'\.speaker-row strong\s*\{[^}]*overflow-wrap:anywhere;')
         self.assertIn(
-            "grid-template-columns:10px minmax(96px, .85fr) minmax(110px, 1fr) 44px max-content;",
+            "grid-template-columns:10px minmax(96px, .85fr) minmax(110px, 1fr) 72px max-content;",
             markup,
         )
         self.assertIn(
-            "grid-template-columns:10px minmax(0,1fr) 48px max-content;",
+            "grid-template-columns:10px minmax(0,1fr) 72px max-content;",
             markup,
         )
 

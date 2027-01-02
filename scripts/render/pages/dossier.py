@@ -353,13 +353,13 @@ def page_range_text(item: dict[str, Any]) -> str:
 
 
 def share_percent(value: int, total: int) -> str:
-    """A share in whole percent. One that is not 0 never reads as none, one that is not all never as all."""
+    """A share in whole percent, a half up. One that is not 0 never reads as none, one that is not all never as all."""
     share = percent(value, total)
     if 0 < share < 1:
         return "unter 1 %"
     if 99 < share < 100:
         return "über 99 %"
-    return f"{share:.0f} %"
+    return f"{(200 * value + total) // (2 * total) if total else 0} %"
 
 
 # Inline "person" glyph used for the compact abgeordnetenwatch profile link so
@@ -934,7 +934,7 @@ def render_speakers(where: Places, stats: dict[str, Any], beitraege: Beitraege) 
             if mp_href:
                 profile_cell = f'<a class="mp-profile-link" href="{esc(mp_href)}" title="Profil von {name} auf open-parlament">Profil</a> '
         rows.append(
-            '<li class="speaker-row">'
+            f'<li class="speaker-row{" ansprache" if position is None else ""}">'
             f'<span class="party-dot" style="background:{color}"></span>'
             f'<strong><a class="speaker-link" href="#{esc(anchor)}">{name}</a></strong>'
             f'<span>{esc(role)}</span>'
@@ -1861,6 +1861,7 @@ def page(
       font-size:13px;
     }}
     .vote-fraction-row strong {{ overflow-wrap:anywhere; }}
+    .vote-fraction-row .vote-pill {{ white-space:normal; text-align:center; }}
     .vote-fraction-group {{ min-width:0; }}
     .vote-abweichler {{ margin:4px 0 0 18px; font-size:12px; line-height:1.45; }}
     .vote-abweichler-label {{ display:block; color:var(--muted); font-weight:650; }}
@@ -2036,12 +2037,13 @@ def page(
     }}
     .speaker-row {{
       display:grid;
-      grid-template-columns:10px minmax(96px, .85fr) minmax(110px, 1fr) 44px max-content;
+      grid-template-columns:10px minmax(96px, .85fr) minmax(110px, 1fr) 72px max-content;
       gap:8px;
       align-items:center;
       min-height:24px;
     }}
     .speaker-row strong {{ min-width:0; overflow-wrap:anywhere; }}
+    .speaker-row em {{ white-space:nowrap; }}
     .party-dot {{ width:8px; height:8px; border-radius:50%; }}
     .speaker-row strong, .position-list strong, .doc-list strong, .activity-list strong, .people-list strong {{ font-weight:680; }}
     .speaker-row span, .position-list span, .doc-list span, .activity-list span, .people-list span {{ color:#3c4654; min-width:0; overflow-wrap:anywhere; }}
@@ -2241,8 +2243,9 @@ def page(
       .vote-head, .vote-fractions, .member-vote-grid {{ grid-template-columns:minmax(0,1fr); }}
       .vote-fraction-row {{ grid-template-columns:10px minmax(0,.7fr) minmax(90px,1fr); }}
       .vote-fraction-row em {{ display:none; }}
-      .speaker-row {{ grid-template-columns:10px minmax(0,1fr) 48px max-content; }}
+      .speaker-row {{ grid-template-columns:10px minmax(0,1fr) 72px max-content; }}
       .speaker-row span:nth-of-type(2) {{ display:none; }}
+      .speaker-row.ansprache span:nth-of-type(2) {{ display:block; grid-area:2 / 2 / auto / -1; }}
       .speech-card summary {{ grid-template-columns:10px minmax(0,1fr); }}
       .speech-card summary em {{ grid-column:2; }}
       .speech-text {{ padding-left:14px; }}
