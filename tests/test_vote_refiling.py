@@ -378,6 +378,9 @@ class PanelTests(unittest.TestCase):
         groups = {group.select("h5")[0].text(): group.text() for group in Page(rendered).select("section.member-group")}
         self.assertIn("Kamann, Uwe", groups["AfD"])
         self.assertNotIn("Kamann, Uwe", groups["fraktionslos"])
+        # The sheet names the Bundestag's page, which lists him elsewhere: his row says where, and no other row does.
+        members = {item.text() for item in Page(rendered).select("section.member-group")[0].select("li")} | {item.text() for item in Page(rendered).select("section.member-group")[1].select("li")}
+        self.assertEqual({text for text in members if "dort" in text}, {"Kamann, Uwe (dort fraktionslos) Ja"})
         rows = {row.select(".frak")[0].text(): row.text() for row in Page(rendered).select("li.vote-group")}
         # Each row that differs says so with both numbers, and where the Bundestag lists the Stimme.
         self.assertIn("1 Ja, 1 Nein", rows["AfD"])

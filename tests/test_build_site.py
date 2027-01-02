@@ -2495,7 +2495,7 @@ class SittingWeekComparisonTests(unittest.TestCase):
         self.assertIn(
             'Meiste Reden '
             'Tagesordnungspunkte nach Anzahl der extrahierten Reden sortiert. '
-            'Die Balken zeigen Redeanteil und Textanteil an der gesamten Sitzung. '
+            'Die Linie zeigt den Anteil an den Reden der Sitzung; den Anteil am Redetext nennt das Dossier bei jedem Tagesordnungspunkt. '
             'Beiträge, die keine Reden sind, gehen nicht ein.',
             Page(markup).text(),
         )

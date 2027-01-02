@@ -266,6 +266,8 @@ def ansprache_role(c: dict[str, Any]) -> str:
         speaker.get("display_name"), speaker.get("first_name"), speaker.get("last_name"))) or ""
 
 
+#: Not that the Protokoll prints none: 19/2 has Altmaier's Rede, in a file that gives its text to nobody (docs/source-errors.md, E2).
+NO_TEXT = "Der Text dieser Rede fehlt in unseren Daten. Maßgeblich ist das Protokoll."
 ZWISCHENFRAGEN_PLACE = "Zwischenfragen druckt das Protokoll innerhalb der Rede. Hier stehen sie davor, mit einem Link zur Rede."
 
 
@@ -632,7 +634,7 @@ def spoken_units(where: Places, stats: dict[str, Any], beitraege: Beitraege) -> 
         before = [_NOTE.render(text="Zwischenfragen in dieser Rede: " + join((
             _LINK.render(target=href(f"#{beitraege.key(c)}"), text=beitraege.name(c)) for c in asked), ", "))] if asked else []
         if not unit.get("paragraphs"):
-            before.append(_NOTE.render(text="Das Protokoll druckt zu dieser Rede keinen Text."))
+            before.append(_NOTE.render(text=NO_TEXT))
         units.append(speech(
             speech_anchor(beitraege.item, unit, position), derive.speaker_display_name(speaker) or "Nicht zugeordnet",
             [office_or(speaker, party), f"S. {place}" if place else "", has_parts(unit, where)], unit.get("paragraphs") or [],
@@ -775,7 +777,7 @@ def _item(
         str(item["heading"]) if titled else label or "Tagesordnungspunkt ohne Bezeichnung",
         _NOTE.render(text=" · ".join(filter(None, (label if titled else "", page_range_text(item), format_count(stats["speech_count"], "Rede", "Reden"))))),
         _TO_RANKING.render(target=href(f"#{_RANKING_ID}")) if sitting.speeches else join(()),
-        slip(Part(printed_at(protocol, (item.get("page_range") or {}).get("start")), parts_as_printed(parts))) if parts else join(()),
+        slip(Part(_wording_source(item, protocol), parts_as_printed(parts))) if parts else join(()),
         tag_list("Politikfelder", labels) if labels else join(()),
         _documents(documents),
         top_contributions(item), top_withheld(item, protocol), withheld_contributions(item, protocol), contribution_rows(beitraege, where.listed),
@@ -789,6 +791,13 @@ def _item(
         spoken,
         anchor=f"top-{index}",
     )
+
+
+def _wording_source(item: Mapping[str, Any], protocol: Mapping[str, Any]) -> Reference:
+    """The Protokoll without a page: the store knows where the item's first Rede begins, and the
+    heading can stand pages before it. The link opens there all the same, the nearest place known."""
+    start = (item.get("page_range") or {}).get("start") or {}
+    return printed_at(protocol, None)._replace(target=pdf_page_href(protocol, start.get("page")))
 
 
 def _documents(documents: list[tuple[tuple[str, str], str, str | None]]) -> Html:

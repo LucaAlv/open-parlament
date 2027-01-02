@@ -203,8 +203,9 @@ RULES = (
     ),
     Rule(
         "Meiste Reden",
-        "Tagesordnungspunkte nach Anzahl der extrahierten Reden sortiert. Die Balken zeigen Redeanteil und "
-        "Textanteil an der gesamten Sitzung. Beiträge, die keine Reden sind, gehen nicht ein.",
+        "Tagesordnungspunkte nach Anzahl der extrahierten Reden sortiert. Die Linie zeigt den Anteil "
+        "an den Reden der Sitzung; den Anteil am Redetext nennt das Dossier bei jedem Tagesordnungspunkt. "
+        "Beiträge, die keine Reden sind, gehen nicht ein.",
     ),
     Rule(
         "Redner und Fraktionen",
