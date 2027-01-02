@@ -20,6 +20,7 @@ In the data, more debates say what they were about. 44 agenda items with speeche
 
 - **Three agenda items have a policy area for the first time:** 18/45 and 20/169 (foreign policy), and 19/95 on genetic blood tests before birth (health).
 - **16 sittings no longer carry the note that an agenda item has no DIP record.**
+- **The pages of 70 bills say more exactly what is missing:** an agenda item with a debate on the bill. One of these bills (323224) does stand under a debate on the agenda.
 
 An existing store needs the records of ten more matters from DIP before its next rebuild: 343025, 321753, 319853, 318934, 294593, 286372, 283210, 268281, 246521 and 57288.
 
