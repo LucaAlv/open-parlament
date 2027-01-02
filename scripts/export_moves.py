@@ -51,10 +51,10 @@ FILLED_LATER = {
     "proceeding_promulgations": frozenset({"citation", "pdf_url", "promulgated_on", "signed_on"}),
     "sittings": frozenset({"pdf_url", "title"}),
 }
-#: The columns that tie a row to a sitting, a vote or a Vorgang, with the table whose key they hold. The first one a row
+#: The columns that tie a row to a sitting, a vote, a Vorgang or a Rede, with the table whose key they hold. The first one a row
 #: fills says what it was added to: a new vote on a known Vorgang adds nothing to what was published.
 PARENTS = {"protocol_id": "protocols", "vote_id": "votes", "agenda_item_id": "agenda_items",
-           "proceeding_position_id": "proceeding_positions", "proceeding_id": "proceedings"}
+           "proceeding_position_id": "proceeding_positions", "proceeding_id": "proceedings", "speech_id": "speeches"}
 #: A longer text is shown by the place where it changed.
 SHOWN = 80
 

@@ -90,7 +90,7 @@ Only Reden count (ADR 0001 and 0002). 34 protocol files stop before the end of t
 - A broken list (unknown key, double pattern, an exception that hides a whole pattern) stops the build with a sentence that names topic and pattern.
 - A pattern without a hit on the full baseline is found in the review of the lists, not by the build: a small store or the one-debate demo cannot hold every word.
 - A Rede without text counts 0 words and 0 hits, and is not in the denominator.
-- A list that changes after a release changes published figures. `term_lists.json` carries a version, `term_patterns` ships the list, and the release note names the changed topics.
+- A list that changes after a release changes published figures. `term_lists.json` carries a version, `term_patterns` ships the list, and the changes file `scripts/release_job.py` drafts names the list and each recipe whose result moved, not the changed topics.
 - What a reader sees: a quarter without a sitting is a gap, a quarter without a hit is 0, a thin quarter is a table row that says why it is not drawn.
 
 ### Alternatives

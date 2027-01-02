@@ -167,6 +167,8 @@ class Measured:
     reden_without_fraktion: dict[tuple[str, str], int] | None = None
     #: (document_number or None, date, vote id) for every vote.
     votes: list[tuple[str | None, str | None, str]] | None = None
+    #: vote id -> the Tagesordnungspunkte (agenda_items.id) it hangs off.
+    vote_items: dict[str, set[str]] | None = None
     #: (document_number or None, leading_vote or None) per vote_fractions row.
     leading: list[tuple[str | None, str | None]] | None = None
     #: vote id -> (protocols, (yes, no, abstain, absent)); a count is None where
@@ -196,12 +198,13 @@ class Measured:
 
 
 def _vote_protocols(store: Store) -> dict[str, list[str]]:
-    """vote id -> the document numbers of the sittings it hangs off."""
+    """vote id -> the document numbers of the sittings it hangs off, each once: a vote can be called at two
+    Tagesordnungspunkte of one sitting."""
     if not (store.has("agenda_item_votes") and store.has("agenda_items") and store.has("protocols")):
         return {}
     mapping: dict[str, list[str]] = {}
     for vote_id, number in store.conn.execute(
-        "SELECT aiv.vote_id, p.document_number FROM agenda_item_votes aiv "
+        "SELECT DISTINCT aiv.vote_id, p.document_number FROM agenda_item_votes aiv "
         "JOIN agenda_items ai ON ai.id = aiv.agenda_item_id "
         "JOIN protocols p ON p.id = ai.protocol_id"
     ):
@@ -352,6 +355,10 @@ def measure(store: Store, *, recipes: bool = True) -> Measured:
         for vote_id, date in conn.execute("SELECT id, date FROM votes"):
             for number in by_vote.get(str(vote_id)) or [None]:
                 measured.votes.append((number, date, str(vote_id)))
+        if store.has("agenda_item_votes", "vote_id", "agenda_item_id"):
+            measured.vote_items = {vote_id: set() for _number, _date, vote_id in measured.votes}
+            for vote_id, item in conn.execute("SELECT vote_id, agenda_item_id FROM agenda_item_votes"):
+                measured.vote_items.setdefault(str(vote_id), set()).add(str(item))
         if store.has("votes", "yes_count", "no_count", "abstain_count", "absent_count"):
             measured.vote_totals = {
                 str(vote_id): (by_vote.get(str(vote_id)) or [None], (yes, no, abstain, absent))
@@ -1067,6 +1074,18 @@ def _vote_rows(report: Report, old: Measured, new: Measured, scope: set[str] | N
     new_count, new_max = summarise(new)
     report.row("votes", old_count, new_count)
     report.row("newest vote date", old_max, new_max)
+    if old.vote_items is None or new.vote_items is None:
+        return
+    # Either store can name the sitting: a vote without a Tagesordnungspunkt has none.
+    in_scope = {vote_id for number, _date, vote_id in [*(old.votes or []), *(new.votes or [])] if _in(scope, number)}
+    shared = in_scope & old.vote_items.keys() & new.vote_items.keys()
+    moved = sorted(vote_id for vote_id in shared if old.vote_items[vote_id] != new.vote_items[vote_id])
+    report.line(f"votes at another Tagesordnungspunkt or at one more or fewer: {len(moved)}")
+    for vote_id in moved[:LIST_LIMIT]:
+        was, now = old.vote_items[vote_id], new.vote_items[vote_id]
+        report.line(f"{vote_id}: {len(now - was)} added, {len(was - now)} gone")
+    if len(moved) > LIST_LIMIT:
+        report.line(f"... {len(moved) - LIST_LIMIT} more votes")
 
 
 def _totals_text(totals: tuple[Any, ...]) -> str:

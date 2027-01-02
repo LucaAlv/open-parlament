@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.78.0] - 2027-01-02
+
+The weekly job that will publish data releases now also notices a change that comes without a new sitting. Such a change is a new word in the term lists, another reviewed link between a vote and its agenda item, another export format or another recipe (a ready-made analysis in the download). Before, such a change waited for the next sitting. The job is still switched off and no data release exists, so nothing is published. No figure moves.
+
+### Changed
+
+- **A change without a new sitting starts a release of its own.** The release's list of changes names the file, the format or the recipes that changed. A reworded codebook, guide or licence still waits for the next release.
+- **The job asks a person when such a change moves a published result.** It stops when a recipe is gone, when other SQL or other term lists gave a recipe another result, or when the format or the tables changed. One more word, `energiewende*`, would move 433 of the 2,664 rows of `r14-begriffe-quartal`. The draft file it writes lists each of these, and a person adds the explanation.
+- **The store comparison lists the votes whose agenda items differ.** They have a line of their own, apart from the vote figures.
+
+### Fixed
+
+- **A vote called at two agenda items of one sitting counts once.** The comparison counted it once per item. Vote 495 of sitting 19/5 stands at two items, so a vote like it could have stopped a release as a changed figure although none of its figures changed.
+
 ## [0.50.66.0] - 2027-01-02
 
 Seven draft pages show how often each group in the Bundestag says the words of a topic. One page gives an overview. Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, and Digitalisierung each have a page of their own. All seven are headed "Entwurf". No other page and no menu links them yet, but a site upload includes them, so anyone who guesses an address can open one. No figure moves. Every value on the pages is a row of the queries `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`.

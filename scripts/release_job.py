@@ -7,15 +7,17 @@
     python3 scripts/release_job.py unschedule
 
 ``run`` does nothing while the week of the store's newest sitting is not over or
-lacks a sitting, or the store holds nothing the newest release does not.
+lacks a sitting, or the store and what the export adds to it (word lists, recipes,
+format) hold nothing the newest release does not.
 Otherwise it clones the store, runs the store gate (or takes the receipt of the
 update that made this store at this commit), exports the clone, compares the
 export with the published one, drafts the changes file and makes the dry run of
 ``publish_release.py``. While an update is at work on the store, it waits.
 
-A changed value of a published sitting or a line ``--publish would refuse`` holds
-the release: a person decides, and each changed value needs an entry in their
-changes file (``--changes``, docs/data-changelog.md), which the job checks too.
+A changed value of a published sitting, a recipe result that another word list or
+other SQL moved, a changed schema or a line ``--publish would refuse`` holds the
+release: a person decides, and their changes file (``--changes``,
+docs/data-changelog.md) has to name each of them, which the job checks too.
 The first release is made by hand (docs/release-policy.md). Everything written
 lies in ``release-job/`` beside the site directory: ``report.md`` says what is
 ready, published or held, ``failure.md`` why the last run failed, and
@@ -46,12 +48,14 @@ import sys
 import time
 import traceback
 from contextlib import ExitStack, closing, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
 import compare_store_values
+import data_export
+import data_manifest
 import export_moves
 import person_registry
 import publish_release
@@ -67,6 +71,9 @@ WHEN = {"Weekday": 1, "Hour": 7, "Minute": 0}
 REFUSAL = "--publish would refuse"
 DOWNLOAD_TIMEOUT = 1800
 SHOWN_MOVES = 40
+#: The lists the data follows: the reviewed links between votes and Tagesordnungspunkte, which the gate's replay stores,
+#: and the words the export counts. A reworded codebook, guide or licence waits for the next release.
+EXPORTED_LISTS = ("scripts/reviewed_vote_links.json", "scripts/term_lists.json")
 #: How long a run waits for an update that is at work on the store: both start together when the Mac wakes late.
 WAIT_SECONDS, WAITS = 60, 360
 
@@ -157,10 +164,25 @@ class Comparison:
     changes: export_moves.Changes
     #: The sittings only the new export holds.
     sittings: list[str]
+    #: What else the two were made from differently, in German (``changed_inputs``).
+    inputs: list[str]
+    #: The recipes whose published result another list or other SQL moved, each with ANOTHER or GONE (``moved_results``).
+    results: dict[str, str]
+    #: The entries a changed schema needs, without their descriptions (``release_changes.schema_entries``).
+    schema: list[dict[str, Any]]
 
     @property
     def nothing_new(self) -> bool:
-        return not (self.figures or self.sittings or self.changes.moved or self.changes.continued or self.changes.added)
+        return not (self.figures or self.sittings or self.inputs or self.results or self.schema or self.changes.moved or self.changes.continued or self.changes.added)
+
+    def undescribed(self, authored: dict[str, Any] | None) -> tuple[dict[str, str], list[dict[str, Any]]]:
+        """The moved recipe results and the schema changes a person's file says nothing about."""
+        if authored is None:
+            return self.results, self.schema
+        text = "\n".join([authored["summary"], *authored["notes"], *(f"{entry['table']} {entry['reason']}" for entry in authored["corrections"])])
+        described = authored["schema_changes"]
+        return ({recipe: how for recipe, how in self.results.items() if recipe not in text},
+                [entry for entry in self.schema if not (described if entry["change"] == "other" else release_changes.told(described, entry["table"], entry["column"]))])
 
     def unnamed(self, authored: dict[str, Any] | None) -> tuple[list[compare_store_values.Move], list[export_moves.Move]]:
         """What a person has to put into words, less what their changes file names: a value by its correction entry, a
@@ -174,6 +196,37 @@ class Comparison:
                           *(entry["reason"] for entry in authored["corrections"])])
         return ([figure for figure in self.figures if not re.search(rf"(?<![\w/]){re.escape(in_german(figure))}(?![\w/])", text)],
                 [move for move in self.changes.moved if not any(map(move.named_by, entries.get((move.table, move.key), ())))])
+
+
+def changed_inputs(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
+    """What an export adds to its store and two manifests tell apart (``data_export.authored_inputs``)."""
+    was, now = before["codebook_inputs"], after["codebook_inputs"]
+    changed = [f"`{name}`" for name in EXPORTED_LISTS if was.get(name) != now.get(name)]
+    if before["export_format"] != after["export_format"]:
+        changed.append(f"das Exportformat ({before['export_format']} → {after['export_format']})")
+    if before["recipes_hash"] != after["recipes_hash"]:
+        changed.append("die Auswertungen")
+    return changed
+
+
+#: What became of a recipe's published result, as the note of a changes file says it.
+ANOTHER, GONE = "Andere Ergebnisse veröffentlichter Auswertungen", "Nicht mehr enthaltene Auswertungen"
+
+
+def moved_results(before: dict[str, Any], after: dict[str, Any]) -> dict[str, str]:
+    """The recipes whose published result is GONE, or is ANOTHER while its SQL or the term list changed too (new sittings
+    can have moved it as well). Where neither changed, the rows of the tables moved it, which are compared one by one."""
+    now = {recipe["id"]: recipe for recipe in after["recipes"]}
+    terms_path = data_manifest.CODEBOOK_INPUT_FILES["terms"]
+    other_words = before["codebook_inputs"].get(terms_path) != after["codebook_inputs"].get(terms_path)
+    moved = {}
+    for recipe in before["recipes"]:
+        new = now.get(recipe["id"])
+        if new is None:
+            moved[recipe["id"]] = GONE
+        elif new["rows"] != recipe["rows"] and (new["sql"] != recipe["sql"] or other_words and "term_mentions" in recipe["sql"]):
+            moved[recipe["id"]] = ANOTHER
+    return moved
 
 
 def in_german(figure: compare_store_values.Move) -> str:
@@ -285,7 +338,7 @@ class Release:
                 raise UpdateError(f"the SQLite of release {newest} is not the one its manifest names; see {partial}")
             partial.rename(published)
         previous = json.loads((published / "datenstand.json").read_text(encoding="utf-8"))
-        if previous["source_sha256"] == key["store"]:
+        if previous["source_sha256"] == key["store"] and not changed_inputs(previous, data_export.authored_inputs()):
             print(f"[release-job] the store holds nothing new since release {newest}")
             return 0
         for attempt in self.releases.glob("*"):  # a published one stays until it is reviewed (docs/release-policy.md)
@@ -307,7 +360,8 @@ class Release:
         self.require("export", "build_site.py", "--offline", "--output-dir", str(candidate), "--data-tag", version, "--today", gated_on)
         exports = candidate / "data/exports"
         manifest = json.loads((exports / "datenstand.json").read_text(encoding="utf-8"))
-        found = self.compared(published / sqlite_entry(previous)["name"], exports / manifest["generation"] / sqlite_entry(manifest)["name"])
+        found = self.compared(published / sqlite_entry(previous)["name"], exports / manifest["generation"] / sqlite_entry(manifest)["name"],
+                              previous, manifest)
         if changes is None and found.nothing_new:  # the gate may have rewritten the store the release was made from
             self.save_state(key, "nothing new")
             print(f"[release-job] the store holds nothing new since release {key['previous']}")
@@ -315,8 +369,10 @@ class Release:
         figures, moved = found.unnamed(authored)
         explained = {entry["count"] for entry in authored["count_drops"]} if authored else set()
         fallen = {name: count for name, count in release_changes.fallen_counts(previous, manifest).items() if name not in explained}
-        if figures or moved or fallen:
-            return self.hold(version, key, self.ask(version, key["previous"], found, figures, moved, fallen, first=authored is None), retry=False)
+        results, schema = found.undescribed(authored)
+        if figures or moved or fallen or results or schema:
+            return self.hold(version, key, self.ask(version, key["previous"], replace(found, results=results, schema=schema), figures, moved, fallen,
+                                                    first=authored is None), retry=False)
         if changes is None:
             changes = self.root / f"changes-{version}.json"
             write_json(changes, drafted_changes(found))
@@ -342,16 +398,18 @@ class Release:
 
     def ask(self, version: str, previous: str, found: Comparison, figures: list[compare_store_values.Move], moved: list[export_moves.Move],
             fallen: dict[str, dict[str, int]], *, first: bool) -> str:
-        """Write every changed value nobody has named into a file to fill in, and say what to do with it."""
+        """Write everything changed that nobody has named into a file to fill in, and say what to do with it."""
         path = self.root / (f"corrections-{version}.json" if first else f"unnamed-{version}.json")
         if path.exists():  # it may hold a person's words
             path.replace(path.with_suffix(".old.json"))
         write_json(path, corrections_to_fill_in(found, figures, moved, fallen))
-        names = [*(f"{name}: {count['old']} to {count['new']}" for name, count in fallen.items()), *(str(move) for move in (*figures, *moved))]
+        names = [*(f"{name}: {count['old']} to {count['new']}" for name, count in fallen.items()), *(str(move) for move in (*figures, *moved)),
+                 *(f"recipe {recipe}: {'no longer there' if how == GONE else 'another result'}" for recipe, how in found.results.items()),
+                 *(f"{entry['table']}{'.' + entry['column'] if entry['column'] else ''}: schema change ({entry['change']})" for entry in found.schema)]
         shown = "\n".join(f"- {name}" for name in names[:SHOWN_MOVES]) + (f"\n- and {len(names) - SHOWN_MOVES} more" if len(names) > SHOWN_MOVES else "")
-        todo = (f"{path} names each of them. Fill in the summary and every reason (docs/data-changelog.md)" if first else
-                f"The changes file does not name them. {path} does: take its entries over, with a reason each,")
-        return (f"Values that release {previous} published have changed. {todo} and run `release_job.py run --changes <file>`. The file becomes public "
+        todo = (f"{path} names each of them. Fill in the summary and every reason and description (docs/data-changelog.md)" if first else
+                f"The changes file does not name them. {path} does: take its entries and notes over, with a reason or description each,")
+        return (f"Something that release {previous} published has changed. {todo} and run `release_job.py run --changes <file>`. The file becomes public "
                 f"with the release: leave out words that were withheld or erased since.\n\n{shown}")
 
     def gate(self, key: dict[str, str], work: Path) -> Path:
@@ -369,13 +427,14 @@ class Release:
             shutil.rmtree(scratch, ignore_errors=True)
         return receipt
 
-    def compared(self, published: Path, exported: Path) -> Comparison:
+    def compared(self, published: Path, exported: Path, previous: dict[str, Any], manifest: dict[str, Any]) -> Comparison:
         work = self.root / "compare"
         shutil.rmtree(work, ignore_errors=True)
         try:
             old, new = unpack(published, work / "old"), unpack(exported, work / "new")
             return Comparison(compare_store_values.shared_moves(old, new), export_moves.compare(update_store.store_path(old), update_store.store_path(new)),
-                              in_order(update_store.sittings(new) - update_store.sittings(old)))
+                              in_order(update_store.sittings(new) - update_store.sittings(old)), changed_inputs(previous, manifest),
+                              moved_results(previous, manifest), release_changes.schema_entries(previous, manifest))
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
@@ -398,16 +457,23 @@ def drafted_changes(found: Comparison) -> dict[str, Any]:
     notes = [f"{said}: {rows(tables)}." for said, tables in (
         ("Fortgeschrieben, weil diese Angaben den Stand der Veröffentlichung zeigen", found.changes.continued),
         ("Zu bereits veröffentlichten Sitzungen, Abstimmungen und Vorgängen ergänzt", found.changes.added)) if tables]
+    if found.inputs:
+        notes.append(f"Geändert ist, woraus der Export entsteht: {', '.join(found.inputs)}.")
     return {**draft, "notes": notes} if notes else draft
 
 
 def corrections_to_fill_in(found: Comparison, figures: list[compare_store_values.Move], moved: list[export_moves.Move],
                            fallen: dict[str, dict[str, int]]) -> dict[str, Any]:
-    """The same file for a release that changes published values. The release script refuses it until a person has written
-    the summary and every reason."""
+    """The same file for a release that changes what was published. The release script refuses it until a person has
+    written the summary and every reason and description."""
     draft = drafted_changes(found)
     if figures:
         draft["notes"] = [*draft.get("notes", []), f"Geänderte Kennzahlen: {', '.join(map(in_german, figures))}."]
+    for how in (ANOTHER, GONE):
+        if recipes := [recipe for recipe, moved_how in found.results.items() if moved_how == how]:
+            draft["notes"] = [*draft.get("notes", []), f"{how}: {', '.join(recipes)}."]
+    if found.schema:
+        draft["schema_changes"] = found.schema
     if fallen:
         draft["count_drops"] = [{"count": name, "reason": ""} for name in fallen]
     return {**draft, "summary": "", "corrections": [move.correction() for move in moved]}
