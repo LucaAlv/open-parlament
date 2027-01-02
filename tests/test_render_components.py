@@ -111,7 +111,7 @@ class SpeechTests(unittest.TestCase):
     # Value: protects=what an opened Rede says and in which order | fails_when=the slip loses its source, a paragraph or the Kurzintervention's note | why_new=the component is new | why_here=the components' own test
     def test_a_rede_opens_to_a_slip_with_source_name_text_and_what_followed(self) -> None:
         after = speech.Contribution("contribution-2", "Kurzintervention", "Bo Beispiel", PAGE, ["Frage."], href("../abgeordnete/2.html"))
-        root = parse(rede(contributions=[after], after=Html('<a href="#x">Profil</a>')))
+        root = parse(rede(contributions=[after], after=Html('<a href="#x">Profil</a>'), before=Html("<p>Zwischenfragen in dieser Rede</p>")))
         rede_ = root.one("details")
         self.assertEqual((rede_["id"], rede_.get("open")), ("speech-1-a", None))
         self.assertEqual(rede_.one("summary").text(), "Ada Muster SPD · S. 1 A")
@@ -121,6 +121,7 @@ class SpeechTests(unittest.TestCase):
             "Kurzintervention: Bo Beispiel Nicht als Rede gezählt. Quelle: bundestag.de, Abstimmung 1009 Frage.")
         self.assertEqual(root.one(data_component="contribution")["id"], "contribution-2")
         self.assertNotIn("Profil", root.one(data_component="slip").text())
+        self.assertTrue(rede_.text().startswith("Ada Muster SPD · S. 1 A Zwischenfragen in dieser Rede Quelle:"), rede_.text())
 
     # Value: protects=ADR 0004, an Ansprache is no Rede | fails_when=it gets a Fraktion's colour or loses its kind, role or note | why_new=the component is new | why_here=the components' own test
     def test_an_ansprache_has_its_kind_its_role_and_no_bar(self) -> None:

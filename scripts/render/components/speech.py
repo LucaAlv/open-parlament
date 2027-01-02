@@ -80,9 +80,9 @@ def _contribution(item: Contribution) -> Html:
 
 
 _SPEECH = Template(
-    "anchor state bar name facts head slip after",
+    "anchor state bar name facts head before slip after",
     '<details {state} id="{anchor}" data-component="speech"><summary><span class="frak">{bar}{name}</span> <span class="speech-facts">{facts}</span></summary>'
-    "{head}{slip}{after}</details>",
+    "{head}{before}{slip}{after}</details>",
 )
 _NAME = Template("bar name", '<h4 class="frak-large">{bar}{name}</h4>')
 _KIND = Template("kind", '<h4 class="speech-kind">{kind}</h4>')
@@ -96,13 +96,13 @@ def speech(
     kind: str = "", role: str = "", before: Html | None = None, contributions: Iterable[Contribution] = (), after: Html | None = None,
 ) -> Html:
     """One Rede, closed: who, and ``facts`` such as the Fraktion, the page and what it has. Open, its
-    slip. ``before`` stands on the slip above the text, ``after`` on the ground below it, such as the
-    links to the speaker's profiles, which supply no line of the slip. An address that is no Rede
+    slip. ``before`` and ``after`` stand on the ground around it, such as the links to the
+    speaker's profiles, which supply no line of the slip. An address that is no Rede
     (an Ansprache, ADR 0004) names its ``kind`` and the printed ``role``, and has no Fraktion."""
     if bool(kind) != (fraktion is None):
         raise ValueError("a Rede has a Fraktion or 'Unbekannt', and what is no Rede says what it is")
     head = _PLAIN_NAME.render(name=name, role=_ROLE.render(role=role) if role else "", note=NOT_COUNTED) if kind else _NAME.render(bar=_bar(fraktion), name=name)
-    body = join((head, before or "", speech_text(paragraphs), *map(_contribution, contributions)))
+    body = join((head, speech_text(paragraphs), *map(_contribution, contributions)))
     return _SPEECH.render(
         anchor=anchor, state=attrs({"class": _state("speech", fraktion)}), bar=_bar(fraktion), name=name, facts=" · ".join(filter(None, facts)),
-        head=_KIND.render(kind=kind) if kind else "", slip=slip(Part(origin, body)), after=_AFTER.render(links=after) if after else "")
+        head=_KIND.render(kind=kind) if kind else "", before=before or "", slip=slip(Part(origin, body)), after=_AFTER.render(links=after) if after else "")
