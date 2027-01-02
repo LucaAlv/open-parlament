@@ -2151,6 +2151,18 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("nicht erfasst", r3["empty_reason"])
         self.assertIn("--enrich votes", r3["empty_reason"])
         self.assertGreaterEqual(len(r1["rows"]), 1)
+        # Neither was fetched; the one person is a member, so the roster was.
+        self.assertEqual(manifest["coverage"]["bausteine"],
+                         {"votes": "nicht erfasst", "aw-profiles": "nicht erfasst", "mp-roster": "erfasst"})
+
+        # The same rows after a scan that ended and found no vote: nothing is missing.
+        with contextlib.closing(pulse_store.connect(no_votes_db)) as conn, conn:
+            conn.execute("INSERT INTO protocol_acquisition(protocol_id, component, state, gap, acquired_at, attempted_at) "
+                         "VALUES ('5900', 'votes', 'complete', NULL, ?, ?)", (now, now))
+        manifest = data_export.export_distribution_data(no_votes_db, self.tmp / "no-votes-exports")
+        r3 = next(r for r in manifest["recipes"] if r["id"] == "r3-abweichler")
+        self.assertEqual((r3["rows"], r3["empty_reason"]), ([], "keine Daten in diesem Build"))
+        self.assertEqual(manifest["coverage"]["bausteine"]["votes"], "erfasst")
 
     def test_unmigrated_store_exports_without_paragraphs_json(self) -> None:
         with sqlite3.connect(self.db_path) as conn:

@@ -1714,9 +1714,9 @@ def _render_codebook(manifest: dict[str, Any], dictionary: dict[str, Any], input
 
 
 # Build the distribution copy, the CSVs and datenstand.json from the build
-# store. Called once per build, from main(), after the store and the MP
-# identity mapping are final; render_site() and the page never open the build
-# store themselves (eng addendum: "the page ... never opens the build store").
+# store. Called once per build, from run_data_pipeline(), when the store is
+# final. The Daten page opens no store: it renders from the manifest and the
+# link targets render_site() hands it.
 #
 # Layout of exports_dir (published):
 #   datenstand.json          the manifest; replaced last, the only pointer a
