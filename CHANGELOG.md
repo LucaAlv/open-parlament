@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.70.0] - 2027-01-02
+
+The reader of interjections and applause (`scripts/zwischenrufe.py`) is ready to be used. Six points its review had left are closed. The database, the pages and the export do not use the reader yet, so nothing in them changes.
+
+### Fixed
+
+- **An error of the reader names the sitting and no text of the file.** The old message could hold a printed name, also one raised by the rules the reader shares with the parser.
+- **Speeches that are held back outside the usual markup no longer stop a whole sitting.** The notes after such a speech are set apart, up to the next one the file marks.
+- **The reader numbers the printed speaker labels as the parser does.** Ten sittings were numbered differently. None of them has a speech that is held back under such a number, so no count was wrong.
+- **A minister keeps the office through the whole speech.** The file sometimes prints the name again without it. Two notes move from a parliamentary group to the government, one in sitting 20/165 and one in 21/55.
+- **Two readings that no file has needed so far.** A gesture after several groups no longer hides them, and "Buh-Rufe" counts like "Buhrufe".
+
+### Changed
+
+- **The plan for the table names its key:** sitting, who reacted and the kind of reaction. Who was speaking is left out, because it often points to one person (`docs/plans/zwischenrufe.md`).
+
 ## [0.50.66.0] - 2027-01-02
 
 Seven draft pages show how often each group in the Bundestag says the words of a topic. One page gives an overview. Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, and Digitalisierung each have a page of their own. All seven are headed "Entwurf". No other page and no menu links them yet, but a site upload includes them, so anyone who guesses an address can open one. No figure moves. Every value on the pages is a row of the queries `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`.
