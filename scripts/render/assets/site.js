@@ -296,8 +296,8 @@
   }
 
   /* Search and year over bills/index.html. ?q= and ?year= narrow the list on load,
-     and a change writes them, so a narrowed list can be linked. A year with a hit
-     is open while the list is narrowed; afterwards each is as the reader left it. */
+     and a change writes them, so a narrowed list can be linked. Each year chosen is
+     a step Back returns from. A year with a hit is open while the list is narrowed; afterwards each is as the reader left it. */
   const bills = document.querySelector("[data-bills]");
   const billSearch = document.querySelector("[data-bill-search]");
   if (bills && billSearch) {
@@ -343,7 +343,7 @@
       printChoice([...(chosen ? [`${yearField.closest("label").querySelector("span").textContent}: ${chosen}`] : []), ...searched(billSearch)]);
       count.textContent = narrowed ? `${shown.toLocaleString("de-DE")} von ${all}` : all;
     };
-    const change = () => {
+    const change = (step) => {
       apply();
       try {
         const url = new URL(window.location.href);
@@ -351,15 +351,28 @@
           if (value) url.searchParams.set(key, value);
           else url.searchParams.delete(key);
         });
-        window.history.replaceState(window.history.state, "", url);
+        if (step) window.history.pushState(null, "", url);
+        else window.history.replaceState(window.history.state, "", url);
       } catch (_) { /* a page opened from disk may refuse the new URL */ }
     };
-    billSearch.addEventListener("input", change);
-    yearField?.addEventListener("change", change);
-    // A year that no option carries leaves the list whole and the URL without it.
-    const asked = new URLSearchParams(window.location.search);
-    if (asked.get("q")) billSearch.value = asked.get("q");
-    if (yearField && [...yearField.options].some((option) => option.value === asked.get("year"))) yearField.value = asked.get("year");
-    if (asked.has("q") || asked.has("year") || billSearch.value || yearField?.value) change();
+    billSearch.addEventListener("input", () => change(false));
+    yearField?.addEventListener("change", () => change(true));
+    // A year that no option carries leaves the list whole.
+    const read = () => {
+      const asked = new URLSearchParams(window.location.search);
+      billSearch.value = asked.get("q") || "";
+      const wanted = asked.get("year") || "";
+      if (yearField) yearField.value = [...yearField.options].some((option) => option.value === wanted) ? wanted : "";
+      return asked.has("q") || asked.has("year");
+    };
+    window.addEventListener("popstate", () => { read(); apply(); });
+    // What the browser kept in the fields of a reloaded page counts like a choice.
+    const kept = [billSearch.value, yearField?.value || ""];
+    if (read()) change(false);
+    else if (kept.some(Boolean)) {
+      billSearch.value = kept[0];
+      if (yearField) yearField.value = kept[1];
+      change(false);
+    }
   }
 })();

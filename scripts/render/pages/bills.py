@@ -55,7 +55,7 @@ def _section(anchor: str, title: str, *body: Html) -> Html:
 _LIST = Template("lead filters count notes years no_results", "{lead}{filters}{count}{notes}<div data-bills>{years}{no_results}</div>")
 _FILTERS = Template(
     "search year",
-    """<div class="filters">{search}{year}</div>
+    """<div class="filters" role="search" aria-label="Gesetzesvorhaben finden">{search}{year}</div>
 <noscript><p class="note">Suche und Jahresauswahl brauchen JavaScript. Ohne JavaScript stehen hier alle Gesetzesvorhaben nach Jahren. Die Suche des Browsers findet je nach Browser nur, was in einem geöffneten Jahr steht.</p></noscript>""",
 )
 _NO_RESULTS = Template("gap", "<div data-no-results hidden>{gap}</div>")
@@ -138,8 +138,8 @@ def _law_row(bill: Mapping[str, Any]) -> Row:
         title=bill["title"],
         target=href(f"{bill['slug']}.html"),
         details=_note(" · ".join(facts)),
-        # What the search reads beside the title.
-        data={"data-bill": " ".join(paper["dokumentnummer"] or "" for paper in papers)},
+        # What the search reads beside the title: also the Protokolle, which the row does not count.
+        data={"data-bill": " ".join(dict.fromkeys(doc["dokumentnummer"] for doc in (*papers, *bill["documents"]) if doc["dokumentnummer"]))},
     )
 
 
@@ -232,7 +232,7 @@ def _linked(text: str, target) -> str | Html:
 _PART = Template("where details", "<li>{where}{details}</li>")
 _PARTS = Template("parts", '<ul class="steps" role="list">{parts}</ul>')
 _FOLDED_PARTS = Template("summary parts", '<details class="plain"><summary>{summary}</summary>{parts}</details>')
-_WHERE = Template("places", "<p>{places}</p>")
+_WHERE = Template("places", '<p class="where">{places}</p>')
 _DECISIONS = Template("label items", '<div class="note">{label}:<ul class="decisions">{items}</ul></div>')
 _DECISION = Template("text", "<li>{text}</li>")
 
@@ -287,10 +287,12 @@ def _terms(bill: Mapping[str, Any]) -> list[Html]:
     """The words of this page that Quellen und Methode explains, in page order."""
     words = [
         *(event["kind"] for event in bill["events"]),
-        *(["Tagesordnungspunkt"] if not bill["without_item"] else []),
+        "Tagesordnungspunkt",
         *(["Fraktion", "Sprechrolle"] if bill["speakers"] else []),
         *(["Namentliche Abstimmung"] if bill["votes"] or bill["entschliessung_votes"] or bill["other_votes"] else []),
         *(["Drucksache"] if _drucksachen(bill) else []),
+        *(["Plenarprotokoll"] if any(map(_is_protokoll, bill["documents"])) else []),
+        *(doc["drucksachetyp"] or "" for doc in _drucksachen(bill)),
         "Gesetzgebung",
     ]
     targets = {}

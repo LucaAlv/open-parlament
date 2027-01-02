@@ -635,6 +635,12 @@ async function main() {
         const initialResult = await ws.evaluate(`(${check})(${JSON.stringify({ initial })})`);
         console.log(`PASS ${label} overview opened with a search and a year: ${JSON.stringify(initialResult)}`);
       }
+      if (name === 'detail') {
+        await ws.call('Emulation.setEmulatedMedia', { media: 'print', features: [] });
+        const loadedPrint = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.navigate', { url: origin + file }); await loadedPrint;
+        console.log(`PASS ${label} detail on paper: ${JSON.stringify(await ws.evaluate(`(${check})({ print: true })`))}`);
+        await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
+      }
       if (name === 'protocol') {
         if (result.keyboardEnter !== 'pending on focused Repeat speech link') throw new Error(`${label} protocol missed keyboard setup: ${JSON.stringify(result)}`);
         await ws.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });

@@ -142,6 +142,8 @@ def write_browser_fixture(directory: Path) -> None:
             {"date": "2026-06-01", "kind": "Erste Beratung", "title": "Einbringung des Gesetzentwurfs", "source": "DIP-Vorgang", "url": "https://dip.bundestag.de/vorgang/100"},
             {"date": "2026-06-01", "kind": "2. Beratung (Einzelpläne)", "source": "BT-PlPr. 21/1", "url": dossier_page, "parts": tuple(
                 bill_rows.StepPart((place(number),), (bill_rows.Detail("Vermerk in DIP", (f"Epl {number:02}",)),)) for number in range(1, 6))},
+            {"date": "2026-05-04", "kind": "1. Beratung", "source": "BT-PlPr. 21/1", "url": dossier_page,
+             "parts": (bill_rows.StepPart(tuple(place(number) for number in range(1, 13)), ()),)},
         ],
         speakers=[
             {"name": f"Abgeordnete Person mit langem Namen {i:02}", "party": "Mitglied des Ausschusses für eine besonders ausführliche parlamentarische Zuständigkeit",
@@ -153,6 +155,7 @@ def write_browser_fixture(directory: Path) -> None:
         documents=[
             {"dokumentnummer": "21/500", "drucksachetyp": "Gesetzentwurf", "urheber": ["Bundesregierung"], "url": "https://dip.bundestag.de/drucksache/21/500"},
             {"dokumentnummer": "PlPr 21/1", "drucksachetyp": "Plenarprotokoll", "urheber": ["Deutscher Bundestag"], "url": "https://dserver.bundestag.de/btp/21/21001.pdf#P.123"},
+            *({"dokumentnummer": "PlPr 21/1", "drucksachetyp": "Plenarprotokoll", "url": f"https://dserver.bundestag.de/btp/21/21001.pdf#P.{page}"} for page in range(124, 132)),
             {"dokumentnummer": "557/25(B)", "herausgeber": "BR", "drucksachetyp": "Stellungnahme", "url": "https://dserver.bundestag.de/brd/2025/0557-25B.pdf"},
         ],
         votes=[{"id": "100", "title": "Namentliche Abstimmung zum Gesetzesvorhaben", "description": "Änderungsantrag der Fraktion X zu dem Gesetzentwurf",
@@ -390,10 +393,16 @@ class CollectTests(unittest.TestCase):
         self.assertEqual([ref["speech_count"] for ref in bill["protocol_refs"]], [4])
         self.assertEqual({event["kind"] for event in bill["events"]} & {"2. Beratung", "3. Beratung"}, {"2. Beratung", "3. Beratung"})
 
-    def test_the_list_gives_the_search_the_numbers_of_every_drucksache(self) -> None:
+    def test_the_list_gives_the_search_the_numbers_of_every_paper_and_protokoll(self) -> None:
         bill = record(documents=[{"dokumentnummer": "21/500"}, {"dokumentnummer": "21/9876"}, {"dokumentnummer": "PlPr 21/1", "drucksachetyp": "Plenarprotokoll"}])
         page = Page(bills_page.render_bills_index([bill]))
-        self.assertEqual(page.data("data-bill"), ["21/500 21/9876"])
+        self.assertEqual(page.data("data-bill"), ["21/500 21/9876 PlPr 21/1"])
+        # The Protokoll is no Drucksache, so the row counts two.
+        self.assertIn("2 Drucksachen", page.text())
+        twice = record(documents=[{"dokumentnummer": "21/1", "drucksachetyp": "Plenarprotokoll"}] * 2)
+        self.assertEqual(Page(bills_page.render_bills_index([twice])).data("data-bill"), ["21/1"])
+        [search] = Page(bills_page.render_bills_index([bill, twice])).select('[role="search"]')
+        self.assertEqual(search.attrs["aria-label"], "Gesetzesvorhaben finden")
 
     def test_a_text_index_links_the_rendered_anchor_and_the_cache_key(self) -> None:
         bill_entry = entry([GESETZ], DOCS)
@@ -1157,6 +1166,15 @@ class PageTests(unittest.TestCase):
         for href in terms.links():
             self.assertTrue(href.startswith("../sources.html#"), href)
             self.assertIn(href.split("#", 1)[1], source_ids, href)
+
+    def test_the_glossary_sentence_names_the_words_of_the_papers_and_gaps(self) -> None:
+        bill = record(without_item=True, documents=[
+            {"dokumentnummer": "21/1", "drucksachetyp": "Plenarprotokoll"}, {"dokumentnummer": "21/2", "drucksachetyp": "Stellungnahme"}],
+            events=[{"date": "2026-06-01", "kind": "1. Beratung"}])
+        [terms] = [note for note in section_of(Page(bills_page.render_bill_detail(bill)), "verlauf").select("p") if "Was die Begriffe bedeuten" in note.text()]
+        # "Tagesordnungspunkt" stands on the page of a law without one, which says so.
+        self.assertEqual([link.text() for link in terms.select("a")],
+                         ["1. Beratung", "Tagesordnungspunkt", "Drucksache", "Plenarprotokoll", "Stellungnahme", "Gesetzgebung"])
 
     # Value: protects=Bundesrat papers on a bill page are not presented as Bundestag Drucksachen, and the Sprechrolle citation says what it is; fails_when=the (B)/brd check is dropped and a Bundesrat paper is cited as one of the Bundestag, or the sources page calls our own term an official Bundestag explanation; why_new=document labels were tested with Bundestag papers only; seam=none; no_claim=completeness of DIP's (B)//brd/ marking (real data: all 2,047 Bundesrat documents carry it)
     def test_bundesrat_documents_are_not_labelled_as_bundestag_drucksachen(self) -> None:

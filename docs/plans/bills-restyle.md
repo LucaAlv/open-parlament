@@ -83,7 +83,7 @@ Built on 2027-01-02, branch `claude/bills-restyle`. Compared over all 2,425 page
 - `bills.py` is rewritten on the components. `bills/` leaves the old shell, so the stylesheet, `render_bill_script`, `render_bill_help_script` and `render_parliamentary_term` go.
 - The list is one page without paging or sorting: a folded group per year, months inside it, the newest year open. The year stays a select, now with "ohne Datum".
 - A Verlauf of more than 50 steps stands by month (11 laws), a step of more than three parts folds them, and a table shows twelve rows before it folds the rest.
-- `site.js` gets one block for the list: it folds accents and ß as today, wants every word, hides rows and empty years, opens the years with a hit while a search is on and restores them afterwards, and writes `?q=` and `?year=`.
+- `site.js` gets one block for the list: it folds accents and ß as today, wants every word, hides rows and empty years, opens the years with a hit while a search is on and restores them afterwards, and writes `?q=` and `?year=`. A year chosen is a step Back returns from; typing is none.
 - New CSS only where no component fits, in one block "Gesetzesvorhaben".
 - The module joins the restyled ones, so the source rules of `_support.NOT_RESTYLED` apply.
 - `publication_state.py` scans the text of `bills.json`; the test of `render_parliamentary_term` in `test_render_html.py` goes with the function.

@@ -2281,6 +2281,8 @@ Found by the review of `claude/display-correctness` (2026-12-23). None prints a 
 5. ~~The comment over `test_without_the_staged_lists_the_page_stands` names the wrong warning.~~ Done 2027-01-02.
 6. **A wrong link a report no longer gives can stay** (Codex, 2027-01-01; in `persist_store.fill_missing_metadata`, from the change that fills link and Urheber). An empty cell of a Drucksache keeps the value of the previous store, whoever gave it. If a corrected report drops a wrong `url` and no DIP list names the Drucksache, the old link comes back, while a fresh build leaves it empty. No case is known. Fix: keep only values that came from a list.
 7. **A step without a page would lose its PDF link** (Codex, 2027-01-02; `bill_rows.collect_bill_pages`). If DIP gives a position no page and no Tagesordnungspunkt lists it, the Verlauf links the Dossier and not the Protokoll PDF. No stored position lacks a page (0 of 24,084).
+8. **A filter without its script** (Codex, 2027-01-02; every page with `.filters`). If `site.js` fails to load, the inline theme script has still set `data-js`, so search and filters show and do nothing. The `<noscript>` line does not show either. Let `site.js` itself set the mark the filters wait for.
+9. **Two counts of a Personenseite overlap on a phone** (2027-01-02; `.figures` in `site.css`). Up to 760 px the linked labels are 46 px high and stand 40 px apart, so a tap on the edge of one opens the other. The law pages have a wider gap since v0.50.68.0.
 
 **Why:** Each point is harmless today and would mislead a later change.
 

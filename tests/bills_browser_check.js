@@ -1,5 +1,5 @@
 // Value: protects=same-URL speech clicks honor inherited base targets; fails_when=the click handler ignores <base target>; why_new=anchor target tests do not exercise the inherited target branch; seam=none; no_claim=browser behavior outside Chrome/Chromium
-(async function ({ initial = null } = {}) {
+(async function ({ initial = null, print = false } = {}) {
   const assert = (condition, message) => { if (!condition) throw new Error(message); };
   const tick = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
   if (document.querySelector('details#speech-4-ID0')) {
@@ -86,6 +86,11 @@
   if (!root) {
     assert(document.querySelectorAll('main').length === 1, 'the page must have one reading landmark');
     assert([...document.querySelectorAll('main section[id]')].map(s => s.id).join(',') === 'verlauf,plenarstellen,redner,abstimmungen,dokumente,quellen', 'the order of the sections changed');
+    if (print) {
+      const hidden = [...document.querySelectorAll('#verlauf .steps li, #redner li, #redner tr, #dokumente li, #dokumente tbody tr')].filter(row => !shows(row));
+      assert(!hidden.length, `${hidden.length} rows are not printed: ${hidden[0]?.textContent.slice(0, 60)}`);
+      return { printed: document.querySelectorAll('#verlauf .steps li').length };
+    }
     for (const link of document.querySelectorAll('.figures a')) assert(document.querySelector(link.hash), `the count links ${link.hash}, which is not on the page`);
     const [parts] = document.querySelectorAll('#verlauf details');
     assert(!parts.open && !shows(parts.querySelector('li')), 'five parts of a step start folded');
@@ -99,6 +104,7 @@
     assert(!speakers[0].querySelector('details') && shows(speakers[0].querySelector('a[href*="#speech-"]')), 'a single speech is one direct link');
     const speeches = speakers[1].querySelector('details');
     assert(!speeches.open && !shows(speeches.querySelector('a')), 'several speeches start folded');
+    tall(speeches.querySelector('summary'), 'the summary of the speeches');
     speeches.querySelector('summary').click();
     assert([...speeches.querySelectorAll('a')].filter(link => shows(link) && link.hash.startsWith('#speech-')).length === 2, 'the disclosure must show both speech links');
     assert([...document.querySelectorAll('#abstimmungen .rows')].length === 2
@@ -106,6 +112,13 @@
     for (const caption of document.querySelectorAll('.named-above caption')) assert(caption.textContent && caption.getBoundingClientRect().height <= 1, 'a caption the heading repeats is for screen readers only');
     document.querySelectorAll('details').forEach(details => { details.open = true; });
     assert(document.documentElement.scrollWidth <= innerWidth, 'the page overflows with everything open');
+    // Links that stand alone are 44px high, and none reaches over its neighbour: a tap would open the wrong one.
+    const alone = [...document.querySelectorAll('main a, main summary')].filter(link => shows(link) && !link.closest('.prose, p.note'));
+    const boxes = alone.map(link => { tall(link, link.textContent.slice(0, 40)); return link.getBoundingClientRect(); });
+    boxes.forEach((box, index) => boxes.slice(index + 1).forEach((other, step) => {
+      const across = Math.min(box.right, other.right) - Math.max(box.left, other.left), down = Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top);
+      assert(across < 1 || down < 1, `"${alone[index].textContent.slice(0, 40)}" and "${alone[index + 1 + step].textContent.slice(0, 40)}" overlap by ${Math.round(down)}px`);
+    }));
     return { speakers: speakers.length, sections: 6, viewport: innerWidth };
   }
   const query = document.querySelector('[data-bill-search]');
@@ -157,7 +170,18 @@
   assert(names() === 'browser-03' && params().get('q') === '21/503', 'the search and the year narrow together');
   await change(query, '21/501');
   assert(names() === '' && shows(none), 'a law of another year is no result while the year is chosen');
-  await change(query, ''); await change(year, '');
+  // Each year chosen is a step Back returns from; typing is none.
+  await change(query, '');
+  const back = async (move) => { const moved = new Promise(resolve => addEventListener('popstate', resolve, { once: true })); history[move](); await moved; await tick(); };
+  await change(year, '2024');
+  await back('back');
+  assert(year.value === '2022' && rows.filter(shows).length === 14 && open() === '2022', `Back restores the year: ${year.value}, open ${open()}`);
+  await back('forward');
+  assert(year.value === '2024' && open() === '2024', `Forward restores the year: ${year.value}, open ${open()}`);
+  const length = history.length;
+  await change(query, '21/503'); await change(query, '');
+  assert(history.length === length, 'typing adds no step to the history');
+  await change(year, '');
   assert(open() === '2026 2024' && !location.search, 'without a choice the years stand as the reader left them');
   return { rows: rows.length, years: years.length, viewport: innerWidth };
 })
