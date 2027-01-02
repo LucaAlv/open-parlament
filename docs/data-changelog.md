@@ -11,7 +11,7 @@ Both are produced by `scripts/release_changes.py`; the release script (`scripts/
 
 What the two manifests (`datenstand.json` of this and of the previous release) say is **derived**, so it cannot be forgotten: the previous version, `export_format`, `store_schema`, `key_version`, `schema_hash`, the old and new value of the protocol, vote, vote-member and row counts, the codes a column newly or no longer holds, and the columns whose codes cannot be compared.
 
-What only a person knows is **authored** in a JSON file passed as `--changes`. From the second release on, `scripts/release_job.py` drafts this file: complete when the release only adds, otherwise with an entry for each changed value, whose reasons and summary a person writes (README, "Cut the next data release automatically").
+What only a person knows is **authored** in a JSON file passed as `--changes`. From the second release on, `scripts/release_job.py` drafts this file: complete when the release only adds, otherwise with an entry for each changed value, count that fell and schema change, and a note naming each recipe whose result another list or other SQL moved; a person writes the summary, the reasons and the descriptions (README, "Cut the next data release automatically").
 
 ```json
 {

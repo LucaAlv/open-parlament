@@ -12,7 +12,7 @@ import shutil
 import sqlite3
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -21,6 +21,7 @@ import data_export
 import export_moves
 import persist_store
 import person_registry
+import release_changes
 import release_job
 import update_store
 from test_compare_store_values import make_output
@@ -28,6 +29,8 @@ from test_compare_store_values import make_output
 MONDAY = datetime(2027, 1, 18, 7, 0, tzinfo=timezone.utc)
 PUBLISHED = {"21/110": [("R1", "SPD", 100, None)]}
 GROWN = {**PUBLISHED, "21/111": [("R2", "SPD", 80, None)], "21/112": [("R3", "SPD", 70, None)]}
+#: The published result of a recipe that reads the term list.
+WORDS = {"id": "r14-begriffe-quartal", "sql": "SELECT hits FROM term_mentions", "file": "recipe-r14.csv", "columns": ["hits"], "rows": [{"hits": 8}]}
 
 
 def digest(path: Path) -> str:
@@ -35,7 +38,8 @@ def digest(path: Path) -> str:
 
 
 class FakeTools(release_job.Tools):
-    """Origin, gh, the gate, the build and the release script. The export holds the store it was made from."""
+    """Origin, gh, the gate, the build and the release script. The export holds the store it was made from, and the
+    changes file goes through the release script's own rules (``release_changes.assemble``)."""
 
     def __init__(self, published: Path) -> None:
         self.published = published
@@ -48,6 +52,8 @@ class FakeTools(release_job.Tools):
         self.downloads = 0
         #: What a replay with newer code does to the clone.
         self.gate_writes = ""
+        #: What the new export's manifest says otherwise.
+        self.exported_otherwise: dict[str, object] = {}
         self.on_wait = lambda: None
 
     def released(self):
@@ -88,7 +94,16 @@ class FakeTools(release_job.Tools):
                 {"checks": {"all_passed": True}, "store_sha256": digest(update_store.store_path(site)), "commit": self.commit, "today": "2027-01-18"}), encoding="utf-8")
         if step == "export" and not self.exit_codes.get(step):
             site = Path(command[command.index("--output-dir") + 1])
-            write_export(site / "data/exports", update_store.store_path(site), command[command.index("--data-tag") + 1])
+            write_export(site / "data/exports", update_store.store_path(site), command[command.index("--data-tag") + 1], **self.exported_otherwise)
+        if step == "release":
+            option = lambda name: Path(command[command.index(name) + 1])
+            manifest, previous = (json.loads(path.read_text(encoding="utf-8")) for path in (option("--exports-dir") / "datenstand.json", option("--previous-manifest")))
+            try:
+                release_changes.assemble(version=manifest["tag"], released=date(2027, 1, 18), manifest=manifest, previous_manifest=previous,
+                                         authored=release_changes.load_authored(option("--changes")))
+            except release_changes.ChangesError as exc:
+                log.write_text(f"error: {exc}\n", encoding="utf-8")
+                return 1
         return self.exit_codes.get(step, 0)
 
     def steps(self):
@@ -104,7 +119,15 @@ def count(store: Path, table: str) -> int:
         return conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
 
 
-def write_export(directory: Path, store: Path, version: str) -> None:
+def tables(store: Path) -> list[dict[str, object]]:
+    """The manifest's tables. One column lists codes, because the release script refuses a manifest without any."""
+    with contextlib.closing(persist_store.connect(store)) as conn:
+        names = [name for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")]
+        return [{"name": name, "columns": [{"name": column[1], "type": column[2], **({"codes": ["yes"]} if column[1] == "leading_vote" else {})}
+                                           for column in conn.execute(f"PRAGMA table_info({name})")]} for name in names]
+
+
+def write_export(directory: Path, store: Path, version: str, **otherwise: object) -> None:
     generation = directory / "g-1"
     generation.mkdir(parents=True, exist_ok=True)
     name = f"open-parlament-{version}.sqlite.gz"
@@ -112,7 +135,8 @@ def write_export(directory: Path, store: Path, version: str) -> None:
     (directory / "datenstand.json").write_text(json.dumps(
         {"tag": version, "generation": "g-1", "source_sha256": digest(store), **data_export.authored_inputs(),
          "protocols": {"count": count(store, "protocols")}, "votes": {"count": 0, "members": 0}, "total_rows": count(store, "speeches"),
-         "files": [{"name": name, "kind": "sqlite", "sha256": digest(generation / name)}]}), encoding="utf-8")
+         "files": [{"name": name, "kind": "sqlite", "sha256": digest(generation / name)}],
+         "recipes": [WORDS], "tables": tables(store), "withheld_reden": [], "withheld_beitraege": [], "withheld_nested_reden": [], **otherwise}), encoding="utf-8")
 
 
 class ReleaseJobTests(unittest.TestCase):
@@ -293,6 +317,83 @@ class ReleaseJobTests(unittest.TestCase):
         self.assertEqual((code, self.tools.steps()), (0, ["gate", "export", "release"]), output)
         drafted = json.loads(Path(self.tools.option("release", "--changes")).read_text(encoding="utf-8"))
         self.assertEqual(drafted["notes"], ["Geändert ist, woraus der Export entsteht: `scripts/term_lists.json`."])
+
+    # Value: protects=a changed review list, recipe text or term list that moves no published result goes out by itself, through
+    #   the release script's own rules; fails_when=one of them is no reason to release, or its draft is refused;
+    #   why_new=only the term list had a test; seam=as above
+    def test_each_changed_input_is_released_and_named(self) -> None:
+        for label, otherwise, named in (
+            ("vote links", {"codebook_inputs": {**data_export.authored_inputs()["codebook_inputs"], "scripts/reviewed_vote_links.json": "0" * 64}},
+             "`scripts/reviewed_vote_links.json`"),
+            ("recipes", {"recipes_hash": "0" * 64, "recipes": [WORDS, {**WORDS, "id": "r99-neu"}]}, "die Auswertungen")):
+            with self.subTest(label):
+                self.publish_a_release(GROWN)
+                self.published_from_this_store()
+                self.tools.exported_otherwise = otherwise
+                with mock.patch.object(data_export, "authored_inputs", return_value={**data_export.authored_inputs(), **otherwise}):
+                    code, output = self.main("run")
+                self.assertEqual((code, self.tools.steps()), (0, ["gate", "export", "release"]), output)
+                drafted = json.loads(Path(self.tools.option("release", "--changes")).read_text(encoding="utf-8"))
+                self.assertEqual(drafted["notes"], [f"Geändert ist, woraus der Export entsteht: {named}."])
+
+    # Value: protects=a figure a recipe published does not move without a person's words; fails_when=a word added to the term
+    #   list or other SQL moves r14 for past quarters, and the job publishes "Kein Wert … hat sich geändert"; why_new=the job
+    #   compared tables only, and "energiewende*" moves 433 of 2,664 rows of r14; seam=as above
+    def test_a_moved_recipe_result_holds_the_release_until_it_is_named(self) -> None:
+        moved = {**WORDS, "rows": [{"hits": 9}]}
+        for label, otherwise in (("term list", {"codebook_inputs": {**data_export.authored_inputs()["codebook_inputs"], "scripts/term_lists.json": "0" * 64}, "recipes": [moved]}),
+                                 ("its SQL", {"recipes_hash": "0" * 64, "recipes": [{**moved, "sql": "SELECT 9 AS hits"}]}),
+                                 ("dropped", {"recipes_hash": "0" * 64, "recipes": []})):
+            with self.subTest(label):
+                self.publish_a_release(PUBLISHED)
+                self.tools.exported_otherwise = otherwise
+                code, output = self.main("run", "--publish")
+                self.assertEqual((code, self.tools.steps()), (release_job.HELD, ["gate", "export"]), output)
+                self.assertIn("r14-begriffe-quartal", (self.root / "report.md").read_text(encoding="utf-8"))
+                draft = json.loads((self.root / "corrections-2027.01.18.json").read_text(encoding="utf-8"))
+                self.assertEqual(draft["summary"], "")
+                changes = self.work / "changes.json"
+                for authored, expected in (({"summary": "Ein Wort mehr."}, release_job.HELD), ({**draft, "summary": "Ein Wort mehr."}, 0)):
+                    changes.write_text(json.dumps(authored), encoding="utf-8")
+                    code, output = self.main("run", "--changes", str(changes))
+                    self.assertEqual(code, expected, output)
+
+    # Value: protects=a weekly release holds nothing for a recipe that only counted the new sittings; fails_when=another result
+    #   of an unchanged recipe reads as a moved figure; why_new=as above; seam=as above
+    def test_a_recipe_that_counts_new_sittings_holds_nothing(self) -> None:
+        self.tools.exported_otherwise = {"recipes": [{**WORDS, "rows": [{"hits": 9}]}]}
+        code, output = self.main("run")
+        self.assertEqual((code, self.tools.steps()), (0, ["gate", "export", "release"]), output)
+
+    # Value: protects=a changed export format reaches the readers with a person's description; fails_when=the release script
+    #   refuses the draft and the job fails with an alert each Monday; why_new=the fakes never ran that script's rules;
+    #   seam=as above, the person filling in the draft the job wrote
+    def test_a_changed_format_holds_the_release_until_it_is_described(self) -> None:
+        self.publish_a_release(GROWN)
+        self.published_from_this_store()
+        new_format = {"export_format": data_export.authored_inputs()["export_format"] + 1}
+        here = tables(update_store.store_path(self.site))
+        table = here[0]["name"]
+        wider = [{**here[0], "columns": [*here[0]["columns"], {"name": "neu", "type": "TEXT"}]}, *here[1:], {"name": "neue_tabelle", "columns": []}]
+        changes = self.work / "changes.json"
+        for label, otherwise, asked in (
+                ("the number alone", new_format, [("datenstand.json", None, "other")]),
+                ("a table and a column", {**new_format, "tables": wider}, [("neue_tabelle", None, "table-added"), (table, "neu", "added")])):
+            with self.subTest(label), mock.patch.object(data_export, "authored_inputs", return_value={**data_export.authored_inputs(), **new_format}):
+                self.tools.exported_otherwise = otherwise
+                self.tools.commit = label[0] * 40
+                self.assertEqual(self.main("run", "--publish")[0], release_job.HELD)
+                self.assertNotIn("release", self.tools.steps())
+                alerts = len(self.tools.notices)
+                self.assertEqual((self.main("run", "--publish")[0], len(self.tools.notices)), (0, alerts), "it asks once")
+                draft = json.loads((self.root / "corrections-2027.01.18.json").read_text(encoding="utf-8"))
+                self.assertEqual([(entry["table"], entry["column"], entry["change"]) for entry in draft["schema_changes"]], asked)
+                filled = {**draft, "summary": "Neues Format.", "schema_changes": [{**entry, "description": "Neu."} for entry in draft["schema_changes"]]}
+                for authored, expected in (({"summary": "Neues Format."}, release_job.HELD), (filled, 0)):
+                    changes.write_text(json.dumps(authored), encoding="utf-8")
+                    code, output = self.main("run", "--changes", str(changes))
+                    self.assertEqual(code, expected, output)
+                self.tools.commands.clear()
 
     # Value: protects=what the export adds to a published Rede is counted in CHANGES.md; fails_when=a table that hangs on a
     #   Rede, such as `term_mentions`, is no addition to what was published; why_new=as above; seam=export_moves.compare

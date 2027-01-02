@@ -184,6 +184,32 @@ def _file_columns(source: dict[str, Any], where: str, tables: dict[str, dict[str
     return files
 
 
+def _schema_moves(now: dict[str, dict[str, Any]], before: dict[str, dict[str, Any]]) -> list[tuple[str, str | None]]:
+    """The tables (column None) and the columns of kept tables that came, went or changed their type."""
+    moved: list[tuple[str, str | None]] = [(table, None) for table in sorted(now.keys() ^ before.keys())]
+    return moved + [(table, column) for table in sorted(now.keys() & before.keys()) for column in sorted(now[table].keys() | before[table].keys())
+                    if now[table].get(column) != before[table].get(column)]
+
+
+def detected_schema(previous: dict[str, Any], current: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The fields that say the schema changed, which a release has to describe under schema_changes."""
+    return {field: {"old": previous.get(field), "new": current.get(field)} for field in SCHEMA_FIELDS if previous.get(field) != current.get(field)}
+
+
+def schema_entries(previous: dict[str, Any], current: dict[str, Any]) -> list[dict[str, Any]]:
+    """The schema_changes entries a release needs, with the descriptions left to a person. A rename reads as one that
+    went and one that came."""
+    if not detected_schema(previous, current):
+        return []
+    now, before = _columns(current, "the manifest"), _columns(previous, "the previous manifest")
+    entries = []
+    for table, column in _schema_moves(now, before) if now and before else []:
+        here, there = (table in tables and (column is None or column in tables[table]) for tables in (now, before))
+        change = "retyped" if here and there else "added" if here else "removed"
+        entries.append({"table": table, "column": column, "change": f"table-{change}" if column is None else change, "description": ""})
+    return entries or [{"table": "datenstand.json", "column": None, "change": "other", "description": ""}]
+
+
 def _check_against_manifests(checked: dict[str, Any], manifest: dict[str, Any], previous_manifest: dict[str, Any]) -> None:
     """Refuse an entry of the changes file that does not fit the tables of the
     two releases, and a table or column that came, went or changed its type
@@ -252,10 +278,7 @@ def _check_against_manifests(checked: dict[str, Any], manifest: dict[str, Any], 
         return any(entry["table"] == table and (entry["column"] == column or names(entry["description"], column))
                    for entry in checked["schema_changes"])
 
-    moved: list[tuple[str, str | None]] = [(table, None) for table in sorted(now.keys() ^ before.keys())]
-    moved += [(table, column) for table in sorted(now.keys() & before.keys()) for column in sorted(now[table].keys() | before[table].keys())
-              if now[table].get(column) != before[table].get(column)]
-    untold = [table if column is None else f"{table}.{column}" for table, column in moved if not told(table, column)]
+    untold = [table if column is None else f"{table}.{column}" for table, column in _schema_moves(now, before) if not told(table, column)]
     if untold:
         raise ChangesError(f"the changes file has no entry under schema_changes for what came, went or changed its type: {', '.join(untold)}")
 
@@ -605,11 +628,7 @@ def assemble(
     # is the first thing to refuse.
     withheld = withheld_fields(manifest, previous_manifest)
     codes = code_changes(manifest, previous_manifest)
-    detected = {}
-    if not initial:
-        for field in SCHEMA_FIELDS:
-            if previous_manifest.get(field) != manifest.get(field):
-                detected[field] = {"old": previous_manifest.get(field), "new": manifest.get(field)}
+    detected = {} if initial else detected_schema(previous_manifest, manifest)
     if detected and not checked["schema_changes"]:
         raise ChangesError(
             f"the schema changed since {previous_version} ({', '.join(detected)}) but the changes file lists no schema_changes: describe them"
