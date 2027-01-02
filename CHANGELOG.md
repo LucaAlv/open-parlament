@@ -2,6 +2,40 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.70.0] - 2027-01-02
+
+More debates say what they were about. The data linked 44 debates to no matter. 40 of them are parts of the long debates after a government's first statement to the Bundestag (Regierungserklärung), in sittings 18/10 to 18/12, 19/22 to 19/24, 20/8, 20/10 to 20/12 and 21/3 to 21/5. Each of them now names the matter that DIP, the Bundestag's documentation system, gives its speakers. The same holds for 57 of the 61 debates on the agenda ("Zur Geschäftsordnung"), which now say what the motion was about. 61,786 of the 62,072 speeches now stand under an agenda item with a matter (60,718 before). No speech, contribution or vote moves.
+
+### Added
+
+- **193 links from an agenda item to a DIP record are new, and 20 are gone:** 19,464 links (19,291 before). 16 of the 20 went to the debate on the agenda next to the item, where the speakers spoke. The other four were short addresses inside a debate on something else, for example the farewell to a member in 19/236.
+- **30 more stages of bills have an agenda item.** 1,125 of 7,401 are left without one (1,155 before).
+
+### Changed
+
+- **A debate on the agenda does not count as a debate on the bill it names.** Whoever wants a bill taken off the agenda does not yet debate it. So the page of the bill lists the step, but not these speeches, and the item gets neither the bill's papers nor its policy area.
+- **Two months have another "most debated matter".** In May 2025 it is the government programme with 245 speeches (15 speeches on another matter before), and in December 2021 the government statement in 20/8 with 19 (17 before). January 2022 already counted such a debate this way, with 238. Later months are compared with these values. For this reason October 2022, November 2022 and February 2023 no longer show this fact, and June 2022 shows the most active member first.
+
+### Fixed
+
+- **Three agenda items have a policy area for the first time:** 18/45 and 20/169 (foreign policy), and 19/95 on genetic blood tests before birth (health).
+- **16 sittings no longer carry the note that an agenda item has no DIP record.**
+
+An existing store needs the records of ten more matters from DIP before its next rebuild: 343025, 321753, 319853, 318934, 294593, 286372, 283210, 268281, 246521 and 57288.
+
+## [0.50.66.0] - 2027-01-02
+
+Seven draft pages show how often each group in the Bundestag says the words of a topic. One page gives an overview. Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, and Digitalisierung each have a page of their own. All seven are headed "Entwurf". No other page and no menu links them yet, but a site upload includes them, so anyone who guesses an address can open one. No figure moves. Every value on the pages is a row of the queries `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`.
+
+### Added
+
+- **An overview of the six topics,** `analysen/begriffe.html`. It draws the hits per 10,000 words of the whole plenary for each quarter, lists what is missing from a quarter, and says how the words are counted.
+- **A page for each topic.** It starts with the words each group says most, because groups use different words for the same thing. Then come a chart for each group, the debates with the most hits with links to the sitting, all values, the word list, and a query that lists every single speech behind a value, also those with none of the words, so that its rows give the value.
+
+### Changed
+
+- **Charts can show quarters.** With more than 25 periods the marks are smaller, so they overlap less. The charts of the policy fields look as before.
+
 ## [0.50.65.0] - 2027-01-01
 
 Building the database anew is a little faster. Each build writes a private copy, which then takes the place of the old database. The program used to wait for the disk after every step of writing that copy. Now it waits once, when the copy is finished. No figure moves.
