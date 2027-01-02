@@ -87,8 +87,9 @@ HEADING_PARAGRAPHS_VERSION = 5
 #: build judges the votes of the sittings it keeps again (``build_site.stale_causes``,
 #: cause "outcome"); a replay judges every vote anyway. 1: DIP's recorded decision
 #: comes before a count of Ja and Nein (v0.49.37.0). 2: a recommendation to accept is
-#: recorded too (``inverted`` False).
-VOTE_OUTCOME_VERSION = 2
+#: recorded too (``inverted`` False). 3: the chair's sentence counts for an Entschließungsantrag, and for an Antrag
+#: whose Drucksache the sentence before names; the page's own scope outlives the re-scope (``official_scope``).
+VOTE_OUTCOME_VERSION = 3
 #: The rule that matches a sitting's DIP records with its items (``api_fields`` and all it calls). A change that can
 #: move a match bumps this, so an online build matches the sittings it keeps again before it asks DIP for the Vorgänge
 #: their items name (``build_site.stale_causes``, cause "matching"); a replay asks for nothing and refuses a store
@@ -4841,9 +4842,13 @@ _ABBREVIATION_RE = re.compile(
 )
 _QUOTED_RE = re.compile(r"„[^“]*“")
 _RECOMMENDS_RE = re.compile(r"\bempfiehl\w*", re.I)
-_REJECT_PHRASE_RE = re.compile(r"\babzulehnen\b|\bAblehnung\s+(?:des|der|eines)\s+Antr", re.I)
-_ACCEPT_PHRASE_RE = re.compile(r"\banzunehmen\b|\bAnnahme\s+(?:des|der|eines)\s+Antr", re.I)
-_ANTRAG_WORD_RE = re.compile(r"\bAntr(?:ag|ages|ags|äge|ägen)\b")
+_REJECT_PHRASE_RE = re.compile(r"\babzulehnen\b|\bAblehnung\s+(?:des|der|eines)\s+(?:Entschließungsa|A)ntr", re.I)
+_ACCEPT_PHRASE_RE = re.compile(r"\banzunehmen\b|\bAnnahme\s+(?:des|der|eines)\s+(?:Entschließungsa|A)ntr", re.I)
+_ANTRAG_WORD_RE = re.compile(r"\b(?:Entschließungsa|A)ntr(?:ag|ages|ags|äge|ägen)\b")
+# "Beschlussempfehlung des Ausschusses … zu dem Antrag der Fraktion der AfD auf Drucksache 20/699": whose Antrag, which Drucksache.
+_ANNOUNCED_ANTRAG_RE = re.compile(
+    r"Beschlussempfehlung\b.{0,200}?\bzu\s+dem\s+(?:Entschließungsa|A)ntrag\s+(?P<whose>\D*?)\s*auf\s+(?:der\s+)?Drucksache\s+(?P<number>[0-9]{1,2}/[0-9]{1,6})")
+_WHOSE_ANTRAG_RE = re.compile(r"\bden\s+(?:Entschließungsa|A)ntrag\s+(?P<whose>\D*?)\s*(?:abzulehnen|anzunehmen)\b")
 _RECOMMENDATION_NEGATION_RE = re.compile(r"\b(?:nicht|kein\w*|ohne)\b", re.I)
 _CLAUSE_SPLIT_RE = re.compile(r"[;,]?\s+(?:und|sowie)\s+(?=unter\s+Buchstabe)|;\s*")
 # "Beschlussempfehlung (des Ausschusses ...) auf Drucksache N": the Drucksache of the
@@ -4968,9 +4973,15 @@ def parse_vote_recommendations(root: ET.Element) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
     for paragraph_index, (top_id, text) in enumerate(chair_paragraph_texts(root)):
         context_numbers: list[str] = []
+        announced: tuple[str, str] | None = None  # the Antrag the last sentence with one was about: whose, which Drucksache
         for sentence in _protocol_sentences(text):
             named = _RECOMMENDATION_DOCUMENT_RE.search(sentence)
-            if not _RECOMMENDS_RE.search(sentence):
+            unquoted = _QUOTED_RE.sub(lambda m: " " * len(m.group(0)), sentence)
+            recommends = _RECOMMENDS_RE.search(sentence)
+            if (word := _ANTRAG_WORD_RE.search(unquoted)) and _document_numbers_in(unquoted[word.start():]):
+                found = None if recommends else _ANNOUNCED_ANTRAG_RE.search(unquoted)
+                announced = (found["whose"], found["number"]) if found else None
+            if not recommends:
                 if named:
                     context_numbers = _document_numbers_in(named.group(1))
                 continue
@@ -4980,10 +4991,9 @@ def parse_vote_recommendations(root: ET.Element) -> list[dict[str, Any]]:
                 context_numbers = _document_numbers_in(named.group(1))
             # The words of a quoted Antrag title ("Kein Heizungsgesetz ...") say nothing
             # about the recommendation: judge the clause with its quotes blanked out.
-            masked = _QUOTED_RE.sub(lambda m: " " * len(m.group(0)), sentence)
-            bounds = [0, *(pos for m in _CLAUSE_SPLIT_RE.finditer(masked) for pos in (m.start(), m.end())), len(sentence)]
+            bounds = [0, *(pos for m in _CLAUSE_SPLIT_RE.finditer(unquoted) for pos in (m.start(), m.end())), len(sentence)]
             for start, end in zip(bounds[::2], bounds[1::2]):
-                clause, plain = sentence[start:end], masked[start:end]
+                clause, plain = sentence[start:end], unquoted[start:end]
                 rejects, accepts = _REJECT_PHRASE_RE.search(plain), _ACCEPT_PHRASE_RE.search(plain)
                 antrag = _ANTRAG_WORD_RE.search(plain)
                 if not (rejects or accepts) or antrag is None:
@@ -4992,11 +5002,15 @@ def parse_vote_recommendations(root: ET.Element) -> list[dict[str, Any]]:
                     "reject" if rejects else "accept"
                 )
                 recommendation_numbers = _document_numbers_in(clause[: antrag.start()]) or list(context_numbers)
+                antrag_numbers = _document_numbers_in(clause[antrag.start():])
+                whose = _WHOSE_ANTRAG_RE.search(plain)
+                if not antrag_numbers and announced and whose and whose["whose"] == announced[0]:
+                    antrag_numbers = [announced[1]]
                 records.append({
                     "top_id": top_id,
                     "paragraph": paragraph_index,
                     "direction": direction,
-                    "antrag_numbers": _document_numbers_in(clause[antrag.start():]),
+                    "antrag_numbers": antrag_numbers,
                     "recommendation_numbers": recommendation_numbers,
                     "excerpt": derive.clamp_text(clause, 300),
                 })
@@ -5317,7 +5331,9 @@ def interpret_sitting_votes(
         numbers = set(representative["document_numbers"])
         vote_documents = [doc for doc in documents if doc.get("dokumentnummer") in numbers]
         official = next((o for o in map(_recorded_official_result, copies) if o is not None), None)
-        scope = next((c.get("result_scope") for c in copies if _recorded_official_result(c) is not None and c.get("result_scope")), None)
+        # What the page's own word is said of. A report fetched before 2027-01-02 has only the scope last judged.
+        official_scope = next((c["official_scope"] for c in copies if c.get("official_scope")), None)
+        scope = official_scope or next((c.get("result_scope") for c in copies if _recorded_official_result(c) is not None and c.get("result_scope")), None)
         if recommendations is not None:
             evidence = protocol_recommendation_evidence(representative, recommendations, representatives)
         else:
@@ -5346,6 +5362,34 @@ def interpret_sitting_votes(
             vote.update({field: representative.get(field) for field in fields})
             if official is not None:
                 vote["official_result"] = official
+            if official_scope is not None:
+                vote["official_scope"] = official_scope
+
+
+def official_results_against_dip(report: Mapping[str, Any]) -> tuple[int, list[str]]:
+    """How many votes of an interpreted report have both a result printed on bundestag.de and one from DIP's decision
+    on the same ballot, and a line for each where the two differ. Both are read as the ballot's result: a page's word
+    about the Antrag is turned round where the ballot was on a Beschlussempfehlung to reject it."""
+    agenda_items = report.get("agenda_items") or []
+    decisions = vote_decisions(agenda_items, (report.get("api_records") or {}).get("vorgangspositionen"))
+    votes = [vote for _, vote in vote_copies(agenda_items, listed_votes(report))] if decisions else []
+    compared, problems = 0, []
+    for vote in votes:
+        printed = vote.get("result_raw")
+        if vote.get("result_source") != "official" or printed not in ("accepted", "rejected"):
+            continue
+        own = decisions_on_vote(vote, decisions, votes)[0] or agreed_on_tie(vote, decisions, votes)
+        recorded = dip_ballot_result(vote, own)
+        if recorded is None:
+            continue
+        compared += 1
+        if vote.get("inverted") and vote.get("result_scope") == "application":
+            printed = "rejected" if printed == "accepted" else "accepted"
+        if printed != recorded:
+            tenors = ", ".join(sorted({decision.tenor for decision in own}))
+            problems.append(f"vote {vote['id']}: bundestag.de prints {printed}, DIP records {recorded} ({tenors}). "
+                            "Read the Plenarprotokoll; the site shows bundestag.de's")
+    return compared, problems
 
 
 def interpret_report_votes(report: dict[str, Any], recommendations: list[dict[str, Any]] | None) -> None:
@@ -6000,7 +6044,7 @@ def fetch_roll_call_vote_detail(vote: dict[str, Any]) -> dict[str, Any]:
     no_count = int(total.get("no") or 0)
     official, scope = official_vote_result(detail_html, yes_count, no_count, vote.get("document_numbers"))
     enriched_vote["official_result"] = official
-    enriched_vote["result_scope"] = scope
+    enriched_vote["result_scope"] = enriched_vote["official_scope"] = scope
     result_raw, result_source = vote_result(
         official=official, yes_count=yes_count, no_count=no_count,
         special_majority=special_majority_procedure(vote.get("title")) is not None,

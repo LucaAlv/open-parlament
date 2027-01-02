@@ -524,8 +524,8 @@ class OfficialVoteBlockTests(unittest.TestCase):
 
         self.assertEqual(vote["total"], {"yes": 439, "no": 135, "abstain": 0, "absent": 55})
         self.assertEqual(
-            (vote["official_result"], vote["result_raw"], vote["result_source"], vote["result_scope"]),
-            ("rejected", "rejected", "official", "application"),
+            (vote["official_result"], vote["result_raw"], vote["result_source"], vote["result_scope"], vote["official_scope"]),
+            ("rejected", "rejected", "official", "application", "application"),
         )
         self.assertTrue(vote["inverted"])
         # The page speaks of the Antrag: rejected once, not inverted a second time.

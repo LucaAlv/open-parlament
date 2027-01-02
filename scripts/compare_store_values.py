@@ -174,6 +174,8 @@ class Measured:
     vote_totals: dict[str, tuple[list[str | None], tuple[Any, Any, Any, Any]]] | None = None
     #: vote id -> (protocols, application_result, abweichler_count) as persisted.
     vote_figures: dict[str, tuple[list[str | None], str | None, int | None]] | None = None
+    #: vote id -> (protocols, votes.inverted: 1 a Ja rejects the Antrag, 0 it accepts it, None not established)
+    vote_directions: dict[str, tuple[list[str | None], int | None]] | None = None
     #: vote id -> {member identity_key: (display name, abweichung 1 / 0 / None)}.
     vote_abweichungen: dict[str, dict[str, tuple[str, int | None]]] | None = None
     #: vote id -> {group name: (yes, no, abstain, absent, total)} from vote_fractions.
@@ -363,6 +365,11 @@ def measure(store: Store, *, recipes: bool = True) -> Measured:
             measured.vote_figures = {
                 str(vote_id): (by_vote.get(str(vote_id)) or [None], result, count)
                 for vote_id, result, count in conn.execute("SELECT id, application_result, abweichler_count FROM votes")
+            }
+        if store.has("votes", "inverted"):
+            measured.vote_directions = {
+                str(vote_id): (by_vote.get(str(vote_id)) or [None], inverted)
+                for vote_id, inverted in conn.execute("SELECT id, inverted FROM votes")
             }
         if store.has("vote_members", "vote_id", "mp_id", "abweichung") and store.has("mps", "id", "identity_key", "display_name"):
             measured.vote_abweichungen = {}
@@ -726,6 +733,9 @@ def compare(
     )
     _vote_figure_rows(report, old, new, scope)
 
+    report.heading(f"vote direction (votes.inverted) [{cohort}]")
+    _vote_direction_rows(report, old, new, scope)
+
     report.heading(
         f"vote groups (vote_fractions counts, vote_members.party_id, listed_party_id) per vote and group [{cohort}]"
     )
@@ -929,6 +939,18 @@ def _vote_quantities(store: Store, measured: Measured) -> dict[str, dict[str, An
         quantities["totals"] = {vote_id: totals for vote_id, (_numbers, totals) in measured.vote_totals.items()}
     if measured.vote_figures is not None:
         quantities["outcome or number of Abweichler"] = {vote_id: figures[1:] for vote_id, figures in measured.vote_figures.items()}
+    if measured.vote_directions is not None:
+        quantities["direction"] = {vote_id: inverted for vote_id, (_numbers, inverted) in measured.vote_directions.items()}
+    if store.has("votes", "result_raw", "result_scope"):
+        quantities["result as the ballot's or the Antrag's"] = {
+            str(vote_id): tuple(values) for vote_id, *values in store.conn.execute("SELECT id, result_raw, result_scope FROM votes")}
+    for name, table, column in (("Vorgang", "vote_proceedings", "proceeding_id"), ("Politikfeld", "vote_politikfelder", "politikfeld")):
+        if store.has(table, "vote_id", column, "rank"):
+            # In the stored order: a page names the first Vorgang.
+            listed: dict[str, list[str]] = {}
+            for vote_id, value in store.conn.execute(f"SELECT vote_id, {column} FROM {table} ORDER BY vote_id, rank, {column}"):
+                listed.setdefault(str(vote_id), []).append(str(value))
+            quantities[name] = dict(listed)
     if measured.vote_group_counts is not None:
         quantities["counts per Zusammenschluss"] = dict(measured.vote_group_counts)
     if store.has("vote_members", "mp_id", "party_id", "listed_party_id", "vote") and store.has("parties", "name"):
@@ -1223,6 +1245,27 @@ def _vote_figure_rows(report: Report, old: Measured, new: Measured, scope: set[s
         if ids:
             more = f" ... {len(ids) - LIST_LIMIT} more" if len(ids) > LIST_LIMIT else ""
             report.line(f"  {label}: {', '.join(ids[:LIST_LIMIT])}{more}")
+
+
+def _vote_direction_rows(report: Report, old: Measured, new: Measured, scope: set[str] | None) -> None:
+    """How many votes have which direction, then every vote both stores hold whose direction moved."""
+    def in_scope(measured: Measured) -> dict[str, int | None] | None:
+        if measured.vote_directions is None:
+            return None
+        return {vote_id: inverted for vote_id, (numbers, inverted) in measured.vote_directions.items()
+                if any(_in(scope, number) for number in numbers)}
+
+    was, now = in_scope(old), in_scope(new)
+    counts = [None if side is None else dict(Counter(f"inverted {_flag_text(value)}" for value in side.values())) for side in (was, now)]
+    _compare_maps(report, *counts)
+    if was is None or now is None:
+        return
+    moved = sorted(vote_id for vote_id in was.keys() & now.keys() if was[vote_id] != now[vote_id])
+    report.line(f"{len(moved)} votes in both stores changed their direction")
+    for vote_id in moved[:LIST_LIMIT]:
+        report.line(f"{vote_id}: inverted {_flag_text(was[vote_id])} -> {_flag_text(now[vote_id])}")
+    if len(moved) > LIST_LIMIT:
+        report.line(f"... {len(moved) - LIST_LIMIT} more votes")
 
 
 def _vote_group_rows(report: Report, old: Measured, new: Measured, scope: set[str] | None) -> None:

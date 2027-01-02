@@ -115,6 +115,32 @@ class ChairAnnouncementTests(unittest.TestCase):
         self.assertEqual([(r["direction"], r["antrag_numbers"], r["recommendation_numbers"], r["excerpt"]) for r in records],
                          [("reject", ["20/9143"], ["20/10433"], EXCERPT_906)])
 
+    # Value: protects=the chair's own words settle the direction where the Antrag is an Entschließungsantrag (777) or its
+    #   Drucksache stands in the sentence before (774), before DIP records a decision; fails_when=either shape is skipped, or
+    #   a number from an unrelated, earlier or ambiguous sentence is taken; why_new=only DIP covered both; seam=parse_vote_recommendations
+    def test_the_antrag_may_be_an_entschliessungsantrag_or_be_numbered_one_sentence_earlier(self) -> None:
+        def read(*sentences: str) -> list[tuple]:
+            xml = ('<dbtplenarprotokoll><sitzungsverlauf><tagesordnungspunkt top-id="T1"><p klasse="J">' + " ".join(sentences)
+                   + '</p></tagesordnungspunkt></sitzungsverlauf></dbtplenarprotokoll>')
+            return [(r["direction"], r["antrag_numbers"], r["recommendation_numbers"]) for r in dip.parse_vote_recommendations(dip.ET.fromstring(xml))]
+
+        self.assertEqual(read("Der Ausschuss empfiehlt in seiner Beschlussempfehlung auf Drucksache 20/1835, den Entschließungsantrag der Fraktion der CDU/CSU auf Drucksache 20/524 abzulehnen."),
+                         [("reject", ["20/524"], ["20/1835"])])
+        self.assertEqual(read("Der Ausschuss empfiehlt die Ablehnung des Entschließungsantrags auf Drucksache 20/524."), [("reject", ["20/524"], [])])
+        intro = "Beschlussempfehlung des Ausschusses für Gesundheit zu dem Antrag der Fraktion der AfD auf Drucksache 20/699 mit dem Titel „Nicht jetzt“."
+        says = "Der Ausschuss empfiehlt unter Buchstabe b seiner Beschlussempfehlung auf Drucksache 20/1890, den Antrag der Fraktion der AfD abzulehnen."
+        self.assertEqual(read(intro, says), [("reject", ["20/699"], ["20/1890"])])
+        self.assertEqual(read(intro, says.replace("abzulehnen", "anzunehmen")), [("accept", ["20/699"], ["20/1890"])])
+        for label, sentences in (
+            ("no number anywhere", (says,)),
+            ("two Anträge", (intro.replace("dem Antrag der Fraktion der AfD auf Drucksache 20/699", "den Anträgen auf Drucksachen 20/699 und 20/700"), says)),
+            ("another Fraktion's Antrag", (intro.replace("der AfD", "der SPD"), says)),
+            ("another Antrag in between", (intro, "Der Ausschuss empfiehlt, den Antrag auf Drucksache 20/1014 abzulehnen.", says)),
+            ("an Antrag without a Beschlussempfehlung", ("Wir stimmen ab über den Antrag der Fraktion der AfD auf Drucksache 20/699.", says)),
+        ):
+            with self.subTest(label):
+                self.assertEqual(read(*sentences)[-1:], [("reject", [], ["20/1890"])])
+
     def test_only_the_chairs_announcements_about_an_antrag_are_read(self) -> None:
         records = recommendations()
         self.assertEqual(
@@ -372,11 +398,10 @@ class DipDecisionEvidenceTests(unittest.TestCase):
                 "result_raw": "accepted", "result_source": "derived", **fields}
 
     def test_each_shape_the_chair_does_not_settle_reads_as_a_rejection(self) -> None:
-        # 774 names no Antrag number, 777 an Entschließungsantrag, 638 has no document numbers,
+        # 774 names no Antrag number (the sentence before, which does, is left out here), 638 has no document numbers,
         # 695 and 801 have no recommendation wording. The chair's sentences are verbatim.
         for label, numbers, paragraph, number in (
             ("774", ["20/1890", "20/699"], "Der Ausschuss für Gesundheit empfiehlt unter Buchstabe b seiner Beschlussempfehlung auf Drucksache 20/1890, den Antrag der Fraktion der AfD abzulehnen.", "20/699"),
-            ("777", ["20/1835", "20/524"], "Der Ausschuss empfiehlt in seiner Beschlussempfehlung auf Drucksache 20/1835, den Entschließungsantrag der Fraktion der CDU/CSU auf Drucksache 20/524 abzulehnen.", "20/524"),
             ("638", [], "Der Ausschuss empfiehlt in seiner Beschlussempfehlung auf Drucksache 19/9107, den Antrag der Fraktion der AfD auf Drucksache 19/5532 abzulehnen.", "19/5532"),
             ("695", ["19/22832", "19/23471"], "Wir stimmen jetzt über die Beschlussempfehlung des Ausschusses namentlich ab.", "19/22832"),
             ("801", ["20/2347", "20/2712"], "Wir kommen zur Abstimmung über die Beschlussempfehlung des Wirtschaftsausschusses auf Drucksache 20/2712 zu dem Entschließungsantrag der Fraktion der CDU/CSU auf Drucksache 20/2347.", "20/2347"),
@@ -887,6 +912,35 @@ class ContradictoryOfficialResultTests(unittest.TestCase):
         self.assertEqual((item["inverted"], item["inversion_source"]), (True, dip.DIP_DECISION_SOURCE))
         self.assertEqual((item["result_raw"], item["result_source"], item["result_scope"]), ("accepted", "official", "proposition"))
         self.assertEqual(derive.vote_outcome(item), "rejected")
+
+    # Value: protects=a saved vote like 990 reads as a fresh fetch would once its evidence is gone: the page's own scope outlives
+    #   the re-scope; fails_when=the re-scope is written over the only record of what the box said, so "Antrag angenommen" stays
+    #   about the ballot with nothing to prove it; why_new=TODOS "Vote direction", item 8; seam=interpret_sitting_votes
+    def test_the_pages_scope_outlives_the_rescope(self) -> None:
+        ballot = DipDecisionEvidenceTests().ballot(official_result="accepted", official_scope="application", result_scope="application")
+        (item,) = interpret_with_decisions([ballot], [decision(DipDecisionEvidenceTests.REJECTING)])
+        self.assertEqual((item["result_scope"], item["official_scope"]), ("proposition", "application"))
+        (item,) = interpret_with_decisions([json.loads(json.dumps(item))], [])
+        self.assertEqual((item["inverted"], item["result_scope"], derive.vote_outcome(item)), (None, "application", "accepted"))
+
+    # Value: protects=the store gate names a vote whose printed result DIP's decision on the same ballot contradicts, whichever of
+    #   Antrag and Beschlussempfehlung the page speaks of; fails_when=the two are compared without turning an Antrag's result
+    #   round, or a computed result counts as printed; why_new=TODOS "Vote direction", item 7; seam=official_results_against_dip
+    def test_a_printed_result_dip_contradicts_is_named(self) -> None:
+        def against(scope: str, official: str | None, tenor: str) -> tuple[int, list[str]]:
+            ballot = DipDecisionEvidenceTests().ballot(official_result=official, official_scope=scope, result_scope=scope)
+            position = {"id": "1", "titel": "T", "vorgangstyp": "Antrag", "beschlussfassung": [decision(DipDecisionEvidenceTests.REJECTING, beschlusstenor=tenor)]}
+            report = {"agenda_items": [{"votes": [ballot], "api": {"raw": {"positions": [position]}}}]}
+            dip.interpret_report_votes(report, [])
+            return dip.official_results_against_dip(report)
+
+        for scope, official in (("proposition", "accepted"), ("application", "rejected")):
+            self.assertEqual(against(scope, official, "Ablehnung der Vorlage"), (1, []))
+        compared, problems = against("proposition", "rejected", "Ablehnung der Vorlage")
+        self.assertEqual((compared, len(problems)), (1, 1))
+        self.assertIn("vote 774: bundestag.de prints rejected, DIP records accepted (Ablehnung der Vorlage)", problems[0])
+        self.assertEqual(against("proposition", None, "Ablehnung der Vorlage"), (0, []))
+        self.assertEqual(against("proposition", "accepted", ""), (0, []))
 
     # Value: protects=bundestag.de's "Antrag angenommen" stays about the Antrag unless the chair or DIP says the ballot was on a recommendation to reject; fails_when=_read_contradicted_official_result tests inverted alone again, so a roll-call title or a Drucksache title re-scopes the official word; why_new=item 11 of "Vote direction: what the 2026-11-07 fix left open"; seam=none
     def test_an_inversion_read_only_from_a_title_leaves_the_official_scope_alone(self) -> None:
