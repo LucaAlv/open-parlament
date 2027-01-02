@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.70.1] - 2027-01-02
+
+A written rule now says when the export format number goes up. Every data release carries this number, so that a program can tell whether it still fits the files. Until now the documentation raised it for every change, and the work did not follow that. No figure moves, and the number stays 59.
+
+### Changed
+
+- **The export format number goes up for every change a program could trip over.** That is a table, column, code, file or manifest key that is new, renamed or gone, a changed type, unit or key, or a changed CSV layout. It stays when a description is reworded or a value is corrected. The rule stands in `docs/release-policy.md`.
+- **New sittings can bring a code under the same number.** An example is a document type that DIP, the Bundestag's documentation system, had not used before. `CHANGES.md` then names the code, so a program should expect codes it does not know.
+
 ## [0.50.66.0] - 2027-01-02
 
 Seven draft pages show how often each group in the Bundestag says the words of a topic. One page gives an overview. Klima, Migration und Asyl, Kernenergie, Rente, Wohnen und Mieten, and Digitalisierung each have a page of their own. All seven are headed "Entwurf". No other page and no menu links them yet, but a site upload includes them, so anyone who guesses an address can open one. No figure moves. Every value on the pages is a row of the queries `r14-begriffe-quartal`, `r15-begriffe-debatten` and `r16-begriffe-woerter`.
