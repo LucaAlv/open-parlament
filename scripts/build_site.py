@@ -1108,7 +1108,9 @@ def acquisition_summary_lines(
             "does not accept. Re-running helps only once the parser, a reviewed list or the published file has changed."
         )
     if failing - {"source_refused"}:
-        source = "dserver.bundestag.de answers quickly again" if xml_stopped and not dip_stopped else "DIP answers"
+        # A single failure names no server: source_unavailable stands for both.
+        source = ("DIP answers" if dip_stopped else
+                  "dserver.bundestag.de answers quickly again" if xml_stopped else "DIP and dserver.bundestag.de answer")
         lines.append(f"  Fix: re-run the same command once {source}; acquired sittings are kept.")
     return lines, bool(failing)
 
@@ -6611,10 +6613,10 @@ def report_failed_export(data_export_error: str | None) -> int:
 def output_lock(output_dir: Path) -> Iterator[None]:
     """The one build that writes into ``output_dir``, from its first file to
     ``data/build-finished``, so two builds do not mix their pages. The daily
-    update's swap does not take it (TODOS.md, "a swap *while* ``render_site``
-    runs"). The lock lies in the private directory beside the output, found from
-    ``output_dir`` alone: a store that is a symbolic link has its own elsewhere,
-    and a build may put a file in the link's place."""
+    update's swap takes it too (``update_store.Update.swap``). The lock lies in
+    the private directory beside the output, found from ``output_dir`` alone: a
+    store that is a symbolic link has its own elsewhere, and a build may put a
+    file in the link's place."""
     root = output_dir.resolve()
     path = root.parent / f".{root.name}.private" / "build.lock"
     with contextlib.ExitStack() as held:

@@ -732,6 +732,26 @@ class SilentDipTests(unittest.TestCase):
         self.assertIn("pp-5.xml took 11.0 s", stderr[stderr.index("[summary]"):])
         self.assertIsNone(update_store.skipped_sittings(stderr))
 
+    # Value: protects=a file of dserver that times out as the last one leaves a finished run: the update job goes on without that sitting, and the operator learns which servers to wait for;
+    #   fails_when=the build reports the pacer's slow answer instead of a refused request, or its advice names DIP alone; why_new=the pacer's own test does not see what main prints; seam=main with the real pacer, dserver's answers are faked
+    def test_a_slow_last_file_is_a_skipped_sitting_and_no_stop(self) -> None:
+        clock = [0.0]
+
+        def answer(url):
+            if url.endswith("pp-4.xml"):
+                clock[0] += 11
+                raise build.dip.DipError("timed out")
+            return "<new/>"
+
+        pacer = build.dip.XmlPacer(clock=lambda: clock[0], sleep=lambda _seconds: None)
+        self.before_answer = pacer.fetch
+        with mock.patch.object(build.dip, "XmlPacer", return_value=pacer), mock.patch.object(build.dip, "fetch_text", side_effect=answer) as asked:
+            code = self.run_main()
+        stderr = self.stderr.getvalue()
+        self.assertEqual((code, asked.call_args.args), (1, ("https://example.test/pp-4.xml",)), stderr)
+        self.assertEqual(update_store.skipped_sittings(stderr), {"21/4": "source_unavailable"}, stderr)
+        self.assertIn("re-run the same command once DIP and dserver.bundestag.de answer;", stderr)
+
     # Value: protects=an update stores its sittings when DIP goes silent while it gives the states of about 15,000 Vorgänge; fails_when=
     #   a state DIP did not give counts as a missing Vorgang, so the first fill of the states blocks every new sitting;
     #   why_new=the other half of the rule above; seam=main, DIP's answers are faked at the socket

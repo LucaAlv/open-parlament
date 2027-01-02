@@ -52,6 +52,7 @@ class FakeTools(update_store.Tools):
         self.stammdaten_fails = None
         #: What ``asleep`` answers, the last one first.
         self.sleeps: list[bool] = []
+        self.check_pauses: list[float] = []
 
     def keep_stammdaten(self, site, cache):
         self.stammdaten.append(site)
@@ -59,7 +60,8 @@ class FakeTools(update_store.Tools):
             raise self.stammdaten_fails
         return False
 
-    def missing_sittings(self, site, cache):
+    def missing_sittings(self, site, cache, *, sleep):
+        self.check_pauses.append(sleep)
         if isinstance(self.missing, Exception):
             raise self.missing
         (cache / "data").mkdir(parents=True, exist_ok=True)
@@ -297,7 +299,10 @@ class RunTests(UpdateStoreTestCase):
         asking = [command for command in self.tools.commands if command[0] in ("persons", "vorgaenge", "update")]
         self.assertEqual({command[0] for command in asking}, {"persons", "vorgaenge", "update"})
         self.assertEqual([command[command.index("--sleep") + 1] for command in asking], ["5.0"] * len(asking))
-        for arguments in (("run", "--sleep", "-1"), ("run", "--sleep", "nan"), ("run", "--sleep", "inf"), ("accept", "--sleep", "5"), ("schedule", "--sleep", "5")):
+        self.assertEqual(self.tools.check_pauses, [5.0])
+        self.assertEqual(self.main("run")[0], 0)
+        self.assertEqual(self.tools.check_pauses, [5.0, 2.0])
+        for arguments in (("run", "--sleep", "-1"), ("run", "--sleep", "nan"), ("run", "--sleep", "inf"), ("run", "--sleep", "1e100"), ("accept", "--sleep", "5"), ("schedule", "--sleep", "5")):
             with self.subTest(arguments), self.assertRaises(SystemExit):
                 self.main(*arguments)
 
@@ -1320,10 +1325,11 @@ class ToolsTests(ToolsTestCase):
         documents = [self.listed("21/111", "2026-11-25", xml=False), self.listed("21/110", "2026-11-24"),
                      self.listed("21/109", "2026-11-13"), self.listed("21/108", "2026-11-12"),
                      {**self.listed("18/1", "2013-10-22", xml=False), "wahlperiode": 18}]
-        asked = []
+        asked, pauses = [], []
 
         def answer(client, path, params=None):
             asked.append(dict(params or {}))
+            pauses.append(client.sleep_seconds)
             period = (params or {}).get("f.wahlperiode")
             found = [d for d in documents if period is None or d["wahlperiode"] == period]
             return {"numFound": len(found), "documents": found}
@@ -1332,7 +1338,9 @@ class ToolsTests(ToolsTestCase):
             missing = self.tools.missing_sittings(site, self.work / "check")
             self.assertEqual(missing, update_store.Missing(new=["21/110"], again=["21/109"], waiting=["21/111", "18/1"]))
             first = len(asked)
-            self.assertEqual(self.tools.missing_sittings(site, self.work / "check"), missing)
+            self.assertEqual(self.tools.missing_sittings(site, self.work / "check", sleep=5), missing)
+        self.assertEqual({*pauses[:first]}, {2.0})
+        self.assertEqual({*pauses[first:]}, {5})
         self.assertTrue(any(params.get("f.wahlperiode") for params in asked[first:]), asked)
         self.assertEqual(os.environ["DIP_API_KEY"], "dip-test")
         self.assertNotIn("ANTHROPIC_API_KEY", os.environ)

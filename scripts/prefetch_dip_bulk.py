@@ -307,12 +307,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not (args.drucksachen or args.persons):
         parser.error("name --drucksachen, --persons or both")
+    dip.load_local_env()  # first: it may name SSL_CERT_FILE
     with system_certificates.for_command():
         return _prefetch(args)
 
 
 def _prefetch(args: argparse.Namespace) -> int:
-    dip.load_local_env()
     api_key = os.environ.get("DIP_API_KEY")
     if not api_key:
         print("error: set DIP_API_KEY.", file=sys.stderr)

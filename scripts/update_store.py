@@ -161,14 +161,14 @@ class Tools:
         self.use_system_certificates(cache)
         return build_site.stammdaten.keep_newest(store_path(site))
 
-    def missing_sittings(self, site: Path, cache: Path) -> Missing:
+    def missing_sittings(self, site: Path, cache: Path, *, sleep: float = build_site.BACKFILL_SLEEP_SECONDS) -> Missing:
         """What ``build_site.py --backfill-incomplete`` would fetch now. The catalog
         is kept in ``cache``, not in the site, so the weekly full fetch of it
         (48 requests) is not repeated daily while no sitting comes in."""
         self.load_key()
         (cache / "data").mkdir(parents=True, exist_ok=True)
         self.use_system_certificates(cache)
-        client = build_site.dip.ApiClient(api_key=os.environ["DIP_API_KEY"])
+        client = build_site.dip.ApiClient(api_key=os.environ["DIP_API_KEY"], sleep_seconds=sleep)
         try:
             catalog, full_fetched_at = build_site.fetch_catalog(client, cache)
         except (build_site.dip.DipError, OSError) as exc:
@@ -368,7 +368,8 @@ class Update:
 
     def __init__(self, site: Path, tools: Tools, now: datetime, *, sleep: float | None = None) -> None:
         self.site, self.tools, self.now = site, tools, now
-        #: The pause between two DIP requests for the steps that ask it; without one they take their own.
+        #: The pause between two DIP requests, for the check and for the steps that ask DIP; without one each takes its own.
+        self.sleep = build_site.BACKFILL_SLEEP_SECONDS if sleep is None else sleep
         self.pace = () if sleep is None else ("--sleep", str(sleep))
         self.root = site.parent / "store-update"
         self.candidate = self.root / "candidate"
@@ -546,7 +547,7 @@ class Update:
 
     def check_dip(self) -> Missing:
         try:
-            missing = self.tools.missing_sittings(self.site, self.root / "check")
+            missing = self.tools.missing_sittings(self.site, self.root / "check", sleep=self.sleep)
         except DipUnreachable as exc:
             silent_for = self.since(self.state.get("last_checked"))
             exc.quiet = silent_for is not None and silent_for < ALERT_AFTER
@@ -846,8 +847,8 @@ def pause(text: str) -> float:
         seconds = float(text)
     except ValueError:
         seconds = math.nan
-    if not 0 <= seconds < math.inf:
-        raise argparse.ArgumentTypeError(f"{text!r} is not a number of seconds")
+    if not 0 <= seconds <= 3600:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number of seconds from 0 to 3600")
     return seconds
 
 
