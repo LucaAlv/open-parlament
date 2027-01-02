@@ -158,6 +158,16 @@ Found by `code-review high main` and the `/ship` review (Codex, red team, native
 **Priority:** P3
 **Depends on:** None
 
+### A changed meaning alone leaves the export format number as it is
+
+**What:** `docs/release-policy.md`, "What a release fixes", raises the number for a changed shape, code, type, unit, key or CSV layout. A column that keeps all of these but counts something else gets only a `schema_changes` entry of the kind `meaning`, which `CHANGES.md` prints. Decide whether it should raise the number too. Then `release_changes.assemble` can refuse a `meaning` entry without a new number, and the comment "A change of meaning moves no manifest field" in `scripts/release_changes.py` and the test `test_a_change_of_meaning_renders_no_empty_manifest_sentence` change with it.
+
+**Why:** A program that checks only the number runs on and returns counts that cannot be compared with those of the release before. Found by the review of `claude/export-format-rule` (2027-01-02); option (a) of the decided entry does not name this case.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ### Withheld Reden and nested readings: what the build of 2026-12-14 leaves open
 
 **What:** found while building "Which withheld units count as withheld Reden outside erste-reden" and "A withheld unit's nested Reden and Beiträge count nowhere" (branch `claude/practical-villani-32e692`). None is reached by a current entry, and no figure moves.
