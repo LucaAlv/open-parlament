@@ -1372,9 +1372,19 @@ class OutputTests(unittest.TestCase):
         line = re.sub(r"<[^>]+>", "", dossier_page.top_withheld(item, {"id": "18/7"}))
         self.assertIn("Zurückgehalten, nicht mitgezählt (1 Rede): Zwei (SPD): ein Beitrag eines anderen Redners", line)
         self.assertEqual(dossier_page.top_withheld({"xml_withheld": []}, {"id": "18/7"}), "")
+        # A name of blanks alone is no name.
+        item["xml_withheld"][0]["speaker"]["display_name"] = " \xa0 "
+        self.assertIn("(1 Rede): Unbekannter Redner (SPD):", re.sub(r"<[^>]+>", "", dossier_page.top_withheld(item, {"id": "18/7"})))
         # A TOP whose only Rede is withheld says so instead of "Keine Reden im XML".
         self.assertIn("Keine gezählten Reden; zurückgehaltene Rede siehe oben",
                       dossier_page.no_reden(item, dossier_page.places(item)))
+
+    # Value: protects=a reason is true of a Rede and of a Beitrag, both of which a nested turn can hold back; fails_when=it calls the
+    #   withheld text a Rede; seam=speech_kinds.WITHHELD_REASONS
+    def test_the_reason_for_a_nested_turn_calls_nothing_a_rede(self):
+        for reason in ("refused_nested_contribution", "refused_nested_question_speaker"):
+            for text in sk.WITHHELD_REASONS[reason]:
+                self.assertNotRegex(text, r"\bRede\b")
 
     # Value: protects=the Dossier calls withheld units Reden only where each would be one (would_be "speech"); a unit
     #   read as a Zwischenfrage or another Beitrag kind makes the line and the empty-cards fallback say Einheit(en);

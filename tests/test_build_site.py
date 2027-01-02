@@ -585,11 +585,14 @@ class CollectAbgeordneteTests(unittest.TestCase):
             mock.patch.object(build_site.dip, "build_report", return_value=report),
             mock.patch.object(build_site, "write_report") as write_report,
         ):
-            with self.assertRaisesRegex(ValueError, "5805.*'R1'"):
-                build_site.fetch_report(
-                    protocol=protocol, output_dir=Path(tmp), api_key="test-key", sleep=0, person_limit=0, vote_scan_pages=0,
-                    roll_call_list_id=None, summary_mode="off", summary_provider="auto", anthropic_api_key=None, gemini_api_key=None,
-                    summary_model=None, existing_report=None)
+            # Without a rede id the key is the place, so the refusal names that; "None" would name nothing.
+            for rede_id, sequences, said in (("R1", (1, 2), "5805.*'R1'"), (None, (2, 2), "5805.*agenda item .*1.* and sequence 2, and have no rede id")):
+                report["agenda_items"][0]["xml_contributions"] = [{**beitrag, "rede_id": rede_id, "sequence": sequence} for sequence in sequences]
+                with self.subTest(rede_id), self.assertRaisesRegex(ValueError, said):
+                    build_site.fetch_report(
+                        protocol=protocol, output_dir=Path(tmp), api_key="test-key", sleep=0, person_limit=0, vote_scan_pages=0,
+                        roll_call_list_id=None, summary_mode="off", summary_provider="auto", anthropic_api_key=None, gemini_api_key=None,
+                        summary_model=None, existing_report=None)
             write_report.assert_not_called()
 
     # Value: protects=the cached XML is replaced only when its report is accepted: a vote scan that fails keeps the cached dossier and the XML it was parsed from together;

@@ -149,7 +149,7 @@ import weekly
 from derive import V1_FIRST_WAHLPERIODE
 from publication_state import Gap, GapReason
 from stable_ids import (
-    agenda_keys, agenda_occurrence_id, canonical_dip_person_id, document_sort_key,
+    agenda_keys, agenda_occurrence_id, canonical_dip_person_id, document_sort_key, key_text,
     parse_wahlperiode, roster_occurrence_id, source_index, speech_rede_id,
 )
 # Public components are fixed product structure. EnrichmentSelection is the
@@ -1352,7 +1352,7 @@ def profile_rede_id(protocol_id: Any, item: dict[str, Any], key: str, speech: di
     entry at the same position (the parser takes the first five Reden), whose
     sequence persist reads, so a withheld Rede before it cannot shift the id."""
     if key == "xml_contributions":
-        return " ".join(str(speech.get("rede_id") or "").replace("\xa0", " ").split()) or None
+        return key_text(speech.get("rede_id"))
     sequence = speech.get("sequence")
     if key == "xml_speakers_first":
         full = item.get("xml_speakers") or []
@@ -3006,7 +3006,7 @@ def validate_cached_kinds(entries: list[dict[str, Any]]) -> None:
                  for c in item.get("xml_contributions") or []]
         kinds += [m.get("kind") for m in (report.get("validation_summary") or {}).get("contribution_dip_mismatches") or []]
         # The Dossier prints every erased Beitrag under „Auf Verlangen entfernt“
-        # (dossier.render_withheld_contributions), sorted by sequence and
+        # (dossier.withheld_contributions), sorted by sequence and
         # anchored by rede_id: refuse a row it would fail on, or that was not erased.
         for item in [report, *(report.get("agenda_items") or [])]:
             for row in item.get("xml_withheld_contributions") or []:
@@ -4272,7 +4272,6 @@ def fetch_report(
 
 
 assert set(data_manifest.COVERAGE_SOURCES) == set(data_manifest.COVERAGE_COUNT_TABLES)
-SYNTHETIC_REDE_ID_RE = re.compile(r"^[0-9]+:[0-9]+:[0-9]+$")
 
 # All exported primary keys identify stable source rows or issued registry keys.
 # The manifest derives their declared order directly from the table schema.

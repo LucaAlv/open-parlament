@@ -94,13 +94,13 @@ REDE_STATUS = {
 WITHHELD_REASONS: dict[str, tuple[str, str]] = {
     "refused_nested_contribution": (
         "ein Beitrag eines anderen Redners darin ist keiner Regel zuzuordnen",
-        "Ein Beitrag eines anderen Redners in dieser Rede passt zu keiner geprüften Regel "
-        "(Zwischenfrage, Kurzintervention, Sitzungsleitung); die Rede wird zurückgehalten.",
+        "Darin passt ein Beitrag eines anderen Redners zu keiner geprüften Regel "
+        "(Zwischenfrage, Kurzintervention, Sitzungsleitung); der Text wird zurückgehalten.",
     ),
     "refused_nested_question_speaker": (
         "ein Redner darin ist weder Fragesteller noch Antwortender",
-        "In einer Befragung der Bundesregierung ist ein Redner in dieser Rede weder als "
-        "Fragesteller noch als Antwortender erkennbar; die Rede wird zurückgehalten.",
+        "In einer Befragung der Bundesregierung ist ein Redner darin weder als "
+        "Fragesteller noch als Antwortender erkennbar; der Text wird zurückgehalten.",
     ),
     "reviewed": (
         "auf der geprüften Liste",

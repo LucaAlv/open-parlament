@@ -179,18 +179,6 @@
       },
       {
         "file": "scripts/render_html.py",
-        "function": "render_vote_pills",
-        "expression": "counts.get(key) or 0",
-        "count": 1
-      },
-      {
-        "file": "scripts/render_html.py",
-        "function": "render_vote_stack",
-        "expression": "counts.get(key) or 0",
-        "count": 2
-      },
-      {
-        "file": "scripts/render_html.py",
         "function": "week_topic_rows",
         "expression": "row['index'] or 0",
         "count": 1

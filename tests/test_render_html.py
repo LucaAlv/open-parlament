@@ -454,6 +454,50 @@ class TopWordingTests(unittest.TestCase):
             with self.subTest(first=parts[0]):
                 self.assertEqual(self._parts(self._head(paragraphs)[0]), parts)
 
+    # Value: protects=the weight of a subject title is for titles alone; fails_when=a bold "und" or a KOM number stands at 600, or losing it
+    #   the line leaves its part; why_new=24 bold lines are only "und", "mit" or "sowie", 22 a KOM number (18/103 Zusatzpunkt 4); seam=top_parts
+    def test_a_bold_line_that_names_no_subject_has_the_weight_of_the_text(self) -> None:
+        for line in ("und", "mit", "sowie", "KOM(2014) 212 endg.; Ratsdok. 8842/14", "KOM (2014)180 endg."):
+            with self.subTest(line):
+                head, _ = self._head((("T_NaS", "Beratung des Antrags der Fraktion der SPD"), ("T_fett", "Meere schützen"), ("T_fett", line), ("T_fett", "Flüsse schützen")))
+                self.assertEqual(self._parts(head), [f"Beratung des Antrags der Fraktion der SPD Meere schützen {line} Flüsse schützen"])
+                self.assertEqual([p.text() for p in head.select(".top-subject")], ["Meere schützen", "Flüsse schützen"])
+        # A title that only begins with such a word is a title.
+        head, _ = self._head((("T_NaS", "Beratung des Antrags der Fraktion der SPD"), ("T_fett", "Meere schützen"), ("T_fett", "und Stellungnahme der Bundesregierung")))
+        self.assertEqual([p.text() for p in head.select(".top-subject")], ["Meere schützen", "und Stellungnahme der Bundesregierung"])
+
+    # Value: protects=the title of a dash entry stands in the entry; fails_when=a second tab after the dash counts as its column, so the title falls
+    #   out to the left; why_new=20/119 TOP 6, 20/194 TOP 32; seam=top_parts
+    def test_a_title_below_a_dash_with_two_tabs_stays_in_its_entry(self) -> None:
+        head, _ = self._head((("T_NaS", "\t\tBeratung der Beschlussempfehlung"), ("T_NaS", "\t\t–\tzu dem Antrag"), ("T_fett", "\t\t\tEntlastung"),
+                              ("T_NaS", "\t\t–\t\tzu der Unterrichtung"), ("T_fett", "\t\t\tBemerkungen 2023")))
+        self.assertEqual(self._parts(head), ["Beratung der Beschlussempfehlung – zu dem Antrag Entlastung – zu der Unterrichtung Bemerkungen 2023",
+                                             "zu dem Antrag Entlastung", "zu der Unterrichtung Bemerkungen 2023"])
+
+    # Value: protects=a number the Protokoll sets in a column of its own is a marker; fails_when=it sticks to the text, or a number inside a
+    #   text becomes one; why_new=21/77 item 7, 21/91 item 1, which showed two Eidesleistungen as one; seam=top_parts
+    def test_a_number_before_a_tab_is_a_marker(self) -> None:
+        for klasse in ("T_fett", "T_NaS"):  # 21/91 prints both lines bold, one right below the other
+            with self.subTest(klasse):
+                head, _ = self._head(((klasse, "\t1\tEidesleistung des Bundesministers für Verkehr"), (klasse, "\t2\tEidesleistung des Bundesministers für Gesundheit")))
+                self.assertEqual([m.text() for m in head.select(".top-marker")], ["1", "2"])
+                self.assertEqual(self._parts(head), ["Eidesleistung des Bundesministers für Verkehr", "Eidesleistung des Bundesministers für Gesundheit"])
+        head, _ = self._head((("T_NaS", "\tVereinbarte Debatte"), ("T_fett", "\t70 Jahre NATO")))
+        self.assertEqual(head.select(".top-marker"), [])
+
+    # Value: protects=a title printed bold stays text; fails_when=it reaches the page as markup; why_new=no test failed without the escape; seam=parts_as_printed
+    def test_a_hostile_title_stays_text(self) -> None:
+        head, _ = self._head((("T_NaS", "Beratung des Antrags"), ("T_fett", "<script>alert(1)</script>")))
+        self.assertEqual(head.select("script"), [])
+        self.assertIn("<script>alert(1)</script>", head.text())
+
+    # Value: protects=where a heading stops being a title; fails_when=TOP_TITLE_CHARS moves; why_new=120 and 200 passed every test; seam=top_parts
+    def test_a_heading_of_140_characters_is_a_title_and_one_of_141_is_not(self) -> None:
+        for length, titles in ((140, 0), (141, 1)):
+            with self.subTest(length):
+                head, _ = self._head((("T_NaS", "x" * length),))
+                self.assertEqual(len(head.select(".top-parts")), titles)
+
     # Value: protects=the bold note that the lead committee of a referral is disputed stays with the item it is about, at normal weight, and the next item still starts a part; fails_when=the note opens a part, is set as a subject, or hides that the Drucksache ended the item; why_new=18/167 Zusatzpunkt 5 and 19/20 TOP 15 showed it as an item of its own; seam=render_html
     def test_a_disputed_lead_committee_is_a_note_on_the_item_above_it(self) -> None:
         head, _ = self._head((
@@ -845,8 +889,7 @@ class WeekRadarHelperTests(unittest.TestCase):
 
 
 class SessionSummaryReceiptTests(unittest.TestCase):
-    """Characterization of the dossier's KI-Zusammenfassung receipts, taken before the
-    receipt construction is shared with the puls.html week radar (build order §5)."""
+    """The receipts of a summary, as the week radar of puls.html prints them."""
 
     @staticmethod
     def _item(index: int, chunks, rede_ids=("r-1", "r-2", "r-3", "r-4", "r-5", "r-6")) -> dict:
@@ -862,50 +905,6 @@ class SessionSummaryReceiptTests(unittest.TestCase):
             "xml_speech_count": len(speakers),
             "llm_summary": {"text": "Zusammenfassung & <Test>", "source_chunks": chunks},
         }
-
-    @classmethod
-    def _render(cls, items, pdf_url="https://dserver.bundestag.de/pp.pdf") -> str:
-        stats = {item["index"]: pulse_html.item_stats(item) for item in items}
-        protocol = {"pdf_url": pdf_url} if pdf_url else {}
-        return pulse_html.render_session_llm_summary(items, stats, {"enabled": True}, protocol)
-
-    def test_receipts_link_resolved_chunks_and_cap_at_four(self) -> None:
-        chunks = [{"id": f"C{i}", "rede_id": f"r-{i}", "source_page": {"page": 100 + i, "quadrant": "A"}} for i in range(1, 7)]
-        markup = self._render([self._item(1, chunks)])
-        sources = re.search(r'<div class="session-summary-sources">(.*?)</div>', markup, re.S).group(1)
-        self.assertEqual(sources.count("<a "), 5)  # 4 chunks + Originalprotokoll
-        self.assertIn('<a href="#speech-1-r-1">C1 · S. 101A</a>', sources)
-        self.assertIn('<a href="#speech-1-r-4">C4 · S. 104A</a>', sources)
-        self.assertNotIn("C5", sources)
-        self.assertIn('<a href="https://dserver.bundestag.de/pp.pdf">Originalprotokoll</a>', sources)
-
-    def test_unresolved_chunk_degrades_to_a_span_and_missing_pdf_drops_the_link(self) -> None:
-        chunks = [{"id": "C9", "rede_id": "r-missing", "source_page": {"page": 7}}, {"id": "C1", "rede_id": "r-1"}]
-        markup = self._render([self._item(1, chunks)], pdf_url=None)
-        sources = re.search(r'<div class="session-summary-sources">(.*?)</div>', markup, re.S).group(1)
-        self.assertIn("<span>C9 · S. 7</span>", sources)
-        self.assertIn('<a href="#speech-1-r-1">C1</a>', sources)
-        self.assertNotIn("Originalprotokoll", sources)
-
-    def test_summary_text_and_heading_are_escaped(self) -> None:
-        markup = self._render([self._item(1, [{"id": "C1", "rede_id": "r-1"}])])
-        self.assertIn("<p>Zusammenfassung &amp; &lt;Test&gt;</p>", markup)
-        self.assertIn("<h3>Erste Beratung &lt;b&gt;x&lt;/b&gt;</h3>", markup)
-
-    # Value: protects=a summary of an item without a heading has a named heading that still links the item, and shows the label once; fails_when=a blank heading renders <h3></h3>, or the label stands beside itself; why_new=the block printed an empty <h3>; seam=render_session_llm_summary
-    def test_a_summary_without_a_heading_is_titled_by_its_label(self) -> None:
-        for heading in (None, " "):
-            with self.subTest(heading=heading):
-                item = {**self._item(1, [{"id": "C1", "rede_id": "r-1"}]), "heading": heading, "top_id": "Aktuelle <Stunde>"}
-                head = re.search(r'<div class="session-summary-item-head">(.*?)</div>', self._render([item]), re.S).group(1)
-                self.assertEqual(head, '<h3><a class="top-jump" href="#top-1">Aktuelle &lt;Stunde&gt;</a></h3>')
-
-    def test_section_shape_is_stable(self) -> None:
-        markup = self._render([self._item(1, [{"id": "C1", "rede_id": "r-1"}]), self._item(2, [])])
-        # Only the item with chunks is summarised; the count label reflects it.
-        self.assertIn('>1 TOP-Zusammenfassung · Methode</a>', markup)
-        self.assertEqual(markup.count('<article class="session-summary-item">'), 1)
-        self.assertIn('<a class="top-jump" href="#top-1">Tagesordnungspunkt 1</a>', markup)
 
     def test_render_receipts_prefixes_a_dossier_href_and_refuses_unsafe_pdf_urls(self) -> None:
         item = self._item(3, [{"id": "C1", "rede_id": "r-1"}, {"id": "C2", "rede_id": "r-9"}])
@@ -944,17 +943,6 @@ class SessionSummaryReceiptTests(unittest.TestCase):
             ),
             '<a href="https://dserver.bundestag.de/p.pdf">Originalprotokoll</a>',
         )
-
-    def test_dossier_summary_drops_a_non_http_pdf_link(self) -> None:
-        # The dossier page shares render_receipts, so a scheme-less or scripted
-        # pdf_url from a cached protocol no longer becomes an Originalprotokoll link.
-        for url in ("javascript:alert(1)", "dserver.bundestag.de/pp.pdf", "data:text/html,x"):
-            markup = self._render([self._item(1, [{"id": "C1", "rede_id": "r-1"}])], pdf_url=url)
-            sources = re.search(r'<div class="session-summary-sources">(.*?)</div>', markup, re.S).group(1)
-            self.assertEqual(sources, '<a href="#speech-1-r-1">C1</a>', url)
-        markup = self._render([self._item(1, [{"id": "C1", "rede_id": "r-1"}])], pdf_url="HTTPS://dserver.bundestag.de/pp.pdf")
-        self.assertIn('<a href="HTTPS://dserver.bundestag.de/pp.pdf">Originalprotokoll</a>', markup)
-
 
 class WeekRadarLabelEdgeTests(unittest.TestCase):
     """type_label / topic_identity branches not reached by the mainline groups."""
@@ -1107,16 +1095,6 @@ class DossierSourceLinkTests(unittest.TestCase):
         unsafe = details("javascript:alert(1)")
         self.assertNotIn("javascript:", unsafe)
         self.assertIn("Keine direkte PDF-Verknüpfung", unsafe)
-
-    def test_per_top_summary_offers_the_original_only_for_http_pdfs(self) -> None:
-        item = SessionSummaryReceiptTests._item(1, [{"id": "C1", "rede_id": "r-1", "speaker": {"display_name": "P", "fraktion": "SPD"}}])
-        stats = pulse_html.item_stats(item)
-        with_pdf = pulse_html.render_llm_summary(item, stats, {"enabled": True}, {"pdf_url": "https://dserver.bundestag.de/pp.pdf"})
-        self.assertIn('<a href="https://dserver.bundestag.de/pp.pdf">Originalprotokoll (PDF)</a>', with_pdf)
-        without = pulse_html.render_llm_summary(item, stats, {"enabled": True}, {"pdf_url": "javascript:alert(1)"})
-        self.assertNotIn("Originalprotokoll (PDF)", without)
-        self.assertNotIn("javascript:", without)
-        self.assertEqual(without, pulse_html.render_llm_summary(item, stats, {"enabled": True}, {}))
 
 
 class AgendaTopicTests(unittest.TestCase):

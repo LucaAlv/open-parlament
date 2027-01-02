@@ -38,7 +38,7 @@ def result_badge_label(result_raw: Any) -> str | None:
 def _badge_subject(vote: Mapping[str, Any]) -> str | None:
     """What the badge's outcome is about, where a bare word would read as the
     outcome of the Antrag or topic in the row's title. A vote on the Vorlage
-    itself needs none. The same reading as ``render_vote_lead``."""
+    itself needs none. ``lead_sentences`` states the outcome in a sentence."""
     if vote.get("inverted"):
         return "Antrag"
     if derive.abstimmungsgegenstand(vote) != "beschlussempfehlung":

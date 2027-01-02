@@ -461,7 +461,7 @@ class DatenPageTests(unittest.TestCase):
 
     def test_recipe_copy_script_is_emitted_once_after_page_scripts(self) -> None:
         self.assertEqual(self.html.count('document.querySelectorAll(".recipe-copy")'), 1)
-        self.assertLess(self.html.index("open-parlament-ai-summaries-v1"), self.html.rindex("recipe-copy"))
+        self.assertLess(self.html.index("const toggles = document.querySelectorAll("), self.html.rindex("recipe-copy"))
         self.assertNotIn("file://", self.html)
 
     def test_recipe_copy_button_follows_pre_in_every_recipe_block(self) -> None:
