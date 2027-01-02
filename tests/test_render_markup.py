@@ -254,6 +254,7 @@ class HrefTests(unittest.TestCase):
 #: a hole in the escaping, so a reviewer checks that the markup holds no data.
 TRUSTED_CALLS: set[tuple[str, str, str]] = {
     ("shell.py", "page", "fixed script, holds no data"),
+    ("pages/bills.py", "_vote_rows", "features.votes escapes the outcome and its note"),
     ("pages/votes_archive.py", "_details", "features.votes escapes each number and checks each link"),
     ("pages/votes_archive.py", "_details", "features.votes escapes the outcome and its note"),
 }

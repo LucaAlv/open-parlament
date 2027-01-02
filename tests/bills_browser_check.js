@@ -1,5 +1,5 @@
 // Value: protects=same-URL speech clicks honor inherited base targets; fails_when=the click handler ignores <base target>; why_new=anchor target tests do not exercise the inherited target branch; seam=none; no_claim=browser behavior outside Chrome/Chromium
-(async function ({ initial = false } = {}) {
+(async function ({ initial = null } = {}) {
   const assert = (condition, message) => { if (!condition) throw new Error(message); };
   const tick = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
   if (document.querySelector('details#speech-4-ID0')) {
@@ -79,188 +79,85 @@
     // Use the browser driver's Enter key, then run this check again to verify the result.
     return { speechChecks: 'passed', keyboardEnter: 'pending on focused Repeat speech link' };
   }
-  const root = document.querySelector('[data-bills-index]');
-  if (!root && document.querySelector('.bill-detail-grid')) {
-    assert(document.querySelectorAll('main').length === 1, 'detail must have one reading landmark');
-    assert([...document.querySelectorAll('main section')].map(s => s.id).join(',') ===
-      'verlauf,plenarstellen,redner,abstimmungen,dokumente,quellen', 'detail source order changed');
-    const plenaryLink = document.querySelector('.bill-section-nav a[href="#plenarstellen"]');
-    const plenarySection = document.getElementById(plenaryLink?.hash.slice(1));
-    assert(plenaryLink?.textContent === 'Beratungen im Plenum' &&
-      plenarySection?.querySelector('h2').textContent === 'Beratungen im Plenum',
-      'plenary navigation must resolve to its matching section heading');
-    const speakers = [...document.querySelectorAll('.bill-speakers li')];
-    assert(speakers.length === 15 && speakers.filter(e => e.checkVisibility()).length === 12,
-      'detail must retain all speakers while initially showing twelve');
-    document.querySelector('.bill-more-speakers summary').click();
-    assert(speakers.every(e => e.checkVisibility()), 'speaker disclosure did not reveal everyone');
-    assert(document.querySelectorAll('.bill-event-date').length === 1 &&
-      document.querySelectorAll('.bill-events li a:not([data-bill-help])').length === 2,
-      'same-date grouping must preserve both source links');
-    const voteLists = [...document.querySelectorAll('#abstimmungen .bill-votes')];
-    assert(voteLists.length === 2 && voteLists.every(list => list.querySelector('a').hash.startsWith('#vote-')),
-      'both vote lists must link to the vote panel in the Dossier');
-    assert(document.documentElement.scrollWidth <= innerWidth, 'detail overflows the viewport');
-    const timeline = document.querySelector('#verlauf').getBoundingClientRect();
-    const documents = document.querySelector('#dokumente').getBoundingClientRect();
-    if (innerWidth > 900) assert(documents.top - timeline.bottom <= 13,
-      'speaker sidebar must not push documents away from the timeline');
-    for (const link of document.querySelectorAll('.bill-section-nav a')) {
-      const style = getComputedStyle(link);
-      assert(parseFloat(style.paddingInlineStart) >= 12 && parseFloat(style.paddingBlockStart) >= 8,
-        'section links need comfortable padding');
-    }
-    assert(speakers[0].querySelector('.bill-speech-links a').textContent.includes('Rede lesen'),
-      'one speech should have a direct reading link');
-    const speechList = speakers[1].querySelector('.bill-speaker-speeches');
-    assert(!speechList.open && !speechList.querySelector('a').checkVisibility(),
-      'multiple speech links should initially be collapsed');
-    speechList.querySelector('summary').click();
-    assert([...speechList.querySelectorAll('a')].length === 2 &&
-      [...speechList.querySelectorAll('a')].every(a => a.checkVisibility() && a.hash.startsWith('#speech-')),
-      'speech disclosure must reveal both direct speech links');
-    const first = speakers[0];
-    assert(first.querySelector('.bill-speaker-role').getBoundingClientRect().top >=
-      first.querySelector('.bill-speaker-name').getBoundingClientRect().bottom,
-      'speaker role overlaps the name');
+  const shows = element => element.checkVisibility() && element.getBoundingClientRect().height > 0;
+  const tall = (element, what) => assert(element.getBoundingClientRect().height >= 43.5, `${what} is ${element.getBoundingClientRect().height}px high, below 44px`);
+  assert(document.documentElement.scrollWidth <= innerWidth, 'the page overflows the viewport');
+  const root = document.querySelector('[data-bills]');
+  if (!root) {
+    assert(document.querySelectorAll('main').length === 1, 'the page must have one reading landmark');
+    assert([...document.querySelectorAll('main section[id]')].map(s => s.id).join(',') === 'verlauf,plenarstellen,redner,abstimmungen,dokumente,quellen', 'the order of the sections changed');
+    for (const link of document.querySelectorAll('.figures a')) assert(document.querySelector(link.hash), `the count links ${link.hash}, which is not on the page`);
+    const [parts] = document.querySelectorAll('#verlauf details');
+    assert(!parts.open && !shows(parts.querySelector('li')), 'five parts of a step start folded');
+    tall(parts.querySelector('summary'), 'the summary of the parts');
+    parts.querySelector('summary').click();
+    assert([...parts.querySelectorAll('li')].filter(shows).length === 5, 'the disclosure must show all five parts');
+    const speakers = [...document.querySelectorAll('#redner tbody tr')];
+    assert(speakers.length === 15 && speakers.filter(shows).length === 12, 'all 15 speakers stand on the page and 12 show');
+    document.querySelector('#redner details.fold > summary').click();
+    assert(speakers.every(shows), 'the disclosure must show every speaker');
+    assert(!speakers[0].querySelector('details') && shows(speakers[0].querySelector('a[href*="#speech-"]')), 'a single speech is one direct link');
+    const speeches = speakers[1].querySelector('details');
+    assert(!speeches.open && !shows(speeches.querySelector('a')), 'several speeches start folded');
+    speeches.querySelector('summary').click();
+    assert([...speeches.querySelectorAll('a')].filter(link => shows(link) && link.hash.startsWith('#speech-')).length === 2, 'the disclosure must show both speech links');
+    assert([...document.querySelectorAll('#abstimmungen .rows')].length === 2
+      && [...document.querySelectorAll('#abstimmungen .rows a')].every(link => link.hash.startsWith('#vote-')), 'both vote lists link the vote in the Dossier');
+    for (const caption of document.querySelectorAll('.named-above caption')) assert(caption.textContent && caption.getBoundingClientRect().height <= 1, 'a caption the heading repeats is for screen readers only');
+    document.querySelectorAll('details').forEach(details => { details.open = true; });
+    assert(document.documentElement.scrollWidth <= innerWidth, 'the page overflows with everything open');
     return { speakers: speakers.length, sections: 6, viewport: innerWidth };
   }
-  assert(root, 'generated overview root is missing');
   const query = document.querySelector('[data-bill-search]');
-  const year = document.querySelector('[data-bill-year]');
-  const sort = document.querySelector('[data-bill-sort]');
-  const reset = document.querySelector('[data-bill-reset]');
-  const prev = document.querySelector('[data-bill-prev]');
-  const next = document.querySelector('[data-bill-next]');
-  const summary = document.querySelector('[data-bill-summary]');
-  const rows = [...document.querySelectorAll('[data-bill-row]')];
-  const visible = () => [...root.querySelectorAll('[data-bill-row]')].filter(row => !row.hidden);
-  const change = async (el, value) => { el.focus(); el.value = value; el.dispatchEvent(new Event(el.matches('input') ? 'input' : 'change', { bubbles: true })); await tick(); };
-  const resultIds = () => visible().map(row => row.dataset.id).sort();
-  const expectIds = (expected, message) => assert(JSON.stringify(resultIds()) === JSON.stringify([...expected].sort()), message);
+  const year = document.querySelector('.filters select[name="year"]');
+  const count = document.querySelector('[data-bill-count]');
+  const chosen = document.querySelector('.chosen');
+  const none = root.querySelector('[data-no-results]');
+  const years = [...root.querySelectorAll('details[data-year]')];
+  const rows = [...root.querySelectorAll('[data-bill]')];
+  const names = () => rows.filter(shows).map(row => row.querySelector('a').getAttribute('href').replace('.html', '')).sort().join(' ');
+  const open = () => years.filter(group => group.open).map(group => group.dataset.year).join(' ');
+  const params = () => new URL(location.href).searchParams;
+  const change = async (field, value) => { field.focus(); field.value = value; field.dispatchEvent(new Event(field === query ? 'input' : 'change', { bubbles: true })); await tick(); };
   if (initial) {
-    const criteria = document.querySelector('[data-bill-criteria]');
-    const original = 'FU\u0308R';
-    expectIds(['browser-03'], 'initial decomposed FÜR URL query must find browser-03');
-    assert(query.value === original && new URL(location.href).searchParams.get('q') === original &&
-      criteria.textContent === `Suche: „${original}“`, 'initial query spelling must survive in field, URL and criteria');
-    const waitPop = () => new Promise(resolve => { const timer = setTimeout(resolve, 1000); addEventListener('popstate', () => { clearTimeout(timer); setTimeout(resolve, 0); }, { once: true }); });
-    await reset.click(); await tick();
-    assert(query.value === '' && visible().length === 20, 'reset should create the next history state');
-    await change(query, 'café');
-    expectIds(['browser-03'], 'typed accented café query must restore folded matches');
-    assert(query.value === 'café' && new URL(location.href).searchParams.get('q') === 'café' &&
-      criteria.textContent === 'Suche: „café“', 'typed query spelling must survive in field, URL and criteria');
-    let popped = waitPop(); history.back(); await popped; await tick();
-    expectIds(['browser-03'], 'Back did not restore folded initial query results');
-    assert(query.value === original && new URL(location.href).searchParams.get('q') === original &&
-      criteria.textContent === `Suche: „${original}“`, 'Back did not restore original query spelling');
-    popped = waitPop(); history.forward(); await popped; await tick();
-    expectIds(['browser-03'], 'Forward did not restore the folded café query');
-    assert(query.value === 'café' && new URL(location.href).searchParams.get('q') === 'café' &&
-      criteria.textContent === 'Suche: „café“', 'Forward did not restore accented query spelling');
-    return { initialQuery: original, history: 'passed' };
+    // Opened with ?q=FÜR&year=2022: both stand in their fields, and the one law shows.
+    assert(query.value === initial.q && year.value === initial.year, 'the query and the year of the URL must stand in the fields');
+    assert(names() === 'browser-03' && open() === '2022' && count.textContent === '1 von 41 Gesetzesvorhaben', `opened by link: ${names()}, open ${open()}, ${count.textContent}`);
+    assert(chosen.textContent === `Jahr der letzten erfassten Aktivität: 2022 · Suche: „${initial.q}“` && !shows(chosen), `the printed choice: ${chosen.textContent}`);
+    return { opened: location.search };
   }
-  assert(document.querySelectorAll('[data-bill-row] h2 a').length === 41, 'each static result title must be the detail link');
-  assert(rows.length === 41 && visible().length === 20, 'initialized overview should retain 41 static rows and show the first 20');
-  assert(root.dataset.billReady === 'true' && !query.disabled && !year.disabled && !sort.disabled, 'successful initialization must enable controls');
+  assert(rows.length === 41 && open() === '2026' && rows.filter(shows).length === 13 && none.hidden, 'all laws stand on the page and the newest year is open');
+  for (const field of [query, year]) tall(field, 'a field');
+  for (const group of years) tall(group.querySelector('summary'), 'the summary of a year');
 
+  years[1].open = true; await tick();
   await change(query, '  21/9876  ');
-  assert(visible().length === 1 && visible()[0].dataset.id === 'browser-00', 'secondary document number search failed');
-  assert(new URL(location.href).searchParams.get('q') === '21/9876', 'search query was not reflected in URL');
-  assert(document.activeElement === query, 'typing into search moved focus');
-  await change(query, 'gesetzesvorhaben 04');
-  assert(visible().length === 1 && visible()[0].dataset.id === 'browser-04', 'AND word matching failed');
-  for (const [term, expected, label] of [
-    ['anderung', ['browser-01', 'browser-02'], 'plain umlaut folding'],
-    ['ÄNDERUNG', ['browser-01', 'browser-02'], 'uppercase umlaut folding'],
-    ['A\u0308nderung', ['browser-01', 'browser-02'], 'decomposed umlaut folding'],
-    ['fur', ['browser-03'], 'plain query against für'],
-    ['für', ['browser-03'], 'accented query against für'],
-    ['FU\u0308R', ['browser-03'], 'decomposed query against für'],
-    ['strasse', ['browser-03'], 'plain query against Straße'],
-    ['straße', ['browser-03'], 'accented query against Straße'],
-    ['STRAẞE', ['browser-03'], 'capital sharp-s query against Straße'],
-    ['cafe', ['browser-03'], 'plain query against Café'],
-    ['café', ['browser-03'], 'accented query against Café'],
-    ['cafe\u0301', ['browser-03'], 'decomposed query against Café'],
-    ['Gésetz 04', ['browser-04'], 'accented query against plain title'],
-    ['fur strasse', ['browser-03'], 'AND matching across folded words'],
+  assert(names() === 'browser-00' && open() === '2022' && params().get('q') === '21/9876', `a second number of a law: ${names()}, open ${open()}, ${location.search}`);
+  assert(document.activeElement === query, 'typing into the search moved the focus');
+  const cohort = Array.from({ length: 21 }, (_, i) => `browser-${String(i).padStart(2, '0')}`).join(' ');
+  for (const [term, expected] of [
+    ['gesetzesvorhaben 04', 'browser-04'], ['04 gesetzesvorhaben', 'browser-04'], ['COHORT', cohort],
+    ['anderung', 'browser-01 browser-02'], ['ÄNDERUNG', 'browser-01 browser-02'], ['A\u0308nderung', 'browser-01 browser-02'],
+    ['fur', 'browser-03'], ['für', 'browser-03'], ['FU\u0308R', 'browser-03'], ['strasse', 'browser-03'], ['straße', 'browser-03'], ['STRAẞE', 'browser-03'],
+    ['cafe', 'browser-03'], ['café', 'browser-03'], ['cafe\u0301', 'browser-03'], ['Gésetz 04', 'browser-04'], ['fur strasse', 'browser-03'], ['22/777', 'browser-40'],
   ]) {
     await change(query, term);
-    expectIds(expected, `${label} failed`);
+    assert(names() === expected, `${term} found ${names()}, expected ${expected}`);
+    const empty = [...root.querySelectorAll('[data-month], details[data-year]')].filter(element => shows(element)
+      && !(element.matches('details') ? [...element.querySelectorAll('[data-bill]')] : [...element.nextElementSibling.children]).some(shows));
+    assert(!empty.length, `${term} leaves a heading without a row: ${empty.map(element => element.textContent.slice(0, 30))}`);
   }
-  await change(query, 'COHORT');
-  assert(visible().length === 20, '21 matching rows should paginate as 20 plus 1');
-  await next.click(); await tick();
-  assert(visible().length === 1, 'the 21st matching row should appear on page 2');
-  await change(query, '21/');
-  assert(visible().length === 20, '40 matching rows should paginate as 20 plus 20');
-  await next.click(); await tick();
-  assert(visible().length === 20, 'second page of 40 matching rows is incomplete');
-  await change(query, 'no such bill');
-  assert(visible().length === 0 && !document.querySelector('[data-bill-no-results]').hidden, 'no-match state was not shown');
-  await change(sort, 'title');
-  reset.focus();
-  assert(document.activeElement === reset, 'reset must have focus before activation');
-  await reset.click(); await tick();
-  assert(reset.hidden && document.activeElement === query, 'hidden reset must return focus to search');
-  assert(visible().length === 20 && sort.value === 'title', 'reset should restore results while preserving sort');
-  assert(new URL(location.href).searchParams.get('sort') === 'title', 'reset dropped selected sort from URL');
-
-  await change(query, '21/');
-  await next.click(); await tick();
-  assert(new URL(location.href).searchParams.get('page') === '2', 'reset setup must reach page two');
-  reset.focus(); reset.click(); await tick();
-  assert(reset.hidden && document.activeElement === query && query.value === '' && year.value === '' &&
-    !new URL(location.href).searchParams.has('page') && sort.value === 'title',
-    'focused reset must clear filters, return to page one and retain sort');
-
-  await change(sort, 'date-asc');
-  assert(visible()[0].dataset.id === 'browser-00', 'oldest-first ordering failed');
-  await change(sort, 'date-desc');
-  const years = [...year.options].map(option => option.value);
-  assert(years.includes('2022') && years.includes('2024') && years.includes('2026'), 'year options missed populated years');
+  await change(query, 'kein solches Gesetz');
+  assert(names() === '' && shows(none) && count.textContent === '0 von 41 Gesetzesvorhaben', 'no result must be said');
+  await change(query, '');
+  assert(none.hidden && open() === '2026 2024' && count.textContent === '41 Gesetzesvorhaben' && !location.search && !chosen.textContent, `after the search: open ${open()}, ${count.textContent}, ${location.search}`);
   await change(year, '2022');
-  assert(visible().every(row => row.dataset.date.startsWith('2022-')), 'year filter returned another year or a missing date');
-  await change(query, '21/');
-  reset.focus(); reset.click(); await tick();
-  assert(reset.hidden && document.activeElement === query && query.value === '' && year.value === '',
-    'reset must clear both query and year and focus search');
-
-  await change(sort, 'title');
-  const titleFirsts = visible().slice(0, 2).map(row => row.dataset.id);
-  assert(titleFirsts[0] === 'browser-01' && titleFirsts[1] === 'browser-02', 'German title ordering or deterministic normalized tie failed');
-  await change(sort, 'date-desc');
-  assert(visible().length === 20 && !next.disabled, 'first page should contain 20 rows and enable next');
-  await next.click(); await tick();
-  assert(new URL(location.href).searchParams.get('page') === '2', 'next page did not update URL');
-  assert(visible().length === 20 && document.activeElement === summary, 'page 2 must show 20 rows and move focus to summary');
-  await next.click(); await tick();
-  assert(visible().length === 1 && new URL(location.href).searchParams.get('page') === '3', '41st result page failed');
-  await next.click(); await tick();
-  assert(new URL(location.href).searchParams.get('page') === '3', 'next on final page must not advance');
-
-  const waitPop = () => new Promise(resolve => { const timer = setTimeout(resolve, 1000); addEventListener('popstate', () => { clearTimeout(timer); setTimeout(resolve, 0); }, { once: true }); });
-  let popped = waitPop(); history.back(); await popped; await tick();
-  assert(new URL(location.href).searchParams.get('page') === '2' && visible().length === 20, 'Back did not restore page 2');
-  popped = waitPop(); history.forward(); await popped; await tick();
-  assert(new URL(location.href).searchParams.get('page') === '3' && visible().length === 1, 'Forward did not restore page 3');
-
-  await reset.click(); await tick();
-  assert(visible().length === 20 && !new URL(location.href).searchParams.has('q') && !new URL(location.href).searchParams.has('year'), 'reset did not clear search/year');
-  assert((new URL(location.href).searchParams.get('page') || '1') === '1', 'reset did not return to page one');
-  assert(document.querySelector('[data-bill-no-results]').hidden, 'no-match message should be hidden after reset');
-  const help = visible()[5].querySelector('[data-bill-help]');
-  help.focus();
-  await new Promise(resolve => setTimeout(resolve, 200));
-  const tooltip = document.getElementById(help.dataset.billHelp);
-  assert(!tooltip.hidden, 'keyboard focus scrolling must preserve the term explanation');
-  const box = tooltip.getBoundingClientRect();
-  assert(box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight,
-    'term explanation must stay within the viewport');
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-  assert(tooltip.hidden && document.activeElement === help, 'Escape must dismiss explanation without moving focus');
-  query.focus();
-  return { rows: rows.length, pageSize: 20, currentPage: new URL(location.href).searchParams.get('page') || '1', url: location.href };
+  assert(rows.filter(shows).length === 14 && open() === '2022' && params().get('year') === '2022', 'the year shows its laws alone');
+  await change(query, '21/503');
+  assert(names() === 'browser-03' && params().get('q') === '21/503', 'the search and the year narrow together');
+  await change(query, '21/501');
+  assert(names() === '' && shows(none), 'a law of another year is no result while the year is chosen');
+  await change(query, ''); await change(year, '');
+  assert(open() === '2026 2024' && !location.search, 'without a choice the years stand as the reader left them');
+  return { rows: rows.length, years: years.length, viewport: innerWidth };
 })

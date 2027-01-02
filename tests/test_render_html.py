@@ -213,34 +213,16 @@ class DossierLayoutTests(unittest.TestCase):
 
 
 class ParliamentaryGlossaryTests(unittest.TestCase):
-    def test_known_term_escapes_tip_id(self) -> None:
-        rendered = pulse_html.render_parliamentary_term("Drucksache", tip_id='tip"&')
-
-        self.assertIn('href="../sources.html#parlament-drucksache"', rendered)
-        self.assertIn('data-bill-help="tip&quot;&amp;" aria-describedby="tip&quot;&amp;"', rendered)
-        self.assertIn(">Drucksache</a>", rendered)
-        self.assertIn('role="tooltip" hidden>', rendered)
-        self.assertNotIn("source_url", rendered)
-
-    def test_aliases_are_case_insensitive_and_keep_original_label(self) -> None:
-        rendered = pulse_html.render_parliamentary_term("1. beratung", tip_id="t1")
-        self.assertIn("#parlament-erste-beratung", rendered)
-        self.assertIn(">1. beratung</a>", rendered)
-        combined = pulse_html.render_parliamentary_term("beschlussempfehlung/bericht", tip_id="t2")
-        self.assertIn("#parlament-beschlussempfehlung-bericht", combined)
-        self.assertIn(">beschlussempfehlung/bericht</a>", combined)
-        plural = pulse_html.render_parliamentary_term("Namentliche Abstimmungen", tip_id="t3")
-        self.assertIn("#parlament-namentliche-abstimmung", plural)
-        self.assertIn(">Namentliche Abstimmungen</a>", plural)
-
-    def test_unknown_term_is_escaped_plain_text(self) -> None:
-        self.assertEqual(pulse_html.render_parliamentary_term("custom <term>", tip_id="t"), "custom &lt;term&gt;")
-
-    def test_gesetzgebung_reuses_vorgangstyp_copy_and_anchor(self) -> None:
-        rendered = pulse_html.render_parliamentary_term("Gesetzgebung", tip_id="g")
-        entry = pulse_html.VORGANGSTYP_GLOSSARY["Gesetzgebung"]
-        self.assertIn("#vorgangstyp-gesetzgebung", rendered)
-        self.assertIn(f'>{entry["kurz"]}</span>', rendered)
+    def test_a_word_finds_its_entry_however_it_is_written(self) -> None:
+        for label, target in (
+            ("Drucksache", "parlament-drucksache"), ("1. beratung", "parlament-erste-beratung"),
+            ("beschlussempfehlung/bericht", "parlament-beschlussempfehlung-bericht"),
+            ("Namentliche Abstimmungen", "parlament-namentliche-abstimmung"),
+            # A Vorgangstyp is explained in the list of its own.
+            ("Gesetzgebung", "vorgangstyp-gesetzgebung"), ("ein anderes Wort", None),
+        ):
+            with self.subTest(label):
+                self.assertEqual(pulse_html.glossary_target(label), target)
 
 
 class AttentionRankingTests(unittest.TestCase):

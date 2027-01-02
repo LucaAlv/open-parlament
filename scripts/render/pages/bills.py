@@ -28,11 +28,14 @@ from ..markup import Html, Template, attrs, href, join, trusted
 OPEN_ROWS = 12
 #: A step with more parts than this, such as the Einzelpläne of a budget day, folds them.
 OPEN_PARTS = 3
+#: A Verlauf with more steps than this stands by month.
+STEPS_IN_ONE_LIST = 50
 MONTHS = ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember")
 
 _NOTE = Template("text", '<p class="note">{text}</p>')
 _LINK = Template("target text", '<a href="{target}">{text}</a>')
-_BLOCK_LINK = Template("target text", '<p class="onward"><a href="{target}">{text}</a></p>')
+# The heading above says what the table holds; its caption is for screen readers.
+_NAMED_ABOVE = Template("state table", "<div {state}>{table}</div>")
 _SECTION = Template("state title body", "<section {state}><h2>{title}</h2>{body}</section>")
 _SUBHEADING = Template("text", "<h3>{text}</h3>")
 
@@ -63,6 +66,7 @@ LIST_NOTE = (
     "Das Jahr ist das der letzten erfassten Aktivität, nicht das der Einbringung."
 )
 UNDATED = "ohne Datum"
+UNNAMED_STEP = "Erfasster Vorgang"
 
 
 def render_bills_index(bills: Sequence[Mapping[str, Any]], newest: shell.Sitting | None = None) -> Html:
@@ -80,7 +84,7 @@ def render_bills_index(bills: Sequence[Mapping[str, Any]], newest: shell.Sitting
 
 def _list(bills: Sequence[Mapping[str, Any]]) -> Html:
     """All laws in the order given, newest first, one folded group per year."""
-    years = [(year, list(group)) for year, group in groupby(bills, key=lambda bill: _period(bill)[0])]
+    years = [(year, list(group)) for year, group in groupby(bills, key=lambda bill: _period(bill["latest_date"])[0])]
     return _LIST.render(
         lead=prose([LEAD]),
         filters=_FILTERS.render(
@@ -94,7 +98,7 @@ def _list(bills: Sequence[Mapping[str, Any]]) -> Html:
                 f"{year} · {format_count(len(laws), 'Gesetzesvorhaben', 'Gesetzesvorhaben')}",
                 join(
                     period_heading(month, level=3, data={"data-month": True}) + rows((_law_row(law) for law in group), level=4)
-                    for month, group in groupby(laws, key=lambda law: _period(law)[1])
+                    for month, group in groupby(laws, key=lambda law: _period(law["latest_date"])[1])
                 ),
                 level=2, is_open=index == 0, data={"id": "jahr-" + (year if year != UNDATED else "ohne-datum"), "data-year": year},
             )
@@ -105,10 +109,10 @@ def _list(bills: Sequence[Mapping[str, Any]]) -> Html:
     )
 
 
-def _period(bill: Mapping[str, Any]) -> tuple[str, str]:
-    """Year and month of the last recorded step, as the list heads them."""
-    day = _day(bill["latest_date"])
-    return (day[:4], f"{MONTHS[int(day[5:7]) - 1]} {day[:4]}") if day else (UNDATED, UNDATED.capitalize())
+def _period(value: str | None) -> tuple[str, str]:
+    """Year and month of a date, as a list heads them."""
+    day = _day(value)
+    return (day[:4], f"{MONTHS[int(day[5:7]) - 1]} {day[:4]}") if day else (UNDATED, "Ohne Datum")
 
 
 def _day(value: str | None) -> str | None:
@@ -119,7 +123,7 @@ def _day(value: str | None) -> str | None:
 def _law_row(bill: Mapping[str, Any]) -> Row:
     papers = _drucksachen(bill)
     facts = [
-        bill["latest_step"],
+        bill["latest_step"] or UNNAMED_STEP,
         # A law always has a Drucksache: with none stored, the count is unknown, not 0.
         *([format_count(len(papers), "Drucksache", "Drucksachen")] if papers else []),
         format_count(len(bill["protocol_refs"]), "Beratung im Plenum", "Beratungen im Plenum"),
@@ -189,7 +193,7 @@ def _latest(bill: Mapping[str, Any]) -> Html:
     target = None if step is None else _target(step["url"])
     return _LATEST.render(
         day=format_date(bill["latest_date"]) or "Datum nicht erfasst",
-        step=bill["latest_step"] or "Erfasster Vorgang",
+        step=bill["latest_step"] or UNNAMED_STEP,
         source="" if target is None else " · " + _LINK.render(target=target, text=step["source"] or "Quelle öffnen"),
     )
 
@@ -237,7 +241,12 @@ def _course(bill: Mapping[str, Any]) -> Iterable[Html]:
     if not bill["events"]:
         yield gap("Kein Verlauf", "Keine Verlaufseinträge in den erfassten Daten.", thin=True)
         return
-    yield rows(_step_row(event, bill["title"]) for event in bill["events"])
+    if len(bill["events"]) <= STEPS_IN_ONE_LIST:
+        yield rows(_step_row(event, bill["title"]) for event in bill["events"])
+    else:
+        for month, events in groupby(bill["events"], key=lambda event: _period(event["date"])[1]):
+            yield period_heading(month, level=3)
+            yield rows((_step_row(event, bill["title"]) for event in events), level=4)
     terms = _terms(bill)
     if terms:
         yield _note(_TERMS.render(terms=join(terms, ", ")))
@@ -246,7 +255,7 @@ def _course(bill: Mapping[str, Any]) -> Iterable[Html]:
 def _step_row(event: Mapping[str, Any], title: str) -> Row:
     return Row(
         date=_day(event["date"]),
-        title=event["kind"] or "Erfasster Vorgang",
+        title=event["kind"] or UNNAMED_STEP,
         details=join((
             _note(event["title"]) if event["title"] and event["title"] != title else "",
             _step_parts(event.get("parts") or ()),
@@ -334,12 +343,11 @@ def _debate_row(ref: Mapping[str, Any]) -> Row:
 
 # --- Rednerinnen und Redner ------------------------------------------------
 
-_SPEAKER = Template("name group", "{name}{group}")
+_SPEAKER = Template("name group", "{name} {group}")
 _GROUP = Template("name", '<span class="beside">{name}</span>')
 _SPEECH = Template("day link", "<li>{day} {link}</li>")
 _SPEECHES = Template("speeches", '<ul class="places" role="list">{speeches}</ul>')
 _FOLDED_SPEECHES = Template("summary speeches", '<details class="plain"><summary>{summary}</summary>{speeches}</details>')
-_SPEAKER_TABLE = Template("table", '<div class="speakers">{table}</div>')
 
 
 def _speakers(bill: Mapping[str, Any], mp_lookup: Mapping[str, str] | None, coverage: sitting_coverage.SittingCoverage) -> Iterable[Html]:
@@ -376,7 +384,7 @@ def _speakers(bill: Mapping[str, Any], mp_lookup: Mapping[str, str] | None, cove
 
 
 def _speaker_table(caption: str, speakers: Sequence[Mapping[str, Any]], mp_lookup: Mapping[str, str] | None) -> Html:
-    return _SPEAKER_TABLE.render(table=data_table(
+    return _NAMED_ABOVE.render(state=attrs({"class": "named-above speakers"}), table=data_table(
         caption, [Column("Person"), Column("Reden"), Column("Zeichen", numeric=True, spare=True)],
         ((_speaker(speaker, mp_lookup), _speeches(speaker["speeches"]), _characters(speaker)) for speaker in speakers)))
 
@@ -403,9 +411,9 @@ def _speeches(speeches: Sequence[Mapping[str, Any]]) -> Html:
 
 
 def _speech(ref: Mapping[str, Any]) -> Html:
-    where = ref["source_page"] or {}
-    page = " ".join(str(part) for part in (where.get("page"), where.get("quadrant")) if part)
-    source = f"BT-PlPr. {ref['protocol_number'] or 'ohne Nummer'}" + (f", S. {page}" if page else "")
+    where = ref["source_page"]
+    page = "\u00a0".join(str(part) for part in ("S.", where["page"], where["quadrant"]) if part) if where else ""
+    source = f"BT-PlPr. {ref['protocol_number'] or 'ohne Nummer'}" + (f", {page}" if page else "")
     return _SPEECH.render(day=format_date(ref["protocol_date"]) or "Datum nicht erfasst", link=_linked(source, _target(ref["href"])))
 
 
@@ -478,7 +486,7 @@ def _reference(text: str, url: str | None) -> Html:
 def _documents(bill: Mapping[str, Any]) -> Iterable[Html]:
     papers = _drucksachen(bill)
     if papers:
-        yield data_table("Drucksachen", [Column("Nummer"), Column("Art"), Column("Datum"), Column("Urheber", spare=True)], (
+        yield data_table("Drucksachen", [Column("Nummer"), Column("Art"), Column("Datum", spare=True), Column("Urheber", spare=True)], (
             (_reference(document_citation(doc), doc["url"]), doc["drucksachetyp"] or "Dokumenttyp nicht erfasst",
              format_date(doc["datum"]) or "nicht erfasst", ", ".join(doc["urheber"]) or "Urheber nicht erfasst")
             for doc in papers
@@ -514,8 +522,8 @@ def _related(bill: Mapping[str, Any]) -> Iterable[Html]:
 
 
 def _related_table(caption: str, related: Sequence[Mapping[str, Any]]) -> Html:
-    return data_table(caption, [Column("Vorgang"), Column("Art"), Column("Drucksachen", spare=True)], (
-        (official_title(row["title"] or "Ohne Titel", clamp=True), row["type"] or "nicht erfasst", ", ".join(row["documents"]) or "nicht erfasst") for row in related))
+    return _NAMED_ABOVE.render(state=attrs({"class": "named-above"}), table=data_table(caption, [Column("Vorgang"), Column("Art"), Column("Drucksachen", spare=True)], (
+        (official_title(row["title"] or "Ohne Titel", clamp=True), row["type"] or "nicht erfasst", ", ".join(row["documents"]) or "nicht erfasst") for row in related)))
 
 
 def _vorgang(vorgang_id: str) -> Html:
