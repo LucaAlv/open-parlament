@@ -2926,7 +2926,7 @@ def reparse_cached_xml(
             # A staged list can be older than the report: it only names papers of a Vorgang no item of this sitting has any of.
             filled = {key: staged[key] for key in staged.keys() - linked_vorgaenge(report)}
             dip.reparse_report_xml(report, parsed, {**filled, **vorgaenge} if filled else vorgaenge)
-            zwischenrufe.count_report(report, printed)
+            zwischenrufe.count_report(report, printed, document_number)
         except protocol_cut.ProtocolCutError as exc:
             # The file or the cached DIP Aktivitäten say something the cut rule cannot place: a re-fetch cannot help.
             raise CachedReportError(f"{path} of {document_number}: {exc}", [document_number],
@@ -4259,7 +4259,11 @@ def fetch_report(
     # two Beiträge with one key too, but by then this report would have taken the
     # place of the one that is cached.
     if "text" in xml_sink:
-        zwischenrufe.count_report(report, protocol_text.read_protocol(xml_sink["text"]))
+        document_number = normalized_document_number(protocol.get("dokumentnummer"))
+        try:
+            zwischenrufe.count_report(report, protocol_text.read_protocol(xml_sink["text"]), document_number)
+        except zwischenrufe.CountError as exc:
+            raise dip.DipError(f"{document_number}: protocol source rejected: {exc}", source_rejected=True) from exc
     derive.check_sprechrollen([report])
     pulse_store.corrected_end(report.get("protocol") or {})
     derive.require_vote_shape(report)

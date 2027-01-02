@@ -523,10 +523,11 @@ def count_sitting(xml_text: str, *, withheld: Iterable[str]) -> SittingCounts:
     return count_tree(protocol_text.read_protocol(xml_text), withheld=withheld)
 
 
-def count_tree(root: ET.Element, *, withheld: Iterable[str]) -> SittingCounts:
+def count_tree(root: ET.Element, *, withheld: Iterable[str], number: str | None = None) -> SittingCounts:
     """``count_sitting`` for a tree as ``protocol_text.read_protocol`` gives it. Marks the
-    tree: hand it one that no one else reads."""
-    number = f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}"
+    tree: hand it one that no one else reads. ``number``: the Sitzung, where the caller knows
+    it; else what the root prints."""
+    number = number or f"{root.get('wahlperiode')}/{root.get('sitzung-nr')}"
     if not re.fullmatch(r"\d+/\d+", number):
         raise CountError("a Plenarprotokoll XML without a number")
     try:
@@ -565,12 +566,12 @@ def _count(root: ET.Element, number: str, withheld: Iterable[str]) -> SittingCou
     return SittingCounts(comments, notes, reactions, set_apart, sides)
 
 
-def count_report(report: dict[str, Any], tree: ET.Element) -> None:
+def count_report(report: dict[str, Any], tree: ET.Element, number: str | None) -> None:
     """Puts the counts of a sitting into its report, as ``persist_store.persist_reactions``
     stores them. ``tree`` is its XML as ``protocol_text.read_protocol`` gives it, not yet
-    marked by the parser. The report says which units are withheld."""
+    marked by the parser; ``number`` the sitting it was fetched for. The report says which units are withheld."""
     withheld = [unit["rede_id"] for item in report.get("agenda_items") or [] for unit in item.get("xml_withheld") or []]
-    report["xml_reactions"] = count_tree(tree, withheld=withheld).stored()
+    report["xml_reactions"] = count_tree(tree, withheld=withheld, number=number).stored()
 
 
 def _of_the_day(side: str, protocol: dict[str, Any]) -> str:

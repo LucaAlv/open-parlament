@@ -52,8 +52,15 @@ class ReportTests(unittest.TestCase):
     #   is in them; why_new=first caller of the reader; seam=count_report
     def test_a_report_holds_the_counts(self) -> None:
         sitting_report: dict[str, Any] = {}
-        zwischenrufe.count_report(sitting_report, protocol_text.read_protocol(PRINTED))
+        zwischenrufe.count_report(sitting_report, protocol_text.read_protocol(PRINTED), "21/7")
         self.assertEqual(sitting_report, {"xml_reactions": {"version": zwischenrufe.VERSION, "sides": SIDES, "kinds": KINDS}})
+
+    # Value: protects=a file whose root prints no number is counted as the sitting it was fetched for; fails_when=it is refused, though
+    #   the parser takes it; why_new=the reader needs the number for its rules per sitting; seam=count_report
+    def test_a_file_without_a_number_counts_as_the_sitting_it_was_fetched_for(self) -> None:
+        sitting_report: dict[str, Any] = {}
+        zwischenrufe.count_report(sitting_report, protocol_text.read_protocol(PRINTED.replace(' sitzung-nr="7"', "")), "21/7")
+        self.assertEqual(sitting_report["xml_reactions"]["sides"], SIDES)
 
     # Value: protects=the notes of a withheld Rede are set apart by the units the report withholds; fails_when=they are not asked for;
     #   why_new=withheld units exist only after the parse; seam=count_report
@@ -61,7 +68,7 @@ class ReportTests(unittest.TestCase):
         entry = {"sitting": "21/7", "rede_id": "ID210700100", "kind": "withhold", "redner_id": "11000001", "reason": "speaker_contradicts_dip"}
         with mock.patch.object(dip.reviewed_units, "for_sitting", return_value=[entry]):
             withheld = cached(PRINTED)
-        zwischenrufe.count_report(withheld, protocol_text.read_protocol(PRINTED))
+        zwischenrufe.count_report(withheld, protocol_text.read_protocol(PRINTED), "21/7")
         counts = withheld["xml_reactions"]
         self.assertEqual(counts["sides"], [["SPD", "beifall", 1]])
         self.assertEqual(counts["kinds"], [["beifall", 1], ["keine_reaktion", 1], ["zurueckgehalten", 3]])

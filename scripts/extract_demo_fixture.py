@@ -165,7 +165,7 @@ def extract_report(xml_path: Path) -> dict[str, Any]:
         },
     }
     # Of the whole sitting: a report counts no smaller unit (docs/plans/zwischenrufe-zahlen.md).
-    zwischenrufe.count_report(report, protocol_text.read_protocol(xml_text))
+    zwischenrufe.count_report(report, protocol_text.read_protocol(xml_text), report["protocol"]["dokumentnummer"])
     return report
 
 

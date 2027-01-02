@@ -233,7 +233,7 @@ Eine Stimme ist keine Anwesenheit: Wer keine abgab, kann im Saal gewesen sein. D
 
 ## Beifall, Lachen und Zurufe
 
-`reactions` zählt je Sitzung, wie oft das Protokoll in Klammern Beifall, Heiterkeit, Lachen, Widerspruch, Zurufe und Unruhe vermerkt, und bei welcher Fraktion oder Gruppe. `reaction_notes` zählt alle Vermerke einer Sitzung je Art, jeden einmal. `r21-reaktionen` fasst beides je Wahlperiode zusammen.
+`reactions` zählt je Sitzung, wie oft das Protokoll in Klammern Beifall, Heiterkeit, Lachen, Widerspruch, Zurufe und Unruhe vermerkt, und bei welcher Fraktion oder Gruppe. `reaction_notes` zählt alle Vermerke einer Sitzung je Art, jeden einmal. `r21-reaktionen` fasst `reactions` je Wahlperiode zusammen.
 
 **Gezählt sind Vermerke, nicht Personen.** „Zurufe von der AfD“ ist ein Vermerk, wie viele auch riefen. Steht in einer Klammer mehr als ein Vermerk, zählt jeder; „Heiterkeit und Beifall bei der SPD“ sind zwei. Nennt ein Vermerk mehrere Fraktionen, zählt er bei jeder einmal. Die Zeilen verschiedener Seiten lassen sich deshalb nicht addieren; wie viele Vermerke es waren, steht in `reaction_notes`.
 
