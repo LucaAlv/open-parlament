@@ -98,6 +98,19 @@ class SchemaGuardTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
                     pulse_store.require_current_schema(conn)
 
+    # Value: protects=a schema 27 store, where the background of the MdBs is missing, is refused with the repersist instruction; fails_when=require_current_schema does not ask for the tables, so an update stamps 28 over a store whose new tables are empty; why_new=schema 28; seam=require_current_schema
+    def test_a_schema_27_store_without_the_background_of_the_mdbs_is_refused(self):
+        for table in ("mdb_angaben", "mdb_mandate"):
+            with self.subTest(table), tempfile.TemporaryDirectory() as tmp:
+                conn = pulse_store.connect(Path(tmp) / "store.sqlite")
+                self.addCleanup(conn.close)
+                pulse_store.initialize(conn)
+                pulse_store.require_current_schema(conn)
+                conn.execute("PRAGMA foreign_keys = OFF")
+                conn.execute(f"DROP TABLE {table}")
+                with self.assertRaisesRegex(RuntimeError, "Old build-store schema.*--offline --repersist"):
+                    pulse_store.require_current_schema(conn)
+
 
 def _context_cache(numbers: dict, vorgaenge: dict) -> dict:
     return {"version": 1, "vorgaenge": vorgaenge, "dokumentnummern": numbers}

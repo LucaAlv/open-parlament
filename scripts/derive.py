@@ -402,10 +402,13 @@ SPRECHROLLE_LABELS = {
     "weitere": "weitere Sprechrolle",
 }
 
-_LAENDER = (
-    "Baden-Württemberg|Bayern|Berlin|Brandenburg|Bremen|Hamburg|Hessen|Mecklenburg-Vorpommern|Niedersachsen|"
-    "Nordrhein-Westfalen|Rheinland-Pfalz|Saarland|Sachsen-Anhalt|Sachsen|Schleswig-Holstein|Thüringen"
-)
+#: The 16 Länder by the code the MdB-Stammdaten give them (WKR_LAND, LISTE).
+LAND_NAMES = {
+    "BW": "Baden-Württemberg", "BY": "Bayern", "BE": "Berlin", "BB": "Brandenburg", "HB": "Bremen", "HH": "Hamburg", "HE": "Hessen",
+    "MV": "Mecklenburg-Vorpommern", "NI": "Niedersachsen", "NW": "Nordrhein-Westfalen", "RP": "Rheinland-Pfalz", "SL": "Saarland",
+    "ST": "Sachsen-Anhalt", "SN": "Sachsen", "SH": "Schleswig-Holstein", "TH": "Thüringen",
+}
+_LAENDER = "|".join(LAND_NAMES.values())
 
 #: Which side each ``<rolle_lang>`` string counts for: (pattern matching the
 #: whole string, side), first match wins. To map a new role add it here (the
@@ -1372,6 +1375,84 @@ def _zugehoerigkeiten_and_unrecorded(
     # A rule-3 tail the pass above shortens keeps its full end in ``unrecorded``,
     # which guards one more day, never one less.
     return [row for rows in mandates for row in rows], unrecorded
+
+
+#: What ``GESCHLECHT`` and ``MANDATSART`` may say; the store's tables hold them to it.
+GENDERS = ("männlich", "weiblich", "divers")
+MANDATSARTEN = ("Direktwahl", "Landesliste")
+
+
+def _since(mdbs: Iterable[Mapping[str, Any]], since_wahlperiode: int) -> Iterable[tuple[Mapping[str, Any], str, list[Mapping[str, Any]]]]:
+    """Each MdB with a Mandat from ``since_wahlperiode`` on, the id, and those Mandate."""
+    for mdb in mdbs:
+        periods = [period for period in mdb.get("WAHLPERIODEN") or [] if int(period["WP"]) >= since_wahlperiode]
+        if periods:
+            yield mdb, clean_text(mdb["ID"]), periods
+
+
+def mdb_angaben(mdbs: Iterable[Mapping[str, Any]], *, since_wahlperiode: int) -> list[dict[str, Any]]:
+    """One row per MdB with a Mandat from ``since_wahlperiode`` on, from the
+    records ``mdb_zugehoerigkeiten`` reads: year of birth, gender and profession,
+    None where the file leaves one empty. Raises StammdatenError on a gender
+    outside GENDERS or a birth date that is none."""
+    rows = []
+    for mdb, mdb_id, _periods in _since(mdbs, since_wahlperiode):
+        fields = mdb.get("BIOGRAFISCHE_ANGABEN") or {}
+        gender = clean_text(fields.get("GESCHLECHT")) or None
+        if gender is not None and gender not in GENDERS:
+            raise StammdatenError(f"MdB {mdb_id}: GESCHLECHT {gender!r} is none of {', '.join(GENDERS)}")
+        born = _stammdaten_date(fields.get("GEBURTSDATUM"), f"MdB {mdb_id}")
+        rows.append({"mdb_id": mdb_id, "birth_year": born.year if born else None, "gender": gender,
+                     "profession": clean_text(fields.get("BERUF")) or None})
+    return rows
+
+
+def _mandat(where: str, period: Mapping[str, Any]) -> dict[str, Any]:
+    """How a Mandat was won and where, as ``mdb_mandate`` stores it."""
+    art, number, name, land, liste = (clean_text(period.get(field)) for field in ("MANDATSART", "WKR_NUMMER", "WKR_NAME", "WKR_LAND", "LISTE"))
+    if art not in MANDATSARTEN:
+        raise StammdatenError(f"{where}: MANDATSART {art!r} is none of {', '.join(MANDATSARTEN)}")
+    for field, code in (("WKR_LAND", land), ("LISTE", liste)):
+        if code and code not in LAND_NAMES:
+            raise StammdatenError(f"{where}: {field} {code!r} is no Land")
+    if len({bool(number), bool(name), bool(land)}) > 1:
+        raise StammdatenError(f"{where}: only some of WKR_NUMMER, WKR_NAME and WKR_LAND are filled ({number!r}, {name!r}, {land!r})")
+    # str.isdigit alone accepts superscripts such as "²", which int() rejects.
+    if number and not (number.isascii() and number.isdigit() and int(number) > 0):
+        raise StammdatenError(f"{where}: WKR_NUMMER {number!r} is not the number of a Wahlkreis")
+    if art == "Direktwahl" and not number:
+        raise StammdatenError(f"{where}: a Direktwahl without a Wahlkreis")
+    if art == "Landesliste" and not liste:
+        raise StammdatenError(f"{where}: a Landesliste without a LISTE")
+    return {"mandatsart": art, "wahlkreis_nummer": int(number) if number else None, "wahlkreis_name": name or None,
+            "wahlkreis_land": land or None, "landesliste": liste or None}
+
+
+def mdb_mandate(mdbs: Iterable[Mapping[str, Any]], *, since_wahlperiode: int) -> list[dict[str, Any]]:
+    """One row per MdB and Wahlperiode from ``since_wahlperiode`` on, from the same
+    records: the kind of Mandat, the Wahlkreis and the Landesliste, the Länder by
+    their codes. Raises StammdatenError on a word or code the tables do not know,
+    half a Wahlkreis, a Mandat without what it was won by, an MdB listed twice for a
+    Wahlperiode, and two Direktmandate of one Wahlkreis at the same time. The winner
+    of a by-election comes after the first one, at the earliest on that one's last day."""
+    rows: dict[tuple[str, int], dict[str, Any]] = {}
+    direct: dict[tuple[int, int], list[tuple[date, str, date | None]]] = {}
+    for _mdb, mdb_id, periods in _since(mdbs, since_wahlperiode):
+        for period in periods:
+            wahlperiode = int(period["WP"])
+            where = f"MdB {mdb_id}, WP {wahlperiode}"
+            if (mdb_id, wahlperiode) in rows:
+                raise StammdatenError(f"{where}: the Mandat is listed twice")
+            row = rows[mdb_id, wahlperiode] = {"mdb_id": mdb_id, "wahlperiode": wahlperiode, **_mandat(where, period)}
+            if row["mandatsart"] == "Direktwahl":
+                direct.setdefault((wahlperiode, row["wahlkreis_nummer"]), []).append(
+                    (_stammdaten_date(period.get("MDBWP_VON"), where, required=True), mdb_id, _stammdaten_date(period.get("MDBWP_BIS"), where)))
+    for (wahlperiode, number), held in direct.items():
+        held.sort(key=lambda mandat: mandat[:2])
+        for (_von, earlier, last_day), (first_day, later, _bis) in zip(held, held[1:]):
+            if last_day is None or first_day < last_day:
+                raise StammdatenError(f"WP {wahlperiode}, Wahlkreis {number}: {earlier} and {later} hold the Direktmandat at the same time")
+    return list(rows.values())
 
 
 def party_seats(zugehoerigkeiten: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:

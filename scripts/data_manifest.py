@@ -37,7 +37,7 @@ def format_size_de(num_bytes: int) -> str:
 # The attribution name LICENSE-DATA.md uses; PRODUCT.md has not settled the product name.
 ATTRIBUTION_NAME = "open-parlament"
 
-EXPORT_FORMAT = 59
+EXPORT_FORMAT = 60
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # The authored codebook inputs, by CodebookInputs field, as paths below REPO_ROOT.

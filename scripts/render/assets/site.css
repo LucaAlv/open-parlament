@@ -545,6 +545,9 @@ main > section > .origin + .fold, main > section > .note + .fold { margin-top: v
 @media (min-width: 761px) {
   [data-person-lists] .data { table-layout: fixed; }
   [data-person-lists] .data th:first-child { width: 42%; }
+  /* How a Mandat was won is the longest text of its row. */
+  [data-person-lists] .data:has([data-mp-row]) th:first-child { width: 30%; }
+  [data-person-lists] .data:has([data-mp-row]) th:nth-child(2) { width: 20%; }
   [data-person-lists] .data .num { width: 7rem; }
 }
 /* The counts of the lists lead to them. */

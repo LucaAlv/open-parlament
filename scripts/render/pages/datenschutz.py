@@ -124,9 +124,9 @@ def _sections(operator: Operator, download_host: str | None) -> tuple[Html, ...]
         section("Personen in den Daten", [
             "Website und Datendownloads enthalten Namen, Abstimmungsverhalten und Reden von Mitgliedern des "
             "Bundestages sowie Angaben wie Geburtsjahr, Beruf und Wahlkreis. Sie stammen aus öffentlichen "
-            "Quellen: den Plenarprotokollen und dem DIP des Deutschen Bundestages, den Ergebnissen namentlicher "
-            "Abstimmungen auf bundestag.de, den MdB-Stammdaten des Bundestages sowie Wahlkreis, Bundesland, "
-            "Geburtsjahr, Beruf und Geschlecht von "
+            "Quellen: den Plenarprotokollen und dem DIP des Deutschen Bundestages und den Ergebnissen namentlicher "
+            "Abstimmungen auf bundestag.de, Mandate, Geburtsjahr, Geschlecht, Beruf, Wahlkreis und Landesliste aus "
+            "den MdB-Stammdaten des Bundestages. Dazu kommen Links zu Profilen auf "
             "abgeordnetenwatch.de. Zweck ist, die Arbeit des Bundestages "
             "nachvollziehbar zu machen.",
             "Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Das berechtigte Interesse ist, das öffentliche "

@@ -31,9 +31,9 @@ UNREAD_TABLES = frozenset({
 #: Table -> the columns that say something as of the release: a Vorgang goes on, a member changes office, a person's
 #: totals grow. A changed value there is counted in ``Changes.continued``. A corrected total shows in the rows it counts.
 GOES_ON = {
+    "mdb_angaben": frozenset({"profession"}),
     "mp_canonical": frozenset({"accented_name", "has_page"}),
-    "mps": frozenset({"bundesland", "display_name", "function", "is_mdb", "party_id", "person_roles_json", "profession",
-                      "profile_url", "title", "wahlkreis", "wahlperiode"}),
+    "mps": frozenset({"display_name", "function", "is_mdb", "party_id", "person_roles_json", "profile_url", "title", "wahlperiode"}),
     "person_overview": frozenset({"abweichungen", "contributions", "last_date", "name", "speeches", "speeches_in_sprechrolle",
                                   "votes_absent", "votes_cast", "wahlperioden", "zusammenschluss"}),
     "proceeding_overview": frozenset({"documents", "initiators", "last_decision_date", "last_decisions", "roll_call_votes", "status",
@@ -43,10 +43,11 @@ GOES_ON = {
 #: Table -> the columns a later release may fill: a period ends, a birth year becomes known. Another value in place of a
 #: published one is a move.
 FILLED_LATER = {
+    "mdb_angaben": frozenset({"birth_year", "gender"}),
     "mdb_zugehoerigkeiten": frozenset({"valid_until"}),
-    "mps": frozenset({"aw_match", "aw_politician_id", "birth_year", "dip_person_id", "gender", "xml_redner_id"}),
+    "mps": frozenset({"aw_match", "aw_politician_id", "dip_person_id", "xml_redner_id"}),
     "party_seats": frozenset({"valid_until"}),
-    "person_overview": frozenset({"mdb_id"}),
+    "person_overview": frozenset({"birth_year", "gender", "mdb_id"}),
     "proceeding_effective_dates": frozenset({"date", "note"}),
     "proceeding_promulgations": frozenset({"citation", "pdf_url", "promulgated_on", "signed_on"}),
     "sittings": frozenset({"pdf_url", "title"}),

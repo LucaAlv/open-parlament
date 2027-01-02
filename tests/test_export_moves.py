@@ -22,7 +22,9 @@ CREATE TABLE proceeding_effective_dates (proceeding_id TEXT, rank INTEGER, date 
 CREATE TABLE votes (id TEXT PRIMARY KEY);
 CREATE TABLE vote_proceedings (vote_id TEXT, proceeding_id TEXT, PRIMARY KEY (vote_id, proceeding_id));
 CREATE TABLE party_seats (party TEXT, valid_from TEXT, valid_until TEXT, seats INTEGER, PRIMARY KEY (party, valid_from));
-CREATE TABLE mps (id TEXT PRIMARY KEY, person_id TEXT, title TEXT, birth_year INTEGER);
+CREATE TABLE mps (id TEXT PRIMARY KEY, person_id TEXT, title TEXT);
+CREATE TABLE mdb_angaben (mdb_id TEXT PRIMARY KEY, birth_year INTEGER, gender TEXT, profession TEXT);
+CREATE TABLE mdb_mandate (mdb_id TEXT, wahlperiode INTEGER, mandatsart TEXT, landesliste TEXT, PRIMARY KEY (mdb_id, wahlperiode));
 CREATE TABLE datenstand (tag TEXT PRIMARY KEY, schema_hash TEXT);
 INSERT INTO protocols VALUES ('p1', 'Eins', 'gestern');
 INSERT INTO agenda_items VALUES ('i1', 'p1', 'TOP 1');
@@ -31,7 +33,9 @@ INSERT INTO speeches VALUES ('s1', 'p1', '12A', 'Ja.'), ('s2', 'p1', NULL, 'Ähr
 INSERT INTO proceedings VALUES ('v1', 'Überwiesen');
 INSERT INTO proceeding_overview VALUES ('Antrag', 'Eins', 'Überwiesen', '2026-12-01', 'SPD', '21/1', '2026-12-01', 'Überweisung', NULL, 'v1');
 INSERT INTO party_seats VALUES ('A', NULL, '2021', 5), ('A', '2021', NULL, 6), ('B', '2021', NULL, 7);
-INSERT INTO mps VALUES ('m1', 'person-1', NULL, NULL), ('m2', 'person-2', 'Dr.', 1970);
+INSERT INTO mps VALUES ('m1', 'person-1', NULL), ('m2', 'person-2', 'Dr.');
+INSERT INTO mdb_angaben VALUES ('11', NULL, NULL, NULL), ('12', 1970, 'weiblich', 'Ärztin');
+INSERT INTO mdb_mandate VALUES ('12', 21, 'Landesliste', NULL);
 INSERT INTO datenstand VALUES ('data-1', 'x');
 """
 
@@ -78,7 +82,9 @@ class ExportMovesTests(unittest.TestCase):
     def test_a_corrected_fact_in_a_table_that_goes_on_is_named(self) -> None:
         for change, move in (
             ("UPDATE party_seats SET valid_until = '2020' WHERE valid_from IS NULL", ("party_seats", "A, NULL", "valid_until", "2021", "2020")),
-            ("UPDATE mps SET birth_year = 1800, title = 'Prof.' WHERE id = 'm2'", ("mps", "m2", "birth_year", 1970, 1800)),
+            ("UPDATE mdb_angaben SET birth_year = 1800, profession = 'Rentnerin' WHERE mdb_id = '12'", ("mdb_angaben", "12", "birth_year", 1970, 1800)),
+            ("UPDATE mdb_angaben SET gender = 'divers' WHERE mdb_id = '12'", ("mdb_angaben", "12", "gender", "weiblich", "divers")),
+            ("UPDATE mdb_mandate SET landesliste = 'BE'", ("mdb_mandate", "12, 21", "landesliste", None, "BE")),
             ("UPDATE mps SET person_id = 'person-2' WHERE id = 'm1'", ("mps", "m1", "person_id", "person-1", "person-2")),
         ):
             with self.subTest(change):
@@ -87,8 +93,8 @@ class ExportMovesTests(unittest.TestCase):
     # Value: protects=a period that ends and a birth year learned later hold nothing; fails_when=each member who leaves holds
     #   the weekly release; why_new=as above; seam=as above
     def test_a_value_learned_later_goes_on(self) -> None:
-        changes = self.compared("UPDATE party_seats SET valid_until = '2027' WHERE party = 'B'; UPDATE mps SET birth_year = 1980 WHERE id = 'm1';")
-        self.assertEqual(changes, export_moves.Changes([], {"mps": 1, "party_seats": 1}, {}))
+        changes = self.compared("UPDATE party_seats SET valid_until = '2027' WHERE party = 'B'; UPDATE mdb_angaben SET birth_year = 1980, gender = 'divers', profession = 'Koch' WHERE mdb_id = '11';")
+        self.assertEqual(changes, export_moves.Changes([], {"mdb_angaben": 1, "party_seats": 1}, {}))
 
     # Value: protects=a changed Rede is written down as a correction the release script takes, at the place where the texts
     #   part; fails_when=both sides show the same first characters, or the entry of a lost row has no column; why_new=a

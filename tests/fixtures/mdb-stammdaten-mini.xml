@@ -32,6 +32,9 @@
     <BIOGRAFISCHE_ANGABEN>
       <GEBURTSDATUM>01.01.1970</GEBURTSDATUM>
       <GEBURTSORT>Musterstadt</GEBURTSORT>
+      <GESCHLECHT>weiblich</GESCHLECHT>
+      <FAMILIENSTAND>ledig</FAMILIENSTAND>
+      <RELIGION>ohne Angaben</RELIGION>
       <BERUF>Beispielberuf</BERUF>
       <VITA_KURZ>Eine erfundene Vita, die der Leser nicht übernehmen darf.</VITA_KURZ>
     </BIOGRAFISCHE_ANGABEN>
@@ -102,6 +105,8 @@
     </NAMEN>
     <BIOGRAFISCHE_ANGABEN>
       <GEBURTSDATUM>02.02.1980</GEBURTSDATUM>
+      <GESCHLECHT>männlich</GESCHLECHT>
+      <BERUF />
     </BIOGRAFISCHE_ANGABEN>
     <WAHLPERIODEN>
       <WAHLPERIODE>
@@ -109,6 +114,8 @@
         <MDBWP_VON>25.03.2025</MDBWP_VON>
         <MDBWP_BIS />
         <WKR_NUMMER>999</WKR_NUMMER>
+        <WKR_NAME>Musterkreis</WKR_NAME>
+        <WKR_LAND>SH</WKR_LAND>
         <LISTE />
         <MANDATSART>Direktwahl</MANDATSART>
         <INSTITUTIONEN>

@@ -448,6 +448,106 @@ class SeatRowsGateTests(unittest.TestCase):
         self.assertTrue(stammdaten.seat_rows(one, since_wahlperiode=18)[1])
 
 
+def angaben(gender: str | None = "weiblich", born: str | None = "01.02.1970", beruf: str | None = "Ärztin") -> dict[str, object]:
+    return {"GESCHLECHT": gender, "GEBURTSDATUM": born, "BERUF": beruf}
+
+
+def elected(wp: int = 21, von: str = "25.03.2025", bis: str | None = None, *, art: str | None = "Direktwahl", number: str | None = "86",
+            place: str | None = "Aachen I", land: str | None = "NW", liste: str | None = None) -> dict[str, object]:
+    """A WAHLPERIODE with how its Mandat was won, as the file writes it."""
+    return {"WP": str(wp), "MDBWP_VON": von, "MDBWP_BIS": bis, "WKR_NUMMER": number, "WKR_NAME": place, "WKR_LAND": land, "LISTE": liste,
+            "MANDATSART": art, "INSTITUTIONEN": [institution(CDU, von)]}
+
+
+class BackgroundTests(unittest.TestCase):
+    """``mdb_angaben`` and ``mdb_mandate`` from the MdB-Stammdaten (docs/plans/mdb-background.md)."""
+
+    @staticmethod
+    def person(*periods: dict[str, object], mdb_id: str = "11000001", **fields: str | None) -> dict[str, object]:
+        return {**mdb(mdb_id, *periods), "BIOGRAFISCHE_ANGABEN": angaben(**fields)}
+
+    # Value: protects=one row per MdB with a Mandat since WP 18: the year of birth alone, the gender and the profession with its
+    #   spaces tidied, NULL for what the file leaves empty; fails_when=the whole birth date is kept, an MdB of WP 17 gets a row,
+    #   or an empty field becomes ''; why_new=schema 28; seam=derive.mdb_angaben
+    def test_an_mdb_has_one_row_with_year_gender_and_profession(self) -> None:
+        records = [
+            self.person(elected(20, "26.10.2021", "25.03.2025"), elected(), beruf="Rechtsanwalt,  Steuerberater", gender="divers"),
+            self.person(elected(), mdb_id="11000002", beruf="", born=None, gender=" "),
+            self.person(elected(17, "27.10.2009", "22.10.2013"), mdb_id="11000003"),
+        ]
+        self.assertEqual(derive.mdb_angaben(records, since_wahlperiode=18), [
+            {"mdb_id": "11000001", "birth_year": 1970, "gender": "divers", "profession": "Rechtsanwalt, Steuerberater"},
+            {"mdb_id": "11000002", "birth_year": None, "gender": None, "profession": None},
+        ])
+
+    # Value: protects=one row per MdB and Wahlperiode: how the Mandat was won, the constituency with its number as a number, and the
+    #   Landesliste, both Länder as the file has them, also where they differ; fails_when=a Mandat before WP 18 comes through, the
+    #   constituency of a Landesliste Mandat is dropped, or one Land overwrites the other; why_new=schema 28; seam=derive.mdb_mandate
+    def test_a_mandat_has_one_row_per_wahlperiode(self) -> None:
+        records = [self.person(
+            elected(17, "27.10.2009", "22.10.2013", art="unbekannt"),
+            elected(19, "24.10.2017", "26.10.2021", art="Landesliste", number="11", place="Kiel", land="SH", liste="BW"),
+            elected(20, "26.10.2021", "25.03.2025", art="Landesliste", number=None, place=None, land=None, liste="BE"),
+            elected())]
+        fields = ("mdb_id", "wahlperiode", "mandatsart", "wahlkreis_nummer", "wahlkreis_name", "wahlkreis_land", "landesliste")
+        rows = derive.mdb_mandate(records, since_wahlperiode=18)
+        self.assertEqual([tuple(row[field] for field in fields) for row in rows], [
+            ("11000001", 19, "Landesliste", 11, "Kiel", "SH", "BW"),
+            ("11000001", 20, "Landesliste", None, None, None, "BE"),
+            ("11000001", 21, "Direktwahl", 86, "Aachen I", "NW", None),
+        ])
+        self.assertEqual({tuple(row) for row in rows}, {fields})
+
+    # Value: protects=a file that says something the tables have no word for is refused by name, before it is cached; fails_when=an
+    #   unknown gender, kind of Mandat or Land, a broken date, half a constituency or a Mandat without its basis gets through;
+    #   why_new=schema 28, whose CHECKs would otherwise fail every later rebuild; seam=derive.mdb_angaben, derive.mdb_mandate
+    def test_what_the_tables_cannot_say_is_refused_by_name(self) -> None:
+        cases = {
+            "gender": (self.person(elected(), gender="w"), "GESCHLECHT 'w'"),
+            "birth date": (self.person(elected(), born="31.02.1970"), "'31.02.1970' is not TT.MM.JJJJ"),
+            "birth year alone": (self.person(elected(), born="1970"), "'1970' is not TT.MM.JJJJ"),
+            "kind": (self.person(elected(art="Ernennung")), "WP 21: MANDATSART 'Ernennung'"),
+            "no kind": (self.person(elected(art=None)), "WP 21: MANDATSART ''"),
+            "Land": (self.person(elected(land="NRW")), "WKR_LAND 'NRW'"),
+            "list": (self.person(elected(liste="XX")), "LISTE 'XX'"),
+            "number alone": (self.person(elected(art="Landesliste", place=None, land=None, liste="NW")), "WKR_NUMMER, WKR_NAME and WKR_LAND"),
+            "number missing": (self.person(elected(art="Landesliste", number=None, liste="NW")), "WKR_NUMMER, WKR_NAME and WKR_LAND"),
+            "no number": (self.person(elected(number="86a")), "WKR_NUMMER '86a'"),
+            "number zero": (self.person(elected(number="0")), "WKR_NUMMER '0'"),
+            "superscript number": (self.person(elected(number="8²")), "WKR_NUMMER '8²'"),
+            "Direktwahl nowhere": (self.person(elected(number=None, place=None, land=None)), "Direktwahl without a Wahlkreis"),
+            "Landesliste of none": (self.person(elected(art="Landesliste")), "Landesliste without a LISTE"),
+            "Wahlperiode twice": (self.person(elected(), elected(number="87")), "MdB 11000001, WP 21: .* twice"),
+        }
+        for label, (record, message) in cases.items():
+            with self.subTest(label), self.assertRaisesRegex(derive.StammdatenError, message):
+                derive.mdb_angaben([record], since_wahlperiode=18)
+                derive.mdb_mandate([record], since_wahlperiode=18)
+
+    # Value: protects=two Direktmandate of one Wahlkreis at the same time are refused, and a by-election is not: its winner follows the
+    #   first one, at the earliest on that one's last day; fails_when=the days are ignored either way, or the check crosses
+    #   Wahlperioden; why_new=docs/plans/mdb-background.md; seam=derive.mdb_mandate
+    def test_a_wahlkreis_has_one_direktmandat_at_a_time(self) -> None:
+        def rows(*periods: dict[str, object]) -> int:
+            records = [self.person(period, mdb_id=f"1100000{index}") for index, period in enumerate(periods, 1)]
+            return len(derive.mdb_mandate(records, since_wahlperiode=18))
+
+        for label, second in {"open": elected(), "inside": elected(von="01.05.2025", bis="01.06.2025"), "one day": elected(von="31.12.2026")}.items():
+            first = elected(bis=None if label == "open" else "01.01.2027")
+            for order in ((first, second), (second, first)):
+                with self.subTest(label), self.assertRaisesRegex(derive.StammdatenError, "WP 21, Wahlkreis 86: .*1100000[12].*1100000[12]"):
+                    rows(*order)
+        self.assertEqual(rows(elected(bis="01.01.2027"), elected(von="01.01.2027")), 2)
+        self.assertEqual(rows(elected(bis="01.01.2027"), elected(von="01.05.2027")), 2)
+        self.assertEqual(rows(elected(20, "26.10.2021", "25.03.2025"), elected(), elected(number="87"),
+                              elected(art="Landesliste", liste="NW")), 4)
+
+    def test_the_sixteen_laender_have_a_name(self) -> None:
+        self.assertEqual(len(set(derive.LAND_NAMES.values())), 16)
+        self.assertEqual(derive.side_of_role("Ministerin (Sachsen)"), "bundesrat")
+        self.assertEqual(derive.side_of_role("Ministerin (Sachsen-Anhalt)"), "bundesrat")
+
+
 class SeatTotalsTests(unittest.TestCase):
     def test_the_legal_sizes_are_the_four_bundestage(self) -> None:
         self.assertEqual(derive.BUNDESTAG_SIZES, {18: 631, 19: 709, 20: 736, 21: 630})

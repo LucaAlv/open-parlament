@@ -326,7 +326,6 @@ class AbgeordneteIdentityTests(unittest.TestCase):
             occurrence_id="fixture:" + derive.mp_identity(dip_person_id="dip-1"),
             dip_person_id="dip-1",
             title="Dr. Erika Beispiel, MdB, SPD",
-            birth_year=1980,
             is_mdb=True,
         )
 
@@ -348,7 +347,7 @@ class AbgeordneteIdentityTests(unittest.TestCase):
 
         self.assertEqual(len(matches), 1)
         self.assertTrue(matches[0]["is_mdb"])
-        self.assertEqual(matches[0]["birth_year"], 1980)
+        self.assertEqual(matches[0]["title"], "Dr. Erika Beispiel, MdB, SPD")
         self.assertEqual(matches[0]["speech_count"], 1)
         self.assertEqual(lookup["dip:dip-1"], matches[0]["id"])
         self.assertEqual(lookup["xml:xml-1"], matches[0]["id"])

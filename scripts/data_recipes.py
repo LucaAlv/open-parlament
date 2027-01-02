@@ -1364,6 +1364,61 @@ RECIPES: tuple[dict[str, Any], ...] = (
             "dann die jüngste Woche zuerst."
         ),
     },
+    {
+        "id": "r20-frauenanteil",
+        "title": "Wie groß ist der Anteil der Frauen an Mandaten und Reden?",
+        "excerpt": 8,
+        "sql": (
+            "WITH mandat AS (\n"
+            "  SELECT z.wahlperiode, pa.name AS fraktion, COUNT(DISTINCT z.mdb_id) AS mandate,\n"
+            "         COUNT(DISTINCT CASE WHEN a.gender = 'weiblich' THEN z.mdb_id END) AS mandate_frauen\n"
+            "  FROM mdb_zugehoerigkeiten z\n"
+            "  JOIN parties pa ON pa.id = z.party_id\n"
+            "  JOIN mdb_angaben a ON a.mdb_id = z.mdb_id AND a.gender IS NOT NULL\n"
+            "  WHERE pa.name NOT IN ('fraktionslos', 'Unbekannt')\n"
+            "  GROUP BY 1, 2\n"
+            "),\n"
+            "rede AS (\n"
+            "  SELECT " + wahlperiode_sql("p") + " AS wahlperiode,\n"
+            "         " + derive.ZUSAMMENSCHLUSS_SQL + " AS fraktion,\n"
+            "         COUNT(*) AS reden, SUM(o.gender = 'weiblich') AS reden_frauen\n"
+            "  FROM " + reden.REDEN_SQL + "\n"
+            "  JOIN protocols p ON p.id = s.protocol_id\n"
+            "  JOIN mps m ON m.id = s.mp_id\n"
+            "  JOIN person_overview o ON o.person_id = m.person_id AND o.gender IS NOT NULL\n"
+            "  LEFT JOIN parties pa ON pa.id = m.party_id\n"
+            "  GROUP BY 1, 2\n"
+            ")\n"
+            "SELECT m.wahlperiode, m.fraktion, m.mandate, m.mandate_frauen,\n"
+            "       ROUND(100.0 * m.mandate_frauen / m.mandate, 1) AS mandate_frauen_prozent,\n"
+            "       COALESCE(r.reden, 0) AS reden, COALESCE(r.reden_frauen, 0) AS reden_frauen,\n"
+            "       ROUND(100.0 * r.reden_frauen / r.reden, 1) AS reden_frauen_prozent\n"
+            "FROM mandat m\n"
+            "LEFT JOIN rede r ON r.wahlperiode = m.wahlperiode AND r.fraktion = m.fraktion\n"
+            "ORDER BY m.wahlperiode DESC, m.fraktion;"
+        ),
+        "columns": (
+            {"name": "wahlperiode", "meaning": "Wahlperiode des Mandats (mdb_zugehoerigkeiten.wahlperiode) und der Sitzung der Rede.", "align": "num"},
+            {"name": "fraktion", "meaning": "Fraktion oder Gruppe: bei Mandaten die Zugehörigkeit laut MdB-Stammdaten, bei Reden die, für die die Rede zählt (speeches.fraktion, ersatzweise die Partei der Redneraufzeichnung).", "align": "text"},
+            {"name": "mandate", "meaning": "MdBs, die der Gruppe in der Wahlperiode angehörten, jedes einmal, auch Nachgerückte und Ausgeschiedene; es können mehr sein, als die Gruppe Sitze hatte.", "align": "num"},
+            {"name": "mandate_frauen", "meaning": "Davon MdBs, für die die MdB-Stammdaten „weiblich“ angeben (mdb_angaben.gender).", "align": "num"},
+            {"name": "mandate_frauen_prozent", "meaning": "mandate_frauen geteilt durch mandate, Prozent mit einer Nachkommastelle.", "align": "num"},
+            {"name": "reden", "meaning": "Reden für diese Gruppe von Personen, deren Geschlecht die MdB-Stammdaten nennen.", "align": "num"},
+            {"name": "reden_frauen", "meaning": "Davon Reden von Frauen (person_overview.gender).", "align": "num"},
+            {"name": "reden_frauen_prozent", "meaning": "reden_frauen geteilt durch reden, Prozent mit einer Nachkommastelle; leer ohne Rede.", "align": "num"},
+        ),
+        "depends_on": None,
+        "caveat": (
+            "Wer seit der 18. Wahlperiode kein Mandat hatte, ist nicht enthalten, ebenso, wer erst nach dem Stand der MdB-Stammdaten zum ersten "
+            "Mal in den Bundestag kam. Wer danach zurückkehrte, fehlt bei den Mandaten dieser Wahlperiode, die Reden zählen aber. Wer in einer Wahlperiode die Gruppe wechselte, zählt in beiden. Reden in einer Sprechrolle, etwa als "
+            "Bundesministerin, zählen nicht. Gezählt sind Reden, keine Redezeit."
+        ),
+        "cut_caveat": True,
+        "method": (
+            "Nenner sind alle MdBs und Reden mit angegebenem Geschlecht, auch „divers“. Fraktionslose sind nicht aufgeführt. Beiträge, die keine "
+            "Rede sind, zählen nicht. Reihenfolge: Wahlperiode absteigend, dann Gruppenname."
+        ),
+    },
 )
 RECIPES_BY_ID = {recipe["id"]: recipe for recipe in RECIPES}
 
@@ -1395,7 +1450,7 @@ def recipe_caveat(recipe: Mapping[str, Any], source: Mapping[str, Any] | None,
     return " ".join(part for part in (caveat, seats) if part)
 
 
-_NUMBER_WORDS = ("null", "eine", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn")
+_NUMBER_WORDS = ("null", "eine", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn")
 
 
 def recipe_count_word() -> str:

@@ -2305,22 +2305,23 @@ def refile_entries_from(entries: list[dict[str, Any]], cached: stammdaten.Stammd
 
 
 def rebuild_seat_counts(store: sqlite3.Connection, cached: stammdaten.Stammdaten | None) -> None:
-    """Derive ``mdb_zugehoerigkeiten`` and ``party_seats`` from the MdB-Stammdaten
-    ``cached`` (read once per rebuild) into the staged store (C1). With no file
-    the tables stay empty and a warning says so; a file that breaks an interval
-    or size rule raises DatabaseRebuildError, so nothing is swapped in."""
+    """Derive ``mdb_zugehoerigkeiten``, ``party_seats``, ``mdb_angaben`` and
+    ``mdb_mandate`` from the MdB-Stammdaten ``cached`` (read once per rebuild) into
+    the staged store (C1). With no file the tables stay empty and a warning says so;
+    a file that breaks a rule (``stammdaten.store_rows``) raises
+    DatabaseRebuildError, so nothing is swapped in."""
     if cached is None:
         print("warning: [stammdaten] keine Sitzzahlen (MdB-Stammdaten nicht geladen): "
-              "mdb_zugehoerigkeiten and party_seats stay empty and every Stimme counts for the group its roll-call page lists; "
+              "mdb_zugehoerigkeiten, party_seats, mdb_angaben and mdb_mandate stay empty and every Stimme counts for the group its roll-call page lists; "
               "fetch them with --enrich mdb-stammdaten", file=sys.stderr)
         return
     try:
-        zugehoerigkeiten, seats = stammdaten.seat_rows(cached.records, since_wahlperiode=V1_FIRST_WAHLPERIODE)
+        rows = stammdaten.store_rows(cached.records, since_wahlperiode=V1_FIRST_WAHLPERIODE)
     except derive.StammdatenError as exc:
-        raise DatabaseRebuildError(f"The MdB-Stammdaten break a seat rule: {exc}") from exc
+        raise DatabaseRebuildError(f"The MdB-Stammdaten break a rule: {exc}") from exc
     with store:
-        pulse_store.persist_seat_counts(store, zugehoerigkeiten, seats, stand=cached.stand, sha256=cached.sha256,
-                                        now=pulse_store.utc_now())
+        pulse_store.persist_seat_counts(store, rows.zugehoerigkeiten, rows.seats, angaben=rows.angaben, mandate=rows.mandate,
+                                        stand=cached.stand, sha256=cached.sha256, now=pulse_store.utc_now())
 
 
 #: A staged copy is mkstemp's ``<store>.<random>.tmp`` (the random part never
@@ -2570,11 +2571,6 @@ def _rebuild_database_from_entries(
                         function=row.get("function"),
                         wahlperiode=row.get("wahlperiode"),
                         profile_url=row.get("profile_url"),
-                        birth_year=row.get("birth_year"),
-                        gender=row.get("gender"),
-                        profession=row.get("profession"),
-                        wahlkreis=row.get("wahlkreis"),
-                        bundesland=row.get("bundesland"),
                         aw_politician_id=row.get("aw_politician_id"),
                         aw_match=row.get("aw_match"),
                         person_roles_json=row.get("person_roles_json"),
@@ -4622,8 +4618,8 @@ def ingest_mdb_roster(
 ) -> dict[str, int]:
     """Take the MdBs of each legislative period in ``wahlperioden`` from ``persons``
     (``fetch_roster``; None fetches them here) and upsert one is_mdb=1 row per person,
-    optionally enriched with abgeordnetenwatch biographical data. It gives each MdB a biography and a
-    page; who sits today is read from the roll calls (``persons.memberships``).
+    optionally with the link to the abgeordnetenwatch profile. It gives each MdB the Funktionen, the
+    Wahlperioden and a page; who sits today is read from the roll calls (``persons.memberships``).
 
     A person listed in several periods is one row whose ``wahlperiode`` is the
     JSON list of them, so a WP 18 leaver keeps a roster row and a page.
@@ -4683,7 +4679,7 @@ def ingest_mdb_roster(
                 or "Unbekannt"
             )
 
-            profile_url = aw_id = aw_match = birth_year = gender = profession = wahlkreis = bundesland = None
+            profile_url = aw_id = aw_match = None
             if profile_resolver is not None:
                 profile = profile_resolver.resolve(
                     first_name=compact.get("vorname"),
@@ -4694,13 +4690,6 @@ def ingest_mdb_roster(
                     profile_url = profile.get("url")
                     aw_id = profile.get("id")
                     aw_match = profile.get("match")
-                    birth_year = profile.get("year_of_birth")
-                    gender = profile.get("sex")
-                    profession = profile.get("profession")
-                    bio = profile_resolver.fetch_bio(profile.get("id"))
-                    if bio:
-                        wahlkreis = bio.get("wahlkreis")
-                        bundesland = bio.get("bundesland")
                     stats["enriched"] += 1
 
             pulse_store.upsert_mp(
@@ -4717,11 +4706,6 @@ def ingest_mdb_roster(
                 function=funktion,
                 wahlperiode=json.dumps(sorted(member["wahlperioden"])),
                 profile_url=profile_url,
-                birth_year=birth_year,
-                gender=gender,
-                profession=profession,
-                wahlkreis=wahlkreis,
-                bundesland=bundesland,
                 aw_politician_id=aw_id,
                 aw_match=aw_match,
                 person_roles_json=pulse_store.dumps(funktion) if funktion else None,
@@ -5803,8 +5787,8 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help=(
             "Rebuild the store although no MdB-Stammdaten file is cached and the store was built with one: "
-            "every re-filed Stimme goes back under the group its roll-call page lists and the seat counts stay "
-            "empty. Without it such a rebuild refuses. A cached file is still used; cannot be combined with "
+            "every re-filed Stimme goes back under the group its roll-call page lists, and the seat counts and "
+            "what is known about the MdBs stay empty. Without it such a rebuild refuses. A cached file is still used; cannot be combined with "
             "--enrich mdb-stammdaten."
         ),
     )

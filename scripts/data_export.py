@@ -134,14 +134,9 @@ def iter_tables(conn: sqlite3.Connection) -> list[dict[str, Any]]:
 _COLUMN_SOURCE_ABGEORDNETENWATCH = {
     ("mps", "aw_politician_id"),
     ("mps", "profile_url"),
-    ("mps", "birth_year"),
-    ("mps", "gender"),
-    ("mps", "profession"),
-    ("mps", "wahlkreis"),
-    ("mps", "bundesland"),
 }
 _TABLE_SOURCE_BUNDESTAG = {"votes", "vote_fractions", "vote_members", "vote_documents", "agenda_item_votes", "mdb_zugehoerigkeiten",
-                           "mdb_stammdaten_stand"}
+                           "mdb_stammdaten_stand", "mdb_angaben", "mdb_mandate"}
 
 # Ready-made tables for reading without a join, created on the distribution copy.
 # Their rows are stored in reading order, which their CSV keeps: sorted by their
@@ -804,7 +799,7 @@ def _write_person_overview(conn: sqlite3.Connection) -> None:
     record of its own for many holders of an office; one that no speaker fits stays
     a person of the registry but gets no row here."""
     conn.execute(
-        "CREATE TABLE person_overview (name TEXT NOT NULL, zusammenschluss TEXT, wahlperioden TEXT, speeches INTEGER NOT NULL, "
+        "CREATE TABLE person_overview (name TEXT NOT NULL, zusammenschluss TEXT, wahlperioden TEXT, gender TEXT, birth_year INTEGER, speeches INTEGER NOT NULL, "
         "speeches_in_sprechrolle INTEGER NOT NULL, contributions INTEGER NOT NULL, votes_cast INTEGER NOT NULL, "
         "votes_absent INTEGER NOT NULL, abweichungen INTEGER NOT NULL, first_date TEXT, last_date TEXT, mdb_id TEXT, "
         "person_id TEXT PRIMARY KEY NOT NULL REFERENCES persons(id))"
@@ -819,14 +814,14 @@ def _write_person_overview(conn: sqlite3.Connection) -> None:
         tally = mp["vote_tally"]
         days = sorted(unit["date"] for unit in (*mp["speeches"], *mp["contribution_links"], *mp["votes"]) if unit["date"])
         rows.append((
-            mp["name"], mp["party"], " ".join(map(str, mp["mandate_wahlperioden"])) or None,
+            mp["name"], mp["party"], " ".join(map(str, mp["mandate_wahlperioden"])) or None, mp["gender"], mp["birth_year"],
             mp["speech_count"], sum(1 for speech in mp["speeches"] if speech["sprechrolle"]), mp["contribution_count"],
             tally["yes"] + tally["no"] + tally["abstain"], tally["absent"], deviations.get(mp["id"], 0),
             days[0] if days else None, days[-1] if days else None,
             " ".join(sorted({mandate["mdb_id"] for mandate in mp["mandates"] or ()})) or None, mp["id"],
         ))
     rows.sort(key=lambda row: (row[0], row[-1]))
-    conn.executemany(f"INSERT INTO person_overview VALUES ({', '.join('?' * 13)})", rows)
+    conn.executemany(f"INSERT INTO person_overview VALUES ({', '.join('?' * 15)})", rows)
 
 
 def _write_speech_overview(conn: sqlite3.Connection) -> None:

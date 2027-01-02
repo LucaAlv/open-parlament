@@ -160,7 +160,8 @@ SOURCES = (
     Source(
         "MdB-Stammdaten",
         "Enthält der Datenstand die MdB-Stammdaten des Bundestages, stammen daraus die Mandate und "
-        "Zugehörigkeiten der Abgeordneten. Wir zeigen sie dann auf den Personenseiten, berechnen daraus "
+        "Zugehörigkeiten der Abgeordneten, ihr Wahlkreis und ihre Landesliste, Geburtsjahr, Geschlecht und Beruf. "
+        "Die Personenseiten zeigen sie, das Geschlecht steht nur im Datensatz. Wir berechnen aus der Datei auch "
         "Sitzverteilungen und korrigieren Fraktionszuordnungen bei Abstimmungen.",
         "MdB-Stammdaten beim Bundestag",
         STAMMDATEN_URL,
@@ -293,18 +294,18 @@ LICENCE_LAYERS = (
         "Das Plenarprotokoll nennt Ja, Nein und Enthaltungen. Die Weiterverbreitung der Listen ist ungeklärt.",
     ),
     (
-        "MdB-Stammdaten: Mitgliedschaften und Stand der Datei",
+        "MdB-Stammdaten: Mitgliedschaften, Wahlkreis und Landesliste, Geburtsjahr, Geschlecht, Beruf und Stand der Datei",
         Template(
             "stammdaten",
             'Quelle „Deutscher Bundestag – <a href="{stammdaten}">MdB-Stammdaten</a>“. '
             "Der Bundestag nennt die maschinelle Weiterverarbeitung, aber keine Lizenz zur Weiterverbreitung. "
             "Wir berechnen daraus Sitzverteilungen und korrigieren auch Fraktionszuordnungen bei Abstimmungen. "
-            "Auf den Personenseiten zeigen wir daraus Mandate und Zugehörigkeiten. Beginnt am letzten Tag eines Mandats in "
+            "Auf den Personenseiten zeigen wir daraus Geburtsjahr, Beruf, Mandate und Zugehörigkeiten. Beginnt am letzten Tag eines Mandats in "
             "derselben Wahlperiode ein anderes desselben Zusammenschlusses, steht dort der Vortag als Ende.",
         ).render(stammdaten=href(STAMMDATEN_URL)),
     ),
     (
-        "abgeordnetenwatch.de: Wahlkreis, Bundesland, Geburtsjahr, Beruf, Geschlecht, Profil-ID und Profil-Link",
+        "abgeordnetenwatch.de: Profil-ID und Profil-Link",
         Template("cc0", '<a href="{cc0}">CC0 1.0</a>; die Quelle wird ohne Pflicht genannt.').render(
             cc0=href("https://creativecommons.org/publicdomain/zero/1.0/deed.de")),
     ),

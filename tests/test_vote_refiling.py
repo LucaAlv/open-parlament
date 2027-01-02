@@ -563,8 +563,9 @@ def stammdaten_zip(path: Path, kamann: str, *, version: int = 1777449783) -> byt
     rules."""
     def mdb(mdb_id: str, vorname: str, nachname: str, institutionen: str) -> str:
         return (f"<MDB><ID>{mdb_id}</ID><NAMEN><NAME><NACHNAME>{nachname}</NACHNAME><VORNAME>{vorname}</VORNAME>"
-                f"<HISTORIE_VON>24.10.2017</HISTORIE_VON></NAME></NAMEN><WAHLPERIODEN><WAHLPERIODE><WP>19</WP>"
-                f"<MDBWP_VON>24.10.2017</MDBWP_VON><MDBWP_BIS>26.10.2021</MDBWP_BIS><INSTITUTIONEN>{institutionen}"
+                f"<HISTORIE_VON>24.10.2017</HISTORIE_VON></NAME></NAMEN><BIOGRAFISCHE_ANGABEN><GEBURTSDATUM>01.02.1970</GEBURTSDATUM>"
+                f"<GESCHLECHT>männlich</GESCHLECHT><BERUF>Lehrer</BERUF></BIOGRAFISCHE_ANGABEN><WAHLPERIODEN><WAHLPERIODE><WP>19</WP>"
+                f"<MDBWP_VON>24.10.2017</MDBWP_VON><MDBWP_BIS>26.10.2021</MDBWP_BIS><LISTE>NW</LISTE><MANDATSART>Landesliste</MANDATSART><INSTITUTIONEN>{institutionen}"
                 f"</INSTITUTIONEN></WAHLPERIODE></WAHLPERIODEN></MDB>")
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("MDB_STAMMDATEN.XML", f"<DOCUMENT><VERSION>{version}</VERSION>"

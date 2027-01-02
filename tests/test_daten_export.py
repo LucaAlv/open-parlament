@@ -505,11 +505,12 @@ class ExportDistributionDataTests(unittest.TestCase):
                               ("unprinted_contributions", "page_quadrant"), ("withheld_units", "page_quadrant"),
                               ("agenda_item_heading_paragraphs", "print_class"), ("protocols", "xml_cut_place_from")}, coded)
         self.assertFalse({("votes", "inverted"), ("votes", "title"), ("vote_members", "abweichung")} & coded)
-        # The closed vocabularies DIP and abgeordnetenwatch assign are codes too ...
+        # The closed vocabularies DIP and the MdB-Stammdaten assign are codes too ...
         self.assertLessEqual({("proceeding_positions", "position_type"), ("proceeding_positions", "proceeding_type"),
                               ("proceeding_positions", "document_kind"), ("proceedings", "proceeding_type"), ("proceedings", "status"),
                               ("proceeding_promulgations", "kind"), ("position_decisions", "vote_method"), ("position_decisions", "majority"),
-                              ("position_referrals", "referral_type"), ("documents", "document_type"), ("mps", "gender")}, coded)
+                              ("position_referrals", "referral_type"), ("documents", "document_type"), ("mdb_angaben", "gender"),
+                              ("mdb_mandate", "mandatsart"), ("mdb_mandate", "wahlkreis_land"), ("mdb_mandate", "landesliste")}, coded)
         # ... names and wordings DIP writes freely are not.
         self.assertFalse({("position_decisions", "tenor"), ("position_referrals", "committee"), ("votes", "topic")} & coded)
 
@@ -796,7 +797,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         self.assertIn("Mit einem SQL-`LIMIT` enden r1-meiste-reden, r2-textanteil-fraktion, r3-abweichler, "
                       "r4-knappste-abstimmungen, r5-vorgaenge-meiste-reden, r6-ausschuss:", intro)
         self.assertIn("Alle Zeilen ihrer Abfrage enthält die CSV von r7-politikfelder-jahre, r8-gleiches-mehrheitsvotum, "
-                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis, r11-ausgang, r12-politikfelder-debatten, r13-fehlende-reden, r14-begriffe-quartal, r15-begriffe-debatten, r16-begriffe-woerter, r17-beteiligung-sitzungen, r19-sitzungswochen.", intro)
+                      "r9-einheitliche-stimmen, r10-mehrheitsvotum-und-ergebnis, r11-ausgang, r12-politikfelder-debatten, r13-fehlende-reden, r14-begriffe-quartal, r15-begriffe-debatten, r16-begriffe-woerter, r17-beteiligung-sitzungen, r19-sitzungswochen, r20-frauenanteil.", intro)
         self.assertNotIn("Alle Abfragen", intro)
         self.assertNotIn("Link-IDs", intro)
 
@@ -1729,6 +1730,29 @@ class ExportDistributionDataTests(unittest.TestCase):
         rows = [row for row in self.recipe_rows("r12-politikfelder-debatten") if row["jahr"] == 2025]
         self.assertEqual([(row["rang"], row["sitzung"], row["position"]) for row in rows], [(1, "20/302", 1), (2, "20/302", 2), (3, "20/301", 1)])
 
+    # Value: protects=r20 counts each MdB once per Zusammenschluss of a Wahlperiode, and each Rede held as MdB for the Zusammenschluss the
+    #   Protokoll names, by the gender of the MdB-Stammdaten; fails_when=an MdB without a stated gender, a Rede in a Sprechrolle or by a
+    #   guest counts in either share, a switch counts in one Zusammenschluss only, or fraktionslos gets a row; why_new=recipe r20; seam=export
+    def test_r20_gives_the_share_of_women_in_mandate_and_reden(self) -> None:
+        with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
+            now = pulse_store.utc_now()
+            for mdb_id, name, other in (("11002", "Karl Marx", "other_mp"), ("11003", "Petra Wechsel", "switcher_mp")):
+                speaker = pulse_store.upsert_mp(conn, now=now, display_name=name, party_id=None, identity_key=f"xml:{mdb_id}",
+                                                occurrence_id=f"fixture:xml:{mdb_id}", xml_redner_id=mdb_id)
+                person_registry.merge(conn, [conn.execute("SELECT person_id FROM mps WHERE id = ?", (mp_id,)).fetchone()[0]
+                                             for mp_id in (self.ids[other], speaker)])
+            conn.execute("UPDATE speeches SET sprechrolle = 'bundesregierung' WHERE rede_id = 'R5'")
+            # Karl Marx left the CDU/CSU and came back: two stretches, one MdB.
+            conn.execute("INSERT INTO mdb_zugehoerigkeiten(mdb_id, name, wahlperiode, party_id, valid_from, valid_until)"
+                         " SELECT mdb_id, name, wahlperiode, party_id, '2021-10-01', '2021-10-02' FROM mdb_zugehoerigkeiten WHERE mdb_id = '11002'")
+        def rows() -> list[tuple]:
+            return [tuple(row.values()) for row in self.recipe_rows("r20-frauenanteil")]
+        # Petra Wechsel spoke for the SPD and is in both; Otto Austritt (divers) was in the CDU/CSU first.
+        self.assertEqual(rows(), [(20, "CDU/CSU", 3, 1, 33.3, 3, 0, 0.0), (20, "SPD", 2, 2, 100.0, 2, 2, 100.0)])
+        with contextlib.closing(pulse_store.connect(self.db_path)) as conn, conn:
+            conn.execute("UPDATE mdb_angaben SET gender = NULL WHERE mdb_id IN ('11002', '11003')")
+        self.assertEqual(rows(), [(20, "CDU/CSU", 1, 0, 0.0, 0, 0, None), (20, "SPD", 1, 1, 100.0, 1, 1, 100.0)])
+
     # Value: protects=a period whose Reden under a Politikfeld hold no character has no share to explain; fails_when=r12 gives such
     #   debates a NULL percent, which stops the page; why_new=recipe r12; seam=export
     def test_r12_leaves_out_a_period_without_text(self) -> None:
@@ -1953,8 +1977,8 @@ class ExportDistributionDataTests(unittest.TestCase):
         sentence = f"laut DIP 3 von {total} (" + f"{300 / total:.1f}".replace(".", ",") + " %) in der 20. Wahlperiode"
         caveats = {recipe["id"]: recipe["caveat"] or "" for recipe in manifest["recipes"]}
         self.assertEqual({key for key, caveat in caveats.items() if sentence in caveat},
-                         {"r1-meiste-reden", "r2-textanteil-fraktion", "r5-vorgaenge-meiste-reden", "r16-begriffe-woerter", "r19-sitzungswochen"})
-        self.assertEqual(daten.recipes(manifest, mp_lookup={}, document_numbers=set(), bill_slugs=set()).count(sentence), 5)
+                         {"r1-meiste-reden", "r2-textanteil-fraktion", "r5-vorgaenge-meiste-reden", "r16-begriffe-woerter", "r19-sitzungswochen", "r20-frauenanteil"})
+        self.assertEqual(daten.recipes(manifest, mp_lookup={}, document_numbers=set(), bill_slugs=set()).count(sentence), 6)
         codebook = (self.exports_dir / manifest["generation"] / "DATA.md").read_text(encoding="utf-8")
         self.assertIn(f"| 20 | SPD | {stored['SPD']} | 1 |", codebook)
         self.assertIn(f"| 20 | alle Reden | 10 | 3 |", codebook)
@@ -2289,11 +2313,12 @@ class ExportDistributionDataTests(unittest.TestCase):
     def test_every_csv_named_and_headered(self) -> None:
         manifest = self.export()
         csv_files = [f["name"] for f in manifest["files"] if f["name"].endswith(".csv.gz")]
-        self.assertEqual(len(csv_files), 55)
+        self.assertEqual(len(csv_files), 57)
         for name in (
             "agenda_item_politikfelder-local.csv.gz", "vote_politikfelder-local.csv.gz",
             "vote_proceedings-local.csv.gz", "vote_passages-local.csv.gz",
             "mdb_zugehoerigkeiten-local.csv.gz", "party_seats-local.csv.gz", "mdb_stammdaten_stand-local.csv.gz",
+            "mdb_angaben-local.csv.gz", "mdb_mandate-local.csv.gz",
             "withheld_units-local.csv.gz", "withheld_turns-local.csv.gz", "withheld_contributions-local.csv.gz",
             "vote_link_reviews-local.csv.gz", "sitting_coverage-local.csv.gz", "person_overview-local.csv.gz", "speech_overview-local.csv.gz",
             "vote_member_overview-local.csv.gz", "proceeding_overview-local.csv.gz", "regierungsfraktionen-local.csv.gz",
@@ -2341,7 +2366,7 @@ class ExportDistributionDataTests(unittest.TestCase):
         finally:
             conn.close()
         manifest = self.export()
-        self.assertEqual(manifest["export_format"], 59)
+        self.assertEqual(manifest["export_format"], 60)
         gen_dir = self.exports_dir / manifest["generation"]
 
         def read(table):
@@ -2382,9 +2407,10 @@ class ExportDistributionDataTests(unittest.TestCase):
         manifest = self.export()
         mps_table = next(t for t in manifest["tables"] if t["name"] == "mps")
         mp_columns = {c["name"]: c for c in mps_table["columns"]}
-        for name in ("aw_politician_id", "profile_url", "birth_year", "gender", "profession", "wahlkreis", "bundesland"):
-            with self.subTest(column=name):
-                self.assertEqual(mp_columns[name]["source"], "abgeordnetenwatch")
+        self.assertEqual({name for name, column in mp_columns.items() if column["source"] == "abgeordnetenwatch"}, {"aw_politician_id", "profile_url"})
+        for table in ("mdb_angaben", "mdb_mandate"):
+            [columns] = [t["columns"] for t in manifest["tables"] if t["name"] == table]
+            self.assertEqual({column["source"] for column in columns}, {"bundestag.de"})
         speeches_table = next(t for t in manifest["tables"] if t["name"] == "speeches")
         mp_id_column = next(c for c in speeches_table["columns"] if c["name"] == "mp_id")
         self.assertEqual(mp_id_column["fk"], "mps.id")
@@ -3005,6 +3031,7 @@ class ExportDistributionDataTests(unittest.TestCase):
             "agenda_item_positions": ["agenda_item_id", "proceeding_position_id"],
             "agenda_item_votes": ["agenda_item_id", "vote_id"],
             "agenda_items": ["id"], "contributions": ["id"], "coverage_exclusions": ["document_number"], "datenstand": ["tag"], "documents": ["id"],
+            "mdb_angaben": ["mdb_id"], "mdb_mandate": ["mdb_id", "wahlperiode"],
             "mdb_stammdaten_stand": ["sha256"], "mdb_zugehoerigkeiten": ["mdb_id", "wahlperiode", "valid_from"],
             "mp_canonical": ["mp_id"], "mps": ["id"], "parties": ["id"],
             "party_seats": ["party_id", "wahlperiode", "valid_from"], "person_aliases": ["id"],
@@ -3083,14 +3110,14 @@ class ExportDistributionDataTests(unittest.TestCase):
             person_registry.merge(conn, [conn.execute("SELECT person_id FROM mps WHERE id = ?", (mp_id,)).fetchone()[0]
                                          for mp_id in (self.ids["other_mp"], voter)])
         rows = self.overview(self.export(), "person_overview")
-        shown = ("name", "zusammenschluss", "mdb_id", "wahlperioden", "speeches", "speeches_in_sprechrolle", "contributions",
+        shown = ("name", "zusammenschluss", "mdb_id", "wahlperioden", "gender", "birth_year", "speeches", "speeches_in_sprechrolle", "contributions",
                  "votes_cast", "votes_absent", "abweichungen", "first_date", "last_date")
         self.assertEqual([tuple(row[column] for column in shown) for row in rows], [
-            ("Ada Lovelace", "SPD", "11001", "20", "2", "0", "0", "1", "0", "1", "2024-05-15", "2024-05-22"),
-            ("Karl Marx", "CDU/CSU", "", "", "3", "1", "1", "0", "1", "0", "2024-05-15", "2024-05-22"),
-            ("Otto Austritt", "fraktionslos", "11004", "20", "0", "0", "0", "0", "0", "0", "", ""),
-            ("Petra Wechsel", "CDU/CSU", "", "", "1", "0", "0", "0", "0", "0", "2024-05-22", "2024-05-22"),
-            ("Vera Stimme", "CDU/CSU", "", "", "0", "0", "0", "1", "0", "1", "2024-05-22", "2024-05-22"),
+            ("Ada Lovelace", "SPD", "11001", "20", "weiblich", "1970", "2", "0", "0", "1", "0", "1", "2024-05-15", "2024-05-22"),
+            ("Karl Marx", "CDU/CSU", "", "", "", "", "3", "1", "1", "0", "1", "0", "2024-05-15", "2024-05-22"),
+            ("Otto Austritt", "fraktionslos", "11004", "20", "divers", "1990", "0", "0", "0", "0", "0", "0", "", ""),
+            ("Petra Wechsel", "CDU/CSU", "", "", "", "", "1", "0", "0", "0", "0", "0", "2024-05-22", "2024-05-22"),
+            ("Vera Stimme", "CDU/CSU", "", "", "", "", "0", "0", "0", "1", "0", "1", "2024-05-22", "2024-05-22"),
         ])
 
     # Value: protects=speech_overview reads without a join: day, sitting, page, agenda item, speaker, both party readings, in the order of the sitting, no text;

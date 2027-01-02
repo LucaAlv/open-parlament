@@ -44,7 +44,7 @@ from stable_ids import (
 )
 
 
-SCHEMA_VERSION = 27
+SCHEMA_VERSION = 28
 UPGRADE_INSTRUCTION = "Run python3 scripts/build_site.py --offline --repersist --output-dir <site-dir> to upgrade the build store."
 
 def require_current_schema(conn):
@@ -88,6 +88,11 @@ def require_current_schema(conn):
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
     if columns and not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='party_seats'").fetchone():
         # Schema 8: initialize() would add the seat tables empty and stamp version 9.
+        raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
+    background = conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('mdb_angaben', 'mdb_mandate')").fetchone()[0]
+    if columns and background != 2:
+        # Schema 27: who the MdBs are and how they were elected stood empty in mps;
+        # initialize() would add their tables empty and stamp version 28.
         raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
     fractions = {row[1] for row in conn.execute("PRAGMA table_info(vote_fractions)")}
     if fractions and "rank" not in fractions:
@@ -320,11 +325,6 @@ def initialize(conn: sqlite3.Connection) -> None:
           wahlperiode TEXT,
           profile_url TEXT,
           party_id TEXT REFERENCES parties(id) ON DELETE SET NULL,
-          birth_year INTEGER,
-          gender TEXT,
-          profession TEXT,
-          wahlkreis TEXT,
-          bundesland TEXT,
           aw_politician_id INTEGER,
           aw_match TEXT,
           person_roles_json TEXT,
@@ -881,7 +881,30 @@ def initialize(conn: sqlite3.Connection) -> None:
           PRIMARY KEY (party_id, wahlperiode, valid_from)
         );
 
-        -- The MdB-Stammdaten file both tables were derived from: its Stand
+        -- Who the MdBs are (derive.mdb_angaben) and how each Mandat was won
+        -- (derive.mdb_mandate), from the same file. The year of birth only: no
+        -- analysis needs the day. The profession is free text as of the Stand. The
+        -- Wahlkreis of a Landesliste Mandat is the one the person stood in, and the
+        -- two Länder can differ.
+        CREATE TABLE IF NOT EXISTS mdb_angaben (
+          mdb_id TEXT PRIMARY KEY NOT NULL,
+          birth_year INTEGER,
+          gender TEXT CHECK (gender IN (%(genders)s)),
+          profession TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS mdb_mandate (
+          mdb_id TEXT NOT NULL REFERENCES mdb_angaben(mdb_id),
+          wahlperiode INTEGER NOT NULL,
+          mandatsart TEXT NOT NULL CHECK (mandatsart IN (%(mandatsarten)s)),
+          wahlkreis_nummer INTEGER,
+          wahlkreis_name TEXT,
+          wahlkreis_land TEXT CHECK (wahlkreis_land IN (%(laender)s)),
+          landesliste TEXT CHECK (landesliste IN (%(laender)s)),
+          PRIMARY KEY (mdb_id, wahlperiode)
+        );
+
+        -- The MdB-Stammdaten file these four tables were derived from: its Stand
         -- (the VERSION stamp) and sha256. One row, none without a cached file.
         CREATE TABLE IF NOT EXISTS mdb_stammdaten_stand (
           sha256 TEXT PRIMARY KEY NOT NULL,
@@ -962,6 +985,9 @@ def initialize(conn: sqlite3.Connection) -> None:
             "link_bases": _sql_list(vote_links.BASES),
             "link_steps": _sql_list(vote_links.STEPS),
             "would_be_values": _sql_list(validate_dip_protocol.WOULD_BE_VALUES),
+            "genders": _sql_list(derive.GENDERS),
+            "mandatsarten": _sql_list(derive.MANDATSARTEN),
+            "laender": _sql_list(tuple(derive.LAND_NAMES)),
             "components": _sql_list(acquisition.STORED_COMPONENTS),
             "acquisition_states": _sql_list(tuple(state.value for state in AcquisitionState)),
             "gap_reasons": _sql_list(tuple(reason.value for reason in acquisition.STORED_GAPS)),
@@ -985,11 +1011,6 @@ def initialize(conn: sqlite3.Connection) -> None:
 # "ADD COLUMN IF NOT EXISTS", so check the live schema before each ALTER to keep
 # initialize() idempotent on pre-existing databases.
 _MPS_ADDED_COLUMNS: tuple[tuple[str, str], ...] = (
-    ("birth_year", "INTEGER"),
-    ("gender", "TEXT"),
-    ("profession", "TEXT"),
-    ("wahlkreis", "TEXT"),
-    ("bundesland", "TEXT"),
     ("aw_politician_id", "INTEGER"),
     ("aw_match", "TEXT"),
     ("person_roles_json", "TEXT"),
@@ -1225,11 +1246,6 @@ def upsert_mp(
     function: Any = None,
     wahlperiode: Any = None,
     profile_url: Any = None,
-    birth_year: Any = None,
-    gender: Any = None,
-    profession: Any = None,
-    wahlkreis: Any = None,
-    bundesland: Any = None,
     aw_politician_id: Any = None,
     aw_match: Any = None,
     person_roles_json: Any = None,
@@ -1253,8 +1269,6 @@ def upsert_mp(
                     aw_match=aw_match, profile_url=profile_url, is_mdb=is_mdb,
                     party=(conn.execute("SELECT name FROM parties WHERE id=?", (party_id,)).fetchone()[0] if party_id else None),
                     title=clean(title), function=clean(function), wahlperiode=clean(wahlperiode),
-                    birth_year=birth_year, gender=clean(gender), profession=clean(profession),
-                    wahlkreis=clean(wahlkreis), bundesland=clean(bundesland),
                     person_roles_json=clean(person_roles_json))
     record_id, person_id, identity_key, evidence = registry.bind(conn, identity_key, evidence, occurrence_id)
     # The row shows what the registry settled for the record across this build's
@@ -1263,10 +1277,8 @@ def upsert_mp(
     display_name = evidence.get("display_name", display_name)
     xml_redner_id = evidence.get("xml_redner_id", xml_redner_id)
     dip_person_id = evidence.get("dip_person_id", dip_person_id)
-    title, function, wahlperiode, birth_year, gender, profession, wahlkreis, bundesland, person_roles_json = (
-        evidence.get(field) for field in (
-            "title", "function", "wahlperiode", "birth_year", "gender", "profession", "wahlkreis", "bundesland",
-            "person_roles_json"))
+    title, function, wahlperiode, person_roles_json = (
+        evidence.get(field) for field in ("title", "function", "wahlperiode", "person_roles_json"))
     aw_politician_id, aw_match, profile_url = (evidence.get(field) for field in ("aw_politician_id", "aw_match", "profile_url"))
     if len(evidence.get("pairs", ())) > 1 and evidence.get("party"):
         party_id = conn.execute("SELECT id FROM parties WHERE name=?", (evidence["party"],)).fetchone()[0]
@@ -1275,11 +1287,10 @@ def upsert_mp(
         INSERT INTO mps(
           id, person_id, identity_key, dip_person_id, xml_redner_id, display_name, title,
           function, wahlperiode, profile_url, party_id,
-          birth_year, gender, profession, wahlkreis, bundesland,
           aw_politician_id, aw_match, person_roles_json, is_mdb,
           created_at, updated_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(identity_key) DO UPDATE SET
           dip_person_id = COALESCE(excluded.dip_person_id, mps.dip_person_id),
           xml_redner_id = COALESCE(excluded.xml_redner_id, mps.xml_redner_id),
@@ -1289,11 +1300,6 @@ def upsert_mp(
           wahlperiode = excluded.wahlperiode,
           profile_url = excluded.profile_url,
           party_id = COALESCE(excluded.party_id, mps.party_id),
-          birth_year = excluded.birth_year,
-          gender = excluded.gender,
-          profession = excluded.profession,
-          wahlkreis = excluded.wahlkreis,
-          bundesland = excluded.bundesland,
           aw_politician_id = excluded.aw_politician_id,
           aw_match = excluded.aw_match,
           person_roles_json = excluded.person_roles_json,
@@ -1310,11 +1316,6 @@ def upsert_mp(
             clean(wahlperiode),
             clean(profile_url),
             party_id,
-            birth_year if isinstance(birth_year, int) else None,
-            clean(gender),
-            clean(profession),
-            clean(wahlkreis),
-            clean(bundesland),
             aw_politician_id if isinstance(aw_politician_id, int) else None,
             clean(aw_match) if isinstance(aw_politician_id, int) else None,
             clean(person_roles_json),
@@ -2107,12 +2108,15 @@ def persist_seat_counts(
     zugehoerigkeiten: Iterable[Mapping[str, Any]],
     seats: Iterable[Mapping[str, Any]],
     *,
+    angaben: Iterable[Mapping[str, Any]] = (),
+    mandate: Iterable[Mapping[str, Any]] = (),
     stand: str,
     sha256: str,
     now: str,
 ) -> None:
     """Replace ``mdb_zugehoerigkeiten`` and ``party_seats`` with the rows of
-    ``derive.mdb_zugehoerigkeiten`` and ``derive.party_seats`` (C1), and
+    ``derive.mdb_zugehoerigkeiten`` and ``derive.party_seats`` (C1), ``mdb_angaben``
+    and ``mdb_mandate`` with those of the derive functions of these names, and
     ``mdb_stammdaten_stand`` with the Stand and sha256 of the file they came
     from. Each ``party`` name, ``"fraktionslos"`` included, becomes its parties
     row."""
@@ -2125,6 +2129,8 @@ def persist_seat_counts(
 
     conn.execute("DELETE FROM mdb_zugehoerigkeiten")
     conn.execute("DELETE FROM party_seats")
+    conn.execute("DELETE FROM mdb_mandate")
+    conn.execute("DELETE FROM mdb_angaben")
     conn.execute("DELETE FROM mdb_stammdaten_stand")
     conn.execute("INSERT INTO mdb_stammdaten_stand(sha256, stand) VALUES (?, ?)", (sha256, stand))
     conn.executemany(
@@ -2136,6 +2142,10 @@ def persist_seat_counts(
         "INSERT INTO party_seats(party_id, wahlperiode, valid_from, valid_until, seats) VALUES (?, ?, ?, ?, ?)",
         [(party_id(row["party"]), row["wahlperiode"], row["valid_from"], row["valid_until"], row["seats"]) for row in seats],
     )
+    conn.executemany("INSERT INTO mdb_angaben(mdb_id, birth_year, gender, profession) VALUES (:mdb_id, :birth_year, :gender, :profession)", angaben)
+    conn.executemany(
+        "INSERT INTO mdb_mandate(mdb_id, wahlperiode, mandatsart, wahlkreis_nummer, wahlkreis_name, wahlkreis_land, landesliste) "
+        "VALUES (:mdb_id, :wahlperiode, :mandatsart, :wahlkreis_nummer, :wahlkreis_name, :wahlkreis_land, :landesliste)", mandate)
 
 
 def persist_sitting_catalog(conn: sqlite3.Connection, records: Iterable[Mapping[str, Any]], fetched_at: str | None) -> None:

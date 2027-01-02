@@ -1910,7 +1910,7 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 2. **Person pages link name-found profiles.** the person page (`scripts/render/pages/abgeordnete.py`) links `mps.profile_url` as "abgeordnetenwatch.de-Profil" whatever `aw_match` says, and persist writes `profile_url` for `aw_match = 'name'`. 91 such rows were in the reference store of 2026-10-31. In WP 18/19 a build would name-link 11 speakers (8 MdBs whose abgeordnetenwatch ext id is wrong, see 3, and 3 without one); all 11 are the right person today, by name and birth year. Roll-call links were restricted to trusted matches on 2026-10-31; person pages were not. Predates item 1.5.
 3. **abgeordnetenwatch holds a four-digit `ext_id_bundestagsverwaltung` for 8 WP 19 MdBs** who left during the period: Bayaz `2028` (Bundestag id `11004664`), Beer `2031`, Gehrke `2085`, Hebner `2100`, Jung `2130`, Kemmerich `2136`, Löbel `2165`, Schüle `2239`. Seehofer, Kramp-Karrenbauer and Pinkwart have none. A source error at abgeordnetenwatch (outside `docs/source-errors.md`, which lists Bundestag sources); reporting it needs the owner's go.
 4. ~~**The merged-record lookup key.**~~ **Done 2026-11-17** (`todo/abgeordnetenwatch-client`): `enrich_report_with_profiles` passes `derive.first_redner_id`. Offline on a clone of the 801-sitting store, with the item 1.5 scratch cache, the 10 merged-id speakers (Svenja Schulze, WP 21) get no profile either way (neither key nor her name search is cached); online they would be asked by `11005217`, not by the raw value.
-5. **The roster's abgeordnetenwatch lookup is a name search only** (`ingest_mdb_roster`), so its biography columns are unverified in the same way. Also, `candidacies-mandates?politician=` returned no WP 18/19 Bundestag mandate for the 19 profiles reviewed (Franz-Josef Jung: 0 rows), so `fetch_bio` likely gives WP 18/19 leavers no Wahlkreis; not measured.
+5. **The roster's abgeordnetenwatch lookup is a name search only** (`ingest_mdb_roster`), so its profile links are unverified in the same way. ~~Its biography columns and `fetch_bio`~~ are gone since schema 28: the fields come from the MdB-Stammdaten.
 6. **A mandate check per hit, or the birth-year check in code,** if a future M3 flag is not settled by the name and the ext id. The review of 2026-11-12 compared birth years by hand (Stammdaten `GEBURTSDATUM` against `year_of_birth`), all 19 equal.
 
 **Why:** None is a wrong link today; 1 is a coverage decision, 2 a latent false link, 3 a source error, 5 and 6 latent edges.
@@ -1922,7 +1922,7 @@ Found while fixing how vote pages state the outcome of a Beschlussempfehlung to 
 ### A3 item 1.5 review (2026-11-13): deferred findings
 
 **What:** `/code-review high` and the `/ship` review of the item 1.5 branch. The review's findings 1–4 were fixed in 6daafe2; ship fixed the M2 share with unanswered ids and the `--json` overwrite (c08fb0f, 8c1ef51). These are not correctness defects in any current figure:
-1. **The 2 s pace and the 60 s 429 wait apply to every build** (`abgeordnetenwatch.DEFAULT_MIN_INTERVAL`, `HTTP_429_WAIT_SECONDS`). A cold-cache `--enrich aw-profiles` run, about 1,300 roster name searches and `fetch_bio` calls, takes about 43 min instead of about 11. A 429 does not count toward the cut-off, so a run of them costs up to 4 × 60 s per request with no overall limit. The build's `--abgeordnetenwatch-sleep` accepts values below 2.0, while the script refuses them. The owner should confirm the fair-use reading of the API page (2026-11-12) and the cost.
+1. **The 2 s pace and the 60 s 429 wait apply to every build** (`abgeordnetenwatch.DEFAULT_MIN_INTERVAL`, `HTTP_429_WAIT_SECONDS`). A cold-cache `--enrich aw-profiles` run, about 1,300 roster name searches and as many requests for the Wahlkreis, took about 43 min instead of about 11; the second half of the requests is gone since schema 28 (not measured again). A 429 does not count toward the cut-off, so a run of them costs up to 4 × 60 s per request with no overall limit. The build's `--abgeordnetenwatch-sleep` accepts values below 2.0, while the script refuses them. The owner should confirm the fair-use reading of the API page (2026-11-12) and the cost.
 2. **A failed ext_id lookup leaves a name-found link that later builds never retry** (predates item 1.5). `resolve` falls through to the name search after a `failed` lookup. The `match = 'name'` profile is then stored in the report, and `enrich_report_with_profiles` skips any speaker that already holds an `abgeordnetenwatch` key, so a transient error gives that speaker an untrusted link in that report for good.
 3. ~~**No test covers a sitting the exclusion record lists.**~~ **Done** in e275e62 (`test_a_sitting_in_the_exclusion_record_is_skipped_and_reported`).
 4. ~~**`lookup_ext_id` ignores `enabled`.**~~ **Done 2026-11-17** (`todo/abgeordnetenwatch-client`, with 5, 6, 8 and 11).
@@ -2672,25 +2672,16 @@ Design doc: `docs/designs/fakt-der-woche.md` (office hours, 2026-09-19). The ses
 **Priority:** P3 (7 and 8: P2, before WP 22 begins)
 **Depends on:** Item 1: the owner's decision on the joins
 
-### Gender, birth year, profession and constituency of the MdBs
+### MdB background fields: review findings (2027-01-02)
 
-**What:** Fill the background fields from the MdB-Stammdaten. `mps.birth_year`, `gender`, `profession`, `wahlkreis` and `bundesland` are exported, but empty in every row: they come only from abgeordnetenwatch.de, and the reference store was built without it (0 rows with an `aw_politician_id`, 2026-12-25). `scripts/stammdaten.py` already reads the official file for the seats and drops these fields.
-1. **Per person:** birth year (from `GEBURTSDATUM`), gender (`GESCHLECHT`: männlich, weiblich, divers) and profession (`BERUF`, free text, one value at the file's Stand). For the 1,498 MdBs of WP 18 to 21 the file gives birth date and gender for all and a profession for 1,459.
-2. **Per Mandat, in a table of its own:** constituency (`WKR_NUMMER`, `WKR_NAME`, `WKR_LAND`), Landesliste (`LISTE`) and kind of Mandat (`MANDATSART`). One column on `mps` cannot hold them: 218 of the 814 MdBs with several of these Wahlperioden have more than one constituency name. 2,419 of 2,815 memberships name a constituency; the other 396 name the Landesliste, so each has a Land.
-3. **Drop the five columns of `mps`** in the same change, or give them this source. Two sources for one field would need a rule for when they differ.
-4. Add gender and birth year to `person_overview`, so the first question needs no join.
+**What:** Points the landing review of `claude/mdb-background` left. No current input reaches any of them.
+1. **Two Mandate of one MdB in one Wahlperiode refuse the whole file.** `derive.mdb_mandate` raises "the Mandat is listed twice", because `mdb_mandate` is keyed by MdB and Wahlperiode, while the seat code (`stammdaten.seat_rows`, `persons._mandates`) takes an MdB who leaves and comes back. The fetch would then warn and keep the previous file, so seats and Zugehörigkeiten would stay at the old Stand. None of the 4,614 MdBs of the file (WP 1 to 21, Stand 29.04.2026) has two entries for a Wahlperiode. Fix when one appears: the Mandat's first day in the key, and in the join of `persons._mandates`.
+2. **An MdB id in two `MDB` elements passes `stammdaten.store_rows`** when the Wahlperioden differ, and then fails the rebuild with a raw `IntegrityError` (`mdb_angaben.mdb_id`) after the good cache was replaced. No id repeats in the file. Fix: refuse a repeated id in `derive.mdb_angaben`.
+3. **Two values of the file are not bounded** (Codex review). A `WKR_NUMMER` above 9223372036854775807 passes `derive._mandat`, and SQLite refuses it with an `OverflowError` in the rebuild, after the good cache was replaced; above 4,300 digits `int()` raises a plain `ValueError`, so `refresh` would stop with a traceback. A `GEBURTSDATUM` such as `01.02.70` is stored as the year 70 (`_stammdaten_date`). The file has TT.MM.JJJJ for everyone. Fix: a number of at most three digits and a year of four, else `StammdatenError`.
 
-Leave `RELIGION` and `FAMILIENSTAND` out: no planned analysis needs them, and religion is a special category under Art. 9 GDPR.
-
-Not covered: people without a Mandat in WP 18 to 21 (93 of the 1,582 rows of `person_overview`: ministers, Bundesrat members, guests) and MdBs who entered after the file's Stand (29.04.2026).
-
-**Why:** Without them the release cannot answer who speaks by gender, age, profession or East and West, which are among the first questions a journalist or researcher asks (dataset review of 2026-12-25).
-
-**Context:** Owner decision Q12 of 2026-11-06 (`docs/plans/v1-scope-review.md`) says no new third-party data enters the release. The file is already a source of it (layer `bundestag-stammdaten`) and the fields are already in the schema, so this changes their source rather than adding a kind of data, but the owner should say so. Then change with it: the source of the fields in `scripts/data_dictionary.json`, in the table of ADR 0003 and in `docs/legal/clinic-2026-11/01-anschreiben.md` and `02-verzeichnis-verarbeitungstaetigkeiten.md`, which all name abgeordnetenwatch.de. The other way to fill them is item 1 of "abgeordnetenwatch profiles for WP 18/19: what item 1.5 leaves open"; it finds some people by name only and likely gives no constituency for MdBs who left after WP 18 or 19 (item 5 there, not measured).
-
-**Effort:** M
-**Priority:** P2
-**Depends on:** The owner's word on Q12
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
 
 ### Apply the voter-link patch after refetching the WP 18/19 roll-call lists
 
@@ -2810,7 +2801,7 @@ Not covered: people without a Mandat in WP 18 to 21 (93 of the 1,582 rows of `pe
 - Nobody outside this project has seen the design. The five-reader test runs after this rollout, just before launch (decision Q16), so keep to `DESIGN.md` "Held Open Until the Reader Test": the ground and the vote wall stay token-only. Beside its tasks, ask what the edged sheet means and what a Ja on the BAföG vote means.
 - Age and overdue are worked out in the browser (`DESIGN.md`, Stand line), which retires `STALE_AFTER_WEEKS`, "Auswertung vom" and the "Woche läuft" state in `render/pages/puls.py`. The due date needs the scheduled workflow's rule; the identifier format needs the release work.
 - The Zitieren line (`DESIGN.md`) needs three things from the release work: which Sitzungen the stable release holds, a comparison of each record against that release (without it, "unverändert" may not be printed), and a page rebuild whenever a release is marked stable. A site build today has none of them.
-- The origin line must name what each sheet's rows were actually read from, so check each renderer's source when applying it. A person page mixes DIP (Funktion, Wahlperioden) and abgeordnetenwatch.de (Geburtsjahr, Beruf, Bundesland, Wahlkreis). The preview's person sheet is too narrow to show this: it has one DIP line, and its Fraktion and Wahlkreis rows need checking.
+- The origin line must name what each sheet's rows were actually read from, so check each renderer's source when applying it. A person page mixes DIP (Funktion, Wahlperioden) and the MdB-Stammdaten (Geburtsjahr, Beruf, Mandate with Wahlkreis). The preview's person sheet is too narrow to show this: it has one DIP line, and its Fraktion and Wahlkreis rows need checking.
 - The CSV control lists a release's files, because no single archive exists. One archive per release would make it a direct download; decide that in the release work.
 - The Puls sparkline's cut marks (`.spark-gap`, `.spark-bar.open` in `render/pages/puls.py`) are dashed in `var(--muted)`, as the dossier's `.cut-gap`; both move to `--edge` (`DESIGN.md` slip-edge) with the palette.
 - The nested cards the puls.html review flagged are absorbed here. `DESIGN.md` makes visited links look like unvisited ones, so every link `:visited` rule goes (`render_html.py`, `build_site.py`).
@@ -4196,7 +4187,7 @@ Tests fake HTTP six ways: the global `urllib.request.urlopen` (`test_abgeordnete
 **What:** `publication_state` maps a Publication domain's facts to the notice a page shows (state, wording, source link), and every page renders that notice. Today each domain dict carries both `acquisition_state` and `presentation_state` (`publication_state.py` 240–241), but only the sources page reads `presentation_state` (`build_site.py` 12394, defaulting to "unavailable"). Three places read `acquisition_state` instead, default it to "complete" and keep their own wording:
 - votes `_STATUS_COPY` (`features/votes.py` 439, 553);
 - `_domain_gaps` (`scripts/render/pages/abgeordnete.py`);
-- the Dossier's profile notice (`scripts/render/pages/dossier.py`, the strings that begin "Hinweis: Profilverknüpfungen wurden nicht abgerufen."; on the person pages the profile string reads "Angaben von abgeordnetenwatch.de …" since 2026-12-25).
+- the Dossier's profile notice (`scripts/render/pages/dossier.py`, the strings that begin "Hinweis: Profilverknüpfungen wurden nicht abgerufen."; on the person pages the profile string reads "Die Profile auf abgeordnetenwatch.de …" since 2027-01-02).
 
 None of them goes through `derive_presentation_state` (`publication_state.py` 96), which folds in the record and rejection counts.
 
@@ -4219,7 +4210,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 - The roll-call page cache travels as `getattr(args, "roll_call_page_cache")` (`validate_dip_protocol.py` 4531), and the Namenslisten cache is a module global (2990).
 - `measure_aw_match_share.py` 284–302 keeps a second answers file with its own atomic write, because the abgeordnetenwatch cache records no failures, candidate counts or fetch time.
 
-**Why:** Whether a damaged cache is refused, kept or lost depends on which source wrote it. Losing the abgeordnetenwatch cache costs about 43 minutes of requests ("A3 item 1.5 review (2026-11-13): deferred findings" item 1).
+**Why:** Whether a damaged cache is refused, kept or lost depends on which source wrote it. Losing the abgeordnetenwatch cache costs many minutes of requests (43 before schema 28; "A3 item 1.5 review (2026-11-13): deferred findings" item 1).
 
 **Context:** Found by the architecture review of 2026-11-15. Latent: no figure is wrong today. Local-substitutable (a temp directory); the corrupt-file, version and atomicity tests are written once. `dip_cache`'s expiry and closed-Wahlperiode rule earn their keep and become its shape and expiry. Related: the gate and prefetch robustness item in "A3 /gstack-ship review: deferred findings (2026-11-01)", where a build and `prefetch_dip_bulk` rewrite the same `data/dip-*-cache.json` without the writer lock.
 
@@ -4280,6 +4271,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- "Gender, birth year, profession and constituency of the MdBs": v0.50.69.0, 2027-01-02, branch `claude/mdb-background` (`docs/plans/mdb-background.md`; schema 28, export format 60). `mdb_angaben` and `mdb_mandate` come from the MdB-Stammdaten: 1,498 MdBs (977 männlich, 520 weiblich, 1 divers) and 2,815 Mandate (1,173 Direktwahl, 1,642 Landesliste). The five columns of `mps`, empty in every row, are gone, `person_overview` has gender and birth year, and the recipe `r20-frauenanteil` uses them. Not covered: people without a Mandat since WP 18, and MdBs who entered after the file's Stand.
 - The Daten page in the new design (step 10 of `docs/plans/render-layer-and-order.md`, the Daten line of "Apply the v1 surface list"), with both downloads and the review date ("Main and stable releases") and the changes of each release ("Public data changelog per release"): v0.50.68.0, 2027-01-02, branch `claude/daten-restyle` (`docs/plans/daten-restyle.md`). What the review found for the time after the first release stays open under "Main and stable releases".
 - "Split the dataset from the site", what the export and the Daten page took from page building (A4 slice 9): v0.50.67.0, 2027-01-02, branch `claude/daten-port`. The fetch states come from `site_store.readiness` and the links to Sitzungen from the store. The keyword arguments of `_run_export` and the release check that reads cached reports stay open in the entry.
 - "Diskursanalyse: precomputed term series per Zusammenschluss and month", the pages as unlinked drafts: v0.50.66.0, 2027-01-02, branch `claude/begriffe-seiten-nach-main` (`docs/plans/analysen-begriffe.md`). Linking them, once the owner says they may be read, and what the landing review left, stay open in the entry.

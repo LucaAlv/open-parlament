@@ -25,6 +25,7 @@ Dieser Datensatz macht die Plenarprotokolle des Deutschen Bundestages auswertbar
 | Um welches Politikfeld ging es? | `agenda_item_politikfelder`, je Tagesordnungspunkt |
 | Zwischenfragen, Fragestunde, zu Protokoll gegebene Reden | `contributions`; die `person_id` steht in `mps`, verbunden über `mp_id` = `mps.id` |
 | Wie viele Sitze hatte eine Fraktion an einem Tag? | `party_seats`; `party_id` ist `parties.id`. Eine Zeile gilt ab `valid_from` bis vor `valid_until`; ist das Feld leer, gilt sie noch. Die `wahlperiode` mit angeben: Am Tag des Wechsels gelten Zeilen beider Wahlperioden |
+| Wie alt ist ein MdB, welches Geschlecht, welcher Beruf, welcher Wahlkreis? | `mdb_angaben`, eine Zeile je MdB, und `mdb_mandate`, eine je MdB und Wahlperiode; `mdb_id` steht auch in `person_overview`, dort mit Geschlecht und Geburtsjahr. Wer über die Landesliste (`mandatsart`) gewählt ist, hat den genannten Wahlkreis nicht gewonnen |
 | Welche Fraktionen regierten an einem Tag? | `regierungsfraktionen`; beim Verbinden auch `wahlperiode` gleichsetzen |
 
 Personen immer über `person_id` verbinden. Reden und Stimmen derselben Person tragen verschiedene `mp_id`; ein Join darüber bleibt leer und meldet keinen Fehler. `zusammenschluss` heißt die Fraktion oder Gruppe. Was jede Spalte bedeutet, steht in `DATA.md`.
