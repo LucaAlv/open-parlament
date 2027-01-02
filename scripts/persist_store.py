@@ -44,7 +44,7 @@ from stable_ids import (
 )
 
 
-SCHEMA_VERSION = 27
+SCHEMA_VERSION = 29
 UPGRADE_INSTRUCTION = "Run python3 scripts/build_site.py --offline --repersist --output-dir <site-dir> to upgrade the build store."
 
 def require_current_schema(conn):
@@ -168,7 +168,10 @@ def require_current_schema(conn):
             # Schema 20: agenda_items.id hashed the item's position in the sitting, so an
             # item the source gained renamed the ones after it. No column shows it.
             raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
-
+    tags = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='agenda_item_politikfelder'").fetchone()
+    if tags and "'themenbereich'" not in tags[0]:
+        # Schema 29: the CHECK refuses the tags of the blocks of an Aussprache after an election.
+        raise RuntimeError("Old build-store schema. " + UPGRADE_INSTRUCTION)
 
 
 def require_current_speech_rules(conn: sqlite3.Connection) -> None:
