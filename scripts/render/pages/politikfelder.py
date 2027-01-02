@@ -228,7 +228,10 @@ _COUNTING = (
     "hat er mehrere, wird sie zu gleichen Teilen aufgeteilt. Alle Politikfelder zusammen ergeben mit den Reden ohne Politikfeld 100 %."
 )
 _WHO_SET_IT = "Wer ein Thema auf die Tagesordnung gesetzt hat, zeigen die Zahlen nicht."
-_OPENING_DEBATE = "Die Aussprache zum Regierungsprogramm am Anfang einer Wahlperiode behandelt alle Themen und steht unter „Ohne Politikfeld“."
+_OPENING_DEBATE = (
+    "Die Generalaussprache zum Regierungsprogramm am Anfang einer Wahlperiode behandelt alle Themen und steht unter „Ohne Politikfeld“. "
+    "Die Debatten über einzelne Themenbereiche danach zählen zu deren Politikfeldern."
+)
 _FEWER_REDEN = "Bundesregierung und Gruppen halten viel weniger Reden; bei ihnen verschieben schon einzelne Debatten den Anteil."
 _BEFRAGUNG = (
     "Die einleitenden Worte in einer Befragung der Bundesregierung zählen als Rede der Bundesregierung und haben kein Politikfeld. "
@@ -357,7 +360,7 @@ def overview(analysis: Analysis | None, source: Source | None) -> Html:
             prose([_COUNTING, _AGENDA]),
             _SECTION.render(anchor="anteile", heading="Anteil je Politikfeld", body=join((
                 _newest_note(analysis, source),
-                _NOTE.render(text=f"{_OPENING_DEBATE} In diesen Jahren sind die Anteile der Politikfelder zu niedrig."),
+                _NOTE.render(text=_OPENING_DEBATE),
                 _key(analysis, ghosts=False), chart,
                 _NOTE.render(text="Senkrechte Linien trennen die Wahlperioden. Der Titel eines Feldes führt zum Vergleich der Fraktionen."),
                 _source(source)))),
@@ -398,7 +401,8 @@ def _method(analysis: Analysis) -> Html:
         f"in zwei Wahlperioden und {'stehen' if len(twice) > 1 else 'steht'} deshalb zweimal da.",)
     return _SECTION.render(anchor="zaehlung", heading="So ist gezählt", body=join((prose([Bullets((
         "Das Politikfeld ordnet diese Website jedem Tagesordnungspunkt nach festen Regeln zu: meist aus dem Sachgebiet, das die "
-        "Parlamentsdokumentation (DIP) für seine Vorgänge nennt, bei Haushaltsdebatten aus dem Einzelplan. "
+        "Parlamentsdokumentation (DIP) für seine Vorgänge nennt, bei Haushaltsdebatten aus dem Einzelplan, bei der Aussprache zum "
+        "Regierungsprogramm aus dem Themenbereich, den DIP vermerkt. "
         "Der Haushalt des Wirtschaftsministeriums zählt zum Beispiel zu Wirtschaft & Finanzen und zu Energie & Klima.",
         f"„Ohne Politikfeld“ heißt, dass die Regeln keines fanden. {_OPENING_DEBATE} Steigt dieser Anteil, fehlen die Reden bei den anderen Feldern.",
         "Ein kleiner Anteil heißt nicht, dass ein Thema im Bundestag unwichtig war: Ausschüsse, schriftliche Anfragen, Fragen und Antworten in "
@@ -413,8 +417,8 @@ def _method(analysis: Analysis) -> Html:
 def _contents(name: str) -> str:
     """What counts for a Politikfeld, in the DIP's own words."""
     if name == politikfelder.UNTAGGED:
-        return ("Das ist vor allem die Aussprache zum Regierungsprogramm am Anfang einer Wahlperiode, die alle Themen behandelt, "
-                "dazu Befragungen der Bundesregierung und einzelne Debatten.")
+        return ("Das sind vor allem Befragungen der Bundesregierung, Debatten zur Geschäftsordnung und die Generalaussprache zum "
+                "Regierungsprogramm am Anfang einer Wahlperiode, die alle Themen behandelt.")
     labels = [f"„{label}“" for label in _sachgebiete(name)]
     if len(labels) == 1:
         return f"Dazu zählt das DIP-Sachgebiet {labels[0]}."

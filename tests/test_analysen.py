@@ -282,7 +282,7 @@ class PageTests(unittest.TestCase):
     def test_a_topic_page_names_the_sachgebiete_behind_its_politikfeld(self) -> None:
         root = self.write(manifest(fixture.rows()))
         self.assertIn("Dazu zählen die DIP-Sachgebiete „Energie“ und „Umwelt“.", self.page(root, "politikfelder-energie-klima.html").text())
-        self.assertIn("Aussprache zum Regierungsprogramm", self.page(root, "politikfelder-ohne-politikfeld.html").text())
+        self.assertIn("Generalaussprache zum Regierungsprogramm", self.page(root, "politikfelder-ohne-politikfeld.html").text())
         listed = {row.select("th")[0].text(): row.select("td")[0].text() for row in self.page(root, "politikfelder.html").select('[id="zaehlung"]')[0].select("tbody")[0].select("tr")}
         self.assertEqual(len(listed), 13)
         self.assertEqual(listed["Wirtschaft & Finanzen"],

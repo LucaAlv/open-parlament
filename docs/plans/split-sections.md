@@ -42,7 +42,7 @@ So each border was read, and an entry quotes the words the new debate begins wit
 
 - **Only Erklärungen, no Rede:** 18/23, Zusatzpunkte 7 and 8, called in the section of Zusatzpunkt 4.
 - **Items called together:** 19/170, 19/229 and many more. The Inhaltsverzeichnis lists the Reden of a debate on "Tagesordnungspunkt 5 und Zusatzpunkt 2" under the later one.
-- **One debate, held by subject:** 18/11, 18/12, 21/3, 21/4, 21/5, 20/10 (a Regierungserklärung), 18/196 (two items debated together).
+- **One debate, held by subject:** 18/196 (two items debated together). Until 2027-01-02 also the Aussprache on a Regierungserklärung (18/10, 18/11, 18/12, 21/3, 21/4, 21/5). It is split since, at 21 calls: DIP gives each block a position, the XML of WP 19 and 20 prints each as a section, and only a block of its own can have its Politikfelder.
 - **The Inhaltsverzeichnis is the wrong side:** 20/185 and 19/33. In 19/33 the chair names `ID193305200` and `ID193306900` as the last speakers of the debate they stand in.
 - **No border at the call:** 18/56 (the Fragestunde has its own section), 19/178 (the chair breaks off; Einzelplan 10 has its own section), 19/46 Einzelplan 30 (the Einzelpläne 32 and 60 follow without a debate).
 - **Part of the same item:** 18/215, 19/83 and 19/134 (Geschäftsordnung or Erklärungen on the item under debate).
