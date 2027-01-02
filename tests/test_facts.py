@@ -1362,13 +1362,14 @@ class MeistdiskutierterVorgangTests(StoreCase):
             "the joint debate a motion asks for": (None, [position("p1", "v1", [twin], step="Geschäftsordnungsantrag zur Beratung")]),
             "a twin of a position without a step": (None, [position("p1", "v1", [twin], step=None)]),
             "two Vorgänge and an Entschließungsantrag": (None, [position("p1", "v1"), position("p2", "v2"), position("p3", "e1", typ=ea)]),
+            "a debate on the agenda that names a joint debate": (None, [position("p1", "v1", [twin], step="Geschäftsordnungsantrag zur Beratung")]),
             "a debate on the agenda": (None, [position("p1", "v1", step="Geschäftsordnungsantrag auf Absetzung von der TO")]),
         }
         for label, (debated, positions) in variants.items():
             with self.subTest(label), tempfile.TemporaryDirectory() as tmp:
                 report = json.loads((FIXTURES / "report.json").read_text())
                 item = report["agenda_items"][0]
-                if label == "a debate on the agenda":
+                if label.startswith("a debate on the agenda"):
                     item.update(top_id="Zur Geschäftsordnung", heading="")
                 item.setdefault("api", {})["positions"] = positions
                 conn = pulse_store.connect(Path(tmp) / "store.sqlite")

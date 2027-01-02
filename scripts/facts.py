@@ -648,7 +648,8 @@ MONTHLY_REGISTRY: tuple[dict[str, Any], ...] = (
         # with Haushaltsgesetz and Finanzplan is bundled wherever DIP lists both.
         # Version 5 (2026-12-26): the Reden of a resumed item's parts without a
         # DIP position count for its Vorgang too. Version 6 (2026-12-30): a Vorgang
-        # that only a motion on the agenda names does not make an item bundled.
+        # that only a motion on the agenda names does not make an item bundled. Version 7
+        # (2027-01-02): a debate on the agenda counts for no Vorgang.
         "version": 7,
         "title": "Der meistdiskutierte Vorgang des Monats",
         "unit": "Reden",
