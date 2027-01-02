@@ -29,6 +29,7 @@ The codebase is intentionally small. There is no package manager or web framewor
     |-- speech_kinds.py
     |-- rede_turns.py                # who speaks in a <rede>: its turns, the speaker of each, and when a speaker marker is the chair
     |-- nested_turns.py              # what another person's turn inside a <rede> is: a Beitrag and its kind, procedural, part of another Rede, or unread, which withholds the Rede
+    |-- show_of_hands.py             # how each Fraktion voted by show of hands, read from the chair's words; measured, not used yet (docs/plans/show-of-hands.md)
     |-- protocol_text.py             # how the parser reads Protokoll XML text: soft hyphens, lost spaces, divided compounds, whitespace rule, paragraph join, page anchors left out
     |-- render_dossier.py            # one validation JSON to its Dossier, outside a build
     |-- render_html.py               # helpers the pages share
