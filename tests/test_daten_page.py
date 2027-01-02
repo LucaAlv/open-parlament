@@ -106,6 +106,7 @@ class DatenPageTests(unittest.TestCase):
         self.assertIn(f"Release {OLDER}", citation)
         self.assertIn(f"https://github.com/LucaAlv/open-parlament/releases/tag/data-{OLDER}", citation)
         self.assertNotIn(TAG, citation)
+        self.assertIn("Ist eine Sitzung noch nicht im stabilen Stand, den laufenden Stand mit seinem Datum zitieren.", citation)
 
     def test_main_alone_keeps_the_outline_control_and_is_the_cited_release(self) -> None:
         page = self.page(published(self.manifest))
@@ -114,7 +115,7 @@ class DatenPageTests(unittest.TestCase):
         self.assertLess(page.index(f'id="main-{TAG}"'), page.index("Noch kein stabiler Stand"))
         self.assertNotIn("Von Hand geprüft am", page)
         self.assertIn(f"releases/tag/data-{TAG}", part(page, "zitieren"))
-        self.assertNotIn("stabilen Stand, den laufenden", page)
+        self.assertNotIn("nicht im stabilen Stand", page)
 
     def test_the_newest_release_can_be_both(self) -> None:
         page = self.page(published(self.manifest, stable=TAG))
@@ -122,6 +123,7 @@ class DatenPageTests(unittest.TestCase):
         self.assertIn(f'id="main-{TAG}"', page)
         self.assertIn("Zurzeit ist er zugleich der stabile.", page)
         self.assertNotIn("enthält neuere Sitzungen", page)
+        self.assertNotIn("nicht im stabilen Stand", page)
         self.assertEqual(len(self.primary(page)), 1)
 
     # Value: protects=before the first release, and in any local build, the page offers no file, no citation and no promise of a date, and does not claim that no release exists, which it cannot know; fails_when=a link into data/, a "-local" name or a download control remains, or coverage and recipes go with them; why_new=data/ is never uploaded; seam=daten.page; no_claim=wording
@@ -283,6 +285,21 @@ class DatenPageTests(unittest.TestCase):
         empty = copy.deepcopy(self.local)
         empty["recipes"][0].update(rows=[], empty_reason="Grund <b>")
         self.assertIn("<p>Grund &lt;b&gt;</p>", recipe(self.page(manifest=empty), data_recipes.RECIPES[0]["id"]))
+
+    # Value: protects=a value the data does not hold reads as such, not as 0, an empty cell or a link; fails_when=NULL is printed as None or 0, or ends the page in an error; why_new=the component refuses None, so the page has to word it; seam=daten.page
+    def test_a_missing_value_in_a_result_is_put_into_words(self) -> None:
+        manifest = copy.deepcopy(self.local)
+        (row, *_), item = manifest["recipes"][0]["rows"], data_recipes.RECIPES[0]
+        manifest["recipes"][0]["rows"] = [dict.fromkeys(row)]
+        cells = re.findall(r"<t[dh](?! scope=\"col\")[^>]*>([^<]*)</t[dh]>", recipe(self.page(manifest=manifest), item["id"]))
+        self.assertEqual(cells, ["kein Wert"] * sum(not column.get("hidden") for column in item["columns"]))
+
+    # Value: protects=a screen reader can tell the 17 result tables apart; fails_when=each scrolling region is called "Ergebnis"; why_new=every caption but the excerpts' is the same word; seam=daten.page
+    def test_every_result_names_its_recipe(self) -> None:
+        page = self.page()
+        for item in self.local["recipes"]:
+            if item["rows"]:
+                self.assertIn(f'aria-label="Ergebnis: {html.escape(data_recipes.RECIPES_BY_ID[item["id"]]["title"])}"', recipe(page, item["id"]))
 
     # Value: protects=a long heading the page shows nowhere else stands whole, and one with a page of its own is a preview; fails_when=an unlinked title is cut to four lines with no way to the rest; why_new=the debate recipes name headings of up to 839 characters without a link; seam=daten.page
     def test_only_a_title_with_its_own_page_is_cut(self) -> None:
@@ -498,6 +515,8 @@ class RenderSiteTests(unittest.TestCase):
                 for promise in ('href="data/', "-local.", "herunterladen (", "Ergebnis als CSV", "Downloads, Datenstand", "SQLite-Datei enthält", 'Daten</a> verlinkt'):
                     self.assertNotIn(promise, page)
         self.assertIn("erscheinen als SQLite-Datei mit der ersten Datenveröffentlichung", pages["sources.html"])
+        # The start page names what the Daten page holds then; the schema is in DATA.md alone.
+        self.assertIn("<p>Datenstand, Abdeckung und ", pages["index.html"])
 
     # Value: protects=a build without a manifest (no store, a failed export) offers no downloads, so datenschutz.html names no download host even for a remote --data-base-url; fails_when=render_site hands the base to the privacy page unconditionally; why_new=/ship red-team review 2026-11-01; seam=render_site
     def test_without_a_manifest_the_privacy_page_names_no_download_host(self) -> None:

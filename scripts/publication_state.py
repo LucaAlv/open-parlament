@@ -539,7 +539,7 @@ def unfinished_build(root: Path, names: Iterable[str]) -> str | None:
     return None
 
 
-#: An attribute of the Daten page's <main> when the build's data export failed.
+#: An attribute of a <div> on the Daten page when the build's data export failed.
 FAILED_EXPORT_MARK = "data-export-failed"
 
 

@@ -1569,7 +1569,7 @@ class ExportDistributionDataTests(unittest.TestCase):
     # Value: protects=R2's caveat names the Stammdaten's Stand and the carry-forward after it (D6), or says
     #   the column is empty without a file, the same on the Daten page as in the manifest/DATA.md;
     #   fails_when=one surface keeps the static text or the two dates differ; why_new=C1 step 7;
-    #   seam=export_distribution_data + render_daten_recipes
+    #   seam=export_distribution_data + daten.recipes
     def test_r2_caveat_names_the_stammdaten_stand_on_both_surfaces(self) -> None:
         for loaded in (True, False):
             with self.subTest(loaded=loaded):
