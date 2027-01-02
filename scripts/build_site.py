@@ -5809,8 +5809,8 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help=(
             "Rebuild the store although no MdB-Stammdaten file is cached and the store was built with one: "
-            "every re-filed Stimme goes back under the group its roll-call page lists and the seat counts stay "
-            "empty. Without it such a rebuild refuses. A cached file is still used; cannot be combined with "
+            "every re-filed Stimme goes back under the group its roll-call page lists, and the seat counts and "
+            "what is known about the MdBs stay empty. Without it such a rebuild refuses. A cached file is still used; cannot be combined with "
             "--enrich mdb-stammdaten."
         ),
     )
