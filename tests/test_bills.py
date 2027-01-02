@@ -374,6 +374,14 @@ class CollectTests(unittest.TestCase):
         for markup in (bills_page.render_bill_detail(bill), bills_page.render_bills_index([bill])):
             self.assertNotRegex(Page(markup).text(), r"kein Tagesordnungspunkt zugeordnet")
 
+    def test_a_reading_also_named_for_speakers_on_the_agenda_stands_once_under_its_own_item(self) -> None:
+        """20/211: DIP names the second reading, with its vote, for the speakers on the agenda too."""
+        sitting = entry([dict(GESETZ, vorgangsposition="2. Beratung")], DOCS[:1])
+        [debate] = sitting["report"]["agenda_items"]
+        sitting["report"]["agenda_items"].append({**copy.deepcopy(debate), "index": 2, "top_id": "Zur Geschäftsordnung", "heading": ""})
+        [bill] = stored_bills(sitting)
+        self.assertEqual([event["source"] for event in bill["events"] if event["kind"] == "2. Beratung"], ["BT-PlPr. 21/5 · TOP 1"])
+
     # Value: protects=an item that holds two steps of one Gesetz (zweite und dritte Beratung) counts its Reden once; fails_when=every step adds the Reden of its item to the Beratung; why_new=the Reden of a Beratung are summed over the parts of an item since 2026-12-28; seam=none
     def test_two_steps_of_a_gesetz_on_one_item_count_its_reden_once(self) -> None:
         steps = [dict(GESETZ, id=f"pos-{step}", vorgangsposition=f"{step}. Beratung") for step in (2, 3)]

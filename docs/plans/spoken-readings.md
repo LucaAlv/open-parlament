@@ -97,16 +97,17 @@ Both sides are offline rebuilds of the baseline of 2027-01-02 (816 sittings):
 
 | Figure | Old | New |
 |---|---|---|
-| Links between an item and a position | 19,291 | 19,465 |
-| gained, lost | | 194, 20 |
+| Links between an item and a position | 19,291 | 19,466 |
+| gained, lost | | 194, 19 |
 | Debates without a heading (no debate on the agenda) that have Reden and no Vorgang | 29 | 2 |
 | Items "Zur Geschäftsordnung" with a Vorgang, of 61 | 0 | 58 |
 | Positions on a Regierungserklärung, on a Vereinbarte Debatte | 80, 146 | 132, 159 |
 | Reden at an item with any Vorgang, of 62,072 | 60,718 | 61,790 |
-| Positions under more than one item | 270 of 18,477 | 283 of 18,628 |
+| Positions under more than one item | 270 of 18,477 | 284 of 18,628 |
 | Positions of a Gesetzgebung without an item, of 7,401 | 1,155 | 1,125 |
 
-- **The 20 links lost:** 16 move to the debate on the agenda beside them, where DIP's pages and speakers place them. In 21/109 that is the part of the second reading on pages 13832 to 13836. The other four are the addresses above.
+- **The 19 links lost:** 15 move to the debate on the agenda beside them, where DIP's pages and speakers place them. The other four are the addresses above.
+- **Two second readings stand at both:** in 20/211 and 21/109 DIP names the reading itself for the speakers on the agenda. It carries the votes, so it also stays at the item of the Gesetz, and the page of the Gesetz shows it there alone.
 - **The three debates on the agenda without a Vorgang** (19/73, 20/167 and 21/10) hold no Rede.
 - **The two debates without a heading and without a Vorgang** are 18/218 Zusatzpunkt 4c and 18/221 Zusatzpunkt 5. Their two Reden each are on the agenda, which the label does not say (`TODOS.md`, "Motions on the items they were debated on").
 - **Politikfelder:** three items get their first one: 18/45 Zusatztagesordnungspunkt 1 and 20/169 Tagesordnungspunkt 7 (Außenpolitik), 19/95 Tagesordnungspunkt 3 (Gesundheit). The debates on a government programme have no Sachgebiet in DIP.

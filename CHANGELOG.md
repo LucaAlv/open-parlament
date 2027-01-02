@@ -4,11 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [0.50.70.0] - 2027-01-02
 
-More debates say what they were about. 44 agenda items with speeches are linked to a matter for the first time. 40 of them are parts of the long debates on a new government's programme, in sittings 18/10 to 18/12, 19/22 to 19/24, 20/8, 20/10 to 20/12 and 21/3 to 21/5. Each of them now names the matter that DIP, the Bundestag's documentation system, gives its speakers. 58 of the 61 debates on the agenda ("Zur Geschäftsordnung") now say what they were about; the other three hold no speech. 61,790 of the 62,072 speeches now stand under an agenda item with a matter (60,718 before). No speech, contribution or vote moves.
+In the data, more debates say what they were about. 44 agenda items with speeches are linked to a matter for the first time. 40 of them are parts of the long debates on a new government's programme, in sittings 18/10 to 18/12, 19/22 to 19/24, 20/8, 20/10 to 20/12 and 21/3 to 21/5. Each of them now names the matter that DIP, the Bundestag's documentation system, gives its speakers. 58 of the 61 debates on the agenda ("Zur Geschäftsordnung") now say what they were about; the other three hold no speech. 61,790 of the 62,072 speeches now stand under an agenda item with a matter (60,718 before). No speech, contribution or vote moves.
 
 ### Added
 
-- **194 links from an agenda item to a DIP record are new, and 20 are gone:** 19,465 links (19,291 before). 16 of the 20 went to the debate on the agenda next to the item, where the speakers spoke. The other four were short addresses or announcements within another agenda item, for example the farewell to a member in 19/236.
+- **194 links from an agenda item to a DIP record are new, and 19 are gone:** 19,466 links (19,291 before). 15 of the 19 went to the debate on the agenda next to the item, where the speakers spoke. The other four were short addresses or announcements within another agenda item, for example the farewell to a member in 19/236.
 - **30 more stages of bills have an agenda item.** 1,125 of 7,401 are left without one (1,155 before).
 
 ### Changed
