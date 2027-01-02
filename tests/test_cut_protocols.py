@@ -1560,8 +1560,8 @@ class PulsWeekSentenceTests(unittest.TestCase):
         entries[0]["report"]["api_records"] = {"aktivitaeten": [{"id": "z"}]}
         with mock.patch("sys.stderr", new_callable=io.StringIO):
             html = puls_page.page(entries, today=date(2026, 9, 15), week=(2026, 24))
-        self.assertIn("In Sitzung 21/83 endet die Protokolldatei vorzeitig; 1 Rede laut DIP fehlt in den Zahlen und "
-                      "in der Rangfolge dieser Woche. Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, "
+        self.assertIn("In Sitzung 21/83 endet die Protokolldatei vorzeitig; 1 Rede laut DIP fehlt in der "
+                      "Rangfolge dieser Woche. Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, "
                       "sind nicht mitgezählt.", html)
         entries[0]["report"]["validation_summary"]["protocol_cut"]["unplaced_reden"] = 1
         with mock.patch("sys.stderr", new_callable=io.StringIO):
@@ -1616,8 +1616,13 @@ def front_page(entries, week):
         return puls_page.page(entries, today=date(2026, 9, 15), week=week)
 
 
+def topics_part(html):
+    """The section "Meiste Reden", where the note on the Rangfolge stands."""
+    return html[html.index('id="themen"'):html.index('id="sitzungen"')]
+
+
 def sittings_part(html):
-    """The section of the week's Sitzungen, where the note on the Zahlen and the Rangfolge stands."""
+    """The section of the week's Sitzungen, where the note on the week's Zahlen stands."""
     return html[html.index('id="sitzungen"'):html.index('id="wochenvergleich"')]
 
 
@@ -1630,7 +1635,7 @@ class PulsWeekFloorTests(unittest.TestCase):
         html = front_page([week_entry("2026-06-11", "21/83", protocol_cut=CUT),
                            week_entry("2026-06-12", "21/84", protocol_cut=unindexed, indexed=False)], (2026, 24))
         self.assertIn("In 2 Sitzungen dieser Woche (21/83, 21/84) endet die Protokolldatei vorzeitig; mindestens 1 Rede "
-                      "laut DIP fehlt in den Zahlen und in der Rangfolge dieser Woche, und 21/84 hat DIP noch nicht "
+                      "laut DIP fehlt in der Rangfolge dieser Woche, und 21/84 hat DIP noch nicht "
                       "erfasst. Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, sind nicht "
                       "mitgezählt.", html)
 
@@ -1642,16 +1647,17 @@ class PulsWeekFloorTests(unittest.TestCase):
     def test_unplaced_reden_make_the_weeks_count_a_floor(self):
         html = front_page([week_entry("2026-06-11", "21/83", protocol_cut={**CUT, "unplaced_reden": 2})], (2026, 24))
         self.assertIn("In Sitzung 21/83 endet die Protokolldatei vorzeitig; mindestens 1 Rede laut DIP fehlt in "
-                      "den Zahlen und in der Rangfolge dieser Woche. Tagesordnungspunkte", html)
+                      "der Rangfolge dieser Woche. Tagesordnungspunkte", html)
 
 
 class WeekCutNoteBranchTests(unittest.TestCase):
-    """Every branch of cut_gap_sentence, read off the rendered page in the three notes that say Tagesordnungspunkte
-    stop at the cut too: under the Sitzungen (the Zahlen of the facts line and the Rangfolge), the Wochenpuls card (KW 24)
+    """Every branch of cut_gap_sentence, read off the rendered page in the four notes that say Tagesordnungspunkte
+    stop at the cut too: under "Meiste Reden" (the Rangfolge), under the Sitzungen (the Zahlen of the facts line), the Wochenpuls card (KW 24)
     and the compared week's note (KW 23). Both weeks hold the same sittings on the same weekdays, so whole weeks are
     compared."""
 
-    HEAD = "in den Zahlen und in der Rangfolge dieser Woche"
+    RANKING = "in der Rangfolge dieser Woche"
+    HEAD = "in den Zahlen dieser Woche"
     CARD = "in den Werten aus KW 24/2026"
     COMPARED = "in den Vergleichswerten aus KW 23/2026"
     COUNTED = "Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, sind nicht mitgezählt."
@@ -1661,11 +1667,11 @@ class WeekCutNoteBranchTests(unittest.TestCase):
 
     @staticmethod
     def notes(html):
-        """The page head's note, the Wochenpuls card's and the compared week's, each the whole paragraph."""
+        """The notes under the ranking, under the Sitzungen, of the Wochenpuls and of the compared week, each the whole paragraph."""
         def note(part):
             return next((text for text in re.findall(r'<p class="note">(.*?)</p>', part) if "Protokolldatei" in text), None)
         compare = html[html.index('id="wochenvergleich"'):]
-        return (note(sittings_part(html)), note(WeekComparisonCutTests.card(compare, "Wochenpuls")),
+        return (note(topics_part(html)), note(sittings_part(html)), note(WeekComparisonCutTests.card(compare, "Wochenpuls")),
                 note(WeekComparisonCutTests.head(compare)))
 
     def page(self, sittings):
@@ -1682,10 +1688,11 @@ class WeekCutNoteBranchTests(unittest.TestCase):
         """Each note is ``first`` (with ``{where}``, ``{scope}`` and the week's sitting numbers as ``{a}``, ``{b}``),
         then the Tagesordnungspunkte sentence: „nicht mitgezählt“, or where DIP has indexed no cut sitting, with the
         note's own place."""
-        head, card, compared = self.notes(self.page(sittings))
+        ranking, head, card, compared = self.notes(self.page(sittings))
         numbers = {"a": sittings[0][2], "b": sittings[-1][2]}
         earlier = {"a": sittings[0][1], "b": sittings[-1][1]}
-        for note, where, scope, names in ((head, self.HEAD, "dieser Woche", numbers),
+        for note, where, scope, names in ((ranking, self.RANKING, "dieser Woche", numbers),
+                                          (head, self.HEAD, "dieser Woche", numbers),
                                           (card, self.CARD, "dieser Woche", numbers),
                                           (compared, self.COMPARED, "der Vergleichswoche", earlier)):
             second = self.MISSING.format(where=where) if every_unindexed else self.COUNTED
@@ -1870,7 +1877,7 @@ class WeekComparisonCutTests(unittest.TestCase):
         self.assertLess(card.index("Anteil an allen Reden der verglichenen Sitzungstage"), card.index(note))
         head = self.page_head(entries)
         self.assertIn('<p class="note">In 3 Sitzungen dieser Woche (21/82, 21/83, 21/84) endet die '
-                      "Protokolldatei vorzeitig; 3 Reden laut DIP fehlen in den Zahlen und in der Rangfolge dieser "
+                      "Protokolldatei vorzeitig; 3 Reden laut DIP fehlen in den Zahlen dieser "
                       "Woche. Tagesordnungspunkte, die erst nach dem Abbruch aufgerufen wurden, sind nicht "
                       "mitgezählt.</p>", head)
         self.assertNotIn("Redeanteil", head)

@@ -110,18 +110,23 @@ def week_facts(
 
 
 def votes_sentence(
-    week: weekly.Week, counts: Sequence[SittingVoteCount], *, complete: bool,
+    week: weekly.Week, counts: Sequence[SittingVoteCount], *, searched: bool, all_sittings: bool,
 ) -> str:
-    """How many roll-call votes the week had, counted by vote id across its Sitzungen. "Keine" needs
-    every Sitzung of the week and a finished search for votes in each (``complete``)."""
+    """How many roll-call votes the week had, counted by vote id across its Sitzungen. "Keine" needs a
+    finished search for votes in each (``searched``). Without every Sitzung of the week
+    (``all_sittings``) the sentence speaks of those with a Dossier, because a missing one need not
+    come: it can be excluded for good, or the store has no list to compare with. It then says what is
+    recorded and not what there was, because the demo's one Sitzung (21/84) lacks a vote it had."""
     label = weekly.week_label(week)
     count = len(frozenset().union(*(votes.vote_ids for votes in counts)))
     found = (
         f"In {label} gab es {format_count(count, 'namentliche Abstimmung', 'namentliche Abstimmungen')} in "
         f"{format_count(sum(votes.top_count for votes in counts), 'Tagesordnungspunkt', 'Tagesordnungspunkten')}."
     )
-    if complete:
+    if searched and all_sittings:
         return found if count else f"In {label} gab es keine namentliche Abstimmung."
+    if searched:
+        return f"{found} {sitting_coverage.COUNTED_SENTENCE}" if count else f"Für die Sitzungen mit Dossier aus {label} ist keine namentliche Abstimmung verzeichnet."
     return f"{found if count else ''} Die Abstimmungen aus {label} sind noch nicht vollständig abgerufen.".strip()
 
 
@@ -221,8 +226,9 @@ def also_line(radar: dict[str, Any]) -> Html | None:
 
 
 def topics_section(
-    radar: dict[str, Any], stats: dict[str, Any], *, week: weekly.Week, seat_order: Sequence[str], cut_note: str = "",
+    radar: dict[str, Any], stats: dict[str, Any], *, week: weekly.Week, seat_order: Sequence[str], cut_notes: Sequence[str] = (),
 ) -> Html:
+    """``cut_notes``: what cut Protokolle leave out of the rows; nothing where no row stands."""
     total = int(stats["speech_count"])
     also = also_line(radar) or ""
     if not total:
@@ -241,7 +247,7 @@ def topics_section(
             )
         # The rows first: what they leave out and how they count stands below them.
         listed = rows(topic(row, position, week=week, total=total, seat_order=seat_order) for position, row in enumerate(radar["rows"], start=1))
-        body = join((listed if radar["rows"] else "", _notes(f"{method}.", cut_note if radar["rows"] else "", also)))
+        body = join((listed if radar["rows"] else "", _notes(f"{method}.", *(cut_notes if radar["rows"] else ()), also)))
     return _SECTION.render(anchor="themen", title="Meiste Reden", body=body)
 
 
@@ -440,8 +446,11 @@ def _metrics_table(comparison: dict[str, Any] | None, stats: dict[str, Any]) -> 
     if comparison is None:
         return data_table("Umfang der Woche", [Column("Gezählt"), Column(label, numeric=True)],
                           [(name, int(stats[key])) for key, name, _kind in pulse_html.WEEK_METRICS])
+    caption = "Umfang beider Wochen"
+    if comparison["basis"] == "weekdays":
+        caption += f", nur {_compared_days(comparison['weekdays'])}"
     return data_table(
-        "Umfang beider Wochen",
+        caption,
         [Column("Gezählt"), Column(label, numeric=True), Column(comparison["previous"]["label"], numeric=True, spare=True), Column("Veränderung", numeric=True, spare=True)],
         [(
             metric["label"], int(metric["current"]), int(metric["previous"]),
@@ -504,7 +513,7 @@ def _returning(comparison: dict[str, Any], returning: Sequence[dict[str, Any]]) 
         return _LINK.render(
             target=_top(occurrence["page_path"], occurrence["index"]), label=f"{occurrence['vorgangsposition']} in {occurrence['label']}")
 
-    shown = returning[:RETURNING_LIMIT]
+    shown = sorted(returning, key=lambda row: str(row["latest"]["datum"])[:10], reverse=True)[:RETURNING_LIMIT]
     note = (
         f"{len(returning)} von {len(comparison['current']['vorgang_ids'])} Vorgängen dieser Woche "
         "standen schon in einer früheren Woche mit Sitzung auf der Tagesordnung."
@@ -680,18 +689,19 @@ def page(
     if "votes" in features:
         ids = [str(entry_protocol(entry).get("id")) for entry in week_entries]
         counts = {protocol_id: (vote_counts or {})[protocol_id] for protocol_id in ids if protocol_id in (vote_counts or {})}
-        counted_all = planned is None and coverage.week(selected_week).complete and votes_complete.issuperset(ids)
-        sentence = votes_sentence(selected_week, list(counts.values()), complete=counted_all)
+        searched, all_sittings = planned is None and votes_complete.issuperset(ids), coverage.week(selected_week).complete
+        counted_all = searched and all_sittings
+        sentence = votes_sentence(selected_week, list(counts.values()), searched=searched, all_sittings=all_sittings)
         # The rows of the Sitzungen count the votes. The lead speaks of the week only where the reader would
         # take its vote for one of the week's, or for the last of them.
         parts.append(arrival.newest_vote_lead(newest_vote, anchor="abstimmungen", note="" if counted_all and counts else sentence))
-    head_where = "in den Zahlen und in der Rangfolge dieser Woche" if radar["rows"] else "in den Zahlen dieser Woche"
     parts += [
-        topics_section(radar, stats, week=selected_week, seat_order=seat_order, cut_note=radar_cut_note(weeks, selected_week)),
+        topics_section(radar, stats, week=selected_week, seat_order=seat_order, cut_notes=(
+            week_cut_note(week_entries, "in der Rangfolge dieser Woche", "dieser Woche", tops=True), radar_cut_note(weeks, selected_week))),
         sittings_section(week_entries, stats, counts, (
             week_facts(stats, last, selected_week, coverage),
             f"{format_count(len(undated), 'neuere Sitzung', 'neuere Sitzungen')} ohne Datum nicht berücksichtigt." if undated else "",
-            week_cut_note(week_entries, head_where, "dieser Woche", tops=True),
+            week_cut_note(week_entries, "in den Zahlen dieser Woche", "dieser Woche", tops=True),
             sentence if counted_all and counts else "",
             planned or DELAY_NOTE,
         )),

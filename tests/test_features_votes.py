@@ -44,7 +44,7 @@ class VerdictTests(unittest.TestCase):
     def test_the_outcome_names_its_subject_and_its_limits(self) -> None:
         recommendation = {"title": "Beschlussempfehlung des Ausschusses"}
         computed = "Aus den Stimmenzahlen berechnet (Ja gegen Nein), kein amtliches Ergebnis eindeutig zugeordnet."
-        unknown = "Ob sie empfahl, den Antrag anzunehmen oder abzulehnen, konnten wir nicht eindeutig zuordnen."
+        unknown = "Ob sie die Annahme oder die Ablehnung empfahl, konnten wir nicht eindeutig zuordnen."
         for fields, words, notes in (
             ({"application_result": "accepted", "result_source": "official", "inverted": None}, "Angenommen", []),
             ({"application_result": "rejected", "result_source": "dip", "inverted": True}, "Antrag abgelehnt", []),
@@ -66,6 +66,16 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(newest_vote(rows)["vote"]["id"], "10")
         self.assertEqual(newest_vote(reversed(rows))["vote"]["id"], "10")
         self.assertIsNone(newest_vote([row("1", None, 1)]))
+
+    # Value: protects=the vote called the last one is not the 2. Lesung of a law whose 3. Lesung was voted on the same day; fails_when=the lead follows the list alone, which puts vote 1049 (2. Lesung) before 1050 (3. Lesung) on 2026-12-09; why_new=the list mostly runs newest first, not always; seam=none
+    def test_the_third_reading_of_a_day_is_newer_than_the_second(self) -> None:
+        def row(number: str, rank: int, title: str) -> dict[str, object]:
+            return {"vote": _vote(id=number, date="2026-12-09", rank=rank, title=title)}
+
+        second, third = row("1049", 1, "Organspende (2. Lesung)"), row("1050", 2, "Organspende (3. Lesung)")
+        self.assertEqual(newest_vote([second, third])["vote"]["id"], "1050")
+        self.assertEqual(newest_vote([row("1051", 1, "Haushalt"), row("1049", 2, "Organspende (2. Lesung)"), row("1050", 3, "Organspende (3. Lesung)")])["vote"]["id"], "1051")
+        self.assertEqual(newest_vote([second, row("1052", 2, "Anderes Gesetz (3. Lesung)")])["vote"]["id"], "1049")
 
 
 class ResultBadgeLabelTests(unittest.TestCase):

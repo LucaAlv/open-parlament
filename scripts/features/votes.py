@@ -95,17 +95,24 @@ def verdict_notes(vote: Mapping[str, Any]) -> list[str]:
     elif vote.get("result_source") not in RESULT_SOURCE_LEADS:
         notes.append(f"{RESULT_SOURCE_NOTES['derived']}.")
     if vote.get("inverted") is None and derive.abstimmungsgegenstand(vote) == "beschlussempfehlung":
-        notes.append("Ob sie empfahl, den Antrag anzunehmen oder abzulehnen, konnten wir nicht eindeutig zuordnen.")
+        notes.append("Ob sie die Annahme oder die Ablehnung empfahl, konnten wir nicht eindeutig zuordnen.")
     return notes
 
 
 def newest_vote(rows: Iterable[Mapping[str, Any]]) -> Mapping[str, Any] | None:
     """The newest of the archive's rows. Among votes of one day it is the first on the Bundestag's list
-    (``votes.rank``), which mostly runs newest first."""
+    (``votes.rank``), which mostly runs newest first. A 2. Lesung gives way to the 3. Lesung of the same
+    law, which the list can put below it (votes 1049 and 1050)."""
     dated = [row for row in rows if row["vote"].get("date")]
     newest = max((row["vote"]["date"] for row in dated), default=None)
+    day = [row for row in dated if row["vote"]["date"] == newest]
+    titles = {row["vote"].get("title") or "" for row in day}
+
+    def overtaken(title: str) -> bool:
+        return "2. Lesung" in title and title.replace("2. Lesung", "3. Lesung") in titles
+
     return min(
-        (row for row in dated if row["vote"]["date"] == newest),
+        (row for row in day if not overtaken(row["vote"].get("title") or "")),
         key=lambda row: (row["vote"]["rank"], str(row["vote"]["id"])),
         default=None,
     )
