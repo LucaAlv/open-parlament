@@ -1460,21 +1460,6 @@ Not checked for misprints: seven numbers of WP 17, which the bulk files do not h
 **Priority:** P3
 **Depends on:** None
 
-### Budget debates: what the DIP positions of 2026-12-25 leave open
-
-**What:**
-1. ~~Roll-call vote 532 names a wrong Drucksache.~~ Done in v0.49.50.0 (`LISTED_MISPRINTS`).
-2. **The "Verlauf" of a budget bill repeats the day.** DIP's position for the whole day ("Rednerlisten und Beschlüsse siehe Einzelpläne") is printed once per Einzelplan debated that day. One row per position with all its Tagesordnungspunkte would do. Older than the rule, but it now shows on every budget bill.
-3. ~~`match_debates` only adds.~~ Done in v0.50.59.0: a replay matches every sitting again, so a narrowed rule takes back what it no longer gives.
-4. ~~Third readings list the papers of the Finanzplan.~~ Done in v0.50.17.0 (`vote_links.debated_items`): the 16 rows on six items are gone, and the six of 20/152 and 21/113 with them.
-5. ~~`activities_count` stays as it was fetched.~~ Done in v0.50.59.0: a replay matches the Aktivitäten of every item again too.
-
-**Why:** Each is small.
-
-**Effort:** S each
-**Priority:** P1 (item 1), P4 (the rest)
-**Depends on:** None
-
 ### A demo build test fails at random when other tests leave a database open
 
 **What:** `tests/test_compare_page_content.py`, `DemoBuildTests.test_the_same_pages_with_other_whitespace_report_no_difference_after_parsing`, asserts an empty stderr. Python prints "ResourceWarning: unclosed database" there when it happens to clean up connections other tests left open. Close them (about 170 `sqlite3.connect` calls in `tests/` are not in a `closing`; some are closed by hand), or collect garbage before the call.
@@ -2286,28 +2271,16 @@ Found by the review of `claude/display-correctness` (2026-12-23). None prints a 
 **Priority:** P4
 **Depends on:** None
 
-### Texts the move of the bill pages left stale (2026-12-31)
-
-**What:** Found by the landing review of `claude/bills-move-out`. Code comments only; no page or figure is affected.
-1. The comment at the top of `scripts/build_site.py` says that this file emits the inline `<script>` blocks, and that a page outside `render/pages/` is one big f-string with its own `<style>` block. The bill pages were the last such pages.
-2. The docstring of `scripts/render/pages/__init__.py` names only `dossier` and `puls` as pages that count from the report JSON. That was true of the bill pages too until their port of 2026-12-30.
-3. `tests/test_code_rules.py` puts `bill_rows` in the group "pages", whose description speaks of rendering HTML; the module renders none.
-
-**Why:** A reader of the code looks for page markup in the wrong file. Checked again after the port of the bill pages: 1 and 3 still stand, and 2 asks for no change any more.
-
-**Effort:** S
-**Priority:** P4
-**Depends on:** None
-
 ### The port of the Gesetz pages to the store: what its landing review leaves open (2026-12-31)
 
 **What:** Found by the landing review of `claude/bills-from-store`. No page or figure is wrong today.
 1. ~~Three rules of `bill_rows.py` and `render/pages/bills.py` have no test that fails without them.~~ Done in v0.50.44.0: the link from a speaker to the page of the person, the rank of a Bundesrat "Beschluss" among the steps of one day, and the papers under "Weitere Vorgänge" each have one in `test_bills.CollectTests`.
 2. ~~**A Rede without a `rede_id` would get a dead link.**~~ Done in v0.50.39.0: the Dossier reads the store too. Before: The store makes one up (`p1-1-1`), so the page of a Gesetz links `#speech-1-p1-1-1`, while the Dossier, rendered from the report, has `id="speech-1-1"`. All 45,136 links on the replay of 2026-12-31 reach their Rede. It ends when the Dossier reads the store too.
 3. `validate_dip_protocol.law_positions_without_item` has no caller any more.
-4. Five tests in `test_backfill.py` and `test_review_fixes.py` replace `bill_rows.collect_bill_pages`; check whether the data pipeline they run still calls it, since it asks for `bill_slugs` now.
-5. The comment over `test_without_the_staged_lists_the_page_stands` says that the build warns about a law no list names. It warns about Drucksachen without metadata only.
+4. ~~Five tests in `test_backfill.py` and `test_review_fixes.py` replace `bill_rows.collect_bill_pages` for nothing.~~ Done 2027-01-02: they pass without it.
+5. ~~The comment over `test_without_the_staged_lists_the_page_stands` names the wrong warning.~~ Done 2027-01-02.
 6. **A wrong link a report no longer gives can stay** (Codex, 2027-01-01; in `persist_store.fill_missing_metadata`, from the change that fills link and Urheber). An empty cell of a Drucksache keeps the value of the previous store, whoever gave it. If a corrected report drops a wrong `url` and no DIP list names the Drucksache, the old link comes back, while a fresh build leaves it empty. No case is known. Fix: keep only values that came from a list.
+7. **A step without a page would lose its PDF link** (Codex, 2027-01-02; `bill_rows.collect_bill_pages`). If DIP gives a position no page and no Tagesordnungspunkt lists it, the Verlauf links the Dossier and not the Protokoll PDF. No stored position lacks a page (0 of 24,084).
 
 **Why:** Each point is harmless today and would mislead a later change.
 
@@ -4257,6 +4230,7 @@ None of them goes through `derive_presentation_state` (`publication_state.py` 96
 
 One line per finished item, giving the version and PR that shipped it, or the date it closed. When you finish an item, replace its entry with one line here. What changed belongs in CHANGELOG.md and the PR. The full entries are in git history: up to the cleanup of 2026-11-02 with `git show c932255:TODOS.md`, up to that of 2026-12-25 with `git show ab416cf9:TODOS.md`.
 
+- Item 2 of "Budget debates: what the DIP positions of 2026-12-25 leave open", "Texts the move of the bill pages left stale", and items 4 and 5 of "The port of the Gesetz pages to the store": v0.50.67.0, 2027-01-02, branch `claude/bills-wording` (`docs/plans/bills-restyle.md`, pull request W). The Verlauf of a Gesetz has one entry per step and day, and the Protokoll is no step any more.
 - "A replay can leave a report's DIP warnings one replay behind": v0.50.38.0 and v0.50.59.0, 2027-01-01, branches `claude/dossier-store` and `claude/replay-dip-matching`. Every replay matches the DIP records of every sitting again and restates its notices with them.
 - Faster rebuilds (request of 2026-12-31): v0.50.65.0, 2027-01-01, branch `claude/faster-rebuilds`. A rebuild waits for the disk once, before the new store takes the old one's place. The gain is small: a full replay took 478 s instead of 498 s, and 639 s instead of 703 s beside a test suite, one run each. What stays open is under "Faster rebuilds: review findings (2027-01-01)".
 - "Vote links: the Vorgang-level side of patterns B and C", item 1, with the DIP links of the 80 Tagesordnungspunkte whose page range moved ("Reden whose Inhaltsverzeichnis entry prints no page"): v0.50.59.0, 2027-01-01, branch `claude/replay-dip-matching`. Every replay matches the DIP records of every sitting with its items again (`rematch_dip_records`), and an online update does after a change of the rule (`DIP_MATCH_VERSION`). Item–position links 18,836 → 18,876, item–Drucksache links 76,992 → 77,104, rows of `agenda_item_politikfelder` 14,519 → 14,521, no vote link moves. What is left stands in that entry.

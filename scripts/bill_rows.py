@@ -11,7 +11,7 @@ import sqlite3
 import sys
 import unicodedata
 from collections import defaultdict
-from typing import Any, Iterable, Iterator, Mapping
+from typing import Any, Iterable, Iterator, Mapping, NamedTuple
 
 import derive
 import reden
@@ -47,13 +47,11 @@ def unique_records(records: list[dict[str, Any]], keys: tuple[str, ...]) -> list
 
 
 # Same-day order of a bill's timeline events, latest step highest. A Drucksache
-# dated on the sitting day is filed before the debate it belongs to, the sitting's
-# Plenarprotokoll only records the day, a roll-call vote happens inside its
-# Beratung, and the Gesetzesbeschluss follows the final Beratung. A kind not
-# listed ranks by where the event came from (BILL_EVENT_ORIGIN_RANK), so an
+# dated on the sitting day is filed before the debate it belongs to, a roll-call
+# vote happens inside its Beratung, and the Gesetzesbeschluss follows the final
+# Beratung. A kind not listed ranks by where the event came from (BILL_EVENT_ORIGIN_RANK), so an
 # unfamiliar Vorgangsposition still outranks a Drucksache of the same day.
 BILL_STEP_RANK = {
-    "Plenarprotokoll": 0,
     "Gesetzentwurf": 10,
     "Antrag": 10,
     "Unterrichtung": 10,
@@ -181,7 +179,6 @@ def collect_bill_pages(conn: sqlite3.Connection) -> list[dict[str, Any]]:
             bill["documents"].append(document)
             # Without the title: a paper on several Vorgänge has the title of one of them.
             add_event("document", date=paper["date"], kind=paper["document_type"] or "Drucksache", title="", source=_document_citation(document), url=document["url"])
-        bill["introduced_by"] = unique_values([origin for document in bill["documents"] for origin in document["urheber"]])
 
         debates: dict[str, dict[str, Any]] = {}
         seen_items: list[str] = []
@@ -191,6 +188,8 @@ def collect_bill_pages(conn: sqlite3.Connection) -> list[dict[str, Any]]:
             page = f"../{dossier_path(protocol['document_number'])}"
             citation = f"BT-PlPr. {protocol['document_number']}"
             printed_steps: list[tuple[str, tuple[int, int] | None]] = []
+            # Step and title -> what DIP gives under them on this day, in order.
+            held: dict[tuple[str, str], list[StepPart]] = defaultdict(list)
             unassigned = []
             for step in sitting_steps:
                 kind = step["vorgangsposition"] or "Plenarberatung"
@@ -204,7 +203,7 @@ def collect_bill_pages(conn: sqlite3.Connection) -> list[dict[str, Any]]:
                 printed_in = step["document_kind"] or "Plenarprotokoll"
                 bill["documents"].append({"dokumentnummer": step["document_number"], "drucksachetyp": printed_in, "datum": protocol["date"],
                                           "url": step["pdf_url"], "urheber": []})
-                add_event("document", date=protocol["date"], kind=printed_in, title="", source=_document_citation(bill["documents"][-1]), url=step["pdf_url"])
+                places: dict[str, Place] = {}
                 for item_id in its_items:
                     item, first = items[item_id], items[first_part[item_id]]
                     if first["id"] not in debates:
@@ -216,14 +215,15 @@ def collect_bill_pages(conn: sqlite3.Connection) -> list[dict[str, Any]]:
                         seen_items.append(item_id)
                         debates[first["id"]]["speech_count"] += len(speeches.get(item_id, ()))
                         bill["related"].extend(related(item_id, vorgang_id))
-                    add_event("position", date=protocol["date"], kind=kind, title=step["titel"] or "",
-                              source=f"{citation} · {' '.join(str(first['top_id']).split())}", url=debates[first["id"]]["href"], details=details)
+                    places[first["id"]] = Place(" ".join(str(first["top_id"]).split()), debates[first["id"]]["href"])
+                held[kind, step["titel"] or ""].append(StepPart(tuple(places.values()), details))
             # A Nachtrag carries the name of the step it adds to and follows it.
             unassigned.sort(key=lambda row: bool(row[0]["is_supplement"]))
             for step, kind, details in unassigned:
                 pages = _printed_pages([step])
-                add_event("position", date=protocol["date"], kind=kind, title=step["titel"] or "",
-                          source=f"{citation}{f', {pages}' if pages else ''}", url=step["pdf_url"], details=details)
+                held[kind, step["titel"] or ""].append(StepPart((Place(pages, step["pdf_url"]),) if pages else (), details))
+            for (kind, title), parts in held.items():
+                add_event("position", date=protocol["date"], kind=kind, title=title, **_step_source(citation, page, parts))
             readings = [step for step, _kind, _details in unassigned if _is_separate_reading(step, printed_steps)]
             if readings:
                 bill["protocol_refs"].append({
@@ -248,7 +248,7 @@ def collect_bill_pages(conn: sqlite3.Connection) -> list[dict[str, Any]]:
                       source=f"BT-PlPr. {vote['protocol_number']}" if vote["protocol_number"] else "", url=vote["href"], vote_id=vote["id"])
         # On one day the procedurally later step leads (BILL_STEP_RANK).
         events.sort(key=lambda row: (row[1]["date"] or "", row[0]), reverse=True)
-        bill["events"] = unique_records([event for _rank, event in events], ("date", "kind", "title", "source", "vote_id", "details"))
+        bill["events"] = unique_records([event for _rank, event in events], ("date", "kind", "title", "source", "url", "vote_id", "parts"))
         latest = bill["events"][0]
         bill["latest_date"] = first_value(latest["date"], *(ref["protocol_date"] for ref in bill["protocol_refs"]))
         bill["latest_step"] = latest["kind"]
@@ -260,7 +260,7 @@ def collect_bill_pages(conn: sqlite3.Connection) -> list[dict[str, Any]]:
 
 
 def _bill(vorgang_id: str, title: str) -> dict[str, Any]:
-    return {"vorgang_id": vorgang_id, "slug": bill_slug(vorgang_id), "title": title, "primary_document": "", "introduced_by": [],
+    return {"vorgang_id": vorgang_id, "slug": bill_slug(vorgang_id), "title": title, "primary_document": "",
             "latest_date": "", "latest_step": "", "protocol_refs": [], "documents": [], "related": [], "events": [],
             "votes": [], "entschliessung_votes": [], "other_votes": [], "speakers": []}
 
@@ -302,10 +302,45 @@ def _page_span(step: Mapping[str, Any]) -> tuple[int, int] | None:
         return None
 
 
-def position_details(position: Mapping[str, Any], decisions: Iterable[Mapping[str, Any]], referrals: Iterable[Mapping[str, Any]]) -> tuple[str, ...]:
-    """What DIP records about one step of a Vorgang besides its name and page, one
-    line each: every decision, the committees of an Überweisung, and DIP's note."""
-    lines = [f"In DIP als {label} geführt" for field, label in (("is_supplement", "Nachtrag"), ("is_continuation", "Fortsetzung")) if position[field]]
+class Place(NamedTuple):
+    """Where a step stands: a Tagesordnungspunkt in its Dossier, or the pages of the
+    Protokoll where no Tagesordnungspunkt lists it."""
+
+    label: str
+    href: str | None
+
+
+class Detail(NamedTuple):
+    """What DIP records about a step under one ``label``, such as its decisions.
+    A mark without more to say, such as "In DIP als Nachtrag geführt", has no values."""
+
+    label: str
+    values: tuple[str, ...]
+
+
+class StepPart(NamedTuple):
+    """One position of DIP under a step of a day. A budget has one per Einzelplan."""
+
+    places: tuple[Place, ...]
+    details: tuple[Detail, ...]
+
+
+def _step_source(citation: str, page: str, parts: list[StepPart]) -> dict[str, Any]:
+    """What a step of one day names as its source: the one place all its parts share,
+    else the Dossier of the day, and each part keeps its own places."""
+    places = {part.places for part in parts}
+    if len(places) > 1 or len(parts[0].places) != 1:
+        return {"source": citation, "url": page, "parts": tuple(parts)}
+    [place] = parts[0].places
+    return {"source": f"{citation}{', ' if place.label.startswith('S. ') else ' · '}{place.label}", "url": place.href,
+            "parts": tuple(part._replace(places=()) for part in parts)}
+
+
+def position_details(position: Mapping[str, Any], decisions: Iterable[Mapping[str, Any]], referrals: Iterable[Mapping[str, Any]]) -> tuple[Detail, ...]:
+    """What DIP records about one step of a Vorgang besides its name and page: every
+    decision, the committees of an Überweisung, and DIP's note."""
+    found = [Detail(f"In DIP als {label} geführt", ()) for field, label in (("is_supplement", "Nachtrag"), ("is_continuation", "Fortsetzung")) if position[field]]
+    taken = []
     for decision in decisions:
         # DIP puts some notes in brackets of its own: "(zu Artikel 125c GG)".
         note = re.sub(r"^\(([^()]*)\)$", r"\1", decision["note"] or "")
@@ -313,21 +348,28 @@ def position_details(position: Mapping[str, Any], decisions: Iterable[Mapping[st
         if decision["document_numbers"]:
             text += f" ({decision['document_numbers']})"
         if decision["page"]:
-            text += f", S. {decision['page']}"
-        lines.append(f"Beschluss laut DIP: {text}")
+            text += f", S. {_page_label(decision['page'])}"
+        taken.append(text)
+    if taken:
+        found.append(Detail("Beschluss laut DIP" if len(taken) == 1 else "Beschlüsse laut DIP", tuple(taken)))
     committees = []
     for referral in referrals:
         marks = ", ".join(part for part in ("federführend" if referral["is_lead"] else "", referral["referral_type"] or "") if part)
         committees.append(f"{referral['committee'] or 'Ausschuss nicht erfasst'}{f' ({marks})' if marks else ''}")
     if committees:
-        lines.append(f"Ausschüsse laut DIP: {'; '.join(committees)}")
+        found.append(Detail("Ausschüsse laut DIP", ("; ".join(committees),)))
     if position["abstract"]:
-        lines.append(f"Vermerk in DIP: {position['abstract']}")
-    return tuple(lines)
+        found.append(Detail("Vermerk in DIP", (position["abstract"],)))
+    return tuple(found)
+
+
+def _page_label(page: Any, quadrant: str | None = None) -> str:
+    """"24003 B", as the site writes a page of a Protokoll; DIP writes "24003B"."""
+    return re.sub(r"(?<=\d)(?=[A-D]\b)", " ", f"{page}{quadrant or ''}")
 
 
 def _printed_pages(positions: list[dict[str, Any]]) -> str:
-    """"S. 27594A–27602D" for positions of one sitting, overlapping page ranges
+    """"S. 27594 A bis 27602 D" for positions of one sitting, overlapping page ranges
     joined, the others listed; "" when DIP gives no page."""
     ranges: list[list[tuple[int, str]]] = []
     for position in sorted((p for p in positions if _page_span(p)), key=lambda p: (_page_span(p), p["page_start_quadrant"] or "")):
@@ -337,7 +379,7 @@ def _printed_pages(positions: list[dict[str, Any]]) -> str:
             ranges[-1][1] = max(ranges[-1][1], last)
         else:
             ranges.append([first, last])
-    labels = [f"{first[0]}{first[1]}" + (f"–{last[0]}{last[1]}" if last != first else "") for first, last in ranges]
+    labels = [_page_label(*first) + (f" bis {_page_label(*last)}" if last != first else "") for first, last in ranges]
     return f"S. {', '.join(labels)}" if labels else ""
 
 

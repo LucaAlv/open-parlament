@@ -467,7 +467,7 @@ GROUPS: dict[str, tuple[frozenset[str], str]] = {
     ),
     "pages": (
         frozenset({"render_html", "sitting_coverage", "bill_rows", "features", "render"}),
-        "renders HTML from the rows it is given; it never opens the store writer",
+        "the site's pages: renders HTML, and orders the rows it is given (``bill_rows``, ``sitting_coverage``); it never opens the store writer",
     ),
     "reader": (
         frozenset({"site_store", "member_rows", "persons", "stored_report"}),

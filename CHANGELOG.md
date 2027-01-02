@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.67.0] - 2027-01-02
+
+The course of a law is shorter to read. Until now, the page of a budget law printed the same day once for every ministry's budget debated on it. Every page also listed the minutes of a sitting (Plenarprotokoll) as a step of their own beside the debate printed in them. Now each step stands once per day, and the single budgets stand below it, each with its link, decision and note. On the budget law for 2023, the longest page, that takes off a tenth of the height on a phone (39,938 to 35,322 pixels).
+
+No figure of the data moves, and no page loses a link. In the list of laws, the papers are counted without the minutes: "5 Drucksachen" stands where "7 Dokumente" stood, because the line already counts the debates.
+
+### Changed
+
+- **A step of a law stands once per day.** Where the Bundestag's documentation system DIP lists several parts for it, each part is named with its own place in the sitting. The 4,344 entries "Plenarprotokoll" are gone. The minutes stay under "Dokumente" with their PDF.
+- **Several decisions on one step stand as a list under one label.** Before, each line began with "Beschluss laut DIP".
+- **The link at the top of a law names its source**, such as "BT-PlPr. 21/118, S. 15068 D", instead of "Quelle öffnen".
+- **The list no longer says "0 namentliche Abstimmungen".** It stood at 2,167 of 2,425 laws, although the data only say that no roll-call vote is linked.
+- **Page numbers of the minutes are written as on the other pages**: "S. 28579 D bis 28581 A" instead of "S. 28579D–28581A".
+
 ## [0.50.65.0] - 2027-01-01
 
 Building the database anew is a little faster. Each build writes a private copy, which then takes the place of the old database. The program used to wait for the disk after every step of writing that copy. Now it waits once, when the copy is finished. No figure moves.
