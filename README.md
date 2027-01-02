@@ -432,7 +432,7 @@ Every ordinary build publishes the same public destinations and source-backed se
 
 In sitting dossiers, names in roll-call member lists link to the matching Personenseite when the identity is unambiguous. Otherwise the row keeps its Bundestag profile link, or shows a plain name when no profile is available.
 
-The page of a sitting shows no AI summaries. `--summary-mode` still writes them into the report of a sitting, and the week radar on `puls.html` prints one that a report holds, once their citations are checked to resolve. That check does not prove that a claim is factually supported or balanced.
+The page of a sitting shows no AI summaries. `--summary-mode` still writes them into the report of a sitting, once their citations are checked to resolve, and the week radar on `puls.html` prints one that a report holds. That check does not prove that a claim is factually supported or balanced.
 
 Operators control only optional acquisition work. List those controls and their effective provenance without network or build work with:
 
