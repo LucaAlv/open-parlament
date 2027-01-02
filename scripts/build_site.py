@@ -4422,7 +4422,7 @@ def votes_archive_rows(database_path: Path) -> list[dict[str, Any]]:
             "fraction_positions": fraction_positions,
             "procedure_type": _vote_procedure_type(vote, item, entry.sitting_documents),
             "abweichler": vote["abweichler_count"],
-            "href": votes_feature.vote_panel_href(vote, entry.document_number),
+            "href": vote_path(vote["id"]).removeprefix("votes/"),
             "month": _month_label(vote.get("date")),
         })
     return sorted(
@@ -4442,10 +4442,11 @@ def _month_label(date_iso: str | None) -> str:
     return facts.month_display(f"{year}-{month}")
 
 
-def write_votes_archive_page(output_dir: Path, rows: list[dict[str, Any]], newest: render_shell.Sitting | None) -> dict[str, Any]:
+def write_votes_archive_page(output_dir: Path, rows: list[dict[str, Any]], newest: render_shell.Sitting | None, *,
+                             unfinished: Sequence[str] = (), exclusions: Sequence[Mapping[str, Any]] = ()) -> dict[str, Any]:
     index_path = output_dir / "votes" / "index.html"
     index_path.parent.mkdir(parents=True, exist_ok=True)
-    index_path.write_text(votes_archive.page(rows, newest), encoding="utf-8")
+    index_path.write_text(votes_archive.page(rows, newest, unfinished=unfinished, exclusions=exclusions), encoding="utf-8")
     return {"count": len(rows), "index_path": index_path}
 
 
@@ -5149,6 +5150,8 @@ class SittingRows:
     coverage: sitting_coverage.SittingCoverage = sitting_coverage.UNKNOWN
     #: Component -> how completely each Sitzung is fetched.
     acquired: Mapping[str, Sequence[site_store.Acquired]] = field(default_factory=dict)
+    #: The Sitzungen whose roll-call votes are not fully fetched, newest first.
+    votes_unfinished: tuple[str, ...] = ()
     #: Protocol id -> its roll-call votes, counted.
     vote_counts: Mapping[str, votes_feature.SittingVoteCount] = field(default_factory=dict)
     #: The Zusammenschlüsse, most seats first (``site_store.seat_order``).
@@ -5173,9 +5176,12 @@ def read_sitting_rows(database_path: Path, today: date) -> SittingRows:
     with contextlib.closing(facts.open_readonly(database_path)) as conn:
         sittings = tuple(site_store.sittings(conn))
         catalog = facts.stored_sitting_catalog(conn)
+        acquired = site_store.acquisitions(conn)
         return SittingRows(
             sittings, None if catalog is None else site_store.listed_sittings(conn), tuple(site_store.listed_numbers(conn)), tuple(site_store.coverage_exclusions(conn)),
-            build_sitting_coverage(sittings, catalog, today), site_store.by_component(site_store.acquisitions(conn)),
+            build_sitting_coverage(sittings, catalog, today), site_store.by_component(acquired),
+            tuple(sitting.number for sitting in sittings
+                  if (votes := acquired.get(sitting.id, {}).get("votes")) is None or votes.shown_state != "complete"),
             votes_feature.sitting_vote_counts(conn), tuple(site_store.seat_order(conn)), site_store.agenda_places(conn))
 
 
@@ -5390,7 +5396,8 @@ def render_site(
         file=sys.stderr,
     )
     # The archive reads the store, not the reports (A4 slice 1).
-    votes_output = write_votes_archive_page(output_dir, votes_archive_rows(database_path), rows.newest)
+    votes_output = write_votes_archive_page(output_dir, votes_archive_rows(database_path), rows.newest,
+                                            unfinished=rows.votes_unfinished, exclusions=rows.exclusions)
     vote_page_count = write_vote_pages(output_dir, database_path, newest=rows.newest, mp_lookup=mp_lookup, bill_slugs=bill_slugs or set())
     print(f"abstimmungen: {votes_output['count']} im Archiv, {vote_page_count} Seiten", file=sys.stderr)
     write_analysen_pages(output_dir, manifest, rows.seat_order, rows.agenda_places)

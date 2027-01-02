@@ -3579,8 +3579,8 @@ class VotesArchiveTests(unittest.TestCase):
         self.assertEqual(Page(markup).text().count("anders als die Mehrheit"), 1)
         self.assertIn("1 stimmt anders als die Mehrheit der eigenen Fraktion oder Gruppe", Page(markup).text())
 
-    # Value: protects=every archive link lands on exactly one panel of its dossier page (D9); fails_when=render and archive disagree on the anchor or a duplicated vote gets two ids; why_new=no vote anchor before B4; seam=none
-    def test_every_archive_link_lands_on_exactly_one_panel(self) -> None:
+    # Value: protects=the link from a vote's page lands on exactly one panel of its dossier page (D9); fails_when=render and link disagree on the anchor or a duplicated vote gets two ids; why_new=no vote anchor before B4; seam=none
+    def test_every_panel_link_lands_on_exactly_one_panel(self) -> None:
         report = json.loads((_support.FIXTURES / "report.json").read_text(encoding="utf-8"))
         voted = next(item for item in report["agenda_items"] if item.get("votes"))
         # The same vote under a second TOP renders twice; its anchor must not.
@@ -3592,7 +3592,7 @@ class VotesArchiveTests(unittest.TestCase):
         page = _site_store_fixture.dossier(report)
         self.assertEqual(len(rows), 2)
         for row in rows:
-            fragment = row["href"].split("#", 1)[1]
+            fragment = build_site.votes_feature.vote_panel_href(row["vote"], "20/999").split("#", 1)[1]
             self.assertEqual(page.count(f'id="{fragment}"'), 1, fragment)
         self.assertEqual(page.count('class="vote-panel" id="vote-'), 2)
 
@@ -3600,14 +3600,10 @@ class VotesArchiveTests(unittest.TestCase):
         rows = _site_store_fixture.archive_rows([{"page_path": Path("x.html")}, {"report": None}])
         self.assertEqual(rows, [])
 
-    # Value: protects=an archive link lands on the dossier the build writes for the vote's sitting; fails_when=the href is built from another slug than report_paths (the dossier writer's) or from a render-time page_path; why_new=the store-built archive has no page_path, the href comes from protocols.document_number; seam=none
+    # Value: protects=the link from a vote's page lands on the dossier the build writes for the vote's sitting; fails_when=the href is built from another slug than report_paths (the dossier writer's); why_new=the store-built archive has no page_path, the href comes from protocols.document_number; seam=none
     def test_href_names_the_dossier_of_the_votes_sitting_by_its_protocol_number(self) -> None:
-        vote = {"id": "v 1", "date": "2026-06-10", "title": "T"}
-        entry = {"report": {"protocol": {"datum": "2026-06-10", "dokumentnummer": "21/82"}, "agenda_items": [self._item(1, [vote])]},
-                 "page_path": Path("anything-else.html")}
-        rows = _site_store_fixture.archive_rows([entry])
         _, page_path, _ = build_site.report_paths(Path("out"), "21/82")
-        self.assertEqual(rows[0]["href"], f"../protocols/{page_path.name}#vote-v_20_1")
+        self.assertEqual(build_site.votes_feature.vote_panel_href({"id": "v 1"}, "21/82"), f"../protocols/{page_path.name}#vote-v_20_1")
 
     def test_collect_sorts_same_date_ties_by_id_descending(self) -> None:
         entry = self._entry(
@@ -3745,9 +3741,8 @@ class VotesArchiveTests(unittest.TestCase):
         self.assertIn('vote-result-accepted vote-result-derived"', markup)
         self.assertIn('>Angenommen <span class="vote-result-note">(berechnet)</span></span>', markup)
         self.assertIn('href="https://dserver.bundestag.de/btd/21/065/2106561.pdf"', markup)
-        # votes/index.html sits one level down, so the dossier link climbs out.
         self.assertEqual([(link.text(), link.attrs["href"]) for title in Page(markup).select("h3.vrow-title") for link in title.select("a")],
-                         [("T", "../protocols/plenarprotokoll-21-82.html#vote-v1")])
+                         [("T", "abstimmung-v1.html")])
 
     def test_render_index_chips_expose_pressed_state_and_months_are_filterable(self) -> None:
         vote = {
@@ -3881,15 +3876,6 @@ class VotesArchiveTests(unittest.TestCase):
         self.assertEqual(build_site._month_label("2026-00-10"), "Unbekanntes Datum")
         self.assertEqual(build_site._month_label("2026-13-10"), "Unbekanntes Datum")
         self.assertEqual(build_site._month_label("2026-12-10"), "Dezember 2026")
-
-    def test_render_index_title_is_plain_text_when_href_is_missing(self) -> None:
-        vote = {"id": "v1", "date": "2026-06-10", "title": "Ohne Link"}
-        rows = _site_store_fixture.archive_rows([self._entry("2026-06-10", "21/82", [self._item(1, [vote])])])
-        # A vote whose protocol row is gone (votes.protocol_id is ON DELETE SET NULL) has no dossier to link.
-        rows[0]["href"] = None
-        page = Page(_site_store_fixture.archive_page(rows))
-        titles = page.select("h3.vrow-title")
-        self.assertEqual([(title.text(), title.select("a")) for title in titles], [("Ohne Link", [])])
 
 
 class BuildClockAndWeekTests(unittest.TestCase):

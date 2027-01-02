@@ -17,6 +17,7 @@ from _support import FIXTURES
 
 import build_site
 from render import static
+from render.pages import votes_archive
 from render.shell import Sitting
 
 
@@ -100,6 +101,62 @@ class RowTests(unittest.TestCase):
         unstyled = {"vote-result-accepted", "vote-result-rejected", "vote-result-derived", "doc-link-list"}
         self.assertLessEqual(unstyled, used)
         self.assertEqual({name for name in used - unstyled if not re.search(rf"\.{re.escape(name)}(?![\w-])", css)}, set())
+
+
+def archive_of(*entries: dict[str, Any], **store: Any) -> tuple[Page, set[str]]:
+    """The archive as a build writes it for a store of ``entries``, and the files beside it."""
+    with tempfile.TemporaryDirectory() as tmp:
+        output = Path(tmp) / "site"
+        path = _site_store_fixture.build_site_store(output, _site_store_fixture.persistable(list(entries)), **store)
+        sittings = build_site.read_sitting_rows(path, date(2026, 9, 15))
+        build_site.write_votes_archive_page(output, build_site.votes_archive_rows(path), sittings.newest, unfinished=sittings.votes_unfinished, exclusions=sittings.exclusions)
+        build_site.write_vote_pages(output, path, newest=sittings.newest, mp_lookup={}, bill_slugs=set())
+        return Page((output / "votes" / "index.html").read_text(encoding="utf-8")), {file.name for file in (output / "votes").iterdir()}
+
+
+def sitting(number: str, state: str | None, *votes: dict[str, Any]) -> dict[str, Any]:
+    fetched = {} if state is None else {"acquisition": {"votes": {"acquisition_state": state, "acquired_at": "2026-06-11T00:00:00Z"}}}
+    return {"report": {"protocol": {"dokumentnummer": number, "datum": "2026-06-10"}, **fetched,
+                       "validation_summary": {"roll_call_scan_end": "date_passed"},
+                       "agenda_items": [{"index": 1, "top_id": "1", "heading": "TOP", "votes": list(votes)}]}}
+
+
+class LinkTests(unittest.TestCase):
+    # Value: protects=every row of the archive leads to the page of its own vote, and that page exists; fails_when=the link and the file name are built by different rules, or a row links the Dossier again; why_new=the pages are new; seam=build_site.write_votes_archive_page with write_vote_pages
+    def test_every_row_links_the_page_of_its_vote(self) -> None:
+        votes = [{"id": vote_id, "date": "2026-06-10", "title": f"Titel {vote_id}"} for vote_id in ("990", "v 1")]
+        page, files = archive_of(sitting("21/82", "complete", *votes))
+        targets = {link.text(): link.attrs["href"] for title in page.select("h3.vrow-title") for link in title.select("a")}
+        self.assertEqual(targets["Titel 990"], "abstimmung-990.html")
+        self.assertEqual(set(targets), {"Titel 990", "Titel v 1"})
+        self.assertLessEqual(set(targets.values()), files)
+
+
+class UnfinishedTests(unittest.TestCase):
+    # Value: protects=the archive never passes for complete while votes of a Sitzung are missing; fails_when=a partial, failed, unrequested or unrecorded fetch goes unnamed, or a complete one is named; why_new=the archive said "Jede namentliche Abstimmung" whatever the store lacked; seam=build_site.write_votes_archive_page
+    def test_sittings_whose_votes_are_not_fully_fetched_are_named(self) -> None:
+        vote = {"id": "1", "date": "2026-06-10", "title": "T"}
+        page, _ = archive_of(sitting("21/9", "partial", vote), sitting("21/10", "complete"), sitting("21/11", None), sitting("21/12", "not_requested"))
+        self.assertIn("Die namentlichen Abstimmungen von 3 Sitzungen sind noch nicht vollständig abgerufen: 21/12, 21/11, 21/9.", page.text())
+        one, _ = archive_of(sitting("21/9", "failed", vote))
+        self.assertIn("Die namentlichen Abstimmungen der Sitzung 21/9 sind noch nicht vollständig abgerufen.", one.text())
+        none, _ = archive_of(sitting("21/10", "complete", vote))
+        self.assertNotIn("abgerufen", none.text())
+
+    def test_a_long_list_names_the_newest_and_counts_the_rest(self) -> None:
+        page = Page(votes_archive.page([row()], None, unfinished=[f"21/{number}" for number in range(20, 8, -1)]))
+        self.assertIn("von 12 Sitzungen sind noch nicht vollständig abgerufen: 21/20, 21/19, 21/18, 21/17, 21/16 und 7 weiteren.", page.text())
+
+    def test_an_empty_archive_says_nothing_was_found_only_of_what_was_fetched(self) -> None:
+        page, _ = archive_of(sitting("21/9", "partial"))
+        self.assertIn("Keine namentlichen Abstimmungen", page.text())
+        self.assertIn("der Sitzung 21/9 sind noch nicht vollständig abgerufen", page.text())
+
+    def test_an_excluded_sitting_is_named_with_the_way_to_its_reason(self) -> None:
+        excluded = {"document_number": "18/20", "date": "2014-03-13", "reason": "source_defect", "reason_detail": "Die Datei fehlt."}
+        page, _ = archive_of(sitting("21/10", "complete", {"id": "1", "date": "2026-06-10", "title": "T"}), exclusions=[excluded])
+        self.assertIn("Sitzung 18/20 steht nicht im Datenbestand. Hatte sie namentliche Abstimmungen, fehlen sie hier.", page.text())
+        self.assertIn(("Warum, steht bei den Sitzungen", "../overview.html"), [(link.text(), link.attrs["href"]) for link in page.select("a")])
 
 
 class FilterTests(unittest.TestCase):
