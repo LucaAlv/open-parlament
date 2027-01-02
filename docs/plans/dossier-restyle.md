@@ -70,7 +70,7 @@ Code is `scripts/render/pages/dossier.py` unless a file is named. "Kit" is `scri
 | `details.speech-card#speech-<index>-<rede>` | `components/speech.py: speech()`, a closed `<details>` with the slip inside | PR 3, 4 |
 | `#sitting-votes` (23 pages [m]), "Beiträge ohne gesicherte TOP-Zuordnung" (133 pages [m]) | the same section form after the last item | PR 4 |
 | KI-Zusammenfassungen | nothing: none exist, not in v1. The page stops calling the component | PR 4 |
-| Development view | `page(dev=True)`, records in `folded_group` with `<pre class="code">`; publication refuses the page as today | PR 3 `.code`, 4 |
+| Development view | `page(dev=True)`, records in `folded_group` with `<pre class="code">`; publication refuses the page as today | PR 4, `.code` from `claude/daten-restyle` |
 | `attention_runtime_script`, `speech_hash_runtime_script`, theme script | `site.js`: `unfold` also opens a Rede and a Beitrag and scrolls to it. A browser opens only what encloses a link's target, not the target itself | PR 3 |
 
 **Ids that other pages link.** All links from the built site into Dossiers were followed [r]; none is broken today.
@@ -229,7 +229,7 @@ Tests **and** browser checks are green after every commit. Pages are written thr
 
 A to B is compared by kind and counted; the two moves touch 2,939 and 15 cards. Ten pages are read in full.
 
-**PR 3. The parts, on the specimen page only.** `speech.py`, `beleg` and `gap` with an id, `.item`, speaker row, ranking row, `.code`, the grid of Drucksachen, print rules, `unfold` in `site.js`, `specimen.py`, `komponenten_browser_check.js`. No page changes: the site differs only in the names of the stylesheet and the script. `DESIGN.md`: only the inventory rows that say "Not built yet".
+**PR 3. The parts, on the specimen page only.** `speech.py`, `beleg` and `gap` with an id, `.item`, speaker row, ranking row, the grid of Drucksachen, print rules, `unfold` in `site.js`, `specimen.py`, `komponenten_browser_check.js`. No page changes: the site differs only in the names of the stylesheet and the script. `DESIGN.md`: four new inventory rows (Ranking, Tagesordnungspunkt, Drucksachen, Speakers), because these parts had none. `.code` is not part of it: `claude/daten-restyle` builds it, and PR 4 needs it if that branch is refused.
 
 **PR 4. The restyle.** Three commits:
 1. `_dossier_votes.py` with its tests, not called yet. The source rules apply to it from the start.
