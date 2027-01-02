@@ -255,9 +255,10 @@ def _age(cache: dict[str, Any], key: str, now: datetime) -> timedelta | None:
 def _is_due(cache: dict[str, Any] | None, now: datetime, max_age_days: int = MAX_AGE_DAYS) -> bool:
     if cache is None:
         return True
-    failed = _age(cache, "failed_at", now)
-    if failed is not None and failed < RETRY_AFTER:
-        return False
+    if cache.get("failed_at") is not None:
+        # Only a refresh that read every file takes the stamp away, so what was missed stays due.
+        failed = _age(cache, "failed_at", now)
+        return failed is None or failed >= RETRY_AFTER
     age = _age(cache, "fetched_at", now)
     if age is None:
         return True

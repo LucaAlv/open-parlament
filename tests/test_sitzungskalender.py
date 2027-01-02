@@ -278,6 +278,19 @@ class RefreshIfDueTests(unittest.TestCase):
         self.assertEqual((cache["fetched_at"], cache["failed_at"]), (None, NOW.isoformat()))
         refresh(self.out, FakeSource(), now=NOW + timedelta(hours=24))
         self.assertEqual(sorted(json.loads(self.cache_file.read_text(encoding="utf-8"))["years"]), ["2026", "2027"])
+        # The same where the last full refresh is younger than a week and next year is already there.
+        broken = FakeSource()
+        broken.pages[ICS_2026_URL] = "<html>Wartung</html>"
+        cache = json.loads(self.cache_file.read_text(encoding="utf-8"))
+        del cache["years"]["2027"]
+        october = datetime(2026, 10, 7, 12, tzinfo=timezone.utc)
+        cache["fetched_at"] = (october - timedelta(days=2)).isoformat()
+        self.cache_file.write_text(json.dumps(cache), encoding="utf-8")
+        refresh(self.out, broken, now=october)
+        self.assertIn("2027", json.loads(self.cache_file.read_text(encoding="utf-8"))["years"])
+        later = FakeSource()
+        refresh(self.out, later, now=october + timedelta(hours=24))
+        self.assertIn(ICS_2026_URL, later.calls)
 
     # Value: protects=a full or read-only disk does not stop a build whose calendar fetch failed; fails_when=the write of the failure stamp raises; why_new=the failure path writes a file since the stamp exists; seam=refresh_if_due
     def test_a_failure_that_cannot_be_recorded_only_warns(self) -> None:
