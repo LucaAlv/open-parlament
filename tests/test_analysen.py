@@ -133,7 +133,7 @@ class PageTests(unittest.TestCase):
         for source in (manifest(fixture.rows()), manifest([]), None):
             root = self.write(source)
             names = {path.name for path in root.iterdir()}
-            self.assertEqual(len(names), 3 + 14)
+            self.assertEqual(len(names), 3 + 14 + 7)
             for name in names:
                 for link in self.page(root, name).links():
                     target = link.partition("#")[0]

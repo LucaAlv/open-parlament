@@ -27,6 +27,10 @@ FULL, THIN, SHORT, SHORT_THIN = "full", "thin", "short", "short-thin"
 CURVE, DOTS = "curve", "dots"
 
 
+#: With more periods than this, marks of the usual size would touch.
+MANY_PERIODS = 25
+
+
 class Point(NamedTuple):
     value: float
     mark: str
@@ -49,12 +53,13 @@ class Curve(NamedTuple):
 
 class Axis(NamedTuple):
     """The periods from the oldest to the newest as the tooltip names them, the
-    first period of each part of the time axis with its label, and the top of
-    the scale in percent with its steps."""
+    first period of each part of the time axis with its label, and the steps of
+    the scale. ``unit`` follows the highest step."""
 
     periods: Sequence[str]
     parts: Sequence[tuple[int, str]]
     steps: Sequence[int]
+    unit: str = " %"
 
 
 class Panel(NamedTuple):
@@ -94,10 +99,10 @@ _KEY_MARK = Template("shape", '<svg class="key-mark" viewBox="0 0 28 14" width="
 
 
 def steps(highest: float) -> tuple[int, ...]:
-    """The steps of a scale from 0 that holds ``highest`` percent: at most four,
-    in whole percent, so an axis starts at zero and is easy to read."""
+    """The steps of a scale from 0 that holds ``highest``: at most four, in whole
+    numbers, so an axis starts at zero and is easy to read."""
     top = max(1, math.ceil(highest))
-    step = next(size for size in (1, 2, 5, 10, 20, 25) if size * 4 >= top)
+    step = next(size for size in (1, 2, 5, 10, 20, 25, 50, 100, 250, 500, 1000, 2500) if size * 4 >= top)
     return tuple(range(0, math.ceil(top / step) * step + 1, step))
 
 
@@ -121,7 +126,7 @@ def _grid(axis: Axis) -> Html:
     lines = [_line("grid", LEFT, _y(axis, step), WIDTH - RIGHT, _y(axis, step)) for step in axis.steps]
     lines += [_line("part", x, TOP, x, HEIGHT - BOTTOM) for index, _ in axis.parts[1:] for x in [_x(axis, index - 0.5)]]
     texts = [
-        _TEXT.render(kind="step", x=_n(LEFT - 6), y=_n(_y(axis, step) + 4), text=f"{step} %" if step == axis.steps[-1] else str(step))
+        _TEXT.render(kind="step", x=_n(LEFT - 6), y=_n(_y(axis, step) + 4), text=f"{step}{axis.unit}" if step == axis.steps[-1] else str(step))
         for step in axis.steps
     ]
     texts += [_TEXT.render(kind="year", x=_n(_x(axis, index - 0.5) + 2), y=_n(HEIGHT - 6), text=label) for index, label in axis.parts]
@@ -155,18 +160,21 @@ def _segments(axis: Axis, line: Line | Curve, *, ghost: bool) -> Html:
     return join(drawn)
 
 
-def _dot(mark: str, x: float, y: float, **data: object) -> Html:
-    return _CIRCLE.render(kind=f"mark {mark}", x=_n(x), y=_n(y), radius="3.5" if mark == FULL else "4", state=attrs(data))
+def _dot(mark: str, x: float, y: float, *, small: bool = False, **data: object) -> Html:
+    radius = ("1.5" if mark == FULL else "2") if small else ("3.5" if mark == FULL else "4")
+    return _CIRCLE.render(kind=f"mark {mark}", x=_n(x), y=_n(y), radius=radius, state=attrs(data))
 
 
-def _shape(mark: str, x: float, y: float, **data: object) -> Html:
+def _shape(mark: str, x: float, y: float, *, small: bool = False, **data: object) -> Html:
     if mark == SHORT:
-        return _line("mark short", x - 5, y, x + 5, y, **data)
+        reach = 3 if small else 5
+        return _line("mark short", x - reach, y, x + reach, y, **data)
     if mark == SHORT_THIN:
-        return join((_line("mark short", x - 9, y, x + 9, y), _dot(THIN, x, y, **data)))
+        reach = 4 if small else 9
+        return join((_line("mark short", x - reach, y, x + reach, y), _dot(THIN, x, y, small=small, **data)))
     if mark not in (FULL, THIN):
         raise ValueError(f"no mark for {mark!r}")
-    return _dot(mark, x, y, **data)
+    return _dot(mark, x, y, small=small, **data)
 
 
 def _panel(axis: Axis, panel: Panel) -> Html:
@@ -188,7 +196,7 @@ def _panel(axis: Axis, panel: Panel) -> Html:
                 *(_segments(axis, ghost, ghost=True) for ghost in panel.ghosts),
                 _path(axis, "dots", [(index, [value]) for index, value in enumerate(panel.dots) if value is not None]),
                 _segments(axis, panel.line, ghost=False),
-                *(_shape(point.mark, _x(axis, index), _y(axis, point.value), **{"data-mark": point.mark})
+                *(_shape(point.mark, _x(axis, index), _y(axis, point.value), small=len(axis.periods) > MANY_PERIODS, **{"data-mark": point.mark})
                   for index, point in enumerate(panel.line.points if isinstance(panel.line, Line) else ()) if point is not None),
             )),
         ),

@@ -371,12 +371,26 @@ async function checkTextPages(origin) {
 // The analyses: the index, the overview and a Politikfeld at every column count and in both themes, a table by
 // keyboard, and the charts without script.
 async function checkAnalysen(origin) {
-  const load = async (name) => { const loaded = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.navigate', { url: `${origin}/${name === 'praesenz' ? 'praesenz' : 'analysen'}-site/analysen/${name}.html` }); await loaded; };
-  for (const [name, charts, curves = false] of [['index', 0], ['politikfelder', 2], ['politikfelder-energie-klima', 5], ['praesenz', 7, true]]) for (const width of [320, 375, 768, 1280]) for (const scheme of ['light', 'dark']) {
+  const load = async (name, site = 'analysen-site') => { const loaded = ws.waitEvent('Page.loadEventFired'); await ws.call('Page.navigate', { url: `${origin}/${site}/analysen/${name}.html` }); await loaded; };
+  for (const [name, charts] of [['index', 0], ['politikfelder', 2], ['politikfelder-energie-klima', 5]]) for (const width of [320, 375, 768, 1280]) for (const scheme of ['light', 'dark']) {
     await ws.call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
     await ws.call('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'prefers-color-scheme', value: scheme }] });
     await load(name);
-    console.log(`PASS analysen ${name} ${width}px ${scheme}: ${JSON.stringify(await ws.evaluate(`(${analysenCheck})(${JSON.stringify({ charts, curves })})`))}`);
+    console.log(`PASS analysen ${name} ${width}px ${scheme}: ${JSON.stringify(await ws.evaluate(`(${analysenCheck})(${JSON.stringify({ charts })})`))}`);
+  }
+  // The term series: the same page parts, with a row per quarter in the table.
+  for (const [name, charts] of [['begriffe', 6], ['begriffe-klima', 3]]) for (const width of [320, 375, 768, 1280]) for (const scheme of ['light', 'dark']) {
+    await ws.call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+    await ws.call('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await load(name, 'begriffe-site');
+    console.log(`PASS analysen ${name} ${width}px ${scheme}: ${JSON.stringify(await ws.evaluate(`(${analysenCheck})(${JSON.stringify({ charts, periodRows: true })})`))}`);
+  }
+  // A chart over every Sitzung: lines without marks.
+  for (const width of [320, 375, 768, 1280]) for (const scheme of ['light', 'dark']) {
+    await ws.call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 });
+    await ws.call('Emulation.setEmulatedMedia', { media: '', features: [{ name: 'prefers-color-scheme', value: scheme }] });
+    await load('praesenz', 'praesenz-site');
+    console.log(`PASS analysen praesenz ${width}px ${scheme}: ${JSON.stringify(await ws.evaluate(`(${analysenCheck})({ charts: 7, curves: true })`))}`);
   }
   await ws.call('Emulation.setEmulatedMedia', { media: '', features: [] });
 
@@ -423,6 +437,8 @@ async function main() {
   const praesenzFixture = spawnSync(py, [path.join(__dirname, 'test_praesenz.py'), '--browser-fixture', path.join(publicDir, 'praesenz-site')], { cwd: root, encoding: 'utf8', timeout: 30000 });
   if (praesenzFixture.status !== 0) throw new Error(`praesenz fixture generation failed (${py}): ${praesenzFixture.error?.message || praesenzFixture.stderr || praesenzFixture.stdout}`);
   if (analysenFixture.status !== 0) throw new Error(`analysen fixture generation failed (${py}): ${analysenFixture.error?.message || analysenFixture.stderr || analysenFixture.stdout}`);
+  const begriffeFixture = spawnSync(py, [path.join(__dirname, 'test_begriffe_pages.py'), '--browser-fixture', path.join(publicDir, 'begriffe-site')], { cwd: root, encoding: 'utf8', timeout: 30000 });
+  if (begriffeFixture.status !== 0) throw new Error(`begriffe fixture generation failed (${py}): ${begriffeFixture.error?.message || begriffeFixture.stderr || begriffeFixture.stdout}`);
   server = http.createServer((req, res) => {
     let file = path.resolve(publicDir, '.' + decodeURIComponent(new URL(req.url, 'http://local').pathname));
     if (!file.startsWith(publicDir + path.sep)) { res.writeHead(403).end(); return; }
