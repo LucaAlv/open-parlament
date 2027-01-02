@@ -182,6 +182,28 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("catalog_fetched", out)
 
+    # Value: protects=a later catalog excuses its own day and nothing else; fails_when=--check passes every README older than
+    #   the store, so a changed figure or a text edited by hand is released; why_new=the landing review of 2027-01-02 found
+    #   that no test pairs a later catalog with either; seam=main
+    def test_check_with_a_later_catalog_still_refuses_a_changed_figure_or_text(self) -> None:
+        self.assertEqual(self.run_main("--write")[0], 0)
+        fitting = self.readme.read_text(encoding="utf-8")
+        facts, _ = rc.read_block(fitting)
+        later = json.loads((self.data / "plenarprotokoll-catalog.json").read_text(encoding="utf-8"))
+        self.write_catalog({**later, "fetched_at": "2027-01-15T08:00:00Z"})
+        with self.subTest("a changed figure"):
+            stale = {**facts, "withheld": {**facts["withheld"], "units": facts["withheld"]["units"] + 1}}
+            self.readme.write_text(rc.block(stale), encoding="utf-8")
+            code, out = self.run_main("--check")
+            self.assertEqual(code, 1)
+            self.assertIn("withheld", out)
+            self.assertNotIn("catalog_fetched", out)
+        with self.subTest("a text edited by hand"):
+            edited = fitting.replace("that is 3 of 4", "that is 2 of 4")
+            self.assertNotEqual(edited, fitting)
+            self.readme.write_text(edited, encoding="utf-8")
+            self.assertEqual(self.run_main("--check")[0], 1)
+
     # Value: protects="What is missing" never leaves a missing Sitzung out: an export that lacks one DIP lists with XML, or a
     #   list older than the export, is refused; fails_when=an update DIP stopped partway is written as "2 of 3 in WP 19" with
     #   only 18/20 named; why_new=the review of this branch found it; seam=main
