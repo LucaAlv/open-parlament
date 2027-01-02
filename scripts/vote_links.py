@@ -406,7 +406,7 @@ def debated_items(items: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     """A report's items with the DIP records of their own debate: the positions
     ``item_positions`` gives each, and of the Drucksachen those of a Vorgang these
     positions deal with, so none of a matter that only a motion on the agenda names
-    (19/105: the papers of eleven other matters under Zusatzpunkt 12). A position that moved brings its papers from the item that
+    (19/105: the papers of eleven other matters under Zusatzpunkt 12), and none for a debate on the agenda. A position that moved brings its papers from the item that
     listed it, except those of an Entschließungsantrag whose own position stayed
     there; ``api.motions_elsewhere`` names these, so ``derive.agenda_procedures``
     leaves them out too, while the position keeps what DIP says of it. For whatever
@@ -423,7 +423,7 @@ def debated_items(items: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     for item, positions in zip(items, placed):
         api = item.get("api") or {}
         listed = api.get("positions") or []
-        had, has = _named_vorgaenge(listed), _dealt_vorgaenge(positions)
+        had, has = _named_vorgaenge(listed), set() if derive.is_agenda_debate(item) else _dealt_vorgaenge(positions)
         linked = api.get("linked_drucksachen") or []
         documents = [doc for doc in linked if str(doc.get("vorgang_id")) not in had - has]
         if positions == listed:
