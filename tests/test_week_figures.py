@@ -122,6 +122,18 @@ class WeekFigureTests(unittest.TestCase):
         self.assertEqual((str(first["fundstelle"]["anfangsseite"]), [d["dokumentnummer"] for d in first["beschlussfassung"]], [twin["id"] for twin in first["mitberaten"]]),
                          ("12", ["20/7"], ["v9"]))
 
+    # Value: protects=a DIP position on the cut's own page is shown to lie after the cut; fails_when=the store hands on its page without the
+    #   quarter, so "Fortgesetzt" would miss a reading called there (21/89: page 11020 D, cut at 11020 B); why_new=the reports Puls read before
+    #   held the quarter; seam=stored_report.sittings against render_html.positions_after_cut
+    def test_a_position_keeps_the_quarter_of_its_page(self) -> None:
+        listed = [{"id": f"p{quarter}", "vorgang_id": f"v{quarter}", "titel": "Gesetz", "vorgangstyp": "Gesetzgebung", "vorgangsposition": "1. Beratung",
+                   "fundstelle": {"anfangsseite": 12, "anfangsquadrant": quarter}} for quarter in "ABD"]
+        conn = self.store(sitting("21/89", "2026-07-10", item(1, "Tagesordnungspunkt 1", DEBATE, rede(1, "abc"), api={
+            "positions": [{**position, "source": position["fundstelle"]} for position in listed], "raw": {"positions": listed}})))
+        [stored] = stored_report.sittings(conn)
+        cut = {**stored, "validation_summary": {"protocol_cut": {"page": 12, "quadrant": "B", "last_rede_id": "ID1"}}}
+        self.assertEqual([found["id"] for found in render_html.positions_after_cut(cut)], ["pD"])
+
     # Value: protects=the second part of a Befragung, printed without a heading (20/209), is a question format on Puls and no topic;
     #   fails_when=only the heading decides; why_new=the report marked it while parsing, the store holds the kinds of its Beiträge; seam=stored_report.sitting
     def test_an_item_without_heading_is_a_question_format_by_its_beitraege(self) -> None:

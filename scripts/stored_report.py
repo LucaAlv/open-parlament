@@ -95,12 +95,13 @@ def _position(row: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _positions(conn: sqlite3.Connection, protocol_id: str) -> list[dict[str, Any]]:
-    """The positions DIP lists for the sitting, as far as the store keeps them, with their place and decisions."""
+    """The positions DIP lists for the sitting, as far as the store keeps them, with their place (page and quarter) and decisions."""
     decided: dict[str, list[dict[str, Any]]] = {}
     for row in _rows(conn, "SELECT d.proceeding_position_id, d.document_numbers FROM position_decisions d "
                            "JOIN proceeding_positions p ON p.id = d.proceeding_position_id WHERE p.protocol_id = ? ORDER BY d.rank", protocol_id):
         decided.setdefault(row["proceeding_position_id"], []).append({"dokumentnummer": row["document_numbers"]})
-    return [{**_position(row), "fundstelle": {"seite": row["page"], "anfangsseite": row["page_start"]}, "beschlussfassung": decided.get(row["id"], [])}
+    return [{**_position(row), "beschlussfassung": decided.get(row["id"], []),
+             "fundstelle": {"seite": row["page"], "anfangsseite": row["page_start"], "anfangsquadrant": row["page_start_quadrant"]}}
             for row in _rows(conn, "SELECT * FROM proceeding_positions WHERE protocol_id = ? ORDER BY id", protocol_id)]
 
 
